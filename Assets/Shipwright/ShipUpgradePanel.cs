@@ -133,7 +133,7 @@ namespace PirateGame.Shipwright
             pins.MarkDirtyRepaint();
         }
 
-        void Refresh()
+        internal void Refresh()
         {
             // UI Toolkit forbids changing child elements inside generateVisualContent.
             RefreshView();

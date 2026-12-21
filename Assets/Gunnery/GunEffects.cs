@@ -203,12 +203,13 @@ namespace PirateGame.Gunnery
         void Strike(float t)
         {
             if(t>1.45f) return;
-            var p=contact-Vector3.right*.34f;
+            float side=Mathf.Sign(incoming.x);
+            var p=contact-Vector3.right*(side*.34f);
             float fade=Mathf.Clamp01(1-t/1.38f);
             for(int i=0;i<66;i++)
             {
                 float a=i*2.4f;
-                var d=new Vector3(-.35f-Rand(i),Mathf.Sin(a),Mathf.Cos(a));
+                var d=new Vector3(-side*(.35f+Rand(i)),Mathf.Sin(a),Mathf.Cos(a));
                 var v=d*(3+Rand(i+73)*9)+Vector3.up*3;
                 var pos=p+v*t+Vector3.down*(4.905f*t*t);
                 var tint=Color.Lerp(new(.13f,.037f,.009f),new(1,.58f,.15f),Rand(150+i));

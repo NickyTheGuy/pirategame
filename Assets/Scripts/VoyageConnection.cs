@@ -26,7 +26,7 @@ namespace PirateGame
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 1, EnableSceneManagement = false };
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 2, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }

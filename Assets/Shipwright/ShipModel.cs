@@ -4,8 +4,7 @@ using V = System.Numerics.Vector3;
 
 namespace PirateGame.Shipwright
 {
-    // Original low-poly inspection model. One indexed-by-order triangle stream,
-    // rebuilt on fitting, deck or crew changes only. It never touches DeckSession.
+    // Crew geometry for the roster and the ship inspection overlay.
     public sealed partial class ShipModel
     {
         public struct Face
@@ -130,9 +129,7 @@ namespace PirateGame.Shipwright
             }
             if (!dirty) return;
             Faces.Clear();
-            Shell();
-            if (inside) Cabins();
-            else { Deck(); Rig(); Guns(2,-2.75f); Guns(3,2.65f); PlaceCrew(menu.Hands); }
+            if (!inside) PlaceCrew(menu.Hands);
             ready=true;
             Version++;
         }
@@ -142,23 +139,23 @@ namespace PirateGame.Shipwright
         void PlaceCrew(Crew crew)
         {
             int sailors=0, guns=0, repairs=0, medics=0, idle=0;
-            int battery=fitted[2]==Part.Empty ? 3 : 2;
+            var stations=new List<int>();
+            for (int i=0;i<4;i++) if (fitted[2+i]!=Part.Empty) stations.Add(i);
             foreach (Hand h in crew.Roster)
             {
                 V feet, forward;
                 Duty job=Post(h);
                 if (job==Duty.Sailor && sailors++<2)
                 {
-                    feet=sailors==1 ? P(-6.35f,1.15f,0) : P(.15f,.12f,1.02f);
+                    feet=sailors==1 ? P(-9.56f,.45f,0) : P(.15f,.12f,1.02f);
                     forward=sailors==1 ? X : -Z;
                 }
-                else if (job==Duty.Gunner && fitted[battery]!=Part.Empty && guns<4 &&
-                    (guns<2 || (battery==2 && fitted[3]!=Part.Empty)))
+                else if (job==Duty.Gunner && guns<stations.Count)
                 {
-                    float side=guns%2==0 ? 1 : -1;
-                    feet=P(battery==2 && guns<2 ? -2.75f : 2.65f,.12f,side*.99f);
+                    int gun=stations[guns++];
+                    float side=gun<2 ? -1 : 1;
+                    feet=P(gun%2==0 ? -4.65f : 4.1f,0,side*.57f);
                     forward=side*Z;
-                    guns++;
                 }
                 else if (job==Duty.Shipwright && repairs++<2)
                 {
@@ -168,7 +165,7 @@ namespace PirateGame.Shipwright
                 else if (job==Duty.Surgeon && medics++<2)
                 {
                     forward=medics==1 ? -Z : Z;
-                    feet=P(1.68f,.12f,-forward.Z*1.4f);
+                    feet=P(1.68f,0,-forward.Z*1.55f);
                 }
                 else
                 {
@@ -195,125 +192,5 @@ namespace PirateGame.Shipwright
             }
         }
 
-        // Sections lofted along a keel. Taper the bilge further than the sheer.
-        static float Breadth(float x)
-        {
-            float bow=Math.Max(x,0)/8.4f, aft=Math.Max(-x,0)/7.6f;
-            return 3.12f*(1-.96f*bow*bow*bow-.31f*aft*aft*aft);
-        }
-        static float Rise(float x) => .012f*x*x + Math.Max(0,-x-4)*.14f;
-        static V Rim(float x,float h,float sign) => P(x,h+Rise(x),sign*Breadth(x));
-        static float Section(int i) => -7.6f+i*.8f;
-
-        void Shell()
-        {
-            float[] hs={-3.55f,-3.35f,-2.96f,-2.48f,-2.05f,-1.62f,-1.26f,-1.13f,-.77f,-.4f,-.23f,0,.3f,.59f,.72f};
-            float[] ws={.035f,.35f,.61f,.78f,.88f,.95f,.985f,1,1.01f,1.01f,1.02f,1,1,1,1.025f};
-            int[] paint={Dark,0x532C2D,0x743C2D,0x914631,0xA14F35,0x74352B,Brass,Rail,0x144A58,Brass,Hull,0x1F7680,Hull,Brass};
-            int layers=inside ? 4 : paint.Length;
-            V At(int i,int j,float sign)
-            {
-                float x=Section(i), q=ws[j];
-                float taper=Math.Max(0,Math.Abs(x)-5)*.32f;
-                return P(x*(1-.11f*(1-q)*taper),hs[j]+Rise(x)*(inside ? .35f : .55f+.45f*q),
-                    sign*Breadth(x)*q);
-            }
-            for(int j=0;j<layers;j++)
-            {
-                for(int i=0;i<20;i++)
-                {
-                    foreach(int s in new[]{-1,1})
-                    {
-                        V a=At(i,j,s),b=At(i+1,j,s),d=At(i,j+1,s),e=At(i+1,j+1,s);
-                        int color=Tint(paint[j],1-.024f*((i*7+j*13)%4));
-                        if(s>0) Quad(a,b,e,d,color); else Quad(b,a,d,e,color);
-                        if (j!=6 && j!=9 && j!=13) Beam(a,b,.022f,.022f,Dark);
-                    }
-                }
-                foreach(int i in new[]{0,20})
-                    Quad(At(i,j,-1),At(i,j,1),At(i,j+1,1),At(i,j+1,-1),paint[j]);
-            }
-            Box(P(0,-3.45f,0),13.6f,.3f,.24f,Dark);
-            if (inside) return;
-            for(int i=0;i<20;i++)
-            {
-                float l=Section(i),r=Section(i+1);
-                V Edge(float x,float side) => P(x,.03f,side*Breadth(x));
-                Quad(Edge(l,1),Edge(r,1),Edge(r,-1),Edge(l,-1),Oak);
-                foreach(int sign in new[]{-1,1})
-                {
-                    if(Math.Abs(l)<5.8f && (i%2==0))
-                    {
-                        var port=Rim(l,-.81f,sign);
-                        Rod(port,port+Z*.12f*sign,.18f,Brass,12);
-                        Rod(port+Z*.12f*sign,port+Z*.14f*sign,.125f,Tar,12);
-                    }
-                    if(Math.Abs(Math.Abs(l)-2.7f)>.76f && Math.Abs(Math.Abs(r)-2.7f)>.25f)
-                        Beam(Rim(l,.91f,sign),Rim(r,.91f,sign),.16f,.13f,Oak);
-                    Beam(Rim(l,.72f,sign),Rim(r,.72f,sign),.17f,.09f,Gold);
-                    if(i%2==0 && Math.Abs(Math.Abs(l)-2.7f)>.45f)
-                        Box(Rim(l,.63f,sign),.14f,.68f,.16f,Oak);
-                }
-            }
-            // Individual deck planks, clipped to the curved bow.
-            for(int i=0;i<40;i++)
-            {
-                float x=-7.4f+i*.4f;
-                float w=Breadth(x+.2f)-.08f;
-                Box(P(x,.076f,0),.386f,.08f,2*w,Tint(Pine,1-.034f*((i*7)%5)));
-            }
-            for(int i=0;i<5;i++)
-            {
-                float z=(i-2)*.78f;
-                Box(P(-7.64f,.47f,z),.13f,.83f,.71f,Dark);
-                Box(P(-7.73f,.47f,z),.07f,.61f,.54f,Lamp);
-                Box(P(-7.78f,.47f,z),.06f,.64f,.05f,Oak);
-                Box(P(-7.78f,.47f,z),.06f,.05f,.57f,Oak);
-            }
-            Box(P(-7.65f,-.03f,0),.35f,.15f,4.58f,Brass);
-            Box(P(-7.65f,1.05f,0),.34f,.18f,4.54f,Brass);
-            Box(P(-7.67f,-2.02f,0),.9f,2.84f,.2f,Oak);
-            for(int i=0;i<3;i++) Box(P(-7.69f,-1.1f-.88f*i,0),.92f,.1f,.22f,Brass);
-        }
-
-        void Deck()
-        {
-            Box(P(-6.15f,.53f,0),2.96f,.85f,4.38f,Hull);
-            Box(P(-6.16f,.99f,0),3.06f,.12f,4.54f,Gold);
-            for(int i=0;i<9;i++) Box(P(-7.51f+i*.34f,1.09f,0),.327f,.12f,4.46f,Pine);
-            Box(P(-7.46f,1.47f,0),.13f,.64f,4.35f,Rail);
-            Box(P(-7.46f,1.83f,0),.23f,.1f,4.5f,Brass);
-            for(int i=0;i<5;i++) Box(P(-4.47f+i*.25f,.98f-.18f*i,0),.28f,.14f,1.5f,Oak);
-            Box(P(-5.62f,1.61f,0),.32f,.94f,.29f,Dark);
-            V hub=P(-5.75f,2.0f,0);
-            for(int i=0;i<10;i++)
-            {
-                V Spoke(float a) => Z*Cos(a)+Y*Sin(a);
-                var a=Spoke(i*Tau/10);var b=Spoke((i+1)*Tau/10);
-                Rod(hub,hub+a*.77f,.046f,Oak,6);
-                Beam(hub+a*.57f,hub+b*.57f,.081f,.091f,Brass);
-            }
-            Rod(hub-X*.17f,hub+X*.15f,.16f,Brass);
-            foreach(int s in new[]{-1,1})
-            {
-                var post=P(-7.33f,1.62f,s*2.05f);
-                Rod(post-Y*.54f,post+Y*.55f,.09f,Dark);
-                Rod(post+Y*.52f,post+Y*.91f,.21f,Lamp,6);
-                Rod(post+Y*.91f,post+Y*1.14f,.31f,Brass,6,.055f);
-                Beam(post-Y*.06f,P(-4.7f,1.56f,s*2.07f),.12f,.12f,Oak);
-                for(int i=0;i<5;i++) Box(P(-7+i*.57f,1.34f,s*2.06f),.09f,.5f,.09f,Brass);
-                Barrel(P(-5.06f,1.15f,1.48f*s),.35f,.86f,Oak);
-                Barrel(P(4.43f,.12f,1.15f*s),.36f,.93f,Oak);
-            }
-            Box(P(1.94f,.18f,0),1.85f,.18f,1.56f,Dark);
-            for(int i=-3;i<=3;i++)
-            {
-                Box(P(1.94f+i*.23f,.28f,0),.084f,.06f,1.54f,Pine);
-                Box(P(1.94f,.28f,i*.21f),1.8f,.06f,.07f,Pine);
-            }
-            Rod(P(6.28f,.16f,0),P(6.28f,1.1f,0),.33f,Oak);
-            Rod(P(6.28f,.92f,0),P(6.28f,1.11f,0),.48f,Brass);
-            Rod(P(6.28f,.82f,-.95f),P(6.28f,.82f,.95f),.062f,Dark);
-        }
     }
 }

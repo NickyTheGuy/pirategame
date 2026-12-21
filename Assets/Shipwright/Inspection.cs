@@ -3,7 +3,7 @@ using V = System.Numerics.Vector3;
 
 namespace PirateGame.Shipwright
 {
-    // The display model uses +X toward the bow, +Y up and +Z on the near broadside.
+    // The display model uses +X toward the bow, +Y up and +Z toward starboard.
     // Projection and slot hits share the same orbit basis and viewport in chart units.
     public sealed class Inspection
     {
@@ -15,12 +15,14 @@ namespace PirateGame.Shipwright
         public V Eye { get; private set; }
         public bool Interior { get; private set; }
         public bool Pins = true;
+        public bool Hull { get; private set; } = true;
+        public void ToggleHull() { Hull=!Hull; Revision++; }
         public float Zoom { get; private set; }
         public int Revision { get; private set; }
         float yaw, elevation;
         V target;
         float BaseDistance;
-        V Home => Interior ? new V(.1f,-1.48f,0) : new V(.48f,3.05f,0);
+        V Home => Interior ? new V(-2.965f,-1.40f,-1.15f) : new V(.5f,5.6f,0);
 
         readonly bool fittingRoom;
         public int Left => fittingRoom ? 336 : X;
@@ -36,8 +38,8 @@ namespace PirateGame.Shipwright
         public void Reset(bool interior)
         {
             Interior = interior;
-            yaw = interior ? -.30f : .43f;
-            elevation = interior ? 1.02f : .34f;
+            yaw = interior ? -.21f : .24f;
+            elevation = interior ? .33f : .53f;
             if (fittingRoom) { yaw=.26f; elevation=.045f; }
             Zoom = 1;
             target = Home;
@@ -62,6 +64,13 @@ namespace PirateGame.Shipwright
                 Revision++;
                 return;
             }
+            if (Interior)
+            {
+                BaseDistance=7.15f;
+                Eye=target-Forward*(BaseDistance/Zoom);
+                Revision++;
+                return;
+            }
             // Fit opposing frustum planes to the silhouette. Keep the whole keel
             // and mast in frame even when the bow points straight at the viewer.
             float upper=0,lower=0,left=0,right=0;
@@ -73,25 +82,20 @@ namespace PirateGame.Shipwright
                 upper=Math.Max(upper,v-d); lower=Math.Max(lower,-v-d);
                 left=Math.Max(left,-u-d); right=Math.Max(right,u-d);
             }
-            Include(-8.13f,-3.48f,0);
-            Include(7.7f,-3.12f,0);
-            Include(8.55f,Interior ? -1.5f : 1.65f,0);
-            for(int i=-1;i<=1;i+=2)
+            Include(-10.99f,-2,0);
+            Include(8.6f,-2,0);
+            Include(-1.4f,-3.55f,0);
+            for (int i=-1;i<=1;i+=2)
             {
-                Include(-7.68f,-2.33f,2.22f*i);
-                Include(5.8f,-2.55f,2.25f*i);
-                Include(-6.65f,Interior ? -.12f : 2.8f,2.35f*i);
-                Include(6.5f,Interior ? -.12f : 1.42f,2*i);
-                Include(-3.1f,Interior ? -.1f : 1.95f,(Interior ? 2.8f : 4.88f)*i);
-                Include(2.95f,Interior ? -.1f : 1.95f,(Interior ? 2.8f : 4.88f)*i);
+                Include(-8.9f,1.76f,2*i);
+                Include(6.5f,1.26f,2*i);
+                Include(-4.65f,-1.52f,2.8f*i);
+                Include(4.1f,-1.15f,2.4f*i);
+                Include(-3.8f,1.22f,3.13f*i);
             }
-            if(!Interior)
-            {
-                Include(.15f,9.64f,0); Include(-2.78f,9.6f,0);
-                Include(-4.9f,8.3f,0); Include(-7.6f,2.76f,2.22f);
-                Include(-7.6f,2.76f,-2.22f); Include(10.54f,2.1f,0);
-            }
-            BaseDistance=Math.Max(Interior ? 19f : 27f, Math.Max(left+right,upper+lower)*.5f);
+            Include(0,15.9f,0); Include(-3.6f,15.75f,0);
+            Include(-6.7f,12.5f,0); Include(-10.98f,2.25f,0); Include(13.4f,2.22f,0);
+            BaseDistance=Math.Max(30f, Math.Max(left+right,upper+lower)*.5f);
             V center=Right*((right-left)/horizontal*.5f)+Up*((upper-lower)/vertical*.5f);
             Eye=target + center - Forward*(BaseDistance/Zoom);
             Revision++;
@@ -101,6 +105,7 @@ namespace PirateGame.Shipwright
         {
             yaw = (yaw - dx*.009f) % (float)(Math.PI*2);
             elevation = Limit(elevation+dy*.008f, Interior ? .12f : -.95f,1.545f);
+            if (Interior) yaw=Limit(yaw,-1.18f,1.18f);
             if (fittingRoom) elevation=Limit(elevation,-.18f,.21f);
             Update();
         }
@@ -115,14 +120,14 @@ namespace PirateGame.Shipwright
 
         void ClampTarget()
         {
-            target = V.Min(new V(9,Interior ? 1 : 10,3.5f), V.Max(new V(-8,-3,-3.5f),target));
+            target = V.Min(new V(13,Interior ? 0 : 16,3.5f), V.Max(new V(-11,-3,-3.5f),target));
         }
 
         public void Magnify(float factor, float x=X+W/2, float y=Y+H/2)
         {
             if (fittingRoom) { Zoom=Limit(Zoom*factor,1,2.7f); Update(); return; }
             float previous = Zoom;
-            Zoom = Limit(Zoom*factor,.64f,Interior ? 3.2f : 3.45f);
+            Zoom = Limit(Zoom*factor,.64f,Interior ? 2.3f : 5.5f);
             // Hold the point beneath the cursor on the target plane while zooming in.
             if (Zoom>previous)
                 target += (Right*(x-X-W/2) - Up*(y-Y-H/2)) * (BaseDistance*(1/previous-1/Zoom)/Focal);
@@ -139,19 +144,12 @@ namespace PirateGame.Shipwright
             return new V(Left+Width/2+V.Dot(d,Right)*k, Top+Height/2-V.Dot(d,Up)*k,depth);
         }
 
-        public static float Bay(int slot) => (slot-5)*4.35f;
-
         public V Anchor(int i)
         {
-            float near = Forward.Z<0 ? 1 : -1;
-            switch (i)
-            {
-                case 0: return new V(-2.7f,6.05f,.86f);
-                case 1: return new V(4.45f,4.65f,0);
-                case 2: return new V(-2.75f,1.2f,near*2.78f);
-                case 3: return new V(2.65f,1.2f,near*2.63f);
-                default: return new V(Bay(i),-.45f,near*1.48f);
-            }
+            if(i==0) return new V(-4.8f,7.1f,.7f);
+            if(i==1) return new V(4.4f,5.7f,0);
+            if(i==6) return new V(-2.965f,-1.35f,-1.216f);
+            return new V(i%2==0 ? -4.65f : 4.1f,.82f,(i<4 ? -1 : 1)*(i%2==0 ? 2.8f : 2.3f));
         }
     }
 }

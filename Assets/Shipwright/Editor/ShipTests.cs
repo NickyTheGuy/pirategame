@@ -17,76 +17,71 @@ namespace PirateGame.Shipwright
 
             CheckCrew(Check);
             var p = new Refit();
-            Check(!p.Fit(Berth.Jib,Part.Heavy) && !p.Fit(Berth.AftGuns,Part.Pumps)
-                && !p.Fit(Berth.ForeRoom,Part.Storm), "slot types");
-            Check(!p.Fit(Berth.MidRoom,Part.Workshop), "room uniqueness");
+            Check(!p.Fit(Berth.Jib,Part.Heavy) && !p.Fit(Berth.PortAft,Part.Pumps)
+                && !p.Fit(Berth.LowerDeck,Part.Storm), "slot types");
             Check(!p.Fit((Berth)77,Part.Light) && !p.Fit(Berth.Main,(Part)255), "invalid inputs");
-            Check(p.Changes == 0 && p.Totals().PatchTenths == 30, "invalid fits are atomic");
+            Check(p.Changes==0 && p.Totals().PatchTenths==30 && p.Totals().Batteries==4,"default loadout");
             p.Fit(Berth.Main,Part.Empty);
-            Check(p.Totals().Speed == 0 && p.Totals(true).Speed == 60, "draft independence");
-            p.Fit(Berth.Main,Part.Storm);
-            p.Fit(Berth.Jib,Part.Racing);
-            p.Fit(Berth.AftGuns,Part.Long);
-            p.Fit(Berth.ForeGuns,Part.Heavy);
-            var s=p.Totals();
-            Check(s.Speed == 65 && s.Damage == 58 && s.Crew == 5 && s.Handling == 70 &&
-                s.Range == 65 && s.Batteries == 2 && s.Sails == 2, "mixed battery and sail stats");
-            p.Apply();
-            p.Fit(Berth.MidRoom,Part.Magazine);
-            p.Fit(Berth.ForeRoom,Part.Pumps);
-            Check(p.Totals().ReloadTenths == 64 && p.Totals().WaterPerStroke == 14, "magazine and pumps");
-            p.Fit(Berth.AftRoom,Part.Infirmary);
-            p.Fit(Berth.MidRoom,Part.Galley);
-            p.Fit(Berth.ForeRoom,Part.Hold);
-            s=p.Totals();
-            Check(s.PatchTenths == 40 && s.ReviveTenths == 35 && s.Stamina == 125 &&
-                s.Crates == 20 && s.ReloadTenths == 80 && s.Rooms == 3, "room replacement");
+            p.Fit(Berth.Jib,Part.Empty);
+            Check(p.Totals().Speed==0 && p.Totals(true).Speed==60,"draft independence");
             p.Revert();
-            Check(p.Changes == 0 && p.Totals().Damage == 58 && p.Totals().Rooms == 1, "restore applied");
+            p.Fit(Berth.PortFore,Part.Empty);
+            Check(p.Totals().Damage==22 && p.Totals().Starboard==44 && p.EmptyMask==2,"one gun removed");
+            p.Apply();
+            p.Fit(Berth.LowerDeck,Part.Magazine);
+            Check(p.Totals().ReloadTenths==26 && p.Totals().PatchTenths==40,"magazine replaces bench");
+            p.Fit(Berth.LowerDeck,Part.Pumps);
+            Check(p.Totals().ReloadTenths==32 && p.Totals().WaterPerStroke==14,"replace powder room");
+            p.Revert();
+            Check(p.Changes==0 && p.Totals().Batteries==3 && p.Totals().Rooms==1,"restore applied");
+            Check(!DeckLayout.StationClear(-1.36f,-4.65f,false,0) &&
+                DeckLayout.StationClear(-1.36f,-4.65f,false,1) &&
+                !DeckLayout.StationClear(1.36f,-4.65f,false,1),"individual gun clearance");
+            Check(!DeckLayout.StationClear(-1,-3,true,0) && DeckLayout.StationClear(-1,-3,true,16),"bay clearance");
             var m = new UpgradeMenu();
             Check(m.Pin(1,out int px,out int py),"visible jib mount");
             m.Click(px,py);
             Check(m.Selected==Berth.Jib,"click through projected pin");
             m.Vessel.Sync(m);
-            int bare=m.Vessel.Faces.Count;
+            int initial=m.Vessel.Version;
             m.Click(960,235);
             m.Vessel.Sync(m);
-            Check(m.Vessel.Faces.Count>bare && m.Plan[Berth.Jib]==Part.Merchant,"sail geometry added");
+            Check(m.Vessel.Version>initial && m.Plan[Berth.Jib]==Part.Empty,"sail removed");
             m.View.Orbit(271,25);
             Check(m.Pin(1,out int rx,out int ry) && (px!=rx || py!=ry),"mount follows orbit");
             m.View.Magnify(16);
-            Check(m.View.Zoom>1 && m.View.Zoom<4,"zoom clamp");
+            Check(m.View.Zoom>1 && m.View.Zoom<6,"zoom clamp");
             m.Click(761,120);
             Check(m.View.Zoom==1 && m.Pin(1,out int bx,out int by) && bx==px && by==py,"reset camera");
             m.Click(1035,55);
             m.Vessel.Sync(m);
-            Check(m.Vessel.Faces.Count==bare,"revert mesh");
+            Check(m.Plan[Berth.Jib]==Part.Merchant,"revert mesh");
             m.Click(250,125);
-            Check(m.View.Interior && m.Selected==Berth.MidRoom,"cutaway");
+            Check(m.View.Interior && m.Selected==Berth.LowerDeck,"cutaway");
             int last=0;
-            foreach(var room in Refit.Choices(Berth.MidRoom))
+            foreach(var room in Refit.Choices(Berth.LowerDeck))
             {
                 if (room==Part.Workshop) continue;
-                m.Plan.Fit(Berth.MidRoom,room);
+                m.Plan.Fit(Berth.LowerDeck,room);
                 m.Vessel.Sync(m);
-                Check(m.Vessel.Faces.Count>0 && m.Vessel.Version>last,"refresh furnished bay");
+                Check(m.Plan.Totals().Rooms==1 && m.Vessel.Version>last,"refresh furnished bay");
                 last=m.Vessel.Version;
             }
             m.Plan.Revert();
             m.Click(250,125);
             m.Click(950,230);
-            Check(m.Plan.Changes==0,"disabled duplicate");
+            Check(m.Plan.Changes==1 && m.Plan.Totals().Rooms==0,"empty bay");
             m.Click(950,305);
             m.Click(1190,46);
             Check(m.Plan.Totals(true).WaterPerStroke==14 && m.Plan.Changes==0,"apply by click");
             m.Click(950,305);
-            Check(m.Plan[Berth.MidRoom]==Part.Empty,"remove by click");
+            Check(m.Plan[Berth.LowerDeck]==Part.Empty,"remove by click");
             m.Click(1040,47);
-            Check(m.Plan[Berth.MidRoom]==Part.Pumps,"revert by click");
+            Check(m.Plan[Berth.LowerDeck]==Part.Pumps,"revert by click");
             foreach (Berth slot in Enum.GetValues(typeof(Berth)))
             {
                 var plan=new Refit();
-                plan.Fit(Berth.AftRoom,Part.Empty);
+                plan.Fit(Berth.LowerDeck,Part.Empty);
                 foreach (var option in Refit.Choices(slot))
                     Check(plan.Fit(slot,option) && plan[slot]==option,"all choices fit");
             }
