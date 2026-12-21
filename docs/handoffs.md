@@ -1,6 +1,8 @@
 # Implementation notes for the team's agents
 
-Read the [crew guide](crew.md) and the assigned brief. The first three assignments are designed to run in parallel on the stationary-deck baseline. These are proposed interfaces and preview switches to implement. They do not exist in the baseline.
+Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jackal.md) now includes four working cannons, refits and damage control. Build on these systems. The original preview prompts in the role briefs are historical.
+
+Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
 ## File ownership
 
@@ -12,7 +14,7 @@ Read the [crew guide](crew.md) and the assigned brief. The first three assignmen
 
 Keep feature scripts, art, prefabs and tests under their feature root. Use separate C# namespaces. Let Unity generate meta files. Separate top-level roots avoid two agents generating different IDs for a new shared parent folder. Coordinate changes to another owner's files first. Leave packages, project settings, shared art, shared input actions, the bootstrap scene and build scripts alone for collaborator previews. Tell the lead if any are needed. Do not discard other work to clean up a diff.
 
-## First independent previews
+## Original preview plan (superseded)
 
 The existing boat is built at runtime by `DeckView`. There is no editable boat prefab. Read `DeckLayout` for dimensions. In deck-local metres the mast is the origin, +Z points to the bow and +X to starboard. Leave the stern center clear for the helm. Suggested starting points are X +2, Z +2 for the gun and X -2.7, Z -2 for the damaged panel.
 

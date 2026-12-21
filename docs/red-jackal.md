@@ -58,6 +58,8 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 ## Verification
 
+- Open `Assets/Scenes/Bootstrap.unity`, press Play and stay at the main menu. Run **Pirate Game > Checks > Deck startup**. This starts a solo voyage, takes and releases the nearby gun, then returns to the menu. Check the Console for the pass message and no exceptions. Run this after changing ship rendering or refits. Headless tests skip the views.
+
 - **Pirate Game > Shipwright > Check hull damage** covers section mapping, repeated impacts, repair range, interruption, contention, volume, room bonuses and both loss conditions.
 - **-solo -damageTest** checks access to all six sections and walks the sailor through a hit, a broken-off patch, a completed patch, bailing and loss. The graphical player saves gameplay camera captures in Builds. For a manual solo drill with an immediate leak, use **-solo -repairPreview**.
 - With a fresh **-server -repairPreview** process, start two **-connect 127.0.0.1 -damageTest** clients about a second apart. Check for **Hull playtest passed** on both and one **Contested=True**. Repeat on a fresh server with **-dropPatch** on the first client. It leaves while repairing. The second should log **Contested=True Acquired=True** and pump dry.

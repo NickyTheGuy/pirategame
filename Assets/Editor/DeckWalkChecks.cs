@@ -5,6 +5,35 @@ using PirateGame;
 
 public static class DeckWalkChecks
 {
+    // The headless smoke test skips DeckView. Exercise its real Play Mode startup here.
+    [MenuItem("Pirate Game/Checks/Deck startup")]
+    public static void CheckStartup()
+    {
+        var voyage = UnityEngine.Object.FindAnyObjectByType<VoyageConnection>();
+        if (!Application.isPlaying || !voyage || !voyage.Deck || voyage.Deck.Playing || voyage.Waiting)
+            throw new InvalidOperationException("Run this check at the main menu in Play Mode.");
+        var deck = voyage.Deck;
+        if (!voyage.GetComponent<VoyageMenu>() || !deck.GetComponent<DeckView>() ||
+            !deck.GetComponent<DeckView>().Ship || !deck.GetComponent<PirateGame.Gunnery.GunView>())
+            throw new InvalidOperationException("Deck startup did not reach the menu, ship and cannon views.");
+
+        try
+        {
+            deck.Play(true);
+            int index = deck.NearbyGun;
+            if (index < 0) throw new InvalidOperationException("No gun accessible at spawn.");
+            deck.GunCommand(index, PirateGame.Gunnery.GunBattery.Action.Take);
+            if (deck.LocalGun != index) throw new InvalidOperationException("Cannot take the spawn gun.");
+            deck.GunCommand(index, PirateGame.Gunnery.GunBattery.Action.Leave);
+            if (deck.StationLocked) throw new InvalidOperationException("Cannot leave the gun.");
+        }
+        finally
+        {
+            voyage.ReturnToMenu();
+        }
+        Debug.Log("PASS Play Mode deck startup, solo spawn, gun access and menu return");
+    }
+
     [MenuItem("Pirate Game/Check Red Jackal walk")]
     public static void Check()
     {
