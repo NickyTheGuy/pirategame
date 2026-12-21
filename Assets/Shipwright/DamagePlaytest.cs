@@ -1,0 +1,183 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace PirateGame.Shipwright
+{
+    // -damageTest feeds normal deck controls in solo or on a connected client. No teleporting.
+    internal sealed class DamagePlaytest
+    {
+        readonly DeckSession deck;
+        readonly DeckView view;
+        bool navigate, atHole;
+        byte held;
+        int stage;
+        public DamagePlaytest(DeckSession session, DeckView cameraView)
+        {
+            deck = session;
+            view = cameraView;
+        }
+
+        public void Input(ref Vector2 move, ref byte buttons, ref float yaw, ref float pitch)
+        {
+            buttons = held;
+            var feet = deck.LocalFeet;
+            yaw = stage == 4 ? 190 : atHole ? 63 : 0;
+            pitch = stage == 4 ? 16 : atHole ? 29 : 9;
+            if (!navigate || atHole) return;
+            switch (stage)
+            {
+                case 0:
+                    if (!DeckLayout.NearLadder(feet)) move.y = 1;
+                    else stage++;
+                    break;
+                case 1:
+                    if (feet.y == 0) buttons |= DeckLayout.Ladder;
+                    else if (feet.y == DeckLayout.Hold) stage++;
+                    break;
+                case 2:
+                    if (feet.x < .84f) move.x = .75f;
+                    else stage++;
+                    break;
+                case 3:
+                    if (feet.z > -.68f) move.y = -.65f;
+                    else atHole = true;
+                    break;
+            }
+        }
+
+        static void Check(bool ok, string step)
+        {
+            if (ok) return;
+            Debug.LogError("Hull playtest failed at " + step);
+            Application.Quit(1);
+        }
+
+        // Exercise the actual floor, ladder, mast and lower-deck collision rules with a fitted bay.
+        static void CheckAccess()
+        {
+            for (int i = 0; i < HullDamage.Count; i++)
+            {
+                var motion = new DeckLayout.Motion();
+                var feet = new Vector3(-.8f,0,.55f);
+                motion.Step(ref feet,Vector3.zero,DeckLayout.Ladder,.02f);
+                for (int tick=0; tick<140 && motion.Climbing; tick++)
+                    motion.Step(ref feet,Vector3.zero,0,.02f);
+                void Walk(float x, float z)
+                {
+                    var goal = new Vector3(x,DeckLayout.Hold,z);
+                    for (int tick=0; tick<120 && Vector3.Distance(feet,goal) > .035f; tick++)
+                        motion.Step(ref feet,Vector3.ClampMagnitude((goal-feet)/(.02f*DeckLayout.Speed),1),0,.02f);
+                }
+                float lane = HullDamage.Side(i)*.97f;
+                Walk(lane,1.23f);
+                if (i == 0)
+                {
+                    Walk(lane,-1);
+                    Walk(-.25f,-1);
+                    Walk(-.25f,-4.77f);
+                    Walk(lane,-4.77f);
+                }
+                else Walk(lane,HullDamage.Station(i));
+                Check(HullDamage.WithinReach(feet.x,feet.y,feet.z) == i,"reach " + HullDamage.Label(i));
+            }
+            Debug.Log("All six hull sections reachable");
+        }
+
+        IEnumerator Capture(string name)
+        {
+            if (!view) yield break;
+            yield return new WaitForEndOfFrame();
+            view.Capture(name);
+        }
+
+        public IEnumerator Run()
+        {
+            var hull = deck.Hull;
+            if (deck.IsSolo) CheckAccess();
+            yield return new WaitForSeconds(.55f);
+            if (deck.IsSolo && hull.Leaks == 0) held = HullDamage.Drill;
+            if (!deck.IsSolo) Check(!deck.HitHull(900,Vector3.zero,100),"client attempted damage");
+            yield return new WaitForSeconds(.1f);
+            held = HullDamage.Repair;
+            yield return new WaitForSeconds(.4f);
+            Check(hull.Leaks == 1 && hull.Sections[4].Worker == 0,"repair from deck");
+            if (deck.IsSolo)
+            {
+                yield return Capture("HullHit");
+                deck.InMenu = true;
+                float before = hull.Water;
+                yield return new WaitForSeconds(.2f);
+                Check(hull.Water == before,"solo pause");
+                deck.InMenu = false;
+                hull.Step(8);
+            }
+            else Debug.Log("Received breach and bilge level " + hull.Water);
+            held = 0;
+            navigate = true;
+            float deadline = Time.time + 15;
+            while (!atHole && Time.time < deadline) yield return null;
+            Check(atHole,"reachable repair " + deck.LocalFeet);
+            Debug.Log("At leak " + deck.LocalFeet);
+            held = HullDamage.Repair;
+            if (deck.IsSolo)
+            {
+                yield return new WaitForSeconds(1.25f);
+                Check(hull.Sections[4].Progress > .25f,"progress");
+                yield return Capture("HullRepair");
+                held = 0;
+                yield return new WaitForSeconds(.15f);
+                Check(hull.Sections[4].Progress == 0,"release");
+                held = HullDamage.Repair;
+            }
+
+            bool drop = Array.IndexOf(Environment.GetCommandLineArgs(),"-dropPatch") >= 0;
+            bool contested = false, acquired = false;
+            deadline = Time.time + 10;
+            while (hull.Leaks > 0 && Time.time < deadline)
+            {
+                var section = hull.Sections[4];
+                if (section.Worker != 0 && !deck.Working(4)) contested = true;
+                if (deck.Working(4)) acquired = true;
+                if (drop && acquired && section.Progress > .67f)
+                {
+                    Debug.Log("Disconnecting during patch");
+                    Application.Quit();
+                    yield break;
+                }
+                yield return null;
+            }
+            held = 0;
+            Check(hull.Water > 0 && hull.Integrity == 100 && hull.Leaks == 0 && hull.Sections[4].Patched,"patch");
+            Debug.Log("Patch confirmed. Contested=" + contested + " Acquired=" + acquired);
+            if (deck.IsSolo) yield return Capture("HullPatched");
+            held = HullDamage.Bail;
+            if (deck.IsSolo)
+            {
+                yield return new WaitForSeconds(.62f);
+                yield return Capture("HullBail");
+            }
+            deadline = Time.time + 12;
+            while (hull.Water > 0 && Time.time < deadline) yield return null;
+            Check(hull.Water == 0,"bail dry");
+            held = 0;
+            if (deck.IsSolo)
+            {
+                yield return Capture("HullDry");
+                for (int i=0; i<HullDamage.Count; i++)
+                    deck.HitHull((ulong)i,new Vector3(HullDamage.Side(i)*2,-1.59f,HullDamage.Station(i)),55);
+                hull.Step(6);
+                stage = 4;
+                yield return new WaitForSeconds(.25f);
+                yield return Capture("HullFlood");
+                hull.Step(10);
+                yield return new WaitForSeconds(.2f);
+                Check(hull.Lost && deck.StationLocked,"sinking");
+                deck.Leave();
+                Check(deck.Hull != hull && deck.Hull.Water == 0,"reset");
+            }
+            Debug.Log("Hull playtest passed");
+            Application.Quit();
+        }
+    }
+}

@@ -1,0 +1,76 @@
+using System;
+
+namespace PirateGame.Shipwright
+{
+    public static class HullChecks
+    {
+#if UNITY_EDITOR
+        [UnityEditor.MenuItem("Pirate Game/Shipwright/Check hull damage")]
+#endif
+        public static void Run()
+        {
+            void Check(bool ok, string message)
+            {
+                if (!ok) throw new InvalidOperationException("Hull check failed: " + message);
+            }
+            const float floor = HullDamage.Floor;
+            var hull = new HullDamage();
+            Check(hull.Integrity == 100 && hull.Water == 0 && !hull.Lost, "new voyage");
+            for (int i = 0; i < HullDamage.Count; i++)
+            {
+                float x = HullDamage.Side(i), z = HullDamage.Station(i);
+                Check(HullDamage.WithinReach(x, floor, z) == i, "address " + i);
+                Check(hull.Hit((ulong)i, x, z, 12) && !hull.Hit((ulong)i, x, z, 90), "impact once");
+                hull.Step(1);
+                Check(hull.Sections[i].Health == 88 && hull.Water == 0, "minor strike");
+                hull.Work(1, x, floor, z, HullDamage.Repair, 3);
+                Check(hull.Sections[i].Patched && hull.Integrity == 100, "repair " + i);
+            }
+
+            hull.Hit(7, 2, 2, 50);
+            hull.Step(8);
+            Check(hull.Leaks == 1 && hull.Water == 10 && hull.Integrity == 92, "isolated breach");
+            hull.Work(1, 1, 0, 2, HullDamage.Repair, 5);
+            hull.Work(1, 1, floor, -4, HullDamage.Repair, 5);
+            hull.Work(1, -1, floor, 2, HullDamage.Repair, 5);
+            Check(hull.Leaks == 1 && hull.Sections[5].Worker == 0, "deck and distance checks");
+            hull.Work(1, 1, floor, 2, HullDamage.Repair, 2);
+            hull.Work(2, 1, floor, 2, HullDamage.Repair, 2);
+            Check(hull.Sections[5].Worker == 1 && hull.Leaks == 1, "exclusive work");
+            hull.Work(1, 1, floor, -2, HullDamage.Repair, 1);
+            Check(hull.Sections[5].Progress == 0, "moved away");
+            hull.Work(2, 1, floor, 2, HullDamage.Repair, 2);
+            hull.Release(2);
+            Check(hull.Sections[5].Worker == 0 && hull.Sections[5].Progress == 0, "disconnect");
+            hull.Work(1, 1, floor, 2, HullDamage.Repair, 2);
+            hull.Hit(8, 2, 2, 70);
+            Check(hull.Sections[5].Progress == 0 && hull.Sections[5].Health == 0, "repeat damage");
+            hull.Step(4);
+            Check(hull.Water == 20 && !hull.Lost, "larger hole");
+            hull.Work(1, 1, floor, 2, HullDamage.Repair, 3);
+            hull.Step(3);
+            Check(hull.Water == 20 && hull.Leaks == 0, "sealing leaves water");
+            hull.Work(1, 0, 0, 0, HullDamage.Bail, HullDamage.StrokeSeconds);
+            Check(hull.Water == 20, "bailing requires hold");
+            hull.Work(1, 0, floor, 0, HullDamage.Bail, HullDamage.StrokeSeconds);
+            Check(hull.Water == 10, "one stroke");
+            var plan = new Refit();
+            plan.Fit(Berth.LowerDeck, Part.Pumps);
+            hull.Fit(plan);
+            Check(hull.PatchSeconds == 4 && hull.StrokeVolume == 14 && hull.Water == 10, "pump refit");
+            hull.Work(1, 0, floor, 0, HullDamage.Bail, HullDamage.StrokeSeconds);
+            Check(hull.Water == 0, "no overdrain");
+            hull.Hit(9, 2, 2, 70);
+            hull.Hit(10, -2, 2, 70);
+            hull.Step(10);
+            Check(hull.Water == 25 && hull.Leaks == 2, "combined flows");
+            hull.Step(35);
+            hull.Work(1, 0, floor, 0, HullDamage.Bail, HullDamage.StrokeSeconds);
+            Check(hull.Lost && hull.Water == HullDamage.Capacity, "flood loss is final");
+            hull = new HullDamage();
+            for (int i = 0; i < HullDamage.Count; i++)
+                hull.Hit((ulong)i, HullDamage.Side(i), HullDamage.Station(i), 100);
+            Check(hull.Lost && hull.Integrity == 0, "structural loss");
+        }
+    }
+}
