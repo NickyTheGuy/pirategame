@@ -1,0 +1,9 @@
+Pirate Cannon by Maxwell McCurry (@maxwellmccurry)
+https://sketchfab.com/3d-models/pirate-cannon-3c84e18c6b24408fa55156a72bf68b57
+
+The cannon model and its textures are licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+The original CannonGap.fbx is unchanged. The base color and normal textures were renamed. The Unity material uses a derived Gloss.png with metallic data in the red channel and inverted roughness in alpha. The source metallic, roughness and height maps are included in the repository under Assets/Gunnery/Source~. The height map is unused in this material.
+
+The Unity adaptation assigns a URP material, scales and rotates the model, and animates the barrel and carriage separately. No endorsement by the creator is implied.

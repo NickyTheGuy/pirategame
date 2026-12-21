@@ -280,7 +280,7 @@ namespace PirateGame.Gunnery
 
         void BuildModel()
         {
-            // A local art override can supply a carriage and separate barrel meshes.
+            // The model and maps are credited in Resources/CannonCredits.txt.
             var prefab=Resources.Load<GameObject>("DeckCannon");
             if (prefab)
             {
@@ -295,7 +295,7 @@ namespace PirateGame.Gunnery
                 return;
             }
 
-            // A self-contained deck gun for builds without local art.
+            // Keep the preview playable if the prefab is unavailable.
             const string iron="25303B", brass="E4A548", oak="894828";
             void Drum(Transform parent,Vector3 centre,float radius,float length,string tint,bool axle=false)
             {
