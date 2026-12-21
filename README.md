@@ -1,5 +1,7 @@
 # Pirate Game
 
+**Joining the team?** [Choose your job and copy your first Codex prompt](docs/crew.md). The guide includes setup help, playtests and how to send work for review.
+
 A co-op PvE game about keeping a ship afloat long enough to bring the loot home. Steer into range, fire cannons, patch holes and sing together on the voyage back.
 
 **Current build** — Explore a stationary sloop in first person on an animated sea. Every crew member joins the dedicated server as a client. The server controls walking, jumping and collision with the mast and rails. [Ship movement and steering](docs/first-battle.md) come later.

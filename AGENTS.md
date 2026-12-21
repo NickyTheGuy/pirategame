@@ -4,6 +4,10 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 
 ## Scope and decisions
 
+- For team feature work, read [crew assignments](docs/crew.md), the assigned role brief and [file ownership and handoffs](docs/handoffs.md). Confirm the assignment from the user's request. If unclear and it affects ownership, ask which role they are directing before editing shared files.
+- Let the human direct the feel. Handle Git, Unity setup, builds and diagnostics for them where authorized. Explain the controls and how to try the result. Distinguish local preview behavior from shared gameplay. Leave a short plain-language handoff with what changed, how to test and any unresolved dependencies.
+- Start a fresh task branch from current main after checking local work. Collaborators submit their own branches for review. Only the project lead integrates into main. A role brief is not permission to publish.
+
 - Preserve the co-op PvE focus. Prioritize aiming, firing, visible damage, crew coordination and getting loot home. Use original names, art, audio and worldbuilding.
 - Work on one requested outcome per branch. Inspect the working tree first, preserve other people's edits and avoid incidental formatting, migrations or asset reimports.
 - Make routine implementation decisions independently. Get maintainer agreement before changing the engine, network authority, save format, target platforms or core game loop, introducing paid services or adding major dependencies. An explicit request for that decision counts as agreement.
