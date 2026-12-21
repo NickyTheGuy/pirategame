@@ -91,6 +91,8 @@ namespace PirateGame.Shipwright
                 if(menu.Plan[Berth.LowerDeck]!=part) Click(957,237+73*index);
                 Apply();
                 Check(menu.Plan[Berth.LowerDeck]==part,"choose "+part);
+                Check(deck.Hull.PatchSeconds == (part == Part.Workshop ? 3f : 4f) &&
+                    deck.Hull.StrokeVolume == (part == Part.Pumps ? 14 : 10),"live hull effects " + part);
                 yield return Capture(target,"Fit"+part);
                 if(part==Part.Galley)
                 {
