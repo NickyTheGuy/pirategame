@@ -1,0 +1,30 @@
+# Architecture and tooling
+
+## Accepted 2026-12-20 — Dedicated server
+
+Every player connects as a client. The dedicated server simulates the ship's position, rotation and momentum, crew positions relative to the deck, station occupancy, projectiles, damage, repairs and loot. The voyage can continue when any individual player leaves. This requires running a separate server process and budgeting for hosting.
+
+The server grants one nearby player the helm at a time. It validates steering inputs against the current occupant and their current turn at the wheel. Release or disconnect ends that permission. Discard delayed inputs from earlier turns, even if the same player returns. The ship keeps moving and everyone stays in the same deck coordinate system throughout.
+
+## Accepted 2026-12-20 — Unity
+
+Unity and C# give the team reviewable scripts, URP for stylized rendering, and standalone client and dedicated server builds from one project. We use the locally available 6000.6.7f1 editor for the initial Windows prototype. This is an Update release. Review an LTS upgrade separately to avoid changing serialization and package versions during initial testing.
+
+Netcode for GameObjects and Unity Transport handle connections. Use separate processes for multiplayer checks. Git LFS tracks large binary source formats. Keep scene, prefab and configuration files reviewable.
+
+## Planned experiments
+
+- Test client prediction and reconciliation against server state. Run an internet playtest before wider distribution.
+- Prototype walking in deck coordinates. Start with simple steering and a stable collision deck. Add visual swell separately and check feet, camera and muzzle alignment. Networking packages alone won't settle motion under latency.
+
+## Art test
+
+Build one chunky cannon and a section of painted deck in Blender. Use broad shapes, exaggerated bevels, painted edge wear and a few bold shadow tones. Try selective outlines on interactable objects. Compare screenshots with effects enabled and disabled in daylight and smoke. A gunner should still see the enemy silhouette and impact.
+
+Evaluate Humanoit with one rigged export through Blender. Check scale, skeleton, hand placement at the wheel and animation import before building a wardrobe. Verify rights for each asset before committing it.
+
+## When to reconsider
+
+If the [moving deck test](first-battle.md) fails under latency, isolate whether the issue is local collision, station transitions or network corrections. If custom movement prediction dominates the work, repeat that test in Unreal using Character Movement and a replicated ship before committing to production assets.
+
+If joining by browser link becomes essential, evaluate Three.js with TypeScript, physics and an authoritative server using the same test. A browser rendering demo alone cannot validate crew movement.
