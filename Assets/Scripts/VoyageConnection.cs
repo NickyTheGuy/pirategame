@@ -9,7 +9,15 @@ namespace PirateGame
     public sealed class VoyageConnection : MonoBehaviour
     {
         NetworkManager network;
-        string status;
+        DeckSession deck;
+        UnityTransport transport;
+        bool server, multiplayer;
+        float retryAt;
+        string address;
+        ushort port;
+        public bool Waiting => multiplayer && !deck.Playing;
+        public string Endpoint => $"{address}:{port}";
+        public DeckSession Deck => deck;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Launch()
@@ -27,36 +35,79 @@ namespace PirateGame
         {
             Application.runInBackground = true;
             var args = Environment.GetCommandLineArgs();
-            bool server = Array.Exists(args, arg => arg == "-server");
+            server = Array.Exists(args, arg => arg == "-server");
 #if UNITY_SERVER && !UNITY_EDITOR
             server = true;
 #endif
-            string address = Option(args, server ? "-bind" : "-connect", "127.0.0.1");
+            address = Option(args, server ? "-bind" : "-connect", "127.0.0.1");
             if (!IPAddress.TryParse(address, out var ip) ||
                 ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
-                !ushort.TryParse(Option(args, "-port", "7777"), out ushort port) || port == 0)
+                !ushort.TryParse(Option(args, "-port", "7777"), out port) || port == 0)
             {
                 Fail("Expected IPv4 address and port 1-65535");
                 return;
             }
 
-            var transport = (UnityTransport)network.NetworkConfig.NetworkTransport;
-            transport.SetConnectionData(address, port, server ? address : null);
-            network.OnTransportFailure += () => Fail("Transport failed");
+            transport = (UnityTransport)network.NetworkConfig.NetworkTransport;
+            network.OnTransportFailure += TransportFailed;
             network.OnConnectionEvent += OnConnection;
-            status = $"Connecting to {address}:{port}";
+            deck = gameObject.AddComponent<DeckSession>();
             if (server)
             {
+                transport.SetConnectionData(address, port, address);
                 Application.targetFrameRate = 60;
-                if (network.StartServer())
-                    Debug.Log($"Voyage listening on {address}:{port}");
-                else
+                if (!network.StartServer())
+                {
                     Fail("Unable to start server");
+                    return;
+                }
+                deck.Begin(network);
+                deck.RegisterMessages();
+                Debug.Log($"Voyage listening on {Endpoint}");
+                return;
             }
-            else if (!network.StartClient())
-                Fail("Unable to start client");
 
-            if (network.IsListening) gameObject.AddComponent<DeckSession>().Begin(network);
+            deck.Begin(network);
+            transport.ConnectTimeoutMS = 500;
+            transport.MaxConnectAttempts = 8;
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                gameObject.AddComponent<VoyageMenu>().Initialize(this);
+            if (Array.IndexOf(args, "-solo") >= 0) deck.Play(true);
+            else if (Array.IndexOf(args, "-connect") >= 0 || Application.isBatchMode) Join();
+        }
+
+        public void Join()
+        {
+            multiplayer = true;
+            retryAt = 0;
+        }
+
+        void Update()
+        {
+            if (!Waiting || network.IsListening || network.ShutdownInProgress || Time.unscaledTime < retryAt) return;
+            Debug.Log($"Waiting for crew server at {Endpoint}");
+            transport.SetConnectionData(address, port);
+            retryAt = Time.unscaledTime + 2;
+            if (network.StartClient()) deck.RegisterMessages();
+        }
+
+        public void ReturnToMenu()
+        {
+            multiplayer = false;
+            deck.Leave();
+            if (network.IsListening) network.Shutdown(true);
+        }
+
+        void TransportFailed()
+        {
+            if (server) Fail("Transport failed");
+            else if (multiplayer) Retry();
+        }
+
+        void Retry()
+        {
+            deck.Leave();
+            retryAt = Time.unscaledTime + 1;
         }
 
         static string Option(string[] args, string key, string fallback)
@@ -69,26 +120,16 @@ namespace PirateGame
         void OnConnection(NetworkManager manager, ConnectionEventData data)
         {
             Debug.Log($"Voyage {data.EventType} id={data.ClientId}");
-            if (manager.IsServer) return;
-            if (data.EventType == ConnectionEvent.ClientConnected)
-                status = $"Connected as crew member {data.ClientId}";
-            else if (data.EventType == ConnectionEvent.ClientDisconnected)
-                status = "Disconnected. Start the server and relaunch the client.";
+            if (!multiplayer) return;
+            if (data.EventType == ConnectionEvent.ClientConnected) deck.Play(false);
+            if (data.EventType == ConnectionEvent.ClientDisconnected) Retry();
         }
 
         void Fail(string message)
         {
-            status = message;
             Debug.LogError(message);
+            enabled = false;
             Application.Quit(1);
         }
-
-#if !UNITY_SERVER || UNITY_EDITOR
-        void OnGUI()
-        {
-            if (network != null && !network.IsServer && !network.IsConnectedClient)
-                GUI.Box(new Rect(16, 16, 370, 32), status);
-        }
-#endif
     }
 }

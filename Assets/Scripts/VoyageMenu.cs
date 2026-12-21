@@ -1,0 +1,176 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace PirateGame
+{
+    public sealed class VoyageMenu : MonoBehaviour
+    {
+        static readonly Color Ink = new Color32(9, 28, 39, 255);
+        static readonly Color Gold = new Color32(248, 194, 101, 255);
+        static readonly Color Paper = new Color32(255, 244, 218, 255);
+        VoyageConnection voyage;
+        DeckSession Deck => voyage.Deck;
+        Texture2D shade;
+        Font title;
+        GUIStyle label;
+        int width, height;
+        float lastEscape = -1, lastFullscreen = -1;
+
+        public void Initialize(VoyageConnection connection)
+        {
+            voyage = connection;
+            title = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Times New Roman", "Liberation Serif" }, 64);
+            shade = new Texture2D(128, 1) { wrapMode = TextureWrapMode.Clamp };
+            for (int i = 0; i < 128; i++)
+            {
+                Color c = Ink;
+                c.a = Mathf.SmoothStep(.98f, 0, Mathf.InverseLerp(24, 127, i));
+                shade.SetPixel(i, 0, c);
+            }
+            shade.Apply();
+        }
+
+        void Update()
+        {
+            var keys = Keyboard.current;
+            if (keys == null || !Application.isFocused) return;
+            if (keys.f11Key.wasPressedThisFrame) Shortcut(KeyCode.F11);
+            if (keys.escapeKey.wasPressedThisFrame) Shortcut(KeyCode.Escape);
+        }
+
+        // Window key messages and the Input System can report the same press.
+        void Shortcut(KeyCode key)
+        {
+            if (key == KeyCode.F11 && Time.unscaledTime - lastFullscreen > .15f)
+            {
+                lastFullscreen = Time.unscaledTime;
+                ToggleFullscreen();
+            }
+            if (key != KeyCode.Escape || Time.unscaledTime - lastEscape < .15f) return;
+            lastEscape = Time.unscaledTime;
+            if (voyage.Waiting) voyage.ReturnToMenu();
+            else if (Deck.Playing) SetMenu(!Deck.InMenu);
+        }
+
+        void SetMenu(bool open)
+        {
+            Deck.InMenu = open;
+            Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
+        }
+
+        void ToggleFullscreen()
+        {
+            if (Application.isEditor) return;
+            if (!Screen.fullScreen)
+            {
+                width = Screen.width;
+                height = Screen.height;
+                Screen.SetResolution(Screen.currentResolution.width, Screen.currentResolution.height,
+                    FullScreenMode.FullScreenWindow);
+            }
+            else
+            {
+                var desktop = Screen.currentResolution;
+                Screen.SetResolution(Mathf.Min(width > 0 ? width : 1280, desktop.width * 9 / 10),
+                    Mathf.Min(height > 0 ? height : 720, desktop.height * 9 / 10), FullScreenMode.Windowed);
+            }
+        }
+
+        void OnGUI()
+        {
+            if (!voyage) return;
+            if (Event.current.type == EventType.KeyDown && Application.isFocused)
+                Shortcut(Event.current.keyCode);
+            if (Deck.Playing && !Deck.InMenu) return;
+            label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
+            var previous = GUI.matrix;
+            float scale = Mathf.Min(Screen.width / 880f, Screen.height / 720f);
+            float x = Mathf.Min(Screen.width * .085f, 140 * scale);
+            GUI.DrawTexture(new Rect(0, 0, Mathf.Min(Screen.width, x + 780 * scale), Screen.height), shade);
+            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - 450 * scale) / 2, 0),
+                Quaternion.identity, Vector3.one * scale);
+
+            Compass();
+            Text(new Rect(0, 50, 520, 98), "Pirate Game", 73, Paper, serif: true);
+            if (voyage.Waiting)
+            {
+                Text(new Rect(0, 163, 420, 38), "Waiting for server" + new string('.', 1 + (int)(Time.unscaledTime * 2) % 3), 26, Paper);
+                Text(new Rect(0, 208, 440, 34), voyage.Endpoint, 19, Gold);
+                if (Button(264, "Cancel", false)) voyage.ReturnToMenu();
+            }
+            else if (Deck.Playing)
+            {
+                if (Button(178, "Resume", true)) SetMenu(false);
+                if (Button(258, "Main menu", false)) voyage.ReturnToMenu();
+            }
+            else
+            {
+                if (Button(178, "Singleplayer", true)) Deck.Play(true);
+                if (Button(258, "Multiplayer", false)) voyage.Join();
+            }
+
+            if (!Application.isEditor)
+            {
+                var box = new Rect(0, 352, 320, 44);
+                bool hover = box.Contains(Event.current.mousePosition);
+                Fill(new Rect(1, 363, 21, 21), Gold);
+                Fill(new Rect(3, 365, 17, 17), Ink);
+                if (Screen.fullScreen) Fill(new Rect(6, 368, 11, 11), Gold);
+                Text(new Rect(36, 352, 200, 44), "Fullscreen", 21, hover ? Gold : Paper);
+                Text(new Rect(267, 352, 53, 44), "F11", 17, Gold, TextAnchor.MiddleRight);
+                if (GUI.Button(box, GUIContent.none, GUIStyle.none)) ToggleFullscreen();
+                var quit = new Rect(0, 406, 110, 42);
+                Text(quit, "Quit game", 19, quit.Contains(Event.current.mousePosition) ? Gold : Paper);
+                if (GUI.Button(quit, GUIContent.none, GUIStyle.none)) Application.Quit();
+            }
+            GUI.matrix = previous;
+        }
+
+        void Compass()
+        {
+            var original = GUI.matrix;
+            var center = new Vector3(34, 25, 0);
+            for (int i = 0; i < 8; i++)
+            {
+                GUI.matrix = original * Matrix4x4.TRS(center, Quaternion.Euler(0, 0, 45 * i), Vector3.one);
+                float length = i % 2 == 0 ? 29 : 18;
+                for (int j = 0; j < 6; j++)
+                    Fill(new Rect(-3 + j * .5f, -length * (j + 1) / 6, 6 - j, length / 6 + .3f), Gold);
+            }
+            GUI.matrix = original;
+            Fill(new Rect(79, 24, 241, 1), Gold);
+        }
+
+        bool Button(float top, string caption, bool primary)
+        {
+            var r = new Rect(0, top, 320, 64);
+            bool hover = r.Contains(Event.current.mousePosition);
+            Fill(r, hover ? Paper : Gold);
+            if (!primary) Fill(new Rect(2, top + 2, 316, 60), hover ? new Color(.12f,.28f,.33f) : Ink);
+            var color = primary ? Ink : Paper;
+            Text(new Rect(22, top, 250, 64), caption, 25, color);
+            Text(new Rect(269, top - 3, 30, 64), "›", 36, color, TextAnchor.MiddleRight);
+            return GUI.Button(r, GUIContent.none, GUIStyle.none);
+        }
+
+        void Text(Rect r, string value, int size, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, bool serif = false)
+        {
+            label.font = serif ? title : null;
+            label.fontSize = size;
+            label.alignment = anchor;
+            label.normal.textColor = color;
+            GUI.Label(r, value, label);
+        }
+
+        static void Fill(Rect rect, Color color)
+        {
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, 0);
+        }
+
+        void OnDestroy()
+        {
+            Destroy(shade);
+            Destroy(title);
+        }
+    }
+}

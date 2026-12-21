@@ -2,7 +2,7 @@
 
 ## Accepted 2026-12-20 — Dedicated server
 
-Every player connects as a client. The dedicated server simulates the ship's position, rotation and momentum, crew positions relative to the deck, station occupancy, projectiles, damage, repairs and loot. The voyage can continue when any individual player leaves. This requires running a separate server process and budgeting for hosting.
+In multiplayer every player connects as a client. The dedicated server simulates the ship's position, rotation and momentum, crew positions relative to the deck, station occupancy, projectiles, damage, repairs and loot. The voyage can continue when any individual player leaves. This requires running a separate server process and budgeting for hosting.
 
 The server grants one nearby player the helm at a time. It validates steering inputs against the current occupant and their current turn at the wheel. Release or disconnect ends that permission. Discard delayed inputs from earlier turns, even if the same player returns. The ship keeps moving and everyone stays in the same deck coordinate system throughout.
 
@@ -17,6 +17,10 @@ Netcode for GameObjects and Unity Transport handle connections. Use separate pro
 Standardize development and Windows builds on 6000.7.1f1. Sharing one LTS patch reduces accidental asset conversions and differences between collaborators' builds. The cost is a one-time editor and server module installation, asset reimport and rebuild. Keep [ProjectVersion.txt](../ProjectSettings/ProjectVersion.txt) authoritative. Test future upgrades separately with the graphical client and the dedicated server smoke test.
 
 The editor migration moved Netcode for GameObjects from 2.14.0 to 3.2.1 and Unity Transport from 2.6.0 to 6.7.0. Rebuild the server and clients together. The Windows build script checks the installed editor version, including custom paths. The pull request check compares the project version with the [setup instructions](../README.md).
+
+## Accepted 2026-12-20 — Offline singleplayer
+
+Solo play runs the same deck simulation locally without starting a server or opening a port. It has no remote crew. Multiplayer still runs on a dedicated server. Keep future gameplay rules reusable in both modes and test both paths. Use the multiplayer test for networking changes even if the solo test passes.
 
 ## Planned experiments
 

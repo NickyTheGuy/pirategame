@@ -15,7 +15,7 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 
 ## Implementation
 
-- The dedicated server owns the simulation. All crew members are clients. Taking a station grants temporary permission to send inputs. Never transfer ship authority or change the deck coordinate system on a role swap.
+- The dedicated server owns the multiplayer simulation. All crew members are clients. Offline singleplayer runs the same rules locally. Taking a station grants temporary permission to send inputs. Never transfer ship authority or change the deck coordinate system on a role swap.
 
 - Keep simulation rules testable apart from rendering, audio and input. Give each gameplay result one authority. A cosmetic effect must never apply damage or grant loot.
 - Keep tuning values together with units. Reuse existing systems. Avoid speculative frameworks and unrelated features.

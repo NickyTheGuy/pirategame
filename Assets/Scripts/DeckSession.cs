@@ -46,50 +46,80 @@ namespace PirateGame
         bool walkTest;
         float joinedAt;
         bool sawJump, sawWalk;
+        bool solo;
+        public bool Playing { get; private set; }
+        public bool InMenu { get; set; }
+        ulong LocalId => solo ? 1UL : network.LocalClientId;
 
         public void Begin(NetworkManager manager)
         {
             network = manager;
             network.OnConnectionEvent += Connection;
-            if (network.IsServer)
-            {
-                network.CustomMessagingManager.RegisterNamedMessageHandler(InputMessage, ReceiveInput);
-                return;
-            }
-            network.CustomMessagingManager.RegisterNamedMessageHandler(StateMessage, ReceiveCrew);
+            if (network.IsServer) return;
             walkTest = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-walkTest");
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             eyes = Camera.main;
             view = gameObject.AddComponent<DeckView>();
             view.Create(eyes);
-            eyes.transform.SetPositionAndRotation(new Vector3(-1.3f, EyeHeight, -5), Quaternion.Euler(pitch, 0, 0));
+            Leave();
+        }
+
+        public void RegisterMessages()
+        {
+            if (network.IsServer)
+                network.CustomMessagingManager.RegisterNamedMessageHandler(InputMessage, ReceiveInput);
+            else
+                network.CustomMessagingManager.RegisterNamedMessageHandler(StateMessage, ReceiveCrew);
+        }
+
+        public void Leave()
+        {
+            Playing = solo = InMenu = false;
+            foreach (var sailor in crew.Values)
+                if (sailor.Model) Destroy(sailor.Model.gameObject);
+            crew.Clear();
+            if (!eyes) return;
+            Cursor.lockState = CursorLockMode.None;
+            eyes.transform.SetPositionAndRotation(new Vector3(-1.55f, 1.85f, -5.8f), Quaternion.Euler(6, -3, 0));
+        }
+
+        public void Play(bool offline)
+        {
+            solo = offline;
+            Playing = true;
+            command = default;
+            pitch = 9;
+            joinedAt = nextSend = Time.time;
+            sawJump = sawWalk = false;
+            if (solo)
+            {
+                crew[LocalId] = new Sailor { Pose = Spawn(LocalId) };
+                Debug.Log("Solo voyage started");
+            }
+            if (eyes)
+            {
+                eyes.transform.SetPositionAndRotation(Spawn(LocalId).Feet + Vector3.up * EyeHeight,
+                    Quaternion.Euler(pitch, 0, 0));
+                Cursor.lockState = CursorLockMode.Locked;
+            }
+        }
+
+        static Pose Spawn(ulong id)
+        {
+            int slot = (int)((id - 1) % 6);
+            var spawn = new Vector3(slot % 2 == 0 ? -1.3f : 1.3f, 0, -5 + slot / 2 * 1.6f);
+            return new Pose { Feet = spawn };
         }
 
         void Connection(NetworkManager sender, ConnectionEventData e)
         {
-            if (e.EventType == ConnectionEvent.ClientConnected)
-            {
-                if (sender.IsServer)
-                {
-                    int slot = (int)((e.ClientId - 1) % 6);
-                    var spawn = new Vector3(slot % 2 == 0 ? -1.3f : 1.3f, 0, -5 + slot / 2 * 1.6f);
-                    crew[e.ClientId] = new Sailor { Pose = new Pose { Feet = spawn } };
-                }
-                else
-                {
-                    joinedAt = Time.time;
-                    if (eyes) Cursor.lockState = CursorLockMode.Locked;
-                }
-            }
+            if (solo) return;
+            if (sender.IsServer && e.EventType == ConnectionEvent.ClientConnected)
+                crew[e.ClientId] = new Sailor { Pose = Spawn(e.ClientId) };
             if (e.EventType == ConnectionEvent.PeerDisconnected ||
                 e.EventType == ConnectionEvent.ClientDisconnected)
             {
                 if (crew.Remove(e.ClientId, out var sailor) && sailor.Model) Destroy(sailor.Model.gameObject);
-                if (!sender.IsServer && e.EventType == ConnectionEvent.ClientDisconnected)
-                {
-                    Cursor.lockState = CursorLockMode.None;
-                    enabled = false;
-                }
             }
         }
 
@@ -106,7 +136,15 @@ namespace PirateGame
 
         void FixedUpdate()
         {
-            if (!network.IsServer || !network.IsListening || crew.Count == 0) return;
+            if (solo)
+            {
+                if (InMenu) return;
+                var player = crew[LocalId];
+                player.Input = command;
+                player.LastInput = Time.time;
+                command.Jump = 0;
+            }
+            else if (!network.IsServer || !network.IsListening || crew.Count == 0) return;
             foreach (var sailor in crew.Values)
             {
                 if (Time.time - sailor.LastInput > .25f) sailor.Input.Move = Vector2.zero;
@@ -121,7 +159,7 @@ namespace PirateGame
                 pose.Feet = DeckLayout.Constrain(pose.Feet);
                 if (pose.Feet.y == 0) sailor.VerticalSpeed = 0;
             }
-            if (Time.fixedTime < nextSend) return;
+            if (solo || Time.fixedTime < nextSend) return;
             nextSend = Time.fixedTime + .039f;
             using var packet = new FastBufferWriter(4 + crew.Count * 24, Allocator.Temp);
             packet.WriteValueSafe(crew.Count);
@@ -136,7 +174,7 @@ namespace PirateGame
 
         void ReceiveCrew(ulong sender, FastBufferReader reader)
         {
-            if (sender != NetworkManager.ServerClientId) return;
+            if (!Playing || solo || sender != NetworkManager.ServerClientId) return;
             reader.ReadValueSafe(out int count);
             for (int i = 0; i < count; ++i)
             {
@@ -150,8 +188,19 @@ namespace PirateGame
                     if (eyes && id == network.LocalClientId) eyes.transform.position = feet + Vector3.up * EyeHeight;
                 }
                 sailor.Pose = new Pose { Feet = feet, Yaw = yaw };
-                if (walkTest && id == network.LocalClientId)
+            }
+        }
+
+        void Update()
+        {
+            if (!Playing) return;
+            command.Move = Vector2.zero;
+            if (InMenu) command.Jump = 0;
+            else if (walkTest)
+            {
+                if (crew.TryGetValue(LocalId, out var player))
                 {
+                    var feet = player.Pose.Feet;
                     sawJump |= feet.y > .3f;
                     if (!sawWalk && sawJump && feet.y == 0 && feet.z > -3)
                     {
@@ -159,22 +208,13 @@ namespace PirateGame
                         Debug.Log("Deck walk and jump confirmed");
                     }
                 }
-            }
-        }
-
-        void Update()
-        {
-            if (!network.IsConnectedClient || network.IsServer) return;
-            command.Move = Vector2.zero;
-            if (walkTest)
-            {
                 float t = Time.time - joinedAt;
                 if (t < 1.5f) command.Move = Vector2.up;
                 if (t > .3f && t < .55f) command.Jump = 1;
             }
             else if (eyes) ReadControls();
 
-            if (Time.time >= nextSend)
+            if (!solo && network.IsConnectedClient && Time.time >= nextSend)
             {
                 nextSend = Time.time + .025f;
                 using var packet = new FastBufferWriter(13, Allocator.Temp);
@@ -190,7 +230,7 @@ namespace PirateGame
             foreach (var pair in crew)
             {
                 var pose = pair.Value.Pose;
-                if (pair.Key == network.LocalClientId)
+                if (pair.Key == LocalId)
                 {
                     eyes.transform.position = Vector3.Lerp(eyes.transform.position, pose.Feet + Vector3.up * EyeHeight, blend);
                     eyes.transform.rotation = Quaternion.Euler(pitch, command.Yaw, 0);
@@ -209,7 +249,6 @@ namespace PirateGame
             var keys = Keyboard.current;
             var mouse = Mouse.current;
             if (keys == null || mouse == null || !Application.isFocused) return;
-            if (keys.escapeKey.wasPressedThisFrame) Cursor.lockState = CursorLockMode.None;
             if (mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
             if (Cursor.lockState != CursorLockMode.Locked) return;
             var delta = mouse.delta.ReadValue() * .11f;

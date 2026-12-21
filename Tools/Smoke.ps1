@@ -27,10 +27,26 @@ function Wait-EventLine($name, $pattern) {
 }
 
 try {
+    Start-Peer solo $client '-solo -walkTest'
+    Wait-EventLine solo 'Solo voyage started' | Out-Null
+    Wait-EventLine solo 'Deck walk and jump confirmed' | Out-Null
+    if (Select-String -Path "$logs/solo.log" -Pattern 'Waiting for crew server|Voyage listening|Voyage ClientConnected') {
+        throw 'Solo mode attempted networking'
+    }
+    $players.solo.Kill()
+
+    # Require a full retry before the dedicated server becomes available.
+    Start-Peer first $client '-connect 127.0.0.1 -walkTest'
+    Wait-EventLine first 'Waiting for crew server' | Out-Null
+    $deadline = (Get-Date).AddSeconds(45)
+    while (@(Select-String -Path "$logs/first.log" -Pattern 'Waiting for crew server').Count -lt 2) {
+        if ($players.first.HasExited -or (Get-Date) -gt $deadline) { throw "No retry in $logs/first.log" }
+        Start-Sleep -Milliseconds 200
+    }
     Start-Peer server $server '-bind 127.0.0.1'
     Wait-EventLine server "Voyage listening on 127\.0\.0\.1:$Port$" | Out-Null
     foreach ($name in 'first','second','replacement') {
-        Start-Peer $name $client '-connect 127.0.0.1 -walkTest'
+        if ($name -ne 'first') { Start-Peer $name $client '-connect 127.0.0.1 -walkTest' }
         $id = Wait-EventLine $name 'Voyage ClientConnected id=(\d+)'
         Wait-EventLine server "Voyage ClientConnected id=$id$" | Out-Null
         Wait-EventLine $name 'Deck walk and jump confirmed' | Out-Null
@@ -49,7 +65,7 @@ try {
     if (Select-String -Path "$logs/*.log" -Pattern 'Exception:|Transport failed|\[Netcode\] Error') {
         throw "Runtime error in $logs"
     }
-    Write-Output "PASS - walk and jump confirmed, surviving client saw departure and replacement. Logs in $logs"
+    Write-Output "PASS - offline solo, late server, walk and jump, departure and replacement. Logs in $logs"
 }
 finally {
     foreach ($peer in $players.Values) {

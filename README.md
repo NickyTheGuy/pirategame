@@ -4,7 +4,16 @@
 
 A co-op PvE game about keeping a ship afloat long enough to bring the loot home. Steer into range, fire cannons, patch holes and sing together on the voyage back.
 
-**Current build** — Explore a stationary sloop in first person on an animated sea. Every crew member joins the dedicated server as a client. The server controls walking, jumping and collision with the mast and rails. [Ship movement and steering](docs/first-battle.md) come later.
+**Current build** — Explore a stationary sloop in first person on an animated sea. Play offline or join a dedicated crew server. [Ship movement and steering](docs/first-battle.md) come later.
+
+## Play
+
+Open `Builds/Client/PirateGame.exe` or press Play in Unity's Bootstrap scene.
+
+- **Singleplayer** goes straight to the deck without starting a server. Use `-solo` to skip the menu during testing.
+- **Multiplayer** waits for a dedicated server on this computer by default. You can start the server before or after selecting it. Cancel or press Esc to go back. For a LAN server, launch with `-connect <server-ipv4>` to join directly.
+- Walk with **WASD**, look with the mouse and jump with **Space**. **Esc** opens the in-game menu. Solo movement pauses while the menu is open. A multiplayer crew keeps playing.
+- In the Windows player, use **Fullscreen** in either menu or **F11** while playing. Windowed mode supports dragging the edges to resize. Unity's Game view uses the editor's own sizing controls.
 
 ## Windows setup
 
@@ -17,7 +26,7 @@ A co-op PvE game about keeping a ship afloat long enough to bring the loot home.
 ./Tools/Smoke.ps1
 ```
 
-The first command builds both Windows executables. For a custom install, supply `-Editor` with the full path to Unity.exe. The smoke test starts a local server on UDP 17777, connects two clients, terminates one and connects a replacement. Each client checks its walk, jump and landing against server updates. It stops its processes on exit. Find build and test logs under `Builds/`.
+The first command builds both Windows executables. For a custom install, supply `-Editor` with the full path to Unity.exe. The smoke test checks offline play, then starts a multiplayer client before the server on UDP 17777. It verifies reconnect attempts, movement, jumping, a second player and replacement after a disconnect. It stops its processes on exit. Find build and test logs under `Builds/`.
 
 ## Updating an existing checkout
 
@@ -25,21 +34,21 @@ Close Unity and save your work on your feature branch before bringing in the lat
 
 Allow time for Unity to reimport assets, then rebuild both executables. Everyone joining a voyage should use builds from the same revision. Coordinate future editor upgrades with the lead in a dedicated change.
 
-## Join a local voyage
+## Test two multiplayer windows
 
-Run the server and two clients in separate terminals. Leave the server running.
+Run the server and two clients in separate terminals. These commands deliberately use small windows so both fit on the same screen.
 
 ```powershell
 ./Builds/Server/PirateServer.exe -batchmode -nographics -logFile Builds/voyage.log
-./Builds/Client/PirateGame.exe -screen-fullscreen 0 -screen-width 960 -screen-height 540 -logFile Builds/crew1.log
-./Builds/Client/PirateGame.exe -screen-fullscreen 0 -screen-width 960 -screen-height 540 -logFile Builds/crew2.log
+./Builds/Client/PirateGame.exe -connect 127.0.0.1 -screen-fullscreen 0 -screen-width 960 -screen-height 540 -logFile Builds/crew1.log
+./Builds/Client/PirateGame.exe -connect 127.0.0.1 -screen-fullscreen 0 -screen-width 960 -screen-height 540 -logFile Builds/crew2.log
 ```
 
-Click a game window to capture the mouse. Use **WASD** to walk, **mouse** to look, **Space** to jump and **Esc** to release the cursor. Other players appear as sailors in colored coats. You can also open `Assets/Scenes/Bootstrap.unity` and press Play to join as a client. Restart Play or relaunch a client to reconnect.
+Click a game window to capture the mouse. Other players appear as sailors in colored coats. If the server stops, the client returns to the waiting screen and retries automatically.
 
 By default both sides use `127.0.0.1` on UDP port `7777`. On a trusted LAN use `-bind <server-ipv4>` on the server and `-connect <server-ipv4>` on clients. Pass `-port <number>` to all processes to change ports. This prototype has no authentication. Keep it off the public internet.
 
-To capture the first-person view, run the graphical client from the repository root with `-deckCapture`. It writes `Builds/Deck.png` after three seconds. The boat and sea are generated at runtime in `DeckView.cs`. Edit `DeckLayout.cs` for shared deck dimensions and collision bounds.
+To capture the first-person view, run the graphical client from the repository root with `-solo -deckCapture`. It writes `Builds/Deck.png` after three seconds. The boat and sea are generated at runtime in `DeckView.cs`. Edit `DeckLayout.cs` for shared deck dimensions and collision bounds.
 
 ## Build targets
 
