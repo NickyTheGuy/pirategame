@@ -2,7 +2,7 @@
 
 A co-op PvE game about keeping a ship afloat long enough to bring the loot home. Steer into range, fire cannons, patch holes and sing together on the voyage back.
 
-**Current build** — A dedicated server and a connection status screen. Every crew member joins as a client. The first gameplay milestone is [walking on a moving deck](docs/first-battle.md).
+**Current build** — Explore a stationary sloop in first person on an animated sea. Every crew member joins the dedicated server as a client. The server controls walking, jumping and collision with the mast and rails. [Ship movement and steering](docs/first-battle.md) come later.
 
 ## Windows setup
 
@@ -15,7 +15,7 @@ A co-op PvE game about keeping a ship afloat long enough to bring the loot home.
 ./Tools/Smoke.ps1
 ```
 
-The first command builds both Windows executables. For a custom install, supply `-Editor` with the full path to Unity.exe. The smoke test starts a local server on UDP 17777, connects two clients, terminates one and connects a replacement. It stops its processes on exit. Find build and test logs under `Builds/`.
+The first command builds both Windows executables. For a custom install, supply `-Editor` with the full path to Unity.exe. The smoke test starts a local server on UDP 17777, connects two clients, terminates one and connects a replacement. Each client checks its walk, jump and landing against server updates. It stops its processes on exit. Find build and test logs under `Builds/`.
 
 ## Join a local voyage
 
@@ -27,9 +27,11 @@ Run the server and two clients in separate terminals. Leave the server running.
 ./Builds/Client/PirateGame.exe -screen-fullscreen 0 -screen-width 960 -screen-height 540 -logFile Builds/crew2.log
 ```
 
-Each window should show a different crew ID. You can also open `Assets/Scenes/Bootstrap.unity` and press Play to join as a client. Restart Play or relaunch a client to reconnect.
+Click a game window to capture the mouse. Use **WASD** to walk, **mouse** to look, **Space** to jump and **Esc** to release the cursor. Other players appear as sailors in colored coats. You can also open `Assets/Scenes/Bootstrap.unity` and press Play to join as a client. Restart Play or relaunch a client to reconnect.
 
 By default both sides use `127.0.0.1` on UDP port `7777`. On a trusted LAN use `-bind <server-ipv4>` on the server and `-connect <server-ipv4>` on clients. Pass `-port <number>` to all processes to change ports. This prototype has no authentication. Keep it off the public internet.
+
+To capture the first-person view, run the graphical client from the repository root with `-deckCapture`. It writes `Builds/Deck.png` after three seconds. The boat and sea are generated at runtime in `DeckView.cs`. Edit `DeckLayout.cs` for shared deck dimensions and collision bounds.
 
 ## Build targets
 

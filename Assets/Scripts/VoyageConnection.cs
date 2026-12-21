@@ -18,7 +18,7 @@ namespace PirateGame
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport };
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 1, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }
@@ -55,6 +55,8 @@ namespace PirateGame
             }
             else if (!network.StartClient())
                 Fail("Unable to start client");
+
+            if (network.IsListening) gameObject.AddComponent<DeckSession>().Begin(network);
         }
 
         static string Option(string[] args, string key, string fallback)
@@ -84,7 +86,7 @@ namespace PirateGame
 #if !UNITY_SERVER || UNITY_EDITOR
         void OnGUI()
         {
-            if (network != null && !network.IsServer)
+            if (network != null && !network.IsServer && !network.IsConnectedClient)
                 GUI.Box(new Rect(16, 16, 370, 32), status);
         }
 #endif

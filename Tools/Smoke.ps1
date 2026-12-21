@@ -30,9 +30,10 @@ try {
     Start-Peer server $server '-bind 127.0.0.1'
     Wait-EventLine server "Voyage listening on 127\.0\.0\.1:$Port$" | Out-Null
     foreach ($name in 'first','second','replacement') {
-        Start-Peer $name $client '-connect 127.0.0.1'
+        Start-Peer $name $client '-connect 127.0.0.1 -walkTest'
         $id = Wait-EventLine $name 'Voyage ClientConnected id=(\d+)'
         Wait-EventLine server "Voyage ClientConnected id=$id$" | Out-Null
+        Wait-EventLine $name 'Deck walk and jump confirmed' | Out-Null
         if ($name -eq 'first') { $firstId = $id }
         if ($name -eq 'second') {
             if ($firstId -eq $id) { throw 'Duplicate crew ID' }
@@ -40,13 +41,15 @@ try {
             Wait-EventLine server "Voyage ClientDisconnected id=$firstId$" | Out-Null
         }
     }
+    Wait-EventLine second "Voyage PeerDisconnected id=$firstId$" | Out-Null
+    Wait-EventLine second "Voyage PeerConnected id=$id$" | Out-Null
     if ($players.second.HasExited -or (Select-String -Path "$logs/second.log" -Pattern 'Voyage ClientDisconnected')) {
         throw 'Remaining client lost connection'
     }
     if (Select-String -Path "$logs/*.log" -Pattern 'Exception:|Transport failed|\[Netcode\] Error') {
         throw "Runtime error in $logs"
     }
-    Write-Output "PASS - two clients joined, first disconnected, replacement joined. Logs in $logs"
+    Write-Output "PASS - walk and jump confirmed, surviving client saw departure and replacement. Logs in $logs"
 }
 finally {
     foreach ($peer in $players.Values) {

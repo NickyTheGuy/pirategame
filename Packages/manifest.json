@@ -7,6 +7,7 @@
     "com.unity.ugui": "2.6.0",
     "com.unity.netcode.gameobjects": "2.14.0",
     "com.unity.transport": "2.6.0",
+    "com.unity.modules.imageconversion": "1.0.0",
     "com.unity.modules.imgui": "1.0.0",
     "com.unity.modules.vectorgraphics": "1.0.0"
   }
