@@ -15,7 +15,7 @@ namespace PirateGame
         GUIStyle label;
         int width, height;
         bool settings;
-        static readonly (string action, string key)[] Bindings =
+        readonly (string action, string key)[] Bindings =
         {
             ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
             ("Interact / leave", "E"), ("Aim", "Mouse / arrows"), ("Fire", "Left click"),
