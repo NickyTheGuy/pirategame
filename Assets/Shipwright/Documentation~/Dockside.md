@@ -4,8 +4,8 @@ Crew and Ship upgrades share a Shipwright window. Recruit, rotate the full-body 
 
 ## Trying it in Unity
 
-1. Choose **Pirate Game > Shipwright > Ship upgrades**, then **Crew**. For the optional deck integration, turn on **Pirate Game > Shipwright > Enable B on deck** before Play and enter Singleplayer. Leave the gunnery preview off. A client built with this branch can also launch with `-solo -shipwrightPreview`.
-2. On the offline deck press **B** to open and close the window. Verify that walking and looking resume after closing. The standard launch and online play are unchanged.
+1. Open Singleplayer and press B while walking. Select Crew for recruitment. The editor inspection window is also available under Pirate Game > Shipwright > Ship upgrades. No launch flag is needed.
+2. On the offline deck press **B** to open and close the window. Verify that walking and looking resume after closing. Apply refit changes the ship for this solo voyage. Online play uses the original loadout.
 3. Select a recruit, drag to turn, scroll to zoom and right-drag to pan. Hire them and pick a duty other than their specialty. Switch tabs and check the assignment and appearance. Leaving the window open should never advance skills or trust.
 4. Choose **Pirate Game > Shipwright > Check upgrade rules** for repeatable checks, including progression with explicit work and service inputs.
 
@@ -17,4 +17,4 @@ The models are static inspection meshes. Live walking, animation, AI tasks, save
 
 The Shipwright geometry, scenery and UI shapes were drawn programmatically for Pirate Game. The [Smithsonian Ocean pirate history collection](https://ocean.si.edu/human-connections/history-cultures/pirates-golden-age) and period engravings of Anne Bonny, Mary Read and Bartholomew Roberts informed the clothing. No third-party scans or models are bundled.
 
-The Windows UI viewer uses the same menu and model code with a desktop renderer. Its captures show the inspection view. The C# runtime and editor assemblies compiled and the rule checks passed. Confirm the shader, controls and gameplay camera in a licensed Unity session before integration. The local batch build could not connect to Unity Licensing.
+The Unity Windows playtest covers the live ship and the inspection view. See [the Red Jackal test notes](../../../docs/red-jackal.md) for captures and the singleplayer refit test.

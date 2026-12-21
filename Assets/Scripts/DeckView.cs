@@ -1,15 +1,37 @@
 using System.Collections.Generic;
 using UnityEngine;
+using PirateGame.Shipwright;
 
 namespace PirateGame
 {
-    // Client-only blockout. Distances are local to the deck, with the mast at the origin.
+    // Client-only ship and crew. Distances are local to the deck, with the mast at the origin.
     public sealed class DeckView : MonoBehaviour
     {
-        const string Oak = "713D29", Trim = "E0A353", Tar = "322533", Paint = "174556";
+        const string Trim = "E0A353", Tar = "322533";
         readonly Dictionary<string, Material> paints = new();
         Material basePaint, ocean;
         Transform parent;
+        public Transform Ship { get; private set; }
+        Transform kit;
+        readonly MaterialPropertyBlock canvas = new();
+
+        public void Fit(Refit plan)
+        {
+            Ship.Find(ShipFittings.Workshop).gameObject.SetActive(plan[Berth.LowerDeck]==Shipwright.Part.Workshop);
+            foreach (Transform part in kit) part.gameObject.SetActive(part.name==plan[Berth.LowerDeck].ToString());
+            for (int i=0;i<2;i++)
+            {
+                var sail=plan[(Berth)i];
+                var name=ShipFittings.Sails[i];
+                var cloth=Ship.Find(name);
+                bool fitted=sail!=Shipwright.Part.Empty;
+                cloth.gameObject.SetActive(fitted);
+                var edging=Ship.Find(name+" boltrope");
+                if (edging) edging.gameObject.SetActive(fitted);
+                canvas.SetColor("_BaseColor",ShipFittings.Canvas(sail));
+                cloth.GetComponent<Renderer>().SetPropertyBlock(canvas);
+            }
+        }
 
         Material PaintFor(string hex)
         {
@@ -30,12 +52,6 @@ namespace PirateGame
             return part.transform;
         }
 
-        void Beam(string name, Vector3 a, Vector3 b, float width, float height, string color)
-        {
-            var beam = Part(name, (a + b) / 2, new Vector3(width, height, Vector3.Distance(a,b)), color);
-            beam.localRotation = Quaternion.FromToRotation(Vector3.forward, (b-a).normalized);
-        }
-
         void Round(Vector3 center, float radius, float height, string color)
         {
             Part("Turned wood", center, new Vector3(radius * 2, height / 2, radius * 2), color, PrimitiveType.Cylinder);
@@ -45,6 +61,12 @@ namespace PirateGame
         {
             if (!System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-deckCapture")) yield break;
             yield return new WaitForSecondsRealtime(3);
+            Capture("Deck");
+        }
+
+        public void Capture(string name)
+        {
+            System.IO.Directory.CreateDirectory("Builds");
             var camera = Camera.main;
             var target = RenderTexture.GetTemporary(1280, 720, 24);
             var previous = RenderTexture.active;
@@ -56,7 +78,7 @@ namespace PirateGame
             camera.targetTexture = null;
             RenderTexture.active = previous;
             RenderTexture.ReleaseTemporary(target);
-            System.IO.File.WriteAllBytes("Builds/Deck.png", image.EncodeToPNG());
+            System.IO.File.WriteAllBytes("Builds/" + name + ".png", image.EncodeToPNG());
             Destroy(image);
         }
 
@@ -82,61 +104,75 @@ namespace PirateGame
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.sharedMaterial = ocean;
 
-            parent = new GameObject("Sloop").transform;
             basePaint = Resources.Load<Material>("DeckPaint");
-            string[] wood = { "B67548", "C38451", "B7794C", "D0925A", "CB8954" };
-            for (int i = 0; i < 60; i++)
+            CreateSloop();
+        }
+
+        void CreateSloop()
+        {
+            var ship = Instantiate(Resources.Load<GameObject>("RedJackal"));
+            ship.name = "Red Jackal";
+            var root = ship.transform;
+            Ship = root;
+            // Resolve the FBX axis conversion from the exported station markers.
+            var helm = root.Find("Socket_Helm");
+            var starboard = root.Find("Socket_Starboard aft");
+            if (!helm || !starboard) throw new System.InvalidOperationException("Missing Red Jackal sockets");
+            if (helm.position.z > 0) root.Rotate(Vector3.up, 180, Space.World);
+            if (starboard.position.x < 0) root.localScale = Vector3.Scale(root.localScale, new Vector3(-1,1,1));
+            if (Vector3.Distance(helm.position, new Vector3(0,.45f,-9.565f)) > .02f)
+                throw new System.InvalidOperationException("Red Jackal FBX is out of scale");
+
+            kit=Instantiate(Resources.Load<GameObject>("JackalFittings")).transform;
+            var source=kit.Find(ShipFittings.Socket).localPosition;
+            kit.localScale=new Vector3(-Mathf.Sign(source.x),1,-Mathf.Sign(source.z));
+            kit.SetParent(root,true);
+            if (Vector3.Distance(kit.Find(ShipFittings.Socket).position,root.Find(ShipFittings.Socket).position)>.01f)
+                throw new System.InvalidOperationException("Hold modules are off their socket");
+            foreach (var mesh in ship.GetComponentsInChildren<MeshRenderer>())
             {
-                float z = DeckLayout.Stern + .125f + i * .25f;
-                float span = DeckLayout.WidthAt(z);
-                float seam = Mathf.Sin(i * 7.7f) * span * .57f;
-                foreach (int sign in new[] { -1, 1 })
-                {
-                    float end = span * sign;
-                    Part("Plank", new Vector3((end + seam)/2, -.1f, z),
-                        new Vector3(Mathf.Abs(end-seam)-.009f, .2f, .241f), wood[(i*3+sign+2)%5]);
-                }
+                var materials = mesh.sharedMaterials;
+                for (int i = 0; i < materials.Length; i++)
+                    materials[i] = ShipPaint(materials[i]);
+                mesh.sharedMaterials = materials;
             }
 
-            foreach (int sign in new[] { -1, 1 })
+            Fit(new Refit());
+
+            foreach (var point in new[] { new Vector3(-.85f,-.86f,-7.42f), new Vector3(-.55f,-.85f,-2.84f),
+                new Vector3(-.65f,-.86f,3.32f), new Vector3(-.35f,-.86f,6.35f) })
             {
-                Vector3 Edge(float z) => new Vector3(sign * DeckLayout.WidthAt(z), 0, z);
-                for (int z = -7; z <= 8; z++)
-                {
-                    var a = Edge(z);
-                    Part("Stanchion", a + Vector3.up * .47f, new Vector3(.18f, 1.04f, .18f), Oak);
-                    if (z == 8) break;
-                    var b = Edge(z+1);
-                    Beam("Hull", a - Vector3.up*.6f, b - Vector3.up*.6f, .21f, 2.2f, Paint);
-                    Beam("Gunwale", a + Vector3.up, b + Vector3.up, .27f, .12f, Trim);
-                    Beam("Bulwark", a + Vector3.up * .71f, b + Vector3.up * .71f, .14f, .19f, Paint);
-                }
-                foreach (float z in new[] { -2f, -.8f, .4f, 1.6f })
-                    Beam("Shroud", Edge(z) + Vector3.up, Vector3.up * 8.6f, .04f, .04f, Tar);
+                var lamp = new GameObject("Hold lantern").AddComponent<Light>();
+                lamp.transform.SetParent(root, true);
+                lamp.transform.position = point;
+                lamp.type = LightType.Point;
+                lamp.color = new Color(1, .63f, .29f);
+                lamp.range = 3.6f;
+                lamp.intensity = 2.2f;
             }
-            foreach (float z in new[] { DeckLayout.Bow, DeckLayout.Stern })
-            {
-                var extent = Vector3.right * DeckLayout.WidthAt(z);
-                var end = Vector3.forward * z;
-                Beam("Transom", end - extent - Vector3.up*.4f, end + extent - Vector3.up*.4f, .2f, 2.7f, Paint);
-                Beam("Cap", end - extent + Vector3.up, end + extent + Vector3.up, .26f, .12f, Trim);
-            }
-            Round(Vector3.up * 5, .22f, 10, Oak);
-            Round(Vector3.up * .19f, .42f, .38f, Paint);
-            foreach (float y in new[] { .35f, .62f, .72f, .82f, 2.4f, 3.3f, 8.7f })
-                Round(Vector3.up * y, y < .4f ? .44f : .24f, .08f, Trim);
-            Beam("Yard", new Vector3(-4,8,0), new Vector3(4,8,0), .19f, .19f, Oak);
-            for (int i = 0; i < 12; i++)
-            {
-                float x = (i - 5.5f) * .58f;
-                float bottom = 3.1f + x*x*.046f;
-                Part("Canvas", new Vector3(x,(bottom+8)/2,.27f), new Vector3(.58f,8-bottom,.07f),
-                    i % 2 == 0 ? "FFF0C3" : "F1DCA6");
-                Part("Sail trim", new Vector3(x,bottom+.16f,.27f), new Vector3(.58f,.19f,.09f),"AD3D35");
-            }
-            Beam("Bowsprit", new Vector3(0,.9f,7.7f), new Vector3(0,2,11.8f), .19f,.19f,Oak);
-            Beam("Stay", new Vector3(0,2,11.8f), Vector3.up*9, .045f,.045f,Tar);
         }
+
+        Material ShipPaint(Material imported)
+        {
+            var name = imported.name;
+            if (paints.TryGetValue(name, out var paint)) return paint;
+            var grain = Resources.Load<Texture2D>("JackalPaint/" + name);
+            paint = new Material(basePaint) { name = name };
+            paint.mainTexture = grain;
+            paint.color = grain ? Color.white : imported.color;
+            if (name == "Gold" || name == "Brass" || name == "Bronze" || name == "Iron")
+            {
+                paint.SetFloat("_Metallic", .32f);
+                paint.SetFloat("_Smoothness", .52f);
+            }
+            if (name == "Amber")
+            {
+                paint.EnableKeyword("_EMISSION");
+                paint.SetColor("_EmissionColor", new Color(2f, .86f, .13f));
+            }
+            return paints[name] = paint;
+        }
+
 
         public Transform MakeSailor(ulong id, Vector3 feet)
         {

@@ -21,21 +21,23 @@ namespace PirateGame.Shipwright
         public const int Width = 1360, Height = 820;
         internal const int Paper=0xFFF4D7, Ink=0x183D45, Gold=0xA14A1B, Mint=0x04736C,
             Muted=0x61533D, Edge=0xDAB773, Active=0xC2F1D4, Panel=0xFFF9E3;
-        static readonly string[] Names = { "Mainsail", "Jib", "Aft guns", "Fore guns",
-            "Aft room", "Midships", "Fore room" };
+        static readonly string[] Names = { "Mainsail", "Jib", "Port aft", "Port fore",
+            "Starboard aft", "Starboard fore", "Port bay" };
 
         public readonly Inspection View = new Inspection();
         public readonly ShipModel Vessel = new ShipModel();
         public readonly Refit Plan = new Refit();
-        public Berth Selected { get; private set; } = Berth.Main;
-        const int Outside=10, InsideHull=11, Less=12, More=13, Home=14, Markers=15;
+        public Berth Selected { get; private set; } = Berth.PortAft;
+        const int Outside=10, InsideHull=11, Less=12, More=13, Home=14, Markers=15, Remove=16;
         const int Undo = 100, Commit = 101, Option = 200;
         int hover = -1;
-        Berth lastDeck=Berth.Main, lastRoom=Berth.MidRoom;
-        string message = "Sloop";
-        public int First => View.Interior ? 4 : 0;
-        public int Last => View.Interior ? 7 : 4;
-        int Step => View.Interior ? 284 : 213;
+        Berth lastDeck=Berth.PortAft, lastRoom=Berth.LowerDeck;
+        string message = "Red Jackal";
+        public Func<Refit,bool> Install;
+        bool blocked;
+        public int First => View.Interior ? 6 : 0;
+        public int Last => View.Interior ? 7 : 6;
+        int Step => View.Interior ? 852 : 142;
 
         static bool Inside(float x, float y, int left, int top, int width, int height) =>
             x >= left && x < left + width && y >= top && y < top + height;
@@ -47,11 +49,11 @@ namespace PirateGame.Shipwright
             int ax=(int)Math.Round(point.X), ay=(int)Math.Round(point.Y);
             int side=View.Right.X<0 ? -1 : 1;
             int dx=slot==0 ? -60*side : slot==1 ? 58*side :
-                slot==2 ? -29*side : slot==3 ? 29*side : 0;
-            int dy=slot<2 ? -38 : slot<4 ? 44 : 35;
+                slot==6 ? 0 : (slot%2==0 ? -26 : 26)*side;
+            int dy=slot<2 ? -38 : slot==6 ? 47 : ((slot>=4)==(View.Forward.Z<0) ? 48 : -51);
             x=Math.Max(Inspection.X+21,Math.Min(Inspection.X+Inspection.W-21,ax+dx));
             y=Math.Max(Inspection.Y+21,Math.Min(Inspection.Y+Inspection.H-21,ay+dy));
-            return View.Pins && slot>=First && slot<Last && point.Z>.1f &&
+            return !View.Interior && View.Pins && slot>=First && slot<Last && point.Z>.1f &&
                 Inside(ax,ay,Inspection.X+3,Inspection.Y+3,Inspection.W-6,Inspection.H-6);
         }
 
@@ -66,6 +68,7 @@ namespace PirateGame.Shipwright
             if(Inside(x,y,560,105,46,42)) return Less;
             if(Inside(x,y,678,105,46,42)) return More;
             if(Inside(x,y,737,105,135,42)) return Home;
+            if (Plan[Selected]!=Part.Empty && Inside(x,y,1202,151,104,44)) return Remove;
             for(int i=First;i<Last;i++)
                 if(Inside(x,y,32+(i-First)*Step,588,Step-12,72)) return i;
             if(OverModel(x,y))
@@ -108,14 +111,20 @@ namespace PirateGame.Shipwright
         {
             int id = Hit(x,y);
             if (id < 0) return;
+            blocked=false;
             if (id == ShipTab || id == CrewTab || ManagingCrew) CrewClick(id);
             else if (id == Undo) { Plan.Revert(); message = "Changes reverted"; }
-            else if (id == Commit) { Plan.Apply(); message = "Refit applied"; }
+            else if (id == Commit)
+            {
+                if (Install != null && !Install(Plan)) blocked=true;
+                else { Plan.Apply(); message = "Refit applied"; }
+            }
+            else if (id == Remove) { Plan.Fit(Selected,Part.Empty); message="Red Jackal"; }
             else if (id >= Option)
             {
                 var next = (Part)(id - Option);
                 Plan.Fit(Selected, Plan[Selected] == next ? Part.Empty : next);
-                message = "Sloop";
+                message = "Red Jackal";
             }
             else if (id == Outside || id == InsideHull)
             {
@@ -128,7 +137,11 @@ namespace PirateGame.Shipwright
             }
             else if(id==Home) View.Reset(View.Interior);
             else if(id==More || id==Less) View.Magnify(id==More ? 1.22f : 1/1.22f);
-            else if(id==Markers) View.Pins=!View.Pins;
+            else if(id==Markers)
+            {
+                if(View.Interior) View.ToggleHull();
+                else View.Pins=!View.Pins;
+            }
             else
             {
                 Selected=(Berth)id;
@@ -172,8 +185,9 @@ namespace PirateGame.Shipwright
                 ButtonFace(c,id,x,105,width,40,title,true,active,false,16);
             }
             Button(Outside,32,145,"Exterior",!View.Interior);
-            Button(InsideHull,182,172,"Below deck  "+s.Rooms+"/3",View.Interior);
-            Button(Markers,398,152,View.Pins ? "Hide markers" : "Show markers");
+            Button(InsideHull,182,172,"Below deck  "+s.Rooms+"/1",View.Interior);
+            Button(Markers,398,152,View.Interior ? (View.Hull ? "Isolate fitting" : "Show hull")
+                : View.Pins ? "Hide markers" : "Show markers");
             Button(Less,560,46,"−");
             c.Text(642,126,16,Math.Round(View.Zoom*100)+"%",Muted,true,true);
             Button(More,678,46,"+");
@@ -188,7 +202,7 @@ namespace PirateGame.Shipwright
 
         public void DrawMarkers(Chart c)
         {
-            if (ManagingCrew) return;
+            if (ManagingCrew || View.Interior) return;
             for(int i=First;i<Last;i++)
             {
                 if(!Pin(i,out int x,out int y)) continue;
@@ -216,14 +230,23 @@ namespace PirateGame.Shipwright
             var slot=(Berth)i;
             var part=Plan[slot];
             bool current=slot==Selected,empty=part==Part.Empty;
-            int x=32+(i-First)*Step,y=588,w=Step-12;
+            int x=32+(i-First)*Step,y=588,w=Step-8;
             int tint=current ? Gold : hover==i ? Ink : empty ? Muted : Mint;
             Frame(c,x,y,w,72,current ? 0xFFE58F : hover==i ? Panel : Paper,tint,current ? 3 : 1);
             if (Plan.Changed(slot)) c.Shape(Gold,x+w-14,y,x+w,y,x+w,y+14);
-            if(empty) Plus(c,x+29,y+36,tint);
-            else SloopArt.Icon(c,part,x+29,y+36,tint);
-            c.Text(x+57,y+20,14,Names[i].ToUpperInvariant(),tint,true);
-            c.Text(x+57,y+47,18,empty ? "Empty slot" : Info(part).Name,Ink,true);
+            if(View.Interior)
+            {
+                if(empty) Plus(c,x+35,y+36,tint);
+                else SloopArt.Icon(c,part,x+35,y+36,tint);
+                c.Text(x+71,y+20,14,"PORT BAY   /   ONE LOWER-DECK SLOT",tint,true);
+                c.Text(x+71,y+47,20,empty ? "Empty bay" : Info(part).Name,Ink,true);
+                c.Text(x+413,y+36,17,"Find this bay aft of the mast, on the port side.",Muted);
+            }
+            else
+            {
+                c.Text(x+w/2,y+21,12,Names[i].ToUpperInvariant(),tint,true,true);
+                c.Text(x+w/2,y+47,16,empty ? "+  Empty" : Info(part).Name,Ink,true,true);
+            }
         }
 
         void DrawOptions(Chart c, Stats s)
@@ -234,7 +257,8 @@ namespace PirateGame.Shipwright
             string section = type==Group.Room ? "BELOW DECK" : type==Group.Sail ? "RIGGING" : "ARMAMENT";
             c.Text(919,139,14,section+"   /   "+Names[i].ToUpperInvariant(),Gold,true);
             c.Text(918,174,27,type==Group.Room ? "Choose a room" :
-                type==Group.Sail ? "Choose a sail" : "Choose a gun pair",Ink,true,false,true);
+                type==Group.Sail ? "Choose a sail" : "Choose a gun",Ink,true,false,true);
+            if(Plan[Selected]!=Part.Empty) ButtonFace(c,Remove,1202,151,104,40,"Remove",true,false,false,15);
             int y=205;
             foreach (var part in Choices(Selected))
             {
@@ -263,11 +287,10 @@ namespace PirateGame.Shipwright
             }
             else
             {
-                c.Text(923,518,17,"Each pair adds a gun on both sides.",Ink);
-                c.Text(923,551,17,"Swivels use 1 crew. Long guns use 2",Muted);
-                c.Text(923,576,17,"and cost 0.5 kn. Carronades use 3",Muted);
-                c.Text(923,601,17,"and cost 1 kn per pair.",Muted);
-                c.Text(923,634,17,s.Batteries+" / 2 pairs fitted",Mint,true);
+                c.Text(923,518,17,"Select a station below the ship.",Ink);
+                c.Text(923,551,17,"Fit a gun or remove it, then apply the refit.",Muted);
+                c.Text(923,586,17,"Port and starboard can differ.",Muted);
+                c.Text(923,626,19,s.Batteries+" / 4 cannons fitted",Mint,true);
             }
         }
 
@@ -277,8 +300,9 @@ namespace PirateGame.Shipwright
         void DrawStats(Chart c, Stats now, Stats old)
         {
             bool rooms = Kind(Selected)==Group.Room;
-            c.Text(32,692,15, rooms ? "CREW EFFECTS" : "SHIP PERFORMANCE",Gold,true);
-            c.Text(287,692,16,"Drag to orbit     /     Scroll to zoom     /     Right-drag to pan     /     Click a fitted part to remove it",Muted);
+            c.Text(32,692,15, rooms ? "PLANNED EFFECTS" : "PLANNED STATS",Gold,true);
+            c.Text(255,692,16,blocked ? "Step clear of the empty station before fitting it. Close with B and move aside." :
+                "Drag to orbit      /      Scroll to zoom      /      Right-drag to pan      /      Apply refit to install      /      B to close",blocked ? Gold : Muted);
             int x=32;
             void Stat(string name, int value, int previous, string unit="", bool tenths=false, bool lower=false)
             {
@@ -296,17 +320,17 @@ namespace PirateGame.Shipwright
                 Stat("Water / stroke",now.WaterPerStroke,old.WaterPerStroke," L");
                 Stat("Revive time",now.ReviveTenths,old.ReviveTenths," s",true,true);
                 Stat("Stamina",now.Stamina,old.Stamina);
-                Stat("Reload time",now.ReloadTenths,old.ReloadTenths," s",true,true);
+                Stat("Live reload",now.ReloadTenths,old.ReloadTenths," s",true,true);
                 Stat("Cargo",now.Crates,old.Crates," crates");
             }
             else
             {
                 Stat("Top speed",now.Speed,old.Speed," kn",true);
                 Stat("Handling",now.Handling,old.Handling);
-                Stat("Broadside",now.Damage,old.Damage," dmg");
-                Stat("Full volley range",now.Range,old.Range," m");
+                Stat("Port broadside",now.Damage,old.Damage," dmg");
+                Stat("Starboard broadside",now.Starboard,old.Starboard," dmg");
                 Stat("Gunners needed",now.Crew,old.Crew,"",false,true);
-                Stat("Reload time",now.ReloadTenths,old.ReloadTenths," s",true,true);
+                Stat("Live reload",now.ReloadTenths,old.ReloadTenths," s",true,true);
             }
         }
     }

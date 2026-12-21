@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 using UnityEngine.Rendering;
 using V = System.Numerics.Vector3;
 
@@ -8,14 +9,71 @@ namespace PirateGame.Shipwright
     sealed class ShipRenderer : System.IDisposable
     {
         readonly Mesh mesh = new Mesh { name="Inspection sloop", hideFlags=HideFlags.HideAndDontSave };
-        readonly Material material;
+        readonly Material material, hull;
+        readonly MaterialPropertyBlock props = new();
+        readonly List<Piece> pieces = new();
+        sealed class Piece
+        {
+            public Mesh mesh;
+            public string name;
+            public Matrix4x4 matrix;
+            public bool kit;
+            public Texture[] maps;
+            public Color[] colors;
+        }
         RenderTexture target;
         readonly CommandBuffer commands = new CommandBuffer { name="Shipwright inspection" };
         int version = -1, pose = -1;
 
         public ShipRenderer()
         {
+            hull = new Material(Resources.Load<Shader>("JackalInspection")) { hideFlags=HideFlags.HideAndDontSave };
+            Read("RedJackal",false);
+            Read("JackalFittings",true);
             material = new Material(Resources.Load<Shader>("ShipInspection")) { hideFlags=HideFlags.HideAndDontSave };
+        }
+
+        void Read(string name,bool kit)
+        {
+            var root=Resources.Load<GameObject>(name).transform;
+            var toChart=Matrix4x4.Scale(new Vector3(1,1,-1))*Matrix4x4.Rotate(Quaternion.Euler(0,90,0))*ShipFittings.Align(root);
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
+            {
+                var mats=r.sharedMaterials;
+                var p=new Piece { name=r.name, kit=kit, mesh=r.GetComponent<MeshFilter>().sharedMesh,
+                    matrix=toChart*r.localToWorldMatrix, maps=new Texture[mats.Length], colors=new Color[mats.Length] };
+                for (int i=0;i<mats.Length;i++)
+                {
+                    var mat=mats[i];
+                    var texture=Resources.Load<Texture2D>("JackalPaint/"+mat.name);
+                    p.maps[i]=texture ? texture : Texture2D.whiteTexture;
+                    p.colors[i]=texture ? Color.white : mat.color;
+                }
+                pieces.Add(p);
+            }
+        }
+
+        void DrawShip(UpgradeMenu menu, Matrix4x4 vp)
+        {
+            bool inside=menu.View.Interior;
+            hull.SetMatrix("_ShipVP",vp);
+            hull.SetVector("_LightDir", (Vec(menu.View.Up)*.78f - Vec(menu.View.Right)*.47f
+                - Vec(menu.View.Forward)*.62f).normalized);
+            hull.SetFloat("_Cut",inside ? 1 : 0);
+            foreach (var p in pieces)
+            {
+                if (inside && !p.kit && (!ShipFittings.Inside(p.name) ||
+                    (!menu.View.Hull && p.name!=ShipFittings.Workshop))) continue;
+                if (!ShipFittings.Visible(p.name,p.kit,menu.Plan,out var scale,out var tint)) continue;
+                var matrix=p.matrix*Matrix4x4.Scale(scale);
+                for(int i=0;i<p.maps.Length;i++)
+                {
+                    props.SetTexture("_MainTex",p.maps[i]);
+                    var color=p.colors[i]*tint;
+                    props.SetVector("_Paint",QualitySettings.activeColorSpace==ColorSpace.Linear ? color.linear : color);
+                    commands.DrawMesh(p.mesh,matrix,hull,i,0,props);
+                }
+            }
         }
 
         void Resize(Inspection v)
@@ -33,6 +91,7 @@ namespace PirateGame.Shipwright
 
         void Upload(ShipModel model)
         {
+            if(model.Faces.Count==0) { mesh.Clear(); return; }
             int count=model.Faces.Count*3;
             var positions=new Vector3[count];
             var colors=new Color32[count];
@@ -69,12 +128,14 @@ namespace PirateGame.Shipwright
             camera.SetRow(1,Row(view.Up));
             camera.SetRow(2,Row(-view.Forward));
             float fov=2*Mathf.Atan(.5f*view.Height/Inspection.Focal)*Mathf.Rad2Deg;
-            var projection=Matrix4x4.Perspective(fov,view.Width/(float)view.Height,.08f,90f);
-            material.SetMatrix("_ShipVP",GL.GetGPUProjectionMatrix(projection,true)*camera);
+            var projection=Matrix4x4.Perspective(fov,view.Width/(float)view.Height,.08f,220f);
+            var vp=GL.GetGPUProjectionMatrix(projection,true)*camera;
+            material.SetMatrix("_ShipVP",vp);
             commands.Clear();
             commands.SetRenderTarget(target);
             commands.ClearRenderTarget(true,true,Color.clear);
-            commands.DrawMesh(mesh,Matrix4x4.identity,material,0,0);
+            if (!menu.ManagingCrew) DrawShip(menu,vp);
+            if (mesh.vertexCount>0) commands.DrawMesh(mesh,Matrix4x4.identity,material,0,0);
             Graphics.ExecuteCommandBuffer(commands);
             return target;
         }
@@ -83,7 +144,7 @@ namespace PirateGame.Shipwright
         {
             commands.Release();
             if(target) { target.Release(); Release(target); }
-            Release(material); Release(mesh);
+            Release(material); Release(hull); Release(mesh);
         }
 
         static void Release(Object item)

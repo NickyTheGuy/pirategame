@@ -2,13 +2,13 @@ using UnityEngine;
 
 namespace PirateGame.Gunnery
 {
-    // Disposable local preview. All lengths in metres, angles in degrees.
+    // Shared ballistics for the offline world and the dedicated server. All lengths in metres, angles in degrees.
     public sealed class GunCycle
     {
         public const float Reload = 3.2f, Speed = 29, Gravity = 9.81f, Sea = -1.4f;
         public const float SpreadDegrees = 1.1f; // Half-angle of the smoothbore shot cone.
-        public static readonly Vector3 Station = new(2,0,2);
-        public static readonly Vector3 Target = new(38,0,2);
+        public readonly Vector3 Target;
+        public GunCycle(Vector3 target) => Target = target;
         public float Traverse, Elevation = 5, Remaining;
         public Vector3 Position, Velocity;
         public bool Flying;
@@ -39,7 +39,7 @@ namespace PirateGame.Gunnery
             // Resolve the first crossing along the parabola even on a long frame.
             float vy = Velocity.y;
             float waterTime = (vy + Mathf.Sqrt(vy*vy + 2*Gravity*Mathf.Max(0,Position.y-Sea))) / Gravity;
-            float boardTime = Velocity.x > 0 ? (Target.x-Position.x)/Velocity.x : -1;
+            float boardTime = Mathf.Abs(Velocity.x) > .001f ? (Target.x-Position.x)/Velocity.x : -1;
             Vector3 At(float t) => Position + Velocity*t + Vector3.down*(.5f*Gravity*t*t);
             if (boardTime > 0 && boardTime <= Mathf.Min(dt,waterTime))
             {

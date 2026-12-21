@@ -1,4 +1,3 @@
-using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -6,11 +5,10 @@ using Cursor = UnityEngine.Cursor;
 
 namespace PirateGame.Shipwright
 {
-    // Optional UI in the existing offline deck scene. No networking or alternate game loop.
+    // Owns the offline shipwright panel for one voyage.
     [DefaultExecutionOrder(-105)]
     public sealed class ShipwrightPreview : MonoBehaviour
     {
-        const string Flag = "-shipwrightPreview";
         DeckSession deck;
         UIDocument document;
         PanelSettings settings;
@@ -19,60 +17,28 @@ namespace PirateGame.Shipwright
         bool savedVisibility;
         CursorLockMode savedLock;
 
-#if UNITY_EDITOR
-        const string PlayMenu="Pirate Game/Shipwright/Enable B on deck";
-        [UnityEditor.MenuItem(PlayMenu)]
-        static void Toggle()
+        public bool IsOpen => opened;
+        internal UpgradeMenu Menu => menu;
+        internal ShipUpgradePanel Panel { get; private set; }
+        public void Initialize(DeckSession session) => deck=session;
+        public void ResetVoyage()
         {
-            bool on=!UnityEditor.SessionState.GetBool(PlayMenu,false);
-            UnityEditor.SessionState.SetBool(PlayMenu,on);
-            UnityEditor.Menu.SetChecked(PlayMenu,on);
-        }
-
-        [UnityEditor.MenuItem(PlayMenu,true)]
-        static bool Check()
-        {
-            UnityEditor.Menu.SetChecked(PlayMenu,UnityEditor.SessionState.GetBool(PlayMenu,false));
-            return !Application.isPlaying;
-        }
-#endif
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Launch()
-        {
-#if !UNITY_SERVER || UNITY_EDITOR
-            var args=System.Environment.GetCommandLineArgs();
-            bool Has(string option) => System.Array.IndexOf(args,option)>=0;
-            bool requested=Has(Flag);
-#if UNITY_EDITOR
-            requested |= UnityEditor.SessionState.GetBool(PlayMenu,false);
-#endif
-            if (!requested || Application.isBatchMode || Has("-server") || Has("-walkTest") ||
-                Has("-gunnerPreview") || SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
-            new GameObject("Shipwright dockside UI").AddComponent<ShipwrightPreview>();
-#endif
+            Close();
+            menu=null;
         }
 
         void Update()
         {
-            var network=NetworkManager.Singleton;
-            if (!deck && network) deck=network.GetComponent<DeckSession>();
-            if (!deck || !deck.Playing || deck.InMenu || !network || network.IsListening)
-            {
-                Close();
-                if (!deck || !deck.Playing || (network && network.IsListening)) menu=null;
-                return;
-            }
             var keyboard=Keyboard.current;
-            if (!Application.isFocused || keyboard==null || !keyboard.bKey.wasPressedThisFrame) return;
+            if (!deck || !deck.Playing || deck.InMenu || !deck.IsSolo || !Application.isFocused ||
+                keyboard==null || !keyboard.bKey.wasPressedThisFrame) return;
+            Toggle();
+        }
+
+        public void Toggle()
+        {
             if (opened) { Close(); return; }
-            // The gunnery preview has its own station lock with no owner token.
-            // Never take it from another preview.
-            if (FindAnyObjectByType<Gunnery.GunnerPreview>())
-            {
-                Debug.Log("Close the gunnery preview before using the dockside UI.");
-                return;
-            }
+            if (!deck.Playing || !deck.IsSolo || deck.InMenu || deck.StationLocked) return;
             Open();
         }
 
@@ -92,12 +58,13 @@ namespace PirateGame.Shipwright
             if (menu==null)
             {
                 menu=new UpgradeMenu();
-                menu.OpenCrew();
+                menu.Install=deck.TryRefit;
             }
             document.gameObject.SetActive(true);
             var ui=document.rootVisualElement;
             ui.style.flexGrow=1;
-            ui.Add(new ShipUpgradePanel(menu));
+            Panel=new ShipUpgradePanel(menu);
+            ui.Add(Panel);
             savedLock=Cursor.lockState;
             savedVisibility=Cursor.visible;
             deck.SetStationLock(true);
@@ -110,6 +77,7 @@ namespace PirateGame.Shipwright
         {
             if (!opened) return;
             opened=false;
+            Panel=null;
             if (document)
             {
                 document.rootVisualElement?.Clear();

@@ -48,6 +48,7 @@ namespace PirateGame
             }
             if (key != KeyCode.Escape || Time.unscaledTime - lastEscape < .15f) return;
             lastEscape = Time.unscaledTime;
+            if (Deck.Shipyard && Deck.Shipyard.IsOpen) { Deck.Shipyard.Toggle(); return; }
             if (voyage.Waiting) voyage.ReturnToMenu();
             else if (Deck.Playing) SetMenu(!Deck.InMenu);
         }
@@ -81,7 +82,25 @@ namespace PirateGame
             if (!voyage) return;
             if (Event.current.type == EventType.KeyDown && Application.isFocused)
                 Shortcut(Event.current.keyCode);
-            if (Deck.Playing && !Deck.InMenu) return;
+            if (Deck.Playing && !Deck.InMenu)
+            {
+                if (Deck.IsSolo && !Deck.StationLocked)
+                {
+                    var entry=new Rect(20, Screen.height-56, 164, 36);
+                    Fill(entry,Ink);
+                    label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
+                    Text(entry,"[B]  Shipwright",17,Gold,TextAnchor.MiddleCenter);
+                }
+                var hint = Deck.LadderHint;
+                if (hint != null)
+                {
+                    var box = new Rect((Screen.width - 210) / 2f, Screen.height * .74f, 210, 36);
+                    Fill(box, Ink);
+                    label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
+                    Text(box, hint, 18, Gold, TextAnchor.MiddleCenter);
+                }
+                return;
+            }
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
             var previous = GUI.matrix;
             float scale = Mathf.Min(Screen.width / 880f, Screen.height / 720f);
