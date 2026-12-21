@@ -4,7 +4,7 @@
 
 A co-op PvE game about keeping a ship afloat long enough to bring the loot home. Steer into range, fire cannons, patch holes and sing together on the voyage back.
 
-**Current build** — Explore the stationary Red Jackal in first person and fire all four deck guns at practice targets. Play offline or join a dedicated crew server. [Ship movement and steering](docs/first-battle.md) come later.
+**Current build** - Walk the stationary Red Jackal, fire the four deck guns and [save a flooding sloop](docs/red-jackal.md#damage-control). Play offline or join a dedicated crew server. [Ship movement and steering](docs/first-battle.md) come later.
 
 ## Play
 
@@ -14,6 +14,7 @@ Open `Builds/Client/PirateGame.exe` or press Play in Unity's Bootstrap scene.
 - **Multiplayer** waits for a dedicated server on this computer by default. You can start the server before or after selecting it. Cancel or press Esc to go back. For a LAN server, launch with `-connect <server-ipv4>` to join directly.
 - Walk with **WASD**, look with the mouse and jump on the upper deck with **Space**. Walk up the two stern steps and around either side of the wheel. Approach the hatch just forward of the mast and press **F** when prompted. Press **F** at the foot of the ladder to return. The shipwright bench is aft on the port side of the lower deck. **Esc** opens the in-game menu. Solo movement pauses while the menu is open. A multiplayer crew keeps playing.
 - Press **E** near a cannon to take it. Aim with the mouse or arrows and fire with **left click**. Press **E** again to leave, even during the 3.2-second reload. Each broadside has a practice buoy. The first shot starts lined up with the target.
+- Press **H** on foot in Singleplayer to stage a hit. Hold **Tab** to check six hull sections. Go below with **F**, move beside the leaking wood and hold **R** until the patch lands. Hold **Q** below deck to bail. A full bilge or a destroyed hull ends the voyage. For co-op drills, use matching protocol v3 builds and start the server with `-repairPreview`.
 - Press **B** while walking in Singleplayer to open the Shipwright. Choose a gun or sail, or open **Below deck** for the one port bay. Pick a part or **Remove**. **Apply refit** updates the sloop, and **Revert** cancels the pending draft. Press **B** or **Esc** to walk again. Applied changes last for the current voyage.
 - In the Windows player, use **Fullscreen** in either menu or **F11** while playing. Windowed mode supports dragging the edges to resize. Unity's Game view uses the editor's own sizing controls.
 

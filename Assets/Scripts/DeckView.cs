@@ -13,7 +13,7 @@ namespace PirateGame
         Transform parent;
         public Transform Ship { get; private set; }
         Transform kit;
-        readonly MaterialPropertyBlock canvas = new();
+        MaterialPropertyBlock canvas;
 
         public void Fit(Refit plan)
         {
@@ -105,6 +105,8 @@ namespace PirateGame
             renderer.sharedMaterial = ocean;
 
             basePaint = Resources.Load<Material>("DeckPaint");
+            // Unity requires native objects to be created after component construction.
+            canvas = new MaterialPropertyBlock();
             CreateSloop();
         }
 
