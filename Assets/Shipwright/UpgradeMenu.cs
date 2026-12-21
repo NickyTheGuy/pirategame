@@ -300,7 +300,7 @@ namespace PirateGame.Shipwright
         void DrawStats(Chart c, Stats now, Stats old)
         {
             bool rooms = Kind(Selected)==Group.Room;
-            c.Text(32,692,15, rooms ? "PLANNED EFFECTS" : "PLANNED STATS",Gold,true);
+            c.Text(32,692,15, rooms ? "HOLD EFFECTS" : "PLANNED STATS",Gold,true);
             c.Text(255,692,16,blocked ? "Step clear of the empty station before fitting it. Close with B and move aside." :
                 "Drag to orbit      /      Scroll to zoom      /      Right-drag to pan      /      Apply refit to install      /      B to close",blocked ? Gold : Muted);
             int x=32;

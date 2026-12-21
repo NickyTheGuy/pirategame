@@ -1,0 +1,165 @@
+using UnityEngine;
+
+namespace PirateGame.Shipwright
+{
+    // Presentation only. Both network and solo players see the same deck-local damage state.
+    internal sealed class DamageControl : MonoBehaviour
+    {
+        internal HullDamage Hull => deck.Hull;
+        internal bool Below => deck.LocalFeet.y == DeckLayout.Hold;
+        internal bool Pump => Hull.StrokeVolume > 10;
+        internal bool CanDrill => deck.CanDrill;
+        internal float Stroke => deck.LocalStroke;
+        internal bool Busy(int i) => Hull.Sections[i].Worker != 0 && !deck.Working(i);
+        internal int Nearby
+        {
+            get
+            {
+                var p = deck.LocalFeet;
+                return HullDamage.WithinReach(p.x,p.y,p.z);
+            }
+        }
+
+        DeckSession deck;
+        HullDamage voyage;
+        Transform hold;
+        HoldWater water;
+        readonly BreachView[] breaches = new BreachView[HullDamage.Count];
+        BreachView.Kit kit;
+        RepairTools tools;
+        AudioSource bucket;
+        float clock, previousWater;
+        bool lost;
+        readonly DamageHud hud = new();
+
+        internal void Initialize(DeckSession session) => deck = session;
+
+        void CreateEffects()
+        {
+            hold = new GameObject("Red Jackal damage").transform;
+            hold.SetParent(transform,false);
+            var surface = new GameObject("Floodwater");
+            surface.transform.SetParent(hold,false);
+            water = surface.AddComponent<HoldWater>();
+            kit = new BreachView.Kit();
+            bucket = hold.gameObject.AddComponent<AudioSource>();
+            tools = new RepairTools(hold,kit);
+        }
+
+        void LateUpdate()
+        {
+            if (!deck.Playing)
+            {
+                if (hold && hold.gameObject.activeSelf) hold.gameObject.SetActive(false);
+                return;
+            }
+            if (voyage != Hull)
+            {
+                voyage = Hull;
+                lost = false;
+                previousWater = clock = 0;
+                hud.Reset();
+                if (hold) hold.gameObject.SetActive(true);
+            }
+            if (Hull.Lost && !lost)
+            {
+                lost = true;
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            if (!hold && Hull.Integrity == 100 && Hull.Water == 0) return;
+            if (!hold) CreateEffects();
+            bool quiet = deck.InMenu || deck.Shipyard.IsOpen || Hull.Lost;
+            if (!quiet) clock += Time.deltaTime;
+            if (Hull.Water < previousWater && !quiet) bucket.PlayOneShot(kit.Splash,.8f);
+            previousWater = Hull.Water;
+            water.Show(Hull.Water / HullDamage.Capacity,clock);
+            float patch = 0;
+            for (int i=0; i<breaches.Length; i++)
+            {
+                var section = Hull.Sections[i];
+                if (!breaches[i])
+                {
+                    if (section.Health == HullDamage.MaxHealth && !section.Patched) continue;
+                    var go = new GameObject(HullDamage.Label(i));
+                    go.transform.SetParent(hold,false);
+                    breaches[i] = go.AddComponent<BreachView>();
+                    breaches[i].Build(i,kit);
+                }
+                if (deck.Working(i)) patch = section.Progress;
+                breaches[i].Show(section,clock,quiet,water.Level);
+            }
+            tools.Animate(quiet ? 0 : patch,quiet ? 0 : Stroke);
+            hud.Observe(Hull);
+        }
+
+        void OnGUI()
+        {
+            if (!deck.Playing || deck.InMenu || deck.Shipyard.IsOpen) return;
+            hud.Draw(this, deck.StationLocked);
+        }
+
+        void OnDestroy() => kit?.Dispose();
+    }
+
+    // First-person tools follow the real patch and bailing progress.
+    internal sealed class RepairTools
+    {
+        readonly Transform mallet, pail, load;
+        readonly Transform eyes;
+
+        public RepairTools(Transform parent, BreachView.Kit kit)
+        {
+            eyes = Camera.main.transform;
+            mallet = new GameObject("Shipwright's mallet").transform;
+            mallet.SetParent(parent,false);
+            BreachView.Piece(mallet,"Ash handle",kit.Plank,new Vector3(0,.06f,0),new Vector3(.042f,.41f,.046f));
+            BreachView.Piece(mallet,"Head",kit.Plank,new Vector3(0,.27f,0),new Vector3(.096f,.094f,.185f));
+            foreach (int k in new[]{-1,1})
+                BreachView.Piece(mallet,"Iron collar",kit.Iron,new Vector3(0,.27f,k*.067f),new Vector3(.1f,.1f,.022f));
+            BreachView.Piece(mallet,"Wedge",kit.Split,new Vector3(0,.27f,-.094f),new Vector3(.046f,.012f,.009f),11);
+
+            pail = new GameObject("Bailing bucket").transform;
+            pail.SetParent(parent,false);
+            for (int j = 0; j < 16; j++)
+            {
+                float angle = j * 22.5f;
+                var rotation = Quaternion.Euler(0,angle,0);
+                var stave = BreachView.Piece(pail,"Stave",j%3 == 0 ? kit.Split : kit.Plank,
+                    rotation*new Vector3(0,0,.114f),new Vector3(.045f,.224f,.013f));
+                stave.localRotation = rotation;
+                foreach (int k in new[]{-1,1})
+                {
+                    var hoop = BreachView.Piece(pail,"Hoop",kit.Iron,rotation*new Vector3(0,k*.074f,.12f),
+                        new Vector3(.049f,.021f,.006f));
+                    hoop.localRotation = rotation;
+                }
+            }
+            BreachView.Piece(pail,"Bottom",kit.Shadow,new Vector3(0,-.105f,0),new Vector3(.22f,.008f,.22f),0,PrimitiveType.Cylinder);
+            load = BreachView.Piece(pail,"Seawater",kit.Water,Vector3.zero,new Vector3(.215f,.007f,.215f),0,PrimitiveType.Cylinder);
+            mallet.gameObject.SetActive(false);
+            pail.gameObject.SetActive(false);
+        }
+
+        public void Animate(float patch, float stroke)
+        {
+            mallet.gameObject.SetActive(patch > 0);
+            pail.gameObject.SetActive(stroke > 0);
+            if (patch > 0)
+            {
+                float swing = Mathf.Sin(patch * 5 * Mathf.PI);
+                mallet.SetPositionAndRotation(eyes.TransformPoint(.25f,-.405f,.47f),
+                    eyes.rotation * Quaternion.Euler(50 - 72*swing*swing, -20, 14));
+            }
+            if (stroke > 0)
+            {
+                float lift = Mathf.Sin(Mathf.PI*stroke);
+                float tip = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,.91f,stroke));
+                pail.SetPositionAndRotation(eyes.TransformPoint(.235f,-.52f+.29f*lift,.53f),
+                    eyes.rotation * Quaternion.Euler(-12 - 32*(1-lift),0,9+94*tip));
+                load.localPosition = Vector3.up*Mathf.Lerp(-.1f,.065f, Mathf.Clamp01(stroke*3));
+                load.gameObject.SetActive(tip < .62f);
+            }
+        }
+    }
+}
