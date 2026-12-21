@@ -240,7 +240,6 @@ namespace PirateGame.Shipwright
                 else SloopArt.Icon(c,part,x+35,y+36,tint);
                 c.Text(x+71,y+20,14,"PORT BAY   /   ONE LOWER-DECK SLOT",tint,true);
                 c.Text(x+71,y+47,20,empty ? "Empty bay" : Info(part).Name,Ink,true);
-                c.Text(x+413,y+36,17,"Find this bay aft of the mast, on the port side.",Muted);
             }
             else
             {
@@ -281,15 +280,10 @@ namespace PirateGame.Shipwright
             c.Text(923,483,15,type == Group.Sail ? "SAIL PLAN" : "GUN DECK",Gold,true);
             if (type == Group.Sail)
             {
-                c.Text(923,523,18,"Fit at least one sail to get underway.",Ink);
-                c.Text(923,556,18,"Both sails affect speed and handling.",Muted);
                 c.Text(923,608,19,s.Sails+" / 2 sails fitted",Mint,true);
             }
             else
             {
-                c.Text(923,518,17,"Select a station below the ship.",Ink);
-                c.Text(923,551,17,"Fit a gun or remove it, then apply the refit.",Muted);
-                c.Text(923,586,17,"Port and starboard can differ.",Muted);
                 c.Text(923,626,19,s.Batteries+" / 4 cannons fitted",Mint,true);
             }
         }
@@ -301,8 +295,7 @@ namespace PirateGame.Shipwright
         {
             bool rooms = Kind(Selected)==Group.Room;
             c.Text(32,692,15, rooms ? "HOLD EFFECTS" : "PLANNED STATS",Gold,true);
-            c.Text(255,692,16,blocked ? "Step clear of the empty station before fitting it. Close with B and move aside." :
-                "Drag to orbit      /      Scroll to zoom      /      Right-drag to pan      /      Apply refit to install      /      B to close",blocked ? Gold : Muted);
+            if (blocked) c.Text(255,692,16,"Station obstructed",Gold);
             int x=32;
             void Stat(string name, int value, int previous, string unit="", bool tenths=false, bool lower=false)
             {

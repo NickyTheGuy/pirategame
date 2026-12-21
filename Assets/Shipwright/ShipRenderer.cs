@@ -1,4 +1,5 @@
 using UnityEngine;
+using PirateGame.Gunnery;
 using System.Collections.Generic;
 using UnityEngine.Rendering;
 using V = System.Numerics.Vector3;
@@ -12,6 +13,8 @@ namespace PirateGame.Shipwright
         readonly Material material, hull;
         readonly MaterialPropertyBlock props = new();
         readonly List<Piece> pieces = new();
+        readonly MeshRenderer[] cannon = Resources.Load<GameObject>("DeckCannon").GetComponentsInChildren<MeshRenderer>();
+        static readonly Matrix4x4 Chart = Matrix4x4.Scale(new Vector3(1,1,-1))*Matrix4x4.Rotate(Quaternion.Euler(0,90,0));
         sealed class Piece
         {
             public Mesh mesh;
@@ -36,7 +39,7 @@ namespace PirateGame.Shipwright
         void Read(string name,bool kit)
         {
             var root=Resources.Load<GameObject>(name).transform;
-            var toChart=Matrix4x4.Scale(new Vector3(1,1,-1))*Matrix4x4.Rotate(Quaternion.Euler(0,90,0))*ShipFittings.Align(root);
+            var toChart=Chart*ShipFittings.Align(root);
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
             {
                 var mats=r.sharedMaterials;
@@ -60,18 +63,39 @@ namespace PirateGame.Shipwright
             hull.SetVector("_LightDir", (Vec(menu.View.Up)*.78f - Vec(menu.View.Right)*.47f
                 - Vec(menu.View.Forward)*.62f).normalized);
             hull.SetFloat("_Cut",inside ? 1 : 0);
+            if (!inside) DrawCannons(menu.Plan);
             foreach (var p in pieces)
             {
                 if (inside && !p.kit && (!ShipFittings.Inside(p.name) ||
                     (!menu.View.Hull && p.name!=ShipFittings.Workshop))) continue;
-                if (!ShipFittings.Visible(p.name,p.kit,menu.Plan,out var scale,out var tint)) continue;
-                var matrix=p.matrix*Matrix4x4.Scale(scale);
+                if (!ShipFittings.Visible(p.name,p.kit,menu.Plan,out var tint)) continue;
                 for(int i=0;i<p.maps.Length;i++)
                 {
                     props.SetTexture("_MainTex",p.maps[i]);
                     var color=p.colors[i]*tint;
                     props.SetVector("_Paint",QualitySettings.activeColorSpace==ColorSpace.Linear ? color.linear : color);
-                    commands.DrawMesh(p.mesh,matrix,hull,i,0,props);
+                    commands.DrawMesh(p.mesh,p.matrix,hull,i,0,props);
+                }
+            }
+        }
+
+        void DrawCannons(Refit plan)
+        {
+            var model = Matrix4x4.TRS(GunView.ModelOffset,GunView.ModelFacing,GunView.ModelScale);
+            props.SetVector("_Paint",Color.white);
+            props.SetTexture("_MainTex",cannon[0].sharedMaterial.mainTexture);
+            for (int i=0; i<GunBattery.Count; i++)
+            {
+                var gun = plan[Refit.Gun(i)];
+                if (gun == Part.Empty) continue;
+                var mount = Chart * Matrix4x4.TRS(GunBattery.Pivot(i),GunBattery.Bore(i,0,0),Vector3.one);
+                var barrel = mount * Matrix4x4.TRS(Vector3.zero,Quaternion.Euler(-10.6f,0,0),
+                    GunView.BoreScale(ShipFittings.BarrelScale(gun))) * Matrix4x4.Rotate(Quaternion.Inverse(GunView.RestPitch));
+                foreach (var part in cannon)
+                {
+                    var pose = GunView.BarrelPart(part.name) ? barrel : mount;
+                    commands.DrawMesh(part.GetComponent<MeshFilter>().sharedMesh,
+                        pose * model * part.localToWorldMatrix,hull,0,0,props);
                 }
             }
         }

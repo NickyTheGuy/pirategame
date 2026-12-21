@@ -52,6 +52,12 @@ namespace PirateGame.Gunnery
             var take = new GunBattery.Request { Index = i, Kind = GunBattery.Action.Take };
             Require(!battery.Apply(1, Vector3.zero, take), "Too far");
             Require(!battery.Apply(1, feet + Vector3.up * DeckLayout.Hold, take), "Below deck");
+            if (i % 2 == 1)
+            {
+                // Both bow guns are reachable here. Looking across the centreline selects the far one.
+                var aisle = new Vector3(-.1f * GunBattery.Side(i),0,feet.z);
+                Require(battery.Nearest(aisle) != i && battery.InRange(i,aisle),"Across the aisle");
+            }
             Require(battery.Apply(1, feet, take), "Take " + GunBattery.Label(i));
             take.Turn++;
             Require(!battery.Apply(2, feet, take), "Second player denied");

@@ -42,6 +42,8 @@ namespace PirateGame
         NetworkManager network;
         Camera eyes;
         DeckView view;
+        DamageControl damage;
+        internal bool FocusedRepair => damage && damage.CanPatch(new Ray(eyes.transform.position,eyes.transform.forward));
         Command command;
         float pitch = 9;
         float nextSend;
@@ -66,8 +68,9 @@ namespace PirateGame
         bool atStation;
         public GunBattery Battery { get; private set; } = new();
         public int LocalGun => Playing ? Battery.Held(LocalId) : -1;
+        static bool BetweenDecks(Vector3 p) => p.y < 0 && p.y > DeckLayout.Hold;
         public int NearbyGun => Playing && !atStation && !Hull.Lost && crew.TryGetValue(LocalId, out var me)
-            && !me.Motion.Climbing ? Battery.Nearest(me.Pose.Feet) : -1;
+            && me.Pose.Feet.y == 0 ? Battery.Nearest(me.Pose.Feet) : -1;
         public bool StationLocked => atStation || LocalGun >= 0 || Hull.Lost;
         public bool IsSolo => solo;
 
@@ -77,7 +80,7 @@ namespace PirateGame
         {
             if (!Playing || !solo || Hull.Lost || LocalGun>=0 || !crew.TryGetValue(LocalId,out var sailor)) return false;
             var p=sailor.Pose.Feet;
-            if (sailor.Motion.Climbing || !DeckLayout.StationClear(p.x,p.z,p.y<0,plan.EmptyMask)) return false;
+            if (BetweenDecks(p) || !DeckLayout.StationClear(p.x,p.z,p.y<0,plan.EmptyMask)) return false;
             Battery.Fit(plan);
             Hull.Fit(plan);
             if(view) view.Fit(plan);
@@ -106,7 +109,8 @@ namespace PirateGame
             view = gameObject.AddComponent<DeckView>();
             view.Create(eyes);
             gameObject.AddComponent<GunView>().Initialize(this, view, eyes);
-            gameObject.AddComponent<DamageControl>().Initialize(this);
+            damage = gameObject.AddComponent<DamageControl>();
+            damage.Initialize(this);
             Shipyard=gameObject.AddComponent<Shipwright.ShipwrightPreview>();
             Shipyard.Initialize(this);
             Leave();
@@ -201,17 +205,6 @@ namespace PirateGame
                 HullDamage.DrillDamage);
         }
 
-        public string LadderHint
-        {
-            get
-            {
-                if (!Playing || InMenu || StationLocked || !crew.TryGetValue(LocalId, out var player)) return null;
-                var feet = player.Pose.Feet;
-                if (!DeckLayout.NearLadder(feet)) return null;
-                return feet.y < 0 ? "[F]  Climb to deck" : "[F]  Climb below";
-            }
-        }
-
         void Connection(NetworkManager sender, ConnectionEventData e)
         {
             if (solo) return;
@@ -267,7 +260,7 @@ namespace PirateGame
 
         void ApplyGun(ulong id, GunBattery.Request request)
         {
-            if (Hull.Lost || !crew.TryGetValue(id, out var sailor) || sailor.Motion.Climbing) return;
+            if (Hull.Lost || !crew.TryGetValue(id, out var sailor) || BetweenDecks(sailor.Pose.Feet)) return;
             if (!Battery.Apply(id, sailor.Pose.Feet, request)) return;
             if (request.Kind == GunBattery.Action.Take || request.Kind == GunBattery.Action.Leave)
             {
@@ -333,11 +326,11 @@ namespace PirateGame
                 pose.Yaw = input.Yaw;
                 var direction = Quaternion.Euler(0, input.Yaw, 0) * new Vector3(input.Move.x, 0, input.Move.y);
                 sailor.Motion.Step(ref pose.Feet, direction, input.Buttons, dt, Battery.EmptyMask);
-                if (!sailor.Motion.Climbing && (input.Buttons & HullDamage.Drill) != 0)
+                if (!BetweenDecks(sailor.Pose.Feet) && (input.Buttons & HullDamage.Drill) != 0)
                     Drill(pose.Feet);
                 sailor.Input.Buttons &= unchecked((byte)~HullDamage.Drill);
                 Hull.Work(entry.Key,pose.Feet.x,pose.Feet.y,pose.Feet.z,
-                    sailor.Motion.Climbing ? (byte)0 : input.Buttons,dt);
+                    BetweenDecks(sailor.Pose.Feet) ? (byte)0 : input.Buttons,dt);
             }
             Hull.Step(dt);
             if (Hull.Lost) EndStations();
@@ -491,9 +484,8 @@ namespace PirateGame
             command.Move = new Vector2(keys.dKey.ReadValue() - keys.aKey.ReadValue(),
                 keys.wKey.ReadValue() - keys.sKey.ReadValue()).normalized;
             if (keys.spaceKey.wasPressedThisFrame) command.Buttons |= DeckLayout.Jump;
-            if (keys.fKey.wasPressedThisFrame) command.Buttons |= DeckLayout.Ladder;
             if (CanDrill && keys.hKey.wasPressedThisFrame) command.Buttons |= HullDamage.Drill;
-            if (keys.rKey.isPressed) command.Buttons |= HullDamage.Repair;
+            if (keys.rKey.isPressed || (keys.eKey.isPressed && FocusedRepair)) command.Buttons |= HullDamage.Repair;
             else if (keys.qKey.isPressed) command.Buttons |= HullDamage.Bail;
         }
 

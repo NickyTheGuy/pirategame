@@ -20,9 +20,8 @@ namespace PirateGame.Shipwright
             return Matrix4x4.Scale(new Vector3(-Mathf.Sign(p.x),1,-Mathf.Sign(p.z)));
         }
 
-        public static bool Visible(string name, bool kit, Refit plan, out Vector3 scale, out Color tint)
+        public static bool Visible(string name, bool kit, Refit plan, out Color tint)
         {
-            scale=Vector3.one;
             tint=Color.white;
             if (kit) return name==plan[Berth.LowerDeck].ToString();
             if (name==Workshop) return plan[Berth.LowerDeck]==Part.Workshop;
@@ -35,11 +34,7 @@ namespace PirateGame.Shipwright
                 }
             for (int i=0;i<4;i++)
                 if (name.StartsWith(Gunnery.GunBattery.Label(i)+" - ", StringComparison.Ordinal))
-                {
-                    var gun=plan[Refit.Gun(i)];
-                    if (name.EndsWith("barrel pitch", StringComparison.Ordinal)) scale=BarrelScale(gun);
-                    return gun!=Part.Empty;
-                }
+                    return false; // The textured mount replaces the ship export.
             return true;
         }
 

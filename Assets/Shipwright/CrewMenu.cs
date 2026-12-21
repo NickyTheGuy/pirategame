@@ -170,7 +170,6 @@ namespace PirateGame.Shipwright
             }
             c.Vessel(this);
             Cut(c,408,749,317,48,10,0xFFEAC2);
-            c.Text(566,773,16,"Drag to rotate    /    Scroll to zoom",Ink,true,true);
             ButtonFace(c,ResetFigure,732,751,122,43,"Reset",true,false,false,16);
             DrawRecord(c,Focus);
         }
@@ -212,8 +211,6 @@ namespace PirateGame.Shipwright
             }
             if (hiring)
             {
-                c.Text(956,636,16,"Any hand can work any duty.",Muted);
-                c.Text(956,661,16,"Choose their assignment after hiring.",Muted);
                 bool room=Hands.Roster.Count<Crew.Capacity;
                 ButtonFace(c,Hire,954,697,350,62,room?"Hire "+h.Name:"All berths filled",room,false,true,21);
             }

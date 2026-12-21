@@ -1,12 +1,12 @@
 # Red Jackal deck and cannons
 
-Use the Bootstrap scene or the Windows client, then choose Singleplayer. The player starts between the aft guns and the steps. Turn around to climb to the wheel. To go below, walk forward around the mast to either side of the hatch. Press F once to use the ladder. Go around the mast post to reach the workbench. Return to the foot of the ladder and press F to come up on the bow side. Jumping is limited to the upper deck because of the overhead beams.
+Use the Bootstrap scene or the Windows client, then choose Singleplayer. The player starts between the aft guns and the steps. Turn around to climb to the wheel. To go below, walk forward around the mast to either side of the hatch. Drop into the opening near the mast or walk down from the bow end. Go around the mast post to reach the workbench. Walk up the stairs toward the bow to return. Jumping is limited to the upper deck because of the overhead beams.
 
 ## Coordinates and gameplay
 
-The weather deck is the reference plane. Dimensions are in metres with the mast at the origin, +X starboard, +Z bow and +Y up. Hull length is 19 and beam is 5.70. The helm platform is at +0.45 and the hold floor is at -2.32. The wheel is decorative. The four guns use the carriages, wheels and barrels in the ship model. The hold has one workshop position. A guard around the hatch prevents accidental falls.
+The weather deck is the reference plane. Dimensions are in metres with the mast at the origin, +X starboard, +Z bow and +Y up. Hull length is 19 and beam is 5.70. The helm platform is at +0.45 and the hold floor is at -2.32. The wheel is decorative. All four stations use the textured DeckCannon prefab in play and in the Shipwright. Look at a nearby free gun for the hand cursor and press E to take it. Press E again to leave. The hold has one workshop position.
 
-The client sends move direction, yaw and action bits. Offline play and the dedicated server both run DeckLayout.Motion. They validate hatch proximity and move feet through the opening. Clients receive positions as before. Run matching clients and servers for the new deck and actions.
+The client sends move direction, yaw and action bits. Offline play and the dedicated server both run DeckLayout.Motion. The same gravity and stair slope apply to both. You can stop and reverse on the stairs. Clients receive positions as before. Run matching clients and servers for the new deck and actions.
 
 ## Shipwright
 
@@ -18,10 +18,10 @@ The inspection panel renders the imported hull and fitted meshes. The below-deck
 
 ## Damage control
 
-Press **H** while walking in Singleplayer to stage a hit. The first hit from the weather deck opens the starboard midships section, beside the mast. Subsequent hits cycle through the sections. Below deck, stand next to a section to hit it again. Hold **Tab** to inspect the six sections when the ship is dry. Port is left when facing the bow.
+Press **H** while walking in Singleplayer to stage a hit. The first hit from the weather deck opens the starboard midships section, beside the mast. Subsequent hits cycle through the sections. Below deck, stand next to a section to hit it again. Hold **Tab** for section health and bilge level. A small six-section diagram appears automatically during damage or flooding. Port is left when facing the bow.
 
-1. Press **F** at the hatch. Follow the rushing water to the damaged section. To reach port aft, walk down the centre aisle past the refit bay, then step left before the casks.
-2. Stand beside the hole and hold **R**. Releasing the key, climbing, leaving the area or taking another hit there interrupts work. The last strike leaves two boards over the hole and restores that section. Floodwater stays in the hold.
+1. Go below through the hatch. Follow the rushing water to the damaged section. To reach port aft, walk down the centre aisle past the refit bay, then step left before the casks.
+2. Look at the hole from close range and hold **E**. Holding **R** beside it also works. Releasing the key, climbing, leaving the area or taking another hit there interrupts work. The last strike leaves two boards over the hole and restores that section. Floodwater stays in the hold.
 3. Hold **Q** anywhere below deck to bail. One sailor can bail while another patches. The pump room improves every completed stroke. Other rooms retain the basic bucket.
 
 Each side has aft, middle and forward sections worth 100 health each. At 60 or lower, a section leaks 1.25 L/s. At 20 or lower that rate doubles. A practice hit deals 55 damage. Left alone, a single fresh hole fills the 100 L gameplay meter in 80 seconds. At full flood or zero total hull health, the voyage ends. Return to the main menu with **Esc**. On the server the next crew gets a new hull once everyone has left a lost ship.
