@@ -49,6 +49,16 @@ namespace PirateGame
         bool solo;
         public bool Playing { get; private set; }
         public bool InMenu { get; set; }
+        bool atStation;
+
+        public void SetStationLock(bool locked)
+        {
+            atStation = locked;
+            command.Move = Vector2.zero;
+            command.Jump = 0;
+            nextSend = 0;
+        }
+
         ulong LocalId => solo ? 1UL : network.LocalClientId;
 
         public void Begin(NetworkManager manager)
@@ -74,7 +84,7 @@ namespace PirateGame
 
         public void Leave()
         {
-            Playing = solo = InMenu = false;
+            Playing = solo = InMenu = atStation = false;
             foreach (var sailor in crew.Values)
                 if (sailor.Model) Destroy(sailor.Model.gameObject);
             crew.Clear();
@@ -195,7 +205,7 @@ namespace PirateGame
         {
             if (!Playing) return;
             command.Move = Vector2.zero;
-            if (InMenu) command.Jump = 0;
+            if (InMenu || atStation) command.Jump = 0;
             else if (walkTest)
             {
                 if (crew.TryGetValue(LocalId, out var player))
@@ -232,6 +242,7 @@ namespace PirateGame
                 var pose = pair.Value.Pose;
                 if (pair.Key == LocalId)
                 {
+                    if (atStation) continue;
                     eyes.transform.position = Vector3.Lerp(eyes.transform.position, pose.Feet + Vector3.up * EyeHeight, blend);
                     eyes.transform.rotation = Quaternion.Euler(pitch, command.Yaw, 0);
                 }
