@@ -9,7 +9,7 @@ A co-op PvE game about keeping a ship afloat long enough to bring the loot home.
 ## Windows setup
 
 1. Install Git LFS and run `git lfs install` before cloning. For an existing checkout run `git lfs pull` too.
-2. In Unity Hub install **6000.6.7f1** with **Windows Dedicated Server Build Support**. Add the repository root as a project. Unity restores the pinned packages on first import.
+2. In Unity Hub install [**6000.7.1f1 (Unity 6.7 LTS)**](https://unity.com/releases/editor/whats-new/6000.7.1f1) with **Windows Dedicated Server Build Support**. Add the repository root as a project. Unity restores the pinned packages on first import.
 3. Close the Unity editor before batch builds. From PowerShell in the repository root run the following commands.
 
 ```powershell
@@ -18,6 +18,12 @@ A co-op PvE game about keeping a ship afloat long enough to bring the loot home.
 ```
 
 The first command builds both Windows executables. For a custom install, supply `-Editor` with the full path to Unity.exe. The smoke test starts a local server on UDP 17777, connects two clients, terminates one and connects a replacement. Each client checks its walk, jump and landing against server updates. It stops its processes on exit. Find build and test logs under `Builds/`.
+
+## Updating an existing checkout
+
+Close Unity and save your work on your feature branch before bringing in the latest `main`. Use the exact editor in [ProjectVersion.txt](ProjectSettings/ProjectVersion.txt), even if you already have 6000.7.0f1 installed. If your branch has accidental editor upgrade changes, have your agent separate those from your feature work before merging. Keep a backup of any uncommitted work.
+
+Allow time for Unity to reimport assets, then rebuild both executables. Everyone joining a voyage should use builds from the same revision. Coordinate future editor upgrades with the lead in a dedicated change.
 
 ## Join a local voyage
 

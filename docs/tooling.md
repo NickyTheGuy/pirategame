@@ -8,9 +8,15 @@ The server grants one nearby player the helm at a time. It validates steering in
 
 ## Accepted 2026-12-20 — Unity
 
-Unity and C# give the team reviewable scripts, URP for stylized rendering, and standalone client and dedicated server builds from one project. We use the locally available 6000.6.7f1 editor for the initial Windows prototype. This is an Update release. Review an LTS upgrade separately to avoid changing serialization and package versions during initial testing.
+Unity and C# give the team reviewable scripts, URP for stylized rendering, and standalone client and dedicated server builds from one project. The initial Windows prototype used 6000.6.7f1.
 
 Netcode for GameObjects and Unity Transport handle connections. Use separate processes for multiplayer checks. Git LFS tracks large binary source formats. Keep scene, prefab and configuration files reviewable.
+
+## Accepted 2026-12-20 — Unity 6.7 LTS
+
+Standardize development and Windows builds on 6000.7.1f1. Sharing one LTS patch reduces accidental asset conversions and differences between collaborators' builds. The cost is a one-time editor and server module installation, asset reimport and rebuild. Keep [ProjectVersion.txt](../ProjectSettings/ProjectVersion.txt) authoritative. Test future upgrades separately with the graphical client and the dedicated server smoke test.
+
+The editor migration moved Netcode for GameObjects from 2.14.0 to 3.2.1 and Unity Transport from 2.6.0 to 6.7.0. Rebuild the server and clients together. The Windows build script checks the installed editor version, including custom paths. The pull request check compares the project version with the [setup instructions](../README.md).
 
 ## Planned experiments
 

@@ -8,6 +8,8 @@ $root = Split-Path $PSScriptRoot
 $version = ((Get-Content "$root/ProjectSettings/ProjectVersion.txt" -First 1) -split ': ')[1]
 if (!$Editor) { $Editor = "$env:ProgramFiles/Unity/Hub/Editor/$version/Editor/Unity.exe" }
 if (!(Test-Path $Editor)) { throw "Unity $version missing. Supply -Editor with the full Unity.exe path." }
+$installed = (Get-Item -LiteralPath $Editor).VersionInfo.ProductVersion -split '_' | Select-Object -First 1
+if ($installed -ne $version) { throw "Expected Unity $version but found $installed. Select the pinned editor before building." }
 New-Item -ItemType Directory -Force "$root/Builds" | Out-Null
 $targets = if ($Target -eq 'Both') { 'Client','Server' } else { $Target }
 foreach ($item in $targets) {

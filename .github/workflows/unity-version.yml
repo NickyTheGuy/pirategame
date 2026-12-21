@@ -1,0 +1,25 @@
+name: Unity editor version
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  editor-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check project against the team's documented editor
+        shell: bash
+        run: |
+          version=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt)
+          if [[ -z "$version" ]] || ! grep -Fq "**$version (" README.md; then
+            echo "::error file=ProjectSettings/ProjectVersion.txt::Unity version differs from the team setup in README.md. Use the team's editor or coordinate a dedicated upgrade with the lead."
+            exit 1
+          fi
+          echo "Unity $version matches the team setup."
