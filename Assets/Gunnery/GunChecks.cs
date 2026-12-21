@@ -67,13 +67,28 @@ namespace PirateGame.Gunnery
             Require(!battery.Apply(2, feet, fire), "Wrong gunner");
             Require(battery.Apply(1, feet, fire), "First shot");
             Require(!battery.Apply(1, feet, fire), "No double fire");
+            var aim = fire;
+            aim.Kind = GunBattery.Action.Aim;
+            aim.Traverse = 20;
+            aim.Elevation = 4;
+            var velocity = gun.Velocity;
+            float reload = gun.Remaining;
+            Require(!battery.Apply(2, feet, aim), "Only the gunner can re-aim");
+            Require(battery.Apply(1, feet, aim), "Aim while shot is flying");
+            Require(!battery.Apply(1, feet, fire) && gun.Traverse == 20 && gun.Elevation == 4,
+                "Early shot cannot overwrite aim");
+            Require(gun.Velocity == velocity && gun.Remaining == reload, "Shot and reload unaffected");
             battery.Release(1);
             take.Turn = gun.Turn;
             Require(battery.Apply(2, feet, take), "Handoff");
             battery.Step(2);
             Require(gun.Impact == GunCycle.Impact.Wood && !gun.Ready, "Hit during reload");
             Require(battery.Guns[i ^ 1].Ready, "Other gun reload independent");
+            aim.Turn = gun.Turn;
+            aim.Traverse = 0;
+            Require(battery.Apply(2, feet, aim), "New gunner can aim before reload ends");
             battery.Step(1.3f);
+            Require(gun.Traverse == 0 && gun.Elevation == 4, "Aim persists after reload");
             Require(gun.Ready && gun.Shot == 1, "Ready after reload");
             fire.Turn = gun.Turn;
             fire.Elevation = 0;

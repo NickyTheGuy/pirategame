@@ -158,14 +158,14 @@ namespace PirateGame.Gunnery
             reticle.enabled=false;
         }
 
-        // Rounded strokes in a 32-unit square, with an outline for bright sky and sails.
+        // Reserve equal space on both sides so the hand stays centred on the ray.
         static Texture2D HandIcon()
         {
-            var icon = new Texture2D(64,64,TextureFormat.RGBA32,true) { wrapMode = TextureWrapMode.Clamp };
+            var icon = new Texture2D(128,64,TextureFormat.RGBA32,true) { wrapMode = TextureWrapMode.Clamp };
             for (int y=0; y<64; y++)
-                for (int x=0; x<64; x++)
+                for (int x=0; x<128; x++)
                 {
-                    Vector2 p = new Vector2(x+.5f,y+.5f)*.5f;
+                    Vector2 p = new Vector2(x-32+.5f,y+.5f)*.5f;
                     float Stroke(float u, float top) =>
                         Vector2.Distance(p, new Vector2(u,Mathf.Clamp(p.y,10,top)))-1.85f;
                     float d = Mathf.Min(Mathf.Min(Stroke(10,28),Stroke(14.7f,22)),
@@ -173,6 +173,10 @@ namespace PirateGame.Gunnery
                     d = Mathf.Min(d,Vector2.Distance(p,new Vector2(17,11))-8.7f);
                     float t = Mathf.Clamp01(Vector2.Dot(p-new Vector2(4,16),new Vector2(8,-9))/145);
                     d = Mathf.Min(d,Vector2.Distance(p,new Vector2(4+8*t,16-9*t))-2.1f);
+                    // Single E glyph with the same soft outline as the hand.
+                    float bar = Mathf.Min(Mathf.Abs(p.y-16),Mathf.Abs(Mathf.Abs(p.y-16)-6));
+                    float spine = Mathf.Max(Mathf.Abs(p.x-33),Mathf.Abs(p.y-16)-6);
+                    d = Mathf.Min(d,Mathf.Min(spine,Mathf.Max(bar,Mathf.Abs(p.x-37)-4))-1.25f);
                     float fill = Mathf.Clamp01(.5f-d*2);
                     icon.SetPixel(x,y,new Color(fill,fill,fill,Mathf.Clamp01(3-d*2)));
                 }
@@ -213,7 +217,7 @@ namespace PirateGame.Gunnery
             }
             if (held < 0)
             {
-                if (keys.eKey.wasPressedThisFrame)
+                if (keys.eKey.wasPressedThisFrame || mouse.leftButton.wasPressedThisFrame)
                 {
                     int gun = FocusedGun();
                     if (gun >= 0) session.GunCommand(gun, Action.Take);
@@ -221,21 +225,13 @@ namespace PirateGame.Gunnery
                 return;
             }
             var current = session.Battery.Guns[held];
-            if (!current.Ready)
-            {
-                aim.Traverse = current.Traverse;
-                aim.Elevation = current.Elevation;
-                dirty = false;
-                return;
-            }
-
             var delta = mouse.delta.ReadValue() * .002f;
             var arrows = new Vector2(keys.rightArrowKey.ReadValue()-keys.leftArrowKey.ReadValue(),
                 keys.upArrowKey.ReadValue()-keys.downArrowKey.ReadValue());
             aim.Aim(delta, 1);
             aim.Aim(arrows, Time.deltaTime);
             dirty |= delta != Vector2.zero || arrows != Vector2.zero;
-            bool fire = mouse.leftButton.wasPressedThisFrame;
+            bool fire = current.Ready && mouse.leftButton.wasPressedThisFrame;
             if (fire || (dirty && (session.IsSolo || Time.time >= sendAfter)))
             {
                 session.GunCommand(held, fire ? Action.Fire : Action.Aim, aim.Traverse, aim.Elevation);
@@ -270,15 +266,15 @@ namespace PirateGame.Gunnery
             {
                 bool interact = selected < 0 && (FocusedGun() >= 0 || session.FocusedRepair);
                 image.texture = interact ? hand : dot;
-                dotRect.sizeDelta = Vector2.one * Mathf.Clamp(2*Mathf.Round(Screen.height/270f),6,14)
-                    * (interact ? 4 : 1);
+                float size = Mathf.Clamp(2*Mathf.Round(Screen.height/270f),6,14);
+                dotRect.sizeDelta = (interact ? new Vector2(8,4) : Vector2.one) * size;
             }
             if (session.InMenu && session.IsSolo) return;
             for (int i = 0; i < mounts.Length; ++i)
             {
                 var state = session.Battery.Guns[i];
                 var gun = mounts[i];
-                if (selected == i && state.Ready)
+                if (selected == i)
                 {
                     state.Traverse = aim.Traverse;
                     state.Elevation = aim.Elevation;
@@ -340,10 +336,9 @@ namespace PirateGame.Gunnery
             float t = GunCycle.Reload*(1-state.Remaining/battery.ReloadTime);
             float Blend(float start,float end) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,end,t));
             float kick = Blend(0,.09f)-.19f*Blend(.09f,.27f)-.81f*Blend(2.47f,3.18f);
-            float loading = Blend(.19f,.75f)-Blend(2.5f,3.2f);
             gun.bed.rotation = GunBattery.Bore(index, state.Traverse, 0);
             gun.carriage.localPosition = Vector3.back*(.36f*kick);
-            gun.pivot.localRotation = Quaternion.Euler(-Mathf.Lerp(state.Elevation,4,loading)
+            gun.pivot.localRotation = Quaternion.Euler(-state.Elevation
                 -3*(Blend(0,.08f)-Blend(.08f,.36f)),0,0);
             gun.flash.intensity = 65*(1-Blend(0,.145f));
             gun.ball.gameObject.SetActive(state.Flying);
