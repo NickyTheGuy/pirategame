@@ -6,11 +6,7 @@ namespace PirateGame.Shipwright
     internal sealed class DamageControl : MonoBehaviour
     {
         internal HullDamage Hull => deck.Hull;
-        internal bool Below => deck.LocalFeet.y == DeckLayout.Hold;
-        internal bool Pump => Hull.StrokeVolume > 10;
-        internal bool CanDrill => deck.CanDrill;
         internal float Stroke => deck.LocalStroke;
-        internal bool Busy(int i) => Hull.Sections[i].Worker != 0 && !deck.Working(i);
         internal int Nearby
         {
             get
@@ -18,6 +14,18 @@ namespace PirateGame.Shipwright
                 var p = deck.LocalFeet;
                 return HullDamage.WithinReach(p.x,p.y,p.z);
             }
+        }
+
+        internal bool CanPatch(Ray ray)
+        {
+            int i = Nearby;
+            if (i < 0 || !breaches[i] || Hull.Sections[i].Health >= HullDamage.MaxHealth) return false;
+            if (Hull.Sections[i].Worker != 0 && !deck.Working(i)) return false;
+            var breach = breaches[i].transform;
+            var plane = new Plane(breach.forward,breach.position);
+            if (!plane.Raycast(ray,out float distance)) return false;
+            var point = breach.InverseTransformPoint(ray.GetPoint(distance));
+            return Mathf.Abs(point.x) < .55f && Mathf.Abs(point.y) < .42f;
         }
 
         DeckSession deck;
@@ -58,7 +66,6 @@ namespace PirateGame.Shipwright
                 voyage = Hull;
                 lost = false;
                 previousWater = clock = 0;
-                hud.Reset();
                 if (hold) hold.gameObject.SetActive(true);
             }
             if (Hull.Lost && !lost)
@@ -90,7 +97,6 @@ namespace PirateGame.Shipwright
                 breaches[i].Show(section,clock,quiet,water.Level);
             }
             tools.Animate(quiet ? 0 : patch,quiet ? 0 : Stroke);
-            hud.Observe(Hull);
         }
 
         void OnGUI()

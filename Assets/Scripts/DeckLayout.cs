@@ -8,7 +8,7 @@ namespace PirateGame
         public const float Stern = -10.5f, Bow = 8.5f, Hold = -2.32f;
         public const float Speed = 4.5f;
         const float Gravity = 20f;
-        public const byte Jump = 1, Ladder = 2;
+        public const byte Jump = 1;
 
         public static float WidthAt(float z)
         {
@@ -26,7 +26,7 @@ namespace PirateGame
 
         static float Floor(float z) => z < -7.63f ? .45f : z < -7.15f ? .225f : 0;
 
-        // Shoulder clearance is included in these bounds. The ladder owns the hatch opening.
+        // Shoulder clearance is included in these bounds.
         // The low four bits represent empty guns in station order. Bit four clears the hold bay.
         public static bool StationClear(float x,float z,bool below,int empty)
         {
@@ -45,7 +45,7 @@ namespace PirateGame
             {
                 if (z < -6.43f || z > 3.24f || side > .68f * WidthAt(z) - .39f) return false;
                 if (x*x + z*z < .59f*.59f) return false;
-                if (z > 1.44f && z < 3.18f && side < .81f) return false;
+                if (z > Foot && z < 3.18f && side < HalfWidth) return false;
                 if (x < -.33f && z < -5.04f) return false; // casks
                 if (z > 2.94f && x < -.16f) return false;
                 // The forward chest and stores end the walking lane.
@@ -55,70 +55,56 @@ namespace PirateGame
             if (z < -7.15f && side > (z < -7.63f ? 1.003f : .84f)) return false;
             if (z > -9.23f && z < -8.13f && side < .86f) return false; // wheel
             if (x*x + z*z < .73f*.73f) return false;
-            if (z > .58f && z < 3.26f && side < 1.2f) return false;
             if (z > 6.31f && side < .5f) return false; // bowsprit bitts
             return true;
         }
 
-        public static bool NearLadder(Vector3 p)
-        {
-            if (p.y == Hold)
-                return p.z >= .67f && p.z <= 1.44f && Mathf.Abs(p.x) <= 1.19f;
-            return p.y == 0 && p.z >= .48f && p.z <= 3.93f && Mathf.Abs(p.x) <= 1.8f;
-        }
+        // Walkable slope through the rungs, leaving the aft end open for a drop.
+        const float HalfWidth = .79f, Lip = .96f, Foot = 1.55f, Rim = 2.94f;
+        static bool Opening(float x, float z) => Mathf.Abs(x) < HalfWidth && z >= Lip && z < Rim;
+        static float Stair(float z) => Mathf.Lerp(Hold, 0, Mathf.InverseLerp(Foot, Rim, z));
 
-        // Simulated on the server or by offline play. No camera, mesh or physics dependency.
         public struct Motion
         {
             float vertical;
             byte pressed;
-            bool below;
-            int stage;
-            static readonly Vector3 Top = new(0, .19f, 2.52f);
-            static readonly Vector3 Landing = new(0, Hold, 1.23f);
-            static readonly Vector3 Exit = new(0, 0, 3.6f);
 
-            public bool Climbing => stage != 0;
-
-            void Climb(ref Vector3 feet, float dt)
+            // Below the rim the sides are solid. Enter the stairs from the lower landing,
+            // or step off any edge of the opening above.
+            static bool CanMove(Vector3 from, float x, float z, int empty)
             {
-                Vector3 goal = stage == 3 ? Landing : stage == 1 ? Top : below ? Exit : Landing;
-                feet = Vector3.MoveTowards(feet, goal, dt * 2.25f);
-                if (feet != goal) return;
-                feet = goal;
-                if (stage == 3) stage = 1;
-                else if (stage == 1) stage = 2;
-                else
+                if (from.y >= 0) return Clear(x,z,false,empty);
+                if (Opening(x,z))
                 {
-                    below = !below;
-                    stage = 0;
+                    if (Opening(from.x,from.z)) return true;
+                    return z <= Foot;
                 }
+                return from.y == Hold && Clear(x,z,true,empty);
+            }
+
+            static float Surface(Vector3 p)
+            {
+                if (Opening(p.x,p.z)) return Stair(p.z);
+                return p.y < 0 ? Hold : Floor(p.z);
             }
 
             public void Step(ref Vector3 feet, Vector3 direction, byte buttons, float dt, int empty = 0)
             {
                 int down = buttons & ~pressed;
                 pressed = buttons;
-                if (!Climbing && (down & Ladder) != 0 && NearLadder(feet))
-                {
-                    stage = below ? 3 : 1;
-                    vertical = 0;
-                }
-                if (Climbing)
-                {
-                    Climb(ref feet, dt);
-                    return;
-                }
-
-                float oldFloor = below ? Hold : Floor(feet.z);
-                bool grounded = feet.y <= oldFloor;
-                // Resolve each axis separately so diagonal input slides along obstructions.
+                bool grounded = feet.y <= Surface(feet);
+                bool stairs = Opening(feet.x,feet.z);
                 Vector3 delta = direction * (Speed * dt);
-                if (Clear(feet.x + delta.x, feet.z, below, empty)) feet.x += delta.x;
-                if (Clear(feet.x, feet.z + delta.z, below, empty)) feet.z += delta.z;
-                float floor = below ? Hold : Floor(feet.z);
-                if (grounded && (down & Jump) != 0 && !below) vertical = 5.2f;
-                else if (grounded) feet.y = floor;
+                if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
+                if (CanMove(feet,feet.x+delta.x,feet.z,empty)) feet.x += delta.x;
+                float next = feet.z + delta.z;
+                // A grounded step over the last tread clears the forward coaming.
+                if (stairs && grounded && next >= Rim && feet.z >= Foot)
+                    feet.y = 0;
+                if (CanMove(feet,feet.x,next,empty)) feet.z = next;
+                float floor = Surface(feet);
+                if (grounded && (down & Jump) != 0 && feet.y >= 0) vertical = 5.2f;
+                else if (grounded && (stairs || floor >= feet.y - .23f)) feet.y = floor;
                 vertical -= Gravity * dt;
                 feet.y = Mathf.Max(floor, feet.y + vertical * dt);
                 if (feet.y == floor) vertical = 0;

@@ -28,11 +28,11 @@ namespace PirateGame.Shipwright
             switch (stage)
             {
                 case 0:
-                    if (!DeckLayout.NearLadder(feet)) move.y = 1;
+                    if (feet.z < 1.08f) move.y = feet.z < .65f ? 1 : .35f;
                     else stage++;
                     break;
                 case 1:
-                    if (feet.y == 0) buttons |= DeckLayout.Ladder;
+                    if (feet.y == 0) move.x = feet.x > 0 ? -.6f : .6f;
                     else if (feet.y == DeckLayout.Hold) stage++;
                     break;
                 case 2:
@@ -53,16 +53,16 @@ namespace PirateGame.Shipwright
             Application.Quit(1);
         }
 
-        // Exercise the actual floor, ladder, mast and lower-deck collision rules with a fitted bay.
+        // Exercise the actual floor, hatch, mast and lower-deck collision rules with a fitted bay.
         static void CheckAccess()
         {
             for (int i = 0; i < HullDamage.Count; i++)
             {
                 var motion = new DeckLayout.Motion();
-                var feet = new Vector3(-.8f,0,.55f);
-                motion.Step(ref feet,Vector3.zero,DeckLayout.Ladder,.02f);
-                for (int tick=0; tick<140 && motion.Climbing; tick++)
-                    motion.Step(ref feet,Vector3.zero,0,.02f);
+                var feet = new Vector3(-1.2f,0,1.23f);
+                for (int tick=0; tick<46; tick++)
+                    motion.Step(ref feet,tick<13 ? Vector3.right : Vector3.zero,0,.02f);
+                Check(feet.y == DeckLayout.Hold,"hatch drop");
                 void Walk(float x, float z)
                 {
                     var goal = new Vector3(x,DeckLayout.Hold,z);

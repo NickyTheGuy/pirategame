@@ -13,6 +13,12 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 - Make routine implementation decisions independently. Get maintainer agreement before changing the engine, network authority, save format, target platforms or core game loop, introducing paid services or adding major dependencies. An explicit request for that decision counts as agreement.
 - For agreed architectural changes, record the date, decision, reason and trade-offs in docs/tooling.md. Keep pending proposals distinct from accepted choices.
 
+## UI commandment — show it
+
+- Communicate with the world, animation, sound, camera, and clear symbols. If a hint seems necessary, improve the presentation first. Keep the play view quiet.
+- Never add routine key prompts, tooltips, tutorial banners, or text that repeats visible feedback (aim angles, reload timers, hits, splashes). Keep controls in Settings. Use **E** consistently for interaction and a small centre dot that becomes a hand only over a usable target.
+- Keep menu labels concise. Reserve explanatory text for essential errors or decisions. Put diagnostics in logs or opt-in developer tools. Review gameplay captures for clutter before handoff.
+
 ## Implementation
 
 - The dedicated server owns the multiplayer simulation. All crew members are clients. Offline singleplayer runs the same rules locally. Taking a station grants temporary permission to send inputs. Never transfer ship authority or change the deck coordinate system on a role swap.

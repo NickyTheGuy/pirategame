@@ -41,7 +41,7 @@ public static class DeckWalkChecks
         if (!model || !model.transform.Find("Socket_Helm") || !model.transform.Find("Socket_Starboard aft"))
             throw new InvalidOperationException("Red Jackal or station markers missing");
         CheckMotion();
-        Debug.Log("PASS Red Jackal walk, ladder, helm, obstructions and spawn positions");
+        Debug.Log("PASS Red Jackal walk, stairs, helm, obstructions and spawn positions");
     }
 
     public static void CheckMotion()
@@ -84,31 +84,27 @@ public static class DeckWalkChecks
         feet = new Vector3(0,0,-1.3f);
         Walk(Vector3.forward, 24);
         Require(feet.z <= -.73f, "mast");
-        Walk(Vector3.zero, 18, DeckLayout.Ladder);
-        Require(feet.y == 0, "remote ladder request");
-
         foreach (int side in new[] { -1, 1 })
         {
-            feet = DeckLayout.Spawn(1);
-            Walk(Vector3.forward, 54);
-            Walk(Vector3.right * side, side < 0 ? 7 : 25);
-            Walk(Vector3.forward, 34);
-            Require(DeckLayout.NearLadder(feet), "reach hatch");
-            Walk(Vector3.right * -side, 12);
-            Require(Mathf.Abs(feet.x) >= 1.19f, "open hatch guard");
-            Walk(Vector3.zero, 120, DeckLayout.Ladder);
-            Require(feet.y == DeckLayout.Hold, "descent");
-            Walk(Vector3.right, 9);
-            Walk(Vector3.back, 46);
-            Walk(Vector3.left, 25);
-            Require(feet.z < -2.5f && feet.x >= -.49f, "bench");
+            feet = new Vector3(side*1.4f,0,1.23f);
+            Walk(Vector3.left*side, 13);
+            Require(feet.y < 0 && feet.y > DeckLayout.Hold, "fall through hatch");
+            Walk(Vector3.zero, 30);
+            Require(feet.y == DeckLayout.Hold, "land below");
             Walk(Vector3.zero, 4, DeckLayout.Jump);
             Require(feet.y == DeckLayout.Hold, "headroom");
-            Walk(Vector3.right, 14);
-            Walk(Vector3.forward, 46);
-            Require(DeckLayout.NearLadder(feet), "return to ladder");
-            Walk(Vector3.zero, 120, DeckLayout.Ladder);
-            Require(feet.y == 0 && feet.z > 3.3f, "ascent");
+            Walk(Vector3.forward, 18);
+            float halfway = feet.y;
+            Require(halfway > DeckLayout.Hold && halfway < 0, "partial ascent");
+            Walk(Vector3.zero, 10);
+            Require(feet.y == halfway, "stop on stairs");
+            Walk(Vector3.back, 17);
+            Require(feet.y == DeckLayout.Hold, "reverse on stairs");
+            Walk(Vector3.forward, 36);
+            Require(feet.y == 0 && feet.z > 3, "ascent");
+            Walk(Vector3.back, 37);
+            Require(feet.y == DeckLayout.Hold, "walk down");
+            Walk(Vector3.forward, 37);
             Walk(Vector3.forward, 60);
             Require(feet.z > 6 && feet.z <= 6.31f, "bow");
         }

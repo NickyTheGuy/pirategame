@@ -84,11 +84,19 @@ namespace PirateGame.Gunnery
             return -1;
         }
 
+        const float ReachSquared = 1.92f * 1.92f;
+        public bool InRange(int index, Vector3 feet)
+        {
+            if (!Installed(index) || Mathf.Abs(feet.y) > .001f) return false;
+            Vector3 offset = feet - Pivot(index);
+            return offset.x * offset.x + offset.z * offset.z < ReachSquared;
+        }
+
         public int Nearest(Vector3 feet)
         {
             if (Mathf.Abs(feet.y) > .001f) return -1;
             int result = -1;
-            float best = 1.92f * 1.92f;
+            float best = ReachSquared;
             for (int i = 0; i < Count; i++)
             {
                 if (!Installed(i)) continue;
@@ -117,7 +125,7 @@ namespace PirateGame.Gunnery
             if (state.Turn != request.Turn) return false;
             if (request.Kind == Action.Take)
             {
-                if (state.Owner != 0 || Held(player) >= 0 || Nearest(feet) != i) return false;
+                if (state.Owner != 0 || Held(player) >= 0 || !InRange(i,feet)) return false;
                 state.Owner = player;
                 state.Turn++;
                 return true;
@@ -128,7 +136,7 @@ namespace PirateGame.Gunnery
                 Release(player);
                 return true;
             }
-            if (Nearest(feet) != i || !state.Ready ||
+            if (!InRange(i,feet) || !state.Ready ||
                 !(Mathf.Abs(request.Traverse) <= 27 && request.Elevation >= 0 && request.Elevation <= 22) ||
                 (request.Kind != Action.Aim && request.Kind != Action.Fire)) return false;
             var cycle = cycles[i];

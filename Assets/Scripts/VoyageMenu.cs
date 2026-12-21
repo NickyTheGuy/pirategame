@@ -14,6 +14,15 @@ namespace PirateGame
         Font title;
         GUIStyle label;
         int width, height;
+        bool settings;
+        readonly (string action, string key)[] Bindings =
+        {
+            ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
+            ("Interact / leave", "E"), ("Aim", "Mouse / arrows"), ("Fire", "Left click"),
+            ("Patch", "Hold E / R"), ("Bail / pump", "Hold Q"), ("Hull", "Tab"),
+            ("Practice hit", "H"), ("Shipwright (solo)", "B"), ("Orbit / pan", "Drag / right drag"),
+            ("Zoom", "Scroll"), ("Menu", "Esc"), ("Fullscreen", "F11")
+        };
         float lastEscape = -1, lastFullscreen = -1;
 
         public void Initialize(VoyageConnection connection)
@@ -48,6 +57,7 @@ namespace PirateGame
             }
             if (key != KeyCode.Escape || Time.unscaledTime - lastEscape < .15f) return;
             lastEscape = Time.unscaledTime;
+            if (settings) { settings = false; return; }
             if (Deck.Shipyard && Deck.Shipyard.IsOpen) { Deck.Shipyard.Toggle(); return; }
             if (voyage.Waiting) voyage.ReturnToMenu();
             else if (Deck.Playing) SetMenu(!Deck.InMenu);
@@ -82,34 +92,29 @@ namespace PirateGame
             if (!voyage) return;
             if (Event.current.type == EventType.KeyDown && Application.isFocused)
                 Shortcut(Event.current.keyCode);
-            if (Deck.Playing && !Deck.InMenu)
-            {
-                if (Deck.IsSolo && !Deck.StationLocked)
-                {
-                    var entry=new Rect(20, Screen.height-56, 164, 36);
-                    Fill(entry,Ink);
-                    label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
-                    Text(entry,"[B]  Shipwright",17,Gold,TextAnchor.MiddleCenter);
-                }
-                var hint = Deck.LadderHint;
-                if (hint != null)
-                {
-                    var box = new Rect((Screen.width - 210) / 2f, Screen.height * .74f, 210, 36);
-                    Fill(box, Ink);
-                    label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
-                    Text(box, hint, 18, Gold, TextAnchor.MiddleCenter);
-                }
-                return;
-            }
+            if (Deck.Playing && !Deck.InMenu) return;
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
             var previous = GUI.matrix;
             float scale = Mathf.Min(Screen.width / 880f, Screen.height / 720f);
             float x = Mathf.Min(Screen.width * .085f, 140 * scale);
             GUI.DrawTexture(new Rect(0, 0, Mathf.Min(Screen.width, x + 780 * scale), Screen.height), shade);
-            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - 450 * scale) / 2, 0),
+            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - (settings ? 608 : 510) * scale) / 2, 0),
                 Quaternion.identity, Vector3.one * scale);
 
             Compass();
+            if (settings)
+            {
+                Text(new Rect(0,48,420,72),"Key bindings",48,Paper,serif:true);
+                for (int i=0; i<Bindings.Length; i++)
+                {
+                    float y = 132 + i*25;
+                    Text(new Rect(0,y,230,25),Bindings[i].action,18,Paper);
+                    Text(new Rect(214,y,187,25),Bindings[i].key,18,Gold,TextAnchor.MiddleRight);
+                }
+                if (Button(525,"Back",false)) settings = false;
+                GUI.matrix = previous;
+                return;
+            }
             Text(new Rect(0, 50, 520, 98), "Pirate Game", 73, Paper, serif: true);
             if (voyage.Waiting)
             {
@@ -128,17 +133,17 @@ namespace PirateGame
                 if (Button(258, "Multiplayer", false)) voyage.Join();
             }
 
+            if (!voyage.Waiting && Button(338,"Settings",false)) settings = true;
             if (!Application.isEditor)
             {
-                var box = new Rect(0, 352, 320, 44);
+                var box = new Rect(0, 420, 320, 44);
                 bool hover = box.Contains(Event.current.mousePosition);
-                Fill(new Rect(1, 363, 21, 21), Gold);
-                Fill(new Rect(3, 365, 17, 17), Ink);
-                if (Screen.fullScreen) Fill(new Rect(6, 368, 11, 11), Gold);
-                Text(new Rect(36, 352, 200, 44), "Fullscreen", 21, hover ? Gold : Paper);
-                Text(new Rect(267, 352, 53, 44), "F11", 17, Gold, TextAnchor.MiddleRight);
+                Fill(new Rect(1, 431, 21, 21), Gold);
+                Fill(new Rect(3, 433, 17, 17), Ink);
+                if (Screen.fullScreen) Fill(new Rect(6, 436, 11, 11), Gold);
+                Text(new Rect(36, 420, 200, 44), "Fullscreen", 21, hover ? Gold : Paper);
                 if (GUI.Button(box, GUIContent.none, GUIStyle.none)) ToggleFullscreen();
-                var quit = new Rect(0, 406, 110, 42);
+                var quit = new Rect(0, 470, 110, 42);
                 Text(quit, "Quit game", 19, quit.Contains(Event.current.mousePosition) ? Gold : Paper);
                 if (GUI.Button(quit, GUIContent.none, GUIStyle.none)) Application.Quit();
             }
