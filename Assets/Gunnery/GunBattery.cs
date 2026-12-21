@@ -136,7 +136,7 @@ namespace PirateGame.Gunnery
                 Release(player);
                 return true;
             }
-            if (!InRange(i,feet) || !state.Ready ||
+            if (!InRange(i,feet) || (request.Kind == Action.Fire && !state.Ready) ||
                 !(Mathf.Abs(request.Traverse) <= 27 && request.Elevation >= 0 && request.Elevation <= 22) ||
                 (request.Kind != Action.Aim && request.Kind != Action.Fire)) return false;
             var cycle = cycles[i];

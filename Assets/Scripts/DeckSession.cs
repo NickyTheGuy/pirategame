@@ -485,7 +485,7 @@ namespace PirateGame
                 keys.wKey.ReadValue() - keys.sKey.ReadValue()).normalized;
             if (keys.spaceKey.wasPressedThisFrame) command.Buttons |= DeckLayout.Jump;
             if (CanDrill && keys.hKey.wasPressedThisFrame) command.Buttons |= HullDamage.Drill;
-            if (keys.rKey.isPressed || (keys.eKey.isPressed && FocusedRepair)) command.Buttons |= HullDamage.Repair;
+            if (keys.rKey.isPressed || ((keys.eKey.isPressed || mouse.leftButton.isPressed) && FocusedRepair)) command.Buttons |= HullDamage.Repair;
             else if (keys.qKey.isPressed) command.Buttons |= HullDamage.Bail;
         }
 

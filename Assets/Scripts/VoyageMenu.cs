@@ -18,8 +18,8 @@ namespace PirateGame
         readonly (string action, string key)[] Bindings =
         {
             ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
-            ("Interact / leave", "E"), ("Aim", "Mouse / arrows"), ("Fire", "Left click"),
-            ("Patch", "Hold E / R"), ("Bail / pump", "Hold Q"), ("Hull", "Tab"),
+            ("Interact", "E / Left click"), ("Leave cannon", "E"), ("Aim", "Mouse / arrows"), ("Fire", "Left click"),
+            ("Patch", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull", "Tab"),
             ("Practice hit", "H"), ("Shipwright (solo)", "B"), ("Orbit / pan", "Drag / right drag"),
             ("Zoom", "Scroll"), ("Menu", "Esc"), ("Fullscreen", "F11")
         };
@@ -111,7 +111,7 @@ namespace PirateGame
                     Text(new Rect(0,y,230,25),Bindings[i].action,18,Paper);
                     Text(new Rect(214,y,187,25),Bindings[i].key,18,Gold,TextAnchor.MiddleRight);
                 }
-                if (Button(525,"Back",false)) settings = false;
+                if (Button(550,"Back",false)) settings = false;
                 GUI.matrix = previous;
                 return;
             }

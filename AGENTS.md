@@ -16,7 +16,7 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 ## UI commandment — show it
 
 - Communicate with the world, animation, sound, camera, and clear symbols. If a hint seems necessary, improve the presentation first. Keep the play view quiet.
-- Never add routine key prompts, tooltips, tutorial banners, or text that repeats visible feedback (aim angles, reload timers, hits, splashes). Keep controls in Settings. Use **E** consistently for interaction and a small centre dot that becomes a hand only over a usable target.
+- Never add routine key prompts, tooltips, tutorial banners, or text that repeats visible feedback (aim angles, reload timers, hits, splashes). Keep controls in Settings. Use **E** consistently for interaction. On foot, left click can also interact. The centre dot becomes a hand only over a usable target. A single **E** beside the hand is a symbol and is welcome. Keep instructional sentences out of the reticle.
 - Keep menu labels concise. Reserve explanatory text for essential errors or decisions. Put diagnostics in logs or opt-in developer tools. Review gameplay captures for clutter before handoff.
 
 ## Implementation

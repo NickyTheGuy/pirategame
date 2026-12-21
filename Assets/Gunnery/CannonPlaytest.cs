@@ -29,6 +29,11 @@ namespace PirateGame.Gunnery
             if (guns[i].Shot != 1 || guns[i].Impact != GunCycle.Impact.Wood)
             { Fail("single hit"); yield break; }
 
+            deck.GunCommand(i, Action.Aim, 12, 7);
+            yield return new WaitForSeconds(.30f);
+            if (guns[i].Ready || guns[i].Traverse != 12 || guns[i].Elevation != 7 || guns[i].Shot != 1)
+            { Fail("aim during reload"); yield break; }
+            Debug.Log("Aim during reload confirmed");
             deck.GunCommand(i, Action.Leave);
             yield return new WaitForSeconds(.45f);
             if (deck.StationLocked || guns[i].Ready || deck.NearbyGun != i)

@@ -4,7 +4,7 @@ Use the Bootstrap scene or the Windows client, then choose Singleplayer. The pla
 
 ## Coordinates and gameplay
 
-The weather deck is the reference plane. Dimensions are in metres with the mast at the origin, +X starboard, +Z bow and +Y up. Hull length is 19 and beam is 5.70. The helm platform is at +0.45 and the hold floor is at -2.32. The wheel is decorative. All four stations use the textured DeckCannon prefab in play and in the Shipwright. Look at a nearby free gun for the hand cursor and press E to take it. Press E again to leave. The hold has one workshop position.
+The weather deck is the reference plane. Dimensions are in metres with the mast at the origin, +X starboard, +Z bow and +Y up. Hull length is 19 and beam is 5.70. The helm platform is at +0.45 and the hold floor is at -2.32. The wheel is decorative. All four stations use the textured DeckCannon prefab in play and in the Shipwright. Look at a nearby free gun for the hand cursor and press E or left-click to take it. Press E to leave. The hold has one workshop position.
 
 The client sends move direction, yaw and action bits. Offline play and the dedicated server both run DeckLayout.Motion. The same gravity and stair slope apply to both. You can stop and reverse on the stairs. Clients receive positions as before. Run matching clients and servers for the new deck and actions.
 
@@ -21,7 +21,7 @@ The inspection panel renders the imported hull and fitted meshes. The below-deck
 Press **H** while walking in Singleplayer to stage a hit. The first hit from the weather deck opens the starboard midships section, beside the mast. Subsequent hits cycle through the sections. Below deck, stand next to a section to hit it again. Hold **Tab** for section health and bilge level. A small six-section diagram appears automatically during damage or flooding. Port is left when facing the bow.
 
 1. Go below through the hatch. Follow the rushing water to the damaged section. To reach port aft, walk down the centre aisle past the refit bay, then step left before the casks.
-2. Look at the hole from close range and hold **E**. Holding **R** beside it also works. Releasing the key, climbing, leaving the area or taking another hit there interrupts work. The last strike leaves two boards over the hole and restores that section. Floodwater stays in the hold.
+2. Look at the hole from close range and hold **E** or the **left mouse button**. Holding **R** beside it also works. Releasing the key, climbing, leaving the area or taking another hit there interrupts work. The last strike leaves two boards over the hole and restores that section. Floodwater stays in the hold.
 3. Hold **Q** anywhere below deck to bail. One sailor can bail while another patches. The pump room improves every completed stroke. Other rooms retain the basic bucket.
 
 Each side has aft, middle and forward sections worth 100 health each. At 60 or lower, a section leaks 1.25 L/s. At 20 or lower that rate doubles. A practice hit deals 55 damage. Left alone, a single fresh hole fills the 100 L gameplay meter in 80 seconds. At full flood or zero total hull health, the voyage ends. Return to the main menu with **Esc**. On the server the next crew gets a new hull once everyone has left a lost ship.
@@ -42,7 +42,7 @@ The server or offline session owns the simulation. For future incoming projectil
 
 ## Practice gunnery
 
-Press E at a free gun, move the mouse or use the arrow keys to aim, then left-click to fire. The white dot is calibrated for the buoy. The ball has a small random spread. A hit rocks the board and throws splinters. Lower the barrel to see a splash. Press E to step away at any time. A fired gun reloads on its own over 3.2 seconds, so another sailor can take over without cancelling the reload. Ammunition is unlimited. The ship stays moored and practice shots do no hull damage.
+Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. The white dot is calibrated for the buoy. The ball has a small random spread. A hit rocks the board and throws splinters. Lower the barrel to see a splash. Press E to step away at any time. A fired gun reloads on its own over 3.2 seconds, so another sailor can take over without cancelling the reload. Ammunition is unlimited. The ship stays moored and practice shots do no hull damage.
 
 The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol version 3 builds. The old -gunnerPreview flag is no longer needed.
 
@@ -68,7 +68,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 - **-solo -refitTest** exercises the menu, removal and reinstallation of all four guns, all six bay choices, live reload and reset. Use graphics for the UI and deck captures under Builds.
 
 - **Pirate Game > Checks > Gunnery** covers range, aim limits, trajectory, spread, reload and station ownership on all four mounts.
-- **-solo -cannonTest** runs a hit, a second click while reloading, a return to the deck, a fresh aim and a splash. With graphics enabled it saves five gameplay views in Builds. For a two-player run, start a fresh local server and launch two clients together with **-connect 127.0.0.1 -cannonTest**. Each client checks that it received the other gun's shot. Look for **Cannon test passed** in both logs.
+- **-solo -cannonTest** runs a hit, a rejected second shot and an aim change during reload, a return to the deck, a fresh aim and a splash. With graphics enabled it saves five gameplay views in Builds. For a two-player run, start a fresh local server and launch two clients together with **-connect 127.0.0.1 -cannonTest**. Each client checks that it received the other gun's shot. Look for **Cannon test passed** in both logs.
 
 - **Pirate Game > Check Red Jackal walk** checks the model, all six spawns, steps, wheel access, obstructions and a round trip from each side.
 - **-solo -jackalTest** feeds movement to the normal fixed tick at the project's 50 Hz rate. Run with graphics enabled from the project folder. Check the log for Helm, Hatch, Workshop and Bow, the final round trip message and no errors. Inspect the PNG captures in Builds.
