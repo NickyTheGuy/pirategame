@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+
+namespace PirateGame.Shipwright
+{
+    public enum Duty { Sailor, Gunner, Shipwright, Surgeon, Auto }
+
+    public sealed class Trait
+    {
+        public readonly string Name, Effect;
+        public readonly Duty Role;
+        public readonly double Work, Learning, Loyalty;
+
+        internal Trait(string name, string effect, Duty role = Duty.Auto,
+            double work = 1, double learning = 1, double loyalty = 1)
+        {
+            Name = name;
+            Effect = effect;
+            Role = role;
+            Work = work;
+            Learning = learning;
+            Loyalty = loyalty;
+        }
+    }
+
+    public sealed class Hand
+    {
+        public const int MaxLevel = 10, MateTrust = 60;
+        public const double SpecialistRate = 1.6;
+        public readonly string Name;
+        public readonly int Appearance;
+        public readonly Duty Specialty;
+        public readonly Trait Trait;
+        readonly int[] levels = new int[4];
+        readonly double[] xp = new double[4];
+
+        public Duty Order { get; internal set; } = Duty.Auto;
+        public double Trust { get; private set; }
+        public bool IsMate { get; internal set; }
+        public bool Eligible => Trust + 1e-8 >= MateTrust;
+        public int Level(Duty role) => levels[(int)role];
+        public int Effective(Duty role) => Level(role) + (IsMate ? 1 : 0);
+        public double Experience(Duty role) => xp[(int)role];
+        public int Next(Duty role) => 10 + 4 * Level(role);
+
+        internal Hand(Random random, string name, int appearance, Duty specialty, Trait trait)
+        {
+            Name = name;
+            Appearance = appearance;
+            Specialty = specialty;
+            Trait = trait;
+            for (int i = 0; i < 4; i++)
+                levels[i] = i == (int)specialty ? random.Next(4, 6) : random.Next(1, 4);
+        }
+
+        public double Rate(Duty role)
+        {
+            double bonus = Trait.Role == Duty.Auto || Trait.Role == role ? Trait.Work : 1;
+            return (1 + .06 * (Effective(role) - 1)) * bonus;
+        }
+
+        // The voyage authority supplies service credit and actual work durations.
+        // Opening the menu, waiting in port and changing orders never grant rewards.
+        internal void RecordService(double baseTrust)
+        {
+            Trust = Math.Min(100, Trust + baseTrust * Trait.Loyalty);
+        }
+
+        internal void RecordWork(Duty role, double seconds)
+        {
+            if (role == Duty.Auto || Level(role) >= MaxLevel) return;
+            int i = (int)role;
+            xp[i] += seconds * Trait.Learning * (role == Specialty ? SpecialistRate : 1);
+            while (xp[i] >= Next(role))
+            {
+                xp[i] -= Next(role);
+                if (++levels[i] == MaxLevel) { xp[i] = 0; break; }
+            }
+        }
+    }
+
+    // Roster and progression only. Movement and work are owned by the voyage.
+    public sealed class Crew
+    {
+        public const int Capacity = 6;
+        readonly Random random;
+        readonly List<Hand> roster = new List<Hand>();
+        readonly Hand[] offers = new Hand[4];
+        readonly string[] names = { "Mara Pike", "Jonas Reed", "Ada Flint", "Kit Lowry",
+            "Silas Bell", "Nell Crow", "Tomas Vale", "Inez West", "Bram Salt", "Pia Quinn",
+            "Dara Fox", "Oscar Grey", "Luca Moss", "Fern Shaw", "Jude Wren", "Rosa Rook" };
+        readonly Trait[] traits = {
+            new Trait("Wind reader", "+18% sailing speed", Duty.Sailor, 1.18),
+            new Trait("Powder hound", "+18% gun speed", Duty.Gunner, 1.18),
+            new Trait("Oak whisperer", "+18% repair speed", Duty.Shipwright, 1.18),
+            new Trait("Steady hands", "+18% treatment speed", Duty.Surgeon, 1.18),
+            new Trait("Quick study", "+25% skill XP", learning: 1.25),
+            new Trait("Old salt", "+35% trust gain", loyalty: 1.35),
+            new Trait("Tireless", "+8% work speed in all roles", work: 1.08),
+            new Trait("Apprentice", "+15% skill XP and trust gain", learning: 1.15, loyalty: 1.15),
+            new Trait("Shipshape", "+5% work speed and +10% XP", work: 1.05, learning: 1.10),
+            new Trait("True blue", "+5% work speed and +15% trust", work: 1.05, loyalty: 1.15),
+            new Trait("Gale chaser", "+12% sailing speed and +10% XP", Duty.Sailor, 1.12, 1.1),
+            new Trait("Field medic", "+12% treatment speed and +10% XP", Duty.Surgeon, 1.12, 1.1)
+        };
+
+        public IReadOnlyList<Hand> Roster => roster;
+        public IReadOnlyList<Hand> Offers => offers;
+        public Hand Mate { get; private set; }
+        public Crew(int? seed = null)
+        {
+            random = seed.HasValue ? new Random(seed.Value) : new Random();
+            Refresh();
+        }
+
+        Hand Recruit(int slot)
+        {
+            var available = new List<Trait>(traits);
+            var faces = new List<int>();
+            for (int i = 0; i < names.Length; i++) faces.Add(i);
+            void Exclude(Hand hand)
+            {
+                if (hand == null) return;
+                available.Remove(hand.Trait);
+                faces.Remove(hand.Appearance);
+            }
+            foreach (var hand in roster) Exclude(hand);
+            foreach (var hand in offers) Exclude(hand);
+            // Show distinct silhouettes side by side whenever there is a choice.
+            var preferred = faces.FindAll(id => id%4==slot);
+            if (preferred.Count > 0) faces = preferred;
+            int face = faces[random.Next(faces.Count)];
+            return new Hand(random, names[face], face, (Duty)slot, available[random.Next(available.Count)]);
+        }
+
+        public void Refresh()
+        {
+            for (int i = 0; i < offers.Length; i++) offers[i] = Recruit(i);
+        }
+
+        public bool Hire(Hand hand)
+        {
+            int i = Array.IndexOf(offers, hand);
+            if (i < 0 || roster.Count >= Capacity) return false;
+            roster.Add(hand);
+            offers[i] = Recruit(i);
+            return true;
+        }
+
+        public bool Dismiss(Hand hand)
+        {
+            if (!roster.Remove(hand)) return false;
+            if (Mate == hand) SetMate(null);
+            return true;
+        }
+
+        public bool SetMate(Hand hand)
+        {
+            if (hand != null && (!roster.Contains(hand) || !hand.Eligible)) return false;
+            if (Mate != null) Mate.IsMate = false;
+            Mate = hand;
+            if (hand != null) hand.IsMate = true;
+            return true;
+        }
+
+        public bool Assign(Hand hand, Duty order)
+        {
+            if (!roster.Contains(hand) || (uint)order > (uint)Duty.Auto) return false;
+            hand.Order = order;
+            return true;
+        }
+
+        public bool RecordService(Hand hand, double baseTrust)
+        {
+            if (!roster.Contains(hand) || !ValidAmount(baseTrust)) return false;
+            hand.RecordService(baseTrust);
+            return true;
+        }
+
+        public bool RecordWork(Hand hand, Duty role, double seconds)
+        {
+            if (!roster.Contains(hand) || (uint)role >= (uint)Duty.Auto || !ValidAmount(seconds)) return false;
+            hand.RecordWork(role, seconds);
+            return true;
+        }
+
+        static bool ValidAmount(double amount) => amount>0 && !double.IsInfinity(amount);
+    }
+}
