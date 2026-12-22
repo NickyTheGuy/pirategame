@@ -62,7 +62,9 @@ The server or offline session owns the simulation. For future incoming projectil
 
 Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. Press E to step away at any time. A fired gun reloads on its own over 3.2 seconds, so another sailor can take over. Ammunition is unlimited.
 
-The dotted line follows the centre of the shot cone. The outline samples its edge with the current 1.1° spread. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. The guns now elevate to 34° to reach high canvas. A split outline means some shots may miss. Wind up a turn and fire as the deck rolls. The ball inherits the muzzle's motion, then travels independently under gravity and air resistance. A wave can intercept a low shot. The guide projects the current simulation snapshot. Movement and network delay can change the result before the server accepts a shot.
+The camera looks down the barrel. The hollow ring represents the gun's spread. It stays the same size through aiming, waves and reload. All current guns share a 1.1° half-angle. Guns elevate to 34° to reach high canvas. The ball inherits the muzzle's motion, then travels independently under gravity and air resistance. A wave can intercept a low shot.
+
+For testing, enable **Settings → Cannon guide (debug)** from the main or pause menu. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
 
 One British brig rides at anchor 38 m off each broadside at spawn. Neither fires back. Watch for flying timber, a scar at the hit point, and the hull listing toward the damaged side. Each brig starts at 100 health. A hull strike removes 20 and opens a leak. Waterline hits flood it faster. Solid fittings and spars interrupt shots without opening hull leaks. Fine rigging and flags let balls through. The brig sinks when it floods or runs out of health. Allow about 13 seconds from the start of sinking for a new brig. Its return waits if the sloop is over the mooring. Hulls slide past each other using approximate waterline sections. Cannonballs sweep against the actual moving meshes.
 
@@ -76,9 +78,11 @@ The physician and sailor aboard the Red Jackal take orders from the [shared crew
 
 ![Two hired pirates standing on the weather deck](red-jackal-crew.png)
 
-The dotted arc follows the rolling deck. The brig's aft sails have taken damage. A [closer view](british-watch.png) shows its three crew members and a hull strike.
+The normal cannon view uses a fixed ring. The [closer view](british-watch.png) shows three British sailors and a hull strike.
 
-![Cannon view of a British patrol brig with torn aft sails](patrol-volley.png)
+![Normal cannon sight from behind the barrel](cannon-sight.png)
+
+![Optional debug trajectory and spread outline](cannon-debug.png)
 
 The Shipwright uses the Red Jackal hull and its equipped gun and sail meshes.
 
@@ -112,7 +116,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 - **-solo -refitTest** exercises the menu, removal and reinstallation of all four guns, all six bay choices, live reload and reset. Use graphics for the UI and deck captures under Builds.
 
 - **Pirate Game > Checks > Gunnery** covers range, aim limits, trajectory, spread, reload and station ownership on all four mounts.
-- **-solo -cannonTest** chooses a firing angle for the current wave and runs a hit, a rejected second shot and an aim change during reload, a return to the deck, a fresh aim and a splash. With graphics enabled it saves five gameplay views in Builds. For a two-player run, start a fresh local server and launch two clients together with **-connect 127.0.0.1 -cannonTest**. Each client checks that it received the other gun's shot. Look for **Cannon test passed** in both logs.
+- **-solo -cannonTest** chooses a firing angle for the current wave and runs a hit, a rejected second shot and an aim change during reload, a return to the deck, a fresh aim and a splash. With graphics enabled it saves gameplay views in Builds, including CannonAim and CannonDebug. It checks the normal sight, debug mode, pause, return to the ring and station exit. Also toggle the guide from Settings and confirm that relaunching restores the ring. For a two-player run, start a fresh local server and launch two clients together with **-connect 127.0.0.1 -cannonTest**. Each client checks that it received the other gun's shot. Look for **Cannon test passed** in both logs.
 
 - **Pirate Game > Check Red Jackal walk** checks the model, all six spawns, steps, wheel access, obstructions and a round trip from each side.
 - **-solo -jackalTest** feeds movement to the normal fixed tick at the project's 50 Hz rate. Run with graphics enabled from the project folder. Check the log for Helm, Hatch, Workshop and Bow, the final round trip message and no errors. Inspect the PNG captures in Builds.

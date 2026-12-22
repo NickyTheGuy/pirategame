@@ -65,6 +65,7 @@ namespace PirateGame
         internal bool Working(int index) => Hull.Sections[index].Worker == LocalId;
         public bool Playing { get; private set; }
         public bool InMenu { get; set; }
+        internal bool DebugShotGuide { get; set; } // Local display only, reset on application exit.
         bool atStation;
         internal PatrolRange Range { get; private set; }
         public GunBattery Battery { get; private set; }

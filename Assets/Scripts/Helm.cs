@@ -21,6 +21,7 @@ namespace PirateGame
         Sailing.State display;
         internal Ocean.Frame Sea { get; private set; } = new(new Sailing.State());
         internal Ocean.Frame AuthorityFrame => new(sailing.Ship);
+        internal Sailing.State SailingSnapshot => sailing.Ship;
         bool aligned;
 
         void OrderHelm(Order order, int direction = 0)

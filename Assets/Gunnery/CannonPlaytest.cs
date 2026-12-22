@@ -7,23 +7,40 @@ namespace PirateGame.Gunnery
     // Run against a fresh solo voyage or two fresh clients on one server with -cannonTest.
     internal static class CannonPlaytest
     {
+        // Sideways dispersion can catch a gun or a rail beside a clean centre shot.
+        static readonly Vector2[] SpreadSamples =
+        {
+            Vector2.down, Vector2.up, Vector2.zero, Vector2.left, Vector2.right,
+            new(-.707f, .707f), new(.707f, .707f), new(-.707f, -.707f), new(.707f, -.707f)
+        };
+
         // Search the actual sweep for a shot whose spread stays on the hull.
         static bool LineUp(DeckSession deck, int i, float traverse, out float elevation)
         {
             var probe = new GunCycle();
+            // At rest, allow for the deck rolling between the last snapshot and server fire.
+            // Forecast on a copy only. Never move the actual ship or remove shot spread.
+            var ship = deck.SailingSnapshot;
+            var now = deck.AuthorityFrame;
+            for (int tick = 0; tick < 10; tick++) Ocean.Step(ref ship, .02f);
+            var later = new Ocean.Frame(ship);
             for (elevation = 1; elevation <= 22; elevation += .25f)
             {
-                bool clear = true;
-                for (int sign = -1; sign <= 1; sign++)
-                {
-                    probe.Remaining = 0;
-                    deck.Battery.Launch(probe, i, traverse, elevation, deck.AuthorityFrame, Vector2.up*sign);
-                    if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood ||
-                        probe.Contact.Mark.Point.y > 1.3f) { clear = false; break; }
-                }
-                if (clear) return true;
+                if (Clear(now, elevation) && (deck.IsSolo || Clear(later, elevation))) return true;
             }
             return false;
+
+            bool Clear(Ocean.Frame frame, float pitch)
+            {
+                foreach (var offset in SpreadSamples)
+                {
+                    probe.Remaining = 0;
+                    deck.Battery.Launch(probe, i, traverse, pitch, frame, offset);
+                    if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood ||
+                        probe.Contact.Mark.Point.y > 1.3f) return false;
+                }
+                return true;
+            }
         }
 
         public static IEnumerator Run(DeckSession deck, DeckView view)
@@ -36,7 +53,13 @@ namespace PirateGame.Gunnery
             deck.GunCommand(i, Action.Take);
             yield return new WaitForSeconds(.4f);
             if (deck.LocalGun != i) { Fail("take"); yield break; }
-            if (view) view.Capture("CannonAim");
+            var sight = deck.GetComponent<GunView>();
+            if (view)
+            {
+                if (!sight.RingVisible || sight.GuideVisible || Camera.main.fieldOfView != 43)
+                { Fail("default cannon sight"); yield break; }
+                view.Capture("CannonAim");
+            }
 
             var start = guns[i];
             float deadline = Time.time + 8;
@@ -54,7 +77,7 @@ namespace PirateGame.Gunnery
             yield return new WaitForSeconds(1.55f);
             if (view) view.Capture("CannonHit");
             if (guns[i].Shot != 1 || guns[i].Impact != GunCycle.Impact.Wood)
-            { Fail("single hit"); yield break; }
+            { Fail($"single hit ({guns[i].Shot} shots, {guns[i].Impact})"); yield break; }
 
             deck.GunCommand(i, Action.Aim, 12, 7);
             yield return new WaitForSeconds(.30f);
@@ -80,9 +103,25 @@ namespace PirateGame.Gunnery
             if (guns[i].Shot != 2 || guns[i].Impact != GunCycle.Impact.Water)
             { Fail("water miss"); yield break; }
             if (!deck.IsSolo && guns[i ^ 2].Shot == 0) { Fail("remote shot"); yield break; }
+            if (view && deck.IsSolo)
+            {
+                deck.DebugShotGuide = true;
+                yield return new WaitForEndOfFrame();
+                if (!sight.GuideVisible || sight.RingVisible) { Fail("debug guide"); yield break; }
+                view.Capture("CannonDebug");
+                deck.InMenu = true;
+                yield return new WaitForEndOfFrame();
+                if (sight.GuideVisible || sight.RingVisible) { Fail("sight during pause"); yield break; }
+                deck.DebugShotGuide = false;
+                deck.InMenu = false;
+                yield return new WaitForEndOfFrame();
+                if (!sight.RingVisible || sight.GuideVisible || guns[i].Shot != 2)
+                { Fail("restore normal sight"); yield break; }
+            }
             deck.GunCommand(i, Action.Leave);
             yield return new WaitForSeconds(.35f);
-            if (deck.StationLocked) { Fail("leave"); yield break; }
+            if (deck.StationLocked || (view && (sight.GuideVisible || sight.RingVisible)))
+            { Fail("leave"); yield break; }
             Debug.Log("Cannon test passed " + GunBattery.Label(i) + " / hit, reload, exit, re-aim, splash");
             Application.Quit();
         }

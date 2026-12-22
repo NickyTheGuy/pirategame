@@ -37,7 +37,9 @@ namespace PirateGame.Gunnery
         Material paint;
         Canvas reticle;
         RectTransform dotRect;
-        Texture2D dot, hand;
+        Texture2D dot, hand, ring;
+        internal bool GuideVisible => guide.gameObject.activeSelf;
+        internal bool RingVisible => reticle.enabled && image.texture == ring;
         UnityEngine.UI.RawImage image;
         int selected = -1;
         float walkFov, sendAfter;
@@ -242,8 +244,25 @@ namespace PirateGame.Gunnery
                 }
             dot.Apply(true,true);
             hand = HandIcon();
+            ring = SpreadRing();
             image.texture=dot;
             reticle.enabled=false;
+        }
+
+        static Texture2D SpreadRing()
+        {
+            var texture = new Texture2D(128,128,TextureFormat.RGBA32,true);
+            texture.wrapMode = TextureWrapMode.Clamp;
+            for (int y=0; y<128; y++)
+            for (int x=0; x<128; x++)
+            {
+                float edge = Mathf.Abs(new Vector2(x-63.5f,y-63.5f).magnitude - 56);
+                float light = Mathf.Clamp01(3.5f-edge);
+                texture.SetPixel(x,y,new Color(light,light*.97f,light*.88f,
+                    Mathf.Clamp01(7-edge)*(.72f+.28f*light)));
+            }
+            texture.Apply(true,true);
+            return texture;
         }
 
         // Reserve equal space on both sides so the hand stays centred on the ray.
@@ -351,9 +370,17 @@ namespace PirateGame.Gunnery
             if (session.LocalGun != selected) ChangeView(session.LocalGun);
             DrawTargets();
             bool active = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
-            guide.gameObject.SetActive(active && selected >= 0);
-            reticle.enabled = selected < 0 && active && !session.Piloting;
-            if (reticle.enabled)
+            guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
+            reticle.enabled = active && !session.Piloting && !GuideVisible;
+            if (reticle.enabled && selected >= 0)
+            {
+                // A fixed accuracy cue, independent of predicted hits, ship motion and reload.
+                image.texture = ring;
+                float diameter = eyes.pixelHeight * Mathf.Tan(GunCycle.SpreadDegrees * Mathf.Deg2Rad)
+                    / Mathf.Tan(SightFov * .5f * Mathf.Deg2Rad);
+                dotRect.sizeDelta = Vector2.one * Mathf.Max(20,diameter * (64f/56f));
+            }
+            else if (reticle.enabled)
             {
                 bool interact = selected < 0 && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm);
                 image.texture = interact ? hand : dot;
@@ -419,12 +446,13 @@ namespace PirateGame.Gunnery
                 + Vector3.up*(.35f*(1-Blend(1.1f,1.32f)+Blend(2.46f,2.56f)));
         }
 
+        const float SightFov = 43;
         void Sight(int i, GunBattery.State state)
         {
-            eyes.fieldOfView = 48;
+            eyes.fieldOfView = SightFov;
             var bore = GunBattery.Bore(i, state.Traverse, state.Elevation);
             var origin = GunBattery.Pivot(i);
-            var camera = origin + bore * new Vector3(.86f,1.28f,-1.38f);
+            var camera = origin + bore * new Vector3(0,.94f,-1.38f);
             // Keep the camera stable as the predicted contact moves between sail, hull and sea.
             var forward = bore * Vector3.forward;
             float range = 36f / Mathf.Abs(forward.x);
@@ -458,6 +486,7 @@ namespace PirateGame.Gunnery
                         if (scar) Destroy(scar.GetComponent<MeshFilter>().sharedMesh);
                 }
             if (dot) Destroy(dot);
+            if (ring) Destroy(ring);
             if (hand) Destroy(hand);
         }
     }
