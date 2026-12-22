@@ -7,25 +7,19 @@ namespace PirateGame.Gunnery
     // Run against a fresh solo voyage or two fresh clients on one server with -cannonTest.
     internal static class CannonPlaytest
     {
-        // Choose the test shot by simulating a spread cone. The actual gun still
-        // uses ordinary random dispersion, permissions and the authoritative pose.
+        // Search the actual sweep for a shot whose spread stays on the hull.
         static bool LineUp(DeckSession deck, int i, float traverse, out float elevation)
         {
-            var frame = deck.AuthorityFrame;
-            var probe = new GunCycle(GunBattery.Target(i));
-            for (elevation = 4; elevation < 22; elevation += .25f)
+            var probe = new GunCycle();
+            for (elevation = 1; elevation <= 22; elevation += .25f)
             {
-                var bore = GunBattery.Bore(i, traverse, elevation);
-                var muzzle = GunBattery.Pivot(i) + bore * Vector3.forward * deck.Battery.Length(i);
                 bool clear = true;
-                for (int sign = -1; sign <= 1; sign += 2)
+                for (int sign = -1; sign <= 1; sign++)
                 {
                     probe.Remaining = 0;
-                    probe.Fire(frame.ToWorld(muzzle), frame.Rotation * bore, Vector2.up * sign);
-                    probe.LaunchTime = frame.Time;
-                    probe.Velocity += frame.AtMuzzle(muzzle);
-                    if (probe.Step(2) != GunCycle.Impact.Wood ||
-                        Mathf.Abs(probe.Position.y - probe.BoardHeight) > 1.02f) { clear = false; break; }
+                    deck.Battery.Launch(probe, i, traverse, elevation, deck.AuthorityFrame, Vector2.up*sign);
+                    if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood ||
+                        probe.Contact.Mark.Point.y > 1.3f) { clear = false; break; }
                 }
                 if (clear) return true;
             }
@@ -79,7 +73,8 @@ namespace PirateGame.Gunnery
             deck.GunCommand(i, Action.Aim, 0, 5);
             yield return new WaitForSeconds(.2f);
             if (guns[i].Elevation != 5 || guns[i].Traverse != 0) { Fail("aim"); yield break; }
-            deck.GunCommand(i, Action.Fire, 22, 0);
+            // Aim outboard of the stern even when the waves lift the barrel.
+            deck.GunCommand(i, Action.Fire, GunBattery.Side(i)*27, 0);
             yield return new WaitForSeconds(2f);
             if (view) view.Capture("CannonSplash");
             if (guns[i].Shot != 2 || guns[i].Impact != GunCycle.Impact.Water)
@@ -89,6 +84,96 @@ namespace PirateGame.Gunnery
             yield return new WaitForSeconds(.35f);
             if (deck.StationLocked) { Fail("leave"); yield break; }
             Debug.Log("Cannon test passed " + GunBattery.Label(i) + " / hit, reload, exit, re-aim, splash");
+            Application.Quit();
+        }
+
+        // Real cannon requests and normal simulation, with no forced outcomes.
+        public static IEnumerator Brig(DeckSession deck, DeckView view)
+        {
+            yield return new WaitForSeconds(1);
+            var range = deck.Range;
+            var low = Shipwright.PatrolBrig.Fresh();
+            var high = low;
+            low.Hit(new() { Point = Vector3.down * 1.2f }, 0);
+            high.Hit(new() { Point = Vector3.up * .6f }, 0);
+            if (low.Water(12) <= high.Water(12) || low.At(0,12).position.y >= high.At(0,12).position.y)
+            { Fail("waterline leak rate"); yield break; }
+            var loaded = new Sailing();
+            var dry = new Sailing();
+            for (int j=0; j<180; j++) { loaded.Step(.02f,.8f); dry.Step(.02f); }
+            if (dry.Ship.Motion.x - loaded.Ship.Motion.x < 1) { Fail("player draft"); yield break; }
+            for (int j=0; j<180; j++) { loaded.Step(.02f); dry.Step(.02f); }
+            if (Mathf.Abs(dry.Ship.Motion.x - loaded.Ship.Motion.x) > .01f) { Fail("bail recovery"); yield break; }
+
+            var approach = new Sailing.State { Heading=90, Position=new Vector2(26.2f,0) };
+            for (int j=0; j<80; j++)
+            {
+                approach.Position.x += .16f;
+                range.Step(ref approach, .02f);
+            }
+            if (approach.Position.x > 27 || approach.Slide.x > -7) { Fail("sailing through brig"); yield break; }
+
+            // Compare a guide-style forecast against the same shot stepped at 50 Hz.
+            var test = new GunCycle();
+            var step = new GunCycle();
+            for (int mount=0; mount<GunBattery.Count; mount++)
+            {
+                int contacts = 0;
+                for (int pitch=0; pitch<=GunCycle.MaxElevation; pitch++)
+                {
+                    var frame = deck.AuthorityFrame;
+                    var yaw = deck.Battery.Guns[mount].Traverse;
+                    test.Remaining = step.Remaining = 0;
+                    deck.Battery.Launch(test,mount,yaw,pitch,frame,Vector2.zero);
+                    deck.Battery.Launch(step,mount,yaw,pitch,frame,Vector2.zero);
+                    var expected = test.Step(8,range);
+                    GunCycle.Impact actual = GunCycle.Impact.None;
+                    while (step.Flying) actual = step.Step(.02f,range);
+                    if (actual != expected || Vector3.Distance(step.Position,test.Position) > .015f)
+                    { Fail($"forecast {mount} at {pitch}"); yield break; }
+                    if (actual == GunCycle.Impact.Wood) contacts++;
+                }
+                Debug.Log($"Forecast check mount {mount}, {contacts} contacts");
+            }
+
+            int i = deck.NearbyGun;
+            if (i < 0) { Fail("spawn"); yield break; }
+            int target = i / 2;
+            deck.GunCommand(i,Action.Take);
+            yield return new WaitForSeconds(.5f);
+            if (i != deck.LocalGun) { Fail("mount"); yield break; }
+            float deadline = Time.time + 65;
+            var guns = deck.Battery.Guns;
+            int shots = 0;
+            while (range.Brigs[target].Afloat(deck.AuthorityFrame.Time) && Time.time < deadline)
+            {
+                var gun = guns[i];
+                if (!gun.Ready || !LineUp(deck, i, gun.Traverse, out float angle))
+                { yield return null; continue; }
+                deck.GunCommand(i, Action.Fire, gun.Traverse, angle);
+                deck.GunCommand(i, Action.Fire, gun.Traverse, angle);
+                shots++;
+                yield return new WaitForSeconds(1.3f);
+                if (view && shots == 1) view.Capture("BrigStrike");
+                yield return new WaitForSeconds(.35f);
+                if (guns[i].Shot != shots) { Fail("duplicate or dropped shot"); yield break; }
+                var brig = range.Brigs[target];
+                Debug.Log($"Practice {target} shot {shots} {guns[i].Impact} health={brig.Health} scars={brig.Scars.Length} water={brig.Water(deck.AuthorityFrame.Time)}");
+                if (view && shots == 2) view.Capture("BrigDamage");
+            }
+            var wreck = range.Brigs[target];
+            if (wreck.Afloat(deck.AuthorityFrame.Time) || wreck.Scars.Length < 3 || shots < 3)
+            { Fail("foundering"); yield break; }
+            yield return new WaitForSeconds(2.3f);
+            if (view) view.Capture("BrigSink");
+            if (!deck.IsSolo && range.Brigs[target ^ 1].Scars.Length == 0)
+            { Fail("remote damage"); yield break; }
+            while (range.Brigs[target].Generation == 0 && Time.time < deadline+15) yield return null;
+            var fresh = range.Brigs[target];
+            if (fresh.Generation != 1 || fresh.Health != 100 || fresh.Scars.Length != 0 || fresh.Flow != 0)
+            { Fail("replacement"); yield break; }
+            if (view) view.Capture("BrigReset");
+            Debug.Log("Brig test passed: flood, draft, sink and replacement");
             Application.Quit();
         }
 

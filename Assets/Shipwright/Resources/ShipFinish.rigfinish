@@ -1,0 +1,9 @@
+{
+    "woodSeed": 137,
+    "metalSeed": 239,
+    "woods": [
+        "Oak BE6937", "Ash E2A164", "Teak A5502A", "Cider 77351C", "Keel 362534",
+        "Crimson CB3123", "Claret 851C21", "Honey E58A3B", "Navy 214875", "Indigo 142D51"
+    ],
+    "metals": ["Gold FFCE63", "Brass F4A845", "Bronze B8662B", "Iron 434655"]
+}

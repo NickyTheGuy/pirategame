@@ -20,7 +20,7 @@ namespace PirateGame
             ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
             ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire", "Left click"),
             ("Patch", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull", "Tab"),
-            ("Practice hit", "H"), ("Shipwright (solo)", "B"), ("Orbit / pan", "Drag / right drag"),
+            ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Orbit / pan", "Drag / right drag"),
             ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
             ("Set sails", "W / S"), ("Center wheel", "Hold Space"), ("Menu", "Esc"), ("Fullscreen", "F11")
         };

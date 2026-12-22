@@ -53,7 +53,7 @@ namespace PirateGame
             var launch = new Ocean.Frame(rules.Ship);
             Vector3 board = GunBattery.Target(0);
             var muzzle = GunBattery.Pivot(0);
-            var gun = new GunCycle(board);
+            var gun = new GunCycle();
             gun.Fire(launch.ToWorld(muzzle), launch.Rotation * GunBattery.Bore(0, 0, 18), Vector2.zero);
             gun.LaunchTime = launch.Time;
             gun.Velocity += launch.AtMuzzle(muzzle);
@@ -65,7 +65,7 @@ namespace PirateGame
                 gun.Step(.02f);
             }
             var later = new Ocean.Frame(rules.Ship);
-            Verify((later.ToDeck(board)-launch.ToDeck(board)).magnitude > 1, "fixed practice board");
+            Verify((later.ToDeck(board)-launch.ToDeck(board)).magnitude > 1, "anchored practice brig");
             Verify((later.ToWorld(later.ToDeck(board))-board).magnitude < .001f, "sea transform");
             Verify(gun.Flying && Vector3.Distance(gun.Position, origin + velocity * GunCycle.Travel(.5)
                 - Vector3.up * GunCycle.Drop(.5)) < .002f, "independent trajectory");

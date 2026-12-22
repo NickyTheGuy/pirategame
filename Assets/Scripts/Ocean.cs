@@ -25,22 +25,30 @@ namespace PirateGame
 
         // Sample the waterline across the hull. Displacement lags the surface,
         // so the bow can come clear of a crest before settling into the trough.
-        internal static void Step(ref Sailing.State ship, float dt)
+        internal static void Step(ref Sailing.State ship, float dt, float flooding = 0)
         {
             ship.Seconds += dt;
             var yaw = Quaternion.Euler(0, ship.Heading, 0);
             var centre = new Vector3(ship.Position.x, 0, ship.Position.y);
             var fore = yaw * Vector3.forward * 7;
             var side = yaw * Vector3.right * 2.4f;
-            float t = ship.Seconds;
+            var target = Surface(centre, fore, side, ship.Seconds);
+            // Feed lost buoyancy into the same damped hull response. Bailing restores draft.
+            target.x -= 1.45f * flooding + 22 * ship.Foundering * ship.Foundering;
+            target.y += 19 * ship.Foundering;
+            target.z += 32 * ship.Foundering;
+            ship.Response += ((target - ship.Motion) * 54 - ship.Response * 9) * dt;
+            ship.Motion += ship.Response * dt;
+        }
+
+        internal static Vector3 Surface(Vector3 centre, Vector3 fore, Vector3 side, float t)
+        {
             float bow = Rise(centre + fore, t), stern = Rise(centre - fore, t);
             float port = Rise(centre - side, t), starboard = Rise(centre + side, t);
             float height = (bow + stern + port + starboard + Rise(centre, t) * 2) / 6;
             float pitch = Mathf.Atan((stern - bow) / 14) * Mathf.Rad2Deg;
             float roll = Mathf.Atan((starboard - port) / 4.8f) * Mathf.Rad2Deg;
-            var target = new Vector3(height, pitch, roll * .76f);
-            ship.Response += ((target - ship.Motion) * 54 - ship.Response * 9) * dt;
-            ship.Motion += ship.Response * dt;
+            return new Vector3(height, pitch, roll * .76f);
         }
 
         internal readonly struct Frame
@@ -57,7 +65,8 @@ namespace PirateGame
                 var yaw = Quaternion.Euler(0, ship.Heading, 0);
                 var pitch = Quaternion.Euler(ship.Motion.y, 0, 0);
                 Rotation = yaw * pitch * Quaternion.Euler(0, 0, ship.Motion.z);
-                Velocity = yaw * Vector3.forward * ship.Speed + Vector3.up * ship.Response.x;
+                Velocity = yaw * Vector3.forward * ship.Speed + Vector3.up * ship.Response.x
+                    + new Vector3(ship.Slide.x, 0, ship.Slide.y);
                 Spin = Mathf.Deg2Rad * (Vector3.up * ship.TurnRate + yaw * Vector3.right * ship.Response.y
                     + yaw * pitch * Vector3.forward * ship.Response.z);
             }

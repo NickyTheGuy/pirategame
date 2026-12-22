@@ -6,16 +6,16 @@ namespace PirateGame.Gunnery
 {
     // One reusable dynamic mesh for smoke, sparks, spray and debris.
     // Cosmetic variation is independent of the shot dispersion RNG.
-    public sealed class GunEffects : MonoBehaviour
+    public sealed partial class GunEffects : MonoBehaviour
     {
         readonly List<Vector3> vertices=new(2048), uv=new(2048);
         readonly List<Color> colors=new(2048);
         readonly List<int> indices=new(3072);
         Mesh mesh;
         Material material;
-        Vector3 muzzle, axis, contact, incoming, right, up;
+        Vector3 muzzle, axis, contact, incoming, right, up, normal;
         float fired=-10, struck=-10;
-        bool wood;
+        GunCycle.Impact impact;
         int seed, impactSeed;
 
         void Awake()
@@ -44,13 +44,14 @@ namespace PirateGame.Gunnery
             seed+=173;
         }
 
-        public void Impact(Vector3 position,Vector3 velocity,bool hit)
+        public void Impact(Vector3 position,Vector3 velocity,GunCycle.Impact hit,Vector3 surfaceNormal)
         {
             contact=position;
+            normal=surfaceNormal;
             incoming=velocity;
             struck=Time.time;
             impactSeed=seed;
-            wood=hit;
+            impact=hit;
         }
 
         internal void Draw(Transform camera, Ocean.Frame sea)
@@ -66,8 +67,9 @@ namespace PirateGame.Gunnery
                 seed=impactSeed;
                 right = sea.Rotation * camera.right;
                 up = sea.Rotation * camera.up;
-                if(wood) Strike(age);
-                else Splash(age, sea.Time);
+                if (impact == GunCycle.Impact.Canvas) Shreds(age);
+                else if (impact == GunCycle.Impact.Water) Splash(age, sea.Time);
+                else Strike(age);
                 for (int i = 0; i < vertices.Count; i++) vertices[i] = sea.ToDeck(vertices[i]);
                 right = camera.right;
                 up = camera.up;
@@ -257,16 +259,35 @@ namespace PirateGame.Gunnery
             Puff(contact+drift*t,.7f+t*2,foam,.65f*(1-t/1.25f));
         }
 
+        void Shreds(float t)
+        {
+            // Light scraps catch the wind as the shot pulls through the cloth.
+            float fade = Mathf.Clamp01(1-t/1.9f);
+            for (int i=0; i<44; i++)
+            {
+                float a = 2.4f*i, spin = a+t*(6+Rand(i+101)*11);
+                var radial = up*Mathf.Cos(a)+right*Mathf.Sin(a);
+                var flutter = up*Mathf.Sin(spin)+right*Mathf.Cos(spin);
+                var burst = incoming.normalized*(Rand(i+71)-.45f) + radial*(.22f+Rand(i));
+                var p = contact + burst*(1-Mathf.Exp(-4*t))*1.8f + Vector3.forward*(t*.9f)
+                    + Vector3.down*(1.25f*t*t) + flutter*(t*.19f);
+                Color linen = i%8==0 ? new(.09f,.16f,.29f) : Color.Lerp(new(.77f,.51f,.23f),Ivory,Rand(i+150));
+                Streak(p, flutter*(.09f+.24f*Rand(i+211)), .035f+.073f*Rand(i+19), linen, fade, 3);
+                if (i<10 && t<.4f) Puff(p,.45f+t,Ivory,.4f-t);
+            }
+        }
+
         void Strike(float t)
         {
             if(t>1.45f) return;
-            float side=Mathf.Sign(incoming.x);
-            var p=contact-Vector3.right*(side*.34f);
+            var tangent = Vector3.Cross(Mathf.Abs(normal.y) > .95f ? Vector3.right : Vector3.up, normal).normalized;
+            var across = Vector3.Cross(normal, tangent);
+            var p=contact + normal*.065f;
             float fade=Mathf.Clamp01(1-t/1.38f);
             for(int i=0;i<66;i++)
             {
                 float a=i*2.4f;
-                var d=new Vector3(-side*(.35f+Rand(i)),Mathf.Sin(a),Mathf.Cos(a));
+                var d=normal*(.35f+Rand(i)) + across*Mathf.Sin(a) + tangent*Mathf.Cos(a);
                 var v=d*(3+Rand(i+73)*9)+Vector3.up*3;
                 var pos=p+v*t+Vector3.down*(4.905f*t*t);
                 var tint=Color.Lerp(new(.13f,.037f,.009f),new(1,.58f,.15f),Rand(150+i));

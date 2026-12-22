@@ -59,7 +59,7 @@ namespace PirateGame.Shipwright
 
         int Hit(float x, float y)
         {
-            if (Inside(x,y,370,20,192,54)) return ShipTab;
+            if (!Shared && Inside(x,y,370,20,192,54)) return ShipTab;
             if (Inside(x,y,568,20,180,54)) return CrewTab;
             if (ManagingCrew) return CrewHit(x,y);
             if(Inside(x,y,32,105,145,42)) return Outside;
@@ -169,7 +169,7 @@ namespace PirateGame.Shipwright
             c.Box(0,88,Width,3,0xFFBD4D);
             SloopArt.Wheel(c,61,45);
             c.Text(108,44,36,"Shipwright",Ink,true,false,true);
-            ButtonFace(c,ShipTab,370,20,192,50,"Ship upgrades",true,!ManagingCrew);
+            ButtonFace(c,ShipTab,370,20,192,50,"Ship upgrades",!Shared,!ManagingCrew);
             ButtonFace(c,CrewTab,568,20,180,50,"Crew  "+Hands.Roster.Count+" / "+Crew.Capacity,true,ManagingCrew);
             if (ManagingCrew) { DrawCrew(c); return; }
 

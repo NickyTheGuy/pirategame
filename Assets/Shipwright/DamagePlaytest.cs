@@ -173,6 +173,9 @@ namespace PirateGame.Shipwright
                 hull.Step(10);
                 yield return new WaitForSeconds(.2f);
                 Check(hull.Lost && deck.StationLocked,"sinking");
+                yield return new WaitForSeconds(4.2f);
+                yield return Capture("JackalSinking");
+                Check(deck.AuthorityFrame.Origin.y < -2.5f, "sloop lost buoyancy");
                 deck.Leave();
                 Check(deck.Hull != hull && deck.Hull.Water == 0,"reset");
             }
