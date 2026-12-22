@@ -152,27 +152,48 @@ namespace PirateGame
             ocean.renderQueue = 2000;
             ocean.EnableKeyword("JACKAL_WATER");
             ocean.SetVectorArray("_Waves", Ocean.Waves);
-            // Bake the bilge profile once. Each texel stores the inside half-beam
-            // in metres at a longitudinal station and depth below the deck.
-            const int stations = 128, depths = 32;
-            var widths = new float[stations * depths];
-            for (int row = 0; row < depths; row++)
-            for (int col = 0; col < stations; col++)
+            CreateHullMask();
+            renderer.sharedMaterial = ocean;
+        }
+
+        void CreateHullMask()
+        {
+            // Use the whole shell, not the shorter part covered by the bilge floor.
+            // The mask ends midway through the 105 mm planks and 124 mm end caps.
+            const int columns = 192, rows = 64;
+            var profile = new Vector4[rows * columns];
+            for (int row = 0; row < rows; row++)
             {
-                float z = Mathf.Lerp(HoldWater.Aft, HoldWater.Forward, (col + .5f) / stations);
-                float y = DeckLayout.Hold * (row + .5f) / depths;
-                widths[row * stations + col] = HoldWater.Inside(z, y);
+                float y = DeckLayout.Hold * row / (rows - 1f);
+                float aft = HoldWater.StationAt(DeckLayout.Stern, y, out _) + .062f;
+                float bow = HoldWater.StationAt(DeckLayout.Bow, y, out _) - .062f;
+                for (int col = 0; col < columns; col++)
+                {
+                    float z = Mathf.Lerp(DeckLayout.Stern, DeckLayout.Bow, col / (columns - 1f));
+                    // Invert the rake by bisection. The bilge's short iteration
+                    // loses accuracy near the steeply sloping ends.
+                    float lo = DeckLayout.Stern, hi = DeckLayout.Bow;
+                    for (int step = 0; step < 15; step++)
+                    {
+                        float mid = (lo + hi) * .5f;
+                        if (HoldWater.StationAt(mid, y, out _) < z) lo = mid;
+                        else hi = mid;
+                    }
+                    HoldWater.StationAt(lo, y, out float depth);
+                    float width = HoldWater.HalfBeam(lo, depth) - .0525f;
+                    profile[row * columns + col] = new Vector4(width, aft, bow, 0);
+                }
             }
-            holdWidths = new Texture2D(stations, depths, TextureFormat.RFloat, false, true)
+            holdWidths = new Texture2D(columns, rows, TextureFormat.RGBAFloat, false, true)
             {
-                name = "Red Jackal interior widths", wrapMode = TextureWrapMode.Clamp,
+                name = "Red Jackal shell profile", wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear
             };
-            holdWidths.SetPixelData(widths, 0);
+            holdWidths.SetPixelData(profile, 0);
             holdWidths.Apply(false, true);
             ocean.SetTexture("_HoldWidths", holdWidths);
-            ocean.SetVector("_HoldBounds", new Vector4(HoldWater.Aft, HoldWater.Forward, DeckLayout.Hold, 0));
-            renderer.sharedMaterial = ocean;
+            ocean.SetVector("_ProfileStep", new Vector4(1f / columns, 1f / rows, 0, 0));
+            ocean.SetVector("_HoldBounds", new Vector4(DeckLayout.Stern, DeckLayout.Bow, DeckLayout.Hold, 0));
         }
 
         Transform wheel;

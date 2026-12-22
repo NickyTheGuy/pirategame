@@ -15,21 +15,28 @@ namespace PirateGame.Shipwright
         MeshRenderer surface;
         public float Level { get; private set; }
 
-        // The exported hull narrows towards the keel and rakes towards the mast at either end.
+        // The Red Jackal loft is defined by deck stations. At depth, both ends
+        // rake towards the mast. Return the actual longitudinal position at y.
+        internal static float StationAt(float station, float y, out float depth)
+        {
+            float aft = Mathf.Pow(Mathf.Max(0, -station / 10.5f), 3);
+            float bow = Mathf.Max(0, station / 8.5f);
+            depth = -y / (3.55f - .9f * aft - 1.08f * Mathf.Pow(bow, 4));
+            return station + Mathf.Pow(depth, 1.7f) * (1.85f * aft - 1.47f * bow * bow * bow);
+        }
+
         internal static float Inside(float z, float y)
         {
             float station = z;
             float depth = 0;
             for (int pass = 0; pass < 3; pass++)
-            {
-                float aft = Mathf.Pow(Mathf.Max(0, -station / 10.5f), 3);
-                float bow = Mathf.Max(0, station / 8.5f);
-                depth = -y / (3.55f - .9f * aft - 1.08f * Mathf.Pow(bow, 4));
-                station = z - Mathf.Pow(depth, 1.7f) * (1.85f * aft - 1.47f * bow * bow * bow);
-            }
-            return DeckLayout.WidthAt(station) * (1 - .97f * Mathf.Pow(depth, 3.15f)) +
-                .06f * Mathf.Sin(Mathf.PI * depth) - .105f;
+                station += z - StationAt(station, y, out depth);
+            return HalfBeam(station, depth) - .105f;
         }
+
+        internal static float HalfBeam(float station, float depth) =>
+            DeckLayout.WidthAt(station) * (1 - .97f * Mathf.Pow(depth, 3.15f)) +
+                .06f * Mathf.Sin(Mathf.PI * depth);
 
         void Awake()
         {

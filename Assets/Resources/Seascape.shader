@@ -14,7 +14,7 @@ Shader "PirateGame/Seascape"
             float4 _Waves[4], _Voyage;
             float4x4 _ToSea;
             float _Speed;
-            float4 _HoldBounds;
+            float4 _HoldBounds, _ProfileStep;
             TEXTURE2D(_HoldWidths);
             SAMPLER(sampler_HoldWidths);
             struct Varyings
@@ -90,8 +90,9 @@ Shader "PirateGame/Seascape"
                 {
                     float2 uv = float2((local.z-_HoldBounds.x)/(_HoldBounds.y-_HoldBounds.x),
                                        saturate(local.y/_HoldBounds.z));
-                    float width = SAMPLE_TEXTURE2D_LOD(_HoldWidths,sampler_HoldWidths,uv,0).r;
-                    clip(abs(local.x) - width);
+                    uv = uv * (1 - _ProfileStep.xy) + .5 * _ProfileStep.xy;
+                    float3 shell = SAMPLE_TEXTURE2D_LOD(_HoldWidths,sampler_HoldWidths,uv,0).rgb;
+                    if (local.z > shell.y && local.z < shell.z && abs(local.x) < shell.x) discard;
                 }
                 float dist = length(input.ray);
                 float2 p = input.sea.xy;
