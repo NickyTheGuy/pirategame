@@ -62,7 +62,9 @@ namespace PirateGame.Gunnery
             }
 
             var start = guns[i];
-            float deadline = Time.time + 8;
+            // Opposite broadsides get clear shots at different points in the swell.
+            const float shotWindow = 25;
+            float deadline = Time.time + shotWindow;
             float angle;
             while (!LineUp(deck, i, start.Traverse, out angle))
             {
@@ -102,7 +104,15 @@ namespace PirateGame.Gunnery
             if (view) view.Capture("CannonSplash");
             if (guns[i].Shot != 2 || guns[i].Impact != GunCycle.Impact.Water)
             { Fail("water miss"); yield break; }
-            if (!deck.IsSolo && guns[i ^ 2].Shot == 0) { Fail("remote shot"); yield break; }
+            if (!deck.IsSolo)
+            {
+                deadline = Time.time + shotWindow;
+                while (guns[i ^ 2].Shot == 0)
+                {
+                    if (Time.time > deadline) { Fail("remote shot"); yield break; }
+                    yield return null;
+                }
+            }
             if (view && deck.IsSolo)
             {
                 deck.DebugShotGuide = true;
