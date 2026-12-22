@@ -1,6 +1,6 @@
 # First battle
 
-Proposed scope for a five-minute playtest with two people. Use a flat sea, a blockout ship, one gun, a helm and one enemy. Both players can switch jobs at any time.
+This is the original five-minute playtest proposal for two people. The flat sea, blockout ship and single gun were early milestones. Keep the current waves, handling and working stations. Read the [lead’s combat decisions](design-direction.md) before designing the moving enemy or tuning damage. The enemy pass and reward loop below are proposals.
 
 ## 1. Stay aboard
 
