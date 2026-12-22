@@ -35,7 +35,15 @@ namespace PirateGame
             else if (t >= 483 && t < 530) { yaw = 268; pitch = 19; }
             else if (t >= 530 && t < 576) move = Vector2.up;
             else if (t >= 576 && t < 585) move = Vector2.left;
-            else if (t >= 585 && t < 624) move = Vector2.up;
+            // Look back down the stairs across the old camera-height cutoff.
+            else if (t >= 585 && t < 624)
+            {
+                yaw = 180;
+                pitch = 50;
+                move = Vector2.down;
+                if (t == 598) Capture = "StairsLow";
+                if (t == 610) Capture = "StairsHigh";
+            }
             else if (t >= 696 && t < 731) move = Vector2.up;
             else if (t >= 731) { yaw = 180; pitch = 12; }
 

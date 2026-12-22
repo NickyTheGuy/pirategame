@@ -6,6 +6,7 @@ namespace PirateGame.Shipwright
     // A moving surface clipped to the inside of the Red Jackal's loft. The mesh has no physics.
     internal sealed class HoldWater : MonoBehaviour
     {
+        internal const float Aft = -8.36f, Forward = 6.8f;
         const int Rows = 68, Columns = 23;
         readonly Vector3[] points = new Vector3[Rows * Columns];
         Mesh mesh;
@@ -82,7 +83,7 @@ namespace PirateGame.Shipwright
             sea.mainTextureOffset = new Vector2(.035f * time, Mathf.Sin(time * .6f) * .079f);
             for (int row = 0; row < Rows; row++)
             {
-                float z = Mathf.Lerp(-8.36f, 6.8f, row / (Rows - 1f));
+                float z = Mathf.Lerp(Aft, Forward, row / (Rows - 1f));
                 float half = Inside(z, level) + .042f;
                 for (int col = 0; col < Columns; col++)
                 {

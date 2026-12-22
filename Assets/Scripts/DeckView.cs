@@ -11,6 +11,7 @@ namespace PirateGame
         readonly Dictionary<string, Material> paints = new();
         Material basePaint, ocean, sky;
         Mesh water;
+        Texture2D holdWidths;
         Transform surface;
         Gunnery.GunEffects spray;
         Transform viewer;
@@ -151,6 +152,26 @@ namespace PirateGame
             ocean.renderQueue = 2000;
             ocean.EnableKeyword("JACKAL_WATER");
             ocean.SetVectorArray("_Waves", Ocean.Waves);
+            // Bake the bilge profile once. Each texel stores the inside half-beam
+            // in metres at a longitudinal station and depth below the deck.
+            const int stations = 128, depths = 32;
+            var widths = new float[stations * depths];
+            for (int row = 0; row < depths; row++)
+            for (int col = 0; col < stations; col++)
+            {
+                float z = Mathf.Lerp(HoldWater.Aft, HoldWater.Forward, (col + .5f) / stations);
+                float y = DeckLayout.Hold * (row + .5f) / depths;
+                widths[row * stations + col] = HoldWater.Inside(z, y);
+            }
+            holdWidths = new Texture2D(stations, depths, TextureFormat.RFloat, false, true)
+            {
+                name = "Red Jackal interior widths", wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            holdWidths.SetPixelData(widths, 0);
+            holdWidths.Apply(false, true);
+            ocean.SetTexture("_HoldWidths", holdWidths);
+            ocean.SetVector("_HoldBounds", new Vector4(HoldWater.Aft, HoldWater.Forward, DeckLayout.Hold, 0));
             renderer.sharedMaterial = ocean;
         }
 
@@ -308,6 +329,7 @@ namespace PirateGame
             Destroy(ocean);
             Destroy(sky);
             Destroy(water);
+            Destroy(holdWidths);
         }
     }
 }

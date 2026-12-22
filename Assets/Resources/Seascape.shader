@@ -14,6 +14,9 @@ Shader "PirateGame/Seascape"
             float4 _Waves[4], _Voyage;
             float4x4 _ToSea;
             float _Speed;
+            float4 _HoldBounds;
+            TEXTURE2D(_HoldWidths);
+            SAMPLER(sampler_HoldWidths);
             struct Varyings
             {
                 float4 clipPos : SV_POSITION;
@@ -81,8 +84,15 @@ Shader "PirateGame/Seascape"
                 #else
                 float3 local = _WorldSpaceCameraPos + input.ray;
                 float2 deck = local.xz;
-                // Keep the below-deck interior dry. Floodwater belongs to damage control.
-                if (_WorldSpaceCameraPos.y < .25 && abs(deck.x)<3 && abs(deck.y+1)<10) discard;
+                // Clip the sea only inside the hold, independent of the observer.
+                // The damage system draws its own water there when a breach leaks.
+                if (local.z >= _HoldBounds.x && local.z <= _HoldBounds.y && local.y >= _HoldBounds.z)
+                {
+                    float2 uv = float2((local.z-_HoldBounds.x)/(_HoldBounds.y-_HoldBounds.x),
+                                       saturate(local.y/_HoldBounds.z));
+                    float width = SAMPLE_TEXTURE2D_LOD(_HoldWidths,sampler_HoldWidths,uv,0).r;
+                    clip(abs(local.x) - width);
+                }
                 float dist = length(input.ray);
                 float2 p = input.sea.xy;
                 float t = _Voyage.z;
