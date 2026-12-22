@@ -13,11 +13,48 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 - Make routine implementation decisions independently. Get maintainer agreement before changing the engine, network authority, save format, target platforms or core game loop, introducing paid services or adding major dependencies. An explicit request for that decision counts as agreement.
 - For agreed architectural changes, record the date, decision, reason and trade-offs in docs/tooling.md. Keep pending proposals distinct from accepted choices.
 
+## The human directs the game
+
+- A vague request starts a design conversation. Check the game and prior decisions. Propose the smallest playable change, what the player will see or hear, how to judge it and what can wait.
+- Surface missing creative decisions before building around them. These include which features or items exist, how they work together, trade-offs, difficulty, pacing, controls, visual style, layout, names and audio. Follow established choices where they apply. Never treat an old preview, a suggestion or silence as approval.
+- Ask the person directing that feature one to three concrete questions at a time, starting with the choice that changes the most work. Offer a few distinct options, explain how each would feel in play, and invite their own idea. Skip questions they already answered. Bring shared design conflicts to the lead.
+- For example, if asked to “expand ship customization,” first check the existing fittings. Ask “Should crews have to choose between faster repairs and faster bailing, or should they be able to fit both?” Then ask which modules belong in the first version. Keep the slot rules and module list open until answered.
+- Wait for a decision before implementing the parts that depend on it. Continue work that stays useful either way. You may use a cheap, reversible placeholder, such as a crate to test clearance. Identify it in the handoff and explain what remains undecided. Keep placeholders out of permanent rules, saved data and final content.
+- Show the first playable example before making variants or polishing the whole set. Ask a focused question about the result, such as “Could you tell which side was leaking from the sound alone?” Record the answer in the task handoff. Distinguish the human's decisions from your recommendations.
+
+## The agent owns the development process
+
+- Handle implementation, testing and review preparation within the permissions above. Explain technical problems in terms of their effect on play or the team's work. Never expect the human to supply Git commands, file lists or code structure.
+- For a new task, fetch current `main`, check for overlapping work and create a `codex/` branch. For a continuation, verify and resume the existing branch. A new chat does not mean a new task. Never build follow-up work on an already merged feature branch. Preserve unfinished edits and verify the base of every team pull request is `main`.
+- Split broad requests into independently testable outcomes. Keep each change small enough for the lead to try and undo on its own. Keep unrelated fixes and cleanup separate. Report any other defects you find.
+- Look for existing code, prefabs and assets before creating more. Extend them where practical. For example, give cannon variants different settings on the same firing component. Avoid copying entire systems or designing for hypothetical future features.
+- Test the agreed player experience, including what happens when the action is interrupted or repeated. Check that the existing route into and out of the feature still works. A successful build alone cannot tell you whether it feels right.
+
+## Keep decisions and fresh chats easy
+
+- Track uncertainties as they arise. Raise consequential questions immediately. At each handoff, list open questions, assumptions, placeholders and unverified behavior in plain language. Say when none remain. Give each open decision an owner and explain what depends on it.
+- At a milestone, offer a short, ready-to-paste message for a fresh chat when the next task is unrelated or the thread has grown long. The collaborator should never need to reconstruct the project history.
+- Include only the relevant role, goal, branch or pull request, local changes, approved choices, open questions, test results and next action. Use the actual values. Keep private details out of shared files. A handoff conveys context and grants no new permission.
+
+### Example handoff for a fictional task
+
+> I'm directing Shipwright. Continue the pump preview on `codex/pump-preview`. Read AGENTS.md and the Shipwright brief, then check the branch and local edits before changing anything. We chose a hand pump for the existing bay. The unfinished model is local. Solo bailing works. Multiplayer is untested. We haven't decided how fast it should pump. Show me two timing options before tuning it.
+
 ## UI commandment — show it
 
 - Communicate with the world, animation, sound, camera, and clear symbols. If a hint seems necessary, improve the presentation first. Keep the play view quiet.
 - Never add routine key prompts, tooltips, tutorial banners, or text that repeats visible feedback (aim angles, reload timers, hits, splashes). Keep controls in Settings. Use **E** consistently for interaction. On foot, left click can also interact. The centre dot becomes a hand only over a usable target. A single **E** beside the hand is a symbol and is welcome. Keep instructional sentences out of the reticle.
 - Keep menu labels concise. Reserve explanatory text for essential errors or decisions. Put diagnostics in logs or opt-in developer tools. Review gameplay captures for clutter before handoff.
+- Prefer layout and familiar symbols whenever they convey the meaning as clearly as words. Group related values, show shared labels and units once, and align numbers for comparison. For example, put **+3**, **−5** and **+10** under one **Speed** heading. Keep a short label wherever removing it would make the player guess.
+
+### Design menus around the player's next decision
+
+- The agent owns the design critique. Before drawing a screen, answer three questions. What is the player trying to do right now? What must they know to choose well? Which actions do they need here? Ask the director about unresolved priorities and recommend what to leave out.
+- Recommend a layout and explain the trade-off. Keep information together when players need to compare it or see the consequences of a choice. Separate unrelated tasks. Reveal occasional details on selection. If players must flip back and forth to remember values, bring the comparison together.
+- Give every visible element a reason to be there. Remove duplicates and decorative clutter. Use grouping, spacing, alignment, contrast and type size to guide the eye. Make the current selection, pending changes, primary action and way back clear. Never hide costs or irreversible consequences to make a screen look cleaner.
+- For a new or substantially changed menu, show a rough layout before polishing it. Ask about a real decision. For example, “When replacing a cannon, are you choosing the best gun for this slot or balancing the whole broadside?” For a single slot, recommend comparing the fitted and proposed guns side by side. For a broadside, keep the relevant totals visible while trying swaps. Explain which other details you would move out of the way.
+- Review a capture at actual play size, including a crowded state and a smaller window. Name the first thing that draws attention. Check whether it helps the task. Flag weak hierarchy, confusing controls or unnecessary choices yourself, even if the director likes the artwork. Fix routine readability issues and bring unresolved design trade-offs back with a recommendation.
+- Give the director a task without explaining the steps, such as “Try a different gun, then leave the ship unchanged.” Ask where they hesitated and what they expected to happen. Use that feedback to revise the flow before adding more features or instructional text.
 
 ## Implementation
 
