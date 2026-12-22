@@ -4,15 +4,15 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
-## File ownership
+## Where to start
 
-| Assignment | Write here | Shared boundary |
+| Role | Usual files | Areas of focus |
 | --- | --- | --- |
-| Captain and integration | `Assets/Helm/`, existing `Assets/Scripts/`, shared scenes and tools | Owns deck coordinates, station occupancy, camera, network messages, server tick and integration |
-| Gunner | `Assets/Gunnery/` and `Assets/Gunnery.meta` | Owns gun views, aim limits, reload, projectile flight, splash and impact feedback |
-| Shipwright | `Assets/Shipwright/` and `Assets/Shipwright.meta` | Owns damage, breach and repair behavior, water level, cosmetic hull and sail variants |
+| Captain and integration | `Assets/Helm/`, existing `Assets/Scripts/`, shared scenes and tools | deck coordinates, station occupancy, camera, network messages, server tick and integration |
+| Gunner | `Assets/Gunnery/` and `Assets/Gunnery.meta` | gun views, aim limits, reload, projectile flight, splash and impact feedback |
+| Shipwright | `Assets/Shipwright/` and `Assets/Shipwright.meta` | damage, breach and repair behavior, water level, cosmetic hull and sail variants |
 
-Keep feature scripts, art, prefabs and tests under their feature root. Use separate C# namespaces. Let Unity generate meta files. Separate top-level roots avoid two agents generating different IDs for a new shared parent folder. Coordinate changes to another owner's files first. Leave packages, project settings, shared art, shared input actions, the bootstrap scene and build scripts alone for collaborator previews. Tell the lead if any are needed. Do not discard other work to clean up a diff.
+Anyone can work across these areas. Keep scripts, art, prefabs and tests with the feature they belong to. Use separate C# namespaces and let Unity generate meta files. Check for overlapping edits and coordinate before changing shared scenes or binary art. Keep unrelated setup changes out of previews. Do not discard other work to clean up a diff.
 
 ## Original preview plan (superseded)
 
@@ -30,4 +30,4 @@ The existing boat is built at runtime by `DeckView`. There is no editable boat p
 3. **Shipwright** maps a confirmed hit to a hull section. Apply each impact once. The server validates repair range and progress. Two clients finishing the same patch must produce one repair. Share breach state and water level with all clients, including late arrivals.
 4. **Lead** replaces preview triggers with the integrated paths, then removes obsolete preview code in coordination with each owner. Test with a dedicated server and two clients. Swap stations, disconnect during use, fire once, patch once and compare both views. Re-run the [moving deck test](first-battle.md) before promoting the combined build.
 
-If two agents need the same file, the lead makes the common edit once. Others describe the behavior they need and keep working in their own folders. If a branch falls behind, fetch current main and inspect the overlap before merging. Never force-push over a teammate's work.
+If two people need the same edit, agree who will make it once. Keep working on independent parts while resolving the overlap. If a branch falls behind, fetch current main and inspect the overlap before merging. Never force-push over a teammate's work.
