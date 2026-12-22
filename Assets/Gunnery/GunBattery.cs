@@ -29,7 +29,7 @@ namespace PirateGame.Gunnery
         public static int Side(int index) => index < 2 ? -1 : 1;
         public static string Label(int index) => (Side(index) < 0 ? "Port" : "Starboard") +
             (index % 2 == 0 ? " aft" : " fore");
-        public static Vector3 Target(int index) => new(Side(index) * 38, 0, 0);
+        public static Vector3 Target(int index) => Shipwright.PatrolBrig.Anchor(index / 2);
         public static Vector3 Pivot(int index)
         {
             float z = index % 2 == 0 ? -4.65f : 4.1f;
@@ -57,21 +57,24 @@ namespace PirateGame.Gunnery
             public Vector3 Position, Velocity;
             public GunCycle.Impact Impact;
             public bool Flying;
-            public float BoardHeight;
+            public Vector3 Normal;
+            public float ImpactTime;
             public bool Ready => !Flying && Remaining <= 0;
         }
 
         readonly GunCycle[] cycles = new GunCycle[Count];
         public readonly State[] Guns = new State[Count];
 
-        public GunBattery()
+        readonly PatrolRange range;
+        internal GunBattery(PatrolRange targets)
         {
+            range = targets;
             for (int i = 0; i < Count; i++)
             {
                 var delta = Target(i) - Pivot(i);
-                cycles[i] = new GunCycle(Target(i))
+                cycles[i] = new GunCycle()
                 {
-                    Elevation = 11.15f, // zeroed to the practice buoy
+                    Elevation = 11.15f, // initial bearing towards the moored brig
                     Traverse = Mathf.Atan2(-Side(i) * delta.z, Mathf.Abs(delta.x)) * Mathf.Rad2Deg
                 };
                 CopyMotion(i);
@@ -140,28 +143,31 @@ namespace PirateGame.Gunnery
                 return true;
             }
             if (!InRange(i,feet) || (request.Kind == Action.Fire && !state.Ready) ||
-                !(Mathf.Abs(request.Traverse) <= 27 && request.Elevation >= 0 && request.Elevation <= 22) ||
+                !(Mathf.Abs(request.Traverse) <= 27 && request.Elevation >= 0 && request.Elevation <= GunCycle.MaxElevation) ||
                 (request.Kind != Action.Aim && request.Kind != Action.Fire)) return false;
             var cycle = cycles[i];
             cycle.Traverse = request.Traverse;
             cycle.Elevation = request.Elevation;
             if (request.Kind == Action.Fire)
             {
-                var bore = Bore(i, cycle.Traverse, cycle.Elevation);
-                var muzzle = Pivot(i) + bore * Vector3.forward * Length(i);
-                var frame = sea.GetValueOrDefault();
-                var position = sea.HasValue ? frame.ToWorld(muzzle) : muzzle;
-                if (!cycle.Fire(position, sea.HasValue ? frame.Rotation * bore : bore, Random.insideUnitCircle)) return false;
-                if (sea.HasValue)
-                {
-                    cycle.LaunchTime = frame.Time;
-                    cycle.Velocity += frame.AtMuzzle(muzzle);
-                }
-                cycle.Remaining=ReloadTime;
+                if (!Launch(cycle, i, request.Traverse, request.Elevation, sea, Random.insideUnitCircle)) return false;
+                cycle.Remaining = ReloadTime;
                 state.Shot++;
                 state.Impact = GunCycle.Impact.None;
             }
             CopyMotion(i);
+            return true;
+        }
+
+        internal bool Launch(GunCycle cycle, int i, float traverse, float elevation, Ocean.Frame? sea, Vector2 dispersion)
+        {
+            var bore = Bore(i, traverse, elevation);
+            var muzzle = Pivot(i) + bore * Vector3.forward * Length(i);
+            if (!sea.HasValue) return cycle.Fire(muzzle, bore, dispersion);
+            var frame = sea.Value;
+            if (!cycle.Fire(frame.ToWorld(muzzle), frame.Rotation * bore, dispersion)) return false;
+            cycle.LaunchTime = frame.Time;
+            cycle.Velocity += frame.AtMuzzle(muzzle);
             return true;
         }
 
@@ -171,8 +177,15 @@ namespace PirateGame.Gunnery
             {
                 var cycle = cycles[i];
                 if (cycle.Ready) continue;
-                var impact = cycle.Step(dt);
-                if (impact != GunCycle.Impact.None) Guns[i].Impact = impact;
+                var impact = cycle.Step(dt, range);
+                if (impact != GunCycle.Impact.None)
+                {
+                    Guns[i].Impact = impact;
+                    Guns[i].Normal = cycle.Contact.Normal;
+                    Guns[i].ImpactTime = (cycle.LaunchTime ?? 0) + cycle.FlightSeconds;
+                    if (impact == GunCycle.Impact.Wood || impact == GunCycle.Impact.Canvas)
+                        range.Apply(cycle.Contact);
+                }
                 CopyMotion(i);
             }
         }
@@ -185,7 +198,6 @@ namespace PirateGame.Gunnery
             state.Elevation = cycle.Elevation;
             state.Remaining = cycle.Remaining;
             state.Flying = cycle.Flying;
-            state.BoardHeight = cycle.BoardHeight;
             state.Position = cycle.Position;
             state.Velocity = cycle.Velocity;
         }

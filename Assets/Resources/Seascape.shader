@@ -13,7 +13,7 @@ Shader "PirateGame/Seascape"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             float4 _Waves[4], _Voyage;
             float4x4 _ToSea;
-            float _Speed;
+            float _Speed, _Foundering;
             float4 _HoldBounds, _ProfileStep;
             TEXTURE2D(_HoldWidths);
             SAMPLER(sampler_HoldWidths);
@@ -86,7 +86,7 @@ Shader "PirateGame/Seascape"
                 float2 deck = local.xz;
                 // Clip the sea only inside the hold, independent of the observer.
                 // The damage system draws its own water there when a breach leaks.
-                if (local.z >= _HoldBounds.x && local.z <= _HoldBounds.y && local.y >= _HoldBounds.z)
+                if (_Foundering < .08 && local.z >= _HoldBounds.x && local.z <= _HoldBounds.y && local.y >= _HoldBounds.z)
                 {
                     float2 uv = float2((local.z-_HoldBounds.x)/(_HoldBounds.y-_HoldBounds.x),
                                        saturate(local.y/_HoldBounds.z));

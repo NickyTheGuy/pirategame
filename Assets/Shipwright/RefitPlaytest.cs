@@ -16,7 +16,7 @@ namespace PirateGame.Shipwright
             throw new System.InvalidOperationException(step);
         }
 
-        static IEnumerator Capture(RenderTexture target,string name)
+        internal static IEnumerator Capture(RenderTexture target,string name)
         {
             yield return new WaitForSeconds(.24f);
             yield return new WaitForEndOfFrame();
@@ -72,8 +72,13 @@ namespace PirateGame.Shipwright
             Check(deck.NearbyGun<0 && !deck.StationLocked,"no prompt");
             deck.GunCommand(0,GunBattery.Action.Take);
             Check(deck.LocalGun<0,"reject removed gun");
+            // The patrol brigs retain their own guns with the same station names.
             for(int i=0;i<4;i++)
-                Check(!GameObject.Find(GunBattery.Label(i)+" - barrel pitch"),"hide barrel");
+            {
+                string label=GunBattery.Label(i);
+                Check(!view.Ship.Find(label+" - barrel pitch").gameObject.activeInHierarchy &&
+                    !deck.transform.Find(label).gameObject.activeInHierarchy,"hide player barrel "+label);
+            }
             view.Capture("EmptyDeck");
             dock.Toggle();
             for(int i=0;i<4;i++)

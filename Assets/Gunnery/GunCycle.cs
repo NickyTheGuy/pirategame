@@ -6,9 +6,8 @@ namespace PirateGame.Gunnery
     public sealed class GunCycle
     {
         public const float Reload = 3.2f, Speed = 29, Gravity = 9.81f, Sea = Ocean.Level;
+        public const float MaxElevation = 34; // Topsails at the practice moorings.
         public const float SpreadDegrees = 1.1f; // Half-angle of the smoothbore shot cone.
-        public readonly Vector3 Target;
-        public GunCycle(Vector3 target) => Target = target;
         public float Traverse, Elevation = 5, Remaining;
         public Vector3 Position, Velocity;
         public bool Flying;
@@ -16,7 +15,7 @@ namespace PirateGame.Gunnery
         public void Aim(Vector2 input, float dt)
         {
             Traverse = Mathf.Clamp(Traverse + input.x * dt * 22, -27, 27);
-            Elevation = Mathf.Clamp(Elevation + input.y * dt * 12, 0, 22);
+            Elevation = Mathf.Clamp(Elevation + input.y * dt * 12, 0, MaxElevation);
         }
 
         public bool Fire(Vector3 muzzle, Quaternion bore, Vector2 dispersion)
@@ -25,7 +24,7 @@ namespace PirateGame.Gunnery
             Position = muzzle;
             age = 0;
             LaunchTime = null;
-            BoardHeight = 0;
+            Contact = default;
             // Sample once per shot in the plane normal to the bore. Keep muzzle speed constant.
             var offset = Vector2.ClampMagnitude(dispersion, 1) * Mathf.Tan(SpreadDegrees * Mathf.Deg2Rad);
             Velocity = bore * new Vector3(offset.x, offset.y, 1).normalized * Speed;
@@ -34,9 +33,11 @@ namespace PirateGame.Gunnery
             return true;
         }
 
-        public enum Impact { None, Water, Wood }
+        public enum Impact { None, Water, Wood, Canvas, Spar }
         internal float? LaunchTime;
-        internal float BoardHeight;
+        internal PatrolRange.Contact Contact;
+        internal float FlightSeconds => (float)age;
+        internal Vector3 Sample(float t) => At(t);
         const double Drag = .055; // inverse seconds
         Vector3 launch, initial;
         double age;
@@ -60,51 +61,42 @@ namespace PirateGame.Gunnery
             return result;
         }
 
-        public Impact Step(float dt)
+        public Impact Step(float dt) => Step(dt, null);
+
+        internal Impact Step(float dt, PatrolRange range)
         {
             Remaining = Mathf.Max(0, Remaining - dt);
             if (!Flying) return Impact.None;
             if (age == 0) { launch = Position; initial = Velocity; }
             double end = age + dt;
-            // Resolve either moored practice board, even after changing broadsides.
-            double hit = double.PositiveInfinity;
-            if (Mathf.Abs(initial.x) > .001f)
-            {
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    var board = Target;
-                    board.x = side * Mathf.Abs(board.x);
-                    float distance = board.x - launch.x;
-                    if (distance / initial.x <= 0 || distance / initial.x > Travel(end)) continue;
-                    double time = System.Math.Min(end, Duration(distance, initial.x));
-                    if (time <= age || time > hit) continue;
-                    var p = At(time);
-                    float lift = Rise(board, time);
-                    if (Mathf.Abs(p.z-board.z) > 1.65f || Mathf.Abs(p.y-lift) > 1.35f) continue;
-                    hit = time;
-                    BoardHeight = lift;
-                }
-            }
-            // Short brackets also catch a crest on long simulation steps.
-            end = System.Math.Min(end, hit);
+            float clock = LaunchTime ?? 0;
             for (double lo = age; lo < end;)
             {
                 double hi = System.Math.Min(end, lo + .02);
                 var p = At(hi);
-                if (p.y <= Sea + Rise(p, hi))
+                bool water = p.y <= Sea + Rise(p, hi);
+                if (water)
                 {
+                    double left = lo;
                     for (int j = 0; j < 14; j++)
                     {
-                        double mid = (lo + hi) * .5;
+                        double mid = (left + hi) * .5;
                         p = At(mid);
                         if (p.y <= Sea + Rise(p, mid)) hi = mid;
-                        else lo = mid;
+                        else left = mid;
                     }
-                    return Finish(hi, Impact.Water);
                 }
+                // Clip the sweep at the first wave. A submerged hull cannot steal a splash.
+                if (range != null && range.Sweep(At(lo), At(hi), clock + (float)lo, clock + (float)hi, out Contact))
+                {
+                    Finish(Contact.Time - clock, Contact.Kind);
+                    Position = Contact.Point;
+                    return Contact.Kind;
+                }
+                if (water) return Finish(hi, Impact.Water);
                 lo = hi;
             }
-            return Finish(end, hit <= end ? Impact.Wood : Impact.None);
+            return Finish(end, Impact.None);
         }
     }
 }
