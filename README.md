@@ -6,6 +6,8 @@ A co-op PvE game about keeping a ship afloat long enough to bring the loot home.
 
 **Current build** - Sail the Red Jackal, fire the four practice guns and [save a flooding sloop](docs/red-jackal.md#damage-control). Play offline or join a dedicated crew server. [Hire up to two pirates](docs/red-jackal.md#hired-crew) and practice against the two anchored British patrol brigs.
 
+See [naval combat direction](docs/design-direction.md) for playtest findings, agreed changes and open questions about the first enemy.
+
 ## Play
 
 Open `Builds/Client/PirateGame.exe` or press Play in Unity's Bootstrap scene.
