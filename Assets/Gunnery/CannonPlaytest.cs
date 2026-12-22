@@ -194,8 +194,11 @@ namespace PirateGame.Gunnery
             float deadline = Time.time + 65;
             var guns = deck.Battery.Guns;
             int shots = 0;
+            // The other brig may already have been replaced by the time our own sinks.
+            bool sawRemoteDamage = false;
             while (range.Brigs[target].Afloat(deck.AuthorityFrame.Time) && Time.time < deadline)
             {
+                sawRemoteDamage |= range.Brigs[target ^ 1].Scars.Length > 0;
                 var gun = guns[i];
                 if (!gun.Ready || !LineUp(deck, i, gun.Traverse, out float angle))
                 { yield return null; continue; }
@@ -215,7 +218,7 @@ namespace PirateGame.Gunnery
             { Fail("foundering"); yield break; }
             yield return new WaitForSeconds(2.3f);
             if (view) view.Capture("BrigSink");
-            if (!deck.IsSolo && range.Brigs[target ^ 1].Scars.Length == 0)
+            if (!deck.IsSolo && !sawRemoteDamage && range.Brigs[target ^ 1].Scars.Length == 0)
             { Fail("remote damage"); yield break; }
             while (range.Brigs[target].Generation == 0 && Time.time < deadline+15) yield return null;
             var fresh = range.Brigs[target];
