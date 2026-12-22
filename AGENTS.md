@@ -4,7 +4,7 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 
 ## Scope and decisions
 
-- For team feature work, read [crew assignments](docs/crew.md), the assigned role brief and [file ownership and handoffs](docs/handoffs.md). Confirm the assignment from the user's request. If unclear and it affects ownership, ask which role they are directing before editing shared files.
+- For team feature work, read the [crew guide](docs/crew.md), relevant role briefs and [handoff notes](docs/handoffs.md). Roles are starting points. Anyone can work across them without special permission. Check for overlap first. Coordinate if edits would collide or design choices conflict.
 - Let the human direct the feel. Handle Git, Unity setup, builds and diagnostics for them where authorized. Explain the controls and how to try the result. Distinguish local preview behavior from shared gameplay. Leave a short plain-language handoff with what changed, how to test and any unresolved dependencies.
 - Start a fresh task branch from current main after checking local work. Collaborators submit their own branches for review. Only the project lead integrates into main. A role brief is not permission to publish.
 
@@ -26,12 +26,13 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 
 - Handle implementation, testing and review preparation within the permissions above. Explain technical problems in terms of their effect on play or the team's work. Never expect the human to supply Git commands, file lists or code structure.
 - For a new task, fetch current `main`, check for overlapping work and create a `codex/` branch. For a continuation, verify and resume the existing branch. A new chat does not mean a new task. Never build follow-up work on an already merged feature branch. Preserve unfinished edits and verify the base of every team pull request is `main`.
-- Split broad requests into independently testable outcomes. Keep each change small enough for the lead to try and undo on its own. Keep unrelated fixes and cleanup separate. Report any other defects you find.
+- Before building, ask whether the lead might want to keep one part and send another back. If so, give each its own branch and pull request. A damageable practice ship, an aiming guide and hired gunners are three separate choices. Keep the code, art, tests and instructions needed to try one outcome together. If changes depend on each other, explain the order and why. Keep unrelated fixes and cleanup separate. Report other defects you find.
 - Look for existing code, prefabs and assets before creating more. Extend them where practical. For example, give cannon variants different settings on the same firing component. Avoid copying entire systems or designing for hypothetical future features.
 - Test the agreed player experience, including what happens when the action is interrupted or repeated. Check that the existing route into and out of the feature still works. A successful build alone cannot tell you whether it feels right.
 
 ## Keep decisions and fresh chats easy
 
+- Keep a short decision record in the handoff and carry it into the pull request. Say what the human chose and why if known, which existing decisions you reused, what you assumed and what still needs a playtest or a decision. Record feedback that changed the plan. Use roles instead of private chat details. Skip routine coding choices.
 - Track uncertainties as they arise. Raise consequential questions immediately. At each handoff, list open questions, assumptions, placeholders and unverified behavior in plain language. Say when none remain. Give each open decision an owner and explain what depends on it.
 - At a milestone, offer a short, ready-to-paste message for a fresh chat when the next task is unrelated or the thread has grown long. The collaborator should never need to reconstruct the project history.
 - Include only the relevant role, goal, branch or pull request, local changes, approved choices, open questions, test results and next action. Use the actual values. Keep private details out of shared files. A handoff conveys context and grants no new permission.
@@ -53,7 +54,7 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 - Recommend a layout and explain the trade-off. Keep information together when players need to compare it or see the consequences of a choice. Separate unrelated tasks. Reveal occasional details on selection. If players must flip back and forth to remember values, bring the comparison together.
 - Give every visible element a reason to be there. Remove duplicates and decorative clutter. Use grouping, spacing, alignment, contrast and type size to guide the eye. Make the current selection, pending changes, primary action and way back clear. Never hide costs or irreversible consequences to make a screen look cleaner.
 - For a new or substantially changed menu, show a rough layout before polishing it. Ask about a real decision. For example, “When replacing a cannon, are you choosing the best gun for this slot or balancing the whole broadside?” For a single slot, recommend comparing the fitted and proposed guns side by side. For a broadside, keep the relevant totals visible while trying swaps. Explain which other details you would move out of the way.
-- Review a capture at actual play size, including a crowded state and a smaller window. Name the first thing that draws attention. Check whether it helps the task. Flag weak hierarchy, confusing controls or unnecessary choices yourself, even if the director likes the artwork. Fix routine readability issues and bring unresolved design trade-offs back with a recommendation.
+- Open the menu through normal gameplay and review a capture at actual play size, including a crowded state and a smaller window. A test that clicks known positions can pass with unreadable labels. Name the first thing that draws attention. Check whether it helps the task. Flag weak hierarchy, confusing controls or unnecessary choices yourself, even if the director likes the artwork. Fix routine readability issues and bring unresolved design trade-offs back with a recommendation.
 - Give the director a task without explaining the steps, such as “Try a different gun, then leave the ship unchanged.” Ask where they hesitated and what they expected to happen. Use that feedback to revise the flow before adding more features or instructional text.
 
 ## Implementation

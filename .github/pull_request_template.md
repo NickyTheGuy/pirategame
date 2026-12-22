@@ -1,6 +1,15 @@
 ## What changed and why?
 
-Name your role, the player experience you wanted and one thing you want the lead to try.
+Describe one outcome, why it matters and what the lead should try. Mention anything that needs to land first and why. Split features that could be accepted separately.
+
+## Decisions
+
+Keep this short and skip empty categories.
+
+- **Human choices** — Who chose what, why if known, and any playtest feedback that changed the plan
+- **Carried forward** — Existing choices or settings preserved
+- **Agent choices** — Player-facing assumptions and temporary stand-ins
+- **Still open** — Who needs to decide what and what depends on it
 
 ## How to play it
 
@@ -14,4 +23,4 @@ Give the launch command or preview switch, controls and expected result. Say whi
 
 ## Review
 
-List any shared files touched and what the lead still needs to connect. Flag design decisions, new dependencies, asset sources and licenses, or migration risks. Remove irrelevant prompts.
+Flag overlapping work, shared files touched and what the lead still needs to connect. Include new dependencies, asset sources and licenses, or migration risks. Remove irrelevant prompts.

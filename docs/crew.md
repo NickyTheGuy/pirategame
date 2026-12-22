@@ -1,6 +1,6 @@
 # Choose your first job aboard
 
-There are three of us. Each person directs one part of the same battle. Pick the brief you agreed on with the team and **copy the first message in it into Codex** with the `pirategame` folder open. Your agent handles the files, builds and tests. You decide how playing feels.
+There are three of us. Feel free to work across roles. Pick a brief to start with and **copy the first message in it into Codex** with the `pirategame` folder open. Your agent checks for overlap and handles the files, builds and tests. You decide how playing feels.
 
 | Who | Open your brief | First thing to try | Later |
 | --- | --- | --- | --- |
@@ -30,10 +30,10 @@ Try “I lost sight of where the ball landed. Keep the boom, but clear the smoke
 ### Ready for the lead to try it?
 
 ```text
-Prepare this one feature for review. Check the latest main and show me any overlap with someone else's work. Keep my changes safe. Check the team rules in AGENTS.md, test what you can and record what you couldn't test. If the change stays inside my assignment and there are no unresolved conflicts, push my feature branch and open a draft pull request against main. Include the exact launch steps, a short clip or screenshot if available, what I liked, and anything the lead still needs to connect. Give me the link. Don't merge or push to main.
+Prepare this one feature for review. Check the latest main and show me any overlap with someone else's work. Keep my changes safe. Check the team rules in AGENTS.md, test what you can and record what you couldn't test. If this is one independently reviewable change with no unresolved conflicts, push my feature branch and open a draft pull request against main. Include the exact launch steps, a short clip or screenshot if available, what I chose, what you assumed, what we learned from playing and anything the lead still needs to decide or connect. Give me the link. Don't merge or push to main.
 ```
 
-If your agent needs a shared change, ask it for a short note to the lead. For example, “Gunner needs the wheel and cannon to share one use key. My test works separately. Can you connect the key when you integrate it?” Continue testing the independent parts.
+If two people are changing the same thing, agree who will make the shared edit. For example, one person can connect the wheel and cannon to the same use key while the other tests cannon handling.
 
 ## First crew playtest
 
