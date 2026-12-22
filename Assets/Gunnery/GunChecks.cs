@@ -15,7 +15,7 @@ namespace PirateGame.Gunnery
             limits.Aim(-Vector2.one, 10);
             Require(limits.Traverse == -27 && limits.Elevation == 0, "Lower aim limits");
 
-            foreach (float elevation in new[] { 0f, 9.13f, 22f })
+            foreach (float elevation in new[] { 0f, 10.25f, 22f })
             {
                 var bore = Quaternion.Euler(-elevation, 90, 0);
                 var muzzle = new Vector3(2,0,2) + Vector3.up * 1.3332f + bore * Vector3.forward * 1.53f;
@@ -24,7 +24,7 @@ namespace PirateGame.Gunnery
                     var expected = new GunCycle(new Vector3(38,0,2));
                     expected.Fire(muzzle, bore, sample);
                     var outcome = expected.Step(4);
-                    Require(outcome == (elevation == 9.13f ? GunCycle.Impact.Wood : GunCycle.Impact.Water), "Impact type");
+                    Require(outcome == (elevation == 10.25f ? GunCycle.Impact.Wood : GunCycle.Impact.Water), "Impact type");
                     foreach (float dt in new[] { 1f/15, 1f/60, 1f/144, .31f })
                     {
                         var shot = new GunCycle(new Vector3(38,0,2));

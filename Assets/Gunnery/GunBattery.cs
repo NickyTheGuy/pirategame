@@ -57,6 +57,7 @@ namespace PirateGame.Gunnery
             public Vector3 Position, Velocity;
             public GunCycle.Impact Impact;
             public bool Flying;
+            public float BoardHeight;
             public bool Ready => !Flying && Remaining <= 0;
         }
 
@@ -70,7 +71,7 @@ namespace PirateGame.Gunnery
                 var delta = Target(i) - Pivot(i);
                 cycles[i] = new GunCycle(Target(i))
                 {
-                    Elevation = 10.6f, // zeroed to the practice buoy
+                    Elevation = 11.15f, // zeroed to the practice buoy
                     Traverse = Mathf.Atan2(-Side(i) * delta.z, Mathf.Abs(delta.x)) * Mathf.Rad2Deg
                 };
                 CopyMotion(i);
@@ -117,7 +118,9 @@ namespace PirateGame.Gunnery
             Guns[i].Turn++;
         }
 
-        public bool Apply(ulong player, Vector3 feet, Request request)
+        public bool Apply(ulong player, Vector3 feet, Request request) => Apply(player, feet, request, null);
+
+        internal bool Apply(ulong player, Vector3 feet, Request request, Ocean.Frame? sea)
         {
             int i = request.Index;
             if (player == 0 || i < 0 || i >= Count || !Installed(i)) return false;
@@ -146,7 +149,14 @@ namespace PirateGame.Gunnery
             {
                 var bore = Bore(i, cycle.Traverse, cycle.Elevation);
                 var muzzle = Pivot(i) + bore * Vector3.forward * Length(i);
-                if (!cycle.Fire(muzzle, bore, Random.insideUnitCircle)) return false;
+                var frame = sea.GetValueOrDefault();
+                var position = sea.HasValue ? frame.ToWorld(muzzle) : muzzle;
+                if (!cycle.Fire(position, sea.HasValue ? frame.Rotation * bore : bore, Random.insideUnitCircle)) return false;
+                if (sea.HasValue)
+                {
+                    cycle.LaunchTime = frame.Time;
+                    cycle.Velocity += frame.AtMuzzle(muzzle);
+                }
                 cycle.Remaining=ReloadTime;
                 state.Shot++;
                 state.Impact = GunCycle.Impact.None;
@@ -175,6 +185,7 @@ namespace PirateGame.Gunnery
             state.Elevation = cycle.Elevation;
             state.Remaining = cycle.Remaining;
             state.Flying = cycle.Flying;
+            state.BoardHeight = cycle.BoardHeight;
             state.Position = cycle.Position;
             state.Velocity = cycle.Velocity;
         }

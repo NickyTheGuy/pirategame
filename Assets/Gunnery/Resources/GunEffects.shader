@@ -36,7 +36,6 @@ Shader "PirateGame/GunEffects"
             }
             half4 Frag(Output i):SV_Target
             {
-                clip(i.y+1.4);
                 float2 p=i.uv.xy;
                 float d=dot(p,p);
                 float mode=i.uv.z;

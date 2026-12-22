@@ -145,7 +145,8 @@ namespace PirateGame
             if (view)
             {
                 view.Fit(new Shipwright.Refit());
-                view.ShowVoyage(default, Vector2.zero, 0);
+                Sea = new Ocean.Frame(default);
+                view.ShowVoyage(default, Sea);
             }
             foreach (var sailor in crew.Values)
                 if (sailor.Model) Destroy(sailor.Model.gameObject);
@@ -273,7 +274,7 @@ namespace PirateGame
         void ApplyGun(ulong id, GunBattery.Request request)
         {
             if (sailing.Ship.Pilot == id || Hull.Lost || !crew.TryGetValue(id, out var sailor) || BetweenDecks(sailor.Pose.Feet)) return;
-            if (!Battery.Apply(id, sailor.Pose.Feet, request)) return;
+            if (!Battery.Apply(id, sailor.Pose.Feet, request, AuthorityFrame)) return;
             if (request.Kind == GunBattery.Action.Take || request.Kind == GunBattery.Action.Leave)
             {
                 Hull.Release(id);
@@ -478,7 +479,9 @@ namespace PirateGame
                 {
                     if (StationLocked) continue;
                     eyes.transform.position = Vector3.Lerp(eyes.transform.position, pose.Feet + Vector3.up * EyeHeight, blend);
-                    eyes.transform.rotation = Quaternion.Euler(pitch, command.Yaw, 0);
+                    var level = Quaternion.Inverse(Sea.Rotation) * Quaternion.Euler(0, display.Heading, 0);
+                    eyes.transform.rotation = Quaternion.Slerp(Quaternion.identity, level, .42f) *
+                        Quaternion.Euler(pitch, command.Yaw, 0);
                 }
                 else if (pair.Value.Model)
                 {

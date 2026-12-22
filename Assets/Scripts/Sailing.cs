@@ -10,6 +10,8 @@ namespace PirateGame
         internal struct State : Unity.Netcode.INetworkSerializeByMemcpy
         {
             public Vector2 Position;
+            public float Seconds;
+            public Vector3 Motion, Response; // heave (m), pitch and roll (degrees), and rates per second
             public float Heading, Speed, TurnRate, Wheel, Canvas;
             public int Setting;
             public ulong Pilot;
@@ -85,6 +87,7 @@ namespace PirateGame
             Ship.Heading = Mathf.Repeat(Ship.Heading + Ship.TurnRate * dt, 360);
             float radians = Ship.Heading * Mathf.Deg2Rad;
             Ship.Position += new Vector2(Mathf.Sin(radians), Mathf.Cos(radians)) * (Ship.Speed * dt);
+            Ocean.Step(ref Ship, dt);
         }
     }
 }

@@ -18,8 +18,9 @@ namespace PirateGame
         float orbit, elevation, heartbeat;
         int lastDirection;
         bool chase;
-        Vector2 seaPosition;
-        float seaHeading;
+        Sailing.State display;
+        internal Ocean.Frame Sea { get; private set; } = new(new Sailing.State());
+        internal Ocean.Frame AuthorityFrame => new(sailing.Ship);
         bool aligned;
 
         void OrderHelm(Order order, int direction = 0)
@@ -88,9 +89,12 @@ namespace PirateGame
             var ship = sailing.Ship;
             float blend = aligned ? 1 - Mathf.Exp(-18 * Time.deltaTime) : 1;
             aligned = true;
-            seaPosition = Vector2.Lerp(seaPosition, ship.Position, blend);
-            seaHeading = Mathf.LerpAngle(seaHeading, ship.Heading, blend);
-            view.ShowVoyage(ship, seaPosition, seaHeading);
+            display.Position = Vector2.Lerp(display.Position, ship.Position, blend);
+            display.Heading = Mathf.LerpAngle(display.Heading, ship.Heading, blend);
+            display.Motion = Vector3.Lerp(display.Motion, ship.Motion, blend);
+            display.Seconds = Mathf.Lerp(display.Seconds, ship.Seconds, blend);
+            Sea = new Ocean.Frame(display);
+            view.ShowVoyage(ship, Sea);
             if (!crew.TryGetValue(LocalId, out var me)) return;
             if (chase != Piloting)
             {
@@ -113,8 +117,10 @@ namespace PirateGame
             if (!chase) return;
             float speed = ship.Speed / Sailing.FullSpeed;
             float distance = Mathf.Lerp(29, 37, speed);
-            var rotation = Quaternion.Euler(elevation, orbit, 0);
-            var position = Vector3.up * 4.5f - rotation * Vector3.forward * distance;
+            // Stabilize the chase view against the sea. The gun sight stays rigidly on its bore.
+            var level = Quaternion.Inverse(Sea.Rotation) * Quaternion.Euler(0, display.Heading, 0);
+            var rotation = level * Quaternion.Euler(elevation, orbit, 0);
+            var position = level * Vector3.up * (4.5f - display.Motion.x * .65f) - rotation * Vector3.forward * distance;
             float follow = 1 - Mathf.Exp(-10 * Time.deltaTime);
             eyes.fieldOfView = Mathf.Lerp(eyes.fieldOfView, 54, follow);
             eyes.transform.SetPositionAndRotation(Vector3.Lerp(eyes.transform.position, position, follow),

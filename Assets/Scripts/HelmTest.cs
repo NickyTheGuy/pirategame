@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using PirateGame.Gunnery;
 using Order = PirateGame.Sailing.Order;
 
 namespace PirateGame
@@ -43,10 +44,40 @@ namespace PirateGame
             Verify(Radius(2) < Radius(1) && Radius(2) < Radius(3), "half sail circle");
         }
 
+        static void CheckSea()
+        {
+            var rules = new Sailing();
+            rules.Ship.Setting = 3;
+            rules.Ship.Wheel = .8f;
+            for (int j = 0; j < 600; ++j) rules.Step(.02f);
+            var launch = new Ocean.Frame(rules.Ship);
+            Vector3 board = GunBattery.Target(0);
+            var muzzle = GunBattery.Pivot(0);
+            var gun = new GunCycle(board);
+            gun.Fire(launch.ToWorld(muzzle), launch.Rotation * GunBattery.Bore(0, 0, 18), Vector2.zero);
+            gun.LaunchTime = launch.Time;
+            gun.Velocity += launch.AtMuzzle(muzzle);
+            var origin = gun.Position;
+            var velocity = gun.Velocity;
+            for (int j = 0; j < 25; ++j)
+            {
+                rules.Step(.02f);
+                gun.Step(.02f);
+            }
+            var later = new Ocean.Frame(rules.Ship);
+            Verify((later.ToDeck(board)-launch.ToDeck(board)).magnitude > 1, "fixed practice board");
+            Verify((later.ToWorld(later.ToDeck(board))-board).magnitude < .001f, "sea transform");
+            Verify(gun.Flying && Vector3.Distance(gun.Position, origin + velocity * GunCycle.Travel(.5)
+                - Vector3.up * GunCycle.Drop(.5)) < .002f, "independent trajectory");
+            Verify(gun.Step(4) == GunCycle.Impact.Water && gun.Step(.02f) == GunCycle.Impact.None, "one wave impact");
+            Debug.Log("Moving sea checks passed");
+        }
+
         // Run on a fresh ship with one solo player or two clients. First pilot disconnects mid-turn.
         IEnumerator HelmTest()
         {
             CheckSteering();
+            CheckSea();
             var start = Time.time;
             while (Playing && Time.time - start < 30)
             {
@@ -86,7 +117,16 @@ namespace PirateGame
                 OrderHelm(Order.Steer, 0);
                 yield return new WaitForSeconds(7);
                 Verify(sailing.Ship.Speed > 8 && sailing.Ship.Wheel > .5f && sailing.Ship.Heading > 5, "full sail");
-                if (view) view.Capture("HelmSpeed");
+                if (view)
+                {
+                    view.Capture("HelmSpeed");
+                    orbit = 67;
+                    elevation = 10;
+                    yield return new WaitForSeconds(.75f);
+                    view.Capture("Swell");
+                    yield return new WaitForSeconds(1.1f);
+                    view.Capture("SwellNext");
+                }
                 if (!solo)
                 {
                     Debug.Log("Helm disconnect underway");
