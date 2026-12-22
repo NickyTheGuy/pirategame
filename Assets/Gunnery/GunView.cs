@@ -261,10 +261,10 @@ namespace PirateGame.Gunnery
         {
             if (!session || !eyes) return;
             if (session.LocalGun != selected) ChangeView(session.LocalGun);
-            reticle.enabled = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
+            reticle.enabled = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost && !session.Piloting;
             if (reticle.enabled)
             {
-                bool interact = selected < 0 && (FocusedGun() >= 0 || session.FocusedRepair);
+                bool interact = selected < 0 && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm);
                 image.texture = interact ? hand : dot;
                 float size = Mathf.Clamp(2*Mathf.Round(Screen.height/270f),6,14);
                 dotRect.sizeDelta = (interact ? new Vector2(8,4) : Vector2.one) * size;

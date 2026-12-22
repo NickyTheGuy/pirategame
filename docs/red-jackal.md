@@ -4,9 +4,15 @@ Use the Bootstrap scene or the Windows client, then choose Singleplayer. The pla
 
 ## Coordinates and gameplay
 
-The weather deck is the reference plane. Dimensions are in metres with the mast at the origin, +X starboard, +Z bow and +Y up. Hull length is 19 and beam is 5.70. The helm platform is at +0.45 and the hold floor is at -2.32. The wheel is decorative. All four stations use the textured DeckCannon prefab in play and in the Shipwright. Look at a nearby free gun for the hand cursor and press E or left-click to take it. Press E to leave. The hold has one workshop position.
+The weather deck is the reference plane. Dimensions are in metres with the mast at the origin, +X starboard, +Z bow and +Y up. Hull length is 19 and beam is 5.70. The helm platform is at +0.45 and the hold floor is at -2.32. The wheel controls a persistent rudder and four sail settings. All four stations use the textured DeckCannon prefab in play and in the Shipwright. Look at a nearby free gun for the hand cursor and press E or left-click to take it. Press E to leave. The hold has one workshop position.
 
 The client sends move direction, yaw and action bits. Offline play and the dedicated server both run DeckLayout.Motion. The same gravity and stair slope apply to both. You can stop and reverse on the stairs. Clients receive positions as before. Run matching clients and servers for the new deck and actions.
+
+## Helm
+
+Look at the wheel from the raised stern deck. Take it with E or left click, then tap W twice for half sail. Hold D briefly and release. The turn continues even if you press E to walk away. Another sailor can take over, inherit the wheel angle and hold Space to straighten it. Release Space early to keep a smaller turn. Tap S twice from half sail to furl and coast. Orbit with the mouse. Camera distance follows speed.
+
+Compare a full-lock turn at half sail with one at full sail using the striped channel markers. They are temporary, fixed, non-solid reference points. The ocean and markers are drawn relative to the deck using the simulated position and heading. Practice targets and shots still use deck coordinates. Wind and enemy ships are outside this test.
 
 ## Shipwright
 
@@ -42,9 +48,9 @@ The server or offline session owns the simulation. For future incoming projectil
 
 ## Practice gunnery
 
-Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. The white dot is calibrated for the buoy. The ball has a small random spread. A hit rocks the board and throws splinters. Lower the barrel to see a splash. Press E to step away at any time. A fired gun reloads on its own over 3.2 seconds, so another sailor can take over without cancelling the reload. Ammunition is unlimited. The ship stays moored and practice shots do no hull damage.
+Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. The white dot is calibrated for the buoy. The ball has a small random spread. A hit rocks the board and throws splinters. Lower the barrel to see a splash. Press E to step away at any time. A fired gun reloads on its own over 3.2 seconds, so another sailor can take over without cancelling the reload. Ammunition is unlimited. Practice shots do no hull damage.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol version 3 builds. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol version 4 builds. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -57,6 +63,8 @@ The gameplay camera shows the galley in the single port bay after applying the r
 ![Galley installed in the hold on the port side of the Red Jackal](red-jackal-galley.png)
 
 ## Verification
+
+- Run the client with `-solo -helmTest` to walk to the wheel, accelerate, leave a turn unattended, interrupt centering and coast to a stop. Graphics captures go to Builds. For a handoff, start a fresh dedicated server and launch two clients together with `-connect 127.0.0.1 -helmTest`. Check for **Helm disconnect underway** on the first pilot and **Helm test passed** on the other.
 
 - Open `Assets/Scenes/Bootstrap.unity`, press Play and stay at the main menu. Run **Pirate Game > Checks > Deck startup**. This starts a solo voyage, takes and releases the nearby gun, then returns to the menu. Check the Console for the pass message and no exceptions. Run this after changing ship rendering or refits. Headless tests skip the views.
 

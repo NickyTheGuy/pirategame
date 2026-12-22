@@ -23,10 +23,12 @@ namespace PirateGame
             {
                 var sail=plan[(Berth)i];
                 var name=ShipFittings.Sails[i];
-                var cloth=Ship.Find(name);
+                var source = folds[i] ? folds[i] : Ship;
+                var cloth=source.Find(name);
                 bool fitted=sail!=Shipwright.Part.Empty;
+                if (folds[i]) folds[i].gameObject.SetActive(fitted);
                 cloth.gameObject.SetActive(fitted);
-                var edging=Ship.Find(name+" boltrope");
+                var edging=source.Find(name+" boltrope");
                 if (edging) edging.gameObject.SetActive(fitted);
                 canvas.SetColor("_BaseColor",ShipFittings.Canvas(sail));
                 cloth.GetComponent<Renderer>().SetPropertyBlock(canvas);
@@ -88,7 +90,7 @@ namespace PirateGame
             camera.fieldOfView = 75;
             camera.nearClipPlane = .04f;
             camera.farClipPlane = 700;
-            var sun = FindAnyObjectByType<Light>();
+            var sun = daylight = FindAnyObjectByType<Light>();
             sun.transform.rotation = Quaternion.Euler(38, -48, 0);
             sun.color = new Color(1, .88f, .7f);
             sun.intensity = 2.1f;
@@ -108,6 +110,67 @@ namespace PirateGame
             // Unity requires native objects to be created after component construction.
             canvas = new MaterialPropertyBlock();
             CreateSloop();
+            SetupRig();
+        }
+
+        Transform wheel;
+        Quaternion wheelRest;
+        Renderer rim;
+        readonly Transform[] folds = new Transform[2];
+        readonly Transform[] marks = new Transform[6];
+        Light daylight;
+
+        void SetupRig()
+        {
+            wheel = Ship.Find("Wheel - spin Y");
+            wheelRest = wheel.rotation;
+            rim = wheel.GetComponent<Renderer>();
+            for (int i = 0; i < folds.Length; i++)
+            {
+                string name = ShipFittings.Sails[i];
+                var cloth = Ship.Find(name);
+                var bounds = cloth.GetComponent<Renderer>().bounds;
+                var fold = new GameObject(name).transform;
+                fold.position = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+                fold.SetParent(Ship, true);
+                cloth.SetParent(fold, true);
+                var rope = Ship.Find(name + " boltrope");
+                if (rope) rope.SetParent(fold, true);
+                folds[i] = fold;
+            }
+            // Temporary non-solid channel markers, fixed in sea coordinates.
+            for (int i = 0; i < marks.Length; i++)
+            {
+                parent = marks[i] = new GameObject("Channel mark").transform;
+                var paint = i % 2 == 0 ? "B34227" : "198578";
+                Round(Vector3.up * .15f, .85f, .65f, Tar);
+                Round(Vector3.up * 1.1f, .46f, 1.5f, paint);
+                Round(Vector3.up * 1.3f, .47f, .35f, "FFDEAE");
+                Round(Vector3.up * 2, .6f, .3f, Trim);
+            }
+        }
+
+        internal bool WheelInSight(Transform eye) =>
+            rim.bounds.IntersectRay(new Ray(eye.position, eye.forward));
+
+        // Render the ocean around a stable deck frame, including for observers on foot.
+        internal void ShowVoyage(Sailing.State state, Vector2 position, float heading)
+        {
+            wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
+            foreach (var fold in folds)
+                fold.localScale = new Vector3(1, Mathf.Lerp(.055f, 1, state.Canvas), 1);
+            float angle = heading * Mathf.Deg2Rad;
+            ocean.SetVector("_Voyage", new Vector4(position.x, position.y, Mathf.Sin(angle), Mathf.Cos(angle)));
+            ocean.SetFloat("_Speed", state.Speed / Sailing.FullSpeed);
+            var inverse = Quaternion.Euler(0, -heading, 0);
+            daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
+            for (int i = 0; i < marks.Length; i++)
+            {
+                float lateral = (i % 2 == 0 ? -13 : 13) + (i / 2 == 1 ? 23 : 0);
+                var offset = new Vector3(lateral - position.x, -1.4f, 42 + (i / 2) * 72 - position.y);
+                marks[i].position = inverse * offset;
+                marks[i].gameObject.SetActive(offset.sqrMagnitude < 260 * 260);
+            }
         }
 
         void CreateSloop()

@@ -1,0 +1,124 @@
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Order = PirateGame.Sailing.Order;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        const string HelmMessage = "deck.helm";
+        Sailing sailing = new();
+        internal bool Piloting => Playing && sailing.Ship.Pilot != 0 && sailing.Ship.Pilot == LocalId;
+        internal bool FocusedHelm => Playing && !StationLocked && sailing.Ship.Pilot == 0 &&
+            Sailing.Near(LocalFeet) && view.WheelInSight(eyes.transform);
+
+        static readonly Vector3 HelmStance = new(0, .45f, -9.565f);
+        float orbit, elevation, heartbeat;
+        int lastDirection;
+        bool chase;
+        Vector2 seaPosition;
+        float seaHeading;
+        bool aligned;
+
+        void OrderHelm(Order order, int direction = 0)
+        {
+            var request = new Sailing.Request { Turn = sailing.Ship.Turn, Order = order, Direction = direction };
+            if (solo) ApplyHelm(LocalId, request);
+            else if (network.IsConnectedClient)
+            {
+                using var packet = new FastBufferWriter(16, Allocator.Temp);
+                packet.WriteValueSafe(request);
+                network.CustomMessagingManager.SendNamedMessage(HelmMessage, NetworkManager.ServerClientId,
+                    packet, NetworkDelivery.ReliableSequenced);
+            }
+        }
+
+        void ReceiveHelm(ulong id, FastBufferReader reader)
+        {
+            if (!reader.TryBeginRead(FastBufferWriter.GetWriteSize<Sailing.Request>())) return;
+            reader.ReadValueSafe(out Sailing.Request request);
+            ApplyHelm(id, request);
+        }
+
+        void ApplyHelm(ulong id, Sailing.Request request)
+        {
+            if (Hull.Lost || !crew.TryGetValue(id, out var sailor) || Battery.Held(id) >= 0 ||
+                !sailing.Apply(id, sailor.Pose.Feet, request)) return;
+            if (request.Order != Order.Take && request.Order != Order.Release) return;
+            Hull.Release(id);
+            sailor.Input.Move = Vector2.zero;
+            sailor.Input.Buttons = 0;
+        }
+
+        void ReadHelm()
+        {
+            var keys = Keyboard.current;
+            var mouse = Mouse.current;
+            int steer = 0;
+            if (!InMenu && Application.isFocused && keys != null && mouse != null)
+            {
+                if (keys.eKey.wasPressedThisFrame)
+                {
+                    OrderHelm(Order.Release);
+                    return;
+                }
+                if (mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
+                if (Cursor.lockState == CursorLockMode.Locked)
+                {
+                    var delta = mouse.delta.ReadValue() * .11f;
+                    orbit = Mathf.Repeat(orbit + delta.x, 360);
+                    elevation = Mathf.Clamp(elevation - delta.y, 7, 58);
+                    if (keys.wKey.wasPressedThisFrame) OrderHelm(Order.Raise);
+                    if (keys.sKey.wasPressedThisFrame) OrderHelm(Order.Lower);
+                    steer = keys.spaceKey.isPressed ? 2 : (keys.dKey.isPressed ? 1 : 0) - (keys.aKey.isPressed ? 1 : 0);
+                }
+            }
+            if (steer != lastDirection || (steer != 0 && Time.unscaledTime >= heartbeat))
+            {
+                OrderHelm(Order.Steer, steer);
+                heartbeat = Time.unscaledTime + .1f;
+                lastDirection = steer;
+            }
+        }
+
+        void HelmView()
+        {
+            var ship = sailing.Ship;
+            float blend = aligned ? 1 - Mathf.Exp(-18 * Time.deltaTime) : 1;
+            aligned = true;
+            seaPosition = Vector2.Lerp(seaPosition, ship.Position, blend);
+            seaHeading = Mathf.LerpAngle(seaHeading, ship.Heading, blend);
+            view.ShowVoyage(ship, seaPosition, seaHeading);
+            if (!crew.TryGetValue(LocalId, out var me)) return;
+            if (chase != Piloting)
+            {
+                chase = Piloting;
+                lastDirection = 0;
+                if (!chase)
+                {
+                    eyes.transform.SetPositionAndRotation(me.Pose.Feet + Vector3.up * EyeHeight,
+                        Quaternion.Euler(pitch, command.Yaw, 0));
+                    eyes.fieldOfView = 75;
+                    if (me.Model) me.Model.gameObject.SetActive(false);
+                    return;
+                }
+                orbit = 0;
+                elevation = 19;
+                if (!me.Model) me.Model = view.MakeSailor(LocalId, me.Pose.Feet);
+                me.Model.gameObject.SetActive(true);
+                me.Model.SetPositionAndRotation(HelmStance, Quaternion.identity);
+            }
+            if (!chase) return;
+            float speed = ship.Speed / Sailing.FullSpeed;
+            float distance = Mathf.Lerp(29, 37, speed);
+            var rotation = Quaternion.Euler(elevation, orbit, 0);
+            var position = Vector3.up * 4.5f - rotation * Vector3.forward * distance;
+            float follow = 1 - Mathf.Exp(-10 * Time.deltaTime);
+            eyes.fieldOfView = Mathf.Lerp(eyes.fieldOfView, 54, follow);
+            eyes.transform.SetPositionAndRotation(Vector3.Lerp(eyes.transform.position, position, follow),
+                Quaternion.Slerp(eyes.transform.rotation, rotation, follow));
+        }
+    }
+}
