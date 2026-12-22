@@ -9,8 +9,8 @@ namespace PirateGame
         const float Acceleration = 1.2f, Drag = .85f, TurnResponse = 1.1f;
         internal struct State : Unity.Netcode.INetworkSerializeByMemcpy
         {
-            public Vector2 Position;
-            public float Seconds;
+            public Vector2 Position, Slide; // mooring contact correction in m/s
+            public float Seconds, Foundering;
             public Vector3 Motion, Response; // heave (m), pitch and roll (degrees), and rates per second
             public float Heading, Speed, TurnRate, Wheel, Canvas;
             public int Setting;
@@ -68,7 +68,7 @@ namespace PirateGame
             return true;
         }
 
-        internal void Step(float dt)
+        internal void Step(float dt, float flooding = 0)
         {
             if (remaining > 0 && direction != 0)
                 Ship.Wheel = Mathf.MoveTowards(Ship.Wheel, direction == 2 ? 0 : direction, dt / WheelSeconds);
@@ -87,7 +87,7 @@ namespace PirateGame
             Ship.Heading = Mathf.Repeat(Ship.Heading + Ship.TurnRate * dt, 360);
             float radians = Ship.Heading * Mathf.Deg2Rad;
             Ship.Position += new Vector2(Mathf.Sin(radians), Mathf.Cos(radians)) * (Ship.Speed * dt);
-            Ocean.Step(ref Ship, dt);
+            Ocean.Step(ref Ship, dt, flooding);
         }
     }
 }

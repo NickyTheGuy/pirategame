@@ -12,9 +12,9 @@ The client sends move direction, yaw and action bits. Offline play and the dedic
 
 Look at the wheel from the raised stern deck. Take it with E or left click, then tap W twice for half sail. Hold D briefly and release. The turn continues even if you press E to walk away. Another sailor can take over, inherit the wheel angle and hold Space to straighten it. Release Space early to keep a smaller turn. Tap S twice from half sail to furl and coast. Orbit with the mouse. Camera distance follows speed.
 
-Compare a full-lock turn at half sail with one at full sail using the striped channel markers. They are temporary, fixed, non-solid reference points. The bow rises and falls over travelling swells. Turn broadside to feel the roll. The chase view follows the horizon, walking compensates for part of the tilt and gun sights stay aligned with the moving barrels. Wind, regional sea states and enemies are outside this test.
+Compare a full-lock turn at half sail with one at full sail using the striped channel markers. They are temporary, fixed, non-solid reference points. The bow rises and falls over travelling swells. Turn broadside to feel the roll. The chase view follows the horizon, walking compensates for part of the tilt and gun sights stay aligned with the moving barrels. Wind, regional sea states and enemy AI are outside this test.
 
-The authority samples the sea at five points each tick and shares the resulting heave, pitch, roll, rates and wave time. Walking stays in deck coordinates. The client draws the displaced surface and moored targets in that frame. The sea has no effect on the steering or propulsion tuning.
+The authority samples the sea at five points each tick and shares the resulting heave, pitch, roll, rates and wave time. Walking stays in deck coordinates. The client draws the displaced surface and anchored brigs in that frame. The sea has no effect on the steering or propulsion tuning.
 
 ## Shipwright
 
@@ -24,6 +24,16 @@ Each of the four deck guns can be fitted independently. Removing one opens its w
 
 The inspection panel renders the imported hull and fitted meshes. The below-deck view cuts through the starboard side to show the same equipment that appears in the world. Tools/JackalFittings.py contains the original Blender 5.3 source for the five additional modules, built for this project with the Red Jackal geometry helpers. The original workshop is part of the hull asset. Keep the shared Socket_Refit_01 pivot and the JackalPaint material names when exporting.
 
+## Hired crew
+
+On foot, press **B** and choose **Crew**. Multiplayer opens the crew panel directly. A vessel can hire two pirates across the whole voyage, in addition to the human players. Select an offer, hire and choose an order. Return to **Hire crew** for the second berth. Use **Aboard** to change orders or dismiss someone. Close with **B** or **Esc**. In solo the ship waits while the panel is open. The co-op server keeps running and any player can manage the shared roster.
+
+- **Damage control** sends the pirate down the stairs to patch hull damage and bail water. Press **H** on foot to try a leak in solo. Co-op practice hits require a server launched with `-repairPreview`.
+- **Fire** selects an installed, free gun with a shot at an afloat brig. The crew uses normal aim limits, spread, flight, impact and reload rules. Turn broadside if no target bears. A hire will move to a different gun if a human takes it first.
+- **Stand by** is the starting order. It releases a station or unfinished patch and sends the hire back on deck. Completed work and shots in flight remain.
+
+All four hire types can perform either job. The physician uses the existing Surgeon skill and carries a bottle of rum. No medical or sailing order is implemented. The captain, gunner and shipwright on each British brig are passive and have no hit colliders. They move with the hull as it sinks or resets.
+
 ## Damage control
 
 Press **H** while walking in Singleplayer to stage a hit. The first hit from the weather deck opens the starboard midships section, beside the mast. Subsequent hits cycle through the sections. Below deck, stand next to a section to hit it again. Hold **Tab** for section health and bilge level. A small six-section diagram appears automatically during damage or flooding. Port is left when facing the bow.
@@ -32,7 +42,7 @@ Press **H** while walking in Singleplayer to stage a hit. The first hit from the
 2. Look at the hole from close range and hold **E** or the **left mouse button**. Holding **R** beside it also works. Releasing the key, climbing, leaving the area or taking another hit there interrupts work. The last strike leaves two boards over the hole and restores that section. Floodwater stays in the hold.
 3. Hold **Q** anywhere below deck to bail. One sailor can bail while another patches. The pump room improves every completed stroke. Other rooms retain the basic bucket.
 
-Each side has aft, middle and forward sections worth 100 health each. At 60 or lower, a section leaks 1.25 L/s. At 20 or lower that rate doubles. A practice hit deals 55 damage. Left alone, a single fresh hole fills the 100 L gameplay meter in 80 seconds. At full flood or zero total hull health, the voyage ends. Return to the main menu with **Esc**. On the server the next crew gets a new hull once everyone has left a lost ship.
+Each side has aft, middle and forward sections worth 100 health each. At 60 or lower, a section leaks 1.25 L/s. At 20 or lower that rate doubles. A practice hit deals 55 damage. Left alone, a single fresh hole fills the 100 L gameplay meter in 80 seconds. The sloop settles deeper as the hold fills and rises again as you bail. At full flood or zero total hull health, the voyage ends and the sloop sinks. Return to the main menu with **Esc**. On the server the next crew gets a new hull once everyone has left a lost ship.
 
 ![Patching a midships breach in the hold](red-jackal-repair.png)
 
@@ -50,11 +60,29 @@ The server or offline session owns the simulation. For future incoming projectil
 
 ## Practice gunnery
 
-Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. The dot is a fixed practice-range reference. Watch the buoy rise in the sight and time the shot. Both boards stay moored 38 metres to either side of the starting point. Try sailing away in a turn after firing. The ball inherits the muzzle's linear and angular motion at launch, then travels through the world under gravity and air resistance. A wave can intercept a low shot. The ball has a small random spread. A hit rocks the board and throws splinters. Lower the barrel to see a splash. Press E to step away at any time. A fired gun reloads on its own over 3.2 seconds, so another sailor can take over without cancelling the reload. Ammunition is unlimited. Practice shots do no hull damage.
+Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. Press E to step away at any time. A fired gun reloads on its own over 3.2 seconds, so another sailor can take over. Ammunition is unlimited.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol version 5 builds. The old -gunnerPreview flag is no longer needed.
+The camera looks down the barrel. The hollow ring represents the gun's spread. It stays the same size through aiming, waves and reload. All current guns share a 1.1° half-angle. Guns elevate to 34° to reach high canvas. The ball inherits the muzzle's motion, then travels independently under gravity and air resistance. A wave can intercept a low shot.
+
+For testing, enable **Settings → Cannon guide (debug)** from the main or pause menu. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
+
+One British brig rides at anchor 38 m off each broadside at spawn. Neither fires back. Watch for flying timber, a scar at the hit point, and the hull listing toward the damaged side. Each brig starts at 100 health. A hull strike removes 20 and opens a leak. Waterline hits flood it faster. Solid fittings and spars interrupt shots without opening hull leaks. Fine rigging and flags let balls through. The brig sinks when it floods or runs out of health. Allow about 13 seconds from the start of sinking for a new brig. Its return waits if the sloop is over the mooring. Hulls slide past each other using approximate waterline sections. Cannonballs sweep against the actual moving meshes.
+
+The bow jib, the two forward square sails, and the two rear square sails with the stern driver each have their own 100 health. One hit takes 25 from just that group. The first tears the cloth, the second opens large holes, the third leaves hanging strips and the fourth strips it down to bare spars and a few shreds. Aim for surviving canvas. Balls can pass through holes. Cloth hits do no hull damage. A fresh brig restores all three areas. Each lost group takes a quarter off the brig's speed multiplier, down to 25%. These practice brigs remain anchored so the multiplier is unused.
+
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol version 8 builds. Snapshots include both brigs' sail strike locations, hull health, flooding, recent scars and replacement state. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
+
+The physician and sailor aboard the Red Jackal take orders from the [shared crew panel](red-jackal-orders.png).
+
+![Two hired pirates standing on the weather deck](red-jackal-crew.png)
+
+The normal cannon view uses a fixed ring. The [closer view](british-watch.png) shows three British sailors and a hull strike.
+
+![Normal cannon sight from behind the barrel](cannon-sight.png)
+
+![Optional debug trajectory and spread outline](cannon-debug.png)
 
 The Shipwright uses the Red Jackal hull and its equipped gun and sail meshes.
 
@@ -65,6 +93,16 @@ The gameplay camera shows the galley in the single port bay after applying the r
 ![Galley installed in the hold on the port side of the Red Jackal](red-jackal-galley.png)
 
 ## Verification
+
+- Run `-solo -crewTest` for the two-berth limit, all six repair routes, an interrupted patch, bailing, real cannon hits, human station ownership, two simultaneous gunners, stand by and dismissal. With graphics it also captures the first menu, four recruits, orders before and after reopening, and both crews in Builds.
+- To check text across launches, run the graphical client several times with `-solo -crewTest -menuResize -screen-fullscreen 0 -screen-width 1280 -screen-height 720`. Compare CrewFirstOpen, Orders, OrdersReopened, OrdersSmall (960×540) and OrdersRestored before the next run overwrites them. Check the names, duty buttons and heading for missing or overlapping letters. Also open **B** in normal play, switch tabs, resize and reopen. A passing crew test alone confirms the actions, not readability.
+- On a fresh `-server -repairPreview`, run two clients with `-connect 127.0.0.1 -crewTest`. Give graphical clients separate working directories so their captures cannot overwrite each other. Both must report **Crew test passed**. The clients request the same two hires and each assigns one job. The server owns the roster, walking, station claims and work.
+
+- Run a graphical client with `-solo -flagTest` to check that the two Red Ensigns have independent meshes, fixed staff edges and moving tips. The test saves five seconds of close-up frames at 25 fps under Builds. The ensigns and masthead pennants follow sea time and have no effect on ballistics.
+
+- Run `-solo -sailTest` for projectile sweeps through all twelve damage transitions, passage through torn cloth, hull strikes, restoration and a live volley. The graphical run saves Sail100, Sail75, Sail50, Sail25, Sail0 and HullScars under Builds. Use two `-connect 127.0.0.1 -sailTest` clients on a fresh server to fire at opposite brigs and verify the shared results.
+
+- Run `-solo -brigTest` or two `-connect 127.0.0.1 -brigTest` players on a fresh server. Check the high and low leak comparison, draft and recovery, duplicated fire requests, damage, sinking and replacement. The graphical solo run saves BrigStrike, BrigDamage, BrigSink and BrigReset under Builds.
 
 - Run the client with `-solo -helmTest` to walk to the wheel, accelerate, leave a turn unattended, interrupt centering and coast to a stop. The test also checks a turning launch and a single wave impact. Compare the two side views in Builds/Swell.png and Builds/SwellNext.png. For a handoff, start a fresh dedicated server and launch two clients together with `-connect 127.0.0.1 -helmTest`. Check for **Helm disconnect underway** on the first pilot and **Helm test passed** on the other.
 
@@ -78,13 +116,21 @@ The gameplay camera shows the galley in the single port bay after applying the r
 - **-solo -refitTest** exercises the menu, removal and reinstallation of all four guns, all six bay choices, live reload and reset. Use graphics for the UI and deck captures under Builds.
 
 - **Pirate Game > Checks > Gunnery** covers range, aim limits, trajectory, spread, reload and station ownership on all four mounts.
-- **-solo -cannonTest** chooses a firing angle for the current wave and runs a hit, a rejected second shot and an aim change during reload, a return to the deck, a fresh aim and a splash. With graphics enabled it saves five gameplay views in Builds. For a two-player run, start a fresh local server and launch two clients together with **-connect 127.0.0.1 -cannonTest**. Each client checks that it received the other gun's shot. Look for **Cannon test passed** in both logs.
+- **-solo -cannonTest** chooses a firing angle for the current wave and runs a hit, a rejected second shot and an aim change during reload, a return to the deck, a fresh aim and a splash. With graphics enabled it saves gameplay views in Builds, including CannonAim and CannonDebug. It checks the normal sight, debug mode, pause, return to the ring and station exit. Also toggle the guide from Settings and confirm that relaunching restores the ring. For a two-player run, start a fresh local server and launch two clients together with **-connect 127.0.0.1 -cannonTest**. Each client checks that it received the other gun's shot. Look for **Cannon test passed** in both logs.
 
 - **Pirate Game > Check Red Jackal walk** checks the model, all six spawns, steps, wheel access, obstructions and a round trip from each side.
 - **-solo -jackalTest** feeds movement to the normal fixed tick at the project's 50 Hz rate. Run with graphics enabled from the project folder. Check the log for Helm, Hatch, Workshop and Bow, the final round trip message and no errors. Inspect the PNG captures in Builds.
 - **Tools/Smoke.ps1** checks the offline and server movement paths. The manual multiplayer check is to follow another sailor through the opening and confirm both remain on the same floor after returning.
 
 ## Art source
+
+The seven original rigged characters, their tools and palette were created for this project by Codex from the director's chosen crew concepts. Run Blender 5.3 from the project root with `-b --factory-startup -P Tools/CrewModels.py` to regenerate the FBXs and palette in Assets/Shipwright/Resources/Hands and the editable Crew.blend in the adjacent CrewModels folder. This replaces existing exports. Save any hand edits separately first. The models use the same palette in Unity and Blender. No third-party character assets were added. Confirm redistribution rights before publishing.
+
+Unity imports `Assets/Shipwright/Resources/ShipFinish.rigfinish` to bake shared wood and metal textures, relief maps and decorative meshes. ShipNormals smooths curved surfaces and projects metal textures on the two ships and the lower deck fittings. Keep the gun parts on their original materials. The gameplay camera uses FXAA when post-processing is on and no other anti-aliasing mode is selected.
+
+ShipInlays places the compass roses, hatch straps, brass vents and room details in deck coordinates. They have no colliders. The original hulls and canvas still define shot contacts. The compass and gauges are decorative. After editing ShipInlays, reimport ShipFinish.rigfinish and check all six rooms both aboard and in the refit panel with `-solo -refitTest`.
+
+The 21 m British patrol brig is original Pirate Game artwork by Codex for the director, adapted from the project's Red Jackal Blender source. The director approved two guns per side, navy paint, gold trim, ivory sails and a British Red Ensign. The editable source stays in the local BritishPatrol package. Run Blender 5.3 with `-b BritishPatrol.blend -P Tools/ExportPatrol.py` to export the FBX and six textures to Assets/Shipwright/Resources/Patrol. Keep Read/Write enabled on BritishPatrol.fbx for collision queries in the player and server. Shared wood finishes reuse JackalPaint. No third-party meshes or textures were added. Confirm redistribution rights before publishing.
 
 Red Jackal v01 is original project art created for Pirate Game with Codex and Blender 5.3 from the owner's approved sloop concept. The editable source and generation scripts are in the owner's RedJackal-Sloop-v01 package. The working asset is Assets/Resources/RedJackal.fbx. Its 10 original packed PNG images were extracted to JackalPaint with material names as filenames. No third-party ship meshes or textures were added. This local integration grants no separate redistribution license. Confirm rights before publishing.
 

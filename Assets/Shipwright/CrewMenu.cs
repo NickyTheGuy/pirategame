@@ -7,7 +7,35 @@ namespace PirateGame.Shipwright
     {
         const int ShipTab=400, CrewTab=401, Aboard=402, Tavern=403, Hire=404,
             NewFaces=405, Promote=406, Release=407, ResetFigure=408, Row=420, Job=430;
-        public readonly Crew Hands = new Crew();
+        public readonly Crew Hands;
+        internal bool Shared { get; }
+        readonly Action<CrewAction,int> request;
+        int pendingHire;
+        public UpgradeMenu() { Hands=new Crew(); }
+        internal UpgradeMenu(DeckSession deck)
+        {
+            Hands=deck.Hands;
+            Shared=!deck.IsSolo;
+            request=deck.GiveOrder;
+            if(Shared) OpenCrew();
+        }
+
+        internal void Reconcile(bool changed)
+        {
+            if(changed) confirm=false;
+            if(pendingHire!=0)
+            {
+                for(int i=0;i<Hands.Roster.Count;i++)
+                    if(Hands.Roster[i].Id==pendingHire) { selectedHand=i;hiring=false;figure.Reset(false); }
+                pendingHire=0;
+            }
+            if(Hands.Roster.Count==0) hiring=true;
+            selectedHand=Math.Max(0,Math.Min(selectedHand,Hands.Roster.Count-1));
+        }
+
+        static string Skill(Duty role) => role==Duty.Surgeon ? "Physician" : role.ToString();
+        static string OrderName(Duty order) => order==Duty.Shipwright ? "Damage control" :
+            order==Duty.Gunner ? "Fire" : "Stand by";
         public bool ManagingCrew { get; private set; }
         public void OpenCrew() => ManagingCrew=true;
         readonly Inspection figure = new Inspection(true);
@@ -36,9 +64,8 @@ namespace PirateGame.Shipwright
             }
             else
             {
-                if (Inside(x,y,954,618,350,47)) return Job+(int)Duty.Auto;
-                for(int i=0;i<4;i++)
-                    if (Inside(x,y,954,390+55*i,350,51)) return Job+i;
+                for(int i=0;i<3;i++)
+                    if (Inside(x,y,954,390+78*i,350,65)) return Job+i;
                 if (Inside(x,y,954,697,350,62) && Focus.Eligible) return Promote;
                 if (Inside(x,y,43,713,269,51)) return Release;
             }
@@ -52,23 +79,18 @@ namespace PirateGame.Shipwright
             var old=Focus;
             if (id==ShipTab || id==CrewTab) ManagingCrew=id==CrewTab;
             else if (id==Aboard || id==Tavern) hiring=id==Tavern;
-            else if (id==NewFaces) Hands.Refresh();
-            else if (id==Hire && Hands.Hire(Focus))
+            else if (id==Release && !authorized) confirm=true;
+            else if (id==Hire || id==NewFaces || id==Promote || id==Release || id>=Job)
             {
-                selectedHand=Hands.Roster.Count-1;
-                hiring=false;
+                if(id==Hire) pendingHire=old.Id;
+                var action=id switch {
+                    Hire=>CrewAction.Hire, NewFaces=>CrewAction.Refresh, Promote=>CrewAction.Promote,
+                    Release=>CrewAction.Release, Job=>CrewAction.Repair, Job+1=>CrewAction.Fire, _=>CrewAction.StandBy
+                };
+                if(request==null) Hands.Apply(action,old.Id);
+                else request(action,old.Id);
+                if(!Shared) Reconcile(true);
             }
-            else if (id==Promote) Hands.SetMate(Focus.IsMate ? null : Focus);
-            else if (id==Release)
-            {
-                if (!authorized) confirm=true;
-                else if (Hands.Dismiss(Focus))
-                {
-                    selectedHand=Math.Max(0,Math.Min(selectedHand,Hands.Roster.Count-1));
-                    hiring=Hands.Roster.Count==0;
-                }
-            }
-            else if (id>=Job) Hands.Assign(Focus,(Duty)(id-Job));
             else if (id>=Row)
             {
                 if (hiring) candidate=id-Row;
@@ -127,7 +149,7 @@ namespace PirateGame.Shipwright
             c.Text(1132,35,13,"CREW BERTHS",Gold,true);
             for(int i=0;i<Crew.Capacity;i++)
             {
-                int x=1144+i*29;
+                int x=1175+i*29;
                 c.Disc(x,61,9,0xB88340);
                 c.Disc(x,61,7,i<Hands.Roster.Count ? Mint : 0xFFF4CE);
             }
@@ -150,8 +172,8 @@ namespace PirateGame.Shipwright
                 c.Box(54,y+8,42,3,0xFCB947);
                 SloopArt.Icon(c,Badge(h.Specialty),75,y+32,0xFFFBDF);
                 c.Text(107,y+23,20,h.Name,Ink,true,false,true);
-                c.Text(107,y+48,16,hiring ? h.Specialty+"   Lv "+h.Level(h.Specialty) :
-                    (h.IsMate?"Mate   /   ":"Duty   /   ")+h.Order,tone,true);
+                c.Text(107,y+48,16,hiring ? Skill(h.Specialty)+"   Lv "+h.Level(h.Specialty) :
+                    (h.IsMate?"Mate / ":"")+OrderName(h.Order),tone,true);
                 if (hiring) c.Text(107,y+79,16,h.Trait.Name,Muted);
                 else Bar(c,109,y+62,170,4,h.Trust/100,Mint);
                 if(selected) c.Shape(0xAC5420,293,y+22,302,y+29,293,y+36);
@@ -169,7 +191,7 @@ namespace PirateGame.Shipwright
                 c.Shape(0x94512C,516,708,582,698,706,700,737,707,683,719,536,715);
             }
             c.Vessel(this);
-            Cut(c,408,749,317,48,10,0xFFEAC2);
+            c.Text(566,771,20,Skill(Focus.Specialty),Ink,true,true,true);
             ButtonFace(c,ResetFigure,732,751,122,43,"Reset",true,false,false,16);
             DrawRecord(c,Focus);
         }
@@ -180,43 +202,38 @@ namespace PirateGame.Shipwright
             int tone=TintFor(h.Specialty);
             c.Text(955,153,15,h.IsMate ? "FIRST MATE" : hiring ? "AVAILABLE TO HIRE" : "ABOARD",Gold,true);
             c.Text(953,195,35,h.Name,Ink,true,false,true);
-            c.Text(956,232,18,h.Specialty+"    /    +60% specialty XP",tone,true);
+            c.Text(956,232,18,Skill(h.Specialty)+"    /    +60% specialty XP",tone,true);
             c.Box(955,254,348,1,Edge);
             c.Text(956,280,21,h.Trait.Name,Ink,true,false,true);
             c.Text(956,306,17,h.Trait.Effect,Muted);
             c.Box(955,327,348,1,Edge);
             c.Text(956,360,16,hiring ? "SKILLS" : "ASSIGN A DUTY",Gold,true);
-            c.Text(1255,360,14,hiring?"LEVEL":"ORDER",Muted,true,true);
-            for(int i=0;i<4;i++)
+            if (hiring)
             {
-                Duty role=(Duty)i;
-                int y=390+55*i;
-                bool ordered=h.Order==role, main=h.Specialty==role;
-                if (ordered || (!hiring && hover==Job+i)) Cut(c,954,y,350,51,6,ordered?0xBCE8CA:0xF5DFAD);
-                else c.Box(954,y+52,350,1,0xE9D9B9);
-                SloopArt.Icon(c,Badge(role),977,y+24,TintFor(role));
-                c.Text(1005,y+23,17,role.ToString(),main?tone:Ink,true);
-                if(hiring)
+                c.Text(1255,360,14,"LEVEL",Muted,true,true);
+                for(int i=0;i<4;i++)
                 {
+                    Duty role=(Duty)i;
+                    int y=390+55*i;
+                    SloopArt.Icon(c,Badge(role),977,y+24,TintFor(role));
+                    c.Text(1005,y+23,17,Skill(role),h.Specialty==role?tone:Ink,true);
                     for(int j=0;j<Hand.MaxLevel;j++)
                         c.Box(1118+j*12,y+16,9,17,j<h.Level(role)?TintFor(role):0xDFCAA2);
                     c.Text(1268,y+24,20,h.Level(role).ToString(),Ink,true,true);
                 }
-                else
-                {
-                    c.Text(1123,y+23,16,"Lv "+h.Level(role)+(h.IsMate?" +1":""),Ink,true);
-                    Bar(c,1007,y+40,174,4,h.Level(role)>=Hand.MaxLevel ? 1 : h.Experience(role)/h.Next(role),tone);
-                    c.Text(1254,y+24,15,ordered?"Assigned":"Assign",ordered?Mint:Muted,true,true);
-                }
-            }
-            if (hiring)
-            {
                 bool room=Hands.Roster.Count<Crew.Capacity;
                 ButtonFace(c,Hire,954,697,350,62,room?"Hire "+h.Name:"All berths filled",room,false,true,21);
             }
             else
             {
-                ButtonFace(c,Job+4,954,618,350,42,"Automatic duties",true,h.Order==Duty.Auto,false,16);
+                for(int i=0;i<3;i++)
+                {
+                    var role=i==0 ? Duty.Shipwright : i==1 ? Duty.Gunner : Duty.Auto;
+                    var skill=role==Duty.Auto ? "" : "    Lv "+h.Effective(role);
+                    ButtonFace(c,Job+i,954,390+i*78,350,65,OrderName(role)+skill,true,h.Order==role);
+                }
+                c.Text(1129,637,16,h.Order==Duty.Shipwright ? "Patch leaks and bail water" :
+                    h.Order==Duty.Gunner ? "Fire at brigs in range" : "Off duty",Muted,false,true);
                 c.Text(956,680,14,"Trust   "+(int)h.Trust+" / 100",Ink,true);
                 Bar(c,1084,676,217,8,h.Trust/100,Mint);
                 c.Box(1084+217*Hand.MateTrust/100,673,2,14,Gold);

@@ -181,6 +181,8 @@ namespace PirateGame.Shipwright
                 if (used == labels.Count)
                 {
                     var next = new Label { pickingMode = PickingMode.Ignore };
+                    // Use the standard generator for these single-line labels at every board scale.
+                    next.style.unityTextGenerator = TextGeneratorType.Standard;
                     next.style.position = Position.Absolute;
                     next.style.whiteSpace = WhiteSpace.NoWrap;
                     next.style.marginLeft = next.style.marginTop = next.style.marginRight = next.style.marginBottom = 0;

@@ -20,7 +20,7 @@ namespace PirateGame
             ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
             ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire", "Left click"),
             ("Patch", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull", "Tab"),
-            ("Practice hit", "H"), ("Shipwright (solo)", "B"), ("Orbit / pan", "Drag / right drag"),
+            ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Orbit / pan", "Drag / right drag"),
             ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
             ("Set sails", "W / S"), ("Center wheel", "Hold Space"), ("Menu", "Esc"), ("Fullscreen", "F11")
         };
@@ -99,20 +99,22 @@ namespace PirateGame
             float scale = Mathf.Min(Screen.width / 880f, Screen.height / 720f);
             float x = Mathf.Min(Screen.width * .085f, 140 * scale);
             GUI.DrawTexture(new Rect(0, 0, Mathf.Min(Screen.width, x + 780 * scale), Screen.height), shade);
-            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - (settings ? 608 : 510) * scale) / 2, 0),
+            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - (settings ? 660 : 510) * scale) / 2, 0),
                 Quaternion.identity, Vector3.one * scale);
 
             Compass();
             if (settings)
             {
-                Text(new Rect(0,48,420,72),"Key bindings",48,Paper,serif:true);
+                Text(new Rect(0,48,420,72),"Settings",48,Paper,serif:true);
                 for (int i=0; i<Bindings.Length; i++)
                 {
                     float y = 124 + i*22;
                     Text(new Rect(0,y,230,25),Bindings[i].action,18,Paper);
                     Text(new Rect(214,y,187,25),Bindings[i].key,18,Gold,TextAnchor.MiddleRight);
                 }
-                if (Button(550,"Back",false)) settings = false;
+                if (Checkbox(546,"Cannon guide (debug)",Deck.DebugShotGuide))
+                    Deck.DebugShotGuide = !Deck.DebugShotGuide;
+                if (Button(596,"Back",false)) settings = false;
                 GUI.matrix = previous;
                 return;
             }
@@ -137,18 +139,23 @@ namespace PirateGame
             if (!voyage.Waiting && Button(338,"Settings",false)) settings = true;
             if (!Application.isEditor)
             {
-                var box = new Rect(0, 420, 320, 44);
-                bool hover = box.Contains(Event.current.mousePosition);
-                Fill(new Rect(1, 431, 21, 21), Gold);
-                Fill(new Rect(3, 433, 17, 17), Ink);
-                if (Screen.fullScreen) Fill(new Rect(6, 436, 11, 11), Gold);
-                Text(new Rect(36, 420, 200, 44), "Fullscreen", 21, hover ? Gold : Paper);
-                if (GUI.Button(box, GUIContent.none, GUIStyle.none)) ToggleFullscreen();
+                if (Checkbox(420,"Fullscreen",Screen.fullScreen)) ToggleFullscreen();
                 var quit = new Rect(0, 470, 110, 42);
                 Text(quit, "Quit game", 19, quit.Contains(Event.current.mousePosition) ? Gold : Paper);
                 if (GUI.Button(quit, GUIContent.none, GUIStyle.none)) Application.Quit();
             }
             GUI.matrix = previous;
+        }
+
+        bool Checkbox(float top, string caption, bool value)
+        {
+            var box = new Rect(0, top, 320, 44);
+            bool hover = box.Contains(Event.current.mousePosition);
+            Fill(new Rect(1, top+11, 21, 21), Gold);
+            Fill(new Rect(3, top+13, 17, 17), Ink);
+            if (value) Fill(new Rect(6, top+16, 11, 11), Gold);
+            Text(new Rect(36, top, 284, 44), caption, 21, hover ? Gold : Paper);
+            return GUI.Button(box, GUIContent.none, GUIStyle.none);
         }
 
         void Compass()

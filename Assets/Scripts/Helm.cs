@@ -21,6 +21,7 @@ namespace PirateGame
         Sailing.State display;
         internal Ocean.Frame Sea { get; private set; } = new(new Sailing.State());
         internal Ocean.Frame AuthorityFrame => new(sailing.Ship);
+        internal Sailing.State SailingSnapshot => sailing.Ship;
         bool aligned;
 
         void OrderHelm(Order order, int direction = 0)
@@ -96,6 +97,15 @@ namespace PirateGame
             Sea = new Ocean.Frame(display);
             view.ShowVoyage(ship, Sea);
             if (!crew.TryGetValue(LocalId, out var me)) return;
+            if (Hull.Lost)
+            {
+                // Watch the wreck settle from just above the water instead of riding it underwater.
+                var wreckAxes = Quaternion.Inverse(Sea.Rotation) * Quaternion.Euler(0, display.Heading, 0);
+                var camera = wreckAxes * new Vector3(19, 6 - display.Motion.x, -19);
+                eyes.fieldOfView = 52;
+                eyes.transform.SetPositionAndRotation(camera, wreckAxes * Quaternion.Euler(8, -45, 0));
+                return;
+            }
             if (chase != Piloting)
             {
                 chase = Piloting;

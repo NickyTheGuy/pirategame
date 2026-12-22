@@ -1,11 +1,12 @@
 Shader "PirateGame/GunEffects"
 {
+    Properties { [HideInInspector] _Compare ("Depth test", Float) = 4 }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent" "RenderType"="Transparent" }
         Pass
         {
-            Cull Off ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
+            ZTest [_Compare] Cull Off ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag

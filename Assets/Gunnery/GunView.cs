@@ -1,4 +1,5 @@
 using UnityEngine;
+using PirateGame.Shipwright;
 using UnityEngine.InputSystem;
 using Action = PirateGame.Gunnery.GunBattery.Action;
 
@@ -16,21 +17,29 @@ namespace PirateGame.Gunnery
             public uint shot, impact;
         }
 
-        sealed class Buoy
+        sealed class BrigView
         {
-            public Transform target, scar;
-            public float hitTime = -10;
+            internal Transform ship;
+            internal PirateModel[] hands;
+            internal PatrolFlag ensign, pennant;
+            internal readonly MeshFilter[] yards = new MeshFilter[6];
+            internal readonly Mesh[] rigged = new Mesh[6], loose = new Mesh[6];
+            internal readonly MeshRenderer[] whole = new MeshRenderer[6], torn = new MeshRenderer[6];
+            internal readonly Transform[] scars = new Transform[PatrolBrig.Fresh().Scars.Capacity];
         }
 
         readonly Mount[] mounts = new Mount[GunBattery.Count];
-        readonly Buoy[] buoys = new Buoy[2];
-        readonly GunCycle aim = new(Vector3.zero);
+        readonly BrigView[] brigs = new BrigView[PatrolBrig.Count];
+        readonly GunCycle aim = new();
+        GunEffects guide;
         DeckSession session;
         Camera eyes;
         Material paint;
         Canvas reticle;
         RectTransform dotRect;
-        Texture2D dot, hand;
+        Texture2D dot, hand, ring;
+        internal bool GuideVisible => guide.gameObject.activeSelf;
+        internal bool RingVisible => reticle.enabled && image.texture == ring;
         UnityEngine.UI.RawImage image;
         int selected = -1;
         float walkFov, sendAfter;
@@ -53,7 +62,8 @@ namespace PirateGame.Gunnery
             paint = Resources.Load<Material>("DeckPaint");
             BuildReticle();
             for (int i = 0; i < mounts.Length; i++) mounts[i] = Rig(view.Ship, i);
-            for (int i = 0; i < 2; i++) buoys[i] = BuildTarget(i*2);
+            for (int i = 0; i < brigs.Length; i++) brigs[i] = BuildTarget(view, i);
+            guide = Node(transform, "Shot path").gameObject.AddComponent<GunEffects>();
         }
 
         static Transform Node(Transform parent, string name)
@@ -95,21 +105,101 @@ namespace PirateGame.Gunnery
             return gun;
         }
 
-        Buoy BuildTarget(int index)
+        BrigView BuildTarget(DeckView view, int index)
         {
-            var target = Node(transform, "Practice buoy");
-            target.position = GunBattery.Target(index);
-            if (GunBattery.Side(index) < 0) target.localRotation = Quaternion.Euler(0,180,0);
-            Part("Backboard",target,Vector3.zero,new(.32f,2.7f,3.3f),"743920");
-            for (int i=0;i<3;i++)
+            var target = new BrigView { ship = Node(transform, "Anchored patrol brig " + index) };
+            var model = PatrolRange.Model();
+            model.SetParent(target.ship, false);
+            foreach (var mesh in model.GetComponentsInChildren<MeshRenderer>())
             {
-                float d = 2.55f-i*.79f;
-                Part("Bullseye",target,new(-.18f-i*.035f,0,0),new(.075f,d,d),i==1?"FFE2AB":"D13426",true);
+                var paints = mesh.sharedMaterials;
+                bool gun = ShipFinish.IsGun(mesh.name);
+                for (int i = 0; i < paints.Length; i++) paints[i] = view.ShipPaint(paints[i],gun);
+                mesh.sharedMaterials = paints;
+                if (mesh.name.StartsWith("Ensign") && mesh.name.EndsWith("1707"))
+                    target.ensign = new PatrolFlag(mesh.GetComponent<MeshFilter>(),target.ship,index,false);
+                if (mesh.name.StartsWith("Pennant"))
+                    target.pennant = new PatrolFlag(mesh.GetComponent<MeshFilter>(),target.ship,index,true);
+                int yard = PatrolCanvas.Yard(mesh.name);
+                if (yard >= 0)
+                {
+                    // Sheets run to the lower corners. Release them with the foot
+                    // of the sail, leaving the lifts and stays on the bare spars.
+                    var filter = target.yards[yard] = mesh.GetComponent<MeshFilter>();
+                    target.rigged[yard] = filter.sharedMesh;
+                    var loose = target.loose[yard] = Instantiate(filter.sharedMesh);
+                    for (int slot = 0; slot < paints.Length; slot++)
+                        if (paints[slot].name == "Cord") loose.SetTriangles(System.Array.Empty<int>(),slot);
+                }
+                int panel = PatrolCanvas.Panel(mesh.name);
+                if (panel < 0) continue;
+                target.whole[panel] = mesh;
+                var cloth = Node(target.ship, mesh.name + " torn").gameObject;
+                cloth.AddComponent<MeshFilter>().sharedMesh = session.Range.Surface(index,panel);
+                target.torn[panel] = cloth.AddComponent<MeshRenderer>();
+                target.torn[panel].sharedMaterial = paints[0];
             }
-            Part("Float",target,new(0,-1.24f,0),new(2,.5f,4),"E8993A");
-            var scar = Part("Shot hole",target,Vector3.zero,new(.055f,.44f,.44f),"261612",true);
-            scar.gameObject.SetActive(false);
-            return new Buoy { target = target, scar = scar };
+            view.Finish.Patrol(target.ship);
+            PirateModel Post(int role,Vector3 feet,float yaw)
+            {
+                var m=new PirateModel(role,target.ship);
+                m.Root.localPosition=feet;
+                m.Root.localRotation=Quaternion.Euler(0,yaw,0);
+                return m;
+            }
+            float side=index==0 ? 1 : -1;
+            target.hands=new[]{
+                Post(5,new Vector3(.66f*side,.45f,-8.35f),side*35),
+                Post(4,new Vector3(1.06f*side,0,-1.65f),side*83),
+                Post(6,new Vector3(1.28f*side,0,4.23f),side*68)
+            };
+            for (int i = 0; i < target.scars.Length; i++)
+            {
+                var scar = target.scars[i] = Node(target.ship, "Splintered planking");
+                HullScar.Build(scar.gameObject,paint,i+index*target.scars.Length);
+            }
+            target.ship.gameObject.SetActive(false);
+            return target;
+        }
+
+        void DrawTargets()
+        {
+            var sea = session.Sea;
+            for (int i = 0; i < brigs.Length; i++)
+            {
+                var b = brigs[i];
+                ref var state = ref session.Range.Brigs[i];
+                var pose = state.At(i, sea.Time);
+                var pos = sea.ToDeck(pose.position);
+                bool visible = session.Playing && state.Visible(sea.Time) && pos.sqrMagnitude < 260*260;
+                if (visible != b.ship.gameObject.activeSelf) b.ship.gameObject.SetActive(visible);
+                if (!visible) continue;
+                b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
+                if (pos.sqrMagnitude<70*70) foreach(var sailor in b.hands) sailor.Pose(TaskAtSea.Ready,sea.Time);
+                b.ensign.Wave(sea.Time);
+                b.pennant.Wave(sea.Time);
+                for (int p = 0; p < b.whole.Length; p++)
+                {
+                    bool damaged = state.Cloth(p).Hits > 0;
+                    b.whole[p].enabled = !damaged;
+                    b.torn[p].enabled = damaged;
+                    if (b.yards[p])
+                    {
+                        var yard = state.Cloth(p).Hits >= 3 ? b.loose[p] : b.rigged[p];
+                        if (b.yards[p].sharedMesh != yard) b.yards[p].sharedMesh = yard;
+                    }
+                }
+                for (int j = 0; j < b.scars.Length; j++)
+                {
+                    var scar = b.scars[j];
+                    bool show = j < state.Scars.Length;
+                    if (scar.gameObject.activeSelf != show) scar.gameObject.SetActive(show);
+                    if (!show) continue;
+                    var mark = state.Scars[j];
+                    scar.SetLocalPositionAndRotation(mark.Point, Quaternion.LookRotation(mark.Normal,
+                        Mathf.Abs(mark.Normal.y) > .95f ? Vector3.forward : Vector3.up));
+                }
+            }
         }
 
         Transform Part(string label,Transform parent,Vector3 pos,Vector3 size,string hex,bool round=false,
@@ -154,8 +244,25 @@ namespace PirateGame.Gunnery
                 }
             dot.Apply(true,true);
             hand = HandIcon();
+            ring = SpreadRing();
             image.texture=dot;
             reticle.enabled=false;
+        }
+
+        static Texture2D SpreadRing()
+        {
+            var texture = new Texture2D(128,128,TextureFormat.RGBA32,true);
+            texture.wrapMode = TextureWrapMode.Clamp;
+            for (int y=0; y<128; y++)
+            for (int x=0; x<128; x++)
+            {
+                float edge = Mathf.Abs(new Vector2(x-63.5f,y-63.5f).magnitude - 56);
+                float light = Mathf.Clamp01(3.5f-edge);
+                texture.SetPixel(x,y,new Color(light,light*.97f,light*.88f,
+                    Mathf.Clamp01(7-edge)*(.72f+.28f*light)));
+            }
+            texture.Apply(true,true);
+            return texture;
         }
 
         // Reserve equal space on both sides so the hand stays centred on the ray.
@@ -261,8 +368,19 @@ namespace PirateGame.Gunnery
         {
             if (!session || !eyes) return;
             if (session.LocalGun != selected) ChangeView(session.LocalGun);
-            reticle.enabled = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost && !session.Piloting;
-            if (reticle.enabled)
+            DrawTargets();
+            bool active = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
+            guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
+            reticle.enabled = active && !session.Piloting && !GuideVisible;
+            if (reticle.enabled && selected >= 0)
+            {
+                // A fixed accuracy cue, independent of predicted hits, ship motion and reload.
+                image.texture = ring;
+                float diameter = eyes.pixelHeight * Mathf.Tan(GunCycle.SpreadDegrees * Mathf.Deg2Rad)
+                    / Mathf.Tan(SightFov * .5f * Mathf.Deg2Rad);
+                dotRect.sizeDelta = Vector2.one * Mathf.Max(20,diameter * (64f/56f));
+            }
+            else if (reticle.enabled)
             {
                 bool interact = selected < 0 && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm);
                 image.texture = interact ? hand : dot;
@@ -298,36 +416,10 @@ namespace PirateGame.Gunnery
                 }
                 if (state.Impact == GunCycle.Impact.None || gun.impact == state.Shot) continue;
                 gun.impact = state.Shot;
-                if (state.Remaining <= 0) continue;
-                bool hit = state.Impact == GunCycle.Impact.Wood;
-                gun.effects.Impact(state.Position, state.Velocity, hit);
-                if (hit)
-                {
-                    int side = state.Position.x < 0 ? -1 : 1;
-                    var buoy = buoys[side < 0 ? 0 : 1];
-                    buoy.hitTime = Time.time;
-                    buoy.scar.localPosition = new Vector3(-.303f, state.Position.y - state.BoardHeight,
-                        state.Position.z * side);
-                    buoy.scar.gameObject.SetActive(true);
-                }
+                if (session.Sea.Time - state.ImpactTime > .4f) continue;
+                gun.effects.Impact(state.Position, state.Velocity, state.Impact, state.Normal);
             }
             foreach (var gun in mounts) gun.effects.Draw(eyes.transform, session.Sea);
-            for (int j = 0; j < buoys.Length; j++)
-            {
-                var b = buoys[j];
-                if (!session.Playing)
-                {
-                    b.scar.gameObject.SetActive(false);
-                    b.hitTime = -10;
-                }
-                float age = Time.time - b.hitTime;
-                float swing = Mathf.Sin(age*12) * Mathf.Exp(-age*3.2f);
-                var sea = session.Sea;
-                b.target.rotation = Quaternion.Inverse(sea.Rotation) * Quaternion.Euler(0, j == 0 ? 180 : 0, -33*swing);
-                b.target.position = sea.ToDeck(sea.Float(GunBattery.Target(j*2))
-                    + Vector3.right*(GunBattery.Side(j*2)*.57f*swing) + Vector3.down*(.26f*Mathf.Abs(swing)));
-                b.target.gameObject.SetActive(b.target.position.sqrMagnitude < 260 * 260);
-            }
         }
 
         void AnimateGun(Mount gun, int index, GunBattery.State state)
@@ -354,13 +446,14 @@ namespace PirateGame.Gunnery
                 + Vector3.up*(.35f*(1-Blend(1.1f,1.32f)+Blend(2.46f,2.56f)));
         }
 
+        const float SightFov = 43;
         void Sight(int i, GunBattery.State state)
         {
-            eyes.fieldOfView = 43;
+            eyes.fieldOfView = SightFov;
             var bore = GunBattery.Bore(i, state.Traverse, state.Elevation);
             var origin = GunBattery.Pivot(i);
             var camera = origin + bore * new Vector3(0,.94f,-1.38f);
-            // Place the dot on the nominal trajectory at the practice range, ignoring spread.
+            // Keep the camera stable as the predicted contact moves between sail, hull and sea.
             var forward = bore * Vector3.forward;
             float range = 36f / Mathf.Abs(forward.x);
             float flight = GunCycle.Duration(range - session.Battery.Length(i), GunCycle.Speed);
@@ -371,17 +464,29 @@ namespace PirateGame.Gunnery
             float shake = Mathf.Exp(-age*11)*Mathf.Sin(age*103);
             var jolt = Quaternion.Euler(-3.4f*kick+.55f*shake,.52f*shake,.68f*shake);
             eyes.transform.SetPositionAndRotation(camera+sight*new Vector3(.024f*shake,.042f*kick,-.24f*kick),sight*jolt);
+            if (guide.gameObject.activeSelf) guide.Trajectory(session, eyes, i, state);
         }
 
         void OnDisable()
         {
             if (selected >= 0) ChangeView(-1);
             if (reticle) reticle.enabled = false;
+            if (guide) guide.gameObject.SetActive(false);
         }
 
         void OnDestroy()
         {
+            foreach (var brig in brigs)
+                if (brig != null)
+                {
+                    brig.ensign?.Close();
+                    brig.pennant?.Close();
+                    foreach (var yard in brig.loose) if (yard) Destroy(yard);
+                    foreach (var scar in brig.scars)
+                        if (scar) Destroy(scar.GetComponent<MeshFilter>().sharedMesh);
+                }
             if (dot) Destroy(dot);
+            if (ring) Destroy(ring);
             if (hand) Destroy(hand);
         }
     }

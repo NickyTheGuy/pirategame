@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using PirateGame.Shipwright;
 
 namespace PirateGame
@@ -18,6 +19,7 @@ namespace PirateGame
         Transform parent;
         public Transform Ship { get; private set; }
         Transform kit;
+        internal ShipFinish Finish { get; private set; }
         MaterialPropertyBlock canvas;
 
         public void Fit(Refit plan)
@@ -95,6 +97,11 @@ namespace PirateGame
             camera.fieldOfView = 75;
             camera.nearClipPlane = .04f;
             camera.farClipPlane = 700;
+            // Smooth thin rope and brass silhouettes in the existing final pass.
+            // Respect any AA already selected on the camera.
+            if (camera.TryGetComponent<UniversalAdditionalCameraData>(out var data) &&
+                data.renderPostProcessing && data.antialiasing == AntialiasingMode.None)
+                data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
             var sun = daylight = FindAnyObjectByType<Light>();
             sun.transform.rotation = Quaternion.Euler(38, -48, 0);
             sun.color = new Color(1, .88f, .7f);
@@ -249,6 +256,7 @@ namespace PirateGame
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
             ocean.SetFloat("_Speed", state.Speed / Sailing.FullSpeed);
+            ocean.SetFloat("_Foundering", state.Foundering);
             daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
             for (int i = 0; i < marks.Length; i++)
             {
@@ -280,13 +288,16 @@ namespace PirateGame
             kit.SetParent(root,true);
             if (Vector3.Distance(kit.Find(ShipFittings.Socket).position,root.Find(ShipFittings.Socket).position)>.01f)
                 throw new System.InvalidOperationException("Hold modules are off their socket");
+            Finish = new ShipFinish();
             foreach (var mesh in ship.GetComponentsInChildren<MeshRenderer>())
             {
                 var materials = mesh.sharedMaterials;
+                bool gun = ShipFinish.IsGun(mesh.name);
                 for (int i = 0; i < materials.Length; i++)
-                    materials[i] = ShipPaint(materials[i]);
+                    materials[i] = ShipPaint(materials[i],gun);
                 mesh.sharedMaterials = materials;
             }
+            Finish.Install(root,kit);
 
             Fit(new Refit());
 
@@ -303,11 +314,17 @@ namespace PirateGame
             }
         }
 
-        Material ShipPaint(Material imported)
+        internal Material ShipPaint(Material imported, bool gun)
         {
             var name = imported.name;
+            if (!gun && Finish.Paint(name) is Material finish) return finish;
             if (paints.TryGetValue(name, out var paint)) return paint;
-            var grain = Resources.Load<Texture2D>("JackalPaint/" + name);
+            var grain = Resources.Load<Texture2D>("JackalPaint/" + name) ?? Resources.Load<Texture2D>("Patrol/" + name);
+            if (grain && !gun)
+            {
+                grain.anisoLevel = 4;
+                grain.filterMode = FilterMode.Trilinear;
+            }
             paint = new Material(basePaint) { name = name };
             paint.mainTexture = grain;
             paint.color = grain ? Color.white : imported.color;

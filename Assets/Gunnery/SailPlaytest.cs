@@ -1,0 +1,208 @@
+using System.Collections;
+using UnityEngine;
+using Action = PirateGame.Gunnery.GunBattery.Action;
+
+namespace PirateGame.Gunnery
+{
+    // -sailTest exercises all the cloth meshes in solo, then uses normal crew
+    // commands and dispersed shots in both solo and the two-client test.
+    internal static class SailPlaytest
+    {
+        static bool Across(PatrolRange range, int panel, Vector2 uv, float t, out PatrolRange.Contact hit)
+        {
+            var cloth = range.Canvas(panel);
+            var pose = range.Brigs[0].At(0,t);
+            var p = pose.position + pose.rotation * cloth.Sample(uv.x,uv.y);
+            Vector3 du = cloth.Sample(uv.x+.01f,uv.y)-cloth.Sample(uv.x-.01f,uv.y);
+            Vector3 dv = cloth.Sample(uv.x,uv.y+.01f)-cloth.Sample(uv.x,uv.y-.01f);
+            var d = pose.rotation * Vector3.Cross(du,dv).normalized * .82f;
+            return range.Sweep(p+d,p-d,t,t,out hit) && hit.Kind == GunCycle.Impact.Canvas && hit.Panel == panel;
+        }
+
+        static bool Cut(PatrolRange range, int panel, int stage, float t)
+        {
+            var start = stage switch
+            {
+                1 => new Vector2(.36f,.43f),
+                2 => new Vector2(.73f,.61f),
+                3 => new Vector2(.54f,.23f),
+                _ => new Vector2(.8f,.78f)
+            };
+            for (int n=0; n<91; n++)
+            {
+                var uv = n==0 ? start : new Vector2(.1f+n%10*.085f,.1f+n/10*.09f);
+                if (!Across(range,panel,uv,t,out var hit)) continue;
+                range.Apply(hit);
+                if (stage == 1 && Across(range,panel,uv,t,out _)) return false;
+                return true;
+            }
+            return false;
+        }
+
+        static void Picture(DeckSession deck, DeckView view, string name, Vector3 from, Vector3 look, float fov)
+        {
+            if (!view) return;
+            var camera = Camera.main;
+            var eye = camera.transform;
+            var save = new Pose(eye.position,eye.rotation);
+            var angle = camera.fieldOfView;
+            var sea = deck.Sea;
+            var pose = deck.Range.Brigs[0].At(0,sea.Time);
+            var rotation = Quaternion.Inverse(sea.Rotation)*pose.rotation;
+            eye.SetPositionAndRotation(sea.ToDeck(pose.position)+rotation*from,rotation*Quaternion.LookRotation(look-from));
+            camera.fieldOfView = fov;
+            view.Capture(name);
+            camera.fieldOfView = angle;
+            eye.SetPositionAndRotation(save.position,save.rotation);
+        }
+
+        // A five-second, ship-relative close-up isolates the flutter from wave motion.
+        internal static IEnumerator Flag(DeckSession deck, DeckView view)
+        {
+            Time.captureFramerate = 25;
+            yield return new WaitForSeconds(1);
+            var flags = System.Array.FindAll(deck.GetComponentsInChildren<MeshFilter>(),
+                m => m.name.StartsWith("Ensign") && m.name.EndsWith("1707"));
+            if (flags.Length != 2 || flags[0].sharedMesh == flags[1].sharedMesh)
+            { Fail("independent flags"); yield break; }
+            var start = System.Array.ConvertAll(flags, f => f.sharedMesh.vertices);
+            for (int frame=0; frame<125; frame++)
+            {
+                yield return new WaitForEndOfFrame();
+                Picture(deck,view,$"Ensign{frame:000}",new(9,5,-15.8f),new(0,4.35f,-12.4f),26);
+                if (frame != 20) continue;
+                for (int i=0; i<flags.Length; i++)
+                {
+                    var mesh = flags[i].sharedMesh;
+                    var uv = mesh.uv;
+                    var points = mesh.vertices;
+                    float movement = 0;
+                    for (int j=0; j<points.Length; j++)
+                    {
+                        float distance = flags[i].transform.TransformVector(points[j]-start[i][j]).magnitude;
+                        if (uv[j].x < .001f && distance > .001f) { Fail("loose hoist"); yield break; }
+                        if (uv[j].x > .99f) movement = Mathf.Max(movement,distance);
+                    }
+                    if (movement < .08f || movement > 1) { Fail("flag motion"); yield break; }
+                }
+            }
+            Debug.Log("Flag test passed on both brigs");
+            Application.Quit();
+        }
+
+        static bool Aim(DeckSession deck, int mount, out float yaw, out float pitch)
+        {
+            var shot = new GunCycle();
+            var launch = deck.AuthorityFrame;
+            for (int j=0; j<12; j++)
+            {
+                float z = -7.4f + (j%2==0 ? 1 : -1)*j*.42f;
+                yaw = Mathf.Atan2(-GunBattery.Side(mount)*(z-GunBattery.Pivot(mount).z),36)*Mathf.Rad2Deg;
+                for (pitch=GunCycle.MaxElevation; pitch>12; pitch-=.7f)
+                {
+                    bool ready = true;
+                    bool last = deck.Range.Brigs[mount/2].Aft.Hits==3;
+                    foreach (var offset in Offsets)
+                    {
+                        shot.Remaining = 0;
+                        deck.Battery.Launch(shot,mount,yaw,pitch,launch,offset);
+                        if (shot.Step(3,deck.Range) != GunCycle.Impact.Canvas || shot.Contact.Panel < 3)
+                        { ready=false; break; }
+                        if (last) break; // Narrow strips can be smaller than the spread.
+                    }
+                    if (ready) return true;
+                }
+            }
+            yaw=pitch=0;
+            return false;
+        }
+        static readonly Vector2[] Offsets = { Vector2.zero, Vector2.left, Vector2.right, Vector2.up, Vector2.down };
+
+        internal static IEnumerator Run(DeckSession deck, DeckView view)
+        {
+            yield return new WaitForSeconds(1);
+            var range = deck.Range;
+            if (deck.IsSolo)
+            {
+                for (int stage=0; stage<=4; stage++)
+                {
+                    float t = deck.AuthorityFrame.Time;
+                    int health = 100-stage*25;
+                    if (stage>0)
+                    {
+                        int shot = 0;
+                        foreach (int panel in new[] { 0, stage%2==0 ? 2 : 1, stage==2 ? 4 : stage==3 ? 5 : 3 })
+                        {
+                            if (!Cut(range,panel,stage,t)) { Fail($"cut or passage {panel}/{stage}"); yield break; }
+                            var ship = range.Brigs[0];
+                            if (ship.Jib.Health != health || ship.Fore.Health != (shot>=1 ? health : health+25) ||
+                                ship.Aft.Health != (shot>=2 ? health : health+25) || ship.Health != 100 ||
+                                ship.Flow != 0 || ship.Scars.Length != 0 || range.Brigs[1].Cloth(panel).Hits != 0)
+                            { Fail($"independence {panel}/{stage}"); yield break; }
+                            shot++;
+                        }
+                    }
+                    yield return null;
+                    Picture(deck,view,"Sail"+health,new(34,10,17),new(0,7.4f,0),33);
+                }
+                for (int p=0; p<6; p++)
+                    if (Across(range,p,new(.3f,.45f),deck.AuthorityFrame.Time,out _))
+                    { Fail("destroyed cloth"); yield break; }
+                float sinkAt = deck.AuthorityFrame.Time;
+                for (int i=0; i<5; i++) range.Brigs[0].Hit(new() { Point=Vector3.down },sinkAt);
+                var station = new Sailing.State { Seconds = sinkAt+Shipwright.PatrolBrig.ResetSeconds+.1f };
+                range.Step(ref station,.02f);
+                for (int p=0; p<6; p++)
+                    if (range.Brigs[0].Generation != 1 || range.Brigs[0].Cloth(p).Health != 100 ||
+                        !Across(range,p,new(.36f,.43f),station.Seconds,out _))
+                    { Fail("restored canvas " + p); yield break; }
+                for (int k=0; k<3; k++)
+                {
+                    float t = deck.AuthorityFrame.Time;
+                    var pose = range.Brigs[0].At(0,t);
+                    var centre = pose.position+pose.rotation*new Vector3(0,k==1 ? .29f : -.45f,-2.8f+k*2.17f);
+                    if (!range.Sweep(centre+pose.rotation*Vector3.right*5,centre,t,t,out var hit) ||
+                        hit.Kind != GunCycle.Impact.Wood) { Fail($"planking {k} {hit.Kind} {hit.Mark.Point}"); yield break; }
+                    range.Apply(hit);
+                }
+                yield return null;
+                Picture(deck,view,"HullScars",new(9.7f,1.1f,-.2f),new(3,-.12f,-.65f),32);
+                range.Reset();
+                Debug.Log("Sail models passed: 12 cuts, projectile passage, wood and reset");
+            }
+
+            int mount = deck.NearbyGun;
+            if (mount<0) { Fail("spawn"); yield break; }
+            int target = mount/2;
+            deck.GunCommand(mount,Action.Take);
+            yield return new WaitForSeconds(.5f);
+            float deadline = Time.time+54;
+            var guns = deck.Battery.Guns;
+            while (Time.time<deadline && range.Brigs[target].Aft.Hits<4)
+            {
+                if (!guns[mount].Ready || !Aim(deck,mount,out float yaw,out float pitch))
+                { yield return new WaitForSeconds(.12f); continue; }
+                deck.GunCommand(mount,Action.Fire,yaw,pitch);
+                yield return new WaitForSeconds(1.75f);
+                if (view && range.Brigs[target].Aft.Hits == 3) view.Capture("SailVolley");
+                Debug.Log($"Sail volley {target} {guns[mount].Impact} aft={range.Brigs[target].Aft.Health}");
+            }
+            while (!deck.IsSolo && range.Brigs[target^1].Aft.Hits<4 && Time.time<deadline+5) yield return null;
+            for (int i=0; i<range.Brigs.Length; i++)
+            {
+                var brig = range.Brigs[i];
+                if (brig.Aft.Hits != (deck.IsSolo && i!=target ? 0 : 4) || brig.Fore.Hits+brig.Jib.Hits != 0 ||
+                    brig.Health != 100 || brig.Flow != 0 || brig.Scars.Length != 0)
+                { Fail("volley or snapshot"); yield break; }
+            }
+            Debug.Log("Sail test passed: live shots, independent rigs and undamaged hulls");
+            Application.Quit();
+        }
+
+        static void Fail(string detail)
+        {
+            Debug.LogError("Sail test failed at " + detail);
+            Application.Quit(1);
+        }
+    }
+}

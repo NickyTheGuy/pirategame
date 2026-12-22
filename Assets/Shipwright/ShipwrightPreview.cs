@@ -5,7 +5,7 @@ using Cursor = UnityEngine.Cursor;
 
 namespace PirateGame.Shipwright
 {
-    // Owns the offline shipwright panel for one voyage.
+    // Owns refits and the shared crew panel for one voyage.
     [DefaultExecutionOrder(-105)]
     public sealed class ShipwrightPreview : MonoBehaviour
     {
@@ -30,7 +30,7 @@ namespace PirateGame.Shipwright
         void Update()
         {
             var keyboard=Keyboard.current;
-            if (!deck || !deck.Playing || deck.InMenu || !deck.IsSolo || !Application.isFocused ||
+            if (!deck || !deck.Playing || deck.InMenu || !deck.CrewReady || !Application.isFocused ||
                 keyboard==null || !keyboard.bKey.wasPressedThisFrame) return;
             Toggle();
         }
@@ -38,7 +38,7 @@ namespace PirateGame.Shipwright
         public void Toggle()
         {
             if (opened) { Close(); return; }
-            if (!deck.Playing || !deck.IsSolo || deck.InMenu || deck.StationLocked) return;
+            if (!deck.Playing || !deck.CrewReady || deck.InMenu || deck.StationLocked) return;
             Open();
         }
 
@@ -57,7 +57,7 @@ namespace PirateGame.Shipwright
             }
             if (menu==null)
             {
-                menu=new UpgradeMenu();
+                menu=new UpgradeMenu(deck);
                 menu.Install=deck.TryRefit;
             }
             document.gameObject.SetActive(true);
@@ -89,6 +89,12 @@ namespace PirateGame.Shipwright
                 Cursor.lockState=savedLock;
                 Cursor.visible=savedVisibility;
             }
+        }
+
+        internal void SyncRoster(bool changed)
+        {
+            menu?.Reconcile(changed);
+            if(opened) Panel?.Refresh();
         }
 
         void OnDisable() => Close();

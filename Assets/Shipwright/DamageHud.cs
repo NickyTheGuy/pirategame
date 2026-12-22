@@ -46,7 +46,7 @@ namespace PirateGame.Shipwright
             var hull = control.Hull;
             if (hull.Lost)
             {
-                float top = Screen.height/(2*scale)-74;
+                float top = Screen.height/scale-171;
                 Block(mid-233,top-4,466,156,Brass);
                 Block(mid-229,top,458,148,Paper);
                 Label(mid-215,top+36,430,"RED JACKAL LOST",Copper,22,true);

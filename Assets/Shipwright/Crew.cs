@@ -31,11 +31,12 @@ namespace PirateGame.Shipwright
         public readonly int Appearance;
         public readonly Duty Specialty;
         public readonly Trait Trait;
-        readonly int[] levels = new int[4];
-        readonly double[] xp = new double[4];
+        internal readonly int[] levels = new int[4];
+        internal readonly double[] xp = new double[4];
 
         public Duty Order { get; internal set; } = Duty.Auto;
-        public double Trust { get; private set; }
+        public double Trust { get; internal set; }
+        internal int Id;
         public bool IsMate { get; internal set; }
         public bool Eligible => Trust + 1e-8 >= MateTrust;
         public int Level(Duty role) => levels[(int)role];
@@ -80,15 +81,17 @@ namespace PirateGame.Shipwright
     }
 
     // Roster and progression only. Movement and work are owned by the voyage.
-    public sealed class Crew
+    public sealed partial class Crew
     {
-        public const int Capacity = 6;
+        public const int Capacity = 2;
+        internal int Revision { get; private set; }
+        int sequence;
         readonly Random random;
         readonly List<Hand> roster = new List<Hand>();
         readonly Hand[] offers = new Hand[4];
-        readonly string[] names = { "Mara Pike", "Jonas Reed", "Ada Flint", "Kit Lowry",
-            "Silas Bell", "Nell Crow", "Tomas Vale", "Inez West", "Bram Salt", "Pia Quinn",
-            "Dara Fox", "Oscar Grey", "Luca Moss", "Fern Shaw", "Jude Wren", "Rosa Rook" };
+        readonly string[] names = { "Miles Pike", "Jonas Reed", "Abe Flint", "Kit Lowry",
+            "Silas Bell", "Ned Crow", "Tomas Vale", "Ike West", "Bram Salt", "Piers Quinn",
+            "Davy Fox", "Oscar Grey", "Luca Moss", "Finn Shaw", "Jude Wren", "Rory Rook" };
         readonly Trait[] traits = {
             new Trait("Wind reader", "+18% sailing speed", Duty.Sailor, 1.18),
             new Trait("Powder hound", "+18% gun speed", Duty.Gunner, 1.18),
@@ -130,11 +133,12 @@ namespace PirateGame.Shipwright
             var preferred = faces.FindAll(id => id%4==slot);
             if (preferred.Count > 0) faces = preferred;
             int face = faces[random.Next(faces.Count)];
-            return new Hand(random, names[face], face, (Duty)slot, available[random.Next(available.Count)]);
+            return new Hand(random, names[face], face, (Duty)slot, available[random.Next(available.Count)]) { Id = ++sequence };
         }
 
         public void Refresh()
         {
+            Revision++;
             for (int i = 0; i < offers.Length; i++) offers[i] = Recruit(i);
         }
 
@@ -142,6 +146,7 @@ namespace PirateGame.Shipwright
         {
             int i = Array.IndexOf(offers, hand);
             if (i < 0 || roster.Count >= Capacity) return false;
+            Revision++;
             roster.Add(hand);
             offers[i] = Recruit(i);
             return true;
@@ -150,6 +155,7 @@ namespace PirateGame.Shipwright
         public bool Dismiss(Hand hand)
         {
             if (!roster.Remove(hand)) return false;
+            Revision++;
             if (Mate == hand) SetMate(null);
             return true;
         }
@@ -157,6 +163,7 @@ namespace PirateGame.Shipwright
         public bool SetMate(Hand hand)
         {
             if (hand != null && (!roster.Contains(hand) || !hand.Eligible)) return false;
+            Revision++;
             if (Mate != null) Mate.IsMate = false;
             Mate = hand;
             if (hand != null) hand.IsMate = true;
@@ -166,6 +173,7 @@ namespace PirateGame.Shipwright
         public bool Assign(Hand hand, Duty order)
         {
             if (!roster.Contains(hand) || (uint)order > (uint)Duty.Auto) return false;
+            Revision++;
             hand.Order = order;
             return true;
         }

@@ -99,7 +99,8 @@ namespace PirateGame.Shipwright
                 check(h.Specialty==(Duty)i,"specialty");
                 for(int j=0;j<4;j++)
                     check(j==i || h.Level((Duty)i)>h.Level((Duty)j),"specialty leads");
-                check(crew.Hire(h) && !crew.Hire(h),"hire once");
+                if(i<2) check(crew.Hire(h) && !crew.Hire(h),"hire once");
+                else check(!crew.Hire(h) && crew.Roster.Count==2,"two hired berths");
             }
             var a=crew.Roster[0];
             var b=crew.Roster[1];
@@ -131,7 +132,7 @@ namespace PirateGame.Shipwright
             var menu=new UpgradeMenu();
             menu.Plan.Fit(Berth.Jib,Part.Racing);
             menu.Vessel.Sync(menu);
-            int empty=menu.Vessel.Faces.Count;
+            int empty=menu.Vessel.Figures.Count;
             menu.Click(630,43);
             check(menu.ManagingCrew && menu.OverModel(440,342),"inspect hand");
             menu.Vessel.Sync(menu);
@@ -142,17 +143,17 @@ namespace PirateGame.Shipwright
             int v=menu.Vessel.Version;
             var pose=menu.View.Eye;
             menu.Camera.Orbit(185,21);
-            check(menu.View.Eye==pose && menu.Vessel.Faces.Count>1000,"independent 3D inspection");
+            check(menu.View.Eye==pose && menu.Vessel.Figures.Count==1 && menu.Vessel.Figures[0].role==Duty.Sailor,"independent 3D inspection");
             menu.Click(110,390);
             menu.Vessel.Sync(menu);
             check(menu.Vessel.Version>v,"selection changes model");
             menu.Click(1102,724);
             menu.Click(1052,405);
             var hired=menu.Hands.Roster[0];
-            check(hired.Order==Duty.Sailor && hired.Specialty==Duty.Gunner,"hire and reassign");
+            check(hired.Order==Duty.Shipwright && hired.Specialty==Duty.Gunner,"hire and reassign");
             menu.Click(454,50);
             menu.Vessel.Sync(menu);
-            check(menu.Vessel.Faces.Count>empty && !menu.ManagingCrew && menu.Plan.Changes==1 &&
+            check(menu.Vessel.Figures.Count>empty && !menu.ManagingCrew && menu.Plan.Changes==1 &&
                 hired.Trust==0 && hired.Experience(Duty.Sailor)==0,"refit preserved without progress");
             menu.Click(630,43);
             menu.Click(1102,721);
