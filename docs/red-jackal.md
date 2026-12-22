@@ -90,8 +90,9 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 ## Verification
 
-- Run `-solo -crewTest` for the two-berth limit, all six repair routes, an interrupted patch, bailing, real cannon hits, human station ownership, two simultaneous gunners, stand by and dismissal. With graphics it also captures the four recruits, orders and both crews in Builds.
-- On a fresh `-server -repairPreview`, run two clients with `-connect 127.0.0.1 -crewTest`. Both must report **Crew test passed**. The clients request the same two hires and each assigns one job. The server owns the roster, walking, station claims and work.
+- Run `-solo -crewTest` for the two-berth limit, all six repair routes, an interrupted patch, bailing, real cannon hits, human station ownership, two simultaneous gunners, stand by and dismissal. With graphics it also captures the first menu, four recruits, orders before and after reopening, and both crews in Builds.
+- To check text across launches, run the graphical client several times with `-solo -crewTest -menuResize -screen-fullscreen 0 -screen-width 1280 -screen-height 720`. Compare CrewFirstOpen, Orders, OrdersReopened, OrdersSmall (960×540) and OrdersRestored before the next run overwrites them. Check the names, duty buttons and heading for missing or overlapping letters. Also open **B** in normal play, switch tabs, resize and reopen. A passing crew test alone confirms the actions, not readability.
+- On a fresh `-server -repairPreview`, run two clients with `-connect 127.0.0.1 -crewTest`. Give graphical clients separate working directories so their captures cannot overwrite each other. Both must report **Crew test passed**. The clients request the same two hires and each assigns one job. The server owns the roster, walking, station claims and work.
 
 - Run a graphical client with `-solo -flagTest` to check that the two Red Ensigns have independent meshes, fixed staff edges and moving tips. The test saves five seconds of close-up frames at 25 fps under Builds. The ensigns and masthead pennants follow sea time and have no effect on ballistics.
 

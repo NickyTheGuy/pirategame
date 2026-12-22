@@ -81,17 +81,21 @@ namespace PirateGame.Shipwright
             if(deck.IsSolo) Routes();
             if(deck.IsSolo && view)
             {
-                var target=new RenderTexture(1190,718,24);
-                target.Create();
                 dock.Toggle();
-                dock.GetComponentInChildren<UIDocument>().panelSettings.targetTexture=target;
+                // Use the player's dimensions even when the test runs in a hidden window.
+                var settings=dock.GetComponentInChildren<UIDocument>().panelSettings;
+                var target=new RenderTexture(Screen.width,Screen.height,24);
+                target.Create();
+                settings.targetTexture=target;
+                IEnumerator CaptureMenu(string name) => RefitPlaytest.Capture(settings.targetTexture,name);
+                yield return CaptureMenu("CrewFirstOpen");
                 var menu=dock.Menu;
                 void Click(int x,int y) { menu.Click(x,y); dock.Panel.Refresh(); }
                 Click(620,46);
                 for(int i=0;i<4;i++)
                 {
                     Click(125,285+i*111);
-                    yield return RefitPlaytest.Capture(target,"Recruit"+i);
+                    yield return CaptureMenu("Recruit"+i);
                 }
                 Click(125,397);
                 Click(1100,722);
@@ -100,8 +104,25 @@ namespace PirateGame.Shipwright
                 Click(125,516);
                 Click(1100,722);
                 Click(1100,412);
-                yield return RefitPlaytest.Capture(target,"Orders");
+                yield return CaptureMenu("Orders");
                 dock.Toggle();
+                yield return null;
+                dock.Toggle();
+                Check(dock.IsOpen && dock.Menu.ManagingCrew,"reopen crew menu");
+                yield return CaptureMenu("OrdersReopened");
+                if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-menuResize")>=0)
+                {
+                    var small=new RenderTexture(960,540,24);
+                    small.Create();
+                    settings.targetTexture=small;
+                    yield return CaptureMenu("OrdersSmall");
+                    settings.targetTexture=target;
+                    yield return CaptureMenu("OrdersRestored");
+                    small.Release();
+                    Object.Destroy(small);
+                }
+                dock.Toggle();
+                settings.targetTexture=null;
                 target.Release();
                 Object.Destroy(target);
             }
