@@ -18,10 +18,11 @@ namespace PirateGame
         readonly (string action, string key)[] Bindings =
         {
             ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
-            ("Interact", "E / Left click"), ("Leave cannon", "E"), ("Aim", "Mouse / arrows"), ("Fire", "Left click"),
+            ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire", "Left click"),
             ("Patch", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull", "Tab"),
             ("Practice hit", "H"), ("Shipwright (solo)", "B"), ("Orbit / pan", "Drag / right drag"),
-            ("Zoom", "Scroll"), ("Menu", "Esc"), ("Fullscreen", "F11")
+            ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
+            ("Set sails", "W / S"), ("Center wheel", "Hold Space"), ("Menu", "Esc"), ("Fullscreen", "F11")
         };
         float lastEscape = -1, lastFullscreen = -1;
 
@@ -107,7 +108,7 @@ namespace PirateGame
                 Text(new Rect(0,48,420,72),"Key bindings",48,Paper,serif:true);
                 for (int i=0; i<Bindings.Length; i++)
                 {
-                    float y = 132 + i*25;
+                    float y = 124 + i*22;
                     Text(new Rect(0,y,230,25),Bindings[i].action,18,Paper);
                     Text(new Rect(214,y,187,25),Bindings[i].key,18,Gold,TextAnchor.MiddleRight);
                 }

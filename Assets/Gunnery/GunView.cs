@@ -261,10 +261,10 @@ namespace PirateGame.Gunnery
         {
             if (!session || !eyes) return;
             if (session.LocalGun != selected) ChangeView(session.LocalGun);
-            reticle.enabled = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
+            reticle.enabled = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost && !session.Piloting;
             if (reticle.enabled)
             {
-                bool interact = selected < 0 && (FocusedGun() >= 0 || session.FocusedRepair);
+                bool interact = selected < 0 && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm);
                 image.texture = interact ? hand : dot;
                 float size = Mathf.Clamp(2*Mathf.Round(Screen.height/270f),6,14);
                 dotRect.sizeDelta = (interact ? new Vector2(8,4) : Vector2.one) * size;
@@ -303,14 +303,15 @@ namespace PirateGame.Gunnery
                 gun.effects.Impact(state.Position, state.Velocity, hit);
                 if (hit)
                 {
-                    var buoy = buoys[i/2];
+                    int side = state.Position.x < 0 ? -1 : 1;
+                    var buoy = buoys[side < 0 ? 0 : 1];
                     buoy.hitTime = Time.time;
-                    buoy.scar.localPosition = new Vector3(-.303f, state.Position.y,
-                        state.Position.z * GunBattery.Side(i));
+                    buoy.scar.localPosition = new Vector3(-.303f, state.Position.y - state.BoardHeight,
+                        state.Position.z * side);
                     buoy.scar.gameObject.SetActive(true);
                 }
             }
-            foreach (var gun in mounts) gun.effects.Draw(eyes.transform);
+            foreach (var gun in mounts) gun.effects.Draw(eyes.transform, session.Sea);
             for (int j = 0; j < buoys.Length; j++)
             {
                 var b = buoys[j];
@@ -321,9 +322,11 @@ namespace PirateGame.Gunnery
                 }
                 float age = Time.time - b.hitTime;
                 float swing = Mathf.Sin(age*12) * Mathf.Exp(-age*3.2f);
-                b.target.rotation = Quaternion.Euler(0, j == 0 ? 180 : 0, -33*swing);
-                b.target.position = GunBattery.Target(j*2) + Vector3.right*(GunBattery.Side(j*2)*.57f*swing)
-                    + Vector3.down*(.26f*Mathf.Abs(swing));
+                var sea = session.Sea;
+                b.target.rotation = Quaternion.Inverse(sea.Rotation) * Quaternion.Euler(0, j == 0 ? 180 : 0, -33*swing);
+                b.target.position = sea.ToDeck(sea.Float(GunBattery.Target(j*2))
+                    + Vector3.right*(GunBattery.Side(j*2)*.57f*swing) + Vector3.down*(.26f*Mathf.Abs(swing)));
+                b.target.gameObject.SetActive(b.target.position.sqrMagnitude < 260 * 260);
             }
         }
 
@@ -342,7 +345,7 @@ namespace PirateGame.Gunnery
                 -3*(Blend(0,.08f)-Blend(.08f,.36f)),0,0);
             gun.flash.intensity = 65*(1-Blend(0,.145f));
             gun.ball.gameObject.SetActive(state.Flying);
-            if (state.Flying) gun.ball.position = state.Position;
+            if (state.Flying) gun.ball.position = session.Sea.ToDeck(state.Position);
             gun.charge.gameObject.SetActive(t>.65f && t<1.49f);
             gun.charge.localPosition = Vector3.forward*(reach+.24f-.54f*Blend(1.03f,1.48f))
                 + Vector3.up*(.42f*(1-Blend(.65f,1.03f)));
@@ -359,9 +362,9 @@ namespace PirateGame.Gunnery
             var camera = origin + bore * new Vector3(0,.94f,-1.38f);
             // Place the dot on the nominal trajectory at the practice range, ignoring spread.
             var forward = bore * Vector3.forward;
-            float flight = (36f/Mathf.Abs(forward.x)-session.Battery.Length(i)) / GunCycle.Speed;
-            var zero = origin + forward * (session.Battery.Length(i)+GunCycle.Speed*flight)
-                + Vector3.down*(.5f*GunCycle.Gravity*flight*flight);
+            float range = 36f / Mathf.Abs(forward.x);
+            float flight = GunCycle.Duration(range - session.Battery.Length(i), GunCycle.Speed);
+            var zero = origin + forward * range + Vector3.down * GunCycle.Drop(flight);
             var sight = Quaternion.LookRotation(zero-camera);
             float age = session.Battery.ReloadTime-state.Remaining;
             float kick = Mathf.Exp(-age*8)*Mathf.Sin(Mathf.Min(age*24,Mathf.PI));

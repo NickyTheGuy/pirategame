@@ -32,10 +32,19 @@ namespace PirateGame
             else if (t < 330) move = Vector2.right;
             else if (t >= 428 && t < 437) move = Vector2.right;
             else if (t >= 437 && t < 483) move = Vector2.down;
-            else if (t >= 483 && t < 530) { yaw = 268; pitch = 19; }
+            else if (t >= 483 && t < 505) { yaw = 188; pitch = 12; }
+            else if (t >= 505 && t < 530) { yaw = 268; pitch = 19; }
             else if (t >= 530 && t < 576) move = Vector2.up;
             else if (t >= 576 && t < 585) move = Vector2.left;
-            else if (t >= 585 && t < 624) move = Vector2.up;
+            // Look back down the stairs across the old camera-height cutoff.
+            else if (t >= 585 && t < 624)
+            {
+                yaw = 180;
+                pitch = 50;
+                move = Vector2.down;
+                if (t == 598) Capture = "StairsLow";
+                if (t == 610) Capture = "StairsHigh";
+            }
             else if (t >= 696 && t < 731) move = Vector2.up;
             else if (t >= 731) { yaw = 180; pitch = 12; }
 
@@ -43,6 +52,8 @@ namespace PirateGame
             if (t == 25) Capture = "Steps";
             if (t == 119) Check(feet.z < -9.3f && feet.y == .45f, "Helm", feet);
             if (t == 302) Check(feet.z > 1 && feet.y == 0, "Hatch", feet);
+            if (t == 436) Capture = "HoldBow";
+            if (t == 501) Capture = "HoldStern";
             if (t == 522) Check(feet.y == DeckLayout.Hold && feet.z < -2.5f, "Workshop", feet);
             if (t == 770) Check(feet.y == 0 && feet.z > 6, "Bow", feet);
             if (t == 790) { Debug.Log("Red Jackal round trip complete"); Application.Quit(); }

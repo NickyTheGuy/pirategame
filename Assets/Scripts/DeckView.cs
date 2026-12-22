@@ -9,7 +9,12 @@ namespace PirateGame
     {
         const string Trim = "E0A353", Tar = "322533";
         readonly Dictionary<string, Material> paints = new();
-        Material basePaint, ocean;
+        Material basePaint, ocean, sky;
+        Mesh water;
+        Texture2D holdWidths;
+        Transform surface;
+        Gunnery.GunEffects spray;
+        Transform viewer;
         Transform parent;
         public Transform Ship { get; private set; }
         Transform kit;
@@ -23,10 +28,12 @@ namespace PirateGame
             {
                 var sail=plan[(Berth)i];
                 var name=ShipFittings.Sails[i];
-                var cloth=Ship.Find(name);
+                var source = folds[i] ? folds[i] : Ship;
+                var cloth=source.Find(name);
                 bool fitted=sail!=Shipwright.Part.Empty;
+                if (folds[i]) folds[i].gameObject.SetActive(fitted);
                 cloth.gameObject.SetActive(fitted);
-                var edging=Ship.Find(name+" boltrope");
+                var edging=source.Find(name+" boltrope");
                 if (edging) edging.gameObject.SetActive(fitted);
                 canvas.SetColor("_BaseColor",ShipFittings.Canvas(sail));
                 cloth.GetComponent<Renderer>().SetPropertyBlock(canvas);
@@ -88,7 +95,7 @@ namespace PirateGame
             camera.fieldOfView = 75;
             camera.nearClipPlane = .04f;
             camera.farClipPlane = 700;
-            var sun = FindAnyObjectByType<Light>();
+            var sun = daylight = FindAnyObjectByType<Light>();
             sun.transform.rotation = Quaternion.Euler(38, -48, 0);
             sun.color = new Color(1, .88f, .7f);
             sun.intensity = 2.1f;
@@ -102,12 +109,154 @@ namespace PirateGame
             ocean = new Material(Resources.Load<Shader>("Seascape"));
             var renderer = horizon.GetComponent<Renderer>();
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.sharedMaterial = ocean;
+            sky = new Material(ocean);
+            renderer.sharedMaterial = sky;
+            CreateSurface();
+            viewer = camera.transform;
+            spray = new GameObject("Bow spray").AddComponent<Gunnery.GunEffects>();
 
             basePaint = Resources.Load<Material>("DeckPaint");
             // Unity requires native objects to be created after component construction.
             canvas = new MaterialPropertyBlock();
             CreateSloop();
+            SetupRig();
+        }
+
+        // Closely spaced vertices around the hull, widening continuously towards the horizon.
+        void CreateSurface()
+        {
+            const int n = 241;
+            var points = new Vector3[n * n];
+            var triangles = new int[(n-1)*(n-1)*6];
+            float Axis(int i)
+            {
+                float f = (i - n/2) / (float)(n/2);
+                return f * (42 + 280 * f*f*f*f);
+            }
+            int k = 0;
+            for (int z = 0; z < n; z++)
+            for (int x = 0; x < n; x++)
+            {
+                int v = x + z*n;
+                points[v] = new Vector3(Axis(x), 0, Axis(z));
+                if (x == 0 || z == 0) continue;
+                triangles[k++] = v-n-1; triangles[k++] = v-1; triangles[k++] = v;
+                triangles[k++] = v-n-1; triangles[k++] = v; triangles[k++] = v-n;
+            }
+            water = new Mesh { name = "Swell", vertices = points, triangles = triangles };
+            water.bounds = new Bounds(Vector3.zero, new Vector3(650, 16, 650));
+            surface = new GameObject("Ocean surface").transform;
+            surface.gameObject.AddComponent<MeshFilter>().sharedMesh = water;
+            var renderer = surface.gameObject.AddComponent<MeshRenderer>();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ocean.renderQueue = 2000;
+            ocean.EnableKeyword("JACKAL_WATER");
+            ocean.SetVectorArray("_Waves", Ocean.Waves);
+            CreateHullMask();
+            renderer.sharedMaterial = ocean;
+        }
+
+        void CreateHullMask()
+        {
+            // Use the whole shell, not the shorter part covered by the bilge floor.
+            // The mask ends midway through the 105 mm planks and 124 mm end caps.
+            const int columns = 192, rows = 64;
+            var profile = new Vector4[rows * columns];
+            for (int row = 0; row < rows; row++)
+            {
+                float y = DeckLayout.Hold * row / (rows - 1f);
+                float aft = HoldWater.StationAt(DeckLayout.Stern, y, out _) + .062f;
+                float bow = HoldWater.StationAt(DeckLayout.Bow, y, out _) - .062f;
+                for (int col = 0; col < columns; col++)
+                {
+                    float z = Mathf.Lerp(DeckLayout.Stern, DeckLayout.Bow, col / (columns - 1f));
+                    // Invert the rake by bisection. The bilge's short iteration
+                    // loses accuracy near the steeply sloping ends.
+                    float lo = DeckLayout.Stern, hi = DeckLayout.Bow;
+                    for (int step = 0; step < 15; step++)
+                    {
+                        float mid = (lo + hi) * .5f;
+                        if (HoldWater.StationAt(mid, y, out _) < z) lo = mid;
+                        else hi = mid;
+                    }
+                    HoldWater.StationAt(lo, y, out float depth);
+                    float width = HoldWater.HalfBeam(lo, depth) - .0525f;
+                    profile[row * columns + col] = new Vector4(width, aft, bow, 0);
+                }
+            }
+            holdWidths = new Texture2D(columns, rows, TextureFormat.RGBAFloat, false, true)
+            {
+                name = "Red Jackal shell profile", wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            holdWidths.SetPixelData(profile, 0);
+            holdWidths.Apply(false, true);
+            ocean.SetTexture("_HoldWidths", holdWidths);
+            ocean.SetVector("_ProfileStep", new Vector4(1f / columns, 1f / rows, 0, 0));
+            ocean.SetVector("_HoldBounds", new Vector4(DeckLayout.Stern, DeckLayout.Bow, DeckLayout.Hold, 0));
+        }
+
+        Transform wheel;
+        Quaternion wheelRest;
+        Renderer rim;
+        readonly Transform[] folds = new Transform[2];
+        readonly Transform[] marks = new Transform[6];
+        Light daylight;
+
+        void SetupRig()
+        {
+            wheel = Ship.Find("Wheel - spin Y");
+            wheelRest = wheel.rotation;
+            rim = wheel.GetComponent<Renderer>();
+            for (int i = 0; i < folds.Length; i++)
+            {
+                string name = ShipFittings.Sails[i];
+                var cloth = Ship.Find(name);
+                var bounds = cloth.GetComponent<Renderer>().bounds;
+                var fold = new GameObject(name).transform;
+                fold.position = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+                fold.SetParent(Ship, true);
+                cloth.SetParent(fold, true);
+                var rope = Ship.Find(name + " boltrope");
+                if (rope) rope.SetParent(fold, true);
+                folds[i] = fold;
+            }
+            // Temporary non-solid channel markers, fixed in sea coordinates.
+            for (int i = 0; i < marks.Length; i++)
+            {
+                parent = marks[i] = new GameObject("Channel mark").transform;
+                var paint = i % 2 == 0 ? "B34227" : "198578";
+                Round(Vector3.up * .15f, .85f, .65f, Tar);
+                Round(Vector3.up * 1.1f, .46f, 1.5f, paint);
+                Round(Vector3.up * 1.3f, .47f, .35f, "FFDEAE");
+                Round(Vector3.up * 2, .6f, .3f, Trim);
+            }
+        }
+
+        internal bool WheelInSight(Transform eye) =>
+            rim.bounds.IntersectRay(new Ray(eye.position, eye.forward));
+
+        // Render the ocean around a stable deck frame, including for observers on foot.
+        internal void ShowVoyage(Sailing.State state, Ocean.Frame sea)
+        {
+            wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
+            foreach (var fold in folds)
+                fold.localScale = new Vector3(1, Mathf.Lerp(.055f, 1, state.Canvas), 1);
+            spray.BowSpray(viewer, sea, state.Speed);
+            var inverse = Quaternion.Inverse(sea.Rotation);
+            surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
+            sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
+            ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
+            ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
+            ocean.SetFloat("_Speed", state.Speed / Sailing.FullSpeed);
+            daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
+            for (int i = 0; i < marks.Length; i++)
+            {
+                float lateral = (i % 2 == 0 ? -13 : 13) + (i / 2 == 1 ? 23 : 0);
+                var anchor = new Vector3(lateral, Ocean.Level, 42 + (i / 2) * 72);
+                marks[i].SetPositionAndRotation(sea.ToDeck(sea.Float(anchor)), inverse);
+                marks[i].gameObject.SetActive(marks[i].position.sqrMagnitude < 260 * 260);
+            }
         }
 
         void CreateSloop()
@@ -199,6 +348,9 @@ namespace PirateGame
         {
             foreach (var paint in paints.Values) Destroy(paint);
             Destroy(ocean);
+            Destroy(sky);
+            Destroy(water);
+            Destroy(holdWidths);
         }
     }
 }

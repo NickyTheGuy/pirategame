@@ -6,6 +6,7 @@ namespace PirateGame.Shipwright
     // A moving surface clipped to the inside of the Red Jackal's loft. The mesh has no physics.
     internal sealed class HoldWater : MonoBehaviour
     {
+        internal const float Aft = -8.36f, Forward = 6.8f;
         const int Rows = 68, Columns = 23;
         readonly Vector3[] points = new Vector3[Rows * Columns];
         Mesh mesh;
@@ -14,21 +15,28 @@ namespace PirateGame.Shipwright
         MeshRenderer surface;
         public float Level { get; private set; }
 
-        // The exported hull narrows towards the keel and rakes towards the mast at either end.
+        // The Red Jackal loft is defined by deck stations. At depth, both ends
+        // rake towards the mast. Return the actual longitudinal position at y.
+        internal static float StationAt(float station, float y, out float depth)
+        {
+            float aft = Mathf.Pow(Mathf.Max(0, -station / 10.5f), 3);
+            float bow = Mathf.Max(0, station / 8.5f);
+            depth = -y / (3.55f - .9f * aft - 1.08f * Mathf.Pow(bow, 4));
+            return station + Mathf.Pow(depth, 1.7f) * (1.85f * aft - 1.47f * bow * bow * bow);
+        }
+
         internal static float Inside(float z, float y)
         {
             float station = z;
             float depth = 0;
             for (int pass = 0; pass < 3; pass++)
-            {
-                float aft = Mathf.Pow(Mathf.Max(0, -station / 10.5f), 3);
-                float bow = Mathf.Max(0, station / 8.5f);
-                depth = -y / (3.55f - .9f * aft - 1.08f * Mathf.Pow(bow, 4));
-                station = z - Mathf.Pow(depth, 1.7f) * (1.85f * aft - 1.47f * bow * bow * bow);
-            }
-            return DeckLayout.WidthAt(station) * (1 - .97f * Mathf.Pow(depth, 3.15f)) +
-                .06f * Mathf.Sin(Mathf.PI * depth) - .105f;
+                station += z - StationAt(station, y, out depth);
+            return HalfBeam(station, depth) - .105f;
         }
+
+        internal static float HalfBeam(float station, float depth) =>
+            DeckLayout.WidthAt(station) * (1 - .97f * Mathf.Pow(depth, 3.15f)) +
+                .06f * Mathf.Sin(Mathf.PI * depth);
 
         void Awake()
         {
@@ -82,7 +90,7 @@ namespace PirateGame.Shipwright
             sea.mainTextureOffset = new Vector2(.035f * time, Mathf.Sin(time * .6f) * .079f);
             for (int row = 0; row < Rows; row++)
             {
-                float z = Mathf.Lerp(-8.36f, 6.8f, row / (Rows - 1f));
+                float z = Mathf.Lerp(Aft, Forward, row / (Rows - 1f));
                 float half = Inside(z, level) + .042f;
                 for (int col = 0; col < Columns; col++)
                 {
