@@ -1,14 +1,14 @@
 # Naval combat direction
 
-The project lead made these choices during the [PR #11 review](https://github.com/NickyTheGuy/pirategame/pull/11). For controls and current rules, see [the Red Jackal](red-jackal.md). This page records intent for future passes. The lead owns the open design questions below.
+These choices come from the [PR #11 review](https://github.com/NickyTheGuy/pirategame/pull/11) and the subsequent encounter discussion. For controls and current rules, see [the Red Jackal](red-jackal.md). The lead owns the open design questions below.
 
 ## What the first fight should test
 
-Keep the sailing feel, persistent helm inputs and wave intensity. Give friends a reason to talk about where to turn, what to shoot and when to leave a gun to save the ship. Getting the loot home should matter.
+Make a chaotic brawl the usual experience. Keep guns in action and make destruction satisfying from either side of a broadside. Let tactical maneuvers and battles of attrition punctuate the action. Loot funds future ship upgrades. Preserve the sailing feel, persistent helm inputs and wave intensity.
 
 **Today** the two British brigs sit at anchor and respawn. Flooding or five solid hull hits can sink one. The lead found them too easy to sink. Use them for practice, not as a difficulty target.
 
-**Still open** is the first moving opponent. The [first battle plan](first-battle.md) proposes a predictable pass with a visible warning before a broadside. Decide its behavior, warning, firing cadence and intended difficulty before implementing it. A useful playtest question is whether finishing a reload and running below both feel defensible after a hit.
+The [first battle plan](first-battle.md) records the agreed British patrol encounter, detection rules and firing behavior. Start in the normal ocean. The first playtest should show whether the brig can stay engaged and give the crew frequent opportunities to fire.
 
 ## Give the gunner a choice of targets
 
