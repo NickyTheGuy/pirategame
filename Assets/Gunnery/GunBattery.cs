@@ -151,6 +151,7 @@ namespace PirateGame.Gunnery
             if (request.Kind == Action.Fire)
             {
                 if (!Launch(cycle, i, request.Traverse, request.Elevation, sea, Random.insideUnitCircle)) return false;
+                if (sea.HasValue) range.AlertFromShot(cycle.Position, cycle.Velocity);
                 cycle.Remaining = ReloadTime;
                 state.Shot++;
                 state.Impact = GunCycle.Impact.None;
@@ -183,7 +184,7 @@ namespace PirateGame.Gunnery
                     Guns[i].Impact = impact;
                     Guns[i].Normal = cycle.Contact.Normal;
                     Guns[i].ImpactTime = (cycle.LaunchTime ?? 0) + cycle.FlightSeconds;
-                    if (impact == GunCycle.Impact.Wood || impact == GunCycle.Impact.Canvas)
+                    if (impact != GunCycle.Impact.Water)
                         range.Apply(cycle.Contact);
                 }
                 CopyMotion(i);

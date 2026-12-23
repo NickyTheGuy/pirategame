@@ -107,7 +107,7 @@ namespace PirateGame.Gunnery
 
         BrigView BuildTarget(DeckView view, int index)
         {
-            var target = new BrigView { ship = Node(transform, "Anchored patrol brig " + index) };
+            var target = new BrigView { ship = Node(transform, "British brig " + index) };
             var model = PatrolRange.Model();
             model.SetParent(target.ship, false);
             foreach (var mesh in model.GetComponentsInChildren<MeshRenderer>())
@@ -169,7 +169,7 @@ namespace PirateGame.Gunnery
             {
                 var b = brigs[i];
                 ref var state = ref session.Range.Brigs[i];
-                var pose = state.At(i, sea.Time);
+                var pose = state.At(sea.Time);
                 var pos = sea.ToDeck(pose.position);
                 bool visible = session.Playing && state.Visible(sea.Time) && pos.sqrMagnitude < 260*260;
                 if (visible != b.ship.gameObject.activeSelf) b.ship.gameObject.SetActive(visible);

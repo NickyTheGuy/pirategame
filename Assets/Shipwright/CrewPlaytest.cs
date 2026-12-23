@@ -240,7 +240,7 @@ namespace PirateGame.Shipwright
                 yield return new WaitForSeconds(.8f);
                 Picture(view,"CrewAboard",new Vector3(0,1.57f,-5.32f),new Vector3(0,1,-2.1f));
                 var sea=deck.Sea;
-                var brig=deck.Range.Brigs[0].At(0,sea.Time);
+                var brig=deck.Range.Brigs[0].At(sea.Time);
                 Vector3 OnBrig(Vector3 p) => sea.ToDeck(brig.position+brig.rotation*p);
                 Picture(view,"BritishWatch",OnBrig(new Vector3(10.06f,3.46f,-1.63f)),OnBrig(new Vector3(1,1,-2.12f)));
             }

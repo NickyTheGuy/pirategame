@@ -11,7 +11,7 @@ namespace PirateGame.Gunnery
         static bool Across(PatrolRange range, int panel, Vector2 uv, float t, out PatrolRange.Contact hit)
         {
             var cloth = range.Canvas(panel);
-            var pose = range.Brigs[0].At(0,t);
+            var pose = range.Brigs[0].At(t);
             var p = pose.position + pose.rotation * cloth.Sample(uv.x,uv.y);
             Vector3 du = cloth.Sample(uv.x+.01f,uv.y)-cloth.Sample(uv.x-.01f,uv.y);
             Vector3 dv = cloth.Sample(uv.x,uv.y+.01f)-cloth.Sample(uv.x,uv.y-.01f);
@@ -47,7 +47,7 @@ namespace PirateGame.Gunnery
             var save = new Pose(eye.position,eye.rotation);
             var angle = camera.fieldOfView;
             var sea = deck.Sea;
-            var pose = deck.Range.Brigs[0].At(0,sea.Time);
+            var pose = deck.Range.Brigs[0].At(sea.Time);
             var rotation = Quaternion.Inverse(sea.Rotation)*pose.rotation;
             eye.SetPositionAndRotation(sea.ToDeck(pose.position)+rotation*from,rotation*Quaternion.LookRotation(look-from));
             camera.fieldOfView = fov;
@@ -159,7 +159,7 @@ namespace PirateGame.Gunnery
                 for (int k=0; k<3; k++)
                 {
                     float t = deck.AuthorityFrame.Time;
-                    var pose = range.Brigs[0].At(0,t);
+                    var pose = range.Brigs[0].At(t);
                     var centre = pose.position+pose.rotation*new Vector3(0,k==1 ? .29f : -.45f,-2.8f+k*2.17f);
                     if (!range.Sweep(centre+pose.rotation*Vector3.right*5,centre,t,t,out var hit) ||
                         hit.Kind != GunCycle.Impact.Wood) { Fail($"planking {k} {hit.Kind} {hit.Mark.Point}"); yield break; }

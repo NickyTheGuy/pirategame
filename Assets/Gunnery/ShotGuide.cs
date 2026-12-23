@@ -47,7 +47,7 @@ namespace PirateGame.Gunnery
                 if (result != GunCycle.Impact.Water && result != GunCycle.Impact.None)
                 {
                     var hit = probe.Contact;
-                    var pose = session.Range.Brigs[hit.Index].At(hit.Index, display.Time);
+                    var pose = session.Range.Brigs[hit.Index].At(display.Time);
                     return display.ToDeck(pose.position + pose.rotation * hit.Mark.Point);
                 }
                 var p = probe.Position;

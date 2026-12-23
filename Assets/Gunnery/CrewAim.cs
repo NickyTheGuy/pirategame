@@ -1,5 +1,4 @@
 using UnityEngine;
-using PirateGame.Shipwright;
 
 namespace PirateGame.Gunnery
 {
@@ -16,7 +15,7 @@ namespace PirateGame.Gunnery
             for(int i=0;i<range.Brigs.Length;i++)
             {
                 ref var brig = ref range.Brigs[i];
-                var delta = PatrolBrig.Anchor(i)-origin;
+                var delta = brig.Centre(frame.Time)-origin;
                 float distance = delta.magnitude;
                 if (distance > 80 || distance >= best || !brig.Afloat(frame.Time)) continue;
                 var local = Quaternion.Inverse(frame.Rotation)*delta;
@@ -24,12 +23,12 @@ namespace PirateGame.Gunnery
                 float time = distance/GunCycle.Speed;
                 var velocity = frame.AtMuzzle(pivot);
                 Vector3 aim = default;
-                var near = -delta.normalized*2.65f;
+                var near = Quaternion.Euler(0,-brig.Heading,0) * (-delta.normalized*2.65f);
                 near.y = -.28f;
                 // Iterate the inverse of GunCycle's drag and gravity trajectory.
                 for (int j=0;j<6;j++)
                 {
-                    var future = brig.At(i,frame.Time+time);
+                    var future = brig.At(frame.Time+time);
                     aim = future.position + future.rotation*near - origin +
                         Vector3.up*GunCycle.Drop(time) - velocity*GunCycle.Travel(time);
                     time = GunCycle.Duration(Mathf.Max(.1f,aim.magnitude-battery.Length(gun)),GunCycle.Speed);
