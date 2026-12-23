@@ -214,6 +214,7 @@ namespace PirateGame.Gunnery
             new(-8.6f, 2.35f), new(-6, 2.83f), new(-3, 3.08f), new(0, 3.14f),
             new(3, 2.94f), new(5.5f, 2.5f), new(7.7f, 1.85f), new(9.6f, .97f)
         };
+        internal static System.ReadOnlySpan<Vector2> Waterline => Patrol;
 
         static void Slide(ref Vector2 position, Vector2 forward, Vector2[] sections, in PatrolBrig obstacle, float time)
         {

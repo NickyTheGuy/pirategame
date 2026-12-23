@@ -143,7 +143,7 @@ namespace PirateGame.Gunnery
                 return true;
             }
             if (!InRange(i,feet) || (request.Kind == Action.Fire && !state.Ready) ||
-                !(Mathf.Abs(request.Traverse) <= 27 && request.Elevation >= 0 && request.Elevation <= GunCycle.MaxElevation) ||
+                !(Mathf.Abs(request.Traverse) <= GunCycle.MaxTraverse && request.Elevation >= 0 && request.Elevation <= GunCycle.MaxElevation) ||
                 (request.Kind != Action.Aim && request.Kind != Action.Fire)) return false;
             var cycle = cycles[i];
             cycle.Traverse = request.Traverse;
