@@ -204,6 +204,9 @@ namespace PirateGame
         }
 
         Transform wheel;
+        Rudder rudder;
+        RudderDial dial;
+        internal bool DialVisible => dial.Visible;
         Quaternion wheelRest;
         Renderer rim;
         readonly Transform[] folds = new Transform[2];
@@ -213,6 +216,8 @@ namespace PirateGame
         void SetupRig()
         {
             wheel = Ship.Find("Wheel - spin Y");
+            rudder = new Rudder(Ship);
+            dial = RudderDial.Create(viewer.GetComponent<Camera>(), transform);
             wheelRest = wheel.rotation;
             rim = wheel.GetComponent<Renderer>();
             for (int i = 0; i < folds.Length; i++)
@@ -244,9 +249,11 @@ namespace PirateGame
             rim.bounds.IntersectRay(new Ray(eye.position, eye.forward));
 
         // Render the ocean around a stable deck frame, including for observers on foot.
-        internal void ShowVoyage(Sailing.State state, Ocean.Frame sea)
+        internal void ShowVoyage(Sailing.State state, Ocean.Frame sea, bool piloting = false)
         {
             wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
+            rudder.Set(state.Wheel);
+            dial.Show(piloting, state.Wheel);
             foreach (var fold in folds)
                 fold.localScale = new Vector3(1, Mathf.Lerp(.055f, 1, state.Canvas), 1);
             spray.BowSpray(viewer, sea, state.Speed);

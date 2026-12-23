@@ -18,6 +18,8 @@ namespace PirateGame.Gunnery
         // Layer zero is shared timber. Each target has its own cloth layer in
         // this isolated scene so a hole on one side cannot affect the other.
         static int ClothLayer(int index) => 8 + index;
+        const int RudderLayer = 10;
+        Vector3 bearing;
         readonly PatrolCanvas[] cuts = new PatrolCanvas[6];
         readonly PatrolCanvas.Cutter cutter = new();
         readonly MeshCollider[,] sails = new MeshCollider[PatrolBrig.Count,6];
@@ -94,6 +96,11 @@ namespace PirateGame.Gunnery
             var collider = part.gameObject.AddComponent<MeshCollider>();
             collider.sharedMesh = source;
             string name = part.name;
+            if (name == Rudder.Part)
+            {
+                bearing = Rudder.Bearing(part.transform);
+                part.gameObject.layer = RudderLayer;
+            }
             if (name.EndsWith("shell") || name.EndsWith("wales and gilding") || name.EndsWith("bulwarks") ||
                 name.EndsWith("oak frames") || name.Contains("solid stern") || name.Contains("cutwater") ||
                 name.StartsWith("Weather deck") || name.StartsWith("Rudder")) hull.Add(collider);
@@ -185,7 +192,9 @@ namespace PirateGame.Gunnery
         {
             ref var brig = ref Brigs[hit.Index];
             if (hit.Index == 1 && brig.Afloat(hit.Time)) underFire = true;
-            if (hit.Kind == GunCycle.Impact.Wood) brig.Hit(hit.Mark, hit.Time);
+            // Full-sized plank scars belong to the fixed hull. Timber impacts on
+            // the thin blade still cause damage and splinters at the contact.
+            if (hit.Kind == GunCycle.Impact.Wood) brig.Hit(hit.Mark, hit.Time, !hit.Blade);
             if (hit.Kind != GunCycle.Impact.Canvas || !brig.Afloat(hit.Time)) return;
 
             // Sphere casts don't supply reliable texture coordinates. Find the
@@ -263,6 +272,7 @@ namespace PirateGame.Gunnery
         internal struct Contact
         {
             internal int Index, Panel;
+            internal bool Blade;
             internal GunCycle.Impact Kind;
             internal PatrolBrig.Mark Mark;
             internal float Time;
@@ -283,14 +293,33 @@ namespace PirateGame.Gunnery
                 var from = Local(brig.At(start), a);
                 var delta = Local(brig.At(end), b) - from;
                 float distance = delta.magnitude;
-                if (distance < .00001f || !geometry.SphereCast(from, Radius, delta / distance,
-                        out var hit, distance, 1 | 1 << ClothLayer(i), QueryTriggerInteraction.Ignore)) continue;
+                if (distance < .00001f) continue;
+                var direction = delta / distance;
+                bool found = geometry.SphereCast(from, Radius, direction, out var hit, distance,
+                    1 | 1 << ClothLayer(i), QueryTriggerInteraction.Ignore);
+                // Both brigs share a stationary collision model. Transform the
+                // sweep near the stern into this vessel's blade frame only.
+                bool blade = false;
+                if ((from - bearing).sqrMagnitude < 16)
+                {
+                    var rotation = Rudder.Deflection(brig.Helm);
+                    var inverse = Quaternion.Inverse(rotation);
+                    if (geometry.SphereCast(bearing + inverse * (from - bearing), Radius, inverse * direction,
+                        out var rudder, found ? hit.distance : distance, 1 << RudderLayer, QueryTriggerInteraction.Ignore))
+                    {
+                        hit = rudder;
+                        hit.point = bearing + rotation * (rudder.point - bearing);
+                        hit.normal = rotation * rudder.normal;
+                        blade = true;
+                    }
+                }
+                if (!found && !blade) continue;
                 float t = Mathf.Lerp(start, end, hit.distance / distance);
                 if (!brig.Visible(t)) continue;
                 var pose = brig.At(t);
                 bool canvas = panels.TryGetValue(hit.collider, out int panel);
                 contact = new Contact {
-                    Panel = panel, Kind = canvas ? GunCycle.Impact.Canvas :
+                    Panel = panel, Blade = blade, Kind = canvas ? GunCycle.Impact.Canvas :
                         hull.Contains(hit.collider) ? GunCycle.Impact.Wood : GunCycle.Impact.Spar,
                     Index = i, Time = t,
                     Mark = new PatrolBrig.Mark { Point = hit.point, Normal = hit.normal },

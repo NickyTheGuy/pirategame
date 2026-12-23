@@ -20,6 +20,7 @@ namespace PirateGame.Gunnery
         sealed class BrigView
         {
             internal Transform ship;
+            internal Rudder rudder;
             internal PirateModel[] hands;
             internal PatrolFlag ensign, pennant;
             internal readonly MeshFilter[] yards = new MeshFilter[6];
@@ -109,6 +110,7 @@ namespace PirateGame.Gunnery
         {
             var target = new BrigView { ship = Node(transform, "British brig " + index) };
             var model = PatrolRange.Model();
+            target.rudder = new Rudder(model);
             model.SetParent(target.ship, false);
             foreach (var mesh in model.GetComponentsInChildren<MeshRenderer>())
             {
@@ -175,6 +177,7 @@ namespace PirateGame.Gunnery
                 if (visible != b.ship.gameObject.activeSelf) b.ship.gameObject.SetActive(visible);
                 if (!visible) continue;
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
+                b.rudder.Set(state.Helm);
                 if (pos.sqrMagnitude<70*70) foreach(var sailor in b.hands) sailor.Pose(TaskAtSea.Ready,sea.Time);
                 b.ensign.Wave(sea.Time);
                 b.pennant.Wave(sea.Time);

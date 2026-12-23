@@ -73,11 +73,46 @@ namespace PirateGame
             Debug.Log("Moving sea checks passed");
         }
 
+        void CheckRudderHits()
+        {
+            ref var brig = ref Range.Brigs[1];
+            var saved = brig;
+            try
+            {
+                Verify(Range.Brigs[0].Helm == 0, "moored rudder");
+                brig.Speed = PatrolPilot.ChaseSpeed;
+                foreach (int side in new[] { -1, 1 })
+                {
+                    brig.TurnRate = side * PatrolPilot.TurnLimit(brig.Speed);
+                    Verify(brig.Helm == side, "patrol steering direction");
+                    float time = brig.SampleTime;
+                    var pose = brig.At(time);
+                    Vector3 Stern(float x) => pose.position + pose.rotation * new Vector3(x, -1.8f, -10.64f);
+                    Verify(Range.Sweep(Stern(side * 1.1f), Stern(side * .22f), time, time, out var hit)
+                        && hit.Index == 1 && hit.Blade && hit.Mark.Point.x * side > .2f, "turned blade contact");
+                    Verify(!Range.Sweep(Stern(-.12f), Stern(.12f), time, time, out _), "clear of old blade");
+                }
+            }
+            finally { brig = saved; }
+            Debug.Log("Both patrol rudder contacts passed");
+        }
+
+        void CaptureRudder(string name)
+        {
+            var camera = eyes.transform;
+            var save = new UnityEngine.Pose(camera.position, camera.rotation);
+            var from = new Vector3(0, .35f, -14.7f);
+            camera.SetPositionAndRotation(from, Quaternion.LookRotation(new Vector3(0, -.69f, -10.5f) - from));
+            view.Capture(name);
+            camera.SetPositionAndRotation(save.position, save.rotation);
+        }
+
         // Run on a fresh ship with one solo player or two clients. First pilot disconnects mid-turn.
         IEnumerator HelmTest()
         {
             CheckSteering();
             CheckSea();
+            if (solo) CheckRudderHits();
             var start = Time.time;
             while (Playing && Time.time - start < 30)
             {
@@ -100,6 +135,7 @@ namespace PirateGame
                 yield return null;
                 yield return null;
                 Verify(FocusedHelm || sailing.Ship.Pilot != 0, "wheel focus");
+                Verify(!view.DialVisible, "dial hidden on foot");
                 view.Capture("WheelApproach");
             }
             OrderHelm(Order.Take);
@@ -107,7 +143,29 @@ namespace PirateGame
             if (Piloting)
             {
                 Debug.Log("First pilot acquired");
+                if (view) Verify(view.DialVisible, "pilot dial");
                 if (view) view.Capture("HelmRest");
+                if (solo && view)
+                {
+                    var blade = view.Ship.Find("Rudder bearing/" + Shipwright.Rudder.Part);
+                    var tip = blade.InverseTransformPoint(new Vector3(0, -2.5f, -10.45f));
+                    for (int i = 0; i < 16; i++)
+                    {
+                        OrderHelm(Order.Steer, -1);
+                        yield return new WaitForSeconds(.1f);
+                    }
+                    OrderHelm(Order.Steer, 0);
+                    yield return null;
+                    Verify(blade.TransformPoint(tip).x < -.5f, "port blade");
+                    view.Capture("HelmPort");
+                    CaptureRudder("BladePort");
+                    for (int i = 0; i < 17; i++)
+                    {
+                        OrderHelm(Order.Steer, 2);
+                        yield return new WaitForSeconds(.1f);
+                    }
+                    Verify(Mathf.Abs(blade.TransformPoint(tip).x) < .001f, "blade returned to centre");
+                }
                 for (int i = 0; i < 3; i++) OrderHelm(Order.Raise);
                 for (int i = 0; i < 10; i++)
                 {
@@ -120,6 +178,7 @@ namespace PirateGame
                 if (view)
                 {
                     view.Capture("HelmSpeed");
+                    CaptureRudder("BladeStarboard");
                     orbit = 67;
                     elevation = 10;
                     yield return new WaitForSeconds(.75f);
@@ -143,6 +202,7 @@ namespace PirateGame
             }
             var old = sailing.Ship;
             yield return new WaitForSeconds(.6f);
+            if (view) Verify(!view.DialVisible, "unattended helm dial");
             Verify(old.Pilot == 0 && old.Wheel > .5f && old.Wheel == sailing.Ship.Wheel &&
                 sailing.Ship.Speed > 8 && sailing.Ship.Heading != old.Heading, "unattended turn");
             OrderHelm(Order.Take);
