@@ -39,7 +39,8 @@ namespace PirateGame.Gunnery
             return false;
         }
 
-        static void Picture(DeckSession deck, DeckView view, string name, Vector3 from, Vector3 look, float fov)
+        static void Picture(DeckSession deck, DeckView view, string name, Vector3 from, Vector3 look, float fov,
+            GunEffects effects = null)
         {
             if (!view) return;
             var camera = Camera.main;
@@ -51,6 +52,7 @@ namespace PirateGame.Gunnery
             var rotation = Quaternion.Inverse(sea.Rotation)*pose.rotation;
             eye.SetPositionAndRotation(sea.ToDeck(pose.position)+rotation*from,rotation*Quaternion.LookRotation(look-from));
             camera.fieldOfView = fov;
+            if (effects) effects.Draw(eye,sea);
             view.Capture(name);
             camera.fieldOfView = angle;
             eye.SetPositionAndRotation(save.position,save.rotation);
@@ -167,7 +169,45 @@ namespace PirateGame.Gunnery
                 }
                 yield return null;
                 Picture(deck,view,"HullScars",new(9.7f,1.1f,-.2f),new(3,-.12f,-.65f),32);
+                Picture(deck,view,"SplitPlank",new(4.7f,.57f,-1.45f),new(3,.29f,-.63f),35);
+                bool Probe(int index, float z, out PatrolRange.Contact contact, float end=2.46f)
+                {
+                    float t = deck.AuthorityFrame.Time;
+                    var pose = range.Brigs[index].At(index,t);
+                    var centre = pose.position + pose.rotation * new Vector3(0,.29f,z);
+                    var side = pose.rotation * Vector3.right;
+                    return range.Sweep(centre+side*4,centre+side*end,t,t,out contact);
+                }
+                if (!Probe(0,-.63f,out var again) || again.Kind != GunCycle.Impact.Wood)
+                { Fail("first hit must still stop a ball"); yield break; }
+                range.Apply(again);
+                yield return null;
+                if (Probe(0,-.63f,out _) || !Probe(0,-.1f,out _) || !Probe(1,-.63f,out _) ||
+                    range.Brigs[0].Health!=20 || range.Brigs[1].Health!=100)
+                { Fail("open bore, rim or other brig"); yield break; }
+                if (!Probe(0,-.63f,out var through,-4) || through.Mark.Point.x>=2.46f)
+                { Fail("solid object behind breach"); yield break; }
+                Picture(deck,view,"OpenPlank",new(4.7f,.57f,-1.45f),new(3,.29f,-.63f),35);
                 range.Reset();
+                if (!Probe(0,-.63f,out _)) { Fail("restored planks"); yield break; }
+                Debug.Log("Plank test passed: first hit stops, second opens, rim and other brig solid, reset");
+                if (view)
+                {
+                    // Reproduce a low strike just clear of the actual wave crest.
+                    float t=deck.AuthorityFrame.Time;
+                    var pose=range.Brigs[0].At(0,t);
+                    var p=pose.position+pose.rotation*new Vector3(3,0,1.4f);
+                    p.y=Ocean.Level+Ocean.Rise(p,t)+.13f;
+                    if (!range.Sweep(p+Vector3.right,p-Vector3.right*1.6f,t,t,out var low) ||
+                        low.Kind!=GunCycle.Impact.Wood) { Fail("waterline contact"); yield break; }
+                    range.Apply(low);
+                    var effect=new GameObject("Waterline test").AddComponent<GunEffects>();
+                    effect.Impact(low.Point,Vector3.left*GunCycle.Speed,low.Kind,low.Normal);
+                    yield return new WaitForSeconds(.14f);
+                    Picture(deck,view,"PlankImpact",new(7.4f,.4f,2.4f),low.Mark.Point,38,effect);
+                    Object.Destroy(effect.gameObject);
+                    range.Reset();
+                }
                 Debug.Log("Sail models passed: 12 cuts, projectile passage, wood and reset");
             }
 

@@ -14,9 +14,10 @@ namespace PirateGame.Gunnery
         readonly Scene scene;
         readonly PhysicsScene geometry;
 
-        // Layer zero is shared timber. Each target has its own cloth layer in
-        // this isolated scene so a hole on one side cannot affect the other.
-        static int ClothLayer(int index) => 8 + index;
+        // Layer zero is shared fittings. Each brig has its own layer for cloth
+        // and breakable timber, so cuts never affect the other ship.
+        static int ShipLayer(int index) => 8 + index;
+        readonly PlankDamage[] planks = new PlankDamage[PatrolBrig.Count];
         readonly PatrolCanvas[] cuts = new PatrolCanvas[6];
         readonly PatrolCanvas.Cutter cutter = new();
         readonly MeshCollider[,] sails = new MeshCollider[PatrolBrig.Count,6];
@@ -47,6 +48,7 @@ namespace PirateGame.Gunnery
             scene = SceneManager.CreateScene("Brig shot queries", new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             geometry = scene.GetPhysicsScene();
             var target = Model();
+            for (int i = 0; i < planks.Length; i++) planks[i] = new PlankDamage();
             SceneManager.MoveGameObjectToScene(target.gameObject, scene);
             foreach (var mesh in target.GetComponentsInChildren<MeshFilter>())
             {
@@ -62,7 +64,7 @@ namespace PirateGame.Gunnery
             for (int p = 0; p < cuts.Length; p++)
             {
                 if (cuts[p] == null) throw new System.InvalidOperationException("Missing brig canvas " + p);
-                var cloth = new GameObject($"Brig {i} cloth {p}") { layer = ClothLayer(i) };
+                var cloth = new GameObject($"Brig {i} cloth {p}") { layer = ShipLayer(i) };
                 SceneManager.MoveGameObjectToScene(cloth, scene);
                 sails[i,p] = cloth.AddComponent<MeshCollider>();
                 panels.Add(sails[i,p],p);
@@ -88,16 +90,27 @@ namespace PirateGame.Gunnery
                 source = new Mesh { indexFormat = source.indexFormat, vertices = source.vertices, triangles = indices.ToArray() };
                 solids.Add(source);
             }
+            if (PlankDamage.Timber(part.name))
+            {
+                for (int i=0; i<planks.Length; i++)
+                {
+                    var panel = new GameObject($"Brig {i} {part.name}") { layer = ShipLayer(i) };
+                    panel.transform.SetParent(part.transform, false);
+                    var wood = panel.AddComponent<MeshCollider>();
+                    wood.sharedMesh = source;
+                    hull.Add(wood);
+                    planks[i].Add(part,wood);
+                }
+                return;
+            }
             var collider = part.gameObject.AddComponent<MeshCollider>();
             collider.sharedMesh = source;
-            string name = part.name;
-            if (name.EndsWith("shell") || name.EndsWith("wales and gilding") || name.EndsWith("bulwarks") ||
-                name.EndsWith("oak frames") || name.Contains("solid stern") || name.Contains("cutwater") ||
-                name.StartsWith("Weather deck") || name.StartsWith("Rudder")) hull.Add(collider);
+            if (part.name.StartsWith("Rudder")) hull.Add(collider);
         }
 
         internal void Close()
         {
+            foreach (var panel in planks) panel.Close();
             foreach (var mesh in solids) Object.Destroy(mesh);
             foreach (var mesh in surfaces) Object.Destroy(mesh);
             if (scene.IsValid() && scene.isLoaded) SceneManager.UnloadSceneAsync(scene);
@@ -124,6 +137,7 @@ namespace PirateGame.Gunnery
 
         internal void Sync(int index)
         {
+            planks[index].Sync(Brigs[index]);
             for (int panel = 0; panel < cuts.Length; panel++)
             {
                 var state = Brigs[index].Cloth(panel);
@@ -134,7 +148,11 @@ namespace PirateGame.Gunnery
         internal void Apply(Contact hit)
         {
             ref var brig = ref Brigs[hit.Index];
-            if (hit.Kind == GunCycle.Impact.Wood) brig.Hit(hit.Mark, hit.Time);
+            if (hit.Kind == GunCycle.Impact.Wood)
+            {
+                brig.Hit(hit.Mark, hit.Time);
+                planks[hit.Index].Sync(brig);
+            }
             if (hit.Kind != GunCycle.Impact.Canvas || !brig.Afloat(hit.Time)) return;
 
             // Sphere casts don't supply reliable texture coordinates. Find the
@@ -221,7 +239,7 @@ namespace PirateGame.Gunnery
                 var delta = Local(brig.At(i, end), b) - from;
                 float distance = delta.magnitude;
                 if (distance < .00001f || !geometry.SphereCast(from, Radius, delta / distance,
-                        out var hit, distance, 1 | 1 << ClothLayer(i), QueryTriggerInteraction.Ignore)) continue;
+                        out var hit, distance, 1 | 1 << ShipLayer(i), QueryTriggerInteraction.Ignore)) continue;
                 float t = Mathf.Lerp(start, end, hit.distance / distance);
                 if (!brig.Visible(t)) continue;
                 var pose = brig.At(i, t);
