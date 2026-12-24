@@ -22,6 +22,8 @@ namespace PirateGame
                 Range.Sync(i);
             }
             Range.JackalHull.Tear(new PatrolRange.Contact { Panel=0 });
+            // Exercise the reliable cut update beside the fleet and crew snapshots.
+            HitHull(1,new Vector3(2,-1.59f,0),HullDamage.DrillDamage);
             // Let the existing server input path handle the repair.
             foreach (var person in crew.Values)
                 person.Pose.Feet = new Vector3(1.3f,0,0);
@@ -62,6 +64,30 @@ namespace PirateGame
             }
             Range.Reset();
             Debug.Log($"Fleet cloth passed {count} panels x 4 impacts");
+            // Hit the same plank twice on each hull. Wave contact must be
+            // sampled independently for every berth and every moving slot.
+            for (int i=0;i<PatrolBrig.Count;i++)
+            {
+                var pose=Range.Brigs[i].At(0);
+                var centre=pose.position+pose.rotation*new Vector3(0,-1.5f,-2.8f);
+                for (int j=0;j<2;j++)
+                {
+                    Verify(Range.Sweep(centre+pose.rotation*Vector3.right*6,centre,0,0,out var hit)
+                        && hit.Index==i && hit.Kind==GunCycle.Impact.Wood,"waterline hit "+i);
+                    Range.Apply(hit,1);
+                }
+                if ((i&1)==0) Verify(Range.Brigs[i+1].Health==100,"separate hulls");
+            }
+            var waves=new Sailing.State();
+            for (int tick=0;tick<600;tick++)
+            {
+                waves.Seconds+=.02f;
+                Range.Step(ref waves,.02f);
+            }
+            for(int i=0;i<PatrolBrig.Count;i++)
+                Verify(Range.Brigs[i].WaterLevel>0 && Range.Brigs[i].Afloat(waves.Seconds),"wave flooding "+i);
+            Debug.Log("Fleet waterline hits and flooding passed");
+            Range.Reset();
             var target=Range.JackalHull;
             var frame=new Ocean.Frame(default);
             for (int i=0;i<2;i++)
@@ -141,6 +167,8 @@ namespace PirateGame
                     yield return null;
                 mendForTest=false;
                 Verify(Range.JackalHull.Health(0)==100,"network repair");
+                Verify(Hull.Cuts.Count==1 && Hull.Cuts[0].Open && Hull.Leaks==1 && Hull.Water>0,
+                    "mending canvas must leave the hull breach open");
                 Debug.Log("Network fleet passed");
                 yield return new WaitForSeconds(2);
                 Application.Quit();

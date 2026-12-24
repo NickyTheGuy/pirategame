@@ -12,7 +12,7 @@ See [naval combat direction](docs/design-direction.md) for playtest findings, ag
 
 Open `Builds/Client/PirateGame.exe` on Windows, [launch the macOS player](#macos-playtest-on-apple-silicon), or press Play in Unity's Bootstrap scene.
 
-- **Singleplayer** goes straight to the deck without starting a server. Use `-solo` to skip the menu during testing.
+- **Singleplayer** starts on the Jackal at [Windward Banks III](docs/windward-voyage.md). Hold **M** to view the chart while sailing. Multiplayer uses the open ocean. Use `-solo` to skip the menu during testing.
 - **Multiplayer** waits for a dedicated server on this computer by default. You can start the server before or after selecting it. Cancel or press Esc to go back. For a LAN server, launch with `-connect <server-ipv4>` to join directly.
 - Walk with **WASD**, look with the mouse and jump on the upper deck with **Space**. Walk up the two stern steps and around either side of the wheel. Walk down the stairs from the bow side of the hatch or drop through the open end by the mast. Walk toward the bow up the stairs to return. The shipwright bench is aft on the port side of the lower deck. **Esc** opens the in-game menu. Solo movement pauses while the menu is open. A multiplayer crew keeps playing.
 - Turn around, climb the stern steps and look at the wheel. Press **E** or **left click** to take it. Tap **W/S** to step between furled, quarter, half and full sail. Hold **A/D** to turn the wheel, then release to keep that angle. Hold **Space** to wind it back to center. The mouse orbits the camera, which pulls back with speed. Press **E** to leave. The wheel and sails stay set. Furl early to coast to a stop.

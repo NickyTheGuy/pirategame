@@ -153,6 +153,20 @@ namespace PirateGame
             SetupRig();
         }
 
+        internal void SetArchipelago(WindwardMap map)
+        {
+            bool active = map;
+            if (active)
+            {
+                ocean.SetTexture("_Sounding", map.Sounding);
+                ocean.SetVector("_ChartBasis", WindwardMap.ChartBasis);
+            }
+
+            viewer.GetComponent<Camera>().farClipPlane = active ? 12000 : 700;
+            sky.SetFloat("_Archipelago", active ? 1 : 0);
+            ocean.SetFloat("_Archipelago", active ? 1 : 0);
+        }
+
         // Closely spaced vertices around the hull, widening continuously towards the horizon.
         void CreateSurface()
         {
@@ -180,7 +194,7 @@ namespace PirateGame
                 name = "Swell", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
                 vertices = points, triangles = triangles
             };
-            water.bounds = new Bounds(Vector3.zero, new Vector3(650, 16, 650));
+            water.bounds = new Bounds(Vector3.zero, new Vector3(20000, 16, 20000));
             water.UploadMeshData(true); // Only the vertex shader moves the surface.
             surface = new GameObject("Ocean surface").transform;
             surface.gameObject.AddComponent<MeshFilter>().sharedMesh = water;
