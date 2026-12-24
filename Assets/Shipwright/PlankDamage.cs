@@ -81,6 +81,7 @@ namespace PirateGame.Shipwright
         readonly PlankCutter cutter = new();
         PatrolBrig previous;
         readonly int[] severity = new int[HullDamage.Count];
+        readonly float[] heights = new float[HullDamage.Count];
 
         // Physics owns a separate set of wood panels for each brig. Intact
         // colliders share the imported mesh until a second hit opens a passage.
@@ -154,7 +155,9 @@ namespace PirateGame.Shipwright
                 var s = hull.Sections[i];
                 int next = s.Holes > 1 ? 2 : s.CanPatch || s.Patched ? 1 :
                     s.Health < HullDamage.MaxHealth ? -1 : 0;
-                changed |= severity[i] != next;
+                float height = BreachView.Height(s.Height);
+                changed |= severity[i] != next || (next != 0 && heights[i] != height);
+                heights[i] = height;
                 severity[i] = next;
             }
             if (!changed) return;
@@ -163,7 +166,7 @@ namespace PirateGame.Shipwright
             {
                 int stage = severity[i];
                 if (stage == 0) continue;
-                var breach = BreachView.Location(i);
+                var breach = BreachView.Location(i, heights[i]);
                 damage.Add(new Break(breach.position, breach.rotation * Vector3.forward,
                     i + 11, stage == 2, stage < 0 ? .48f : .84f));
             }

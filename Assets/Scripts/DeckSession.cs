@@ -421,7 +421,7 @@ namespace PirateGame
         {
             if(Time.fixedTime>=nextRoster && (nextRoster==0 || Hands.Roster.Count>0)) SendRoster();
             nextSend = Time.fixedTime + .039f;
-            const int hullBytes = 5 + HullDamage.Count * 16;
+            const int hullBytes = 5 + HullDamage.Count * 17;
             using var packet = new FastBufferWriter(4 + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * 28 + hullBytes +
                 PatrolBrig.Count * FastBufferWriter.GetWriteSize<PatrolBrig>() +
                 GunBattery.Count * FastBufferWriter.GetWriteSize<GunBattery.State>(), Allocator.Temp);
@@ -443,6 +443,8 @@ namespace PirateGame
             {
                 packet.WriteValueSafe(section.Health);
                 packet.WriteValueSafe(section.Patched);
+                // Depth in centimetres only positions the shared repair marker.
+                packet.WriteValueSafe((byte)Mathf.Clamp(Mathf.RoundToInt(-100 * section.Height), 0, 255));
                 packet.WriteValueSafe((byte)Mathf.Min(255, section.Holes));
                 packet.WriteValueSafe((byte)Mathf.Min(255, section.Wet));
                 packet.WriteValueSafe(section.Worker);
@@ -498,6 +500,8 @@ namespace PirateGame
                 ref var section = ref Hull.Sections[i];
                 reader.ReadValueSafe(out section.Health);
                 reader.ReadValueSafe(out section.Patched);
+                reader.ReadValueSafe(out byte depth);
+                section.Height = depth * -.01f;
                 reader.ReadValueSafe(out byte holes);
                 reader.ReadValueSafe(out byte wet);
                 section.Holes = holes;

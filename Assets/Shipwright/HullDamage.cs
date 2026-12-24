@@ -19,7 +19,7 @@ namespace PirateGame.Shipwright
             internal bool Wet;
         }
 
-        // Locations stay on the authority. Replicas need only counts for the station and jet.
+        // Full locations stay on the authority. The station displays the lowest opening.
         internal readonly List<Hole>[] Openings = new List<Hole>[Count];
 
         public struct Section
@@ -29,6 +29,7 @@ namespace PirateGame.Shipwright
             public float Progress;
             public ulong Worker;
             public int Holes, Wet;
+            public float Height;
             public bool CanPatch => Holes > 0;
             public bool Leaking => Wet > 0;
             public float Flow => Wet * PerHole;
@@ -114,10 +115,12 @@ namespace PirateGame.Shipwright
             Stop(ref s);
             s.Health = (byte)Math.Max(0, s.Health - strength);
             // Square hits near the surface can punch straight through sound planks.
+            if (!s.CanPatch) s.Height = y;
             if (s.Health <= BreachAt || (aboveSea <= WaterlineBand && normalPower >= .75f))
             {
                 bool wet = y <= Waterline;
                 Openings[index].Add(new Hole { X = x, Y = y, Z = z, Wet = wet });
+                s.Height = Math.Min(s.Height, y);
                 s.Patched = false;
                 s.Holes++;
                 if (wet) s.Wet++;
@@ -165,6 +168,11 @@ namespace PirateGame.Shipwright
                     holes.RemoveAt(lowest);
                     s.Holes--;
                     s.Patched = !s.CanPatch;
+                    if (s.CanPatch)
+                    {
+                        s.Height = holes[0].Y;
+                        for (int i = 1; i < holes.Count; i++) s.Height = Math.Min(s.Height, holes[i].Y);
+                    }
                     Stop(ref s);
                 }
                 return;

@@ -22,6 +22,16 @@ namespace PirateGame.Shipwright
             shot.Hit(4, -1, 0, 25, 0, .95f, 1.4f);
             Check(shot.Leaks == 2 && !shot.Sections[1].Leaking, "high follow-up opens dry hole");
             const float floor = HullDamage.Floor;
+            shot.Hit(5, -1, 0, 50, -.2f);
+            shot.Step(10);
+            Check(shot.Sections[1].Health == 0 && shot.Sections[1].Height == -.2f && shot.Water == 0,
+                "high holes stay dry at zero strength");
+            shot.Hit(6, -1, 0, 25, -1.8f);
+            shot.Step(4);
+            Check(shot.Sections[1].Height == -1.8f && shot.Water == 5, "lowest hole floods");
+            shot.Work(1, -1, floor, 0, HullDamage.Repair, 3);
+            shot.Step(4);
+            Check(shot.Sections[1].Height == -.2f && shot.Water == 5, "next hole stays high");
             var hull = new HullDamage();
             Check(hull.Integrity == 100 && hull.Water == 0 && !hull.Lost, "new voyage");
             for (int i = 0; i < HullDamage.Count; i++)

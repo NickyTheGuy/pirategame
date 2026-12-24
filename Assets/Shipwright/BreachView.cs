@@ -94,11 +94,15 @@ namespace PirateGame.Shipwright
             return t;
         }
 
-        internal static Pose Location(int index)
+        int station;
+        // Keep the station within the accessible hold, including damage above the ceiling.
+        internal static float Height(float y) => Mathf.Clamp(y, -1.98f, -.44f);
+
+        internal static Pose Location(int index, float height)
         {
             int side = HullDamage.Side(index);
             float z = HullDamage.Station(index);
-            const float y = -1.59f;
+            float y = Height(height);
             float width = HoldWater.Inside(z, y);
             return new Pose(new Vector3(side * (width - .055f), y, z), Quaternion.LookRotation(new Vector3(-side,
                 (HoldWater.Inside(z, y+.05f) - width)*20, (HoldWater.Inside(z+.05f,y) - width)*20)));
@@ -108,8 +112,7 @@ namespace PirateGame.Shipwright
         {
             kit = shared;
             side = HullDamage.Side(index);
-            var location = Location(index);
-            transform.SetLocalPositionAndRotation(location.position, location.rotation);
+            station = index;
             Transform Group(string name)
             {
                 var t = new GameObject(name).transform;
@@ -142,6 +145,11 @@ namespace PirateGame.Shipwright
 
         public void Show(HullDamage.Section s, float time, bool paused, float level)
         {
+            if (transform.localPosition.y != Height(s.Height))
+            {
+                var location = Location(station, s.Height);
+                transform.SetLocalPositionAndRotation(location.position, location.rotation);
+            }
             boards.gameObject.SetActive(s.Patched);
             stream.gameObject.SetActive(s.Leaking);
             float severity = s.Flow > 2 ? 1.4f : s.Leaking ? 1 : .68f;

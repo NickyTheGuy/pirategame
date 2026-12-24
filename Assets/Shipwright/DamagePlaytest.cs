@@ -169,13 +169,33 @@ namespace PirateGame.Shipwright
             if (deck.IsSolo)
             {
                 yield return Capture("HullDry");
+                // Reproduce high hits into an already exhausted section, then a submerged hit.
+                // Leave time to the normal voyage and wave simulation throughout this check.
+                deck.HitHull(100, new Vector3(2,0,.08f),25);
+                deck.HitHull(101, new Vector3(2,0,.08f),25);
+                yield return new WaitForSeconds(1);
+                Check(hull.Sections[4].Health == 0 && hull.Sections[4].Holes == 2 &&
+                    hull.Water == 0 && BreachView.Height(hull.Sections[4].Height) > Ocean.Level, "dry high holes");
+                yield return Capture("HullHigh");
+                deck.HitHull(102, new Vector3(2,-1.85f,.08f),25);
+                yield return new WaitForSeconds(1);
+                Check(hull.Water > 0 && hull.Sections[4].Wet == 1 &&
+                    hull.Sections[4].Height == -1.85f, "submerged opening takes water");
+                yield return Capture("HullLow");
+                held = HullDamage.Repair;
+                yield return new WaitForSeconds(hull.PatchSeconds + .1f);
+                held = 0;
+                float remaining = hull.Water;
+                yield return new WaitForSeconds(.3f);
+                Check(hull.Sections[4].Holes == 2 && hull.Sections[4].Height == 0 &&
+                    hull.Water == remaining, "patching low opening leaves dry high holes");
                 for (int i=0; i<HullDamage.Count; i++)
                     deck.HitHull((ulong)i,new Vector3(HullDamage.Side(i)*2,-1.59f,HullDamage.Station(i)),55);
                 hull.Step(6);
                 stage = 4;
                 yield return new WaitForSeconds(.25f);
                 yield return Capture("HullFlood");
-                hull.Step(20);
+                hull.Step(25);
                 yield return new WaitForSeconds(.2f);
                 Check(hull.Lost && deck.StationLocked,"sinking");
                 yield return new WaitForSeconds(4.2f);

@@ -28,9 +28,12 @@ namespace PirateGame
             void Tick()
             {
                 var before = new Ocean.Frame(ship.Ship);
-                ship.Step(dt);
+                ship.Heel = Hull.Heel;
+                ship.Step(dt, Hull.Water / HullDamage.Capacity);
                 Range.Step(ref ship.Ship,dt);
-                Enemy.Step(this,before,new Ocean.Frame(ship.Ship),ship.Ship.Canvas,dt);
+                var now = new Ocean.Frame(ship.Ship);
+                Enemy.Step(this,before,now,ship.Ship.Canvas,dt);
+                Ocean.Flood(Hull, new UnityEngine.Pose(now.Origin, now.Rotation), now.Time, dt);
             }
 
             Reset(0);
@@ -47,6 +50,7 @@ namespace PirateGame
             for (int i=0; i<30; i++) Tick();
             Verify(Enemy.Guns[0].Shot==0,"lost aft angle");
 
+            int breached=0, flooded=0;
             int hits=0, shots=0, wood=0, pairs=0, movingShots=0, movingHits=0;
             for (int run=0; run<20; run++)
             {
@@ -90,7 +94,10 @@ namespace PirateGame
                         if (gun.Impact==GunCycle.Impact.Wood) wood++;
                     }
                 }
+                if (Hull.Leaks > 0) breached++;
+                if (Hull.Water > 0) flooded++;
             }
+            Debug.Log($"Patrol damage in 20 passes: {breached} breached, {flooded} took water");
             Debug.Log($"Broadside sample: {hits}/{shots} connected, {wood} hull, {pairs} pairs");
             Debug.Log($"At rest: {hits-movingHits}/{shots-movingShots}, half sail: {movingHits}/{movingShots}");
             Verify(pairs>10 && wood>0 && hits<shots,"physical hits and misses");

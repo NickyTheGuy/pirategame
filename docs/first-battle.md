@@ -36,6 +36,12 @@ Try low shots on the port target, then sail straight at half sail to trade fire.
 
 **Captain handoff.** Solo repair, bailing, loss and reset passed. Two clients on a local dedicated server agreed on a 39.7 m pass and completed the repair drill, including takeover after a disconnect. Internet latency remains untested. The station shows one combined stream per section. Each brig still displays the five most recent impact marks, while older openings continue admitting water.
 
+The lead saw dry holes drawn below the waterline. The old station drew every strike at the same depth. It now follows the lowest open hole, limited to the accessible height of the hold. The lead chose to keep the patrol’s aim and actual wave contact unchanged. Zero strength alone never admits water.
+
+In the seeded broadside drill, 11 of 20 close exchanges opened holes on the Jackal and two admitted water within the 20 seconds simulated per exchange. These short samples do not predict how long a full fight will last. The solo damage drill confirmed that patching the submerged hole stops the flow while the high openings stay dry.
+
+![Water entering the same section after a low hit](jackal-low-breach.png)
+
 ## Agreed encounter behavior
 
 - **Contact.** The patrol is hostile once it spots you. Use range and unobstructed sight lines. Firing on it alerts it even from outside normal sight range. Pursue while catching up is plausible. Gradually abandon a chase after losing sight or falling too far behind. This brig fights to the end while engaged. Flight and surrender can vary by opponent later.
