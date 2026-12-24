@@ -40,6 +40,8 @@ namespace PirateGame
             public readonly Inventory Bag = Inventory.Sailor();
             public int SentBag = -1, SentChest = -1;
             public Pose Pose;
+            public Vector3 BeforeHelm;
+            public CharacterHealth Health;
             public Command Input;
             public float LastInput;
             public DeckLayout.Motion Motion;
@@ -89,16 +91,16 @@ namespace PirateGame
         }
         public int LocalGun => Playing ? Battery.Held(LocalId) : -1;
         static bool BetweenDecks(Vector3 p) => p.y < 0 && p.y > DeckLayout.Hold;
-        public int NearbyGun => Playing && !Piloting && !atStation && !Hull.Lost && crew.TryGetValue(LocalId, out var me)
+        public int NearbyGun => Playing && !StationLocked && crew.TryGetValue(LocalId, out var me)
             && me.Pose.Feet.y == 0 ? Battery.Nearest(me.Pose.Feet) : -1;
-        public bool StationLocked => Piloting || atStation || LocalGun >= 0 || Hull.Lost;
+        public bool StationLocked => Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled;
         public bool IsSolo => solo;
 
         public Shipwright.ShipwrightPreview Shipyard { get; private set; }
 
         public bool TryRefit(Shipwright.Refit plan)
         {
-            if (!Playing || !solo || Hull.Lost || Piloting || LocalGun>=0 || !crew.TryGetValue(LocalId,out var sailor)) return false;
+            if (!Playing || !solo || Hull.Lost || LocalHealth.Disabled || Piloting || LocalGun>=0 || !crew.TryGetValue(LocalId,out var sailor)) return false;
             var p=sailor.Pose.Feet;
             if (BetweenDecks(p) || !DeckLayout.StationClear(p.x,p.z,p.y<0,plan.EmptyMask)) return false;
             if (!Chest.ResizeLoot(plan.Totals().Crates)) return false;
@@ -122,8 +124,10 @@ namespace PirateGame
 
         public void Begin(NetworkManager manager)
         {
-            Range = new PatrolRange(HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
+            Range = new PatrolRange(healthDrill || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
                 HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest"));
+            Range.JackalHull.CheckCrew = CheckCrew;
+            Watch = new CrewWatch(this);
             Battery = new GunBattery(Range);
             Enemy = new PatrolBattery();
             network = manager;
@@ -224,7 +228,7 @@ namespace PirateGame
             sawJump = sawWalk = false;
             if (solo)
             {
-                crew[LocalId] = new Sailor { Pose = Spawn(LocalId) };
+                crew[LocalId] = JoinDeck(LocalId);
                 Debug.Log("Solo voyage started");
                 if (HasFlag("-repairPreview")) Drill(crew[LocalId].Pose.Feet);
                 if (System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-jackalTest"))
@@ -238,6 +242,7 @@ namespace PirateGame
             else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
+            if (healthDrill) StartCoroutine(HealthTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
             if (HasFlag("-sailTest")) StartCoroutine(SailPlaytest.Run(this, view));
@@ -305,7 +310,7 @@ namespace PirateGame
                 }
                 sentRevision = 0; // Include the complete plank history for a new sailor.
                 nextRoster=0;
-                crew[e.ClientId] = new Sailor { Pose = Spawn(e.ClientId) };
+                crew[e.ClientId] = JoinDeck(e.ClientId);
                 if (HasFlag("-inventoryTest")) crew[e.ClientId].Pose.Feet=ChestTestPosition;
                 if (repairPreview && drillId == 0) Drill(crew[e.ClientId].Pose.Feet);
             }
@@ -324,7 +329,7 @@ namespace PirateGame
 
         public void GunCommand(int index, GunBattery.Action kind, float traverse = 0, float elevation = 0)
         {
-            if (!Playing || InMenu || atStation || index < 0 || index >= GunBattery.Count) return;
+            if (!Playing || InMenu || atStation || LocalHealth.Disabled || index < 0 || index >= GunBattery.Count) return;
             var request = new GunBattery.Request
             {
                 Index = index, Kind = kind, Turn = Battery.Guns[index].Turn,
@@ -349,7 +354,8 @@ namespace PirateGame
 
         void ApplyGun(ulong id, GunBattery.Request request)
         {
-            if (sailing.Ship.Pilot == id || Hull.Lost || !crew.TryGetValue(id, out var sailor) || BetweenDecks(sailor.Pose.Feet)) return;
+            if (sailing.Ship.Pilot == id || Hull.Lost || !crew.TryGetValue(id, out var sailor) ||
+                sailor.Health.Disabled || BetweenDecks(sailor.Pose.Feet)) return;
             if (!Battery.Apply(id, sailor.Pose.Feet, request, AuthorityFrame)) return;
             if (request.Kind == GunBattery.Action.Take || request.Kind == GunBattery.Action.Leave)
             {
@@ -361,7 +367,7 @@ namespace PirateGame
 
         void ReceiveInput(ulong id, FastBufferReader reader)
         {
-            if (!crew.TryGetValue(id, out var sailor) || !reader.TryBeginRead(17)) return;
+            if (!crew.TryGetValue(id, out var sailor) || sailor.Health.Disabled || !reader.TryBeginRead(17)) return;
             reader.ReadValueSafe(out Vector2 move);
             reader.ReadValueSafe(out float yaw);
             reader.ReadValueSafe(out byte buttons);
@@ -389,6 +395,7 @@ namespace PirateGame
                 command.Buttons &= WorkMask;
             }
             else if (!network.IsServer || !network.IsListening) return;
+            if (healthDrill && !Hull.Lost) StageHealthTest();
             if (!Hull.Lost) Simulate(Time.fixedDeltaTime);
             else if (sailing.Ship.Foundering < 1)
             {
@@ -421,6 +428,11 @@ namespace PirateGame
             foreach (var entry in crew)
             {
                 var sailor = entry.Value;
+                if (sailor.Health.Disabled)
+                {
+                    Recover(entry.Key,sailor,dt);
+                    continue;
+                }
                 if (entry.Key == sailing.Ship.Pilot)
                 {
                     sailor.Pose.Yaw = 0;
@@ -523,7 +535,8 @@ namespace PirateGame
             if(Time.fixedTime>=nextRoster && (nextRoster==0 || Hands.Roster.Count>0)) SendRoster();
             nextSend = Time.fixedTime + .039f;
             const int hullBytes = 5 + HullDamage.Count * 19;
-            using var packet = new FastBufferWriter(4 + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * 28 + hullBytes +
+            int sailorBytes = 28 + FastBufferWriter.GetWriteSize<CharacterHealth>();
+            using var packet = new FastBufferWriter(4 + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * sailorBytes + hullBytes +
                 2 * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>() + 4 +
                 GunBattery.Count * FastBufferWriter.GetWriteSize<GunBattery.State>(), Allocator.Temp);
             packet.WriteValueSafe(sailing.Ship);
@@ -534,6 +547,7 @@ namespace PirateGame
                 packet.WriteValueSafe(pair.Value.Pose.Feet);
                 packet.WriteValueSafe(pair.Value.Pose.Yaw);
                 packet.WriteValueSafe(Hull.Stroke(pair.Key));
+                packet.WriteValueSafe(pair.Value.Health);
             }
             foreach (var pose in Watch.Poses) packet.WriteValueSafe(pose);
             foreach (var gun in Battery.Guns) packet.WriteValueSafe(gun);
@@ -556,10 +570,14 @@ namespace PirateGame
             // Each tier pair and each group of guns fits an unfragmented datagram.
             for (int tier=0;tier<3;tier++)
             {
-                using var pair=new FastBufferWriter(4+2*FastBufferWriter.GetWriteSize<PatrolBrig>(),Allocator.Temp);
+                int watchBytes = Range.Watch[tier*2].Length * FastBufferWriter.GetWriteSize<PatrolRange.Watchman>();
+                using var pair=new FastBufferWriter(4+2*(FastBufferWriter.GetWriteSize<PatrolBrig>()+watchBytes),Allocator.Temp);
                 pair.WriteValueSafe(tier);
-                pair.WriteValueSafe(Range.Brigs[tier*2]);
-                pair.WriteValueSafe(Range.Brigs[tier*2+1]);
+                for (int i=tier*2; i<tier*2+2; i++)
+                {
+                    pair.WriteValueSafe(Range.Brigs[i]);
+                    foreach (var hand in Range.Watch[i]) pair.WriteValueSafe(hand);
+                }
                 network.CustomMessagingManager.SendNamedMessageToAll(FleetMessage,pair,NetworkDelivery.UnreliableSequenced);
             }
             for(int start=0;start<Enemy.Guns.Length;start+=8)
@@ -579,6 +597,7 @@ namespace PirateGame
             for (int i=tier*2;i<tier*2+2;i++)
             {
                 reader.ReadValueSafe(out Range.Brigs[i]);
+                for (int j=0; j<Range.Watch[i].Length; j++) reader.ReadValueSafe(out Range.Watch[i][j]);
                 Range.Sync(i);
             }
         }
@@ -609,6 +628,7 @@ namespace PirateGame
                     if (view && id != network.LocalClientId) sailor.Model = view.MakeSailor(id, feet);
                     if (eyes && id == network.LocalClientId) eyes.transform.position = feet + Vector3.up * EyeHeight;
                 }
+                reader.ReadValueSafe(out sailor.Health);
                 sailor.Pose = new Pose { Feet = feet, Yaw = yaw };
             }
             for(int i=0;i<Crew.Capacity;i++) reader.ReadValueSafe(out Watch.Poses[i]);
@@ -641,6 +661,7 @@ namespace PirateGame
         void Update()
         {
             if (!Playing) return;
+            if (LocalHealth.Disabled && Shipyard && Shipyard.IsOpen) Shipyard.Toggle();
             if (eyes) InventoryInput();
             if (!helmTest) command.Move = Vector2.zero;
             command.Buttons &= unchecked((byte)~WorkMask);
@@ -696,8 +717,9 @@ namespace PirateGame
                 var pose = pair.Value.Pose;
                 if (pair.Key == LocalId)
                 {
-                    if (StationLocked) continue;
-                    eyes.transform.position = Vector3.Lerp(eyes.transform.position, pose.Feet + Vector3.up * EyeHeight, blend);
+                    if (Piloting || atStation || LocalGun >= 0 || Hull.Lost) continue;
+                    float height = pair.Value.Health.Dead ? .42f : EyeHeight;
+                    eyes.transform.position = Vector3.Lerp(eyes.transform.position, pose.Feet + Vector3.up * height, blend);
                     var level = Quaternion.Inverse(Sea.Rotation) * Quaternion.Euler(0, display.Heading, 0);
                     eyes.transform.rotation = Quaternion.Slerp(Quaternion.identity, level, .42f) *
                         Quaternion.Euler(pitch, command.Yaw, 0);
@@ -705,9 +727,16 @@ namespace PirateGame
                 else if (pair.Value.Model)
                 {
                     var model = pair.Value.Model;
+                    bool alive = !pair.Value.Health.Dead;
+                    if (model.gameObject.activeSelf != alive)
+                    {
+                        model.position = pose.Feet;
+                        model.gameObject.SetActive(alive);
+                    }
+                    if (!alive) continue;
                     var feet = pair.Key == sailing.Ship.Pilot ? HelmStance : pose.Feet;
                     model.position = Vector3.Lerp(model.position, feet, blend);
-                    model.rotation = Quaternion.Euler(0, pose.Yaw, 0);
+                    model.rotation = Quaternion.Euler(pair.Value.Health.Disabled ? 15 : 0, pose.Yaw, 0);
                 }
             }
         }

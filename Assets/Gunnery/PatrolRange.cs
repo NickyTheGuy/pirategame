@@ -159,6 +159,7 @@ namespace PirateGame.Gunnery
             underFire = false;
             for (int i = 0; i < Brigs.Length; i++)
             {
+                Muster(i);
                 hulls[i] = new HullDamage();
                 Brigs[i] = Spawn(i, 0);
                 Sync(i);
@@ -270,6 +271,12 @@ namespace PirateGame.Gunnery
         {
             ref var brig = ref Brigs[hit.Index];
             if (hit.Index%2 == 1 && brig.Afloat(hit.Time)) underFire = true;
+            if (hit.Kind == GunCycle.Impact.Character)
+            {
+                if (brig.Afloat(hit.Time))
+                    Watch[hit.Index][(int)hit.Sailor].Health.CannonHit(hit.Travel);
+                return;
+            }
             if (hit.Kind == GunCycle.Impact.Wood)
             {
                 if (!brig.Afloat(hit.Time) || hit.Blade) return;
@@ -339,6 +346,7 @@ namespace PirateGame.Gunnery
             for (int i = 0; i < Brigs.Length; i++)
             {
                 if (!Brigs[i].Afloat(ship.Seconds)) continue;
+                StepWatch(i,dt);
                 if (hulls[i].Leaks == 0) continue;
                 Ocean.Flood(hulls[i], Brigs[i].At(ship.Seconds), ship.Seconds, dt);
                 Brigs[i].SampleHull(hulls[i], ship.Seconds);
@@ -359,6 +367,7 @@ namespace PirateGame.Gunnery
                             Vector2.Distance(Brigs[j].Position,fresh.Position)<34) clear=false;
                     if (!clear) continue;
                     fresh.SampleTime=ship.Seconds;
+                    Muster(i);
                     hulls[i] = new HullDamage();
                     brig=fresh;
                     Sync(i);
@@ -371,6 +380,8 @@ namespace PirateGame.Gunnery
         internal struct Contact
         {
             internal int Index, Panel;
+            internal ulong Sailor;
+            internal Vector3 Travel;
             internal bool Blade;
             internal GunCycle.Impact Kind;
             internal PatrolBrig.Mark Mark;
@@ -412,6 +423,20 @@ namespace PirateGame.Gunnery
                         hit.point = bearing + rotation * (rudder.point - bearing);
                         hit.normal = rotation * rudder.normal;
                         blade = true;
+                    }
+                }
+                if (brig.Afloat(start) && from.y+Mathf.Max(0,delta.y) > -Radius &&
+                    from.y+Mathf.Min(0,delta.y) < 1.1f+CharacterBody.Height+Radius)
+                {
+                    var shot = new CharacterSweep(from,delta,found || blade ? hit.distance : float.PositiveInfinity);
+                    var watch = Watch[i];
+                    for (int j=0; j<watch.Length; j++)
+                        if (!watch[j].Health.Dead) shot.Test((ulong)j,watch[j].Feet);
+                    if (shot.Found)
+                    {
+                        float time = Mathf.Lerp(start,end,shot.Fraction);
+                        contact = shot.Contact(brig.At(time),time,i);
+                        return true;
                     }
                 }
                 if (!found && !blade) continue;

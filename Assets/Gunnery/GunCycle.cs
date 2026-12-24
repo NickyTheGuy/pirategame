@@ -43,7 +43,7 @@ namespace PirateGame.Gunnery
             return true;
         }
 
-        public enum Impact { None, Water, Wood, Canvas, Spar }
+        public enum Impact { None, Water, Wood, Canvas, Spar, Character }
         internal float? LaunchTime;
         internal PatrolRange.Contact Contact;
         internal float FlightSeconds => (float)age;

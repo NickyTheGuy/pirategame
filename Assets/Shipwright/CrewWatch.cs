@@ -3,13 +3,14 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    internal enum TaskAtSea : byte { Ready, Walk, Repair, Bail, Gun }
+    internal enum TaskAtSea : byte { Ready, Walk, Repair, Bail, Gun, Stunned }
     internal struct WatchPose : Unity.Netcode.INetworkSerializeByMemcpy
     {
         internal Vector3 Feet;
         internal float Facing;
         internal TaskAtSea Action;
         internal int Recruit;
+        internal CharacterHealth Health;
     }
 
     // A tree of safe walking lanes, including both ends of the real stair slope.
@@ -26,9 +27,10 @@ namespace PirateGame.Shipwright
             new(-1.42f,Hold,.08f),new(1.42f,Hold,.08f),
             new(-1.29f,Hold,2.24f),new(1.29f,Hold,2.24f),
             new(-.28f,Hold,-1.24f),new(-.28f,Hold,-4.72f),
-            new(-1.21f,Hold,-4.86f),new(1.21f,Hold,-5.07f)
+            new(-1.21f,Hold,-4.86f),new(1.21f,Hold,-5.07f),
+            new(-1.15f,0,1.15f),new(-1.1f,0,3.16f) // Port recovery lane beside the hatch.
         };
-        static readonly int[] Parent = {-1,0,0,0,0,2,5,6,7,7,7,10,10,11,12,11,12,13,17,18,14};
+        static readonly int[] Parent = {-1,0,0,0,0,2,5,6,7,7,7,10,10,11,12,11,12,13,17,18,14,1,21};
         static readonly int[] Guns = {3,8,4,9};
         static readonly int[] Repairs = {19,13,15,20,14,16};
         static int Next(int here,int dest)
@@ -47,10 +49,47 @@ namespace PirateGame.Shipwright
             internal CrewAim.Solution aim;
             internal Duty order;
             internal readonly GunCycle forecast=new();
-            internal ulong Id => ulong.MaxValue-(ulong)home;
+            internal ulong Id => CrewWatch.Id(home-1);
         }
+        internal static ulong Id(int berth) => ulong.MaxValue-(ulong)(berth+1);
         readonly Worker[] team={new(){home=1},new(){home=2}};
         internal readonly WatchPose[] Poses=new WatchPose[Crew.Capacity];
+        readonly DeckSession deck;
+        internal CrewWatch(DeckSession deck=null) => this.deck=deck;
+
+        internal void Hit(ulong id,Vector3 travel,GunBattery battery,HullDamage hull)
+        {
+            for(int i=0;i<team.Length;i++)
+            {
+                if (id!=team[i].Id || Poses[i].Recruit==0) continue;
+                Release(team[i],battery,hull);
+                Poses[i].Health.CannonHit(travel);
+                Poses[i].Action=TaskAtSea.Stunned;
+            }
+        }
+
+        void Spawn(int i,Hand hand)
+        {
+            var w=team[i];
+            w.walk=default;
+            if (deck) w.walk.Blocked=(from,to)=>deck.Blocked(w.Id,from,to);
+            w.order=hand.Order;
+            var home=Stops[w.home];
+            var feet=deck ? deck.FreeSpawn(w.Id,home) : home;
+            w.step=NearestStop(feet);
+            Poses[i]=new WatchPose { Recruit=hand.Id, Feet=feet, Facing=i==0 ? 155 : -155 };
+        }
+
+        // A thrown hand can land on the other side of the mast or down the hatch.
+        // Rejoin the walking lanes from this deck, not the abandoned station.
+        static int NearestStop(Vector3 feet)
+        {
+            if (feet.y<0 && feet.y>Hold) return feet.z>2.2f ? 7 : 10;
+            int closest=feet.y<0 ? 10 : 0;
+            for (int i=closest+1;i<Stops.Length;i++)
+                if ((Stops[i].y<0)==(feet.y<0) && (feet-Stops[i]).sqrMagnitude < (feet-Stops[closest]).sqrMagnitude) closest=i;
+            return closest;
+        }
 
         public void Stop(GunBattery battery, HullDamage hull)
         {
@@ -82,11 +121,7 @@ namespace PirateGame.Shipwright
             {
                 if(Find(hand.Id)>=0) continue;
                 int i=Poses[0].Recruit==0 ? 0 : 1;
-                var w=team[i];
-                w.walk=default;
-                w.step=w.home;
-                w.order=hand.Order;
-                Poses[i]=new WatchPose { Recruit=hand.Id, Feet=Stops[w.step], Facing=i==0 ? 155 : -155 };
+                Spawn(i,hand);
             }
         }
 
@@ -106,6 +141,14 @@ namespace PirateGame.Shipwright
             }
             var dir=Stops[w.step]-pose.Feet;
             dir.y=0;
+            if (w.walk.Blocked?.Invoke(pose.Feet,pose.Feet+dir.normalized*.11f)==true)
+            {
+                // Pass another sailor on the right. Skip a crowded intermediate
+                // waypoint only on level ground, never a stair landing or a job.
+                if (w.step!=dest && w.step!=7 && w.step!=10 && dir.sqrMagnitude<.68f*.68f)
+                    w.step=Next(w.step,dest);
+                dir=Vector3.Cross(Vector3.up,dir.normalized);
+            }
             pose.Facing=Mathf.Atan2(dir.x,dir.z)*Mathf.Rad2Deg;
             pose.Action=TaskAtSea.Walk;
             w.walk.Step(ref pose.Feet,Vector3.ClampMagnitude(dir/dt,WalkSpeed)/DeckLayout.Speed,0,dt,empty);
@@ -122,6 +165,19 @@ namespace PirateGame.Shipwright
                 var w=team[i];
                 var other=team[1-i];
                 pose.Action=TaskAtSea.Ready;
+                if (pose.Health.Disabled)
+                {
+                    var delta=pose.Health.Step(dt);
+                    if (pose.Health.Dead)
+                    {
+                        if (pose.Health.Remaining<=0) Spawn(i,hand);
+                        continue;
+                    }
+                    pose.Action=TaskAtSea.Stunned;
+                    w.walk.Step(ref pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,battery.EmptyMask);
+                    if (!pose.Health.Disabled) w.step=NearestStop(pose.Feet);
+                    continue;
+                }
                 if(w.order==Duty.Shipwright) Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
                 else if(w.order==Duty.Gunner) Shoot(hand,w,other,ref pose,battery,range,frame,dt);
                 else if(!Walk(w,ref pose,w.home,battery.EmptyMask,dt)) pose.Facing=i==0 ? 155 : -155;

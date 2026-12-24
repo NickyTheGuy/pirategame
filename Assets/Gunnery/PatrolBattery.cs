@@ -3,7 +3,7 @@ using UnityEngine;
 namespace PirateGame.Gunnery
 {
     // One authority per voyage. The same gun snapshots drive both clients and solo.
-    internal sealed class PatrolBattery
+    internal sealed partial class PatrolBattery
     {
         internal const float Interval = .45f;
         internal const int Strength = 25;
@@ -152,6 +152,7 @@ namespace PirateGame.Gunnery
                 state.Impact = impact;
                 state.ImpactTime = cycle.LaunchTime.Value + cycle.FlightSeconds;
                 state.Normal = cycle.Contact.Normal;
+                if (impact == GunCycle.Impact.Character) deck.HitSailor(cycle.Contact);
                 if (impact == GunCycle.Impact.Canvas) hull.Tear(cycle.Contact);
                 if (impact == GunCycle.Impact.Wood)
                 {
@@ -183,7 +184,14 @@ namespace PirateGame.Gunnery
             var pose=brig.At(now.Time);
             var prior=brig.At(before.Time);
             for (int i=Start(tier);i<Start(tier+1);i++)
-                intercept[i]=Track(ref Guns[i],i,pose,prior,now,range,dt);
+            {
+                if (range.Manned(i)) intercept[i]=Track(ref Guns[i],i,pose,prior,now,range,dt);
+                else
+                {
+                    intercept[i]=0;
+                    StandDown(ref Guns[i],dt);
+                }
+            }
             for (int side=0;side<2;side++)
             {
                 int queue=2*tier+side;

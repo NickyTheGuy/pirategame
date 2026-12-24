@@ -85,7 +85,7 @@ namespace PirateGame.Gunnery
                 if (skimTime >= 0) Fan(age, sea.Time);
                 else if (impact == GunCycle.Impact.Canvas) Shreds(age);
                 else if (impact == GunCycle.Impact.Water) Splash(age, sea.Time);
-                else Strike(age,sea.Time);
+                else if (impact != GunCycle.Impact.Character) Strike(age,sea.Time);
                 for (int i = 0; i < vertices.Count; i++) vertices[i] = sea.ToDeck(vertices[i]);
                 right = camera.right;
                 up = camera.up;

@@ -151,7 +151,7 @@ namespace PirateGame
 
         bool ApplyMove(ulong id,MoveRequest request)
         {
-            if(!crew.TryGetValue(id,out var sailor) || Hull.Lost || sailing.Ship.Pilot==id ||
+            if(!crew.TryGetValue(id,out var sailor) || sailor.Health.Disabled || Hull.Lost || sailing.Ship.Pilot==id ||
                Battery.Held(id)>=0 || request.PersonalRevision!=sailor.Bag.Revision ||
                request.From<0 || request.To<0) return false;
             if(request.UsesChest && (request.ChestRevision!=Chest.Revision ||

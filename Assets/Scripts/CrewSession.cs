@@ -116,7 +116,7 @@ namespace PirateGame
         void ResetHands()
         {
             Hands=new Crew();
-            Watch=new CrewWatch();
+            Watch=new CrewWatch(this);
             CrewReady=false;
             nextRoster=0;
             displayHands?.Clear();
@@ -124,7 +124,7 @@ namespace PirateGame
 
         internal void GiveOrder(CrewAction action,int id)
         {
-            if(!Playing || !CrewReady || Hull.Lost) return;
+            if(!Playing || !CrewReady || Hull.Lost || LocalHealth.Disabled) return;
             if(solo)
             {
                 if(Hands.Apply(action,id)) Watch.Sync(Hands,Battery,Hull);
@@ -140,7 +140,7 @@ namespace PirateGame
 
         void TakeOrder(ulong sender, FastBufferReader reader)
         {
-            if(!network.IsServer || !crew.ContainsKey(sender) || Hull.Lost ||
+            if(!network.IsServer || !crew.TryGetValue(sender,out var sailor) || sailor.Health.Disabled || Hull.Lost ||
                !reader.TryBeginRead(FastBufferWriter.GetWriteSize<OrderRequest>())) return;
             reader.ReadValueSafe(out OrderRequest request);
             // Independent orders can arrive in one tick. Conflicting choices need fresh state.
