@@ -12,6 +12,8 @@ The client sends move direction, yaw and action bits. Offline play and the dedic
 
 Look at the wheel from the raised stern deck. Take it with E or left click, then tap W twice for half sail. Hold D briefly and release. The turn continues even if you press E to walk away. Another sailor can take over, inherit the wheel angle and hold Space to straighten it. Release Space early to keep a smaller turn. Tap S twice from half sail to furl and coast. Orbit with the mouse. Camera distance follows speed.
 
+Only the pilot sees the small dial at bottom right. Hold A for [port](helm-port.png) (red, left) or D for [starboard](helm-starboard.png) (green, right). The needle shows the rudder setting, even when the ship is stopped. Look forward from [behind the stern](rudder-port.png) to see the trailing edge swing the same way. Hold Space to bring the blade and needle back to centre. Everyone can see the blades move. The British patrol steers with its turns and the anchored brig stays centred.
+
 Compare a full-lock turn at half sail with one at full sail using the striped channel markers. They are temporary, fixed, non-solid reference points. The bow rises and falls over travelling swells. Turn broadside to feel the roll. The chase view follows the horizon, walking compensates for part of the tilt and gun sights stay aligned with the moving barrels. Wind, regional sea states and enemy AI are outside this test.
 
 The authority samples the sea at five points each tick and shares the resulting heave, pitch, roll, rates and wave time. Walking stays in deck coordinates. The client draws the displaced surface and both brigs in that frame. The sea has no effect on the steering or propulsion tuning.
@@ -110,6 +112,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 - Run `-solo -brigTest` or two `-connect 127.0.0.1 -brigTest` players on a fresh server. Check the high and low leak comparison, draft and recovery, duplicated fire requests, damage, sinking and replacement. The graphical solo run saves BrigStrike, BrigDamage, BrigSink and BrigReset under Builds.
 
 - Run the client with `-solo -helmTest` to walk to the wheel, accelerate, leave a turn unattended, interrupt centering and coast to a stop. The test also checks a turning launch and a single wave impact. Compare the two side views in Builds/Swell.png and Builds/SwellNext.png. For a handoff, start a fresh dedicated server and launch two clients together with `-connect 127.0.0.1 -helmTest`. Check for **Helm disconnect underway** on the first pilot and **Helm test passed** on the other.
+- In the graphical solo helm run, compare `Builds/HelmPort.png` and `Builds/HelmSpeed.png` with `BladePort.png` and `BladeStarboard.png` in the same folder. The dial should stay hidden in `WheelApproach.png`. The test also checks the patrol's blade contacts on both turns and clearance through its old position.
 
 - Open `Assets/Scenes/Bootstrap.unity`, press Play and stay at the main menu. Run **Pirate Game > Checks > Deck startup**. This starts a solo voyage, takes and releases the nearby gun, then returns to the menu. Check the Console for the pass message and no exceptions. Run this after changing ship rendering or refits. Headless tests skip the views.
 
@@ -140,3 +143,5 @@ The 21 m British patrol brig is original Pirate Game artwork by Codex for the di
 Red Jackal v01 is original project art created for Pirate Game with Codex and Blender 5.3 from the owner's approved sloop concept. The editable source and generation scripts are in the owner's RedJackal-Sloop-v01 package. The working asset is Assets/Resources/RedJackal.fbx. Its 10 original packed PNG images were extracted to JackalPaint with material names as filenames. No third-party ship meshes or textures were added. This local integration grants no separate redistribution license. Confirm rights before publishing.
 
 For re-export use metre units, -Z forward, Y up, FBX units scale, applied mesh modifiers, external textures, no animation, meshes and empties only. Retain the socket empties. Keep the wheel and cannon pivots separate and verify alignment before changing bounds.
+
+Keep `Rudder | stock axis Z` separate on both ships. Bind the shared `Rudder` after aligning each model to the deck. For a new stern design, check the hinge against both brass pins and verify the full 35° swing in each direction. Use the same bearing and deflection for projectile sweeps. A direct hit on the blade still damages the brig and throws splinters, but leaves no fixed hull scar.
