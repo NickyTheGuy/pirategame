@@ -14,6 +14,22 @@ namespace PirateGame.Shipwright
         public static Color Canvas(Part sail) => sail == Part.Storm ? new Color(.49f,.73f,.89f)
             : sail == Part.Racing ? new Color(1,.67f,.32f) : Color.white;
 
+        internal static float Hoist(float canvas) => Mathf.Lerp(.055f, 1, canvas);
+
+        internal static Transform Jackal()
+        {
+            var root = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("RedJackal")).transform;
+            root.name = "Red Jackal";
+            var helm = root.Find("Socket_Helm");
+            var starboard = root.Find("Socket_Starboard aft");
+            if (!helm || !starboard) throw new InvalidOperationException("Missing Red Jackal sockets");
+            if (helm.position.z > 0) root.Rotate(Vector3.up, 180, Space.World);
+            if (starboard.position.x < 0) root.localScale = Vector3.Scale(root.localScale, new Vector3(-1,1,1));
+            if (Vector3.Distance(helm.position, new Vector3(0,.45f,-9.565f)) > .02f)
+                throw new InvalidOperationException("Red Jackal FBX is out of scale");
+            return root;
+        }
+
         public static Matrix4x4 Align(Transform model)
         {
             Vector3 p = model.Find(Socket).localPosition;

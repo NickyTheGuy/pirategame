@@ -7,13 +7,14 @@ namespace PirateGame.Gunnery
 {
     // Both brigs share a single stationary copy of the actual FBX in its own physics scene.
     // Move the shot into target space instead of teleporting colliders on every preview sample.
-    internal sealed class PatrolRange
+    internal sealed class PatrolRange : IShotTarget
     {
         internal const float Radius = .1075f;
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
         readonly bool mooredDrill;
         readonly Scene scene;
         readonly PhysicsScene geometry;
+        internal readonly JackalTarget JackalHull;
 
         // Layer zero is shared fittings. Each brig has its own layer for cloth
         // and breakable timber, so cuts never affect the other ship.
@@ -75,6 +76,7 @@ namespace PirateGame.Gunnery
                 surfaces[i,p] = new Mesh { name = cloth.name };
                 Recut(i,p,default);
             }
+            JackalHull = new JackalTarget(scene);
             Physics.SyncTransforms();
             Reset();
         }
@@ -300,7 +302,7 @@ namespace PirateGame.Gunnery
         static Vector3 Local(Pose pose, Vector3 point) => Quaternion.Inverse(pose.rotation) * (point - pose.position);
 
         // Intervals are at most 20 ms. Transform BOTH ends so a rolling rail can sweep into a ball.
-        internal bool Sweep(Vector3 a, Vector3 b, float start, float end, out Contact contact)
+        public bool Sweep(Vector3 a, Vector3 b, float start, float end, out Contact contact)
         {
             contact = default;
             for (int i = 0; i < Brigs.Length; i++)
