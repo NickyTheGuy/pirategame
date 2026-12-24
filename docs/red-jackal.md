@@ -125,7 +125,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 - Run a graphical client with `-solo -flagTest` to check that all six Red Ensigns, six pennants and the swallowtail have independent meshes, fixed staff edges and moving tips. The test saves five seconds of close-up frames at 25 fps under Builds. The ensigns, masthead pennants and Jackal swallowtail use pinned cloth with local wind, ship motion and gravity. They follow sea time and have no effect on ballistics.
 
-- Run `-solo -fleetTest` for all 26 British cloth surfaces, both Jackal sails, repairs, formation spacing, replacement and return fire. Use `-fleetTest` on a private test server and on two matching clients to stage a hit on each ship and mend the Jackal together. This switch moves the test crew to the mast.
+- Run `-solo -fleetTest` for all 26 British cloth surfaces, both Jackal sails, six independent flooding checks, repairs, formation spacing, replacement and return fire. Use `-fleetTest` on a private test server and on two matching clients to stage a hit on each ship and mend the Jackal together. The test checks that the hull breach stays open while the sail is repaired. This switch moves the test crew to the mast.
 
 - Run `-solo -sailTest` for projectile sweeps through the sixteen transitions on the first patrol brig, passage through torn cloth, hull strikes, restoration and a live volley. The graphical run saves Sail100, Sail75, Sail50, Sail25, Sail0 and HullScars under Builds. Use two `-connect 127.0.0.1 -sailTest` clients on a fresh `-mooredDrill` server to fire at opposite brigs and verify the shared results.
 

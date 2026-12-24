@@ -2,7 +2,7 @@
 
 ## Next playtest
 
-The lead chose the **normal ocean**. Keep the Red Jackal's handling, persistent helm controls, waves and working stations. See [combat direction](design-direction.md) for the wider damage and crew decisions.
+Singleplayer starts at [Windward Banks III](windward-voyage.md). Multiplayer uses the open ocean. Both use the same helm, damage and fleet simulation. See [combat direction](design-direction.md) for the wider damage and crew decisions.
 
 **Phase 1 playtest.** The lead chose a crossing from starboard, unlimited preparation at spawn and a close brawler. The [port practice brig](red-jackal.md#practice-gunnery) stays 38 m away. Sail straight at half sail for contact. Look for a turn toward you, then a broadside at roughly 30–40 m. The patrol can chase at 8 m/s and turns a little wider than the Jackal. Try outrunning it at full sail. Three anchored ships remain quiet. The active patrol runs in tier order with the 21 m ship leading, then the 26 m heavy brig and the 30 m brigantine. Each ship tracks and fires independently when its own broadside can bear. Stations follow the same wake 58 m apart. Each damaged working sail reduces the pace of the formation.
 
@@ -16,9 +16,9 @@ Try sailing past unnoticed, approaching in view, firing first from beyond sight 
 
 ## Phase 2 · Rolling broadside
 
-The lead chose a quick bow-to-stern pair. The patrol opens fire when a clear shot is within the guns’ physical reach. There is no extra distance cutoff. The aft gun follows 0.45 seconds later on the next simulation tick if it still bears. Each gun reloads in 3.2 seconds. Losing sight or sinking cancels an unfinished pair. Cannonballs already airborne finish their flight.
+The lead chose a quick bow-to-stern pair for Tier I. The larger ships fire along the same side in sequence, with up to three shots on Tier II and six on Tier III. The patrol opens fire when a clear shot is within the guns’ physical reach. There is no extra distance cutoff. The aft gun follows 0.45 seconds later on the next simulation tick if it still bears. Each gun reloads in 3.2 seconds. Losing sight or sinking cancels an unfinished pair. Cannonballs already airborne finish their flight.
 
-Take the wheel and tap **W** twice. Watch for the two muzzle flashes as the brig turns. Leave the helm to shoot, or try spoiling the second shot by turning away. Check **Tab** for damage. The lead chose 25 damage per hull strike so solo captains have time to respond. Phase 3 updates penetration below. Use existing patches and bailing below deck. Sail and spar hits are cosmetic in this pass.
+Take the wheel and tap **W** twice. Watch for the two muzzle flashes as the brig turns. Leave the helm to shoot, or try spoiling the second shot by turning away. Check **Tab** for damage. The lead chose 25 damage per hull strike so solo captains have time to respond. Phase 3 updates penetration below. Use existing patches and bailing below deck. Spar hits stop the shot. Sail damage reduces drive and the crew can mend the Jackal’s sails at the mast.
 
 ![Aft flash during the patrol’s second pair, seen from the helm](rolling-broadside.png)
 
@@ -26,7 +26,7 @@ Take the wheel and tap **W** twice. Watch for the two muzzle flashes as the brig
 
 ## Phase 3
 
-The lead chose flooding as the sole cause of sinking. A square waterline shot can open fresh wood. Higher and glancing shots usually take a follow-up. Actual waves reach each hole independently. Neither brig patches or bails yet. A completed patch seals one hole completely, even at zero strength. Structural damage lasts through the voyage. Chronic leaks and port restoration are deferred.
+The lead chose flooding as the sole cause of sinking. A square waterline shot can open fresh wood. Higher and glancing shots usually take a follow-up. Actual waves reach each hole independently. The British crews do not patch or bail yet. A completed patch seals one hole completely, even at zero strength. Structural damage lasts through the voyage. Chronic leaks and port restoration are deferred.
 
 First tuning uses the existing 25 damage and 60 breach threshold per section. For immediate penetration, try within 35 cm above the local sea with at least 75% of muzzle speed into the plank. Each fully submerged hole admits 1.25 L/s. Full handling lasts through half a hold, then speed and turning power fall together by up to 25%. Uneven damage adds up to four degrees of list as the hold fills. Bailing reverses these effects.
 
