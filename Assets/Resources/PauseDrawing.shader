@@ -1,0 +1,446 @@
+Shader "Hidden/PirateGame/PauseDrawing"
+{
+    Properties { _MainTex ("Scene", 2D) = "white" {} }
+    SubShader
+    {
+        Cull Off ZWrite Off ZTest Always
+        CGINCLUDE
+        #include "UnityCG.cginc"
+        sampler2D _MainTex, _Marks, _Hatches;
+        float4 _MainTex_TexelSize;
+        float4 _Timing; // elapsed, drawing, drying and desaturation times in seconds
+        float2 _PaperFade; // start and end times in seconds from opening
+        sampler2D _BlitTexture, _Page;
+        float4 _Lift; // page scale and return progress
+
+        // Inverse depth varies linearly on a plane. Its second differences
+        // pick out the direction of maximum bend on a curved surface.
+        sampler2D _Depth, _World;
+        float4 _Paper, _Lens;
+        float _Variation;
+        float4 _Drops[3];
+        sampler2D _Density;
+        float4 _Pivot[4], _Bore[4];
+
+        float eyeDepth(float2 uv)
+        {
+            float raw = tex2Dlod(_Depth, float4(uv,0,0)).r;
+            #if defined(UNITY_REVERSED_Z)
+                raw = 1 - raw;
+            #endif
+            return (_Lens.x*_Lens.y) / lerp(_Lens.y,_Lens.x,raw);
+        }
+
+        float relief(float2 uv, float z)
+        {
+            return _Paper.z*(1-z/eyeDepth(uv));
+        }
+
+        // Accentuate the nearer side of a silhouette, even for a pale sail
+        // against a pale sky. Keep the sea's distant ripples in lighter ink.
+        float silhouette(float2 uv, float2 d)
+        {
+            float z = eyeDepth(uv);
+            float2 dx = float2(d.x,0), dy = float2(0,d.y);
+            float4 farSide = float4(eyeDepth(uv-dx),eyeDepth(uv+dx),eyeDepth(uv-dy),eyeDepth(uv+dy));
+            float4 edge = smoothstep(.026,.18,1-z/farSide);
+            return saturate(dot(edge,float4(.61,.61,.61,.61)))*(1-smoothstep(48,105,z));
+        }
+
+        float hash(float2 p)
+        {
+            float3 q = frac(p.xyx * float3(.1031, .1030, .0973));
+            q += dot(q, q.yzx + 33.33);
+            return frac((q.x + q.y) * q.z);
+        }
+
+        float noise(float2 p)
+        {
+            float2 i = floor(p), f = frac(p);
+            f = f*f*(3-2*f);
+            return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),
+                        lerp(hash(i+float2(0,1)),hash(i+1),f.x), f.y);
+        }
+
+        float3 tone(float2 uv)
+        {
+            // Work in perceptual space to keep detail in the dark timbers and iron.
+            return sqrt(tex2D(_MainTex, uv).rgb);
+        }
+
+        // The depression on the dark side of an edge gives one nib mark, even on a rope.
+        float contour(float2 uv, float2 d, float3 center, out float contrast)
+        {
+            float3 l = tone(uv - float2(d.x,0)), r = tone(uv + float2(d.x,0));
+            float3 b = tone(uv - float2(0,d.y)), t = tone(uv + float2(0,d.y));
+            float3 diff = (l+r+t+b)*.25 - center;
+            float3 slope = sqrt((r-l)*(r-l)+(t-b)*(t-b));
+            contrast = length(slope) + length(diff);
+            // Retain boundaries between two colors of similar brightness.
+            return dot(max(diff + .15*slope, 0), float3(.33,.42,.25));
+        }
+
+        // Alpha is the fraction of each neighbourhood occupied by edges.
+        // The RGB channels retain the larger shapes as fine details average out.
+        float4 Detail(v2f_img i) : SV_Target
+        {
+            float3 c = tone(i.uv);
+            float contrast;
+            contour(i.uv,1/_Paper.xy,c,contrast);
+            return float4(c,smoothstep(.075,.32,contrast));
+        }
+
+        float keepDetail(float2 uv, float accent)
+        {
+            float density = tex2Dlod(_Density,float4(uv,0,3.68)).a;
+            float2 dx = float2(3.15/_Paper.x,0), dy = float2(0,3.15/_Paper.y);
+            float3 x = tex2Dlod(_Density,float4(uv+dx,0,2)).rgb - tex2Dlod(_Density,float4(uv-dx,0,2)).rgb;
+            float3 y = tex2Dlod(_Density,float4(uv+dy,0,2)).rgb - tex2Dlod(_Density,float4(uv-dy,0,2)).rgb;
+            float scaleContrast = sqrt(dot(x,x)+dot(y,y));
+            float crowded = smoothstep(.16,.42,density);
+            float broad = smoothstep(.183,.415,scaleContrast);
+            return lerp(1,max(broad,accent),crowded);
+        }
+
+        // A split drop with satellite beads. Only a few places on the sheet catch a blot.
+        float drop(float2 p, float size, float tooth)
+        {
+            float2 q = p / size;
+            float angle = _Variation + size*2.3;
+            q = float2(q.x*cos(angle)-q.y*sin(angle), q.y*cos(angle)+q.x*sin(angle));
+            float radius = .87 + .34*noise(q*2.6) + .14*tooth;
+            float d = length(q) - radius;
+            float stain = 1-smoothstep(-.24,.08,d);
+            float satellite = length(q-float2(1.34,-1.79)) + .1*tooth;
+            stain += .86*(1-smoothstep(.19,.35,satellite));
+            stain += .72*(1-smoothstep(.11,.23,length(q-float2(-2.66,.93))));
+            float2 cell = floor(q*1.55)+size;
+            float2 blob = frac(q*1.55)-.5 + .43*(float2(hash(cell+6),hash(cell+31))-.5);
+            float beads = 1-smoothstep(.07, .33, length(blob));
+            float chance = smoothstep(.77,.99,hash(cell))*saturate(1-d*.14);
+            return saturate(.93*stain + beads*chance + .14*exp(-abs(d)*2));
+        }
+
+        // A short head start in the upper left. The whole scene loses color
+        // together, independently of the order in which the pen finds edges.
+        float direction(float2 pos) { return dot(pos,float2(.67,.33)); }
+
+        float desaturate(float2 pos)
+        {
+            return smoothstep(0,.82,_Timing.x/_Timing.w-.18*direction(pos));
+        }
+
+        // All pen work starts from the upper left. Keep local changes in pace
+        // small near the first marks so distant strokes cannot jump ahead.
+        float strokeOrder(float2 pos)
+        {
+            float2 p = pos*_Paper.xy;
+            float travel = length(pos*float2(.75,.66));
+            float variation = .15*(noise(p*.006+_Variation)-.5)
+                            + .065*(noise(p*.017-_Variation)-.5);
+            return saturate(travel + variation*smoothstep(.12,.52,travel));
+        }
+
+        // Cache contour, shading, paper and stroke order separately. All texture is
+        // anchored to the page, so the grain and line placement never crawl.
+        float4 Study(v2f_img i) : SV_Target
+        {
+            float2 uv = i.uv;
+            float2 pos = float2(uv.x, 1-uv.y);
+            float2 size = _MainTex_TexelSize.zw;
+            float2 p = pos*_Paper.xy;
+            float2 unit = 1/_Paper.xy;
+            float speck = hash(floor(pos*size))-.5;
+            float tooth = noise(p*.68)-.5;
+            float fibres = noise(p*float2(.12,1.7))-.5;
+            float cloud = noise(p*.009)-.5;
+            float fleck = noise(p*.23)-.5;
+            float2 drift = float2(noise(p*.024),noise(p*.028+43))-.5;
+            float2 shake = float2(noise(p*.17),noise(p*.15+71))-.5;
+            float2 nib = uv + unit*(drift*1.35 + shake*.40 + .13*tooth);
+            float outer = silhouette(uv, max(.73*unit,.85/size));
+            float3 sampleColor = tone(nib);
+            float value = dot(sampleColor, float3(.28,.57,.15));
+            float2 fine = max(.85*unit, .88/size);
+            float closeContrast, farContrast, ignored;
+            float narrow = contour(nib, fine, sampleColor, closeContrast);
+            float broad = contour(nib, 2.0*unit, sampleColor, farContrast);
+            // Require a visible edge too, so depth alone cannot draw through water.
+            outer *= smoothstep(.043,.155,max(closeContrast,farContrast));
+            float pressure = .76 + .31*fleck + .21*tooth + .52*drift.y + .22*cloud;
+            float ink = (smoothstep(.006,.141,narrow)*.69 + smoothstep(.013,.175,broad)*.25)*pressure;
+
+            // A light searching stroke occasionally runs alongside the finished one.
+            float2 ghost = nib + unit*(7.1*drift.yx + 1.2*shake);
+            ink += .25*(1-outer)*smoothstep(.009,.113,contour(ghost, fine, tone(ghost), ignored)) *
+                   smoothstep(.32,.72,noise(p*.017+22));
+            float accent = smoothstep(.72,.91,noise(p*.062+_Variation));
+            float keep = keepDetail(nib,accent);
+            ink *= keep * smoothstep(.009,.037,max(narrow,broad));
+            ink = max(ink, outer*(.71 + pressure*.22)*lerp(.55,1,keep));
+            [unroll] for (int j=0;j<3;j++)
+                ink = max(ink, drop(p - _Paper.xy*_Drops[j].xy, _Drops[j].z, tooth));
+
+            float shade = 1-smoothstep(.055,.62,value);
+            float shadow = shade*(.126 + .094*fleck + .058*speck + .104*cloud);
+
+            float2 rim = min(pos,1-pos)*_Paper.xy;
+            float edge = min(rim.x,rim.y) + 6*fleck + 8*drift.x;
+            float age = .064*exp(-max(0,edge)*.024) + .054*exp(-abs(edge)*.21);
+            float paper = .972 + .038*cloud + .026*fleck + .032*tooth +
+                          .036*speck + .023*fibres + .023*drift.y - age;
+            paper -= .045*smoothstep(.81,.96,noise(p*.043) + .20*tooth);
+
+            // Short rag fibres, flecks in the pulp and a few broad, uneven
+            // bands of absorbed moisture. A darker tide line dries at the edge.
+            float2 rag = p + 2.4*drift + .6*shake;
+            float grain = noise(rag*float2(.074,1.26));
+            float fibre = noise(float2(dot(rag,float2(.062,.025)),dot(rag,float2(-.39,.95))));
+            paper += .036*(grain-.5) + .032*(fibre-.5);
+            paper -= .057*smoothstep(.79,.97,grain + .21*tooth);
+            paper += .045*smoothstep(.78,.97,fibre - .26*tooth);
+            float2 stainUV = (p+24*drift+75*cloud)/322 + float2(7.25,3.86);
+            float tide = noise(stainUV) + .16*noise(stainUV*3.2) + .044*fleck + .019*tooth;
+            paper -= .049*smoothstep(.50,.89,tide) + .021*exp(-abs(tide-.72)*42);
+            paper += .019*(1-smoothstep(.23,.52,tide));
+
+            // Trace the silhouettes first, with the smaller interior details behind.
+            float order = .91*strokeOrder(pos) + .06 - .125*outer;
+            return saturate(float4(ink, shadow, paper, order));
+        }
+
+        float4 Develop(v2f_img i) : SV_Target
+        {
+            float2 uv = i.uv;
+            float4 marks = tex2D(_Marks,uv);
+            float2 pos = float2(uv.x,1-uv.y);
+            // Let the leading contours build as color drains. Paper opacity
+            // never gates the pen, even when the scene is still pure gray.
+            float local = _Timing.x - marks.a*_Timing.y;
+            float dry = smoothstep(.012,_Timing.z,local);
+            float stroke = smoothstep(-.105,.055,local);
+            float2 spread = (.40 + dry*1.06)/_Paper.xy;
+            float2 other = float2(-spread.x,spread.y);
+            float wick = tex2D(_Marks,uv+spread).r + tex2D(_Marks,uv-spread).r +
+                         tex2D(_Marks,uv+other).r + tex2D(_Marks,uv-other).r;
+            float bleed = wick*.25*dry*saturate(2.35-2*marks.b);
+            float wash = smoothstep(_PaperFade.x,_PaperFade.y,_Timing.x);
+            float pressure = lerp(.21*smoothstep(-.22,-.06,local),1.43-.49*dry,stroke);
+            float shade = marks.g*lerp(.42*wash,1,smoothstep(.03,.25,local));
+            float2 hatch = tex2D(_Hatches,uv).rg;
+            float age = _Timing.x - _Timing.y*hatch.g/max(hatch.r,.0001);
+            float pen = smoothstep(-.06,.04,age)*(1.26-.26*smoothstep(.03,.23,age));
+            float ink = marks.r*pressure + bleed*.42 + saturate(shade+hatch.r*pen);
+            ink *= smoothstep(0,.22,_Timing.x);
+            // Lay the ink over the grayscale exposure at full strength. Only
+            // the surface beneath the marks fades from the scene to the paper.
+            float3 paper = lerp(float3(.956,.898,.803),float3(.666,.462,.264),saturate((1-marks.b)*2.9));
+            if (wash < 1)
+            {
+                float3 scene = tex2D(_MainTex,uv).rgb;
+                float gray = dot(scene,float3(.28,.57,.15));
+                // Ease up the darkest grays as the pen arrives. This keeps
+                // black ink legible on dark rigging before the paper appears.
+                gray = lerp(gray,1,.095*smoothstep(0,.72,_Timing.x));
+                scene = lerp(scene,gray,desaturate(pos));
+                if (wash == 0 && ink == 0) return float4(scene,1);
+                paper = lerp(LinearToGammaSpace(scene),paper,wash);
+            }
+            return float4(GammaToLinearSpace(lerp(paper,float3(.123,.087,.069),saturate(ink))),1);
+        }
+
+        v2f_img FullScreen(uint id : SV_VertexID)
+        {
+            v2f_img o;
+            o.uv = float2((id << 1) & 2, id & 2);
+            o.pos = float4(o.uv*2-1,0,1);
+            #if UNITY_UV_STARTS_AT_TOP
+                o.uv.y = 1-o.uv.y;
+            #endif
+            return o;
+        }
+
+        float4 Lift(v2f_img i) : SV_Target
+        {
+            float2 uv = (i.uv-.5)*_Lift.xy+.5;
+            float2 pos = float2(uv.x,1-uv.y);
+            float3 page = tex2D(_Page,uv).rgb;
+            float3 live = tex2D(_BlitTexture,i.uv).rgb;
+            // Retract the dark strokes as the whole live scene comes through.
+            // An interrupted drain restores only the color already lost.
+            float t = _Lift.z - .055*(1-direction(pos));
+            float reveal = smoothstep(0,.68,t);
+            float dark = (1-smoothstep(.16,.62,page.r))*smoothstep(0,.32,_Timing.x-_Timing.w);
+            float release = smoothstep(0,.19,_Lift.z-.46*(1-strokeOrder(pos)));
+            reveal = lerp(reveal,release,dark);
+            float gray = dot(live,float3(.28,.57,.15));
+            float drain = desaturate(pos)*(1-smoothstep(.37,.945,t));
+            return float4(lerp(page,lerp(live,gray,drain),reveal),1);
+        }
+        // Each small group has its own centre, sweep and pen pressure.
+        struct Fan
+        {
+            float4 clip : SV_POSITION;
+            float2 uv : TEXCOORD0;
+            float4 origin : TEXCOORD1;
+            float4 axes : TEXCOORD2;
+            float4 brush : TEXCOORD3;
+            float3 section : TEXCOORD4;
+            float start : TEXCOORD5;
+        };
+
+        Fan Place(uint vertex : SV_VertexID)
+        {
+            float seed = vertex/6u;
+            float cols = ceil(_Paper.x/_Paper.w);
+            float2 cell = float2(fmod(seed,cols),floor(seed/cols));
+            float2 roll = cell + _Variation;
+            float2 center = (cell + 1.64*float2(hash(roll+11), hash(roll+47))-.32)*_Paper.w;
+            float2 uv = center/_Paper.xy;
+            float z = eyeDepth(uv);
+            float2 dx = float2(10/_Paper.x,0), dy = float2(0,10/_Paper.y);
+            float l = relief(uv-dx,z), r = relief(uv+dx,z);
+            float b = relief(uv-dy,z), t = relief(uv+dy,z);
+            float xx = l+r, yy = b+t;
+            float xy = (relief(uv+dx+dy,z)+relief(uv-dx-dy,z)
+                       -relief(uv+dx-dy,z)-relief(uv-dx+dy,z))*.25;
+            float random = hash(cell+5);
+            float bend = length(float2(xx-yy,2*xy));
+            float curve = smoothstep(.15,1.15,bend)*(1-smoothstep(8,22,bend));
+            float angle = .5*atan2(2*xy,xx-yy+.0001);
+            if (curve < .12) angle = -.26 + 2.68*noise(center*.005) + .30*(random-.5);
+            float2 dir = float2(cos(angle),sin(angle));
+            float2 axis = float2(-dir.y,dir.x);
+            float2 ray = (center-.5*_Paper.xy)/_Paper.z;
+            float slope = dot(axis, float2(r-l,t-b))*.05;
+            // Estimate the local axis from the surface slope.
+            float3 normal = float3(axis+ray*slope,slope);
+            float tilt = dot(normal,float3(ray,1))/max(.35,dot(normal.xy,axis));
+            float3 section = float3(axis,clamp(tilt,-1.3,1.3)*curve);
+            float halfLength = lerp(15,69,hash(roll+19));
+
+            // At a barrel use a plane through the seed perpendicular to the bore.
+            // Its intersection with the depth surface follows the actual hoops.
+            [unroll] for (int j=0;j<4;j++)
+            {
+                float3 offset = z*float3(ray,1)-_Pivot[j].xyz;
+                float3 bore = _Bore[j].xyz;
+                float along = dot(offset,bore);
+                if (along < -.63*_Bore[j].w || along > _Bore[j].w+.04 ||
+                    length(offset-along*bore) >= _Pivot[j].w) continue;
+                float factor = dot(float3(ray,1),bore);
+                float2 gradient = bore.xy + factor*clamp(float2(r-l,t-b)*.05,-2,2);
+                float scale = max(.55,length(gradient));
+                section = float3(bore.xy,factor)/scale;
+                axis = normalize(gradient+float2(.001,0));
+                dir = float2(axis.y,-axis.x);
+                curve = 1;
+                halfLength *= 1.38;
+            }
+            uint corner = vertex%6;
+            float2 side = float2(corner==1 || corner==2 || corner==4, corner==2 || corner==4 || corner==5)*2-1;
+            Fan o;
+            o.uv = (center + dir*side.x*halfLength + axis*side.y*27)/_Paper.xy;
+            o.clip = float4(o.uv*2-1,0,1);
+            #if UNITY_UV_STARTS_AT_TOP
+                o.clip.y = -o.clip.y;
+            #endif
+            o.origin = float4(center,z,halfLength);
+            o.axes = float4(dir,hash(roll+93),curve);
+            o.section = section;
+            o.brush = float4(random,hash(cell+35),hash(cell+69),hash(cell+29));
+            o.start = .135 + .80*strokeOrder(float2(uv.x,1-uv.y));
+            return o;
+        }
+
+        float4 Hatch(Fan i) : SV_Target
+        {
+            float2 p = i.uv*_Paper.xy;
+            float2 delta = p-i.origin.xy;
+            float2 axis = float2(-i.axes.y,i.axes.x);
+            float x = dot(delta,i.axes.xy);
+            float y = dot(delta,axis);
+            float dz = relief(i.uv, i.origin.z);
+            float u = x/i.origin.w;
+            float3 color = sqrt(tex2D(_World,i.uv).rgb);
+            float value = dot(color,float3(.28,.57,.15));
+            float shade = 1-smoothstep(.065,.45,value);
+            float coverage = (1-smoothstep(16,52,abs(dz)/(1+.6*i.axes.w))) * (1-smoothstep(19,26,abs(y)));
+            float arc = dot(i.section,float3(delta,dz));
+            float bow = (i.brush.x-.5)*(13-8*i.axes.w);
+            float sway = noise(p*.076)-.5;
+            float grain = noise(p*.52)-.5;
+            float trail = arc + bow*u*u + sway*.88 + grain*.32;
+            float2 loading = 0;
+            // A solitary flick, a pair or a longer run. Neighbouring strokes
+            // have different starts, pressure, curvature and points of lift.
+            float count = 1+floor(4.98*i.axes.z*i.axes.z + i.axes.w*.85);
+            float offset = -1.93*(count-1);
+            [unroll] for (int k=0;k<6;k++)
+            {
+                float a = hash(i.brush.xy*127+k), b = hash(i.brush.zw*101+k);
+                float v = (u+(a-.5)*.50)*lerp(1.30,2.52,b*b);
+                float taper = saturate(1-v*v) * step(k+.5,count);
+                // Unequal spacing across the stroke, independent of its length.
+                // Let close pairs diverge and leave occasional broad strips of paper.
+                float gap = hash(i.brush.zx*395 + float2(k,2*k));
+                float lean = hash(i.brush.yw*223 - k)-.5;
+                offset += 1.48 + 7.65*gap*gap;
+                float path = offset-3.9 + lean*(2.4+u*5.6) + (b-.5)*u*u*7;
+                path += (noise(float2(u*2.8,75*a))-.5)*1.16;
+                float nib = (.28+.55*a)*taper;
+                float weight = (1-smoothstep(.0,nib+.39,abs(trail-path)))*taper*(.29+.46*b+.20*grain);
+                // Stagger neighbouring strokes and run the pen from tip to tip.
+                // Weight the timing by pressure so overlapping strokes blend.
+                float arrival = i.start + min(1,(1-i.start)/.24)*(.026*k + .055*(1+v));
+                loading += weight*float2(1,arrival);
+            }
+            float crowded = smoothstep(.24,.58,tex2Dlod(_Density,float4(i.uv,0,3.68)).a);
+            float2 ink = loading*shade*coverage*(.32+.80*i.brush.w)*(.68+.40*i.axes.w)*(1-.84*crowded);
+            return float4(ink,0,0);
+        }
+        ENDCG
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert_img
+            #pragma fragment Study
+            ENDCG
+        }
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert_img
+            #pragma fragment Develop
+            ENDCG
+        }
+        Pass
+        {
+            Blend One One
+            ColorMask RG
+            CGPROGRAM
+            #pragma target 4.5
+            #pragma vertex Place
+            #pragma fragment Hatch
+            ENDCG
+        }
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert_img
+            #pragma fragment Detail
+            ENDCG
+        }
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex FullScreen
+            #pragma fragment Lift
+            ENDCG
+        }
+    }
+}

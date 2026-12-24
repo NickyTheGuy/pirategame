@@ -73,6 +73,9 @@ namespace PirateGame
         internal bool Working(int index) => Hull.Sections[index].Worker == LocalId;
         public bool Playing { get; private set; }
         public bool InMenu { get; set; }
+        // The local player can move again while the last of the ink is lifting.
+        internal bool Resuming { get; set; }
+        internal bool DrawingVisible => InMenu || Resuming;
         internal bool DebugShotGuide { get; set; } // Local display only, reset on application exit.
         bool atStation;
         internal PatrolRange Range { get; private set; }
@@ -161,7 +164,7 @@ namespace PirateGame
         {
             if (windward) windward.gameObject.SetActive(false);
             if (view) view.SetArchipelago(null);
-            Playing = solo = InMenu = atStation = false;
+            Playing = solo = InMenu = Resuming = atStation = false;
             Hull = new HullDamage();
             damageTest = null;
             remoteStroke = nextDrill = 0;

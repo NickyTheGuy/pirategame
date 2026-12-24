@@ -396,7 +396,7 @@ namespace PirateGame.Gunnery
             if (!session || !eyes) return;
             if (session.LocalGun != selected) ChangeView(session.LocalGun);
             DrawTargets();
-            bool active = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
+            bool active = session.Playing && !session.DrawingVisible && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
             reticle.enabled = active && !session.Piloting && !GuideVisible;
             if (reticle.enabled && selected >= 0)

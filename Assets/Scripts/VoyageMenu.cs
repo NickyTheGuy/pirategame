@@ -3,6 +3,8 @@ using UnityEngine.InputSystem;
 
 namespace PirateGame
 {
+    // Set InMenu before the station controls and the helm instruments read it.
+    [DefaultExecutionOrder(-110)]
     public sealed class VoyageMenu : MonoBehaviour
     {
         static readonly Color Ink = new Color32(9, 28, 39, 255);
@@ -15,6 +17,7 @@ namespace PirateGame
         GUIStyle label;
         int width, height;
         bool settings;
+        PauseDrawing drawing;
         readonly (string action, string key)[] Bindings =
         {
             ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
@@ -22,13 +25,14 @@ namespace PirateGame
             ("Patch hull", "Hold E / R / LMB"), ("Mend sail at mast", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull / sails", "Tab"), ("Chart (solo)", "Hold M"),
             ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Orbit / pan", "Drag / right drag"),
             ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
-            ("Set sails", "W / S"), ("Center wheel", "Hold Space"), ("Menu", "Esc"), ("Fullscreen", "F11")
+            ("Set sails", "W / S"), ("Center wheel", "Hold Space"), ("Pause / resume", "Esc"), ("Fullscreen", "F11")
         };
         float lastEscape = -1, lastFullscreen = -1;
 
         public void Initialize(VoyageConnection connection)
         {
             voyage = connection;
+            drawing = new PauseDrawing(Deck);
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
             // macOS can remember a window's render size even after entering fullscreen.
             if (Screen.fullScreen && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-screen-width") < 0)
@@ -66,13 +70,34 @@ namespace PirateGame
             if (settings) { settings = false; return; }
             if (Deck.Shipyard && Deck.Shipyard.IsOpen) { Deck.Shipyard.Toggle(); return; }
             if (voyage.Waiting) voyage.ReturnToMenu();
-            else if (Deck.Playing) SetMenu(!Deck.InMenu);
+            else if (Deck.Playing)
+            {
+                if (Deck.InMenu && !Deck.Resuming) Deck.Resuming = true;
+                else
+                {
+                    Deck.Resuming = false;
+                    SetMenu(true);
+                }
+            }
         }
 
         void SetMenu(bool open)
         {
             Deck.InMenu = open;
             Deck.RefreshCursor();
+        }
+
+        void LateUpdate()
+        {
+            if (Deck.Playing && Deck.DrawingVisible && !Deck.Shipyard.IsOpen)
+            {
+                bool visible = drawing.Show(Deck.Resuming);
+                if (Deck.Resuming && Deck.InMenu && (!visible || drawing.ReadyToPlay))
+                    SetMenu(false);
+                if (visible) return;
+            }
+            Deck.Resuming = false;
+            drawing.Close();
         }
 
         static void UseDesktopResolution()
@@ -108,7 +133,7 @@ namespace PirateGame
             if (!voyage) return;
             if (Event.current.type == EventType.KeyDown && Application.isFocused)
                 Shortcut(Event.current.keyCode);
-            if (Deck.Playing && !Deck.InMenu) return;
+            if (Deck.Playing) return;
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
             var previous = GUI.matrix;
             float scale = Mathf.Min(Screen.width / 880f, Screen.height / 720f);
@@ -139,11 +164,6 @@ namespace PirateGame
                 Text(new Rect(0, 163, 420, 38), "Waiting for server" + new string('.', 1 + (int)(Time.unscaledTime * 2) % 3), 26, Paper);
                 Text(new Rect(0, 208, 440, 34), voyage.Endpoint, 19, Gold);
                 if (Button(264, "Cancel", false)) voyage.ReturnToMenu();
-            }
-            else if (Deck.Playing)
-            {
-                if (Button(178, "Resume", true)) SetMenu(false);
-                if (Button(258, "Main menu", false)) voyage.ReturnToMenu();
             }
             else
             {
@@ -214,8 +234,11 @@ namespace PirateGame
             GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, 0);
         }
 
+        void OnDisable() => drawing?.Close();
+
         void OnDestroy()
         {
+            drawing?.Dispose();
             Destroy(shade);
             Destroy(title);
         }
