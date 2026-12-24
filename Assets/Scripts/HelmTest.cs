@@ -166,7 +166,17 @@ namespace PirateGame
                     }
                     Verify(Mathf.Abs(blade.TransformPoint(tip).x) < .001f, "blade returned to centre");
                 }
-                for (int i = 0; i < 3; i++) OrderHelm(Order.Raise);
+                for (int i = 0; i < 3; i++)
+                {
+                    OrderHelm(Order.Raise);
+                    if (solo && view && i < 2 && HasFlag("-wakeSpeeds"))
+                    {
+                        orbit = 132;
+                        elevation = 28;
+                        yield return new WaitForSeconds(6);
+                        view.Capture(i == 0 ? "QuarterSail" : "HalfSail");
+                    }
+                }
                 for (int i = 0; i < 10; i++)
                 {
                     OrderHelm(Order.Steer, 1);
@@ -185,6 +195,36 @@ namespace PirateGame
                     view.Capture("Swell");
                     yield return new WaitForSeconds(1.1f);
                     view.Capture("SwellNext");
+                    if (solo && HasFlag("-waterFrames"))
+                    {
+                        // The low angle sees the horizon. The high angle fills
+                        // the screen with the wake and nearby, detailed water.
+                        yield return MeasureView("broadside");
+                        orbit = 132;
+                        elevation = 46;
+                        yield return MeasureView("wake");
+                        Verify(Piloting && sailing.Ship.Speed > 8 && sailing.Ship.Wheel > .5f, "turn under load");
+                        // Read back the actual game surface outside the timing window.
+                        yield return new WaitForEndOfFrame();
+                        var frame = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+                        frame.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
+                        System.IO.File.WriteAllBytes("Builds/WakeNative.png", frame.EncodeToPNG());
+                        Destroy(frame);
+                    }
+                    if (solo && HasFlag("-wakeClip"))
+                    {
+                        System.IO.Directory.CreateDirectory("Builds/Wake");
+                        Time.captureFramerate = 24;
+                        for (int frame = 0; frame < 192; frame++)
+                        {
+                            float u = Mathf.SmoothStep(0, 1, frame / 191f);
+                            orbit = Mathf.Lerp(67, 138, u);
+                            elevation = Mathf.Lerp(10, 38, u);
+                            yield return new WaitForEndOfFrame();
+                            view.Capture($"Wake/Frame{frame:000}");
+                        }
+                        Time.captureFramerate = 0;
+                    }
                 }
                 if (!solo)
                 {

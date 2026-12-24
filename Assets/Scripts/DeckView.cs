@@ -14,7 +14,11 @@ namespace PirateGame
         Mesh water;
         Texture2D holdWidths;
         Transform surface;
-        Gunnery.GunEffects spray;
+        readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
+        SurfaceWaves waves;
+        SeaReflection reflection;
+        DeckSession session;
+        internal void Splash(Vector3 contact, float strength) => waves.Strike(contact, strength);
         Transform viewer;
         Transform parent;
         public Transform Ship { get; private set; }
@@ -130,7 +134,16 @@ namespace PirateGame
             renderer.sharedMaterial = sky;
             CreateSurface();
             viewer = camera.transform;
-            spray = new GameObject("Bow spray").AddComponent<Gunnery.GunEffects>();
+            session = GetComponent<DeckSession>();
+            int waterLayer = LayerMask.NameToLayer("Water");
+            horizon.layer = surface.gameObject.layer = waterLayer;
+            waves = new SurfaceWaves(ocean);
+            reflection = new SeaReflection(camera, ocean);
+            for (int i = 0; i < spray.Length; i++)
+            {
+                spray[i] = new GameObject("Bow spray").AddComponent<Gunnery.GunEffects>();
+                spray[i].transform.SetParent(transform, false);
+            }
 
             basePaint = Resources.Load<Material>("DeckPaint");
             // Unity requires native objects to be created after component construction.
@@ -142,13 +155,14 @@ namespace PirateGame
         // Closely spaced vertices around the hull, widening continuously towards the horizon.
         void CreateSurface()
         {
-            const int n = 241;
+            const int n = 449;
             var points = new Vector3[n * n];
             var triangles = new int[(n-1)*(n-1)*6];
             float Axis(int i)
             {
                 float f = (i - n/2) / (float)(n/2);
-                return f * (42 + 280 * f*f*f*f);
+                float f4 = f*f*f*f;
+                return f * (44 + 278 * f4*f4*f4);
             }
             int k = 0;
             for (int z = 0; z < n; z++)
@@ -160,7 +174,11 @@ namespace PirateGame
                 triangles[k++] = v-n-1; triangles[k++] = v-1; triangles[k++] = v;
                 triangles[k++] = v-n-1; triangles[k++] = v; triangles[k++] = v-n;
             }
-            water = new Mesh { name = "Swell", vertices = points, triangles = triangles };
+            water = new Mesh
+            {
+                name = "Swell", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
+                vertices = points, triangles = triangles
+            };
             water.bounds = new Bounds(Vector3.zero, new Vector3(650, 16, 650));
             water.UploadMeshData(true); // Only the vertex shader moves the surface.
             surface = new GameObject("Ocean surface").transform;
@@ -170,6 +188,7 @@ namespace PirateGame
             ocean.renderQueue = sky.renderQueue - 1;
             ocean.EnableKeyword("JACKAL_WATER");
             ocean.SetVectorArray("_Waves", Ocean.Waves);
+            ocean.SetVectorArray("_WindBands", Ocean.Wind);
             CreateHullMask();
             renderer.sharedMaterial = ocean;
         }
@@ -222,6 +241,7 @@ namespace PirateGame
         Renderer rim;
         readonly Transform[] folds = new Transform[2];
         readonly Transform[] marks = new Transform[6];
+        readonly Vector3[] moorings = new Vector3[6];
         Light daylight;
 
         void SetupRig()
@@ -245,15 +265,20 @@ namespace PirateGame
                 folds[i] = fold;
             }
             // Temporary non-solid channel markers, fixed in sea coordinates.
+            var anchors = new Vector4[marks.Length];
             for (int i = 0; i < marks.Length; i++)
             {
                 parent = marks[i] = new GameObject("Channel mark").transform;
+                float lateral = (i % 2 == 0 ? -13 : 13) + (i / 2 == 1 ? 23 : 0);
+                moorings[i] = new Vector3(lateral, Ocean.Level, 42 + (i / 2) * 72);
+                anchors[i] = new Vector4(lateral, moorings[i].z, .85f, 0);
                 var paint = i % 2 == 0 ? "B34227" : "198578";
                 Round(Vector3.up * .15f, .85f, .65f, Tar);
                 Round(Vector3.up * 1.1f, .46f, 1.5f, paint);
                 Round(Vector3.up * 1.3f, .47f, .35f, "FFDEAE");
                 Round(Vector3.up * 2, .6f, .3f, Trim);
             }
+            waves.Markers(anchors);
         }
 
         internal bool WheelInSight(Transform eye) =>
@@ -267,20 +292,25 @@ namespace PirateGame
             dial.Show(piloting, state.Wheel);
             foreach (var fold in folds)
                 fold.localScale = new Vector3(1, ShipFittings.Hoist(state.Canvas), 1);
-            spray.BowSpray(viewer, sea, state.Speed);
+            waves.Advance(sea, state, session.Range.Brigs);
+            spray[0].BowSpray(viewer, sea, new Pose(sea.Origin, sea.Rotation), state.Speed);
+            for (int i = 0; i < session.Range.Brigs.Length; i++)
+            {
+                ref var brig = ref session.Range.Brigs[i];
+                var pose = brig.At(sea.Time);
+                float speed = brig.Afloat(sea.Time) && (pose.position - sea.Origin).sqrMagnitude < 10000 ? brig.Speed : 0;
+                spray[i+1].BowSpray(viewer, sea, pose, speed);
+            }
             var inverse = Quaternion.Inverse(sea.Rotation);
             surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
-            ocean.SetFloat("_Speed", state.Speed / Sailing.FullSpeed);
             ocean.SetFloat("_Foundering", state.Foundering);
             daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
             for (int i = 0; i < marks.Length; i++)
             {
-                float lateral = (i % 2 == 0 ? -13 : 13) + (i / 2 == 1 ? 23 : 0);
-                var anchor = new Vector3(lateral, Ocean.Level, 42 + (i / 2) * 72);
-                marks[i].SetPositionAndRotation(sea.ToDeck(sea.Float(anchor)), inverse);
+                marks[i].SetPositionAndRotation(sea.ToDeck(sea.Float(moorings[i])), inverse);
                 marks[i].gameObject.SetActive(marks[i].position.sqrMagnitude < 260 * 260);
             }
         }
@@ -369,8 +399,12 @@ namespace PirateGame
             return parent;
         }
 
+        void LateUpdate() => reflection?.Align(session.Sea);
+
         void OnDestroy()
         {
+            reflection?.Dispose();
+            waves?.Dispose();
             foreach (var paint in paints.Values) Destroy(paint);
             Destroy(ocean);
             Destroy(sky);

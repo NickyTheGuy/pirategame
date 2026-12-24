@@ -7,40 +7,92 @@ Shader "PirateGame/Seascape"
         {
             Cull Off ZWrite On
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_local _ JACKAL_WATER
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            float4 _Waves[4], _Voyage;
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "SeaNoise.hlsl"
+            float4 _Waves[4], _WindBands[5], _Voyage, _Patch;
+            TEXTURE2D(_Wash);
+            SAMPLER(sampler_Wash);
+            TEXTURE2D(_Mirror);
+            SAMPLER(sampler_Mirror);
+            float4x4 _MirrorVP;
             float4x4 _ToSea;
-            float _Speed, _Foundering;
+            float _Reflect, _Foundering;
             float4 _HoldBounds, _ProfileStep;
             TEXTURE2D(_HoldWidths);
             SAMPLER(sampler_HoldWidths);
+            float2 Swirl(float2 p, float t)
+            {
+                float2 origin = p - t*float2(.27,-.19);
+                float bend = SeaBand(origin,float2(.097,-.131),.86,float2(.19*t,2.68),0x1b435913u).x;
+                float twist = SeaSimplex(origin*.103 + .36*bend + float2(-.061,.094)*t,0x76b4b073u).x;
+                return float2(bend,twist);
+            }
+
             struct Varyings
             {
                 float4 clipPos : SV_POSITION;
                 float3 ray : TEXCOORD0;
                 float3 sea : TEXCOORD1;
-                float2 slope : TEXCOORD2;
+                float3 swell : TEXCOORD2;
+                float3 current : TEXCOORD3;
+                float2 swirl : TEXCOORD4;
             };
             Varyings Vert(float3 pos : POSITION)
             {
                 Varyings o;
-                o.slope = 0;
+                o.swell = 0;
                 o.sea = 0;
+                o.current = 0;
+                o.swirl = 0;
                 #if defined(JACKAL_WATER)
                 {
                     float2 xz = pos.xz + _Voyage.xy;
+                    // Nearby vertices are 20 cm apart. Interpolate only the
+                    // multi-metre flow here, keeping short wave normals per pixel.
+                    o.current = SeaCurrent(xz,_Voyage.z);
+                    o.swirl = Swirl(xz,_Voyage.z);
                     float rise = 0;
                     [unroll] for (int i=0; i<4; i++)
                     {
                         float4 w = _Waves[i];
-                        float phase = dot(w.xy,xz) + w.z * _Voyage.z;
-                        rise += w.w * sin(phase);
-                        o.slope += w.xy * (w.w * cos(phase));
+                        float s,c;
+                        sincos(dot(w.xy,xz) + w.z*_Voyage.z,s,c);
+                        rise += w.w*s;
+                        o.swell.xy += w.xy*(w.w*c);
+                        o.swell.z += w.w*s*length(w.xy)*.48;
                     }
-                    pos.y = _Voyage.w + rise;
+                    // The same domain warp as Ocean.Height. Apply its chain rule
+                    // to the slopes so the highlights stay attached to the lips.
+                    float2 bend = float2(1.21,-.86);
+                    float radius = length(pos.xz);
+                    float3 h = 0;
+                    [unroll] for (int j=0; j<5; j++)
+                    {
+                        float4 band = _WindBands[j];
+                        float2 drift = float2(_Voyage.z*band.z + 3.73*j,8.13*j+.49);
+                        uint seed = (uint)(j+1)*0x9e3779b9u;
+                        float3 layer = WindProfile(SeaBand(xz + bend*h.x,band.xy,.58,drift,seed),j)*band.w;
+                        float reach = 138 - j*25;
+                        layer *= 1-smoothstep(reach*.57,reach,radius);
+                        layer.yz += h.yz*dot(layer.yz,bend);
+                        h += layer;
+                        o.swell.z += layer.x * length(band.xy) * 2.35;
+                    }
+                    rise += h.x + .63*h.x*h.x - .031;
+                    o.swell.xy += h.yz*(1 + 1.26*h.x);
+                    o.swell.z += .26*h.x;
+                    float2 uv = .5 + (xz - _Patch.xy) * _Patch.z;
+                    float lift = SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv,0).x;
+                    pos.y = _Voyage.w + rise + clamp(lift,-.24,.24);
                     o.sea = float3(xz, rise);
                 }
                 #endif
@@ -68,7 +120,7 @@ Shader "PirateGame/Seascape"
             {
                 float3 d = normalize(mul((float3x3)_ToSea,input.ray));
                 float3 haze = float3(.72,.89,.91);
-                float3 light = normalize(float3(.77,.35,.6));
+                float3 light = normalize(mul((float3x3)_ToSea,_MainLightPosition.xyz));
                 float sun = saturate(dot(d,light));
                 #if !defined(JACKAL_WATER)
                 {
@@ -83,7 +135,7 @@ Shader "PirateGame/Seascape"
 
                 #else
                 float3 local = _WorldSpaceCameraPos + input.ray;
-                float2 deck = local.xz;
+                float contact = 0;
                 // Clip the sea only inside the hold, independent of the observer.
                 // The damage system draws its own water there when a breach leaks.
                 if (_Foundering < .08 && local.z >= _HoldBounds.x && local.z <= _HoldBounds.y && local.y >= _HoldBounds.z)
@@ -92,32 +144,160 @@ Shader "PirateGame/Seascape"
                                        saturate(local.y/_HoldBounds.z));
                     uv = uv * (1 - _ProfileStep.xy) + .5 * _ProfileStep.xy;
                     float3 shell = SAMPLE_TEXTURE2D_LOD(_HoldWidths,sampler_HoldWidths,uv,0).rgb;
-                    if (local.z > shell.y && local.z < shell.z && abs(local.x) < shell.x) discard;
+                    if (local.z > shell.y && local.z < shell.z)
+                    {
+                        float gap = abs(local.x) - shell.x;
+                        clip(gap);
+                        contact = 1 - smoothstep(0,.85,gap);
+                    }
                 }
                 float dist = length(input.ray);
                 float2 p = input.sea.xy;
                 float t = _Voyage.z;
-                float wave = noise(p*.28 + t*.17);
-                float ripple = noise(p*float2(1.1,3.8)+wave*3-t*.65);
-                float mottling = wave*.6 + ripple*.4;
-                float3 n = normalize(float3(-input.slope.x,1,-input.slope.y));
-                float facing = saturate(dot(n,-d));
-                float lit = dot(n,light);
-                float tone = saturate(.22 + (lit-.33)*1.65 + input.sea.z*.13 + .5*mottling);
-                float3 sea = lerp(float3(.009,.064,.16),float3(.01,.5,.49),tone);
-                sea += float3(.1,.27,.29)*smoothstep(.65,.7,tone);
-                sea = lerp(sea,float3(.24,.55,.64),.46*pow(1-facing,4));
-                sea += float3(1,.94,.63)*pow(saturate(dot(reflect(d,n),light)),22)*smoothstep(.55,.79,ripple);
-                float foam = smoothstep(1.55,1.85,input.sea.z + .95*(mottling-.5));
-                float aft = max(0, 7-deck.y);
-                float edge = abs(abs(deck.x) - (.8+aft*.21));
-                float wake = (1-smoothstep(.1, .65+aft*.065,edge)) * smoothstep(0,5,aft);
-                wake += (1-smoothstep(1,3.2,abs(deck.x))) * smoothstep(15,19,aft);
-                float bow = (1-smoothstep(0,3,abs(deck.y-6))) * (1-smoothstep(1.1,3,abs(deck.x)));
-                float crash = bow*smoothstep(-1.6,-.7,local.y);
-                foam += saturate((wake+crash*2)*_Speed*1.7)*(1-smoothstep(16,49,aft));
-                sea = lerp(sea,float3(.81,.98,.95),saturate(foam)*smoothstep(.28,.64,mottling));
-                sea = lerp(sea,float3(.045,.21,.34),smoothstep(50,180,dist)*.68);
+                float2 uv = .5 + (p - _Patch.xy) * _Patch.z;
+                float4 wash = SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv,0);
+                wash.w *= step(.00001,_Patch.z);
+                float2 dx = float2(_Patch.w,0);
+                float2 tilt = float2(
+                    SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+dx,0).r - SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv-dx,0).r,
+                    SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+dx.yx,0).r - SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv-dx.yx,0).r);
+                tilt *= .5 * _Patch.z / max(_Patch.w,.0001);
+
+                float3 current = input.current;
+                float2 swirl = input.swirl;
+                float radius = length(p - _Voyage.xy);
+                // The outer mesh is too coarse for the eddies. Crossfade
+                // to evaluating them directly before the spacing widens.
+                UNITY_BRANCH if (radius > 25)
+                {
+                    float weight = smoothstep(25,34,radius);
+                    current = lerp(current,SeaCurrent(p,t),weight);
+                    swirl = lerp(swirl,Swirl(p,t),weight);
+                }
+                // Filter the shortest waves with distance. Keep the longer
+                // bands in the pixel shader beyond the fine part of the mesh.
+                float pixel = sqrt(length(ddx(p))*length(ddy(p)));
+                // Broad eddies refract the short wave trains. Carry the whole
+                // patch over the swell without locking it to a texture axis.
+                float2 driftOrigin = p - t*float2(.27,-.19);
+                float2 bent = p + 1.86*swirl - .19*input.swell.xy - .16*current.xy;
+
+                // The wind rolls sharpen on the leading side. Transverse
+                // eddies reshape their lips on a triangular noise lattice.
+                float3 roll = SeaBand(bent,float2(.31,.49),.51,float2(1.14*t,3.61),0x6a5fca17u);
+                roll.yz *= 1 + 1.19*roll.x;
+                float3 crossSea = SeaSimplex(bent*.53 + float2(-.29,.89)*t + roll.x*.19,0xfa913fe5u);
+                float3 wavelet = SeaBand(bent+.13*crossSea.x,float2(1.48,1.79),.43,float2(2.21*t,2.87),0x05b173edu);
+                float2 warped = bent + wavelet.x * float2(-.09,.14) + .071*crossSea.x;
+                // Short wind chop and the finest glints have independent
+                // directions, phases and envelopes.
+                float3 chop = SeaSimplex(warped*2.18 + float2(-.84,1.37)*t,0x3810c19bu);
+                float3 grain = SeaBand(warped+.025*chop.x,float2(7.12,6.39),.62,float2(4.56*t,1.2),0xc57bef49u);
+                wavelet *= 1 - smoothstep(.13,.38,pixel);
+                chop *= 1 - smoothstep(.066,.19,pixel);
+                grain *= 1 - smoothstep(.019,.09,pixel);
+                float distant = smoothstep(21,68,dist);
+                float2 mid = roll.yz*(.139+.117*distant) + crossSea.yz*(.059+.009*distant);
+                mid *= 1-.56*smoothstep(.24,1.2,pixel);
+                float2 small = wavelet.yz*(.082+.094*wavelet.x) + chop.yz*.041 + grain.yz*(.011+.006*current.z);
+                float2 slope = input.swell.xy + clamp(tilt,-.55,.55) + mid + small*(1 + .5*wash.w + .79*current.z);
+                float ridges = input.swell.z + .36*roll.x + .39*crossSea.x + .32*wavelet.x;
+                float3 n = normalize(float3(-slope.x,1,-slope.y));
+                float3 ray = reflect(d,n);
+                float facing = saturate(-dot(n,d));
+                // A downward ray meets the next wave face. Only upward rays
+                // see the bright sliver of sky just above the horizon.
+                float blur = smoothstep(18,84,dist);
+                float openSky = smoothstep(-.07-.17*blur,.105+.14*blur,ray.y);
+                float sheen = (.035 + .965*pow(1-facing,5)) * openSky;
+                float shadow = MainLightRealtimeShadow(TransformWorldToShadowCoord(local));
+                shadow = lerp(shadow,1,GetMainLightShadowFade(local));
+                float lit = dot(n,light) - light.y;
+                float face = smoothstep(-.36,.31,lit);
+                float scatter = saturate(.26 + .052*input.sea.z + .38*ridges
+                                       + .16*lit + .085*chop.x);
+                float3 sea = lerp(float3(.002,.042,.085),float3(.005,.389,.378),scatter);
+                sea += float3(.007,.211,.119)*smoothstep(.44,.91,scatter);
+                sea *= lerp(float3(.29,.34,.46),float3(1,1.13,1.12),face);
+                sea *= lerp(float3(.29,.43,.55),1,shadow);
+                float3 sky = lerp(haze, float3(.055,.34,.66),smoothstep(.08,.5,ray.y));
+                float4 clipMirror = mul(_MirrorVP,float4(local,1));
+                float2 mirrorUV = .5 + .5*clipMirror.xy/max(.01,clipMirror.w);
+                float3 ripple = mul(float3(-slope.x,0,-slope.y),(float3x3)_ToSea);
+                float2 screenSlope = mul((float3x3)UNITY_MATRIX_V,ripple).xy;
+                mirrorUV += float2(-screenSlope.x,screenSlope.y)*float2(.095,.235);
+                float2 border = min(mirrorUV,1-mirrorUV);
+                // Filter the projected footprint. A sharp one-pixel rope or gold
+                // stripe would otherwise flicker across several moving crests.
+                float4 ship = SAMPLE_TEXTURE2D_BIAS(_Mirror,sampler_Mirror,mirrorUV,.65);
+                float3 subdued = lerp(ship.rgb, dot(ship.rgb,float3(.21,.72,.07))*float3(.68,.94,1),.52);
+                float visible = _Reflect * smoothstep(0,.025,min(border.x,border.y)) * step(.01,clipMirror.w)
+                              * (1-smoothstep(68,115,dist));
+                // Keep the turquoise body visible, even from the low gun sight.
+                // The ship replaces a little skylight near grazing incidence.
+                sea = lerp(sea, sky, sheen * .24 * (1 - .32 * visible * ship.a));
+                sea += (subdued - ship.a * sea) * visible * (.075 + .125 * sheen);
+                // Bright points form where a small facet catches the sun.
+                float glint = saturate(dot(ray,light));
+                // Only the illuminated face catches light. A band around a
+                // fixed reflection angle would draw two outlines per ripple.
+                float tips = smoothstep(.045,.51,ridges+.23*chop.x);
+                float sparkle = smoothstep(.19,.51,grain.x + .38*chop.x + .22*wavelet.x);
+                float facet = smoothstep(.023,.32,lit) * tips;
+                float silver = facet*(.27+.24*face) * (1-.53*distant);
+                float flicker = sparkle * facet * (1.1 + current.z);
+                sea += shadow * float3(1,.94,.81) * (.075*pow(glint,63)+3.8*pow(glint,810)+1.68*flicker);
+                sea += shadow * float3(.68,.88,1) * silver;
+
+                // Foam stretches into ribbons along the current. Use narrower
+                // contours between the broken caps to leave holes of blue water.
+                float2 flow = driftOrigin - .44*current.xy + .55*swirl;
+                float3 drift = SeaBand(flow,float2(.37,.73),.49,float2(7.2,9.6),0x19f37bcdu);
+                float2 frothUV = flow + drift.yz*float2(.17,-.26) - .12*current.xy;
+                float3 froth = SeaSimplex(frothUV*1.24,0x4ea37dbbu);
+                float speck = SeaPerlin(flow*7.81+froth.x*1.17+drift.x,0x2561c59fu).x * (1-smoothstep(.04,.17,pixel));
+                float fibre = drift.x + .34*froth.x + .21*speck + .066*grain.x;
+                float w = min(.14,.32*fwidth(fibre));
+                float net = 1 - smoothstep(.009,.051+w,abs(fibre));
+                float lace = .83*drift.x + .45*froth.x + .43*speck + .18*chop.x;
+                float crest = smoothstep(.39,.74,ridges + .16*chop.x);
+                float rim = smoothstep(.12,.42,wavelet.x) * smoothstep(.06,.42,ridges);
+                sea += float3(.051,.121,.128) * rim * shadow;
+                float rapid = current.z * smoothstep(-.26,.36,wavelet.x + .66*chop.x + .35*drift.x);
+                float curl = smoothstep(.045,.195,wash.x)*smoothstep(.02,.36,wash.y);
+                float wake = .63*wash.z + .14*wash.w + .33*curl;
+                float aerated = saturate(wake + .21*contact + .69*crest + .61*rapid);
+                float white = smoothstep(.55,.71,aerated + lace*sqrt(aerated));
+                // The nine bubble sites only contribute to visible foam.
+                // Keep screen derivatives outside this conditional.
+                float threads = 0;
+                UNITY_BRANCH if (aerated > .11 && distant < 1)
+                {
+                    float film = FoamFilm(frothUV*2.55+.26*froth.x+.16*speck);
+                    float bubbles = 1 - smoothstep(.018,.105+w,film);
+                    threads = (.64*net + .3*bubbles) * smoothstep(.11,.61,aerated) * (1-distant);
+                }
+                white = saturate(threads + white * (.79+.36*speck));
+                sea = lerp(sea,float3(.035,.585,.505),aerated*.62);
+                float3 foamTint = lerp(float3(.17,.35,.46),float3(.92,1,.98),shadow);
+                sea = lerp(sea,foamTint * (.82+.29*speck+.15*face),white);
+                // Local point lights, including gun flashes, have a soft pool
+                // on bubbles and a much tighter reflection on exposed water.
+                #if defined(_ADDITIONAL_LIGHTS)
+                    InputData inputData = (InputData)0;
+                    inputData.positionWS = local;
+                    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.clipPos);
+                    uint lightCount = GetAdditionalLightsCount();
+                    LIGHT_LOOP_BEGIN(lightCount)
+                        Light lamp = GetAdditionalLight(lightIndex,local);
+                        float3 source = mul((float3x3)_ToSea,lamp.direction);
+                        float diffuse = saturate(dot(n,source));
+                        float highlight = pow(saturate(dot(ray,source)),94);
+                        float3 energy = lamp.color * lamp.distanceAttenuation * lamp.shadowAttenuation;
+                        sea += energy * diffuse * (.025 + .16*white + .88*highlight*(1-white));
+                    LIGHT_LOOP_END
+                #endif
+                sea = lerp(sea,float3(.024,.16,.248),smoothstep(54,173,dist)*.67);
                 return half4(lerp(sea,haze,smoothstep(105,265,dist)),1);
                 #endif
             }

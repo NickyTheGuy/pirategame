@@ -1,0 +1,97 @@
+#pragma kernel Advance
+#include "SeaNoise.hlsl"
+float _Seconds;
+
+// R = height (m), G = vertical speed (m/s), B = bubbles, A = recent turbulence.
+// Integrate the damped wave equation at a fixed step. All sources share the
+// stencil, so opposing crests reinforce or cancel even after the ship turns.
+Texture2D<float4> _Old;
+SamplerState sampler_Old;
+RWTexture2D<float4> _Next;
+float _Cell, _Step, _Acceleration;
+float4 _Grid, _Hulls[3], _Loads[3], _Strikes[16], _Marks[6];
+int _Hits;
+
+[numthreads(8,8,1)]
+void Advance(uint3 id : SV_DispatchThreadID)
+{
+    uint width, height;
+    _Next.GetDimensions(width, height);
+    int2 q = int2(id.xy) + int2(_Grid.zw);
+    float rim = min(min(q.x, q.y), min((int)width-1-q.x, (int)height-1-q.y));
+    if (rim < 1)
+    {
+        _Next[id.xy] = 0;
+        return;
+    }
+    float2 p = _Grid.xy + (id.xy + .5 - width * .5) * _Cell;
+    float4 state = _Old[q];
+    float bend = _Old[q + int2(1,0)].x + _Old[q - int2(1,0)].x
+               + _Old[q + int2(0,1)].x + _Old[q - int2(0,1)].x - 4*state.x;
+    float velocity = state.y + _Step * (_Acceleration * bend - .72 * state.y);
+    float3 stream = SeaCurrent(p, _Seconds);
+    float2 current = stream.xy;
+    float foam = 0, churn = 0;
+
+    [unroll] for (int i = 0; i < 3; ++i)
+    {
+        float2 r = (p - _Hulls[i].xy) / _Loads[i].w;
+        if (dot(r,r) > 180 || _Loads[i].y <= 0) continue;
+        float2 forward = normalize(_Hulls[i].zw);
+        float2 side = float2(forward.y,-forward.x);
+        float x = dot(side,r), z = dot(forward,r);
+        float speed = _Loads[i].x;
+        float drive = speed*speed * _Loads[i].y;
+        float bow = _Loads[i].z;
+        float b = (z+1)*.108;
+        float beam = 2.84 * saturate(1 - .6*b*b - .38*b*b*b*b);
+        float edge = abs(x)-beam;
+        float hull = 1-smoothstep(.87,1.08,abs(b));
+        float seam = hull * exp2(-edge*edge*3);
+        float push = exp2(-.33*(z-6.4)*(z-6.4));
+        float prop = exp2(-.32*(z+9)*(z+9));
+        float stern = prop * exp2(-.36*x*x);
+        // Opposed pressure lobes displace water without draining a trench.
+        // Speed squared controls wave energy, bow immersion controls the burst.
+        float pressure = 44*push*(.45+.55*bow)*edge*seam;
+        pressure += 15*prop*(abs(x)-1.65)*exp2(-1.5*(abs(x)-1.65)*(abs(x)-1.65));
+        velocity += _Step * drive * pressure;
+        current += side * sign(x) * seam * (1.4+2.8*push) * speed;
+        current -= forward * stern * speed;
+        float shoulders = exp2(-.14*(z-1.7)*(z-1.7) - 1.6*(edge-.72)*(edge-.72));
+        foam += .068*seam*_Loads[i].y + drive * (.44*seam + 4.3*shoulders + .86*stern);
+        churn += drive * (.94*seam + 2.4*stern);
+    }
+    // A passing front piles up at each buoy. Deflect the foam sideways
+    // and damp vertical motion inside its waterline.
+    [unroll] for (int m = 0; m < 6; ++m)
+    {
+        float2 delta = p - _Marks[m].xy;
+        if (dot(delta,delta) > 4) continue;
+        float radius = length(delta);
+        float2 radial = delta / max(.01,radius);
+        float gap = radius - _Marks[m].z;
+        float contact = exp2(-gap*gap*9);
+        velocity *= smoothstep(-.4,.08,gap);
+        current -= radial * dot(current,radial) * contact;
+        foam += (.19 + 2*abs(velocity) + 1.9*stream.z)*contact;
+    }
+    [loop] for (int j = 0; j < _Hits; ++j)
+    {
+        float2 offset = p - _Strikes[j].xy;
+        float d2 = dot(offset,offset);
+        float impulse = _Strikes[j].z;
+        // Expel a collar around the cavity. The returning wave closes the crater.
+        velocity += impulse * (3.8*exp2(-1.5*d2) - 12.6*exp2(-5*d2));
+        foam += impulse*68*exp2(-.86*d2);
+        churn += impulse*90*exp2(-1.3*d2);
+    }
+    float2 trail = _Old.SampleLevel(sampler_Old, (q+.5-current*(_Step/_Cell))/width, 0).zw;
+    float h = state.x + velocity * _Step;
+    // Outgoing faces carry foam away from the track. The high-speed edges
+    // break where crests steepen, even when a different ship supplied the swell.
+    float breaking = smoothstep(.12,.62,velocity) * smoothstep(.013,.095,h);
+    trail += _Step * (float2(foam + breaking*(3.1 + 1.9*stream.z), churn) - trail*float2(.38,1.65));
+    float absorb = smoothstep(0,24,rim);
+    _Next[id.xy] = float4(h,velocity,saturate(trail)) * absorb;
+}
