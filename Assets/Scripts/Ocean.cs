@@ -23,6 +23,19 @@ namespace PirateGame
             return y;
         }
 
+        // Spatial gradient and vertical speed of the same waves used by Rise.
+        // The sign of the time derivative matters on a rising face.
+        internal static Vector3 Normal(Vector3 point, float time, out float riseSpeed)
+        {
+            // Evaluate only at a prospective skip. Sample the authoritative
+            // surface directly so changes to the wave profile need no duplicate formula.
+            const float radius = .01f, dt = .003f;
+            float Slope(Vector3 offset) =>
+                (Rise(point + offset, time) - Rise(point - offset, time)) / (2 * radius);
+            riseSpeed = (Rise(point, time + dt) - Rise(point, time - dt)) / (2 * dt);
+            return new Vector3(-Slope(Vector3.right * radius), 1, -Slope(Vector3.forward * radius)).normalized;
+        }
+
         // Sample the waterline across the hull. Displacement lags the surface,
         // so the bow can come clear of a crest before settling into the trough.
         internal static void Step(ref Sailing.State ship, float dt, float flooding = 0)
