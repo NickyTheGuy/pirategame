@@ -110,6 +110,78 @@ namespace PirateGame
                 "long opening shot");
             Verify(HitHull(7,Vector3.right,PatrolBattery.Strength) && !HitHull(7,Vector3.right,PatrolBattery.Strength)
                 && Hull.Leaks==0 && HitHull(8,Vector3.right,PatrolBattery.Strength) && Hull.Leaks==1,"two hits to leak");
+
+            // Keep the formation still for these gunnery checks. In a normal tick
+            // the pilot would immediately move the blocking ship back to its slot.
+            void GunsOnly(int ticks)
+            {
+                for (int i=0;i<ticks;i++)
+                {
+                    var before = new Ocean.Frame(ship.Ship);
+                    ship.Ship.Seconds += dt;
+                    Enemy.Step(this,before,new Ocean.Frame(ship.Ship),0,dt);
+                }
+            }
+            for (int tier=0;tier<3;tier++)
+            for (int side=-1;side<=1;side+=2)
+            {
+                Reset(0);
+                Range.Step(ref ship.Ship,dt);
+                Verify(Range.Engaged,"Jackal spotted");
+                int id = tier*2+1;
+                for (int i=1;i<PatrolBrig.Count;i+=2)
+                {
+                    ref var b = ref Range.Brigs[i];
+                    b.Position = ship.Ship.Position + Vector2.right*(i==id ? -side*35 : 300+i*50);
+                    b.Heading = b.Speed = b.TurnRate = 0;
+                }
+                ref var ally = ref Range.Brigs[(id+2)%PatrolBrig.Count];
+                ally.Position = ship.Ship.Position + new Vector2(-side*20,5);
+                ally.Heading = 90;
+                int end = PatrolBattery.Start(tier+1);
+                int fore = (side<0 ? (PatrolBattery.Start(tier)+end)/2 : end)-1;
+                ref var gun = ref Enemy.Guns[fore];
+                string label = $"tier {tier+1} {PatrolBattery.Label(fore)}";
+                Verify(Range.ClearShot(ship.Ship.Position,id,0),"clear amidships");
+                GunsOnly(120);
+                Verify(gun.Shot==0 && gun.Ready && gun.Traverse==0 && gun.Elevation==0,
+                    "friendly across bow gun "+label);
+                ally.Position = ship.Ship.Position + Vector2.up*100;
+                for (int i=0;i<200 && gun.Shot==0;i++) GunsOnly(1);
+                Verify(gun.Shot==1 && gun.Velocity.x*side>0,"resume against Jackal "+label);
+
+                // A friendly moves in during the rolling broadside.
+                ally.Position = ship.Ship.Position + Vector2.right*(-side*17);
+                uint Shots()
+                {
+                    uint total = 0;
+                    for (int i=PatrolBattery.Start(tier);i<end;i++) total+=Enemy.Guns[i].Shot;
+                    return total;
+                }
+                uint fired = Shots();
+                float lower = gun.Elevation/GunCycle.ElevationRate;
+                float centre = Mathf.Abs(gun.Traverse)/GunCycle.TraverseRate;
+                GunsOnly(Mathf.CeilToInt(PatrolBattery.Interval/dt)+1);
+                Verify(Shots()==fired,"cancel covered volley "+label);
+                GunsOnly(Mathf.CeilToInt(Mathf.Max(lower,centre)/dt)+1);
+                Verify(gun.Traverse==0 && gun.Elevation==0,"stand down "+label);
+                Verify(Shots()==fired,"hold fire behind ally "+label);
+                Debug.Log($"Friendly cover {label}, no follow-up shots, return to rest {Mathf.Max(lower,centre):F2}s");
+            }
+            Reset(0);
+            var muzzle = new Vector3(55,1,200);
+            var shot = Vector3.left*GunCycle.Speed;
+            ref var crossing = ref Range.Brigs[3];
+            crossing.Position = new Vector2(23,183);
+            crossing.Heading = 0;
+            crossing.Speed = 8;
+            Verify(Range.ClearShot(ship.Ship.Position,1,0) && !Range.ClearGunLane(1,muzzle,shot,0,2),
+                "escort crossing during flight");
+            crossing.Heading = 180;
+            Verify(Range.ClearGunLane(1,muzzle,shot,0,2),"escort moving clear");
+            Range.Brigs[0].Position = new Vector2(23,200);
+            Verify(!Range.ClearGunLane(1,muzzle,shot,0,2),"moored ally");
+            Debug.Log("Patrol ally checks passed on both sides of all three tiers");
             Hull = new HullDamage();
             Range.Reset();
             Enemy = new PatrolBattery();
