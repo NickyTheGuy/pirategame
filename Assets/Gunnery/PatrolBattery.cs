@@ -24,7 +24,7 @@ namespace PirateGame.Gunnery
         internal static string Label(int i) => (Side(i)<0 ? "Port " : "Starboard ")+(Slot(i)+1);
         internal readonly GunBattery.State[] Guns = new GunBattery.State[Count];
         readonly GunCycle[] cycles = new GunCycle[Count];
-        readonly bool[] bearing = new bool[Count];
+        readonly float[] intercept = new float[Count];
         readonly int[] next = new int[6];
         readonly float[] follow = new float[6];
         // Degrees of crew estimation error, held through a shot. This affects
@@ -55,16 +55,22 @@ namespace PirateGame.Gunnery
         static Vector3 Muzzle(Pose pose, int gun, Vector3 bore) =>
             pose.position + pose.rotation * (Pivot(gun) + bore * GunBattery.Reach);
 
-        // Solve for the first reachable intercept. No fixed firing radius. The crew
-        // leads the ship's course but cannot predict its next turn or the next swell.
-        bool Track(ref GunBattery.State gun, int index, Pose pose, Pose prior,
-            Ocean.Frame target, float dt)
+        static void StandDown(ref GunBattery.State gun, float dt)
+        {
+            gun.Traverse = Mathf.MoveTowards(gun.Traverse,0,GunCycle.TraverseRate*dt);
+            gun.Elevation = Mathf.MoveTowards(gun.Elevation,0,GunCycle.ElevationRate*dt);
+        }
+
+        // Return the flight time to the Jackal, or zero if the gun cannot bear.
+        // The crew leads its course but cannot predict its next turn or the next swell.
+        float Track(ref GunBattery.State gun, int index, Pose pose, Pose prior,
+            Ocean.Frame jackal, PatrolRange range, float dt)
         {
             var origin = pose.position + pose.rotation * Pivot(index);
-            var offset = target.Origin - origin;
+            var offset = jackal.Origin - origin;
             var axis = GunBattery.Bore(Facing(index),gun.Traverse,gun.Elevation)*Vector3.forward;
             var motion = (Muzzle(pose,index,axis)-Muzzle(prior,index,axis))/dt;
-            var velocity = target.Velocity;
+            var velocity = jackal.Velocity;
             velocity.y = 0;
             Vector3 Aim(float t) => offset + velocity*t - motion*GunCycle.Travel(t) + Vector3.up*GunCycle.Drop(t);
             bool InReach(float t)
@@ -75,7 +81,11 @@ namespace PirateGame.Gunnery
 
             float high = .1f;
             while (high < 6 && !InReach(high)) high += .1f;
-            if (high >= 6) return false;
+            if (high >= 6)
+            {
+                StandDown(ref gun,dt);
+                return 0;
+            }
             float low = high-.1f;
             for (int i=0; i<8; i++)
             {
@@ -85,30 +95,44 @@ namespace PirateGame.Gunnery
             }
             var local = Quaternion.Inverse(pose.rotation)*Aim(high).normalized;
             float yaw = Mathf.DeltaAngle(Side(index)*90, Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg);
+            // A friendly hull can block a bow or stern gun even with a clear view amidships.
+            int shooter = Tier(index)*2+1;
+            var lead = jackal.Origin + velocity*high;
+            if (Mathf.Abs(yaw)>=90 || !range.ClearShot(new Vector2(origin.x,origin.z),
+                new Vector2(lead.x,lead.z),shooter,jackal.Time))
+            {
+                StandDown(ref gun,dt);
+                return 0;
+            }
             float pitch = Mathf.Asin(Mathf.Clamp(local.y,-1,1))*Mathf.Rad2Deg;
             float turn = Mathf.Clamp(yaw+estimate[index].x,-GunCycle.MaxTraverse,GunCycle.MaxTraverse);
             float lift = Mathf.Clamp(pitch+estimate[index].y,0,GunCycle.MaxElevation);
             gun.Traverse = Mathf.MoveTowards(gun.Traverse, turn, GunCycle.TraverseRate*dt);
             gun.Elevation = Mathf.MoveTowards(gun.Elevation, lift, GunCycle.ElevationRate*dt);
             return Mathf.Abs(yaw)<=GunCycle.MaxTraverse && pitch>=0 && pitch<=GunCycle.MaxElevation &&
-                Mathf.Abs(turn-gun.Traverse)<3 && Mathf.Abs(lift-gun.Elevation)<3;
+                Mathf.Abs(turn-gun.Traverse)<3 && Mathf.Abs(lift-gun.Elevation)<3 ? high : 0;
         }
 
-        void Fire(int index, Pose pose, Pose prior, float time, float dt)
+        bool TryFire(int index, Pose pose, Pose prior, float time, float dt, PatrolRange range)
         {
             ref var state = ref Guns[index];
             var cycle = cycles[index];
+            if (intercept[index]<=0 || !cycle.Ready) return false;
             var bore = GunBattery.Bore(Facing(index),state.Traverse,state.Elevation);
             var axis = bore*Vector3.forward;
             var muzzle = Muzzle(pose,index,axis);
-            if (!cycle.Fire(muzzle,pose.rotation*bore,Random.insideUnitCircle)) return;
+            var motion = (muzzle-Muzzle(prior,index,axis))/dt;
+            var velocity = pose.rotation*axis*GunCycle.Speed + motion;
+            if (!range.ClearGunLane(Tier(index)*2+1,muzzle,velocity,time,intercept[index])) return false;
+            if (!cycle.Fire(muzzle,pose.rotation*bore,Random.insideUnitCircle)) return false;
             cycle.LaunchTime = time;
-            cycle.Velocity += (muzzle-Muzzle(prior,index,axis))/dt;
+            cycle.Velocity += motion;
             state.Shot++;
             estimate[index] = Estimate();
             state.Impact = GunCycle.Impact.None;
             state.ImpactTime = 0;
             cycle.CopyMotion(ref state);
+            return true;
         }
 
         internal void Step(DeckSession deck, Ocean.Frame before, Ocean.Frame now, float canvas, float dt)
@@ -153,12 +177,13 @@ namespace PirateGame.Gunnery
                 Vector2.Distance(brig.Position,player)>PatrolPilot.Pursuit || !range.ClearShot(player,id,now.Time))
             {
                 next[id-1]=next[id]=-1;
+                for (int i=Start(tier);i<Start(tier+1);i++) StandDown(ref Guns[i],dt);
                 return;
             }
             var pose=brig.At(now.Time);
             var prior=brig.At(before.Time);
             for (int i=Start(tier);i<Start(tier+1);i++)
-                bearing[i]=Track(ref Guns[i],i,pose,prior,now,dt);
+                intercept[i]=Track(ref Guns[i],i,pose,prior,now,range,dt);
             for (int side=0;side<2;side++)
             {
                 int queue=2*tier+side;
@@ -166,12 +191,14 @@ namespace PirateGame.Gunnery
                 int aft=Start(tier)+side*n;
                 if (now.Time<follow[queue]) continue;
                 int start=next[queue]<aft ? aft+n-1 : next[queue];
-                if (tier==0 && start==aft+1 && (!cycles[start].Ready || !bearing[start])) continue;
                 next[queue]=-1;
                 for (int gun=start;gun>=aft;gun--)
                 {
-                    if (!bearing[gun] || !cycles[gun].Ready) continue;
-                    Fire(gun,pose,prior,now.Time,dt);
+                    if (!TryFire(gun,pose,prior,now.Time,dt,range))
+                    {
+                        if (tier==0) break; // The lead brig always opens with the bow gun.
+                        continue;
+                    }
                     next[queue]=gun-1;
                     follow[queue]=now.Time+Interval;
                     break;

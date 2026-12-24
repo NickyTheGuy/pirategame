@@ -205,25 +205,60 @@ namespace PirateGame.Gunnery
             }
         }
 
-        internal bool ClearShot(Vector2 player,int index,float time)
+        internal bool ClearShot(Vector2 player,int index,float time) =>
+            ClearShot(Brigs[index].Position,player,index,time);
+
+        internal bool ClearShot(Vector2 from,Vector2 to,int index,float time)
         {
             for (int i=0; i<Brigs.Length; i++)
-                if (i!=index && !ClearBearing(Brigs[index].Position,player,Brigs[i],time)) return false;
+                if (i!=index && !ClearBearing(from,to,Brigs[i],time)) return false;
             return true;
         }
 
-        internal static bool ClearBearing(Vector2 a, Vector2 b, in PatrolBrig cover, float time)
+        // The whole British fleet is friendly. Check the gun's actual bearing, including
+        // muzzle motion and dispersion, up to the Jackal intercept. Never roll a shot
+        // or change a reload just to find out whether an escort will cross the lane.
+        internal bool ClearGunLane(int shooter, Vector3 muzzle, Vector3 velocity, float time, float flight)
+        {
+            var start = new Vector2(muzzle.x,muzzle.z);
+            var speed = new Vector2(velocity.x,velocity.z);
+            float spread = GunCycle.Speed * Mathf.Tan(GunCycle.SpreadDegrees * Mathf.Deg2Rad);
+            for (int i=0; i<Brigs.Length; i++)
+            {
+                ref var ally = ref Brigs[i];
+                if (i==shooter || time>=ally.FounderedAt+3) continue;
+                // In the ally's frame, sweep the ball past the same waterline sections
+                // as the lookout. Short segments follow turns and the ball's drag.
+                var a = start;
+                for (float t=0; t<flight;)
+                {
+                    float end = ally.Speed==0 ? flight : Mathf.Min(t+.5f,flight);
+                    float travel = GunCycle.Travel(end);
+                    var centre = ally.Centre(time+end);
+                    var b = start + speed*travel - (new Vector2(centre.x,centre.z)-ally.Position);
+                    float heading = ally.Heading + ally.TurnRate*((t+end)*.5f);
+                    if (!ClearBearing(a,b,ally,time,Radius+spread*travel,heading)) return false;
+                    a=b;
+                    t=end;
+                }
+            }
+            return true;
+        }
+
+        static bool ClearBearing(Vector2 a, Vector2 b, in PatrolBrig cover, float time,
+            float margin=0, float? heading=null)
         {
             if (time >= cover.FounderedAt + 3) return true;
             var line = b - a;
-            float length = line.magnitude;
-            if (length == 0) return true;
-            var axis = PatrolBrig.Forward(cover.Heading);
+            float lengthSquared = line.sqrMagnitude;
+            var axis = PatrolBrig.Forward(heading ?? cover.Heading);
             foreach (var section in Waterline(cover.Tier))
             {
                 var offset = cover.Position + axis * section.x - a;
-                float t = Vector2.Dot(offset, line) / (length * length);
-                if (t > 0 && t < 1 && (offset - line * t).sqrMagnitude < section.y * section.y)
+                float t = lengthSquared>0 ? Vector2.Dot(offset,line)/lengthSquared : 0;
+                if (margin==0 && (t<=0 || t>=1)) continue;
+                float radius = section.y + margin;
+                if ((offset - line * Mathf.Clamp01(t)).sqrMagnitude < radius*radius)
                     return false;
             }
             return true;

@@ -18,6 +18,8 @@ Try sailing past unnoticed, approaching in view, firing first from beyond sight 
 
 The lead chose a quick bow-to-stern pair for Tier I. The larger ships fire along the same side in sequence, with up to three shots on Tier II and six on Tier III. The patrol opens fire when a clear shot is within the guns’ physical reach. There is no extra distance cutoff. The aft gun follows 0.45 seconds later on the next simulation tick if it still bears. Each gun reloads in 3.2 seconds. Losing sight or sinking cancels an unfinished pair. Cannonballs already airborne finish their flight.
 
+The Red Jackal is the patrol’s only target. A British ship can screen you, including one at anchor. Each gun checks its own view of the Jackal and holds fire if another British hull is likely to cross the shot before it reaches you. Sail behind a moored ship and come out the other side to see the patrol resume fire. Run `-solo -broadsideTest` to check all three tiers, a blocked bow gun, an interrupted volley and a moving escort.
+
 Take the wheel and tap **W** twice. Watch for the two muzzle flashes as the brig turns. Leave the helm to shoot, or try spoiling the second shot by turning away. Check **Tab** for damage. The lead chose 25 damage per hull strike so solo captains have time to respond. Phase 3 updates penetration below. Use existing patches and bailing below deck. Spar hits stop the shot. Sail damage reduces drive and the crew can mend the Jackal’s sails at the mast.
 
 ![Aft flash during the patrol’s second pair, seen from the helm](rolling-broadside.png)
