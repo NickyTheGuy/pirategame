@@ -2,6 +2,23 @@
 
 Use the Bootstrap scene or the Windows client, then choose Singleplayer. The player starts between the aft guns and the steps. Turn around to climb to the wheel. To go below, walk forward around the mast to either side of the hatch. Drop into the opening near the mast or walk down from the bow end. Go around the mast post to reach the workbench. Walk up the stairs toward the bow to return. Jumping is limited to the upper deck because of the overhead beams.
 
+## Inventory
+
+Each sailor has ten private pack slots and five separate equipment slots. Press **I** while walking. Select gear and press **1–5** to place it in a numbered slot. While walking, use the same keys to ready an item or put it away. The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. The cutlass and flintlock can be equipped. Personal combat is still pending.
+
+The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
+
+| Ship | Armory | Cannonballs | Loot |
+| --- | ---: | ---: | ---: |
+| Red Jackal | 3 | 2 | 5 |
+| British patrol brig | 4 | 3 | 7 |
+| British heavy brig | 5 | 4 | 9 |
+| British brigantine | 6 | 5 | 11 |
+
+The Jackal’s optional cargo hold adds eight loot slots. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. Looting those ships awaits live boarding.
+
+Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass.
+
 ## Coordinates and gameplay
 
 The weather deck is the reference plane. Dimensions are in metres with the mast at the origin, +X starboard, +Z bow and +Y up. Hull length is 19 and beam is 5.70. The helm platform is at +0.45 and the hold floor is at -2.32. The wheel controls a persistent rudder and four sail settings. All four stations use the textured DeckCannon prefab in play and in the Shipwright. Look at a nearby free gun for the hand cursor and press E or left-click to take it. Press E to leave. The hold has one workshop position.
@@ -89,7 +106,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 15 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British tier has a separate snapshot with both hulls, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 16 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British tier has a separate snapshot with both hulls, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 

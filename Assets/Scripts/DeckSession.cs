@@ -37,6 +37,8 @@ namespace PirateGame
 
         class Sailor
         {
+            public readonly Inventory Bag = Inventory.Sailor();
+            public int SentBag = -1, SentChest = -1;
             public Pose Pose;
             public Command Input;
             public float LastInput;
@@ -72,13 +74,16 @@ namespace PirateGame
         internal Vector3 LocalFeet => crew.TryGetValue(LocalId, out var me) ? me.Pose.Feet : DeckLayout.Spawn(LocalId);
         internal bool Working(int index) => Hull.Sections[index].Worker == LocalId;
         public bool Playing { get; private set; }
-        public bool InMenu { get; set; }
+        bool paused;
+        public bool InMenu { get => paused || InventoryOpen; set => paused=value; }
         internal bool DebugShotGuide { get; set; } // Local display only, reset on application exit.
         bool atStation;
         internal PatrolRange Range { get; private set; }
         public GunBattery Battery { get; private set; }
         void OnDestroy()
         {
+            if (inventorySettings) Destroy(inventorySettings);
+            if (lantern) Destroy(lantern.gameObject);
             if (windward) Destroy(windward.gameObject);
             Range?.Close();
         }
@@ -96,6 +101,7 @@ namespace PirateGame
             if (!Playing || !solo || Hull.Lost || Piloting || LocalGun>=0 || !crew.TryGetValue(LocalId,out var sailor)) return false;
             var p=sailor.Pose.Feet;
             if (BetweenDecks(p) || !DeckLayout.StationClear(p.x,p.z,p.y<0,plan.EmptyMask)) return false;
+            if (!Chest.ResizeLoot(plan.Totals().Crates)) return false;
             Battery.Fit(plan);
             Range.JackalHull.Fit(plan);
             sailing.Fitted = Range.JackalHull.Drive;
@@ -134,12 +140,15 @@ namespace PirateGame
             damage.Initialize(this);
             Shipyard=gameObject.AddComponent<Shipwright.ShipwrightPreview>();
             Shipyard.Initialize(this);
+            InitInventory();
             displayHands=new CrewDisplay(transform);
             Leave();
         }
 
         public void RegisterMessages()
         {
+            network.CustomMessagingManager.RegisterNamedMessageHandler(network.IsServer ? MoveMessage : BagMessage,
+                network.IsServer ? ReceiveMove : ReceiveBag);
             network.CustomMessagingManager.RegisterNamedMessageHandler(network.IsServer ? Orders : Manifest,
                 network.IsServer ? TakeOrder : ReadRoster);
             if (network.IsServer)
@@ -159,6 +168,7 @@ namespace PirateGame
 
         public void Leave()
         {
+            ResetInventory();
             if (windward) windward.gameObject.SetActive(false);
             if (view) view.SetArchipelago(null);
             Playing = solo = InMenu = atStation = false;
@@ -228,6 +238,7 @@ namespace PirateGame
             else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
+            if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
             if (HasFlag("-sailTest")) StartCoroutine(SailPlaytest.Run(this, view));
             if (solo && view && HasFlag("-flagTest")) StartCoroutine(SailPlaytest.Flag(this, view));
@@ -282,6 +293,7 @@ namespace PirateGame
                 if (crew.Count == 0 && Hull.Lost)
                 {
                     ResetHands();
+                    ResetInventory();
                     Hull = new HullDamage();
                     Range.Reset();
                     Enemy = new PatrolBattery();
@@ -294,6 +306,7 @@ namespace PirateGame
                 sentRevision = 0; // Include the complete plank history for a new sailor.
                 nextRoster=0;
                 crew[e.ClientId] = new Sailor { Pose = Spawn(e.ClientId) };
+                if (HasFlag("-inventoryTest")) crew[e.ClientId].Pose.Feet=ChestTestPosition;
                 if (repairPreview && drillId == 0) Drill(crew[e.ClientId].Pose.Feet);
             }
             if (e.EventType == ConnectionEvent.PeerDisconnected ||
@@ -505,6 +518,7 @@ namespace PirateGame
 
         void SendCrew()
         {
+            SendInventories();
             SendCuts();
             if(Time.fixedTime>=nextRoster && (nextRoster==0 || Hands.Roster.Count>0)) SendRoster();
             nextSend = Time.fixedTime + .039f;
@@ -627,6 +641,7 @@ namespace PirateGame
         void Update()
         {
             if (!Playing) return;
+            if (eyes) InventoryInput();
             if (!helmTest) command.Move = Vector2.zero;
             command.Buttons &= unchecked((byte)~WorkMask);
             command.RepairTarget = 0;
