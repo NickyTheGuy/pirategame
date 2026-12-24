@@ -25,7 +25,7 @@ Shader "PirateGame/Seascape"
             SAMPLER(sampler_Mirror);
             float4x4 _MirrorVP;
             float4x4 _ToSea;
-            float _Reflect, _Foundering, _Archipelago;
+            float _Reflect, _Foundering, _Archipelago, _Survey;
             TEXTURE2D(_Sounding);
             SAMPLER(sampler_Sounding);
             float4 _ChartBasis;
@@ -60,7 +60,7 @@ Shader "PirateGame/Seascape"
                 {
                     // Extend only the outermost row. Preserve the original near-ship wave grid.
                     if (_Archipelago > .5)
-                        pos.xz += sign(pos.xz)*step(320.0,abs(pos.xz))*9400.0;
+                        pos.xz += sign(pos.xz)*step(320.0,abs(pos.xz))*lerp(9400.0,39000.0,_Survey);
                     float2 xz = pos.xz + _Voyage.xy;
                     // Nearby vertices are 20 cm apart. Interpolate only the
                     // multi-metre flow here, keeping short wave normals per pixel.
@@ -98,7 +98,10 @@ Shader "PirateGame/Seascape"
                     o.swell.z += .26*h.x;
                     float2 uv = .5 + (xz - _Patch.xy) * _Patch.z;
                     float lift = SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv,0).x;
-                    pos.y = _Voyage.w + rise + clamp(lift,-.24,.24);
+                    // Keep the far survey mesh planar. A crest on the final dense row
+                    // otherwise turns into a kilometre-long ridge at altitude.
+                    float relief = 1 - _Survey * smoothstep(110,250,radius);
+                    pos.y = _Voyage.w + relief * (rise + clamp(lift,-.24,.24));
                     o.sea = float3(xz, rise);
                 }
                 #endif
@@ -123,6 +126,28 @@ Shader "PirateGame/Seascape"
                 f = f*f*(3-2*f);
                 return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),
                             lerp(hash(i+float2(0,1)),hash(i+1),f.x), f.y);
+            }
+
+            // Sample in sea metres per pixel rather than interpolating vertex normals
+            // and whitecaps across the sparse horizon mesh.
+            float3 Offshore(float2 p, float depth, float footprint, float3 d, float3 light)
+            {
+                float bank = SeaPerlin(p*.0017,0xa41172u).x;
+                float eddy = SeaPerlin(p*.009+bank,0x331bd7u).x;
+                float3 sea = float3(.009,.100,.175)*(1+.22*bank+.09*eddy);
+                float3 shelf = lerp(float3(.032,.48,.46),float3(.012,.23,.32),smoothstep(4,28,depth));
+                sea = lerp(shelf,sea,smoothstep(17,50,depth));
+                sea = lerp(sea,float3(.24,.72,.59),.67*(1-smoothstep(0,7,depth)));
+                float2 uv = p*.035 + eddy*.21;
+                float3 wind = SeaPerlin(uv,0x29f21u);
+                float3 ripple = SeaPerlin(uv*4.9,0xf34e7u);
+                float2 slope = wind.yz*.048*(1-smoothstep(5,15,footprint))
+                             + ripple.yz*.026*(1-smoothstep(.8,3,footprint));
+                float3 n = normalize(float3(-slope.x,1,-slope.y));
+                float glint = saturate(dot(reflect(d,n),light));
+                sea *= 1+.49*dot(n.xz,light.xz)+.09*eddy;
+                sea += float3(1,.94,.76)*(.06*pow(glint,28)+.31*pow(glint,210));
+                return sea;
             }
 
             half4 Frag(Varyings input) : SV_Target
@@ -163,6 +188,21 @@ Shader "PirateGame/Seascape"
                 float dist = length(input.ray);
                 float2 p = input.sea.xy;
                 float t = _Voyage.z;
+                float farMix = _Survey * smoothstep(85,270,dist);
+                float footprint = max(length(ddx(p)),length(ddy(p)));
+                float3 offshore = 0;
+                float fog = _Survey>.5 ? smoothstep(3200,36500,dist) : smoothstep(180,7300,dist);
+                float2 basis = _ChartBasis.zw;
+                float2 location = _ChartBasis.xy + float2(dot(basis,p),dot(float2(-basis.y,basis.x),p));
+                float2 chartUV = location / float2(48000,32000);
+                float depth = 51;
+                if (_Archipelago>.5)
+                    depth = SAMPLE_TEXTURE2D(_Sounding,sampler_Sounding,float2(chartUV.x,1-chartUV.y)).r * 51;
+                UNITY_BRANCH if (farMix>0)
+                {
+                    offshore = Offshore(p,depth,footprint,d,light);
+                    if (farMix>=1) return half4(lerp(offshore,haze,fog),1);
+                }
                 float2 uv = .5 + (p - _Patch.xy) * _Patch.z;
                 float4 wash = SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv,0);
                 wash.w *= step(.00001,_Patch.z);
@@ -309,13 +349,10 @@ Shader "PirateGame/Seascape"
                 sea = lerp(sea,float3(.024,.16,.248),smoothstep(54,173,dist)*.67);
                 if (_Archipelago > .5)
                 {
-                    float2 basis = _ChartBasis.zw;
-                    float2 location = _ChartBasis.xy + float2(dot(basis,p),dot(float2(-basis.y,basis.x),p));
-                    float2 chartUV = location / float2(24000,16000);
-                    float depth = SAMPLE_TEXTURE2D(_Sounding,sampler_Sounding,float2(chartUV.x,1-chartUV.y)).r * 51;
+
                     sea = lerp(sea,float3(.05,.59,.53),.55*(1-smoothstep(2,20,depth)));
                 }
-                return half4(lerp(sea,haze,(_Archipelago > .5 ? smoothstep(180,7300,dist) : smoothstep(105,265,dist))),1);
+                return half4(lerp(lerp(sea,offshore,farMix),haze,(_Archipelago > .5 ? fog : smoothstep(105,265,dist))),1);
                 #endif
             }
             ENDHLSL

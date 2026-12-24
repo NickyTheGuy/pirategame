@@ -1,17 +1,30 @@
-# Windward Banks III in Singleplayer
+# Windward Banks VII solo scale test
 
-The map director requested the deeper archipelago with the current game’s water physics. This build combines the chart with the six British ships, wave-driven flooding and the living ocean. The test uses Singleplayer in Bootstrap. The original map editor and trial scene stay separate.
+This local build starts from main ed08442. The map director's Edition VII chart spans 48 by 32 km and includes six main islands, nine medium islands and 25 cays. The original chart and seabed come from the local Windward Banks/Edition 7 project. Its export-unity.cjs resamples the north-first 32 m grid to 3001 by 2001 signed decimeter heights at 16 m spacing, gzip compressed. The additional samples interpolate the source.
 
-Start the Windows client and choose Singleplayer, or launch with `-solo`. Turn around, walk up the stern steps and take the wheel with E. Tap W three times for full sail. Hold A or D to steer. Hold Space to center the wheel. Tap S to reduce sail. E releases the wheel. Hold M for the chart. Sailing continues while the chart is visible.
+Launch Builds/Client/PirateGame.exe with -solo or choose Singleplayer. The Jackal starts east of San Telmo, 15.68 km east and 19.328 km north of the southwest corner, looking west-northwest at 282 degrees. Walk up the stern steps, face the wheel and press E. Tap W three times for full sail, steer with A and D, hold Space to center, and tap S to reduce sail. Hold M to check position. Sailing continues with the chart open.
 
-The existing simulation drives sail changes, heave, pitch, roll and flooding. The camera sees farther in this voyage and the existing ocean mesh extends its outer row to the horizon. The islands use the same moving coordinate frame as the practice targets. The windward heading at the origin maps to 282 degrees on the north-up chart. The start is at 9.3 km east and 7.04 km north of the southwest corner. The three inspection ships remain anchored to port. The British patrol starts ahead and to starboard. Sail straight at half sail to meet it.
+Try steering right around San Telmo's northern tip, then check turning room and the time to the next island. The existing ocean, wave motion, flooding, patrols and 2.5 m grounding limit are unchanged. Dashed shipping lanes are planning marks, with no merchant spawns or new port interactions. Patrols still use open-water navigation. Multiplayer retains the practice ocean.
 
-The geometry and chart are original Windward Banks III data from the deeper revision. WindwardBottom.bytes stores 3600 by 2400 signed little-endian 16-bit heights in decimeters from sea level, gzip compressed, north row first. The colors and shoreline materials are for testing. The local preview blocks translation in water shallower than 2.5 m but allows turning away under sail. It does not simulate grounding damage. Multiplayer stays on the normal practice ocean. There are no new ports or landing mechanics. Patrol navigation uses the existing open-ocean logic and does not plan around islands.
+## Earlier Edition III test
 
-For review, check the view ahead from the wheel and the turning room around the first island. The map director decides whether the distances feel right. Terrain tests on this branch do not imply multiplayer approval.
-
-## Playtest results
 
 The original chart test ran on a Windows client built on e3df525. The solo helm, patrol and incoming broadside tests passed. The patrol passed at 37.5 m and the Red Jackal had 96 integrity after the salvo. The starting water depth was 66.1 m. Multiplayer and patrol navigation near land were not tested.
 
 ![Windward Banks from the helm during the solo test](windward-helm.png)
+
+## Island inspection
+
+Run the survey client with `-solo -survey` to start above San Telmo. In singleplayer press F6 while walking or steering to enter or return. Leave cannon or station views first. The solo simulation pauses during inspection. The camera passes through land, stays within chart bounds and ranges from 2 to 4,500 m above sea level.
+
+Use F7 and F8 to cycle through the six main islands, nine medium islands and 25 cays. The names Cay 1 through Cay 25 are inspection numbers. Look with the mouse and move horizontally using WASD. Use Space to climb, Ctrl to descend, Shift for fast travel and Alt for close inspection. Hold M for camera position on the chart. F9 toggles flight instructions.
+
+Build the separate Windows client with Unity's `-executeMethod PirateBuild.SurveyClient`. Run `-solo -surveyTest` for the camera jump and resume check. The stop list is derived from the Edition VII outlines by survey-stops.cjs alongside the local map source.
+
+## Survey rendering
+
+Flight mode uses a 42 km camera limit. Haze fades the land by 34 km and water by 36.5 km. At close range the survey uses the same wave mesh as the ship. The distant view blends to filtered water shading between 85 and 270 m and tapers wave displacement on the sparse outer mesh. Returning to the deck restores the sailing camera settings. These changes do not alter the wave simulation.
+
+WindwardSand, WindwardDirt, WindwardGrass and WindwardRock are original 1024 px repeating color maps generated locally for this project by Codex with terrain-tiles.cjs in the Edition 7 map folder. They contain no third-party imagery. The land shader blends the textures according to elevation, local slope and surface variation. The material uses the chart's existing height field.
+
+The survey test now also saves SurveyBeach.png, SurveyRock.png and SurveyDistance.png under Builds for shore and horizon review.

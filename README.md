@@ -12,7 +12,7 @@ See [naval combat direction](docs/design-direction.md) for playtest findings, ag
 
 Open `Builds/Client/PirateGame.exe` on Windows, [launch the macOS player](#macos-playtest-on-apple-silicon), or press Play in Unity's Bootstrap scene.
 
-- **Singleplayer** starts on the Jackal at [Windward Banks III](docs/windward-voyage.md). Hold **M** to view the chart while sailing. Multiplayer uses the open ocean. Use `-solo` to skip the menu during testing.
+- **Singleplayer** starts on the Jackal at [Windward Banks VII](docs/windward-voyage.md). Hold **M** to view the chart while sailing. Multiplayer uses the open ocean. Use `-solo` to skip the menu during testing.
 - **Multiplayer** waits for a dedicated server on this computer by default. You can start the server before or after selecting it. Cancel or press Esc to go back. For a LAN server, launch with `-connect <server-ipv4>` to join directly.
 - Walk with **WASD**, look with the mouse and jump on the upper deck with **Space**. Walk up the two stern steps and around either side of the wheel. Walk down the stairs from the bow side of the hatch or drop through the open end by the mast. Walk toward the bow up the stairs to return. The shipwright bench is aft on the port side of the lower deck. **Esc** opens the in-game menu. Solo movement pauses while the menu is open. A multiplayer crew keeps playing.
 - Draw a [flintlock](docs/flintlocks.md) with **3** (service), **4** (fine) or **5** (officer’s). Hold **right click** to aim, **left click** to fire once and tap **R** for a free reload. Use **E** for interactions and aimed repairs while armed. Press the same number again to holster. **I** opens the inventory.

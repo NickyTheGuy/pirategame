@@ -1,0 +1,105 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace PirateGame
+{
+    internal sealed partial class WindwardMap
+    {
+        internal bool Flying { get; private set; }
+        Vector3 observer, oldPosition;
+        Quaternion oldRotation;
+        float oldFar, oldFov, yaw, pitch, speed;
+        int stop;
+        bool hideHelp;
+        Camera eye;
+        DeckView scene;
+
+        internal void BeginSurvey(Camera camera, DeckView view)
+        {
+            if (Flying) return;
+            eye = camera;
+            scene = view;
+            oldPosition = eye.transform.position;
+            oldRotation = eye.transform.rotation;
+            oldFov = eye.fieldOfView;
+            oldFar = eye.farClipPlane;
+            eye.farClipPlane = 42000;
+            coast.SetFloat("_Survey", 1);
+            eye.fieldOfView = 65;
+            Flying = true;
+            hideHelp = false;
+            Visit(1);
+        }
+
+        internal void Visit(int index)
+        {
+            stop = (index + Stops.Length) % Stops.Length;
+            var target = Stops[stop];
+            float range = Mathf.Max(350, target.radius * 1.45f);
+            yaw = 0;
+            pitch = 40;
+            observer = new Vector3(target.east, range * .86f, target.north - range);
+        }
+
+        internal void InspectAt(Vector3 position, float heading, float elevation)
+        {
+            observer = position;
+            yaw = heading;
+            pitch = elevation;
+        }
+
+        internal void EndSurvey()
+        {
+            if (!Flying) return;
+            Flying = false;
+            eye.transform.SetPositionAndRotation(oldPosition, oldRotation);
+            eye.fieldOfView = oldFov;
+            eye.farClipPlane = oldFar;
+            coast.SetFloat("_Survey", 0);
+            scene.EndSurvey();
+        }
+
+        internal void Fly(Ocean.Frame frame)
+        {
+            var keys = Keyboard.current;
+            var mouse = Mouse.current;
+            if (!deck.InMenu && Application.isFocused && keys != null)
+            {
+                if (keys.f7Key.wasPressedThisFrame) Visit(stop - 1);
+                if (keys.f8Key.wasPressedThisFrame) Visit(stop + 1);
+                if (keys.f9Key.wasPressedThisFrame) hideHelp = !hideHelp;
+                if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
+                {
+                    var delta = mouse.delta.ReadValue() * .11f;
+                    yaw = Mathf.Repeat(yaw + delta.x, 360);
+                    pitch = Mathf.Clamp(pitch - delta.y, -89, 89);
+                }
+                speed = keys.shiftKey.isPressed ? 1400 : keys.altKey.isPressed ? 18 : 180;
+                Vector3 move = new(keys.dKey.ReadValue()-keys.aKey.ReadValue(),
+                    keys.spaceKey.ReadValue()-keys.ctrlKey.ReadValue(),
+                    keys.wKey.ReadValue()-keys.sKey.ReadValue());
+                observer += Quaternion.Euler(0,yaw,0) * move.normalized * (speed * Mathf.Min(.05f, Time.unscaledDeltaTime));
+                observer.x = Mathf.Clamp(observer.x,0,East);
+                observer.z = Mathf.Clamp(observer.z,0,North);
+                observer.y = Mathf.Clamp(observer.y,2,4500);
+            }
+            // The ship remains at deck-space zero. Rotate chart coordinates back into sea space.
+            var sea = ChartRotationInverse * new Vector3(observer.x-Start.x,0,observer.z-Start.y);
+            var position = frame.ToDeck(sea + Vector3.up * (Ocean.Level + observer.y));
+            var rotation = Quaternion.Inverse(frame.Rotation) * ChartRotationInverse * Quaternion.Euler(pitch,yaw,0);
+            eye.transform.SetPositionAndRotation(position,rotation);
+            scene.SurveyWater(frame,sea);
+        }
+
+        void SurveyHelp()
+        {
+            if (hideHelp) return;
+            var target = Stops[stop];
+            float distance = Vector2.Distance(new Vector2(observer.x,observer.z),new Vector2(target.east,target.north));
+            GUI.Box(new Rect((Screen.width-640)/2,14,640,62),
+                $"ISLAND VIEW     {stop+1} / {Stops.Length}    {target.name}   ·   {distance/1000:F1} km away   ·   {observer.y:F0} m high   ·   {speed:F0} m/s\n" +
+                "Mouse look    WASD move    Space up    Ctrl down    Shift fast    Alt slow\n" +
+                "F7 / F8 previous / next    M chart    F9 hide    F6 return to ship    •    Voyage paused");
+        }
+    }
+}
