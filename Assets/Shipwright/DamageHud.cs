@@ -32,11 +32,12 @@ namespace PirateGame.Shipwright
             Block(x,y,w*Mathf.Clamp01(fraction),6,color);
         }
 
-        public void Draw(DamageControl control, bool locked)
+        public void Draw(DamageControl control, bool locked, CharacterHealth health)
         {
             if (Event.current.type != EventType.Repaint) return;
             bool inspect = Keyboard.current?.tabKey.isPressed == true;
-            if (!inspect && control.Canvas.Progress==0 && control.Hull.Leaks == 0 && control.Hull.Water == 0 && !control.Hull.Lost) return;
+            bool shipDamage = control.Hull.Leaks != 0 || control.Hull.Water != 0;
+            if (!inspect && health.HP==CharacterHealth.Maximum && control.Canvas.Progress==0 && !shipDamage && !control.Hull.Lost) return;
             text ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, padding = new RectOffset() };
             var matrix = GUI.matrix;
             var tint = GUI.color;
@@ -45,6 +46,14 @@ namespace PirateGame.Shipwright
             float mid = Screen.width / (2*scale);
             var hull = control.Hull;
             var sails=control.Canvas;
+            if (!hull.Lost && (inspect || health.HP < CharacterHealth.Maximum))
+            {
+                float y=Screen.height/scale-73;
+                Block(22,y,166,50,Ink);
+                Label(34,y+3,142,health.Dead ? "RETURNING" : "HEALTH   "+health.HP+" / "+CharacterHealth.Maximum,Paper,14);
+                Bar(34,y+31,142,health.Dead ? 1-health.Remaining/CharacterHealth.RespawnSeconds :
+                    (float)health.HP/CharacterHealth.Maximum,health.Dead ? Brass : (health.HP<50 ? Copper : Teal));
+            }
             if (!hull.Lost && (inspect || sails.Progress>0))
             {
                 float x=Screen.width/scale-272;
@@ -96,7 +105,7 @@ namespace PirateGame.Shipwright
                     Label(34,144,94,"PORT",Ink,12);
                     Label(169,144,96,"STARBOARD",Ink,12,true);
                 }
-                else
+                else if (shipDamage)
                 {
                     // Six on-deck sections, bow up. The blue track fills with bilge water.
                     Block(24,24,52,76,Ink);

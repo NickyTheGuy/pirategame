@@ -1,6 +1,6 @@
 namespace PirateGame
 {
-    internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls }
+    internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket }
     internal enum Storage { Equipment, Pack, Armory, Cannonballs, Loot }
 
     // A move exchanges complete stacks unless it is a split or the two stacks combine.
@@ -8,15 +8,23 @@ namespace PirateGame
     {
         internal readonly Item Kind;
         internal readonly int Count;
-        internal Stack(Item kind, int count=1)
+        internal readonly bool Spent;
+        internal Stack(Item kind, int count=1, bool spent=false)
         {
             Kind = count==0 ? Item.Empty : kind;
             Count = count;
+            Spent = spent && IsFirearm(Kind);
         }
         internal bool Empty => Count==0;
-        internal bool Gear => Kind>=Item.Spyglass && Kind<=Item.Flintlock;
+        internal static bool IsMusket(Item item) => item is Item.Musket or Item.FineMusket or Item.OfficerMusket;
+        internal static bool IsFirearm(Item item) => IsMusket(item) || item is Item.Flintlock or Item.FineFlintlock or Item.OfficerFlintlock;
+        internal bool Gear => Kind>=Item.Spyglass && Kind<=Item.Cutlass || IsFirearm(Kind);
         internal int Limit => Gear ? 1 : Kind==Item.Cannonball ? 50 : 20;
         internal string Name => Kind switch {
+            Item.Flintlock => "Service pistol", Item.FineFlintlock => "Fine pistol",
+            Item.OfficerFlintlock => "Officer’s pistol",
+            Item.Musket => "Service musket", Item.FineMusket => "Fine musket",
+            Item.OfficerMusket => "Officer’s musket",
             Item.Cannonball => "Cannonballs", Item.Coins => "Gold coins", Item.Empty => "",
             _ => Kind.ToString()
         };
@@ -44,6 +52,9 @@ namespace PirateGame
             var bag=new Inventory(0,0,Personal);
             bag.slots[0]=new Stack(Item.Spyglass);
             bag.slots[1]=new Stack(Item.Lantern);
+            bag.slots[2]=new Stack(Item.Flintlock);
+            bag.slots[3]=new Stack(Item.FineFlintlock);
+            bag.slots[4]=new Stack(Item.OfficerFlintlock);
             bag.slots[Keys]=new Stack(Item.Compass);
             bag.slots[Keys+1]=new Stack(Item.Coins,4);
             return bag;
@@ -52,10 +63,16 @@ namespace PirateGame
         // Zero is the Jackal. Each mooring and each patrol slot owns a distinct hold.
         internal static Inventory Ship(int tier)
         {
-            int arms=3+tier, balls=2+tier, loot=BaseLoot+2*tier;
+            int arms=tier==0 ? 6 : 3+tier, balls=2+tier, loot=BaseLoot+2*tier;
             var hold=new Inventory(arms,balls,arms+balls+loot);
             hold.slots[0]=new Stack(Item.Cutlass);
             hold.slots[1]=new Stack(Item.Flintlock);
+            if(tier==0)
+            {
+                hold.slots[3]=new Stack(Item.Musket);
+                hold.slots[4]=new Stack(Item.FineMusket);
+                hold.slots[5]=new Stack(Item.OfficerMusket);
+            }
             for(int i=0;i<=tier;i++) hold.slots[arms+i]=new Stack(Item.Cannonball,30);
             hold.slots[arms+balls]=new Stack(Item.Silk,2+tier);
             hold.slots[arms+balls+1]=new Stack(Item.Coins,8+3*tier);
@@ -119,8 +136,8 @@ namespace PirateGame
             {
                 int take=System.Math.Min(single ? 1 : held.Count,held.Limit-other.Count);
                 if(take<=0) return false;
-                src.slots[from]=new Stack(held.Kind,held.Count-take);
-                dst.slots[to]=new Stack(held.Kind,other.Count+take);
+                src.slots[from]=new Stack(held.Kind,held.Count-take,held.Spent);
+                dst.slots[to]=new Stack(held.Kind,other.Count+take,held.Spent);
             }
             else
             {
@@ -133,6 +150,12 @@ namespace PirateGame
             return true;
         }
 
+        internal void SetSpent(int key,bool spent)
+        {
+            slots[key]=new Stack(slots[key].Kind,1,spent);
+            Revision++;
+        }
+
         // Snapshots come from the server. Players only transmit slot numbers.
         internal void Read(Unity.Netcode.FastBufferReader reader)
         {
@@ -142,7 +165,8 @@ namespace PirateGame
             {
                 reader.ReadValueSafe(out byte type);
                 reader.ReadValueSafe(out byte count);
-                slots[i]=new Stack((Item)type,count);
+                reader.ReadValueSafe(out bool spent);
+                slots[i]=new Stack((Item)type,count,spent);
             }
         }
 
@@ -153,6 +177,7 @@ namespace PirateGame
             {
                 writer.WriteValueSafe((byte)stack.Kind);
                 writer.WriteValueSafe((byte)stack.Count);
+                writer.WriteValueSafe(stack.Spent);
             }
         }
     }

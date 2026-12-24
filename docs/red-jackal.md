@@ -4,13 +4,13 @@ Use the Bootstrap scene or the Windows client, then choose Singleplayer. The pla
 
 ## Inventory
 
-Each sailor has ten private pack slots and five separate equipment slots. Press **I** while walking. Select gear and press **1–5** to place it in a numbered slot. While walking, use the same keys to ready an item or put it away. The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. The cutlass and flintlock can be equipped. Personal combat is still pending.
+Each sailor has ten private pack slots and five separate equipment slots. Press **I** while walking. Select gear and press **1–5** to place it in a numbered slot. While walking, use the same keys to ready an item or put it away. The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. The cutlass can be equipped. Each sailor starts with three [flintlocks](flintlocks.md) on **3–5**. Hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistol hits are visual only. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. While a firearm is drawn, use **E** for interactions and aimed repairs.
 
 The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
 
 | Ship | Armory | Cannonballs | Loot |
 | --- | ---: | ---: | ---: |
-| Red Jackal | 3 | 2 | 5 |
+| Red Jackal | 6 | 2 | 5 |
 | British patrol brig | 4 | 3 | 7 |
 | British heavy brig | 5 | 4 | 9 |
 | British brigantine | 6 | 5 | 11 |
@@ -52,7 +52,17 @@ On foot, press **B** and choose **Crew**. Multiplayer opens the crew panel direc
 - A brief roll out of view keeps the gunner at their post. A sustained better shot can draw them to another gun after reload. If a player takes a gun before the hire arrives, the hire looks for another. Turn broadside if no gun can bear.
 - **Stand by** is the starting order. It releases a station or unfinished patch and sends the hire back on deck. Completed work and shots in flight remain.
 
-All four hire types can perform either job. The physician uses the existing Surgeon skill and carries a bottle of rum. No medical or sailing order is implemented. The captain, gunner and shipwright on each British brig are passive and have no hit colliders. They move with the hull as it sinks or resets.
+All four hire types can perform either job. The physician uses the existing Surgeon skill and carries a bottle of rum. No medical or sailing order is implemented.
+
+## Character health
+
+Each player, hire and British sailor starts with 100 health. **Tab** shows your health, and the gauge stays visible while wounded. Living sailors block movement on the same deck. Cannonballs stop on the first sailor or solid ship part they hit. The same deck-relative capsule follows a sailor at the wheel, at a gun or on the stairs. Aiming and the optional shot guide cause no damage.
+
+The director chose 90 damage per direct hit. Survivors lose their station, slide up to 2 m in the shot’s direction and cannot act for 2.5 seconds. The injured player’s view blurs. Rails, fittings and other sailors can shorten the slide. A direct hit at 90 health or less kills immediately. Players and hires return with full health after 10 seconds. Players keep their pack, and hires resume their orders. A released wheel keeps its setting. There is no passive healing.
+
+Compare the gameplay camera [during the stun](health-stunned.png) and [after recovery](health-recovered.png) in the solo health drill.
+
+Try the port aft gun at spawn. Aim just above the near rail at the gunner aft of the mast on the 21 m brig. The moored crews are targets for practice. To see a change in return fire, take the wheel and tap **W** twice to meet the moving patrol. Its smallest ship has one gunner for both sides. On the larger ships each gunner serves the port and starboard guns at their post. A disabled gunner stops only those guns. Shots already in flight continue. The director chose to keep dead British sailors out until their ship is replaced. The captain and shipwright have no separate combat orders yet.
 
 ## Damage control
 
@@ -106,7 +116,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 16 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British tier has a separate snapshot with both hulls, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 19 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British tier has a separate snapshot with both hulls, their crews, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -129,6 +139,8 @@ The gameplay camera shows the galley in the single port bay after applying the r
 ![Galley installed in the hold on the port side of the Red Jackal](red-jackal-galley.png)
 
 ## Verification
+
+- Launch `-solo -healthTest` for a scripted hit at the gun, blurred vision, recovery, a lethal hit and return to the deck. It exits automatically. The graphical run saves Stunned, Recovered and Returning under Builds. For co-op use a private `-server -healthTest` and two matching `-connect 127.0.0.1 -healthTest` clients. Both should report **Health test passed**. The drill stages incoming shots and checks body collision, helm release, a reachable shot from the Jackal, all British posts, hire recovery and independent gun pairs. The solo run also checks ship replacement. Use the broadside drill to verify actual firing on each side after a gunner dies.
 
 - Run `-solo -broadsideTest` for a repeatable close-range sample, an interrupted volley, reload and damage checks, then a live half-sail pass. The graphical client saves `Builds/RollingBroadside.png`. Add `-broadsideClip` in solo to capture 11 seconds of the pass at 24 fps as numbered PNGs under `Builds/Broadside`. Start a fresh dedicated server and join with two `-connect 127.0.0.1 -broadsideTest` clients. Compare the incoming shot results after the helm handoff and look for **Broadside test passed** on each.
 

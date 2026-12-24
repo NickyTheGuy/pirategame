@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using PirateGame.Shipwright;
 
@@ -136,6 +137,7 @@ namespace PirateGame
             renderer.sharedMaterial = sky;
             CreateSurface();
             viewer = camera.transform;
+            RenderPipelineManager.beginCameraRendering += BlurPlayer;
             session = GetComponent<DeckSession>();
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = surface.gameObject.layer = waterLayer;
@@ -449,10 +451,47 @@ namespace PirateGame
             return parent;
         }
 
-        void LateUpdate() => reflection?.Align(session.Sea);
+        Volume injury;
+        readonly StunBlur blur = new();
+        Vignette edges;
+
+        void BlurPlayer(ScriptableRenderContext context, Camera camera)
+        {
+            if (blur.Strength > 0 && camera.transform == viewer)
+                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
+        }
+
+        void LateUpdate()
+        {
+            reflection?.Align(session.Sea);
+            var health = session.LocalHealth;
+            bool active = health.Disabled && !session.Hull.Lost;
+            if (!active && !injury) return;
+            if (!injury)
+            {
+                injury = gameObject.AddComponent<Volume>();
+                injury.isGlobal = true;
+                injury.priority = 100;
+                edges = injury.profile.Add<Vignette>();
+                edges.smoothness.Override(.84f);
+            }
+            injury.weight = active ? 1 : 0;
+            blur.Strength = 0;
+            if (!active) return;
+            float intensity = Mathf.SmoothStep(0,1,Mathf.Clamp01(health.Remaining/.65f));
+            if (!health.Dead) blur.Strength = intensity;
+            edges.color.Override(health.Dead ? Color.black : new Color(.24f,.015f,.01f));
+            edges.intensity.Override((health.Dead ? .88f : .37f)*intensity);
+        }
 
         void OnDestroy()
         {
+            RenderPipelineManager.beginCameraRendering -= BlurPlayer;
+            if (injury)
+            {
+                Destroy(edges);
+                Destroy(injury.profile);
+            }
             swallowtail?.Close();
             reflection?.Dispose();
             waves?.Dispose();
