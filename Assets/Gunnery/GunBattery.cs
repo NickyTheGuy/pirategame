@@ -197,10 +197,7 @@ namespace PirateGame.Gunnery
             ref var state = ref Guns[i];
             state.Traverse = cycle.Traverse;
             state.Elevation = cycle.Elevation;
-            state.Remaining = cycle.Remaining;
-            state.Flying = cycle.Flying;
-            state.Position = cycle.Position;
-            state.Velocity = cycle.Velocity;
+            cycle.CopyMotion(ref state);
         }
     }
 }

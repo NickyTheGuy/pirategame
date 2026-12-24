@@ -6,7 +6,7 @@ These choices come from the [PR #11 review](https://github.com/NickyTheGuy/pirat
 
 Make a chaotic brawl the usual experience. Keep guns in action and make destruction satisfying from either side of a broadside. Let tactical maneuvers and battles of attrition punctuate the action. Loot funds future ship upgrades. Preserve the sailing feel, persistent helm inputs and wave intensity.
 
-**Phase 1** keeps one anchored British brig and puts the other on patrol. Both respawn. Flooding or five solid hull hits can sink one. The lead found them too easy to sink. Use them for practice, not as a difficulty target.
+**Phase 2** keeps one anchored British brig and gives the moving patrol a rolling broadside. Both respawn. Flooding or five solid hull hits can sink one. The lead found them too easy to sink. Use them for practice, not as a difficulty target.
 
 The [first battle plan](first-battle.md) records the agreed British patrol encounter, detection rules and firing behavior. Start in the normal ocean. The first playtest should show whether the brig can stay engaged and give the crew frequent opportunities to fire.
 

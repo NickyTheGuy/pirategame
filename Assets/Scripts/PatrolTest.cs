@@ -93,9 +93,10 @@ namespace PirateGame
             Debug.Log($"Patrol rules passed, close broadside {bearingTicks*dt:F1}s of 60s");
         }
 
-        IEnumerator PatrolTest()
+        IEnumerator PatrolTest(bool broadside)
         {
             if (solo) CheckPatrol();
+            if (solo && broadside) CheckBroadside();
             float deadline = Time.time + 30;
             while ((!crew.ContainsKey(LocalId) || (!solo && crew.Count < 2)) && Time.time < deadline)
                 yield return null;
@@ -113,6 +114,14 @@ namespace PirateGame
                 OrderHelm(Order.Raise);
             }
             float start = Time.time;
+            bool captured = false, salvo = false;
+            bool clip = broadside && solo && view && HasFlag("-broadsideClip");
+            int frame = 0;
+            if (clip)
+            {
+                System.IO.Directory.CreateDirectory("Builds/Broadside");
+                Time.captureFramerate = 24;
+            }
             bool passed = false, released = false, taken = false;
             var initial = Range.Brigs[1].Position;
             while (Time.time-start < 75)
@@ -123,7 +132,7 @@ namespace PirateGame
                 float distance = delta.magnitude;
                 float bearing = Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
                 // Look past the sails so the capture shows both hulls.
-                if (Piloting) { orbit = bearing + 55; elevation = 21; }
+                if (Piloting) { orbit = bearing + (broadside ? 46 : 55); elevation = 21; }
                 if (!solo && !released && distance < 110)
                 {
                     if (first) OrderHelm(Order.Release);
@@ -134,7 +143,19 @@ namespace PirateGame
                     OrderHelm(Order.Take);
                     taken = true;
                 }
-                if (distance < 48 && Mathf.Abs(Mathf.DeltaAngle(brig.Heading,bearing)) is > 63 and < 117 &&
+                if (clip && Time.time-start>=14 && Time.time-start<25)
+                    view.Capture($"Broadside/Frame{frame++:000}");
+                if (broadside && view && Piloting && !captured)
+                {
+                    foreach (var gun in Enemy.Guns)
+                    {
+                        if (gun.Remaining < GunCycle.Reload-.13f || gun.Remaining > GunCycle.Reload-.06f) continue;
+                        view.Capture("RollingBroadside");
+                        captured = true;
+                        break;
+                    }
+                }
+                if (!passed && distance < 48 && Mathf.Abs(Mathf.DeltaAngle(brig.Heading,bearing)) is > 63 and < 117 &&
                     Mathf.Abs(bearing) is > 63 and < 117)
                 {
                     Verify(Vector2.Distance(initial,brig.Position)>20 && ship.Setting==2 &&
@@ -143,11 +164,28 @@ namespace PirateGame
                     Debug.Log($"Patrol pass {distance:F1} m at sea time {ship.Seconds:F1}, bearing {bearing:F1}");
                     if (view && Piloting) view.Capture("PatrolPass");
                     passed = true;
-                    break;
+                    if (!broadside) break;
                 }
+                if (broadside && passed && !salvo)
+                {
+                    bool pair = false;
+                    for (int i=0; i<4; i+=2)
+                        if (Enemy.Guns[i].Impact != GunCycle.Impact.None &&
+                            Enemy.Guns[i+1].Impact != GunCycle.Impact.None) pair = true;
+                    if (pair)
+                    {
+                        foreach (var gun in Enemy.Guns)
+                            Debug.Log($"Incoming {gun.Shot} {gun.Impact} t={gun.ImpactTime:F2} point={gun.Position:F2}");
+                        salvo = true;
+                        Debug.Log($"Broadside test passed, integrity={Hull.Integrity}");
+                    }
+                }
+                if (salvo && (!clip || Time.time-start>=25)) break;
                 yield return null;
             }
+            if (clip) Time.captureFramerate = 0;
             Verify(passed,"mutual broadside");
+            if (broadside) Verify(salvo,"incoming salvo");
             yield return new WaitForSeconds(1);
             if (Piloting) OrderHelm(Order.Release);
             Debug.Log("Patrol test passed");

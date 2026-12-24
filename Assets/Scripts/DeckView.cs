@@ -255,7 +255,7 @@ namespace PirateGame
             rudder.Set(state.Wheel);
             dial.Show(piloting, state.Wheel);
             foreach (var fold in folds)
-                fold.localScale = new Vector3(1, Mathf.Lerp(.055f, 1, state.Canvas), 1);
+                fold.localScale = new Vector3(1, ShipFittings.Hoist(state.Canvas), 1);
             spray.BowSpray(viewer, sea, state.Speed);
             var inverse = Quaternion.Inverse(sea.Rotation);
             surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
@@ -276,18 +276,8 @@ namespace PirateGame
 
         void CreateSloop()
         {
-            var ship = Instantiate(Resources.Load<GameObject>("RedJackal"));
-            ship.name = "Red Jackal";
-            var root = ship.transform;
-            Ship = root;
-            // Resolve the FBX axis conversion from the exported station markers.
-            var helm = root.Find("Socket_Helm");
-            var starboard = root.Find("Socket_Starboard aft");
-            if (!helm || !starboard) throw new System.InvalidOperationException("Missing Red Jackal sockets");
-            if (helm.position.z > 0) root.Rotate(Vector3.up, 180, Space.World);
-            if (starboard.position.x < 0) root.localScale = Vector3.Scale(root.localScale, new Vector3(-1,1,1));
-            if (Vector3.Distance(helm.position, new Vector3(0,.45f,-9.565f)) > .02f)
-                throw new System.InvalidOperationException("Red Jackal FBX is out of scale");
+            var root = Ship = ShipFittings.Jackal();
+            var ship = root.gameObject;
 
             kit=Instantiate(Resources.Load<GameObject>("JackalFittings")).transform;
             var source=kit.Find(ShipFittings.Socket).localPosition;

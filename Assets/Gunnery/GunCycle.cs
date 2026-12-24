@@ -2,6 +2,11 @@ using UnityEngine;
 
 namespace PirateGame.Gunnery
 {
+    internal interface IShotTarget
+    {
+        bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact);
+    }
+
     // Shared ballistics for the offline world and the dedicated server. All lengths in metres, angles in degrees.
     public sealed class GunCycle
     {
@@ -62,9 +67,17 @@ namespace PirateGame.Gunnery
             return result;
         }
 
+        internal void CopyMotion(ref GunBattery.State state)
+        {
+            state.Remaining = Remaining;
+            state.Flying = Flying;
+            state.Position = Position;
+            state.Velocity = Velocity;
+        }
+
         public Impact Step(float dt) => Step(dt, null);
 
-        internal Impact Step(float dt, PatrolRange range)
+        internal Impact Step(float dt, IShotTarget range)
         {
             Remaining = Mathf.Max(0, Remaining - dt);
             if (!Flying) return Impact.None;
