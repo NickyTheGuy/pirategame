@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    // Anchored vessels. Flooding is evaluated at sea time, including during flight prediction.
+    // Flooding is evaluated at sea time, including during flight prediction.
     internal struct PatrolBrig : INetworkSerializeByMemcpy
     {
         internal const int Count = 2;
@@ -40,7 +40,6 @@ namespace PirateGame.Shipwright
 
         internal Sail Jib, Fore, Aft;
         internal Sail Cloth(int panel) => panel == 0 ? Jib : panel <= 2 ? Fore : Aft;
-        // Anchored targets have no propulsion. Moving patrols can scale sail power by this.
         internal float SpeedScale => 1 - .25f * ((Jib.Health == 0 ? 1 : 0) +
             (Fore.Health == 0 ? 1 : 0) + (Aft.Health == 0 ? 1 : 0));
 
@@ -63,12 +62,7 @@ namespace PirateGame.Shipwright
         internal bool Afloat(float time) => time < FounderedAt;
         internal bool Visible(float time) => time < FounderedAt + SinkSeconds;
 
-        internal void Step(float time)
-        {
-            if (time >= FounderedAt + ResetSeconds) this = Fresh(Generation + 1);
-        }
-
-        internal void Hit(Mark hit, float time)
+        internal void Hit(Mark hit, float time, bool leaveScar = true)
         {
             if (!Afloat(time)) return;
             float water = Water(time);
@@ -83,21 +77,44 @@ namespace PirateGame.Shipwright
                 Heel = Mathf.Clamp(Heel - hit.Point.x * .72f, -9, 9);
                 Trim = Mathf.Clamp(Trim + hit.Point.z * .23f, -5, 5);
             }
+            if (!leaveScar) return;
             if (Scars.Length == Scars.Capacity) Scars.RemoveAt(0);
             Scars.Add(hit);
         }
 
-        internal Pose At(int index, float time)
+        // Replicate the latest sea-space motion. Look back over the last shot tick
+        // or extrapolate a short lead for the sight and hired guns.
+        internal Vector2 Position;
+        internal float Heading, Speed, TurnRate, SampleTime;
+        // The pilot supplies a signed turn rate, already replicated with speed.
+        // Normalize by the same speed-dependent limit used to steer this ship.
+        internal float Helm => Speed > .01f ? Mathf.Clamp(TurnRate / PatrolPilot.TurnLimit(Speed), -1, 1) : 0;
+        internal static Vector2 Forward(float degrees)
         {
-            Vector3 centre = Anchor(index);
-            var wave = Ocean.Surface(centre, Vector3.forward * 7, Vector3.right * 2.4f, time);
+            float a = degrees * Mathf.Deg2Rad;
+            return new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+        }
+
+        internal Vector3 Centre(float time)
+        {
+            float dt = Mathf.Min(time, FounderedAt) - SampleTime;
+            var p = Position + Forward(Heading + .5f * TurnRate * dt) * (Speed * dt);
+            return new Vector3(p.x, 0, p.y);
+        }
+
+        internal Pose At(float time)
+        {
+            Vector3 centre = Centre(time);
+            float heading = Heading + TurnRate * (Mathf.Min(time, FounderedAt) - SampleTime);
+            var yaw = Quaternion.Euler(0, heading, 0);
+            var wave = Ocean.Surface(centre, yaw * Vector3.forward * 7, yaw * Vector3.right * 2.4f, time);
             float water = Water(time);
             float sink = Mathf.Clamp01((time - FounderedAt) / SinkSeconds);
             float drop = 1.48f * water + 23 * sink * sink;
             float kick = Mathf.Max(0, time - LastHit);
             float roll = Heel * (water + Mathf.Sin(kick * 10) * Mathf.Exp(-kick * 3) * .58f);
             float list = Mathf.SmoothStep(0, 1, sink);
-            var rotation = Quaternion.Euler(wave.y + Trim * water + 23 * list, 0,
+            var rotation = Quaternion.Euler(wave.y + Trim * water + 23 * list, heading,
                 wave.z + roll + (Heel < 0 ? -38 : 38) * list);
             return new Pose(centre + Vector3.up * (wave.x - drop), rotation);
         }

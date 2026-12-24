@@ -7,6 +7,7 @@ namespace PirateGame.Gunnery
     {
         public const float Reload = 3.2f, Speed = 29, Gravity = 9.81f, Sea = Ocean.Level;
         public const float MaxElevation = 34; // Topsails at the practice moorings.
+        internal const float MaxTraverse = 27, TraverseRate = 22, ElevationRate = 12; // degrees, degrees/s
         public const float SpreadDegrees = 1.1f; // Half-angle of the smoothbore shot cone.
         public float Traverse, Elevation = 5, Remaining;
         public Vector3 Position, Velocity;
@@ -14,8 +15,8 @@ namespace PirateGame.Gunnery
         public bool Ready => !Flying && Remaining <= 0;
         public void Aim(Vector2 input, float dt)
         {
-            Traverse = Mathf.Clamp(Traverse + input.x * dt * 22, -27, 27);
-            Elevation = Mathf.Clamp(Elevation + input.y * dt * 12, 0, MaxElevation);
+            Traverse = Mathf.Clamp(Traverse + input.x * dt * TraverseRate, -MaxTraverse, MaxTraverse);
+            Elevation = Mathf.Clamp(Elevation + input.y * dt * ElevationRate, 0, MaxElevation);
         }
 
         public bool Fire(Vector3 muzzle, Quaternion bore, Vector2 dispersion)

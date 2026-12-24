@@ -2,11 +2,17 @@
 
 ## Next playtest
 
-The lead chose the **normal ocean**. Keep the Red Jackal's handling, persistent helm controls, waves and working stations. See [combat direction](design-direction.md) for the wider damage and crew decisions. The [current build](red-jackal.md) still has two anchored targets.
+The lead chose the **normal ocean**. Keep the Red Jackal's handling, persistent helm controls, waves and working stations. See [combat direction](design-direction.md) for the wider damage and crew decisions.
 
-**Recommended first step for review.** Turn one British brig into a moving patrol and leave the other anchored for practice. Start far enough apart to organize the crew. Let the patrol spot the player, close, turn its guns toward the player, pursue and break contact. Test movement before adding return fire. Which brig moves, its starting position, handling, preferred distance and sight and pursuit ranges are open for the lead to tune.
+**Phase 1 playtest.** The lead chose a crossing from starboard, unlimited preparation at spawn and a close brawler. The [port practice brig](red-jackal.md#practice-gunnery) stays 38 m away. Sail straight at half sail for contact. Look for a turn toward you, then a broadside at roughly 30–40 m. The patrol can chase at 8 m/s and turns a little wider than the Jackal. Try outrunning it at full sail. Neither brig returns fire yet.
+
+The lead chose 120 m for spotting and 180 m for pursuit. The first tuning uses a 55 m patrol circle centered 202 m ahead and seven seconds of searching on the last known course after losing sight or range. The anchored hull can block sight. A shot directed at the patrol or a hit can start a chase. The lead will judge whether the turns leave enough time on target before we add enemy fire.
 
 Try sailing past unnoticed, approaching in view, firing first from beyond sight range, drawing the brig into a circle, escaping and re-engaging. Check that shots still land where the moving hull and canvas are. Repeat solo and with two clients on a dedicated server, including a helm handoff. Can the crew tell when the patrol commits, and can both ships keep their guns in play without long empty turns?
+
+![The British brig passing to port at 37.5 m from the helm](patrol-pass.png)
+
+**Captain handoff.** Solo and dedicated crew tests reached a mutual broadside after sailing straight at half sail. Both clients reported 37.7 m after a helm handoff. Solo checks covered escape and moving hull and sail contacts. The multiplayer damage drill used anchored targets. The lead still needs to judge the time between passes and the window for a second shot. See [verification steps](red-jackal.md#verification).
 
 ## Agreed encounter behavior
 

@@ -67,6 +67,94 @@ namespace PirateGame.Shipwright
             Debug.Log("All six crew repair routes passed");
         }
 
+        // Run synchronously before hiring the live crew. Reuse the test range
+        // and restore the voyage and spread sequence before handing it back.
+        static void GunnerDrill(PatrolRange range)
+        {
+            var saved = Random.state;
+            try
+            {
+                foreach (string trial in new[] { "bow", "stern", "roll", "canvas", "turn" })
+                {
+                    range.Reset();
+                    range.Brigs[1].Position = new Vector2(0, 500);
+                    Random.InitState(111);
+                    var crew = new Crew(5);
+                    var hand = crew.Offers[1];
+                    crew.Hire(hand);
+                    crew.Assign(hand, Duty.Gunner);
+                    var watch = new CrewWatch();
+                    var hull = new HullDamage();
+                    var battery = new GunBattery(range);
+                    watch.Sync(crew, battery, hull);
+                    var sail = new Sailing();
+                    // Put the centre beyond the traverse limit of both port guns.
+                    if (trial == "bow") sail.Ship.Position.y = 26;
+                    if (trial == "stern") sail.Ship.Position.y = -26;
+                    if (trial == "roll") sail.Ship.Position.x = -14;
+                    const float dt = .02f;
+                    float first = -1;
+                    int station = -1;
+                    uint turn = 0;
+                    bool switched = false, aimed = false;
+                    var previous = new GunBattery.State[GunBattery.Count];
+                    for (int t = 0; t < 680; t++)
+                    {
+                        sail.Step(dt);
+                        ref var ship = ref sail.Ship;
+                        range.Step(ref ship, dt);
+                        battery.Step(dt);
+                        var frame = ship;
+                        float elapsed = ship.Seconds - first;
+                        // Briefly lose the bearing across reload completion, then
+                        // present the other broadside for the rest of the drill.
+                        if (trial == "turn" && first >= 0)
+                        {
+                            if (elapsed > 3 && elapsed < 3.92f) frame.Heading = 90;
+                            if (elapsed > 5) frame.Heading = 180;
+                        }
+                        if (trial == "canvas") frame.Motion.z = -23;
+                        watch.Step(crew, hull, battery, range, new Ocean.Frame(frame), dt);
+                        for (int i = 0; i < GunBattery.Count; i++)
+                        {
+                            var gun = battery.Guns[i];
+                            float yaw = Mathf.Abs(gun.Traverse - previous[i].Traverse);
+                            float pitch = Mathf.Abs(gun.Elevation - previous[i].Elevation);
+                            if (t > 0)
+                            {
+                                float step = dt * (float)hand.Rate(Duty.Gunner);
+                                Check(yaw <= step * GunCycle.TraverseRate + .001f &&
+                                    pitch <= step * GunCycle.ElevationRate + .001f, "barrel jumped");
+                                aimed |= yaw + pitch > .01f;
+                            }
+                            if (previous[i].Owner != 0 && gun.Remaining > 0)
+                                Check(gun.Turn == previous[i].Turn, "left during reload");
+                            if (gun.Shot > 0 && station < 0)
+                            {
+                                station = i;
+                                turn = gun.Turn;
+                                first = ship.Seconds;
+                            }
+                            if (i >= 2 && gun.Shot > 0) switched = true;
+                            previous[i] = gun;
+                        }
+                        if (trial == "turn" && station >= 0 && elapsed < 5)
+                            Check(battery.Guns[station].Turn == turn, "abandoned brief gap");
+                    }
+                    Check(aimed && station >= 0, trial + " aimed shot");
+                    ref var brig = ref range.Brigs[0];
+                    if (trial == "turn") Check(switched, "changed broadside");
+                    else if (trial == "canvas")
+                        Check(brig.Jib.Hits + brig.Fore.Hits + brig.Aft.Hits > 0, "sail fallback");
+                    else
+                        Check(station == (trial == "stern" ? 1 : 0) && battery.Guns[station].Shot >= 3 &&
+                            brig.Health < 100, trial + " repeated hull shots");
+                }
+                Debug.Log("Gunner drill passed: off-centre hits, tracking, reloads, canvas and switching sides");
+            }
+            finally { range.Reset(); Random.state = saved; }
+        }
+
         internal static IEnumerator Run(DeckSession deck, DeckView view)
         {
             yield return new WaitForSeconds(1.2f);
@@ -78,7 +166,7 @@ namespace PirateGame.Shipwright
             var crew=deck.Hands;
             var roster=crew.Roster;
             var dock=deck.Shipyard;
-            if(deck.IsSolo) Routes();
+            if(deck.IsSolo) { Routes(); GunnerDrill(deck.Range); }
             if(deck.IsSolo && view)
             {
                 dock.Toggle();
@@ -172,6 +260,9 @@ namespace PirateGame.Shipwright
             Check(deck.Hull.Leaks>0,"test breach");
             var until=Time.time+38;
             bool fired=false,hit=false,worked=false,bailed=false,gunPhoto=false;
+            int post=-1;
+            uint firstTurn=0;
+            bool repeated=false;
             float last=0;
             while(Time.time<until)
             {
@@ -204,12 +295,22 @@ namespace PirateGame.Shipwright
                             p.Feet+new Vector3(Mathf.Sign(p.Feet.x)*.44f,.91f,0));
                     }
                 }
-                foreach(var state in deck.Battery.Guns) if(state.Shot>0) fired=true;
+                for(int i=0;i<GunBattery.Count;i++)
+                {
+                    var g=deck.Battery.Guns[i];
+                    if(g.Shot==0) continue;
+                    if(!fired) { post=i; firstTurn=g.Turn; fired=true; }
+                    if(!repeated && i==post)
+                    {
+                        Check(g.Owner!=0 && g.Turn==firstTurn,"same gun through first reload");
+                        repeated=g.Shot>=2;
+                    }
+                }
                 foreach(var brig in deck.Range.Brigs) if(brig.Health<100) hit=true;
-                if(hit && worked && bailed && deck.Hull.Water==0 && deck.Hull.Leaks==0) break;
+                if(repeated && hit && worked && bailed && deck.Hull.Water==0 && deck.Hull.Leaks==0) break;
                 yield return null;
             }
-            Check(fired && hit,"live shot");
+            Check(repeated && hit,"two live shots from the same station");
             Check(worked && bailed && deck.Hull.Water==0 && deck.Hull.Leaks==0,"patch and bail");
             if(deck.IsSolo) deck.GunCommand(human,GunBattery.Action.Leave);
             if(first) deck.GiveOrder(CrewAction.StandBy,roster[0].Id);
@@ -240,7 +341,7 @@ namespace PirateGame.Shipwright
                 yield return new WaitForSeconds(.8f);
                 Picture(view,"CrewAboard",new Vector3(0,1.57f,-5.32f),new Vector3(0,1,-2.1f));
                 var sea=deck.Sea;
-                var brig=deck.Range.Brigs[0].At(0,sea.Time);
+                var brig=deck.Range.Brigs[0].At(sea.Time);
                 Vector3 OnBrig(Vector3 p) => sea.ToDeck(brig.position+brig.rotation*p);
                 Picture(view,"BritishWatch",OnBrig(new Vector3(10.06f,3.46f,-1.63f)),OnBrig(new Vector3(1,1,-2.12f)));
             }

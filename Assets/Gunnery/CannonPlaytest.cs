@@ -145,7 +145,7 @@ namespace PirateGame.Gunnery
             var high = low;
             low.Hit(new() { Point = Vector3.down * 1.2f }, 0);
             high.Hit(new() { Point = Vector3.up * .6f }, 0);
-            if (low.Water(12) <= high.Water(12) || low.At(0,12).position.y >= high.At(0,12).position.y)
+            if (low.Water(12) <= high.Water(12) || low.At(12).position.y >= high.At(12).position.y)
             { Fail("waterline leak rate"); yield break; }
             var loaded = new Sailing();
             var dry = new Sailing();

@@ -128,6 +128,11 @@ namespace PirateGame.Shipwright
                 held = 0;
                 yield return new WaitForSeconds(.15f);
                 Check(hull.Sections[4].Progress == 0,"release");
+                held = HullDamage.Drill;
+                yield return new WaitForSeconds(.12f);
+                held = 0;
+                Check(hull.Sections[4].Health==0 && hull.Leaks==1,"same section hit twice");
+                yield return Capture("HullBreak");
                 held = HullDamage.Repair;
             }
 

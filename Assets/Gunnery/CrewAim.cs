@@ -1,58 +1,129 @@
-using UnityEngine;
 using PirateGame.Shipwright;
+using UnityEngine;
 
 namespace PirateGame.Gunnery
 {
-    // Solve in sea space. The gun still has to traverse, reload and fire a normal dispersed shot.
     internal static class CrewAim
     {
-        internal static bool Try(GunBattery battery, PatrolRange range, Ocean.Frame frame,
-            int gun, out Vector2 angles, GunCycle forecast = null)
+        const float MaxRange = 80;
+        // Start amidships, then search the near face of the hull out to both ends.
+        static readonly int[] Sections = { 3, 2, 4, 1, 5, 6, 0, 7 };
+        static readonly Vector2[] ClothPoints = { new(.35f,.44f), new(.7f,.68f), new(.22f,.84f) };
+
+        internal struct Solution
+        {
+            internal Vector2 Angles;
+            internal float Cost;
+            internal bool Canvas;
+        }
+
+        // A short look ahead lets a walking gunner choose the broadside that will
+        // still bear on arrival. Only a manned gun needs precise mesh queries.
+        internal static bool Find(GunBattery battery, PatrolRange range, Ocean.Frame sea, int gun,
+            float delay, out Solution best, GunCycle forecast = null)
+        {
+            best = new Solution { Cost = float.MaxValue };
+            var pivot = GunBattery.Pivot(gun);
+            var rotation = Quaternion.Euler(0, sea.Spin.y * Mathf.Rad2Deg * delay, 0) * sea.Rotation;
+            var origin = sea.Origin + sea.Velocity * delay + rotation * pivot;
+            var inverse = Quaternion.Inverse(rotation);
+            float start = sea.Time + delay;
+            int side = GunBattery.Side(gun);
+            ref var state = ref battery.Guns[gun];
+            for (int i = 0; i < range.Brigs.Length; i++)
+            {
+                ref var brig = ref range.Brigs[i];
+                var delta = brig.Centre(start) - origin;
+                float distance = delta.magnitude;
+                if (distance > MaxRange || !brig.Afloat(start)) continue;
+                var local = inverse * delta;
+                if (side * local.x <= 0 || Mathf.Abs(local.z) > distance * .85f + 10) continue;
+
+                float flight = distance / GunCycle.Speed;
+                var pose = brig.At(start + flight);
+                var observer = Quaternion.Inverse(pose.rotation) * (origin - pose.position);
+                foreach (int index in Sections)
+                {
+                    var section = PatrolRange.Waterline[index];
+                    // Aim at the facing edge of this waterline section, even end-on.
+                    var edge = new Vector2(observer.x, observer.z - section.x).normalized * section.y;
+                    var point = new Vector3(edge.x, -.26f, section.x + edge.y);
+                    if (!Solve(battery, gun, sea, brig, start, inverse, origin, point, flight, out var angles)) continue;
+                    float turn = Mathf.Abs(angles.x - state.Traverse) / GunCycle.TraverseRate;
+                    float lift = Mathf.Abs(angles.y - state.Elevation) / GunCycle.ElevationRate;
+                    // Compare time to line up, range and how close the barrel is to its stop.
+                    float cost = Mathf.Max(turn, lift) + distance * .012f +
+                        Mathf.Abs(section.x) * .055f + Mathf.Max(0, Mathf.Abs(angles.x) - 20) * .09f;
+                    if (!best.Canvas && cost >= best.Cost) continue;
+                    if (forecast != null && !Clear(battery, range, sea, gun, angles, forecast, i, GunCycle.Impact.Wood))
+                    {
+                        // A crest can hide the waterline while leaving the upper planking clear.
+                        point.y = .38f;
+                        if (!Solve(battery, gun, sea, brig, start, inverse, origin, point, flight, out angles)
+                            || !Clear(battery, range, sea, gun, angles, forecast, i, GunCycle.Impact.Wood)) continue;
+                    }
+                    best = new Solution { Angles = angles, Cost = cost };
+                }
+                if (best.Cost < float.MaxValue && !best.Canvas) continue;
+                // Check the cut mesh before committing to a shot. A torn panel can
+                // still have cloth elsewhere on the same sail.
+                for (int panel = 0; panel < 6; panel++)
+                {
+                    if (brig.Cloth(panel).Health == 0) continue;
+                    foreach (var uv in ClothPoints)
+                    {
+                        var point = range.Canvas(panel).Sample(uv.x, uv.y);
+                        if (!Solve(battery, gun, sea, brig, start, inverse, origin, point, flight, out var angles)) continue;
+                        float cost = Mathf.Abs(angles.x - state.Traverse) / GunCycle.TraverseRate +
+                            Mathf.Abs(angles.y - state.Elevation) / GunCycle.ElevationRate + distance * .012f;
+                        if (cost >= best.Cost) continue;
+                        if (forecast != null && !Clear(battery, range, sea, gun, angles, forecast, i, GunCycle.Impact.Canvas)) continue;
+                        best = new Solution { Angles = angles, Cost = cost, Canvas = true };
+                    }
+                }
+            }
+            return best.Cost < float.MaxValue;
+        }
+
+        static bool Solve(GunBattery battery, int gun, Ocean.Frame sea, in PatrolBrig brig, float start,
+            Quaternion inverse, Vector3 origin, Vector3 point, float time, out Vector2 angles)
         {
             angles = default;
             var pivot = GunBattery.Pivot(gun);
-            var origin = frame.ToWorld(pivot);
-            float best = float.MaxValue;
-            for(int i=0;i<range.Brigs.Length;i++)
+            float length = battery.Length(gun);
+            var velocity = sea.AtMuzzle(pivot);
+            Vector3 direction = default;
+            // Invert the normal shot's drag and drop, including both vessels' motion.
+            for (int j = 0; j < 6; j++)
             {
-                ref var brig = ref range.Brigs[i];
-                var delta = PatrolBrig.Anchor(i)-origin;
-                float distance = delta.magnitude;
-                if (distance > 80 || distance >= best || !brig.Afloat(frame.Time)) continue;
-                var local = Quaternion.Inverse(frame.Rotation)*delta;
-                if(local.x*GunBattery.Side(gun)<=0 || Mathf.Abs(local.z)>distance*.72f) continue;
-                float time = distance/GunCycle.Speed;
-                var velocity = frame.AtMuzzle(pivot);
-                Vector3 aim = default;
-                var near = -delta.normalized*2.65f;
-                near.y = -.28f;
-                // Iterate the inverse of GunCycle's drag and gravity trajectory.
-                for (int j=0;j<6;j++)
-                {
-                    var future = brig.At(i,frame.Time+time);
-                    aim = future.position + future.rotation*near - origin +
-                        Vector3.up*GunCycle.Drop(time) - velocity*GunCycle.Travel(time);
-                    time = GunCycle.Duration(Mathf.Max(.1f,aim.magnitude-battery.Length(gun)),GunCycle.Speed);
-                    if (!(time<4)) break;
-                    velocity = frame.AtMuzzle(pivot+Quaternion.Inverse(frame.Rotation)*aim.normalized*battery.Length(gun));
-                }
-                if (!(time<4) || !brig.Afloat(frame.Time+time)) continue;
-                var dir = Quaternion.Inverse(frame.Rotation)*aim.normalized;
-                float yaw = Mathf.Atan2(-dir.z,dir.x)*Mathf.Rad2Deg;
-                yaw = Mathf.DeltaAngle(GunBattery.Side(gun)<0 ? 180 : 0,yaw);
-                float pitch = Mathf.Asin(Mathf.Clamp(dir.y,-1,1))*Mathf.Rad2Deg;
-                if (Mathf.Abs(yaw)>27 || pitch< -1 || pitch>GunCycle.MaxElevation) continue;
-                pitch=Mathf.Max(0,pitch);
-                if (forecast!=null)
-                {
-                    forecast.Remaining=0;
-                    if (!battery.Launch(forecast,gun,yaw,pitch,frame,Vector2.zero)) continue;
-                    if (forecast.Step(8,range)!=GunCycle.Impact.Wood || forecast.Contact.Index!=i) continue;
-                }
-                best=distance;
-                angles=new Vector2(yaw,pitch);
+                var future = brig.At(start + time);
+                var aim = future.position + future.rotation * point - origin +
+                    Vector3.up * GunCycle.Drop(time) - velocity * GunCycle.Travel(time);
+                time = GunCycle.Duration(Mathf.Max(.1f, aim.magnitude - length), GunCycle.Speed);
+                if (!(time < 4)) return false;
+                direction = inverse * aim.normalized;
+                velocity = sea.AtMuzzle(pivot + direction * length);
             }
-            return best<float.MaxValue;
+            if (!brig.Afloat(start + time)) return false;
+            float yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+            yaw = Mathf.DeltaAngle(GunBattery.Side(gun) * 90, yaw);
+            float pitch = Mathf.Asin(Mathf.Clamp(direction.y, -1, 1)) * Mathf.Rad2Deg;
+            // Near a stop the bore can still intersect adjacent timber.
+            if (Mathf.Abs(yaw) > GunCycle.MaxTraverse + 2 || pitch < -2 || pitch > GunCycle.MaxElevation + 2) return false;
+            angles = new Vector2(Mathf.Clamp(yaw, -GunCycle.MaxTraverse, GunCycle.MaxTraverse),
+                Mathf.Clamp(pitch, 0, GunCycle.MaxElevation));
+            return true;
+        }
+
+        // A trial never advances the real shot, samples spread, alerts a patrol or applies damage.
+        static bool Clear(GunBattery battery, PatrolRange range, Ocean.Frame sea, int gun,
+            Vector2 angles, GunCycle forecast, int target, GunCycle.Impact material)
+        {
+            forecast.Remaining = 0;
+            forecast.Flying = false;
+            if (!battery.Launch(forecast, gun, angles.x, angles.y, sea, Vector2.zero)) return false;
+            return forecast.Step(8, range) == material && forecast.Contact.Index == target
+                && range.Brigs[target].Afloat(forecast.Contact.Time);
         }
     }
 }

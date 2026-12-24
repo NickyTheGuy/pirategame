@@ -103,7 +103,8 @@ namespace PirateGame
 
         public void Begin(NetworkManager manager)
         {
-            Range = new PatrolRange();
+            Range = new PatrolRange(HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
+                HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest"));
             Battery = new GunBattery(Range);
             network = manager;
             network.OnConnectionEvent += Connection;
@@ -185,8 +186,9 @@ namespace PirateGame
                 if (System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-jackalTest"))
                     route = new JackalWalkTest();
             }
-            helmTest = HasFlag("-helmTest");
-            if (helmTest) StartCoroutine(HelmTest());
+            helmTest = HasFlag("-helmTest") || HasFlag("-patrolTest");
+            if (HasFlag("-patrolTest")) StartCoroutine(PatrolTest());
+            else if (helmTest) StartCoroutine(HelmTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
             if (HasFlag("-sailTest")) StartCoroutine(SailPlaytest.Run(this, view));
             if (solo && view && HasFlag("-flagTest")) StartCoroutine(SailPlaytest.Flag(this, view));

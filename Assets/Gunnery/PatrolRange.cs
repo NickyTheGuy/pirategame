@@ -10,13 +10,17 @@ namespace PirateGame.Gunnery
     internal sealed class PatrolRange
     {
         internal const float Radius = .1075f;
-        internal readonly PatrolBrig[] Brigs = { PatrolBrig.Fresh(), PatrolBrig.Fresh() };
+        internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
+        readonly bool mooredDrill;
         readonly Scene scene;
         readonly PhysicsScene geometry;
 
-        // Layer zero is shared timber. Each target has its own cloth layer in
-        // this isolated scene so a hole on one side cannot affect the other.
-        static int ClothLayer(int index) => 8 + index;
+        // Layer zero is shared fittings. Each brig has its own layer for cloth
+        // and breakable timber, so cuts never affect the other ship.
+        static int ShipLayer(int index) => 8 + index;
+        readonly PlankDamage[] planks = new PlankDamage[PatrolBrig.Count];
+        const int RudderLayer = 10;
+        Vector3 bearing;
         readonly PatrolCanvas[] cuts = new PatrolCanvas[6];
         readonly PatrolCanvas.Cutter cutter = new();
         readonly MeshCollider[,] sails = new MeshCollider[PatrolBrig.Count,6];
@@ -42,11 +46,13 @@ namespace PirateGame.Gunnery
             return root;
         }
 
-        internal PatrolRange()
+        internal PatrolRange(bool mooredDrill)
         {
+            this.mooredDrill = mooredDrill;
             scene = SceneManager.CreateScene("Brig shot queries", new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             geometry = scene.GetPhysicsScene();
             var target = Model();
+            for (int i = 0; i < planks.Length; i++) planks[i] = new PlankDamage();
             SceneManager.MoveGameObjectToScene(target.gameObject, scene);
             foreach (var mesh in target.GetComponentsInChildren<MeshFilter>())
             {
@@ -62,7 +68,7 @@ namespace PirateGame.Gunnery
             for (int p = 0; p < cuts.Length; p++)
             {
                 if (cuts[p] == null) throw new System.InvalidOperationException("Missing brig canvas " + p);
-                var cloth = new GameObject($"Brig {i} cloth {p}") { layer = ClothLayer(i) };
+                var cloth = new GameObject($"Brig {i} cloth {p}") { layer = ShipLayer(i) };
                 SceneManager.MoveGameObjectToScene(cloth, scene);
                 sails[i,p] = cloth.AddComponent<MeshCollider>();
                 panels.Add(sails[i,p],p);
@@ -70,6 +76,7 @@ namespace PirateGame.Gunnery
                 Recut(i,p,default);
             }
             Physics.SyncTransforms();
+            Reset();
         }
 
         void Timber(MeshFilter part)
@@ -88,26 +95,53 @@ namespace PirateGame.Gunnery
                 source = new Mesh { indexFormat = source.indexFormat, vertices = source.vertices, triangles = indices.ToArray() };
                 solids.Add(source);
             }
+            if (PlankDamage.Timber(part.name))
+            {
+                for (int i=0; i<planks.Length; i++)
+                {
+                    var panel = new GameObject($"Brig {i} {part.name}") { layer = ShipLayer(i) };
+                    panel.transform.SetParent(part.transform, false);
+                    var wood = panel.AddComponent<MeshCollider>();
+                    wood.sharedMesh = source;
+                    hull.Add(wood);
+                    planks[i].Add(part,wood);
+                }
+                return;
+            }
             var collider = part.gameObject.AddComponent<MeshCollider>();
             collider.sharedMesh = source;
             string name = part.name;
-            if (name.EndsWith("shell") || name.EndsWith("wales and gilding") || name.EndsWith("bulwarks") ||
-                name.EndsWith("oak frames") || name.Contains("solid stern") || name.Contains("cutwater") ||
-                name.StartsWith("Weather deck") || name.StartsWith("Rudder")) hull.Add(collider);
+            if (name == Rudder.Part)
+            {
+                bearing = Rudder.Bearing(part.transform);
+                part.gameObject.layer = RudderLayer;
+            }
+            if (name.StartsWith("Rudder")) hull.Add(collider);
         }
 
         internal void Close()
         {
+            foreach (var panel in planks) panel.Close();
             foreach (var mesh in solids) Object.Destroy(mesh);
             foreach (var mesh in surfaces) Object.Destroy(mesh);
             if (scene.IsValid() && scene.isLoaded) SceneManager.UnloadSceneAsync(scene);
         }
 
+        PatrolBrig Spawn(int index, int generation)
+        {
+            var brig = PatrolBrig.Fresh(generation);
+            brig.Position = new Vector2(PatrolBrig.Anchor(index).x, 0);
+            if (!mooredDrill && index == 1) PatrolPilot.Depart(ref brig);
+            return brig;
+        }
+
         internal void Reset()
         {
+            pilot = new PatrolPilot();
+            underFire = false;
             for (int i = 0; i < Brigs.Length; i++)
             {
-                Brigs[i] = PatrolBrig.Fresh();
+                Brigs[i] = Spawn(i, 0);
                 Sync(i);
             }
         }
@@ -124,6 +158,7 @@ namespace PirateGame.Gunnery
 
         internal void Sync(int index)
         {
+            planks[index].Sync(Brigs[index]);
             for (int panel = 0; panel < cuts.Length; panel++)
             {
                 var state = Brigs[index].Cloth(panel);
@@ -131,10 +166,52 @@ namespace PirateGame.Gunnery
             }
         }
 
+        PatrolPilot pilot;
+        internal bool Engaged => pilot.Engaged;
+        bool underFire;
+
+        // Only a committed shot counts. Aiming, debug forecasts and firing at
+        // the practice ship with the patrol behind it must leave the watch alone.
+        internal void AlertFromShot(Vector3 muzzle, Vector3 velocity)
+        {
+            if (mooredDrill) return;
+            var origin = new Vector2(muzzle.x, muzzle.z);
+            var direction = new Vector2(velocity.x, velocity.z).normalized;
+            var offset = Brigs[1].Position - origin;
+            float along = Vector2.Dot(offset, direction);
+            if (along > 0 && (offset - direction * along).sqrMagnitude <= 11 * 11 &&
+                ClearBearing(origin, Brigs[1].Position, Brigs[0], Brigs[1].SampleTime))
+                underFire = true;
+        }
+
+        // The practice brig is the only substantial cover on this sea. Test
+        // the sight line against its waterline sections in ocean coordinates.
+        internal static bool ClearBearing(Vector2 a, Vector2 b, in PatrolBrig cover, float time)
+        {
+            if (time >= cover.FounderedAt + 3) return true;
+            var line = b - a;
+            float length = line.magnitude;
+            if (length == 0) return true;
+            var axis = PatrolBrig.Forward(cover.Heading);
+            foreach (var section in Patrol)
+            {
+                var offset = cover.Position + axis * section.x - a;
+                float t = Vector2.Dot(offset, line) / (length * length);
+                if (t > 0 && t < 1 && (offset - line * t).sqrMagnitude < section.y * section.y)
+                    return false;
+            }
+            return true;
+        }
+
         internal void Apply(Contact hit)
         {
             ref var brig = ref Brigs[hit.Index];
-            if (hit.Kind == GunCycle.Impact.Wood) brig.Hit(hit.Mark, hit.Time);
+            if (hit.Index == 1 && brig.Afloat(hit.Time)) underFire = true;
+            if (hit.Kind == GunCycle.Impact.Wood)
+            {
+                brig.Hit(hit.Mark, hit.Time, !hit.Blade);
+                planks[hit.Index].Sync(brig);
+            }
             if (hit.Kind != GunCycle.Impact.Canvas || !brig.Afloat(hit.Time)) return;
 
             // Sphere casts don't supply reliable texture coordinates. Find the
@@ -163,36 +240,49 @@ namespace PirateGame.Gunnery
             new(-8.6f, 2.35f), new(-6, 2.83f), new(-3, 3.08f), new(0, 3.14f),
             new(3, 2.94f), new(5.5f, 2.5f), new(7.7f, 1.85f), new(9.6f, .97f)
         };
+        internal static System.ReadOnlySpan<Vector2> Waterline => Patrol;
+
+        static void Slide(ref Vector2 position, Vector2 forward, Vector2[] sections, in PatrolBrig obstacle, float time)
+        {
+            if (time >= obstacle.FounderedAt + 3 || (position - obstacle.Position).sqrMagnitude >= 23 * 23) return;
+            var axis = PatrolBrig.Forward(obstacle.Heading);
+            foreach (var section in sections)
+            foreach (var other in Patrol)
+            {
+                var d = position + forward * section.x - obstacle.Position - axis * other.x;
+                float min = section.y + other.y;
+                if (d.sqrMagnitude < min * min)
+                    position += (d == Vector2.zero ? -forward : d.normalized) * (min - d.magnitude);
+            }
+        }
 
         internal void Step(ref Sailing.State ship, float dt)
         {
+            ref var patrol = ref Brigs[1];
+            if (!mooredDrill && patrol.Afloat(ship.Seconds))
+            {
+                bool clear = ClearBearing(patrol.Position, ship.Position, Brigs[0], ship.Seconds);
+                pilot.Step(ref patrol, ship, clear, underFire, dt);
+                Slide(ref patrol.Position, PatrolBrig.Forward(patrol.Heading), Patrol, Brigs[0], ship.Seconds);
+            }
+            underFire = false;
             var before = ship.Position;
-            float angle = ship.Heading * Mathf.Deg2Rad;
-            var forward = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
+            var forward = PatrolBrig.Forward(ship.Heading);
             for (int i = 0; i < Brigs.Length; i++)
             {
                 ref var brig = ref Brigs[i];
-                var anchor = new Vector2(PatrolBrig.Anchor(i).x, 0);
-                bool occupied = false;
-                if ((ship.Position - anchor).sqrMagnitude < 23 * 23)
+                if (ship.Seconds >= brig.FounderedAt + PatrolBrig.ResetSeconds)
                 {
-                    foreach (var section in Jackal)
-                    foreach (var other in Patrol)
-                    {
-                        var d = ship.Position + forward * section.x - anchor - Vector2.up * other.x;
-                        float min = section.y + other.y;
-                        if (d.sqrMagnitude >= min * min) continue;
-                        occupied = true;
-                        if (ship.Seconds < brig.FounderedAt + 3)
-                            ship.Position += (d == Vector2.zero ? -forward : d.normalized) * (min - d.magnitude);
-                    }
-                }
-                // Never respawn through a passing crew.
-                if (!occupied && ship.Seconds >= brig.FounderedAt + PatrolBrig.ResetSeconds)
-                {
-                    brig.Step(ship.Seconds);
+                    var fresh = Spawn(i, brig.Generation + 1);
+                    // Wait until the replacement berth is clear of both other hulls.
+                    if (Vector2.Distance(ship.Position, fresh.Position) < 23 ||
+                        Vector2.Distance(Brigs[1-i].Position, fresh.Position) < 23) continue;
+                    if (i == 1) pilot = new PatrolPilot();
+                    fresh.SampleTime = ship.Seconds;
+                    brig = fresh;
                     Sync(i);
                 }
+                Slide(ref ship.Position, forward, Jackal, brig, ship.Seconds);
             }
             ship.Slide = (ship.Position - before) / dt;
         }
@@ -200,6 +290,7 @@ namespace PirateGame.Gunnery
         internal struct Contact
         {
             internal int Index, Panel;
+            internal bool Blade;
             internal GunCycle.Impact Kind;
             internal PatrolBrig.Mark Mark;
             internal float Time;
@@ -215,19 +306,38 @@ namespace PirateGame.Gunnery
             for (int i = 0; i < Brigs.Length; i++)
             {
                 ref var brig = ref Brigs[i];
-                Vector3 d = a - PatrolBrig.Anchor(i);
-                if (Mathf.Abs(d.x) > 16 || Mathf.Abs(d.z) > 20 || !brig.Visible(start)) continue;
-                var from = Local(brig.At(i, start), a);
-                var delta = Local(brig.At(i, end), b) - from;
+                Vector3 d = a - brig.Centre(start);
+                if (d.x*d.x + d.z*d.z > 23*23 || !brig.Visible(start)) continue;
+                var from = Local(brig.At(start), a);
+                var delta = Local(brig.At(end), b) - from;
                 float distance = delta.magnitude;
-                if (distance < .00001f || !geometry.SphereCast(from, Radius, delta / distance,
-                        out var hit, distance, 1 | 1 << ClothLayer(i), QueryTriggerInteraction.Ignore)) continue;
+                if (distance < .00001f) continue;
+                var direction = delta / distance;
+                bool found = geometry.SphereCast(from, Radius, direction, out var hit, distance,
+                    1 | 1 << ShipLayer(i), QueryTriggerInteraction.Ignore);
+                // Both brigs share a stationary collision model. Transform the
+                // sweep near the stern into this vessel's blade frame only.
+                bool blade = false;
+                if ((from - bearing).sqrMagnitude < 16)
+                {
+                    var rotation = Rudder.Deflection(brig.Helm);
+                    var inverse = Quaternion.Inverse(rotation);
+                    if (geometry.SphereCast(bearing + inverse * (from - bearing), Radius, inverse * direction,
+                        out var rudder, found ? hit.distance : distance, 1 << RudderLayer, QueryTriggerInteraction.Ignore))
+                    {
+                        hit = rudder;
+                        hit.point = bearing + rotation * (rudder.point - bearing);
+                        hit.normal = rotation * rudder.normal;
+                        blade = true;
+                    }
+                }
+                if (!found && !blade) continue;
                 float t = Mathf.Lerp(start, end, hit.distance / distance);
                 if (!brig.Visible(t)) continue;
-                var pose = brig.At(i, t);
+                var pose = brig.At(t);
                 bool canvas = panels.TryGetValue(hit.collider, out int panel);
                 contact = new Contact {
-                    Panel = panel, Kind = canvas ? GunCycle.Impact.Canvas :
+                    Panel = panel, Blade = blade, Kind = canvas ? GunCycle.Impact.Canvas :
                         hull.Contains(hit.collider) ? GunCycle.Impact.Wood : GunCycle.Impact.Spar,
                     Index = i, Time = t,
                     Mark = new PatrolBrig.Mark { Point = hit.point, Normal = hit.normal },

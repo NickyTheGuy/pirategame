@@ -69,7 +69,7 @@ namespace PirateGame.Gunnery
                 up = sea.Rotation * camera.up;
                 if (impact == GunCycle.Impact.Canvas) Shreds(age);
                 else if (impact == GunCycle.Impact.Water) Splash(age, sea.Time);
-                else Strike(age);
+                else Strike(age,sea.Time);
                 for (int i = 0; i < vertices.Count; i++) vertices[i] = sea.ToDeck(vertices[i]);
                 right = camera.right;
                 up = camera.up;
@@ -277,28 +277,100 @@ namespace PirateGame.Gunnery
             }
         }
 
-        void Strike(float t)
+        // Short, blunt pieces of plank with a slanted break at each end.
+        void Chip(Vector3 centre, Vector3 axis, Vector3 edge, float width, Color tint, float alpha)
         {
-            if(t>1.45f) return;
+            var side = Vector3.Cross(axis,edge).normalized * width;
+            var top = edge * (width*.48f);
+            var a = centre - axis - side;
+            var b = centre - axis*.72f + side;
+            var c = centre + axis + side*.74f;
+            var d = centre + axis*.64f - side*.84f;
+            void Face(Vector3 p, Vector3 q, Vector3 r, Vector3 s, float value)
+            {
+                int i = vertices.Count;
+                vertices.Add(p); vertices.Add(q); vertices.Add(r); vertices.Add(s);
+                var color=tint*value;
+                color.a=alpha;
+                for (int j=0;j<4;j++) { colors.Add(color); uv.Add(Vector3.zero); }
+                indices.Add(i); indices.Add(i+1); indices.Add(i+2);
+                indices.Add(i); indices.Add(i+2); indices.Add(i+3);
+            }
+            Face(a+top,b+top,c+top,d+top,1);
+            Face(d-top,c-top,b-top,a-top,.72f);
+            Face(a-top,b-top,b+top,a+top,1.2f);
+            Face(b-top,c-top,c+top,b+top,.52f);
+            Face(c-top,d-top,d+top,c+top,1.1f);
+            Face(d-top,a-top,a+top,d+top,.62f);
+        }
+
+        void Strike(float t,float seconds)
+        {
+            if(t>.85f) return;
             var tangent = Vector3.Cross(Mathf.Abs(normal.y) > .95f ? Vector3.right : Vector3.up, normal).normalized;
             var across = Vector3.Cross(normal, tangent);
-            var p=contact + normal*.065f;
-            float fade=Mathf.Clamp01(1-t/1.38f);
-            for(int i=0;i<66;i++)
+            var p=contact + normal*.045f;
+            float fade=Mathf.Clamp01((.72f-t)*6);
+            float seaY=Ocean.Level+Ocean.Rise(contact,seconds-t);
+            float wet=impact == GunCycle.Impact.Wood ? Mathf.InverseLerp(.56f,.03f,contact.y-seaY) : 0;
+            for(int i=0;i<19 && fade>0;i++)
             {
                 float a=i*2.4f;
-                var d=normal*(.35f+Rand(i)) + across*Mathf.Sin(a) + tangent*Mathf.Cos(a);
-                var v=d*(3+Rand(i+73)*9)+Vector3.up*3;
+                var radial=across*Mathf.Sin(a)+tangent*Mathf.Cos(a);
+                var d=normal*(.35f+.75f*Rand(i)) + radial;
+                // A short outward kick with little lift keeps the chips near
+                // the strike. The sea removes them as soon as they touch it.
+                var v=normal*(.85f+Rand(i+73)*1.65f)+tangent*(2.2f*Mathf.Cos(a))
+                    +across*(1.5f*Mathf.Sin(a))+Vector3.up*.42f;
                 var pos=p+v*t+Vector3.down*(4.905f*t*t);
-                var tint=Color.Lerp(new(.13f,.037f,.009f),new(1,.58f,.15f),Rand(150+i));
-                if(i<18) Puff(p+d*(.15f+t*2.8f)+Vector3.up*t,.4f+t,tint,.64f*(1-t/.78f));
-                float spin=a+t*(8+Rand(i)*18);
-                var sliver=right*Mathf.Cos(spin)+up*Mathf.Sin(spin);
-                Streak(pos,sliver*(.09f+.29f*Rand(i+200)),.045f+.05f*Rand(i),tint,fade,3);
-                if(i<28 && t<.22f) Streak(p+d*(.45f+t*(6+Rand(i)*11)),d*.46f,.065f,new(2,1,.29f),1-t/.22f);
+                var tint=Color.Lerp(new(.16f,.052f,.02f),new(.89f,.46f,.143f),Rand(150+i));
+                if(i<11 && t<.34f)
+                    Puff(p+d*(.09f+t*1.24f)+Vector3.up*t*.32f,.21f+t*.74f,
+                        Color.Lerp(tint,new(.48f,.34f,.2f),.48f),.5f*(1-t/.34f)*(1-.6f*wet));
+                if(pos.y < Ocean.Level+Ocean.Rise(pos,seconds)) continue;
+                float spin=a+t*(5+Rand(i)*11);
+                var axis=radial*Mathf.Cos(spin)+normal*Mathf.Sin(spin);
+                var edge=normal*Mathf.Cos(spin)-radial*Mathf.Sin(spin);
+                float length=.025f+.066f*Rand(i+200);
+                Chip(pos,axis*length,edge,length*(.2f+.16f*Rand(i+300)),tint,fade);
             }
-            Puff(p,3.7f,new(2,.56f,.07f),1-t/.26f,0);
-            Puff(p,1.5f,new(3,2,.9f),1-t/.13f);
+            if(wet<=0 || t>.85f) return;
+            for(int i=0;i<32;i++)
+            {
+                float age=t-Rand(i+445)*.08f;
+                if(age<0) continue;
+                var v=normal*(.65f+Rand(i+520)*2.1f)+tangent*((Rand(i+620)-.5f)*4)
+                    +Vector3.up*(1+3.2f*Rand(i+730));
+                var drop=new Vector3(p.x,seaY+.035f,p.z)+v*age+Vector3.down*(4.905f*age*age);
+                if(drop.y<Ocean.Level+Ocean.Rise(drop,seconds)) continue;
+                var foam=new Color(.68f,.94f,.96f);
+                if(i<9) Puff(drop,.21f+.3f*age,foam,wet*.56f*(1-age/.47f));
+                else Streak(drop,(v+Vector3.down*9.81f*age)*.024f,.023f,foam,wet*(1-age/.85f));
+            }
+        }
+
+        // The interior is already in deck coordinates. Let the timber fall
+        // against deck gravity and disappear as it reaches the bilge.
+        internal void InsideStrike(float age, float waterline)
+        {
+            if (age>.68f && vertices.Count==0) return;
+            vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
+            if (age<=.68f)
+            {
+                var down=transform.InverseTransformDirection(Vector3.down);
+                for (int i=0;i<10;i++)
+                {
+                    var velocity=new Vector3((Rand(90+i)-.5f)*1.7f, Rand(i)*1.1f-.65f, .65f+Rand(40+i)*1.55f);
+                    var p=velocity*age+down*(4.905f*age*age);
+                    if (transform.TransformPoint(p).y<=waterline) continue;
+                    float spin=i*2.4f+age*(9+Rand(30+i)*14);
+                    var along=new Vector3(Mathf.Cos(spin),Mathf.Sin(spin),0);
+                    float size=.019f+.032f*Rand(80+i);
+                    Chip(p,along*size,Vector3.forward,.31f*size,
+                        Color.Lerp(new(.1f,.03f,.008f),new(.52f,.22f,.06f),Rand(55+i)),Mathf.Clamp01((.68f-age)*6));
+                }
+            }
+            Upload();
         }
     }
 }

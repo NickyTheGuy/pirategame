@@ -41,8 +41,10 @@ namespace PirateGame.Shipwright
         sealed class Worker
         {
             internal DeckLayout.Motion walk;
-            internal int step, gun=-1, section=-1, home;
-            internal float think, check, settle;
+            internal int step, gun=-1, section=-1, home, alternative=-1;
+            internal float think, check, settle, gap;
+            internal bool tracking;
+            internal CrewAim.Solution aim;
             internal Duty order;
             internal readonly GunCycle forecast=new();
             internal ulong Id => ulong.MaxValue-(ulong)home;
@@ -60,7 +62,7 @@ namespace PirateGame.Shipwright
             battery.Release(w.Id);
             hull.Release(w.Id);
             w.section=w.gun=-1;
-            w.think=w.check=w.settle=0;
+            ResetAim(w);
         }
 
         // Keep the surviving hand in place when the other berth is emptied.
@@ -162,59 +164,132 @@ namespace PirateGame.Shipwright
             h.RecordService(seconds);
         }
 
-        static void Shoot(Hand h, Worker w, Worker other,ref WatchPose pose,
-            GunBattery battery,PatrolRange range,Ocean.Frame sea,float dt)
+        const float PlanSeconds = .28f, AimSeconds = .08f, SwitchSeconds = 1.12f;
+        const float SettleSeconds = .75f, SwitchAdvantage = .9f, CanvasPenalty = 3.5f;
+
+        static void ResetAim(Worker w)
         {
-            if (w.gun>=0 && (!battery.Installed(w.gun) ||
-                (battery.Guns[w.gun].Owner!=0 && battery.Guns[w.gun].Owner!=w.Id)))
+            w.think = w.check = w.settle = w.gap = 0;
+            w.tracking = false;
+            w.alternative = -1;
+        }
+
+        static float WalkSeconds(Worker w, Vector3 feet, int gun)
+        {
+            int stop = w.step;
+            float metres = Vector3.Distance(feet, Stops[stop]);
+            while (stop != Guns[gun])
+            {
+                int next = Next(stop, Guns[gun]);
+                metres += Vector3.Distance(Stops[stop], Stops[next]);
+                stop = next;
+            }
+            return metres / WalkSpeed;
+        }
+
+        static int Choose(Worker w, Worker other, Vector3 feet, GunBattery battery, PatrolRange range,
+            Ocean.Frame sea, bool manned)
+        {
+            // Reloading can overlap the walk. Keep the current post on a tie,
+            // even when a second gun is already loaded.
+            int best = -1;
+            float score = float.MaxValue;
+            if (manned && w.tracking)
+            {
+                best = w.gun;
+                score = w.aim.Cost + (w.aim.Canvas ? CanvasPenalty : 0) - SwitchAdvantage;
+            }
+            for (int i = 0; i < GunBattery.Count; i++)
+            {
+                ref var state = ref battery.Guns[i];
+                if (!battery.Installed(i) || i == other.gun || state.Owner != 0) continue;
+                float walk = WalkSeconds(w, feet, i);
+                float delay = Mathf.Min(2.5f, Mathf.Max(walk, state.Remaining));
+                bool bears = CrewAim.Find(battery, range, sea, i, delay, out var aim);
+                // If it's a fleeting shot, prefer a station that will still bear on arrival.
+                if (!bears && !CrewAim.Find(battery, range, sea, i, 0, out aim)) continue;
+                float cost = Mathf.Max(walk + SettleSeconds, state.Remaining) + aim.Cost;
+                if (!bears) cost += 2;
+                if (aim.Canvas) cost += CanvasPenalty;
+                if (i == w.gun) cost -= SwitchAdvantage;
+                if (cost < score) { best = i; score = cost; }
+            }
+            return best;
+        }
+
+        static void Shoot(Hand h, Worker w, Worker other, ref WatchPose pose,
+            GunBattery battery, PatrolRange range, Ocean.Frame sea, float dt)
+        {
+            // Intent on the way to a station never locks a player out.
+            if (w.gun >= 0 && (!battery.Installed(w.gun) ||
+                (battery.Guns[w.gun].Owner != 0 && battery.Guns[w.gun].Owner != w.Id)))
             {
                 battery.Release(w.Id);
-                w.gun=-1;
-                w.think=0;
+                w.gun = -1;
+                ResetAim(w);
             }
-            w.think-=dt;
-            if(w.think<=0)
+            bool manned = w.gun >= 0 && battery.Guns[w.gun].Owner == w.Id;
+            bool reloading = manned && !battery.Guns[w.gun].Ready;
+            w.think -= dt;
+            w.check -= dt;
+            if (w.alternative != w.gun) w.gap += dt;
+
+            // A reload is time to track the target, never a reason to leave.
+            if (w.think <= 0)
             {
-                w.think=.32f;
-                int best=-1;
-                float score=float.MaxValue;
-                for(int j=0;j<GunBattery.Count;j++)
-                {
-                    if(!battery.Installed(j) || j==other.gun ||
-                        (battery.Guns[j].Owner!=0 && battery.Guns[j].Owner!=w.Id)) continue;
-                    if(!CrewAim.Try(battery,range,sea,j,out _)) continue;
-                    float distance=(pose.Feet-Stops[Guns[j]]).sqrMagnitude-(j==w.gun ? 64 : 0);
-                    if(distance<score) { best=j;score=distance; }
-                }
-                if(best!=w.gun)
+                w.think = PlanSeconds;
+                int best = Choose(w, other, pose.Feet, battery, range, sea, manned);
+                if (best != w.alternative || best == w.gun) w.gap = 0;
+                w.alternative = best;
+                if (!reloading && best != w.gun && (w.gun < 0 || w.gap >= SwitchSeconds))
                 {
                     battery.Release(w.Id);
-                    w.settle=w.check=0;
-                    w.gun=best;
+                    w.gun = best;
+                    ResetAim(w);
+                    w.think = PlanSeconds;
                 }
             }
-            int gun=w.gun;
-            if(Walk(w,ref pose,gun<0 ? w.home : Guns[gun],battery.EmptyMask,dt)) return;
-            if(gun<0) { pose.Facing=w.home==1 ? 155 : -155; return; }
-            ref var state=ref battery.Guns[gun];
-            if (state.Owner==0 && !battery.Apply(w.Id,pose.Feet,new GunBattery.Request {
-                Index=gun,Turn=state.Turn,Kind=GunBattery.Action.Take },sea)) return;
-            if (state.Owner!=w.Id) return;
-            pose.Facing=GunBattery.Side(gun)*90+state.Traverse;
-            pose.Action=TaskAtSea.Gun;
-            w.settle+=dt*(float)h.Rate(Duty.Gunner);
-            w.check-=dt;
-            if(w.check>0) return;
-            w.check=.15f;
-            bool ready=state.Ready && w.settle>=.75f;
-            if(!CrewAim.Try(battery,range,sea,gun,out var angles,ready ? w.forecast : null)) return;
-            if (battery.Apply(w.Id,pose.Feet,new GunBattery.Request {
-                Index=gun,Turn=state.Turn,Traverse=angles.x,Elevation=angles.y,
-                Kind=ready ? GunBattery.Action.Fire : GunBattery.Action.Aim },sea) && ready)
+
+            int gun = w.gun;
+            if (Walk(w, ref pose, gun < 0 ? w.home : Guns[gun], battery.EmptyMask, dt)) return;
+            if (gun < 0) { pose.Facing = w.home == 1 ? 155 : -155; return; }
+            ref var state = ref battery.Guns[gun];
+            if (state.Owner == 0)
             {
-                Earn(h,Duty.Gunner,battery.ReloadTime);
-                w.settle=0;
+                if (!battery.Apply(w.Id, pose.Feet, new GunBattery.Request {
+                    Index = gun, Turn = state.Turn, Kind = GunBattery.Action.Take }, sea)) return;
+                ResetAim(w);
             }
+            pose.Action = TaskAtSea.Gun;
+            pose.Facing = GunBattery.Side(gun) * 90 + state.Traverse;
+            float rate = (float)h.Rate(Duty.Gunner);
+            w.settle += dt * rate;
+            bool update = w.check <= 0;
+            if (update)
+            {
+                w.check = AimSeconds;
+                w.tracking = CrewAim.Find(battery, range, sea, gun, 0, out w.aim,
+                    state.Ready || state.Remaining < .45f ? w.forecast : null);
+            }
+            if (!w.tracking) return;
+
+            // Turn the real barrel over multiple ticks. A reasonable alignment
+            // within the spread is enough. Fire from these angles, never snap.
+            var goal = w.aim.Angles;
+            var bore = new Vector2(
+                Mathf.MoveTowards(state.Traverse, goal.x, GunCycle.TraverseRate * dt * rate),
+                Mathf.MoveTowards(state.Elevation, goal.y, GunCycle.ElevationRate * dt * rate));
+            bool fire = update && state.Ready && w.settle >= SettleSeconds &&
+                (goal - bore).sqrMagnitude <= GunCycle.SpreadDegrees * GunCycle.SpreadDegrees;
+            if (battery.Apply(w.Id, pose.Feet, new GunBattery.Request {
+                Index = gun, Turn = state.Turn, Traverse = bore.x, Elevation = bore.y,
+                Kind = fire ? GunBattery.Action.Fire : GunBattery.Action.Aim }, sea) && fire)
+            {
+                Earn(h, Duty.Gunner, battery.ReloadTime);
+                w.settle = w.gap = 0;
+                w.alternative = gun;
+            }
+            pose.Facing = GunBattery.Side(gun) * 90 + state.Traverse;
         }
     }
 }
