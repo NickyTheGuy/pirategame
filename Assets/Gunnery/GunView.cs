@@ -350,7 +350,7 @@ namespace PirateGame.Gunnery
             }
             if (held < 0)
             {
-                if (keys.eKey.wasPressedThisFrame || mouse.leftButton.wasPressedThisFrame)
+                if (keys.eKey.wasPressedThisFrame || (!session.FirearmDrawn && mouse.leftButton.wasPressedThisFrame))
                 {
                     int gun = FocusedGun();
                     if (gun >= 0) session.GunCommand(gun, Action.Take);
@@ -409,7 +409,8 @@ namespace PirateGame.Gunnery
             }
             else if (reticle.enabled)
             {
-                bool interact = selected < 0 && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm || session.FocusedChest);
+                bool interact = selected < 0 && !session.SightingFirearm &&
+                    (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm || session.FocusedChest);
                 image.texture = interact ? hand : dot;
                 float size = Mathf.Clamp(2*Mathf.Round(Screen.height/270f),6,14);
                 dotRect.sizeDelta = (interact ? new Vector2(8,4) : Vector2.one) * size;

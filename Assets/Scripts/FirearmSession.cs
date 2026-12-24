@@ -1,0 +1,206 @@
+using PirateGame.Gunnery;
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        const string FirearmRequest="firearm.action", FirearmReport="firearm.shot";
+        internal const float ReloadSeconds=1.55f, MusketReload=4f, ThrustSeconds=.62f, ContactDelay=.16f;
+        internal static float ReloadTime(Item kind) => Stack.IsMusket(kind) ? MusketReload : ReloadSeconds;
+        internal bool FirearmDrawn => Stack.IsFirearm(InHand);
+        internal bool SightingFirearm => FirearmDrawn && (testSight || Mouse.current?.rightButton.isPressed==true);
+        enum FirearmAction : byte { Select, Fire, Reload }
+
+        struct FirearmInput : INetworkSerializeByMemcpy
+        {
+            public int Slot, Revision;
+            public FirearmAction Action;
+            public bool Aiming;
+            public Vector3 Direction;
+        }
+
+        // Only this small part of the private loadout is visible to other players.
+        struct FirearmState : INetworkSerializeByMemcpy
+        {
+            public Item Kind;
+            public bool Spent;
+            public float Remaining, Pitch, Thrust;
+        }
+
+        struct Discharge : INetworkSerializeByMemcpy
+        {
+            public ulong Shooter;
+            public bool Melee;
+            public Item Kind;
+            public PistolSurface Surface;
+            public Vector3 Origin, Direction, Point, Normal;
+        }
+
+        void RequestFirearm(FirearmAction action)
+        {
+            if(Bag==null || !Playing) return;
+            var input=new FirearmInput {
+                Slot=FirearmDrawn ? Equipped : -1, Action=action, Revision=Bag.Revision, Aiming=SightingFirearm,
+                Direction=eyes ? eyes.transform.forward : Quaternion.Euler(pitch,command.Yaw,0)*Vector3.forward
+            };
+            if(solo) ApplyFirearm(LocalId,input);
+            else if(network.IsConnectedClient)
+            {
+                using var w=new FastBufferWriter(FastBufferWriter.GetWriteSize<FirearmInput>(),Allocator.Temp);
+                w.WriteValueSafe(input);
+                network.CustomMessagingManager.SendNamedMessage(FirearmRequest,NetworkManager.ServerClientId,w,NetworkDelivery.ReliableSequenced);
+            }
+        }
+
+        void ReceiveFirearm(ulong sender,FastBufferReader reader)
+        {
+            if(!network.IsServer || !reader.TryBeginRead(FastBufferWriter.GetWriteSize<FirearmInput>())) return;
+            reader.ReadValueSafe(out FirearmInput input);
+            ApplyFirearm(sender,input);
+        }
+
+        static void SelectFirearm(Sailor player,int key)
+        {
+            player.Key=key;
+            player.Weapon=key<0 ? default : new FirearmState {
+                Kind=player.Bag[key].Kind, Spent=player.Bag[key].Spent };
+        }
+
+        bool ApplyFirearm(ulong id,FirearmInput input)
+        {
+            if(!crew.TryGetValue(id,out var player) || player.Health.Disabled || Hull.Lost) return false;
+            int k=input.Slot;
+            if(input.Action==FirearmAction.Select)
+            {
+                if(k!=-1 && ((uint)k>=Inventory.Keys || !Stack.IsFirearm(player.Bag[k].Kind))) return false;
+                if(player.Key!=k) SelectFirearm(player,k);
+                return true;
+            }
+            if((uint)k>=Inventory.Keys || player.Key!=k || player.Bag.Revision!=input.Revision ||
+                sailing.Ship.Pilot==id || Battery.Held(id)>=0 || player.MeleeCooldown>0 ||
+                !Stack.IsFirearm(player.Bag[k].Kind)) return false;
+            if(input.Action==FirearmAction.Reload)
+            {
+                if(!player.Bag[k].Spent || player.Weapon.Remaining>0) return false;
+                player.Weapon.Remaining=ReloadTime(player.Weapon.Kind);
+                return true;
+            }
+            if(input.Action!=FirearmAction.Fire || !(Mathf.Abs(input.Direction.sqrMagnitude-1)<.002f)) return false;
+            if(Stack.IsMusket(player.Weapon.Kind) && !input.Aiming)
+            {
+                player.Weapon.Remaining=0;
+                player.Weapon.Thrust=player.MeleeCooldown=ThrustSeconds;
+                player.ThrustAim=input.Direction.normalized;
+                return true;
+            }
+            if(player.Bag[k].Spent || player.Weapon.Remaining>0) return false;
+            player.Bag.SetSpent(k,true);
+            player.Weapon.Spent=true;
+            ResolveAttack(id,player,input.Direction.normalized,false);
+            return true;
+        }
+
+        void ResolveAttack(ulong id,Sailor player,Vector3 dir,bool melee)
+        {
+            var origin=player.Pose.Feet+Vector3.up*EyeHeight;
+            var hit=Stack.IsMusket(player.Weapon.Kind)
+                ? Range.MusketHit(origin,dir,AuthorityFrame,Battery,melee)
+                : Range.TraceFirearm(origin,dir,AuthorityFrame,Battery);
+            var shot=new Discharge { Shooter=id, Melee=melee, Kind=player.Weapon.Kind, Origin=origin, Direction=dir,
+                Point=hit.Point, Normal=hit.Normal, Surface=hit.Surface };
+            if(solo) ShowShot(shot);
+            else
+            {
+                using var w=new FastBufferWriter(FastBufferWriter.GetWriteSize<Discharge>(),Allocator.Temp);
+                w.WriteValueSafe(shot);
+                network.CustomMessagingManager.SendNamedMessageToAll(FirearmReport,w,NetworkDelivery.ReliableSequenced);
+            }
+        }
+
+        void ReceiveDischarge(ulong sender,FastBufferReader reader)
+        {
+            if(sender!=NetworkManager.ServerClientId || solo || !Playing ||
+               !reader.TryBeginRead(FastBufferWriter.GetWriteSize<Discharge>())) return;
+            reader.ReadValueSafe(out Discharge shot);
+            ShowShot(shot);
+        }
+
+        void StepFirearm(ulong id,Sailor player,float dt)
+        {
+            player.MeleeCooldown=Mathf.Max(0,player.MeleeCooldown-dt);
+            if(player.Key<0) return;
+            ref var state=ref player.Weapon;
+            state.Pitch=player.Input.Pitch;
+            if(id==sailing.Ship.Pilot || Battery.Held(id)>=0 || player.Health.Disabled)
+            {
+                state.Remaining=state.Thrust=0;
+                return;
+            }
+            if(state.Thrust>0)
+            {
+                const float contact=ThrustSeconds-ContactDelay;
+                float previous=state.Thrust;
+                state.Thrust=player.MeleeCooldown;
+                if(previous>contact && state.Thrust<=contact)
+                    ResolveAttack(id,player,player.ThrustAim,true);
+            }
+            if(state.Remaining<=0) return;
+            state.Remaining=state.Remaining<=dt+.0001f ? 0 : state.Remaining-dt;
+            if(state.Remaining>0) return;
+            player.Bag.SetSpent(player.Key,false);
+            state.Spent=false;
+        }
+
+        void FirearmControls(Keyboard keys,Mouse mouse)
+        {
+            if(!FirearmDrawn || waitingMove || Shipyard.IsOpen || keys.eKey.isPressed || keys.qKey.isPressed) return;
+            if(keys.rKey.wasPressedThisFrame) RequestFirearm(FirearmAction.Reload);
+            else if(mouse.leftButton.wasPressedThisFrame) RequestFirearm(FirearmAction.Fire);
+        }
+
+        void ShowShot(Discharge shot)
+        {
+            if(!crew.TryGetValue(shot.Shooter,out var player)) return;
+            if(shot.Melee) player.Thrusts++;
+            else player.Shots++;
+            player.LastHit=shot.Surface;
+            if(!view) return;
+            if(shot.Surface==PistolSurface.Water)
+            {
+                shot.Point=Sea.ToWorld(shot.Point);
+                view.Splash(shot.Point,shot.Melee ? .12f : .24f);
+            }
+            // A reliable shot can precede the next crew snapshot.
+            if(!shot.Melee && shot.Shooter!=LocalId && player.Weapon.Kind!=shot.Kind)
+                player.Weapon=new FirearmState{ Kind=shot.Kind, Spent=true };
+            DrawFirearm(shot.Shooter,player);
+            if(shot.Melee) player.Display?.Strike(shot.Surface,shot.Point,shot.Normal);
+            else player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,shot.Surface,shot.Point,shot.Normal);
+        }
+
+        void DrawFirearm(ulong id,Sailor player)
+        {
+            bool local=id==LocalId;
+            var state=player.Weapon;
+            if(local)
+            {
+                if(state.Kind!=InHand) state.Remaining=state.Thrust=0;
+                state.Kind=FirearmDrawn ? InHand : Item.Empty;
+                if(FirearmDrawn) state.Spent=Bag[Equipped].Spent;
+            }
+            if(Hull.Lost || player.Health.Disabled || sailing.Ship.Pilot==id || Battery.Held(id)>=0 ||
+               (local && (InMenu || StationLocked || Shipyard.IsOpen))) state.Kind=Item.Empty;
+            if(state.Kind!=Item.Empty && player.Display==null)
+            {
+                if(!local && !player.Model) return;
+                player.Display=new FirearmView(eyes,local ? null : player.Model,transform);
+            }
+            player.Display?.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
+                local && SightingFirearm);
+        }
+    }
+}

@@ -8,7 +8,9 @@ namespace PirateGame.Gunnery
     // ends in their own deck frames so the hull can roll into a passing shot.
     internal sealed class JackalTarget : IShotTarget
     {
-        const int Planks = 11, Spars = 12, Cloth = 13;
+        const int Planks = 11, Spars = 12, Fittings = 14;
+        internal const int Cloth = 13;
+        internal const int PistolMask = (1<<Planks)|(1<<Spars)|(1<<Cloth)|(1<<Fittings);
         readonly PhysicsScene geometry;
         internal delegate void CrewQuery(ref CharacterSweep shot);
         internal CrewQuery CheckCrew;
@@ -113,6 +115,9 @@ namespace PirateGame.Gunnery
                 else if (PlankDamage.Timber(name)) part.gameObject.layer = Planks;
                 else if (name is "Mast" or "Boom" or "Gaff" or "Bowsprit" or "Helm - open framing")
                     part.gameObject.layer = Spars;
+                else if(name is "Sea chest" || name.Contains("deck") || name.Contains("rail") ||
+                    name.Contains("barrel") && !name.EndsWith("barrel pitch") || name.Contains("stair"))
+                    part.gameObject.layer=Fittings;
                 else continue;
                 part.gameObject.AddComponent<MeshCollider>().sharedMesh = part.sharedMesh;
             }

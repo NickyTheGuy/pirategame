@@ -7,7 +7,7 @@ namespace PirateGame.Gunnery
     // radius. This also handles a sailor stepping into a ball between ticks.
     internal struct CharacterSweep
     {
-        const float Radius = CharacterBody.Radius + PatrolRange.Radius;
+        readonly float shotRadius;
         const float Low = CharacterBody.Radius, High = CharacterBody.Height - Low;
         readonly Vector3 origin, axis;
         readonly float length;
@@ -17,8 +17,9 @@ namespace PirateGame.Gunnery
         internal bool Found { get; private set; }
         internal float Fraction => nearest / length;
 
-        internal CharacterSweep(Vector3 start, Vector3 travel, float obstruction) : this()
+        internal CharacterSweep(Vector3 start, Vector3 travel, float obstruction, float radius = PatrolRange.Radius) : this()
         {
+            shotRadius = radius;
             origin = start;
             length = travel.magnitude;
             axis = travel / length;
@@ -26,9 +27,10 @@ namespace PirateGame.Gunnery
         }
 
         // First intersection of |offset + velocity*t| = Radius, in metres.
-        static float Entry(Vector3 offset, Vector3 velocity)
+        float Entry(Vector3 offset, Vector3 velocity)
         {
-            float c = offset.sqrMagnitude - Radius*Radius;
+            float radius = CharacterBody.Radius + shotRadius;
+            float c = offset.sqrMagnitude - radius*radius;
             if (c <= 0) return 0;
             float b = Vector3.Dot(offset,velocity), a = velocity.sqrMagnitude;
             float discriminant = b*b - a*c;
@@ -55,7 +57,7 @@ namespace PirateGame.Gunnery
 
         internal PatrolRange.Contact Contact(Pose pose, float time, int ship = -1)
         {
-            var point = origin + axis*nearest - normal*PatrolRange.Radius;
+            var point = origin + axis*nearest - normal*shotRadius;
             return new PatrolRange.Contact {
                 Kind = GunCycle.Impact.Character, Index = ship, Sailor = sailor, Travel = axis,
                 Time = time, Point = pose.position + pose.rotation*point, Normal = pose.rotation*normal,

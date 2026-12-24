@@ -23,7 +23,8 @@ namespace PirateGame
             ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Orbit / pan", "Drag / right drag"),
             ("Inventory / equipment", "I / 1 – 5"), ("Sea chest", "E / Left click"),
             ("Quick move / move one", "Right click / Shift"),
-            ("Spyglass", "Hold right click"),
+            ("Pistol aim / reload", "Right click / R"), ("Spyglass", "Hold right click"),
+            ("Musket thrust / reload", "Left click / R"), ("Aim musket to fire", "Hold right + left click"),
             ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
             ("Set sails", "W / S"), ("Center wheel", "Hold Space"), ("Menu", "Esc"), ("Fullscreen", "F11")
         };
@@ -127,7 +128,7 @@ namespace PirateGame
                 Text(new Rect(0,48,420,72),"Settings",48,Paper,serif:true);
                 for (int i=0; i<Bindings.Length; i++)
                 {
-                    float y = 119 + i*17f;
+                    float y = 113 + i*16.5f;
                     Text(new Rect(0,y,230,21),Bindings[i].action,16,Paper);
                     Text(new Rect(214,y,187,21),Bindings[i].key,16,Gold,TextAnchor.MiddleRight);
                 }

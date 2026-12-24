@@ -1,10 +1,19 @@
 using PirateGame.Shipwright;
+using UnityEngine;
 
 namespace PirateGame
 {
     // Original slot illustrations in a 64 by 64 design space.
     internal static class ItemArt
     {
+        internal static string FirearmAsset(Item item) => item switch
+        {
+            Item.Flintlock or Item.Musket => "Issue", Item.FineFlintlock or Item.FineMusket => "Purchase",
+            Item.OfficerFlintlock or Item.OfficerMusket => "Presentation", _ => null
+        };
+
+        internal static Texture2D Icon(Item item) => Resources.Load<Texture2D>("ItemIcons/"+(Stack.IsMusket(item) ? "Musket" : "")+FirearmAsset(item));
+
         const int Shadow=0x081E29, Gold=0xE9A745, Sun=0xFFE39C, Wood=0xB56636,
             Rust=0x753624, Steel=0xA3C5CB, Light=0xF7F6D2, Iron=0x496875, Teal=0x35BDAA;
         internal static void Draw(Chart c,Item item,int x,int y)
@@ -72,14 +81,6 @@ namespace PirateGame
                     Bar(-24,25,-12,27,4,Gold); Bar(-12,27,-4,18,4,Gold);
                     Bar(-22,1,-2,20,6,Gold); Bar(-20,-1,0,18,2,Sun);
                     Dot(-25,24,4,Sun);
-                    break;
-                case Item.Flintlock:
-                    Dot(-1,7,9,Gold); Dot(-1,7,6,Ink);
-                    Shape(Wood,-28,21,-22,3,-4,-6,19,-13,20,-5,-11,8,-16,24);
-                    Bar(-21,4,-10,-1,5,Gold); Bar(-26,20,-16,24,6,Gold);
-                    Bar(-14,1,26,-17,9,Iron); Bar(-15,-3,24,-21,3,Steel);
-                    Bar(23,-23,28,-12,4,Sun); Bar(-10,-4,-15,-15,5,Gold);
-                    Dot(-8,-3,5,Sun); Dot(-8,-3,2,Rust);
                     break;
                 case Item.Cannonball: Ball(0,-11); Ball(-13,10); Ball(13,10); break;
                 case Item.Coins: Coin(-10,7); Coin(-10,1); Coin(-10,-5); Coin(8,-13); Coin(10,10); break;
