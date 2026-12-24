@@ -205,6 +205,7 @@ namespace PirateGame
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
             if (HasFlag("-sailTest")) StartCoroutine(SailPlaytest.Run(this, view));
             if (solo && view && HasFlag("-flagTest")) StartCoroutine(SailPlaytest.Flag(this, view));
+            if (HasFlag("-skipTest")) StartCoroutine(CannonPlaytest.Skip(this, view));
             if (HasFlag("-brigTest")) StartCoroutine(CannonPlaytest.Brig(this, view));
             if (HasFlag("-damageTest"))
             {

@@ -17,6 +17,7 @@ namespace PirateGame.Gunnery
         float fired=-10, struck=-10;
         GunCycle.Impact impact;
         int seed, impactSeed;
+        float skimTime = -1;
 
         void Awake()
         {
@@ -46,6 +47,8 @@ namespace PirateGame.Gunnery
 
         public void Impact(Vector3 position,Vector3 velocity,GunCycle.Impact hit,Vector3 surfaceNormal)
         {
+            if (hit == GunCycle.Impact.Water)
+                GetComponentInParent<DeckView>()?.Splash(position, Mathf.Clamp(velocity.magnitude / GunCycle.Speed, .4f, 1.3f));
             contact=position;
             normal=surfaceNormal;
             incoming=velocity;
@@ -54,9 +57,21 @@ namespace PirateGame.Gunnery
             impact=hit;
         }
 
+        // A separate emitter keeps the grazing fan alive during the terminal strike.
+        internal void Skim(Vector3 point, Vector3 velocity, float time)
+        {
+            Impact(point, velocity, GunCycle.Impact.Water, Vector3.up);
+            skimTime = time;
+        }
+
         internal void Draw(Transform camera, Ocean.Frame sea)
         {
             float t=Time.time-fired, age=Time.time-struck;
+            if (skimTime >= 0)
+            {
+                age = sea.Time - skimTime;
+                if (age < 0) { skimTime = -1; struck = -10; age = 10; }
+            }
             if(t>1 && age>2.1f && vertices.Count==0) return;
             right=camera.right;
             up=camera.up;
@@ -67,7 +82,8 @@ namespace PirateGame.Gunnery
                 seed=impactSeed;
                 right = sea.Rotation * camera.right;
                 up = sea.Rotation * camera.up;
-                if (impact == GunCycle.Impact.Canvas) Shreds(age);
+                if (skimTime >= 0) Fan(age, sea.Time);
+                else if (impact == GunCycle.Impact.Canvas) Shreds(age);
                 else if (impact == GunCycle.Impact.Water) Splash(age, sea.Time);
                 else Strike(age,sea.Time);
                 for (int i = 0; i < vertices.Count; i++) vertices[i] = sea.ToDeck(vertices[i]);
@@ -92,20 +108,20 @@ namespace PirateGame.Gunnery
         // A separate instance reuses the translucent spray mesh for bow impacts.
         float lastGap, lastSample, burst = -10, intensity;
         Quaternion sprayAxes;
-        internal void BowSpray(Transform camera, Ocean.Frame sea, float speed)
+        internal void BowSpray(Transform camera, Ocean.Frame sea, Pose hull, float speed)
         {
-            Vector3 bow = sea.ToWorld(new Vector3(0, Ocean.Level, 7));
+            Vector3 bow = hull.position + hull.rotation * new Vector3(0, Ocean.Level, 7);
             float surface = Ocean.Level + Ocean.Rise(bow, sea.Time);
             float gap = surface - bow.y;
             float dt = sea.Time - lastSample;
             if (dt < 0) burst = -10;
-            if (speed > 2 && dt > 0 && dt < .15f && sea.Time - burst > .95f &&
-                gap > .05f && gap - lastGap > .8f * dt)
+            if (speed > 2 && dt > 0 && dt < .15f && sea.Time - burst > .68f &&
+                gap > -.16f && gap - lastGap > .46f * dt)
             {
-                intensity = Mathf.Clamp01((gap-lastGap)/(dt*2.3f)) * speed / Sailing.FullSpeed;
+                intensity = Mathf.Clamp01(.25f+(gap-lastGap)/(dt*2.5f)) * speed / Sailing.FullSpeed;
                 burst = sea.Time;
                 contact = new Vector3(bow.x, surface, bow.z);
-                sprayAxes = sea.Rotation;
+                sprayAxes = hull.rotation;
                 incoming = sprayAxes * Vector3.forward * speed * .72f;
                 seed += 43;
             }
@@ -120,13 +136,13 @@ namespace PirateGame.Gunnery
             if (age < 1.5f)
             for (int i = 0; i < 180; i++)
             {
-                float t = age - .13f * Rand(i);
+                float t = age - .24f * Rand(i);
                 if (t < 0) continue;
                 float side = i % 2 == 0 ? -1 : 1;
                 float thrust = (.5f + intensity) * (.55f + .45f * Rand(i+320));
                 var lateral = sprayAxes * Vector3.right * side;
                 var velocity = incoming + (lateral * (2 + 3*Rand(i+650)) + Vector3.up * (2+4*Rand(i+850))) * thrust;
-                var p = contact + lateral * .96f + velocity*t + Vector3.down*(4.905f*t*t);
+                var p = contact + lateral * 1.2f + incoming*(age-t) + velocity*t + Vector3.down*(4.905f*t*t);
                 if (p.y < Ocean.Level + Ocean.Rise(p,sea.Time)) continue;
                 float fade = Mathf.Clamp01(1-t/1.15f)*intensity;
                 if (i < 52) Puff(sea.ToDeck(p),.22f+t*.36f,foam,.65f*fade);
@@ -200,6 +216,26 @@ namespace PirateGame.Gunnery
             }
             Puff(centre,.67f*burn+.17f,hot,Mathf.Min(1,1.45f*burn));
             Puff(muzzle,.32f,new Color(4,3,1.6f),burn,0);
+        }
+
+        void Fan(float t, float seconds)
+        {
+            if (t > 1.15f) return;
+            var course = Vector3.ProjectOnPlane(incoming,Vector3.up).normalized;
+            var side = Vector3.Cross(Vector3.up,course);
+            for (int i=0; i<104; i++)
+            {
+                float age = t - .055f*Rand(i);
+                if (age <= 0) continue;
+                var v = course * (2+Rand(100+i)*7) + side * (Rand(250+i)-.5f)*6
+                    + Vector3.up * (1.7f+Rand(400+i)*3.6f);
+                var p = contact + v*age + Vector3.down*(4.905f*age*age);
+                if (p.y < Ocean.Level + Ocean.Rise(p,seconds)) continue;
+                float fade = Mathf.Clamp01(1-age);
+                var foam = new Color(.74f,1,1.05f);
+                if (i<32) Puff(p,.15f+.13f*age,foam,fade*.72f);
+                else Streak(p,(v+Vector3.down*(9.81f*age))*.031f,.028f,foam,fade);
+            }
         }
 
         void Splash(float t, float seconds)

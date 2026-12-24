@@ -59,6 +59,10 @@ namespace PirateGame.Gunnery
             public bool Flying;
             public Vector3 Normal;
             public float ImpactTime;
+            // Retain the intermediate touch through the final hit, even when
+            // the two contacts arrive in a single network snapshot.
+            public Vector3 SkipPoint;
+            public float SkipTime;
             public bool Ready => !Flying && Remaining <= 0;
         }
 

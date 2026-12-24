@@ -100,10 +100,18 @@ namespace PirateGame.Gunnery
             if (guns[i].Elevation != 5 || guns[i].Traverse != 0) { Fail("aim"); yield break; }
             // Aim outboard of the stern even when the waves lift the barrel.
             deck.GunCommand(i, Action.Fire, GunBattery.Side(i)*27, 0);
-            yield return new WaitForSeconds(2f);
+            // A grazing shot may still be on its second arc at two seconds.
+            float fired = Time.time;
+            while (Time.time - fired < 5 && (guns[i].Shot < 2 || guns[i].Flying)) yield return null;
+            var miss = guns[i];
+            if (miss.Shot != 2 || miss.Flying || miss.Impact != GunCycle.Impact.Water)
+            {
+                Fail($"water miss ({miss.Shot} shots, flying={miss.Flying}, impact={miss.Impact}, skip={miss.SkipTime})");
+                yield break;
+            }
+            Debug.Log($"Water miss after {Time.time-fired:F3}s, skip={miss.SkipTime:F3}");
+            yield return new WaitForSeconds(.38f);
             if (view) view.Capture("CannonSplash");
-            if (guns[i].Shot != 2 || guns[i].Impact != GunCycle.Impact.Water)
-            { Fail("water miss"); yield break; }
             if (!deck.IsSolo)
             {
                 deadline = Time.time + shotWindow;
@@ -207,6 +215,83 @@ namespace PirateGame.Gunnery
                 if (hit.AboveSea <= .18f && hit.Mark.Point.y <= draft - 1.25f) return true;
             }
             return false;
+        }
+
+        // First client fires from spawn. A second watches the same snapshot.
+        public static IEnumerator Skip(DeckSession deck, DeckView view)
+        {
+            yield return new WaitForSeconds(2);
+            const int gun = 0;
+            bool firing = deck.NearbyGun == gun;
+            if (firing) deck.GunCommand(gun, Action.Take);
+            yield return new WaitForSeconds(.4f);
+            if (firing && deck.LocalGun != gun) { Fail("skip station"); yield break; }
+            var probe = new GunCycle();
+            bool Grazes(float turn, float lift, Vector2 offset)
+            {
+                probe.Remaining = 0;
+                if (!deck.Battery.Launch(probe, gun, turn, lift, deck.AuthorityFrame, offset)) return false;
+                // Screen the water arc first. Only cast against the ship when
+                // the wave itself is shallow enough to produce a rebound.
+                probe.Step(3);
+                if (!probe.Skipped) return false;
+                probe.Remaining = 0;
+                deck.Battery.Launch(probe, gun, turn, lift, deck.AuthorityFrame, offset);
+                probe.Step(3, deck.Range);
+                return probe.Skipped;
+            }
+            // Sample across the cone. A clean vertical pair alone can still
+            // miss the narrow ridge at almost every sideways offset.
+            float deadline = Time.time + 50, retry = 0;
+            bool captured = false;
+            while (Time.time < deadline)
+            {
+                var state = deck.Battery.Guns[gun];
+                if (state.SkipTime > 0)
+                {
+                    if (view && firing && !captured && (deck.Sea.Time > state.SkipTime + .15f || !state.Flying))
+                    {
+                        view.Capture("SkipFan");
+                        captured = true;
+                    }
+                    if (state.Impact != GunCycle.Impact.None)
+                    {
+                        if (state.Flying || state.ImpactTime <= state.SkipTime) { Fail("skip order"); yield break; }
+                        Debug.Log($"Skip test passed, shot={state.Shot} at {state.SkipTime:F3} {state.SkipPoint:F2}, " +
+                            $"{state.Impact} at {state.ImpactTime:F3} {state.Position:F2}");
+                        yield return new WaitForSeconds(.48f);
+                        if (view && firing) view.Capture("SkipLanding");
+                        if (firing) deck.GunCommand(gun,Action.Leave);
+                        yield return new WaitForSeconds(.4f);
+                        Application.Quit();
+                        yield break;
+                    }
+                }
+                else if (firing && state.Ready && Time.time >= retry)
+                {
+                    retry = Time.time + .08f;
+                    int best = 0;
+                    Vector2 aim = default;
+                    for (float turn = -26; turn <= 26 && best < 7; turn += 4)
+                    for (float lift = 0; lift <= 9 && best < 7; lift++)
+                    {
+                        if (!Grazes(turn,lift,Vector2.zero)) continue;
+                        int hits = 0;
+                        foreach (var sample in SpreadSamples)
+                            if (sample != Vector2.zero && Grazes(turn,lift,sample*.67f)) hits++;
+                        if (hits <= best) continue;
+                        best = hits;
+                        aim = new Vector2(turn,lift);
+                    }
+                    if (best >= 4)
+                    {
+                        deck.GunCommand(gun,Action.Fire,aim.x,aim.y);
+                        retry = Time.time + 1;
+                    }
+                }
+                yield return null;
+            }
+            Fail($"no skip in the firing window after {deck.Battery.Guns[gun].Shot} shots");
         }
 
         // Real cannon requests and normal simulation, with no forced outcomes.

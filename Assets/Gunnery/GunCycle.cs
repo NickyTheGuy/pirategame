@@ -31,6 +31,8 @@ namespace PirateGame.Gunnery
             Position = muzzle;
             age = 0;
             waterAt = double.PositiveInfinity;
+            skip = double.PositiveInfinity;
+            touch = default;
             LaunchTime = null;
             Contact = default;
             // Sample once per shot in the plane normal to the bore. Keep muzzle speed constant.
@@ -48,7 +50,6 @@ namespace PirateGame.Gunnery
         internal Vector3 Sample(float t) => At(t);
         const double Drag = .055; // inverse seconds
         Vector3 launch, initial;
-        double age;
         internal const float WaterCarry = 4; // metres along the entry direction, for either crew
         const float ExitFraction = .5f;
         double waterAt = double.PositiveInfinity, waterDuration;
@@ -63,6 +64,11 @@ namespace PirateGame.Gunnery
             waterAt = seconds;
             waterDuration = 2 * WaterCarry / ((1 + ExitFraction) * System.Math.Max(.01, entryVelocity.magnitude));
         }
+        double age, skip = double.PositiveInfinity;
+        Vector3 touch, outgoing;
+        internal bool Skipped => !double.IsPositiveInfinity(skip);
+        // First-pass tuning for round shot. Speeds in m/s, incidence above the wave tangent.
+        const float MinSkimSpeed = 20, MaxSkimAngle = 8, TangentRetention = .76f, Restitution = .68f;
 
         // Closed form for linear drag and gravity, evaluated from launch to avoid tick drift.
         internal static float Travel(double seconds) => (float)((1 - System.Math.Exp(-Drag * seconds)) / Drag);
@@ -70,16 +76,51 @@ namespace PirateGame.Gunnery
             (float)(-System.Math.Log(1 - distance * Drag / speed) / Drag);
         internal static float Drop(double seconds) =>
             (float)(Gravity * (seconds - (1 - System.Math.Exp(-Drag * seconds)) / Drag) / Drag);
+
+        // Keep both arcs so the debug guide can sample either side of the contact.
         Vector3 At(double seconds)
         {
-            if (seconds < waterAt) return launch + initial * Travel(seconds) - Vector3.up * Drop(seconds);
-            double t = seconds - waterAt;
-            return entry + entryVelocity * (float)(t * (1 - .5 * (1 - ExitFraction) * t / waterDuration));
+            if (seconds >= waterAt)
+            {
+                double elapsed = seconds - waterAt;
+                return entry + entryVelocity * (float)(elapsed * (1 - .5 * (1 - ExitFraction) * elapsed / waterDuration));
+            }
+            bool second = seconds >= skip;
+            double t = second ? seconds - skip : seconds;
+            return (second ? touch : launch) + (second ? outgoing : initial) * Travel(t) - Vector3.up * Drop(t);
         }
 
-        Vector3 SpeedAt(double seconds) => seconds < waterAt
-            ? initial * (float)System.Math.Exp(-Drag * seconds) - Vector3.up * (Gravity * Travel(seconds))
-            : entryVelocity * (float)(1 - (1 - ExitFraction) * (seconds - waterAt) / waterDuration);
+        Vector3 SpeedAt(double seconds)
+        {
+            if (seconds >= waterAt)
+                return entryVelocity * (float)(1 - (1 - ExitFraction) * (seconds - waterAt) / waterDuration);
+            bool second = seconds >= skip;
+            double t = second ? seconds - skip : seconds;
+            return (second ? outgoing : initial) * (float)System.Math.Exp(-Drag * t) - Vector3.up * (Gravity * Travel(t));
+        }
+
+        bool TrySkip(double seconds)
+        {
+            if (Skipped || seconds <= 0) return false;
+            var point = At(seconds);
+            float vertical = 0;
+            var normal = LaunchTime.HasValue
+                ? Ocean.Normal(point, LaunchTime.Value + (float)seconds, out vertical) : Vector3.up;
+            var water = Vector3.up * vertical;
+            var incoming = SpeedAt(seconds) - water;
+            float inward = -Vector3.Dot(incoming, normal);
+            float speed = incoming.magnitude;
+            if (speed < MinSkimSpeed || inward <= 0 ||
+                inward > speed * Mathf.Sin(MaxSkimAngle * Mathf.Deg2Rad)) return false;
+            // The ball loses forward speed and leaves along the local wave face.
+            // A small fraction of tangential motion lifts even a near-tangent shot.
+            var tangent = incoming + normal * inward;
+            outgoing = water + tangent * TangentRetention + normal * Mathf.Max(inward * Restitution, speed * .075f);
+            skip = seconds;
+            touch = point;
+            return true;
+        }
+
         float Rise(Vector3 p, double seconds) => LaunchTime.HasValue
             ? Ocean.Rise(p, LaunchTime.Value + (float)seconds) : 0;
 
@@ -98,6 +139,8 @@ namespace PirateGame.Gunnery
             state.Flying = Flying;
             state.Position = Position;
             state.Velocity = Velocity;
+            state.SkipPoint = touch;
+            state.SkipTime = Skipped ? (LaunchTime ?? 0) + (float)skip : 0;
         }
 
         public Impact Step(float dt) => Step(dt, null);
@@ -111,7 +154,9 @@ namespace PirateGame.Gunnery
             float clock = LaunchTime ?? 0;
             for (double lo = age; lo < end;)
             {
-                double hi = System.Math.Min(end, lo + .02);
+                // At muzzle speed sample about every 12 cm near the water,
+                // so a narrow crest cannot slip between ordinary physics ticks.
+                double hi = System.Math.Min(end, lo + (At(lo).y < Sea + 4 ? .004 : .02));
                 bool submerged = lo >= waterAt;
                 if (submerged) hi = System.Math.Min(hi, waterAt + waterDuration);
                 var p = At(hi);
@@ -134,7 +179,14 @@ namespace PirateGame.Gunnery
                     Position = Contact.Point;
                     return Contact.Kind;
                 }
-                if (enters) EnterWater(hi);
+                // Spend the rest of this tick on the rebound, including a possible
+                // hull strike. Only the terminal contact may apply damage.
+                if (enters)
+                {
+                    var start = At(lo);
+                    if (start.y <= Sea + Rise(start, lo) || !TrySkip(hi))
+                        EnterWater(hi);
+                }
                 // A miss has one splash at first contact, never a second impact below the surface.
                 if (submerged && hi >= waterAt + waterDuration) return Finish(waterAt, Impact.Water);
                 lo = hi;
