@@ -41,6 +41,8 @@ namespace PirateGame
 
         internal bool Blocked(ulong id, Vector3 from, Vector3 to)
         {
+            if (Range.Practice!=null && !Range.Practice[0].Health.Dead &&
+                CharacterBody.Blocks(from,to,Range.Practice[0].Feet)) return true;
             foreach (var pair in crew)
                 if (pair.Key != id && !pair.Value.Health.Dead &&
                     CharacterBody.Blocks(from,to,pair.Value.Pose.Feet)) return true;
