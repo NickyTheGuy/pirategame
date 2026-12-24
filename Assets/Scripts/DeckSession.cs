@@ -13,6 +13,8 @@ namespace PirateGame
         const string InputMessage = "deck.input";
         const string PatrolMessage = "deck.patrol";
         internal PatrolBattery Enemy { get; private set; }
+        const string CutMessage = "deck.cuts";
+        int sentRevision;
         const string StateMessage = "deck.crew";
         const string GunMessage = "deck.cannon";
         const float EyeHeight = 1.65f;
@@ -23,6 +25,7 @@ namespace PirateGame
             public Vector2 Move;
             public float Yaw;
             public byte Buttons;
+            public int RepairTarget;
         }
 
         struct Pose
@@ -45,7 +48,8 @@ namespace PirateGame
         Camera eyes;
         DeckView view;
         DamageControl damage;
-        internal bool FocusedRepair => damage && damage.CanPatch(new Ray(eyes.transform.position,eyes.transform.forward));
+        int AimedCut => damage ? damage.Target(new Ray(eyes.transform.position,eyes.transform.forward)) : 0;
+        internal bool FocusedRepair => AimedCut != 0;
         Command command;
         float pitch = 9;
         float nextSend;
@@ -141,6 +145,7 @@ namespace PirateGame
             else
             {
                 network.CustomMessagingManager.RegisterNamedMessageHandler(StateMessage, ReceiveCrew);
+                network.CustomMessagingManager.RegisterNamedMessageHandler(CutMessage, ReceiveCuts);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(PatrolMessage, ReceivePatrol);
             }
         }
@@ -228,10 +233,11 @@ namespace PirateGame
         static bool HasFlag(string name) => System.Array.IndexOf(System.Environment.GetCommandLineArgs(),name) >= 0;
 
         // Only authoritative hit resolution can supply the point, strength and voyage-unique impact ID.
-        public bool HitHull(ulong impactId, Vector3 localPoint, int strength, float normalPower = 0, float aboveSea = 0)
+        public bool HitHull(ulong impactId, Vector3 localPoint, int strength, float normalPower = 0, float aboveSea = 0, Vector3 normal = default)
         {
             if (!solo && !(network.IsServer && network.IsListening)) return false;
-            if (!Hull.Hit(impactId,localPoint.x,localPoint.z,strength,localPoint.y,normalPower,aboveSea)) return false;
+            if (!Hull.Hit(impactId,localPoint.x,localPoint.z,strength,localPoint.y,normalPower,aboveSea,
+                normal.x,normal.y,normal.z)) return false;
             if (Hull.Lost) EndStations();
             return true;
         }
@@ -264,6 +270,7 @@ namespace PirateGame
                     drillZone = 4;
                     nextDrill = 0;
                 }
+                sentRevision = 0; // Include the complete plank history for a new sailor.
                 nextRoster=0;
                 crew[e.ClientId] = new Sailor { Pose = Spawn(e.ClientId) };
                 if (repairPreview && drillId == 0) Drill(crew[e.ClientId].Pose.Feet);
@@ -320,12 +327,13 @@ namespace PirateGame
 
         void ReceiveInput(ulong id, FastBufferReader reader)
         {
-            if (!crew.TryGetValue(id, out var sailor) || !reader.TryBeginRead(13)) return;
+            if (!crew.TryGetValue(id, out var sailor) || !reader.TryBeginRead(17)) return;
             reader.ReadValueSafe(out Vector2 move);
             reader.ReadValueSafe(out float yaw);
             reader.ReadValueSafe(out byte buttons);
+            reader.ReadValueSafe(out int repairTarget);
             if (!(move.sqrMagnitude <= 1.01f && Mathf.Abs(yaw) <= 360)) return;
-            sailor.Input = new Command { Move = move, Yaw = yaw, Buttons = buttons };
+            sailor.Input = new Command { Move = move, Yaw = yaw, Buttons = buttons, RepairTarget = repairTarget };
             sailor.LastInput = Time.time;
         }
 
@@ -399,7 +407,7 @@ namespace PirateGame
                     Drill(pose.Feet);
                 sailor.Input.Buttons &= unchecked((byte)~HullDamage.Drill);
                 Hull.Work(entry.Key,pose.Feet.x,pose.Feet.y,pose.Feet.z,
-                    BetweenDecks(sailor.Pose.Feet) ? (byte)0 : input.Buttons,dt);
+                    BetweenDecks(sailor.Pose.Feet) ? (byte)0 : input.Buttons,dt,input.RepairTarget);
             }
             if(Hands.Roster.Count>0 && crew.Count>0) Watch.Step(Hands,Hull,Battery,Range,AuthorityFrame,dt);
             var frame = AuthorityFrame;
@@ -418,11 +426,61 @@ namespace PirateGame
             }
         }
 
+        // Reliable changes travel separately from the frequent, size-limited crew snapshots.
+        void SendCuts()
+        {
+            if (sentRevision == Hull.Revision) return;
+            const int batch = 24;
+            using var packet = new FastBufferWriter(batch * 38, Allocator.Temp);
+            for (int i = 0; i < Hull.Cuts.Count;)
+            {
+                packet.Seek(0);
+                int written = 0;
+                while (i < Hull.Cuts.Count && written < batch)
+                {
+                    var cut = Hull.Cuts[i++];
+                    if (cut.Changed <= sentRevision) continue;
+                    packet.WriteValueSafe(cut.Index);
+                    packet.WriteValueSafe(cut.Section);
+                    packet.WriteValueSafe(cut.Hits);
+                    packet.WriteValueSafe(cut.Open);
+                    packet.WriteValueSafe(cut.Patched);
+                    packet.WriteValueSafe(new Vector3(cut.X,cut.Y,cut.Z));
+                    packet.WriteValueSafe(new Vector3(cut.Nx,cut.Ny,cut.Nz));
+                    written++;
+                }
+                if (written == 0) continue;
+                packet.Truncate();
+                network.CustomMessagingManager.SendNamedMessageToAll(CutMessage,packet,NetworkDelivery.ReliableSequenced);
+            }
+            sentRevision = Hull.Revision;
+        }
+
+        void ReceiveCuts(ulong sender, FastBufferReader reader)
+        {
+            if (!Playing || solo || sender != NetworkManager.ServerClientId) return;
+            while (reader.Position < reader.Length)
+            {
+                var cut = new HullDamage.Hole();
+                reader.ReadValueSafe(out cut.Index);
+                reader.ReadValueSafe(out cut.Section);
+                reader.ReadValueSafe(out cut.Hits);
+                reader.ReadValueSafe(out cut.Open);
+                reader.ReadValueSafe(out cut.Patched);
+                reader.ReadValueSafe(out Vector3 point);
+                reader.ReadValueSafe(out Vector3 normal);
+                (cut.X,cut.Y,cut.Z) = (point.x,point.y,point.z);
+                (cut.Nx,cut.Ny,cut.Nz) = (normal.x,normal.y,normal.z);
+                Hull.ReceiveCut(cut);
+            }
+        }
+
         void SendCrew()
         {
+            SendCuts();
             if(Time.fixedTime>=nextRoster && (nextRoster==0 || Hands.Roster.Count>0)) SendRoster();
             nextSend = Time.fixedTime + .039f;
-            const int hullBytes = 5 + HullDamage.Count * 18;
+            const int hullBytes = 5 + HullDamage.Count * 19;
             using var packet = new FastBufferWriter(4 + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * 28 + hullBytes +
                 PatrolBrig.Count * FastBufferWriter.GetWriteSize<PatrolBrig>() +
                 GunBattery.Count * FastBufferWriter.GetWriteSize<GunBattery.State>(), Allocator.Temp);
@@ -444,12 +502,8 @@ namespace PirateGame
             {
                 packet.WriteValueSafe(section.Health);
                 packet.WriteValueSafe(section.Patched);
-                // Depth in centimetres only positions the shared repair marker.
-                packet.WriteValueSafe((byte)Mathf.Clamp(Mathf.RoundToInt(-100 * section.Height), 0, 255));
                 packet.WriteValueSafe((byte)Mathf.Min(255, section.Holes));
-                // The client only draws one jet. Its width saturates at two full openings.
-                packet.WriteValueSafe((byte)Mathf.Clamp(Mathf.CeilToInt(section.Wet * 127), 0, 254));
-                packet.WriteValueSafe((byte)Mathf.RoundToInt(section.Fill * 255));
+                packet.WriteValueSafe(section.RepairIndex);
                 packet.WriteValueSafe(section.Worker);
                 packet.WriteValueSafe(section.Progress);
             }
@@ -503,17 +557,14 @@ namespace PirateGame
                 ref var section = ref Hull.Sections[i];
                 reader.ReadValueSafe(out section.Health);
                 reader.ReadValueSafe(out section.Patched);
-                reader.ReadValueSafe(out byte depth);
-                section.Height = depth * -.01f;
                 reader.ReadValueSafe(out byte holes);
-                reader.ReadValueSafe(out byte wet);
                 section.Holes = holes;
-                reader.ReadValueSafe(out byte fill);
-                section.Wet = wet / 127f;
-                section.Fill = fill / 255f;
+                reader.ReadValueSafe(out section.RepairIndex);
                 reader.ReadValueSafe(out section.Worker);
                 reader.ReadValueSafe(out section.Progress);
             }
+            var frame = AuthorityFrame;
+            Ocean.SampleHoles(Hull, new UnityEngine.Pose(frame.Origin,frame.Rotation),frame.Time);
         }
 
         void Update()
@@ -521,13 +572,18 @@ namespace PirateGame
             if (!Playing) return;
             if (!helmTest) command.Move = Vector2.zero;
             command.Buttons &= unchecked((byte)~WorkMask);
+            command.RepairTarget = 0;
             if (Piloting)
             {
                 command.Buttons = 0;
                 if (eyes && !helmTest) ReadHelm();
             }
             else if (InMenu || StationLocked) command.Buttons = 0;
-            else if (damageTest != null) damageTest.Input(ref command.Move,ref command.Buttons,ref command.Yaw,ref pitch);
+            else if (damageTest != null)
+            {
+                damageTest.Input(ref command.Move,ref command.Buttons,ref command.Yaw,ref pitch);
+                command.RepairTarget = damageTest.RepairTarget;
+            }
             else if (walkTest)
             {
                 if (crew.TryGetValue(LocalId, out var player))
@@ -549,10 +605,11 @@ namespace PirateGame
             if (!solo && network.IsConnectedClient && Time.time >= nextSend)
             {
                 nextSend = Time.time + .025f;
-                using var packet = new FastBufferWriter(13, Allocator.Temp);
+                using var packet = new FastBufferWriter(17, Allocator.Temp);
                 packet.WriteValueSafe(command.Move);
                 packet.WriteValueSafe(command.Yaw);
                 packet.WriteValueSafe(command.Buttons);
+                packet.WriteValueSafe(command.RepairTarget);
                 network.CustomMessagingManager.SendNamedMessage(InputMessage, NetworkManager.ServerClientId,
                     packet, NetworkDelivery.UnreliableSequenced);
                 command.Buttons = 0;
@@ -611,7 +668,9 @@ namespace PirateGame
                 keys.wKey.ReadValue() - keys.sKey.ReadValue()).normalized;
             if (keys.spaceKey.wasPressedThisFrame) command.Buttons |= DeckLayout.Jump;
             if (CanDrill && keys.hKey.wasPressedThisFrame) command.Buttons |= HullDamage.Drill;
-            if (keys.rKey.isPressed || ((keys.eKey.isPressed || mouse.leftButton.isPressed) && FocusedRepair)) command.Buttons |= HullDamage.Repair;
+            if (!keys.rKey.isPressed && (keys.eKey.isPressed || mouse.leftButton.isPressed))
+                command.RepairTarget = AimedCut;
+            if (keys.rKey.isPressed || command.RepairTarget != 0) command.Buttons |= HullDamage.Repair;
             else if (keys.qKey.isPressed) command.Buttons |= HullDamage.Bail;
         }
 

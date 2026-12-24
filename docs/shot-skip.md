@@ -14,6 +14,6 @@ Take a cannon with **E**, aim just above the water and left click as a wave fall
 
 ## Review
 
-Branch `codex/shot-skip` starts at `04ae923` and works independently of `codex/living-ocean`. With both, the contact uses the new wind waves. Wire protocol 11 carries the intermediate contact through the final hit. Use matching server and client builds.
+Branch `codex/shot-skip` starts at `04ae923` and works independently of `codex/living-ocean`. With both, the contact uses the new wind waves. The original protocol 11 carried the intermediate contact through the final hit. The [Phase 3 build](first-battle.md#phase-3) uses matching protocol 14 server and client builds. After a skip, the ball can still travel up to 4 m underwater when it next enters the sea.
 
 Unity 6000.7.1f1 on Apple silicon passed the gunnery checks. Combined local tests covered splash and wood after one skip, normal cannon use, a broadside and clients agreeing on impact order. The director owns final feel. No placeholder assets or new controls. Windows and high-latency multiplayer remain unverified.

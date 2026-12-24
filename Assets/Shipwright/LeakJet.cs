@@ -46,7 +46,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Draw(float time,float severity,float level,int side,float fill,float opening)
+        internal void Draw(float time,float severity,float level,float fill,float opening)
         {
             vertices.Clear(); uv.Clear(); body.Clear(); foam.Clear();
             // The mouth spans the wet portion only. Its centre rises from the bottom lip.
@@ -54,7 +54,7 @@ namespace PirateGame.Shipwright
             float lift=.32f*Mathf.Min(1,severity);
             float drop=Mathf.Max(0,start.y-level);
             float duration=drop>0 ? (lift+Mathf.Sqrt(lift*lift+19.62f*drop))/9.81f : 0;
-            var velocity=new Vector3(-side*2.32f*severity,lift,0);
+            var velocity=Vector3.ProjectOnPlane(origin.forward,Vector3.up).normalized*(2.32f*severity)+Vector3.up*lift;
             Vector3 Path(float t) => start+velocity*t-Vector3.up*(4.905f*t*t);
             var toLocal=origin.worldToLocalMatrix;
             for (int j=0;j<Rings;j++)

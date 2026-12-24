@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PirateGame.Shipwright
@@ -16,16 +17,27 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal bool CanPatch(Ray ray)
+        // Zero is reserved for station work. Aimed repairs use a stable, one-based cut ID.
+        internal int Target(Ray ray)
         {
-            int i = Nearby;
-            if (i < 0 || !breaches[i] || !Hull.Sections[i].CanPatch) return false;
-            if (Hull.Sections[i].Worker != 0 && !deck.Working(i)) return false;
-            var breach = breaches[i].transform;
-            var plane = new Plane(breach.forward,breach.position);
-            if (!plane.Raycast(ray,out float distance)) return false;
-            var point = breach.InverseTransformPoint(ray.GetPoint(distance));
-            return Mathf.Abs(point.x) < .55f && Mathf.Abs(point.y) < .42f;
+            var feet = deck.LocalFeet;
+            float best = float.PositiveInfinity;
+            int target = 0;
+            foreach (var cut in Hull.Cuts)
+            {
+                if (cut.Index >= breaches.Count || !HullDamage.CanReach(cut,feet.x,feet.y,feet.z)) continue;
+                var section = Hull.Sections[cut.Section];
+                if (section.Worker != 0 && !deck.Working(cut.Section)) continue;
+                var breach = breaches[cut.Index].transform;
+                var plane = new Plane(breach.forward,breach.position);
+                if (!plane.Raycast(ray,out float distance)) continue;
+                var point = breach.InverseTransformPoint(ray.GetPoint(distance));
+                float score = point.x*point.x + point.y*point.y;
+                if (score >= best || score > (cut.Radius+.16f)*(cut.Radius+.16f)) continue;
+                target = cut.Index+1;
+                best = score;
+            }
+            return target;
         }
 
         DeckSession deck;
@@ -33,7 +45,7 @@ namespace PirateGame.Shipwright
         Transform hold;
         HoldWater water;
         PlankDamage planks;
-        readonly BreachView[] breaches = new BreachView[HullDamage.Count];
+        readonly List<BreachView> breaches = new();
         BreachView.Kit kit;
         RepairTools tools;
         AudioSource bucket;
@@ -45,7 +57,7 @@ namespace PirateGame.Shipwright
         {
             deck = session;
             var view = session.GetComponent<DeckView>();
-            planks = new PlankDamage(view.Ship,view.Finish,true);
+            planks = new PlankDamage(view.Ship,view.Finish);
         }
 
         void CreateEffects()
@@ -63,6 +75,15 @@ namespace PirateGame.Shipwright
         void LateUpdate()
         {
             planks.Sync(Hull);
+            if (voyage != Hull)
+            {
+                foreach (var breach in breaches)
+                {
+                    breach.gameObject.SetActive(false);
+                    Destroy(breach.gameObject);
+                }
+                breaches.Clear();
+            }
             if (!deck.Playing)
             {
                 if (hold && hold.gameObject.activeSelf) hold.gameObject.SetActive(false);
@@ -88,19 +109,20 @@ namespace PirateGame.Shipwright
             previousWater = Hull.Water;
             water.Show(Hull.Water / HullDamage.Capacity,clock);
             float patch = 0;
-            for (int i=0; i<breaches.Length; i++)
+            foreach (var cut in Hull.Cuts)
             {
-                var section = Hull.Sections[i];
-                if (!breaches[i])
+                if (cut.Index == breaches.Count)
                 {
-                    if (section.Health == HullDamage.MaxHealth && !section.Patched) continue;
-                    var go = new GameObject(HullDamage.Label(i));
+                    var go = new GameObject(HullDamage.Label(cut.Section) + " " + cut.Index);
                     go.transform.SetParent(hold,false);
-                    breaches[i] = go.AddComponent<BreachView>();
-                    breaches[i].Build(i,kit,water.Surface);
+                    var breach = go.AddComponent<BreachView>();
+                    breach.Build(cut,kit,water.Surface);
+                    breaches.Add(breach);
                 }
-                if (deck.Working(i)) patch = section.Progress;
-                breaches[i].Show(section,clock,quiet,water.Level);
+                var section = Hull.Sections[cut.Section];
+                if (deck.Working(cut.Section)) patch = section.Progress;
+                float work = section.RepairIndex == cut.Index ? section.Progress : 0;
+                breaches[cut.Index].Show(cut,work,clock,quiet,water.Level);
             }
             tools.Animate(quiet ? 0 : patch,quiet ? 0 : Stroke);
         }

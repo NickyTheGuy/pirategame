@@ -11,6 +11,12 @@ namespace PirateGame
 
         internal static void Flood(Shipwright.HullDamage hull, Pose pose, float time, float dt)
         {
+            SampleHoles(hull, pose, time);
+            hull.Step(dt);
+        }
+
+        internal static void SampleHoles(Shipwright.HullDamage hull, Pose pose, float time)
+        {
             for (int i = 0; i < hull.Sections.Length; i++)
             {
                 if (!hull.Sections[i].CanPatch) continue;
@@ -21,7 +27,6 @@ namespace PirateGame
                 }
                 hull.Measure(i);
             }
-            hull.Step(dt);
         }
 
         // The hull averages out short chop. Only the original four swells

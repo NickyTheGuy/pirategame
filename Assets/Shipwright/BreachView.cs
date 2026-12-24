@@ -11,7 +11,7 @@ namespace PirateGame.Shipwright
         float struck = -1;
         Transform boards, stream;
         AudioSource rush, knocks;
-        int side, previousHealth = 100, beat;
+        int previousHits, beat;
         bool patched;
 
         public sealed class Kit
@@ -94,25 +94,30 @@ namespace PirateGame.Shipwright
             return t;
         }
 
-        int station;
-        // Keep the station within the accessible hold, including damage above the ceiling.
-        internal static float Height(float y) => Mathf.Clamp(y, -1.98f, -.44f);
-
-        internal static Pose Location(int index, float height)
+        // Real strikes keep the contact and surface orientation in deck coordinates.
+        // Practice hits have no contact normal, so place them on the inside of the loft.
+        internal static Pose Location(HullDamage.Hole cut)
         {
-            int side = HullDamage.Side(index);
-            float z = HullDamage.Station(index);
-            float y = Height(height);
+            var normal = new Vector3(cut.Nx,cut.Ny,cut.Nz);
+            if (normal.sqrMagnitude > .01f)
+            {
+                var inward = -normal.normalized;
+                var point = new Vector3(cut.X,cut.Y,cut.Z);
+                return new Pose(point + inward*.16f, Quaternion.LookRotation(inward,
+                    Mathf.Abs(inward.y) > .85f ? Vector3.forward : Vector3.up));
+            }
+            int side = HullDamage.Side(cut.Section);
+            float z = cut.Z, y = Mathf.Clamp(cut.Y,-1.98f,-.44f);
             float width = HoldWater.Inside(z, y);
             return new Pose(new Vector3(side * (width - .055f), y, z), Quaternion.LookRotation(new Vector3(-side,
                 (HoldWater.Inside(z, y+.05f) - width)*20, (HoldWater.Inside(z+.05f,y) - width)*20)));
         }
 
-        public void Build(int index, Kit shared, Material water)
+        public void Build(HullDamage.Hole cut, Kit shared, Material water)
         {
             kit = shared;
-            side = HullDamage.Side(index);
-            station = index;
+            var location = Location(cut);
+            transform.SetLocalPositionAndRotation(location.position, location.rotation);
             Transform Group(string name)
             {
                 var t = new GameObject(name).transform;
@@ -143,30 +148,26 @@ namespace PirateGame.Shipwright
             knocks.minDistance = 2;
         }
 
-        public void Show(HullDamage.Section s, float time, bool paused, float level)
+        public void Show(HullDamage.Hole cut, float progress, float time, bool paused, float level)
         {
-            if (transform.localPosition.y != Height(s.Height))
-            {
-                var location = Location(station, s.Height);
-                transform.SetLocalPositionAndRotation(location.position, location.rotation);
-            }
-            boards.gameObject.SetActive(s.Patched);
-            stream.gameObject.SetActive(s.Leaking);
-            float severity = Mathf.Sqrt(Mathf.Min(2, s.Wet));
-            if (s.Health < previousHealth)
+            boards.gameObject.SetActive(cut.Patched);
+            bool leaking = cut.Open && cut.Fill > 0;
+            stream.gameObject.SetActive(leaking);
+            float severity = Mathf.Sqrt(HullDamage.SubmergedArea(cut.Fill));
+            if (cut.Hits > previousHits && !cut.Patched)
             {
                 struck = time;
                 knocks.PlayOneShot(kit.Hit,1);
             }
             chips.InsideStrike(time<struck ? 1 : time-struck,level);
-            if (s.Patched && !patched) knocks.PlayOneShot(kit.Knock,1);
-            int next = (int)(s.Progress * 5);
+            if (cut.Patched && !patched && previousHits != 0) knocks.PlayOneShot(kit.Knock,1);
+            int next = (int)(progress * 5);
             if (next > beat) knocks.PlayOneShot(kit.Knock,.75f);
             beat = next;
-            previousHealth = s.Health;
-            patched = s.Patched;
-            if (s.Leaking) jet.Draw(time,severity,level,side,s.Fill,s.Radius);
-            if (!s.Leaking || paused)
+            previousHits = cut.Hits;
+            patched = cut.Patched;
+            if (leaking) jet.Draw(time,severity,level,cut.Fill,cut.Radius);
+            if (!leaking || paused)
             {
                 if (rush.isPlaying) rush.Stop();
                 return;

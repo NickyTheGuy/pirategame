@@ -27,22 +27,44 @@ namespace PirateGame.Shipwright
 
         internal sealed class Hole
         {
-            internal float X, Y, Z;
+            internal int Index, Section, Hits, Changed;
+            internal bool Open;
+            internal float X, Y, Z, Nx, Ny, Nz;
+            internal bool Patched;
+            internal float Fill;
+            internal float Radius => StationScale * (Hits > 1 ? LargeRadius : SmallRadius);
             internal float Depth; // metres from the centre to the surface, positive underwater
         }
 
-        // Full locations stay on the authority. The station displays the lowest opening.
+        // A voyage never reuses a cut's index, even after the plank has been patched.
+        internal readonly List<Hole> Cuts = new();
+        internal int Revision { get; private set; }
+
         internal readonly List<Hole>[] Openings = new List<Hole>[Count];
+
+        internal void ReceiveCut(Hole cut)
+        {
+            if (cut.Index == Cuts.Count) Cuts.Add(cut);
+            else
+            {
+                var prior = Cuts[cut.Index];
+                Openings[prior.Section].Remove(prior);
+                Cuts[cut.Index] = cut;
+            }
+            if (cut.Open) Openings[cut.Section].Add(cut);
+            Revision++;
+        }
 
         public struct Section
         {
             public byte Health;
             public bool Patched;
             public float Progress;
+            internal int RepairIndex;
             public ulong Worker;
             public int Holes;
             public float Wet, Fill; // summed submerged area in whole holes, and maximum height fraction
-            public float Radius => StationScale * (Holes > 1 ? LargeRadius : SmallRadius);
+            public const float SingleRadius = StationScale * SmallRadius;
             public float Height;
             public bool CanPatch => Holes > 0;
             public bool Leaking => Wet > 0;
@@ -120,7 +142,7 @@ namespace PirateGame.Shipwright
 
         // The caller supplies a voyage-unique impact ID after resolving a hit on this ship.
         public bool Hit(ulong id, float x, float z, int strength, float y = -1.59f,
-            float normalPower = 0, float aboveSea = 0)
+            float normalPower = 0, float aboveSea = 0, float nx = 0, float ny = 0, float nz = 0)
         {
             if (Lost || strength <= 0 || !(Math.Abs(x) <= 3 && z >= -10.5f && z <= 8.5f)
                 || !impacts.Add(id)) return false;
@@ -128,16 +150,34 @@ namespace PirateGame.Shipwright
             ref var s = ref Sections[index];
             Stop(ref s);
             s.Health = (byte)Math.Max(0, s.Health - strength);
-            // Square hits near the surface can punch straight through sound planks.
-            if (!s.CanPatch) s.Height = y;
-            if (s.Health <= BreachAt || (aboveSea <= WaterlineBand && normalPower >= .75f))
+            // Match the existing plank grouping tolerances, preserving the first strike's centre.
+            Hole cut = null;
+            float best = 1;
+            foreach (var candidate in Cuts)
             {
-                Openings[index].Add(new Hole { X = x, Y = y, Z = z, Depth = Waterline - y });
-                s.Height = Math.Min(s.Height, y);
-                s.Patched = false;
-                s.Holes++;
-                Measure(index);
+                if (candidate.Section != index) continue;
+                float dx = candidate.X - x, dy = candidate.Y - y, dz = candidate.Z - z;
+                float distance = (dx*dx + dz*dz)/.16f + dy*dy/.0784f;
+                if (distance >= best) continue;
+                best = distance;
+                cut = candidate;
             }
+            if (cut == null)
+            {
+                cut = new Hole { Index = Cuts.Count, Section = index, X = x, Y = y, Z = z,
+                    Nx = nx, Ny = ny, Nz = nz, Depth = Waterline - y };
+                Cuts.Add(cut);
+            }
+            cut.Hits++;
+            cut.Changed = ++Revision;
+            if (!cut.Open && (s.Health <= BreachAt || (aboveSea <= WaterlineBand && normalPower >= .75f)))
+            {
+                Openings[index].Add(cut);
+                cut.Open = true;
+                cut.Patched = false;
+                s.Patched = false;
+            }
+            Measure(index);
             return true;
         }
 
@@ -145,9 +185,13 @@ namespace PirateGame.Shipwright
         {
             ref var section = ref Sections[index];
             section.Wet = section.Fill = 0;
+            section.Holes = Openings[index].Count;
+            section.Height = section.Holes == 0 ? 0 : Openings[index][0].Y;
             foreach (var hole in Openings[index])
             {
-                float fill = Math.Max(0, Math.Min(1, .5f + hole.Depth / (2 * section.Radius)));
+                float fill = Math.Max(0, Math.Min(1, .5f + hole.Depth / (2 * hole.Radius)));
+                section.Height = Math.Min(section.Height, hole.Y);
+                hole.Fill = fill;
                 section.Wet += SubmergedArea(fill);
                 section.Fill = Math.Max(section.Fill, fill);
             }
@@ -164,40 +208,64 @@ namespace PirateGame.Shipwright
         {
             section.Worker = 0;
             section.Progress = 0;
+            section.RepairIndex = -1;
         }
 
         public float Stroke(ulong sailor) => strokes.TryGetValue(sailor, out var v) ? v : 0;
 
+        internal static bool CanReach(Hole cut, float x, float y, float z)
+        {
+            if (!cut.Open || Math.Abs(y - Floor) > .01f) return false;
+            float dx = cut.X-x, dy = cut.Y-(y+1.65f), dz = cut.Z-z;
+            return dx*dx + dy*dy + dz*dz <= 2.5f*2.5f;
+        }
+
         // Call once per sailor per tick, including idle input. Only the first worker owns a patch.
-        public void Work(ulong sailor, float x, float y, float z, byte input, float dt)
+        public void Work(ulong sailor, float x, float y, float z, byte input, float dt, int aimed = 0)
         {
             if (sailor == 0 || Lost) return;
-            int target = (input & Repair) != 0 ? WithinReach(x, y, z) : -1;
+            int target = -1;
+            Hole chosen = null;
+            if ((input & Repair) != 0)
+            {
+                if (aimed == 0)
+                {
+                    target = WithinReach(x, y, z);
+                    if (target >= 0)
+                        foreach (var hole in Openings[target])
+                            if (chosen == null || hole.Y < chosen.Y) chosen = hole;
+                }
+                else if (aimed > 0 && aimed <= Cuts.Count)
+                {
+                    var hole = Cuts[aimed - 1];
+                    if (CanReach(hole, x, y, z))
+                    {
+                        chosen = hole;
+                        target = hole.Section;
+                    }
+                }
+            }
             for (int i = 0; i < Count; i++)
-                if (i != target && Sections[i].Worker == sailor) Stop(ref Sections[i]);
+                if (Sections[i].Worker == sailor && (chosen == null || Sections[i].RepairIndex != chosen.Index))
+                    Stop(ref Sections[i]);
 
-            if (target >= 0 && Sections[target].CanPatch)
+            if (chosen != null)
             {
                 strokes.Remove(sailor);
                 ref var s = ref Sections[target];
                 if (s.Worker != 0 && s.Worker != sailor) return;
                 s.Worker = sailor;
+                s.RepairIndex = chosen.Index;
                 s.Progress += dt / PatchSeconds;
                 if (s.Progress >= .99999f)
                 {
-                    var holes = Openings[target];
-                    int lowest = 0;
-                    for (int i = 1; i < holes.Count; i++)
-                        if (holes[i].Y < holes[lowest].Y) lowest = i;
-                    holes.RemoveAt(lowest);
-                    s.Holes--;
+                    chosen.Open = false;
+                    chosen.Patched = true;
+                    chosen.Fill = 0;
+                    chosen.Changed = ++Revision;
+                    Openings[target].Remove(chosen);
                     Measure(target);
                     s.Patched = !s.CanPatch;
-                    if (s.CanPatch)
-                    {
-                        s.Height = holes[0].Y;
-                        for (int i = 1; i < holes.Count; i++) s.Height = Math.Min(s.Height, holes[i].Y);
-                    }
                     Stop(ref s);
                 }
                 return;

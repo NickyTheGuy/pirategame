@@ -19,7 +19,7 @@ namespace PirateGame.Shipwright
             float previous = -1;
             for (int i = 0; i <= 20; ++i)
             {
-                float depth = partial.Sections[4].Radius * (i / 10f - 1);
+                float depth = HullDamage.Section.SingleRadius * (i / 10f - 1);
                 partial = new HullDamage();
                 partial.Hit(1, 1, 0, 55, HullDamage.Waterline - depth);
                 Check(partial.Inflow > previous, "continuous rising flow");
@@ -38,7 +38,7 @@ namespace PirateGame.Shipwright
             Check(shot.Leaks == 2 && !shot.Sections[1].Leaking, "high follow-up opens dry hole");
             const float floor = HullDamage.Floor;
             shot.Work(1, 1, floor, 2, HullDamage.Repair, 3);
-            shot.Hit(5, -1, 0, 50, -.2f);
+            shot.Hit(5, -1, -.6f, 50, -.2f);
             shot.Step(10);
             Check(shot.Sections[1].Health == 0 && shot.Sections[1].Height == -.2f && shot.Water == 0,
                 "high holes stay dry at zero strength");
@@ -48,6 +48,22 @@ namespace PirateGame.Shipwright
             shot.Work(1, -1, floor, 0, HullDamage.Repair, 3);
             shot.Step(4);
             Check(shot.Sections[1].Height == -.2f && shot.Water == 5, "next hole stays high");
+            var aim = new HullDamage();
+            aim.Hit(1,2,0,55,-.6f);
+            aim.Hit(2,2,0,55,-1.8f);
+            aim.Hit(3,2,.03f,25,-1.82f);
+            Check(aim.Leaks == 2 && aim.Sections[4].Height == -1.8f, "overlap widens in place");
+            aim.Work(1,1,floor,0,HullDamage.Repair,2,2);
+            aim.Work(1,1,floor,0,HullDamage.Repair,1,1);
+            Check(aim.Leaks == 2 && aim.Sections[4].Progress < .4f, "switching starts fresh");
+            aim.Work(1,1,floor,0,HullDamage.Repair,2,1);
+            Check(aim.Leaks == 1 && aim.Sections[4].Height == -1.8f, "aimed high patch leaves low cut");
+            aim.Work(1,1,floor,0,HullDamage.Repair,4,1);
+            aim.Work(1,-1,floor,0,HullDamage.Repair,4,2);
+            aim.Work(1,1,floor,0,HullDamage.Repair,4,999);
+            Check(aim.Leaks == 1, "sealed, distant and stale targets rejected");
+            aim.Work(1,1,floor,0,HullDamage.Repair,3);
+            Check(aim.Leaks == 0 && aim.Sections[4].Patched, "one patch for overlapping strikes");
             var hull = new HullDamage();
             Check(hull.Integrity == 100 && hull.Water == 0 && !hull.Lost, "new voyage");
             for (int i = 0; i < HullDamage.Count; i++)
@@ -77,7 +93,7 @@ namespace PirateGame.Shipwright
             hull.Release(2);
             Check(hull.Sections[5].Worker == 0 && hull.Sections[5].Progress == 0, "disconnect");
             hull.Work(1, 1, floor, 2, HullDamage.Repair, 2);
-            hull.Hit(8, 2, 2, 70, -1.8f);
+            hull.Hit(8, 2, 2.65f, 70, -1.8f);
             Check(hull.Sections[5].Progress == 0 && hull.Sections[5].Health == 0, "repeat damage");
             hull.Step(4);
             Check(hull.Water == 20 && !hull.Lost, "two holes");

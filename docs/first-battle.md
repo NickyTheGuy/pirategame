@@ -30,13 +30,13 @@ The lead chose flooding as the sole cause of sinking. A square waterline shot ca
 
 First tuning uses the existing 25 damage and 60 breach threshold per section. For immediate penetration, try within 35 cm above the local sea with at least 75% of muzzle speed into the plank. Each fully submerged hole admits 1.25 L/s. Full handling lasts through half a hold, then speed and turning power fall together by up to 25%. Uneven damage adds up to four degrees of list as the hold fills. Bailing reverses these effects.
 
-Try low shots on the port target, then sail straight at half sail to trade fire. In solo, press **H** on deck, go below and press **H** at the same leak. Hold **R** for two patches and **Q** to bail. Check **Tab** for the remaining weakness. The lead should judge whether there is time to leave the guns, save the ship and rejoin the fight.
+Try low shots on the port target, then sail straight at half sail to trade fire. In solo, press **H** on deck, go below and press **H** at the same leak. Hold **R** for one patch over the widened hole and **Q** to bail. Check **Tab** for the remaining weakness. The lead should judge whether there is time to leave the guns, save the ship and rejoin the fight.
 
 ![Water rising around the repair bench during the solo drill](flooded-hold.png)
 
-**Captain handoff.** Solo repair, bailing, loss and reset passed. Two clients on a local dedicated server agreed on a 39.7 m pass and completed the repair drill, including takeover after a disconnect. Internet latency remains untested. The station shows one combined stream per section. Each brig still displays the five most recent impact marks, while older openings continue admitting water.
+**Captain handoff.** Solo repair, bailing, loss and reset passed. Two clients on a local dedicated server agreed on a 39.7 m pass and completed the repair drill, including takeover after a disconnect. Internet latency remains untested. Each brig still displays the five most recent impact marks, while older openings continue admitting water.
 
-The lead saw dry holes drawn below the waterline. The old station drew every strike at the same depth. It now follows the lowest open hole, limited to the accessible height of the hold. The lead chose to keep the patrol’s aim and actual wave contact unchanged. Zero strength alone never admits water.
+The lead saw dry holes drawn below the waterline. The old station drew every strike at the same depth. The first correction showed only the lowest hole. Further hits and completed repairs made that single cut jump between positions. The lead chose to keep the patrol’s aim and actual wave contact unchanged. Zero strength alone never admits water.
 
 Before the water-entry change, 11 of 20 close exchanges opened holes on the Jackal and two admitted water within the 20 seconds simulated per exchange. These short samples do not predict how long a full fight will last. The solo damage drill confirmed that patching the submerged hole stops the flow while the high openings stay dry.
 
@@ -47,6 +47,10 @@ The lead noticed that flow waited for the water to reach the centre and that nea
 In the same 20 seeded exchanges, 14 opened holes and 10 admitted water. Of 225 resolved shots, 80 hit the hull, up from 56. The lead should judge whether this leaves time to patch and return to the guns during a full fight.
 
 ![Flow from a partially covered opening](jackal-partial-breach.png)
+
+The lead chose a separate fixed opening, stream and patch at each hit on the Jackal. Overlapping strikes widen one opening and one patch seals it. Aim with **E** or left click for a specific hole. **R** and hired hands work lowest first at the existing stations. The first reach check allows 2.5 m from eye height below deck. Switching targets restarts progress. The merged ocean and shot-skip changes keep one shallow bounce before underwater travel.
+
+In the combined build, the solo drill kept two high holes and an older patch fixed when a lower opening was sealed. Compare [before](patch-before.png) and [after](patch-after.png). Nearby boards can overlap. The seeded sample now had 81 hull strikes in 225 shots, 14 breached exchanges and 9 taking water. Both protocol 14 clients agreed on a 38.4 m pass and the same skip followed by a wood strike. Shared repairs and takeover after disconnect passed on the local server. The lead should check aimed repairs during a normal voyage.
 
 ## Agreed encounter behavior
 
