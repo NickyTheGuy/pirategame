@@ -11,6 +11,7 @@ namespace PirateGame.Gunnery
     {
         internal const float Radius = .1075f;
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
+        internal readonly Inventory[] Stores = new Inventory[PatrolBrig.Count];
         readonly HullDamage[] hulls = new HullDamage[PatrolBrig.Count];
         ulong impactId;
         readonly bool mooredDrill;
@@ -144,6 +145,7 @@ namespace PirateGame.Gunnery
         {
             var brig = PatrolBrig.Fresh(generation);
             brig.Tier = index/2;
+            Stores[index] = Inventory.Ship(brig.Tier+1);
             brig.Position = new Vector2(PatrolBrig.Anchor(index).x, 0);
             if (!mooredDrill && index%2==1) formation.Place(ref brig);
             return brig;

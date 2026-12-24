@@ -1,0 +1,233 @@
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        const string MoveMessage="cargo.move", BagMessage="cargo.contents";
+        internal Inventory Chest { get; private set; } = Inventory.Ship(0);
+        Inventory remoteBag;
+        internal Inventory Bag => solo ? (crew.TryGetValue(LocalId,out var me) ? me.Bag : null) : remoteBag;
+        internal bool InventoryOpen { get; private set; }
+        internal bool ChestOpen { get; private set; }
+        internal int Equipped { get; private set; } = -1;
+        internal Item InHand => Equipped<0 || Bag==null ? Item.Empty : Bag[Equipped].Kind;
+        bool receivedChest, waitingMove, zoomed;
+        InventoryPanel inventoryPanel;
+        PanelSettings inventorySettings;
+        Light lantern;
+        Bounds chestBounds;
+        float showKeysUntil;
+
+        // Deck-space bounds of the existing Sea chest mesh, forward of the stair.
+        static bool InReachOfChest(Vector3 feet) =>
+            Mathf.Abs(feet.y-DeckLayout.Hold)<.03f && feet.z>=1.25f &&
+            (new Vector2(feet.x-.534f,feet.z-3.55f)).sqrMagnitude<=2.35f*2.35f;
+
+        internal bool FocusedChest => eyes && Playing && !StationLocked && InReachOfChest(LocalFeet) &&
+            chestBounds.IntersectRay(new Ray(eyes.transform.position,eyes.transform.forward),out float d) && d<3.2f;
+
+        void InitInventory()
+        {
+            chestBounds=view.Ship.Find("Sea chest").GetComponent<Renderer>().bounds;
+            chestBounds.Expand(.14f);
+            var lamp=new GameObject("Hand lantern");
+            lamp.transform.SetParent(eyes.transform,false);
+            lamp.transform.localPosition=new Vector3(.18f,-.2f,.33f);
+            lantern=lamp.AddComponent<Light>();
+            lantern.color=new Color(1,.69f,.32f);
+            lantern.intensity=3.5f;
+            lantern.range=6;
+            lantern.enabled=false;
+
+            var root=new GameObject("Inventory");
+            root.SetActive(false);
+            root.transform.SetParent(transform,false);
+            inventorySettings=ScriptableObject.CreateInstance<PanelSettings>();
+            inventorySettings.themeStyleSheet=Resources.Load<ThemeStyleSheet>("Dockside");
+            inventorySettings.sortingOrder=60;
+            var doc=root.AddComponent<UIDocument>();
+            doc.panelSettings=inventorySettings;
+            root.SetActive(true);
+            doc.rootVisualElement.style.flexGrow=1;
+            inventoryPanel=new InventoryPanel(this);
+            doc.rootVisualElement.Add(inventoryPanel);
+        }
+
+        void ResetInventory()
+        {
+            CloseInventory();
+            remoteBag=null;
+            Chest=Inventory.Ship(0);
+            receivedChest=waitingMove=zoomed=false;
+            Equipped=-1;
+            if(lantern) lantern.enabled=false;
+            showKeysUntil=0;
+            inventoryPanel?.Hide();
+        }
+
+        internal bool OpenInventory(bool ship)
+        {
+            if(!Playing || InMenu || StationLocked || (Shipyard && Shipyard.IsOpen) || Bag==null ||
+               (ship && (!InReachOfChest(LocalFeet) || (!solo && !receivedChest)))) return false;
+            command.Move=Vector2.zero;
+            command.Buttons=0;
+            InventoryOpen=true;
+            ChestOpen=ship;
+            inventoryPanel?.Show();
+            RefreshCursor();
+            return true;
+        }
+
+        internal void CloseInventory()
+        {
+            if(!InventoryOpen) return;
+            ChestOpen=InventoryOpen=false;
+            inventoryPanel?.Hide();
+            RefreshCursor();
+        }
+
+        internal void Equip(int slot)
+        {
+            if(Bag==null || (uint)slot>=Inventory.Keys) return;
+            if(!Bag[slot].Empty) Equipped=Equipped==slot ? -1 : slot;
+            showKeysUntil=Time.unscaledTime+2.6f;
+            inventoryPanel?.Refresh();
+        }
+
+        internal void LowerSpyglass()
+        {
+            if(!zoomed) return;
+            zoomed=false;
+            eyes.fieldOfView=75;
+        }
+
+        void InventoryInput()
+        {
+            if(InventoryOpen && (StationLocked || (ChestOpen && !InReachOfChest(LocalFeet)))) CloseInventory();
+            var keys=Keyboard.current;
+            var mouse=Mouse.current;
+            if(keys!=null && Application.isFocused && !paused && !StationLocked && !Shipyard.IsOpen)
+            {
+                if(keys.iKey.wasPressedThisFrame)
+                {
+                    if(InventoryOpen) CloseInventory();
+                    else OpenInventory(false);
+                }
+                else if(!InventoryOpen && (keys.eKey.wasPressedThisFrame || mouse?.leftButton.wasPressedThisFrame==true)
+                    && FocusedChest && UnityEngine.Cursor.lockState==CursorLockMode.Locked)
+                    OpenInventory(true);
+                for(int i=0;i<Inventory.Keys;i++)
+                    if(keys[Key.Digit1+i].wasPressedThisFrame)
+                    {
+                        if(InventoryOpen) inventoryPanel.Number(i);
+                        else Equip(i);
+                    }
+            }
+            bool free=!StationLocked && !InMenu && !Shipyard.IsOpen;
+            lantern.enabled=free && InHand==Item.Lantern;
+            bool scope=free && InHand==Item.Spyglass && mouse?.rightButton.isPressed==true;
+            if(scope) { zoomed=true; eyes.fieldOfView=27; }
+            else if(LocalGun<0 && !Piloting) LowerSpyglass();
+            else if(Piloting) zoomed=false;
+            if(InventoryOpen) return;
+            if(free && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
+                inventoryPanel.Quick(Mathf.RoundToInt(Mathf.Repeat(display.Heading+command.Yaw,360))%360);
+            else inventoryPanel.Hide();
+        }
+
+        // IDs 0..14 are private. Higher IDs always address this voyage's Jackal.
+        // No request can name another sailor or a British ship.
+        struct MoveRequest : INetworkSerializeByMemcpy
+        {
+            public int From, To, PersonalRevision, ChestRevision;
+            public bool Single;
+            public bool UsesChest => From>=Inventory.Personal || To>=Inventory.Personal;
+        }
+
+        bool ApplyMove(ulong id,MoveRequest request)
+        {
+            if(!crew.TryGetValue(id,out var sailor) || Hull.Lost || sailing.Ship.Pilot==id ||
+               Battery.Held(id)>=0 || request.PersonalRevision!=sailor.Bag.Revision ||
+               request.From<0 || request.To<0) return false;
+            if(request.UsesChest && (request.ChestRevision!=Chest.Revision ||
+               !InReachOfChest(sailor.Pose.Feet))) return false;
+            bool src=request.From>=Inventory.Personal, dst=request.To>=Inventory.Personal;
+            return Inventory.Move(src ? Chest : sailor.Bag,src ? request.From-Inventory.Personal : request.From,
+                dst ? Chest : sailor.Bag,dst ? request.To-Inventory.Personal : request.To,request.Single);
+        }
+
+        internal bool MoveItem(int from,int to,bool single=false)
+        {
+            if(!InventoryOpen || waitingMove || Bag==null) return false;
+            var request=new MoveRequest {From=from,To=to,Single=single,
+                PersonalRevision=Bag.Revision,ChestRevision=Chest.Revision};
+            if(request.UsesChest && !ChestOpen) return false;
+            if(solo)
+            {
+                if(!ApplyMove(LocalId,request)) return false;
+                if(InHand==Item.Empty) Equipped=-1;
+                inventoryPanel?.Refresh();
+                return true;
+            }
+            if(!network.IsConnectedClient) return false;
+            using var data=new FastBufferWriter(32,Allocator.Temp);
+            data.WriteValueSafe(request);
+            waitingMove=true;
+            network.CustomMessagingManager.SendNamedMessage(MoveMessage,NetworkManager.ServerClientId,data,
+                NetworkDelivery.ReliableSequenced);
+            return true;
+        }
+
+        void ReceiveMove(ulong id,FastBufferReader reader)
+        {
+            if(!network.IsServer || !crew.TryGetValue(id,out var sailor) ||
+               !reader.TryBeginRead(FastBufferWriter.GetWriteSize<MoveRequest>())) return;
+            reader.ReadValueSafe(out MoveRequest request);
+            bool success=ApplyMove(id,request);
+            SendBag(id,sailor,success ? (byte)1 : (byte)2);
+        }
+
+        void SendInventories()
+        {
+            foreach(var pair in crew)
+            {
+                var sailor=pair.Value;
+                int chest=InReachOfChest(sailor.Pose.Feet) ? Chest.Revision : -1;
+                if(sailor.SentBag!=sailor.Bag.Revision || sailor.SentChest!=chest)
+                    SendBag(pair.Key,sailor,0);
+            }
+        }
+
+        void SendBag(ulong id,Sailor sailor,byte reply)
+        {
+            bool near=InReachOfChest(sailor.Pose.Feet);
+            using var w=new FastBufferWriter(128,Allocator.Temp);
+            w.WriteValueSafe(reply);
+            w.WriteValueSafe(near);
+            sailor.Bag.Write(w);
+            if(near) Chest.Write(w);
+            network.CustomMessagingManager.SendNamedMessage(BagMessage,id,w,NetworkDelivery.ReliableSequenced);
+            sailor.SentBag=sailor.Bag.Revision;
+            sailor.SentChest=near ? Chest.Revision : -1;
+        }
+
+        void ReceiveBag(ulong sender,FastBufferReader reader)
+        {
+            if(solo || sender!=NetworkManager.ServerClientId) return;
+            reader.ReadValueSafe(out byte reply);
+            reader.ReadValueSafe(out receivedChest);
+            remoteBag ??= Inventory.Sailor();
+            remoteBag.Read(reader);
+            if(receivedChest) Chest.Read(reader);
+            if(reply!=0) waitingMove=false;
+            if(InHand==Item.Empty) Equipped=-1;
+            if(ChestOpen && !receivedChest) CloseInventory();
+            inventoryPanel?.Reconcile(reply==2);
+        }
+    }
+}

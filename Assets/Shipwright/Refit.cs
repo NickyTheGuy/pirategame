@@ -44,7 +44,7 @@ namespace PirateGame.Shipwright
             { Part.Infirmary, new Fitting(Group.Room, "Infirmary", "Revive crewmates 30% sooner", revive:30) },
             { Part.Galley, new Fitting(Group.Room, "Galley", "Raise crew stamina by 25%", stamina:25) },
             { Part.Magazine, new Fitting(Group.Room, "Powder room", "Cut cannon reload time by 20%", reload:20) },
-            { Part.Hold, new Fitting(Group.Room, "Cargo hold", "Carry 8 extra crates of loot", cargo:8) }
+            { Part.Hold, new Fitting(Group.Room, "Cargo hold", "Add 8 loot slots to the sea chest", cargo:8) }
         };
 
         public static Fitting Info(Part part) => Parts[part];
@@ -109,7 +109,7 @@ namespace PirateGame.Shipwright
         public Stats Totals(bool applied = false)
         {
             var s = new Stats { Speed = 40, Handling = 60, PatchTenths = 40, WaterPerStroke = 10,
-                ReviveTenths = 50, Stamina = 100, ReloadTenths = 32, Crates = 12 };
+                ReviveTenths = 50, Stamina = 100, ReloadTenths = 32, Crates = Inventory.BaseLoot };
             var slots = applied ? saved : draft;
             for (int i = 0; i < slots.Length; i++)
             {

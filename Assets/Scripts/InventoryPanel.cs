@@ -1,0 +1,285 @@
+using PirateGame.Shipwright;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace PirateGame
+{
+    // Slot IDs follow the transfer protocol, even when the hold grows.
+    internal sealed class InventoryPanel : VisualElement
+    {
+        const int None=-1, Close=-2, Action=-3, Pitch=98, Size=88;
+        const int Deep=0x0D2630, Ink=0x12333D, Rim=0x446068, Paper=0xFFF0CE, Brass=0xE8B866,
+            Muted=0xA7C1BC, Aqua=0x65CCB6, Red=0xFFAB7C, Slot=0x193F48;
+        readonly DeckSession deck;
+        readonly ShipUpgradePanel.UnityChart chart=new();
+        internal readonly VisualElement Board=new();
+        int selected=None, hover=None, pressed=None, heading;
+        bool quick, split;
+        Vector2 pointer;
+        string error;
+        int Width => quick ? 404 : deck.ChestOpen ? 1112 : 562;
+        int Height => quick ? 122 : deck.ChestOpen && deck.Chest.Loot>10 ? 724 : 626;
+        int Count => Inventory.Personal+(deck.ChestOpen ? deck.Chest.Capacity : 0);
+        int DetailSlot => selected>=0 ? selected : hover;
+        Stack At(int id) => id<Inventory.Personal ? deck.Bag[id] : deck.Chest[id-Inventory.Personal];
+
+        internal InventoryPanel(DeckSession session)
+        {
+            deck=session;
+            style.position=Position.Absolute;
+            style.left=style.right=style.top=style.bottom=0;
+            Board.style.position=Position.Absolute;
+            Board.style.transformOrigin=new TransformOrigin(0,0);
+            Board.generateVisualContent+=ctx=>chart.Paint(Draw,ctx.painter2D);
+            RegisterCallback<GeometryChangedEvent>(_=>Layout());
+            RegisterCallback<DetachFromPanelEvent>(_=>chart.ReleaseFont());
+            Board.RegisterCallback<PointerDownEvent>(e=>Down(Hit(e.localPosition),e.button,e.shiftKey));
+            Board.RegisterCallback<PointerMoveEvent>(e=>{
+                int id=Hit(e.localPosition);
+                pointer=e.localPosition;
+                if(id!=hover) { hover=id; Refresh(); }
+                else if(pressed>=0) Board.MarkDirtyRepaint();
+            });
+            Board.RegisterCallback<PointerLeaveEvent>(_=>{ hover=pressed=None; Refresh(); });
+            Board.RegisterCallback<PointerUpEvent>(e=>{
+                int id=Hit(e.localPosition);
+                if(e.button==0 && pressed>=0 && id>=0 && id!=pressed && selected==pressed) Drop(id,split);
+                pressed=None;
+                Board.MarkDirtyRepaint();
+            });
+            Add(Board);
+            Hide();
+        }
+
+        void Layout()
+        {
+            float w=contentRect.width,h=contentRect.height;
+            if(!(w>0 && h>0)) return;
+            float scale=quick ? Mathf.Min(1,h/800f,w/640f) : Mathf.Min(1.4f,(w-32)/Width,(h-30)/Height);
+            Board.style.width=Width;
+            Board.style.height=Height;
+            Board.style.scale=new Scale(new Vector2(scale,scale));
+            Board.style.left=(w-Width*scale)*.5f;
+            Board.style.top=quick ? h-(Height+16)*scale : (h-Height*scale)*.5f;
+        }
+
+        internal void Show()
+        {
+            quick=false;
+            hover=pressed=selected=None;
+            error=null;
+            style.backgroundColor=new Color(.012f,.045f,.065f,.64f);
+            pickingMode=Board.pickingMode=PickingMode.Position;
+            style.display=DisplayStyle.Flex;
+            Layout();
+            Refresh();
+        }
+
+        internal void Hide()
+        {
+            if(style.display.value!=DisplayStyle.None) style.display=DisplayStyle.None;
+        }
+
+        internal void Quick(int degrees)
+        {
+            int value=deck.InHand==Item.Compass ? degrees : 0;
+            if(quick && style.display.value==DisplayStyle.Flex && value==heading) return;
+            heading=value;
+            quick=true;
+            hover=pressed=selected=None;
+            style.backgroundColor=Color.clear;
+            pickingMode=Board.pickingMode=PickingMode.Ignore;
+            style.display=DisplayStyle.Flex;
+            Layout();
+            Refresh();
+        }
+
+        internal void Refresh()
+        {
+            if(style.display.value==DisplayStyle.None || deck.Bag==null) return;
+            chart.UpdateLabels(Draw,Board);
+            Board.MarkDirtyRepaint();
+        }
+
+        internal void Reconcile(bool rejected)
+        {
+            selected=pressed=None;
+            error=rejected ? "Contents changed. Select again." : null;
+            Refresh();
+        }
+
+        internal static Vector2 SlotOrigin(int id)
+        {
+            if(id<Inventory.Keys) return new Vector2(40+id*Pitch,153);
+            if(id<Inventory.Personal)
+                return new Vector2(40+(id-Inventory.Keys)%5*Pitch,311+(id-Inventory.Keys)/5*Pitch);
+            int cell=id-Inventory.Personal;
+            return cell<5 ? new Vector2(590+cell*Pitch,153) :
+                new Vector2(590+cell%5*Pitch,311+(cell/5-1)*Pitch);
+        }
+
+        int Hit(Vector2 point)
+        {
+            if(quick || !deck.InventoryOpen) return None;
+            if(new Rect(Width-68,19,48,48).Contains(point)) return Close;
+            if(selected>=0 && (deck.ChestOpen || At(selected).Gear) &&
+                new Rect(Width-191,Height-73,151,47).Contains(point)) return Action;
+            for(int i=0;i<Count;i++) if(new Rect(SlotOrigin(i),new Vector2(Size,Size)).Contains(point)) return i;
+            return None;
+        }
+
+        void Down(int id,int button,bool one)
+        {
+            if(quick || !deck.InventoryOpen || button>1) return;
+            hover=id;
+            error=null;
+            split=one;
+            pressed=None;
+            if(id==Close) { deck.CloseInventory(); return; }
+            if(id==Action) { QuickMove(selected,one); return; }
+            if(id<0 || id==selected && button==0) selected=None;
+            else if(button==1 && !At(id).Empty) { QuickMove(id,one); return; }
+            else if(selected>=0) { Drop(id,one); return; }
+            else if(!At(id).Empty) pressed=selected=id;
+            Refresh();
+        }
+
+        internal void Number(int key)
+        {
+            if(selected>=0 && selected!=key) Drop(key,false);
+            else { selected=None; deck.Equip(key); Refresh(); }
+        }
+
+        void Drop(int target,bool one)
+        {
+            if(!deck.MoveItem(selected,target,one)) error="Incompatible or full slot";
+            else selected=None;
+            Refresh();
+        }
+
+        void QuickMove(int id,bool one)
+        {
+            if(id<0 || At(id).Empty) return;
+            selected=id;
+            int start=Inventory.Keys, end=Inventory.Personal;
+            if(id<Inventory.Personal && deck.ChestOpen) { start=Inventory.Personal; end=Count; }
+            else if(id>=Inventory.Keys && id<Inventory.Personal) { start=0; end=Inventory.Keys; }
+            var held=At(id);
+            int empty=None;
+            for(int i=start;i<end;i++)
+            {
+                if(i>=Inventory.Personal && !deck.Chest.Accepts(i-Inventory.Personal,held)) continue;
+                if(i<Inventory.Personal && !deck.Bag.Accepts(i,held)) continue;
+                var stack=At(i);
+                if(stack.Kind==held.Kind && stack.Count<held.Limit) { Drop(i,one); return; }
+                if(empty<0 && stack.Empty) empty=i;
+            }
+            if(empty>=0) Drop(empty,one);
+            else { error=held.Gear || deck.ChestOpen ? "No free slot" : "Equipment only"; Refresh(); }
+        }
+
+        void Group(Chart c,string title,int x,int y,int width,Inventory inv,int first,int n)
+        {
+            c.Text(x,y,20,title,Paper,true);
+            c.Text(x+width-24,y,16,$"{inv.Used(first,n)} / {n}",Muted,false,true);
+        }
+
+        void Cell(Chart c,int id,int x,int y,int size)
+        {
+            var stack=At(id);
+            bool pick=id==selected, active=id==deck.Equipped;
+            int edge=pick ? Brass : hover==id ? Paper : active ? Aqua : Rim;
+            if(selected>=0 && !pick && hover==id)
+            {
+                var dest=id<Inventory.Personal ? deck.Bag : deck.Chest;
+                edge=dest.Accepts(id<Inventory.Personal ? id : id-Inventory.Personal,At(selected)) ? Aqua : Red;
+            }
+            int border=pick || active ? 3 : 1;
+            c.Box(x,y,size,size,edge);
+            c.Box(x+border,y+border,size-border*2,size-border*2,
+                pick ? 0x55482F : active ? 0x1B5C57 : hover==id ? 0x2B515A : stack.Empty ? Deep : Slot);
+            if(!stack.Empty) ItemArt.Draw(c,stack.Kind,x+size/2,y+size/2+2);
+            else if(!quick) c.Disc(x+size/2,y+size/2,2,Rim);
+            if(id<Inventory.Keys)
+            {
+                c.Box(x+3,y+3,20,20,active ? Aqua : Ink);
+                c.Text(x+13,y+13,15,(id+1).ToString(),active ? Deep : Brass,true,true);
+            }
+            if(stack.Count>1)
+            {
+                c.Box(x+size-30,y+size-24,27,21,Deep);
+                c.Text(x+size-17,y+size-14,16,stack.Count.ToString(),Paper,true,true);
+            }
+        }
+
+        void Draw(Chart c)
+        {
+            if(deck.Bag==null) return;
+            if(quick)
+            {
+                string name=deck.InHand==Item.Compass ? $"Compass   {heading:000}°" : deck.InHand.ToString();
+                if(deck.InHand!=Item.Empty)
+                {
+                    c.Box(116,0,172,33,Deep);
+                    c.Text(202,16,18,name,Paper,true,true);
+                }
+                c.Box(0,36,Width,86,Deep);
+                for(int i=0;i<Inventory.Keys;i++) Cell(c,i,9+i*78,43,72);
+                return;
+            }
+            c.Box(0,0,Width,Height,Deep);
+            c.Box(5,5,Width-10,Height-10,0x917944);
+            c.Box(6,6,Width-12,Height-12,Ink);
+            c.Box(7,7,Width-14,80,Deep);
+            c.Box(7,87,Width-14,1,0x917944);
+            c.Text(40,46,35,"Your inventory",Paper,false,false,true);
+            if(deck.ChestOpen)
+            {
+                c.Box(555,106,1,Height-232,Rim);
+                c.Text(590,46,35,"Sea chest",Paper,false,false,true);
+                c.Text(783,50,16,"RED JACKAL",Brass,true);
+                Group(c,"Armory",590,126,284,deck.Chest,0,3);
+                Group(c,"Cannonballs",884,126,186,deck.Chest,3,2);
+                Group(c,"Loot",590,284,480,deck.Chest,5,deck.Chest.Loot);
+            }
+            int right=Width-44;
+            c.Line(right-9,35,right+9,53,3,hover==Close ? Paper : Brass);
+            c.Line(right-9,53,right+9,35,3,hover==Close ? Paper : Brass);
+            Group(c,"Equipment",40,126,480,deck.Bag,0,Inventory.Keys);
+            Group(c,"Pack",40,284,480,deck.Bag,Inventory.Keys,Inventory.Pack);
+            for(int i=0;i<Count;i++)
+            {
+                var p=SlotOrigin(i);
+                Cell(c,i,(int)p.x,(int)p.y,Size);
+            }
+            c.Box(7,Height-96,Width-14,89,Deep);
+            c.Box(7,Height-97,Width-14,1,Rim);
+            if(error!=null) c.Text(40,Height-49,18,error,Red,true);
+            else if(DetailSlot>=0 && !At(DetailSlot).Empty)
+            {
+                var stack=At(DetailSlot);
+                c.Text(40,Height-49,25,stack.Name,Paper,true);
+                string type=stack.Gear ? "Equipment" : stack.Kind==Item.Cannonball ? "Ammunition" : "Loot";
+                c.Text(218,Height-48,16,stack.Gear ? type : $"{type}   {stack.Count}/{stack.Limit}",Muted);
+            }
+            else
+            {
+                c.Text(40,Height-49,18,deck.InHand==Item.Empty ? "Hands free" : "In hand",Muted);
+                if(deck.InHand!=Item.Empty) c.Text(128,Height-49,21,deck.InHand.ToString(),Brass,true);
+            }
+            if(selected>=0 && (deck.ChestOpen || At(selected).Gear))
+            {
+                string action=deck.ChestOpen ? (selected>=Inventory.Personal ? "Take" : "Stow") :
+                    selected<Inventory.Keys ? "Unequip" : "Equip";
+                c.Box(Width-191,Height-73,151,47,hover==Action ? Paper : Brass);
+                c.Text(Width-116,Height-50,19,action,Deep,true,true);
+            }
+            if(pressed>=0 && pressed==selected && hover!=pressed)
+            {
+                int x=(int)pointer.x,y=(int)pointer.y;
+                c.Disc(x,y,34,Deep);
+                ItemArt.Draw(c,At(pressed).Kind,x,y);
+            }
+        }
+    }
+}

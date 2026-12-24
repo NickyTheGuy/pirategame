@@ -385,6 +385,7 @@ namespace PirateGame.Gunnery
             selected = held;
             dirty = false;
             if (held < 0) return;
+            session.LowerSpyglass();
             walkFov = eyes.fieldOfView;
             walkView = new Pose(eyes.transform.position, eyes.transform.rotation);
             aim.Traverse = session.Battery.Guns[held].Traverse;
@@ -409,7 +410,7 @@ namespace PirateGame.Gunnery
             }
             else if (reticle.enabled)
             {
-                bool interact = selected < 0 && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm);
+                bool interact = selected < 0 && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm || session.FocusedChest);
                 image.texture = interact ? hand : dot;
                 float size = Mathf.Clamp(2*Mathf.Round(Screen.height/270f),6,14);
                 dotRect.sizeDelta = (interact ? new Vector2(8,4) : Vector2.one) * size;

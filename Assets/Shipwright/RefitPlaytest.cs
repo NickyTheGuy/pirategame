@@ -90,12 +90,17 @@ namespace PirateGame.Shipwright
             Click(252,126);
             Check(menu.Selected==Berth.LowerDeck && menu.Last-menu.First==1,"one bay");
             var camera=Camera.main;
+            // The cannon query scene also has a Jackal. Inspect the visible vessel,
+            // including fittings nested under the refit kit and the sail pivots.
+            Transform Aboard(string name) => System.Array.Find(view.Ship.GetComponentsInChildren<Transform>(true),
+                part=>part.name==name);
             int index=0;
             foreach (var part in Refit.Choices(Berth.LowerDeck))
             {
                 if(menu.Plan[Berth.LowerDeck]!=part) Click(957,237+73*index);
                 Apply();
                 Check(menu.Plan[Berth.LowerDeck]==part,"choose "+part);
+                Check(deck.Chest.Loot==(part==Part.Hold ? 13 : 5),"live loot capacity "+part);
                 Check(deck.Hull.PatchSeconds == (part == Part.Workshop ? 3f : 4f) &&
                     deck.Hull.StrokeVolume == (part == Part.Pumps ? 14 : 10),"live hull effects " + part);
                 yield return Capture(target,"Fit"+part);
@@ -110,7 +115,8 @@ namespace PirateGame.Shipwright
                 foreach(var option in Refit.Choices(Berth.LowerDeck))
                 {
                     var name=option==Part.Workshop ? ShipFittings.Workshop : option.ToString();
-                    Check((GameObject.Find(name)!=null)==(option==part),"hold "+name);
+                    var fitting=Aboard(name);
+                    Check(fitting && fitting.gameObject.activeInHierarchy==(option==part),"hold "+name);
                 }
                 var old=new Pose(camera.transform.position,camera.transform.rotation);
                 camera.transform.SetPositionAndRotation(new Vector3(1.17f,-.81f,-2.86f),Quaternion.Euler(13,-92,0));
@@ -141,7 +147,7 @@ namespace PirateGame.Shipwright
             Click(84,621);
             Click(1250,170);
             Apply();
-            Check(!view.Ship.Find("Gaff mainsail").gameObject.activeSelf,"remove sail");
+            Check(!Aboard("Gaff mainsail").gameObject.activeInHierarchy,"remove sail");
             dock.Toggle();
             deck.Leave();
             target.Release();
