@@ -1,6 +1,6 @@
 # Windward Banks III in Singleplayer
 
-The map director requested the deeper archipelago with the current game’s water physics. This branch starts from main at 2c6ccab. The test uses Singleplayer in Bootstrap. The original map editor and trial scene stay separate.
+The map director requested the deeper archipelago with the current game’s water physics. The review build uses main at e3df525. The test uses Singleplayer in Bootstrap. The original map editor and trial scene stay separate.
 
 Start the Windows client and choose Singleplayer, or launch with `-solo`. Turn around, walk up the stern steps and take the wheel with E. Tap W three times for full sail. Hold A or D to steer. Hold Space to center the wheel. Tap S to reduce sail. E releases the wheel. Hold M for the chart. Sailing continues while the chart is visible.
 
@@ -12,6 +12,6 @@ For review, check the view ahead from the wheel and the turning room around the 
 
 ## Playtest results
 
-The Windows client built on 2c6ccab. The solo helm and patrol tests passed, with a 37.5 m patrol pass. The starting water depth was 66.1 m. The newer patrol broadside changes on main have not been tested with this map.
+The Windows client built on e3df525. The solo helm, patrol and incoming broadside tests passed. The patrol passed at 37.5 m and the Red Jackal had 96 integrity after the salvo. The starting water depth was 66.1 m. Multiplayer and patrol navigation near land were not tested.
 
 ![Windward Banks from the helm during the solo test](windward-helm.png)
