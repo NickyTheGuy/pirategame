@@ -399,7 +399,7 @@ namespace PirateGame.Gunnery
             DrawTargets();
             bool active = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
-            reticle.enabled = active && !session.Piloting && !GuideVisible;
+            reticle.enabled = active && !session.Surveying && !session.Piloting && !GuideVisible;
             if (reticle.enabled && selected >= 0)
             {
                 // A fixed accuracy cue, independent of predicted hits, ship motion and reload.

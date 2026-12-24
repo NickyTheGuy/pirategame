@@ -2,7 +2,7 @@
 
 ## Next playtest
 
-Singleplayer starts at [Windward Banks III](windward-voyage.md). Multiplayer uses the open ocean. Both use the same helm, damage and fleet simulation. See [combat direction](design-direction.md) for the wider damage and crew decisions.
+Singleplayer starts at [Windward Banks VII](windward-voyage.md). Multiplayer uses the open ocean. Both use the same helm, damage and fleet simulation. See [combat direction](design-direction.md) for the wider damage and crew decisions.
 
 **Phase 1 playtest.** The lead chose a crossing from starboard, unlimited preparation at spawn and a close brawler. The [port practice brig](red-jackal.md#practice-gunnery) stays 38 m away. Sail straight at half sail for contact. Look for a turn toward you, then a broadside at roughly 30–40 m. The patrol can chase at 8 m/s and turns a little wider than the Jackal. Try outrunning it at full sail. Three anchored ships remain quiet. The active patrol runs in tier order with the 21 m ship leading, then the 26 m heavy brig and the 30 m brigantine. Each ship tracks and fires independently when its own broadside can bear. Stations follow the same wake 58 m apart. Each damaged working sail reduces the pace of the formation.
 
