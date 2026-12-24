@@ -1,0 +1,100 @@
+#pragma kernel Advance
+#pragma kernel Wind
+
+// R = height (m), G = vertical speed (m/s), B = bubbles, A = recent turbulence.
+// Integrate the damped wave equation at a fixed step. All sources share the
+// stencil, so opposing crests reinforce or cancel even after the ship turns.
+Texture2D<float4> _Old;
+SamplerState sampler_Old;
+RWTexture2D<float4> _Next;
+float _Cell, _Step, _Acceleration;
+float4 _Grid, _Hulls[3], _Loads[3], _Strikes[16];
+int _Hits;
+
+[numthreads(8,8,1)]
+void Advance(uint3 id : SV_DispatchThreadID)
+{
+    uint width, height;
+    _Next.GetDimensions(width, height);
+    int2 q = int2(id.xy) + int2(_Grid.zw);
+    float rim = min(min(q.x, q.y), min((int)width-1-q.x, (int)height-1-q.y));
+    if (rim < 1)
+    {
+        _Next[id.xy] = 0;
+        return;
+    }
+    float2 p = _Grid.xy + (id.xy + .5 - width * .5) * _Cell;
+    float4 state = _Old[q];
+    float bend = _Old[q + int2(1,0)].x + _Old[q - int2(1,0)].x
+               + _Old[q + int2(0,1)].x + _Old[q - int2(0,1)].x - 4*state.x;
+    float velocity = state.y + _Step * (_Acceleration * bend - .72 * state.y);
+    float2 current = float2(.27 + .14 * sin(p.y*.23), -.19 + .12 * cos(p.x*.27));
+    float foam = 0, churn = 0;
+
+    [unroll] for (int i = 0; i < 3; ++i)
+    {
+        float2 r = (p - _Hulls[i].xy) / _Loads[i].w;
+        if (dot(r,r) > 180 || _Loads[i].y <= 0) continue;
+        float2 forward = normalize(_Hulls[i].zw);
+        float2 side = float2(forward.y,-forward.x);
+        float x = dot(side,r), z = dot(forward,r);
+        float speed = _Loads[i].x;
+        float drive = speed*speed * _Loads[i].y;
+        float bow = _Loads[i].z;
+        float b = (z+1)*.108;
+        float beam = 2.84 * saturate(1 - .6*b*b - .38*b*b*b*b);
+        float edge = abs(x)-beam;
+        float hull = 1-smoothstep(.87,1.08,abs(b));
+        float seam = hull * exp2(-edge*edge*3);
+        float push = exp2(-.33*(z-6.4)*(z-6.4));
+        float stern = exp2(-.28*(z+8.6)*(z+8.6) - .18*x*x);
+        // A pressure pair at the bow forces a crest outside the hull and a
+        // trough inside it. The lower-pressure stern pulls water back in.
+        velocity += _Step * drive * (52 * push * bow * edge * seam - 5.8 * stern);
+        current += side * sign(x) * seam * (1.4+2.8*push) * speed;
+        current -= forward * stern * speed * 1.4;
+        foam += _Loads[i].y * (seam * (.32 + speed*(5+13*push*bow)) + stern*speed*5);
+        churn += drive * (seam*push*11 + 6*stern);
+    }
+    [loop] for (int j = 0; j < _Hits; ++j)
+    {
+        float2 offset = p - _Strikes[j].xy;
+        float d2 = dot(offset,offset);
+        float impulse = _Strikes[j].z;
+        // Expel a collar around the cavity. The returning wave closes the crater.
+        velocity += impulse * (3.8*exp2(-1.5*d2) - 12.6*exp2(-5*d2));
+        foam += impulse*68*exp2(-.86*d2);
+        churn += impulse*90*exp2(-1.3*d2);
+    }
+    float2 trail = _Old.SampleLevel(sampler_Old, (q+.5-current*(_Step/_Cell))/width, 0).zw;
+    float h = state.x + velocity * _Step;
+    float breaking = smoothstep(.45,1.35,abs(velocity)) * smoothstep(.02,.16,h);
+    trail += _Step * (float2(foam + breaking*4, churn) - trail*float2(.38,1.65));
+    float absorb = smoothstep(0,24,rim);
+    _Next[id.xy] = float4(h,velocity,saturate(trail)) * absorb;
+}
+
+// Make a seamless, mipmapped tile once. Integer spatial frequencies ensure
+// adjacent tiles share both wave height and slope at the seam.
+[numthreads(8,8,1)]
+void Wind(uint3 id : SV_DispatchThreadID)
+{
+    uint w,h;
+    _Next.GetDimensions(w,h);
+    float2 uv = (id.xy + .5) / w;
+    float2 slope = 0;
+    float2 bubbles = 0;
+    [loop] for (int i=1; i<=56; i++)
+    {
+        float angle = 1.05 + 1.25 * sin(2.4*i);
+        float2 axis = float2(cos(angle), sin(angle));
+        float f = frac(i * .618034);
+        float2 k = round(axis * (4 + f*f*41));
+        float s, c;
+        sincos(6.2831853*(dot(uv,k)+i*.381966), s,c);
+        slope += c * axis;
+        bubbles.x += s;
+        bubbles.y += sin(6.2831853 * dot(uv, round(float2(11+i, 5+i)*float2(cos(i*1.74),sin(i*1.74)))));
+    }
+    _Next[id.xy] = float4(slope * .22, bubbles * .18);
+}

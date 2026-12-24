@@ -38,6 +38,7 @@ namespace PirateGame.Gunnery
         readonly GunCycle aim = new();
         GunEffects guide;
         DeckSession session;
+        DeckView world;
         Camera eyes;
         Material paint;
         Canvas reticle;
@@ -63,6 +64,7 @@ namespace PirateGame.Gunnery
         public void Initialize(DeckSession deck, DeckView view, Camera camera)
         {
             session = deck;
+            world = view;
             eyes = camera;
             paint = Resources.Load<Material>("DeckPaint");
             BuildReticle();
@@ -442,7 +444,11 @@ namespace PirateGame.Gunnery
             {
                 gun.impact = state.Shot;
                 if (session.Sea.Time - state.ImpactTime <= .4f)
+                {
+                    if (state.Impact == GunCycle.Impact.Water)
+                        world.Splash(state.Position, Mathf.Clamp(state.Velocity.magnitude / GunCycle.Speed, .5f, 1.3f));
                     gun.effects.Impact(state.Position,state.Velocity,state.Impact,state.Normal);
+                }
             }
             gun.effects.Draw(eyes.transform, session.Sea);
         }

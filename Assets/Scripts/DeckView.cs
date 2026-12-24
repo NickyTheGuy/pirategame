@@ -14,7 +14,11 @@ namespace PirateGame
         Mesh water;
         Texture2D holdWidths;
         Transform surface;
-        Gunnery.GunEffects spray;
+        readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
+        SurfaceWaves waves;
+        SeaReflection reflection;
+        DeckSession session;
+        internal void Splash(Vector3 contact, float strength) => waves.Strike(contact, strength);
         Transform viewer;
         Transform parent;
         public Transform Ship { get; private set; }
@@ -130,7 +134,16 @@ namespace PirateGame
             renderer.sharedMaterial = sky;
             CreateSurface();
             viewer = camera.transform;
-            spray = new GameObject("Bow spray").AddComponent<Gunnery.GunEffects>();
+            session = GetComponent<DeckSession>();
+            int waterLayer = LayerMask.NameToLayer("Water");
+            horizon.layer = surface.gameObject.layer = waterLayer;
+            waves = new SurfaceWaves(ocean);
+            reflection = new SeaReflection(camera, ocean);
+            for (int i = 0; i < spray.Length; i++)
+            {
+                spray[i] = new GameObject("Bow spray").AddComponent<Gunnery.GunEffects>();
+                spray[i].transform.SetParent(transform, false);
+            }
 
             basePaint = Resources.Load<Material>("DeckPaint");
             // Unity requires native objects to be created after component construction.
@@ -267,13 +280,20 @@ namespace PirateGame
             dial.Show(piloting, state.Wheel);
             foreach (var fold in folds)
                 fold.localScale = new Vector3(1, ShipFittings.Hoist(state.Canvas), 1);
-            spray.BowSpray(viewer, sea, state.Speed);
+            waves.Advance(sea, state, session.Range.Brigs);
+            spray[0].BowSpray(viewer, sea, new Pose(sea.Origin, sea.Rotation), state.Speed);
+            for (int i = 0; i < session.Range.Brigs.Length; i++)
+            {
+                ref var brig = ref session.Range.Brigs[i];
+                var pose = brig.At(sea.Time);
+                float speed = brig.Afloat(sea.Time) && (pose.position - sea.Origin).sqrMagnitude < 10000 ? brig.Speed : 0;
+                spray[i+1].BowSpray(viewer, sea, pose, speed);
+            }
             var inverse = Quaternion.Inverse(sea.Rotation);
             surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
-            ocean.SetFloat("_Speed", state.Speed / Sailing.FullSpeed);
             ocean.SetFloat("_Foundering", state.Foundering);
             daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
             for (int i = 0; i < marks.Length; i++)
@@ -369,8 +389,12 @@ namespace PirateGame
             return parent;
         }
 
+        void LateUpdate() => reflection?.Align(session.Sea);
+
         void OnDestroy()
         {
+            reflection?.Dispose();
+            waves?.Dispose();
             foreach (var paint in paints.Values) Destroy(paint);
             Destroy(ocean);
             Destroy(sky);
