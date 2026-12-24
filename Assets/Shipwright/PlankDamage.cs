@@ -152,7 +152,7 @@ namespace PirateGame.Shipwright
             for (int i = 0; i < severity.Length; i++)
             {
                 var s = hull.Sections[i];
-                int next = s.Flow > 2 ? 2 : s.Leaking || s.Patched ? 1 :
+                int next = s.Holes > 1 ? 2 : s.CanPatch || s.Patched ? 1 :
                     s.Health < HullDamage.MaxHealth ? -1 : 0;
                 changed |= severity[i] != next;
                 severity[i] = next;

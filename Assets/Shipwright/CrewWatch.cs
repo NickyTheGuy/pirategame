@@ -137,8 +137,8 @@ namespace PirateGame.Shipwright
             for(int i=0;i<HullDamage.Count;i++)
             {
                 ref var s=ref hull.Sections[i];
-                if(s.Health==HullDamage.MaxHealth || (s.Worker!=0 && s.Worker!=w.Id) || i==other.section) continue;
-                float priority=100-s.Health+(i==w.section ? 101 : 0);
+                if(!s.CanPatch || (s.Worker!=0 && s.Worker!=w.Id) || i==other.section) continue;
+                float priority=100-s.Health+(s.Leaking ? 101 : 0)+(i==w.section ? 202 : 0);
                 if(priority>worst) { target=i;worst=priority; }
             }
             // In a nearly full hold take one bucket first, unless already patching.

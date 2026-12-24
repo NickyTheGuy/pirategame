@@ -136,6 +136,32 @@ namespace PirateGame.Gunnery
             Application.Quit();
         }
 
+        // Start the interruption and replacement checks at the instant the hold fills.
+        internal static void Flood(ref Shipwright.PatrolBrig brig, float time)
+        {
+            var damage = new Shipwright.HullDamage();
+            damage.ReadWater(Shipwright.HullDamage.Capacity);
+            brig.SampleHull(damage, time);
+        }
+
+        // LineUp deliberately keeps the whole spread out of the water. To sink a ship,
+        // skim the wave with the centre instead and allow dispersed balls to splash.
+        static bool Waterline(DeckSession deck, int mount, float traverse, out float elevation)
+        {
+            var frame = deck.AuthorityFrame;
+            var probe = new GunCycle();
+            for (elevation = 0; elevation <= 22; elevation += .125f)
+            {
+                probe.Remaining = 0;
+                deck.Battery.Launch(probe, mount, traverse, elevation, frame, Vector2.zero);
+                if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood) continue;
+                var hit = probe.Contact;
+                float draft = deck.Range.Brigs[hit.Index].WaterLevel * 1.48f;
+                if (hit.AboveSea <= .18f && hit.Mark.Point.y <= draft - 1.25f) return true;
+            }
+            return false;
+        }
+
         // Real cannon requests and normal simulation, with no forced outcomes.
         public static IEnumerator Brig(DeckSession deck, DeckView view)
         {
@@ -143,16 +169,39 @@ namespace PirateGame.Gunnery
             var range = deck.Range;
             var low = Shipwright.PatrolBrig.Fresh();
             var high = low;
-            low.Hit(new() { Point = Vector3.down * 1.2f }, 0);
-            high.Hit(new() { Point = Vector3.up * .6f }, 0);
-            if (low.Water(12) <= high.Water(12) || low.At(12).position.y >= high.At(12).position.y)
-            { Fail("waterline leak rate"); yield break; }
+            var damage = new Shipwright.HullDamage();
+            damage.Hit(1, 2, 0, 100);
+            damage.Step(12);
+            low.SampleHull(damage, 12);
+            if (low.WaterLevel <= high.WaterLevel || low.At(12).position.y >= high.At(12).position.y)
+            { Fail("brig draft"); yield break; }
+            var waveHull = new Shipwright.HullDamage();
+            waveHull.Hit(1, 2, 0, 50, -1.1f);
+            bool crest = false, trough = false;
+            for (int j=0; j<500; j++)
+            {
+                Ocean.Flood(waveHull, Pose.identity, j*.02f, .02f);
+                crest |= waveHull.Inflow > 0;
+                trough |= waveHull.Inflow == 0;
+            }
+            if (!crest || !trough || waveHull.Water <= 0) { Fail("intermittent breach"); yield break; }
             var loaded = new Sailing();
             var dry = new Sailing();
             for (int j=0; j<180; j++) { loaded.Step(.02f,.8f); dry.Step(.02f); }
             if (dry.Ship.Motion.x - loaded.Ship.Motion.x < 1) { Fail("player draft"); yield break; }
             for (int j=0; j<180; j++) { loaded.Step(.02f); dry.Step(.02f); }
             if (Mathf.Abs(dry.Ship.Motion.x - loaded.Ship.Motion.x) > .01f) { Fail("bail recovery"); yield break; }
+
+            loaded.Ship.Setting = dry.Ship.Setting = 3;
+            loaded.Ship.Wheel = dry.Ship.Wheel = 1;
+            foreach (float fill in new[] { .5f, .9f, 0f })
+            {
+                for (int j=0; j<900; j++) { loaded.Step(.02f,fill); dry.Step(.02f); }
+                float ratio = fill > .5f ? .8f : 1;
+                if (Mathf.Abs(loaded.Ship.Speed / dry.Ship.Speed - ratio) > .01f ||
+                    Mathf.Abs(loaded.Ship.TurnRate / dry.Ship.TurnRate - ratio) > .01f)
+                { Fail("flood handling and recovery"); yield break; }
+            }
 
             var approach = new Sailing.State { Heading=90, Position=new Vector2(26.2f,0) };
             for (int j=0; j<80; j++)
@@ -191,7 +240,7 @@ namespace PirateGame.Gunnery
             deck.GunCommand(i,Action.Take);
             yield return new WaitForSeconds(.5f);
             if (i != deck.LocalGun) { Fail("mount"); yield break; }
-            float deadline = Time.time + 65;
+            float deadline = Time.time + 145;
             var guns = deck.Battery.Guns;
             int shots = 0;
             // The other brig may already have been replaced by the time our own sinks.
@@ -200,7 +249,7 @@ namespace PirateGame.Gunnery
             {
                 sawRemoteDamage |= range.Brigs[target ^ 1].Scars.Length > 0;
                 var gun = guns[i];
-                if (!gun.Ready || !LineUp(deck, i, gun.Traverse, out float angle))
+                if (!gun.Ready || !Waterline(deck, i, gun.Traverse, out float angle))
                 { yield return null; continue; }
                 deck.GunCommand(i, Action.Fire, gun.Traverse, angle);
                 deck.GunCommand(i, Action.Fire, gun.Traverse, angle);
@@ -210,7 +259,7 @@ namespace PirateGame.Gunnery
                 yield return new WaitForSeconds(.35f);
                 if (guns[i].Shot != shots) { Fail("duplicate or dropped shot"); yield break; }
                 var brig = range.Brigs[target];
-                Debug.Log($"Practice {target} shot {shots} {guns[i].Impact} health={brig.Health} scars={brig.Scars.Length} water={brig.Water(deck.AuthorityFrame.Time)}");
+                Debug.Log($"Practice {target} shot {shots} {guns[i].Impact} health={brig.Health} scars={brig.Scars.Length} water={brig.WaterLevel} flow={brig.Flow}");
                 if (view && shots == 2) view.Capture("BrigDamage");
             }
             var wreck = range.Brigs[target];

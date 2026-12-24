@@ -131,7 +131,7 @@ namespace PirateGame.Shipwright
                 held = HullDamage.Drill;
                 yield return new WaitForSeconds(.12f);
                 held = 0;
-                Check(hull.Sections[4].Health==0 && hull.Leaks==1,"same section hit twice");
+                Check(hull.Sections[4].Health==0 && hull.Leaks==2,"same section hit twice");
                 yield return Capture("HullBreak");
                 held = HullDamage.Repair;
             }
@@ -153,7 +153,7 @@ namespace PirateGame.Shipwright
                 yield return null;
             }
             held = 0;
-            Check(hull.Water > 0 && hull.Integrity == 100 && hull.Leaks == 0 && hull.Sections[4].Patched,"patch");
+            Check(hull.Water > 0 && hull.Integrity < 100 && hull.Leaks == 0 && hull.Sections[4].Patched,"patch");
             Debug.Log("Patch confirmed. Contested=" + contested + " Acquired=" + acquired);
             if (deck.IsSolo) yield return Capture("HullPatched");
             held = HullDamage.Bail;
@@ -175,7 +175,7 @@ namespace PirateGame.Shipwright
                 stage = 4;
                 yield return new WaitForSeconds(.25f);
                 yield return Capture("HullFlood");
-                hull.Step(10);
+                hull.Step(20);
                 yield return new WaitForSeconds(.2f);
                 Check(hull.Lost && deck.StationLocked,"sinking");
                 yield return new WaitForSeconds(4.2f);

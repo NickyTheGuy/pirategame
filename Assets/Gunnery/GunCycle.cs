@@ -16,6 +16,7 @@ namespace PirateGame.Gunnery
         public const float SpreadDegrees = 1.1f; // Half-angle of the smoothbore shot cone.
         public float Traverse, Elevation = 5, Remaining;
         public Vector3 Position, Velocity;
+        internal float NormalPower => Mathf.Clamp01(-Vector3.Dot(Velocity, Contact.Normal) / Speed);
         public bool Flying;
         public bool Ready => !Flying && Remaining <= 0;
         public void Aim(Vector2 input, float dt)

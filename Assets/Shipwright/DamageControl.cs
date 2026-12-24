@@ -19,7 +19,7 @@ namespace PirateGame.Shipwright
         internal bool CanPatch(Ray ray)
         {
             int i = Nearby;
-            if (i < 0 || !breaches[i] || Hull.Sections[i].Health >= HullDamage.MaxHealth) return false;
+            if (i < 0 || !breaches[i] || !Hull.Sections[i].CanPatch) return false;
             if (Hull.Sections[i].Worker != 0 && !deck.Working(i)) return false;
             var breach = breaches[i].transform;
             var plane = new Plane(breach.forward,breach.position);

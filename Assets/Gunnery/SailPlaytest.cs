@@ -151,7 +151,7 @@ namespace PirateGame.Gunnery
                     if (Across(range,p,new(.3f,.45f),deck.AuthorityFrame.Time,out _))
                     { Fail("destroyed cloth"); yield break; }
                 float sinkAt = deck.AuthorityFrame.Time;
-                for (int i=0; i<5; i++) range.Brigs[0].Hit(new() { Point=Vector3.down },sinkAt);
+                CannonPlaytest.Flood(ref range.Brigs[0], sinkAt);
                 var station = new Sailing.State { Seconds = sinkAt+Shipwright.PatrolBrig.ResetSeconds+.1f };
                 range.Step(ref station,.02f);
                 for (int p=0; p<6; p++)
@@ -183,7 +183,7 @@ namespace PirateGame.Gunnery
                 range.Apply(again);
                 yield return null;
                 if (Probe(0,-.63f,out _) || !Probe(0,-.1f,out _) || !Probe(1,-.63f,out _) ||
-                    range.Brigs[0].Health!=20 || range.Brigs[1].Health!=100)
+                    range.Brigs[0].Health>=100 || range.Brigs[1].Health!=100)
                 { Fail("open bore, rim or other brig"); yield break; }
                 if (!Probe(0,-.63f,out var through,-4) || through.Mark.Point.x>=2.46f)
                 { Fail("solid object behind breach"); yield break; }

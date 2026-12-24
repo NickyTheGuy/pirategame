@@ -36,7 +36,7 @@ namespace PirateGame
             Reset(0);
             for (int i=0; i<200 && Enemy.Guns[1].Shot==0; i++) Tick();
             Verify(Enemy.Guns[1].Flying && Enemy.Guns[0].Shot==0,"fore opens");
-            for (int i=0; i<5; i++) Range.Brigs[1].Hit(new() { Point=Vector3.down },ship.Ship.Seconds);
+            CannonPlaytest.Flood(ref Range.Brigs[1], ship.Ship.Seconds);
             for (int i=0; i<200; i++) Tick();
             Verify(Enemy.Guns[0].Shot==0 && Enemy.Guns[1].Impact!=GunCycle.Impact.None,"sinking during roll");
 

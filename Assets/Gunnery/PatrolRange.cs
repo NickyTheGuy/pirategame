@@ -11,6 +11,8 @@ namespace PirateGame.Gunnery
     {
         internal const float Radius = .1075f;
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
+        readonly HullDamage[] hulls = new HullDamage[PatrolBrig.Count];
+        ulong impactId;
         readonly bool mooredDrill;
         readonly Scene scene;
         readonly PhysicsScene geometry;
@@ -143,6 +145,7 @@ namespace PirateGame.Gunnery
             underFire = false;
             for (int i = 0; i < Brigs.Length; i++)
             {
+                hulls[i] = new HullDamage();
                 Brigs[i] = Spawn(i, 0);
                 Sync(i);
             }
@@ -205,13 +208,20 @@ namespace PirateGame.Gunnery
             return true;
         }
 
-        internal void Apply(Contact hit)
+        internal void Apply(Contact hit, float normalPower = 0)
         {
             ref var brig = ref Brigs[hit.Index];
             if (hit.Index == 1 && brig.Afloat(hit.Time)) underFire = true;
             if (hit.Kind == GunCycle.Impact.Wood)
             {
-                brig.Hit(hit.Mark, hit.Time, !hit.Blade);
+                if (!brig.Afloat(hit.Time) || hit.Blade) return;
+                var point = hit.Mark.Point;
+                var damage = hulls[hit.Index];
+                // The brig has a wider beam and longer stern than the Jackal.
+                damage.Hit(++impactId, Mathf.Clamp(point.x,-3,3), Mathf.Clamp(point.z,-10.5f,8.5f),
+                    PatrolBattery.Strength, point.y, normalPower, hit.AboveSea);
+                brig.SampleHull(damage, hit.Time);
+                brig.Scar(hit.Mark, hit.Time);
                 planks[hit.Index].Sync(brig);
             }
             if (hit.Kind != GunCycle.Impact.Canvas || !brig.Afloat(hit.Time)) return;
@@ -260,6 +270,13 @@ namespace PirateGame.Gunnery
 
         internal void Step(ref Sailing.State ship, float dt)
         {
+            for (int i = 0; i < Brigs.Length; i++)
+            {
+                if (!Brigs[i].Afloat(ship.Seconds)) continue;
+                if (hulls[i].Leaks == 0) continue;
+                Ocean.Flood(hulls[i], Brigs[i].At(ship.Seconds), ship.Seconds, dt);
+                Brigs[i].SampleHull(hulls[i], ship.Seconds);
+            }
             ref var patrol = ref Brigs[1];
             if (!mooredDrill && patrol.Afloat(ship.Seconds))
             {
@@ -281,6 +298,7 @@ namespace PirateGame.Gunnery
                         Vector2.Distance(Brigs[1-i].Position, fresh.Position) < 23) continue;
                     if (i == 1) pilot = new PatrolPilot();
                     fresh.SampleTime = ship.Seconds;
+                    hulls[i] = new HullDamage();
                     brig = fresh;
                     Sync(i);
                 }
@@ -297,6 +315,7 @@ namespace PirateGame.Gunnery
             internal PatrolBrig.Mark Mark;
             internal float Time;
             internal Vector3 Point, Normal;
+            internal float AboveSea => Point.y - Ocean.Level - Ocean.Rise(Point, Time);
         }
 
         static Vector3 Local(Pose pose, Vector3 point) => Quaternion.Inverse(pose.rotation) * (point - pose.position);

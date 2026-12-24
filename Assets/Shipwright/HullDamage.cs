@@ -11,7 +11,16 @@ namespace PirateGame.Shipwright
         public const byte Repair = 4, Bail = 8, Drill = 16;
         public const float Floor = -2.32f;
         public const int DrillDamage = 55;
-        const float SmallLeak = 1.25f, LargeLeak = 2.5f;
+        const float PerHole = 1.25f;
+        public const float Waterline = -1.4f, WaterlineBand = .35f;
+        internal sealed class Hole
+        {
+            internal float X, Y, Z;
+            internal bool Wet;
+        }
+
+        // Locations stay on the authority. Replicas need only counts for the station and jet.
+        internal readonly List<Hole>[] Openings = new List<Hole>[Count];
 
         public struct Section
         {
@@ -19,8 +28,10 @@ namespace PirateGame.Shipwright
             public bool Patched;
             public float Progress;
             public ulong Worker;
-            public bool Leaking => Health <= BreachAt;
-            public float Flow => !Leaking ? 0 : Health <= 20 ? LargeLeak : SmallLeak;
+            public int Holes, Wet;
+            public bool CanPatch => Holes > 0;
+            public bool Leaking => Wet > 0;
+            public float Flow => Wet * PerHole;
         }
 
         public readonly Section[] Sections = new Section[Count];
@@ -43,18 +54,32 @@ namespace PirateGame.Shipwright
             get
             {
                 int leaks = 0;
-                foreach (var section in Sections) if (section.Leaking) ++leaks;
+                foreach (var section in Sections) leaks += section.Holes;
                 return leaks;
             }
         }
-        public bool Lost => Water >= Capacity || Integrity == 0;
+        // Signed full-flood roll in degrees. Actual list eases out with bailing.
+        public float Heel
+        {
+            get
+            {
+                int bias = 0;
+                for (int i = 0; i < Count; i++) bias += Side(i) * (Sections[i].Health - MaxHealth);
+                return Math.Max(-4, Math.Min(4, bias * .04f));
+            }
+        }
+        public bool Lost => Water >= Capacity;
 
         readonly HashSet<ulong> impacts = new();
         readonly Dictionary<ulong, float> strokes = new();
 
         public HullDamage()
         {
-            for (int i = 0; i < Count; ++i) Sections[i].Health = MaxHealth;
+            for (int i = 0; i < Count; ++i)
+            {
+                Sections[i].Health = MaxHealth;
+                Openings[i] = new List<Hole>();
+            }
             Fit(new Refit());
         }
 
@@ -79,12 +104,24 @@ namespace PirateGame.Shipwright
         }
 
         // The caller supplies a voyage-unique impact ID after resolving a hit on this ship.
-        public bool Hit(ulong id, float x, float z, int strength)
+        public bool Hit(ulong id, float x, float z, int strength, float y = -1.59f,
+            float normalPower = 0, float aboveSea = 0)
         {
             if (Lost || strength <= 0 || !(Math.Abs(x) <= 3 && z >= -10.5f && z <= 8.5f)
                 || !impacts.Add(id)) return false;
-            ref var s = ref Sections[Zone(x, z)];
-            s = new Section { Health = (byte)Math.Max(0, s.Health - strength) };
+            int index = Zone(x, z);
+            ref var s = ref Sections[index];
+            Stop(ref s);
+            s.Health = (byte)Math.Max(0, s.Health - strength);
+            // Square hits near the surface can punch straight through sound planks.
+            if (s.Health <= BreachAt || (aboveSea <= WaterlineBand && normalPower >= .75f))
+            {
+                bool wet = y <= Waterline;
+                Openings[index].Add(new Hole { X = x, Y = y, Z = z, Wet = wet });
+                s.Patched = false;
+                s.Holes++;
+                if (wet) s.Wet++;
+            }
             return true;
         }
 
@@ -111,7 +148,7 @@ namespace PirateGame.Shipwright
             for (int i = 0; i < Count; i++)
                 if (i != target && Sections[i].Worker == sailor) Stop(ref Sections[i]);
 
-            if (target >= 0 && Sections[target].Health < MaxHealth)
+            if (target >= 0 && Sections[target].CanPatch)
             {
                 strokes.Remove(sailor);
                 ref var s = ref Sections[target];
@@ -119,7 +156,17 @@ namespace PirateGame.Shipwright
                 s.Worker = sailor;
                 s.Progress += dt / PatchSeconds;
                 if (s.Progress >= .99999f)
-                    s = new Section { Health = MaxHealth, Patched = true };
+                {
+                    var holes = Openings[target];
+                    int lowest = 0;
+                    for (int i = 1; i < holes.Count; i++)
+                        if (holes[i].Y < holes[lowest].Y) lowest = i;
+                    if (holes[lowest].Wet) s.Wet--;
+                    holes.RemoveAt(lowest);
+                    s.Holes--;
+                    s.Patched = !s.CanPatch;
+                    Stop(ref s);
+                }
                 return;
             }
 
@@ -137,12 +184,20 @@ namespace PirateGame.Shipwright
             strokes[sailor] = Water == 0 ? 0 : stroke;
         }
 
+        public float Inflow
+        {
+            get
+            {
+                float rate = 0;
+                foreach (var s in Sections) rate += s.Flow;
+                return rate;
+            }
+        }
+
         public void Step(float dt)
         {
             if (Lost) return;
-            float rate = 0;
-            foreach (var s in Sections) rate += s.Flow;
-            Water = Math.Min(Capacity, Water + dt * rate);
+            Water = Math.Min(Capacity, Water + dt * Inflow);
         }
     }
 }

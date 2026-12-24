@@ -70,7 +70,7 @@ namespace PirateGame
                 && hit.Index==1 && hit.Kind==GunCycle.Impact.Canvas, "moving canvas");
             Range.Apply(hit);
             Verify(brig.Fore.Hits==1, "moving tear");
-            for (int i=0; i<5; i++) brig.Hit(new() { Point=Vector3.down }, time);
+            CannonPlaytest.Flood(ref brig, time);
             ship.Position = Vector2.zero;
             Tick(660);
             Verify(brig.Generation==1 && brig.Fore.Hits==0 && !Range.Engaged, "fresh patrol");

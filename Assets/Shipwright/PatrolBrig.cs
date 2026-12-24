@@ -4,12 +4,11 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    // Flooding is evaluated at sea time, including during flight prediction.
+    // Only the authority advances the hull. Clients use its latest sample for the ship pose.
     internal struct PatrolBrig : INetworkSerializeByMemcpy
     {
         internal const int Count = 2;
         internal const float SinkSeconds = 9, ResetSeconds = SinkSeconds + 4;
-        const float HighLeak = .005f, LowLeak = .018f; // fractions of capacity per second
         internal struct Mark
         {
             public Vector3 Point, Normal;
@@ -53,31 +52,26 @@ namespace PirateGame.Shipwright
 
         internal FixedList128Bytes<Mark> Scars;
         internal int Health, Generation;
-        internal float LastHit, Flow, WaterAtHit, Heel, Trim;
-        internal static PatrolBrig Fresh(int generation = 0) => new() { Health = 100, Generation = generation };
+        internal float LastHit, Flow, WaterLevel, Heel, Trim, FounderedAt;
+        internal static PatrolBrig Fresh(int generation = 0) => new()
+            { Health = 100, Generation = generation, FounderedAt = float.PositiveInfinity };
         internal static Vector3 Anchor(int index) => new(index == 0 ? -38 : 38, 0, 0);
-        internal float Water(float time) => Mathf.Clamp01(WaterAtHit + Flow * Mathf.Max(0, time - LastHit));
-        internal float FounderedAt => Health <= 0 ? LastHit :
-            Flow > 0 ? LastHit + (1 - WaterAtHit) / Flow : float.PositiveInfinity;
         internal bool Afloat(float time) => time < FounderedAt;
         internal bool Visible(float time) => time < FounderedAt + SinkSeconds;
 
-        internal void Hit(Mark hit, float time, bool leaveScar = true)
+        internal void SampleHull(HullDamage hull, float time)
         {
-            if (!Afloat(time)) return;
-            float water = Water(time);
-            bool hull = hit.Point.y <= 1.55f;
-            Health = Mathf.Max(0, Health - (hull ? 20 : 10));
-            WaterAtHit = water;
+            Health = hull.Integrity;
+            Heel = hull.Heel;
+            WaterLevel = hull.Water / HullDamage.Capacity;
+            Flow = hull.Inflow / HullDamage.Capacity;
+            if (hull.Lost && float.IsPositiveInfinity(FounderedAt)) FounderedAt = time;
+        }
+
+        internal void Scar(Mark hit, float time)
+        {
             LastHit = time;
-            if (hull)
-            {
-                float low = Mathf.InverseLerp(.2f, -1.15f, hit.Point.y);
-                Flow += Mathf.Lerp(HighLeak, LowLeak, low);
-                Heel = Mathf.Clamp(Heel - hit.Point.x * .72f, -9, 9);
-                Trim = Mathf.Clamp(Trim + hit.Point.z * .23f, -5, 5);
-            }
-            if (!leaveScar) return;
+            Trim = Mathf.Clamp(Trim + hit.Point.z * .23f, -5, 5);
             if (Scars.Length == Scars.Capacity) Scars.RemoveAt(0);
             Scars.Add(hit);
         }
@@ -88,7 +82,14 @@ namespace PirateGame.Shipwright
         internal float Heading, Speed, TurnRate, SampleTime;
         // The pilot supplies a signed turn rate, already replicated with speed.
         // Normalize by the same speed-dependent limit used to steer this ship.
-        internal float Helm => Speed > .01f ? Mathf.Clamp(TurnRate / PatrolPilot.TurnLimit(Speed), -1, 1) : 0;
+        internal float Helm
+        {
+            get
+            {
+                float handling = Ocean.Handling(WaterLevel);
+                return Speed > .01f ? Mathf.Clamp(TurnRate / (PatrolPilot.TurnLimit(Speed / handling) * handling), -1, 1) : 0;
+            }
+        }
         internal static Vector2 Forward(float degrees)
         {
             float a = degrees * Mathf.Deg2Rad;
@@ -108,7 +109,7 @@ namespace PirateGame.Shipwright
             float heading = Heading + TurnRate * (Mathf.Min(time, FounderedAt) - SampleTime);
             var yaw = Quaternion.Euler(0, heading, 0);
             var wave = Ocean.Surface(centre, yaw * Vector3.forward * 7, yaw * Vector3.right * 2.4f, time);
-            float water = Water(time);
+            float water = WaterLevel;
             float sink = Mathf.Clamp01((time - FounderedAt) / SinkSeconds);
             float drop = 1.48f * water + 23 * sink * sink;
             float kick = Mathf.Max(0, time - LastHit);

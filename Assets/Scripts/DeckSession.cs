@@ -227,10 +227,10 @@ namespace PirateGame
         static bool HasFlag(string name) => System.Array.IndexOf(System.Environment.GetCommandLineArgs(),name) >= 0;
 
         // Only authoritative hit resolution can supply the point, strength and voyage-unique impact ID.
-        public bool HitHull(ulong impactId, Vector3 localPoint, int strength)
+        public bool HitHull(ulong impactId, Vector3 localPoint, int strength, float normalPower = 0, float aboveSea = 0)
         {
             if (!solo && !(network.IsServer && network.IsListening)) return false;
-            if (!Hull.Hit(impactId,localPoint.x,localPoint.z,strength)) return false;
+            if (!Hull.Hit(impactId,localPoint.x,localPoint.z,strength,localPoint.y,normalPower,aboveSea)) return false;
             if (Hull.Lost) EndStations();
             return true;
         }
@@ -354,7 +354,7 @@ namespace PirateGame
                 wreck.Speed = wreck.TurnRate = 0;
                 wreck.Slide = Vector2.zero;
                 wreck.Foundering = Mathf.MoveTowards(wreck.Foundering, 1, Time.fixedDeltaTime / PatrolBrig.SinkSeconds);
-                Ocean.Step(ref wreck, Time.fixedDeltaTime, Hull.Water / HullDamage.Capacity);
+                Ocean.Step(ref wreck, Time.fixedDeltaTime, Hull.Water / HullDamage.Capacity, Hull.Heel);
                 Enemy.Step(this,before,AuthorityFrame,wreck.Canvas,Time.fixedDeltaTime);
             }
             if (solo || crew.Count == 0 || Time.fixedTime < nextSend) return;
@@ -363,6 +363,7 @@ namespace PirateGame
 
         void Simulate(float dt)
         {
+            sailing.Heel = Hull.Heel;
             var before = AuthorityFrame;
             sailing.Step(dt, Hull.Water / HullDamage.Capacity);
             Range.Step(ref sailing.Ship, dt);
@@ -400,7 +401,8 @@ namespace PirateGame
                     BetweenDecks(sailor.Pose.Feet) ? (byte)0 : input.Buttons,dt);
             }
             if(Hands.Roster.Count>0 && crew.Count>0) Watch.Step(Hands,Hull,Battery,Range,AuthorityFrame,dt);
-            Hull.Step(dt);
+            var frame = AuthorityFrame;
+            Ocean.Flood(Hull, new UnityEngine.Pose(frame.Origin, frame.Rotation), frame.Time, dt);
             if (Hull.Lost) EndStations();
         }
 
@@ -419,7 +421,7 @@ namespace PirateGame
         {
             if(Time.fixedTime>=nextRoster && (nextRoster==0 || Hands.Roster.Count>0)) SendRoster();
             nextSend = Time.fixedTime + .039f;
-            const int hullBytes = 5 + HullDamage.Count * 14;
+            const int hullBytes = 5 + HullDamage.Count * 16;
             using var packet = new FastBufferWriter(4 + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * 28 + hullBytes +
                 PatrolBrig.Count * FastBufferWriter.GetWriteSize<PatrolBrig>() +
                 GunBattery.Count * FastBufferWriter.GetWriteSize<GunBattery.State>(), Allocator.Temp);
@@ -441,6 +443,8 @@ namespace PirateGame
             {
                 packet.WriteValueSafe(section.Health);
                 packet.WriteValueSafe(section.Patched);
+                packet.WriteValueSafe((byte)Mathf.Min(255, section.Holes));
+                packet.WriteValueSafe((byte)Mathf.Min(255, section.Wet));
                 packet.WriteValueSafe(section.Worker);
                 packet.WriteValueSafe(section.Progress);
             }
@@ -494,6 +498,10 @@ namespace PirateGame
                 ref var section = ref Hull.Sections[i];
                 reader.ReadValueSafe(out section.Health);
                 reader.ReadValueSafe(out section.Patched);
+                reader.ReadValueSafe(out byte holes);
+                reader.ReadValueSafe(out byte wet);
+                section.Holes = holes;
+                section.Wet = wet;
                 reader.ReadValueSafe(out section.Worker);
                 reader.ReadValueSafe(out section.Progress);
             }
