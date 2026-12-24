@@ -14,23 +14,25 @@ namespace PirateGame.Shipwright
 
         // Looking forward, positive helm turns the bow and the blade's trailing
         // edge to starboard. The blade extends aft along negative deck Z.
-        internal static Quaternion Deflection(float helm) =>
-            Quaternion.AngleAxis(-FullLock * Mathf.Clamp(helm, -1, 1), Axis);
+        internal static Quaternion Deflection(float helm, bool british=false) =>
+            Quaternion.AngleAxis(-FullLock * Mathf.Clamp(helm, -1, 1), british ? Vector3.up : Axis);
 
         readonly Transform hinge;
         readonly Quaternion rest;
 
-        internal Rudder(Transform model)
+        readonly bool british;
+        internal Rudder(Transform model,bool british=false)
         {
+            this.british=british;
             var blade = model.Find(Part);
             if (!blade) throw new System.InvalidOperationException($"Missing rudder on {model.name}");
             hinge = new GameObject("Rudder bearing").transform;
-            hinge.position = Bearing(blade);
+            hinge.position = british ? blade.position : Bearing(blade);
             hinge.SetParent(model, true);
             rest = hinge.localRotation;
             blade.SetParent(hinge, true);
         }
 
-        internal void Set(float helm) => hinge.localRotation = rest * Deflection(helm);
+        internal void Set(float helm) => hinge.localRotation = rest * Deflection(helm,british);
     }
 }

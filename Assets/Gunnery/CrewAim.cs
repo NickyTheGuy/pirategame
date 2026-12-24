@@ -44,7 +44,7 @@ namespace PirateGame.Gunnery
                 var observer = Quaternion.Inverse(pose.rotation) * (origin - pose.position);
                 foreach (int index in Sections)
                 {
-                    var section = PatrolRange.Waterline[index];
+                    var section = PatrolRange.Waterline(brig.Tier)[index];
                     // Aim at the facing edge of this waterline section, even end-on.
                     var edge = new Vector2(observer.x, observer.z - section.x).normalized * section.y;
                     var point = new Vector3(edge.x, -.26f, section.x + edge.y);
@@ -69,10 +69,10 @@ namespace PirateGame.Gunnery
                 // still have cloth elsewhere on the same sail.
                 for (int panel = 0; panel < 6; panel++)
                 {
-                    if (brig.Cloth(panel).Health == 0) continue;
+                    if (range.Canvas(panel,i) == null || brig.Cloth(panel).Health == 0) continue;
                     foreach (var uv in ClothPoints)
                     {
-                        var point = range.Canvas(panel).Sample(uv.x, uv.y);
+                        var point = range.Canvas(panel,i).Sample(uv.x, uv.y);
                         if (!Solve(battery, gun, sea, brig, start, inverse, origin, point, flight, out var angles)) continue;
                         float cost = Mathf.Abs(angles.x - state.Traverse) / GunCycle.TraverseRate +
                             Mathf.Abs(angles.y - state.Elevation) / GunCycle.ElevationRate + distance * .012f;

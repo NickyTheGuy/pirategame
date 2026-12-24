@@ -6,7 +6,7 @@ These choices come from the [PR #11 review](https://github.com/NickyTheGuy/pirat
 
 Make a chaotic brawl the usual experience. Keep guns in action and make destruction satisfying from either side of a broadside. Let tactical maneuvers and battles of attrition punctuate the action. Loot funds future ship upgrades. Preserve the sailing feel, persistent helm inputs and wave intensity.
 
-**Phase 2** keeps one anchored British brig and gives the moving patrol a rolling broadside. Both respawn. Flooding or five solid hull hits can sink one. The lead found them too easy to sink. Use them for practice, not as a difficulty target.
+**Phase 3** keeps the anchored British brig and the moving patrol’s rolling broadside. Both respawn. The lead found the old five-hit cutoff too easy. Now only flooding sinks a ship.
 
 The [first battle plan](first-battle.md) records the agreed British patrol encounter, detection rules and firing behavior. Start in the normal ocean. The first playtest should show whether the brig can stay engaged and give the crew frequent opportunities to fire.
 
@@ -19,14 +19,14 @@ The [first battle plan](first-battle.md) records the agreed British patrol encou
 
 ## Give both crews a chance to recover
 
-Use the same damage and recovery rules for players and enemies. The current practice brigs still use a health cutoff and have no active damage control.
+Use the same damage and recovery rules for players and enemies. Both brigs use the Jackal’s six sections. Neither has active damage control yet.
 
 1. A crew can patch holes and bail at sea. Sectional structural damage lasts until port. A fully plugged, dry ship should stay afloat even when badly battered.
 2. Weakened sections are more vulnerable to new hits. Occasionally, severe damage can leave a leak that needs attention all the way home. Reserve that pressure for unusually rough fights. Full restoration requires port.
 3. As the hull settles, higher breaches can begin taking water. Flooding ultimately sinks the ship. Heavy flooding should also impair handling and speed, with recovery as the crew bails.
 4. Keep a persistent list modest enough to walk the decks. It should help the crew read the damage without risking a capsize.
 
-**Still open** are thresholds, leak rates, how individual waves affect exposed holes, the handling penalties and how quickly an enemy crew can respond.
+The lead chose wave-driven flooding, one hole per patch and handling penalties above half full. See the [Phase 3 handoff](first-battle.md#phase-3) for the first tuning. Enemy response and chronic leaks are deferred.
 
 ## Make hires useful to friends and solo captains
 

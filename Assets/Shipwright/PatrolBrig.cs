@@ -4,19 +4,18 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    // Flooding is evaluated at sea time, including during flight prediction.
+    // Only the authority advances the hull. Clients use its latest sample for the ship pose.
     internal struct PatrolBrig : INetworkSerializeByMemcpy
     {
-        internal const int Count = 2;
+        internal const int Count = 6;
         internal const float SinkSeconds = 9, ResetSeconds = SinkSeconds + 4;
-        const float HighLeak = .005f, LowLeak = .018f; // fractions of capacity per second
         internal struct Mark
         {
             public Vector3 Point, Normal;
         }
-        // The six pieces of cloth share three sets of four wound locations. Packed
+        // Each sail keeps its own four wound locations. Packed
         // panel and UV travel in snapshots so late joiners can cut the same holes.
-        internal struct Sail
+        internal struct Sail : INetworkSerializeByMemcpy
         {
             uint first, second, third, fourth;
             internal int Hits => fourth != 0 ? 4 : third != 0 ? 3 : second != 0 ? 2 : first != 0 ? 1 : 0;
@@ -38,46 +37,50 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal Sail Jib, Fore, Aft;
-        internal Sail Cloth(int panel) => panel == 0 ? Jib : panel <= 2 ? Fore : Aft;
-        internal float SpeedScale => 1 - .25f * ((Jib.Health == 0 ? 1 : 0) +
-            (Fore.Health == 0 ? 1 : 0) + (Aft.Health == 0 ? 1 : 0));
-
+        internal Sail Jib, Fore, ForeTop, Aft, MainTop, Bundle;
+        internal Sail Cloth(int panel) => panel switch {
+            0 => Jib, 1 => Fore, 2 => ForeTop, 3 => Aft, 4 => MainTop, 5 => Bundle,
+            _ => throw new System.ArgumentOutOfRangeException(nameof(panel))
+        };
+        // Four working sails per ship. A bundled spritsail contributes no drive.
+        internal float SpeedScale => 1 - .046875f * (Jib.Hits + Fore.Hits + ForeTop.Hits + Aft.Hits + MainTop.Hits);
+        internal int Tier;
         internal void Tear(int panel, Vector2 uv, float time)
         {
             if (!Afloat(time)) return;
-            if (panel == 0) Jib.Tear(panel, uv);
-            else if (panel <= 2) Fore.Tear(panel, uv);
-            else Aft.Tear(panel, uv);
+            switch (panel)
+            {
+                case 0: Jib.Tear(panel,uv); break;
+                case 1: Fore.Tear(panel,uv); break;
+                case 2: ForeTop.Tear(panel,uv); break;
+                case 3: Aft.Tear(panel,uv); break;
+                case 4: MainTop.Tear(panel,uv); break;
+                case 5: Bundle.Tear(panel,uv); break;
+            }
         }
 
         internal FixedList128Bytes<Mark> Scars;
         internal int Health, Generation;
-        internal float LastHit, Flow, WaterAtHit, Heel, Trim;
-        internal static PatrolBrig Fresh(int generation = 0) => new() { Health = 100, Generation = generation };
-        internal static Vector3 Anchor(int index) => new(index == 0 ? -38 : 38, 0, 0);
-        internal float Water(float time) => Mathf.Clamp01(WaterAtHit + Flow * Mathf.Max(0, time - LastHit));
-        internal float FounderedAt => Health <= 0 ? LastHit :
-            Flow > 0 ? LastHit + (1 - WaterAtHit) / Flow : float.PositiveInfinity;
+        internal float LastHit, Flow, WaterLevel, Heel, Trim, FounderedAt;
+        internal static PatrolBrig Fresh(int generation = 0) => new()
+            { Health = 100, Generation = generation, FounderedAt = float.PositiveInfinity };
+        internal static Vector3 Anchor(int index) => new((index%2 == 0 ? -1 : 1) * (38 + 52 * (index/2)), 0, 0);
         internal bool Afloat(float time) => time < FounderedAt;
         internal bool Visible(float time) => time < FounderedAt + SinkSeconds;
 
-        internal void Hit(Mark hit, float time, bool leaveScar = true)
+        internal void SampleHull(HullDamage hull, float time)
         {
-            if (!Afloat(time)) return;
-            float water = Water(time);
-            bool hull = hit.Point.y <= 1.55f;
-            Health = Mathf.Max(0, Health - (hull ? 20 : 10));
-            WaterAtHit = water;
+            Health = hull.Integrity;
+            Heel = hull.Heel;
+            WaterLevel = hull.Water / HullDamage.Capacity;
+            Flow = hull.Inflow / HullDamage.Capacity;
+            if (hull.Lost && float.IsPositiveInfinity(FounderedAt)) FounderedAt = time;
+        }
+
+        internal void Scar(Mark hit, float time)
+        {
             LastHit = time;
-            if (hull)
-            {
-                float low = Mathf.InverseLerp(.2f, -1.15f, hit.Point.y);
-                Flow += Mathf.Lerp(HighLeak, LowLeak, low);
-                Heel = Mathf.Clamp(Heel - hit.Point.x * .72f, -9, 9);
-                Trim = Mathf.Clamp(Trim + hit.Point.z * .23f, -5, 5);
-            }
-            if (!leaveScar) return;
+            Trim = Mathf.Clamp(Trim + hit.Point.z * .23f, -5, 5);
             if (Scars.Length == Scars.Capacity) Scars.RemoveAt(0);
             Scars.Add(hit);
         }
@@ -88,7 +91,14 @@ namespace PirateGame.Shipwright
         internal float Heading, Speed, TurnRate, SampleTime;
         // The pilot supplies a signed turn rate, already replicated with speed.
         // Normalize by the same speed-dependent limit used to steer this ship.
-        internal float Helm => Speed > .01f ? Mathf.Clamp(TurnRate / PatrolPilot.TurnLimit(Speed), -1, 1) : 0;
+        internal float Helm
+        {
+            get
+            {
+                float handling = Ocean.Handling(WaterLevel);
+                return Speed > .01f ? Mathf.Clamp(TurnRate / (PatrolPilot.TurnLimit(Speed / handling) * handling), -1, 1) : 0;
+            }
+        }
         internal static Vector2 Forward(float degrees)
         {
             float a = degrees * Mathf.Deg2Rad;
@@ -108,15 +118,15 @@ namespace PirateGame.Shipwright
             float heading = Heading + TurnRate * (Mathf.Min(time, FounderedAt) - SampleTime);
             var yaw = Quaternion.Euler(0, heading, 0);
             var wave = Ocean.Surface(centre, yaw * Vector3.forward * 7, yaw * Vector3.right * 2.4f, time);
-            float water = Water(time);
+            float water = WaterLevel;
             float sink = Mathf.Clamp01((time - FounderedAt) / SinkSeconds);
-            float drop = 1.48f * water + 23 * sink * sink;
+            float drop = 1.48f * water + 33 * sink * sink;
             float kick = Mathf.Max(0, time - LastHit);
             float roll = Heel * (water + Mathf.Sin(kick * 10) * Mathf.Exp(-kick * 3) * .58f);
             float list = Mathf.SmoothStep(0, 1, sink);
             var rotation = Quaternion.Euler(wave.y + Trim * water + 23 * list, heading,
                 wave.z + roll + (Heel < 0 ? -38 : 38) * list);
-            return new Pose(centre + Vector3.up * (wave.x - drop), rotation);
+            return new Pose(centre + Vector3.up * (wave.x - drop + (Tier == 2 ? .28f : Tier == 1 ? .04f : -.12f)), rotation);
         }
     }
 }

@@ -2,63 +2,120 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    // Cosmetic cloth on the patrol brig. U runs from the staff to the free edge.
+    // A small strip of cloth simulated in deck metres. Both faces share a
+    // lattice. The hoist stays pinned even when a wave rolls the mast.
     internal sealed class PatrolFlag
     {
+        const int Width=12, Height=4, Stride=Width+1, Count=Stride*(Height+1);
+        const float Step=1f/60;
         readonly Mesh mesh;
         readonly Vector3[] rest, vertices;
         readonly Vector2[] uv;
-        readonly Vector3 across, up, forward;
-        readonly float delay, size;
+        readonly Matrix4x4 local;
+        readonly Vector3[] cloth=new Vector3[Count], last=new Vector3[Count], pattern=new Vector3[Count];
+        readonly float phase, length;
+        float time=-1;
+        Quaternion previous;
 
         internal PatrolFlag(MeshFilter filter, Transform ship, int index, bool pennant)
         {
-            // Keep the FBX and the other brig's cloth independent.
-            mesh = Object.Instantiate(filter.sharedMesh);
+            mesh=Object.Instantiate(filter.sharedMesh);
             mesh.MarkDynamic();
-            filter.sharedMesh = mesh;
-            rest = mesh.vertices;
-            vertices = new Vector3[rest.Length];
-            uv = mesh.uv;
-            var local = filter.transform.worldToLocalMatrix * ship.localToWorldMatrix;
-            across = local.MultiplyVector(Vector3.right);
-            up = local.MultiplyVector(Vector3.up);
-            forward = local.MultiplyVector(Vector3.forward);
-            delay = index * .73f + (pennant ? .36f : 0);
-            size = pennant ? .57f : 1;
-
-            // Remove just the fixed ripples authored in Rig.py. Keep the drape,
-            // wind direction, cloth thickness and both attachment points.
-            for (int i = 0; i < rest.Length; i++)
+            filter.sharedMesh=mesh;
+            rest=mesh.vertices;
+            vertices=new Vector3[rest.Length];
+            uv=mesh.uv;
+            local=filter.transform.worldToLocalMatrix*ship.localToWorldMatrix;
+            phase=index*.79f+(pennant ? .45f : 0);
+            var deck=local.inverse;
+            for (int j=0;j<=Height;j++)
+            for (int i=0;i<=Width;i++)
             {
-                float u = uv[i].x, v = uv[i].y;
-                float sideways = pennant ? .22f * Mathf.Sin(10*u) : .38f * Mathf.Sin(10*u + 2*v);
-                float lift = (pennant ? .14f : .163f) * Mathf.Sin(8*u);
-                rest[i] -= u * (across * sideways + up * lift);
+                var p=new Vector2((float)i/Width,(float)j/Height);
+                float nearest=float.MaxValue;
+                int k=i+j*Stride;
+                for (int v=0;v<uv.Length;v++)
+                {
+                    float d=(p-uv[v]).sqrMagnitude;
+                    if (d>=nearest) continue;
+                    nearest=d;
+                    pattern[k]=deck.MultiplyPoint3x4(rest[v]);
+                }
+                last[k]=cloth[k]=pattern[k];
             }
+            length=Vector3.Distance(pattern[0],pattern[Width]);
         }
 
-        internal void Wave(float time)
+        void Link(int a,int b)
         {
-            float t = time - delay;
-            float breeze = .91f + .09f * Mathf.Sin(.83f*t);
-            float phase = 3.5f*t + .32f * Mathf.Sin(1.1f*t);
-            float lift = .062f * Mathf.Sin(.83f*t - .6f);
-            for (int i = 0; i < rest.Length; i++)
-            {
-                float u = uv[i].x, v = uv[i].y;
-                float fold = 8.6f*u + 1.25f*v - phase;
-                float flutter = u * Mathf.Sin(17*u - 2.1f*v - 2.06f*phase);
-                float sway = .34f * Mathf.Sin(fold) + .044f * flutter;
-                float rise = lift + .15f * Mathf.Sin(fold - 1.25f) + .027f * flutter;
-                // Shorten the projection a little as the free edge curls.
-                float tuck = .024f * u * Mathf.Sin(2*fold);
-                vertices[i] = rest[i] + u * size * breeze * (across*sway + up*rise + forward*tuck);
-            }
-            mesh.vertices = vertices;
-            mesh.RecalculateNormals();
+            var delta=cloth[b]-cloth[a];
+            float distance=delta.magnitude;
+            if (distance<.0001f) return;
+            var pull=delta*(1-Vector3.Distance(pattern[a],pattern[b])/distance);
+            if (a%Stride==0) cloth[b]-=pull;
+            else { cloth[a]+=pull*.5f; cloth[b]-=pull*.5f; }
         }
 
-        internal void Close() => Object.Destroy(mesh);
+        internal void Wave(float now,Quaternion rotation,float speed)
+        {
+            if (time<0 || now<time || now-time>.35f)
+            {
+                time=now-Step;
+                previous=rotation;
+                pattern.CopyTo(cloth,0);
+                pattern.CopyTo(last,0);
+            }
+            if (now-time<Step) return;
+            var delta=Quaternion.Inverse(rotation)*previous;
+            previous=rotation;
+            var wind=Quaternion.Inverse(rotation)*new Vector3(7,0,8)-Vector3.forward*speed;
+            var across=Vector3.Cross(Vector3.up,wind).normalized;
+            var down=Quaternion.Inverse(rotation)*Vector3.down;
+            while (now-time>=Step)
+            {
+                time+=Step;
+                for (int k=0;k<Count;k++)
+                {
+                    float u=(float)(k%Stride)/Width;
+                    if (u==0) continue;
+                    var origin=pattern[k-k%Stride];
+                    var p=origin+delta*(cloth[k]-origin);
+                    var v=delta*(cloth[k]-last[k])/Step;
+                    var airflow=wind-v;
+                    float gust=Mathf.Sin(6*time+phase-7*u+.24f*(k/Stride));
+                    var force=airflow*(.32f*airflow.magnitude)+down*9.81f+
+                        across*(19*gust+6*Mathf.Sin(13*time-15*u+phase))+Vector3.up*(7+6*gust);
+                    last[k]=p;
+                    cloth[k]=p+v*Step+force*(Step*Step);
+                    cloth[k]=origin+Vector3.ClampMagnitude(cloth[k]-origin,length*1.12f);
+                }
+                delta=Quaternion.identity;
+                for (int pass=0;pass<5;pass++)
+                for (int j=0;j<=Height;j++)
+                for (int i=1;i<=Width;i++)
+                {
+                    int k=j*Stride+i;
+                    Link(k-1,k);
+                    if (j>0) { Link(k-Stride,k); Link(k-Stride-1,k); }
+                    if (j<Height) Link(k+Stride-1,k);
+                    if (i>1) Link(k-2,k);
+                }
+            }
+            for (int v=0;v<rest.Length;v++)
+            {
+                float u=uv[v].x*Width,w=uv[v].y*Height;
+                int i=Mathf.Clamp((int)u,0,Width-1),j=Mathf.Clamp((int)w,0,Height-1);
+                int k=j*Stride+i;
+                Vector3 Offset(int n)=>cloth[n]-pattern[n];
+                var a=Vector3.Lerp(Offset(k),Offset(k+1),u-i);
+                var b=Vector3.Lerp(Offset(k+Stride),Offset(k+Stride+1),u-i);
+                vertices[v]=rest[v]+local.MultiplyVector(Vector3.Lerp(a,b,w-j));
+            }
+            mesh.vertices=vertices;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+        }
+
+        internal void Close()=>Object.Destroy(mesh);
     }
 }

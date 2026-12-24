@@ -24,19 +24,23 @@ namespace PirateGame
                 brig.Position = ship.Ship.Position + Vector2.right * 35;
                 brig.Heading = 0;
                 brig.SampleTime = time;
+                Range.LineUp();
             }
             void Tick()
             {
                 var before = new Ocean.Frame(ship.Ship);
-                ship.Step(dt);
+                ship.Heel = Hull.Heel;
+                ship.Step(dt, Hull.Water / HullDamage.Capacity);
                 Range.Step(ref ship.Ship,dt);
-                Enemy.Step(this,before,new Ocean.Frame(ship.Ship),ship.Ship.Canvas,dt);
+                var now = new Ocean.Frame(ship.Ship);
+                Enemy.Step(this,before,now,ship.Ship.Canvas,dt);
+                Ocean.Flood(Hull, new UnityEngine.Pose(now.Origin, now.Rotation), now.Time, dt);
             }
 
             Reset(0);
             for (int i=0; i<200 && Enemy.Guns[1].Shot==0; i++) Tick();
             Verify(Enemy.Guns[1].Flying && Enemy.Guns[0].Shot==0,"fore opens");
-            for (int i=0; i<5; i++) Range.Brigs[1].Hit(new() { Point=Vector3.down },ship.Ship.Seconds);
+            CannonPlaytest.Flood(ref Range.Brigs[1], ship.Ship.Seconds);
             for (int i=0; i<200; i++) Tick();
             Verify(Enemy.Guns[0].Shot==0 && Enemy.Guns[1].Impact!=GunCycle.Impact.None,"sinking during roll");
 
@@ -47,6 +51,7 @@ namespace PirateGame
             for (int i=0; i<30; i++) Tick();
             Verify(Enemy.Guns[0].Shot==0,"lost aft angle");
 
+            int breached=0, flooded=0;
             int hits=0, shots=0, wood=0, pairs=0, movingShots=0, movingHits=0;
             for (int run=0; run<20; run++)
             {
@@ -90,12 +95,16 @@ namespace PirateGame
                         if (gun.Impact==GunCycle.Impact.Wood) wood++;
                     }
                 }
+                if (Hull.Leaks > 0) breached++;
+                if (Hull.Water > 0) flooded++;
             }
+            Debug.Log($"Patrol damage in 20 passes: {breached} breached, {flooded} took water");
             Debug.Log($"Broadside sample: {hits}/{shots} connected, {wood} hull, {pairs} pairs");
             Debug.Log($"At rest: {hits-movingHits}/{shots-movingShots}, half sail: {movingHits}/{movingShots}");
             Verify(pairs>10 && wood>0 && hits<shots,"physical hits and misses");
             Reset(0);
             Range.Brigs[1].Position = ship.Ship.Position + Vector2.right*60;
+            Range.LineUp();
             for (int i=0; i<200 && Enemy.Guns[1].Shot==0; i++) Tick();
             Verify(Enemy.Guns[1].Shot>0 && Vector2.Distance(ship.Ship.Position,Range.Brigs[1].Position)>55,
                 "long opening shot");

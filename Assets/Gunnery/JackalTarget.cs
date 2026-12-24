@@ -12,7 +12,77 @@ namespace PirateGame.Gunnery
         readonly PhysicsScene geometry;
         readonly Transform[] folds = new Transform[2];
         Ocean.Frame previous, current;
-        float hoist = -1;
+        float hoist=-1;
+        readonly PatrolCanvas[] cloth = new PatrolCanvas[2];
+        readonly PatrolCanvas.Cutter cutter = new();
+        readonly MeshCollider[] sails = new MeshCollider[2];
+        readonly float[] foot = new float[2];
+        readonly PatrolBrig.Sail[] damage = new PatrolBrig.Sail[2];
+        readonly Mesh[] surfaces = { new Mesh(),new Mesh() };
+        readonly System.Collections.Generic.List<Vector3> vertices = new();
+        readonly System.Collections.Generic.List<Vector2> tex = new();
+        internal Mesh Surface(int i) => surfaces[i];
+        internal PatrolBrig.Sail State(int i) => damage[i];
+        internal bool Fitted(int i) => folds[i].gameObject.activeSelf;
+        internal int Health(int i) => Fitted(i) ? damage[i].Health : 0;
+        internal float Drive => .005f*(Health(0)+Health(1));
+        internal float Progress;
+        internal bool Damaged => Health(0)+Health(1)<100*Installed;
+        int Installed => (folds[0].gameObject.activeSelf ? 1:0)+(folds[1].gameObject.activeSelf ? 1:0);
+        internal static bool Near(Vector3 p) => Mathf.Abs(p.y)<.03f && p.sqrMagnitude<2.5f*2.5f;
+
+        internal void Repair(bool working,float dt)
+        {
+            if (!working || !Damaged) { Progress=0; return; }
+            Progress+=dt/4f;
+            if (Progress<1) return;
+            for (int i=0;i<2;i++)
+                if (folds[i].gameObject.activeSelf && damage[i].Hits>0)
+                {
+                    Sync(i,default);
+                    break;
+                }
+            Progress=0;
+        }
+
+        internal void Sync(int i,PatrolBrig.Sail state)
+        {
+            if (sails[i].sharedMesh && damage[i].Matches(state)) return;
+            if (state.Health==0 && damage[i].Matches(state)) return;
+            damage[i]=state;
+            sails[i].sharedMesh=null;
+            cutter.Cut(cloth[i],state,surfaces[i]);
+            if (state.Health>0) sails[i].sharedMesh=surfaces[i];
+        }
+
+        internal void Tear(PatrolRange.Contact hit)
+        {
+            int i=hit.Panel;
+            if (Health(i)==0) return;
+            var p=hit.Mark.Point;
+            p.y=foot[i]+(p.y-foot[i])/hoist;
+            surfaces[i].GetVertices(vertices);
+            surfaces[i].GetUVs(0,tex);
+            int near=0;
+            for(int j=1;j<vertices.Count;j++)
+                if ((vertices[j]-p).sqrMagnitude<(vertices[near]-p).sqrMagnitude) near=j;
+            var state=damage[i];
+            state.Tear(i==0 ? 3 : 0,tex[near]);
+            Sync(i,state);
+        }
+
+        internal void Reset()
+        {
+            Progress=0;
+            Fit(new Refit());
+            Sync(0,default);
+            Sync(1,default);
+        }
+
+        internal void Close()
+        {
+            foreach(var mesh in surfaces) Object.Destroy(mesh);
+        }
 
         internal JackalTarget(Scene scene)
         {
@@ -27,12 +97,16 @@ namespace PirateGame.Gunnery
                 int sail = System.Array.IndexOf(ShipFittings.Sails,name);
                 if (sail >= 0)
                 {
-                    var bounds = renderer.bounds;
-                    var fold = folds[sail] = new GameObject(name + " query").transform;
-                    fold.position = new Vector3(bounds.center.x,bounds.min.y,bounds.center.z);
+                    var fold=folds[sail]=new GameObject(name+" query").transform;
+                    foot[sail]=renderer.bounds.min.y;
+                    fold.position=Vector3.up*foot[sail];
                     fold.SetParent(root,true);
-                    part.transform.SetParent(fold,true);
-                    part.gameObject.layer = Cloth;
+                    var panel=new GameObject(name+" impact") { layer=Cloth };
+                    panel.transform.SetParent(fold,true);
+                    sails[sail]=panel.AddComponent<MeshCollider>();
+                    cloth[sail]=new PatrolCanvas(part,sail==0 ? 3 : 0);
+                    Sync(sail,default);
+                    continue;
                 }
                 else if (PlankDamage.Timber(name)) part.gameObject.layer = Planks;
                 else if (name is "Mast" or "Boom" or "Gaff" or "Bowsprit" or "Helm - open framing")
@@ -81,6 +155,7 @@ namespace PirateGame.Gunnery
             var pose = At(time);
             int layer = hit.collider.gameObject.layer;
             contact = new PatrolRange.Contact {
+                Panel = hit.collider==sails[1] ? 1 : 0,
                 Kind = layer == Planks ? GunCycle.Impact.Wood :
                     layer == Cloth ? GunCycle.Impact.Canvas : GunCycle.Impact.Spar,
                 Mark = new PatrolBrig.Mark { Point=hit.point, Normal=hit.normal },

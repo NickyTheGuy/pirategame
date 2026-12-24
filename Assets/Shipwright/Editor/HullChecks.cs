@@ -13,7 +13,57 @@ namespace PirateGame.Shipwright
             {
                 if (!ok) throw new InvalidOperationException("Hull check failed: " + message);
             }
+            var partial = new HullDamage();
+            partial.Hit(1, 1, 0, 55, HullDamage.Waterline);
+            Check(partial.Inflow == .625f, "half of the opening");
+            float previous = -1;
+            for (int i = 0; i <= 20; ++i)
+            {
+                float depth = HullDamage.Section.SingleRadius * (i / 10f - 1);
+                partial = new HullDamage();
+                partial.Hit(1, 1, 0, 55, HullDamage.Waterline - depth);
+                Check(partial.Inflow > previous, "continuous rising flow");
+                if (i == 0) Check(partial.Inflow == 0, "dry bottom edge");
+                if (i == 5) Check(Math.Abs(partial.Inflow - .24438f) < .001f, "quarter height");
+                if (i == 20) Check(partial.Inflow == 1.25f, "full flow");
+                previous = partial.Inflow;
+            }
+            var shot = new HullDamage();
+            shot.Hit(1, 1, 2, 25, -1.3f, .95f, .1f);
+            Check(shot.Heel < 0, "list to starboard");
+            shot.Hit(2, 1, 0, 25, -1.3f, .45f, .1f);
+            shot.Hit(3, -1, 0, 25, 0, .95f, 1.4f);
+            Check(shot.Leaks == 1 && shot.Sections[5].CanPatch, "only square waterline hit penetrates");
+            shot.Hit(4, -1, 0, 25, 0, .95f, 1.4f);
+            Check(shot.Leaks == 2 && !shot.Sections[1].Leaking, "high follow-up opens dry hole");
             const float floor = HullDamage.Floor;
+            shot.Work(1, 1, floor, 2, HullDamage.Repair, 3);
+            shot.Hit(5, -1, -.6f, 50, -.2f);
+            shot.Step(10);
+            Check(shot.Sections[1].Health == 0 && shot.Sections[1].Height == -.2f && shot.Water == 0,
+                "high holes stay dry at zero strength");
+            shot.Hit(6, -1, 0, 25, -1.8f);
+            shot.Step(4);
+            Check(shot.Sections[1].Height == -1.8f && shot.Water == 5, "lowest hole floods");
+            shot.Work(1, -1, floor, 0, HullDamage.Repair, 3);
+            shot.Step(4);
+            Check(shot.Sections[1].Height == -.2f && shot.Water == 5, "next hole stays high");
+            var aim = new HullDamage();
+            aim.Hit(1,2,0,55,-.6f);
+            aim.Hit(2,2,0,55,-1.8f);
+            aim.Hit(3,2,.03f,25,-1.82f);
+            Check(aim.Leaks == 2 && aim.Sections[4].Height == -1.8f, "overlap widens in place");
+            aim.Work(1,1,floor,0,HullDamage.Repair,2,2);
+            aim.Work(1,1,floor,0,HullDamage.Repair,1,1);
+            Check(aim.Leaks == 2 && aim.Sections[4].Progress < .4f, "switching starts fresh");
+            aim.Work(1,1,floor,0,HullDamage.Repair,2,1);
+            Check(aim.Leaks == 1 && aim.Sections[4].Height == -1.8f, "aimed high patch leaves low cut");
+            aim.Work(1,1,floor,0,HullDamage.Repair,4,1);
+            aim.Work(1,-1,floor,0,HullDamage.Repair,4,2);
+            aim.Work(1,1,floor,0,HullDamage.Repair,4,999);
+            Check(aim.Leaks == 1, "sealed, distant and stale targets rejected");
+            aim.Work(1,1,floor,0,HullDamage.Repair,3);
+            Check(aim.Leaks == 0 && aim.Sections[4].Patched, "one patch for overlapping strikes");
             var hull = new HullDamage();
             Check(hull.Integrity == 100 && hull.Water == 0 && !hull.Lost, "new voyage");
             for (int i = 0; i < HullDamage.Count; i++)
@@ -24,12 +74,12 @@ namespace PirateGame.Shipwright
                 hull.Step(1);
                 Check(hull.Sections[i].Health == 88 && hull.Water == 0, "minor strike");
                 hull.Work(1, x, floor, z, HullDamage.Repair, 3);
-                Check(hull.Sections[i].Patched && hull.Integrity == 100, "repair " + i);
+                Check(!hull.Sections[i].Patched && hull.Sections[i].Health == 88, "repair " + i);
             }
 
-            hull.Hit(7, 2, 2, 50);
+            hull.Hit(7, 2, 2, 50, -1.8f);
             hull.Step(8);
-            Check(hull.Leaks == 1 && hull.Water == 10 && hull.Integrity == 92, "isolated breach");
+            Check(hull.Leaks == 1 && hull.Water == 10 && hull.Integrity == 80, "isolated breach");
             hull.Work(1, 1, 0, 2, HullDamage.Repair, 5);
             hull.Work(1, 1, floor, -4, HullDamage.Repair, 5);
             hull.Work(1, -1, floor, 2, HullDamage.Repair, 5);
@@ -43,10 +93,12 @@ namespace PirateGame.Shipwright
             hull.Release(2);
             Check(hull.Sections[5].Worker == 0 && hull.Sections[5].Progress == 0, "disconnect");
             hull.Work(1, 1, floor, 2, HullDamage.Repair, 2);
-            hull.Hit(8, 2, 2, 70);
+            hull.Hit(8, 2, 2.65f, 70, -1.8f);
             Check(hull.Sections[5].Progress == 0 && hull.Sections[5].Health == 0, "repeat damage");
             hull.Step(4);
-            Check(hull.Water == 20 && !hull.Lost, "larger hole");
+            Check(hull.Water == 20 && !hull.Lost, "two holes");
+            hull.Work(1, 1, floor, 2, HullDamage.Repair, 3);
+            Check(hull.Leaks == 1 && hull.Sections[5].CanPatch, "one hole per patch");
             hull.Work(1, 1, floor, 2, HullDamage.Repair, 3);
             hull.Step(3);
             Check(hull.Water == 20 && hull.Leaks == 0, "sealing leaves water");
@@ -70,7 +122,18 @@ namespace PirateGame.Shipwright
             hull = new HullDamage();
             for (int i = 0; i < HullDamage.Count; i++)
                 hull.Hit((ulong)i, HullDamage.Side(i), HullDamage.Station(i), 100);
-            Check(hull.Lost && hull.Integrity == 0, "structural loss");
+            Check(!hull.Lost && hull.Integrity == 0, "only water sinks a ship");
+            for (int i = 0; i < HullDamage.Count; i++)
+            {
+                float x = HullDamage.Side(i), z = HullDamage.Station(i);
+                hull.Work(1, x, floor, z, HullDamage.Repair, 4);
+                hull.Work(1, x, floor, z, HullDamage.Repair, 1);
+                Check(hull.Sections[i].Patched && hull.Sections[i].Worker == 0, "sealed section");
+            }
+            hull.Step(300);
+            Check(!hull.Lost && hull.Integrity == 0 && hull.Water == 0, "dry battered hull");
+            hull.Hit(7, 1, 2, 25);
+            Check(hull.Sections[5].Leaking, "weak planking reopens");
         }
     }
 }

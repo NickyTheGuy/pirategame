@@ -59,13 +59,14 @@ namespace PirateGame.Shipwright
 
         const int Rows = 16;
         readonly Vector3[] profile = new Vector3[Rows + 1];
-        float width, height, bite;
-        const float Depth = .34f;
+        float width, height, bite, depth;
+        // A second hit clears the deep bulwarks on the larger navy hulls.
+        const float OpenDepth = .62f;
 
         void Profile(PlankDamage.Break hole)
         {
             float phase = hole.seed * 2.4f;
-            height = (hole.open ? .286f : .148f) * hole.size;
+            height = (hole.open ? HullDamage.LargeRadius : HullDamage.SmallRadius) * hole.size;
             float radius = (hole.open ? .321f : .185f) * hole.size;
             // Crushed wood narrows the first hit inside the plank. Repeated
             // strikes knock that material clear, leaving just a small bevel.
@@ -96,6 +97,7 @@ namespace PirateGame.Shipwright
             into = Matrix4x4.TRS(hole.point, hole.axes, Vector3.one).inverse * deck;
             back = into.inverse;
             Profile(hole);
+            depth=hole.open ? OpenDepth : .34f;
             local.Clear();
             for (int i = 0; i < points.Count; i++) local.Add(into.MultiplyPoint3x4(points[i]));
             bool changed = false;
@@ -111,7 +113,7 @@ namespace PirateGame.Shipwright
                     var min = Vector3.Min(local[a], Vector3.Min(local[b], local[c]));
                     var max = Vector3.Max(local[a], Vector3.Max(local[b], local[c]));
                     if (min.x > width || max.x < -width || min.y > height || max.y < -height ||
-                        min.z > Depth || max.z < -Depth)
+                        min.z > depth || max.z < -depth)
                     {
                         result.Add(a); result.Add(b); result.Add(c);
                         continue;
@@ -174,9 +176,9 @@ namespace PirateGame.Shipwright
         bool CutFace(int a, int b, int c, bool edges)
         {
             triangle.Clear(); triangle.Add(a); triangle.Add(b); triangle.Add(c);
-            Split(triangle, Vector3.forward, -Depth, outside, lower);
+            Split(triangle, Vector3.forward, -depth, outside, lower);
             Keep(outside);
-            Split(lower, Vector3.forward, Depth, upper, outside);
+            Split(lower, Vector3.forward, depth, upper, outside);
             Keep(outside);
             Split(upper, Vector3.up, -height, outside, lower);
             Keep(outside);

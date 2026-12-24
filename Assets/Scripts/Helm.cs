@@ -96,6 +96,7 @@ namespace PirateGame
             display.Seconds = Mathf.Lerp(display.Seconds, ship.Seconds, blend);
             Sea = new Ocean.Frame(display);
             view.ShowVoyage(ship, Sea, Piloting && !InMenu && !Hull.Lost);
+            if (solo && windward) windward.Follow(Sea);
             if (!crew.TryGetValue(LocalId, out var me)) return;
             if (Hull.Lost)
             {

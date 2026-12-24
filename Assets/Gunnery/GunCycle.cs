@@ -16,6 +16,7 @@ namespace PirateGame.Gunnery
         public const float SpreadDegrees = 1.1f; // Half-angle of the smoothbore shot cone.
         public float Traverse, Elevation = 5, Remaining;
         public Vector3 Position, Velocity;
+        internal float NormalPower => Mathf.Clamp01(-Vector3.Dot(Velocity, Contact.Normal) / Speed);
         public bool Flying;
         public bool Ready => !Flying && Remaining <= 0;
         public void Aim(Vector2 input, float dt)
@@ -29,6 +30,7 @@ namespace PirateGame.Gunnery
             if (!Ready) return false;
             Position = muzzle;
             age = 0;
+            waterAt = double.PositiveInfinity;
             skip = double.PositiveInfinity;
             touch = default;
             LaunchTime = null;
@@ -48,6 +50,20 @@ namespace PirateGame.Gunnery
         internal Vector3 Sample(float t) => At(t);
         const double Drag = .055; // inverse seconds
         Vector3 launch, initial;
+        internal const float WaterCarry = 4; // metres along the entry direction, for either crew
+        const float ExitFraction = .5f;
+        double waterAt = double.PositiveInfinity, waterDuration;
+        Vector3 entry, entryVelocity;
+
+        // Over this short submerged leg, follow the entry tangent with constant deceleration.
+        // Speed falls to half by the end, reducing the normal speed used for penetration.
+        void EnterWater(double seconds)
+        {
+            entry = At(seconds);
+            entryVelocity = SpeedAt(seconds);
+            waterAt = seconds;
+            waterDuration = 2 * WaterCarry / ((1 + ExitFraction) * System.Math.Max(.01, entryVelocity.magnitude));
+        }
         double age, skip = double.PositiveInfinity;
         Vector3 touch, outgoing;
         internal bool Skipped => !double.IsPositiveInfinity(skip);
@@ -64,6 +80,11 @@ namespace PirateGame.Gunnery
         // Keep both arcs so the debug guide can sample either side of the contact.
         Vector3 At(double seconds)
         {
+            if (seconds >= waterAt)
+            {
+                double elapsed = seconds - waterAt;
+                return entry + entryVelocity * (float)(elapsed * (1 - .5 * (1 - ExitFraction) * elapsed / waterDuration));
+            }
             bool second = seconds >= skip;
             double t = second ? seconds - skip : seconds;
             return (second ? touch : launch) + (second ? outgoing : initial) * Travel(t) - Vector3.up * Drop(t);
@@ -71,6 +92,8 @@ namespace PirateGame.Gunnery
 
         Vector3 SpeedAt(double seconds)
         {
+            if (seconds >= waterAt)
+                return entryVelocity * (float)(1 - (1 - ExitFraction) * (seconds - waterAt) / waterDuration);
             bool second = seconds >= skip;
             double t = second ? seconds - skip : seconds;
             return (second ? outgoing : initial) * (float)System.Math.Exp(-Drag * t) - Vector3.up * (Gravity * Travel(t));
@@ -134,9 +157,11 @@ namespace PirateGame.Gunnery
                 // At muzzle speed sample about every 12 cm near the water,
                 // so a narrow crest cannot slip between ordinary physics ticks.
                 double hi = System.Math.Min(end, lo + (At(lo).y < Sea + 4 ? .004 : .02));
+                bool submerged = lo >= waterAt;
+                if (submerged) hi = System.Math.Min(hi, waterAt + waterDuration);
                 var p = At(hi);
-                bool water = p.y <= Sea + Rise(p, hi);
-                if (water)
+                bool enters = !submerged && p.y <= Sea + Rise(p, hi);
+                if (enters)
                 {
                     double left = lo;
                     for (int j = 0; j < 14; j++)
@@ -147,7 +172,7 @@ namespace PirateGame.Gunnery
                         else left = mid;
                     }
                 }
-                // Clip the sweep at the first wave. A submerged hull cannot steal a splash.
+                // Sweep up to entry first, then continue on the slower leg across ticks.
                 if (range != null && range.Sweep(At(lo), At(hi), clock + (float)lo, clock + (float)hi, out Contact))
                 {
                     Finish(Contact.Time - clock, Contact.Kind);
@@ -156,12 +181,14 @@ namespace PirateGame.Gunnery
                 }
                 // Spend the rest of this tick on the rebound, including a possible
                 // hull strike. Only the terminal contact may apply damage.
-                if (water)
+                if (enters)
                 {
                     var start = At(lo);
                     if (start.y <= Sea + Rise(start, lo) || !TrySkip(hi))
-                        return Finish(hi, Impact.Water);
+                        EnterWater(hi);
                 }
+                // A miss has one splash at first contact, never a second impact below the surface.
+                if (submerged && hi >= waterAt + waterDuration) return Finish(waterAt, Impact.Water);
                 lo = hi;
             }
             return Finish(end, Impact.None);

@@ -12,6 +12,7 @@ namespace PirateGame.Shipwright
         bool navigate, atHole;
         byte held;
         int stage;
+        internal int RepairTarget;
         public DamagePlaytest(DeckSession session, DeckView cameraView)
         {
             deck = session;
@@ -23,7 +24,7 @@ namespace PirateGame.Shipwright
             buttons = held;
             var feet = deck.LocalFeet;
             yaw = stage == 4 ? 190 : atHole ? 63 : 0;
-            pitch = stage == 4 ? 16 : atHole ? 29 : 9;
+            pitch = stage == 4 ? 16 : stage == 5 ? 13 : atHole ? 29 : 9;
             if (!navigate || atHole) return;
             switch (stage)
             {
@@ -119,6 +120,8 @@ namespace PirateGame.Shipwright
             while (!atHole && Time.time < deadline) yield return null;
             Check(atHole,"reachable repair " + deck.LocalFeet);
             Debug.Log("At leak " + deck.LocalFeet);
+            Check(hull.Cuts.Count == 1 && hull.Cuts[0].Open, "initial breach position received");
+            RepairTarget = 1;
             held = HullDamage.Repair;
             if (deck.IsSolo)
             {
@@ -131,7 +134,7 @@ namespace PirateGame.Shipwright
                 held = HullDamage.Drill;
                 yield return new WaitForSeconds(.12f);
                 held = 0;
-                Check(hull.Sections[4].Health==0 && hull.Leaks==1,"same section hit twice");
+                Check(hull.Sections[4].Health==0 && hull.Leaks==1 && hull.Cuts.Count == 1 && hull.Cuts[0].Hits == 2,"one wider opening");
                 yield return Capture("HullBreak");
                 held = HullDamage.Repair;
             }
@@ -153,7 +156,9 @@ namespace PirateGame.Shipwright
                 yield return null;
             }
             held = 0;
-            Check(hull.Water > 0 && hull.Integrity == 100 && hull.Leaks == 0 && hull.Sections[4].Patched,"patch");
+            Check(hull.Water > 0 && hull.Integrity < 100 && hull.Leaks == 0 && hull.Sections[4].Patched,"patch");
+            RepairTarget = 0;
+            Check(hull.Cuts[0].Patched, "board on repaired opening");
             Debug.Log("Patch confirmed. Contested=" + contested + " Acquired=" + acquired);
             if (deck.IsSolo) yield return Capture("HullPatched");
             held = HullDamage.Bail;
@@ -169,13 +174,58 @@ namespace PirateGame.Shipwright
             if (deck.IsSolo)
             {
                 yield return Capture("HullDry");
+                // Reproduce high hits into an already exhausted section, then a submerged hit.
+                // Leave time to the normal voyage and wave simulation throughout this check.
+                stage = 5;
+                deck.HitHull(100, new Vector3(2,-.64f,-.49f),25);
+                deck.HitHull(101, new Vector3(2,-.64f,.51f),25);
+                yield return new WaitForSeconds(1);
+                Check(hull.Sections[4].Health == 0 && hull.Sections[4].Holes == 2 &&
+                    hull.Water == 0 && hull.Sections[4].Height > Ocean.Level, "dry high holes");
+                yield return Capture("HullHigh");
+                var high = hull.Cuts[1];
+                var fixedPoint = BreachView.Location(high).position;
+                deck.HitHull(102, new Vector3(2,-1.85f,-.55f),25);
+                yield return new WaitForSeconds(1);
+                Check(hull.Water > 0 && hull.Sections[4].Wet > 0 &&
+                    hull.Sections[4].Height == -1.85f, "submerged opening takes water");
+                Check(high.Open && BreachView.Location(high).position == fixedPoint && hull.Cuts[0].Patched,
+                    "separate impact keeps the high hole and old boards");
+                if (view)
+                {
+                    var eye = deck.LocalFeet + Vector3.up*1.65f;
+                    Check(deck.GetComponent<DamageControl>().Target(new Ray(eye,fixedPoint-eye)) == high.Index+1,
+                        "aim high with low hole present");
+                }
+                yield return Capture("HullLow");
+                held = HullDamage.Repair;
+                yield return new WaitForSeconds(hull.PatchSeconds + .1f);
+                held = 0;
+                float remaining = hull.Water;
+                yield return new WaitForSeconds(.3f);
+                Check(hull.Sections[4].Holes == 2 && hull.Sections[4].Height == -.64f &&
+                    high.Open && BreachView.Location(high).position == fixedPoint && hull.Cuts[3].Patched && hull.Water == remaining, "patching low opening leaves dry high holes");
+                yield return Capture("HullFixed");
+                RepairTarget = high.Index + 1;
+                held = HullDamage.Repair;
+                yield return new WaitForSeconds(hull.PatchSeconds + .15f);
+                held = 0;
+                RepairTarget = 0;
+                Check(high.Patched && hull.Cuts[2].Open && hull.Cuts[3].Patched, "aimed individual patch");
+                deck.HitHull(103, new Vector3(2,HullDamage.Waterline,.72f),25);
+                deadline = Time.time + 12;
+                while (Time.time < deadline && (hull.Sections[4].Fill < .23f || hull.Sections[4].Fill > .6f))
+                    yield return null;
+                Check(hull.Inflow > 0 && hull.Inflow < 1.25f, "partly submerged flow");
+                Debug.Log($"Partial breach height={hull.Sections[4].Fill:F2} flow={hull.Inflow:F3}");
+                yield return Capture("HullPartial");
                 for (int i=0; i<HullDamage.Count; i++)
                     deck.HitHull((ulong)i,new Vector3(HullDamage.Side(i)*2,-1.59f,HullDamage.Station(i)),55);
                 hull.Step(6);
                 stage = 4;
                 yield return new WaitForSeconds(.25f);
                 yield return Capture("HullFlood");
-                hull.Step(10);
+                hull.Step(25);
                 yield return new WaitForSeconds(.2f);
                 Check(hull.Lost && deck.StationLocked,"sinking");
                 yield return new WaitForSeconds(4.2f);

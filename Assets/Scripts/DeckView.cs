@@ -43,6 +43,7 @@ namespace PirateGame
                 if (edging) edging.gameObject.SetActive(fitted);
                 canvas.SetColor("_BaseColor",ShipFittings.Canvas(sail));
                 cloth.GetComponent<Renderer>().SetPropertyBlock(canvas);
+                if (torn[i]) torn[i].SetPropertyBlock(canvas);
             }
         }
 
@@ -152,6 +153,20 @@ namespace PirateGame
             SetupRig();
         }
 
+        internal void SetArchipelago(WindwardMap map)
+        {
+            bool active = map;
+            if (active)
+            {
+                ocean.SetTexture("_Sounding", map.Sounding);
+                ocean.SetVector("_ChartBasis", WindwardMap.ChartBasis);
+            }
+
+            viewer.GetComponent<Camera>().farClipPlane = active ? 12000 : 700;
+            sky.SetFloat("_Archipelago", active ? 1 : 0);
+            ocean.SetFloat("_Archipelago", active ? 1 : 0);
+        }
+
         // Closely spaced vertices around the hull, widening continuously towards the horizon.
         void CreateSurface()
         {
@@ -179,7 +194,7 @@ namespace PirateGame
                 name = "Swell", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
                 vertices = points, triangles = triangles
             };
-            water.bounds = new Bounds(Vector3.zero, new Vector3(650, 16, 650));
+            water.bounds = new Bounds(Vector3.zero, new Vector3(20000, 16, 20000));
             water.UploadMeshData(true); // Only the vertex shader moves the surface.
             surface = new GameObject("Ocean surface").transform;
             surface.gameObject.AddComponent<MeshFilter>().sharedMesh = water;
@@ -234,11 +249,13 @@ namespace PirateGame
         }
 
         Transform wheel;
+        PatrolFlag swallowtail;
         Rudder rudder;
         RudderDial dial;
         internal bool DialVisible => dial.Visible;
         Quaternion wheelRest;
         Renderer rim;
+        readonly Renderer[] intact = new Renderer[2], torn = new Renderer[2], seams = new Renderer[2];
         readonly Transform[] folds = new Transform[2];
         readonly Transform[] marks = new Transform[6];
         readonly Vector3[] moorings = new Vector3[6];
@@ -248,6 +265,7 @@ namespace PirateGame
         {
             wheel = Ship.Find("Wheel - spin Y");
             rudder = new Rudder(Ship);
+            swallowtail=new PatrolFlag(Ship.Find("Swallowtail").GetComponent<MeshFilter>(),transform,6,true);
             dial = RudderDial.Create(viewer.GetComponent<Camera>(), transform);
             wheelRest = wheel.rotation;
             rim = wheel.GetComponent<Renderer>();
@@ -263,6 +281,14 @@ namespace PirateGame
                 var rope = Ship.Find(name + " boltrope");
                 if (rope) rope.SetParent(fold, true);
                 folds[i] = fold;
+                intact[i]=cloth.GetComponent<Renderer>();
+                if (rope) seams[i]=rope.GetComponent<Renderer>();
+                var tatters=new GameObject(name+" torn");
+                tatters.transform.SetParent(fold,true);
+                tatters.AddComponent<MeshFilter>().sharedMesh=session.Range.JackalHull.Surface(i);
+                torn[i]=tatters.AddComponent<MeshRenderer>();
+                torn[i].sharedMaterial=intact[i].sharedMaterial;
+                torn[i].enabled=false;
             }
             // Temporary non-solid channel markers, fixed in sea coordinates.
             var anchors = new Vector4[marks.Length];
@@ -289,9 +315,17 @@ namespace PirateGame
         {
             wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
             rudder.Set(state.Wheel);
+            swallowtail.Wave(sea.Time,sea.Rotation,state.Speed);
             dial.Show(piloting, state.Wheel);
             foreach (var fold in folds)
                 fold.localScale = new Vector3(1, ShipFittings.Hoist(state.Canvas), 1);
+            for(int i=0;i<2;i++)
+            {
+                int hits=session.Range.JackalHull.State(i).Hits;
+                intact[i].enabled=hits==0;
+                torn[i].enabled=hits>0;
+                if(seams[i]) seams[i].enabled=hits<3;
+            }
             waves.Advance(sea, state, session.Range.Brigs);
             spray[0].BowSpray(viewer, sea, new Pose(sea.Origin, sea.Rotation), state.Speed);
             for (int i = 0; i < session.Range.Brigs.Length; i++)
@@ -403,6 +437,7 @@ namespace PirateGame
 
         void OnDestroy()
         {
+            swallowtail?.Close();
             reflection?.Dispose();
             waves?.Dispose();
             foreach (var paint in paints.Values) Destroy(paint);

@@ -46,13 +46,15 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Draw(float time,float severity,float level,int side)
+        internal void Draw(float time,float severity,float level,float fill,float opening)
         {
             vertices.Clear(); uv.Clear(); body.Clear(); foam.Clear();
-            var start=origin.position;
+            // The mouth spans the wet portion only. Its centre rises from the bottom lip.
+            var start=origin.position-origin.up*(opening*(1-fill));
+            float lift=.32f*Mathf.Min(1,severity);
             float drop=Mathf.Max(0,start.y-level);
-            float duration=drop>0 ? (.32f+Mathf.Sqrt(.1024f+19.62f*drop))/9.81f : 0;
-            var velocity=new Vector3(-side*2.32f*severity,.32f,0);
+            float duration=drop>0 ? (lift+Mathf.Sqrt(lift*lift+19.62f*drop))/9.81f : 0;
+            var velocity=Vector3.ProjectOnPlane(origin.forward,Vector3.up).normalized*(2.32f*severity)+Vector3.up*lift;
             Vector3 Path(float t) => start+velocity*t-Vector3.up*(4.905f*t*t);
             var toLocal=origin.worldToLocalMatrix;
             for (int j=0;j<Rings;j++)
@@ -68,8 +70,8 @@ namespace PirateGame.Shipwright
                     float a=2*Mathf.PI*i/Sides+.54f*f;
                     float wave=1+.12f*Mathf.Sin(3*a+21*t-time*9)+.075f*Mathf.Sin(5*a+46*t-time*16);
                     float radius=(.067f-.026f*f)*severity*wave;
-                    float x=j==0 ? .42f*severity : j==1 ? .108f*severity*wave : radius*1.35f;
-                    float y=j==0 ? .246f*severity : j==1 ? .089f*severity*wave : radius;
+                    float x=j==0 ? opening*1.45f*Mathf.Sqrt(fill) : j==1 ? .108f*severity*wave : radius*1.35f;
+                    float y=j==0 ? opening*fill : Mathf.Min(opening*fill, j==1 ? .089f*severity*wave : radius);
                     vertices.Add(centre+up*(y*Mathf.Sin(a))+Vector3.right*(x*Mathf.Cos(a)));
                     uv.Add(new Vector2(i*2f/Sides,t*1.34f-time*.86f));
                     if (j==0) continue;
@@ -89,7 +91,7 @@ namespace PirateGame.Shipwright
                     : splash+outwards*(f*.215f*severity)+Vector3.up*(i%2==0 ? .28f*f*(1-f) : 0);
                 if (p.y<level) continue;
                 var v=falling ? velocity-Vector3.up*(9.81f*duration*f) : outwards+Vector3.up*(1-2*f);
-                float r=(falling ? .009f : .021f)*(1-.75f*f);
+                float r=(falling ? .009f : .021f)*(1-.75f*f)*Mathf.Min(1,severity);
                 Drop(toLocal.MultiplyPoint3x4(p),toLocal.MultiplyVector(v).normalized*r*1.22f,r);
             }
             mesh.Clear();

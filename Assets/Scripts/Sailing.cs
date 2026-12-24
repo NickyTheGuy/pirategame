@@ -27,7 +27,7 @@ namespace PirateGame
         }
 
         internal State Ship;
-        internal float Fitted = 1;
+        internal float Fitted = 1, Heel;
         int direction;
         float remaining;
 
@@ -75,19 +75,20 @@ namespace PirateGame
             remaining -= dt;
             float target = Ship.Setting == 3 ? 1 : Ship.Setting * .25f;
             Ship.Canvas = Mathf.MoveTowards(Ship.Canvas, target, dt / SetSailSeconds);
-            float speed = FullSpeed * Ship.Canvas * Fitted;
+            float handling = Ocean.Handling(flooding);
+            float speed = FullSpeed * Ship.Canvas * Fitted * handling;
             Ship.Speed = Mathf.MoveTowards(Ship.Speed, speed, dt * (speed > Ship.Speed ? Acceleration : Drag));
 
             // Half sail yields the smallest turning circle. Rudder authority falls away at rest.
-            float fraction = Ship.Speed / FullSpeed;
+            float fraction = Mathf.Min(1, Ship.Speed / (FullSpeed * handling));
             float degreesPerSecond = fraction < .5f ? 14 * Mathf.Pow(2 * fraction, 1.45f)
                 : Mathf.Lerp(14, 8, 2 * fraction - 1);
-            Ship.TurnRate = Mathf.Lerp(Ship.TurnRate, Ship.Wheel * degreesPerSecond, 1 - Mathf.Exp(-dt / TurnResponse));
+            Ship.TurnRate = Mathf.Lerp(Ship.TurnRate, Ship.Wheel * degreesPerSecond * handling, 1 - Mathf.Exp(-dt / TurnResponse));
             if (Ship.Speed == 0) Ship.TurnRate = 0;
             Ship.Heading = Mathf.Repeat(Ship.Heading + Ship.TurnRate * dt, 360);
             float radians = Ship.Heading * Mathf.Deg2Rad;
             Ship.Position += new Vector2(Mathf.Sin(radians), Mathf.Cos(radians)) * (Ship.Speed * dt);
-            Ocean.Step(ref Ship, dt, flooding);
+            Ocean.Step(ref Ship, dt, flooding, Heel);
         }
     }
 }

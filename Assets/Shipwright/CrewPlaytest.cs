@@ -145,7 +145,7 @@ namespace PirateGame.Shipwright
                     ref var brig = ref range.Brigs[0];
                     if (trial == "turn") Check(switched, "changed broadside");
                     else if (trial == "canvas")
-                        Check(brig.Jib.Hits + brig.Fore.Hits + brig.Aft.Hits > 0, "sail fallback");
+                        Check(brig.Fore.Hits + brig.ForeTop.Hits + brig.Aft.Hits + brig.MainTop.Hits > 0, "sail fallback");
                     else
                         Check(station == (trial == "stern" ? 1 : 0) && battery.Guns[station].Shot >= 3 &&
                             brig.Health < 100, trial + " repeated hull shots");
@@ -256,7 +256,7 @@ namespace PirateGame.Shipwright
                 deck.GunCommand(human,GunBattery.Action.Take);
                 Check(deck.LocalGun==human,"human gun");
             }
-            if(deck.IsSolo) deck.HitHull(159,new Vector3(2,-1,.08f),55);
+            if(deck.IsSolo) deck.HitHull(159,new Vector3(2,-1.59f,.08f),55);
             Check(deck.Hull.Leaks>0,"test breach");
             var until=Time.time+38;
             bool fired=false,hit=false,worked=false,bailed=false,gunPhoto=false;

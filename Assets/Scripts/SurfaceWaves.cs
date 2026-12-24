@@ -65,7 +65,7 @@ namespace PirateGame
             float dip = Ocean.Level + Ocean.Rise(bow, time) - bow.y;
             hulls[i] = new Vector4(origin.x, origin.z, forward.x, forward.z);
             loads[i] = new Vector4(speed / Sailing.FullSpeed, wet,
-                Mathf.Clamp01(.65f + dip * .85f), i == 0 ? 1 : 1.08f);
+                Mathf.Clamp01(.65f + dip * .85f), i == 0 ? 1 : i <= 2 ? 1.08f : i <= 4 ? 1.34f : 1.55f);
         }
 
         internal void Advance(Ocean.Frame frame, Sailing.State ship, PatrolBrig[] brigs)
