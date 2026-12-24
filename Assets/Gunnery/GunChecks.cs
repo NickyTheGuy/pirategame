@@ -49,8 +49,66 @@ namespace PirateGame.Gunnery
                     }
                 }
             }
+            CheckSkips();
             for (int i = 0; i < GunBattery.Count; i++) CheckMount(i);
             Debug.Log("Gunnery checks passed");
+        }
+
+        sealed class Plank : IShotTarget
+        {
+            public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact)
+            {
+                contact = default;
+                if (a.z >= 9 || b.z < 9) return false;
+                float t = (9-a.z)/(b.z-a.z);
+                contact = new PatrolRange.Contact { Kind = GunCycle.Impact.Wood,
+                    Point = Vector3.Lerp(a,b,t), Time = Mathf.Lerp(start,end,t) };
+                return true;
+            }
+        }
+
+        static void CheckSkips()
+        {
+            GunCycle Fire(float height, float speed = GunCycle.Speed)
+            {
+                var shot = new GunCycle();
+                shot.Fire(Vector3.up * (GunCycle.Sea + height), Quaternion.identity, Vector2.zero);
+                shot.Velocity = Vector3.forward * speed;
+                return shot;
+            }
+            var miss = Fire(.27f);
+            Require(miss.Step(4) == GunCycle.Impact.Water && miss.Skipped && !miss.Flying, "One skip then sink");
+            var snapshot = new GunBattery.State();
+            miss.CopyMotion(ref snapshot);
+            Require(snapshot.SkipTime > 0 && snapshot.SkipTime < miss.FlightSeconds &&
+                Mathf.Abs(snapshot.SkipPoint.y - GunCycle.Sea) < .001f, "Intermediate splash retained");
+            Require(miss.Sample(snapshot.SkipTime+.1f).y > GunCycle.Sea &&
+                miss.Sample(snapshot.SkipTime-.1f).y > GunCycle.Sea, "Both arcs above water");
+            foreach (float dt in new[] { 1f/144, .02f, .31f, 2 })
+            {
+                var shot = Fire(.27f);
+                while (shot.Flying) shot.Step(dt);
+                Require(shot.Skipped && Vector3.Distance(miss.Position,shot.Position) < .002f,
+                    "Rebound independent of tick size");
+                shot = Fire(.27f);
+                var plank = new Plank();
+                var result = GunCycle.Impact.None;
+                while (shot.Flying) result = shot.Step(dt,plank);
+                Require(result == GunCycle.Impact.Wood && shot.Skipped && !shot.Ready &&
+                    shot.Velocity.magnitude < .85f * GunCycle.Speed && shot.Step(4,plank) == GunCycle.Impact.None,
+                    "Single post-skip hit with energy loss");
+                Require(shot.Fire(Vector3.zero,Quaternion.identity,Vector2.zero) && !shot.Skipped, "New shot clears skip");
+            }
+            foreach (var shot in new[] { Fire(2), Fire(.07f,12), Fire(-.01f) })
+                Require(shot.Step(2) == GunCycle.Impact.Water && !shot.Skipped, "Steep, slow or submerged shot sinks");
+            var p = new Vector3(-11,0,19);
+            const float time = 2.5f, dtSample = .001f;
+            var normal = Ocean.Normal(p,time,out float speed);
+            var dx = Vector3.right * dtSample;
+            float slope = (Ocean.Rise(p+dx,time)-Ocean.Rise(p-dx,time))/(2*dtSample);
+            float rise = (Ocean.Rise(p,time+dtSample)-Ocean.Rise(p,time-dtSample))/(2*dtSample);
+            Require(Mathf.Abs(slope + normal.x/normal.y) < .001f && Mathf.Abs(rise-speed) < .001f,
+                "Local wave tangent and vertical motion");
         }
 
         static void CheckMount(int i)

@@ -13,8 +13,8 @@ namespace PirateGame.Gunnery
             public Transform bed, carriage, pivot, barrel, charge, rammer, ball;
             public MeshRenderer[] parts;
             public Light flash;
-            public GunEffects effects;
-            public uint shot, impact;
+            public GunEffects effects, skipSpray;
+            public uint shot, impact, skip;
             public bool settled, installed;
             public float traverse, elevation;
             public Vector3 scale;
@@ -427,7 +427,7 @@ namespace PirateGame.Gunnery
 
         void DrawShot(Mount gun, GunBattery.State state, float reload, float reach)
         {
-            if (state.Shot == 0) gun.shot = gun.impact = 0;
+            if (state.Shot == 0) gun.shot = gun.impact = gun.skip = 0;
             if (gun.shot != state.Shot)
             {
                 gun.shot = state.Shot;
@@ -438,6 +438,16 @@ namespace PirateGame.Gunnery
                     gun.effects.Fire(gun.flash.transform.position,bore);
                 }
             }
+            if (state.SkipTime > 0 && gun.skip != state.Shot && session.Sea.Time >= state.SkipTime)
+            {
+                gun.skip = state.Shot;
+                if (session.Sea.Time - state.SkipTime < .4f)
+                {
+                    if (!gun.skipSpray) gun.skipSpray = Node(transform, "Skipping spray").gameObject.AddComponent<GunEffects>();
+                    gun.skipSpray.Skim(state.SkipPoint, state.Velocity, state.SkipTime);
+                }
+            }
+            if (gun.skipSpray) gun.skipSpray.Draw(eyes.transform, session.Sea);
             if (state.Impact != GunCycle.Impact.None && gun.impact != state.Shot)
             {
                 gun.impact = state.Shot;
