@@ -8,6 +8,8 @@ A co-op PvE game about keeping a ship afloat long enough to bring the loot home.
 
 See [naval combat direction](docs/design-direction.md) for playtest findings, agreed changes and open questions about the first enemy.
 
+To try editable cursive in the Unity editor, open [Pirate Game → Journal hand](docs/journal-hand.md).
+
 ## Play
 
 Open `Builds/Client/PirateGame.exe` on Windows, [launch the macOS player](#macos-playtest-on-apple-silicon), or press Play in Unity's Bootstrap scene.
