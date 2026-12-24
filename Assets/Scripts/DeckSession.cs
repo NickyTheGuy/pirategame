@@ -421,7 +421,7 @@ namespace PirateGame
         {
             if(Time.fixedTime>=nextRoster && (nextRoster==0 || Hands.Roster.Count>0)) SendRoster();
             nextSend = Time.fixedTime + .039f;
-            const int hullBytes = 5 + HullDamage.Count * 17;
+            const int hullBytes = 5 + HullDamage.Count * 18;
             using var packet = new FastBufferWriter(4 + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * 28 + hullBytes +
                 PatrolBrig.Count * FastBufferWriter.GetWriteSize<PatrolBrig>() +
                 GunBattery.Count * FastBufferWriter.GetWriteSize<GunBattery.State>(), Allocator.Temp);
@@ -446,7 +446,9 @@ namespace PirateGame
                 // Depth in centimetres only positions the shared repair marker.
                 packet.WriteValueSafe((byte)Mathf.Clamp(Mathf.RoundToInt(-100 * section.Height), 0, 255));
                 packet.WriteValueSafe((byte)Mathf.Min(255, section.Holes));
-                packet.WriteValueSafe((byte)Mathf.Min(255, section.Wet));
+                // The client only draws one jet. Its width saturates at two full openings.
+                packet.WriteValueSafe((byte)Mathf.Clamp(Mathf.CeilToInt(section.Wet * 127), 0, 254));
+                packet.WriteValueSafe((byte)Mathf.RoundToInt(section.Fill * 255));
                 packet.WriteValueSafe(section.Worker);
                 packet.WriteValueSafe(section.Progress);
             }
@@ -505,7 +507,9 @@ namespace PirateGame
                 reader.ReadValueSafe(out byte holes);
                 reader.ReadValueSafe(out byte wet);
                 section.Holes = holes;
-                section.Wet = wet;
+                reader.ReadValueSafe(out byte fill);
+                section.Wet = wet / 127f;
+                section.Fill = fill / 255f;
                 reader.ReadValueSafe(out section.Worker);
                 reader.ReadValueSafe(out section.Progress);
             }

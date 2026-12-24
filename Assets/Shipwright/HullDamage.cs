@@ -13,10 +13,22 @@ namespace PirateGame.Shipwright
         public const int DrillDamage = 55;
         const float PerHole = 1.25f;
         public const float Waterline = -1.4f, WaterlineBand = .35f;
+        // Same vertical radii as the timber cutter, scaled for the repair station.
+        internal const float SmallRadius = .148f, LargeRadius = .286f, StationScale = .84f;
+
+        // Area of an elliptical segment below the wave, as a fraction of the opening.
+        internal static float SubmergedArea(float fill)
+        {
+            if (fill <= 0) return 0;
+            if (fill >= 1) return 1;
+            double h = 2.0 * fill - 1;
+            return (float)((Math.Acos(-h) + h * Math.Sqrt(1 - h * h)) / Math.PI);
+        }
+
         internal sealed class Hole
         {
             internal float X, Y, Z;
-            internal bool Wet;
+            internal float Depth; // metres from the centre to the surface, positive underwater
         }
 
         // Full locations stay on the authority. The station displays the lowest opening.
@@ -28,7 +40,9 @@ namespace PirateGame.Shipwright
             public bool Patched;
             public float Progress;
             public ulong Worker;
-            public int Holes, Wet;
+            public int Holes;
+            public float Wet, Fill; // summed submerged area in whole holes, and maximum height fraction
+            public float Radius => StationScale * (Holes > 1 ? LargeRadius : SmallRadius);
             public float Height;
             public bool CanPatch => Holes > 0;
             public bool Leaking => Wet > 0;
@@ -118,14 +132,25 @@ namespace PirateGame.Shipwright
             if (!s.CanPatch) s.Height = y;
             if (s.Health <= BreachAt || (aboveSea <= WaterlineBand && normalPower >= .75f))
             {
-                bool wet = y <= Waterline;
-                Openings[index].Add(new Hole { X = x, Y = y, Z = z, Wet = wet });
+                Openings[index].Add(new Hole { X = x, Y = y, Z = z, Depth = Waterline - y });
                 s.Height = Math.Min(s.Height, y);
                 s.Patched = false;
                 s.Holes++;
-                if (wet) s.Wet++;
+                Measure(index);
             }
             return true;
+        }
+
+        internal void Measure(int index)
+        {
+            ref var section = ref Sections[index];
+            section.Wet = section.Fill = 0;
+            foreach (var hole in Openings[index])
+            {
+                float fill = Math.Max(0, Math.Min(1, .5f + hole.Depth / (2 * section.Radius)));
+                section.Wet += SubmergedArea(fill);
+                section.Fill = Math.Max(section.Fill, fill);
+            }
         }
 
         public void Release(ulong sailor)
@@ -164,9 +189,9 @@ namespace PirateGame.Shipwright
                     int lowest = 0;
                     for (int i = 1; i < holes.Count; i++)
                         if (holes[i].Y < holes[lowest].Y) lowest = i;
-                    if (holes[lowest].Wet) s.Wet--;
                     holes.RemoveAt(lowest);
                     s.Holes--;
+                    Measure(target);
                     s.Patched = !s.CanPatch;
                     if (s.CanPatch)
                     {

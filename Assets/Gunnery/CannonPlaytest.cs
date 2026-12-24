@@ -136,6 +136,53 @@ namespace PirateGame.Gunnery
             Application.Quit();
         }
 
+        // A vertical plank at a known distance along the underwater leg.
+        sealed class Plank : IShotTarget
+        {
+            internal float Z;
+            public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact hit)
+            {
+                hit = default;
+                if (a.z >= Z || b.z < Z) return false;
+                float f = (Z - a.z) / (b.z - a.z);
+                hit.Time = Mathf.Lerp(start, end, f);
+                hit.Kind = GunCycle.Impact.Wood;
+                hit.Point = Vector3.Lerp(a, b, f);
+                hit.Normal = Vector3.back;
+                return true;
+            }
+        }
+
+        static bool WaterCarryCheck()
+        {
+            var muzzle = Vector3.up * (Ocean.Level + .45f);
+            var bore = Quaternion.Euler(15, 0, 0);
+            var shot = new GunCycle();
+            shot.Fire(muzzle, bore, Vector2.zero);
+            if (shot.Step(2) != GunCycle.Impact.Water) return false;
+            var entry = shot.Position;
+            var tangent = shot.Velocity.normalized;
+            var plank = new Plank();
+            foreach (float distance in new[] { .25f, 3.95f, 4.05f })
+            foreach (float dt in new[] { 2f, .02f, .007f })
+            {
+                var target = entry + tangent * distance;
+                plank.Z = target.z;
+                shot.Remaining = 0;
+                if (!shot.Fire(muzzle, bore, Vector2.zero)) return false;
+                GunCycle.Impact result = GunCycle.Impact.None;
+                while (shot.Flying) result = shot.Step(dt, plank);
+                if (distance > GunCycle.WaterCarry)
+                {
+                    if (result != GunCycle.Impact.Water || Vector3.Distance(shot.Position, entry) > .001f) return false;
+                }
+                else if (result != GunCycle.Impact.Wood || Vector3.Distance(shot.Position, target) > .001f ||
+                    (shot.NormalPower >= .75f) != (distance < 1)) return false;
+                if (shot.Step(dt, plank) != GunCycle.Impact.None) return false;
+            }
+            return true;
+        }
+
         // Start the interruption and replacement checks at the instant the hold fills.
         internal static void Flood(ref Shipwright.PatrolBrig brig, float time)
         {
@@ -167,6 +214,8 @@ namespace PirateGame.Gunnery
         {
             yield return new WaitForSeconds(1);
             var range = deck.Range;
+            if (!WaterCarryCheck()) { Fail("underwater carry, power and single splash"); yield break; }
+            Debug.Log("Water carry passed: shallow, deep and beyond reach");
             var low = Shipwright.PatrolBrig.Fresh();
             var high = low;
             var damage = new Shipwright.HullDamage();

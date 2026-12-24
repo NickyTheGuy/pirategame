@@ -168,7 +168,7 @@ namespace PirateGame.Shipwright
                 if (stage == 0) continue;
                 var breach = BreachView.Location(i, heights[i]);
                 damage.Add(new Break(breach.position, breach.rotation * Vector3.forward,
-                    i + 11, stage == 2, stage < 0 ? .48f : .84f));
+                    i + 11, stage == 2, stage < 0 ? .48f : HullDamage.StationScale));
             }
             Rebuild();
         }

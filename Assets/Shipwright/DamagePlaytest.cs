@@ -179,7 +179,7 @@ namespace PirateGame.Shipwright
                 yield return Capture("HullHigh");
                 deck.HitHull(102, new Vector3(2,-1.85f,.08f),25);
                 yield return new WaitForSeconds(1);
-                Check(hull.Water > 0 && hull.Sections[4].Wet == 1 &&
+                Check(hull.Water > 0 && hull.Sections[4].Wet > 0 &&
                     hull.Sections[4].Height == -1.85f, "submerged opening takes water");
                 yield return Capture("HullLow");
                 held = HullDamage.Repair;
@@ -189,6 +189,13 @@ namespace PirateGame.Shipwright
                 yield return new WaitForSeconds(.3f);
                 Check(hull.Sections[4].Holes == 2 && hull.Sections[4].Height == 0 &&
                     hull.Water == remaining, "patching low opening leaves dry high holes");
+                deck.HitHull(103, new Vector3(2,HullDamage.Waterline,.08f),25);
+                deadline = Time.time + 12;
+                while (Time.time < deadline && (hull.Sections[4].Fill < .23f || hull.Sections[4].Fill > .6f))
+                    yield return null;
+                Check(hull.Inflow > 0 && hull.Inflow < 1.25f, "partly submerged flow");
+                Debug.Log($"Partial breach height={hull.Sections[4].Fill:F2} flow={hull.Inflow:F3}");
+                yield return Capture("HullPartial");
                 for (int i=0; i<HullDamage.Count; i++)
                     deck.HitHull((ulong)i,new Vector3(HullDamage.Side(i)*2,-1.59f,HullDamage.Station(i)),55);
                 hull.Step(6);

@@ -13,6 +13,21 @@ namespace PirateGame.Shipwright
             {
                 if (!ok) throw new InvalidOperationException("Hull check failed: " + message);
             }
+            var partial = new HullDamage();
+            partial.Hit(1, 1, 0, 55, HullDamage.Waterline);
+            Check(partial.Inflow == .625f, "half of the opening");
+            float previous = -1;
+            for (int i = 0; i <= 20; ++i)
+            {
+                float depth = partial.Sections[4].Radius * (i / 10f - 1);
+                partial = new HullDamage();
+                partial.Hit(1, 1, 0, 55, HullDamage.Waterline - depth);
+                Check(partial.Inflow > previous, "continuous rising flow");
+                if (i == 0) Check(partial.Inflow == 0, "dry bottom edge");
+                if (i == 5) Check(Math.Abs(partial.Inflow - .24438f) < .001f, "quarter height");
+                if (i == 20) Check(partial.Inflow == 1.25f, "full flow");
+                previous = partial.Inflow;
+            }
             var shot = new HullDamage();
             shot.Hit(1, 1, 2, 25, -1.3f, .95f, .1f);
             Check(shot.Heel < 0, "list to starboard");
@@ -22,6 +37,7 @@ namespace PirateGame.Shipwright
             shot.Hit(4, -1, 0, 25, 0, .95f, 1.4f);
             Check(shot.Leaks == 2 && !shot.Sections[1].Leaking, "high follow-up opens dry hole");
             const float floor = HullDamage.Floor;
+            shot.Work(1, 1, floor, 2, HullDamage.Repair, 3);
             shot.Hit(5, -1, 0, 50, -.2f);
             shot.Step(10);
             Check(shot.Sections[1].Health == 0 && shot.Sections[1].Height == -.2f && shot.Water == 0,
@@ -45,7 +61,7 @@ namespace PirateGame.Shipwright
                 Check(!hull.Sections[i].Patched && hull.Sections[i].Health == 88, "repair " + i);
             }
 
-            hull.Hit(7, 2, 2, 50);
+            hull.Hit(7, 2, 2, 50, -1.8f);
             hull.Step(8);
             Check(hull.Leaks == 1 && hull.Water == 10 && hull.Integrity == 80, "isolated breach");
             hull.Work(1, 1, 0, 2, HullDamage.Repair, 5);
@@ -61,7 +77,7 @@ namespace PirateGame.Shipwright
             hull.Release(2);
             Check(hull.Sections[5].Worker == 0 && hull.Sections[5].Progress == 0, "disconnect");
             hull.Work(1, 1, floor, 2, HullDamage.Repair, 2);
-            hull.Hit(8, 2, 2, 70);
+            hull.Hit(8, 2, 2, 70, -1.8f);
             Check(hull.Sections[5].Progress == 0 && hull.Sections[5].Health == 0, "repeat damage");
             hull.Step(4);
             Check(hull.Water == 20 && !hull.Lost, "two holes");

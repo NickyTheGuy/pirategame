@@ -28,7 +28,7 @@ Take the wheel and tap **W** twice. Watch for the two muzzle flashes as the brig
 
 The lead chose flooding as the sole cause of sinking. A square waterline shot can open fresh wood. Higher and glancing shots usually take a follow-up. Actual waves reach each hole independently. Neither brig patches or bails yet. A completed patch seals one hole completely, even at zero strength. Structural damage lasts through the voyage. Chronic leaks and port restoration are deferred.
 
-First tuning uses the existing 25 damage and 60 breach threshold per section. For immediate penetration, try within 35 cm above the local sea with at least 75% of muzzle speed into the plank. Each submerged hole admits 1.25 L/s. Full handling lasts through half a hold, then speed and turning power fall together by up to 25%. Uneven damage adds up to four degrees of list as the hold fills. Bailing reverses these effects.
+First tuning uses the existing 25 damage and 60 breach threshold per section. For immediate penetration, try within 35 cm above the local sea with at least 75% of muzzle speed into the plank. Each fully submerged hole admits 1.25 L/s. Full handling lasts through half a hold, then speed and turning power fall together by up to 25%. Uneven damage adds up to four degrees of list as the hold fills. Bailing reverses these effects.
 
 Try low shots on the port target, then sail straight at half sail to trade fire. In solo, press **H** on deck, go below and press **H** at the same leak. Hold **R** for two patches and **Q** to bail. Check **Tab** for the remaining weakness. The lead should judge whether there is time to leave the guns, save the ship and rejoin the fight.
 
@@ -38,9 +38,15 @@ Try low shots on the port target, then sail straight at half sail to trade fire.
 
 The lead saw dry holes drawn below the waterline. The old station drew every strike at the same depth. It now follows the lowest open hole, limited to the accessible height of the hold. The lead chose to keep the patrol’s aim and actual wave contact unchanged. Zero strength alone never admits water.
 
-In the seeded broadside drill, 11 of 20 close exchanges opened holes on the Jackal and two admitted water within the 20 seconds simulated per exchange. These short samples do not predict how long a full fight will last. The solo damage drill confirmed that patching the submerged hole stops the flow while the high openings stay dry.
+Before the water-entry change, 11 of 20 close exchanges opened holes on the Jackal and two admitted water within the 20 seconds simulated per exchange. These short samples do not predict how long a full fight will last. The solo damage drill confirmed that patching the submerged hole stops the flow while the high openings stay dry.
 
 ![Water entering the same section after a low hit](jackal-low-breach.png)
+
+The lead noticed that flow waited for the water to reach the centre and that near splashes stopped too soon. Flow now follows the submerged area from the bottom edge up. Half coverage admits 0.625 L/s. The lead chose up to 4 m of travel through water and progressively lower penetration. The first tuning slows a ball to half its entry speed along that path. Aim, spread and structural damage per hit stay unchanged.
+
+In the same 20 seeded exchanges, 14 opened holes and 10 admitted water. Of 225 resolved shots, 80 hit the hull, up from 56. The lead should judge whether this leaves time to patch and return to the guns during a full fight.
+
+![Flow from a partially covered opening](jackal-partial-breach.png)
 
 ## Agreed encounter behavior
 

@@ -152,7 +152,7 @@ namespace PirateGame.Shipwright
             }
             boards.gameObject.SetActive(s.Patched);
             stream.gameObject.SetActive(s.Leaking);
-            float severity = s.Flow > 2 ? 1.4f : s.Leaking ? 1 : .68f;
+            float severity = Mathf.Sqrt(Mathf.Min(2, s.Wet));
             if (s.Health < previousHealth)
             {
                 struck = time;
@@ -165,7 +165,7 @@ namespace PirateGame.Shipwright
             beat = next;
             previousHealth = s.Health;
             patched = s.Patched;
-            if (s.Leaking) jet.Draw(time,severity,level,side);
+            if (s.Leaking) jet.Draw(time,severity,level,side,s.Fill,s.Radius);
             if (!s.Leaking || paused)
             {
                 if (rush.isPlaying) rush.Stop();

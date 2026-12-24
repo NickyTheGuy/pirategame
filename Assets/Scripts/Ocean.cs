@@ -13,14 +13,13 @@ namespace PirateGame
         {
             for (int i = 0; i < hull.Sections.Length; i++)
             {
-                ref var section = ref hull.Sections[i];
-                section.Wet = 0;
+                if (!hull.Sections[i].CanPatch) continue;
                 foreach (var hole in hull.Openings[i])
                 {
                     var p = pose.position + pose.rotation * new Vector3(hole.X, hole.Y, hole.Z);
-                    hole.Wet = p.y <= Level + Rise(p, time);
-                    if (hole.Wet) section.Wet++;
+                    hole.Depth = Level + Rise(p, time) - p.y;
                 }
+                hull.Measure(i);
             }
             hull.Step(dt);
         }
