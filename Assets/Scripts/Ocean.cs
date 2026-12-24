@@ -29,11 +29,11 @@ namespace PirateGame
         };
 
         // Match SeaNoise.hlsl so shot contacts follow the visible wind crests.
-        static float Gradient(int x, int z, float dx, float dz)
+        static float Gradient(int x, int z, float dx, float dz, uint seed)
         {
             unchecked
             {
-                uint h = (uint)x * 0x8da6b343u ^ (uint)z * 0xd8163841u;
+                uint h = (uint)x * 0x8da6b343u ^ (uint)z * 0xd8163841u ^ seed;
                 h ^= h >> 16;
                 h *= 0x7feb352du;
                 h ^= h >> 15;
@@ -43,15 +43,15 @@ namespace PirateGame
             }
         }
 
-        static float Perlin(float x, float z)
+        static float Perlin(float x, float z, uint seed)
         {
             int i = Mathf.FloorToInt(x), j = Mathf.FloorToInt(z);
             x -= i;
             z -= j;
             static float Fade(float f) => f*f*f*(f*(f*6-15)+10);
             float u = Fade(x);
-            float a = Mathf.LerpUnclamped(Gradient(i,j,x,z), Gradient(i+1,j,x-1,z), u);
-            float b = Mathf.LerpUnclamped(Gradient(i,j+1,x,z-1), Gradient(i+1,j+1,x-1,z-1), u);
+            float a = Mathf.LerpUnclamped(Gradient(i,j,x,z,seed), Gradient(i+1,j,x-1,z,seed), u);
+            float b = Mathf.LerpUnclamped(Gradient(i,j+1,x,z-1,seed), Gradient(i+1,j+1,x-1,z-1,seed), u);
             return Mathf.LerpUnclamped(a, b, Fade(z));
         }
 
@@ -70,7 +70,17 @@ namespace PirateGame
                     var band = Wind[i];
                     float u = x * band.x + z * band.y + time * band.z + 3.73f * i;
                     float v = (z * band.x - x * band.y) * .58f + 8.13f * i + .49f;
-                    float layer = band.w * Perlin(u,v);
+                    float n = Perlin(u, v, unchecked((uint)(i+1) * 0x9e3779b9u));
+                    // Separate the long undulation, steep backs, wind ribs,
+                    // pinched lips and flattened capillaries. Match WindProfile.
+                    float layer = band.w * (i switch
+                    {
+                        1 => n + .64f*(n*n - .041f),
+                        2 => n*(.76f + 2.1f*n*n),
+                        3 => .7f*n + .83f*(Mathf.Sqrt(n*n+.009f) - .196f),
+                        4 => n/(.69f + Mathf.Abs(n)),
+                        _ => n
+                    });
                     h += layer;
                     // Long waves bend the following, shorter wave fronts.
                     x += 1.21f * layer;

@@ -63,7 +63,8 @@ Shader "PirateGame/Seascape"
                     {
                         float4 band = _WindBands[j];
                         float2 drift = float2(_Voyage.z*band.z + 3.73*j,8.13*j+.49);
-                        float3 layer = SeaBand(xz + bend*h.x,band.xy,.58,drift)*band.w;
+                        uint seed = (uint)(j+1)*0x9e3779b9u;
+                        float3 layer = WindProfile(SeaBand(xz + bend*h.x,band.xy,.58,drift,seed),j)*band.w;
                         float reach = 138 - j*25;
                         layer *= 1-smoothstep(reach*.57,reach,radius);
                         layer.yz += h.yz*dot(layer.yz,bend);
@@ -153,25 +154,31 @@ Shader "PirateGame/Seascape"
                 // Broad eddies refract the short wave trains. Carry the whole
                 // patch over the swell without locking it to a texture axis.
                 float2 driftOrigin = p - t*float2(.27,-.19);
-                float2 swirl = float2(
-                    SeaBand(driftOrigin,float2(.097,-.131),.86,float2(.19*t,2.68)).x,
-                    SeaBand(driftOrigin,float2(.221,.086),.59,float2(-.125*t,4.2)).x);
-                float2 bent = p + 2.08*swirl - .19*input.swell.xy - .16*current.xy;
-                float3 seaRoll = SeaBand(bent,float2(.31,.49),.51,float2(1.14*t,3.61));
-                float3 crossSea = SeaBand(bent+seaRoll.x*.29,float2(-.39,1.05),.66,float2(1.52*t,8.31));
-                float3 wavelet = SeaBand(bent+.163*crossSea.x,float2(1.48,1.79),.43,float2(2.21*t,2.87));
+                float3 bend = SeaBand(driftOrigin,float2(.097,-.131),.86,float2(.19*t,2.68),0x1b435913u);
+                float3 twist = SeaSimplex(driftOrigin*.103 + .36*bend.x + float2(-.061,.094)*t,0x76b4b073u);
+                float2 swirl = float2(bend.x,twist.x);
+                float2 bent = p + 1.86*swirl - .19*input.swell.xy - .16*current.xy;
+
+                // The wind rolls sharpen on the leading side. Transverse
+                // eddies reshape their lips on a triangular noise lattice.
+                float3 roll = SeaBand(bent,float2(.31,.49),.51,float2(1.14*t,3.61),0x6a5fca17u);
+                roll.yz *= 1 + 1.19*roll.x;
+                float3 crossSea = SeaSimplex(bent*.53 + float2(-.29,.89)*t + roll.x*.19,0xfa913fe5u);
+                float3 wavelet = SeaBand(bent+.13*crossSea.x,float2(1.48,1.79),.43,float2(2.21*t,2.87),0x05b173edu);
                 float2 warped = bent + wavelet.x * float2(-.09,.14) + .071*crossSea.x;
-                float3 chop = SeaBand(warped,float2(-1.3,4.31),.52,float2(3.14*t,7.4));
-                float3 grain = SeaBand(warped+.032*chop.x,float2(7.12,6.39),.62,float2(4.56*t,1.2));
+                // Short wind chop and the finest glints have independent
+                // directions, phases and envelopes.
+                float3 chop = SeaSimplex(warped*2.18 + float2(-.84,1.37)*t,0x3810c19bu);
+                float3 grain = SeaBand(warped+.025*chop.x,float2(7.12,6.39),.62,float2(4.56*t,1.2),0xc57bef49u);
                 wavelet *= 1 - smoothstep(.13,.38,pixel);
                 chop *= 1 - smoothstep(.066,.19,pixel);
                 grain *= 1 - smoothstep(.019,.09,pixel);
                 float distant = smoothstep(21,68,dist);
-                float2 mid = seaRoll.yz*(.139+.117*distant) + crossSea.yz*(.127+.015*distant);
+                float2 mid = roll.yz*(.139+.117*distant) + crossSea.yz*(.059+.009*distant);
                 mid *= 1-.56*smoothstep(.24,1.2,pixel);
-                float2 small = wavelet.yz*(.081+.09*wavelet.x) + chop.yz*.029 + grain.yz*.011;
+                float2 small = wavelet.yz*(.082+.094*wavelet.x) + chop.yz*.041 + grain.yz*(.011+.006*current.z);
                 float2 slope = input.swell.xy + clamp(tilt,-.55,.55) + mid + small*(1 + .5*wash.w + .79*current.z);
-                float ridges = input.swell.z + .36*seaRoll.x + .49*crossSea.x + .32*wavelet.x;
+                float ridges = input.swell.z + .36*roll.x + .39*crossSea.x + .32*wavelet.x;
                 float3 n = normalize(float3(-slope.x,1,-slope.y));
                 float3 ray = reflect(d,n);
                 float facing = saturate(-dot(n,d));
@@ -209,27 +216,29 @@ Shader "PirateGame/Seascape"
                 sea += (subdued - ship.a * sea) * visible * (.075 + .125 * sheen);
                 // Bright points form where a small facet catches the sun.
                 float glint = saturate(dot(ray,light));
-                // Thin silver edges follow a moving change of slope. Limit
-                // the sharpest glints to clusters on exposed facets.
-                float edge = exp2(-44*(ray.y-.21)*(ray.y-.21));
-                float tips = smoothstep(.025,.46,ridges+.28*chop.x);
-                float silver = edge * (.05+.37*tips) * smoothstep(-.46,.27,lit);
-                float pin = smoothstep(.24,.48,grain.x + .52*chop.x + .23*wavelet.x);
-                float flicker = pin * tips * edge * (.82 + .82*current.z);
-                sea += shadow * float3(1,.94,.81) * (.076*pow(glint,63)+3.8*pow(glint,810)+2.2*flicker);
-                sea += shadow * float3(.77,.91,1) * silver;
+                // Only the illuminated face catches light. A band around a
+                // fixed reflection angle would draw two outlines per ripple.
+                float tips = smoothstep(.045,.51,ridges+.23*chop.x);
+                float sparkle = smoothstep(.19,.51,grain.x + .38*chop.x + .22*wavelet.x);
+                float facet = smoothstep(.023,.32,lit) * tips;
+                float silver = facet*(.27+.24*face) * (1-.53*distant);
+                float flicker = sparkle * facet * (1.1 + current.z);
+                sea += shadow * float3(1,.94,.81) * (.075*pow(glint,63)+3.8*pow(glint,810)+1.68*flicker);
+                sea += shadow * float3(.68,.88,1) * silver;
 
                 // Foam stretches into ribbons along the current. Use narrower
                 // contours between the broken caps to leave holes of blue water.
                 float2 flow = driftOrigin - .44*current.xy + .55*swirl;
-                float3 drift = SeaBand(flow,float2(.37,.73),.49,float2(7.2,9.6));
-                float3 froth = SeaBand(flow+.24*drift.x-.15*current.xy,float2(-1.43,2.19),.68,float2(3.1,8.4));
-                float speck = SeaPerlin(flow*7.81+froth.x*1.17+drift.x).x * (1-smoothstep(.04,.17,pixel));
-                float fibre = drift.x + .42*froth.x + .21*speck + .066*grain.x;
+                float3 drift = SeaBand(flow,float2(.37,.73),.49,float2(7.2,9.6),0x19f37bcdu);
+                float2 frothUV = flow + drift.yz*float2(.17,-.26) - .12*current.xy;
+                float3 froth = SeaSimplex(frothUV*1.24,0x4ea37dbbu);
+                float speck = SeaPerlin(flow*7.81+froth.x*1.17+drift.x,0x2561c59fu).x * (1-smoothstep(.04,.17,pixel));
+                float fibre = drift.x + .34*froth.x + .21*speck + .066*grain.x;
                 float w = min(.14,.32*fwidth(fibre));
                 float net = 1 - smoothstep(.009,.051+w,abs(fibre));
-                float bubbles = 1 - smoothstep(.006,.042+w,abs(froth.x-.28*speck));
-                float lace = .83*drift.x + .54*froth.x + .43*speck + .18*chop.x;
+                float film = FoamFilm(frothUV*2.55+.26*froth.x+.16*speck);
+                float bubbles = 1 - smoothstep(.018,.105+w,film);
+                float lace = .83*drift.x + .45*froth.x + .43*speck + .18*chop.x;
                 float crest = smoothstep(.39,.74,ridges + .16*chop.x);
                 float rim = smoothstep(.12,.42,wavelet.x) * smoothstep(.06,.42,ridges);
                 sea += float3(.051,.121,.128) * rim * shadow;

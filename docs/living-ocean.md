@@ -1,6 +1,6 @@
 # Water from the helm
 
-The director chose turquoise crests, dark troughs, broken white foam and two curling wake edges that grow with speed. The first passes looked icy, reflected too much of the ships and lined up in rows. The current surface uses overlapping, moving layers of Perlin noise in sea coordinates. A sharper face catches a thin highlight. Fast local currents pull threads of foam out of the wake.
+The director chose turquoise crests, dark troughs, broken white foam and two curling wake edges that grow with speed. The first passes looked icy, reflected too much of the ships and lined up in rows. Five independently seeded Perlin layers bend the wind waves. Simplex noise shapes the cross chop and eddies, and cellular noise opens holes in the foam. A highlight on the lit face replaces the paired silver contours that blurred together in the first turn capture. Fast local currents pull threads of foam out of the wake.
 
 ![Full sail during the helm turn, showing glints, the hull shadow and the two wake edges](living-ocean.png)
 
@@ -12,13 +12,13 @@ The graphical player accepts `-solo -helmTest -wakeSpeeds` for quarter, half and
 
 ## What affects play
 
-The original four swells still drive the ships. Five layers of wind waves now shape the visible surface and shared shot contacts. Run matching code on the server and clients. The 128 m square around the crew ship simulates overlapping wakes, buoy deflection and shot ripples on the GPU. Its foam, eddies, spray and small displacements stay local. They cannot steer a ship or change damage. At distance the mesh drops short waves. On hardware without the required compute support only the procedural sea and regular spray remain.
+The original four swells still drive the ships. Five layers of wind waves now shape the visible surface and shared shot contacts. Run matching code on the server and clients. The 128 m square around the crew ship simulates overlapping wakes, buoy deflection and shot ripples on the GPU. Its foam, eddies, spray and small displacements stay local. They cannot steer a ship or change damage. At distance the mesh drops short waves. On hardware without the required compute support the local wake field is unavailable. The reflective sea and spray still render.
 
 The lead can review `codex/living-ocean` independently from `codex/shot-skip`. Both start at `04ae923`. Check the optional Windward voyage changes to DeckView and Seascape before combining those branches. No new controls or placeholders. The director should judge the texture and glints in motion. Windows and a non-compute device remain untested.
 
 ## Checks and reference material
 
-Unity 6000.7.1f1 on Apple silicon passed the gunnery checks on this branch and with the skip changes. The combined player passed the speed and turn captures, coasting, cannon drill and the local server tests with two clients for a broadside and a helm disconnect. The 1280×720 window averaged 119.8 fps on deck and 120 fps at the cannon with vertical sync.
+Unity 6000.7.1f1 on Apple silicon passed the gunnery checks on this branch and with the skip changes. The combined player passed the speed and turn captures, coasting, cannon drill and the local server tests with two clients for a broadside and a helm disconnect. The 1280×720 window averaged 119.9 fps on deck and 120 fps at the cannon with vertical sync.
 
 The team wrote the shaders and simulation here. The gameplay capture comes from this project. External examples were downloaded for study only. No reference code, images or packages are distributed here.
 
