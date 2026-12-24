@@ -11,17 +11,22 @@ namespace PirateGame
     // A one-frame exposure of color and depth. Only this client sees the drawing.
     internal sealed class PauseDrawing : ScriptableRenderPass
     {
+        // Advance all pen, wash and return curves on the same faster clock.
+        const float Speed = 1.2f;
         const float DrainSeconds = .44f;
         // The pen and the color drain run together from the first frame.
         const float DrawSeconds = 1.62f;
         const float PaperStartSeconds = .50f;
         const float PaperLeadSeconds = .2f;
-        const float DrySeconds = .46f;
+        const float LetterStartSeconds = .15f;
+        const float SettleSeconds = 2;
+        const float Finish = DrawSeconds + SettleSeconds * Speed;
         const float ReturnSeconds = .62f;
         const float PaperHeight = 900;
         const float StrokeSpacing = 28;
 
         readonly Material pen = new(Resources.Load<Shader>("PauseDrawing"));
+        readonly Texture2D letters;
         readonly DeckSession deck;
         // Private randomness never consumes a roll from gameplay.
         readonly System.Random variations = new();
@@ -36,10 +41,17 @@ namespace PirateGame
         bool captured;
         public bool ReadyToPlay => lift >= .5f;
 
+        // Blend a straight ramp with smoothstep. Keep the pen moving at the
+        // ends, with its fastest pass in the middle. Absorption has its own tail.
+        static float Ease(float t) => Mathf.Lerp(t, Mathf.SmoothStep(0, 1, t), .52f);
+        static float PenClock(float time) =>
+            time < DrawSeconds ? DrawSeconds * Ease(time / DrawSeconds) : time;
+
         public PauseDrawing(DeckSession deck)
         {
             this.deck = deck;
-            pen.SetVector("_PaperFade", new Vector4(PaperStartSeconds, DrawSeconds - PaperLeadSeconds, 0, 0));
+            letters = PauseLettering.Prepare(pen, PenClock(LetterStartSeconds * Speed), Finish);
+            pen.SetVector("_PaperFade", new Vector4(PaperStartSeconds, PenClock(DrawSeconds - PaperLeadSeconds * Speed), 0, 0));
             blotAngle = (float)variations.NextDouble()*2*Mathf.PI;
             renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing;
             requiresIntermediateTexture = true;
@@ -60,19 +72,19 @@ namespace PirateGame
             {
                 // Shorten the return if the drawing was interrupted.
                 float duration = ReturnSeconds * Mathf.Lerp(.14f, 1, elapsed / DrawSeconds);
-                lift = Mathf.MoveTowards(lift, returning ? 1 : 0, Time.unscaledDeltaTime / duration);
+                lift = Mathf.MoveTowards(lift, returning ? 1 : 0, Time.unscaledDeltaTime * Speed / duration);
                 return lift < 1;
             }
             if (!captured || scene == null) return true;
             var previous = RenderTexture.active;
             // A slow capture frame should not skip the start of the color drain.
-            float step = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            float step = Mathf.Min(Time.unscaledDeltaTime, .05f) * Speed;
             if (page == null) Sketch();
-            else elapsed = Mathf.Min(elapsed + step, DrawSeconds + DrySeconds);
-            pen.SetVector("_Timing", new Vector4(elapsed, DrawSeconds, DrySeconds, DrainSeconds));
+            else elapsed = Mathf.Min(elapsed + step, Finish);
+            pen.SetVector("_Timing", new Vector4(PenClock(elapsed), DrawSeconds, SettleSeconds * Speed, DrainSeconds));
             Graphics.Blit(scene.rt, page.rt, pen, 1);
             RenderTexture.active = previous;
-            if (elapsed >= DrawSeconds + DrySeconds) ReleaseSource();
+            if (elapsed >= Finish) ReleaseSource();
             return true;
         }
 
@@ -101,26 +113,21 @@ namespace PirateGame
                 return;
             }
             if (page == null) return;
-            // Present the finished page directly. Avoid quantizing the fine
-            // paper grain through the camera's reduced-precision HDR buffer.
-            if (lift == 0 && eyes.pixelWidth == page.rt.width && eyes.pixelHeight == page.rt.height)
-            {
-                data.cameraColor = graph.ImportTexture(page);
-                return;
-            }
+            // Crop only the scene when resizing. Anchor the writing to the
+            // new screen edges, even while the drawing is lifting away.
             float aspect = (float)eyes.pixelWidth * page.rt.height / (eyes.pixelHeight * page.rt.width);
             var scale = new Vector2(Mathf.Min(1,aspect), Mathf.Min(1,1/aspect));
             var live = data.activeColorTexture;
             var desc = graph.GetTextureDesc(live);
             desc.colorFormat = page.rt.graphicsFormat;
             data.cameraColor = graph.CreateTexture(desc);
+            pen.SetVector("_Lift", new Vector4(scale.x, scale.y, Ease(lift), PaperHeight * eyes.pixelWidth / eyes.pixelHeight));
             if (lift == 0)
             {
-                graph.AddBlitPass(graph.ImportTexture(page), data.cameraColor, scale, (Vector2.one-scale)*.5f);
+                graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(graph.ImportTexture(page), data.cameraColor, pen, 5));
                 return;
             }
             pen.SetTexture("_Page", page.rt);
-            pen.SetVector("_Lift", new Vector4(scale.x, scale.y, lift, 0));
             graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(live, data.cameraColor, pen, 4));
         }
 
@@ -144,7 +151,7 @@ namespace PirateGame
 
         // Rotate into the gaps from the previous opening, then jitter each
         // drop independently. Keep the centre of the sheet clear.
-        void PlaceDrops()
+        void PlaceDrops(float paperWidth)
         {
             float Roll() => (float)variations.NextDouble();
             float sector = 2*Mathf.PI/drops.Length;
@@ -155,6 +162,9 @@ namespace PirateGame
                 float angle = blotAngle + i*sector + .38f*(Roll()-.5f);
                 var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                 var pos = Vector2.one*.5f + dir*((.32f+.125f*Roll())/Mathf.Max(Mathf.Abs(dir.x), Mathf.Abs(dir.y)));
+                // Let a drop fall off the sheet if it would read as punctuation.
+                if (PauseLettering.OverlapsInk(pos.x * paperWidth, pos.y * PaperHeight))
+                    pos = -Vector2.one;
                 drops[i] = new Vector4(pos.x, pos.y, (6.2f-1.84f*i)*(.77f+.41f*Roll()), 0);
             }
             pen.SetVectorArray("_Drops", drops);
@@ -170,7 +180,7 @@ namespace PirateGame
             marks.wrapMode = TextureWrapMode.Clamp;
             marks.filterMode = FilterMode.Bilinear;
             float paperWidth = PaperHeight*w/h;
-            PlaceDrops();
+            PlaceDrops(paperWidth);
 
             // Average edge coverage and color over successively larger neighbourhoods.
             var descriptor = new RenderTextureDescriptor(Mathf.CeilToInt(paperWidth), (int)PaperHeight,
@@ -234,6 +244,7 @@ namespace PirateGame
         public void Dispose()
         {
             Close();
+            Object.Destroy(letters);
             Object.Destroy(pen);
         }
     }

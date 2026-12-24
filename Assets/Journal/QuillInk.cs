@@ -9,11 +9,14 @@ namespace PirateGame.Journal
     {
         readonly int width, height;
         readonly Color32[] pixels;
+        readonly float[] firstTouch;
+        public float Distance { get; private set; }
         readonly float unit, weight, opacity;
         public float Flow { get; set; }
 
-        internal QuillInk(Color32[] pixels, int width, int height, float unit, JournalHand.Pen pen)
+        internal QuillInk(Color32[] pixels, int width, int height, float unit, JournalHand.Pen pen, float[] firstTouch)
         {
+            this.firstTouch = firstTouch;
             this.pixels = pixels;
             this.width = width;
             this.height = height;
@@ -88,6 +91,7 @@ namespace PirateGame.Journal
             int y1 = Math.Min(height - 1, (int)(Math.Max(a.y, b.y) + edge));
             float dx = b.x - a.x, dy = b.y - a.y;
             float inv = 1 / (dx * dx + dy * dy + .0001f);
+            float length = firstTouch == null ? 0 : (b - a).magnitude;
             float density = opacity * Math.Min(1, Flow * .75f + .32f);
             for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
@@ -104,8 +108,12 @@ namespace PirateGame.Journal
                 uint grain = unchecked((uint)(index * 747796405));
                 grain ^= grain >> 16;
                 alpha *= density * (.84f + (grain & 255) * .00062f);
+                // A crossing stroke must not erase an earlier line until the nib returns.
+                if (firstTouch != null && pixels[index].a == 0 && alpha >= 1)
+                    firstTouch[index] = Distance + length * t;
                 if (alpha > pixels[index].a) pixels[index].a = (byte)alpha;
             }
+            Distance += length;
         }
     }
 }

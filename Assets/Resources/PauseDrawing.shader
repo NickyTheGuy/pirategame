@@ -11,7 +11,10 @@ Shader "Hidden/PirateGame/PauseDrawing"
         float4 _Timing; // elapsed, drawing, drying and desaturation times in seconds
         float2 _PaperFade; // start and end times in seconds from opening
         sampler2D _BlitTexture, _Page;
-        float4 _Lift; // page scale and return progress
+        float4 _Lift; // page scale, return progress and current width in paper units
+        sampler2D _Letters;
+        float4 _InkRect[4], _InkSample[4];
+        float4 _Quill; // atlas texel size, pen start and absorption time
 
         // Inverse depth varies linearly on a plane. Its second differences
         // pick out the direction of maximum bend on a curved surface.
@@ -217,7 +220,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
             // Let the leading contours build as color drains. Paper opacity
             // never gates the pen, even when the scene is still pure gray.
             float local = _Timing.x - marks.a*_Timing.y;
-            float dry = smoothstep(.012,_Timing.z,local);
+            float dry = .38*smoothstep(.012,.46,local) + .62*smoothstep(.04,_Timing.z,local);
             float stroke = smoothstep(-.105,.055,local);
             float2 spread = (.40 + dry*1.06)/_Paper.xy;
             float2 other = float2(-spread.x,spread.y);
@@ -225,11 +228,11 @@ Shader "Hidden/PirateGame/PauseDrawing"
                          tex2D(_Marks,uv+other).r + tex2D(_Marks,uv-other).r;
             float bleed = wick*.25*dry*saturate(2.35-2*marks.b);
             float wash = smoothstep(_PaperFade.x,_PaperFade.y,_Timing.x);
-            float pressure = lerp(.21*smoothstep(-.22,-.06,local),1.43-.49*dry,stroke);
+            float pressure = lerp(.21*smoothstep(-.22,-.06,local),.78+.16*dry,stroke);
             float shade = marks.g*lerp(.42*wash,1,smoothstep(.03,.25,local));
             float2 hatch = tex2D(_Hatches,uv).rg;
             float age = _Timing.x - _Timing.y*hatch.g/max(hatch.r,.0001);
-            float pen = smoothstep(-.06,.04,age)*(1.26-.26*smoothstep(.03,.23,age));
+            float pen = smoothstep(-.06,.04,age)*(.79+.21*smoothstep(.03,_Timing.z,age));
             float ink = marks.r*pressure + bleed*.42 + saturate(shade+hatch.r*pen);
             ink *= smoothstep(0,.22,_Timing.x);
             // Lay the ink over the grayscale exposure at full strength. Only
@@ -260,11 +263,70 @@ Shader "Hidden/PirateGame/PauseDrawing"
             return o;
         }
 
+        // The two channels are coverage and the time the nib first reached
+        // the fibre. Filter both before dividing, so thin joins write in order.
+        float3 deposit(float2 at, float2 dx, float2 dy, float clock)
+        {
+            float2 mark = tex2Dgrad(_Letters,at,dx,dy).rg;
+            float touch = mark.g/max(mark.r,.0001);
+            float age = clock - touch;
+            // Each sample retains its own age even where a new loop crosses
+            // an old one. No part of the spread retracts once the ink arrives.
+            return mark.r * smoothstep(float3(0,.024,.17),float3(.024,.68,_Quill.w-touch),age);
+        }
+
+        float3 lettering(float3 background, float2 uv)
+        {
+            float clock = _Timing.x - _Quill.z;
+            float2 p = float2(uv.x*_Lift.w, (1-uv.y)*_Paper.y);
+            float2 stepX = ddx(p), stepY = ddy(p);
+            [branch] if (clock <= 0 || p.x > 312 || p.y < 410) return background;
+            int row = p.y < 600 ? 0 : p.y < 718 ? 1 : p.y < 798 ? 2 : 3;
+            float4 rect = _InkRect[row];
+            float2 local = p - rect.xy;
+            [branch] if (any(local < -8) || any(local > rect.zw + 8)) return background;
+
+            float4 mapping = _InkSample[row];
+            float2 scale = mapping.zw * _Quill.xy;
+            float2 dx = stepX*scale, dy = stepY*scale;
+            float tooth = noise(p*1.6);
+            float pulp = noise(p*.52+13);
+            float fibres = noise(p*float2(.38,2.3)+9);
+            float2 rough = float2(tooth-.5, fibres-.5)*.48 + (pulp-.5)*.32;
+            float2 at = mapping.xy*_Quill.xy + (local+rough)*scale;
+            float3 core = deposit(at,dx,dy,clock);
+            // Deposit a fine line, then let the ink reach nearby fibres first
+            // and the more distant, irregular edges of the stain last.
+            float2 wick = scale*(.48+.50*pulp);
+            float2 across = float2(wick.x,-wick.y);
+            float nearInk = .25*(deposit(at+wick,dx,dy,clock).y + deposit(at-wick,dx,dy,clock).y
+                          + deposit(at+across,dx,dy,clock).y + deposit(at-across,dx,dy,clock).y);
+            float2 edge = scale*float2(1.32+.94*pulp,1.12+.78*fibres);
+            float farInk = .25*(deposit(at+float2(edge.x,0),dx,dy,clock).z + deposit(at-float2(edge.x,0),dx,dy,clock).z
+                         + deposit(at+float2(0,edge.y),dx,dy,clock).z + deposit(at-float2(0,edge.y),dx,dy,clock).z);
+            float load = core.x*1.1 + core.y*.12 + nearInk*1.28 + farInk*(.58+.68*tooth);
+            if (load < .001) return background;
+            float gap = smoothstep(.71,.93,tooth*.62+fibres*.38);
+            float strength = saturate(load) * (.96 - gap*.35 - .11*(1-fibres));
+            float3 ink = float3(.174,.094,.044) * (.71 + .46*pulp + .42*tooth);
+            // Lighten only paper immediately beneath and beside the writing.
+            float3 base = LinearToGammaSpace(background);
+            float reserve = saturate(load*.86);
+            base = lerp(base, max(base,float3(.83,.756,.65)),reserve*.58);
+            return GammaToLinearSpace(lerp(base,ink,strength));
+        }
+
+        float4 Present(v2f_img i) : SV_Target
+        {
+            float2 uv = (i.uv-.5)*_Lift.xy+.5;
+            return float4(lettering(tex2D(_BlitTexture,uv).rgb,i.uv),1);
+        }
+
         float4 Lift(v2f_img i) : SV_Target
         {
             float2 uv = (i.uv-.5)*_Lift.xy+.5;
             float2 pos = float2(uv.x,1-uv.y);
-            float3 page = tex2D(_Page,uv).rgb;
+            float3 page = lettering(tex2D(_Page,uv).rgb,i.uv);
             float3 live = tex2D(_BlitTexture,i.uv).rgb;
             // Retract the dark strokes as the whole live scene comes through.
             // An interrupted drain restores only the color already lost.
@@ -440,6 +502,14 @@ Shader "Hidden/PirateGame/PauseDrawing"
             #pragma target 3.5
             #pragma vertex FullScreen
             #pragma fragment Lift
+            ENDCG
+        }
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex FullScreen
+            #pragma fragment Present
             ENDCG
         }
     }

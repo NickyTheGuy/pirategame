@@ -67,7 +67,7 @@ Look at a free gun and left-click or press E to take it. Aim with the mouse or a
 
 The camera looks down the barrel. The hollow ring represents the gun's spread. It stays the same size through aiming, waves and reload. All current guns share a 1.1° half-angle. Guns elevate to 34° to reach high canvas. The ball inherits the muzzle's motion, then travels independently under gravity and air resistance. A wave can intercept a low shot.
 
-For testing, enable **Settings → Cannon guide (debug)** from the main or pause menu. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
+For testing, enable **Settings → Cannon guide (debug)** from the main menu. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
 
 [Inspection line](fleet-inspection.png) · [Patrol formation](fleet-column.png) · [Torn canvas](fleet-torn.png)
 
@@ -110,6 +110,18 @@ The Shipwright uses the Red Jackal hull and its equipped gun and sail meshes.
 The gameplay camera shows the galley in the single port bay after applying the refit.
 
 ![Galley installed in the hold on the port side of the Red Jackal](red-jackal-galley.png)
+
+## Handwritten pause preview
+
+Press **Esc** while walking, at a cannon or at the helm. The current view drains to gray and turns into an ink drawing. Press **Esc** again to resume, or reverse the transition mid-stroke. Solo play resumes halfway through the return. A multiplayer crew keeps playing throughout.
+
+The director chose the [journal hand](journal-hand.md) for this pass. The supplied layout puts **Carry On** halfway down the left edge and groups **Adjust**, **Keys** and **Abandon** at the lower left. These labels are visual only. Use the main menu for settings. Hover, actions and a potential Old English treatment remain open for the director.
+
+After reviewing the first capture, the director asked for a finer, looser hand. Settling means the ink spreads into the paper and keeps the extra width. The nib starts narrow, then ink reaches the surrounding fibres in two stages. Check the joins in **Carry On** and **Adjust** against the rigging.
+
+The director requested a 20% faster transition with a quicker middle and gentler ends. The first pen stroke starts 150 ms into the drawing. The lower entries follow at short intervals. The paper reaches full opacity at 1.15 seconds, 200 ms before the last background strokes. The ink then keeps spreading for two more seconds. The full return takes about 0.52 seconds and can start at any time. Slow frames can extend the opening.
+
+Mac playtests covered repeated Esc presses, reversing the fade, resizing to 960 × 540 and walking before the fade ended. In a 1440 × 900 cannon capture, all four words gained ink during settling and then held still. A second sailor kept moving on a local dedicated server. The journal checks passed. Windows rendering and the director’s review of the new pacing remain open.
 
 ## Verification
 

@@ -13,13 +13,13 @@ namespace PirateGame.Journal
         public struct Pen
         {
             public int Seed;
-            public float XHeightPixels, LineHeightPixels;
+            public float XHeightPixels, LineHeightPixels, LowercaseScale;
             public float SlantDegrees, Variation, Weight;
             public Color32 Ink;
 
             public static Pen Logbook => new Pen
             {
-                Seed = 1729, XHeightPixels = 16, LineHeightPixels = 59,
+                Seed = 1729, XHeightPixels = 16, LineHeightPixels = 59, LowercaseScale = 1,
                 SlantDegrees = 47, Variation = 1, Weight = .94f, Ink = new Color32(58, 28, 13, 240)
             };
         }
@@ -52,6 +52,7 @@ namespace PirateGame.Journal
             this.width = width;
             this.height = height;
             pen.Variation = Mathf.Clamp(pen.Variation, 0, 1.5f);
+            if (pen.LowercaseScale <= 0) pen.LowercaseScale = 1;
             this.pen = pen;
             unit = pen.XHeightPixels / 10;
             shear = (float)Math.Tan(Mathf.Clamp(pen.SlantDegrees, 0, 58) * Math.PI / 180);
@@ -136,14 +137,20 @@ namespace PirateGame.Journal
             target.Apply();
         }
 
-        public void Draw(Color32[] pixels, int page = 0)
+        public void Draw(Color32[] pixels, int page = 0) => Trace(pixels, null, page);
+
+        // Optional distance along the pen path for each inked pixel. Divide by
+        // the total length to replay the handwriting independently of frame rate.
+        internal float Trace(Color32[] pixels, float[] firstTouch, int page = 0)
         {
-            if (pixels.Length != width * height || page < 0 || page >= PageCount)
+            if (pixels.Length != width * height || (firstTouch != null && firstTouch.Length != pixels.Length)
+                || page < 0 || page >= PageCount)
                 throw new ArgumentOutOfRangeException();
-            var quill = new QuillInk(pixels, width, height, unit, pen);
+            var quill = new QuillInk(pixels, width, height, unit, pen, firstTouch);
             int first = page * capacity;
             for (int i = first; i < Math.Min(first + capacity, lines.Count); i++)
                 WriteLine(quill, i, height - unit * 36 - (i - first) * pen.LineHeightPixels);
+            return quill.Distance;
         }
 
         static bool Small(char c) => c >= 'a' && c <= 'z';
@@ -187,7 +194,7 @@ namespace PirateGame.Journal
                 float reach = 1 + Vary(.19f);
                 // The journal's low, quick bowls leave room for much taller loops.
                 // Keep the long strokes independent of the height of a small letter.
-                float bowl = small ? .82f + Vary(.07f) : .97f;
+                float bowl = small ? .82f * pen.LowercaseScale + Vary(.07f) : .97f;
                 // A particularly long, steep flourish can overhang its advance.
                 // Ease the whole letter back at the edge instead of clipping its tip.
                 float ascent = 10 * bowl + 18 * reach;

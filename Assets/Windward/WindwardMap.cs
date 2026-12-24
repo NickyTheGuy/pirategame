@@ -117,7 +117,7 @@ namespace PirateGame
         }
         void OnGUI()
         {
-            if(!deck || !deck.IsSolo || !deck.Playing || deck.InMenu || deck.Shipyard.IsOpen ||
+            if(!deck || !deck.IsSolo || !deck.Playing || deck.DrawingVisible || deck.Shipyard.IsOpen ||
                Keyboard.current==null || !Keyboard.current.mKey.isPressed)return;
             float w=Mathf.Min(Screen.width*.93f,Screen.height*1.395f), h=w*2/3;
             var r=new Rect((Screen.width-w)/2,(Screen.height-h)/2,w,h);
