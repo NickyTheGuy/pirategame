@@ -4,15 +4,25 @@
 
 The lead chose the **normal ocean**. Keep the Red Jackal's handling, persistent helm controls, waves and working stations. See [combat direction](design-direction.md) for the wider damage and crew decisions.
 
-**Phase 1 playtest.** The lead chose a crossing from starboard, unlimited preparation at spawn and a close brawler. The [port practice brig](red-jackal.md#practice-gunnery) stays 38 m away. Sail straight at half sail for contact. Look for a turn toward you, then a broadside at roughly 30–40 m. The patrol can chase at 8 m/s and turns a little wider than the Jackal. Try outrunning it at full sail. Neither brig returns fire yet.
+**Phase 1 playtest.** The lead chose a crossing from starboard, unlimited preparation at spawn and a close brawler. The [port practice brig](red-jackal.md#practice-gunnery) stays 38 m away. Sail straight at half sail for contact. Look for a turn toward you, then a broadside at roughly 30–40 m. The patrol can chase at 8 m/s and turns a little wider than the Jackal. Try outrunning it at full sail. The anchored brig remains a quiet practice target.
 
-The lead chose 120 m for spotting and 180 m for pursuit. The first tuning uses a 55 m patrol circle centered 202 m ahead and seven seconds of searching on the last known course after losing sight or range. The anchored hull can block sight. A shot directed at the patrol or a hit can start a chase. The lead will judge whether the turns leave enough time on target before we add enemy fire.
+The lead chose 120 m for spotting and 180 m for pursuit. The first tuning uses a 55 m patrol circle centered 202 m ahead and seven seconds of searching on the last known course after losing sight or range. The anchored hull can block sight. A shot directed at the patrol or a hit can start a chase. The lead accepted the first movement playtest and the combined crew, damage and rudder build.
 
 Try sailing past unnoticed, approaching in view, firing first from beyond sight range, drawing the brig into a circle, escaping and re-engaging. Check that shots still land where the moving hull and canvas are. Repeat solo and with two clients on a dedicated server, including a helm handoff. Can the crew tell when the patrol commits, and can both ships keep their guns in play without long empty turns?
 
 ![The British brig passing to port at 37.5 m from the helm](patrol-pass.png)
 
-**Captain handoff.** Solo and dedicated crew tests reached a mutual broadside after sailing straight at half sail. Both clients reported 37.7 m after a helm handoff. Solo checks covered escape and moving hull and sail contacts. The multiplayer damage drill used anchored targets. The lead still needs to judge the time between passes and the window for a second shot. See [verification steps](red-jackal.md#verification).
+**Phase 1 handoff.** Solo and dedicated crew tests reached a mutual broadside after sailing straight at half sail. Both clients reported 37.7 m after a helm handoff. Solo checks covered escape and moving hull and sail contacts. The multiplayer damage drill used anchored targets. See [verification steps](red-jackal.md#verification).
+
+## Phase 2 · Rolling broadside
+
+The lead chose a quick bow-to-stern pair. The patrol opens fire when a clear shot is within the guns’ physical reach. There is no extra distance cutoff. The aft gun follows 0.45 seconds later on the next simulation tick if it still bears. Each gun reloads in 3.2 seconds. Losing sight or sinking cancels an unfinished pair. Cannonballs already airborne finish their flight.
+
+Take the wheel and tap **W** twice. Watch for the two muzzle flashes as the brig turns. Leave the helm to shoot, or try spoiling the second shot by turning away. Check **Tab** for damage. The lead chose 25 damage per hull strike so solo captains have time to respond. Two hits in the same section open a leak. Use existing patches and bailing below deck. Sail and spar hits are cosmetic in this pass.
+
+![Aft flash during the patrol’s second pair, seen from the helm](rolling-broadside.png)
+
+**Captain handoff.** The first range drill hit a stationary Jackal too often, so the gunners now estimate bearing and elevation separately from cannon spread. In 20 close encounters starting 35 m apart, 95 of 225 resolved shots connected, including 56 hull strikes. The split was 38 of 114 at rest and 57 of 111 at half sail. These are measurements from one seeded drill, not hit quotas. Two clients traded the helm during a 37.6 m pass and agreed on impact times, positions and 92% hull integrity. Internet latency remains untested. The lead still needs to judge how readable the flashes are from the wheel and whether solo damage pressure feels right. There is no new cannon audio or individual gun crew simulation.
 
 ## Agreed encounter behavior
 
