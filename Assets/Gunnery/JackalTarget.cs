@@ -10,6 +10,8 @@ namespace PirateGame.Gunnery
     {
         const int Planks = 11, Spars = 12, Cloth = 13;
         readonly PhysicsScene geometry;
+        internal delegate void CrewQuery(ref CharacterSweep shot);
+        internal CrewQuery CheckCrew;
         readonly Transform[] folds = new Transform[2];
         Ocean.Frame previous, current;
         float hoist=-1;
@@ -149,8 +151,18 @@ namespace PirateGame.Gunnery
             var from = Local(At(start),a);
             var delta = Local(At(end),b)-from;
             float length = delta.magnitude;
-            if (length < .00001f || !geometry.SphereCast(from,PatrolRange.Radius,delta/length,out var hit,
-                length,(1<<Planks)|(1<<Cloth)|(1<<Spars),QueryTriggerInteraction.Ignore)) return false;
+            if (length < .00001f) return false;
+            bool found = geometry.SphereCast(from,PatrolRange.Radius,delta/length,out var hit,
+                length,(1<<Planks)|(1<<Cloth)|(1<<Spars),QueryTriggerInteraction.Ignore);
+            var shot = new CharacterSweep(from,delta,found ? hit.distance : float.PositiveInfinity);
+            CheckCrew?.Invoke(ref shot);
+            if (shot.Found)
+            {
+                float when = Mathf.Lerp(start,end,shot.Fraction);
+                contact = shot.Contact(At(when),when);
+                return true;
+            }
+            if (!found) return false;
             float time = Mathf.Lerp(start,end,hit.distance/length);
             var pose = At(time);
             int layer = hit.collider.gameObject.layer;

@@ -97,6 +97,13 @@ namespace PirateGame.Shipwright
             foreL.Turn(-4-hold-press*28-gun*15-bail*26,-hold*.17f);
             foreR.Turn(-6-press*(71-50*strike)-gun*(16+9*wave)-bail*(55-lift*51));
             handL.Turn(hold+3);
+            if (action==TaskAtSea.Stunned)
+            {
+                chest.Turn(30+4*wave,0,5*sway);
+                neck.Turn(22);
+                armL.Turn(-35,0,14); armR.Turn(-33,0,-14);
+                foreL.Turn(-78); foreR.Turn(-64);
+            }
             Tool(ref mallet,"Mallet",press>0,-12+88*strike);
             Tool(ref pail,"Pail",bail>0,94*Mathf.Pow(1-lift,3));
         }
@@ -126,6 +133,7 @@ namespace PirateGame.Shipwright
                 var m=bodies[i];
                 if(m!=null && m.Recruit!=pose.Recruit) { Remove(i); m=null; }
                 if(pose.Recruit==0) continue;
+                if(pose.Health.Dead) { if(m!=null) Remove(i); continue; }
                 if(m==null)
                 {
                     var h=hands.Find(pose.Recruit);

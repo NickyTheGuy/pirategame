@@ -170,24 +170,13 @@ namespace PirateGame.Gunnery
                 for (int i=PatrolBattery.Start(tier);i<PatrolBattery.Start(tier+1);i++)
                     patrol[i]=PatrolMount(target.ship,model,i);
             target.planks = new PlankDamage(target.ship, view.Finish);
-            PirateModel Post(int role,Vector3 feet,float yaw)
+            target.hands=new PirateModel[session.Range.Watch[index].Length];
+            for (int i=0; i<target.hands.Length; i++)
             {
-                var m=new PirateModel(role,target.ship);
-                m.Root.localPosition=feet;
-                m.Root.localRotation=Quaternion.Euler(0,yaw,0);
-                return m;
+                var m=target.hands[i]=new PirateModel(i==0 ? 5 : i==1 ? 6 : 4,target.ship);
+                m.Root.localPosition=PatrolRange.Post(tier,i);
+                m.Root.localRotation=Quaternion.Euler(0,i==0 ? 180 : i==1 ? -81 : 84,0);
             }
-            var crew=new System.Collections.Generic.List<PirateModel>();
-            crew.Add(Post(5,tier==0 ? new Vector3(0,.45f,-9.545f) : tier==1 ? new Vector3(0,.9f,-11.469f) : new Vector3(0,1.1f,-13.169f),180));
-            crew.Add(Post(6,new Vector3(-1.06f,0,tier==0?6.28f:tier==1?7.81f:10.67f),-81));
-            for (int i=PatrolBattery.Start(tier);i<PatrolBattery.Start(tier+1) && PatrolBattery.Side(i)<0;i++)
-            {
-                var p=PatrolBattery.Pivot(i);
-                float x=tier==0?1.154f:tier==1?1.4f:-p.x-1.62f;
-                crew.Add(Post(4,new Vector3(x,0,p.z+(tier==0?-.887f:.135f)),84));
-                if (tier==0) break;
-            }
-            target.hands=crew.ToArray();
             target.ship.gameObject.SetActive(false);
             return target;
         }
@@ -206,13 +195,23 @@ namespace PirateGame.Gunnery
                 if (!visible) continue;
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
                 b.rudder.Set(state.Helm);
-                if (pos.sqrMagnitude<70*70) foreach(var sailor in b.hands) sailor.Pose(TaskAtSea.Ready,sea.Time);
                 bool near=pos.sqrMagnitude<105*105;
                 if (b.near!=near)
                 {
                     foreach (var part in b.details) part.forceRenderingOff=!near;
-                    foreach (var hand in b.hands) hand.Root.gameObject.SetActive(near);
                     b.near=near;
+                }
+                for (int j=0;j<b.hands.Length;j++)
+                {
+                    ref var hand=ref session.Range.Watch[i][j];
+                    var model=b.hands[j];
+                    bool show=near && !hand.Health.Dead;
+                    if (model.Root.gameObject.activeSelf!=show) model.Root.gameObject.SetActive(show);
+                    if (!show) continue;
+                    model.Root.localPosition=hand.Feet;
+                    var action=hand.Health.Disabled ? TaskAtSea.Stunned :
+                        hand.Feet!=PatrolRange.Post(state.Tier,j) ? TaskAtSea.Walk : TaskAtSea.Ready;
+                    model.Pose(action,sea.Time);
                 }
                 b.ensign.Wave(sea.Time, pose.rotation, state.Speed);
                 b.pennant.Wave(sea.Time, pose.rotation, state.Speed);
@@ -399,7 +398,7 @@ namespace PirateGame.Gunnery
             DrawTargets();
             bool active = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
-            reticle.enabled = active && !session.Piloting && !GuideVisible;
+            reticle.enabled = active && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
             if (reticle.enabled && selected >= 0)
             {
                 // A fixed accuracy cue, independent of predicted hits, ship motion and reload.

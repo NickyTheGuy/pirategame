@@ -68,6 +68,7 @@ namespace PirateGame
         {
             float vertical;
             byte pressed;
+            internal System.Func<Vector3,Vector3,bool> Blocked;
 
             // Below the rim the sides are solid. Enter the stairs from the lower landing,
             // or step off any edge of the opening above.
@@ -96,12 +97,15 @@ namespace PirateGame
                 bool stairs = Opening(feet.x,feet.z);
                 Vector3 delta = direction * (Speed * dt);
                 if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
-                if (CanMove(feet,feet.x+delta.x,feet.z,empty)) feet.x += delta.x;
+                if (delta.x != 0 && CanMove(feet,feet.x+delta.x,feet.z,empty) &&
+                    Blocked?.Invoke(feet,feet+Vector3.right*delta.x) != true) feet.x += delta.x;
                 float next = feet.z + delta.z;
                 // A grounded step over the last tread clears the forward coaming.
-                if (stairs && grounded && next >= Rim && feet.z >= Foot)
-                    feet.y = 0;
-                if (CanMove(feet,feet.x,next,empty)) feet.z = next;
+                var candidate = feet;
+                if (stairs && grounded && next >= Rim && feet.z >= Foot) candidate.y = 0;
+                if (delta.z != 0 && CanMove(candidate,feet.x,next,empty) &&
+                    Blocked?.Invoke(feet,candidate+Vector3.forward*delta.z) != true)
+                    feet = candidate+Vector3.forward*delta.z;
                 float floor = Surface(feet);
                 if (grounded && (down & Jump) != 0 && feet.y >= 0) vertical = 5.2f;
                 else if (grounded && (stairs || floor >= feet.y - .23f)) feet.y = floor;

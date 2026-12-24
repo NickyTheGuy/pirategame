@@ -15,6 +15,7 @@ namespace PirateGame
             void Reset(float time)
             {
                 Range.Reset();
+                Respawn(LocalId,crew[LocalId]);
                 Enemy = new PatrolBattery();
                 Hull = new HullDamage();
                 ship = new Sailing();
@@ -166,6 +167,14 @@ namespace PirateGame
                 GunsOnly(Mathf.CeilToInt(Mathf.Max(lower,centre)/dt)+1);
                 Verify(gun.Traverse==0 && gun.Elevation==0,"stand down "+label);
                 Verify(Shots()==fired,"hold fire behind ally "+label);
+                // Leave the line of fire clear but remove the fore gunner.
+                // Only the other pairs on II and III can resume the volley.
+                ally.Position=ship.Ship.Position+Vector2.up*100;
+                ref var casualty=ref Range.Watch[id][^1];
+                casualty.Health.CannonHit(Vector3.right);
+                casualty.Health.CannonHit(Vector3.right);
+                GunsOnly(300);
+                Verify(gun.Shot==1 && (tier==0 ? Shots()==fired : Shots()>fired),"gunner loss "+label);
                 Debug.Log($"Friendly cover {label}, no follow-up shots, return to rest {Mathf.Max(lower,centre):F2}s");
             }
             Reset(0);
@@ -182,6 +191,7 @@ namespace PirateGame
             Range.Brigs[0].Position = new Vector2(23,200);
             Verify(!Range.ClearGunLane(1,muzzle,shot,0,2),"moored ally");
             Debug.Log("Patrol ally checks passed on both sides of all three tiers");
+            Respawn(LocalId,crew[LocalId]);
             Hull = new HullDamage();
             Range.Reset();
             Enemy = new PatrolBattery();

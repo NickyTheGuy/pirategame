@@ -38,6 +38,7 @@ namespace PirateGame.Gunnery
                 GunCycle.Impact.Canvas => new Color(.9f,.53f,1),
                 GunCycle.Impact.Water => new Color(.25f,1,1),
                 GunCycle.Impact.Spar => Ivory,
+                GunCycle.Impact.Character => new Color(1,.32f,.24f),
                 _ => new Color(1,.56f,.09f)
             };
             // Show the future contact on the plank as the gunner sees it NOW, even when

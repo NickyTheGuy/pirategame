@@ -46,9 +46,16 @@ namespace PirateGame
 
         void ApplyHelm(ulong id, Sailing.Request request)
         {
-            if (Hull.Lost || !crew.TryGetValue(id, out var sailor) || Battery.Held(id) >= 0 ||
+            if (Hull.Lost || !crew.TryGetValue(id, out var sailor) || sailor.Health.Disabled || Battery.Held(id) >= 0 ||
+                (request.Order == Order.Take && Blocked(id,HelmStance,HelmStance)) ||
                 !sailing.Apply(id, sailor.Pose.Feet, request)) return;
             if (request.Order != Order.Take && request.Order != Order.Release) return;
+            if (request.Order == Order.Take)
+            {
+                sailor.BeforeHelm = sailor.Pose.Feet;
+                sailor.Pose.Feet = HelmStance;
+            }
+            else if (!Blocked(id,sailor.BeforeHelm,sailor.BeforeHelm)) sailor.Pose.Feet = sailor.BeforeHelm;
             Hull.Release(id);
             sailor.Input.Move = Vector2.zero;
             sailor.Input.Buttons = 0;

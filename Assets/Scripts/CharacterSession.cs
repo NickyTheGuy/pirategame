@@ -1,0 +1,102 @@
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
+using UnityEngine;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        internal CharacterHealth LocalHealth =>
+            Playing && crew.TryGetValue(LocalId,out var me) ? me.Health : default;
+
+        // The pilot's authoritative position is the stance shown at the wheel.
+        // Hires keep their existing station IDs even if the other hire leaves.
+        void CheckCrew(ref CharacterSweep shot)
+        {
+            if (Hull.Lost) return;
+            foreach (var pair in crew)
+                if (!pair.Value.Health.Dead) shot.Test(pair.Key,pair.Value.Pose.Feet);
+            for (int i=0; i<Watch.Poses.Length; i++)
+            {
+                ref var hand = ref Watch.Poses[i];
+                if (hand.Recruit != 0 && !hand.Health.Dead) shot.Test(CrewWatch.Id(i),hand.Feet);
+            }
+        }
+
+        internal void HitSailor(PatrolRange.Contact hit)
+        {
+            if ((!solo && !network.IsServer) || Hull.Lost || hit.Kind != GunCycle.Impact.Character) return;
+            ulong id = hit.Sailor;
+            if (!crew.TryGetValue(id,out var sailor))
+            {
+                Watch.Hit(id,hit.Travel,Battery,Hull);
+                return;
+            }
+            sailor.Health.CannonHit(hit.Travel);
+            sailor.Input = default;
+            sailing.Release(id);
+            Battery.Release(id);
+            Hull.Release(id);
+        }
+
+        internal bool Blocked(ulong id, Vector3 from, Vector3 to)
+        {
+            foreach (var pair in crew)
+                if (pair.Key != id && !pair.Value.Health.Dead &&
+                    CharacterBody.Blocks(from,to,pair.Value.Pose.Feet)) return true;
+            for (int i=0; i<Watch.Poses.Length; i++)
+            {
+                ref var hand = ref Watch.Poses[i];
+                if (hand.Recruit != 0 && !hand.Health.Dead && CrewWatch.Id(i) != id &&
+                    CharacterBody.Blocks(from,to,hand.Feet)) return true;
+            }
+            return false;
+        }
+
+        internal Vector3 FreeSpawn(ulong id, Vector3 preferred)
+        {
+            if (!Blocked(id,preferred,preferred)) return preferred;
+            for (ulong i=1; i<=6; i++)
+            {
+                var slot = DeckLayout.Spawn(i);
+                if (!Blocked(id,slot,slot)) return slot;
+            }
+            // Room for late arrivals even if all six starting positions are occupied.
+            for (float z=-6.9f; z<-.9f; z+=.65f)
+            for (float x=-1.3f; x<=1.31f; x+=.65f)
+            {
+                var slot = new Vector3(x,0,z);
+                if (Mathf.Abs(x) <= DeckLayout.WidthAt(z)-.49f &&
+                    DeckLayout.StationClear(x,z,false,Battery.EmptyMask) && !Blocked(id,slot,slot)) return slot;
+            }
+            return preferred;
+        }
+
+        Sailor JoinDeck(ulong id)
+        {
+            var sailor = new Sailor();
+            Respawn(id,sailor);
+            return sailor;
+        }
+
+        void Respawn(ulong id, Sailor sailor)
+        {
+            sailor.Pose = new Pose { Feet = FreeSpawn(id,DeckLayout.Spawn(id)) };
+            sailor.Motion = new DeckLayout.Motion { Blocked = (from,to) => Blocked(id,from,to) };
+            sailor.Health = default;
+            sailor.Input = default;
+        }
+
+        void Recover(ulong id, Sailor sailor, float dt)
+        {
+            var delta = sailor.Health.Step(dt);
+            sailor.Input = default;
+            if (sailor.Health.Dead)
+            {
+                if (sailor.Health.Remaining <= 0) Respawn(id,sailor);
+                return;
+            }
+            sailor.Motion.Step(ref sailor.Pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);
+        }
+    }
+}
