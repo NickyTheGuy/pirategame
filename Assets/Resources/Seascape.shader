@@ -13,7 +13,10 @@ Shader "PirateGame/Seascape"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             float4 _Waves[4], _Voyage;
             float4x4 _ToSea;
-            float _Speed, _Foundering;
+            float _Speed, _Foundering, _Archipelago;
+            TEXTURE2D(_Sounding);
+            SAMPLER(sampler_Sounding);
+            float4 _ChartBasis;
             float4 _HoldBounds, _ProfileStep;
             TEXTURE2D(_HoldWidths);
             SAMPLER(sampler_HoldWidths);
@@ -31,6 +34,9 @@ Shader "PirateGame/Seascape"
                 o.sea = 0;
                 #if defined(JACKAL_WATER)
                 {
+                    // Extend only the outermost row. Preserve the original near-ship wave grid.
+                    if (_Archipelago > .5)
+                        pos.xz += sign(pos.xz)*step(320.0,abs(pos.xz))*9400.0;
                     float2 xz = pos.xz + _Voyage.xy;
                     float rise = 0;
                     [unroll] for (int i=0; i<4; i++)
@@ -46,6 +52,9 @@ Shader "PirateGame/Seascape"
                 #endif
                 float3 p = TransformObjectToWorld(pos);
                 o.clipPos = TransformWorldToHClip(p);
+                #if !defined(JACKAL_WATER)
+                if (_Archipelago > .5) o.clipPos.z = UNITY_RAW_FAR_CLIP_VALUE * o.clipPos.w;
+                #endif
                 o.ray = p - _WorldSpaceCameraPos;
                 return o;
             }
@@ -118,7 +127,15 @@ Shader "PirateGame/Seascape"
                 foam += saturate((wake+crash*2)*_Speed*1.7)*(1-smoothstep(16,49,aft));
                 sea = lerp(sea,float3(.81,.98,.95),saturate(foam)*smoothstep(.28,.64,mottling));
                 sea = lerp(sea,float3(.045,.21,.34),smoothstep(50,180,dist)*.68);
-                return half4(lerp(sea,haze,smoothstep(105,265,dist)),1);
+                if (_Archipelago > .5)
+                {
+                    float2 basis = _ChartBasis.zw;
+                    float2 location = _ChartBasis.xy + float2(dot(basis,p),dot(float2(-basis.y,basis.x),p));
+                    float2 uv = location / float2(24000,16000);
+                    float depth = SAMPLE_TEXTURE2D(_Sounding,sampler_Sounding,float2(uv.x,1-uv.y)).r * 51;
+                    sea = lerp(sea,float3(.05,.59,.53),.55*(1-smoothstep(2,20,depth)));
+                }
+                return half4(lerp(sea,haze,(_Archipelago > .5 ? smoothstep(180,7300,dist) : smoothstep(105,265,dist))),1);
                 #endif
             }
             ENDHLSL
