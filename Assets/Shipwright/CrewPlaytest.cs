@@ -145,7 +145,7 @@ namespace PirateGame.Shipwright
                     ref var brig = ref range.Brigs[0];
                     if (trial == "turn") Check(switched, "changed broadside");
                     else if (trial == "canvas")
-                        Check(brig.Jib.Hits + brig.Fore.Hits + brig.Aft.Hits > 0, "sail fallback");
+                        Check(brig.Fore.Hits + brig.ForeTop.Hits + brig.Aft.Hits + brig.MainTop.Hits > 0, "sail fallback");
                     else
                         Check(station == (trial == "stern" ? 1 : 0) && battery.Guns[station].Shot >= 3 &&
                             brig.Health < 100, trial + " repeated hull shots");

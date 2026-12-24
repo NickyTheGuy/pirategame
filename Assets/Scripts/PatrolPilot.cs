@@ -16,8 +16,10 @@ namespace PirateGame
 
         internal static void Depart(ref PatrolBrig brig)
         {
-            brig.Position = Station + PatrolBrig.Forward(140) * Radius;
-            brig.Heading = 230;
+            const float radial=140;
+            brig.Position=Station+PatrolBrig.Forward(radial)*Radius;
+            brig.Heading=radial+90;
+            brig.TurnRate=Cruise/Radius*Mathf.Rad2Deg;
             brig.Speed = Cruise;
         }
 
@@ -26,7 +28,7 @@ namespace PirateGame
         internal static float TurnLimit(float speed) =>
             Mathf.Min(12 * speed / Cruise, Mathf.Lerp(12, 6.5f, Mathf.InverseLerp(Cruise, ChaseSpeed, speed)));
 
-        internal void Step(ref PatrolBrig brig, in Sailing.State ship, bool clear, bool firedOn, float dt)
+        internal void Step(ref PatrolBrig brig, in Sailing.State ship, bool clear, bool firedOn, float dt, float pace=1)
         {
             float range = Vector2.Distance(ship.Position, brig.Position);
             if (firedOn || (clear && range <= (Engaged ? Pursuit : Sight)))
@@ -85,10 +87,11 @@ namespace PirateGame
                 speed = Mathf.Lerp(speed, Cruise, lost / SearchSeconds);
             }
 
-            brig.Speed = Mathf.MoveTowards(brig.Speed, speed * brig.SpeedScale, dt * 1.1f);
-            float limit = TurnLimit(brig.Speed);
+            brig.Speed = Mathf.MoveTowards(brig.Speed, speed * pace, dt * 1.1f);
+            float limit = Mathf.Min(TurnLimit(brig.Speed),brig.Speed/34*Mathf.Rad2Deg);
             float turn = Mathf.Clamp(Mathf.DeltaAngle(brig.Heading, course) * 1.4f, -limit, limit);
             brig.TurnRate = Mathf.MoveTowards(brig.TurnRate, turn, dt * 18);
+            brig.TurnRate = Mathf.Clamp(brig.TurnRate,-limit,limit);
             brig.Heading = Mathf.Repeat(brig.Heading + brig.TurnRate * dt, 360);
             brig.Position += PatrolBrig.Forward(brig.Heading) * (brig.Speed * dt);
             brig.SampleTime = ship.Seconds;

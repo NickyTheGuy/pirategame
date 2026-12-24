@@ -8,26 +8,25 @@ namespace PirateGame.Gunnery
     // the brig. Only torn canvas replaces the original detailed renderers.
     internal sealed class PatrolCanvas
     {
-        static readonly string[] Names = { "flying jib", "Fore course", "Fore topsail", "Main course", "Main topsail", "driver" };
-        internal static int Yard(string name)
+        internal static int Panel(string name) => name switch {
+            "Canvas | Jib" => 0, "Canvas | Fore course" => 1, "Canvas | Fore topsail" => 2,
+            "Canvas | Main course" or "Canvas | Gaff mainsail" => 3,
+            "Canvas | Main topsail" => 4, "Canvas | Spritsail" => 5, _ => -1
+        };
+
+        internal static int Lines(string name)
         {
-            if (name.EndsWith("yard"))
-                for (int i=1; i<=4; i++)
-                    if (name.StartsWith(Names[i])) return i;
+            if (name.StartsWith("Jib |")) return 0;
+            if (name.StartsWith("Fore course |")) return 1;
+            if (name.StartsWith("Fore topsail |") && !name.Contains("yard,")) return 2;
+            if (name.StartsWith("Main course |") || name.StartsWith("Main | bolt")) return 3;
+            if (name.StartsWith("Main topsail |") && !name.Contains("yard,")) return 4;
             return -1;
         }
 
-        internal static int Panel(string name)
-        {
-            if (name.StartsWith("Canvas"))
-                for (int i = 0; i < Names.Length; i++)
-                    if (name.EndsWith(Names[i])) return i;
-            return -1;
-        }
-
-        const int U = 28, V = 18, W = U * 3, H = V * 3, Stride = W + 1, Count = Stride * (H + 1);
-        readonly Vector3[,] cloth = new Vector3[U+1,V+1];
-        readonly int panel;
+        const int W = 84, H = 54, Stride = W+1, Count = Stride * (H+1);
+        readonly Vector3[,] cloth;
+        readonly int panel, columns, rows;
 
         internal PatrolCanvas(MeshFilter source, int id)
         {
@@ -35,28 +34,43 @@ namespace PirateGame.Gunnery
             var mesh = source.sharedMesh;
             var points = mesh.vertices;
             var uv = mesh.uv;
-            var samples = new int[U+1,V+1];
-            // First material is linen. Bolt ropes have a separate UV projection.
-            foreach (int i in mesh.GetTriangles(0))
+            // Recover each authored lattice, including the two Jackal sails and the
+            // narrower jib. Both faces of a solidified sail map to the same lattice.
+            var us = new HashSet<int>();
+            var vs = new HashSet<int>();
+            foreach (var p in uv)
             {
-                int u = Mathf.RoundToInt(uv[i].x * U), v = Mathf.RoundToInt(uv[i].y * V);
+                us.Add(Mathf.RoundToInt(p.x * 4096));
+                vs.Add(Mathf.RoundToInt(p.y * 4096));
+            }
+            columns = us.Count-1;
+            rows = vs.Count-1;
+            if (columns<1 || rows<1 || columns>128 || rows>128)
+                throw new System.InvalidOperationException("Bad canvas UV grid on "+source.name);
+            cloth = new Vector3[columns+1,rows+1];
+            var samples = new int[columns+1,rows+1];
+            for (int i=0; i<points.Length; i++)
+            {
+                int u = Mathf.RoundToInt(uv[i].x * columns), v = Mathf.RoundToInt(uv[i].y * rows);
                 cloth[u,v] += source.transform.TransformPoint(points[i]);
                 samples[u,v]++;
             }
-            for (int u = 0; u <= U; u++)
-            for (int v = 0; v <= V; v++)
+            for (int u=0; u<=columns; u++)
+            for (int v=0; v<=rows; v++)
             {
-                if (samples[u,v] == 0) throw new System.InvalidOperationException("Missing sail UV in " + source.name);
+                if (samples[u,v]==0) throw new System.InvalidOperationException("Missing UV on "+source.name);
                 cloth[u,v] /= samples[u,v];
             }
         }
 
         internal Vector3 Sample(float u, float v)
         {
-            int x = Mathf.Min(U-1, (int)(u*U)), y = Mathf.Min(V-1, (int)(v*V));
-            var a = Vector3.Lerp(cloth[x,y], cloth[x+1,y], u*U-x);
-            var b = Vector3.Lerp(cloth[x,y+1], cloth[x+1,y+1], u*U-x);
-            return Vector3.Lerp(a, b, v*V-y);
+            u = Mathf.Clamp01(u)*columns;
+            v = Mathf.Clamp01(v)*rows;
+            int x = Mathf.Min(columns-1,(int)u), y = Mathf.Min(rows-1,(int)v);
+            var a = Vector3.Lerp(cloth[x,y],cloth[x+1,y],u-x);
+            var b = Vector3.Lerp(cloth[x,y+1],cloth[x+1,y+1],u-x);
+            return Vector3.Lerp(a,b,v-y);
         }
 
         // Shared scratch buffers. Recut only on an actual change of wound history.
@@ -105,6 +119,8 @@ namespace PirateGame.Gunnery
                     float b = direct ? (wound&255)/255f : .24f + .52f * Noise(id*12 + i);
                     float size = stage == 1 ? .071f : .153f;
                     if (!direct) size *= .8f;
+                    // A ball through a furled bundle cuts through every wrap.
+                    if (id==5 && Mathf.Abs(u-a)<size*.72f) return false;
                     float dx = (u-a) / size, dy = (v-b) / size;
                     if (id == 0) { dx *= Mathf.Max(.23f,1-b); dy *= 1.31f; }
                     else if (id == 2 || id == 4) dx *= 1.36f;
@@ -184,9 +200,9 @@ namespace PirateGame.Gunnery
                     // Separate the two faces so physics cooking retains both windings.
                     if (state.Hits < 3)
                     {
-                        // Smooth the fine weave across the original 28 panels.
+                        // Smooth the fine weave across the original panels.
                         var t = tex[i];
-                        du = sail.Sample(Mathf.Min(1,t.x+1f/U),t.y)-sail.Sample(Mathf.Max(0,t.x-1f/U),t.y);
+                        du = sail.Sample(Mathf.Min(1,t.x+1f/sail.columns),t.y)-sail.Sample(Mathf.Max(0,t.x-1f/sail.columns),t.y);
                     }
                     var normal = Vector3.Cross(du,dv).normalized;
                     normals[i] = normal;

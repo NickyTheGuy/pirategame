@@ -36,7 +36,7 @@ namespace PirateGame.Shipwright
         {
             if (Event.current.type != EventType.Repaint) return;
             bool inspect = Keyboard.current?.tabKey.isPressed == true;
-            if (!inspect && control.Hull.Integrity == 100 && control.Hull.Water == 0 && !control.Hull.Lost) return;
+            if (!inspect && control.Canvas.Progress==0 && control.Hull.Integrity == 100 && control.Hull.Water == 0 && !control.Hull.Lost) return;
             text ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, padding = new RectOffset() };
             var matrix = GUI.matrix;
             var tint = GUI.color;
@@ -44,6 +44,21 @@ namespace PirateGame.Shipwright
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale,scale,1));
             float mid = Screen.width / (2*scale);
             var hull = control.Hull;
+            var sails=control.Canvas;
+            if (!hull.Lost && (inspect || sails.Progress>0))
+            {
+                float x=Screen.width/scale-272;
+                Block(x,18,254,sails.Progress>0 ? 63 : 48,Paper);
+                for (int i=0;i<2;i++)
+                {
+                    int hp=sails.Health(i);
+                    float left=x+14+i*120;
+                    string condition=sails.Fitted(i) ? hp+"%" : "—";
+                    Label(left,21,112,(i==0 ? "MAIN   " : "JIB   ")+condition,Ink,14);
+                    Bar(left,48,104,hp/100f,hp<50 ? Copper : Teal);
+                }
+                if (sails.Progress>0) Bar(x+14,65,224,sails.Progress,Brass);
+            }
             if (hull.Lost)
             {
                 float top = Screen.height/scale-171;

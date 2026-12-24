@@ -24,6 +24,7 @@ namespace PirateGame
                 brig.Position = ship.Ship.Position + Vector2.right * 35;
                 brig.Heading = 0;
                 brig.SampleTime = time;
+                Range.LineUp();
             }
             void Tick()
             {
@@ -96,6 +97,7 @@ namespace PirateGame
             Verify(pairs>10 && wood>0 && hits<shots,"physical hits and misses");
             Reset(0);
             Range.Brigs[1].Position = ship.Ship.Position + Vector2.right*60;
+            Range.LineUp();
             for (int i=0; i<200 && Enemy.Guns[1].Shot==0; i++) Tick();
             Verify(Enemy.Guns[1].Shot>0 && Vector2.Distance(ship.Ship.Position,Range.Brigs[1].Position)>55,
                 "long opening shot");

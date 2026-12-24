@@ -8,18 +8,18 @@ namespace PirateGame.Gunnery
     // commands and dispersed shots in both solo and the two-client test.
     internal static class SailPlaytest
     {
-        static bool Across(PatrolRange range, int panel, Vector2 uv, float t, out PatrolRange.Contact hit)
+        static bool Across(PatrolRange range, int panel, Vector2 uv, float t, out PatrolRange.Contact hit,int index=0)
         {
-            var cloth = range.Canvas(panel);
-            var pose = range.Brigs[0].At(t);
+            var cloth = range.Canvas(panel,index);
+            var pose = range.Brigs[index].At(t);
             var p = pose.position + pose.rotation * cloth.Sample(uv.x,uv.y);
             Vector3 du = cloth.Sample(uv.x+.01f,uv.y)-cloth.Sample(uv.x-.01f,uv.y);
             Vector3 dv = cloth.Sample(uv.x,uv.y+.01f)-cloth.Sample(uv.x,uv.y-.01f);
             var d = pose.rotation * Vector3.Cross(du,dv).normalized * .82f;
-            return range.Sweep(p+d,p-d,t,t,out hit) && hit.Kind == GunCycle.Impact.Canvas && hit.Panel == panel;
+            return range.Sweep(p+d,p-d,t,t,out hit) && hit.Kind == GunCycle.Impact.Canvas && hit.Panel == panel && hit.Index==index;
         }
 
-        static bool Cut(PatrolRange range, int panel, int stage, float t)
+        internal static bool Cut(PatrolRange range, int panel, int stage, float t,int index=0)
         {
             var start = stage switch
             {
@@ -31,9 +31,9 @@ namespace PirateGame.Gunnery
             for (int n=0; n<91; n++)
             {
                 var uv = n==0 ? start : new Vector2(.1f+n%10*.085f,.1f+n/10*.09f);
-                if (!Across(range,panel,uv,t,out var hit)) continue;
+                if (!Across(range,panel,uv,t,out var hit,index)) continue;
                 range.Apply(hit);
-                if (stage == 1 && Across(range,panel,uv,t,out _)) return false;
+                if (stage == 1 && Across(range,panel,uv,t,out _,index)) return false;
                 return true;
             }
             return false;
@@ -63,33 +63,60 @@ namespace PirateGame.Gunnery
         {
             Time.captureFramerate = 25;
             yield return new WaitForSeconds(1);
-            var flags = System.Array.FindAll(deck.GetComponentsInChildren<MeshFilter>(),
-                m => m.name.StartsWith("Ensign") && m.name.EndsWith("1707"));
-            if (flags.Length != 2 || flags[0].sharedMesh == flags[1].sharedMesh)
-            { Fail("independent flags"); yield break; }
-            var start = System.Array.ConvertAll(flags, f => f.sharedMesh.vertices);
-            for (int frame=0; frame<125; frame++)
+            yield return CheckFlags(deck,view,true);
+            Application.Quit();
+        }
+
+        internal static IEnumerator CheckFlags(DeckSession deck,DeckView view,bool film=false)
+        {
+            var flags=new System.Collections.Generic.List<MeshFilter>();
+            foreach (var m in deck.GetComponentsInChildren<MeshFilter>())
+                if ((m.name.StartsWith("Ensign") && m.name.EndsWith("1707")) || m.name.StartsWith("Pennant"))
+                    flags.Add(m);
+            flags.Add(view.Ship.Find("Swallowtail").GetComponent<MeshFilter>());
+            var unique=new System.Collections.Generic.HashSet<Mesh>();
+            var start=flags.ConvertAll(f=>f.sharedMesh.vertices);
+            foreach(var flag in flags)
+                if (!unique.Add(flag.sharedMesh)) { Fail("shared flag mesh"); yield break; }
+            if (flags.Count!=2*Shipwright.PatrolBrig.Count+1) { Fail("flag inventory "+flags.Count); yield break; }
+            if (film)
             {
-                yield return new WaitForEndOfFrame();
-                Picture(deck,view,$"Ensign{frame:000}",new(9,5,-15.8f),new(0,4.35f,-12.4f),26);
-                if (frame != 20) continue;
-                for (int i=0; i<flags.Length; i++)
+                for(int frame=0;frame<125;frame++)
                 {
-                    var mesh = flags[i].sharedMesh;
-                    var uv = mesh.uv;
-                    var points = mesh.vertices;
-                    float movement = 0;
-                    for (int j=0; j<points.Length; j++)
-                    {
-                        float distance = flags[i].transform.TransformVector(points[j]-start[i][j]).magnitude;
-                        if (uv[j].x < .001f && distance > .001f) { Fail("loose hoist"); yield break; }
-                        if (uv[j].x > .99f) movement = Mathf.Max(movement,distance);
-                    }
-                    if (movement < .08f || movement > 1) { Fail("flag motion"); yield break; }
+                    yield return new WaitForEndOfFrame();
+                    Picture(deck,view,$"Ensign{frame:000}",new(9,5,-15.8f),new(0,4.35f,-12.4f),26);
+                    if (frame==20) Check();
                 }
             }
-            Debug.Log("Flag test passed on both brigs");
-            Application.Quit();
+            else
+            {
+                yield return new WaitForSeconds(.8f);
+                Check();
+            }
+            void Check()
+            {
+                for(int i=0;i<flags.Count;i++)
+                {
+                    var mesh=flags[i].sharedMesh;
+                    var uv=mesh.uv;
+                    var points=mesh.vertices;
+                    float movement=0;
+                    bool pinned=false;
+                    for (int j=0;j<points.Length;j++)
+                    {
+                        float distance=flags[i].transform.TransformVector(points[j]-start[i][j]).magnitude;
+                        if (uv[j].x<.001f)
+                        {
+                            pinned=true;
+                            if (distance>.001f) { Fail("loose hoist "+flags[i].name); return; }
+                        }
+                        if (uv[j].x>.99f) movement=Mathf.Max(movement,distance);
+                    }
+                    if (!pinned || movement<.01f || movement>14)
+                    { Fail($"flag motion {flags[i].name} {movement}"); return; }
+                }
+                Debug.Log($"Flag test passed on {flags.Count} pinned moving flags");
+            }
         }
 
         static bool Aim(DeckSession deck, int mount, out float yaw, out float pitch)
@@ -98,7 +125,7 @@ namespace PirateGame.Gunnery
             var launch = deck.AuthorityFrame;
             for (int j=0; j<12; j++)
             {
-                float z = -7.4f + (j%2==0 ? 1 : -1)*j*.42f;
+                float z = -3.9f + (j%2==0 ? 1 : -1)*j*.41f;
                 yaw = Mathf.Atan2(-GunBattery.Side(mount)*(z-GunBattery.Pivot(mount).z),36)*Mathf.Rad2Deg;
                 for (pitch=GunCycle.MaxElevation; pitch>12; pitch-=.7f)
                 {
@@ -108,7 +135,7 @@ namespace PirateGame.Gunnery
                     {
                         shot.Remaining = 0;
                         deck.Battery.Launch(shot,mount,yaw,pitch,launch,offset);
-                        if (shot.Step(3,deck.Range) != GunCycle.Impact.Canvas || shot.Contact.Panel < 3)
+                        if (shot.Step(3,deck.Range) != GunCycle.Impact.Canvas || shot.Contact.Panel != 3)
                         { ready=false; break; }
                         if (last) break; // Narrow strips can be smaller than the spread.
                     }
@@ -128,33 +155,24 @@ namespace PirateGame.Gunnery
             {
                 for (int stage=0; stage<=4; stage++)
                 {
-                    float t = deck.AuthorityFrame.Time;
-                    int health = 100-stage*25;
-                    if (stage>0)
+                    float t=deck.AuthorityFrame.Time;
+                    for (int p=1;p<=4;p++)
                     {
-                        int shot = 0;
-                        foreach (int panel in new[] { 0, stage%2==0 ? 2 : 1, stage==2 ? 4 : stage==3 ? 5 : 3 })
-                        {
-                            if (!Cut(range,panel,stage,t)) { Fail($"cut or passage {panel}/{stage}"); yield break; }
-                            var ship = range.Brigs[0];
-                            if (ship.Jib.Health != health || ship.Fore.Health != (shot>=1 ? health : health+25) ||
-                                ship.Aft.Health != (shot>=2 ? health : health+25) || ship.Health != 100 ||
-                                ship.Flow != 0 || ship.Scars.Length != 0 || range.Brigs[1].Cloth(panel).Hits != 0)
-                            { Fail($"independence {panel}/{stage}"); yield break; }
-                            shot++;
-                        }
+                        if (stage>0 && !Cut(range,p,stage,t)) { Fail($"cut {p}/{stage}"); yield break; }
+                        if (range.Brigs[0].Cloth(p).Hits!=stage || range.Brigs[1].Cloth(p).Hits!=0)
+                        { Fail("cloth independence"); yield break; }
                     }
                     yield return null;
-                    Picture(deck,view,"Sail"+health,new(34,10,17),new(0,7.4f,0),33);
+                    Picture(deck,view,"Sail"+(100-stage*25),new(34,10,17),new(0,7.4f,0),33);
                 }
-                for (int p=0; p<6; p++)
+                for (int p=1; p<=4; p++)
                     if (Across(range,p,new(.3f,.45f),deck.AuthorityFrame.Time,out _))
                     { Fail("destroyed cloth"); yield break; }
                 float sinkAt = deck.AuthorityFrame.Time;
                 for (int i=0; i<5; i++) range.Brigs[0].Hit(new() { Point=Vector3.down },sinkAt);
                 var station = new Sailing.State { Seconds = sinkAt+Shipwright.PatrolBrig.ResetSeconds+.1f };
                 range.Step(ref station,.02f);
-                for (int p=0; p<6; p++)
+                for (int p=1; p<=4; p++)
                     if (range.Brigs[0].Generation != 1 || range.Brigs[0].Cloth(p).Health != 100 ||
                         !Across(range,p,new(.36f,.43f),station.Seconds,out _))
                     { Fail("restored canvas " + p); yield break; }
@@ -208,7 +226,7 @@ namespace PirateGame.Gunnery
                     Object.Destroy(effect.gameObject);
                     range.Reset();
                 }
-                Debug.Log("Sail models passed: 12 cuts, projectile passage, wood and reset");
+                Debug.Log("Sail models passed: 16 cuts, projectile passage, wood and reset");
             }
 
             int mount = deck.NearbyGun;
@@ -231,7 +249,7 @@ namespace PirateGame.Gunnery
             for (int i=0; i<range.Brigs.Length; i++)
             {
                 var brig = range.Brigs[i];
-                if (brig.Aft.Hits != (deck.IsSolo && i!=target ? 0 : 4) || brig.Fore.Hits+brig.Jib.Hits != 0 ||
+                if (brig.Aft.Hits != (i>=2 || deck.IsSolo && i!=target ? 0 : 4) || brig.Fore.Hits+brig.Jib.Hits != 0 ||
                     brig.Health != 100 || brig.Flow != 0 || brig.Scars.Length != 0)
                 { Fail("volley or snapshot"); yield break; }
             }

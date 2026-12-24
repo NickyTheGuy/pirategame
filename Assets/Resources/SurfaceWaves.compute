@@ -9,7 +9,7 @@ Texture2D<float4> _Old;
 SamplerState sampler_Old;
 RWTexture2D<float4> _Next;
 float _Cell, _Step, _Acceleration;
-float4 _Grid, _Hulls[3], _Loads[3], _Strikes[16], _Marks[6];
+float4 _Grid, _Hulls[7], _Loads[7], _Strikes[16], _Marks[6];
 int _Hits;
 
 [numthreads(8,8,1)]
@@ -33,7 +33,7 @@ void Advance(uint3 id : SV_DispatchThreadID)
     float2 current = stream.xy;
     float foam = 0, churn = 0;
 
-    [unroll] for (int i = 0; i < 3; ++i)
+    [unroll] for (int i = 0; i < 7; ++i)
     {
         float2 r = (p - _Hulls[i].xy) / _Loads[i].w;
         if (dot(r,r) > 180 || _Loads[i].y <= 0) continue;

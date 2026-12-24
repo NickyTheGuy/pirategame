@@ -1,0 +1,198 @@
+using System.Collections;
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
+using UnityEngine;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        readonly bool fleetDrill=HasFlag("-fleetTest");
+        bool seeded;
+        bool mendForTest;
+
+        void FleetDrill()
+        {
+            if (crew.Count!=2 || seeded) return;
+            seeded=true;
+            float seededAt=sailing.Ship.Seconds;
+            for (int i=0;i<6;i++)
+            {
+                Range.Brigs[i].Tear(1,new Vector2(.33f,.5f),seededAt);
+                Range.Sync(i);
+            }
+            Range.JackalHull.Tear(new PatrolRange.Contact { Panel=0 });
+            // Let the existing server input path handle the repair.
+            foreach (var person in crew.Values)
+                person.Pose.Feet = new Vector3(1.3f,0,0);
+            Debug.Log("Fleet drill staged");
+        }
+
+        void FleetPhoto(string label,Vector3 eye,Vector3 point,float fov)
+        {
+            if (!view) return;
+            var save=new UnityEngine.Pose(eyes.transform.position,eyes.transform.rotation);
+            float old=eyes.fieldOfView;
+            eyes.transform.SetPositionAndRotation(Sea.ToDeck(eye),
+                Quaternion.Inverse(Sea.Rotation)*Quaternion.LookRotation(point-eye));
+            eyes.fieldOfView=fov;
+            view.Capture(label);
+            eyes.fieldOfView=old;
+            eyes.transform.SetPositionAndRotation(save.position,save.rotation);
+        }
+
+        void CheckFleet()
+        {
+            int count=0;
+            for (int i=0;i<6;i++)
+            {
+                for(int p=0;p<6;p++)
+                {
+                    bool present=i<4 ? p>=1 && p<=4 : p!=4;
+                    Verify((Range.Canvas(p,i)!=null)==present,"sail inventory "+i+"/"+p);
+                    if(!present) continue;
+                    for (int hit=1;hit<=4;hit++)
+                    {
+                        Verify(SailPlaytest.Cut(Range,p,hit,0,i),"tear "+i+"/"+p+"/"+hit);
+                        Verify(Range.Brigs[i].Cloth(p).Hits==hit,"hit count");
+                        if ((i&1)==0) Verify(Range.Brigs[i+1].Cloth(p).Hits==0,"damage isolation");
+                    }
+                    count++;
+                }
+            }
+            Range.Reset();
+            Debug.Log($"Fleet cloth passed {count} panels x 4 impacts");
+            var target=Range.JackalHull;
+            var frame=new Ocean.Frame(default);
+            for (int i=0;i<2;i++)
+            {
+                target.Move(frame,frame,i==0 ? 1 : .5f);
+                var mesh=target.Surface(i);
+                var points=mesh.vertices;
+                var p=points[27*85+42];
+                float foot=mesh.bounds.min.y;
+                if(i==1) p.y=foot+(p.y-foot)*ShipFittings.Hoist(.5f);
+                p=frame.Origin+frame.Rotation*p;
+                var normal=frame.Rotation*mesh.normals[27*85+42]*.6f;
+                Verify(target.Sweep(p-normal,p+normal,0,0,out var hit) &&
+                    hit.Kind==GunCycle.Impact.Canvas && hit.Panel==i,"Jackal sail sweep "+i);
+                target.Tear(hit);
+                Verify(!target.Sweep(p-normal,p+normal,0,0,out _),"Jackal passage "+i);
+                for (int n=0;n<3;n++) target.Tear(hit);
+                Verify(target.Health(i)==0 && target.Drive==.5f,"Jackal loss of drive");
+                target.Repair(true,2);
+                target.Repair(false,.1f);
+                Verify(target.Progress==0 && target.Health(i)==0,"interrupted repair");
+                target.Repair(true,4.1f);
+                Verify(target.Drive==1 && target.Sweep(p-normal,p+normal,0,0,out _),"repaired cloth");
+            }
+            for(int n=0;n<4;n++)
+                for(int panel=0;panel<2;panel++)
+                    target.Tear(new PatrolRange.Contact { Panel=panel });
+            Verify(target.Drive==0,"shredded sails");
+            target.Repair(true,4.1f);
+            Verify(target.Drive==.5f && target.Damaged,"one repair at a time");
+            target.Repair(true,4.1f);
+            Verify(target.Drive==1 && !target.Damaged,"both sails driving");
+            Debug.Log("Jackal sail sweeps and repairs passed");
+            Range.Reset();
+            var ship=new Sailing.State();
+            var leader=Range.Brigs[1];
+            for (int i=1;i<=2;i++)
+            {
+                var slot=leader.Position-PatrolBrig.Forward(leader.Heading)*(58*i);
+                Verify((Range.Brigs[2*i+1].Position-slot).magnitude<.01f,"column departure");
+            }
+            float gap=999;
+            for(int i=0;i<6000;i++)
+            {
+                ship.Seconds+=.02f;
+                if(i>600) ship.Position=new Vector2(0,155+40*Mathf.Sin(ship.Seconds*.12f));
+                if(i==1500) Range.Brigs[3].Tear(1,new Vector2(.5f,.5f),ship.Seconds);
+                if(i==2600) for(int n=0;n<5;n++) Range.Brigs[1].Hit(default,ship.Seconds);
+                Range.Step(ref ship,.02f);
+                for(int j=1;j<6;j+=2)
+                {
+                    ref var b=ref Range.Brigs[j];
+                    Verify(Range.Brigs[j-1].Position.x==PatrolBrig.Anchor(j-1).x,"static drift");
+                    if(!b.Afloat(ship.Seconds)) continue;
+                    for(int k=1;k<j;k+=2)
+                        if(Range.Brigs[k].Afloat(ship.Seconds))
+                            gap=Mathf.Min(gap,Vector2.Distance(b.Position,Range.Brigs[k].Position));
+                }
+            }
+            Debug.Log("Formation min gap "+gap);
+            Verify(gap>36 && Range.Brigs[1].Generation==1,"patrol ordering and recovery");
+            Range.Reset();
+        }
+
+        IEnumerator FleetTest()
+        {
+            yield return new WaitForSeconds(1);
+            if(!solo)
+            {
+                float deadline=Time.time+50;
+                while(Time.time<deadline && (crew.Count<2 || Range.Brigs[5].Fore.Hits==0)) yield return null;
+                for(int i=0;i<6;i++) Verify(Range.Brigs[i].Fore.Hits==1,"fleet snapshot "+i);
+                Verify(Range.JackalHull.Health(0)==75,"player sail snapshot");
+                yield return new WaitForSeconds(1);
+                mendForTest=true;
+                while(Time.time<deadline && Range.JackalHull.Health(0)<100)
+                    yield return null;
+                mendForTest=false;
+                Verify(Range.JackalHull.Health(0)==100,"network repair");
+                Debug.Log("Network fleet passed");
+                yield return new WaitForSeconds(2);
+                Application.Quit();
+                yield break;
+            }
+            CheckFleet();
+            yield return null;
+            if(view)
+            {
+                yield return SailPlaytest.CheckFlags(this,view);
+                yield return new WaitForEndOfFrame();
+                view.Capture("FleetDeck");
+                FleetPhoto("Inspection",new(-90,20,101),new(-90,8,0),46);
+                FleetPhoto("PatrolClose",new(-8,9,17),new(-38,7,0),40);
+                for (int i=0;i<6;i+=2)
+                {
+                    Verify(SailPlaytest.Cut(Range,1,1,sailing.Ship.Seconds,i),"first visible cut");
+                    Verify(SailPlaytest.Cut(Range,1,2,sailing.Ship.Seconds,i),"second visible cut");
+                }
+                // The renderer swaps in the damaged sail in GunView.LateUpdate.
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                FleetPhoto("Torn",new(-13,8,24),new(-38,9,5),29);
+            }
+            Range.Reset();
+            sailing.Ship.Position=new Vector2(0,120);
+            if (view)
+            {
+                yield return new WaitForSeconds(.5f);
+                yield return new WaitForEndOfFrame();
+                FleetPhoto("Column",new(150,33,111),new(79,8,197),50);
+            }
+            float end=Time.time+65;
+            while(Time.time<end && !Hull.Lost)
+            {
+                bool fired=true;
+                for (int tier=0;tier<3;tier++)
+                {
+                    uint shots=0;
+                    for(int n=PatrolBattery.Start(tier);n<PatrolBattery.Start(tier+1);n++) shots+=Enemy.Guns[n].Shot;
+                    if (shots==0) fired=false;
+                }
+                if (fired)
+                {
+                    if(view) FleetPhoto("Attack",new(81,32,63),new(0,3,137),56);
+                    Debug.Log("Fleet test passed, all tiers firing");
+                    Application.Quit();
+                    yield break;
+                }
+                yield return null;
+            }
+            Verify(false,"three armed tiers");
+        }
+    }
+}

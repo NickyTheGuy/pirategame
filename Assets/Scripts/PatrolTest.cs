@@ -33,7 +33,11 @@ namespace PirateGame
             Tick(400);
             Verify(!Range.Engaged, "escape");
 
-            brig.Position = new Vector2(-88,0);
+            // Isolate the lead lookout between the first two moorings. Either
+            // escort could otherwise relay the Jackal's position around cover.
+            for (int i=3;i<Range.Brigs.Length;i+=2)
+                for (int n=0;n<5;n++) Range.Brigs[i].Hit(default,ship.Seconds);
+            brig.Position = new Vector2(-68,0);
             ship.Position = Vector2.zero;
             Tick(1);
             Verify(!Range.Engaged, "hidden behind anchor");
@@ -71,12 +75,15 @@ namespace PirateGame
             Range.Apply(hit);
             Verify(brig.Fore.Hits==1, "moving tear");
             for (int i=0; i<5; i++) brig.Hit(new() { Point=Vector3.down }, time);
-            ship.Position = Vector2.zero;
+            // Sail clear of the whole formation while the lead is replaced.
+            ship.Position = brig.Position + Vector2.down*320;
             Tick(660);
             Verify(brig.Generation==1 && brig.Fore.Hits==0 && !Range.Engaged, "fresh patrol");
             Range.Reset();
             var runner = new Sailing();
-            runner.Ship.Heading = brig.Heading;
+            // Take the Jackal through the gap between II and III. The old
+            // tangent now runs straight into the new Tier III mooring.
+            runner.Ship.Heading = 223;
             runner.Ship.Position = brig.Position + PatrolBrig.Forward(brig.Heading) * 100;
             runner.Ship.Setting = 3;
             bool spotted = false, chasing = false;

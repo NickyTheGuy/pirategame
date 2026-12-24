@@ -11,6 +11,7 @@ namespace PirateGame
     public sealed partial class DeckSession : MonoBehaviour
     {
         const string InputMessage = "deck.input";
+        const string FleetMessage="deck.fleet";
         const string PatrolMessage = "deck.patrol";
         internal PatrolBattery Enemy { get; private set; }
         const string StateMessage = "deck.crew";
@@ -86,9 +87,9 @@ namespace PirateGame
             if (!Playing || !solo || Hull.Lost || Piloting || LocalGun>=0 || !crew.TryGetValue(LocalId,out var sailor)) return false;
             var p=sailor.Pose.Feet;
             if (BetweenDecks(p) || !DeckLayout.StationClear(p.x,p.z,p.y<0,plan.EmptyMask)) return false;
-            sailing.Fitted = plan.Totals().Sails * .5f;
             Battery.Fit(plan);
             Range.JackalHull.Fit(plan);
+            sailing.Fitted = Range.JackalHull.Drive;
             Hull.Fit(plan);
             if(view) view.Fit(plan);
             return true;
@@ -141,6 +142,7 @@ namespace PirateGame
             else
             {
                 network.CustomMessagingManager.RegisterNamedMessageHandler(StateMessage, ReceiveCrew);
+                network.CustomMessagingManager.RegisterNamedMessageHandler(FleetMessage,ReceiveFleet);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(PatrolMessage, ReceivePatrol);
             }
         }
@@ -155,7 +157,6 @@ namespace PirateGame
             drillId = 0;
             repairPreview = false;
             Range.Reset();
-            Range.JackalHull.Fit(new Refit());
             Enemy = new PatrolBattery();
             Battery = new GunBattery(Range);
             if (Shipyard) Shipyard.ResetVoyage();
@@ -202,6 +203,7 @@ namespace PirateGame
             if (frameTest) StartCoroutine(FrameTest());
             else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());
+            if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
             if (HasFlag("-sailTest")) StartCoroutine(SailPlaytest.Run(this, view));
             if (solo && view && HasFlag("-flagTest")) StartCoroutine(SailPlaytest.Flag(this, view));
@@ -358,6 +360,7 @@ namespace PirateGame
                 Ocean.Step(ref wreck, Time.fixedDeltaTime, Hull.Water / HullDamage.Capacity);
                 Enemy.Step(this,before,AuthorityFrame,wreck.Canvas,Time.fixedDeltaTime);
             }
+            if (!solo && network.IsServer && fleetDrill) FleetDrill();
             if (solo || crew.Count == 0 || Time.fixedTime < nextSend) return;
             SendCrew();
         }
@@ -365,11 +368,13 @@ namespace PirateGame
         void Simulate(float dt)
         {
             var before = AuthorityFrame;
+            sailing.Fitted=Range.JackalHull.Drive;
             sailing.Step(dt, Hull.Water / HullDamage.Capacity);
             Range.Step(ref sailing.Ship, dt);
             Battery.Step(dt);
             Enemy.Step(this,before,AuthorityFrame,sailing.Ship.Canvas,dt);
             if (Hull.Lost) return;
+            bool mending=false;
             foreach (var entry in crew)
             {
                 var sailor = entry.Value;
@@ -397,9 +402,11 @@ namespace PirateGame
                 if (!BetweenDecks(sailor.Pose.Feet) && (input.Buttons & HullDamage.Drill) != 0)
                     Drill(pose.Feet);
                 sailor.Input.Buttons &= unchecked((byte)~HullDamage.Drill);
+                mending |= JackalTarget.Near(pose.Feet) && (input.Buttons & HullDamage.Repair)!=0;
                 Hull.Work(entry.Key,pose.Feet.x,pose.Feet.y,pose.Feet.z,
                     BetweenDecks(sailor.Pose.Feet) ? (byte)0 : input.Buttons,dt);
             }
+            Range.JackalHull.Repair(mending,dt);
             if(Hands.Roster.Count>0 && crew.Count>0) Watch.Step(Hands,Hull,Battery,Range,AuthorityFrame,dt);
             Hull.Step(dt);
             if (Hull.Lost) EndStations();
@@ -422,7 +429,7 @@ namespace PirateGame
             nextSend = Time.fixedTime + .039f;
             const int hullBytes = 5 + HullDamage.Count * 14;
             using var packet = new FastBufferWriter(4 + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * 28 + hullBytes +
-                PatrolBrig.Count * FastBufferWriter.GetWriteSize<PatrolBrig>() +
+                2 * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>() + 4 +
                 GunBattery.Count * FastBufferWriter.GetWriteSize<GunBattery.State>(), Allocator.Temp);
             packet.WriteValueSafe(sailing.Ship);
             packet.WriteValueSafe(crew.Count);
@@ -435,7 +442,9 @@ namespace PirateGame
             }
             foreach (var pose in Watch.Poses) packet.WriteValueSafe(pose);
             foreach (var gun in Battery.Guns) packet.WriteValueSafe(gun);
-            foreach (var brig in Range.Brigs) packet.WriteValueSafe(brig);
+            packet.WriteValueSafe(Range.JackalHull.State(0));
+            packet.WriteValueSafe(Range.JackalHull.State(1));
+            packet.WriteValueSafe(Range.JackalHull.Progress);
             packet.WriteValueSafe(Hull.Water);
             packet.WriteValueSafe(repairPreview);
             foreach (var section in Hull.Sections)
@@ -447,16 +456,42 @@ namespace PirateGame
             }
             network.CustomMessagingManager.SendNamedMessageToAll(StateMessage, packet, NetworkDelivery.UnreliableSequenced);
 
-            // Keep the crew packet below the transport's unfragmented payload limit.
-            using var guns = new FastBufferWriter(GunBattery.Count * FastBufferWriter.GetWriteSize<GunBattery.State>(), Allocator.Temp);
-            foreach (var gun in Enemy.Guns) guns.WriteValueSafe(gun);
-            network.CustomMessagingManager.SendNamedMessageToAll(PatrolMessage,guns,NetworkDelivery.UnreliableSequenced);
+            // Each tier pair and each group of guns fits an unfragmented datagram.
+            for (int tier=0;tier<3;tier++)
+            {
+                using var pair=new FastBufferWriter(4+2*FastBufferWriter.GetWriteSize<PatrolBrig>(),Allocator.Temp);
+                pair.WriteValueSafe(tier);
+                pair.WriteValueSafe(Range.Brigs[tier*2]);
+                pair.WriteValueSafe(Range.Brigs[tier*2+1]);
+                network.CustomMessagingManager.SendNamedMessageToAll(FleetMessage,pair,NetworkDelivery.UnreliableSequenced);
+            }
+            for(int start=0;start<Enemy.Guns.Length;start+=8)
+            {
+                using var guns=new FastBufferWriter(4+8*FastBufferWriter.GetWriteSize<GunBattery.State>(),Allocator.Temp);
+                guns.WriteValueSafe(start);
+                for(int i=start;i<Mathf.Min(Enemy.Guns.Length,start+8);i++) guns.WriteValueSafe(Enemy.Guns[i]);
+                network.CustomMessagingManager.SendNamedMessageToAll(PatrolMessage,guns,NetworkDelivery.UnreliableSequenced);
+            }
         }
 
-        void ReceivePatrol(ulong sender, FastBufferReader reader)
+        void ReceiveFleet(ulong sender,FastBufferReader reader)
         {
-            if (!Playing || solo || sender != NetworkManager.ServerClientId) return;
-            for (int i=0; i<Enemy.Guns.Length; i++) reader.ReadValueSafe(out Enemy.Guns[i]);
+            if (!Playing || solo || sender!=NetworkManager.ServerClientId) return;
+            reader.ReadValueSafe(out int tier);
+            if ((uint)tier>=3) return;
+            for (int i=tier*2;i<tier*2+2;i++)
+            {
+                reader.ReadValueSafe(out Range.Brigs[i]);
+                Range.Sync(i);
+            }
+        }
+
+        void ReceivePatrol(ulong sender,FastBufferReader reader)
+        {
+            if (!Playing || solo || sender!=NetworkManager.ServerClientId) return;
+            reader.ReadValueSafe(out int start);
+            if ((uint)start>=Enemy.Guns.Length) return;
+            for(int i=start;i<Mathf.Min(Enemy.Guns.Length,start+8);i++) reader.ReadValueSafe(out Enemy.Guns[i]);
         }
 
         void ReceiveCrew(ulong sender, FastBufferReader reader)
@@ -482,11 +517,12 @@ namespace PirateGame
             for(int i=0;i<Crew.Capacity;i++) reader.ReadValueSafe(out Watch.Poses[i]);
             for (int i = 0; i < GunBattery.Count; i++)
                 reader.ReadValueSafe(out Battery.Guns[i]);
-            for (int i = 0; i < Range.Brigs.Length; i++)
+            for (int i=0;i<2;i++)
             {
-                reader.ReadValueSafe(out Range.Brigs[i]);
-                Range.Sync(i);
+                reader.ReadValueSafe(out PatrolBrig.Sail sail);
+                Range.JackalHull.Sync(i,sail);
             }
+            reader.ReadValueSafe(out Range.JackalHull.Progress);
             reader.ReadValueSafe(out float water);
             Hull.ReadWater(water);
             reader.ReadValueSafe(out repairPreview);
@@ -511,6 +547,7 @@ namespace PirateGame
                 if (eyes && !helmTest) ReadHelm();
             }
             else if (InMenu || StationLocked) command.Buttons = 0;
+            else if (mendForTest) command.Buttons |= HullDamage.Repair;
             else if (damageTest != null) damageTest.Input(ref command.Move,ref command.Buttons,ref command.Yaw,ref pitch);
             else if (walkTest)
             {

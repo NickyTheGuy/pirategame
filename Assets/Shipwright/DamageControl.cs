@@ -5,6 +5,7 @@ namespace PirateGame.Shipwright
     // Presentation only. Both network and solo players see the same deck-local damage state.
     internal sealed class DamageControl : MonoBehaviour
     {
+        internal Gunnery.JackalTarget Canvas => deck.Range.JackalHull;
         internal HullDamage Hull => deck.Hull;
         internal float Stroke => deck.LocalStroke;
         internal int Nearby
@@ -18,6 +19,15 @@ namespace PirateGame.Shipwright
 
         internal bool CanPatch(Ray ray)
         {
+            if (Canvas.Damaged && Gunnery.JackalTarget.Near(deck.LocalFeet))
+            {
+                // Only show the hand when the player is looking at the mast.
+                var aim=new Vector2(ray.direction.x,ray.direction.z);
+                var origin=new Vector2(ray.origin.x,ray.origin.z);
+                float t=-Vector2.Dot(origin,aim)/Mathf.Max(.001f,aim.sqrMagnitude);
+                var p=ray.GetPoint(t);
+                return t>0 && t<3.5f && p.y>0 && p.x*p.x+p.z*p.z<.12f;
+            }
             int i = Nearby;
             if (i < 0 || !breaches[i] || Hull.Sections[i].Health >= HullDamage.MaxHealth) return false;
             if (Hull.Sections[i].Worker != 0 && !deck.Working(i)) return false;

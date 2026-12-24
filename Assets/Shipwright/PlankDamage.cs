@@ -87,6 +87,9 @@ namespace PirateGame.Shipwright
         internal PlankDamage() { }
 
         internal static bool Timber(string name) =>
+            name.EndsWith("strakes") || name.EndsWith("rubbing wales") || name.EndsWith("inner frames") ||
+            name.EndsWith("open gunports") || name.StartsWith("Transom") || name.StartsWith("Quarterdeck") ||
+            name.StartsWith("Gallery") || name.StartsWith("Sternpost") ||
             name.EndsWith("shell") || name.EndsWith("wales and gilding") ||
             name.EndsWith("bulwarks") || name.EndsWith("oak frames") ||
             name.Contains("solid stern") || name.Contains("cutwater") ||
