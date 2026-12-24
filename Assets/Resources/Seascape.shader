@@ -29,21 +29,37 @@ Shader "PirateGame/Seascape"
             float4 _HoldBounds, _ProfileStep;
             TEXTURE2D(_HoldWidths);
             SAMPLER(sampler_HoldWidths);
+            float2 Swirl(float2 p, float t)
+            {
+                float2 origin = p - t*float2(.27,-.19);
+                float bend = SeaBand(origin,float2(.097,-.131),.86,float2(.19*t,2.68),0x1b435913u).x;
+                float twist = SeaSimplex(origin*.103 + .36*bend + float2(-.061,.094)*t,0x76b4b073u).x;
+                return float2(bend,twist);
+            }
+
             struct Varyings
             {
                 float4 clipPos : SV_POSITION;
                 float3 ray : TEXCOORD0;
                 float3 sea : TEXCOORD1;
                 float3 swell : TEXCOORD2;
+                float3 current : TEXCOORD3;
+                float2 swirl : TEXCOORD4;
             };
             Varyings Vert(float3 pos : POSITION)
             {
                 Varyings o;
                 o.swell = 0;
                 o.sea = 0;
+                o.current = 0;
+                o.swirl = 0;
                 #if defined(JACKAL_WATER)
                 {
                     float2 xz = pos.xz + _Voyage.xy;
+                    // Nearby vertices are 20 cm apart. Interpolate only the
+                    // multi-metre flow here, keeping short wave normals per pixel.
+                    o.current = SeaCurrent(xz,_Voyage.z);
+                    o.swirl = Swirl(xz,_Voyage.z);
                     float rise = 0;
                     [unroll] for (int i=0; i<4; i++)
                     {
@@ -147,16 +163,23 @@ Shader "PirateGame/Seascape"
                     SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+dx.yx,0).r - SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv-dx.yx,0).r);
                 tilt *= .5 * _Patch.z / max(_Patch.w,.0001);
 
-                float3 current = SeaCurrent(p,t);
+                float3 current = input.current;
+                float2 swirl = input.swirl;
+                float radius = length(p - _Voyage.xy);
+                // The outer mesh is too coarse for the eddies. Crossfade
+                // to evaluating them directly before the spacing widens.
+                UNITY_BRANCH if (radius > 25)
+                {
+                    float weight = smoothstep(25,34,radius);
+                    current = lerp(current,SeaCurrent(p,t),weight);
+                    swirl = lerp(swirl,Swirl(p,t),weight);
+                }
                 // Filter the shortest waves with distance. Keep the longer
                 // bands in the pixel shader beyond the fine part of the mesh.
                 float pixel = sqrt(length(ddx(p))*length(ddy(p)));
                 // Broad eddies refract the short wave trains. Carry the whole
                 // patch over the swell without locking it to a texture axis.
                 float2 driftOrigin = p - t*float2(.27,-.19);
-                float3 bend = SeaBand(driftOrigin,float2(.097,-.131),.86,float2(.19*t,2.68),0x1b435913u);
-                float3 twist = SeaSimplex(driftOrigin*.103 + .36*bend.x + float2(-.061,.094)*t,0x76b4b073u);
-                float2 swirl = float2(bend.x,twist.x);
                 float2 bent = p + 1.86*swirl - .19*input.swell.xy - .16*current.xy;
 
                 // The wind rolls sharpen on the leading side. Transverse
@@ -193,8 +216,8 @@ Shader "PirateGame/Seascape"
                 float face = smoothstep(-.36,.31,lit);
                 float scatter = saturate(.26 + .052*input.sea.z + .38*ridges
                                        + .16*lit + .085*chop.x);
-                float3 sea = lerp(float3(.002,.037,.085),float3(.005,.309,.368),scatter);
-                sea += float3(.006,.185,.126)*smoothstep(.44,.91,scatter);
+                float3 sea = lerp(float3(.002,.042,.085),float3(.005,.389,.378),scatter);
+                sea += float3(.007,.211,.119)*smoothstep(.44,.91,scatter);
                 sea *= lerp(float3(.29,.34,.46),float3(1,1.13,1.12),face);
                 sea *= lerp(float3(.29,.43,.55),1,shadow);
                 float3 sky = lerp(haze, float3(.055,.34,.66),smoothstep(.08,.5,ray.y));
@@ -236,8 +259,6 @@ Shader "PirateGame/Seascape"
                 float fibre = drift.x + .34*froth.x + .21*speck + .066*grain.x;
                 float w = min(.14,.32*fwidth(fibre));
                 float net = 1 - smoothstep(.009,.051+w,abs(fibre));
-                float film = FoamFilm(frothUV*2.55+.26*froth.x+.16*speck);
-                float bubbles = 1 - smoothstep(.018,.105+w,film);
                 float lace = .83*drift.x + .45*froth.x + .43*speck + .18*chop.x;
                 float crest = smoothstep(.39,.74,ridges + .16*chop.x);
                 float rim = smoothstep(.12,.42,wavelet.x) * smoothstep(.06,.42,ridges);
@@ -247,9 +268,17 @@ Shader "PirateGame/Seascape"
                 float wake = .63*wash.z + .14*wash.w + .33*curl;
                 float aerated = saturate(wake + .21*contact + .69*crest + .61*rapid);
                 float white = smoothstep(.55,.71,aerated + lace*sqrt(aerated));
-                float threads = (.64*net + .3*bubbles) * smoothstep(.11,.61,aerated) * (1-distant);
+                // The nine bubble sites only contribute to visible foam.
+                // Keep screen derivatives outside this conditional.
+                float threads = 0;
+                UNITY_BRANCH if (aerated > .11 && distant < 1)
+                {
+                    float film = FoamFilm(frothUV*2.55+.26*froth.x+.16*speck);
+                    float bubbles = 1 - smoothstep(.018,.105+w,film);
+                    threads = (.64*net + .3*bubbles) * smoothstep(.11,.61,aerated) * (1-distant);
+                }
                 white = saturate(threads + white * (.79+.36*speck));
-                sea = lerp(sea,float3(.038,.54,.52),aerated*.62);
+                sea = lerp(sea,float3(.035,.585,.505),aerated*.62);
                 float3 foamTint = lerp(float3(.17,.35,.46),float3(.92,1,.98),shadow);
                 sea = lerp(sea,foamTint * (.82+.29*speck+.15*face),white);
                 // Local point lights, including gun flashes, have a soft pool
@@ -268,7 +297,7 @@ Shader "PirateGame/Seascape"
                         sea += energy * diffuse * (.025 + .16*white + .88*highlight*(1-white));
                     LIGHT_LOOP_END
                 #endif
-                sea = lerp(sea,float3(.028,.137,.25),smoothstep(54,173,dist)*.67);
+                sea = lerp(sea,float3(.024,.16,.248),smoothstep(54,173,dist)*.67);
                 return half4(lerp(sea,haze,smoothstep(105,265,dist)),1);
                 #endif
             }

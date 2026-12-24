@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using PirateGame.Gunnery;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace PirateGame
 {
@@ -43,10 +45,13 @@ namespace PirateGame
                 previous = now;
             } while (previous - start < 8 && count < frames.Length);
             Array.Sort(frames, 0, count);
+            var camera = Camera.main;
+            var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             Debug.Log($"Frame test {name} {Screen.width}x{Screen.height} {Screen.fullScreenMode} " +
                 $"display={Screen.currentResolution} vsync={QualitySettings.vSyncCount} " +
                 $"frames={count} fps={count / (previous - start):F1} median={frames[count / 2]:F2}ms " +
                 $"p95={frames[(count - 1) * 95 / 100]:F2}ms p99={frames[(count - 1) * 99 / 100]:F2}ms " +
+                $"camera={camera.scaledPixelWidth}x{camera.scaledPixelHeight} renderScale={pipeline.renderScale:F2} " +
                 $"focused={Application.isFocused} cursor={Cursor.lockState} visible={Cursor.visible}");
         }
     }
