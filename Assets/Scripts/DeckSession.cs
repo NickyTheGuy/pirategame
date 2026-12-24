@@ -172,7 +172,7 @@ namespace PirateGame
                 if (sailor.Model) Destroy(sailor.Model.gameObject);
             crew.Clear();
             if (!eyes) return;
-            Cursor.lockState = CursorLockMode.None;
+            RefreshCursor();
             eyes.fieldOfView = 75;
             eyes.transform.SetPositionAndRotation(new Vector3(-1.55f, 1.85f, -5.8f), Quaternion.Euler(6, -3, 0));
         }
@@ -195,9 +195,12 @@ namespace PirateGame
                 if (System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-jackalTest"))
                     route = new JackalWalkTest();
             }
+            bool frameTest = solo && view && HasFlag("-frameTest");
             bool broadside = HasFlag("-broadsideTest");
-            helmTest = HasFlag("-helmTest") || HasFlag("-patrolTest") || broadside;
-            if (HasFlag("-patrolTest") || broadside) StartCoroutine(PatrolTest(broadside));
+            bool patrolTest = broadside || HasFlag("-patrolTest");
+            helmTest = frameTest || patrolTest || HasFlag("-helmTest");
+            if (frameTest) StartCoroutine(FrameTest());
+            else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
             if (HasFlag("-sailTest")) StartCoroutine(SailPlaytest.Run(this, view));
@@ -216,7 +219,7 @@ namespace PirateGame
             {
                 eyes.transform.SetPositionAndRotation(Spawn(LocalId).Feet + Vector3.up * EyeHeight,
                     Quaternion.Euler(pitch, 0, 0));
-                Cursor.lockState = CursorLockMode.Locked;
+                RefreshCursor();
             }
         }
 
@@ -576,7 +579,7 @@ namespace PirateGame
             var keys = Keyboard.current;
             var mouse = Mouse.current;
             if (keys == null || mouse == null || !Application.isFocused) return;
-            if (mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
+            if (mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked) RefreshCursor();
             if (Cursor.lockState != CursorLockMode.Locked) return;
             if ((keys.eKey.wasPressedThisFrame || mouse.leftButton.wasPressedThisFrame) && FocusedHelm)
             {
@@ -595,9 +598,20 @@ namespace PirateGame
             else if (keys.qKey.isPressed) command.Buttons |= HullDamage.Bail;
         }
 
-        void OnDisable()
+        internal void RefreshCursor()
         {
-            if (eyes) Cursor.lockState = CursorLockMode.None;
+            SetMouseLook(Application.isFocused);
         }
+
+        void SetMouseLook(bool focused)
+        {
+            if (!eyes) return;
+            bool capture = focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
+            Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !capture;
+        }
+
+        void OnApplicationFocus(bool focused) => SetMouseLook(focused);
+        void OnDisable() => SetMouseLook(false);
     }
 }

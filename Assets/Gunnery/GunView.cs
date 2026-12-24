@@ -15,6 +15,9 @@ namespace PirateGame.Gunnery
             public Light flash;
             public GunEffects effects;
             public uint shot, impact;
+            public bool settled, installed;
+            public float traverse, elevation;
+            public Vector3 scale;
         }
 
         sealed class BrigView
@@ -334,7 +337,7 @@ namespace PirateGame.Gunnery
             }
             if (Cursor.lockState != CursorLockMode.Locked)
             {
-                if (held >= 0 && mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
+                if (held >= 0 && mouse.leftButton.wasPressedThisFrame) session.RefreshCursor();
                 return;
             }
             if (held < 0)
@@ -447,8 +450,19 @@ namespace PirateGame.Gunnery
         void AnimateGun(Mount gun, int index, GunBattery.State state)
         {
             var battery=session.Battery;
-            gun.bed.gameObject.SetActive(battery.Installed(index));
-            gun.barrel.localScale=BoreScale(battery.Scale[index]);
+            bool installed = battery.Installed(index);
+            var scale = battery.Scale[index];
+            // Leave a resting mount alone until it moves, fires or gets refitted.
+            // Always draw the final frame after a reload or an airborne shot.
+            if (state.Ready && gun.settled && gun.installed == installed && gun.scale.Equals(scale)
+                && gun.traverse == state.Traverse && gun.elevation == state.Elevation) return;
+            gun.settled = state.Ready;
+            gun.installed = installed;
+            gun.scale = scale;
+            gun.traverse = state.Traverse;
+            gun.elevation = state.Elevation;
+            gun.bed.gameObject.SetActive(installed);
+            gun.barrel.localScale=BoreScale(scale);
             float reach=battery.Length(index);
             float t = AnimateMount(gun,index,state,battery.ReloadTime);
             float Blend(float start,float end) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,end,t));
@@ -470,6 +484,7 @@ namespace PirateGame.Gunnery
             gun.pivot.localRotation = Quaternion.Euler(-state.Elevation
                 -3*(Blend(0,.08f)-Blend(.08f,.36f)),0,0);
             gun.flash.intensity = 65*(1-Blend(0,.145f));
+            gun.flash.enabled = t < .145f;
             gun.ball.gameObject.SetActive(state.Flying);
             if (state.Flying) gun.ball.position = session.Sea.ToDeck(state.Position);
             return t;

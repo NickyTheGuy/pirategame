@@ -10,7 +10,7 @@ See [naval combat direction](docs/design-direction.md) for playtest findings, ag
 
 ## Play
 
-Open `Builds/Client/PirateGame.exe` or press Play in Unity's Bootstrap scene.
+Open `Builds/Client/PirateGame.exe` on Windows, [launch the macOS player](#macos-playtest-on-apple-silicon), or press Play in Unity's Bootstrap scene.
 
 - **Singleplayer** goes straight to the deck without starting a server. Use `-solo` to skip the menu during testing.
 - **Multiplayer** waits for a dedicated server on this computer by default. You can start the server before or after selecting it. Cancel or press Esc to go back. For a LAN server, launch with `-connect <server-ipv4>` to join directly.
@@ -20,7 +20,17 @@ Open `Builds/Client/PirateGame.exe` or press Play in Unity's Bootstrap scene.
 - Press **H** on foot in Singleplayer to stage a hit. Hold **Tab** to check six hull sections. Go below through the hatch, look at the breach up close and hold **E** or **left click** (or hold **R** beside it) until the patch lands. Hold **Q** below deck to bail. A full bilge or a destroyed hull ends the voyage. For co-op drills, start the server with `-repairPreview`.
 - On foot in solo or co-op, press **B** and open **Crew**. Hire up to two shipmates. Choose **Damage control**, **Fire** or **Stand by** for each pirate. The roster is shared across the voyage. Human players use no berths. Use matching protocol 10 builds for the server and players.
 - Press **B** while walking in Singleplayer to open the Shipwright. Choose a gun or sail, or open **Below deck** for the one port bay. Pick a part or **Remove**. **Apply refit** updates the sloop, and **Revert** cancels the pending draft. Press **B** or **Esc** to walk again. Applied changes last for the current voyage.
-- **Settings** in the main or pause menu lists the key bindings. In the Windows player, use **Fullscreen** in either menu or **F11** while playing. Windowed mode supports dragging the edges to resize. Unity's Game view uses the editor's own sizing controls.
+- **Settings** in the main or pause menu lists the key bindings. On Windows and macOS, use **Fullscreen** in either menu or **F11** while playing. Windowed mode supports dragging the edges to resize. Unity's Game view uses the editor's own sizing controls.
+
+## macOS playtest on Apple Silicon
+
+Open `Tools/Mac.command` to launch in fullscreen. The first run builds the player if needed. Choose **Singleplayer** for offline play, or run `./Tools/Mac.command play -solo` to start on deck. The pointer hides during play and returns for **Esc** and **B** menus. Once built, `Builds/Mac/Pirate Game.app` runs without the editor or Hub.
+
+To rebuild after source changes, run `./Tools/Mac.command build`. The script expects a licensed Unity editor at `/Applications/Unity/Hub/Editor/6000.7.1f1/Unity.app` and the Apple command line tools. Set `UNITY_EDITOR` to the path of your `Unity.app` if the same editor version is elsewhere.
+
+The script stages assets, packages and settings under `~/ChatGPT/Pirate Game/run.*` and prints the run folder for logs. It accepts checked-out Git LFS files or verified objects already present in this checkout's `.git/lfs/objects`. Run `./Tools/Mac.command prepare` to check the copy without opening Unity. The corresponding editor menu item is **Pirate Game → Build → macOS Client**.
+
+With the game closed, run `./Tools/Mac.command play -solo -frameTest` to measure frame pacing. Each view warms up for three seconds, then samples eight seconds on deck or at the cannon. The player writes resolution, cursor state, average FPS and frame-time percentiles to `player.log` and exits. Keep the game in focus. Add `-uncapped` to compare with display sync off.
 
 ## Windows setup
 

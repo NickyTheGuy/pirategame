@@ -66,7 +66,7 @@ namespace PirateGame
                     OrderHelm(Order.Release);
                     return;
                 }
-                if (mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
+                if (mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked) RefreshCursor();
                 if (Cursor.lockState == CursorLockMode.Locked)
                 {
                     var delta = mouse.delta.ReadValue() * .11f;

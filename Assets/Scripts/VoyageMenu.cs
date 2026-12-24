@@ -29,6 +29,11 @@ namespace PirateGame
         public void Initialize(VoyageConnection connection)
         {
             voyage = connection;
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+            // macOS can remember a window's render size even after entering fullscreen.
+            if (Screen.fullScreen && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-screen-width") < 0)
+                UseDesktopResolution();
+#endif
             title = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Times New Roman", "Liberation Serif" }, 64);
             shade = new Texture2D(128, 1) { wrapMode = TextureWrapMode.Clamp };
             for (int i = 0; i < 128; i++)
@@ -67,7 +72,18 @@ namespace PirateGame
         void SetMenu(bool open)
         {
             Deck.InMenu = open;
-            Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
+            Deck.RefreshCursor();
+        }
+
+        static void UseDesktopResolution()
+        {
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+            // In fullscreen currentResolution reports the scaled render size on macOS.
+            var desktop = Screen.mainWindowDisplayInfo;
+#else
+            var desktop = Screen.currentResolution;
+#endif
+            Screen.SetResolution(desktop.width, desktop.height, FullScreenMode.FullScreenWindow);
         }
 
         void ToggleFullscreen()
@@ -77,8 +93,7 @@ namespace PirateGame
             {
                 width = Screen.width;
                 height = Screen.height;
-                Screen.SetResolution(Screen.currentResolution.width, Screen.currentResolution.height,
-                    FullScreenMode.FullScreenWindow);
+                UseDesktopResolution();
             }
             else
             {

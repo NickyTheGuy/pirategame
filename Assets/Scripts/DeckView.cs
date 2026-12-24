@@ -93,15 +93,23 @@ namespace PirateGame
 
         public void Create(Camera camera)
         {
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+            // Match the display instead of queueing frames as fast as Metal allows.
+            QualitySettings.vSyncCount = 1;
+#endif
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.fieldOfView = 75;
             camera.nearClipPlane = .04f;
             camera.farClipPlane = 700;
             // Smooth thin rope and brass silhouettes in the existing final pass.
             // Respect any AA already selected on the camera.
-            if (camera.TryGetComponent<UniversalAdditionalCameraData>(out var data) &&
-                data.renderPostProcessing && data.antialiasing == AntialiasingMode.None)
-                data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+            if (camera.TryGetComponent<UniversalAdditionalCameraData>(out var data))
+            {
+                if (data.renderPostProcessing && data.antialiasing == AntialiasingMode.None)
+                    data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+                // The sea, spray and inspection shaders never sample a copy of the opaque scene.
+                data.requiresColorTexture = false;
+            }
             var sun = daylight = FindAnyObjectByType<Light>();
             sun.transform.rotation = Quaternion.Euler(38, -48, 0);
             sun.color = new Color(1, .88f, .7f);
@@ -116,7 +124,9 @@ namespace PirateGame
             ocean = new Material(Resources.Load<Shader>("Seascape"));
             var renderer = horizon.GetComponent<Renderer>();
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            sky = new Material(ocean);
+            // Draw both after the hull and rigging so hidden pixels fail the depth test
+            // before evaluating the procedural sky. Keep them ahead of smoke and spray.
+            sky = new Material(ocean) { renderQueue = (int)UnityEngine.Rendering.RenderQueue.GeometryLast };
             renderer.sharedMaterial = sky;
             CreateSurface();
             viewer = camera.transform;
@@ -152,11 +162,12 @@ namespace PirateGame
             }
             water = new Mesh { name = "Swell", vertices = points, triangles = triangles };
             water.bounds = new Bounds(Vector3.zero, new Vector3(650, 16, 650));
+            water.UploadMeshData(true); // Only the vertex shader moves the surface.
             surface = new GameObject("Ocean surface").transform;
             surface.gameObject.AddComponent<MeshFilter>().sharedMesh = water;
             var renderer = surface.gameObject.AddComponent<MeshRenderer>();
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            ocean.renderQueue = 2000;
+            ocean.renderQueue = sky.renderQueue - 1;
             ocean.EnableKeyword("JACKAL_WATER");
             ocean.SetVectorArray("_Waves", Ocean.Waves);
             CreateHullMask();

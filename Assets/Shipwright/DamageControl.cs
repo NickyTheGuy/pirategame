@@ -78,8 +78,7 @@ namespace PirateGame.Shipwright
             if (Hull.Lost && !lost)
             {
                 lost = true;
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                deck.RefreshCursor();
             }
             if (!hold && Hull.Integrity == 100 && Hull.Water == 0) return;
             if (!hold) CreateEffects();
