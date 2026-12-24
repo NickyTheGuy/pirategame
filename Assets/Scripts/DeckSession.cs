@@ -69,7 +69,11 @@ namespace PirateGame
         bool atStation;
         internal PatrolRange Range { get; private set; }
         public GunBattery Battery { get; private set; }
-        void OnDestroy() => Range?.Close();
+        void OnDestroy()
+        {
+            if (windward) Destroy(windward.gameObject);
+            Range?.Close();
+        }
         public int LocalGun => Playing ? Battery.Held(LocalId) : -1;
         static bool BetweenDecks(Vector3 p) => p.y < 0 && p.y > DeckLayout.Hold;
         public int NearbyGun => Playing && !Piloting && !atStation && !Hull.Lost && crew.TryGetValue(LocalId, out var me)
@@ -139,6 +143,8 @@ namespace PirateGame
 
         public void Leave()
         {
+            if (windward) windward.gameObject.SetActive(false);
+            if (view) view.SetArchipelago(null);
             Playing = solo = InMenu = atStation = false;
             Hull = new HullDamage();
             damageTest = null;
@@ -167,9 +173,21 @@ namespace PirateGame
             eyes.transform.SetPositionAndRotation(new Vector3(-1.55f, 1.85f, -5.8f), Quaternion.Euler(6, -3, 0));
         }
 
+        WindwardMap windward;
+
         public void Play(bool offline)
         {
             solo = offline;
+            if (solo && view)
+            {
+                if (!windward)
+                {
+                    windward = new GameObject("Windward chart").AddComponent<WindwardMap>();
+                    windward.Load(this);
+                }
+                windward.gameObject.SetActive(true);
+                view.SetArchipelago(windward);
+            }
             if (solo) CrewReady=true;
             Playing = true;
             command = default;
@@ -345,8 +363,10 @@ namespace PirateGame
 
         void Simulate(float dt)
         {
+            var previous = sailing.Ship.Position;
             sailing.Step(dt, Hull.Water / HullDamage.Capacity);
             Range.Step(ref sailing.Ship, dt);
+            if (solo && windward) windward.CheckShore(previous, ref sailing.Ship);
             Battery.Step(dt);
             foreach (var entry in crew)
             {
