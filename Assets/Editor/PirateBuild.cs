@@ -7,6 +7,9 @@ public static class PirateBuild
     [MenuItem("Pirate Game/Build/Windows Client")]
     public static void Client() => Build(BuildTarget.StandaloneWindows64, false, "Client/PirateGame.exe");
 
+    [MenuItem("Pirate Game/Build/macOS Client")]
+    public static void MacClient() => Build(BuildTarget.StandaloneOSX, false, "Mac/Pirate Game.app");
+
     [MenuItem("Pirate Game/Build/Windows Server")]
     public static void Server() => Build(BuildTarget.StandaloneWindows64, true, "Server/PirateServer.exe");
 

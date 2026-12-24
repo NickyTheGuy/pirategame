@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
-using Cursor = UnityEngine.Cursor;
 
 namespace PirateGame.Shipwright
 {
@@ -14,8 +13,6 @@ namespace PirateGame.Shipwright
         PanelSettings settings;
         UpgradeMenu menu;
         bool opened;
-        bool savedVisibility;
-        CursorLockMode savedLock;
 
         public bool IsOpen => opened;
         internal UpgradeMenu Menu => menu;
@@ -65,12 +62,9 @@ namespace PirateGame.Shipwright
             ui.style.flexGrow=1;
             Panel=new ShipUpgradePanel(menu);
             ui.Add(Panel);
-            savedLock=Cursor.lockState;
-            savedVisibility=Cursor.visible;
             deck.SetStationLock(true);
-            Cursor.lockState=CursorLockMode.None;
-            Cursor.visible=true;
             opened=true;
+            deck.RefreshCursor();
         }
 
         void Close()
@@ -83,11 +77,10 @@ namespace PirateGame.Shipwright
                 document.rootVisualElement?.Clear();
                 document.gameObject.SetActive(false);
             }
-            if (deck) deck.SetStationLock(false);
-            if (deck && deck.Playing && !deck.InMenu)
+            if (deck)
             {
-                Cursor.lockState=savedLock;
-                Cursor.visible=savedVisibility;
+                deck.SetStationLock(false);
+                deck.RefreshCursor();
             }
         }
 

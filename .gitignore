@@ -4,6 +4,7 @@
 /[Bb]uild*/
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
+/.unity-local/
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
 .vs/
