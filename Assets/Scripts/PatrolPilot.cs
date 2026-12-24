@@ -28,7 +28,7 @@ namespace PirateGame
         internal static float TurnLimit(float speed) =>
             Mathf.Min(12 * speed / Cruise, Mathf.Lerp(12, 6.5f, Mathf.InverseLerp(Cruise, ChaseSpeed, speed)));
 
-        internal void Step(ref PatrolBrig brig, in Sailing.State ship, bool clear, bool firedOn, float dt, float pace=1)
+        internal void Step(ref PatrolBrig brig, in Sailing.State ship, bool clear, bool firedOn, float dt, float pace, float handling)
         {
             float range = Vector2.Distance(ship.Position, brig.Position);
             if (firedOn || (clear && range <= (Engaged ? Pursuit : Sight)))
@@ -88,7 +88,7 @@ namespace PirateGame
             }
 
             brig.Speed = Mathf.MoveTowards(brig.Speed, speed * pace, dt * 1.1f);
-            float limit = Mathf.Min(TurnLimit(brig.Speed),brig.Speed/34*Mathf.Rad2Deg);
+            float limit = Mathf.Min(TurnLimit(brig.Speed/handling)*handling,brig.Speed/34*Mathf.Rad2Deg);
             float turn = Mathf.Clamp(Mathf.DeltaAngle(brig.Heading, course) * 1.4f, -limit, limit);
             brig.TurnRate = Mathf.MoveTowards(brig.TurnRate, turn, dt * 18);
             brig.TurnRate = Mathf.Clamp(brig.TurnRate,-limit,limit);

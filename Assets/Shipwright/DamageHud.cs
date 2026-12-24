@@ -36,7 +36,7 @@ namespace PirateGame.Shipwright
         {
             if (Event.current.type != EventType.Repaint) return;
             bool inspect = Keyboard.current?.tabKey.isPressed == true;
-            if (!inspect && control.Canvas.Progress==0 && control.Hull.Integrity == 100 && control.Hull.Water == 0 && !control.Hull.Lost) return;
+            if (!inspect && control.Canvas.Progress==0 && control.Hull.Leaks == 0 && control.Hull.Water == 0 && !control.Hull.Lost) return;
             text ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, padding = new RectOffset() };
             var matrix = GUI.matrix;
             var tint = GUI.color;
@@ -65,8 +65,7 @@ namespace PirateGame.Shipwright
                 Block(mid-233,top-4,466,156,Brass);
                 Block(mid-229,top,458,148,Paper);
                 Label(mid-215,top+36,430,"RED JACKAL LOST",Copper,22,true);
-                Label(mid-215,top+78,430,hull.Water >= HullDamage.Capacity ?
-                    "The hold flooded." : "The hull gave way.",Ink,17,true);
+                Label(mid-215,top+78,430,"The hold flooded.",Ink,17,true);
             }
             else
             {

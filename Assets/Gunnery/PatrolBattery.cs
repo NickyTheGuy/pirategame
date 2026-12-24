@@ -135,7 +135,8 @@ namespace PirateGame.Gunnery
                     // Map overhanging planks onto the nearest repair section.
                     p.x = Mathf.Clamp(p.x,-3,3);
                     p.z = Mathf.Clamp(p.z,-10.5f,8.5f);
-                    deck.HitHull((1UL<<63) + ++impactId,p,Strength);
+                    deck.HitHull((1UL<<63) + ++impactId,p,Strength,cycle.NormalPower,
+                        cycle.Contact.AboveSea,cycle.Contact.Mark.Normal);
                 }
             }
 

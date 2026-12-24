@@ -256,7 +256,7 @@ namespace PirateGame.Shipwright
                 deck.GunCommand(human,GunBattery.Action.Take);
                 Check(deck.LocalGun==human,"human gun");
             }
-            if(deck.IsSolo) deck.HitHull(159,new Vector3(2,-1,.08f),55);
+            if(deck.IsSolo) deck.HitHull(159,new Vector3(2,-1.59f,.08f),55);
             Check(deck.Hull.Leaks>0,"test breach");
             var until=Time.time+38;
             bool fired=false,hit=false,worked=false,bailed=false,gunPhoto=false;

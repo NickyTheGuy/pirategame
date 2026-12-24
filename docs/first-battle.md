@@ -18,11 +18,39 @@ Try sailing past unnoticed, approaching in view, firing first from beyond sight 
 
 The lead chose a quick bow-to-stern pair. The patrol opens fire when a clear shot is within the guns’ physical reach. There is no extra distance cutoff. The aft gun follows 0.45 seconds later on the next simulation tick if it still bears. Each gun reloads in 3.2 seconds. Losing sight or sinking cancels an unfinished pair. Cannonballs already airborne finish their flight.
 
-Take the wheel and tap **W** twice. Watch for the two muzzle flashes as the brig turns. Leave the helm to shoot, or try spoiling the second shot by turning away. Check **Tab** for damage. The lead chose 25 damage per hull strike so solo captains have time to respond. Two hits in the same section open a leak. Use existing patches and bailing below deck. Sail and spar hits are cosmetic in this pass.
+Take the wheel and tap **W** twice. Watch for the two muzzle flashes as the brig turns. Leave the helm to shoot, or try spoiling the second shot by turning away. Check **Tab** for damage. The lead chose 25 damage per hull strike so solo captains have time to respond. Phase 3 updates penetration below. Use existing patches and bailing below deck. Sail and spar hits are cosmetic in this pass.
 
 ![Aft flash during the patrol’s second pair, seen from the helm](rolling-broadside.png)
 
-**Captain handoff.** The first range drill hit a stationary Jackal too often, so the gunners now estimate bearing and elevation separately from cannon spread. In 20 close encounters starting 35 m apart, 95 of 225 resolved shots connected, including 56 hull strikes. The split was 38 of 114 at rest and 57 of 111 at half sail. These are measurements from one seeded drill, not hit quotas. Two clients traded the helm during a 37.6 m pass and agreed on impact times, positions and 92% hull integrity. Internet latency remains untested. The lead still needs to judge how readable the flashes are from the wheel and whether solo damage pressure feels right. There is no new cannon audio or individual gun crew simulation.
+**Captain handoff.** The first range drill hit a stationary Jackal too often, so the gunners now estimate bearing and elevation separately from cannon spread. In 20 close encounters starting 35 m apart, 95 of 225 resolved shots connected, including 56 hull strikes. The split was 38 of 114 at rest and 57 of 111 at half sail. These are measurements from one seeded drill, not hit quotas. Two clients traded the helm during a 37.6 m pass and agreed on impact times, positions and 92% hull integrity. Internet latency remains untested. The lead accepted the return-fire playtest and deferred any change in gun count. There is no new cannon audio or individual gun crew simulation.
+
+## Phase 3
+
+The lead chose flooding as the sole cause of sinking. A square waterline shot can open fresh wood. Higher and glancing shots usually take a follow-up. Actual waves reach each hole independently. Neither brig patches or bails yet. A completed patch seals one hole completely, even at zero strength. Structural damage lasts through the voyage. Chronic leaks and port restoration are deferred.
+
+First tuning uses the existing 25 damage and 60 breach threshold per section. For immediate penetration, try within 35 cm above the local sea with at least 75% of muzzle speed into the plank. Each fully submerged hole admits 1.25 L/s. Full handling lasts through half a hold, then speed and turning power fall together by up to 25%. Uneven damage adds up to four degrees of list as the hold fills. Bailing reverses these effects.
+
+Try low shots on the port target, then sail straight at half sail to trade fire. In solo, press **H** on deck, go below and press **H** at the same leak. Hold **R** for one patch over the widened hole and **Q** to bail. Check **Tab** for the remaining weakness. The lead should judge whether there is time to leave the guns, save the ship and rejoin the fight.
+
+![Water rising around the repair bench during the solo drill](flooded-hold.png)
+
+**Captain handoff.** Solo repair, bailing, loss and reset passed. Two clients on a local dedicated server agreed on a 39.7 m pass and completed the repair drill, including takeover after a disconnect. Internet latency remains untested. Each brig still displays the five most recent impact marks, while older openings continue admitting water.
+
+The lead saw dry holes drawn below the waterline. The old station drew every strike at the same depth. The first correction showed only the lowest hole. Further hits and completed repairs made that single cut jump between positions. The lead chose to keep the patrol’s aim and actual wave contact unchanged. Zero strength alone never admits water.
+
+Before the water-entry change, 11 of 20 close exchanges opened holes on the Jackal and two admitted water within the 20 seconds simulated per exchange. These short samples do not predict how long a full fight will last. The solo damage drill confirmed that patching the submerged hole stops the flow while the high openings stay dry.
+
+![Water entering the same section after a low hit](jackal-low-breach.png)
+
+The lead noticed that flow waited for the water to reach the centre and that near splashes stopped too soon. Flow now follows the submerged area from the bottom edge up. Half coverage admits 0.625 L/s. The lead chose up to 4 m of travel through water and progressively lower penetration. The first tuning slows a ball to half its entry speed along that path. Aim, spread and structural damage per hit stay unchanged.
+
+In the same 20 seeded exchanges, 14 opened holes and 10 admitted water. Of 225 resolved shots, 80 hit the hull, up from 56. The lead should judge whether this leaves time to patch and return to the guns during a full fight.
+
+![Flow from a partially covered opening](jackal-partial-breach.png)
+
+The lead chose a separate fixed opening, stream and patch at each hit on the Jackal. Overlapping strikes widen one opening and one patch seals it. Aim with **E** or left click for a specific hole. **R** and hired hands work lowest first at the existing stations. The first reach check allows 2.5 m from eye height below deck. Switching targets restarts progress. The merged ocean and shot-skip changes keep one shallow bounce before underwater travel.
+
+In the earlier protocol 14 build, the solo drill kept two high holes and an older patch fixed when a lower opening was sealed. Compare [before](patch-before.png) and [after](patch-after.png). Nearby boards can overlap. The seeded sample now had 81 hull strikes in 225 shots, 14 breached exchanges and 9 taking water. Both protocol 14 clients agreed on a 38.4 m pass and the same skip followed by a wood strike. Shared repairs and takeover after disconnect passed on the local server. The lead should check aimed repairs during a normal voyage.
 
 ## Agreed encounter behavior
 

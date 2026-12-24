@@ -36,7 +36,7 @@ namespace PirateGame
             // Isolate the lead lookout between the first two moorings. Either
             // escort could otherwise relay the Jackal's position around cover.
             for (int i=3;i<Range.Brigs.Length;i+=2)
-                for (int n=0;n<5;n++) Range.Brigs[i].Hit(default,ship.Seconds);
+                CannonPlaytest.Flood(ref Range.Brigs[i],ship.Seconds);
             brig.Position = new Vector2(-68,0);
             ship.Position = Vector2.zero;
             Tick(1);
@@ -74,7 +74,7 @@ namespace PirateGame
                 && hit.Index==1 && hit.Kind==GunCycle.Impact.Canvas, "moving canvas");
             Range.Apply(hit);
             Verify(brig.Fore.Hits==1, "moving tear");
-            for (int i=0; i<5; i++) brig.Hit(new() { Point=Vector3.down }, time);
+            CannonPlaytest.Flood(ref brig, time);
             // Sail clear of the whole formation while the lead is replaced.
             ship.Position = brig.Position + Vector2.down*320;
             Tick(660);

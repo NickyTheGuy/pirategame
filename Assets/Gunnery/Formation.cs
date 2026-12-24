@@ -69,20 +69,24 @@ namespace PirateGame.Gunnery
                 var fleet=range.Brigs;
                 if (fleet[1].Afloat(ship.Seconds)) guide=fleet[1];
                 var before=guide;
-                float pace=1;
+                float pace=1, handling=1;
                 bool seen=false,alive=false;
                 for (int i=1; i<fleet.Length; i+=2)
                 {
                     if (!fleet[i].Afloat(ship.Seconds)) continue;
                     alive=true;
-                    pace=Mathf.Min(pace,fleet[i].SpeedScale);
+                    // Water reduces both speed and helm authority. Sail loss
+                    // compounds the speed penalty on the same hull.
+                    float response=Ocean.Handling(fleet[i].WaterLevel);
+                    handling=Mathf.Min(handling,response);
+                    pace=Mathf.Min(pace,fleet[i].SpeedScale*response);
                     if (!range.ClearShot(ship.Position,i,ship.Seconds)) continue;
                     if (i==1) seen=true;
                     else if (Vector2.Distance(ship.Position,fleet[i].Position) <=
                              (pilot.Engaged ? PatrolPilot.Pursuit : PatrolPilot.Sight)) alarm=true;
                 }
                 if (!alive) return;
-                pilot.Step(ref guide,ship,seen,alarm,dt,pace);
+                pilot.Step(ref guide,ship,seen,alarm,dt,pace,handling);
                 for (int i=0; i<fleet.Length; i+=2)
                     Slide(ref guide.Position,PatrolBrig.Forward(guide.Heading),Naval,fleet[i],ship.Seconds);
                 float length=Vector2.Distance(before.Position,guide.Position);

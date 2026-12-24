@@ -80,7 +80,8 @@ namespace PirateGame.Shipwright
         readonly ShipFinish finish;
         readonly PlankCutter cutter = new();
         PatrolBrig previous;
-        readonly int[] severity = new int[HullDamage.Count];
+        HullDamage voyage;
+        int revision;
 
         // Physics owns a separate set of wood panels for each brig. Intact
         // colliders share the imported mesh until a second hit opens a passage.
@@ -96,15 +97,13 @@ namespace PirateGame.Shipwright
             name.StartsWith("Weather deck");
 
         // Bind once, with the model in deck coordinates, before going to sea.
-        internal PlankDamage(Transform model, ShipFinish finish, bool player = false)
+        internal PlankDamage(Transform model, ShipFinish finish)
         {
             this.finish = finish;
             foreach (var filter in model.GetComponentsInChildren<MeshFilter>())
             {
                 string name = filter.name;
                 if (!Timber(name) && name != "Trim - Patrol" && name != "Counter | glazed gallery") continue;
-                if (player && !name.EndsWith("shell") && !name.EndsWith("wales and gilding") &&
-                    !name.EndsWith("oak frames")) continue;
                 Add(filter, null);
             }
         }
@@ -151,24 +150,16 @@ namespace PirateGame.Shipwright
 
         internal void Sync(HullDamage hull)
         {
-            bool changed = false;
-            for (int i = 0; i < severity.Length; i++)
-            {
-                var s = hull.Sections[i];
-                int next = s.Flow > 2 ? 2 : s.Leaking || s.Patched ? 1 :
-                    s.Health < HullDamage.MaxHealth ? -1 : 0;
-                changed |= severity[i] != next;
-                severity[i] = next;
-            }
-            if (!changed) return;
+            if (voyage == hull && revision == hull.Revision) return;
+            voyage = hull;
+            revision = hull.Revision;
             damage.Clear();
-            for (int i = 0; i < severity.Length; i++)
+            foreach (var cut in hull.Cuts)
             {
-                int stage = severity[i];
-                if (stage == 0) continue;
-                var breach = BreachView.Location(i);
-                damage.Add(new Break(breach.position, breach.rotation * Vector3.forward,
-                    i + 11, stage == 2, stage < 0 ? .48f : .84f));
+                var pose = BreachView.Location(cut);
+                bool dent = !cut.Open && !cut.Patched;
+                damage.Add(new Break(pose.position, pose.rotation * Vector3.forward,
+                    cut.Index + 11, cut.Hits > 1, dent ? .48f : HullDamage.StationScale));
             }
             Rebuild();
         }

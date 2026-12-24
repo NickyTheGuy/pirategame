@@ -5,7 +5,30 @@ namespace PirateGame
     // The simulation and ocean vertices share these travelling waves.
     internal static class Ocean
     {
-        internal const float Level = -1.4f;
+        internal const float Level = Shipwright.HullDamage.Waterline;
+
+        internal static float Handling(float flooding) => 1 - .25f * Mathf.InverseLerp(.5f, 1, flooding);
+
+        internal static void Flood(Shipwright.HullDamage hull, Pose pose, float time, float dt)
+        {
+            SampleHoles(hull, pose, time);
+            hull.Step(dt);
+        }
+
+        internal static void SampleHoles(Shipwright.HullDamage hull, Pose pose, float time)
+        {
+            for (int i = 0; i < hull.Sections.Length; i++)
+            {
+                if (!hull.Sections[i].CanPatch) continue;
+                foreach (var hole in hull.Openings[i])
+                {
+                    var p = pose.position + pose.rotation * new Vector3(hole.X, hole.Y, hole.Z);
+                    hole.Depth = Level + Rise(p, time) - p.y;
+                }
+                hull.Measure(i);
+            }
+        }
+
         // The hull averages out short chop. Only the original four swells
         // drive deck motion. Shot contacts and spray see every wave.
         // X/Z wave number (rad/m), angular frequency (rad/s), amplitude (m).
@@ -107,7 +130,7 @@ namespace PirateGame
 
         // Sample the waterline across the hull. Displacement lags the surface,
         // so the bow can come clear of a crest before settling into the trough.
-        internal static void Step(ref Sailing.State ship, float dt, float flooding = 0)
+        internal static void Step(ref Sailing.State ship, float dt, float flooding = 0, float heel = 0)
         {
             ship.Seconds += dt;
             var yaw = Quaternion.Euler(0, ship.Heading, 0);
@@ -118,7 +141,7 @@ namespace PirateGame
             // Feed lost buoyancy into the same damped hull response. Bailing restores draft.
             target.x -= 1.45f * flooding + 22 * ship.Foundering * ship.Foundering;
             target.y += 19 * ship.Foundering;
-            target.z += 32 * ship.Foundering;
+            target.z += heel * flooding + 32 * ship.Foundering;
             ship.Response += ((target - ship.Motion) * 54 - ship.Response * 9) * dt;
             ship.Motion += ship.Response * dt;
         }

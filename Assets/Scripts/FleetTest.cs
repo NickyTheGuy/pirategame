@@ -109,7 +109,7 @@ namespace PirateGame
                 ship.Seconds+=.02f;
                 if(i>600) ship.Position=new Vector2(0,155+40*Mathf.Sin(ship.Seconds*.12f));
                 if(i==1500) Range.Brigs[3].Tear(1,new Vector2(.5f,.5f),ship.Seconds);
-                if(i==2600) for(int n=0;n<5;n++) Range.Brigs[1].Hit(default,ship.Seconds);
+                if(i==2600) CannonPlaytest.Flood(ref Range.Brigs[1],ship.Seconds);
                 Range.Step(ref ship,.02f);
                 for(int j=1;j<6;j+=2)
                 {
