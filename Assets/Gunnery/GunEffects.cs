@@ -46,6 +46,8 @@ namespace PirateGame.Gunnery
 
         public void Impact(Vector3 position,Vector3 velocity,GunCycle.Impact hit,Vector3 surfaceNormal)
         {
+            if (hit == GunCycle.Impact.Water)
+                GetComponentInParent<DeckView>()?.Splash(position, Mathf.Clamp(velocity.magnitude / GunCycle.Speed, .4f, 1.3f));
             contact=position;
             normal=surfaceNormal;
             incoming=velocity;

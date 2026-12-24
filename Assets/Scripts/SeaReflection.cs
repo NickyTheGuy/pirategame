@@ -18,7 +18,8 @@ namespace PirateGame
             eye = viewer;
             image = new RenderTexture(768, 432, 24, RenderTextureFormat.ARGB32)
             {
-                name = "Reflected ships", wrapMode = TextureWrapMode.Clamp
+                name = "Reflected ships", wrapMode = TextureWrapMode.Clamp,
+                useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear
             };
             mirror = new GameObject("Water reflection").AddComponent<Camera>();
             mirror.targetTexture = image;
@@ -26,7 +27,7 @@ namespace PirateGame
             mirror.clearFlags = CameraClearFlags.SolidColor;
             mirror.backgroundColor = Color.clear;
             mirror.cullingMask = eye.cullingMask & ~LayerMask.GetMask("Water", "UI");
-            mirror.allowMSAA = mirror.allowHDR = mirror.useOcclusionCulling = false;
+            mirror.allowMSAA = mirror.allowHDR = false;
             mirror.farClipPlane = 145;
             var data = mirror.GetUniversalAdditionalCameraData();
             data.renderShadows = data.renderPostProcessing = false;
@@ -59,8 +60,11 @@ namespace PirateGame
 
         internal void Dispose()
         {
-            mirror.targetTexture = null;
-            Object.Destroy(mirror.gameObject);
+            if (mirror)
+            {
+                mirror.targetTexture = null;
+                Object.Destroy(mirror.gameObject);
+            }
             Object.Destroy(image);
         }
     }

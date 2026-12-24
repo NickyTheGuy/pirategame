@@ -3,8 +3,8 @@ using PirateGame.Shipwright;
 
 namespace PirateGame
 {
-    // A local height field in sea coordinates. The deck, gun sweeps and buoyancy
-    // continue to use Ocean.Rise on the authority. No GPU readback or network state.
+    // A client-local height field in sea coordinates. The authority uses Ocean
+    // for gun sweeps and buoyancy. No GPU readback or network state.
     internal sealed class SurfaceWaves
     {
         const int Size = 512;
@@ -15,7 +15,8 @@ namespace PirateGame
         readonly Vector4[] hulls = new Vector4[1 + PatrolBrig.Count];
         readonly Vector4[] loads = new Vector4[1 + PatrolBrig.Count];
         readonly Vector4[] strikes = new Vector4[16];
-        RenderTexture field, next, wind;
+        RenderTexture field, next;
+        readonly int advance;
         int count;
         float last = -1;
         Vector2 centre;
@@ -24,33 +25,31 @@ namespace PirateGame
         {
             sea = material;
             sea.SetTexture("_Wash", Texture2D.blackTexture);
-            sea.SetTexture("_Wind", Texture2D.blackTexture);
             if (!SystemInfo.supportsComputeShaders ||
                 !SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.ARGBHalf)) return;
             solver = Object.Instantiate(Resources.Load<ComputeShader>("SurfaceWaves"));
+            advance = solver.FindKernel("Advance");
             field = Buffer();
             next = Buffer();
-            wind = Buffer(true);
-            int kernel = solver.FindKernel("Wind");
-            solver.SetTexture(kernel, "_Next", wind);
-            solver.Dispatch(kernel, Size / 8, Size / 8, 1);
-            wind.GenerateMips();
-            sea.SetTexture("_Wind", wind);
             solver.SetFloat("_Step", Tick);
             solver.SetFloat("_Cell", Cell);
             solver.SetFloat("_Acceleration", WaveSpeed * WaveSpeed / (Cell * Cell));
         }
 
-        static RenderTexture Buffer(bool tile = false)
+        static RenderTexture Buffer()
         {
             var map = new RenderTexture(Size, Size, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
             {
-                enableRandomWrite = true, useMipMap = tile, autoGenerateMips = false,
-                wrapMode = tile ? TextureWrapMode.Repeat : TextureWrapMode.Clamp,
-                filterMode = tile ? FilterMode.Trilinear : FilterMode.Bilinear, name = tile ? "Wind ripples" : "Local waves"
+                enableRandomWrite = true, wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear, name = "Local waves"
             };
             map.Create();
             return map;
+        }
+
+        internal void Markers(Vector4[] positions)
+        {
+            if (solver) solver.SetVectorArray("_Marks", positions);
         }
 
         internal void Strike(Vector3 point, float impulse)
@@ -84,7 +83,9 @@ namespace PirateGame
                 centre = focus;
                 last = now;
                 count = 0;
+                BindField();
             }
+            if (now - last < Tick) return;
             Hull(0, frame.Origin, frame.Rotation, ship.Speed, Mathf.Clamp01(1 - 3 * ship.Foundering), now);
             for (int i = 0; i < brigs.Length; i++)
             {
@@ -101,14 +102,20 @@ namespace PirateGame
                 Vector2 shift = (focus - centre) / Cell;
                 solver.SetVector("_Grid", new Vector4(focus.x, focus.y, shift.x, shift.y));
                 solver.SetInt("_Hits", count);
-                solver.SetTexture(0, "_Old", field);
-                solver.SetTexture(0, "_Next", next);
-                solver.Dispatch(0, Size / 8, Size / 8, 1);
+                solver.SetFloat("_Seconds", last + Tick);
+                solver.SetTexture(advance, "_Old", field);
+                solver.SetTexture(advance, "_Next", next);
+                solver.Dispatch(advance, Size / 8, Size / 8, 1);
                 (field, next) = (next, field);
                 last += Tick;
                 centre = focus;
                 count = 0;
             }
+            BindField();
+        }
+
+        void BindField()
+        {
             sea.SetTexture("_Wash", field);
             sea.SetVector("_Patch", new Vector4(centre.x, centre.y, 1f / (Cell * Size), 1f / Size));
         }
@@ -117,7 +124,6 @@ namespace PirateGame
         {
             Object.Destroy(field);
             Object.Destroy(next);
-            Object.Destroy(wind);
             Object.Destroy(solver);
         }
     }

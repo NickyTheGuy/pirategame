@@ -1,0 +1,27 @@
+# Water from the helm
+
+The director chose turquoise crests, dark troughs, broken white foam and two curling wake edges that grow with speed. The first passes looked icy, reflected too much of the ships and lined up in rows. The current surface uses overlapping, moving layers of Perlin noise in sea coordinates. A sharper face catches a thin highlight. Fast local currents pull threads of foam out of the wake.
+
+![Full sail during the helm turn, showing glints, the hull shadow and the two wake edges](living-ocean.png)
+
+## Try the turn
+
+In Singleplayer, take the wheel with **E**, tap **W** once and orbit toward the stern. Add sail one step at a time and hold **A** or **D** through a turn. Furl with **S** and coast. Watch the old track spread and fade as new foam dies away. Sail past a channel marker or cross the patrol's track. Leave with **E** and fire near the surface to see the splash disturb the water.
+
+The graphical player accepts `-solo -helmTest -wakeSpeeds` for quarter, half and full sail captures. Use `-solo -helmTest -wakeClip` for 192 frames of the turn at 24 frames per second in `Builds/Wake`. Use separate local run folders for captures.
+
+## What affects play
+
+The original four swells still drive the ships. Five layers of wind waves now shape the visible surface and shared shot contacts. Run matching code on the server and clients. The 128 m square around the crew ship simulates overlapping wakes, buoy deflection and shot ripples on the GPU. Its foam, eddies, spray and small displacements stay local. They cannot steer a ship or change damage. At distance the mesh drops short waves. On hardware without the required compute support only the procedural sea and regular spray remain.
+
+The lead can review `codex/living-ocean` independently from `codex/shot-skip`. Both start at `04ae923`. Check the optional Windward voyage changes to DeckView and Seascape before combining those branches. No new controls or placeholders. The director should judge the texture and glints in motion. Windows and a non-compute device remain untested.
+
+## Checks and reference material
+
+Unity 6000.7.1f1 on Apple silicon passed the gunnery checks on this branch and with the skip changes. The combined player passed the speed and turn captures, coasting, cannon drill and the local server tests with two clients for a broadside and a helm disconnect. The 1280×720 window averaged 119.8 fps on deck and 120 fps at the cannon with vertical sync.
+
+The team wrote the shaders and simulation here. The gameplay capture comes from this project. External examples were downloaded for study only. No reference code, images or packages are distributed here.
+
+- [Crest by Wave Harmonic and contributors](https://github.com/wave-harmonic/crest/tree/03cad6837584918bfcc9c8cb54b8888b987178cc/crest/Assets/Crest/Crest/Shaders) informed the damped wake field and foam transport. Its MIT license requires keeping the copyright and permission notices with redistributed code.
+- [FFT Ocean by Ivan Pensionerov](https://github.com/gasgiant/FFT-Ocean/tree/ac3ea95448376eb61265ff7a4c71a5d7d82d6a83/Assets/ComputeShaders) informed the separation of wave scales, slopes and crest compression. The same MIT notice requirement applies.
+- [Boat Attack by Unity Technologies](https://github.com/Unity-Technologies/BoatAttack/tree/6acf5f773a440030489cb5e2b3c009fb5fe1e8ce/Packages/com.verasl.water-system) informed the reflection camera and water lighting. Its Unity Companion License covers Unity-dependent projects.
