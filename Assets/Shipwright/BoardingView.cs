@@ -10,9 +10,10 @@ namespace PirateGame.Shipwright
     {
         DeckSession deck;
         Transform rig;
-        readonly Transform[] boards=new Transform[2];
-        readonly float[] liftTime=new float[2];
-        readonly Vector3[] landing=new Vector3[2];
+        Transform board;
+        float liftTime;
+        int workingSide;
+        Vector3 landing;
         Material iron,brass,oak,edge,glint;
         readonly MeshRenderer[] collars=new MeshRenderer[4];
         Mesh link;
@@ -138,7 +139,9 @@ namespace PirateGame.Shipwright
             oak.mainTextureScale=edge.mainTextureScale=new Vector2(1,.22f);
             link=Link();
             for(int i=0;i<4;i++) Rack(i,i<2 ? -1 : 1,i%2);
-            for(int i=0;i<2;i++) FitRail(i,i==0 ? -1 : 1);
+            FitPlank();
+            FitSteps(-1);
+            FitSteps(1);
             sound=rig.gameObject.AddComponent<AudioSource>();
             sound.playOnAwake=false;
             chain=Resources.Load<AudioClip>("Boarding/Chain");
@@ -146,11 +149,10 @@ namespace PirateGame.Shipwright
             cheer=Resources.Load<AudioClip>("Boarding/Cheer");
         }
 
-        void FitRail(int index,int side)
+        void FitPlank()
         {
-            string rail=side<0 ? "Port" : "Starboard";
-            var board=boards[index]=Child(rig,rail+" plank",Boarding.Stow(side));
-            board.localRotation=Quaternion.Euler(0,side*90,0);
+            board=Child(rig,"Boarding plank",Boarding.Stow);
+            board.localRotation=Quaternion.Euler(0,90,0);
             board.localScale=new Vector3(1,1,Boarding.Length);
             // One grip rail and two end straps on each long edge.
             for(int k=-1;k<=1;k+=2)
@@ -171,8 +173,14 @@ namespace PirateGame.Shipwright
                 for(int k=-1;k<=1;k+=2)
                     Bar(board,new Vector3(k*.44f,.033f,j*.146f),new Vector3(.047f,.016f,.019f),brass);
             }
-            var steps=Child(rig,rail+" steps",Vector3.forward*Boarding.Lane);
+        }
+
+        void FitSteps(int side)
+        {
+            var steps=Child(rig,side<0 ? "Port steps" : "Starboard steps",Vector3.forward*Boarding.Lane);
             steps.localRotation=Quaternion.Euler(0,side*90,0);
+            // Seat the low corner on the cap rail, clear of the brass trim.
+            Bar(steps,new Vector3(0,.8815f,Boarding.Rail-.132f),new Vector3(.66f,.029f,.176f),iron);
             for(int j=0;j<4;j++)
             {
                 var tread=new Vector3(0,.163f+j*.25f,1.63f+j*.245f);
@@ -187,30 +195,29 @@ namespace PirateGame.Shipwright
             }
         }
 
-        void Plank(int index,int side,in Boarding f,in BoardingDeck span)
+        void Plank(in Boarding f,in BoardingDeck span)
         {
-            var board=boards[index];
-            if(f.Side==side && (f.Stage==Phase.Lay || f.Bridged))
+            if(f.Stage==Phase.Lay || f.Bridged)
             {
-                liftTime[index]=f.Bridged ? Boarding.PlankSeconds : f.Clock;
-                landing[index]=span.End-f.Near;
+                workingSide=f.Side;
+                liftTime=f.Bridged ? Boarding.PlankSeconds : f.Clock;
+                landing=span.End-f.Near;
             }
-            else if(liftTime[index]>0)
+            else if(liftTime>0)
             {
                 // Retrieve the same board after cast-off or an interrupted lift.
-                liftTime[index]=deck.Playing ? Mathf.Max(0,liftTime[index]-Time.deltaTime*2.4f) : 0;
+                liftTime=deck.Playing ? Mathf.Max(0,liftTime-Time.deltaTime*2.4f) : 0;
             }
             else return;
 
-            var lift=new Boarding.Lift(liftTime[index]);
-            // It already points outboard. Only settle the far tip onto the
-            // moving deck as it crosses the rail.
+            var lift=new Boarding.Lift(liftTime);
+            // The same end always points to starboard, even on the return trip.
+            int side=workingSide;
             var carried=new Vector3(side*lift.Centre,lift.Height,lift.Z);
-            var across=landing[index];
             var rest=new Vector3(side*Boarding.Rail,Boarding.RailHeight,Boarding.Lane)+
-                across.normalized*(Boarding.Length*.5f);
+                landing.normalized*(Boarding.Length*.5f);
             float arc=4*lift.Throw*(1-lift.Throw);
-            board.localRotation=Quaternion.Slerp(lift.Rotation(side),Quaternion.LookRotation(across),
+            board.localRotation=Quaternion.Slerp(lift.Rotation(side),Quaternion.LookRotation(landing*side),
                 Mathf.SmoothStep(0,1,lift.Throw));
             board.localPosition=Vector3.Lerp(carried,rest,lift.Throw)+Vector3.up*(.32f*arc);
         }
@@ -315,8 +322,7 @@ namespace PirateGame.Shipwright
                 var eye=hook.localPosition-hook.localRotation*Vector3.forward*.333f;
                 DrawChain(i,a,eye,.08f+.028f*Vector3.Distance(a,eye));
             }
-            Plank(0,-1,f,span);
-            Plank(1,1,f,span);
+            Plank(f,span);
         }
 
         void OnDestroy()

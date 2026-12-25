@@ -245,6 +245,8 @@ Codex authored these character meshes and poses for this project. OpenAI image g
 
 Unity imports `Assets/Shipwright/Resources/ShipFinish.rigfinish` to bake shared wood and metal textures, relief maps and decorative meshes. ShipNormals smooths curved surfaces and projects metal textures on the two ships and the lower deck fittings. Keep the gun parts on their original materials. The gameplay camera uses FXAA when post-processing is on and no other anti-aliasing mode is selected.
 
+The Jackal has a 1.30 m walkable opening above the hold stairs. The model importer fits the deck seams, coaming, rails and treads to the inset in DeckLayout. It also leads the two low lines over the shrouds to leave headroom for the [shared boarding plank](boarding.md). When changing the source FBX, check those named parts and run the walk and boarding tests.
+
 ShipInlays places the compass roses, hatch straps, brass vents and room details in deck coordinates. They have no colliders. The original hulls and canvas still define shot contacts. The compass and gauges are decorative. After editing ShipInlays, reimport ShipFinish.rigfinish and check all six rooms both aboard and in the refit panel with `-solo -refitTest`.
 
 The three British vessels are original Pirate Game art made in Blender by Codex for the director, reusing the project’s gun, helm, paint and crew designs. The director chose the hulls and batteries, plain sails, an ordered inspection line and a second armed patrol. The source models have furnished interiors. Walking or transferring onto other ships remains separate work.

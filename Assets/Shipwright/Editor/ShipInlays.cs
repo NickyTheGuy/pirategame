@@ -132,13 +132,15 @@ namespace PirateGame.Shipwright
             var dark=patrol ? Ink.Blue : Ink.Walnut;
             // Brass compass card on the binnacle and flush marquetry underfoot.
             Rose(new(0,1.51f,-8.585f),.149f,Ink.Blue);
-            Rose(new(0,.004f,patrol ? -2.18f : -2.52f),.714f,dark);
+            float compass=patrol ? -2.18f : -3.19f;
+            Rose(new(0,.004f,compass),.714f,dark);
             for(int side=-1;side<=1;side+=2)
             {
                 // Corner straps and brass nails along the two raised hatch rails.
                 for(int j=-1;j<=1;j+=2)
                 {
-                    var a=new Vector3(.884f*side,.171f,hatch+1.105f*j);
+                    float rail=patrol ? .884f : .884f-DeckLayout.HatchInset;
+                    var a=new Vector3(rail*side,.171f,hatch+1.105f*j);
                     Strip(a,a-.32f*side*X,.104f,dark);
                     Strip(a,a-.32f*j*Z,.104f,dark);
                     foreach(var v in new[]{X*side,Z*j})
@@ -154,7 +156,7 @@ namespace PirateGame.Shipwright
                     float z=-6.64f+4.13f*run+((lane*7+run*3)%11)*.27f;
                     if (Abs(z-hatch)<1.26f && lane<5 || Abs(z)<.56f && lane<3) continue;
                     float x=side*(lane+.5f)*.205f;
-                    if (Abs(x)<.8f && Abs(z-(patrol ? -2.18f : -2.52f))<.8f) continue;
+                    if (Abs(x)<.8f && Abs(z-compass)<.8f) continue;
                     var p=new Vector3(x,.003f,z);
                     Strip(p-X*.095f,p+X*.095f,.009f,Ink.Walnut);
                     Ring(p+Z*.044f+X*.044f,.012f,0,Ink.Walnut,7);

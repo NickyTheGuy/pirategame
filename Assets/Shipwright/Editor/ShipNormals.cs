@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     // across a curve, retaining square joints, end caps and opposite faces.
     sealed class ShipNormals : AssetPostprocessor
     {
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 4;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -19,11 +19,63 @@ namespace PirateGame.Shipwright
             foreach (var part in root.GetComponentsInChildren<MeshFilter>())
             {
                 var name = part.name;
+                if(assetPath=="Assets/Resources/RedJackal.fbx" &&
+                    name is "Ladder" or "Coaming" or "Weather deck - hatch opening" or "Running tackle")
+                    FitWaist(root.transform,part);
                 if (ShipFinish.IsGun(name) || name.StartsWith("Canvas") || name.StartsWith("Ensign") ||
                     name.StartsWith("Pennant") || name == "Gaff mainsail" || name == "Flying jib" ||
                     name == "Swallowtail") continue;
                 Smooth(part.sharedMesh,part.GetComponent<MeshRenderer>().sharedMaterials);
             }
+        }
+
+        // Fit the Jackal in deck metres, leaving the source FBX and the
+        // patrol ship alone. Translate both faces of each rail and bevel.
+        static void FitWaist(Transform root,MeshFilter part)
+        {
+            float bow=-Mathf.Sign(root.Find("Socket_Helm").localPosition.z);
+            var deck=Matrix4x4.Scale(new Vector3(1,1,bow))*root.worldToLocalMatrix*part.transform.localToWorldMatrix;
+            var local=deck.inverse;
+            var mesh=part.sharedMesh;
+            var vertices=mesh.vertices;
+            for(int i=0;i<vertices.Length;i++)
+            {
+                var p=deck.MultiplyPoint3x4(vertices[i]);
+                float x=Mathf.Abs(p.x),side=Mathf.Sign(p.x);
+                if(part.name=="Running tackle")
+                {
+                    // Lead the low diagonal over the shroud at (2.44,2.56)
+                    // before it drops to the belaying pin. Keep both ends fixed.
+                    if(x<.32f || x>2.3f || p.z<-.74f || p.z>-.54f || p.y>2.55f || p.y<1) continue;
+                    float t=Mathf.Round(x/.374f)/6;
+                    p.x+=side*.195f*t;
+                    p.y+=t*(1.765f-.25f*t);
+                    p.z+=.03f*t;
+                }
+                else if(part.name=="Weather deck - hatch opening")
+                {
+                    if(Mathf.Abs(x-.82f)>.01f || p.z<.59f || p.z>3.34f) continue;
+                    // Adjacent strakes have staggered subdivisions. Bring
+                    // their two corners together under each end of the rim.
+                    if(p.z<.78f) p.z=p.z<.7f ? .7904f : p.z+.062f;
+                    else if(p.z>3.14f) p.z=3.13f;
+                    else
+                    {
+                        p.x-=side*DeckLayout.HatchInset;
+                        if(p.z>1 && p.z<1.1f) p.z=.9145f;
+                        if(p.z>2.95f && p.z<3) p.z=3.0055f;
+                    }
+                }
+                else
+                {
+                    // Treads sit inside the handrails. Keep the stringers
+                    // and step noses at full thickness.
+                    p.x-=side*DeckLayout.HatchInset*(x<.6f ? .5f : 1);
+                }
+                vertices[i]=local.MultiplyPoint3x4(p);
+            }
+            mesh.vertices=vertices;
+            mesh.RecalculateBounds();
         }
 
         static void Smooth(Mesh mesh,Material[] materials)

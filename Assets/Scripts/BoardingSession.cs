@@ -256,7 +256,8 @@ namespace PirateGame
                 // Look back across the forward handle, then follow the
                 // leading end outboard as the captain steps into the lane.
                 float turn=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.04f,Boarding.PlankSeconds-.08f,age));
-                yaw=fight.Side*Mathf.Lerp(166,90,turn);
+                float inward=Mathf.Atan2(feet.x*fight.Side,Mathf.Max(.8f,feet.z-Boarding.StowZ))*Mathf.Rad2Deg;
+                yaw=fight.Side*Mathf.Lerp(180+inward*(1-lift.Raise),90,turn);
                 tilt=41+27*lift.Grip-10*lift.Raise-14*lift.Push+7*lift.Throw;
                 back=.06f;
                 ahead=.13f*(1-turn);
@@ -440,6 +441,15 @@ namespace PirateGame
         {
             var goal=work;
             const float aft=Boarding.Lane-Boarding.HalfWidth, fore=Boarding.Lane+Boarding.HalfWidth;
+            if(fight.Stage==Phase.Lay && fight.Clock==0 && feet.z<aft)
+            {
+                // Walk around the end to the aft handle. The other carrier
+                // turns in only after clearing the foot of the mast.
+                bool rear=work.z<Boarding.StowZ;
+                if(feet.z>work.z+.1f)
+                    return new Vector3(fight.Side*(rear ? 1.63f : 1.14f),0,work.z);
+                return work;
+            }
             // Pass abaft the mast and inside the guns before turning to the rail.
             if(feet.x*fight.Side<.94f)
             {

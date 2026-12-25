@@ -26,21 +26,20 @@ namespace PirateGame
         internal const float Reach=13, Lane=1.58f, HalfWidth=.54f;
         internal const float Pickup=.36f, Windup=1.16f, Flight=.92f, CastSeconds=Windup+Flight;
         internal const float PlankSeconds=2.96f, CheerSeconds=4;
-        // Two full-length planks fit end to end just abaft the mast collar.
-        internal const float StowX=1.295f, StowZ=-1.14f, Length=2.53f, Thickness=.124f;
-        internal const float StepFoot=1.46f, Rail=2.45f, RailHeight=1.02f;
-        internal static Vector3 Stow(int side) => new(side*StowX,Thickness,StowZ);
+        // One transverse plank, with room for the forward hand behind the mast.
+        internal const float StowZ=-1.82f, Length=2.53f, Thickness=.124f, Passage=1.32f;
+        internal const float StepFoot=1.46f, StepTop=2.45f, Rail=2.82f, RailHeight=1.02f;
+        internal static Vector3 Stow => new(0,Thickness,StowZ);
         internal static float StepHeight(float x) =>
-            Mathf.SmoothStep(0,RailHeight,Mathf.InverseLerp(StepFoot,Rail,Mathf.Abs(x)));
+            Mathf.SmoothStep(0,RailHeight,Mathf.InverseLerp(StepFoot,StepTop,Mathf.Abs(x)));
 
-        // Both rails are fitted even when no target is in range. Only the
-        // timber on the working side leaves the floor when the crew lifts it.
+        // Both sets of steps remain usable when the shared plank leaves the deck.
         internal float Footing(float x,float z)
         {
             float across=Mathf.Abs(x);
-            if(across<=Rail && Mathf.Abs(z-Lane)<=HalfWidth) return StepHeight(x);
-            if(Mathf.Abs(across-StowX)>Length*.5f || Mathf.Abs(z-StowZ)>HalfWidth) return 0;
-            return x*Side>0 && (Bridged || Stage==Phase.Lay && Clock>LiftAt) ? 0 : Thickness;
+            if(across<=StepTop && Mathf.Abs(z-Lane)<=HalfWidth) return StepHeight(x);
+            if(across>Length*.5f || Mathf.Abs(z-StowZ)>HalfWidth) return 0;
+            return Bridged || Stage==Phase.Lay && Clock>LiftAt ? 0 : Thickness;
         }
 
         // Share the lift and carry between the sailors' feet, hands and
@@ -49,13 +48,14 @@ namespace PirateGame
         internal const float GripWidth=.19f;
         internal readonly struct Lift
         {
-            internal readonly float Grip, Raise, Carry, Dip, Push, Throw, LetGo, Hold, Tilt;
+            internal readonly float Grip, Raise, Shift, Carry, Dip, Push, Throw, LetGo, Hold, Tilt;
             internal Lift(float age)
             {
                 float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,age));
                 Raise=Ease(LiftAt,1.34f);
                 Grip=Ease(.04f,LiftAt)-Raise;
-                Carry=Ease(1.20f,2.22f);
+                Shift=Ease(.70f,1.35f);
+                Carry=Ease(1.32f,2.22f);
                 // Raise the outer tip to pass between the mast and shrouds.
                 // Wait for the trailing edge to clear before setting it level.
                 Tilt=52*(Ease(.92f,1.35f)-Ease(1.88f,2.23f));
@@ -67,10 +67,10 @@ namespace PirateGame
             }
             internal float Z => Mathf.Lerp(StowZ,Lane,Carry);
             internal float Height => Thickness+1.15f*Raise-.16f*Dip+.18f*Push;
-            internal float Centre => StowX+.025f*Raise-.06f*Dip+.30f*Push;
-            internal float Stance => StowX+.025f*Raise+.09f*Push;
+            internal float Centre => Passage*Shift-.06f*Dip+.30f*Push;
+            internal float Stance => Passage*Shift+.09f*Push;
             internal float Reach => .30f+.04f*Raise;
-            internal Quaternion Rotation(int side) => Quaternion.Euler(-Tilt,side*90,0);
+            internal Quaternion Rotation(int side) => Quaternion.Euler(-Tilt*side,90,0);
 
             // Pitch the two grips around the centre of the same rigid board.
             // Each carrier sees the uphill end on a different side.
@@ -165,7 +165,7 @@ namespace PirateGame
             heading=target.Heading+(Ahead<0 ? 180 : 0);
             var bow=PatrolBrig.Forward(heading);
             var right=new Vector2(bow.y,-bow.x);
-            centre=target.Position+bow*(Gate*Ahead-Lane)-right*(Side*(Beam+4.65f));
+            centre=target.Position+bow*(Gate*Ahead-Lane)-right*(Side*(Beam+Rail+2.20f));
         }
     }
 
