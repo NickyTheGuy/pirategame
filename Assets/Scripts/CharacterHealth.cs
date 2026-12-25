@@ -41,21 +41,24 @@ namespace PirateGame
         internal int HP => Maximum - wounds;
         internal bool Dead => HP == 0;
         internal bool Disabled => Dead || Remaining > 0;
+        internal float FallenFor => Dead ? RespawnSeconds-Remaining : 0;
+        internal Vector3 Travel => new(direction.x,0,direction.y);
 
-        internal void Damage(int points)
+        internal void Damage(int points,Vector3 travel=default)
         {
             if (Dead || points <= 0) return;
             wounds += (byte)Mathf.Min(HP,points);
             if (Dead)
             {
                 Remaining = RespawnSeconds;
-                direction = default;
+                // Reuse the impulse bearing for the fall. Step never pushes a dead sailor.
+                direction = new Vector2(travel.x,travel.z).normalized;
             }
         }
 
         internal void CannonHit(Vector3 localTravel)
         {
-            Damage(CannonDamage);
+            Damage(CannonDamage,localTravel);
             if (Dead) return;
             Remaining = StunSeconds;
             direction = new Vector2(localTravel.x,localTravel.z).normalized;

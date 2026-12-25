@@ -25,19 +25,26 @@ namespace PirateGame
             {
                 target.Health.Step(dt);
                 if(target.Health.Remaining<=0 && !Blocked(0,target.Feet,target.Feet)) target.Health=default;
+                if(target.Health.Dead)
+                {
+                    if(practiceModel!=null)
+                    {
+                        practiceModel.ShowWound(target.Health.Bullet);
+                        practiceModel.Fall(target.Health,target.Feet,target.Facing,null,-1);
+                    }
+                    return;
+                }
             }
             var gaze=LocalFeet-target.Feet;
             gaze.y=0;
             if(gaze.sqrMagnitude>.01f) target.Facing=(short)Mathf.RoundToInt(Mathf.Atan2(gaze.x,gaze.z)*Mathf.Rad2Deg);
             if(practiceModel==null) return;
             var root=practiceModel.Root;
-            if(root.gameObject.activeSelf==target.Health.Dead) root.gameObject.SetActive(!target.Health.Dead);
-            if(!target.Health.Dead)
-            {
-                if(gaze.sqrMagnitude>.01f) root.localRotation=Quaternion.LookRotation(gaze);
-                practiceModel.ShowWound(target.Health.Bullet);
-                practiceModel.Pose(TaskAtSea.Ready,Sea.Time,dt,target.Reaction);
-            }
+            practiceModel.Stand();
+            root.localPosition=target.Feet;
+            if(gaze.sqrMagnitude>.01f) root.localRotation=Quaternion.LookRotation(gaze);
+            practiceModel.ShowWound(target.Health.Bullet);
+            practiceModel.Pose(TaskAtSea.Ready,Sea.Time,dt,target.Reaction);
         }
 
         void EndPractice()

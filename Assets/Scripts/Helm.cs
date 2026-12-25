@@ -128,7 +128,7 @@ namespace PirateGame
                 }
                 orbit = 0;
                 elevation = 19;
-                if (!me.Model) me.Model = view.MakeSailor(LocalId, me.Pose.Feet);
+                if (!me.Model) me.Figure = view.MakeSailor(LocalId, me.Pose.Feet);
                 me.Model.gameObject.SetActive(true);
                 me.Model.SetPositionAndRotation(HelmStance, Quaternion.identity);
             }
