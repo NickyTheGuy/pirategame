@@ -3,7 +3,8 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    internal enum TaskAtSea : byte { Ready, Walk, Repair, Bail, Gun, Stunned, Aim }
+    internal enum TaskAtSea : byte { Ready, Walk, Repair, Bail, Gun, Stunned, Aim,
+        Cast, Haul, Plank, Charge, Slash, Thrust, Cheer, Kneel, Rise, Rush }
     internal struct WatchPose : Unity.Netcode.INetworkSerializeByMemcpy
     {
         internal Vector3 Feet;
@@ -12,6 +13,7 @@ namespace PirateGame.Shipwright
         internal int Recruit;
         internal CharacterHealth Health;
         internal CrewReaction Reaction;
+        internal float ActionStart;
     }
 
     // A tree of safe walking lanes, including both ends of the real stair slope.
@@ -96,6 +98,12 @@ namespace PirateGame.Shipwright
             }
         }
 
+        internal Vector3 Home(int i)
+        {
+            var post=Stops[team[i].home];
+            return deck ? deck.FreeSpawn(Id(i),post) : post;
+        }
+
         void Spawn(int i,Hand hand)
         {
             var w=team[i];
@@ -105,8 +113,7 @@ namespace PirateGame.Shipwright
             w.lookout=w.home;
             w.pause=1.1f+i*.87f;
             w.blocked=0;
-            var home=Stops[w.home];
-            var feet=deck ? deck.FreeSpawn(w.Id,home) : home;
+            var feet=Home(i);
             w.step=NearestStop(feet);
             Poses[i]=new WatchPose { Recruit=hand.Id, Feet=feet, Facing=i==0 ? 155 : -155 };
         }
@@ -280,19 +287,35 @@ namespace PirateGame.Shipwright
                     var delta=pose.Health.Step(dt);
                     if (pose.Health.Dead)
                     {
-                        if (pose.Health.Remaining<=0) Spawn(i,hand);
+                        if (pose.Health.Remaining<=0 && (!deck || !deck.AwaitingResult)) Spawn(i,hand);
                         continue;
                     }
                     pose.Action=TaskAtSea.Stunned;
-                    w.walk.Step(ref pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,battery.EmptyMask);
+                    if(!deck || !deck.BoardingActive || pose.Feet.y<0 && Mathf.Abs(pose.Feet.x)<2)
+                        w.walk.Step(ref pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,battery.EmptyMask);
                     if (!pose.Health.Disabled) w.step=NearestStop(pose.Feet);
                     continue;
                 }
-                if(w.order==Duty.Shipwright) Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
+                if(deck && deck.BoardingActive)
+                {
+                    if(deck.SaveShip && deck.HomeForRepair(i,dt))
+                        Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
+                    else if(!deck.SaveShip)
+                    {
+                        if(w.section>=0) Release(w,battery,hull);
+                        hull.Release(w.Id);
+                        if(pose.Feet.y<0 && Mathf.Abs(pose.Feet.x)<2)
+                            Walk(w,ref pose,6,battery.EmptyMask,dt);
+                        else deck.BoardingDuty(i,dt);
+                    }
+                }
+                else if(w.order==Duty.Shipwright) Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
                 else if(w.order==Duty.Gunner) Shoot(hand,w,other,ref pose,battery,range,frame,dt);
                 else Lookout(w,ref pose,battery.EmptyMask,dt);
             }
         }
+
+        internal void Rejoin(int i) => team[i].step=NearestStop(Poses[i].Feet);
 
         static void Control(Hand hand,Worker w,Worker other,ref WatchPose pose,HullDamage hull,int empty,float dt)
         {

@@ -61,7 +61,7 @@ namespace PirateGame.Gunnery
                 var travel=Quaternion.Inverse(pose.rotation)*direction*range;
                 var sweep=new CharacterSweep(Local(pose,world),travel,reach,thrust ? .065f : .006f);
                 for(int j=0;j<watch.Length;j++)
-                    if(!watch[j].Health.Dead) sweep.Test((ulong)j,BodyAt(watch[j]));
+                    if(!watch[j].Health.Dead) sweep.Test((ulong)j,BodyAt(watch[j]),Boarding.KneeDrop*watch[j].Crouch(sea.Time));
                 if(!sweep.Found) continue;
                 var contact=sweep.Contact(pose,sea.Time,i);
                 reach=sweep.Fraction*range;

@@ -27,7 +27,8 @@ namespace PirateGame.Gunnery
             internal WatchRole Role;
             internal Item Weapon;
             internal sbyte Elevation;
-            internal float FiredAt;
+            internal float FiredAt, ActionStart;
+            internal float Crouch(float now) => Boarding.Crouch(Action,now-ActionStart);
             internal Item InHand(bool boarded) => Role==WatchRole.Rifleman || boarded ? Weapon : Item.Empty;
         }
         internal readonly Watchman[][] Watch = new Watchman[PatrolBrig.Count][];
@@ -104,6 +105,20 @@ namespace PirateGame.Gunnery
             return new Vector3(x,0,pivot.z + (tier == 0 ? -.887f : .135f));
         }
 
+        // Normal patrol movement keeps the captain on the stern and gunners
+        // in their own lanes. Return survivors without replacing the watch.
+        internal void StandDownBoarders(int index)
+        {
+            for(int i=0;i<Watch[index].Length;i++)
+            {
+                ref var sailor=ref Watch[index][i];
+                if(sailor.Health.Dead) continue;
+                sailor.Feet=Post(index/2,i);
+                sailor.Action=TaskAtSea.Ready;
+                sailor.Elevation=0;
+            }
+        }
+
         void Muster(int index)
         {
             int tier = index/2;
@@ -161,7 +176,7 @@ namespace PirateGame.Gunnery
 
         // The open stairwells aren't shot colliders. Cross on planking at the
         // entry gate or abaft the mainmast, using separate lanes for a pair.
-        static float Gate(int tier) => tier==0 ? .75f : tier==1 ? 2.1f : .37f;
+        internal static float Gate(int tier) => tier==0 ? .75f : tier==1 ? 2.1f : .37f;
         static Vector3 RifleApproach(int tier,Vector3 feet,Vector3 goal)
         {
             // Two positions straddle the hatch. Pass one another at the gate,
@@ -230,6 +245,7 @@ namespace PirateGame.Gunnery
                     continue;
                 }
 
+                if(brig.Boarded) continue; // Boarding combat owns movement and aim.
                 bool gunner=sailor.Role==WatchRole.Gunner;
                 bool rifle=sailor.Role==WatchRole.Rifleman;
                 if(gunner) home.x=Mathf.Sign(feet.x)*Mathf.Abs(home.x);

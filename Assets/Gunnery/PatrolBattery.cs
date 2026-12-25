@@ -181,7 +181,7 @@ namespace PirateGame.Gunnery
             int id=tier*2+1;
             ref var brig=ref range.Brigs[id];
             var player=new Vector2(now.Origin.x,now.Origin.z);
-            if (deck.Hull.Lost || !range.Engaged || !brig.Afloat(now.Time) ||
+            if (deck.Hull.Lost || brig.Boarded || !range.Engaged || !brig.Afloat(now.Time) ||
                 Vector2.Distance(brig.Position,player)>PatrolPilot.Pursuit || !range.ClearShot(player,id,now.Time))
             {
                 next[id-1]=next[id]=-1;

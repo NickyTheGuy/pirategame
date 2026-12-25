@@ -302,7 +302,7 @@ namespace PirateGame.Gunnery
                     }
                     model.ShowWound(hand.Health.Bullet);
                     var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,Health=hand.Health,
-                        Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action };
+                        Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action,ActionStart=hand.ActionStart };
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
                         ? GunLoading.British(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
@@ -455,7 +455,7 @@ namespace PirateGame.Gunnery
 
         int FocusedGun()
         {
-            if (session.StationLocked) return -1;
+            if (session.StationLocked || session.BoardingActive) return -1;
             var ray = new Ray(eyes.transform.position,eyes.transform.forward);
             for (int i=0; i<mounts.Length; i++)
             {

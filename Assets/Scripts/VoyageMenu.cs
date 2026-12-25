@@ -20,7 +20,7 @@ namespace PirateGame
             ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
             ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire / swing cutlass", "Left click"),
             ("Patch hull", "Hold E / R / LMB"), ("Mend sail at mast", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull / sails", "Tab"), ("Chart (solo)", "Hold M"),
-            ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Orbit / pan", "Drag / right drag"),
+            ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Grapple / cast off", "G"), ("Orbit / pan", "Drag / right drag"),
             ("Inventory / equipment", "I / 1 – 5"), ("Sea chest", "E / Left click"),
             ("Quick move / move one", "Right click / Shift"),
             ("Pistol aim / reload", "Right click / R"), ("Spyglass", "Hold right click"),
@@ -128,7 +128,7 @@ namespace PirateGame
                 Text(new Rect(0,48,420,72),"Settings",48,Paper,serif:true);
                 for (int i=0; i<Bindings.Length; i++)
                 {
-                    float y = 113 + i*16.5f;
+                    float y = 113 + i*16f;
                     Text(new Rect(0,y,230,21),Bindings[i].action,16,Paper);
                     Text(new Rect(214,y,187,21),Bindings[i].key,16,Gold,TextAnchor.MiddleRight);
                 }

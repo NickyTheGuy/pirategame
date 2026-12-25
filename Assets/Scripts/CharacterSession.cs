@@ -46,6 +46,11 @@ namespace PirateGame
 
         internal bool Blocked(ulong id, Vector3 from, Vector3 to)
         {
+            if(crossing.Away(to))
+            {
+                foreach(var guard in Range.Watch[fight.Ship])
+                    if(!guard.Health.Dead && CharacterBody.Blocks(from,to,crossing.Here(guard.Feet))) return true;
+            }
             if (Range.Practice!=null && !Range.Practice[0].Health.Dead &&
                 CharacterBody.Blocks(from,to,Range.Practice[0].Feet)) return true;
             foreach (var pair in crew)
@@ -100,7 +105,7 @@ namespace PirateGame
             sailor.Input = default;
             if (sailor.Health.Dead)
             {
-                if (sailor.Health.Remaining <= 0) Respawn(id,sailor);
+                if (sailor.Health.Remaining <= 0 && !AwaitingResult) Respawn(id,sailor);
                 return;
             }
             sailor.Motion.Step(ref sailor.Pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);

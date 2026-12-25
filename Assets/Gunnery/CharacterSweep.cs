@@ -38,17 +38,18 @@ namespace PirateGame.Gunnery
             return c / (-b + Mathf.Sqrt(discriminant));
         }
 
-        internal void Test(ulong id, Vector3 feet)
+        internal void Test(ulong id, Vector3 feet,float lowered=0)
         {
             var p = origin - feet;
             float t = Entry(new Vector3(p.x,0,p.z),new Vector3(axis.x,0,axis.z));
             if (t > length || t >= nearest) return;
             float y = p.y + axis.y*t;
-            if (y < Low || y > High)
-                t = Entry(p - Vector3.up * (y < Low ? Low : High),axis);
+            float top=High-lowered;
+            if (y < Low || y > top)
+                t = Entry(p - Vector3.up * (y < Low ? Low : top),axis);
             if (t > length || t >= nearest) return;
             var centre = p + axis*t;
-            centre.y -= Mathf.Clamp(centre.y,Low,High);
+            centre.y -= Mathf.Clamp(centre.y,Low,top);
             normal = centre.sqrMagnitude > 0 ? centre.normalized : -axis;
             nearest = t;
             sailor = id;

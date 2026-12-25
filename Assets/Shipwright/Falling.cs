@@ -120,11 +120,12 @@ namespace PirateGame.Shipwright
                 if(mallet) mallet.gameObject.SetActive(false);
                 if(pail) pail.gameObject.SetActive(false);
                 if(musket) musket.gameObject.SetActive(false);
+                if(blade) blade.gameObject.SetActive(false);
                 if(freeHands>=0) body.SetBlendShapeWeight(freeHands,100);
                 if(fingersL>=0) body.SetBlendShapeWeight(fingersL,0);
                 if(fingersR>=0) body.SetBlendShapeWeight(fingersR,0);
             }
-            if(Settled) return;
+            if(Settled) { Root.localPosition=feet; return; }
             float t=health.FallenFor-GunEffects.FlashAt;
             float blend=Ease(t,0,.085f);
             Root.localPosition=Vector3.Lerp(startFeet,feet,blend);
