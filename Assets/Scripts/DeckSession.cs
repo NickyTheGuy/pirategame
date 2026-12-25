@@ -132,7 +132,7 @@ namespace PirateGame
 
         public void Begin(NetworkManager manager)
         {
-            Range = new PatrolRange(healthDrill || HasFlag("-musketTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
+            Range = new PatrolRange(healthDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
                 HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest"));
             Range.JackalHull.CheckCrew = CheckCrew;
             Watch = new CrewWatch(this);
@@ -259,7 +259,8 @@ namespace PirateGame
             if (healthDrill) StartCoroutine(HealthTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
             if (HasFlag("-pistolTest")) StartCoroutine(PistolTest());
-            if (solo && (HasFlag("-bayonetDrill") || HasFlag("-musketTest"))) PracticeOnDeck();
+            if (solo && (HasFlag("-bayonetDrill") || HasFlag("-musketTest") || HasFlag("-hitTest"))) PracticeOnDeck();
+            if (HasFlag("-hitTest")) StartCoroutine(HitTest());
             if (HasFlag("-musketTest")) StartCoroutine(MusketTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
             if (solo && HasFlag("-watchTest")) StartCoroutine(WatchTest());

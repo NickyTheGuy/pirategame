@@ -1,0 +1,161 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PirateGame.Shipwright
+{
+    internal sealed partial class PirateModel
+    {
+        ShotWound stain;
+        internal bool Wounded => stain && stain.gameObject.activeSelf && stain.Ready;
+
+        internal void ShowWound(BulletMark mark)
+        {
+            if(!mark.Present)
+            {
+                if(stain && stain.gameObject.activeSelf) stain.gameObject.SetActive(false);
+                return;
+            }
+            if(!stain)
+            {
+                var node=new GameObject("Shot through");
+                node.transform.SetParent(body.transform,false);
+                stain=node.AddComponent<ShotWound>();
+            }
+            stain.Show(body,Root,mark);
+        }
+    }
+
+    // The authority hits a capsule. Find the nearest actual garment or skin
+    // along that line in the bind pose, once, independent of the client's
+    // animation phase. Copy only nearby faces with their original bone weights.
+    internal sealed class ShotWound : MonoBehaviour
+    {
+        Mesh patch;
+        Material blood;
+        int key;
+        internal float HitAt { get; private set; }
+        internal Vector3 Outward { get; private set; }
+        internal bool Ready => patch && patch.vertexCount>0 && blood && blood.shader.isSupported;
+
+        void OnDestroy()
+        {
+            if(patch) Destroy(patch);
+            if(blood) Destroy(blood);
+        }
+
+        static Vector3 Edge(Vector3 a,Vector3 b)
+        {
+            var d=b-a;
+            float t=-(a.x*d.x+a.y*d.y)/Mathf.Max(1e-10f,d.x*d.x+d.y*d.y);
+            return a+d*Mathf.Clamp01(t);
+        }
+
+        // Project onto a triangle in the plane looking down the shot. A
+        // grazing capsule hit can be just outside the rendered silhouette.
+        static Vector3 Contact(Vector3 a,Vector3 b,Vector3 c,Vector3 n)
+        {
+            float u=(b.x*c.y-b.y*c.x)/n.z;
+            float v=(c.x*a.y-c.y*a.x)/n.z;
+            if(u>=0 && v>=0 && u+v<=1) return new Vector3(0,0,a.z*u+b.z*v+c.z*(1-u-v));
+            var p=Edge(a,b);
+            var q=Edge(b,c);
+            var r=Edge(c,a);
+            if(Miss(q)<Miss(p)) p=q;
+            return Miss(r)<Miss(p) ? r : p;
+        }
+
+        static float Miss(Vector3 p) => p.x*p.x+p.y*p.y;
+
+        internal void Show(SkinnedMeshRenderer source,Transform root,BulletMark mark)
+        {
+            if(gameObject.activeSelf && key==mark.Key) return;
+            gameObject.SetActive(true);
+            HitAt=Time.time+Gunnery.GunEffects.FlashAt;
+            Outward=mark.Outward;
+            if(key==mark.Key)
+            {
+                blood.SetFloat("_HitAt",HitAt);
+                return;
+            }
+            key=mark.Key;
+            var mesh=source.sharedMesh;
+            if(!patch)
+            {
+                patch=new Mesh { name="Wound on "+mesh.name };
+                var coat=gameObject.AddComponent<SkinnedMeshRenderer>();
+                coat.bones=source.bones;
+                coat.rootBone=source.rootBone;
+                coat.shadowCastingMode=ShadowCastingMode.Off;
+                coat.receiveShadows=false;
+                blood=new Material(Resources.Load<Shader>("ShotWound"));
+                coat.sharedMaterial=blood;
+                coat.sharedMesh=patch;
+                coat.localBounds=source.localBounds;
+            }
+            patch.Clear();
+            var vertices=mesh.vertices;
+            var weights=mesh.boneWeights;
+            var faces=mesh.triangles;
+            var local=Matrix4x4.Scale(root.localScale)*root.worldToLocalMatrix*source.transform.localToWorldMatrix;
+            var projection=Quaternion.Inverse(Quaternion.LookRotation(mark.Outward));
+            var points=new Vector3[vertices.Length];
+            for(int i=0;i<points.Length;i++)
+                points[i]=projection*(local.MultiplyPoint3x4(vertices[i])-mark.Centre);
+
+            float best=float.MaxValue;
+            var centre=Vector3.zero;
+            for(int i=0;i<faces.Length;i+=3)
+            {
+                var a=points[faces[i]];
+                var b=points[faces[i+1]];
+                var c=points[faces[i+2]];
+                var n=Vector3.Cross(b-a,c-a);
+                if(n.z<1e-9f) continue;
+                var p=Contact(a,b,c,n);
+                float distance=Miss(p)+.001f*(.3f-p.z);
+                if(distance>=best) continue;
+                best=distance;
+                centre=p;
+            }
+            // Project across seams, buttons and folds without colouring the
+            // opposite side. The fragment shader trims the patch to its edge.
+            var pos=new List<Vector3>();
+            var skin=new List<BoneWeight>();
+            var uv=new List<Vector3>();
+            var indices=new List<int>();
+            var remap=new int[points.Length];
+            var region=new Bounds(centre-Vector3.up*.045f,new Vector3(.26f,.36f,.28f));
+            for(int i=0;i<faces.Length;i+=3)
+            {
+                var a=points[faces[i]];
+                var b=points[faces[i+1]];
+                var c=points[faces[i+2]];
+                if(Vector3.Cross(b-a,c-a).z<=0) continue;
+                var bounds=new Bounds(a,Vector3.zero);
+                bounds.Encapsulate(b);
+                bounds.Encapsulate(c);
+                if(!region.Intersects(bounds)) continue;
+                for(int j=0;j<3;j++)
+                {
+                    int k=faces[i+j];
+                    if(remap[k]==0)
+                    {
+                        pos.Add(vertices[k]);
+                        skin.Add(weights[k]);
+                        uv.Add(points[k]-centre);
+                        remap[k]=pos.Count;
+                    }
+                    indices.Add(remap[k]-1);
+                }
+            }
+            patch.SetVertices(pos);
+            patch.SetUVs(0,uv);
+            patch.bindposes=mesh.bindposes;
+            patch.boneWeights=skin.ToArray();
+            patch.SetTriangles(indices,0);
+            blood.SetFloat("_Seed",mark.Key%137);
+            blood.SetFloat("_HitAt",HitAt);
+        }
+    }
+}

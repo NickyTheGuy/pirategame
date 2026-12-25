@@ -108,9 +108,7 @@ namespace PirateGame
         void ResolveAttack(ulong id,Sailor player,Vector3 dir,bool melee)
         {
             var origin=player.Pose.Feet+Vector3.up*EyeHeight;
-            var hit=Stack.IsMusket(player.Weapon.Kind)
-                ? Range.MusketHit(origin,dir,AuthorityFrame,Battery,melee)
-                : Range.TraceFirearm(origin,dir,AuthorityFrame,Battery);
+            var hit=Range.FirearmHit(origin,dir,AuthorityFrame,Battery,player.Weapon.Kind,melee);
             if(!melee)
             {
                 Watch.Hear(origin,hit.Point,CrewReaction.Sound.SmallArm);
@@ -176,6 +174,8 @@ namespace PirateGame
             else player.Shots++;
             player.LastHit=shot.Surface;
             if(!view) return;
+            if(!shot.Melee && shot.Surface==PistolSurface.Character && shot.Shooter==LocalId)
+                GetComponent<GunView>().ConfirmHit();
             if(shot.Surface==PistolSurface.Water)
             {
                 shot.Point=Sea.ToWorld(shot.Point);

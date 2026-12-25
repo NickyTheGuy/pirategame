@@ -10,14 +10,26 @@ On foot, draw a pistol with **3**, **4** or **5**. The same key puts it away. Le
 
 ## Decisions and test
 
-The director chose all three pistols for every player's quick keys. Pistol hits show impacts without dealing damage. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. The 100 m sight line and right-click pose are tuning choices.
+Every player starts with three pistols on the quick keys. The director chose **50 damage** per pistol shot against British sailors. Muskets deal **75** per shot. Neither weapon harms the Jackal’s players or hired crew. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. The 100 m sight line and right-click pose are tuning choices.
 
-The server owns the selected slot, loaded state, reload and hit. Use matching protocol 21 builds on the server and all clients.
+The server owns the selected slot, loaded state, reload and hit. Use matching protocol 22 builds on the server and all clients.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.
 3. Put an empty pistol in the sea chest, then take it back. It should still need a reload. In co-op, check the other player's hand and muzzle flash.
 4. Use `-solo -pistolTest` for the scripted checks and camera captures. For co-op run a fresh server, then two clients with `-connect 127.0.0.1 -pistolTest`. Run `-inventoryTest` and `-cannonTest` separately. Each test exits on completion.
+
+## Confirming a hit
+
+[Spray and hit marker](handgun-hit.png) · [Stain and bullet hole after the smoke clears](handgun-wound.png)
+
+Launch with `-solo -bayonetDrill`. Draw a pistol with **3** and aim at the practice sailor on the upper deck. Fire once and move closer as the smoke clears. Look for a brief spray and a small hole in a dark stain that follows the sailor as they turn. Draw a fresh pistol with **4** for the second hit. The practice sailor returns clean after ten seconds when the deck is clear. In normal play, defeated British crew stay out until their ship is replaced.
+
+Only the shooter sees four short strokes around the dot, timed to the flash after the server confirms a character hit. Cover, the water, an empty gun and a miss give no confirmation. A bayonet can draw blood without making a bullet hole. The director chose the brief spray and lasting stain and kept the white marker after seeing it through the smoke. The hole is a visual puncture on the skin or clothing. It does not change collision geometry.
+
+The authority stores a [position and bearing](../Assets/Scripts/CharacterHealth.cs) with health, so later snapshots carry the mark without replaying the impact. At 100 health a sailor can survive only one bullet. [ShotWound](../Assets/Shipwright/ShotWound.cs) projects onto the nearest surface on one of the three readable British models. It reuses the local bone weights and applies a [procedural stain](../Assets/Gunnery/Resources/ShotWound.shader). The existing capsule determines hits, so a grazing shot or a moving arm can place the mark slightly away from the aim point. The droplets reuse the firearm effects mesh. No outside art or audio was added.
+
+Run `-solo -hitTest` to check cover, damage, a miss, the marker, a finishing shot and respawn. With graphics, add `-allFrames` to capture the shot and approach. Run `-hitTest` on a fresh server and two local clients to check one shared wound and a private marker.
 
 ## Firing and reloading
 
@@ -43,7 +55,7 @@ The tables are original project work derived from the crew hand. To regenerate a
 
 The exporter checks the four curled pads against the wood at both subdivision levels. The gameplay capture logs the maximum distance and angle between the moving grip and ramrod from draw to stow. It fails if the grip leaves the axis by 1 mm or tilts by 0.1 degrees. Inspect the wrist and elbow in the clip as well. The measurements test alignment and leave room for the fingers to slide along the shaft.
 
-[FirearmReload.cs](../Assets/Scripts/FirearmReload.cs) generates the cartridge and drives the movement. It interpolates between crew updates for display. The server still controls the reload. Use the shared `ReloadBeat` timings for the pours, rod and matching sounds. Pistol damage and ammunition requirements remain deferred.
+[FirearmReload.cs](../Assets/Scripts/FirearmReload.cs) generates the cartridge and drives the movement. It interpolates between crew updates for display. The server still controls the reload. Use the shared `ReloadBeat` timings for the pours, rod and matching sounds. Ammunition requirements remain deferred.
 
 ## Firearm sound
 

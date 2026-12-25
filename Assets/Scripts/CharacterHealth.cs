@@ -3,13 +3,39 @@ using UnityEngine;
 
 namespace PirateGame
 {
+    // Quantize a shot line in the sailor's own frame. Height zero means intact.
+    // At 50+ damage only one bullet can remain in a living 100 HP sailor.
+    internal readonly struct BulletMark
+    {
+        readonly byte height, bearing, across;
+        internal bool Present => height!=0;
+        internal int Key => height | bearing<<8 | across<<16;
+        internal Vector3 Outward => Quaternion.Euler(0,bearing*(360f/256),0)*Vector3.forward;
+        internal Vector3 Centre => Vector3.up*(height/128f) +
+            Vector3.Cross(Vector3.up,Outward)*((across-128)/400f);
+
+        internal BulletMark(Vector3 entry,Vector3 travel)
+        {
+            var outward=new Vector3(-travel.x,0,-travel.z);
+            if(outward.sqrMagnitude<.001f) outward=Vector3.forward;
+            outward.Normalize();
+            float depth=Mathf.Max(0,Vector3.Dot(outward,entry)-.14f);
+            float advance=Mathf.Min(.23f,depth/Mathf.Max(.1f,-Vector3.Dot(outward,travel)));
+            height=(byte)Mathf.Clamp(Mathf.RoundToInt((entry.y+advance*travel.y)*128),1,255);
+            bearing=(byte)(Mathf.RoundToInt(Mathf.Atan2(outward.x,outward.z)*(128/Mathf.PI)) & 255);
+            across=(byte)Mathf.Clamp(128+Mathf.RoundToInt(Vector3.Dot(Vector3.Cross(Vector3.up,outward),entry)*400),0,255);
+        }
+    }
+
     // Default is a healthy sailor. Only the voyage authority advances this clock.
     internal struct CharacterHealth : INetworkSerializeByMemcpy
     {
         internal const int Maximum = 100, CannonDamage = 90;
         internal const float StunSeconds = 2.5f, RespawnSeconds = 10;
         const float ThrowMetres = 2, ThrowSeconds = .36f;
-        int wounds;
+        // Keep the old four-byte budget for damage in every crew/fleet snapshot.
+        byte wounds;
+        internal BulletMark Bullet;
         Vector2 direction;
         internal float Remaining { get; private set; }
         internal int HP => Maximum - wounds;
@@ -19,7 +45,7 @@ namespace PirateGame
         internal void Damage(int points)
         {
             if (Dead || points <= 0) return;
-            wounds += Mathf.Min(HP,points);
+            wounds += (byte)Mathf.Min(HP,points);
             if (Dead)
             {
                 Remaining = RespawnSeconds;

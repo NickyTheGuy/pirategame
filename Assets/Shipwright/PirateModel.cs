@@ -4,7 +4,7 @@ using UnityEngine;
 namespace PirateGame.Shipwright
 {
     // One shared palette material and one skinned draw per sailor. Purely visual.
-    internal sealed class PirateModel
+    internal sealed partial class PirateModel
     {
         static readonly string[] Names={"Sailor","Gunner","Shipwright","Physician","BritishGunner","Captain","BritishShipwright"};
         static readonly GameObject[] Prefabs=new GameObject[Names.Length];
@@ -255,6 +255,15 @@ namespace PirateGame.Shipwright
             float turn=Mathf.Clamp(Mathf.DeltaAngle(heading,alert.Bearing),-62,62);
             float duck=flinch*(alert.Cause==CrewReaction.Sound.SmallArm ? .72f :
                 alert.Cause==CrewReaction.Sound.Cannon ? .89f : 1)*(1-.55f*gun)*(1-stun)*(1-kick);
+            // Let the ball land before the usual take-cover pose. Keep the
+            // feet planted and leave the loading hand on its rammer.
+            Vector3 jolt=default;
+            if(alert.Active && stain && stain.gameObject.activeSelf)
+            {
+                float since=Time.time-stain.HitAt;
+                jolt=stain.Outward*(Mathf.SmoothStep(0,1,since/.086f)*Mathf.SmoothStep(1,0,(since-.09f)/.24f)*(1-gun));
+                duck*=Mathf.SmoothStep(0,1,(since-.08f)/.25f);
+            }
             float shield=duck*(idle+walk);
             // Tuck an arm over the brow while the legs keep moving.
             swing*=1-shield;
@@ -283,11 +292,11 @@ namespace PirateGame.Shipwright
 
             float lean=1.8f+wave+walk*4+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
                 25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+33*duck+stun*(29+4*wave);
-            lean=Mathf.Lerp(lean,30+7*load.Drive+14*duck,handling);
+            lean=Mathf.Lerp(lean,30+7*load.Drive+14*duck,handling)-jolt.z*11;
             chest.Turn(lean,Mathf.Lerp(4*sway+11*swing+repair*(10-14*strike)-43*fetch+12*seat+
                 glance*.27f+9*scan+19*kick,load.Side*(10-23*load.Drive),handling),
-                -7*rock+7*bail+6*fetch+5*stun*sway+.14f*glance-9*kick);
-            neck.Turn(-wave-3*bounce-6*repair+8*bail-14*gun-8*aim+48*kick+21*fetch+
+                -7*rock+7*bail+6*fetch+5*stun*sway+.14f*glance-9*kick+10*jolt.x);
+            neck.Turn(-wave-3*bounce-6*repair+8*bail-14*gun-8*aim+48*kick+21*fetch-5*jolt.z+
                 23*duck+22*stun+19*handling,18*sway*idle-8*swing+glance*.7f+12*fetch+21*kick-
                 25*load.Side*handling,sway*3+5*rock);
             armL.Turn(26*swing-31*repair-43*bail-43*gun+9*fetch-26*seat+9*pull-16*push-

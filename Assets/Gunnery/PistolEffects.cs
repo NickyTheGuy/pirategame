@@ -189,14 +189,54 @@ namespace PirateGame.Gunnery
                     Color.Lerp(Hot,Amber,i*.19f),burn,1);
         }
 
+        // A brief fan of separate drops and a much shorter mist. Use the
+        // existing shot mesh and its cosmetic seed. Keep the deck clear.
+        void Blood(float age,Vector3 gravity)
+        {
+            float strength=bayonet ? .56f : musket ? 1.12f : 1;
+            var direction=normal.sqrMagnitude>.01f ? normal : -Vector3.Cross(right,up);
+            var side=Vector3.Cross(direction,gravity);
+            side=side.sqrMagnitude>.01f ? side.normalized : right;
+            var lift=Vector3.Cross(side,direction);
+            var source=contact+direction*.008f;
+            float haze=1-age/.19f;
+            if(haze>0)
+                for(int i=0;i<5;i++)
+                {
+                    var at=source+(direction*.64f+side*(Rand(i+41)-.5f)*2+lift*Rand(i+63))*age;
+                    Puff(at,(.075f+.94f*age)*strength,new Color(.24f,.002f,.005f),haze*.56f);
+                }
+            int count=bayonet ? 16 : 37;
+            for(int i=0;i<count;i++)
+            {
+                float t=age-.046f*Rand(i+91);
+                float fade=1-t/(.14f+.22f*Rand(i+111));
+                if(t<0 || fade<=0) continue;
+                float angle=i*2.4f+Rand(i+62)*1.15f, radius=(.33f+2.5f*Rand(i+77))*strength;
+                var v=direction*(.47f+1.76f*Rand(i+39))*strength+
+                    (side*Mathf.Cos(angle)+lift*Mathf.Sin(angle)*.78f)*radius-gravity*.68f;
+                var p=source+(v+gravity*(4.905f*t))*t;
+                var tangent=v+gravity*(9.81f*t);
+                float r=Rand(i+9);
+                float size=(.0027f+.0082f*r*r)*strength;
+                var tint=Color.Lerp(new Color(.085f,.0006f,.002f),new Color(.5f,.006f,.012f),Rand(i+51));
+                Streak(p,tangent*(.0018f+.007f*fade),size*.72f,tint,Mathf.Min(1,fade*2.3f));
+                Puff(p+size*.8f*tangent,size*1.18f,tint,Mathf.Min(1,fade*2.3f),2);
+            }
+        }
+
         void Debris(float age,Ocean.Frame sea)
         {
+            var gravity=Quaternion.Inverse(sea.Rotation)*Vector3.down;
+            if(surface==PistolSurface.Character)
+            {
+                if(age<.46f) Blood(age,gravity);
+                return;
+            }
             bool water=surface==PistolSurface.Water, metal=surface==PistolSurface.Metal;
             var tint=water ? new Color(.59f,.93f,1) : metal ? Amber :
-                surface==PistolSurface.Character ? new Color(.74f,.11f,.055f) :
                 surface==PistolSurface.Cloth ? new Color(1,.93f,.70f) : new Color(.82f,.46f,.19f);
             float fade=1-age/.65f;
-            var gravity=Quaternion.Inverse(sea.Rotation)*Vector3.down;
             // Water stays on the ocean as the ship moves past the splash.
             var point=contact;
             if(water)

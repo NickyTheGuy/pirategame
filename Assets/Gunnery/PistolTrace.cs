@@ -9,10 +9,12 @@ namespace PirateGame.Gunnery
         // Only populated in the opt-in solo practice voyage.
         internal Watchman[] Practice;
 
+        internal const int PistolDamage=50, MusketDamage=75, BayonetDamage=35;
+
         // The trace first stops at solid cover or the sea. Compare all living British
         // sailors in their own deck frames before applying damage to the closest one.
-        internal (PistolSurface Surface, Vector3 Point, Vector3 Normal) MusketHit(
-            Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, bool thrust)
+        internal (PistolSurface Surface, Vector3 Point, Vector3 Normal) FirearmHit(
+            Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, Item weapon, bool thrust)
         {
             float range=thrust ? 1.95f : 100f;
             var hit=TraceFirearm(eye,aim,sea,battery,range);
@@ -21,6 +23,7 @@ namespace PirateGame.Gunnery
             var direction=sea.Rotation*aim;
             Watchman[] target=null;
             int post=-1;
+            Contact strike=default;
             for(int i=Practice==null ? 0 : -1;i<Brigs.Length;i++)
             {
                 if(i>=0 && (!Brigs[i].Afloat(sea.Time) ||
@@ -36,9 +39,24 @@ namespace PirateGame.Gunnery
                 reach=sweep.Fraction*range;
                 target=watch;
                 post=(int)contact.Sailor;
+                strike=contact;
                 hit=(PistolSurface.Character,sea.ToDeck(contact.Point),Quaternion.Inverse(sea.Rotation)*contact.Normal);
             }
-            if(target!=null) target[post].Health.Damage(thrust ? 35 : 75);
+            if(target==null) return hit;
+            ref var sailor=ref target[post];
+            if(!thrust)
+            {
+                var facing=Quaternion.Euler(0,sailor.Facing,0);
+                if(sailor.Action==Shipwright.TaskAtSea.Gun && sailor.Gun>=0 && watchBattery!=null)
+                {
+                    var load=GunLoading.British(watchBattery,sailor.Gun);
+                    facing=Quaternion.Slerp(facing,load.Facing,load.Step);
+                }
+                var local=Quaternion.Inverse(facing);
+                sailor.Health.Bullet=new BulletMark(local*(strike.Mark.Point-BodyAt(sailor)),local*strike.Travel);
+                if(target==Practice) sailor.Reaction.Hear(sailor.Feet,eye,hit.Point,Shipwright.CrewReaction.Sound.SmallArm);
+            }
+            sailor.Health.Damage(thrust ? BayonetDamage : Stack.IsMusket(weapon) ? MusketDamage : PistolDamage);
             return hit;
         }
 
