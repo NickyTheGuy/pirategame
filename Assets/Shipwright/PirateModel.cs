@@ -236,6 +236,14 @@ namespace PirateGame.Shipwright
             // Blend out the last stride before taking the loading stance.
             float approach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.02f,.88f,walk));
             Root.localPosition=working ? Vector3.Lerp(load.Feet(post),post,approach) : post;
+            if(target.Action==TaskAtSea.Plank && time-target.ActionStart>.16f)
+            {
+                // Both carriers move with the same rigid timber. Smoothing
+                // their feet independently would drag their hands behind it.
+                post=Root.localPosition=target.Feet;
+                heading=target.Facing;
+                velocity=default;
+            }
             var delta=Root.localPosition-from;
             delta.y=0;
             cycle=Mathf.Repeat(cycle+delta.magnitude*(1+.74f*Mathf.Abs(stairs))/(Stride*Root.localScale.x),1);
@@ -448,11 +456,17 @@ namespace PirateGame.Shipwright
         // A planted boot travels aft at deck speed for 40% of a stride. Hermite
         // return matches that velocity at both ends, with a lifted heel mid-swing.
         const float Stride=1.52f;
-        void Step(Joint thigh,Joint shin,Joint shoe,float phase,float drop,float back,float moving,float lateral)
+        void Step(Joint thigh,Joint shin,Joint shoe,float phase,float drop,float back,float moving,float lateral,float across=0)
         {
             float u=Mathf.Clamp01((phase-.4f)/.6f);
             float reach=Stride*(.2f-phase+u*u*(3-2*u))*moving;
             float arc=16*u*u*(1-u)*(1-u)*moving;
+            if(across!=0)
+            {
+                lateral+=reach*across;
+                reach=0;
+                arc*=.58f;
+            }
             float forward=reach*(1-.6f*Mathf.Abs(stairs))+back;
             float down=.715f-drop-.17f*arc-.62f*reach*stairs;
             // Counter the hip shift to keep the boots planted during the drive.
@@ -606,17 +620,40 @@ namespace PirateGame.Shipwright
             if(working) shift+=.102f*load.Drive*load.Side;
             drop=Mathf.Lerp(drop,Boarding.KneeDrop/Root.localScale.x,kneel);
             float sideStep=4*load.Across*(1-load.Across);
-            if(action==TaskAtSea.Plank)
+            float phase=cycle,across=0;
+            float workAge=time-actionStart;
+            if(action==TaskAtSea.Cast)
             {
-                var lift=new Boarding.Lift(time-actionStart);
-                drop+=.32f*lift.Grip;
-                back+=.13f*lift.Grip;
-                sideStep=4*lift.Carry*(1-lift.Carry);
+                float loadUp=Ease(workAge,0,Boarding.Pickup)-Ease(workAge,.77f,Boarding.Windup);
+                float release=Ease(workAge,.86f,Boarding.Windup)-Ease(workAge,1.4f,1.98f);
+                drop+=.095f*loadUp+.046f*release;
+                back+=.082f*loadUp-.065f*release;
+                shift+=.06f*loadUp-.066f*release;
+            }
+            else if(action==TaskAtSea.Haul)
+            {
+                float tension=Boarding.Heave(workAge);
+                drop+=(.11f+.06f*tension)*Ease(workAge,0,.24f);
+                back+=.085f*tension;
+            }
+            else if(action==TaskAtSea.Plank)
+            {
+                var lift=new Boarding.Lift(workAge);
+                drop+=.422f*lift.Grip+.095f*lift.Dip+.035f*lift.Hold;
+                back+=.165f*lift.Grip+.05f*lift.Dip-.048f*(lift.Push-lift.LetGo);
+                sideStep=Mathf.Clamp01(18*lift.Carry*(1-lift.Carry));
+                if(sideStep>0)
+                {
+                    phase=Mathf.Repeat(3*lift.Carry,1);
+                    across=-.46f*Mathf.Sign(Root.forward.x);
+                    shift=0;
+                }
             }
             hips.position=Root.TransformPoint(hipRest+new Vector3(shift,-drop,-back));
             float moving=Mathf.Max(walk,Mathf.Max(stride,sideStep));
-            Step(legL,kneeL,shoeL,cycle,drop,back,moving,(.047f-shift)*handling);
-            Step(legR,kneeR,shoeR,Mathf.Repeat(cycle+.5f,1),drop,back,moving,(-.047f-shift)*handling);
+            float spread=across==0 ? 0 : .07f*sideStep;
+            Step(legL,kneeL,shoeL,phase,drop,back,moving,(.047f-shift)*handling+spread,across);
+            Step(legR,kneeR,shoeR,Mathf.Repeat(phase+.5f,1),drop,back,moving,(-.047f-shift)*handling-spread,across);
             if(kneel>0) KneelingStance(kneel);
 
             float lean=1.8f+wave+walk*4+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
@@ -692,7 +729,7 @@ namespace PirateGame.Shipwright
             bodies[i]=null;
         }
 
-        internal void Show(Crew hands,CrewWatch watch,GunBattery battery,float time,bool lost)
+        internal void Show(Crew hands,CrewWatch watch,GunBattery battery,float time,bool lost,Boarding fight)
         {
             for(int i=0;i<bodies.Length;i++)
             {
@@ -709,6 +746,8 @@ namespace PirateGame.Shipwright
                 int gun=battery.Held(CrewWatch.Id(i));
                 if(lost || (pose.Action==TaskAtSea.Gun && gun<0)) pose.Action=TaskAtSea.Ready;
                 var loading=pose.Action==TaskAtSea.Gun ? GunLoading.Jackal(battery,gun) : default;
+                if(pose.Action is TaskAtSea.Cast or TaskAtSea.Haul or TaskAtSea.Plank)
+                    pose.ActionStart=time-fight.Clock;
                 m.Follow(pose,time,Time.deltaTime,loading);
             }
         }

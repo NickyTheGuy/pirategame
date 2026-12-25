@@ -2,6 +2,8 @@
 
 Try `-solo -boardingDrill` to start beside the patrol brig with two hired hands. Press **G**. The crew casts both hooks, hauls the Jackal alongside, drops the plank and charges. Draw the service cutlass with **3**, walk up the steps between the racks and swing with left click. Weapons in **4** and **5** are pistols. A regular voyage keeps the usual [sea chest loadout](cutlasses.md).
 
+Try `-solo -soloBoardingDrill` to start at the starboard rack without hires. Press **G** once and watch the captain work in first person. When the plank lands, walk forward to board.
+
 Gameplay stills · [Steps and stowed plank](boarding-steps.png) · [Crossing under fire](boarding-crossing.png)
 
 ## Give the order
@@ -9,10 +11,10 @@ Gameplay stills · [Steps and stowed plank](boarding-steps.png) · [Crossing und
 Come alongside in either direction. Hold a roughly parallel course and bring the two ships' waists level. The first tuning allows up to 13 m of reach at each hook, about 44° of heading difference and 8 m of fore-and-aft offset. Each rail has two chain racks forward of the shrouds. The steps between them are permanent. A boarding plank lies flat on the deck just aft of each set of steps.
 
 - With living hires, press **G** from the helm or on foot. The nearest eligible ship is selected. One hire throws the hooks in turn. Two can throw together.
-- Without hired hands, stand by a rack on the facing side and press **G**. This starts the whole sequence. You can move and fight as soon as you give the order.
+- Without hired hands, stand by a rack on the facing side and press **G**. The captain throws the nearest grapple, walks around the steps to throw the second, hauls the ships together and heaves the plank into place. The game guides the captain's view and movement through the job. Movement, aim and weapons return when the plank lands.
 - You can climb either set of steps before grappling. Once the ships are alongside, the crew lifts the plank on that side, carries it forward and swings it out over the rail. Wait for the plank to land before crossing. It slides back into place on cast-off.
 - The wheel and guns release. Both boarding ships stop firing cannons, including queued broadsides. Existing shot stays in flight. A moving patrol holds its spacing while one of its ships is tied. The other ships can still fire.
-- Pirates put their usual orders aside. Active flooding takes priority. They return to patch and bail, then rejoin the assault. Players keep control.
+- Hires put their usual orders aside. Active flooding takes priority. They return to patch and bail, then rejoin the assault. Players keep control while hires handle the gear.
 - Defenders spread along both gun lanes as the hooks fly. They drop to one knee and cover the two chains. The first pirate stepping onto the crossing triggers a staggered volley. The defenders commit to their aim just before firing, so a moving pirate can dodge. They then stand and charge with bayonets. If the boarding party retreats, they hold the entry.
 - Players and hires stay down during the fight. The surviving side cheers. After a win the ships stay together until the captain who gave the order presses **G** again. If that player has disconnected, another player can release the lines. Cast-off brings anyone still across back to the Jackal. A defeat releases the ships after the cheer. Ordinary respawns then resume. Sinking breaks the grapple.
 
@@ -22,16 +24,16 @@ The director chose two sets of chains per side, a single grapple order, crew-led
 
 The first deck view put the plank behind the shrouds. Moving the racks forward cleared the crossing. The director wanted a wider zone of fire and a pause to kneel and aim before the countercharge. The first volley can begin 0.55 seconds after the crossing starts. The first defenders start standing at 2.26 seconds and take 0.57 seconds to rise. The stagger and the bayonet wind-up give the captain a chance to follow the first sailor. The director can judge that window in the drill. These timings, the reach limit and using **G** again for release are initial tuning choices.
 
-The director asked to keep the stairs on the ship and show where the plank comes from. Each side has its own plank to keep the route clear of the mast and open hatch. Allow 3.25 seconds for the lift, turn and throw once the hands reach it. This is the first timing for the new motion. The solo captain still gets the whole sequence with one order.
+The director asked to keep the stairs on the ship and show where the plank comes from. Each side has its own plank to keep the route clear of the mast and open hatch. The director chose automatic movement and camera guidance for the solo captain. The captain and the hired crew use the same cast, haul and two-handed lift on the new character rigs. Each cast takes 2.08 seconds including flight. After watching the drill, the director wanted the rush to start sooner. The lift stays the same, with a quicker carry and toss bringing the whole plank action down from 3.84 to 2.96 seconds.
 
 ## Repeatable checks
 
 - Run `-solo -grappleTest` to check both stairs and stowed planks, rack reach, a solo crossing and finishing cutlass strike, a sinking target, the helm order, both hooks with one hire, a leak and return to duty, cannon access and the three moving ship sizes.
 - Run `-solo -boardingTest` for the starboard and port sequences. Also run `-boardingTest` on a fresh server and two clients. The test stages the ships, uses the live boarding and combat rules, then stages the last casualties to test both results, delayed respawns and cast-off. It checks the perimeter, musket fire, rise and charge. The graphical client checks that the fittings remain visible through both encounters and the first plank returns to the deck. It saves gameplay views under Builds.
-- Add `-boardingClip` to the graphical solo test to capture the drill at 24 fps under Builds/Film with a raw floating-point audio mix in the working directory. The playable `-boardingDrill` leaves both outcomes to the player.
+- Run `-solo -soloBoardingTest` to check the unassisted order, both throws and the return to player control. Run `-soloBoardingTest` on a fresh server and two clients to check both the operator and observer. The graphical tests compare the visible palms with the plank handle. Add `-boardingClip` to either offline test to capture the first-person or crew sequence at 24 fps under Builds/Film with a raw floating-point audio mix in the working directory. Use separate working directories for the two recordings.
 
-The Windows checks passed in solo and with two graphical clients on a local headless server. All 4, 8 and 15 defenders on the three moving targets took a knee before the crossing. Crew, health, cutlass, rifleman, volley and gunnery checks passed. The network check used the Windows player in server mode. Testing across the internet and on other platforms remains open.
+Both boarding drills passed in Windows singleplayer and with two graphical clients on a local headless Windows player. The co-op run caught a delay between the observer's view of the captain and the carried plank. The captain and plank now use the same position sample throughout the lift. The port interruption, moving targets, flooding, crew, cutlass and gun watch checks passed. The solo drill starts at the aft starboard rack. Either rack works in a voyage. Native dedicated builds, other platforms and internet latency remain untested.
 
 ## Assets
 
-The racks, chain links, grapples, footrests and board are original runtime geometry. The crew and weapons reuse the project's rigs, muskets and cutlasses. Chain, plank and wordless cheer effects were generated for Pirate Game with OpenAI Sound and converted to mono 24 kHz WAV. No third-party recordings were incorporated. These game assets follow the project's distribution terms.
+The racks, chain links, grapples, footrests, board and handhold are original runtime geometry. The crew and weapons reuse the project's rigs, muskets and cutlasses. The player mesh stays readable so the game can extract the first-person arms from the same model and keep the sleeves and finger poses. Chain, plank and wordless cheer effects were generated for Pirate Game with OpenAI Sound and converted to mono 24 kHz WAV. No third-party recordings were incorporated. These game assets follow the project's distribution terms.

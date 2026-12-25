@@ -9,8 +9,28 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         readonly bool boardingTest=HasFlag("-boardingTest");
+        readonly bool soloBoardingTest=HasFlag("-soloBoardingTest");
         int trialStep;
         float trialClock;
+
+        // Compare the actual skinned palms with the rendered handrail.
+        float worstGap;
+        void CheckGrip(PirateModel worker,Transform plank)
+        {
+            if(worker==null || fight.Stage!=Phase.Lay || fight.Clock<Boarding.LiftAt ||
+                fight.Clock>Boarding.ReleaseAt) return;
+            float Gap(Vector3 grip)
+            {
+                var p=plank.InverseTransformPoint(grip);
+                return new Vector2(p.x+fight.Side*Boarding.Handle,p.y+Boarding.HandleDepth).magnitude;
+            }
+            float gap=Mathf.Max(Gap(worker.CastingHand),Gap(worker.ThrowHand));
+            if(gap>worstGap+.001f)
+            {
+                worstGap=gap;
+                Debug.Log($"Boarding grip gap {gap:F4}m at {fight.Clock:F2}s");
+            }
+        }
 
         void SetBoardingDrill()
         {
@@ -90,6 +110,76 @@ namespace PirateGame
             }
         }
 
+        void SetSoloDrill(Sailor captain)
+        {
+            Range.Brigs[0].Position=new Vector2(13.4f,-1);
+            captain.Pose.Feet=new Vector3(1.55f,Boarding.Thickness,Boarding.Post(0));
+            Inventory.Move(Chest,0,captain.Bag,2);
+        }
+
+        // Same camera, route, equipment and control handoff as an actual G
+        // order. A second human can observe the operator from the deck.
+        IEnumerator SoloBoardingTrial()
+        {
+            if(solo) SetSoloDrill(crew[LocalId]);
+            bool operatorView=LocalId==1;
+            command.Yaw=operatorView ? 90 : 16;
+            pitch=operatorView ? 28 : 6;
+            if(!soloBoardingTest) yield break;
+            helmTest=true;
+            bool clip=view && solo && HasFlag("-boardingClip");
+            if(clip)
+            {
+                Time.captureFramerate=24;
+                System.IO.Directory.CreateDirectory("Builds/Film");
+                GetComponent<GunView>().HideSightForCapture();
+            }
+            using var mix=clip ? new CannonPlaytest.Mix("Solo") : null;
+            var end=view ? new WaitForEndOfFrame() : null;
+            int frame=0,mask=0;
+            bool ordered=false;
+            float deadline=Time.realtimeSinceStartup+(clip ? 280 : 48);
+            var last=Phase.Free;
+            var plank=view ? view.Ship.Find("Boarding gear/Starboard plank") : null;
+            while(Time.realtimeSinceStartup<deadline)
+            {
+                yield return end;
+                if(clip)
+                {
+                    mix.Render(sailing.Ship.Seconds>.42f);
+                    if(sailing.Ship.Seconds>.42f) view.Capture($"Film/Frame{frame++:0000}");
+                }
+                if(!crew.TryGetValue(1,out var captain)) continue;
+                if(operatorView && !ordered && sailing.Ship.Seconds>1 && InRangeSide==1 && captain.Pose.Feet.x>1.4f)
+                {
+                    OrderGrapple();
+                    ordered=true;
+                }
+                if(last!=fight.Stage)
+                {
+                    last=fight.Stage;
+                    Debug.Log($"Boarding {last} frame {frame}, feet {captain.Pose.Feet}");
+                    if(last==Phase.Cast)
+                    {
+                        Verify(WorkingCaptain(LocalId)==operatorView && WorkingCaptain(1),"only operator takes the rack");
+                        Verify(fight.Casting==(mask==0 ? 1 : 2),"sequential throws");
+                        mask|=fight.Casting;
+                    }
+                }
+                if(fight.Bridged && fight.Clock>.72f)
+                {
+                    Verify(mask==3 && !WorkingCaptain(LocalId) && !StationLocked &&
+                        (!view || !operatorView || firstPerson!=null && !firstPerson.Root.gameObject.activeSelf),"captain released at landing");
+                    Verify(worstGap<.04f,"captain's hands on the plank");
+                    Debug.Log("Solo boarding passed");
+                    Application.Quit();
+                    yield break;
+                }
+                if(view) CheckGrip(operatorView ? firstPerson : captain.Figure?.Rig,plank);
+            }
+            Verify(false,"solo boarding timeout");
+        }
+
         IEnumerator BoardingTrial()
         {
             if(!boardingTest)
@@ -151,6 +241,8 @@ namespace PirateGame
                 }
                 if(view && ordered)
                 {
+                    if(fight.Side==1)
+                        for(int i=0;i<Crew.Capacity;i++) CheckGrip(displayHands.Body(i),right);
                     Verify(left.gameObject.activeInHierarchy && right.gameObject.activeInHierarchy &&
                         gear.Find("Port steps").gameObject.activeInHierarchy &&
                         gear.Find("Starboard steps").gameObject.activeInHierarchy,"permanent boarding fittings");
@@ -168,7 +260,7 @@ namespace PirateGame
                 }
                 if(fight.Ship==0 && fight.Active)
                 {
-                    if(!cast && fight.Stage==Phase.Cast && fight.Clock>.78f)
+                    if(!cast && fight.Stage==Phase.Cast && fight.Clock>Boarding.Windup+.18f)
                     {
                         cast=true;
                         if(view) view.Capture("ChainCast");
@@ -179,7 +271,7 @@ namespace PirateGame
                         Verify(fight.Caught==3 && sailing.Ship.Position.x>1,"both caught and hauling");
                         if(view) view.Capture("Hauling");
                     }
-                    if(!lifted && fight.Stage==Phase.Lay && fight.Clock>.92f)
+                    if(!lifted && fight.Stage==Phase.Lay && fight.Clock>1.29f)
                     {
                         lifted=true;
                         if(view)
@@ -188,7 +280,7 @@ namespace PirateGame
                             CrewPlaytest.Picture(view,"Lift",new Vector3(2.21f,4.02f,3.79f),new Vector3(1.71f,.77f,.13f));
                         }
                     }
-                    if(!lay && fight.Stage==Phase.Lay && fight.Progress>.80f)
+                    if(!lay && fight.Stage==Phase.Lay && fight.Progress>.89f)
                     {
                         lay=true;
                         if(view) view.Capture("Laying");
@@ -252,6 +344,7 @@ namespace PirateGame
                     Verify(won && cast && haul && lifted && lay && storm && (!view || port),"full sequence");
                     Debug.Log($"Boarding perimeter {ready}, musket fire {volley}, rose {stood}, charged {rush}");
                     Verify(ready && volley && stood && rush,"kneeling fire and charge");
+                    Verify(worstGap<.04f,"crew's hands on the plank");
                     Debug.Log("Boarding test passed, both hooks, tow, crossing, victory, release, port reversal, defeat and recovery");
                     Application.Quit();
                     yield break;
@@ -268,19 +361,20 @@ namespace PirateGame
             var at=new Vector3(4.13f,1.22f,Boarding.Lane);
             if(fight.Stage==Phase.Free || fight.Stage==Phase.Lay || fight.Stage==Phase.Muster && fight.Clock<.3f)
             {
-                from=new Vector3(2.21f,4.02f,3.79f);
-                at=Vector3.Lerp(new Vector3(1.71f,.77f,.13f),new Vector3(3.04f,1.08f,Boarding.Lane),
-                    fight.Stage==Phase.Lay ? new Boarding.Lift(fight.Clock).Carry : 0);
+                var lift=new Boarding.Lift(fight.Stage==Phase.Lay ? fight.Clock : 0);
+                from=new Vector3(3.04f,2.45f,2.32f+lift.Carry*1.84f);
+                at=new Vector3(1.42f+lift.Throw*1.65f,.75f+lift.Raise*.41f,lift.Z);
             }
             else if(fight.Stage==Phase.Muster || fight.Stage==Phase.Cast)
             {
-                from=new Vector3(1.65f,2.99f,6.73f);
-                at=new Vector3(5.24f,1.71f,Boarding.Lane);
+                float flight=Mathf.SmoothStep(0,1,(fight.Clock-Boarding.Windup)/Boarding.Flight);
+                from=new Vector3(2.12f,1.98f,4.64f+flight*1.58f);
+                at=new Vector3(2.58f+flight*3.71f,1.23f+flight*.55f,Boarding.Lane);
             }
             if(fight.Stage==Phase.Haul)
             {
-                from=new Vector3(1.81f,3.63f,5.92f);
-                at=Vector3.Lerp(new Vector3(2,1,Boarding.Lane),span.End,.44f);
+                from=new Vector3(2.09f,2.47f,4.85f);
+                at=Vector3.Lerp(new Vector3(2,1.05f,Boarding.Lane),span.End,.15f);
             }
             if(fight.Stage==Phase.Haul && fight.Progress>.37f)
             {
@@ -332,11 +426,21 @@ namespace PirateGame
                 motion.Step(ref feet,Vector3.zero,0,.02f);
                 Verify(feet.y==Boarding.Thickness,"walk on stowed plank");
             }
+            Range.Brigs[0].Position=new Vector2(-12,0);
+            sailor.Pose.Feet=new Vector3(-1.72f,0,Boarding.Post(1));
+            Verify(ApplyGrapple(LocalId,false),"solo order at forward port rack");
+            for(int i=0;i<200 && fight.Caught==0;i++) Simulate(.02f);
+            Verify(fight.Caught==2 && WorkingCaptain(LocalId),"forward hook first");
+            Range.Brigs[0].FounderedAt=AuthorityFrame.Time;
+            Simulate(.02f);
+            Verify(!fight.Active && !StationLocked && sailor.Motion.Blocked!=null,"interrupted captain released");
+            Range.Reset();
             Range.Brigs[0].Position=new Vector2(12,0);
             Verify(!ApplyGrapple(LocalId,false),"lone captain out of reach of rack");
             sailor.Pose.Feet=new Vector3(1.72f,0,Boarding.Post(0));
             Verify(ApplyGrapple(LocalId,false),"solo grapple at rack");
-            for(int i=0;i<520 && !fight.Bridged;i++) Simulate(.02f);
+            Verify(!ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Select,Slot=-1}),"occupied hands");
+            for(int i=0;i<1100 && !fight.Bridged;i++) Simulate(.02f);
             Verify(fight.Bridged && fight.Caught==3,"unassisted crossing");
             // Come across alone against the last wounded defender. Use the
             // captain's normal movement, equipment, wind-up and cutlass trace.
@@ -408,7 +512,7 @@ namespace PirateGame
             int ship=2*tier+1;
             Verify(ApplyGrapple(LocalId,false) && fight.Ship==ship,"moving target "+ship);
             var anchor=Range.Brigs[ship].Position;
-            for(int j=0;j<900 && !fight.Bridged;j++) Simulate(.02f);
+            for(int j=0;j<1400 && !fight.Bridged;j++) Simulate(.02f);
             Verify(fight.Bridged && Range.Brigs[ship].Position==anchor,"held alongside "+ship);
             for(int g=PatrolBattery.Start(tier);g<PatrolBattery.Start(tier+1);g++)
                 Verify(Enemy.Guns[g].Shot==0,"moving battery held "+g);

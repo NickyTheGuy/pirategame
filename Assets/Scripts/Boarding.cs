@@ -24,8 +24,8 @@ namespace PirateGame
         internal float Progress => Duration>0 ? Mathf.Clamp01(Clock/Duration) : 0;
 
         internal const float Reach=13, Lane=1.58f, HalfWidth=.54f;
-        internal const float Windup=.48f, Flight=.85f, CastSeconds=Windup+Flight;
-        internal const float PlankSeconds=3.25f, CheerSeconds=4;
+        internal const float Pickup=.36f, Windup=1.16f, Flight=.92f, CastSeconds=Windup+Flight;
+        internal const float PlankSeconds=2.96f, CheerSeconds=4;
         internal const float StowX=1.85f, StowZ=-.49f, Length=2.72f, Thickness=.124f;
         internal const float StepFoot=1.46f, Rail=2.45f, RailHeight=1.02f;
         internal static Vector3 Stow(int side) => new(side*StowX,Thickness,StowZ);
@@ -44,22 +44,29 @@ namespace PirateGame
 
         // Share the lift and sidestep between the sailors' feet, hands and
         // the board. All tracks are sampled from the same phase clock.
-        internal const float LiftAt=.38f;
+        internal const float LiftAt=.62f, ReleaseAt=2.48f, Handle=.63f, HandleDepth=.06f;
         internal readonly struct Lift
         {
-            internal readonly float Grip, Raise, Carry, Turn, Throw, LetGo;
+            internal readonly float Grip, Raise, Carry, Dip, Push, Throw, LetGo, Hold;
             internal Lift(float age)
             {
                 float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,age));
-                Raise=Ease(LiftAt,1.03f);
-                Grip=Ease(0,LiftAt)-Raise;
-                Carry=Ease(.95f,2.12f);
-                Turn=Ease(1.92f,2.75f);
-                Throw=Ease(2.67f,PlankSeconds);
-                LetGo=Ease(2.85f,PlankSeconds);
+                Raise=Ease(LiftAt,1.41f);
+                Grip=Ease(.04f,LiftAt)-Raise;
+                Carry=Ease(1.29f,2.18f);
+                Push=Ease(2.24f,ReleaseAt);
+                Dip=Ease(2.02f,2.24f)-Push;
+                Throw=Mathf.Clamp01((age-ReleaseAt)/(PlankSeconds-ReleaseAt));
+                LetGo=Ease(ReleaseAt+.06f,PlankSeconds-.04f);
+                Hold=Ease(.42f,LiftAt)-Ease(ReleaseAt-.04f,ReleaseAt+.08f);
             }
             internal float Z => Mathf.Lerp(StowZ,Lane,Carry);
+            internal float Height => Thickness+1.15f*Raise-.16f*Dip+.18f*Push;
+            internal float Centre => StowX+.09f*Raise-.06f*Dip+.33f*Push;
+            internal float Stance => .95f+.12f*Push;
+            internal float Reach => Centre-Handle-Stance;
         }
+        internal static float Heave(float age) => .5f-.5f*Mathf.Cos(Mathf.Max(0,age-.28f)*5.6f);
         internal const float KneeDrop=.36f, LowerSeconds=.52f, RiseSeconds=.57f;
         internal static float Crouch(TaskAtSea action,float age) => action switch {
             TaskAtSea.Kneel=>Mathf.SmoothStep(0,1,age/LowerSeconds),
@@ -68,12 +75,12 @@ namespace PirateGame
         internal static float Post(int i) => Lane+(i==0 ? -1.15f : 1.15f);
         internal static Vector3 Chain(int side,int i) => new(side*2.61f,.92f,Post(i));
         internal Vector3 Station(int i) => new(Side*1.97f,i==0 ? Thickness : 0,Post(i));
-        internal Vector3 WorkPosition(int i)
+        internal Vector3 WorkPosition(int i,bool single=false)
         {
             if(Stage!=Phase.Lay) return Station(i);
             var lift=new Lift(Clock);
-            float offset=i==0 ? -.56f : .56f;
-            return new Vector3(Side*(1.01f+.23f*lift.Turn),0,lift.Z+offset);
+            float offset=single ? 0 : i==0 ? -.56f : .56f;
+            return new Vector3(Side*lift.Stance,0,lift.Z+offset);
         }
         internal Vector3 Hook(int i) => new(Bank*(Beam-.08f),1.17f,Gate+(i==0 ? -1 : 1)*Ahead*1.09f);
         internal Vector3 Near => new(Side*Rail,RailHeight,Lane);
