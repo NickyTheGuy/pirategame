@@ -2,6 +2,8 @@
 
 Try `-solo -boardingDrill` to start beside the patrol brig with two hired hands. Press **G**. The crew casts both hooks, hauls the Jackal alongside, drops the plank and charges. Draw the service cutlass with **3**, walk up the steps between the racks and swing with left click. Weapons in **4** and **5** are pistols. A regular voyage keeps the usual [sea chest loadout](cutlasses.md).
 
+Gameplay stills · [Steps and stowed plank](boarding-steps.png) · [Crossing under fire](boarding-crossing.png)
+
 ## Give the order
 
 Come alongside in either direction. Hold a roughly parallel course and bring the two ships' waists level. The first tuning allows up to 13 m of reach at each hook, about 44° of heading difference and 8 m of fore-and-aft offset. Each rail has two chain racks forward of the shrouds. The steps between them are permanent. A boarding plank lies flat on the deck just aft of each set of steps.
