@@ -6,7 +6,7 @@ namespace PirateGame.Shipwright
     // Import the sculpted poses for every skinned crew member.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 10;
+        public override uint GetVersion() => 11;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -59,7 +59,7 @@ namespace PirateGame.Shipwright
                 }
                 if(source.GetBlendShapeIndex("Trigger")>=0)
                 {
-                    foreach(string grip in new[]{"Small","Trigger","Support","Cock","Paper","Rod"})
+                    foreach(string grip in new[]{"Small","Trigger","Support","Cock","Paper","Rod","Port","Cradle"})
                         Add(grip,grip,100);
                 }
                 if(source.GetBlendShapeIndex("FreeHands")>=0) Add("FreeHands","FreeHands",100);

@@ -1063,7 +1063,11 @@ def arms(s,side):
     if marine or captain: return coat_sleeve(s,side,sh,e,w)
     scale=1 if gunner else .92 if artillery else .90 if smith else .81 if carpenter else .752
     cloth=blue if smith or carpenter else green if doc else linen
-    def sleeve(t,r): return (*sh.lerp(e,t),r*scale)
+    def sleeve(t,r):
+        # Leave room for the gunner's elbow below the roll. Ease the
+        # shortened sleeve into the original seam above the biceps.
+        if artillery: t=min(t,.927)-.106*ease(t,.32,.72)
+        return (*sh.lerp(e,t),r*scale)
     tube([sleeve(t,r) for t,r in [(-.245,.042),(-.204,.077),(-.13,.099),
         (-.04,.109),(.18,.115),(.31,.12),(.48,.117),(.58,.108),(.625,.12),
         (.708,.114),(.74,.111),(.835,.11),(.903,.097),(1,.076)]],cloth,28,
@@ -1073,16 +1077,28 @@ def arms(s,side):
               (.49,.122),(.526,.117)]],red,28,ref=Z,detail=.018)
     tube([sleeve(t,r) for t,r in [(.69,.109),(.728,.121),(.77,.12),
           (.815,.123),(.866,.12),(.91,.111),(.914,.091)]],cloth,28,ref=Z,detail=.036)
+    if artillery:
+        # The exposed upper arm starts under the rolled linen. Round its
+        # end about the joint, where it meets the rotating forearm.
+        # Rigid skin weights also keep the linen wrinkle shape off the skin.
+        tube([(*sh.lerp(e,t),r) for t,r in [(.705,.078),(.79,.079),(.86,.077),
+              (.94,.075),(1,.074),(1.07,.07),(1.132,.06),(1.185,.044),
+              (1.217,.025),(1.23,.004)]],skin,24,.97,Z,.012,
+             lambda i,j: {"Arm"+side:1})
     bone("Fore"+side,e,w,"Arm"+side)
     def fore(t,r): return (*e.lerp(w,t),r*(scale if t<.5 else max(scale,.92)))
     # Soft elbow and a tapered wrist. Blend the last two rings into the hand.
     def weight(i,j):
-        if player: return "Fore"+side
+        if player or artillery: return "Fore"+side
         if i<2: return {"Arm"+side:.45,"Fore"+side:.55}
         if patrol: return "Fore"+side
         if i>=9: return {"Fore"+side:.42,"Hand"+side:.58}
         return "Fore"+side
-    tube([fore(t,r) for t,r in [(-.19,.077),(-.09,.084),(.03,.087),(.15,.09),
+    # A flat cap or half-weighted ring folds through the cuff on a deep
+    # bend. Keep the elbow tip round as the forearm turns under the stock.
+    joint=[(-.26,.005),(-.247,.028),(-.213,.05),(-.155,.068),(-.078,.08),
+           (0,.084),(.082,.088)] if artillery else [(-.19,.077),(-.09,.084),(.03,.087)]
+    tube([fore(t,r) for t,r in joint+[(.15,.09),
         (.28,.086),(.42,.078),(.57,.066),(.7,.057),(.81,.051),(.96,.045),(1.055,.039)]],
         cloth if player or doc else skin,24,.94,Z,.036,weight)
     if patrol:
@@ -1147,17 +1163,19 @@ def hand(w,s,side):
     # Coordinates on the service musket, in mm. +X is the lock side, +Y is up,
     # +Z runs towards the muzzle. Centre the support pose on its sliding grip.
     # Invert the same wrist rotations and crew scale used by PirateModel.
-    def stock_pose():
+    def stock_pose(port=False):
         turn=Matrix.Rotation
-        if s<0: axes=turn(math.radians(42),3,'Y') @ turn(math.radians(-66),3,'Z')
-        else: axes=turn(math.radians(32),3,'X') @ turn(math.radians(124),3,'Z')
+        if s<0: axes=turn(math.radians(42),3,'Y') @ turn(math.radians(-37 if port else -66),3,'Z')
+        else:
+            axes=turn(math.radians(32),3,'X') @ turn(math.radians(114 if port else 124),3,'Z')
+            if port: axes=turn(math.radians(15),3,'Y') @ axes
         def local(x,y,z):
             v=axes.transposed() @ V((x,y-(16 if s>0 else 0),z))/.93
             return P(56+s*v.x,92-v.y,13+v.z)
         return local
     stock=stock_pose() if service else None
 
-    def cup():
+    def cup(port=False):
         # Loft across the heel into the four knuckles. Keep the first ring
         # inside the wrist so the forearm can twist independently.
         if s<0:
@@ -1166,6 +1184,13 @@ def hand(w,s,side):
                      (-57,63,-9,33,40),(-44,56,-9,32,42),(-30,52,-7,30,41),
                      (-16,49,-6,28,40),(-1,47,-4,26,38),(12,46,-2,24,34),
                      (23,45,-4,20,26),(33,43,-9,16,18),(42,42,-15,7,9)]
+            if port:
+                # With the barrel raised, the heel comes in above the wrist
+                # of the stock. Keep the knuckles wrapped around the wood.
+                profile=[(-90,67,46,15,15),(-81,64,41,31,32),(-70,60,33,37,39),
+                         (-58,56,22,35,42),(-45,53,13,32,45),(-32,51,5,30,47),
+                         (-18,49,-2,28,44),(-3,47,-5,26,38),(10,46,-6,24,34),
+                         (22,43,-7,21,28),(32,41,-10,16,21),(41,40,-12,8,13)]
         else:
             # X, Y, Z, depth, breadth. Seat the palm against the ramrod,
             # sloping away on either side of the narrow underside.
@@ -1173,6 +1198,13 @@ def hand(w,s,side):
                      (-32,-36,-27,34,44),(-26,-30,-15,32,48),(-20,-26,-7,29,50),
                      (-13,-23,-3,26,51),(-6,-22,0,24,51),(1,-22,2,23,50),
                      (8,-21,4,21,49),(15,-19,5,17,45),(21,-16,6,10,40)]
+            if port:
+                # Roll the heel around the end of the forearm, keeping the
+                # thumb and fingertips on the same points of the fore-end.
+                profile=[(-92,-50,-48,14,15),(-83,-50,-43,34,34),(-71,-47,-38,39,41),
+                         (-58,-43,-31,38,45),(-44,-36,-20,36,48),(-30,-30,-11,32,50),
+                         (-17,-25,-5,28,51),(-7,-22,0,24,51),(1,-22,2,23,50),
+                         (8,-21,4,21,49),(15,-19,5,17,45),(21,-16,6,10,40)]
         target=[]
         for i,(c,h,k,depth,breadth) in enumerate(profile):
             for j in range(48):
@@ -1223,6 +1255,10 @@ def hand(w,s,side):
                  (-24,-36,-17),(-32,-20,-16),(-31,-6,-14)],
                 [(42,-24,7),(31,-32,9),(13,-36,10),(-6,-36,10),
                  (-23,-30,10),(-33,-15,10),(-33,1,10)]][f]
+        if key=='Port':
+            # A relaxed index following the side of the stock, clear of the guard.
+            return [(43,-13,27),(43,-12,42),(41,-11,58),(38,-10,74),
+                    (36,-10,88),(33,-12,100),(29,-15,109)]
         if key=='Trigger':
             return [(47,-15,30),(46,-18,48),(43,-22,69),(31,-24,87),
                     (16,-25,96),(2,-25,94.5),(-8,-25,92)]
@@ -1238,7 +1274,7 @@ def hand(w,s,side):
         return (b*2+(c-a)*u+(2*a-5*b+4*c-g)*u*u+(3*(b-c)+g-a)*u*u*u)*.5
 
     def digits(key):
-        on_stock=key in ('Trigger','Small','Support','Cock')
+        on_stock=key in ('Trigger','Small','Support','Cock','Port')
         along=(stock(0,0,1)-stock(0,0,0)).normalized() if on_stock else Z
         for f in range(4):
             z=13+(f-1.5)*25
@@ -1310,10 +1346,14 @@ def hand(w,s,side):
                 else: q=P(2,52,z)
                 track[:0]=[(*(q.lerp(p,t)),r*scale) for t,r in
                            [(0,.006),(.23,.012),(.53,.015),(.8,.016)]]
-            tube(track,finger_uv,14,.92,along)
+            # An extended finger runs almost parallel to the bore. Give its
+            # cross sections a stable axis and turn the nail away from the lock.
+            extended=key=='Port' and f==3
+            tube(track,finger_uv,14,.92,stock(0,1,0)-stock(0,0,0) if extended else along)
             # Nail plate sits opposite the pad on the distal phalanx.
             a,b=V(track[-5][:3]),V(track[-2][:3])
             normal=along.cross(b-a).normalized()*s
+            if extended: normal=(stock(1,0,.36)-stock(0,0,0)).normalized()
             size=(.81 if s<0 and f==3 else .94) if on_stock else 1
             tube([(*(a.lerp(b,t)+normal*h*scale*size),r*scale*size) for t,r,h in
                   [(.05,.003,.011),(.19,.0065,.0116),(.64,.0067,.0102),(.81,.005,.0085)]],
@@ -1367,13 +1407,15 @@ def hand(w,s,side):
         # for each grip. Preserve the rammer shapes for the gunnery station.
         end=len(points)
         cut=len(faces)
-        for key in (['Small','Trigger','Cock','Rod','Paper'] if s<0 else ['Support']):
-            digits(key)
+        for key in (['Small','Trigger','Cock','Rod','Paper','Port'] if s<0 else ['Support','Cradle']):
+            port=key in ('Port','Cradle')
+            stock=stock_pose(port)
+            digits('Support' if key=='Cradle' else key)
             assert len(points)-end==end-start
             if key in ('Rod','Paper'):
                 poses[key]=(start,points[end:])
             else:
-                poses[key]=(hand_start,cup()+points[end:])
+                poses[key]=(hand_start,cup(port)+points[end:])
             del points[end:],weights[end:],faces[cut:],coords[cut:]
     hand_vertices.update(range(hand_start,len(points)))
     # The carried shot stows when GunView draws the loading shot.
@@ -1383,11 +1425,12 @@ def hand(w,s,side):
         poses['FreeHands']=(first,[w.copy() for _ in points[first:]])
     if s<0 and captain:
         first=len(points)
-        # A collapsed brass spyglass along the palm's Z axis.
+        # Eyepiece toward the thumb, objective beyond the little finger.
+        # Reverse about the grip centre (13 mm), keeping the barrel in the fist.
         for a,b,r,tile in [(-116,142,25,apron),(-126,-66,21,brass),(-131,-120,23,gold),
                            (78,155,29,hide),(143,166,33,brass),(164,169,31,gold),
                            (169,170,25,teal),(-78,-70,28,gold),(59,68,28,brass),(99,104,31,gold)]:
-            trim(P(56,92,a),P(56,92,b),r/1000,tile)
+            trim(P(56,92,26-b),P(56,92,26-a),r/1000,tile)
         poses['FreeHands']=(first,[w.copy() for _ in points[first:]])
     if s<0 and carpenter:
         first=len(points)
