@@ -49,15 +49,23 @@ namespace PirateGame.Shipwright
                 neck.Turn(-13+22*stroke);
                 Hands(new Vector3(.06f,1.09f,.76f-.48f*stroke),new Vector3(-.07f,1.11f,.59f-.43f*stroke));
             }
-            else if(task==TaskAtSea.Cast || task==TaskAtSea.Plank)
+            else if(task==TaskAtSea.Plank)
             {
-                bool plank=task==TaskAtSea.Plank;
-                float toss=plank ? Ease(age,0,.62f) : Ease(age,.19f,.52f);
-                float lower=plank ? Ease(age,.67f,1.4f) : Ease(age,.57f,1.13f);
-                chest.Turn(-19+40*toss-19*lower,(plank ? 0 : 36)*(1-2*toss+lower));
+                var lift=new Boarding.Lift(age);
+                chest.Turn(6+63*lift.Grip-12*lift.Turn+30*lift.Throw-23*lift.LetGo);
+                neck.Turn(-32*lift.Grip);
+                float up=1.02f-.86f*lift.Grip+.22f*lift.Raise+.25f*lift.Carry+
+                    .16f*lift.Turn-.68f*lift.LetGo;
+                float reach=.33f+.17f*lift.Grip+.1f*lift.Turn+.34f*lift.Throw-.55f*lift.LetGo;
+                Hands(new Vector3(.19f,up,reach),new Vector3(-.19f,up,reach));
+            }
+            else if(task==TaskAtSea.Cast)
+            {
+                float toss=Ease(age,.19f,.52f);
+                float lower=Ease(age,.57f,1.13f);
+                chest.Turn(-19+40*toss-19*lower,36*(1-2*toss+lower));
                 var hand=new Vector3(-.23f,1.95f-.49f*toss-.52f*lower,-.28f+1.03f*toss-.52f*lower);
-                if(plank) hand=new Vector3(-.17f,1.13f+.56f*toss-.62f*lower,.39f+.32f*toss-.41f*lower);
-                Hands(plank ? Vector3.Scale(hand,new Vector3(-1,1,1)) : new Vector3(.3f,1.26f,.54f-.38f*toss),hand);
+                Hands(new Vector3(.3f,1.26f,.54f-.38f*toss),hand);
             }
             else if((task==TaskAtSea.Thrust || task==TaskAtSea.Rush) && musket)
             {

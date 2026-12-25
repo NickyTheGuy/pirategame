@@ -161,7 +161,7 @@ namespace PirateGame
             Shipyard.Initialize(this);
             InitInventory();
             displayHands=new CrewDisplay(transform);
-            gameObject.AddComponent<BoardingView>().Initialize(this);
+            gameObject.AddComponent<BoardingView>().Initialize(this,view.Ship);
             Leave();
         }
 

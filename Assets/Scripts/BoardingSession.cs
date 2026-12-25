@@ -178,8 +178,10 @@ namespace PirateGame
             {
                 ref var hand=ref Watch.Poses[i];
                 if(hand.Recruit==0) continue;
+                // Leave the strip of deck beside the steps clear while the
+                // plank is coming back aboard.
                 if(advance[i]>0 || crossing.Away(hand.Feet))
-                    hand.Feet=FreeSpawn(CrewWatch.Id(i),fight.Station(i));
+                    hand.Feet=Watch.Home(i);
                 hand.Action=TaskAtSea.Ready;
                 Watch.Rejoin(i);
             }
@@ -294,9 +296,11 @@ namespace PirateGame
                 else if(i==0 || workers!=3 || fight.Clock>.62f) Cross(i,dt);
                 return;
             }
-            var goal=fight.WorkPosition(post);
+            var work=fight.WorkPosition(post);
+            var goal=work;
+            const float aft=Boarding.Lane-Boarding.HalfWidth, fore=Boarding.Lane+Boarding.HalfWidth;
             // Pass abaft the mast and inside the guns before turning to the rail.
-            if(p.Feet.x*fight.Side<1.05f)
+            if(p.Feet.x*fight.Side<.94f)
             {
                 float side=p.Feet.x<0 ? -1 : 1;
                 if(p.Feet.z>3.31f || p.Feet.z< -3.6f)
@@ -307,7 +311,20 @@ namespace PirateGame
                     goal=new Vector3(fight.Side*1.18f,0,p.Feet.z);
                 else goal=new Vector3(fight.Side*1.18f,0,Mathf.Clamp(p.Feet.z,-3.3f,-1.05f));
             }
-            if(WalkTo(ref p,goal,dt)) return;
+            // Pass inboard of the fitted steps when changing racks or going
+            // to pick up the plank. Leave both hands on it during the carry.
+            else if(goal.z<aft && p.Feet.z>=aft || goal.z>fore && p.Feet.z<=fore)
+            {
+                goal.x=1.14f*fight.Side;
+                if(p.Feet.x*fight.Side>1.3f) goal.z=p.Feet.z;
+            }
+            if(fight.Stage==Phase.Lay && (p.Feet-work).sqrMagnitude<.025f)
+                p.Feet=work;
+            else if(WalkTo(ref p,goal,dt))
+            {
+                p.Feet.y=fight.Footing(p.Feet.x,p.Feet.z);
+                return;
+            }
             p.Facing=90*fight.Side;
             p.ActionStart=AuthorityFrame.Time-fight.Clock;
             p.Action=fight.Stage switch {

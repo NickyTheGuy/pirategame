@@ -406,8 +406,15 @@ namespace PirateGame.Shipwright
             shift=Mathf.Lerp(shift,load.Shift,handling);
             back=Mathf.Lerp(back,.015f,handling);
             drop=Mathf.Lerp(drop,Boarding.KneeDrop/Root.localScale.x,kneel);
-            hips.position=Root.TransformPoint(hipRest+new Vector3(shift,-drop,-back));
             float sideStep=4*load.Across*(1-load.Across);
+            if(action==TaskAtSea.Plank)
+            {
+                var lift=new Boarding.Lift(time-actionStart);
+                drop+=.32f*lift.Grip;
+                back+=.13f*lift.Grip;
+                sideStep=4*lift.Carry*(1-lift.Carry);
+            }
+            hips.position=Root.TransformPoint(hipRest+new Vector3(shift,-drop,-back));
             float moving=Mathf.Max(walk,Mathf.Max(stride,sideStep));
             Step(legL,kneeL,shoeL,cycle,drop,back,moving,(.047f-shift)*handling);
             Step(legR,kneeR,shoeR,Mathf.Repeat(cycle+.5f,1),drop,back,moving,(-.047f-shift)*handling);

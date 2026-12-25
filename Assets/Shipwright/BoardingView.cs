@@ -8,7 +8,10 @@ namespace PirateGame.Shipwright
     internal sealed class BoardingView : MonoBehaviour
     {
         DeckSession deck;
-        Transform rig,board,steps;
+        Transform rig;
+        readonly Transform[] boards=new Transform[2];
+        readonly float[] liftTime=new float[2];
+        readonly Vector3[] landing=new Vector3[2];
         Material iron,brass,oak,edge,glint;
         readonly MeshRenderer[] collars=new MeshRenderer[4];
         Mesh link;
@@ -109,38 +112,91 @@ namespace PirateGame.Shipwright
             chains[index]=new Transform[86];
         }
 
-        internal void Initialize(DeckSession session)
+        internal void Initialize(DeckSession session,Transform ship)
         {
             deck=session;
             rig=Child(transform,"Boarding gear");
+            // Preserve the Jackal deck axes even on a mirrored hull import.
+            rig.SetParent(ship,true);
             iron=Paint("Blackened iron",new Color32(62,73,88,255),.62f);
             brass=Paint("Brass binding",new Color32(243,163,53,255),.55f);
             glint=Paint("Ready grapple",Color.white,.66f);
             glint.EnableKeyword("_EMISSION");
-            oak=Paint("Oak",new Color32(167,82,38,255),.17f);
-            edge=Paint("Sapwood",new Color32(213,135,67,255),.21f);
+            oak=Paint("Oak",Color.white,.17f);
+            edge=Paint("Honey",Color.white,.21f);
+            oak.mainTexture=Resources.Load<Texture2D>("JackalPaint/Oak");
+            edge.mainTexture=Resources.Load<Texture2D>("JackalPaint/Honey");
+            oak.mainTextureScale=edge.mainTextureScale=new Vector2(1,.22f);
             link=Link();
             for(int i=0;i<4;i++) Rack(i,i<2 ? -1 : 1,i%2);
-            board=Child(rig,"Boarding plank");
-            steps=Child(rig,"Footrests",Vector3.forward*Boarding.Lane);
+            for(int i=0;i<2;i++) FitRail(i,i==0 ? -1 : 1);
+            sound=rig.gameObject.AddComponent<AudioSource>();
+            sound.playOnAwake=false;
+            chain=Resources.Load<AudioClip>("Boarding/Chain");
+            land=Resources.Load<AudioClip>("Boarding/Plank");
+            cheer=Resources.Load<AudioClip>("Boarding/Cheer");
+        }
+
+        void FitRail(int index,int side)
+        {
+            string rail=side<0 ? "Port" : "Starboard";
+            var board=boards[index]=Child(rig,rail+" plank",Boarding.Stow(side));
+            board.localScale=new Vector3(1,1,Boarding.Length);
+            // Run the grain down the long timbers and across the cleats.
             for(int j=-2;j<=2;j++)
-                Bar(board,new Vector3(.215f*j,-.062f,0),new Vector3(.212f,.124f,1),j%2==0 ? edge : oak);
+                Bar(board,new Vector3(.215f*j,-Boarding.Thickness*.5f,0),
+                    new Vector3(1,Boarding.Thickness,.212f),j%2==0 ? edge : oak).localRotation=Quaternion.Euler(0,90,0);
             for(int j=-3;j<=3;j++)
             {
                 Bar(board,new Vector3(0,.012f,j*.146f),new Vector3(1.09f,.035f,.026f),Mathf.Abs(j)==3 ? iron : oak);
                 for(int k=-1;k<=1;k+=2)
                     Bar(board,new Vector3(k*.44f,.033f,j*.146f),new Vector3(.047f,.016f,.019f),brass);
             }
+            var steps=Child(rig,rail+" steps",Vector3.forward*Boarding.Lane);
+            steps.localRotation=Quaternion.Euler(0,side*90,0);
             for(int j=0;j<4;j++)
-                Bar(steps,new Vector3(0,.163f+j*.25f,1.63f+j*.245f),new Vector3(1.08f,.14f,.27f),j%2==0 ? oak : edge);
-            for(int side=-1;side<=1;side+=2)
-                Bar(steps,new Vector3(side*.42f,.40f,2.06f),new Vector3(.095f,.115f,1.32f),oak,-45);
-            sound=rig.gameObject.AddComponent<AudioSource>();
-            sound.playOnAwake=false;
-            chain=Resources.Load<AudioClip>("Boarding/Chain");
-            land=Resources.Load<AudioClip>("Boarding/Plank");
-            cheer=Resources.Load<AudioClip>("Boarding/Cheer");
-            rig.gameObject.SetActive(false);
+            {
+                var tread=new Vector3(0,.163f+j*.25f,1.63f+j*.245f);
+                Bar(steps,tread,new Vector3(1.08f,.14f,.27f),j%2==0 ? oak : edge);
+                for(int k=-1;k<=1;k+=2)
+                    Bar(steps,tread+new Vector3(k*.42f,.073f,0),new Vector3(.048f,.01f,.048f),brass);
+            }
+            for(int k=-1;k<=1;k+=2)
+            {
+                Bar(steps,new Vector3(k*.42f,.40f,2.06f),new Vector3(.095f,.115f,1.32f),oak,-45);
+                Bar(steps,new Vector3(k*.42f,.057f,1.68f),new Vector3(.16f,.114f,.27f),iron);
+            }
+        }
+
+        void Plank(int index,int side,in Boarding f,in BoardingDeck span)
+        {
+            var board=boards[index];
+            if(f.Side==side && (f.Stage==Phase.Lay || f.Bridged))
+            {
+                liftTime[index]=f.Bridged ? Boarding.PlankSeconds : f.Clock;
+                landing[index]=span.End-f.Near;
+            }
+            else if(liftTime[index]>0)
+            {
+                // Retrieve the same board after cast-off or an interrupted lift.
+                liftTime[index]=deck.Playing ? Mathf.Max(0,liftTime[index]-Time.deltaTime*2.4f) : 0;
+            }
+            else return;
+
+            var lift=new Boarding.Lift(liftTime[index]);
+            float angle=lift.Turn*Mathf.PI*.5f;
+            // Slide the inboard edge past the hands as the long end swings
+            // out over the rail. Only the landing adjusts to the ships' roll.
+            float centre=Boarding.StowX+Boarding.HalfWidth*(Mathf.Cos(angle)-1)
+                +.5f*Boarding.Length*Mathf.Sin(angle)+.34f*lift.Turn;
+            var carried=new Vector3(side*centre,Boarding.Thickness+1.16f*lift.Raise+
+                .28f*lift.Carry+.19f*lift.Turn,lift.Z);
+            var rotation=Quaternion.Euler(-7*lift.Turn,side*90*lift.Turn,0);
+            var across=landing[index];
+            var rest=new Vector3(side*Boarding.Rail,Boarding.RailHeight,Boarding.Lane)+across*.5f;
+            board.localScale=new Vector3(1,1,Mathf.Lerp(Boarding.Length,across.magnitude,lift.Throw));
+            board.localRotation=Quaternion.Slerp(rotation,Quaternion.LookRotation(across),lift.Throw);
+            board.localPosition=Vector3.Lerp(carried,rest,lift.Throw)+Vector3.up*(.84f*lift.Throw*(1-lift.Throw));
         }
 
         void DrawChain(int index,Vector3 a,Vector3 b,float slack)
@@ -169,8 +225,6 @@ namespace PirateGame.Shipwright
         void LateUpdate()
         {
             if(!deck) return;
-            if(rig.gameObject.activeSelf!=deck.Playing) rig.gameObject.SetActive(deck.Playing);
-            if(!deck.Playing) { previous=Phase.Free; return; }
             var f=deck.ActionAboard;
             int sideInReach=deck.InRangeSide;
             if(sideInReach!=0) glint.SetColor("_EmissionColor",new Color(1,.55f,.09f)*(1.6f+Mathf.Sin(deck.Sea.Time*4)));
@@ -214,18 +268,8 @@ namespace PirateGame.Shipwright
                 if(f.Stage==Phase.Haul) a=deck.Caster(slot,a);
                 DrawChain(i,a,b,travel*(.08f+.028f*Vector3.Distance(a,b)));
             }
-            bool laying=f.Stage==Phase.Lay;
-            bool visible=laying || f.Bridged;
-            board.gameObject.SetActive(visible);
-            steps.gameObject.SetActive(visible);
-            if(!visible) return;
-            steps.localRotation=Quaternion.Euler(0,f.Side*90,0);
-            var along=span.End-f.Near;
-            float u=laying ? Mathf.SmoothStep(0,1,f.Progress) : 1;
-            board.localScale=new Vector3(1,1,along.magnitude);
-            board.localRotation=Quaternion.LookRotation(along)*Quaternion.Euler(-78*(1-u),0,0);
-            var grip=Vector3.Lerp(f.Near-Vector3.right*(.21f*f.Side),f.Near,u);
-            board.localPosition=grip+board.forward*(along.magnitude*.5f)+Vector3.up*(1.6f*u*(1-u));
+            Plank(0,-1,f,span);
+            Plank(1,1,f,span);
         }
 
         void OnDestroy()

@@ -98,6 +98,12 @@ namespace PirateGame.Shipwright
             }
         }
 
+        internal Vector3 Home(int i)
+        {
+            var post=Stops[team[i].home];
+            return deck ? deck.FreeSpawn(Id(i),post) : post;
+        }
+
         void Spawn(int i,Hand hand)
         {
             var w=team[i];
@@ -107,8 +113,7 @@ namespace PirateGame.Shipwright
             w.lookout=w.home;
             w.pause=1.1f+i*.87f;
             w.blocked=0;
-            var home=Stops[w.home];
-            var feet=deck ? deck.FreeSpawn(w.Id,home) : home;
+            var feet=Home(i);
             w.step=NearestStop(feet);
             Poses[i]=new WatchPose { Recruit=hand.Id, Feet=feet, Facing=i==0 ? 155 : -155 };
         }

@@ -25,7 +25,41 @@ namespace PirateGame
 
         internal const float Reach=13, Lane=1.58f, HalfWidth=.54f;
         internal const float Windup=.48f, Flight=.85f, CastSeconds=Windup+Flight;
-        internal const float PlankSeconds=1.65f, CheerSeconds=4;
+        internal const float PlankSeconds=3.25f, CheerSeconds=4;
+        internal const float StowX=1.85f, StowZ=-.49f, Length=2.72f, Thickness=.124f;
+        internal const float StepFoot=1.46f, Rail=2.45f, RailHeight=1.02f;
+        internal static Vector3 Stow(int side) => new(side*StowX,Thickness,StowZ);
+        internal static float StepHeight(float x) =>
+            Mathf.SmoothStep(0,RailHeight,Mathf.InverseLerp(StepFoot,Rail,Mathf.Abs(x)));
+
+        // Both rails are fitted even when no target is in range. Only the
+        // timber on the working side leaves the floor when the crew lifts it.
+        internal float Footing(float x,float z)
+        {
+            float across=Mathf.Abs(x);
+            if(across<=Rail && Mathf.Abs(z-Lane)<=HalfWidth) return StepHeight(x);
+            if(Mathf.Abs(across-StowX)>HalfWidth || Mathf.Abs(z-StowZ)>Length*.5f) return 0;
+            return x*Side>0 && (Bridged || Stage==Phase.Lay && Clock>LiftAt) ? 0 : Thickness;
+        }
+
+        // Share the lift and sidestep between the sailors' feet, hands and
+        // the board. All tracks are sampled from the same phase clock.
+        internal const float LiftAt=.38f;
+        internal readonly struct Lift
+        {
+            internal readonly float Grip, Raise, Carry, Turn, Throw, LetGo;
+            internal Lift(float age)
+            {
+                float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,age));
+                Raise=Ease(LiftAt,1.03f);
+                Grip=Ease(0,LiftAt)-Raise;
+                Carry=Ease(.95f,2.12f);
+                Turn=Ease(1.92f,2.75f);
+                Throw=Ease(2.67f,PlankSeconds);
+                LetGo=Ease(2.85f,PlankSeconds);
+            }
+            internal float Z => Mathf.Lerp(StowZ,Lane,Carry);
+        }
         internal const float KneeDrop=.36f, LowerSeconds=.52f, RiseSeconds=.57f;
         internal static float Crouch(TaskAtSea action,float age) => action switch {
             TaskAtSea.Kneel=>Mathf.SmoothStep(0,1,age/LowerSeconds),
@@ -33,11 +67,16 @@ namespace PirateGame
             _=>0 };
         internal static float Post(int i) => Lane+(i==0 ? -1.15f : 1.15f);
         internal static Vector3 Chain(int side,int i) => new(side*2.61f,.92f,Post(i));
-        internal Vector3 Station(int i) => new(Side*1.97f,0,Post(i));
-        internal Vector3 WorkPosition(int i) => Stage!=Phase.Lay ? Station(i) :
-            new Vector3(Side*1.91f,0,Lane+(i==0 ? -.62f : .62f));
+        internal Vector3 Station(int i) => new(Side*1.97f,i==0 ? Thickness : 0,Post(i));
+        internal Vector3 WorkPosition(int i)
+        {
+            if(Stage!=Phase.Lay) return Station(i);
+            var lift=new Lift(Clock);
+            float offset=i==0 ? -.56f : .56f;
+            return new Vector3(Side*(1.01f+.23f*lift.Turn),0,lift.Z+offset);
+        }
         internal Vector3 Hook(int i) => new(Bank*(Beam-.08f),1.17f,Gate+(i==0 ? -1 : 1)*Ahead*1.09f);
-        internal Vector3 Near => new(Side*2.45f,1.02f,Lane);
+        internal Vector3 Near => new(Side*Rail,RailHeight,Lane);
         internal Vector3 Far => new(Bank*(Beam-.27f),.11f,Gate);
         internal Vector3 Entry => new(Bank*(Tier==0 ? 1.12f : 1.42f),0,Gate);
 
@@ -126,24 +165,23 @@ namespace PirateGame
         // pitches. A footprint halfway across inherits half the displacement.
         internal Vector3 Carry(BoardingDeck previous,Vector3 p)
         {
-            if(!previous.Away(p) || p.x*Fight.Side<=2.45f) return p;
+            if(!previous.Away(p) || p.x*Fight.Side<=Boarding.Rail) return p;
             if(p.x*Fight.Side>=previous.End.x*Fight.Side) return Here(previous.There(p));
-            float t=Mathf.InverseLerp(2.45f,previous.End.x*Fight.Side,p.x*Fight.Side);
+            float t=Mathf.InverseLerp(Boarding.Rail,previous.End.x*Fight.Side,p.x*Fight.Side);
             return p+t*(End-previous.End);
         }
 
-        // The near end rests over the rail. Climb the two footrests on its
-        // inboard face, then follow the inclined timber to the opposing gate.
+        // Meet the permanent steps at the rail and follow the inclined timber.
         internal bool Floor(Vector3 at,out float height)
         {
             height=0;
-            if(!Fight.Bridged || at.x*Fight.Side<1.46f) return false;
+            if(!Fight.Bridged || at.x*Fight.Side<Boarding.StepFoot) return false;
             float x=at.x*Fight.Side;
-            float along=Mathf.InverseLerp(2.45f,End.x*Fight.Side,x);
+            float along=Mathf.InverseLerp(Boarding.Rail,End.x*Fight.Side,x);
             var p=Plank(along);
             if(x<End.x*Fight.Side && Mathf.Abs(at.z-p.z)<=Boarding.HalfWidth)
             {
-                height=x<2.45f ? Mathf.SmoothStep(0,Fight.Near.y,(x-1.46f)/.99f) : p.y;
+                height=x<Boarding.Rail ? Boarding.StepHeight(x) : p.y;
                 return true;
             }
             var up=pose.rotation*Vector3.up;

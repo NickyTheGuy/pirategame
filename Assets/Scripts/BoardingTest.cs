@@ -73,7 +73,7 @@ namespace PirateGame
                 trialStep++;
                 trialClock=0;
             }
-            if(trialStep==4 && trialClock>1)
+            if(trialStep==4 && trialClock>2.25f)
             {
                 ulong captain=0;
                 foreach(var pair in crew) { captain=pair.Key; break; }
@@ -82,7 +82,7 @@ namespace PirateGame
                 trialStep++;
                 trialClock=0;
             }
-            if(trialStep==5 && trialClock>11)
+            if(trialStep==5 && trialClock>11 && fight.Bridged)
             {
                 foreach(var sailor in crew.Values) Verify(sailor.Health.Dead,"respawn held");
                 for(int i=0;i<2;i++) Watch.Poses[i].Health.Damage(100);
@@ -119,13 +119,17 @@ namespace PirateGame
             float deadline=Time.realtimeSinceStartup+(clip ? 300 : 110);
             bool ordered=false,won=false,lost=false,walked=false,cast=false,haul=false,lay=false,storm=false;
             bool ready=false,volley=false,stood=false,rush=false;
+            bool lifted=false,port=false;
+            Transform left=null,right=null;
+            var gear=view ? view.Ship.Find("Boarding gear") : null;
             Phase last=Phase.Free;
             while(Time.realtimeSinceStartup<deadline)
             {
                 yield return end;
                 if(clip)
                 {
-                    bool record=fight.Active && (fight.Ship==0 || fight.Stage==Phase.Defeat);
+                    bool record=fight.Active && (fight.Ship==0 || fight.Stage==Phase.Defeat) ||
+                        won && !lost && fight.Stage==Phase.Free;
                     mix.Render(record);
                     if(record) BoardingPicture(frame++);
                 }
@@ -133,7 +137,29 @@ namespace PirateGame
                 if(!ordered && sailing.Ship.Seconds>1 && Range.Brigs[0].Position.x>0)
                 {
                     ordered=true;
+                    if(view)
+                    {
+                        left=gear.Find("Port plank");
+                        right=gear.Find("Starboard plank");
+                        Verify(left.localPosition==Boarding.Stow(-1) && right.localPosition==Boarding.Stow(1),
+                            "both planks stowed on deck");
+                        CrewPlaytest.Picture(view,"Stowed",new Vector3(1.32f,4.23f,3.97f),new Vector3(1.82f,.35f,.38f));
+                        CrewPlaytest.Picture(view,"PortStowed",new Vector3(-1.18f,4.23f,3.97f),new Vector3(-1.82f,.35f,.38f));
+                        CrewPlaytest.Picture(view,"Steps",new Vector3(.65f,1.87f,3.44f),new Vector3(2.02f,.57f,1.23f));
+                    }
                     if(LocalId==1) OrderGrapple();
+                }
+                if(view && ordered)
+                {
+                    Verify(left.gameObject.activeInHierarchy && right.gameObject.activeInHierarchy &&
+                        gear.Find("Port steps").gameObject.activeInHierarchy &&
+                        gear.Find("Starboard steps").gameObject.activeInHierarchy,"permanent boarding fittings");
+                    if(fight.Ship==2 && fight.Bridged && !port)
+                    {
+                        port=true;
+                        Verify(right.localPosition==Boarding.Stow(1) && left.localPosition.x< -3,"port plank and recovered starboard plank");
+                        CrewPlaytest.Picture(view,"PortBridge",new Vector3(-1,4.42f,4.62f),new Vector3(-2.7f,.43f,.56f));
+                    }
                 }
                 if(last!=fight.Stage)
                 {
@@ -153,7 +179,16 @@ namespace PirateGame
                         Verify(fight.Caught==3 && sailing.Ship.Position.x>1,"both caught and hauling");
                         if(view) view.Capture("Hauling");
                     }
-                    if(!lay && fight.Stage==Phase.Lay && fight.Progress>.56f)
+                    if(!lifted && fight.Stage==Phase.Lay && fight.Clock>.92f)
+                    {
+                        lifted=true;
+                        if(view)
+                        {
+                            Verify(right.localPosition.y>.8f && left.localPosition==Boarding.Stow(-1),"lift from deck");
+                            CrewPlaytest.Picture(view,"Lift",new Vector3(2.21f,4.02f,3.79f),new Vector3(1.71f,.77f,.13f));
+                        }
+                    }
+                    if(!lay && fight.Stage==Phase.Lay && fight.Progress>.80f)
                     {
                         lay=true;
                         if(view) view.Capture("Laying");
@@ -214,7 +249,7 @@ namespace PirateGame
                 }
                 if(lost && !fight.Active && !LocalHealth.Dead)
                 {
-                    Verify(won && cast && haul && lay && storm,"full sequence");
+                    Verify(won && cast && haul && lifted && lay && storm && (!view || port),"full sequence");
                     Debug.Log($"Boarding perimeter {ready}, musket fire {volley}, rose {stood}, charged {rush}");
                     Verify(ready && volley && stood && rush,"kneeling fire and charge");
                     Debug.Log("Boarding test passed, both hooks, tow, crossing, victory, release, port reversal, defeat and recovery");
@@ -231,7 +266,13 @@ namespace PirateGame
             Vector3 OnBrig(float x,float y,float z) => span.Here(new Vector3(x,y,z));
             var from=new Vector3(1.56f,2.85f,5.65f);
             var at=new Vector3(4.13f,1.22f,Boarding.Lane);
-            if(fight.Stage==Phase.Muster || fight.Stage==Phase.Cast)
+            if(fight.Stage==Phase.Free || fight.Stage==Phase.Lay || fight.Stage==Phase.Muster && fight.Clock<.3f)
+            {
+                from=new Vector3(2.21f,4.02f,3.79f);
+                at=Vector3.Lerp(new Vector3(1.71f,.77f,.13f),new Vector3(3.04f,1.08f,Boarding.Lane),
+                    fight.Stage==Phase.Lay ? new Boarding.Lift(fight.Clock).Carry : 0);
+            }
+            else if(fight.Stage==Phase.Muster || fight.Stage==Phase.Cast)
             {
                 from=new Vector3(1.65f,2.99f,6.73f);
                 at=new Vector3(5.24f,1.71f,Boarding.Lane);
@@ -278,6 +319,19 @@ namespace PirateGame
             helmTest=true;
             yield return null;
             var sailor=crew[LocalId];
+            for(int side=-1;side<=1;side+=2)
+            {
+                var motion=new DeckLayout.Motion();
+                var feet=new Vector3(side*1.23f,0,Boarding.Lane);
+                for(int n=0;n<18;n++) motion.Step(ref feet,side*Vector3.right,0,.02f);
+                Verify(feet.y>.8f && Mathf.Abs(feet.x)<Boarding.Rail,"climb permanent steps and stop at rail");
+                for(int n=0;n<13;n++) motion.Step(ref feet,-side*Vector3.right,0,.02f);
+                Verify(feet.y==0,"step back down");
+                feet=Boarding.Stow(side);
+                feet.y=0;
+                motion.Step(ref feet,Vector3.zero,0,.02f);
+                Verify(feet.y==Boarding.Thickness,"walk on stowed plank");
+            }
             Range.Brigs[0].Position=new Vector2(12,0);
             Verify(!ApplyGrapple(LocalId,false),"lone captain out of reach of rack");
             sailor.Pose.Feet=new Vector3(1.72f,0,Boarding.Post(0));

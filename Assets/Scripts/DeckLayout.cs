@@ -88,6 +88,11 @@ namespace PirateGame
             // or step off any edge of the opening above.
             bool CanMove(Vector3 from, float x, float z, int empty)
             {
+                // Approach the steps from below. Passing beside a high tread
+                // must not lift a sailor straight up to the rail.
+                if(from.y>=0 && Mathf.Abs(z-Boarding.Lane)<=Boarding.HalfWidth &&
+                    Mathf.Abs(from.z-Boarding.Lane)>Boarding.HalfWidth &&
+                    Mathf.Abs(x)<=Boarding.Rail && Boarding.StepHeight(x)>from.y+.28f) return false;
                 if(Crossing.Fight.Bridged && (from.y>=0 || Crossing.Away(from)))
                 {
                     if(Crossing.Floor(new Vector3(x,0,z),out _)) return true;
@@ -106,7 +111,7 @@ namespace PirateGame
             {
                 if((p.y>=0 || Crossing.Away(p)) && Crossing.Floor(p,out float height)) return height;
                 if (Opening(p.x,p.z)) return Stair(p.z);
-                return p.y < 0 ? Hold : Floor(p.z);
+                return p.y < 0 ? Hold : Mathf.Max(Floor(p.z),Crossing.Fight.Footing(p.x,p.z));
             }
 
             public void Step(ref Vector3 feet, Vector3 direction, byte buttons, float dt, int empty = 0)
