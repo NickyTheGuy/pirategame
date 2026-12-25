@@ -163,6 +163,13 @@ namespace PirateGame.Gunnery
             Require(miss.Step(4) == GunCycle.Impact.Water && miss.Skipped && !miss.Flying, "One skip then sink");
             var snapshot = new GunBattery.State();
             miss.CopyMotion(ref snapshot);
+            // Preserve the entry position for a splash even though confirmation
+            // arrives after the ball has travelled the full underwater leg.
+            var timed=Fire(.27f);
+            float resolved=miss.FlightSeconds+(float)GunCycle.WaterTransit(snapshot.Velocity.magnitude);
+            Require(timed.Step(resolved-.001f)==GunCycle.Impact.None &&
+                timed.Step(.002f)==GunCycle.Impact.Water &&
+                Vector3.Distance(timed.Position,snapshot.Position)<.002f,"Water entry and confirmation time");
             Require(snapshot.SkipTime > 0 && snapshot.SkipTime < miss.FlightSeconds &&
                 Mathf.Abs(snapshot.SkipPoint.y - GunCycle.Sea) < .001f, "Intermediate splash retained");
             Require(miss.Sample(snapshot.SkipTime+.1f).y > GunCycle.Sea &&
