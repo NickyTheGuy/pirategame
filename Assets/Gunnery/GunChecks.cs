@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using UnityEditor;
 using UnityEngine;
+using PirateGame.Shipwright;
 
 namespace PirateGame.Gunnery
 {
@@ -59,10 +60,39 @@ namespace PirateGame.Gunnery
                 }
             }
             CheckSkips();
+            CheckSplinters();
             CheckRecoil();
             CheckTrucks();
             for (int i = 0; i < GunBattery.Count; i++) CheckMount(i);
             Debug.Log("Gunnery checks passed");
+        }
+
+        static void CheckSplinters()
+        {
+            var reaction=new CrewReaction();
+            var near=new Vector3(1.7f,.2f,0);
+            var far=new Vector3(4.2f,0,0);
+            void Burst(Vector3 p) => reaction.Hear(Vector3.zero,p,p,CrewReaction.Sound.Splinters);
+            Burst(Vector3.right*6);
+            Require(!reaction.Active,"Distant timber does not interrupt a watch");
+            reaction.Hear(Vector3.zero,far,near,CrewReaction.Sound.Incoming);
+            Require(reaction.Cause==CrewReaction.Sound.Incoming && reaction.Active,"Ball approaching the rail");
+            Burst(-far);
+            Require(reaction.Cause==CrewReaction.Sound.SplinterFlinch && reaction.Bearing==-90,"Outer flinch replaces a near miss");
+            Burst(near);
+            reaction.Step(.1f);
+            float remaining=reaction.Remaining;
+            Burst(-far);
+            reaction.Hear(Vector3.zero,near,near,CrewReaction.Sound.Cannon);
+            Require(reaction.Cause==CrewReaction.Sound.Splinters && reaction.Bearing==90 &&
+                reaction.Remaining==remaining,"Nearby shards take priority over a second distant burst or report");
+            reaction.Step(remaining);
+            Require(!reaction.Timber && !reaction.Active,"Cover ends");
+            reaction.Hear(Vector3.up*DeckLayout.Hold,near,near,CrewReaction.Sound.Splinters);
+            Require(!reaction.Active,"High rail does not throw chips through the deck");
+            reaction=new CrewReaction { Cause=CrewReaction.Sound.Wounded, Remaining=CrewReaction.Recovery };
+            Burst(near);
+            Require(reaction.Cause==CrewReaction.Sound.Wounded,"Wound recoil takes priority");
         }
 
         static void CheckRecoil()

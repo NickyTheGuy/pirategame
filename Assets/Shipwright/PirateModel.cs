@@ -29,7 +29,7 @@ namespace PirateGame.Shipwright
         readonly Vector3 hipRest;
         readonly Joint pelvis,shoeL,shoeR;
         Vector3 velocity,post;
-        float heading,turnSpeed,cycle,stairs,walk,gun,repair,bail,stun,glance;
+        float heading,turnSpeed,cycle,stairs,walk,gun,repair,bail,stun,glance,hitSide;
         bool placed;
         Transform mallet, pail, musket;
         static Material gunstock;
@@ -214,10 +214,23 @@ namespace PirateGame.Shipwright
             hand.bone.localRotation=Quaternion.Slerp(wristRest,hand.bone.localRotation,weight);
         }
 
+        // Bring the elbow up level with the brow and guard the other temple.
+        // Anchor to the neck but follow the shoulders as the chin tucks in.
+        void CoverFace(float weight)
+        {
+            var torso=chest.bone.rotation*Quaternion.Inverse(chest.RestInModel);
+            var brow=neck.bone.position+torso*new Vector3(.066f,.166f,.242f);
+            Bend(armR.bone,foreR.bone,handR,brow,torso*new Vector3(-1,1.17f,1.28f),
+                torso*Quaternion.Euler(0,0,80),weight);
+            var temple=neck.bone.position+torso*new Vector3(.166f,.064f,.104f);
+            Bend(armL.bone,foreL.bone,handL,temple,torso*new Vector3(.92f,-1,.84f),
+                torso*Quaternion.Euler(-159,0,-22),weight);
+        }
+
         // Carry the stock across the chest. Both grips travel with the rib cage
         // through the stride, a duck and a wounded stagger.
         static Vector3 SupportGrip => new(0,.016f,.393f);
-        void CarryMusket()
+        void CarryMusket(float guard)
         {
             if(!musket)
             {
@@ -235,8 +248,9 @@ namespace PirateGame.Shipwright
             }
             if(!musket.gameObject.activeSelf) musket.gameObject.SetActive(true);
             var torso=chest.bone.rotation*Quaternion.Inverse(chest.RestInModel);
-            var grip=chest.bone.position+torso*new Vector3(-.134f,.252f,.278f);
-            var barrel=torso*Quaternion.Euler(-51,90,0);
+            // A sentry keeps both hands on the stock and raises it to the tucked cheek.
+            var grip=chest.bone.position+torso*new Vector3(-.134f,.252f+.128f*guard,.278f-.023f*guard);
+            var barrel=torso*Quaternion.Euler(-51+11*guard,90,0);
             musket.SetPositionAndRotation(grip,barrel);
             Reach(armR.bone,foreR.bone,handR,-1,grip,barrel*Quaternion.Euler(0,0,-21),1);
             Reach(armL.bone,foreL.bone,handL,1,musket.TransformPoint(SupportGrip),
@@ -324,13 +338,31 @@ namespace PirateGame.Shipwright
             float age=alert.Duration-alert.Remaining;
             float flinch=Mathf.SmoothStep(0,1,age/.075f)*Mathf.SmoothStep(0,1,alert.Remaining/(alert.Duration*.52f));
             float turn=Mathf.Clamp(Mathf.DeltaAngle(heading,alert.Bearing),-62,62);
+            bool timber=alert.Timber;
+            bool close=timber && alert.Cause==CrewReaction.Sound.Splinters;
+            // Twist away first. As the feet follow, the head can untwist.
+            // A second, smaller motion through the shoulders outlasts the snap.
+            float recoil=0;
+            if(timber)
+            {
+                float angle=Mathf.DeltaAngle(Root.localEulerAngles.y,alert.Bearing);
+                // Latch the struck side before the sailor turns their back.
+                if(hitSide==0) hitSide=Mathf.Sign(angle);
+                turn=-Mathf.Sign(angle)*Mathf.Min(68,180-Mathf.Abs(angle));
+                recoil=flinch*Mathf.SmoothStep(0,1,(.41f-age)/.28f)*(1-stun);
+            }
+            else hitSide=0;
+            float shrug=close ? 0 : recoil*(1-.74f*gun);
+            float jerk=shrug*(idle+walk);
             float duck=flinch*(alert.Cause==CrewReaction.Sound.SmallArm ? .72f :
                 alert.Cause==CrewReaction.Sound.Cannon ? .89f : 1)*(1-.55f*gun)*(1-stun)*(1-kick);
+            if(timber) duck*=close ? 1.14f : .28f;
             bool wounded=alert.Active && alert.Cause==CrewReaction.Sound.Wounded;
             if(wounded) duck=0;
-            float shield=duck*(idle+walk);
+            float shield=timber ? 0 : duck*(idle+walk);
+            float cover=close && !armed && !working ? flinch*(idle+walk) : 0;
             // Tuck an arm over the brow while the legs keep moving.
-            swing*=1-shield;
+            swing*=1-Mathf.Max(shield,cover);
             glance=Mathf.Lerp(glance,turn*flinch*(1-.66f*gun),blend);
             float scan=idle*(1-flinch)*Mathf.SmoothStep(0,1,(Mathf.Sin(t*1.42f)-.25f)/.55f);
             float hold=idle*(role switch { 3=>56, 6=>71, 1=>22, _=>0 });
@@ -358,24 +390,25 @@ namespace PirateGame.Shipwright
             float lean=1.8f+wave+walk*4+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
                 25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+7*heave+33*duck+stun*(29+4*wave);
             lean=Mathf.Lerp(lean,30+7*load.Drive+14*duck,handling);
-            chest.Turn(lean,Mathf.Lerp(4*sway+11*swing+repair*(10-14*strike)-43*fetch+12*seat+
+            chest.Turn(lean+8*shrug,-13*hitSide*shrug+Mathf.Lerp(4*sway+11*swing+repair*(10-14*strike)-43*fetch+12*seat+
                 glance*.27f+9*scan+19*kick,load.Side*(10-23*load.Drive),handling),
-                -7*rock+7*bail+6*fetch+5*stun*sway+.14f*glance-9*kick);
+                -7*rock+7*bail+6*fetch+5*stun*sway+(timber ? -.18f : .14f)*glance-9*kick+16*hitSide*shrug);
             neck.Turn(-wave-3*bounce-6*repair+8*bail-14*gun-8*aim+48*kick+21*fetch+
-                23*duck+22*stun+19*handling,18*sway*idle-8*swing+glance*.7f+12*fetch+21*kick-
+                (close ? 13 : 23)*duck+22*stun+19*handling+(close ? 5 : 16)*recoil,18*sway*idle-8*swing+glance*.7f+12*fetch+21*kick-
                 25*load.Side*handling,sway*3+5*rock);
             armL.Turn(26*swing-31*repair-43*bail-43*gun+9*fetch-26*seat+9*pull-16*push-
-                35*stun-62*shield,-hold*.23f-10*gun,3+hold*.18f+4*walk+11*stun+11*shield+8*kick);
+                35*stun-62*shield-31*jerk,-hold*.23f-10*gun,3+hold*.18f+4*walk+11*stun+11*shield+8*kick+23*jerk);
             armR.Turn(-26*swing-repair*(62-18*strike)-58*bail-43*gun+23*fetch+21*pull-17*push-
-                33*stun-98*shield-62*scan-10*kick,8*(repair+bail+gun)+29*shield+19*kick,-4-4*walk-10*stun-8*shield-9*kick-15*scan);
+                33*stun-98*shield-62*scan-10*kick-31*jerk,8*(repair+bail+gun)+29*shield+19*kick,-4-4*walk-10*stun-8*shield-9*kick-15*scan-23*jerk);
             foreL.Turn(-4-hold-10*walk-28*repair-26*bail-19*gun-34*pull-21*kick+12*push-
-                78*stun-70*shield,-hold*.17f);
+                78*stun-70*shield-66*jerk,-hold*.17f);
             foreR.Turn(-6-10*walk-repair*(71-50*strike)-bail*(55-scoop*51)-gun*(19+6*wave)-
-                33*pull+12*push-66*kick-64*stun-95*shield-83*scan);
+                33*pull+12*push-66*kick-64*stun-95*shield-83*scan-66*jerk);
             handL.Turn(hold+3+20*fetch);
             handR.Turn(0);
             if(wounded && stain) Recoil(age-GunEffects.FlashAt,1-handling);
-            if(armed) CarryMusket();
+            if(cover>0) CoverFace(cover);
+            if(armed) CarryMusket(close ? flinch : 0);
             else if(musket && musket.gameObject.activeSelf) musket.gameObject.SetActive(false);
             if(!armed && handling>0)
             {

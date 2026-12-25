@@ -134,7 +134,7 @@ namespace PirateGame
 
         public void Begin(NetworkManager manager)
         {
-            Range = new PatrolRange(healthDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
+            Range = new PatrolRange(healthDrill || splinterDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
                 HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest"));
             Range.JackalHull.CheckCrew = CheckCrew;
             Watch = new CrewWatch(this);
@@ -259,6 +259,7 @@ namespace PirateGame
             else if (helmTest) StartCoroutine(HelmTest());
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
             if (healthDrill) StartCoroutine(HealthTest());
+            if (splinterDrill) StartCoroutine(SplinterTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
             if (HasFlag("-pistolTest")) StartCoroutine(PistolTest());
             if (solo && (HasFlag("-bayonetDrill") || HasFlag("-cutlassTest") || HasFlag("-musketTest") || HasFlag("-hitTest") ||
@@ -437,6 +438,7 @@ namespace PirateGame
             }
             else if (!network.IsServer || !network.IsListening) return;
             if (healthDrill && !Hull.Lost) StageHealthTest();
+            if (splinterDrill && !Hull.Lost) StageSplinters();
             if (!Hull.Lost) Simulate(Time.fixedDeltaTime);
             else if (sailing.Ship.Foundering < 1)
             {

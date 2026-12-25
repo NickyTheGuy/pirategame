@@ -4,7 +4,7 @@ using Unity.Netcode;
 namespace PirateGame.Gunnery
 {
     // Pivot positions, barrel length and rest pitch measured from RedJackal.fbx.
-    public sealed class GunBattery
+    public sealed partial class GunBattery
     {
         public const int Count = 4;
         public const float Reach = 1.081f;

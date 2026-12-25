@@ -163,6 +163,7 @@ namespace PirateGame.Gunnery
                 if (impact == GunCycle.Impact.Wood)
                 {
                     var p = cycle.Contact.Mark.Point;
+                    deck.Watch.Hear(p,p,Shipwright.CrewReaction.Sound.Splinters);
                     // Map overhanging planks onto the nearest repair section.
                     p.x = Mathf.Clamp(p.x,-3,3);
                     p.z = Mathf.Clamp(p.z,-10.5f,8.5f);
