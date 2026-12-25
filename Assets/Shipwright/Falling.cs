@@ -138,6 +138,7 @@ namespace PirateGame.Shipwright
                 for(int i=0;i<joints.Length;i++)
                     joints[i].bone.localRotation=Quaternion.Slerp(startPose[i],joints[i].bone.localRotation,blend);
             }
+            FoldDown(t);
             Settled=t>=1.46f;
         }
 
@@ -156,6 +157,8 @@ namespace PirateGame.Shipwright
             bool broad=role==1 || role==2 || role==4;
             bool coat=role==3 || role==5 || role==British(PatrolRange.WatchRole.Rifleman);
             float rest=prone ? (broad ? .302f : coat ? .26f : .235f) : (broad || coat ? .255f : .199f);
+            // The officer's fitted waistcoat compresses against the planks.
+            if(prone && role==Captain) rest-=.022f;
             if(Jackal(role)) rest+=role==Player ? .022f : role==0 ? .012f : 0;
             float height=hipRest.y-.163f*give-(hipRest.y-.163f-(prone ? .44f : .17f))*sink*sink+
                 (prone ? (rest-.44f)*land : .029f*seat+(rest-.17f)*land);

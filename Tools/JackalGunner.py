@@ -1,5 +1,5 @@
 """Generate a detailed crew member. Pass -- Player, Sailor, Gunner, Shipwright, Physician, BritishRifleman, BritishGunner, Captain or BritishShipwright. Blender 5.3, metres, +Y up, +Z forward.
-The existing 15 bone transforms and the 48 mm rammer are the animation contract.
+The 15 body joints and the 48 mm rammer are the animation contract. Hem and vent joints only carry clothing.
 The local studio file retains the intermediate finger poses as editable shape keys.
 """
 from math import cos, sin, pi, sqrt, exp
@@ -28,6 +28,12 @@ scene = bpy.context.scene
 X, Y, Z = (V(v) for v in [(1,0,0),(0,1,0),(0,0,1)])
 points, faces, coords, joints, weights, poses = [], [], [], {}, [], {}
 hand_vertices=set()
+sections={}
+sleeves=[]
+
+def cloth_section(first,name):
+    for i in range(first,len(points)): sections[i]=name
+
 tau = 2*pi
 skin, hide, linen, red, canvas, hair, brass, boot = range(8)
 
@@ -140,7 +146,7 @@ def boots_and_breeches(s,side):
     def crease(p,a):
         f=1+.024*cos(a*5+p.y*40)+.016*sin(8*a-10*p.y)
         return V((x+(k-x)*(.831-p.y)/.391+(p.x-x)*f,p.y+.009*sin(2*a+11*p.y),p.z*f))
-    start=len(points)
+    trouser=len(points)
     loft([(.399,.074,.082,.018),(.432,.083,.093,.023),(.45,.102,.111,.018),
           (.47,.109,.12,.016),(.482,.101,.11,.019),(.496,.112,.12,.016),
           (.519,.119,.122,.013),(.534,.109,.117,.01),(.582,.122,.131),
@@ -164,7 +170,7 @@ def boots_and_breeches(s,side):
                 rod(p,p+Y*.012,.0015,linen,6)
     if not gunner:
         slim=.98 if artillery else .95 if smith else .85
-        for p in points[start:]:
+        for p in points[trouser:]:
             centre=x+(k-x)*(.831-p.y)/.391
             fit=slim if not (marine or captain) else .83-.22*min(1,max(0,(p.y-.45)/.22))
             p.x=centre+(p.x-centre)*fit
@@ -208,15 +214,16 @@ def shoe(s,k):
     buckle((k,.133,.138),.061,.042,.05*s,.0045)
 
 def body():
-    global group
+    global group,waist_start
     bone("Hips",(0,.825,0),(0,.96,0))
     for s in (-1,1): boots_and_breeches(s,'L' if s<0 else 'R')
     group="Hips"
-    loft([(.702,.17,.117),(.747,.229,.154),(.825,.259,.171),(.932,.249,.174)],canvas)
+    loft([(.719,.163,.087),(.757,.225,.127),(.825,.251,.152),(.897,.224,.143),(.926,.205,.135)],canvas)
     if not gunner:
-        for p in points[-96:]:
+        for p in points[-120:]:
             p.x*=.97 if smith or artillery else .76 if marine or captain else .86
             if marine or captain: p.z*=.80
+    waist_start=len(points)
     bone("Chest",(0,.839,0),(0,1.529,0),"Hips")
     if marine or captain: return frock()
     if patrol: return watch_clothes()
@@ -267,9 +274,11 @@ def body():
           (.88,.281,.221),(.89,.286,.221),(.917,.291,.226),
           (.947,.291,.222),(.963,.279,.212)],red,n=40,warp=sash)
     oval((.2,.892,.167),(.069,.064,.058),red,16)
+    tail=len(points)
     tube([(.204,.875,.17,.042),(.216,.805,.186,.055),(.218,.746,.194,.052),
           (.206,.687,.196,.047),(.218,.624,.192,.04),(.206,.573,.187,.034)],red,12,.38,Z,detail=.13)
     tube([(.199,.884,.171,.038),(.166,.808,.201,.043),(.142,.75,.204,.028)],red,10,.4,Z)
+    cloth_section(tail,'sash')
     # Brass-bound horn, strapped on below the sash.
     tube([(-.11,.804,.204,.012),(-.095,.781,.216,.022),(-.068,.76,.225,.03),
           (-.02,.745,.227,.041),(.034,.747,.218,.05),(.087,.772,.212,.057)],brass,18)
@@ -376,22 +385,27 @@ def watch_clothes():
           (.029,1.163,.19,.004),(.04,1.184,.188,.005)],boot,8)
     group='Hips'
     loft([(.883,.244,.184),(.94,.241,.18)],hide)
-    panel([(.269,.501,.223,.081),(.258,.676,.215,.078),(.25,.793,.209,.088),
+    start=len(points)
+    panel([(.276,.501,.239,.066),(.269,.599,.23,.065),(.264,.676,.223,.067),
+           (.256,.751,.217,.073),(.25,.793,.209,.078),
            (.243,.876,.208,.089),(.228,.944,.204,.084)],apron,hide)
-    panel([(.084,.776,.226,.009),(.092,.903,.228,.011),(.091,.934,.233,.009)],hide,duck)
+    panel([(.084,.776,.226,.009),(.089,.841,.227,.01),(.092,.903,.228,.011),(.091,.934,.233,.009)],hide,duck)
     for s in (-1,1):
         for y in (.791,.92): oval((s*.076,y,.224),(.006,)*3,brass)
+    cloth_section(start,'apron')
     # Steel square and a beech caulking mallet carried against the left seam.
     rod((-.022,.918,.217),(.009,1.057,.207),.015,iron,6)
     rod((-.001,1.052,.208),(.116,1.026,.195),.013,iron,6)
     for i in range(6): rod((.009+.017*i,1.05-.004*i,.22-.0018*i),(.01+.017*i,1.044-.004*i,.22-.0018*i),.0014,boot,5)
-    p=V((.204,.694,.205))
+    start=len(points)
+    p=V((.204,.694,.23))
     q=V((.157,.995,.172))
     trim(p,q,.021,duck)
     trim(p-X*.09-Y*.014,p+X*.09+Y*.014,.056,duck)
     for s in (-1,1):
         a=p+s*(X*.07+Y*.011)
         trim(a-X*.004,a+X*.004,.057,hide)
+    cloth_section(start,'mallet')
     trim((.13,.903,.169),(.201,.903,.149),.049,hide)
     oval((.173,.903,.211),(.009,)*3,brass)
     group='Chest'
@@ -412,12 +426,13 @@ def frock():
             y=.892+.066*i
             oval((.008,y,.171-.022*(i/7)**2),(.009,.009,.005),brass)
     profile=[(.493,.304,.224,.53),(.507,.303,.223,.515),(.581,.299,.217,.45),
-             (.717,.292,.207,.31),(.824,.272,.195,.18),(.888,.249,.184,.082),
+             (.717,.292,.207,.31),(.764,.284,.202,.256),(.824,.272,.195,.18),(.888,.249,.184,.082),
              (.965,.225,.177,.045),(1.055,.228,.18,.043),(1.146,.237,.181,.052),
              (1.232,.249,.176,.062),(1.309,.254,.166,.096),(1.374,.254,.155,.135),
              (1.43,.246,.134,.21),(1.464,.221,.115,.303),(1.488,.164,.101,.44),
              (1.504,.101,.099,.45)]
     for s in (-1,1):
+        start=len(points)
         rows=[]
         for y,w,d,gap in profile:
             if captain: gap+=.232+.077*max(0,1-y)
@@ -428,16 +443,11 @@ def frock():
                 ripple=.0028*cos(6*a+26*y)+pleat
                 row.append(V((s*(w+ripple)*sin(a),y,(d+ripple)*cos(a))))
             rows.append(row+[V((p.x*.95,p.y,p.z*.95)) for p in reversed(row)])
-        def coat(i,j):
-            y=profile[i][0]
-            if y>=.965: return 'Chest'
-            hip=min(1,(.965-y)/.095)
-            thigh=min(.83,max(0,(.84-y)*2.5))*(.72+.28*sin(min(j,65-j)*pi/32))
-            return {'Hips':hip-thigh,'Chest':1-hip,'Leg'+('L' if s<0 else 'R'):thigh}
-        shell(rows,outer,uv=lambda i,j:tex(outer,min(j,65-j)/32,1-i/15),blend=coat)
-        tube([(*r[0],.004) for r in rows],piping,7,blend=coat)
-        tube([(*p,.004) for p in rows[0][:33]],piping,6,blend=lambda i,j:coat(0,i))
-        for i in range(3 if captain else 5,14):
+        shell(rows,outer,uv=lambda i,j:tex(outer,min(j,65-j)/32,1-i/(len(rows)-1)))
+        tube([(*r[0],.004) for r in rows],piping,7)
+        tube([(*p,.004) for p in rows[0][:33]],piping,6)
+        for i in range(3 if captain else 6,15):
+            if i==4: continue  # Extra bend row between the pocket and waist.
             p=rows[i][1]+Z*.006
             if captain:
                 # Embroidered double buttonholes follow the curved coat front.
@@ -460,6 +470,7 @@ def frock():
             tube([(s*.103,y,.171,.005),(s*.164,y-.006,.142,.006),
                   (s*.214,y-.016,.095,.005)],piping,7)
         oval((.168*s,.764,.147),(.009,.009,.005),brass)
+        cloth_section(start,'skirt')
     # White linen stock, knot and tucked ends.
     loft([(1.416,.089,.096),(1.446,.112,.116),(1.468,.111,.118),
           (1.475,.106,.117),(1.487,.111,.116),(1.509,.094,.103)],pleats,z=.008)
@@ -470,7 +481,8 @@ def frock():
     if captain:
         # D-guard and scabbard tucked under the left side of the waistcoat.
         group='Hips'
-        foot=V((.231,.436,.184))
+        scabbard=len(points)
+        foot=V((.231,.436,.211))
         guard=V((.132,.928,.214))
         end=guard+(guard-foot)*.29
         trim(foot,guard,.022,calf)
@@ -481,10 +493,12 @@ def frock():
         rod(guard-X*.059,guard+X*.046,.007,gold)
         tube([(*end,.006),(*(end-X*.053-Y*.022),.006),
               (*(guard-X*.072+Y*.044),.007),(*(guard-X*.047),.006)],gold)
+        cloth_section(scabbard,'fixed')
         group='Chest'
         return
     # Buff sling runs around the shoulder and down to the cartridge pouch.
-    strap=[(-.301,.837,.063),(-.245,.919,.153),(-.145,1.044,.196),
+    sling=len(points)
+    strap=[(-.301,.837,.063),(-.268,.901,.12),(-.16,1.031,.176),
            (-.038,1.148,.194),(.05,1.25,.19),(.112,1.341,.167),
            (.156,1.428,.127),(.167,1.476,.075),(.163,1.492,0),
            (.161,1.46,-.08),(.111,1.334,-.167),(.032,1.209,-.195),
@@ -498,13 +512,11 @@ def frock():
         normal=u.cross(a).normalized()
         bands.append([V(p)+u*x+normal*z for x,z in
                      [(-.036,0),(-.033,.004),(.033,.004),(.036,0),(.033,-.006),(-.033,-.006)]])
-    def sling(i,j):
-        w=min(1,max(0,(.975-strap[i][1])/.094))
-        return {'Hips':w,'Chest':1-w}
-    shell(bands,linen,blend=sling)
-    for n in (0,3): tube([(*row[n],.0018) for row in bands],apron,6,blend=sling)
+    shell(bands,linen)
+    for n in (0,3): tube([(*row[n],.0018) for row in bands],apron,6)
     buckle((-.083,1.102,.202),.081,.049,-.713,.004)
     for x,y,z in strap[2:5]: oval((x,y,z+.006),(.003,.003,.003),hide,8,4)
+    cloth_section(sling,'sling')
     # A leather box beside the right hip. Its lid is at the reach target.
     group='Hips'
     def square(p,a):
@@ -611,8 +623,11 @@ def tailoring():
         for j in range(3):
             oval((0,1.342+.034*j,.205-.012*j),(.009,)*3,hide)
         # Tool apron with a sewn pocket and a carpenter's square.
-        panel([(.273,.515,.26,.079),(.28,.544,.263,.08),(.27,.764,.25,.074),
+        lower=len(points)
+        panel([(.284,.515,.272,.071),(.285,.544,.272,.071),(.282,.635,.268,.068),
+               (.275,.714,.261,.07),(.27,.764,.254,.071),(.261,.84,.25,.073),
                (.257,.917,.247,.078),(.204,1.136,.244,.067),(.181,1.32,.226,.054)],apron,hide)
+        cloth_section(lower,'apron')
         for s in [-1,1]:
             x=.146*s
             tube([(x,1.27,.202,.026),(x,1.325,.194,.027),(x,1.42,.151,.026),
@@ -628,8 +643,10 @@ def tailoring():
                 p=V((s*(.089+.002*j),.986+.03*j,.264))
                 rod(p,p+Y*.016,.0018,linen,6)
         # Belt loop and the stowed mallet.
-        rod((.24,.94,.117),(.301,.63,.114),.02,hide)
-        trim((.237,.652,.135),(.401,.692,.079),.051,duck)
+        hammer=len(points)
+        rod((.24,.914,.148),(.301,.63,.171),.02,hide)
+        trim((.237,.652,.187),(.401,.692,.13),.051,duck)
+        cloth_section(hammer,'mallet')
         for x in [-.208,.208]: oval((x,.917,.201),(.015,)*3,brass)
     else:
         if doc:
@@ -645,6 +662,7 @@ def tailoring():
                       (s*.045,1.355,d+.006,.01),(s*.004,1.257,d+.014,.004)],pleats,9,.58,Z)
         for s in [-1,1]:
             rows=[]
+            lower=len(points)
             skirt=[(.44,1.421,1.39),(.49,1.408,1.37),(.622,1.33,1.33),(.746,1.30,1.37)] if doc else []
             for y,b,c in skirt+base[:-1]:
                 if doc and y<.855: b,c=1.298,1.347
@@ -668,6 +686,7 @@ def tailoring():
                 p=row[0]
                 if .969<p.y<1.39 and (not player or s==1):
                     oval(p+V((.019*s,0,-.001)),(.012,.012,.009),brass)
+            if doc: cloth_section(lower,'skirt')
             if not doc:
                 tube([(s*.072,1.493,.045,.027),(s*.097,1.45,.115,.037),
                       (s*.083,1.385,d-.006,.026),(s*.052,1.318,d+.013,.004)],linen,12,.34,Z)
@@ -694,9 +713,11 @@ def tailoring():
         loft([(y,w+r,d+r) for y,r in [(.825,.023),(.842,.034),(.856,.029),(.872,.038),
               (.89,.031),(.902,.036),(.935,.039),(.956,.025)]],red,n=36,warp=folds)
         oval((.19,.892,.162),(.057,.058,.051),red)
+        tail=len(points)
         for s in [-1,1]:
             tube([(.191,.891,.165,.035),(.208+s*.016,.787,.187,.049),
                   (.208+s*.032,.688,.204,.04),(.216+s*.043,.579+s*.041,.205,.035)],red,14,.36,Z,detail=.13)
+        cloth_section(tail,'sash')
     else:
         extra=.046 if smith else .027
         loft([(y,w+extra+r,d+extra+r) for y,r in [(.856,0),(.865,.009),(.927,.01),(.942,0)]],boot,n=40)
@@ -1093,6 +1114,7 @@ def hand(w,s,side):
     def P(x,d,z): return w+V((-s*x,-d,z))*.001
     def skin_uv(x,y): return x/1024,1-y/1536
     hand_start=len(points)
+    sleeves.append((side,sleeve_start,hand_start))
     rows=[]
     palm_uv=[]
     for d,x,rx,rz,z in [(-19,0,33,38,2),(1,0,35,42,3),(18,0,31,46,6),
@@ -1388,6 +1410,122 @@ def hand(w,s,side):
         oval(centre,(.083,)*3,iron,24,16)
         poses['FreeHands']=(first,[w.copy() for _ in points[first:]])
 
+def ease(x,low,high):
+    f=min(1,max(0,(x-low)/(high-low)))
+    return f*f*(3-2*f)
+
+def garment_weights():
+    # Apply after height fitting so a seam, the lining, piping and the brass
+    # stitched onto it all sample the same field, including duplicate UV edges.
+    coat=doc or marine or captain
+    leather=smith or carpenter
+    for s,side in [(-1,'L'),(1,'R')]:
+        x=s*(.141 if smith else .126)
+        if coat or leather or (s>0 and (gunner or sailor)):
+            pivot=(x,.858,.063) if coat else (x,.891,.212 if smith else .176) if leather else (.194,.874,.169)
+            bone("Hem"+side,pivot,V(pivot)-Y*.2,"Hips")
+        if coat:
+            bone("Vent"+side,(x,.83,-.08),(x,.63,-.08),"Hips")
+
+    def fit(a,b,f):
+        if f<=.001: return a
+        if f>=.999: return b
+        return {a:1-f,b:f}
+
+    for i in range(waist_start,waist_end):
+        p=points[i]
+        side='L' if p.x<0 else 'R'
+        part=sections.get(i)
+        if part=='fixed':
+            weights[i]='Hips'
+            continue
+        if part=='sash':
+            weights[i]=fit('Hips','HemR',ease(.89-p.y,0,.105))
+            continue
+        if part=='mallet':
+            weights[i]='HemR'
+            continue
+        # The belt stays on the pelvis. Compress the cloth above it on a
+        # forward bend. Keep long diagonals such as the crossbelt continuous.
+        if part=='sling':
+            weights[i]=fit('Hips','Chest',ease(p.y,.837,1.21))
+            continue
+        weights[i]=fit('Hips','Chest',ease(p.y,.921,1.155))
+        if p.y>.88: continue
+        if part=='apron':
+            # A continuous leather panel. Share the pull of both legs at
+            # centre front, leaving the square and belt in the firm bib.
+            lift=ease(.912-p.y,0,.139)
+            across=ease(p.x,-.153,.153)
+            weights[i]={'Hips':1-lift,'HemL':lift*(1-across),'HemR':lift*across}
+        elif part=='skirt':
+            lift=ease(.898-p.y,0,.159)
+            front=ease(p.z,-.061,.129)
+            # Let the two halves of the back part gently at the centre vent.
+            weights[i]={'Hips':1-lift,'Hem'+side:lift*front,'Vent'+side:lift*(1-front)}
+        elif not coat and not leather:
+            # The short waistcoat just rides up on the top of each thigh.
+            weights[i]=fit('Hips','Leg'+side,.38*ease(.89-p.y,0,.147))
+
+    # Avoid a hard hinge across the seat and the kneecap. Never pull the
+    # shoe or its buckle along with the breeches.
+    for i in range(waist_start):
+        p=points[i]
+        g=weights[i]
+        if g.startswith('Leg'):
+            if p.y>.665:
+                weights[i]=fit(g,'Hips',.83*ease(p.y,.665,.854))
+            elif p.y<.511:
+                weights[i]=fit(g,'Shin'+g[-1],.79*ease(.511-p.y,0,.104))
+        elif g.startswith('Shin') and p.y>.39:
+            weights[i]=fit(g,'Leg'+g[-1],.52*ease(p.y,.39,.473))
+
+    # Bend wrinkles across the front of the sleeve. The shoulder cap blends
+    # into the body while the rolled band or turned cuff keeps its width.
+    for side,start,end in sleeves:
+        def joint(name):
+            x,z,y=joints[name+side][0]
+            return V((x,y,-z))
+        sh,e,w=joint('Arm'),joint('Fore'),joint('Hand')
+        axis=(e-sh).normalized()
+        fore=(w-e).normalized()
+        targets=[]
+        for i in range(start,end):
+            p=points[i]
+            g=weights[i]
+            offset=V()
+            if g=='Arm'+side:
+                h=(p-sh).dot(axis)
+                radial=p-sh-h*axis
+                # A shaped sleeve head sits on the shoulder line. Gather the
+                # underside close to the seam as the arm reaches forward.
+                anchor=.77*(1-ease(h,-.035,.115))
+                if h<.12:
+                    weights[i]=fit(g,'Chest',anchor)
+                if h>=(e-sh).length-.062 and (marine or captain):
+                    weights[i]=fit(g,'Fore'+side,.77*ease(h-(e-sh).length,-.062,.062))
+                if radial.length>.01:
+                    # On the inner elbow the short folds stack up toward the
+                    # cuff. Keep the outside of the elbow under tension.
+                    inward=.42+.58*max(0,radial.normalized().z)
+                    crest=.008*sin(79*h+17*radial.x)+.004*sin(45*h-24*radial.z)
+                    offset=radial.normalized()*crest*inward*ease(h,.03,.117)
+                    offset-=axis*.011*inward*ease(h,.048,.148)
+            elif g=='Fore'+side and (marine or captain):
+                h=(p-e).dot(fore)
+                radial=p-e-fore*h
+                if h<.083:
+                    weights[i]=fit('Arm'+side,g,ease(h,-.064,.083))
+                    if radial.length>.01:
+                        offset=radial.normalized()*(.006*sin(94*h+16*radial.x)*ease(.09-h,0,.066))
+            targets.append(p+offset)
+        poses['Sleeve'+side]=(start,targets)
+
+    for i,g in enumerate(weights):
+        if isinstance(g,dict):
+            weights[i]={key:value for key,value in g.items() if value>1e-6}
+            assert len(weights[i])<=4 and abs(sum(weights[i].values())-1)<1e-5
+
 def paint(name):
     material=bpy.data.materials.new(name)
     material.use_nodes=True
@@ -1481,9 +1619,11 @@ if captain: canvas=blue
 if carpenter: canvas=duck
 if sailor or smith: canvas=hide if sailor else canvas
 body()
+waist_end=len(points)
 head()
-arms(-1,'L')
-arms(1,'R')
+for sign,side in ((-1,'L'),(1,'R')):
+    sleeve_start=len(points)
+    arms(sign,side)
 if not gunner:
     # Vary the length of the torso while keeping the stance and palm axes intact.
     rise=[.036,.012,-.064,.066,0,.014,-.024,.062,.034][style]
@@ -1503,4 +1643,5 @@ if not gunner:
     for name,(a,b,parent) in joints.items():
         if name.startswith(('Arm','Fore','Hand','Neck','Chest')):
             joints[name]=((a[0],a[1],a[2]+(0 if name=='Chest' else rise)),(b[0],b[1],b[2]+rise),parent)
+garment_weights()
 export()

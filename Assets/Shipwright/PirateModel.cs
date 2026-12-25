@@ -81,6 +81,8 @@ namespace PirateGame.Shipwright
             paperGrip=body.sharedMesh.GetBlendShapeIndex("Paper");
             triggerGrip=body.sharedMesh.GetBlendShapeIndex("Trigger");
             rodGrip=body.sharedMesh.GetBlendShapeIndex("Rod");
+            sleeveL=body.sharedMesh.GetBlendShapeIndex("SleeveL");
+            sleeveR=body.sharedMesh.GetBlendShapeIndex("SleeveR");
             if(!paint)
             {
                 paint=new Material(Resources.Load<Material>("DeckPaint")) {
@@ -100,6 +102,13 @@ namespace PirateGame.Shipwright
             body.localBounds=new Bounds(new Vector3(0,.14f,0),Vector3.one*2.5f);
             var bones=body.bones;
             Joint Get(string name) => new(System.Array.Find(bones,b=>b.name==name),Root);
+            Joint Cloth(string name)
+            {
+                var joint=System.Array.Find(bones,b=>b.name==name);
+                return joint ? new Joint(joint,Root) : default;
+            }
+            hemL=Cloth("HemL"); hemR=Cloth("HemR");
+            ventL=Cloth("VentL"); ventR=Cloth("VentR");
             wrist=System.Array.Find(bones,b=>b.name=="HandR");
             hips=System.Array.Find(bones,b=>b.name=="Hips");
             hipRest=Root.InverseTransformPoint(hips.position);
@@ -152,6 +161,7 @@ namespace PirateGame.Shipwright
             }
             else Bend(upper,lower,digit,target,pole,Root.rotation);
             digit.bone.localScale=Vector3.one*.0001f;
+            Sleeves();
         }
 
         internal void FreeArm(bool right)
@@ -209,6 +219,7 @@ namespace PirateGame.Shipwright
                 turnSpeed=stairs=walk=gun=repair=bail=stun=glance=shoulder=0;
                 cycle=Mathf.Repeat(Recruit*.37f,1);
                 placed=true;
+                draped=false;
             }
             else if(dt>0)
             {
@@ -627,6 +638,7 @@ namespace PirateGame.Shipwright
             Tool(ref mallet,"Mallet",action==TaskAtSea.Repair,-12+88*strike);
             Tool(ref pail,"Pail",action==TaskAtSea.Bail,94*Mathf.Pow(1-scoop,3));
             BoardingPose(action,time-actionStart,t);
+            Drape(dt);
         }
     }
 

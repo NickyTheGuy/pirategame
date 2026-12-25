@@ -16,7 +16,7 @@ namespace PirateGame.Shipwright
             throw new System.InvalidOperationException(message);
         }
 
-        internal static void Picture(DeckView view,string name,Vector3 from,Vector3 at)
+        internal static void Picture(DeckView view,string name,Vector3 from,Vector3 at,int width=1280)
         {
             if(!view) return;
             var camera=Camera.main;
@@ -25,7 +25,7 @@ namespace PirateGame.Shipwright
             float angle=camera.fieldOfView;
             eye.SetPositionAndRotation(from,Quaternion.LookRotation(at-from));
             camera.fieldOfView=57;
-            view.Capture(name);
+            view.Capture(name,width);
             camera.fieldOfView=angle;
             eye.SetPositionAndRotation(save.position,save.rotation);
         }

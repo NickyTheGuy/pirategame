@@ -79,17 +79,18 @@ namespace PirateGame
             Capture("Deck");
         }
 
-        public void Capture(string name)
+        public void Capture(string name,int width=1280)
         {
             System.IO.Directory.CreateDirectory("Builds");
             var camera = Camera.main;
-            var target = RenderTexture.GetTemporary(1280, 720, 24);
+            int height=width*9/16;
+            var target = RenderTexture.GetTemporary(width, height, 24);
             var previous = RenderTexture.active;
             camera.targetTexture = target;
             camera.Render();
             RenderTexture.active = target;
-            var image = new Texture2D(1280, 720, TextureFormat.RGB24, false);
-            image.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            var image = new Texture2D(width, height, TextureFormat.RGB24, false);
+            image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
             camera.targetTexture = null;
             RenderTexture.active = previous;
             RenderTexture.ReleaseTemporary(target);

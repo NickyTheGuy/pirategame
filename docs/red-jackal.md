@@ -221,6 +221,16 @@ The British gunner wears a blue cap, a striped waistcoat over rolled sleeves and
 
 Compare the [staged crew lineup](jackal-lineup.png) and [flintlock grip study](jackal-grip.png) with the [first-person view in a two-player session](jackal-coop.png). The lineup shows all five models together for review. The normal crew limit still applies in play.
 
+### Clothing in motion
+
+The player and both crews use fitted waists and sleeves that gather at bent elbows. The physician, captain and marine have split coat panels. A raised knee lifts the front on that side. The back can swing out on a retreating leg. Each shipwright wears a continuous leather apron that shares the lift across its width. The sailor’s and gunner’s loose sash ends settle after a step. These effects follow the visible pose locally. They have no effect on aim, collisions or orders.
+
+For reference, [ClothCap](https://clothcap.is.tue.mpg.de/) tracks garments separately on moving people. [CAPE](https://cape.is.tue.mpg.de/dataset.html) shows how the shoulder area changes during arm rotation. [Motion Guided Deep Dynamic 3D Garments](https://arxiv.org/abs/2209.11449) considers recent movement when predicting loose cloth. Our rigs approximate these effects with skin weights, elbow shapes and a few extra joints. Tight contact between layers or tools can still cause small intersections.
+
+Use a graphical client in an empty working folder. Run `-solo -wardrobeStudy` for 33 stills under `Builds`, or add `-filmWardrobe` for 648 full HD frames at 24 fps. The three groups start at 0, 9 and 18 seconds. Check the player’s reach, both aprons at mid-stride and the marine’s forward knee. These are staged actions on deck. For the two live cannon crews run `-solo -watchTest -watchClip`. For deck contact on all nine rigs run `-solo -fallTest -riflemanDrill -poseStudy`.
+
+### Rebuilding and checking the models
+
 Save hand edits separately before regenerating exports. Run Blender 5.3 from the project root.
 
 - Use `-b --factory-startup -P Tools/JackalGunner.py -- Player` to replace `Assets/Shipwright/Resources/Hands/Player.fbx` and write the editable `Builds/Player/Player.blend`. Substitute `Sailor`, `Gunner`, `Shipwright` or `Physician` to rebuild just that role. Keep the four PNGs alongside the FBXs. The importer reads each horizontal UV tile as a material slot and combines the spread, curl and closed poses for each hand.
