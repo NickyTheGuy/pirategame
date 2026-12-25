@@ -13,7 +13,7 @@ namespace PirateGame
         {
             var mesh=new Mesh();
             var verts=new System.Collections.Generic.List<Vector3>();
-            for(int r=0;r<7;r++)
+            for(int r=0;r<PirateModel.RigCount;r++)
             {
                 var m=new PirateModel(r,transform);
                 var b=m.Root.GetComponentInChildren<SkinnedMeshRenderer>();
@@ -107,6 +107,8 @@ namespace PirateGame
                 }
                 if(view) yield return new WaitForEndOfFrame();
                 else yield return null;
+                if(view && frame==43 && HasFlag("-riflemanDrill"))
+                    Verify(practiceModel.Wounded && practiceModel.MusketGap<.015f,"wounded rifleman kept both grips");
                 if(view && (film || frame%3==0))
                 {
                     view.Capture("Fall"+frame.ToString("D3"));
@@ -128,11 +130,13 @@ namespace PirateGame
             }
             Time.captureFramerate=0;
             Verify(!Blocked(LocalId,feet,feet) && practice[0].Health.Dead,"fallen body is passable");
-            if(view) Verify(practiceModel.Settled && practiceModel.Root.gameObject.activeInHierarchy && practiceModel.Wounded,
+            if(view) Verify(practiceModel.Settled && practiceModel.Root.gameObject.activeInHierarchy &&
+                practiceModel.Wounded && !practiceModel.MusketDrawn,
                 "body and wound persisted");
             StepPractice(CharacterHealth.RespawnSeconds);
             Verify(practice[0].Health.HP==100 && (!view || (!practiceModel.Settled && !practiceModel.Wounded)),
                 "new sailor is upright and unmarked");
+            if(view && HasFlag("-riflemanDrill")) Verify(practiceModel.MusketDrawn,"replacement rifleman armed");
             if(view && HasFlag("-poseStudy")) StudyContact();
             Debug.Log("Fall test passed");
             Application.Quit();

@@ -1,11 +1,12 @@
-"""Build the seven original articulated deckhands. Run in Blender 5.3 background mode.
+"""Build the articulated deckhands. Pass -- rifleman to export only the marine.
 Coordinates in metres, Y up and Z out of the chest. One armature and one palette mesh per hand.
 """
-import bpy, bmesh
+import bpy, bmesh, sys
 from mathutils import Vector as V
 from math import pi, sin, cos, sqrt
 from pathlib import Path
 
+only_marine = 'rifleman' in sys.argv
 root = Path(__file__).resolve().parents[1]
 out = root / 'Assets/Shipwright/Resources/Hands'
 studio = root.parent / 'CrewModels'
@@ -104,7 +105,7 @@ def button(x,y,z,r=.011):
     oval((x,y,z),(r,r,r*.55),gold,9,5)
     oval((x-.001,y+.002,z+r*.42),(r*.63,r*.63,r*.24),bright,7,4)
 
-def head(role,h,sk,hair):
+def head(role,h,sk,hair,marine=False):
     global group
     bone('Neck',(0,h-.115,0),(0,h+.1,.01),'Chest')
     fat=role in (1,2,4)
@@ -216,7 +217,23 @@ def head(role,h,sk,hair):
         for i in range(-2,3):
             stroke([(i*.033,.139,-.055,.039),(i*.035+.025,.139,.075,.036),
                 (i*.038+.05,.094,.098,.025),(i*.04+.014,.048,.116,.001)],hair)
-    if role in (0,2,4):
+    if marine:
+        # Cloth mitre, a turned-up yellow front and an embroidered anchor.
+        loft([(h+.052,.145,.148),(h+.136,.154,.155),(h+.245,.129,.128,-.016),
+              (h+.342,.084,.082,-.045),(h+.39,.029,.043,-.061)],red,n=22)
+        ball(0,.393,-.061,.032,.03,.031,white)
+        loft([(h+.048,.151,.151),(h+.059,.159,.16),(h+.119,.16,.163),
+              (h+.13,.154,.159)],gold,n=24)
+        loft([(h+.065,.13,.033),(h+.172,.132,.038),(h+.268,.103,.033),
+              (h+.323,.06,.028),(h+.351,.014,.016)],bright,z=.124,n=18)
+        for s in (-1,1):
+            stroke([(s*.112,.079,.146,.008),(s*.118,.17,.143,.007),
+                    (s*.09,.261,.144,.007),(0,.343,.143,.007)],red)
+            stroke([(0,.119,.166,.01),(s*.054,.14,.163,.009),(s*.072,.171,.162,.003)],navy)
+        hoop(P(0,.247,.164),.021,.021,.007,navy)
+        pipe(P(0,.121,.166),P(0,.231,.166),.01,navy)
+        pipe(P(-.05,.203,.165),P(.05,.203,.165),.009,navy)
+    elif role in (0,2,4):
         c=[red,None,'bb791e',None,navy][role]
         loft([(h+.05,w+.012,.143),(h+.11,w+.01,.136),(h+.16,w*.76,.114,-.025),
               (h+.187,.064,.088,-.046),(h+.195,.021,.028,-.064)],c,n=20)
@@ -241,7 +258,7 @@ def head(role,h,sk,hair):
         loft([(h+.072,.128,.139),(h+.079,.193,.197),(h+.161,.239,.226),(h+.173,.235,.222)],felt,n=48,warp=brim)
         loft([(h+.162,.24,.227),(h+.175,.241,.226),(h+.18,.234,.219)],gold if role==5 else '94613b',n=48,warp=brim)
 
-def costume(r,w,h,sk):
+def costume(r,w,h,sk,marine=False):
     global group
     # Boot soles, turned cuffs and loose work trousers
     pants=['644833','463434','5f483b','513b30','ceac78','eee0bd','cbad84'][r]
@@ -277,6 +294,9 @@ def costume(r,w,h,sk):
     d=.211 if broad else .147
     cloth=[linen,'d4b48b',blue,'653f2f',linen,'eed7ac',navy][r]
     vest=['46503b',boot,leather,'29433b',navy,navy,hide][r]
+    if marine:
+        vest=red
+        cloth=bright
     neck=h-.14
     pipe((0,neck-.08,0),(0,h-.038,0),.089,sk,14,.081)
     profile=[(.799,w*.83,d*.9),(.922,w*.98,d, .014),(1.028,w,d*1.04,.015),
@@ -363,7 +383,15 @@ def costume(r,w,h,sk):
         if r==1:
             arc([(-.14,.798,d*.73,.016),(-.086,.748,d,.031),(-.012,.741,d+.038,.043),(.077,.792,d+.032,.065)],gold)
             pipe((.068,.782,d+.034),(.097,.798,d+.034),.068,leather)
-        if r==5:
+        if marine:
+            # Buff shoulder belt and a leather cartridge box on the right hip.
+            arc([(-.163,neck-.14,-.119,.038),(-.146,neck-.012,-.036,.038),
+                 (-.126,neck-.01,.079,.038),(-.079,neck-.126,.174,.038),
+                 (.073,1.108,.193,.038),(.205,.906,.121,.038),(.246,.838,.026,.038)],linen,10,.34)
+            block((.25,.789,.03),.121,.184,.259,boot)
+            block((.31,.811,.03),.031,.122,.262,leather)
+            pipe((.325,.796,.03),(.335,.796,.03),.018,gold)
+        elif r==5:
             pipe((.182,.91,.124),(.311,.328,-.078),.021,boot,end=.012)
             pipe((.162,1.054,.164),(.19,.884,.123),.017,gold)
             hoop((.192,.972,.153),.05,.077,.009,gold)
@@ -377,12 +405,12 @@ def costume(r,w,h,sk):
         sleeve=vest if r in (3,5) else cloth
         a=.103 if broad else .081
         arc([(*(sh+Y*.062),a*.43),(*(sh+Y*.044),a*.79),(*sh,a),(*sh.lerp(e,.44),a*1.08),(*sh.lerp(e,.83),a),(*e,a*.78)],sleeve,14)
-        arc([(*(e+Y*.051),a*1.03),(*(e+Y*.017),a*1.13),(*(e-Y*.007),a*1.09)],tint(sleeve,1.14),14)
+        arc([(*(e+Y*.051),a*1.03),(*(e+Y*.017),a*1.13),(*(e-Y*.007),a*1.09)],red if marine else tint(sleeve,1.14),14)
         bone('Fore'+side,e,wrist,'Arm'+side)
         fore=sleeve if r in (3,5) else sk
         arc([(*(e+Y*.035),a*.72),(*e,a*.79),(*e.lerp(wrist,.3),a*.84),(*wrist,a*.49)],fore,14)
         if r in (3,5):
-            arc([(*e.lerp(wrist,.58),a*.89),(*wrist,a*.77)],sleeve,12)
+            arc([(*e.lerp(wrist,.58),a*.89),(*wrist,a*.77)],bright if marine else sleeve,12)
             arc([(*e.lerp(wrist,.89),a*.79),(*(wrist-Y*.013),a*.7)],linen)
         bone('Hand'+side,wrist,wrist-Y*.124,'Fore'+side)
         palm=wrist+V((0,-.056,.013))
@@ -417,15 +445,21 @@ def bottle(p):
             arc([(x+.078*sin((ox+u*.014)/.077),y-.139+v*.023,z+.078*cos((ox+u*.014)/.077),.0038) for u,v in line],ink,6)
 
 models=[]
-for r,name in enumerate(['Sailor','Gunner','Shipwright','Physician','BritishGunner','Captain','BritishShipwright']):
+for r,name in enumerate(['Sailor','Gunner','Shipwright','Physician','BritishGunner','Captain','BritishShipwright','BritishRifleman']):
     points=[]; owners=[]; faces=[]; swatches=[]; bones={}
-    sk=['dc905d','c2784d','dd9463','d28a54','df915b','d89469','d68a58'][r]
-    hair=['9b5b2a','392320','e5cba4','583024','ac5420','cfc0ac','4b2d20'][r]
-    width=[.193,.295,.238,.19,.268,.223,.197][r]
-    height=[1.677,1.641,1.532,1.732,1.602,1.749,1.67][r]
+    sk=['dc905d','c2784d','dd9463','d28a54','df915b','d89469','d68a58','dc905d'][r]
+    hair=['9b5b2a','392320','e5cba4','583024','ac5420','cfc0ac','4b2d20','4b2d20'][r]
+    width=[.193,.295,.238,.19,.268,.223,.197,.218][r]
+    height=[1.677,1.641,1.532,1.732,1.602,1.749,1.67,1.686][r]
     bone('Hips',(0,.825,0),(0,.96,0))
-    costume(r,width,height,sk)
-    head(r,height,sk,hair)
+    if name=='BritishRifleman':
+        original=len(palette)
+        costume(5,width,height,sk,marine=True)
+        head(4,height,sk,hair,marine=True)
+        assert len(palette)==original, palette[original:]
+    else:
+        costume(r,width,height,sk)
+        head(r,height,sk,hair)
     m=bpy.data.meshes.new(name)
     m.from_pydata(points,[],faces)
     m.materials.append(mat)
@@ -437,6 +471,8 @@ for r,name in enumerate(['Sailor','Gunner','Shipwright','Physician','BritishGunn
     bm=bmesh.new()
     bm.from_mesh(m)
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    if name=='BritishRifleman':
+        bmesh.ops.triangulate(bm,faces=[f for f in bm.faces if len(f.verts)>4])
     for edge in bm.edges:
         if edge.calc_face_angle(0) > 1.06: edge.smooth=False
     bm.to_mesh(m)
@@ -488,7 +524,7 @@ for tool in ['Mallet','Pail']:
     sc.collection.objects.link(part)
     tools.append(part)
 assert len(palette)<256
-# All seven use one 256-swatch palette. UVs sample the centre of a cell.
+# All crew use one 256-swatch palette. UVs sample the centre of a cell.
 assert len(palette)>0
 size=256
 atlas=bpy.data.images.new('Quarterdeck',width=size,height=size,alpha=False)
@@ -498,10 +534,11 @@ for i,c in enumerate(palette): im[i//16,i%16,:3]=rgb(c)
 atlas.pixels.foreach_set(im.repeat(size//16,0).repeat(size//16,1).ravel())
 atlas.filepath_raw=str(out/'Quarterdeck.png')
 atlas.file_format='PNG'
-atlas.save()
+if not only_marine: atlas.save()
 atlas.pack()
 texture.image=atlas
 for part in tools:
+    if only_marine: continue
     bpy.ops.object.select_all(action='DESELECT')
     part.select_set(True)
     bpy.ops.export_scene.fbx(filepath=str(out/(part.name+'.fbx')),use_selection=True,axis_forward='-Z',
@@ -509,9 +546,12 @@ for part in tools:
     part.hide_set(True)
     part.hide_render=True
 for i,(obj,rig) in enumerate(models):
+    if only_marine and obj.name!='BritishRifleman': continue
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active=rig
     obj.select_set(True);rig.select_set(True)
+    # Unity binds the shared palette. Keep local texture paths out of the new FBX.
+    if obj.name=='BritishRifleman': texture.image=None
     bpy.ops.export_scene.fbx(filepath=str(out/(obj.name+'.fbx')),use_selection=True,axis_forward='-Z',
         axis_up='Y',apply_scale_options='FBX_SCALE_UNITS',use_mesh_modifiers=True,
         add_leaf_bones=False,bake_anim=False,path_mode='STRIP')
@@ -527,4 +567,5 @@ for screen in bpy.data.screens:
             s.region_3d.view_location=(0,0,1)
             s.region_3d.view_rotation=(.7071,.7071,0,0)
             s.region_3d.view_perspective='ORTHO'
-bpy.ops.wm.save_as_mainfile(filepath=str(studio/'Crew.blend'))
+texture.image=atlas
+if not only_marine: bpy.ops.wm.save_as_mainfile(filepath=str(studio/'Crew.blend'))

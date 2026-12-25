@@ -26,7 +26,8 @@ namespace PirateGame
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 22, EnableSceneManagement = false };
+            // One watch per ship, with a wound location in each sailor's health record.
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 24, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }

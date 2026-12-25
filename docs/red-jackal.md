@@ -120,11 +120,13 @@ For testing, enable **Settings → Cannon guide (debug)** from the main or pause
 
 Three British targets lie abeam to port with their bows parallel to the Jackal. Take the wheel and turn left to inspect them. Keep near the starting line to avoid the [armed patrol](first-battle.md). The ships remain moored while they ride the swell.
 
-| Tier | Hull | Length | Distance to port | Guns per side |
-| --- | --- | --- | --- | --- |
-| I | Patrol brig | 21 m | 38 m | 2 |
-| II | Heavy brig | 26 m | 90 m | 3 |
-| III | Naval brigantine | 30 m | 142 m | 6 |
+| Tier | Hull | Length | Distance to port | Guns per side | Riflemen |
+| --- | --- | --- | --- | --- | --- |
+| I | Patrol brig | 21 m | 38 m | 2 | 1 |
+| II | Heavy brig | 26 m | 90 m | 3 | 3 |
+| III | Naval brigantine | 30 m | 142 m | 6 | 7 |
+
+Look for a [rifleman](muskets.md#british-riflemen) in red at the opening in the near rail of the patrol brig. The same complement serves on each moving ship. The captain, shipwright and gunners keep their own posts.
 
 The second set sails in tier order with 58 m between stations along the lead ship’s wake. The patrol follows the same route around turns. The next ship keeps its place if one sinks. A replacement waits until its slot is clear. Only the moving patrol fires. Watch for a [short burst of wood chips](hull-impact.png), spray near the waterline and the hull listing toward the damaged side. All six hulls use the Jackal’s flooding rules. The British crews do not repair or bail yet. Solid fittings and spars interrupt shots without opening hull leaks. Fine rigging and flags let balls through. The brig sinks when its hold fills. Allow about 13 seconds from the start of sinking for a new brig. Its return waits if another hull is at its starting point. Hulls slide past each other using approximate waterline sections. Cannonballs sweep against the actual moving meshes. After first touching a wave, round shot continues up to 4 m along its entry direction. It slows to half its entry speed over that distance. A near splash can still punch through fresh planks. A deeper hit may need a follow-up. Both crews and the debug guide use these rules.
 
@@ -136,7 +138,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 22 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British tier has a separate snapshot with both hulls, their crews, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 24 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -207,7 +209,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 ## Art source
 
-The seven original rigged characters, their tools and palette were created for this project by Codex from the director's chosen crew concepts. Run Blender 5.3 from the project root with `-b --factory-startup -P Tools/CrewModels.py` to regenerate the FBXs and palette in Assets/Shipwright/Resources/Hands and the editable Crew.blend in the adjacent CrewModels folder. This replaces existing exports. Save any hand edits separately first. The models use the same palette in Unity and Blender. No third-party character assets were added. Confirm redistribution rights before publishing.
+The eight original rigged characters, their tools and palette were created for this project by Codex from the director's chosen crew concepts. Run Blender 5.3 from the project root with `-b --factory-startup -P Tools/CrewModels.py` to regenerate the FBXs and palette in Assets/Shipwright/Resources/Hands and the editable Crew.blend in the adjacent CrewModels folder. This replaces existing exports. Save any hand edits separately first. The models use the same palette in Unity and Blender. No third-party character assets were added. Confirm redistribution rights before publishing.
 
 Unity imports `Assets/Shipwright/Resources/ShipFinish.rigfinish` to bake shared wood and metal textures, relief maps and decorative meshes. ShipNormals smooths curved surfaces and projects metal textures on the two ships and the lower deck fittings. Keep the gun parts on their original materials. The gameplay camera uses FXAA when post-processing is on and no other anti-aliasing mode is selected.
 

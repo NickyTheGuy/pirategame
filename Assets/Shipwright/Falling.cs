@@ -108,6 +108,7 @@ namespace PirateGame.Shipwright
                 fallYaw=prone ? angle : Mathf.DeltaAngle(180,angle);
                 if(mallet) mallet.gameObject.SetActive(false);
                 if(pail) pail.gameObject.SetActive(false);
+                if(musket) musket.gameObject.SetActive(false);
                 if(freeHands>=0) body.SetBlendShapeWeight(freeHands,100);
                 if(fingersL>=0) body.SetBlendShapeWeight(fingersL,0);
                 if(fingersR>=0) body.SetBlendShapeWeight(fingersR,0);
@@ -140,7 +141,7 @@ namespace PirateGame.Shipwright
             float bounce=Ease(t,.84f,.91f)-Ease(t,.91f,1.12f);
             float check=Ease(t,0,.09f)-Ease(t,.1f,.275f);
             bool broad=role==1 || role==2 || role==4;
-            bool coat=role==3 || role==5;
+            bool coat=role==3 || role==5 || role==British(PatrolRange.WatchRole.Rifleman);
             float rest=prone ? (broad ? .302f : coat ? .26f : .235f) : (broad || coat ? .255f : .199f);
             float height=hipRest.y-.163f*give-(hipRest.y-.163f-(prone ? .44f : .17f))*sink*sink+
                 (prone ? (rest-.44f)*land : .029f*seat+(rest-.17f)*land);

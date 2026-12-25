@@ -8,11 +8,13 @@ namespace PirateGame
     {
         // Optional solo sparring partner. The regular voyage has no boarding yet.
         PirateModel practiceModel;
-        void PracticeOnDeck()
+        void PracticeOnDeck(bool rifleman)
         {
-            Range.Practice=new[] { new PatrolRange.Watchman { Feet=new Vector3(-.86f,0,-2.65f), Facing=180 } };
+            var role=rifleman ? PatrolRange.WatchRole.Rifleman : PatrolRange.WatchRole.Gunner;
+            Range.Practice=new[] { new PatrolRange.Watchman {
+                Feet=new Vector3(-.86f,0,-2.65f),Facing=180,Role=role,Weapon=Item.Musket,Gun=-1 } };
             if(!view) return;
-            practiceModel=new PirateModel(4,transform);
+            practiceModel=new PirateModel(PirateModel.British(role),transform);
             practiceModel.Root.localPosition=Range.Practice[0].Feet;
             practiceModel.Root.localRotation=Quaternion.Euler(0,180,0);
         }
@@ -44,7 +46,7 @@ namespace PirateGame
             root.localPosition=target.Feet;
             if(gaze.sqrMagnitude>.01f) root.localRotation=Quaternion.LookRotation(gaze);
             practiceModel.ShowWound(target.Health.Bullet);
-            practiceModel.Pose(TaskAtSea.Ready,Sea.Time,dt,target.Reaction);
+            practiceModel.Pose(TaskAtSea.Ready,Sea.Time,dt,target.Reaction,weapon:target.InHand(false));
         }
 
         void EndPractice()

@@ -61,6 +61,7 @@ namespace PirateGame.Gunnery
         internal bool RammerVisible(int gun) => mounts[gun].rammer.gameObject.activeInHierarchy;
         internal bool FiringSound(int gun) => mounts[gun].sound?.Firing==true;
         internal bool HandlingSound(int gun) => mounts[gun].sound?.Working==true;
+        internal PirateModel WatchModel(int ship,int slot) => brigs[ship].hands[slot];
         internal float GripError(int gun,PirateModel hire=null)
         {
             bool british=hire==null;
@@ -215,9 +216,10 @@ namespace PirateGame.Gunnery
             target.hands=new PirateModel[session.Range.Watch[index].Length];
             for (int i=0; i<target.hands.Length; i++)
             {
-                var m=target.hands[i]=new PirateModel(i==0 ? 5 : i==1 ? 6 : 4,target.ship,index*10+i);
-                m.Root.localPosition=PatrolRange.Post(tier,i);
-                m.Root.localRotation=Quaternion.Euler(0,i==0 ? 180 : i==1 ? -81 : 84,0);
+                ref var hand=ref session.Range.Watch[index][i];
+                var m=target.hands[i]=new PirateModel(PirateModel.British(hand.Role),target.ship,index*16+i);
+                m.Root.localPosition=hand.Feet;
+                m.Root.localRotation=Quaternion.Euler(0,hand.Facing,0);
             }
             target.ship.gameObject.SetActive(false);
             return target;
@@ -258,7 +260,7 @@ namespace PirateGame.Gunnery
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
                         ? GunLoading.British(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
-                    model.Follow(target,sea.Time,dt,loading,returning,session.Range,i);
+                    model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded));
                 }
                 b.ensign.Wave(sea.Time, pose.rotation, state.Speed);
                 b.pennant.Wave(sea.Time, pose.rotation, state.Speed);
