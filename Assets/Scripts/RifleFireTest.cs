@@ -154,8 +154,12 @@ namespace PirateGame
             int frame=0,sample=0;
             float fired=0,start=0,worst=0,stroke=0,support=0;
             bool paper=false,rolling=false;
+            bool portrait=HasFlag("-marineStudy"),ready=false;
             float[] seconds={.065f,.4f,1.69f,2.25f,3.02f,4.2f,4.98f,6.5f,7.14f,7.5f,7.9f,8.82f,9.8f,10.5f,11.3f,12.18f};
             var end=new WaitForEndOfFrame();
+            // The portrait camera puts the listener beside three firing locks.
+            float volume=AudioListener.volume;
+            if(film && portrait) AudioListener.volume=volume*.62f;
             var mix=film ? new CannonPlaytest.Mix() : null;
             while(Time.time<joinedAt+35)
             {
@@ -164,7 +168,7 @@ namespace PirateGame
                 {
                     int steady=0;
                     foreach(var sight in Range.Lines[ship].Sights)
-                        if(sight.Held>RifleLine.OpeningAim-.9f) steady++;
+                        if(sight.Held>RifleLine.OpeningAim-(portrait ? 1.15f : .9f)) steady++;
                     rolling|=steady>=2;
                     foreach(var hand in hands)
                         if(hand.FiredAt>0) fired=hand.FiredAt;
@@ -179,12 +183,37 @@ namespace PirateGame
                 Vector3 Deck(Vector3 p)=>Sea.ToDeck(pose.position+pose.rotation*(hands[slot].Feet+p));
                 var eye=Deck(new Vector3(1.04f,1.94f,2.76f));
                 var target=Deck(new Vector3(.48f,1.24f,0));
+                float fov=48;
+                if(portrait)
+                {
+                    // Follow the working hand up the barrel, widening for the long stroke.
+                    float elapsed=fired==0 ? 0 : Time.time-start;
+                    float Beat(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,elapsed));
+                    float low=Beat(.23f,1.15f)-Beat(3.67f,4.66f);
+                    float high=Beat(3.53f,5.87f)-Beat(10.55f,12.05f);
+                    float wide=Beat(5.5f,6.38f)-Beat(10.48f,11.17f);
+                    // Cut across the rail on the lift. From the lock side the
+                    // raised elbow hides the entire ramrod behind the foremast.
+                    if(elapsed>=3.87f && elapsed<11.24f)
+                    {
+                        eye=Deck(new Vector3(.335f+.27f*high,1.73f+.24f*wide,2.08f+.35f*wide));
+                        target=Deck(new Vector3(.19f,1.347f+.38f*wide,0));
+                        fov=32+9*wide;
+                    }
+                    else
+                    {
+                        eye=Deck(new Vector3(1.045f+.49f*low,1.57f+.14f*low,-1.68f));
+                        target=Deck(new Vector3(.29f-.124f*low,1.388f-.144f*low,0));
+                        fov=32+8*low;
+                    }
+                }
                 var sky=Quaternion.Inverse(Sea.Rotation)*pose.rotation*Vector3.up;
                 eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,sky));
-                eyes.fieldOfView=48;
+                eyes.fieldOfView=fov;
                 yield return end;
                 mix?.Render(rolling || fired>0);
                 if(film && (rolling || fired>0)) view.Capture("Reload"+(frame++).ToString("D3"));
+                if(portrait && rolling && fired==0 && !ready) { view.Capture("Ready"); ready=true; }
                 if(fired==0) continue;
                 var model=guns.WatchModel(ship,slot);
                 float t=model.ReloadPhase;
@@ -205,6 +234,7 @@ namespace PirateGame
                 if(age>=12.33f) break;
             }
             mix?.Dispose();
+            if(film && portrait) AudioListener.volume=volume;
             Time.captureFramerate=0;
             Debug.Log($"Reload study frames {frame} travel {stroke:F3} m grip gap {worst*1000:F1} mm support {support*1000:F1} mm");
             var man=guns.WatchModel(ship,slot);

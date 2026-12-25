@@ -124,6 +124,7 @@ namespace PirateGame.Shipwright
                 if(freeHands>=0) body.SetBlendShapeWeight(freeHands,100);
                 if(fingersL>=0) body.SetBlendShapeWeight(fingersL,0);
                 if(fingersR>=0) body.SetBlendShapeWeight(fingersR,0);
+                if(ServiceGrip) StockFingers(false);
             }
             if(Settled) { Root.localPosition=feet; return; }
             float t=health.FallenFor-GunEffects.FlashAt;
