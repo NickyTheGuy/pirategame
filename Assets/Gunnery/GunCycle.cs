@@ -57,12 +57,15 @@ namespace PirateGame.Gunnery
 
         // Over this short submerged leg, follow the entry tangent with constant deceleration.
         // Speed falls to half by the end, reducing the normal speed used for penetration.
+        internal static double WaterTransit(float speed) =>
+            2 * WaterCarry / ((1 + ExitFraction) * System.Math.Max(.01, speed));
+
         void EnterWater(double seconds)
         {
             entry = At(seconds);
             entryVelocity = SpeedAt(seconds);
             waterAt = seconds;
-            waterDuration = 2 * WaterCarry / ((1 + ExitFraction) * System.Math.Max(.01, entryVelocity.magnitude));
+            waterDuration = WaterTransit(entryVelocity.magnitude);
         }
         double age, skip = double.PositiveInfinity;
         Vector3 touch, outgoing;
