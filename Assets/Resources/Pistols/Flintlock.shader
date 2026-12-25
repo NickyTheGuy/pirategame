@@ -108,7 +108,9 @@ Shader "PirateGame/Flintlock"
                 float light=_PanLight.w*saturate(1-dot(pan,pan)*38)
                     +_MuzzleLight.w*saturate(1-dot(muzzle,muzzle)*6);
                 o.color.rgb+=float3(1,.37,.07)*light;
-                o.uv=color.a>.1 && color.a<.2 ? weight.zw : uv;
+                // Firearm hands pack nail coordinates with the pose data.
+                // The cutlass hand (alpha .125) carries them directly in UV0.
+                o.uv=color.a>.14 && color.a<.2 ? weight.zw : uv;
                 o.clip=TransformWorldToHClip(p);
                 // Reserve a shallow depth range for the player's own hand near walls.
                 #if UNITY_REVERSED_Z
