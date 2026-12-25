@@ -29,7 +29,7 @@ The director asked for a historically grounded look. The model takes its red coa
 
 ## Implementation and checks
 
-Use matching protocol 24 clients and server. Muskets share their inventory and firing code with [flintlocks](flintlocks.md) and use [character health](red-jackal.md#character-health) for British targets. The server resolves the weapon in the selected slot, its chamber, reload, attack timing and first exposed British hit. A shot uses the existing instantaneous 100 m sight line. The first tuning gives the bayonet 1.95 m of reach, a 0.16 s windup and 0.62 s between attacks. Check whether the point reaches where you expect at arm’s length.
+Use matching protocol 26 clients and server. Muskets share their inventory and firing code with [flintlocks](flintlocks.md) and use [character health](red-jackal.md#character-health) for British targets. The server resolves the weapon in the selected slot, its chamber, reload, attack timing and first exposed British hit. A shot uses the existing instantaneous 100 m sight line. The first tuning gives the bayonet 1.95 m of reach, a 0.16 s windup and 0.62 s between attacks. Check whether the point reaches where you expect at arm’s length.
 
 - Run `-solo -riflemanTest` for the six rosters, a near miss, stun, death and replacement. Only the test toggles the boarding flag. A graphical run checks both hands and saves views under Builds. Use `-fleetTest` on a private server and two clients to check the last rifleman on every ship.
 - Run `-solo -fallTest -riflemanDrill -poseStudy` with graphics to check the wounded rifleman's grip, the fall and the armed replacement. The pose study checks both fall directions on all eight rigs.

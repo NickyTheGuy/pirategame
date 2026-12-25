@@ -434,7 +434,7 @@ namespace PirateGame.Gunnery
             }
             if (held < 0)
             {
-                if (keys.eKey.wasPressedThisFrame || (!session.FirearmDrawn && mouse.leftButton.wasPressedThisFrame))
+                if (keys.eKey.wasPressedThisFrame || (!session.WeaponDrawn && mouse.leftButton.wasPressedThisFrame))
                 {
                     int gun = FocusedGun();
                     if (gun >= 0) session.GunCommand(gun, Action.Take);

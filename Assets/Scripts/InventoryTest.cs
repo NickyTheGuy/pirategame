@@ -11,7 +11,7 @@ namespace PirateGame
 
         void CheckInventory()
         {
-            Verify(Bag.Capacity==15 && Chest.Armory==6 && Chest.Cannonballs==2 && Chest.Loot==5,"starter stores");
+            Verify(Bag.Capacity==15 && Chest.Armory==9 && Chest.Cannonballs==2 && Chest.Loot==5,"starter stores");
             for(int i=0;i<Range.Stores.Length;i++)
             {
                 var hold=Range.Stores[i];
@@ -20,13 +20,14 @@ namespace PirateGame
                 Inventory.Move(hold,2,hold,0);
             }
             var sample=Inventory.Ship(0);
-            Verify(!Inventory.Move(sample,6,sample,2) && !Inventory.Move(sample,0,sample,8),"typed storage");
-            Verify(Inventory.Move(sample,6,sample,7,true) && sample[7].Count==1 && sample[6].Count==29,"split");
-            Verify(Inventory.Move(sample,7,sample,6) && sample[7].Empty && sample[6].Count==30,"merge");
+            int ball=sample.Armory, loot=ball+sample.Cannonballs, coin=loot+1;
+            Verify(!Inventory.Move(sample,ball,sample,2) && !Inventory.Move(sample,0,sample,loot),"typed storage");
+            Verify(Inventory.Move(sample,ball,sample,ball+1,true) && sample[ball+1].Count==1 && sample[ball].Count==29,"split");
+            Verify(Inventory.Move(sample,ball+1,sample,ball) && sample[ball+1].Empty && sample[ball].Count==30,"merge");
             Verify(sample.ResizeLoot(13),"expand");
-            for(int i=10;i<=13;i++) Verify(Inventory.Move(sample,9,sample,i,true),"spread coins");
-            Verify(!sample.ResizeLoot(5) && sample[13].Count==1,"reject overflow");
-            Verify(Inventory.Move(sample,10,sample,9) && sample.ResizeLoot(5) && sample[10].Count==1,"compact");
+            for(int i=coin+1;i<=coin+4;i++) Verify(Inventory.Move(sample,coin,sample,i,true),"spread coins");
+            Verify(!sample.ResizeLoot(5) && sample[coin+4].Count==1,"reject overflow");
+            Verify(Inventory.Move(sample,coin+1,sample,coin) && sample.ResizeLoot(5) && sample[coin+1].Count==1,"compact");
             Verify(!ApplyMove(LocalId,new MoveRequest{From=15,To=7}),"no chest from deck");
             Verify(!ApplyMove(LocalId,new MoveRequest{From=5,To=int.MaxValue}),"reject invalid index");
             Verify(OpenInventory(false) && !MoveItem(15,7) && !MoveItem(6,3),"bag only and no loot in equipment");
@@ -144,8 +145,9 @@ namespace PirateGame
             }
             Verify(OpenInventory(true),"open hold");
             if(view) yield return RefitPlaytest.Capture(target,"Inventory");
-            Verify(MoveItem(15,2) && !MoveItem(21,15) && MoveItem(21,7,true),"take gear and one ball");
-            Verify(Chest[6].Count==29 && Bag[7].Count==1 && MoveItem(7,21),"return ammunition");
+            int ball=Inventory.Personal+Chest.Armory, coin=ball+Chest.Cannonballs+1;
+            Verify(MoveItem(15,2) && !MoveItem(ball,15) && MoveItem(ball,7,true),"take gear and one ball");
+            Verify(Chest[Chest.Armory].Count==29 && Bag[7].Count==1 && MoveItem(7,ball),"return ammunition");
             Verify(!ApplyMove(LocalId,new MoveRequest{From=16,To=3,PersonalRevision=Bag.Revision,ChestRevision=0}),
                 "reject stale manifest");
             Verify(MoveItem(16,3) && MoveItem(5,4),"fill hotbar");
@@ -155,7 +157,7 @@ namespace PirateGame
             plan.Fit(Berth.LowerDeck,Part.Hold);
             Verify(TryRefit(plan) && Chest.Loot==13,"cargo hold bonus");
             Verify(OpenInventory(true),"reopen chest");
-            for(int i=25;i<=28;i++) Verify(MoveItem(24,i,true),"fill hold");
+            for(int i=coin+1;i<=coin+4;i++) Verify(MoveItem(coin,i,true),"fill hold");
             if(view)
             {
                 var small=new RenderTexture(960,540,24);
@@ -168,8 +170,8 @@ namespace PirateGame
             }
             CloseInventory();
             plan.Revert();
-            Verify(!TryRefit(plan) && Chest.Loot==13 && Chest[13].Count==1,"no lost cargo");
-            Verify(OpenInventory(true) && MoveItem(28,24),"clear overflow");
+            Verify(!TryRefit(plan) && Chest.Loot==13 && Chest[coin+4-Inventory.Personal].Count==1,"no lost cargo");
+            Verify(OpenInventory(true) && MoveItem(coin+4,coin),"clear overflow");
             CloseInventory();
             Verify(TryRefit(plan) && Chest.Loot==5,"remove hold");
             Leave();

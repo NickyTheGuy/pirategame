@@ -6,8 +6,9 @@ from math import radians
 src=Path(sys.argv[-1]).resolve()
 art=Path(__file__).resolve().parents[1]/'Assets/Resources'
 muskets='--muskets' in sys.argv
-out=art/('Muskets' if muskets else 'Pistols')
-source='BritishMuskets.blend' if muskets else 'Flintlocks.blend'
+cutlasses='--cutlasses' in sys.argv
+out=art/('Cutlasses' if cutlasses else 'Muskets' if muskets else 'Pistols')
+source='Cutlasses.blend' if cutlasses else 'BritishMuskets.blend' if muskets else 'Flintlocks.blend'
 icons=art/'ItemIcons'
 for folder in (out,icons):folder.mkdir(exist_ok=True,parents=True)
 bpy.ops.wm.open_mainfile(filepath=str(src/source))
@@ -45,8 +46,9 @@ def icon(root,name):
 # palette so the lightweight guns match their first-person counterparts.
 palette={m.name:(tuple(m.diffuse_color[:3]),m.metallic) for m in bpy.data.materials}
 
-if muskets:
+if muskets or cutlasses:
     # Linen shirt and blue cuffs for the Jackal crew, common to all three arms.
+    palette['Coat 0']=((.83,.65,.43),0)
     palette['Madder 0']=((.83,.65,.43),0)
     palette['Cuffs 0']=((.052,.091,.124),0)
     palette['Hands 0']=((.58,.266,.125),0)
@@ -56,11 +58,13 @@ def tint(mesh,tag):
     data=mesh.color_attributes.new(name='Finish',type='FLOAT_COLOR',domain='CORNER')
     for i,mat in enumerate(mesh.materials):
         wood='walnut' in mat.name or 'hardwood' in mat.name
+        if cutlasses:wood=mat.name in ('Ox horn','Honey staghorn','Dark horn')
         if wood and not tag.endswith('Far'):
             im=next(n.image for n in mat.node_tree.nodes if n.type=='TEX_IMAGE')
             (out/(tag+'.png')).write_bytes(im.packed_file.data)
         color,metal=palette[mat.name]
         rgba=(*((1,1,1) if wood else color),.5 if wood else 1 if metal>.5 else .04)
+        if cutlasses and mat.name=='Hands 0':rgba=(*color,.125)
         for face in mesh.polygons:
             if face.material_index==i:
                 for j in face.loop_indices:data.data[j].color=rgba
@@ -136,6 +140,19 @@ def gather(root,tag,neighbours=None):
                 beyond=max(0,(wrist-v.co).dot(axis)-.146)
                 v.co-=axis*(beyond*2.35)
             mesh.update()
+        if cutlasses and tag.startswith('Grip'):
+            # Feed the existing wrist shader with a soft transition from palm to cuff.
+            wrist,axis=WRIST,ARM
+            cloth=name.endswith('sleeve')
+            if cloth and tag=='Grip':
+                for v in mesh.vertices:
+                    v.co+=axis*(max(0,(v.co-wrist).dot(axis)-.146)*3.0)
+                mesh.update()
+            weights=mesh.uv_layers.new(name='Wrist')
+            for loop in mesh.loops:
+                delta=mesh.vertices[loop.vertex_index].co-wrist
+                w=1 if cloth else min(1,max(0,(delta.dot(axis)+.032)/.035))
+                weights.data[loop.index].uv=(0,w)
         tint(mesh,tag)
         if name in ('Chased sideplate','Lock engraving'):
             # Move gold inlays with the lock parts.
@@ -194,10 +211,15 @@ def gather(root,tag,neighbours=None):
     for ob in list(bpy.context.selected_objects):bpy.data.objects.remove(ob,do_unlink=True)
     print('EXPORTED',tag,len(data))
 
-names=['Issue','Purchase','Presentation']
+names=[] if '--grip-only' in sys.argv else ['Issue','Purchase','Presentation']
 hand=bpy.data.objects['Pose 1 | Grip']
 hand.users_collection[0].hide_viewport=False
-if not muskets:fit_grip(hand)
+if cutlasses:
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    sys.dont_write_bytecode=True
+    from CutlassGrip import ARM, WRIST, fit_cutlass
+    fit_cutlass(hand)
+elif not muskets:fit_grip(hand)
 def nearby(root):
     deps=bpy.context.evaluated_depsgraph_get()
     nearby=[]
@@ -207,14 +229,15 @@ def nearby(root):
         nearby.append(mesh)
     return nearby
 if '--far-only' not in sys.argv:
-    grip=nearby(hand)
+    grip=nearby(hand) if names else []
     for tag in names:
         root=bpy.data.objects[tag+' | Grip']
-        if muskets:shutil.copyfile(src/'Icons'/(tag+'.png'),icons/('Musket'+tag+'.png'))
+        if cutlasses:shutil.copyfile(src/'Icons'/(tag+'.png'),icons/('Cutlass'+tag+'.png'))
+        elif muskets:shutil.copyfile(src/'Icons'/(tag+'.png'),icons/('Musket'+tag+'.png'))
         elif '--meshes' not in sys.argv:icon(root,tag)
         gather(root,tag,grip)
     gather(hand,'Grip',nearby(bpy.data.objects['Issue | Grip']))
-    if muskets:
+    if muskets or cutlasses:
         for child in hand.children:
             if child.modifiers:child.modifiers[0].levels=1
         gather(hand,'GripFar')

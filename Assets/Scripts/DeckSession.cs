@@ -48,6 +48,7 @@ namespace PirateGame
             public DeckView.Shipmate Figure;
             public Transform Model => Figure?.Root;
             public int Key=-1, Shots, Thrusts;
+            public bool NextBackhand;
             public float MeleeCooldown;
             public Vector3 ThrustAim;
             public PistolSurface LastHit;
@@ -260,12 +261,13 @@ namespace PirateGame
             if (healthDrill) StartCoroutine(HealthTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
             if (HasFlag("-pistolTest")) StartCoroutine(PistolTest());
-            if (solo && (HasFlag("-bayonetDrill") || HasFlag("-musketTest") || HasFlag("-hitTest") ||
+            if (solo && (HasFlag("-bayonetDrill") || HasFlag("-cutlassTest") || HasFlag("-musketTest") || HasFlag("-hitTest") ||
                 HasFlag("-fallTest") || HasFlag("-riflemanDrill")))
                 PracticeOnDeck(HasFlag("-riflemanDrill"));
             if (solo && HasFlag("-fallTest")) StartCoroutine(FallTest());
             if (HasFlag("-hitTest")) StartCoroutine(HitTest());
             if (solo && HasFlag("-riflemanTest")) StartCoroutine(RiflemanTest());
+            if (HasFlag("-cutlassTest")) StartCoroutine(CutlassTest());
             if (HasFlag("-musketTest")) StartCoroutine(MusketTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
             if (solo && HasFlag("-watchTest")) StartCoroutine(WatchTest());
@@ -342,7 +344,7 @@ namespace PirateGame
                 nextRoster=0;
                 crew[e.ClientId] = JoinDeck(e.ClientId);
                 if (HasFlag("-inventoryTest")) crew[e.ClientId].Pose.Feet=ChestTestPosition;
-                if (HasFlag("-musketTest")) crew[e.ClientId].Pose.Feet=new Vector3(1,DeckLayout.Hold,
+                if (HasFlag("-musketTest") || HasFlag("-cutlassTest")) crew[e.ClientId].Pose.Feet=new Vector3(1,DeckLayout.Hold,
                     crew.Count==1 ? 1.41f : 2.83f);
                 if (repairPreview && drillId == 0) Drill(crew[e.ClientId].Pose.Feet);
             }
@@ -836,7 +838,7 @@ namespace PirateGame
                 return;
             }
             if (Cursor.lockState != CursorLockMode.Locked) return;
-            if ((keys.eKey.wasPressedThisFrame || (!FirearmDrawn && mouse.leftButton.wasPressedThisFrame)) && FocusedHelm)
+            if ((keys.eKey.wasPressedThisFrame || (!WeaponDrawn && mouse.leftButton.wasPressedThisFrame)) && FocusedHelm)
             {
                 command.Buttons = 0;
                 OrderHelm(Sailing.Order.Take);
@@ -850,8 +852,8 @@ namespace PirateGame
             if (keys.spaceKey.wasPressedThisFrame) command.Buttons |= DeckLayout.Jump;
             if (CanDrill && keys.hKey.wasPressedThisFrame) command.Buttons |= HullDamage.Drill;
             FirearmControls(keys,mouse);
-            bool repairKey=!FirearmDrawn && keys.rKey.isPressed;
-            bool aimed = !repairKey && (keys.eKey.isPressed || (!FirearmDrawn && mouse.leftButton.isPressed));
+            bool repairKey=!WeaponDrawn && keys.rKey.isPressed;
+            bool aimed = !repairKey && (keys.eKey.isPressed || (!WeaponDrawn && mouse.leftButton.isPressed));
             if (aimed) command.RepairTarget = AimedCut;
             if (repairKey || command.RepairTarget != 0 || (aimed && AimedMast))
                 command.Buttons |= HullDamage.Repair;
