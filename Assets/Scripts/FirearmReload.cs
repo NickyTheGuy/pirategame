@@ -350,7 +350,7 @@ namespace PirateGame
                 float shut=Ease(t,ReloadBeat.Primed,.284f);
                 float lift=Ease(t,.298f,ReloadBeat.Charge);
                 float stuff=Ease(t,ReloadBeat.Charged,.486f);
-                var nearFace=offset+new Vector3(side*.069f,-.098f,.144f);
+                var nearFace=offset+new Vector3(side*.069f,firstPerson ? -.098f : -.028f,firstPerson ? .144f : .245f);
                 var tip=Arc(pocket+Vector3.up*.057f,nearFace,bite,outward*.049f);
                 tip+=(outward*.039f-Vector3.up*.017f)*rip;
                 float turnPaper=Ease(t,.191f,.218f);

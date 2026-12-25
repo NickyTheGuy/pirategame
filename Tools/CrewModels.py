@@ -546,6 +546,7 @@ for part in tools:
     part.hide_set(True)
     part.hide_render=True
 for i,(obj,rig) in enumerate(models):
+    if obj.name in ('Sailor','Gunner','Shipwright','Physician'): continue  # JackalGunner.py owns these.
     if only_marine and obj.name!='BritishRifleman': continue
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active=rig

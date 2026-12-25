@@ -437,80 +437,38 @@ namespace PirateGame
         internal sealed class Shipmate
         {
             internal const float SeatAt=.58f, ShoulderAt=.85f;
-            internal Transform Root,body;
-            internal readonly Transform[] thighs=new Transform[2],boots=new Transform[2],arms=new Transform[2];
+            internal Transform Root;
+            internal PirateModel Rig;
+            internal Transform body => Rig.Torso;
             internal bool Down { get; private set; }
-            float heading;
 
             internal void Show(Vector3 feet,float yaw,CharacterHealth health,float blend)
             {
-                if(!health.Dead && !Down)
-                {
-                    Root.position=Vector3.Lerp(Root.position,feet,blend);
-                    Root.rotation=Quaternion.Euler(health.Disabled ? 15 : 0,yaw,0);
-                    return;
-                }
-                var facing=Quaternion.Euler(0,yaw,0);
-                if(!Down) heading=PirateModel.FallDirection(feet,facing,health.Travel,null,-1);
+                var previous=Root.position;
+                Root.SetPositionAndRotation(health.Dead ? feet : Vector3.Lerp(previous,feet,blend),
+                    Quaternion.Euler(0,yaw,0));
                 Down=health.Dead;
-                float t=health.FallenFor;
-                float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
-                bool front=Mathf.Abs(heading)<90;
-                float sign=front ? 1 : -1;
-                float drop=Ease(.10f,SeatAt),rest=Ease(.42f,.87f);
-                float bend=42*(Ease(.08f,.42f)-rest);
-                float turn=(front ? heading : Mathf.DeltaAngle(180,heading))*drop;
-                Root.SetPositionAndRotation(feet,facing*Quaternion.Euler(0,turn,0));
-                body.localPosition=new Vector3(0,.66f-.46f*drop,.39f*drop*sign);
-                body.localRotation=Quaternion.Euler(12*Ease(.06f,.26f)+
-                    (83*sign-12)*Ease(.26f,ShoulderAt)-5*sign*(Ease(ShoulderAt,.93f)-Ease(.93f,1.14f)),0,0);
-                for(int i=0;i<2;i++)
+                if(Down)
                 {
-                    float side=i*2-1;
-                    thighs[i].localPosition=body.localPosition+Vector3.right*(.12f*side);
-                    thighs[i].localRotation=Quaternion.Euler(sign*80*drop-bend,0,side*(10+5*i)*rest);
-                    boots[i].localRotation=Quaternion.Euler(2*bend+sign*(18+4*i)*rest,0,0);
-                    var shoulder=body.localPosition+body.localRotation*new Vector3(.31f*side,.635f,0);
-                    var swing=body.localRotation*Quaternion.Euler(-27*(drop-rest),0,side*(30+24*i)*drop);
-                    arms[i].SetLocalPositionAndRotation(shoulder+swing*Vector3.down*.295f,swing);
+                    Rig.FreeArm(true);
+                    Rig.FreeArm(false);
+                    Rig.Fall(health,Vector3.zero,0,null,-1,Root);
+                }
+                else
+                {
+                    Rig.Root.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+                    Rig.MovePlayer(Root.position-previous,health.Disabled);
                 }
             }
         }
 
         internal Shipmate MakeSailor(ulong id, Vector3 feet)
         {
-            parent = new GameObject($"Sailor {id}").transform;
-            parent.position = feet;
-            var figure=new Shipmate { Root=parent };
-            Transform Pivot(Transform root,string name,Vector3 at)
-            {
-                var pivot=new GameObject(name).transform;
-                pivot.SetParent(root,false);
-                pivot.localPosition=at;
-                return pivot;
-            }
-            figure.body=Pivot(parent,"Hips",Vector3.up*.66f);
-            var coat = id % 2 == 0 ? "BA3930" : "1B757A";
-            for(int i=0;i<2;i++)
-            {
-                int sign=i*2-1;
-                parent=figure.thighs[i]=Pivot(figure.Root,"Thigh",new Vector3(.12f*sign,.66f,0));
-                Part("Leg",Vector3.down*.165f,new Vector3(.19f,.33f,.26f),Tar);
-                parent=figure.boots[i]=Pivot(parent,"Knee",Vector3.down*.33f);
-                Part("Boot",Vector3.down*.165f,new Vector3(.19f,.33f,.26f),Tar);
-                // FirearmView drives the sleeves in the player's own frame.
-                parent=figure.Root;
-                figure.arms[i]=Part("Sleeve",new Vector3(.31f*sign,1,0),new Vector3(.14f,.59f,.21f),"FFDEAE");
-            }
-            parent=Pivot(figure.body,"Upper body",Vector3.down*.66f);
-            Part("Coat", Vector3.up*.99f, new Vector3(.49f,.76f,.32f), coat);
-            Part("Belt", Vector3.up*.87f, new Vector3(.52f,.11f,.36f), Tar);
-            Part("Head", Vector3.up*1.53f, Vector3.one*.42f, "BC744D", PrimitiveType.Sphere);
-            Round(Vector3.up*1.68f,.34f,.055f,Tar);
-            Round(Vector3.up*1.77f,.22f,.16f,Tar);
-            Round(Vector3.up*1.74f,.23f,.05f,Trim);
-            parent=figure.Root;
-            return figure;
+            parent=new GameObject($"Sailor {id}").transform;
+            parent.position=feet;
+            var rig=new PirateModel(PirateModel.Player,parent,(int)id);
+            rig.MovePlayer(Vector3.zero,false);
+            return new Shipmate { Root=parent,Rig=rig };
         }
 
         Volume injury;

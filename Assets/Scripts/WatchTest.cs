@@ -17,6 +17,10 @@ namespace PirateGame
             for(int role=0;role<=4;role++)
             {
                 var model=new PirateModel(role,transform);
+                var bones=model.Root.GetComponentInChildren<SkinnedMeshRenderer>().bones;
+                var left=System.Array.Find(bones,b=>b.name=="ForeL");
+                var right=System.Array.Find(bones,b=>b.name=="ForeR");
+                float clearance=float.PositiveInfinity;
                 float peak=0;
                 float when=0;
                 foreach(var part in new[]{ Part.Light,Part.Long,Part.Heavy })
@@ -44,9 +48,19 @@ namespace PirateGame
                     Verify(model.HandsAt(100),"all digits wrapped through both tamps");
                     shaft.SetPositionAndRotation(transform.TransformPoint(load.Rod),transform.rotation*load.Axis);
                     float gap=model.GripError(shaft,load.Side);
+                    if(role==(int)Duty.Gunner && load.Drive>.4f)
+                    {
+                        // The leading elbow must remain outside the muzzle plane
+                        // even at the second, deeper tamp. Include the rolled cuff.
+                        var elbow=load.Side==1 ? right : left;
+                        var axis=load.Axis*Vector3.forward;
+                        var ahead=Vector3.Dot(transform.InverseTransformPoint(elbow.position)-load.Muzzle,axis);
+                        clearance=Mathf.Min(clearance,ahead-.09f);
+                    }
                     if(gap>peak) { peak=gap; when=load.Time; }
                 }
                 Debug.Log($"Grip check {model.Root.name}, worst {peak*1000:F1} mm at {when:F2} s");
+                if(role==(int)Duty.Gunner) Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm");
                 worst=Mathf.Max(worst,peak);
                 Destroy(model.Root.gameObject);
             }
@@ -74,6 +88,7 @@ namespace PirateGame
             helmTest=true;
             yield return new WaitForSeconds(.6f);
             bool recoil=view && HasFlag("-recoilClip");
+            bool study=recoil && HasFlag("-gunnerStudy");
             bool clip=view && (recoil || HasFlag("-watchClip"));
             var gunView=GetComponent<GunView>();
             if(view) gunView.HideSightForCapture();
@@ -192,7 +207,27 @@ namespace PirateGame
                     string name=phase<times.Length && age>=times[phase] && Time.time-arrival>.31f ? names[phase++] : null;
                     var pivot=GunBattery.Pivot(station);
                     float x=GunBattery.Side(station),z=Mathf.Sign(pivot.z);
-                    if(recoil)
+                    if(study)
+                    {
+                        // The same live shot from deck height and from the rail.
+                        // Use the real station clock so both takes share the game mix.
+                        var loading=GunLoading.Jackal(Battery,station);
+                        var focus=(loading.Handle(1)+loading.Handle(-1))*.5f;
+                        var front=loading.Facing;
+                        var mid=Vector3.Lerp(loading.Stance+Vector3.up*.93f,focus,.62f);
+                        if(age>=1.9f && age<7.1f)
+                        {
+                            CrewPlaytest.Picture(view,$"Watch/Grip{frame:0000}",
+                                focus+front*new Vector3(.05f,.07f,.54f),focus);
+                            CrewPlaytest.Picture(view,$"Watch/Portrait{frame:0000}",
+                                mid+front*new Vector3(.17f*loading.Side,.42f,1.07f),
+                                mid+Vector3.up*.225f);
+                        }
+                        if(name!=null) Debug.Log($"Gunner study {name} frame {frame} at {age:F2}s");
+                        CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",
+                            pivot+new Vector3(-1.9f*x,1.04f,z*2.52f),pivot+new Vector3(-.42f*x,.19f,-.09f*z));
+                    }
+                    else if(recoil)
                         CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",
                             pivot+new Vector3(-1.89f*x,1.02f,z*2.62f),pivot+new Vector3(-.31f*x,.14f,-.12f*z));
                     float close=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.4f,2.12f,age))*

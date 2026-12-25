@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 7;
+    public override uint GetVersion() => 8;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -82,7 +82,7 @@ sealed class FirearmRig : AssetPostprocessor
             {
                 var rest=new Vector3Int(input.ReadInt16(),input.ReadInt16(),input.ReadInt32());
                 float arm=input.ReadByte()/255f, trigger=input.ReadByte()/255f;
-                var skin=new Vector4(trigger,arm,input.ReadSByte()/24f,input.ReadSByte()/24f);
+                var skin=new Vector4(trigger,arm,input.ReadUInt16()/65535f,input.ReadUInt16()/65535f);
                 var offsets=new Vector3[count];
                 for(int k=0;k<count;k++)
                 {
@@ -106,8 +106,21 @@ sealed class FirearmRig : AssetPostprocessor
                 for(int j=0;j<27;j++)
                     if(poses.TryGetValue(key+new Vector3Int(j%3-1,j/3%3-1,j/9-1),out pose)) break;
             }
-            skinData[i]=new Vector4(0,1,0,-5); // linen and buttons
-            if(pose.offsets==null) continue;
+            if(pose.offsets==null)
+            {
+                // Fabric and turned leather cuffs use the same swatches as the body.
+                var p=points[i];
+                skinData[i]=new Vector4(0,1,.5f+.42f*Mathf.Sin((p.x+p.y)*.013f),
+                    .5f+.43f*Mathf.Sin((p.z-p.x*.37f)*.015f));
+                if(colors[i].a<.1f)
+                {
+                    bool linen=colors[i].r>.22f;
+                    float shade=musket && !assetPath.EndsWith("Far.fbx")
+                        ? Mathf.Clamp(colors[i].g/(linen ? .65f : .091f),.48f,1) : 1;
+                    colors[i]=new Color(shade,shade,shade,linen ? .075f : .093f);
+                }
+                continue;
+            }
             matched++;
             colors[i].a=.16f;
             skinData[i]=pose.skin;

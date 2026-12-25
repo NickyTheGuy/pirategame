@@ -10,9 +10,9 @@ namespace PirateGame
     {
         readonly Camera eyes;
         readonly bool firstPerson;
-        readonly Transform root, sleeve, left;
+        readonly Transform root;
+        readonly Shipwright.PirateModel sailor;
         Transform grip;
-        readonly Vector3 sleevePosition, sleeveScale, leftPosition, leftScale;
         readonly Material finish;
         readonly GunEffects effects;
         readonly FirearmSound sound;
@@ -24,33 +24,17 @@ namespace PirateGame
         internal bool HandlingSound=>sound.Handling;
         internal Item Shown=>shown;
 
-        public FirearmView(Camera camera,Transform sailor,Transform parent)
+        public FirearmView(Camera camera,DeckView.Shipmate player,Transform parent)
         {
             eyes=camera;
-            firstPerson=!sailor;
+            firstPerson=player==null;
+            sailor=player?.Rig;
             root=new GameObject("Firearm grip").transform;
-            root.SetParent(firstPerson ? camera.transform : sailor,false);
-            if(sailor)
-            {
-                foreach(Transform part in sailor)
-                    if(part.name=="Sleeve")
-                    {
-                        if(part.localPosition.x>0) sleeve=part;
-                        else left=part;
-                    }
-                if(left)
-                {
-                    leftPosition=left.localPosition;
-                    leftScale=left.localScale;
-                }
-                if(sleeve)
-                {
-                    sleevePosition=sleeve.localPosition;
-                    sleeveScale=sleeve.localScale;
-                }
-            }
+            root.SetParent(firstPerson ? camera.transform : player.Root,false);
             finish=new Material(Resources.Load<Shader>("Pistols/Flintlock"));
             finish.SetFloat("_InHand",firstPerson?1:0);
+            finish.SetTexture("_Hands",Shipwright.PirateModel.Clothing(Shipwright.PirateModel.Player,1));
+            finish.SetTexture("_Weave",Shipwright.PirateModel.Clothing(Shipwright.PirateModel.Player,2));
             var emitter=new GameObject("Powder and impact");
             emitter.transform.SetParent(parent,false);
             effects=emitter.AddComponent<GunEffects>();
@@ -125,18 +109,8 @@ namespace PirateGame
 
         void RestoreArms()
         {
-            if(sleeve)
-            {
-                sleeve.localPosition=sleevePosition;
-                sleeve.localScale=sleeveScale;
-                sleeve.localRotation=Quaternion.identity;
-            }
-            if(left)
-            {
-                left.localPosition=leftPosition;
-                left.localScale=leftScale;
-                left.localRotation=Quaternion.identity;
-            }
+            sailor?.FreeArm(true);
+            sailor?.FreeArm(false);
         }
 
         internal static float Length(Item kind)=>kind switch {
@@ -246,14 +220,19 @@ namespace PirateGame
             // can receive its grain UV in that channel in a player build.
             if(pull>0 && (!longArm || cycle==0))
             {
-                finger.SetVector("_Finger",-root.forward*(.0075f*pull));
+                finger.SetVector("_Pivot",trigger.position);
+                finger.SetVector("_Pull",Rotation(Quaternion.AngleAxis(17*pull,root.right)));
                 triggerHand.SetPropertyBlock(finger);
             }
             else if((!longArm || cycle==0) && triggerHand.HasPropertyBlock()) triggerHand.SetPropertyBlock(null);
             LightAt("_PanLight",pan,age-GunEffects.SparkAt,.075f);
             LightAt("_MuzzleLight",muzzle,recoil,.094f);
             effects.DrawPistol(eyes.transform,sea,age<.18f || cycle>0 ? root : null,muzzle,pan);
-            if(!firstPerson) Sleeves(longArm,cycle);
+            if(!firstPerson)
+            {
+                sailor.AimPlayer(longArm,pitch,cycle);
+                Sleeves(longArm,cycle);
+            }
         }
 
         void LightAt(string property,Vector3 local,float t,float life)
@@ -289,34 +268,44 @@ namespace PirateGame
             }
         }
 
-        void Sleeves(bool longArm,float cycle)
+        // Read actual wrist joints in the camera drills, even between render callbacks.
+        internal float WristGap
         {
-            Vector3 shoulder=new(.29f,1.25f,0),other=new(-.29f,1.25f,0);
-            if(longArm)
+            get
             {
-                Connect(sleeve,shoulder,cycle>0 ? elbow : handPivot.TransformPoint(.169f,-.175f,-.204f));
-                Connect(left,other,cycle>0 ? supportElbow : support.TransformPoint(-.084f,-.23f,.195f));
-            }
-            else
-            {
-                Connect(sleeve,shoulder,root.TransformPoint(.032f,-.02f,-.22f));
-                if(cycle>0) Connect(left,other,elbow);
-                else if(left)
-                {
-                    left.localPosition=leftPosition;
-                    left.localScale=leftScale;
-                    left.localRotation=Quaternion.identity;
-                }
+                bool rifle=Stack.IsMusket(shown);
+                var right=rifle ? handPivot.TransformPoint(WristPoint(true)) : root.TransformPoint(PistolWrist);
+                float gap=Vector3.Distance(right,sailor.WeaponWrist(true));
+                if(!rifle && !handPivot.gameObject.activeSelf) return gap;
+                var left=(rifle ? support : handPivot).TransformPoint(WristPoint(false));
+                return Mathf.Max(gap,Vector3.Distance(left,sailor.WeaponWrist(false)));
             }
         }
 
-        void Connect(Transform arm,Vector3 shoulder,Vector3 elbow)
+        static readonly Vector3 PistolWrist=new(.027f,-.005f,-.084f);
+        readonly MaterialPropertyBlock cuff=new();
+
+        void Sleeves(bool longArm,float cycle)
         {
-            if(!arm) return;
-            var delta=root.parent.InverseTransformPoint(elbow)-shoulder;
-            arm.localPosition=shoulder+delta*.5f;
-            arm.localScale=new Vector3(.136f,delta.magnitude+.058f,.136f);
-            arm.localRotation=Quaternion.FromToRotation(Vector3.up,delta);
+            void Join(MeshRenderer renderer,bool right,Vector3 wrist)
+            {
+                // Preserve this frame's finger pressure and reload weights.
+                renderer.GetPropertyBlock(cuff);
+                cuff.SetVector("_Join",new Vector4(wrist.x,wrist.y,wrist.z,1));
+                renderer.SetPropertyBlock(cuff);
+                sailor.WeaponArm(right,wrist);
+            }
+            if(longArm)
+            {
+                Join(triggerHand,true,handPivot.TransformPoint(WristPoint(true)));
+                Join(supportingHand,false,support.TransformPoint(WristPoint(false)));
+            }
+            else
+            {
+                Join(triggerHand,true,root.TransformPoint(PistolWrist));
+                if(cycle>0) Join(loadingHand,false,handPivot.TransformPoint(WristPoint(false)));
+                else sailor.FreeArm(false);
+            }
         }
 
         internal void Dispose()
