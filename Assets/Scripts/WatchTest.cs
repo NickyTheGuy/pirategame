@@ -31,6 +31,13 @@ namespace PirateGame
                     post.y=0;
                     post.x-=GunBattery.Side(station)*1.48f;
                     var pose=new WatchPose { Action=TaskAtSea.Gun,Feet=post };
+                    // Cover a burst while driving the rod and again on withdrawal.
+                    if(tick>=208)
+                    {
+                        var plank=post+Vector3.right*GunBattery.Side(station)*(tick<283 ? 1 : 4);
+                        pose.Reaction.Hear(post,plank,plank,CrewReaction.Sound.Splinters);
+                        pose.Reaction.Step((tick<283 ? tick-208 : tick-283)*.02f);
+                    }
                     model.Follow(pose,0,.02f,load);
                     if(tick==150 || tick==344) Verify(model.HandsAt(GunLoading.OpenHand),"hands open beside shaft");
                     if(load.Time<GunLoading.Lift || load.Time>GunLoading.SetDown) continue;
@@ -45,6 +52,19 @@ namespace PirateGame
             }
             Destroy(shaft.gameObject);
             Verify(worst<.015f,"all rig and gun combinations held the rammer");
+            var sentry=new PirateModel(PirateModel.British(PatrolRange.WatchRole.Rifleman),transform);
+            var alert=new CrewReaction();
+            alert.Hear(Vector3.zero,Vector3.right,Vector3.right,CrewReaction.Sound.Splinters);
+            float gapStock=0;
+            while(alert.Active)
+            {
+                sentry.Pose(TaskAtSea.Ready,0,.02f,alert,weapon:Item.Musket);
+                gapStock=Mathf.Max(gapStock,sentry.MusketGap);
+                alert.Step(.02f);
+            }
+            Debug.Log($"Splinter guard musket grip error {gapStock*1000:F1} mm");
+            Verify(gapStock<.015f,"rifleman keeps hold while ducking");
+            Destroy(sentry.Root.gameObject);
         }
 
         // Opt-in solo run. Use live orders, shots and reloads, bringing the

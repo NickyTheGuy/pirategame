@@ -62,8 +62,74 @@ namespace PirateGame
             Destroy(mesh);
         }
 
+        // One sound per transition, even when two frames share a snapshot.
+        void CheckReactionSounds()
+        {
+            CharacterHealth status=default;
+            SailorAudio.Track track=default;
+            SailorAudio.Cue Read() => track.Advance(status,.58f,.85f);
+            Verify(Read()==SailorAudio.Cue.None,"quiet first observation");
+            status.Damage(50);
+            Verify(Read()==SailorAudio.Cue.Hurt && Read()==SailorAudio.Cue.None,"one grunt per wound");
+            status.Damage(50);
+            Verify(Read()==SailorAudio.Cue.LastBreath && Read()==SailorAudio.Cue.None,"one fatal reaction");
+            status.Step(.57f);
+            Verify(Read()==SailorAudio.Cue.FirstContact && Read()==SailorAudio.Cue.None,"first contact once");
+            status.Step(.25f);
+            Verify(Read()==SailorAudio.Cue.Weight && Read()==SailorAudio.Cue.None,"weight once");
+            status.Step(3);
+            track=default;
+            Verify(Read()==SailorAudio.Cue.None && Read()==SailorAudio.Cue.None,"quiet late join");
+            status=default;
+            Verify(Read()==SailorAudio.Cue.None,"quiet respawn");
+            status.CannonHit(Vector3.left);
+            Verify(Read()==SailorAudio.Cue.Hurt,"cannon survivor");
+            status.CannonHit(Vector3.right);
+            status.Step(2);
+            Verify(Read()==SailorAudio.Cue.None,"skip missed fall after a snapshot gap");
+        }
+
+        // Capture the same wound without the pistol masking the falloff.
+        // First straight ahead, then to starboard, then on the port brig.
+        IEnumerator ListenAcrossWater()
+        {
+            var target=Range.Practice;
+            var feet=target[0].Feet;
+            crew[LocalId].Pose.Feet=feet-Vector3.forward*2.22f;
+            command.Yaw=pitch=0;
+            int heard=0;
+            float previous=0;
+            Reactions.OnPlay=(cue,metres)=>
+            {
+                Verify(cue==SailorAudio.Cue.Hurt && metres>previous+1,"successively farther hits");
+                Debug.Log($"Wound at {metres:F1} m");
+                previous=metres;
+                heard++;
+            };
+            Time.captureFramerate=30;
+            using var mix=new CannonPlaytest.Mix("Distance");
+            for(int frame=0;frame<150;frame++)
+            {
+                if(frame==40)
+                {
+                    target[0].Health=default;
+                    target[0].Feet=feet+Vector3.forward*4;
+                    command.Yaw=-38;
+                }
+                if(frame==12 || frame==57) target[0].Health.Damage(50);
+                if(frame==85) command.Yaw=0;
+                if(frame==102) HitWatch(0,2);
+                yield return new WaitForEndOfFrame();
+                mix.Render();
+            }
+            Reactions.OnPlay=null;
+            Time.captureFramerate=0;
+            Verify(heard==3 && previous>15,"hear both deck hits and one across the water");
+        }
+
         IEnumerator FallTest()
         {
+            CheckReactionSounds();
             helmTest=true;
             float limit=Time.realtimeSinceStartup+45;
             while((Bag==null || !crew.ContainsKey(LocalId)) && Time.realtimeSinceStartup<limit) yield return null;
@@ -79,6 +145,13 @@ namespace PirateGame
             Time.captureFramerate=30;
             bool film=HasFlag("-allFrames");
             bool side=HasFlag("-sideView");
+            var mix=view && HasFlag("-soundMix") ? new CannonPlaytest.Mix("Sailors") : null;
+            int heard=0;
+            if(view) Reactions.OnPlay=(cue,distance)=>
+            {
+                Verify((int)cue==++heard,"unexpected or repeated sound "+cue);
+                Debug.Log($"Sailor sound {cue} at {distance:F1} m, fall age {practice[0].Health.FallenFor:F3}");
+            };
             for(int frame=0;frame<210;frame++)
             {
                 if(frame==25)
@@ -107,6 +180,7 @@ namespace PirateGame
                 }
                 if(view) yield return new WaitForEndOfFrame();
                 else yield return null;
+                mix?.Render();
                 if(view && frame==43 && HasFlag("-riflemanDrill"))
                     Verify(practiceModel.Wounded && practiceModel.MusketGap<.015f,"wounded rifleman kept both grips");
                 if(view && (film || frame%3==0))
@@ -128,6 +202,12 @@ namespace PirateGame
                     }
                 }
             }
+            mix?.Dispose();
+            if(view)
+            {
+                Reactions.OnPlay=null;
+                Verify(heard==4,"one surviving grunt, one fatal cry and two contacts");
+            }
             Time.captureFramerate=0;
             Verify(!Blocked(LocalId,feet,feet) && practice[0].Health.Dead,"fallen body is passable");
             if(view) Verify(practiceModel.Settled && practiceModel.Root.gameObject.activeInHierarchy &&
@@ -138,6 +218,7 @@ namespace PirateGame
                 "new sailor is upright and unmarked");
             if(view && HasFlag("-riflemanDrill")) Verify(practiceModel.MusketDrawn,"replacement rifleman armed");
             if(view && HasFlag("-poseStudy")) StudyContact();
+            if(view && HasFlag("-soundRange")) yield return ListenAcrossWater();
             Debug.Log("Fall test passed");
             Application.Quit();
         }

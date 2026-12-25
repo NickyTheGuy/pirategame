@@ -1,6 +1,6 @@
 namespace PirateGame
 {
-    internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket }
+    internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket, FineCutlass, OfficerCutlass }
     internal enum Storage { Equipment, Pack, Armory, Cannonballs, Loot }
 
     // A move exchanges complete stacks unless it is a split or the two stacks combine.
@@ -18,9 +18,13 @@ namespace PirateGame
         internal bool Empty => Count==0;
         internal static bool IsMusket(Item item) => item is Item.Musket or Item.FineMusket or Item.OfficerMusket;
         internal static bool IsFirearm(Item item) => IsMusket(item) || item is Item.Flintlock or Item.FineFlintlock or Item.OfficerFlintlock;
-        internal bool Gear => Kind>=Item.Spyglass && Kind<=Item.Cutlass || IsFirearm(Kind);
+        internal static bool IsCutlass(Item item) => item is Item.Cutlass or Item.FineCutlass or Item.OfficerCutlass;
+        internal static bool IsWeapon(Item item) => IsFirearm(item) || IsCutlass(item);
+        internal bool Gear => Kind>=Item.Spyglass && Kind<=Item.Compass || IsWeapon(Kind);
         internal int Limit => Gear ? 1 : Kind==Item.Cannonball ? 50 : 20;
         internal string Name => Kind switch {
+            Item.Cutlass => "Service cutlass", Item.FineCutlass => "Fine cutlass",
+            Item.OfficerCutlass => "Officer’s cutlass",
             Item.Flintlock => "Service pistol", Item.FineFlintlock => "Fine pistol",
             Item.OfficerFlintlock => "Officer’s pistol",
             Item.Musket => "Service musket", Item.FineMusket => "Fine musket",
@@ -33,6 +37,7 @@ namespace PirateGame
     internal sealed class Inventory
     {
         internal const int Keys=5, Pack=10, Personal=Keys+Pack, BaseLoot=5;
+        internal const int JackalArms=9, JackalBalls=2;
         internal readonly int Armory, Cannonballs;
         internal int Loot => slots.Length-Armory-Cannonballs;
         internal int Capacity => slots.Length;
@@ -63,12 +68,14 @@ namespace PirateGame
         // Zero is the Jackal. Each mooring and each patrol slot owns a distinct hold.
         internal static Inventory Ship(int tier)
         {
-            int arms=tier==0 ? 6 : 3+tier, balls=2+tier, loot=BaseLoot+2*tier;
+            int arms=tier==0 ? JackalArms : 3+tier, balls=tier==0 ? JackalBalls : 2+tier, loot=BaseLoot+2*tier;
             var hold=new Inventory(arms,balls,arms+balls+loot);
             hold.slots[0]=new Stack(Item.Cutlass);
-            hold.slots[1]=new Stack(Item.Flintlock);
+            hold.slots[tier==0 ? 6 : 1]=new Stack(Item.Flintlock);
             if(tier==0)
             {
+                hold.slots[1]=new Stack(Item.FineCutlass);
+                hold.slots[2]=new Stack(Item.OfficerCutlass);
                 hold.slots[3]=new Stack(Item.Musket);
                 hold.slots[4]=new Stack(Item.FineMusket);
                 hold.slots[5]=new Stack(Item.OfficerMusket);

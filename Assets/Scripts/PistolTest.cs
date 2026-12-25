@@ -135,8 +135,11 @@ namespace PirateGame
                 RequestFirearm(FirearmAction.Fire);
                 Verify(me.Shots==4 && Bag[4].Spent,"second shot after reload");
                 me.Pose.Feet=ChestTestPosition;
-                Verify(OpenInventory(true) && MoveItem(4,17) && Chest[2].Spent &&
-                    MoveItem(17,4) && Bag[4].Spent,"chest preserves empty chamber");
+                int spare=0;
+                while(spare<Chest.Armory && !Chest[spare].Empty) spare++;
+                Verify(spare<Chest.Armory && OpenInventory(true) && MoveItem(4,Inventory.Personal+spare) &&
+                    Chest[spare].Spent && Equipped==-1 && MoveItem(Inventory.Personal+spare,4) && Bag[4].Spent,
+                    "stowing holsters the pistol and preserves its empty chamber");
                 CloseInventory();
                 me.Pose.Feet=original;
                 Equip(4);

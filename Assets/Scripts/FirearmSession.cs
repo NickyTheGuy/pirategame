@@ -12,8 +12,9 @@ namespace PirateGame
         const string FirearmRequest="firearm.action", FirearmReport="firearm.shot";
         internal const float ReloadSeconds=15f, MusketReload=12f, ThrustSeconds=.62f, ContactDelay=.16f;
         internal static float ReloadTime(Item kind) => Stack.IsMusket(kind) ? MusketReload : ReloadSeconds;
-        internal bool FirearmDrawn => Stack.IsFirearm(InHand);
-        internal bool SightingFirearm => FirearmDrawn && (testSight || Mouse.current?.rightButton.isPressed==true);
+        internal const float CutSeconds=.60f, CutContact=.23f;
+        internal bool WeaponDrawn => Stack.IsWeapon(InHand);
+        internal bool SightingFirearm => Stack.IsFirearm(InHand) && (testSight || Mouse.current?.rightButton.isPressed==true);
         enum FirearmAction : byte { Select, Fire, Reload }
 
         struct FirearmInput : INetworkSerializeByMemcpy
@@ -28,7 +29,7 @@ namespace PirateGame
         struct FirearmState : INetworkSerializeByMemcpy
         {
             public Item Kind;
-            public bool Spent;
+            public bool Spent, Backhand;
             public float Remaining, Pitch, Thrust;
         }
 
@@ -45,7 +46,7 @@ namespace PirateGame
         {
             if(Bag==null || !Playing) return;
             var input=new FirearmInput {
-                Slot=FirearmDrawn ? Equipped : -1, Action=action, Revision=Bag.Revision, Aiming=SightingFirearm,
+                Slot=WeaponDrawn ? Equipped : -1, Action=action, Revision=Bag.Revision, Aiming=SightingFirearm,
                 Direction=eyes ? eyes.transform.forward : Quaternion.Euler(pitch,command.Yaw,0)*Vector3.forward
             };
             if(solo) ApplyFirearm(LocalId,input);
@@ -77,24 +78,30 @@ namespace PirateGame
             int k=input.Slot;
             if(input.Action==FirearmAction.Select)
             {
-                if(k!=-1 && ((uint)k>=Inventory.Keys || !Stack.IsFirearm(player.Bag[k].Kind))) return false;
+                if(k!=-1 && ((uint)k>=Inventory.Keys || !Stack.IsWeapon(player.Bag[k].Kind))) return false;
                 if(player.Key!=k) SelectFirearm(player,k);
                 return true;
             }
             if((uint)k>=Inventory.Keys || player.Key!=k || player.Bag.Revision!=input.Revision ||
                 sailing.Ship.Pilot==id || Battery.Held(id)>=0 || player.MeleeCooldown>0 ||
-                !Stack.IsFirearm(player.Bag[k].Kind)) return false;
+                !Stack.IsWeapon(player.Bag[k].Kind)) return false;
             if(input.Action==FirearmAction.Reload)
             {
-                if(!player.Bag[k].Spent || player.Weapon.Remaining>0) return false;
+                if(!Stack.IsFirearm(player.Weapon.Kind) || !player.Bag[k].Spent || player.Weapon.Remaining>0) return false;
                 player.Weapon.Remaining=ReloadTime(player.Weapon.Kind);
                 return true;
             }
             if(input.Action!=FirearmAction.Fire || !(Mathf.Abs(input.Direction.sqrMagnitude-1)<.002f)) return false;
-            if(Stack.IsMusket(player.Weapon.Kind) && !input.Aiming)
+            bool cutting=Stack.IsCutlass(player.Weapon.Kind);
+            if(cutting || Stack.IsMusket(player.Weapon.Kind) && !input.Aiming)
             {
                 player.Weapon.Remaining=0;
-                player.Weapon.Thrust=player.MeleeCooldown=ThrustSeconds;
+                player.Weapon.Thrust=player.MeleeCooldown=cutting ? CutSeconds : ThrustSeconds;
+                if(cutting)
+                {
+                    player.Weapon.Backhand=player.NextBackhand;
+                    player.NextBackhand=!player.NextBackhand;
+                }
                 player.ThrustAim=input.Direction.normalized;
                 return true;
             }
@@ -108,7 +115,7 @@ namespace PirateGame
         void ResolveAttack(ulong id,Sailor player,Vector3 dir,bool melee)
         {
             var origin=player.Pose.Feet+Vector3.up*EyeHeight;
-            var hit=Range.FirearmHit(origin,dir,AuthorityFrame,Battery,player.Weapon.Kind,melee);
+            var hit=Range.FirearmHit(origin,dir,AuthorityFrame,Battery,player.Weapon.Kind,melee,player.Weapon.Backhand);
             if(!melee)
             {
                 Watch.Hear(origin,hit.Point,CrewReaction.Sound.SmallArm);
@@ -147,7 +154,7 @@ namespace PirateGame
             }
             if(state.Thrust>0)
             {
-                const float contact=ThrustSeconds-ContactDelay;
+                float contact=Stack.IsCutlass(state.Kind) ? CutSeconds-CutContact : ThrustSeconds-ContactDelay;
                 float previous=state.Thrust;
                 state.Thrust=player.MeleeCooldown;
                 if(previous>contact && state.Thrust<=contact)
@@ -162,8 +169,8 @@ namespace PirateGame
 
         void FirearmControls(Keyboard keys,Mouse mouse)
         {
-            if(!FirearmDrawn || waitingMove || Shipyard.IsOpen || keys.eKey.isPressed || keys.qKey.isPressed) return;
-            if(keys.rKey.wasPressedThisFrame) RequestFirearm(FirearmAction.Reload);
+            if(!WeaponDrawn || waitingMove || Shipyard.IsOpen || keys.eKey.isPressed || keys.qKey.isPressed) return;
+            if(Stack.IsFirearm(InHand) && keys.rKey.wasPressedThisFrame) RequestFirearm(FirearmAction.Reload);
             else if(mouse.leftButton.wasPressedThisFrame) RequestFirearm(FirearmAction.Fire);
         }
 
@@ -174,7 +181,7 @@ namespace PirateGame
             else player.Shots++;
             player.LastHit=shot.Surface;
             if(!view) return;
-            if(!shot.Melee && shot.Surface==PistolSurface.Character && shot.Shooter==LocalId)
+            if((!shot.Melee || Stack.IsCutlass(shot.Kind)) && shot.Surface==PistolSurface.Character && shot.Shooter==LocalId)
                 GetComponent<GunView>().ConfirmHit();
             if(shot.Surface==PistolSurface.Water)
             {
@@ -196,8 +203,8 @@ namespace PirateGame
             if(local)
             {
                 if(state.Kind!=InHand) state.Remaining=state.Thrust=0;
-                state.Kind=FirearmDrawn ? InHand : Item.Empty;
-                if(FirearmDrawn) state.Spent=Bag[Equipped].Spent;
+                state.Kind=WeaponDrawn ? InHand : Item.Empty;
+                if(WeaponDrawn) state.Spent=Bag[Equipped].Spent;
             }
             if(Hull.Lost || player.Health.Disabled || sailing.Ship.Pilot==id || Battery.Held(id)>=0 ||
                (local && (InMenu || StationLocked || Shipyard.IsOpen))) state.Kind=Item.Empty;
@@ -207,7 +214,7 @@ namespace PirateGame
                 player.Display=new FirearmView(eyes,local ? null : player.Model,transform);
             }
             player.Display?.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
-                local && SightingFirearm);
+                local && SightingFirearm,state.Backhand);
         }
     }
 }

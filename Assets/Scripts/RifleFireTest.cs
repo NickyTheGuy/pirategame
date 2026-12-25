@@ -249,18 +249,23 @@ namespace PirateGame
                     view.Capture("FromDeck");
                     Verify(guns.WatchModel(3,hands.Length-3).MusketGap<.015f,"grip while aiming");
                 }
+                // A client can receive the opening volley and a later shot in
+                // one snapshot. Roster order does not tell us who fired first.
+                if(first==0)
+                    foreach(var hand in hands)
+                        if(hand.FiredAt>0 && (first==0 || hand.FiredAt<first)) first=hand.FiredAt;
+                if(first==0) continue;
                 int count=0;
                 foreach(var hand in hands)
                 {
                     if(hand.FiredAt<=0) continue;
                     Verify(hand.Role==PatrolRange.WatchRole.Rifleman,"only riflemen fire");
-                    if(first==0) first=hand.FiredAt;
                     if(hand.FiredAt==first) count++;
                     if(hand.FiredAt>first+MusketReload) second=true;
                 }
-                if(first==0) continue;
                 if(!smoke)
                 {
+                    Debug.Log($"Rifle shot times {hands[^3].FiredAt:F2}, {hands[^2].FiredAt:F2}, {hands[^1].FiredAt:F2}");
                     Verify(count>=2 && (!solo || passTime>=2+RifleLine.OpeningAim-.03f),
                         "simultaneous opening volley at close range");
                     Debug.Log($"Opening volley {count} at {first:F2}s, player {LocalId} HP {LocalHealth.HP}");

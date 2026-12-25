@@ -94,6 +94,13 @@ namespace PirateGame.Gunnery
         internal bool RammerVisible(int gun) => mounts[gun].rammer.gameObject.activeInHierarchy;
         internal bool FiringSound(int gun) => mounts[gun].sound?.Firing==true;
         internal bool HandlingSound(int gun) => mounts[gun].sound?.Working==true;
+        internal bool ImpactSound(int gun) => mounts[gun].sound?.Striking==true;
+        internal bool SkipSound(int gun) => mounts[gun].sound?.Skipping==true;
+        internal void AimForCapture(float traverse,float elevation)
+        {
+            aim.Traverse=traverse;
+            aim.Elevation=elevation;
+        }
         internal PirateModel WatchModel(int ship,int slot) => brigs[ship].hands[slot];
         internal float GripError(int gun,PirateModel hire=null)
         {
@@ -305,6 +312,7 @@ namespace PirateGame.Gunnery
                         b.reports[j]??=new RifleReport(transform,model.Musket);
                     b.reports[j]?.Draw(eyes.transform,sea,model.Musket,hand.FiredAt,returning,
                         hand.Health.Disabled ? 0 : model.ReloadPhase);
+                    if(session.WatchReady(i)) session.Reactions.Observe(model,hand.Health,true,returning);
                 }
                 b.ensign.Wave(sea.Time, pose.rotation, state.Speed);
                 b.pennant.Wave(sea.Time, pose.rotation, state.Speed);
@@ -478,7 +486,7 @@ namespace PirateGame.Gunnery
             }
             if (held < 0)
             {
-                if (keys.eKey.wasPressedThisFrame || (!session.FirearmDrawn && mouse.leftButton.wasPressedThisFrame))
+                if (keys.eKey.wasPressedThisFrame || (!session.WeaponDrawn && mouse.leftButton.wasPressedThisFrame))
                 {
                     int gun = FocusedGun();
                     if (gun >= 0) session.GunCommand(gun, Action.Take);
@@ -624,15 +632,24 @@ namespace PirateGame.Gunnery
                 {
                     if (!gun.skipSpray) gun.skipSpray = Node(transform, "Skipping spray").gameObject.AddComponent<GunEffects>();
                     gun.skipSpray.Skim(state.SkipPoint, state.Velocity, state.SkipTime);
+                    gun.sound?.Impact(transform,session.Sea,eyes.transform.position,state,true,index);
                 }
             }
             if (gun.skipSpray) gun.skipSpray.Draw(eyes.transform, session.Sea);
             if (state.Impact != GunCycle.Impact.None && gun.impact != state.Shot)
             {
                 gun.impact = state.Shot;
-                if (session.Sea.Time - state.ImpactTime <= .4f)
+                // A miss is stamped at water entry, but confirmed only after
+                // the underwater sweep. Count snapshot age from confirmation.
+                float delay=state.Impact==GunCycle.Impact.Water
+                    ? (float)GunCycle.WaterTransit(state.Velocity.magnitude) : 0;
+                if (session.Sea.Time - state.ImpactTime <= .4f+delay)
+                {
                     gun.effects.Impact(state.Position,state.Velocity,state.Impact,state.Normal);
+                    gun.sound?.Impact(transform,session.Sea,eyes.transform.position,state,false,index);
+                }
             }
+            gun.sound?.Follow(session.Sea);
             gun.effects.Draw(eyes.transform, session.Sea);
         }
 

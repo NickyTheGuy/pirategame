@@ -43,6 +43,10 @@ namespace PirateGame.Gunnery
         {
             readonly CannonAudio bank;
             readonly AudioSource report,work;
+            AudioSource strike,skim;
+            Vector3 contact,glance;
+            internal bool Striking => strike && strike.isPlaying;
+            internal bool Skipping => skim && skim.isPlaying;
             int next;
             bool hands;
             internal bool Firing => report.isPlaying;
@@ -86,14 +90,60 @@ namespace PirateGame.Gunnery
             {
                 report.Stop();
                 work.Stop();
+                if(strike) strike.Stop();
+                if(skim) skim.Stop();
                 hands=false;
                 next=bank.cues.Length;
             }
 
             internal void Pause(bool pause)
             {
-                if(pause) { report.Pause(); work.Pause(); }
-                else { report.UnPause(); work.UnPause(); }
+                Toggle(report);
+                Toggle(work);
+                Toggle(strike);
+                Toggle(skim);
+                void Toggle(AudioSource source)
+                {
+                    if(!source) return;
+                    if(pause) source.Pause();
+                    else source.UnPause();
+                }
+            }
+
+            // A bounce can still be audible when the same ball hits the hull.
+            // Keep the voices at the two sea positions as the listener sails on.
+            internal void Impact(Transform parent, Ocean.Frame sea, Vector3 listener,
+                in GunBattery.State state, bool skip, int index)
+            {
+                bool wood=!skip && state.Impact==GunCycle.Impact.Wood;
+                if(!skip && !wood && state.Impact!=GunCycle.Impact.Water) return;
+                var point=skip ? state.SkipPoint : state.Position;
+                var local=sea.ToDeck(point);
+                float distance=Vector3.Distance(local,listener);
+                const float range=145;
+                if(distance>=range) return;
+                ref AudioSource voice=ref (skip ? ref skim : ref strike);
+                if(!voice)
+                {
+                    var anchor=new GameObject(skip ? "Ball skip" : "Ball impact").transform;
+                    anchor.SetParent(parent,false);
+                    voice=Source(anchor,skip ? 8 : 14,range,skip ? 91 : 58);
+                }
+                if(skip) glance=point; else contact=point;
+                voice.transform.position=local;
+                voice.clip=bank.clips[skip ? "SeaSkim" : wood ? "HullCrack" : "SeaPlunge"];
+                voice.pitch=.95f+.023f*((state.Shot+3*index)%5);
+                float force=Mathf.Clamp01(state.Velocity.magnitude/GunCycle.Speed);
+                voice.volume=(skip ? .42f : wood ? .72f : .65f)*Mathf.Lerp(.65f,1,force)
+                    *Mathf.InverseLerp(range,90,distance);
+                if(distance<10) voice.Play();
+                else voice.PlayDelayed(distance/343f);
+            }
+
+            internal void Follow(Ocean.Frame sea)
+            {
+                if(Striking) strike.transform.position=sea.ToDeck(contact);
+                if(Skipping) skim.transform.position=sea.ToDeck(glance);
             }
 
             internal void Step(float remaining,float duration,bool staffed,bool crew,float distance)

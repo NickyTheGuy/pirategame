@@ -206,6 +206,11 @@ namespace PirateGame.Shipwright
                 pose.Facing=alert.Bearing;
                 return;
             }
+            if(alert.Active && alert.Cause==CrewReaction.Sound.SplinterFlinch && pose.Feet.y==0)
+            {
+                pose.Facing=alert.Bearing+180;
+                return;
+            }
             if(alert.Active && alert.Cause!=CrewReaction.Sound.SmallArm)
             {
                 int safe=alert.Direction.z>0 ? w.home : bow;
@@ -241,7 +246,8 @@ namespace PirateGame.Shipwright
                 }
                 return;
             }
-            pose.Facing=alert.Active ? alert.Bearing : side*(w.lookout==bow ? 51 : 116);
+            pose.Facing=alert.Active ? (alert.Timber ? alert.Bearing+180 : alert.Bearing) :
+                side*(w.lookout==bow ? 51 : 116);
             if(!alert.Active && (w.pause-=dt)<=0)
             {
                 w.lookout=w.lookout==bow ? w.home : bow;

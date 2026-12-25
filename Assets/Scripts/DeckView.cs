@@ -436,6 +436,7 @@ namespace PirateGame
         // Hinge the existing parts at the hips, knees and shoulders.
         internal sealed class Shipmate
         {
+            internal const float SeatAt=.58f, ShoulderAt=.85f;
             internal Transform Root,body;
             internal readonly Transform[] thighs=new Transform[2],boots=new Transform[2],arms=new Transform[2];
             internal bool Down { get; private set; }
@@ -456,13 +457,13 @@ namespace PirateGame
                 float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
                 bool front=Mathf.Abs(heading)<90;
                 float sign=front ? 1 : -1;
-                float drop=Ease(.10f,.58f),rest=Ease(.42f,.87f);
+                float drop=Ease(.10f,SeatAt),rest=Ease(.42f,.87f);
                 float bend=42*(Ease(.08f,.42f)-rest);
                 float turn=(front ? heading : Mathf.DeltaAngle(180,heading))*drop;
                 Root.SetPositionAndRotation(feet,facing*Quaternion.Euler(0,turn,0));
                 body.localPosition=new Vector3(0,.66f-.46f*drop,.39f*drop*sign);
                 body.localRotation=Quaternion.Euler(12*Ease(.06f,.26f)+
-                    (83*sign-12)*Ease(.26f,.85f)-5*sign*(Ease(.85f,.93f)-Ease(.93f,1.14f)),0,0);
+                    (83*sign-12)*Ease(.26f,ShoulderAt)-5*sign*(Ease(ShoulderAt,.93f)-Ease(.93f,1.14f)),0,0);
                 for(int i=0;i<2;i++)
                 {
                     float side=i*2-1;

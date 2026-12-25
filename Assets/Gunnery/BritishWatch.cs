@@ -260,11 +260,12 @@ namespace PirateGame.Gunnery
                 }
                 else if(alert.Active)
                 {
-                    facing=alert.Bearing;
-                    // Spring away from the actual position, then face the
-                    // disturbance. Never run back toward it to reach home.
+                    facing=alert.Timber ? alert.Bearing+180 : alert.Bearing;
+                    // Step away from danger. Keep the face turned away from
+                    // flying wood even after the first step has finished.
                     goal=feet;
                     if(alert.Cause!=CrewReaction.Sound.SmallArm && alert.Cause!=CrewReaction.Sound.Wounded &&
+                        alert.Cause!=CrewReaction.Sound.SplinterFlinch &&
                         alert.Duration-alert.Remaining<.36f)
                         goal-=alert.Direction;
                 }
@@ -272,7 +273,8 @@ namespace PirateGame.Gunnery
                     facing=Mathf.Atan2(across,Vector2.Dot(bow,delta))*Mathf.Rad2Deg;
 
                 float speed=gun>=0 || rifle || alert.Active ? 2.8f : 1.35f;
-                bool moved=Move(index,i,Vector3.MoveTowards(feet,goal,speed*dt));
+                bool ducking=gun<0 && alert.Active && (alert.Timber || alert.Cause==CrewReaction.Sound.Incoming);
+                bool moved=Move(index,i,Vector3.MoveTowards(feet,goal,speed*dt),ducking);
                 var travel=sailor.Feet-feet;
                 sailor.Action=moved ? TaskAtSea.Walk : TaskAtSea.Ready;
                 if(moved) facing=Mathf.Atan2(travel.x,travel.z)*Mathf.Rad2Deg;
@@ -298,7 +300,7 @@ namespace PirateGame.Gunnery
                 (1 << SparLayer(tier)) | (1 << ShipLayer(ship)),QueryTriggerInteraction.Ignore);
         }
 
-        bool Move(int index,int slot,Vector3 dest)
+        bool Move(int index,int slot,Vector3 dest,bool ducking=false)
         {
             var watch=Watch[index];
             int tier=index/2;
@@ -309,7 +311,11 @@ namespace PirateGame.Gunnery
             if(slot==0 ? (dest-Post(tier,0)).sqrMagnitude>1 :
                 Mathf.Abs(dest.x)>(tier==0 ? 2.48f : tier==1 ? 3.15f : 3.55f)) return false;
             float gap=Mathf.Abs(dest.z-Gate(tier));
-            if(Mathf.Abs(dest.x)<(tier==0 ? .83f : 1.05f) && gap>.58f &&
+            // Leave room for bent knees and forearms at the hatch rope.
+            // A sailor already alongside it can still move parallel or away.
+            float clearance=tier==0 ? .83f : 1.05f;
+            if(ducking && Mathf.Abs(dest.x)<Mathf.Abs(feet.x)) clearance+=.32f;
+            if(Mathf.Abs(dest.x)<clearance && gap>.58f &&
                 gap<(tier==0 ? 3.6f : 4.08f)) return false;
             for(int j=0;j<watch.Length;j++)
                 if(slot!=j && !watch[j].Health.Dead && CharacterBody.Blocks(feet,dest,BodyAt(watch[j])))
