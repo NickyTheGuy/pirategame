@@ -179,9 +179,33 @@ namespace PirateGame
             view.Capture(name);
         }
 
+        // The solo cannon drill hits both a player and a hired pirate.
+        // Capture independently of the photos and the later respawn checks.
+        IEnumerator PirateMix()
+        {
+            Time.captureFramerate=30;
+            using var mix=new CannonPlaytest.Mix("Pirates");
+            for(int i=0;i<210;i++)
+            {
+                yield return new WaitForEndOfFrame();
+                mix.Render();
+            }
+            Time.captureFramerate=0;
+        }
+
         IEnumerator HealthTest()
         {
+            if(solo && view && HasFlag("-soundMix")) StartCoroutine(PirateMix());
             float deadline=Time.realtimeSinceStartup+55;
+            int hurtSounds=0,cries=0,landings=0,weights=0;
+            if(view) Reactions.OnPlay=(cue,distance)=>
+            {
+                if(distance>17) return; // Only the player and hire on this deck.
+                if(cue==SailorAudio.Cue.Hurt) hurtSounds++;
+                if(cue==SailorAudio.Cue.LastBreath) cries++;
+                if(cue==SailorAudio.Cue.FirstContact) landings++;
+                if(cue==SailorAudio.Cue.Weight) weights++;
+            };
             bool hurt=false, recovered=false, killed=false, hireHurt=false, hireKilled=false;
             while (Time.realtimeSinceStartup<deadline)
             {
@@ -218,6 +242,9 @@ namespace PirateGame
                 {
                     yield return null;
                     Verify(GetComponent<GunView>().Fallen(1,2),"British gunner remains down");
+                    Reactions.OnPlay=null;
+                    Verify(hurtSounds==2 && cries==2 && landings==2 && weights==2,
+                        $"player and hire sounds {hurtSounds}/{cries}/{landings}/{weights}");
                     Verify(displayHands.Body(0)?.Settled==false && (LocalId==1 || !player.Figure.Down),
                         "respawn clears the fall");
                 }

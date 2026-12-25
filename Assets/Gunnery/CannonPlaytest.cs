@@ -14,16 +14,16 @@ namespace PirateGame.Gunnery
             readonly int channels=AudioSettings.speakerMode==AudioSpeakerMode.Mono ? 1 : 2;
             float peak;
             int frames;
-            internal Mix()
+            internal Mix(string name="Cannons")
             {
-                if(!AudioRenderer.Start()) throw new System.InvalidOperationException("Cannon audio capture unavailable");
-                output=new System.IO.BinaryWriter(System.IO.File.Create($"Cannons-{AudioSettings.outputSampleRate}-{channels}.f32"));
+                if(!AudioRenderer.Start()) throw new System.InvalidOperationException("Audio capture unavailable");
+                output=new System.IO.BinaryWriter(System.IO.File.Create($"{name}-{AudioSettings.outputSampleRate}-{channels}.f32"));
             }
             internal void Render(bool keep=true)
             {
                 int count=AudioRenderer.GetSampleCountForCaptureFrame()*channels;
                 using var pcm=new Unity.Collections.NativeArray<float>(count,Unity.Collections.Allocator.Temp);
-                if(count==0 || !AudioRenderer.Render(pcm)) throw new System.InvalidOperationException("Empty cannon mix");
+                if(count==0 || !AudioRenderer.Render(pcm)) throw new System.InvalidOperationException("Empty audio mix");
                 if(!keep) return;
                 frames++;
                 for(int i=0;i<count;i++)
@@ -36,8 +36,8 @@ namespace PirateGame.Gunnery
             {
                 AudioRenderer.Stop();
                 output.Dispose();
-                Debug.Log($"Cannon audio frames {frames}, peak {peak:F4}");
-                if(peak<=.05f || peak>=1) Fail("silent or clipped cannon mix");
+                Debug.Log($"Captured audio frames {frames}, peak {peak:F4}");
+                if(peak<=.05f || peak>=1) Fail("silent or clipped mix");
             }
         }
 

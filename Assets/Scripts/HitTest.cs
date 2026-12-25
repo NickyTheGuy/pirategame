@@ -21,6 +21,11 @@ namespace PirateGame
                 // Fire across the gap between ships. Both clients must get the
                 // mark from the fleet snapshot. Only the shooter gets an X.
                 var shooter=crew[1];
+                int grunts=0;
+                if(view) Reactions.OnPlay=(cue,distance)=>
+                {
+                    if(cue==SailorAudio.Cue.Hurt && distance>15) grunts++;
+                };
                 if(LocalId==1) Equip(2);
                 command.Yaw=270;
                 pitch=0;
@@ -47,6 +52,11 @@ namespace PirateGame
                 Verify(Range.Watch[0][2].Reaction.Cause==Shipwright.CrewReaction.Sound.Wounded &&
                     Range.Watch[0][2].Reaction.Active,"shared flinch");
                 if(view) Verify(sight.WoundVisible(0,2),"remote skinned wound");
+                if(view)
+                {
+                    Reactions.OnPlay=null;
+                    Verify(grunts==1,"one shared grunt across the water");
+                }
                 Debug.Log($"Shared hit test passed sailor {LocalId} wound {struck.Bullet.Key} HP {struck.HP}");
                 Application.Quit();
                 yield break;
