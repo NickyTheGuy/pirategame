@@ -6,7 +6,12 @@ namespace PirateGame.Shipwright
     // One shared palette material and one skinned draw per sailor. Purely visual.
     internal sealed class PirateModel
     {
-        static readonly string[] Names={"Sailor","Gunner","Shipwright","Physician","BritishGunner","Captain","BritishShipwright"};
+        static readonly string[] Names={"Sailor","Gunner","Shipwright","Physician","BritishGunner","Captain","BritishShipwright","BritishRifleman"};
+        internal static int British(PatrolRange.WatchRole role) => role switch {
+            PatrolRange.WatchRole.Gunner=>4, PatrolRange.WatchRole.Captain=>5,
+            PatrolRange.WatchRole.Shipwright=>6, PatrolRange.WatchRole.Rifleman=>7,
+            _=>throw new System.ArgumentOutOfRangeException(nameof(role))
+        };
         static readonly GameObject[] Prefabs=new GameObject[Names.Length];
         static Material paint;
         static Texture palette;
@@ -25,7 +30,8 @@ namespace PirateGame.Shipwright
         Vector3 velocity,post;
         float heading,turnSpeed,cycle,stairs,walk,gun,repair,bail,stun,glance;
         bool placed;
-        Transform mallet, pail;
+        Transform mallet, pail, musket;
+        static Material gunstock;
         readonly Joint neck,chest,armL,armR,foreL,foreR,handL,handR,legL,legR,kneeL,kneeR;
         readonly struct Joint
         {
@@ -94,7 +100,7 @@ namespace PirateGame.Shipwright
         }
 
         // Stride advances by deck distance, independent of swell and render rate.
-        internal void Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false)
+        internal void Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false,Item weapon=Item.Empty)
         {
             bool working=target.Action==TaskAtSea.Gun;
             var from=Root.localPosition;
@@ -124,7 +130,7 @@ namespace PirateGame.Shipwright
             cycle=Mathf.Repeat(cycle+delta.magnitude*(1+.74f*Mathf.Abs(stairs))/(Stride*Root.localScale.x),1);
             var forward=Quaternion.Euler(0,heading,0);
             Root.localRotation=working ? Quaternion.Slerp(forward,load.Facing,load.Step*(1-approach)) : forward;
-            Pose(target.Action,time,dt,target.Reaction,load);
+            Pose(target.Action,time,dt,target.Reaction,load,weapon);
         }
 
         // Rig-space point inside the curled fingers authored in CrewModels.py.
@@ -136,12 +142,19 @@ namespace PirateGame.Shipwright
             Mathf.Abs(body.GetBlendShapeWeight(fingersL)-weight)<.01f &&
             Mathf.Abs(body.GetBlendShapeWeight(fingersR)-weight)<.01f;
 
+        Vector3 GripPoint(Joint hand,int side) => hand.bone.position+
+            hand.bone.rotation*Quaternion.Inverse(hand.RestInModel)*(Palm(side)*Root.localScale.x);
+
+        internal bool MusketDrawn => musket && musket.gameObject.activeInHierarchy;
+        internal float MusketGap => MusketDrawn && HandsAt(100) ? Mathf.Max(
+            Vector3.Distance(GripPoint(handR,-1),musket.position),
+            Vector3.Distance(GripPoint(handL,1),musket.TransformPoint(SupportGrip))) : float.PositiveInfinity;
+
         internal float GripError(Transform shaft,int side)
         {
             float Gap(Joint hand,int sign)
             {
-                var p=hand.bone.position+hand.bone.rotation*Quaternion.Inverse(hand.RestInModel)*
-                    (Palm(sign)*Root.localScale.x);
+                var p=GripPoint(hand,sign);
                 return Vector3.Distance(p,shaft.TransformPoint(0,0,GunLoading.GripPoint(side,sign)));
             }
             return HandsAt(100) ? Mathf.Max(Gap(handL,1),Gap(handR,-1)) : float.PositiveInfinity;
@@ -159,7 +172,12 @@ namespace PirateGame.Shipwright
             var palm=deck.rotation*tilt*load.Facing*Quaternion.Euler(-55,0,0)*Quaternion.Euler(0,-90*side,0);
             var ball=load.Ball+load.Facing*new Vector3(side*.055f,.025f,-.055f);
             var grip=Vector3.Lerp(load.Handle(side),ball,offer);
-            var goal=deck.TransformPoint(grip)-palm*Palm(side)*Root.localScale.x;
+            Reach(shoulder,elbow,hand,side,deck.TransformPoint(grip),palm,weight);
+        }
+
+        void Reach(Transform shoulder,Transform elbow,Joint hand,int side,Vector3 grip,Quaternion palm,float weight)
+        {
+            var goal=grip-palm*Palm(side)*Root.localScale.x;
             var upper=elbow.position-shoulder.position;
             var lower=hand.bone.position-elbow.position;
             var ray=goal-shoulder.position;
@@ -177,6 +195,35 @@ namespace PirateGame.Shipwright
             shoulder.localRotation=Quaternion.Slerp(armRest,shoulder.localRotation,weight);
             elbow.localRotation=Quaternion.Slerp(foreRest,elbow.localRotation,weight);
             hand.bone.localRotation=Quaternion.Slerp(wristRest,hand.bone.localRotation,weight);
+        }
+
+        // Carry the stock across the chest. Both grips travel with the rib cage
+        // through the stride, a duck and a wounded stagger.
+        static Vector3 SupportGrip => new(0,.016f,.393f);
+        void CarryMusket()
+        {
+            if(!musket)
+            {
+                var asset="Muskets/"+ItemArt.FirearmAsset(Item.Musket);
+                if(!gunstock)
+                {
+                    gunstock=new Material(Resources.Load<Shader>("Pistols/Flintlock")) {
+                        name="British service musket",hideFlags=HideFlags.HideAndDontSave };
+                    gunstock.SetTexture("_Grain",Resources.Load<Texture>(asset));
+                }
+                musket=new GameObject("Service musket").transform;
+                musket.SetParent(Root,false);
+                musket.localScale=Vector3.one/Root.localScale.x;
+                FirearmView.Mount(asset+"Far",musket,gunstock);
+            }
+            if(!musket.gameObject.activeSelf) musket.gameObject.SetActive(true);
+            var torso=chest.bone.rotation*Quaternion.Inverse(chest.RestInModel);
+            var grip=chest.bone.position+torso*new Vector3(-.134f,.252f,.278f);
+            var barrel=torso*Quaternion.Euler(-51,90,0);
+            musket.SetPositionAndRotation(grip,barrel);
+            Reach(armR.bone,foreR.bone,handR,-1,grip,barrel*Quaternion.Euler(0,0,-21),1);
+            Reach(armL.bone,foreL.bone,handL,1,musket.TransformPoint(SupportGrip),
+                barrel*Quaternion.Euler(0,0,236),1);
         }
 
         // A planted boot travels aft at deck speed for 40% of a stride. Hermite
@@ -204,8 +251,10 @@ namespace PirateGame.Shipwright
             shoe.Turn(-hip-knee+(56-80*u)*arc,0,-roll);
         }
 
-        internal void Pose(TaskAtSea action,float time,float dt=0,CrewReaction alert=default,GunLoading load=default)
+        internal void Pose(TaskAtSea action,float time,float dt=0,CrewReaction alert=default,GunLoading load=default,
+            Item weapon=Item.Empty)
         {
+            bool armed=weapon==Item.Musket;
             bool working=action==TaskAtSea.Gun && load.Side!=0;
             float reload=working ? load.Time : GunCycle.Reload;
             // On a new order unwind the grip before restoring any carried prop.
@@ -214,7 +263,7 @@ namespace PirateGame.Shipwright
                 void Fingers(int index,int side)
                 {
                     float before=body.GetBlendShapeWeight(index);
-                    float after=working ? load.Fingers(side) : Mathf.MoveTowards(before,0,dt*380);
+                    float after=armed ? 100 : working ? load.Fingers(side) : Mathf.MoveTowards(before,0,dt*380);
                     if(before!=after) body.SetBlendShapeWeight(index,after);
                 }
                 Fingers(fingersL,1);
@@ -300,7 +349,9 @@ namespace PirateGame.Shipwright
                 33*pull+12*push-66*kick-64*stun-95*shield-83*scan);
             handL.Turn(hold+3+20*fetch);
             handR.Turn(0);
-            if(handling>0)
+            if(armed) CarryMusket();
+            else if(musket && musket.gameObject.activeSelf) musket.gameObject.SetActive(false);
+            if(!armed && handling>0)
             {
                 // The FBX conversion mirrors authored X in model space.
                 Reach(armL.bone,foreL.bone,handL,1,load);

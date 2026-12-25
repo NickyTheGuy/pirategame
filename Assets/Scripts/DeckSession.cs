@@ -259,7 +259,9 @@ namespace PirateGame
             if (healthDrill) StartCoroutine(HealthTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
             if (HasFlag("-pistolTest")) StartCoroutine(PistolTest());
-            if (solo && (HasFlag("-bayonetDrill") || HasFlag("-musketTest"))) PracticeOnDeck();
+            if (solo && (HasFlag("-bayonetDrill") || HasFlag("-musketTest") || HasFlag("-riflemanDrill")))
+                PracticeOnDeck(HasFlag("-riflemanDrill"));
+            if (solo && HasFlag("-riflemanTest")) StartCoroutine(RiflemanTest());
             if (HasFlag("-musketTest")) StartCoroutine(MusketTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
             if (solo && HasFlag("-watchTest")) StartCoroutine(WatchTest());
@@ -603,18 +605,16 @@ namespace PirateGame
             }
             network.CustomMessagingManager.SendNamedMessageToAll(StateMessage, packet, NetworkDelivery.UnreliableSequenced);
 
-            // Each tier pair and each group of guns fits an unfragmented datagram.
-            for (int tier=0;tier<3;tier++)
+            // Send a hull and its whole watch together. Two large crews no
+            // longer fit in one unfragmented datagram.
+            for (int i=0;i<PatrolBrig.Count;i++)
             {
-                int watchBytes = Range.Watch[tier*2].Length * FastBufferWriter.GetWriteSize<PatrolRange.Watchman>();
-                using var pair=new FastBufferWriter(4+2*(FastBufferWriter.GetWriteSize<PatrolBrig>()+watchBytes),Allocator.Temp);
-                pair.WriteValueSafe(tier);
-                for (int i=tier*2; i<tier*2+2; i++)
-                {
-                    pair.WriteValueSafe(Range.Brigs[i]);
-                    foreach (var hand in Range.Watch[i]) pair.WriteValueSafe(hand);
-                }
-                network.CustomMessagingManager.SendNamedMessageToAll(FleetMessage,pair,NetworkDelivery.UnreliableSequenced);
+                int watchBytes = Range.Watch[i].Length * FastBufferWriter.GetWriteSize<PatrolRange.Watchman>();
+                using var ship=new FastBufferWriter(4+FastBufferWriter.GetWriteSize<PatrolBrig>()+watchBytes,Allocator.Temp);
+                ship.WriteValueSafe(i);
+                ship.WriteValueSafe(Range.Brigs[i]);
+                foreach (var hand in Range.Watch[i]) ship.WriteValueSafe(hand);
+                network.CustomMessagingManager.SendNamedMessageToAll(FleetMessage,ship,NetworkDelivery.UnreliableSequenced);
             }
             for(int start=0;start<Enemy.Guns.Length;start+=8)
             {
@@ -628,14 +628,11 @@ namespace PirateGame
         void ReceiveFleet(ulong sender,FastBufferReader reader)
         {
             if (!Playing || solo || sender!=NetworkManager.ServerClientId) return;
-            reader.ReadValueSafe(out int tier);
-            if ((uint)tier>=3) return;
-            for (int i=tier*2;i<tier*2+2;i++)
-            {
-                reader.ReadValueSafe(out Range.Brigs[i]);
-                for (int j=0; j<Range.Watch[i].Length; j++) reader.ReadValueSafe(out Range.Watch[i][j]);
-                Range.Sync(i);
-            }
+            reader.ReadValueSafe(out int i);
+            if ((uint)i>=PatrolBrig.Count) return;
+            reader.ReadValueSafe(out Range.Brigs[i]);
+            for (int j=0; j<Range.Watch[i].Length; j++) reader.ReadValueSafe(out Range.Watch[i][j]);
+            Range.Sync(i);
         }
 
         void ReceivePatrol(ulong sender,FastBufferReader reader)

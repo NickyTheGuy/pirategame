@@ -58,7 +58,10 @@ namespace PirateGame
             root.gameObject.SetActive(false);
         }
 
-        Transform Mount(string name)
+        Transform Mount(string name) => Mount(name,root,finish);
+
+        // The watch uses the same grip axes and metre scale as a remote player.
+        internal static Transform Mount(string name,Transform root,Material finish)
         {
             var piece=Object.Instantiate(Resources.Load<GameObject>(name),root,false).transform;
             var forward=piece.Find("Forward").position-piece.position;

@@ -149,6 +149,12 @@ namespace PirateGame
                 for(int j=2;j<Range.Watch[id].Length;j++)
                 {
                     var hand=Range.Watch[id][j];
+                    if(hand.Role==PatrolRange.WatchRole.Rifleman)
+                    {
+                        Verify(hand.Gun<0 && hand.Action!=TaskAtSea.Gun && hand.InHand(false)==Item.Musket,
+                            $"{label} rifleman {j} stayed on watch");
+                        continue;
+                    }
                     Verify(hand.Action==TaskAtSea.Gun && hand.Gun>=0 &&
                         PatrolBattery.Side(hand.Gun)==side && PatrolBattery.Tier(hand.Gun)==tier &&
                         (hand.Feet-PatrolBattery.Pivot(hand.Gun)).sqrMagnitude<2.2f*2.2f,
@@ -179,7 +185,7 @@ namespace PirateGame
                 // Leave the line of fire clear but remove the fore gunner.
                 // Only the other pairs on II and III can resume the volley.
                 ally.Position=ship.Ship.Position+Vector2.up*100;
-                ref var casualty=ref Range.Watch[id][^1];
+                ref var casualty=ref Range.Watch[id][PatrolRange.Gunner(fore)];
                 casualty.Health.CannonHit(Vector3.right);
                 casualty.Health.CannonHit(Vector3.right);
                 GunsOnly(300);

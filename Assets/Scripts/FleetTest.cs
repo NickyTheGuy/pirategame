@@ -19,6 +19,8 @@ namespace PirateGame
             for (int i=0;i<6;i++)
             {
                 Range.Brigs[i].Tear(1,new Vector2(.33f,.5f),seededAt);
+                // Distinct end-of-watch samples catch a short or misrouted packet.
+                Range.Watch[i][^1].Health.Damage(i+1);
                 Range.Sync(i);
             }
             Range.JackalHull.Tear(new PatrolRange.Contact { Panel=0 });
@@ -158,8 +160,14 @@ namespace PirateGame
             if(!solo)
             {
                 float deadline=Time.time+50;
-                while(Time.time<deadline && (crew.Count<2 || Range.Brigs[5].Fore.Hits==0)) yield return null;
-                for(int i=0;i<6;i++) Verify(Range.Brigs[i].Fore.Hits==1,"fleet snapshot "+i);
+                while(Time.time<deadline && (crew.Count<2 || System.Array.Exists(Range.Brigs,b=>b.Fore.Hits==0)))
+                    yield return null;
+                for(int i=0;i<6;i++)
+                {
+                    Verify(Range.Brigs[i].Fore.Hits==1,"fleet snapshot "+i);
+                    Verify(Range.Watch[i][^1].Health.HP==99-i,"rifleman snapshot "+i);
+                }
+                CheckRiflemen();
                 Verify(Range.JackalHull.Health(0)==75,"player sail snapshot");
                 yield return new WaitForSeconds(1);
                 mendForTest=true;

@@ -6,8 +6,18 @@ namespace PirateGame.Gunnery
 {
     internal sealed partial class PatrolRange
     {
-        // The first two posts are the captain and shipwright. Each subsequent
-        // post serves the two ports at the same longitudinal station on II/III.
+        internal enum WatchRole : byte { Captain, Shipwright, Gunner, Rifleman }
+
+        // After the captain, shipwright and working battery, keep sentries in
+        // short lanes clear of the gunners' crossings. Metres in each hull.
+        static readonly Vector3[][] RiflePosts = {
+            new Vector3[] { new(1.94f,0,.75f) },
+            new Vector3[] { new(2.52f,0,2.1f), new(-1.78f,0,-7.12f), new(1.78f,0,-7.12f) },
+            new Vector3[] { new(2.86f,0,.37f), new(-2.86f,0,.37f), new(1.18f,0,10.54f),
+                new(-2.49f,0,-6.25f), new(2.49f,0,-6.25f),
+                new(-1.86f,1.1f,-12.68f), new(1.86f,1.1f,-12.68f) }
+        };
+
         internal struct Watchman : INetworkSerializeByMemcpy
         {
             internal Vector3 Feet;
@@ -16,6 +26,9 @@ namespace PirateGame.Gunnery
             internal short Facing;
             internal TaskAtSea Action;
             internal sbyte Gun;
+            internal WatchRole Role;
+            internal Item Weapon;
+            internal Item InHand(bool boarded) => Role==WatchRole.Rifleman || boarded ? Weapon : Item.Empty;
         }
         internal readonly Watchman[][] Watch = new Watchman[PatrolBrig.Count][];
         PatrolBattery watchBattery;
@@ -55,7 +68,10 @@ namespace PirateGame.Gunnery
                     crew[i].Reaction.Hear(BodyAt(crew[i]),from,to,cause);
         }
 
-        internal static Vector3 Post(int tier, int slot)
+        // Tier I shares one gunner. Larger ships have one per opposing pair.
+        static int FirstRifleman(int tier) => 1 + Gunner(PatrolBattery.Start(tier+1)-1);
+
+        static Vector3 Post(int tier, int slot)
         {
             if (slot == 0) return tier switch {
                 0 => new Vector3(0,.45f,-9.545f),
@@ -63,6 +79,8 @@ namespace PirateGame.Gunnery
                 _ => new Vector3(0,1.1f,-13.169f)
             };
             if (slot == 1) return new Vector3(-1.06f,0,tier == 0 ? 6.28f : tier == 1 ? 7.81f : 10.67f);
+            int sentry=slot-FirstRifleman(tier);
+            if (sentry>=0) return RiflePosts[tier][sentry];
             var pivot = PatrolBattery.Pivot(PatrolBattery.Start(tier) + slot - 2);
             float x = tier == 0 ? 1.154f : tier == 1 ? 1.4f : -pivot.x - 1.62f;
             return new Vector3(x,0,pivot.z + (tier == 0 ? -.887f : .135f));
@@ -71,10 +89,16 @@ namespace PirateGame.Gunnery
         void Muster(int index)
         {
             int tier = index/2;
-            int gunners = tier == 0 ? 1 : (PatrolBattery.Start(tier+1)-PatrolBattery.Start(tier))/2;
-            var watch = Watch[index] = new Watchman[2 + gunners];
+            int first=FirstRifleman(tier);
+            var watch = Watch[index] = new Watchman[first+RiflePosts[tier].Length];
             for (int i=0; i<watch.Length; i++)
-                watch[i]=new Watchman { Feet=Post(tier,i), Facing=(short)(i==0 ? 0 : i==1 ? -81 : 84), Gun=-1 };
+            {
+                var feet=Post(tier,i);
+                var role=i==0 ? WatchRole.Captain : i==1 ? WatchRole.Shipwright :
+                    i<first ? WatchRole.Gunner : WatchRole.Rifleman;
+                watch[i]=new Watchman { Feet=feet, Facing=(short)(i==0 ? 0 : feet.x<0 ? -81 : 84),
+                    Role=role, Weapon=Item.Musket, Gun=-1 };
+            }
         }
 
         internal static int Gunner(int gun) => PatrolBattery.Tier(gun)==0 ? 2 : 2+PatrolBattery.Slot(gun);
@@ -112,6 +136,11 @@ namespace PirateGame.Gunnery
             facing=sign*(slot==0 ? 54 : slot==1 ? 78 : 108);
             if(slot==0) return home+Vector3.right*(.74f*sign);
             if(slot==1) return home+Vector3.forward*(sign*.64f-.27f);
+            if(slot>=FirstRifleman(tier))
+            {
+                facing=Mathf.Sign(home.x)*(90+24*sign);
+                return home+Vector3.forward*(sign*.32f);
+            }
             float length=tier==0 ? 1.2f : .75f;
             return home+Vector3.forward*(sign*length);
         }
@@ -163,12 +192,13 @@ namespace PirateGame.Gunnery
                     continue;
                 }
 
-                if(i>=2) home.x=Mathf.Sign(feet.x)*Mathf.Abs(home.x);
+                bool gunner=sailor.Role==WatchRole.Gunner;
+                if(gunner) home.x=Mathf.Sign(feet.x)*Mathf.Abs(home.x);
                 var goal=Lookout(tier,i,ship.Seconds+index*.83f+i*1.34f,home,out float facing);
                 var alert=sailor.Reaction;
                 int gun=-1;
                 bool loading=prior>=0 && battery!=null && battery.Guns[prior].Remaining>0;
-                if(i>=2 && (fighting || loading))
+                if(gunner && !brig.Boarded && (fighting || loading))
                 {
                     // Hold a side while the target passes across the bow.
                     int side=Mathf.Abs(across)<3 ? (feet.x>=0 ? 1 : -1) : across>0 ? 1 : -1;
@@ -189,7 +219,7 @@ namespace PirateGame.Gunnery
                     if(alert.Cause!=CrewReaction.Sound.SmallArm && alert.Duration-alert.Remaining<.36f)
                         goal-=alert.Direction;
                 }
-                else if(fighting && i==0)
+                else if(fighting && (i==0 || sailor.Role==WatchRole.Rifleman))
                     facing=Mathf.Atan2(across,Vector2.Dot(bow,delta))*Mathf.Rad2Deg;
 
                 float speed=gun>=0 || alert.Active ? 2.8f : 1.35f;
@@ -212,6 +242,9 @@ namespace PirateGame.Gunnery
             int tier=index/2;
             var feet=watch[slot].Feet;
             if(feet==dest) return false;
+            // Keep sentries out of the reload lanes, even on a near miss.
+            if(watch[slot].Role==WatchRole.Rifleman && (dest-Post(tier,slot)).sqrMagnitude>.52f*.52f)
+                return false;
             // Keep the captain on the raised stern. Test the actual gun,
             // rail and spar geometry for both walking and knockback.
             if(slot==0 ? (dest-Post(tier,0)).sqrMagnitude>1 :
