@@ -272,7 +272,8 @@ namespace PirateGame
             else if (helmTest) StartCoroutine(HelmTest());
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
             if (HasFlag("-boardingTest") || HasFlag("-boardingDrill")) StartCoroutine(BoardingTrial());
-            if (soloBoardingTest || solo && HasFlag("-soloBoardingDrill")) StartCoroutine(SoloBoardingTrial());
+            if (pairedBoardingTest || solo && (HasFlag("-pairedBoardingDrill") || HasFlag("-soloBoardingDrill")))
+                StartCoroutine(PairedBoardingTrial());
             if (solo && HasFlag("-grappleTest")) StartCoroutine(GrappleChecks());
             if (healthDrill) StartCoroutine(HealthTest());
             if (splinterDrill) StartCoroutine(SplinterTest());
@@ -463,9 +464,9 @@ namespace PirateGame
             if (healthDrill && !Hull.Lost) StageHealthTest();
             if (splinterDrill && !Hull.Lost) StageSplinters();
             if (boardingTest && !Hull.Lost) StageBoarding();
-            if (soloBoardingTest && !solo && trialStep==0 && crew.Count==2)
+            if (pairedBoardingTest && !solo && trialStep==0 && crew.Count==2)
             {
-                SetSoloDrill(crew[1]);
+                SetPairedDrill(crew[1]);
                 trialStep++;
             }
             if (!Hull.Lost) Simulate(Time.fixedDeltaTime);

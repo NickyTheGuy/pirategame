@@ -634,21 +634,13 @@ namespace PirateGame.Shipwright
             }
             else if(action==TaskAtSea.Plank)
             {
-                var lift=new Boarding.Lift(workAge,role==Player);
+                var lift=new Boarding.Lift(workAge);
                 drop+=.422f*lift.Grip+.095f*lift.Dip+.035f*lift.Hold;
                 back+=.165f*lift.Grip+.05f*lift.Dip-.048f*(lift.Push-lift.LetGo);
                 sideStep=Mathf.Clamp01(18*(lift.Carry*(1-lift.Carry)+lift.Shift*(1-lift.Shift)));
                 if(sideStep>0)
                 {
-                    if(role==Player)
-                    {
-                        // Walk behind the end, then side-step toward the bow.
-                        bool across=lift.Shift<1;
-                        direction=across ? 1 : 0;
-                        cross=across ? 0 : -.54f*Mathf.Sign(Root.forward.x);
-                        phase=Mathf.Repeat(across ? 2*lift.Shift : 3*lift.Carry,1);
-                    }
-                    else if(lift.Shift<1)
+                    if(lift.Shift<1)
                     {
                         direction=0;
                         cross=.43f*Mathf.Sign(Root.position.x*Root.forward.z);

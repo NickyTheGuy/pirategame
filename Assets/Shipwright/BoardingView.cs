@@ -13,7 +13,6 @@ namespace PirateGame.Shipwright
         Transform board;
         float liftTime;
         int workingSide;
-        bool captainLift;
         Vector3 landing;
         Material iron,brass,oak,edge,glint;
         readonly MeshRenderer[] collars=new MeshRenderer[4];
@@ -217,8 +216,7 @@ namespace PirateGame.Shipwright
             if(f.Stage==Phase.Lay || f.Bridged)
             {
                 workingSide=f.Side;
-                if(!f.Bridged) captainLift=deck.WorkingCaptain(f.Captain);
-                liftTime=f.Bridged ? Boarding.PlankSeconds : f.LiftAge;
+                liftTime=f.Bridged ? Boarding.PlankSeconds : f.Clock;
                 landing=span.End-f.Near;
             }
             else if(liftTime>0)
@@ -228,7 +226,7 @@ namespace PirateGame.Shipwright
             }
             else return;
 
-            var lift=new Boarding.Lift(liftTime,captainLift);
+            var lift=new Boarding.Lift(liftTime);
             // The same end always points to starboard, even on the return trip.
             int side=workingSide;
             var carried=lift.Position(side);
@@ -293,8 +291,8 @@ namespace PirateGame.Shipwright
                 linkInHand.gameObject.SetActive(false);
                 var rack=a+new Vector3(-side*.10f,.16f,0);
                 var facing=Quaternion.Euler(0,side*90,0);
-                bool caught=side==f.Side && (f.Caught & (1<<slot))!=0;
-                bool casting=side==f.Side && (f.Casting & (1<<slot))!=0;
+                bool caught=side==f.Side && f.Caught;
+                bool casting=side==f.Side && f.Stage==Phase.Cast;
                 if(!caught && !casting)
                 {
                     held[i]=false;
