@@ -25,7 +25,7 @@ namespace PirateGame
 
         internal const float Reach=13, Lane=1.58f, HalfWidth=.54f;
         internal const float Pickup=.36f, Windup=1.16f, Flight=.92f, CastSeconds=Windup+Flight;
-        internal const float PlankSeconds=2.96f, CheerSeconds=4;
+        internal const float PlankSeconds=2.96f, CaptainSeconds=3.62f, CheerSeconds=4;
         // One transverse plank, with room for the forward hand behind the mast.
         internal const float StowZ=-1.82f, Length=2.53f, Thickness=.124f, Passage=1.32f;
         internal const float StepFoot=1.46f, StepTop=2.45f, Rail=2.82f, RailHeight=1.02f;
@@ -46,19 +46,24 @@ namespace PirateGame
         // the board. All tracks are sampled from the same phase clock.
         internal const float LiftAt=.62f, ReleaseAt=2.48f, Handle=.63f, HandleDepth=.06f;
         internal const float GripWidth=.19f;
+        // The two outer iron cleats run across the short ends of the board.
+        internal const float EndCleat=.438f, CleatHeight=.035f, EndGrip=.215f, UprightAngle=82;
         internal readonly struct Lift
         {
             internal readonly float Grip, Raise, Shift, Carry, Dip, Push, Throw, LetGo, Hold, Tilt;
-            internal Lift(float age)
+            readonly bool captain;
+            internal Lift(float age,bool captain=false)
             {
+                this.captain=captain;
                 float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,age));
                 Raise=Ease(LiftAt,1.34f);
                 Grip=Ease(.04f,LiftAt)-Raise;
-                Shift=Ease(.70f,1.35f);
-                Carry=Ease(1.32f,2.22f);
-                // Raise the outer tip to pass between the mast and shrouds.
-                // Wait for the trailing edge to clear before setting it level.
-                Tilt=52*(Ease(.92f,1.35f)-Ease(1.88f,2.23f));
+                // One person has to walk behind the short end. Stand the
+                // timber up until its trailing edge clears the shrouds.
+                Shift=Ease(.70f,captain ? 1.48f : 1.35f);
+                Carry=Ease(1.32f,captain ? 2.14f : 2.22f);
+                Tilt=captain ? UprightAngle*(Ease(.78f,1.34f)-Ease(1.94f,2.42f))
+                    : 52*(Ease(.92f,1.35f)-Ease(1.88f,2.23f));
                 Push=Ease(2.24f,ReleaseAt);
                 Dip=Ease(2.02f,2.24f)-Push;
                 Throw=Mathf.Clamp01((age-ReleaseAt)/(PlankSeconds-ReleaseAt));
@@ -66,11 +71,26 @@ namespace PirateGame
                 Hold=Ease(.42f,LiftAt)-Ease(ReleaseAt-.04f,ReleaseAt+.08f);
             }
             internal float Z => Mathf.Lerp(StowZ,Lane,Carry);
-            internal float Height => Thickness+1.15f*Raise-.16f*Dip+.18f*Push;
-            internal float Centre => Passage*Shift-.06f*Dip+.30f*Push;
-            internal float Stance => Passage*Shift+.09f*Push;
+            internal float Stance => captain
+                ? Mathf.Lerp(-EndCleat*Length-.46f,1.10f,Shift)+.30f*Push
+                : Passage*Shift+.09f*Push;
             internal float Reach => .30f+.04f*Raise;
             internal Quaternion Rotation(int side) => Quaternion.Euler(-Tilt*side,90,0);
+
+            // Both the palm solve and the timber pivot on the near cleat.
+            internal float Upright => Tilt/UprightAngle;
+            internal Vector3 EndHand(int hand) => new(hand*EndGrip,
+                Thickness+CleatHeight+1.15f*Raise-.309f*Upright-.095f*Dip+.137f*Push,
+                .46f-.095f*Upright+.115f*Push);
+
+            internal Vector3 Position(int side)
+            {
+                if(!captain) return new Vector3(side*(Passage*Shift-.06f*Dip+.30f*Push),
+                    Thickness+1.15f*Raise-.16f*Dip+.18f*Push,Z);
+                var hand=EndHand(0);
+                var cleat=new Vector3(0,CleatHeight,-side*EndCleat*Length);
+                return new Vector3(side*(Stance+hand.z),hand.y,Z)-Rotation(side)*cleat;
+            }
 
             // Pitch the two grips around the centre of the same rigid board.
             // Each carrier sees the uphill end on a different side.
@@ -78,7 +98,8 @@ namespace PirateGame
             {
                 var grip=Quaternion.AngleAxis(outward*Tilt,Vector3.forward)*
                     new Vector3(hand*GripWidth,-HandleDepth,Reach);
-                return grip+new Vector3(outward*(Centre-Stance),Height,0);
+                var board=Position(1);
+                return grip+new Vector3(outward*(board.x-Stance),board.y,0);
             }
         }
         internal static float Heave(float age) => .5f-.5f*Mathf.Cos(Mathf.Max(0,age-.28f)*5.6f);
@@ -90,7 +111,7 @@ namespace PirateGame
         internal static float Post(int i) => Lane+(i==0 ? -1.15f : 1.15f);
         internal static Vector3 Chain(int side,int i) => new(side*2.61f,.92f,Post(i));
         // The aft hand walks forward. The forward hand backs toward the bow.
-        // A single worker uses the forward edge, clear of the mast and stairs.
+        // A lone hire uses the forward edge. The captain works the short end.
         internal static int CarrierEdge(int i,bool single) => single || i==1 ? 1 : -1;
         internal float WorkFacing(int i,bool single)
         {
@@ -99,6 +120,13 @@ namespace PirateGame
             return CarrierEdge(i,false)>0 ? 180 : 0;
         }
         internal Vector3 Station(int i) => new(Side*1.97f,Footing(Side*1.97f,Post(i)),Post(i));
+        internal float LiftAge => Progress*PlankSeconds;
+        internal Vector3 CaptainPosition(int post)
+        {
+            if(Stage!=Phase.Lay) return Station(post);
+            var lift=new Lift(LiftAge,true);
+            return new Vector3(Side*lift.Stance,0,lift.Z);
+        }
         internal Vector3 WorkPosition(int i,bool single=false)
         {
             if(Stage!=Phase.Lay) return Station(i);

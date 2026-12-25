@@ -141,8 +141,22 @@ namespace PirateGame.Shipwright
 
         void CarryPlank(float age)
         {
-            var lift=new Boarding.Lift(age);
+            var lift=new Boarding.Lift(age,role==Player);
             float reach=Ease(age,.03f,.56f)-lift.LetGo;
+            if(role==Player)
+            {
+                float press=lift.Push-lift.LetGo;
+                chest.Turn(10+68*lift.Grip+9*lift.Dip+15*press);
+                neck.Turn(-26*lift.Grip-12*press,-Mathf.Sign(Root.forward.x)*lift.Tilt*.42f);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    var target=lift.EndHand(side);
+                    target.y+=.85f*(1-reach)-1.3f*lift.LetGo;
+                    var palm=Quaternion.Euler(-80+37*lift.Grip-.21f*lift.Tilt,0,0)*Quaternion.Euler(0,-90*side,0);
+                    Hold(side,target,palm,lift.Hold,reach);
+                }
+                return;
+            }
             // Face one another across the timber. The outboard stroke goes
             // to one carrier's left and the other carrier's right.
             float outward=Mathf.Sign(Root.position.x*Root.forward.z);

@@ -10,6 +10,7 @@ namespace PirateGame
     {
         readonly bool boardingTest=HasFlag("-boardingTest");
         readonly bool soloBoardingTest=HasFlag("-soloBoardingTest");
+        readonly int drillSide=HasFlag("-portBoarding") ? -1 : 1;
         int trialStep;
         float trialClock;
 
@@ -26,17 +27,21 @@ namespace PirateGame
         float worstGap;
         void CheckGrip(PirateModel worker,Transform plank,int edge)
         {
-            if(worker==null || fight.Stage!=Phase.Lay || fight.Clock<Boarding.LiftAt ||
-                fight.Clock>Boarding.ReleaseAt) return;
-            Verify(edge*(worker.Root.position.z-plank.position.z)>Boarding.HalfWidth &&
+            if(worker==null || fight.Stage!=Phase.Lay || fight.LiftAge<Boarding.LiftAt ||
+                fight.LiftAge>Boarding.ReleaseAt) return;
+            if(edge==0) Verify(worker.Root.forward.x*fight.Side>.99f &&
+                (plank.position.x-worker.Root.position.x)*fight.Side>0,"captain pushes from the inboard end");
+            else Verify(edge*(worker.Root.position.z-plank.position.z)>Boarding.HalfWidth &&
                 edge*worker.Root.forward.z<-.95f,"carrier faces inward from assigned edge");
-            float Gap(Vector3 grip)
+            float Gap(Vector3 grip,int hand)
             {
                 var p=plank.InverseTransformPoint(grip);
+                if(edge==0) return new Vector3(p.x-hand*fight.Side*Boarding.EndGrip,p.y-Boarding.CleatHeight,
+                    (p.z+fight.Side*Boarding.EndCleat)*Boarding.Length).magnitude;
                 return new Vector3(p.x+edge*Boarding.Handle,p.y+Boarding.HandleDepth,
                     Mathf.Abs(p.z)*Boarding.Length-Boarding.GripWidth).magnitude;
             }
-            float gap=Mathf.Max(Gap(worker.CastingHand),Gap(worker.ThrowHand));
+            float gap=Mathf.Max(Gap(worker.CastingHand,1),Gap(worker.ThrowHand,-1));
             if(gap>worstGap+.001f)
             {
                 worstGap=gap;
@@ -125,8 +130,8 @@ namespace PirateGame
 
         void SetSoloDrill(Sailor captain)
         {
-            Range.Brigs[0].Position=new Vector2(13.4f,-1);
-            captain.Pose.Feet=new Vector3(1.55f,0,Boarding.Post(0));
+            Range.Brigs[0].Position=new Vector2(drillSide*13.4f,-1);
+            captain.Pose.Feet=new Vector3(drillSide*1.55f,0,Boarding.Post(0));
             Inventory.Move(Chest,0,captain.Bag,2);
         }
 
@@ -136,7 +141,7 @@ namespace PirateGame
         {
             if(solo) SetSoloDrill(crew[LocalId]);
             bool operatorView=LocalId==1;
-            command.Yaw=operatorView ? 90 : 16;
+            command.Yaw=operatorView ? drillSide*90 : 16;
             pitch=operatorView ? 28 : 6;
             if(!soloBoardingTest) yield break;
             helmTest=true;
@@ -150,7 +155,7 @@ namespace PirateGame
             using var mix=clip ? new CannonPlaytest.Mix("Solo") : null;
             var end=view ? new WaitForEndOfFrame() : null;
             int frame=0,mask=0;
-            bool ordered=false;
+            bool ordered=false,gripped=false,carried=false;
             float deadline=Time.realtimeSinceStartup+(clip ? 280 : 48);
             var last=Phase.Free;
             var plank=view ? view.Ship.Find("Boarding gear/Boarding plank") : null;
@@ -163,7 +168,7 @@ namespace PirateGame
                     if(sailing.Ship.Seconds>.42f) view.Capture($"Film/Frame{frame++:0000}");
                 }
                 if(!crew.TryGetValue(1,out var captain)) continue;
-                if(operatorView && !ordered && sailing.Ship.Seconds>1 && InRangeSide==1 && captain.Pose.Feet.x>1.4f)
+                if(operatorView && !ordered && sailing.Ship.Seconds>1 && InRangeSide==drillSide && captain.Pose.Feet.x*drillSide>1.4f)
                 {
                     OrderGrapple();
                     ordered=true;
@@ -183,7 +188,7 @@ namespace PirateGame
                 {
                     Verify(mask==3 && !WorkingCaptain(LocalId) && !StationLocked &&
                         (!view || !operatorView || firstPerson!=null && !firstPerson.Root.gameObject.activeSelf),"captain released at landing");
-                    Verify(worstGap<.04f,"captain's hands on the plank");
+                    Verify((!view || gripped && carried) && worstGap<.04f,"both hands on the narrow end");
                     Debug.Log("Solo boarding passed");
                     Application.Quit();
                     yield break;
@@ -191,7 +196,23 @@ namespace PirateGame
                 if(view)
                 {
                     CheckDirection(plank);
-                    CheckGrip(operatorView ? firstPerson : captain.Figure?.Rig,plank,1);
+                    var worker=operatorView ? firstPerson : captain.Figure?.Rig;
+                    CheckGrip(worker,plank,0);
+                    if(fight.Stage==Phase.Lay && worker!=null)
+                    {
+                        if(!gripped && fight.LiftAge>=Boarding.LiftAt)
+                        {
+                            gripped=true;
+                            if(!operatorView) CrewPlaytest.Picture(view,"EndGrip",
+                                new Vector3(drillSide*.1f,1.7f,-3.95f),new Vector3(-drillSide*1.28f,.55f,-1.82f));
+                        }
+                        if(!carried && fight.LiftAge>1.54f)
+                        {
+                            carried=true;
+                            if(!operatorView) CrewPlaytest.Picture(view,"EndCarry",
+                                new Vector3(drillSide*2.18f,2.31f,-4.24f),new Vector3(drillSide*1.3f,1.49f,-1.25f));
+                        }
+                    }
                 }
             }
             Verify(false,"solo boarding timeout");
@@ -446,7 +467,7 @@ namespace PirateGame
                 {
                     fitted.Clock=tick*.01f;
                     var lift=new Boarding.Lift(fitted.Clock);
-                    var centre=new Vector3(side*lift.Centre,lift.Height,lift.Z);
+                    var centre=lift.Position(side);
                     var end=centre+lift.Rotation(side)*new Vector3(0,0,-side*Boarding.Length*.5f);
                     var bottom=end-lift.Rotation(side)*Vector3.up*Boarding.Thickness;
                     Verify(bottom.y>=-.001f,"plank stays above the deck");
@@ -458,6 +479,28 @@ namespace PirateGame
                         var worker=fitted.WorkPosition(i);
                         Verify(worker.sqrMagnitude>.73f*.73f,"carrier clears the mast");
                         if(worker.z>.78f) Verify(worker.x*side>1.08f,"carrier clears hold handrail");
+                    }
+                }
+                // Walk the mirrored solo lift through both short ends. The
+                // same cleat must stay beneath the hands even at full pitch.
+                fitted.Begin(Phase.Lay,Boarding.CaptainSeconds);
+                for(int tick=0;tick<=248;tick++)
+                {
+                    fitted.Clock=tick*.01f*Boarding.CaptainSeconds/Boarding.PlankSeconds;
+                    var lift=new Boarding.Lift(fitted.LiftAge,true);
+                    var feetAtEnd=fitted.CaptainPosition(0);
+                    var centre=lift.Position(side);
+                    var rotation=lift.Rotation(side);
+                    var corner=centre+rotation*new Vector3(0,-Boarding.Thickness,-side*Boarding.Length*.5f);
+                    Verify(corner.y>=-.001f && feetAtEnd.sqrMagnitude>.73f*.73f,"solo lift clears deck and mast");
+                    if(Mathf.Abs(centre.z)<1.04f)
+                        Verify(centre.x*side>1.38f && feetAtEnd.x*side>1.01f,"pass the collar and hatch");
+                    for(int hand=-1;hand<=1;hand+=2)
+                    {
+                        var cleat=centre+rotation*new Vector3(side*hand*Boarding.EndGrip,
+                            Boarding.CleatHeight,-side*Boarding.EndCleat*Boarding.Length);
+                        var palm=feetAtEnd+Quaternion.Euler(0,90*side,0)*lift.EndHand(hand);
+                        Verify((palm-cleat).sqrMagnitude<.000001f,"captain holds the inside short end");
                     }
                 }
                 var motion=new DeckLayout.Motion();

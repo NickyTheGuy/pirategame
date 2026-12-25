@@ -13,6 +13,7 @@ namespace PirateGame.Shipwright
         Transform board;
         float liftTime;
         int workingSide;
+        bool captainLift;
         Vector3 landing;
         Material iron,brass,oak,edge,glint;
         readonly MeshRenderer[] collars=new MeshRenderer[4];
@@ -165,13 +166,29 @@ namespace PirateGame.Shipwright
             }
             // Run the grain down the long timbers and across the cleats.
             for(int j=-2;j<=2;j++)
-                Bar(board,new Vector3(.215f*j,-Boarding.Thickness*.5f,0),
-                    new Vector3(1,Boarding.Thickness,.212f),j%2==0 ? edge : oak).localRotation=Quaternion.Euler(0,90,0);
+            {
+                void Timber(float centre,float length,float depth=Boarding.Thickness)
+                {
+                    Bar(board,new Vector3(.215f*j,depth*.5f-Boarding.Thickness,centre),
+                        new Vector3(length,depth,.212f),j%2==0 ? edge : oak).localRotation=Quaternion.Euler(0,90,0);
+                }
+                if(j%2==0) { Timber(0,1); continue; }
+                // Shallow pockets under the iron leave room to curl the
+                // fingers, without a raised handle across the walking path.
+                const float pocket=.037f, cap=.5f-Boarding.EndCleat-pocket;
+                Timber(0,2*(Boarding.EndCleat-pocket));
+                for(int end=-1;end<=1;end+=2)
+                {
+                    Timber(end*Boarding.EndCleat,2*pocket,.049f);
+                    Timber(end*(.5f-cap*.5f),cap);
+                }
+            }
             for(int j=-3;j<=3;j++)
             {
-                Bar(board,new Vector3(0,.012f,j*.146f),new Vector3(1.09f,.035f,.026f),Mathf.Abs(j)==3 ? iron : oak);
+                float along=j*Boarding.EndCleat/3;
+                Bar(board,new Vector3(0,.012f,along),new Vector3(1.09f,.035f,.026f),Mathf.Abs(j)==3 ? iron : oak);
                 for(int k=-1;k<=1;k+=2)
-                    Bar(board,new Vector3(k*.44f,.033f,j*.146f),new Vector3(.047f,.016f,.019f),brass);
+                    Bar(board,new Vector3(k*.44f,.033f,along),new Vector3(.047f,.016f,.019f),brass);
             }
         }
 
@@ -200,7 +217,8 @@ namespace PirateGame.Shipwright
             if(f.Stage==Phase.Lay || f.Bridged)
             {
                 workingSide=f.Side;
-                liftTime=f.Bridged ? Boarding.PlankSeconds : f.Clock;
+                if(!f.Bridged) captainLift=deck.WorkingCaptain(f.Captain);
+                liftTime=f.Bridged ? Boarding.PlankSeconds : f.LiftAge;
                 landing=span.End-f.Near;
             }
             else if(liftTime>0)
@@ -210,10 +228,10 @@ namespace PirateGame.Shipwright
             }
             else return;
 
-            var lift=new Boarding.Lift(liftTime);
+            var lift=new Boarding.Lift(liftTime,captainLift);
             // The same end always points to starboard, even on the return trip.
             int side=workingSide;
-            var carried=new Vector3(side*lift.Centre,lift.Height,lift.Z);
+            var carried=lift.Position(side);
             var rest=new Vector3(side*Boarding.Rail,Boarding.RailHeight,Boarding.Lane)+
                 landing.normalized*(Boarding.Length*.5f);
             float arc=4*lift.Throw*(1-lift.Throw);

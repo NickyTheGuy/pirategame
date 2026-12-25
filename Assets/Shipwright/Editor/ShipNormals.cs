@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     // across a curve, retaining square joints, end caps and opposite faces.
     sealed class ShipNormals : AssetPostprocessor
     {
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -44,13 +44,13 @@ namespace PirateGame.Shipwright
                 float x=Mathf.Abs(p.x),side=Mathf.Sign(p.x);
                 if(part.name=="Running tackle")
                 {
-                    // Lead the low diagonal over the shroud at (2.44,2.56)
+                    // Lead the low diagonal over the shroud at (2.16,3.59)
                     // before it drops to the belaying pin. Keep both ends fixed.
                     if(x<.32f || x>2.3f || p.z<-.74f || p.z>-.54f || p.y>2.55f || p.y<1) continue;
                     float t=Mathf.Round(x/.374f)/6;
-                    p.x+=side*.195f*t;
-                    p.y+=t*(1.765f-.25f*t);
-                    p.z+=.03f*t;
+                    p.x-=side*.085f*t;
+                    p.y+=t*(2.795f-.25f*t);
+                    p.z+=.104f*t;
                 }
                 else if(part.name=="Weather deck - hatch opening")
                 {
