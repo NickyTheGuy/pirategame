@@ -26,8 +26,8 @@ namespace PirateGame
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
-            // Shared armory, cut direction and British rifle fire timing and elevation.
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 27, EnableSceneManagement = false };
+            // Includes the boarding order, shared phases and crew combat poses.
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 28, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }

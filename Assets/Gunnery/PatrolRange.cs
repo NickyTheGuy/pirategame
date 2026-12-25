@@ -377,7 +377,7 @@ namespace PirateGame.Gunnery
                     brig=fresh;
                     Sync(i);
                 }
-                Slide(ref ship.Position, forward, Jackal, brig, ship.Seconds);
+                if(!brig.Boarded) Slide(ref ship.Position, forward, Jackal, brig, ship.Seconds);
             }
             ship.Slide = (ship.Position - before) / dt;
         }
@@ -436,7 +436,7 @@ namespace PirateGame.Gunnery
                     var shot = new CharacterSweep(from,delta,found || blade ? hit.distance : float.PositiveInfinity);
                     var watch = Watch[i];
                     for (int j=0; j<watch.Length; j++)
-                        if (!watch[j].Health.Dead) shot.Test((ulong)j,BodyAt(watch[j]));
+                        if (!watch[j].Health.Dead) shot.Test((ulong)j,BodyAt(watch[j]),Boarding.KneeDrop*watch[j].Crouch(start));
                     if (shot.Found)
                     {
                         float time = Mathf.Lerp(start,end,shot.Fraction);

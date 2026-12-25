@@ -9,7 +9,7 @@
 
 A fresh voyage stocks one service, one fine and one officer’s musket. The director chose 75 damage per shot and 35 per thrust against British sailors only. All three have the same handling. Firearms leave hulls, sails, hires and players unharmed. A thrust never spends a shot. Swapping, stowing, taking a station or being stunned interrupts a reload. After re-equipping, start a fresh reload if needed.
 
-**Practice at close range.** Launch with `-solo -bayonetDrill` for an optional British sparring partner on the Jackal’s upper deck, just aft of the mast on the port side. Collect a musket from the usual place. Try a shot followed by a thrust or three thrusts. The partner stands still, takes pistol, musket and bayonet damage and returns after ten seconds once the spot is clear. This partner only appears in the drill. Ordinary British sailors stay aboard their ships until boarding is available. Look for an exposed sailor on the quiet brig to port for ranged practice.
+**Practice at close range.** Launch with `-solo -bayonetDrill` for an optional British sparring partner on the Jackal’s upper deck, just aft of the mast on the port side. Collect a musket from the usual place. Try a shot followed by a thrust or three thrusts. The partner stands still, takes pistol, musket and bayonet damage and returns after ten seconds once the spot is clear. This partner only appears in the drill. British sailors defend their own deck during boarding. Look for an exposed sailor on the quiet brig to port for ranged practice.
 
 [Sea chest](musket-chest.png) · [Firing from the shoulder](musket-shot.png) · [Bayonet thrust](musket-thrust.png)
 
@@ -41,7 +41,7 @@ The firing time already sent with each sailor drives the reload, including the c
 
 ### Other British crew
 
-The captain, shipwright and every gunner also carry a service musket. They keep it stowed until their own ship is boarded. The game has no boarding trigger yet. Getting close, taking fire and engaging the patrol leave those weapons stowed. British issue weapons are separate from loot, hired pirates and player equipment.
+The captain, shipwright and every gunner also carry a service musket. They keep it stowed until the [grapple order](boarding.md). Getting close, taking fire and engaging the patrol leave those weapons stowed. British issue weapons are separate from loot, hired pirates and player equipment.
 
 ### Rifleman appearance and practice
 
@@ -51,11 +51,11 @@ The director asked for a historically grounded look. The model takes its red coa
 
 ## Implementation and checks
 
-Use matching protocol 27 clients and server. Muskets share their inventory and firing code with [flintlocks](flintlocks.md) and use [character health](red-jackal.md#character-health) for British targets. The server resolves the weapon in the selected slot, its chamber, reload, attack timing and first exposed British hit. A shot uses the existing instantaneous 100 m sight line. The first tuning gives the bayonet 1.95 m of reach, a 0.16 s windup and 0.62 s between attacks. Check whether the point reaches where you expect at arm’s length.
+Use matching protocol 28 clients and server. Muskets share their inventory and firing code with [flintlocks](flintlocks.md) and use [character health](red-jackal.md#character-health) for British targets. The server resolves the weapon in the selected slot, its chamber, reload, attack timing and first exposed British hit. A shot uses the existing instantaneous 100 m sight line. The first tuning gives the bayonet 1.95 m of reach, a 0.16 s windup and 0.62 s between attacks. Check whether the point reaches where you expect at arm’s length.
 
 - Run `-solo -rifleFireTest` to check forming up, the opening volley and repeat fire. Run `-rifleFireTest` on a private server and both clients for a shared pass. Only this test holds the middle ship alongside with its cannons silent. Add `-rifleFireDrill` in solo to test a moving pass with live cannons instead.
 - Run `-solo -rifleFireTest -reloadStudy` with graphics to watch a close-up, check the grips and capture the cartridge and rod motions. Adding `-filmReload` records every frame at 30 fps under Builds and writes the Unity listener mix to the working directory.
-- Run `-solo -riflemanTest` for the six rosters, a near miss, stun, death and replacement. Only the test toggles the boarding flag. A graphical run checks both hands and saves views under Builds. Use `-fleetTest` on a private server and two clients to check the last rifleman on every ship.
+- Run `-solo -riflemanTest` for the six rosters, a near miss, stun, death and replacement. The drill toggles the boarding flag to check drawn weapons. A graphical run checks both hands and saves views under Builds. Use `-fleetTest` on a private server and two clients to check the last rifleman on every ship.
 - Run `-solo -fallTest -riflemanDrill -poseStudy` with graphics to check the wounded rifleman's grip, the fall and the armed replacement. The pose study checks both fall directions on all eight rigs.
 - Run `-solo -musketTest` for the chest, grade swaps, a moored gunner, cover, damage, interrupted actions, holstering, reloads and a fresh voyage. A graphical run writes captures in Builds.
 - On a fresh server, pass `-musketTest` to the server and both clients. The two players compete for the same officer’s musket. Both check the shot, thrust, reload, safe friendly crew and the return. Use `-connect 127.0.0.1` on clients for local play.

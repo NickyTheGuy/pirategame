@@ -82,11 +82,17 @@ namespace PirateGame
             float vertical;
             byte pressed;
             internal System.Func<Vector3,Vector3,bool> Blocked;
+            internal BoardingDeck Crossing;
 
             // Below the rim the sides are solid. Enter the stairs from the lower landing,
             // or step off any edge of the opening above.
-            static bool CanMove(Vector3 from, float x, float z, int empty)
+            bool CanMove(Vector3 from, float x, float z, int empty)
             {
+                if(Crossing.Fight.Bridged && (from.y>=0 || Crossing.Away(from)))
+                {
+                    if(Crossing.Floor(new Vector3(x,0,z),out _)) return true;
+                    if(Crossing.Away(from) && from.x*Crossing.Fight.Side>2.14f) return false;
+                }
                 if (from.y >= 0) return Clear(x,z,false,empty);
                 if (Opening(x,z))
                 {
@@ -96,8 +102,9 @@ namespace PirateGame
                 return from.y == Hold && Clear(x,z,true,empty);
             }
 
-            static float Surface(Vector3 p)
+            float Surface(Vector3 p)
             {
+                if((p.y>=0 || Crossing.Away(p)) && Crossing.Floor(p,out float height)) return height;
                 if (Opening(p.x,p.z)) return Stair(p.z);
                 return p.y < 0 ? Hold : Floor(p.z);
             }
@@ -106,7 +113,8 @@ namespace PirateGame
             {
                 int down = buttons & ~pressed;
                 pressed = buttons;
-                bool grounded = feet.y <= Surface(feet);
+                bool riding=Crossing.Away(feet);
+                bool grounded = feet.y <= Surface(feet) || riding && vertical==0;
                 bool stairs = Opening(feet.x,feet.z);
                 Vector3 delta = direction * (Speed * dt);
                 if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
@@ -121,7 +129,7 @@ namespace PirateGame
                     feet = candidate+Vector3.forward*delta.z;
                 float floor = Surface(feet);
                 if (grounded && (down & Jump) != 0 && feet.y >= 0) vertical = 5.2f;
-                else if (grounded && (stairs || floor >= feet.y - .23f)) feet.y = floor;
+                else if (grounded && (stairs || riding || floor >= feet.y - .23f)) feet.y = floor;
                 vertical -= Gravity * dt;
                 feet.y = Mathf.Max(floor, feet.y + vertical * dt);
                 if (feet.y == floor) vertical = 0;

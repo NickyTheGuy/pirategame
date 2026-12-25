@@ -95,21 +95,30 @@ namespace PirateGame
 
         bool FirstInSight(Ocean.Frame sea,Vector3 eye,Vector3 aim,float distance,out ulong id)
         {
+            id=FirstPirate(sea,eye,aim,distance);
+            return id!=0 && crew.ContainsKey(id);
+        }
+
+        ulong FirstPirate(Ocean.Frame sea,Vector3 eye,Vector3 aim,float distance)
+        {
             var stop=Range.TraceFirearm(eye,aim,sea,Battery,distance);
             var shot=new CharacterSweep(eye,aim*distance,(stop.Point-eye).magnitude,.006f);
             CheckCrew(ref shot);
-            id=shot.Found ? shot.Contact(UnityEngine.Pose.identity,sea.Time).Sailor : 0;
-            return shot.Found && crew.ContainsKey(id);
+            return shot.Found ? shot.Contact(UnityEngine.Pose.identity,sea.Time).Sailor : 0;
         }
 
         void RifleShot(Ocean.Frame sea,Vector3 eye,Vector3 aim)
+        {
+            RifleStrike(sea,eye,Scatter(aim));
+        }
+
+        Vector3 Scatter(Vector3 aim)
         {
             // Sample a disc independently of the cannon RNG. Resolve the actual
             // ray against the same solid cover, hires and players as the sight.
             float angle=(float)rifleRandom.NextDouble()*2*Mathf.PI;
             float radius=Mathf.Sqrt((float)rifleRandom.NextDouble())*Mathf.Tan(RifleLine.SpreadDegrees*Mathf.Deg2Rad);
-            var travel=Quaternion.LookRotation(aim)*new Vector3(radius*Mathf.Cos(angle),radius*Mathf.Sin(angle),1).normalized;
-            RifleStrike(sea,eye,travel);
+            return Quaternion.LookRotation(aim)*new Vector3(radius*Mathf.Cos(angle),radius*Mathf.Sin(angle),1).normalized;
         }
 
         void RifleStrike(Ocean.Frame sea,Vector3 eye,Vector3 travel)

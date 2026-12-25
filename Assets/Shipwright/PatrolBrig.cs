@@ -61,7 +61,7 @@ namespace PirateGame.Shipwright
 
         internal FixedList128Bytes<Mark> Scars;
         internal int Health, Generation;
-        // Set by the voyage authority when boarding exists. Fresh ships start secure.
+        // Set from the grapple order through cast-off. Fresh ships start secure.
         internal bool Boarded;
         internal float LastHit, Flow, WaterLevel, Heel, Trim, FounderedAt;
         internal static PatrolBrig Fresh(int generation = 0) => new()
