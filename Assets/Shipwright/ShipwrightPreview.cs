@@ -16,6 +16,7 @@ namespace PirateGame.Shipwright
 
         public bool IsOpen => opened;
         internal UpgradeMenu Menu => menu;
+        internal PanelSettings Settings => settings;
         internal ShipUpgradePanel Panel { get; private set; }
         public void Initialize(DeckSession session) => deck=session;
         public void ResetVoyage()

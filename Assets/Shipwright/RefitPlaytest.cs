@@ -38,7 +38,7 @@ namespace PirateGame.Shipwright
             var target=new RenderTexture(1360,820,24,RenderTextureFormat.ARGB32);
             target.Create();
             dock.Toggle();
-            dock.GetComponentInChildren<UnityEngine.UIElements.UIDocument>().panelSettings.targetTexture=target;
+            dock.Settings.targetTexture=target;
             Check(dock.IsOpen && deck.StationLocked,"open");
             var menu=dock.Menu;
             void Click(int x,int y) { menu.Click(x,y); dock.Panel.Refresh(); }
@@ -100,6 +100,8 @@ namespace PirateGame.Shipwright
                 if(menu.Plan[Berth.LowerDeck]!=part) Click(957,237+73*index);
                 Apply();
                 Check(menu.Plan[Berth.LowerDeck]==part,"choose "+part);
+                Check(menu.Plan.Totals().ReloadTenths==Mathf.RoundToInt(deck.Battery.ReloadTime*10),
+                    "displayed reload matches the battery");
                 Check(deck.Chest.Loot==(part==Part.Hold ? 13 : 5),"live loot capacity "+part);
                 Check(deck.Hull.PatchSeconds == (part == Part.Workshop ? 3f : 4f) &&
                     deck.Hull.StrokeVolume == (part == Part.Pumps ? 14 : 10),"live hull effects " + part);
@@ -124,13 +126,15 @@ namespace PirateGame.Shipwright
                 camera.transform.SetPositionAndRotation(old.position,old.rotation);
                 if (part==Part.Magazine)
                 {
-                    Check(Mathf.Abs(deck.Battery.ReloadTime-2.56f)<.001f,"powder bonus");
+                    Check(Mathf.Abs(deck.Battery.ReloadTime-6.4f)<.001f,"powder bonus");
                     deck.GunCommand(0,GunBattery.Action.Take);
                     Check(deck.LocalGun==0,"refitted gun");
                     var state=deck.Battery.Guns[0];
                     deck.GunCommand(0,GunBattery.Action.Fire,state.Traverse,state.Elevation);
                     deck.GunCommand(0,GunBattery.Action.Leave);
-                    yield return new WaitForSeconds(2.75f);
+                    yield return new WaitForSeconds(deck.Battery.ReloadTime-.4f);
+                    Check(!deck.Battery.Guns[0].Ready,"powder room still reloading");
+                    yield return new WaitForSeconds(.6f);
                     Check(deck.Battery.Guns[0].Ready && deck.Battery.Guns[0].Shot==1,"actual reload");
                 }
                 Debug.Log("Installed "+part);
@@ -149,6 +153,7 @@ namespace PirateGame.Shipwright
             Apply();
             Check(!Aboard("Gaff mainsail").gameObject.activeInHierarchy,"remove sail");
             dock.Toggle();
+            dock.Settings.targetTexture=null;
             deck.Leave();
             target.Release();
             Object.Destroy(target);

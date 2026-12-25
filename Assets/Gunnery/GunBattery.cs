@@ -182,7 +182,12 @@ namespace PirateGame.Gunnery
             {
                 var cycle = cycles[i];
                 if (cycle.Ready) continue;
+                var from = cycle.Position;
+                bool flying = cycle.Flying;
                 var impact = cycle.Step(dt, range);
+                if (flying && cycle.LaunchTime.HasValue)
+                    range.PassShot(from,cycle.Position,cycle.LaunchTime.Value+cycle.FlightSeconds,
+                        Shipwright.CrewReaction.Sound.Incoming);
                 if (impact != GunCycle.Impact.None)
                 {
                     Guns[i].Impact = impact;

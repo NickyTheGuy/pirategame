@@ -91,7 +91,7 @@ namespace PirateGame.Gunnery
             if (deck.StationLocked || guns[i].Ready || deck.NearbyGun != i)
             { Fail("leave during reload"); yield break; }
             if (view) view.Capture("CannonWalk");
-            yield return new WaitForSeconds(1.7f);
+            yield return new WaitForSeconds(guns[i].Remaining+.35f);
             if (!guns[i].Ready) { Fail("reload"); yield break; }
             deck.GunCommand(i, Action.Take);
             yield return new WaitForSeconds(.35f);

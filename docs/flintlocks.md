@@ -10,7 +10,7 @@ On foot, draw a pistol with **3**, **4** or **5**. The same key puts it away. Le
 
 ## Decisions and test
 
-The director chose all three on every player's quick keys, one shot per free manual reload and visual impacts without damage. No ammunition check or consumption occurs. The three finishes share the same handling for this test. The 1.55-second reload, 100 m sight line and right-click pose are tuning choices. The server owns the selected slot, loaded state, reload and hit. Use matching protocol 19 clients and server.
+The director chose all three on every player's quick keys, one shot per free manual reload and visual impacts without damage. No ammunition check or consumption occurs. The three finishes share the same handling for this test. The 1.55-second reload, 100 m sight line and right-click pose are tuning choices. The server owns the selected slot, loaded state, reload and hit. Use matching protocol 21 clients and server.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.

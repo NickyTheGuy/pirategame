@@ -261,6 +261,7 @@ namespace PirateGame
             if (solo && (HasFlag("-bayonetDrill") || HasFlag("-musketTest"))) PracticeOnDeck();
             if (HasFlag("-musketTest")) StartCoroutine(MusketTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
+            if (solo && HasFlag("-watchTest")) StartCoroutine(WatchTest());
             if (HasFlag("-sailTest")) StartCoroutine(SailPlaytest.Run(this, view));
             if (solo && view && HasFlag("-flagTest")) StartCoroutine(SailPlaytest.Flag(this, view));
             if (HasFlag("-skipTest")) StartCoroutine(CannonPlaytest.Skip(this, view));
@@ -443,7 +444,7 @@ namespace PirateGame
             sailing.Fitted=Range.JackalHull.Drive;
             var previous = sailing.Ship.Position;
             sailing.Step(dt, Hull.Water / HullDamage.Capacity);
-            Range.Step(ref sailing.Ship, dt);
+            Range.Step(ref sailing.Ship, dt, Enemy);
             if (solo && windward) windward.CheckShore(previous, ref sailing.Ship);
             Battery.Step(dt);
             Enemy.Step(this,before,AuthorityFrame,sailing.Ship.Canvas,dt);
@@ -739,7 +740,7 @@ namespace PirateGame
             }
             if (!eyes) return;
             HelmView();
-            displayHands.Show(Hands,Watch,Hull.Lost);
+            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost);
             float blend = 1 - Mathf.Exp(-24 * Time.deltaTime);
             foreach (var pair in crew)
             {

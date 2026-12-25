@@ -109,7 +109,7 @@ namespace PirateGame.Shipwright
         public Stats Totals(bool applied = false)
         {
             var s = new Stats { Speed = 40, Handling = 60, PatchTenths = 40, WaterPerStroke = 10,
-                ReviveTenths = 50, Stamina = 100, ReloadTenths = 32, Crates = Inventory.BaseLoot };
+                ReviveTenths = 50, Stamina = 100, ReloadTenths = (int)(Gunnery.GunCycle.Reload*10), Crates = Inventory.BaseLoot };
             var slots = applied ? saved : draft;
             for (int i = 0; i < slots.Length; i++)
             {

@@ -1,0 +1,241 @@
+using System.Collections;
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
+using UnityEngine;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        // Exercise the short and tall rigs, both grips, all barrel sizes and
+        // a shortened reload independently of who is available in the tavern.
+        void CheckGrips()
+        {
+            var shaft=new GameObject("Grip check").transform;
+            var state=new GunBattery.State { Elevation=GunCycle.MaxElevation,Traverse=GunCycle.MaxTraverse };
+            float worst=0;
+            for(int role=0;role<=4;role++)
+            {
+                var model=new PirateModel(role,transform);
+                float peak=0;
+                float when=0;
+                foreach(var part in new[]{ Part.Light,Part.Long,Part.Heavy })
+                for(int station=0;station<4;station++)
+                for(int tick=140;tick<=360;tick+=2)
+                {
+                    float duration=station%2==0 ? GunCycle.Reload : 6.4f;
+                    state.Remaining=duration*(1-tick*.02f/GunCycle.Reload);
+                    var load=new GunLoading(GunBattery.Pivot(station),state,duration,
+                        GunBattery.Reach*ShipFittings.BarrelScale(part).x);
+                    var post=GunBattery.Pivot(station);
+                    post.y=0;
+                    post.x-=GunBattery.Side(station)*1.48f;
+                    var pose=new WatchPose { Action=TaskAtSea.Gun,Feet=post };
+                    model.Follow(pose,0,.02f,load);
+                    if(tick==150 || tick==344) Verify(model.HandsAt(GunLoading.OpenHand),"hands open beside shaft");
+                    if(load.Time<GunLoading.Lift || load.Time>GunLoading.SetDown) continue;
+                    Verify(model.HandsAt(100),"all digits wrapped through both tamps");
+                    shaft.SetPositionAndRotation(transform.TransformPoint(load.Rod),transform.rotation*load.Axis);
+                    float gap=model.GripError(shaft,load.Side);
+                    if(gap>peak) { peak=gap; when=load.Time; }
+                }
+                Debug.Log($"Grip check {model.Root.name}, worst {peak*1000:F1} mm at {when:F2} s");
+                worst=Mathf.Max(worst,peak);
+                Destroy(model.Root.gameObject);
+            }
+            Destroy(shaft.gameObject);
+            Verify(worst<.015f,"all rig and gun combinations held the rammer");
+        }
+
+        // Opt-in solo run. Use live orders, shots and reloads, bringing the
+        // patrol alongside for the last leg just as in the broadside drill.
+        IEnumerator WatchTest()
+        {
+            helmTest=true;
+            yield return new WaitForSeconds(.6f);
+            bool clip=view && HasFlag("-watchClip");
+            var gunView=GetComponent<GunView>();
+            if(view) gunView.HideSightForCapture();
+            float jackalGap=0,britishGap=0;
+            int jackalSamples=0,britishSamples=0;
+            var nextFrame=view ? new WaitForEndOfFrame() : null;
+            int frame=0;
+            if(clip)
+            {
+                System.IO.Directory.CreateDirectory("Builds/Watch");
+                Time.captureFramerate=24;
+            }
+            void Capture(string name,Vector3 from,Vector3 at)
+            {
+                if(!view) return;
+                if(name!=null) CrewPlaytest.Picture(view,name,from,at);
+                if(clip) CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",from,at);
+            }
+            void ReloadView(string name,GunLoading load,UnityEngine.Pose deck,Vector3 from,Vector3 at,bool british)
+            {
+                if(!view) return;
+                var centre=deck.position+deck.rotation*((load.Handle(1)+load.Handle(-1))*.5f);
+                var eye=centre+deck.rotation*load.Facing*new Vector3(.06f,.09f,.55f);
+                if(name!=null && load.Time>2.9f && load.Time<7)
+                    CrewPlaytest.Picture(view,name+"Hands",eye,centre);
+                // Show pickup on the Jackal and release aboard the patrol.
+                float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,load.Time));
+                float close=british ? Ease(5.5f,6.35f)-Ease(7.06f,7.86f) : Ease(1.94f,2.9f)-Ease(3.61f,4.42f);
+                Capture(name,Vector3.Lerp(from,eye,close),Vector3.Lerp(at,centre,close));
+            }
+            var gunner=Hands.Offers[1];
+            GiveOrder(CrewAction.Hire,gunner.Id);
+            GiveOrder(CrewAction.Hire,Hands.Offers[0].Id);
+            var hands=Watch.Poses;
+            var start=hands[0].Feet;
+            var british=Range.Watch[0];
+            var moored=british[2].Feet;
+            float clock=Time.time;
+            bool shot=false,duck=false;
+            while(Time.time-clock<2.6f)
+            {
+                float t=Time.time-clock;
+                string name=null;
+                if(!shot && t>.7f)
+                {
+                    shot=true;
+                    Equip(2);
+                    var ray=hands[0].Feet-LocalFeet;
+                    Verify(ApplyFirearm(LocalId,new FirearmInput { Slot=2, Revision=Bag.Revision,
+                        Action=FirearmAction.Fire, Direction=ray.normalized }),"flintlock fired");
+                    Verify(hands[0].Reaction.Active && hands[0].Health.HP==100,"close shot heard");
+                    Equip(2);
+                }
+                if(!duck && t>.91f) { name="WatchDuck"; duck=true; }
+                Capture(name,new Vector3(0,1.56f,-5.5f),new Vector3(0,1,-1.9f));
+                yield return nextFrame;
+            }
+            Verify(!hands[0].Reaction.Active && Vector3.Distance(hands[0].Feet,start)>1,
+                "moved clear and recovered");
+            Verify(Vector3.Distance(british[2].Feet,moored)>.15f,"moored patrol");
+            var brig=Range.Brigs[0].At(AuthorityFrame.Time);
+            var near=brig.position+brig.rotation*(british[2].Feet+Vector3.up*1.4f);
+            Range.PassShot(near+brig.rotation*Vector3.right*5,near,AuthorityFrame.Time,CrewReaction.Sound.SmallArm);
+            Verify(british[2].Reaction.Active && !Range.Watch[4][2].Reaction.Active,
+                "near miss only alerts the close watch");
+            Verify(Battery.ReloadTime==8 && Mathf.Abs(GunLoading.Clock(3.2f,6.4f)-4)<.001f,
+                "powder room reload phase");
+            foreach(float duration in new[]{GunCycle.Reload,6.4f})
+            {
+                float Depth(float at)
+                {
+                    var gun=new GunBattery.State { Remaining=duration*(1-at/GunCycle.Reload) };
+                    var load=new GunLoading(GunBattery.Pivot(0),gun,duration,GunBattery.Reach);
+                    return load.Rod.x;
+                }
+                float rebound=Depth(5.16f);
+                Verify(Depth(4.8f)-rebound>.20f && Depth(5.46f)-rebound>.24f &&
+                    Depth(5.46f)-Depth(GunLoading.Clear)>.5f,"two tamps and full withdrawal");
+            }
+            GiveOrder(CrewAction.Fire,gunner.Id);
+            int station=-1;
+            float arrival=0;
+            float limit=Time.time+15+Battery.ReloadTime;
+            int phase=0;
+            string[] names={"WatchAim","WatchBrace","WatchLoad","WatchReach","WatchGrab","WatchAlign","WatchRam",
+                "WatchBack","WatchTamp","WatchPull","WatchRelease","WatchRunOut"};
+            float[] times={-1,.11f,2.15f,3,3.44f,4.12f,4.75f,5.14f,5.4f,5.97f,6.88f,7.5f};
+            float firstShot=-1;
+            bool response=false;
+            while(Time.time<limit)
+            {
+                int held=Battery.Held(CrewWatch.Id(0));
+                if(held>=0 && station<0) { station=held; arrival=Time.time; }
+                if(station>=0)
+                {
+                    Verify(station==held && hands[0].Action==TaskAtSea.Gun,"kept gun");
+                    var state=Battery.Guns[station];
+                    if(state.Shot==1 && firstShot<0) firstShot=Time.time;
+                    if(state.Shot>=2)
+                    {
+                        Verify(Time.time-firstShot>=Battery.ReloadTime-.1f,"no early second shot");
+                        Debug.Log($"Gunner fired again after {Time.time-firstShot:F2} s");
+                        break;
+                    }
+                    float age=state.Shot==0 ? -1 : GunLoading.Clock(state.Remaining,Battery.ReloadTime);
+                    if(view && age>=GunLoading.Lift && age<=GunLoading.SetDown)
+                    {
+                        jackalSamples++;
+                        jackalGap=Mathf.Max(jackalGap,gunView.GripError(station,displayHands.Body(0)));
+                    }
+                    response|=hands[1].Reaction.Active && hands[1].Reaction.Cause==CrewReaction.Sound.Cannon;
+                    string name=phase<times.Length && age>=times[phase] && Time.time-arrival>.31f ? names[phase++] : null;
+                    var pivot=GunBattery.Pivot(station);
+                    float x=GunBattery.Side(station),z=Mathf.Sign(pivot.z);
+                    float close=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.4f,2.12f,age))*
+                        Mathf.SmoothStep(0,1,Mathf.InverseLerp(7.92f,6.96f,age));
+                    ReloadView(name,GunLoading.Jackal(Battery,station),UnityEngine.Pose.identity,
+                        pivot+Vector3.Lerp(new Vector3(-1.95f*x,.95f,z*2.5f),
+                        new Vector3(.65f*x,.81f,1.58f*z),close),
+                        pivot+new Vector3(x*Mathf.Lerp(-.69f,0,close),.16f,-z*.27f),false);
+                }
+                yield return nextFrame;
+            }
+            Verify(station>=0 && Battery.Guns[station].Shot>=2 && phase==times.Length,"repeated reload");
+            Verify(response,"nearby hire braced for cannon");
+            // Interrupt while both hands are actually on the second reload.
+            yield return new WaitForSeconds(Battery.ReloadTime*.51f);
+            Verify(Battery.Held(CrewWatch.Id(0))==station && Battery.Guns[station].Remaining>0 &&
+                (!view || gunView.RammerVisible(station)),"second reload reached the rammer");
+            GiveOrder(CrewAction.StandBy,gunner.Id);
+            yield return nextFrame;
+            Verify(Battery.Held(CrewWatch.Id(0))<0 && (!view || !gunView.RammerVisible(station)),
+                "stand by interrupts second reload");
+            Range.Brigs[1].Position=sailing.Ship.Position+Vector2.right*35;
+            Range.Brigs[1].Heading=Range.Brigs[1].Speed=Range.Brigs[1].TurnRate=0;
+            Range.LineUp();
+            // Start on the engaged side to see the entire first reload.
+            Range.Watch[1][2].Feet=new Vector3(-.96f,0,PatrolBattery.Pivot(1).z);
+            bool working=false,loaded=false,tamped=false,released=false;
+            limit=Time.time+16+GunCycle.Reload;
+            float finish=float.PositiveInfinity;
+            while(Time.time<Mathf.Min(limit,finish))
+            {
+                var hand=Range.Watch[1][2];
+                var pose=Range.Brigs[1].At(Sea.Time);
+                Vector3 Here(Vector3 point) => Sea.ToDeck(pose.position+pose.rotation*point);
+                string name=null;
+                if(hand.Action==TaskAtSea.Gun && hand.Gun>=0)
+                {
+                    float left=Enemy.Guns[hand.Gun].Remaining;
+                    float age=GunCycle.Reload-left;
+                    if(view && age>=GunLoading.Lift && age<=GunLoading.SetDown)
+                    {
+                        britishSamples++;
+                        britishGap=Mathf.Max(britishGap,gunView.GripError(hand.Gun));
+                    }
+                    if(!working && left>0)
+                    {
+                        working=true;
+                        finish=Time.time+left+.25f;
+                        Debug.Log($"British station {hand.Gun} at {hand.Feet}, {left:F2} s remaining");
+                    }
+                    if(!loaded && left>0 && age>=4.12f) { loaded=true; name="WatchBritish"; }
+                    if(!tamped && left>0 && age>=5.4f) { tamped=true; name="WatchBritishTamp"; }
+                    if(!released && left>0 && age>=6.88f) { released=true; name="WatchBritishRelease"; }
+                }
+                var p=PatrolBattery.Pivot(1);
+                ReloadView(name,GunLoading.British(Enemy,1),
+                    new UnityEngine.Pose(Here(Vector3.zero),Quaternion.Inverse(Sea.Rotation)*pose.rotation),
+                    Here(p+new Vector3(-.5f,.9f,1.72f)),Here(p+new Vector3(.08f,.15f,-.23f)),true);
+                yield return nextFrame;
+            }
+            Verify(working && loaded && tamped && released,"patrol gunner reloaded");
+            if(view)
+            {
+                Debug.Log($"Grip error Jackal {jackalGap*1000:F1} mm ({jackalSamples}), British {britishGap*1000:F1} mm ({britishSamples})");
+                Verify(jackalSamples>0 && britishSamples>0 && jackalGap<.015f && britishGap<.015f,
+                    "both palms followed the rammer");
+                CheckGrips();
+            }
+            if(clip) Time.captureFramerate=0;
+            Debug.Log($"Watch test passed, idle movement, firearm, cannon, two shots, stand by and British reload. Frames {frame}");
+            Application.Quit();
+        }
+    }
+}

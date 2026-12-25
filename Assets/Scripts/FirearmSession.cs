@@ -1,4 +1,5 @@
 using PirateGame.Gunnery;
+using PirateGame.Shipwright;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
@@ -110,6 +111,12 @@ namespace PirateGame
             var hit=Stack.IsMusket(player.Weapon.Kind)
                 ? Range.MusketHit(origin,dir,AuthorityFrame,Battery,melee)
                 : Range.TraceFirearm(origin,dir,AuthorityFrame,Battery);
+            if(!melee)
+            {
+                Watch.Hear(origin,hit.Point,CrewReaction.Sound.SmallArm);
+                Range.PassShot(AuthorityFrame.ToWorld(origin),AuthorityFrame.ToWorld(hit.Point),
+                    AuthorityFrame.Time,CrewReaction.Sound.SmallArm);
+            }
             var shot=new Discharge { Shooter=id, Melee=melee, Kind=player.Weapon.Kind, Origin=origin, Direction=dir,
                 Point=hit.Point, Normal=hit.Normal, Surface=hit.Surface };
             if(solo) ShowShot(shot);

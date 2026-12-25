@@ -16,7 +16,7 @@ Try sailing past unnoticed, approaching in view, firing first from beyond sight 
 
 ## Phase 2 · Rolling broadside
 
-The lead chose a quick bow-to-stern pair for Tier I. The larger ships fire along the same side in sequence, with up to three shots on Tier II and six on Tier III. The patrol opens fire when a clear shot is within the guns’ physical reach. There is no extra distance cutoff. The aft gun follows 0.45 seconds later on the next simulation tick if it still bears. Each gun reloads in 3.2 seconds. Losing sight or sinking cancels an unfinished pair. Cannonballs already airborne finish their flight.
+The lead chose a quick bow-to-stern pair for Tier I. The larger ships fire along the same side in sequence, with up to three shots on Tier II and six on Tier III. The patrol opens fire when a clear shot is within the guns’ physical reach. There is no extra distance cutoff. The aft gun follows 0.45 seconds later on the next simulation tick if it still bears. Each gun reloads in eight seconds. Losing sight or sinking cancels an unfinished pair. Cannonballs already airborne finish their flight.
 
 The Red Jackal is the patrol’s only target. A British ship can screen you, including one at anchor. Each gun checks its own view of the Jackal and holds fire if another British hull is likely to cross the shot before it reaches you. Sail behind a moored ship and come out the other side to see the patrol resume fire. Run `-solo -broadsideTest` to check all three tiers, a blocked bow gun, an interrupted volley and a moving escort.
 

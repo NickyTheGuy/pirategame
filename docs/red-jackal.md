@@ -39,7 +39,7 @@ The authority samples the sea at five points each tick and shares the resulting 
 
 Press B in Singleplayer while away from the gun controls. Choose a marker or a slot below the inspection model. Drag to orbit, scroll to zoom and right-drag to pan. Select a fitting or Remove, then Apply refit. Revert clears the draft. B or Esc closes the panel. A draft stays available when you reopen it. A new voyage resets the loadout.
 
-Each of the four deck guns can be fitted independently. Removing one opens its walking space and disables gunnery there. Stand clear of an empty bay before reinstalling its equipment. The starter sloop has a single port-side bay below deck. Swap the workshop for pumps, infirmary, galley, powder room or cargo hold. The workshop cuts a patch from four seconds to three. Pumps clear 14 L per stroke instead of 10 L. The powder room shortens reload from 3.2 to 2.56 seconds. Sail changes and gun sizes appear aboard. The remaining performance and crew effects are planning values for future systems. Multiplayer keeps its shared starting loadout.
+Each of the four deck guns can be fitted independently. Removing one opens its walking space and disables gunnery there. Stand clear of an empty bay before reinstalling its equipment. The starter sloop has a single port-side bay below deck. Swap the workshop for pumps, infirmary, galley, powder room or cargo hold. The workshop cuts a patch from four seconds to three. Pumps clear 14 L per stroke instead of 10 L. The powder room shortens reload from 8 to 6.4 seconds. Sail changes and gun sizes appear aboard. The remaining performance and crew effects are planning values for future systems. Multiplayer keeps its shared starting loadout.
 
 The inspection panel renders the imported hull and fitted meshes. The below-deck view cuts through the starboard side to show the same equipment that appears in the world. Tools/JackalFittings.py contains the original Blender 5.3 source for the five additional modules, built for this project with the Red Jackal geometry helpers. The original workshop is part of the hull asset. Keep the shared Socket_Refit_01 pivot and the JackalPaint material names when exporting.
 
@@ -50,7 +50,17 @@ On foot, press **B** and choose **Crew**. Multiplayer opens the crew panel direc
 - **Damage control** sends the pirate down the stairs to patch hull damage and bail water. Press **H** on foot to try a leak in solo. Co-op practice hits require a server launched with `-repairPreview`.
 - **Fire** chooses a free cannon by walking time, reload and where the brig will be when the hire arrives. [The gunner](crew-gunner.png) turns the barrel, leads moving targets and keeps tracking through reloads. They aim at exposed planking from bow to stern and try intact canvas when the hull is out of reach. Ordinary limits and shot spread still apply.
 - A brief roll out of view keeps the gunner at their post. A sustained better shot can draw them to another gun after reload. If a player takes a gun before the hire arrives, the hire looks for another. Turn broadside if no gun can bear.
-- **Stand by** is the starting order. It releases a station or unfinished patch and sends the hire back on deck. Completed work and shots in flight remain.
+- **Stand by** is the starting order. It releases a station or unfinished patch and sends the hire back on deck. Completed work and shots in flight remain. Idle hands walk their side of the hatch and scan the water. A new assignment takes priority.
+
+### Crews under fire
+
+Hire two sailors and leave one on **Stand by**. Fire a flintlock close to the idle hand, then give the other **Fire**. Watch the gunner sight along the barrel, brace, bend to load and heave the carriage forward. Turn toward the patrol at half sail to see the British gunners cross to the engaged side. At anchor, their crews walk the deck and react to shots but never open fire.
+
+Both crews glance toward gunfire, [duck and move clear of close shots](crew-duck.png) when free. Look for a raised forearm, bent knees and a longer recoil pose. A working sailor can flinch without losing the job or delaying the next shot. A direct cannon hit still interrupts work.
+
+On both ships, the gun rolls in and levels as the gunner steps around the wheels. The gunner seats the ball and opens both hands. [Fingers and thumbs close around the rammer](british-grip.png) before it lifts. The gunner pushes, draws back about 24 cm for a [second tamp](crew-ramrod.png), withdraws the rammer and opens both hands to let go. The gun returns to the tracked aim. The full reload takes 8 seconds, or 6.4 seconds with the powder room in solo play. Players keep control of their own sights when they take a gun.
+
+The server sends positions, facing and reactions with the watch snapshots. Aim previews have no effect. The short walks, stance clearance and reaction distances are first-pass tuning. One gunner still serves the smallest British battery, alternating between the two carriages on a side. The broadside can continue while the sailor is crossing.
 
 All four hire types can perform either job. The physician uses the existing Surgeon skill and carries a bottle of rum. No medical or sailing order is implemented.
 
@@ -90,7 +100,7 @@ The server or offline session owns the simulation. Incoming hull shots call `Dec
 
 ## Practice gunnery
 
-Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. Press E to step away at any time. A fired gun reloads on its own over 3.2 seconds, so another sailor can take over. Ammunition is unlimited.
+Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. Press E to step away at any time. A fired gun reloads on its own over eight seconds, so another sailor can take over. Ammunition is unlimited.
 
 The camera looks down the barrel. The hollow ring represents the gun's spread. It stays the same size through aiming, waves and reload. All current guns share a 1.1° half-angle. Guns elevate to 34° to reach high canvas. The ball inherits the muzzle's motion, then travels independently under gravity and air resistance. A wave can intercept a low shot.
 
@@ -116,7 +126,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 19 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British tier has a separate snapshot with both hulls, their crews, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 21 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British tier has a separate snapshot with both hulls, their crews, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -139,6 +149,8 @@ The gameplay camera shows the galley in the single port bay after applying the r
 ![Galley installed in the hold on the port side of the Red Jackal](red-jackal-galley.png)
 
 ## Verification
+
+- Run `-solo -watchTest` to check a flintlock near a hire, movement, a nearby cannon blast, two shots, both tamps and release during reload. The drill brings the patrol alongside with the gunner on the engaged side. A graphical run saves the poses under `Builds/Watch*.png` and checks the open and closed finger poses and measures both palms against the shaft on both crews. It also checks all five working rigs with the three gun sizes. Add `-watchClip` to record the sequence as 24 fps frames in `Builds/Watch`.
 
 - Launch `-solo -healthTest` for a scripted hit at the gun, blurred vision, recovery, a lethal hit and return to the deck. It exits automatically. The graphical run saves Stunned, Recovered and Returning under Builds. For co-op use a private `-server -healthTest` and two matching `-connect 127.0.0.1 -healthTest` clients. Both should report **Health test passed**. The drill stages incoming shots and checks body collision, helm release, a reachable shot from the Jackal, all British posts, hire recovery and independent gun pairs. The solo run also checks ship replacement. Use the broadside drill to verify actual firing on each side after a gunner dies.
 
