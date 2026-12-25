@@ -90,6 +90,7 @@ namespace PirateGame
             bool recoil=view && HasFlag("-recoilClip");
             bool study=recoil && HasFlag("-gunnerStudy");
             bool clip=view && (recoil || HasFlag("-watchClip"));
+            bool patrol=view && !clip && HasFlag("-patrolStudy");
             var gunView=GetComponent<GunView>();
             if(view) gunView.HideSightForCapture();
             float jackalGap=0,britishGap=0;
@@ -117,7 +118,10 @@ namespace PirateGame
                 // Show pickup on the Jackal and release aboard the patrol.
                 float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,load.Time));
                 float close=british ? Ease(5.5f,6.35f)-Ease(7.06f,7.86f) : Ease(1.94f,2.9f)-Ease(3.61f,4.42f);
-                Capture(name,Vector3.Lerp(from,eye,close),Vector3.Lerp(at,centre,close));
+                var camera=Vector3.Lerp(from,eye,close);
+                var focus=Vector3.Lerp(at,centre,close);
+                Capture(name,camera,focus);
+                if(british && patrol) CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",camera,focus);
             }
             var gunner=Hands.Offers[1];
             GiveOrder(CrewAction.Hire,gunner.Id);
@@ -269,6 +273,12 @@ namespace PirateGame
             // Start on the engaged side to see the entire first reload.
             Range.Watch[1][2].Feet=new Vector3(-.96f,0,PatrolBattery.Pivot(1).z);
             bool working=false,loaded=false,tamped=false,released=false;
+            if(patrol)
+            {
+                System.IO.Directory.CreateDirectory("Builds/Watch");
+                Time.captureFramerate=24;
+            }
+            using var patrolMix=patrol && HasFlag("-soundCheck") ? new CannonPlaytest.Mix() : null;
             limit=Time.time+16+GunCycle.Reload;
             float finish=float.PositiveInfinity;
             while(Time.time<Mathf.Min(limit,finish))
@@ -297,6 +307,7 @@ namespace PirateGame
                     if(!released && left>0 && age>=6.88f) { released=true; name="WatchBritishRelease"; }
                 }
                 var p=PatrolBattery.Pivot(1);
+                patrolMix?.Render();
                 mix?.Render();
                 if(recoil)
                     CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",
@@ -314,7 +325,7 @@ namespace PirateGame
                     "both palms followed the rammer");
                 CheckGrips();
             }
-            if(clip) Time.captureFramerate=0;
+            if(clip || patrol) Time.captureFramerate=0;
             Debug.Log($"Watch test passed, idle movement, firearm, cannon, two shots, stand by and British reload. Frames {frame}");
             Application.Quit();
         }

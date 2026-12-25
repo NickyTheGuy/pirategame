@@ -73,10 +73,15 @@ namespace PirateGame.Shipwright
                 float contact=DeckSession.BayonetWindup;
                 float push=Ease(age,contact-.21f,contact)-Ease(age,contact+.12f,contact+.46f);
                 float wind=Ease(age,0,.51f)-Ease(age,contact-.21f,contact);
-                chest.Turn(10+14*push-18*wind,-32-19*wind);
-                var point=Root.TransformPoint(-.16f,1.16f,.05f+.36f*push-.16f*wind);
+                chest.Turn(10+14*push-18*wind,(32+19*wind)*TriggerSide);
+                var point=Root.TransformPoint(.16f*TriggerSide,1.16f,.05f+.36f*push-.16f*wind);
                 musket.SetPositionAndRotation(point,Root.rotation);
-                Hands(Root.InverseTransformPoint(musket.TransformPoint(SupportGrip)),Root.InverseTransformPoint(point));
+                if(ServiceGrip)
+                {
+                    Reach(armL.bone,foreL.bone,handL,1,point,Root.rotation*SmallRotation,1);
+                    BraceStock(musket.TransformPoint(SupportGrip),Root.rotation*SupportRotation);
+                }
+                else Hands(Root.InverseTransformPoint(musket.TransformPoint(SupportGrip)),Root.InverseTransformPoint(point));
             }
             else if(fencing)
             {
