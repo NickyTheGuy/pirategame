@@ -456,17 +456,12 @@ namespace PirateGame.Shipwright
         // A planted boot travels aft at deck speed for 40% of a stride. Hermite
         // return matches that velocity at both ends, with a lifted heel mid-swing.
         const float Stride=1.52f;
-        void Step(Joint thigh,Joint shin,Joint shoe,float phase,float drop,float back,float moving,float lateral,float across=0)
+        void Step(Joint thigh,Joint shin,Joint shoe,float phase,float drop,float back,float moving,float lateral,float direction=1)
         {
             float u=Mathf.Clamp01((phase-.4f)/.6f);
             float reach=Stride*(.2f-phase+u*u*(3-2*u))*moving;
             float arc=16*u*u*(1-u)*(1-u)*moving;
-            if(across!=0)
-            {
-                lateral+=reach*across;
-                reach=0;
-                arc*=.58f;
-            }
+            reach*=direction;
             float forward=reach*(1-.6f*Mathf.Abs(stairs))+back;
             float down=.715f-drop-.17f*arc-.62f*reach*stairs;
             // Counter the hip shift to keep the boots planted during the drive.
@@ -620,7 +615,7 @@ namespace PirateGame.Shipwright
             if(working) shift+=.102f*load.Drive*load.Side;
             drop=Mathf.Lerp(drop,Boarding.KneeDrop/Root.localScale.x,kneel);
             float sideStep=4*load.Across*(1-load.Across);
-            float phase=cycle,across=0;
+            float phase=cycle,direction=1;
             float workAge=time-actionStart;
             if(action==TaskAtSea.Cast)
             {
@@ -644,16 +639,15 @@ namespace PirateGame.Shipwright
                 sideStep=Mathf.Clamp01(18*lift.Carry*(1-lift.Carry));
                 if(sideStep>0)
                 {
-                    phase=Mathf.Repeat(3*lift.Carry,1);
-                    across=-.46f*Mathf.Sign(Root.forward.x);
+                    direction=Mathf.Sign(Root.forward.z);
+                    phase=Mathf.Repeat(lift.Carry*(Boarding.Lane-Boarding.StowZ)/(Stride*Root.localScale.x),1);
                     shift=0;
                 }
             }
             hips.position=Root.TransformPoint(hipRest+new Vector3(shift,-drop,-back));
             float moving=Mathf.Max(walk,Mathf.Max(stride,sideStep));
-            float spread=across==0 ? 0 : .07f*sideStep;
-            Step(legL,kneeL,shoeL,phase,drop,back,moving,(.047f-shift)*handling+spread,across);
-            Step(legR,kneeR,shoeR,Mathf.Repeat(phase+.5f,1),drop,back,moving,(-.047f-shift)*handling-spread,across);
+            Step(legL,kneeL,shoeL,phase,drop,back,moving,(.047f-shift)*handling,direction);
+            Step(legR,kneeR,shoeR,Mathf.Repeat(phase+.5f,1),drop,back,moving,(-.047f-shift)*handling,direction);
             if(kneel>0) KneelingStance(kneel);
 
             float lean=1.8f+wave+walk*4+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+

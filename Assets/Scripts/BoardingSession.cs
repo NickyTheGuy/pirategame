@@ -216,7 +216,7 @@ namespace PirateGame
             var work=fight.WorkPosition(CaptainPost(pose.Feet),true);
             var goal=Approach(pose.Feet,work);
             bool atWork=(pose.Feet-work).sqrMagnitude<.025f;
-            pose.Yaw=atWork ? 90*fight.Side : Bearing(goal-pose.Feet);
+            pose.Yaw=atWork ? fight.WorkFacing(0,true) : Bearing(goal-pose.Feet);
             pose.Feet=atWork ? work : Vector3.MoveTowards(pose.Feet,goal,dt*2.64f);
             pose.Feet.y=fight.Footing(pose.Feet.x,pose.Feet.z);
             sailor.Motion=new DeckLayout.Motion { Blocked=sailor.Motion.Blocked, Crossing=crossing };
@@ -230,7 +230,7 @@ namespace PirateGame
         Vector3 CaptainView(Vector3 feet)
         {
             float age=fight.Clock;
-            float height=EyeHeight,back=.08f;
+            float height=EyeHeight,back=.08f,ahead=0;
             float yaw=90*fight.Side, tilt=34;
             var work=fight.WorkPosition(CaptainPost(feet),true);
             float pan=Mathf.Clamp((work.z-feet.z)*38,-68,68);
@@ -253,16 +253,20 @@ namespace PirateGame
             else if(fight.Stage==Phase.Lay)
             {
                 var lift=new Boarding.Lift(age);
-                tilt=41+27*lift.Grip-10*lift.Raise-22*lift.Push+15*lift.Throw;
-                back+=.08f*(1-lift.Throw);
+                // Look back across the forward handle, then follow the
+                // leading end outboard as the captain steps into the lane.
+                float turn=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.04f,Boarding.PlankSeconds-.08f,age));
+                yaw=fight.Side*Mathf.Lerp(166,90,turn);
+                tilt=41+27*lift.Grip-10*lift.Raise-14*lift.Push+7*lift.Throw;
+                back=.06f;
+                ahead=.13f*(1-turn);
                 height-=.69f*lift.Grip+.08f*lift.Dip;
-                yaw-=fight.Side*15*(4*lift.Carry*(1-lift.Carry));
             }
             float blend=1-Mathf.Exp(-12*Time.deltaTime);
             command.Yaw=Mathf.Repeat(command.Yaw+Mathf.Clamp(Mathf.DeltaAngle(command.Yaw,yaw)*blend,
                 -195*Time.deltaTime,195*Time.deltaTime),360);
             pitch=Mathf.Lerp(pitch,tilt,blend);
-            return new Vector3(-fight.Side*back,height,0);
+            return new Vector3(-fight.Side*back,height,ahead);
         }
 
         void ShowCaptain(ulong id,Sailor sailor)
@@ -282,13 +286,14 @@ namespace PirateGame
             if(model==null) return;
             var feet=sailor.Pose.Feet;
             bool moving=(feet-fight.WorkPosition(CaptainPost(feet),true)).sqrMagnitude>.025f;
+            var facing=Quaternion.Euler(0,fight.WorkFacing(0,true),0);
             if(local)
             {
                 model.Root.gameObject.SetActive(true);
-                model.Root.SetPositionAndRotation(feet,Quaternion.Euler(0,90*fight.Side,0));
+                model.Root.SetPositionAndRotation(feet,facing);
             }
             else if(moving) return;
-            else sailor.Model.SetPositionAndRotation(feet,Quaternion.Euler(0,90*fight.Side,0));
+            else sailor.Model.SetPositionAndRotation(feet,facing);
             model.Pose(moving ? TaskAtSea.Walk : WorkAction,Sea.Time,Time.deltaTime,
                 actionStart:Sea.Time-fight.Clock);
             if(local) model.FrameSleeves(eyes.transform);
@@ -426,7 +431,7 @@ namespace PirateGame
                 p.Feet.y=fight.Footing(p.Feet.x,p.Feet.z);
                 return;
             }
-            p.Facing=90*fight.Side;
+            p.Facing=fight.WorkFacing(post,workers!=3);
             p.ActionStart=AuthorityFrame.Time-fight.Clock;
             p.Action=WorkAction;
         }

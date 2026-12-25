@@ -143,13 +143,18 @@ namespace PirateGame.Shipwright
         {
             var lift=new Boarding.Lift(age);
             float reach=Ease(age,.03f,.56f)-lift.LetGo;
-            chest.Turn(6+72*lift.Grip+9*lift.Dip+14*(lift.Push-lift.LetGo));
-            neck.Turn(-27*lift.Grip+10*lift.Dip-14*(lift.Push-lift.LetGo));
+            // Face one another across the timber. The outboard stroke goes
+            // to one carrier's left and the other carrier's right.
+            float outward=Mathf.Sign(Root.position.x*Root.forward.z);
+            float drive=outward*(lift.Push-lift.LetGo);
+            chest.Turn(6+72*lift.Grip+9*lift.Dip,17*drive,-9*drive+outward*lift.Tilt*.16f);
+            neck.Turn(-27*lift.Grip+10*lift.Dip,24*outward*lift.Carry);
             for(int side=-1;side<=1;side+=2)
             {
-                float y=lift.Height-Boarding.HandleDepth+.91f*(1-reach)-1.4f*lift.LetGo;
-                var target=new Vector3(side*.19f,y,lift.Reach);
-                var palm=Quaternion.Euler(-78+38*lift.Grip,0,0)*Quaternion.Euler(0,-90*side,0);
+                var target=lift.Palm(side,outward);
+                target.y+=.91f*(1-reach)-1.4f*lift.LetGo;
+                var palm=Quaternion.AngleAxis(outward*lift.Tilt,Vector3.forward)*
+                    Quaternion.Euler(-78+38*lift.Grip,0,0)*Quaternion.Euler(0,-90*side,0);
                 Hold(side,target,palm,lift.Hold,reach);
             }
         }

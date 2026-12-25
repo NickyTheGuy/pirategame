@@ -150,14 +150,17 @@ namespace PirateGame.Shipwright
         {
             string rail=side<0 ? "Port" : "Starboard";
             var board=boards[index]=Child(rig,rail+" plank",Boarding.Stow(side));
+            board.localRotation=Quaternion.Euler(0,side*90,0);
             board.localScale=new Vector3(1,1,Boarding.Length);
-            // Recessed iron straps and a continuous handhold along the
-            // inboard edge. A lone carrier grips the centre of the same bar.
-            Bar(board,new Vector3(-side*Boarding.Handle,-Boarding.HandleDepth,0),
-                new Vector3(.052f,.052f,.81f),iron);
-            for(int j=-3;j<=3;j+=2)
-                Bar(board,new Vector3(-side*.58f,-Boarding.HandleDepth,j*.134f),
-                    new Vector3(.17f,.077f,.026f),brass);
+            // One grip rail and two end straps on each long edge.
+            for(int k=-1;k<=1;k+=2)
+            {
+                Bar(board,new Vector3(k*Boarding.Handle,-Boarding.HandleDepth,0),
+                    new Vector3(.052f,.052f,.78f/Boarding.Length),iron);
+                for(int j=-1;j<=1;j+=2)
+                    Bar(board,new Vector3(k*.58f,-Boarding.HandleDepth,j*.36f/Boarding.Length),
+                        new Vector3(.17f,.077f,.06f/Boarding.Length),brass);
+            }
             // Run the grain down the long timbers and across the cleats.
             for(int j=-2;j<=2;j++)
                 Bar(board,new Vector3(.215f*j,-Boarding.Thickness*.5f,0),
@@ -200,15 +203,15 @@ namespace PirateGame.Shipwright
             else return;
 
             var lift=new Boarding.Lift(liftTime[index]);
-            // Keep the handle square in the palms until the push. Turn the
-            // timber in flight and let the far tip settle onto the rolling deck.
+            // It already points outboard. Only settle the far tip onto the
+            // moving deck as it crosses the rail.
             var carried=new Vector3(side*lift.Centre,lift.Height,lift.Z);
             var across=landing[index];
-            var rest=new Vector3(side*Boarding.Rail,Boarding.RailHeight,Boarding.Lane)+across*.5f;
-            board.localScale=new Vector3(1,1,Mathf.Lerp(Boarding.Length,across.magnitude,lift.Throw));
+            var rest=new Vector3(side*Boarding.Rail,Boarding.RailHeight,Boarding.Lane)+
+                across.normalized*(Boarding.Length*.5f);
             float arc=4*lift.Throw*(1-lift.Throw);
-            board.localRotation=Quaternion.Slerp(Quaternion.identity,Quaternion.LookRotation(across),
-                Mathf.SmoothStep(0,1,lift.Throw))*Quaternion.Euler(-10*arc,0,0);
+            board.localRotation=Quaternion.Slerp(lift.Rotation(side),Quaternion.LookRotation(across),
+                Mathf.SmoothStep(0,1,lift.Throw));
             board.localPosition=Vector3.Lerp(carried,rest,lift.Throw)+Vector3.up*(.32f*arc);
         }
 
