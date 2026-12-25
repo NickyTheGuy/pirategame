@@ -44,6 +44,11 @@ namespace PirateGame.Gunnery
         Canvas reticle;
         RectTransform dotRect;
         Texture2D dot, hand, ring;
+        UnityEngine.UI.RawImage hitMarker;
+        float hitAt=float.NegativeInfinity;
+        internal bool HitVisible => hitMarker.enabled && reticle.enabled;
+        internal bool WoundVisible(int ship,int post) => brigs[ship].hands[post].Wounded;
+        internal void ConfirmHit() => hitAt=Time.time+GunEffects.FlashAt;
         internal bool GuideVisible => guide.gameObject.activeSelf;
         internal void HideSightForCapture() => reticle.gameObject.SetActive(false);
         internal bool RammerVisible(int gun) => mounts[gun].rammer.gameObject.activeInHierarchy;
@@ -233,6 +238,7 @@ namespace PirateGame.Gunnery
                     bool returning=show && !model.Root.gameObject.activeInHierarchy;
                     if (model.Root.gameObject.activeSelf!=show) model.Root.gameObject.SetActive(show);
                     if (!show) continue;
+                    model.ShowWound(hand.Health.Bullet);
                     var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,
                         Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action };
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
@@ -299,7 +305,42 @@ namespace PirateGame.Gunnery
             hand = HandIcon();
             ring = SpreadRing();
             image.texture=dot;
+            hitMarker=new GameObject("Confirmed shot",typeof(UnityEngine.UI.RawImage)).GetComponent<UnityEngine.UI.RawImage>();
+            hitMarker.rectTransform.SetParent(reticle.transform,false);
+            hitMarker.raycastTarget=false;
+            hitMarker.enabled=false;
+            hitMarker.texture=HitIcon();
             reticle.enabled=false;
+        }
+
+        // Four short tapered strokes. Leave the point of aim unobstructed and
+        // retain a dark edge even against the white cloud from the gun.
+        static Texture2D HitIcon()
+        {
+            var texture=new Texture2D(128,128,TextureFormat.RGBA32,true) { wrapMode=TextureWrapMode.Clamp };
+            for(int y=0;y<128;y++)
+            for(int x=0;x<128;x++)
+            {
+                float a=Mathf.Abs(x-63.5f), b=Mathf.Abs(y-63.5f);
+                float along=(a+b)*.7071f, across=Mathf.Abs(a-b)*.7071f;
+                float dist=Mathf.Max(across-Mathf.Lerp(4.4f,2.2f,Mathf.InverseLerp(23,52,along)),
+                    Mathf.Max(23-along,along-52));
+                float core=Mathf.Clamp01(.5f-dist);
+                texture.SetPixel(x,y,new Color(core,.975f*core,.87f*core,Mathf.Clamp01(4-dist)*(.82f+.18f*core)));
+            }
+            texture.Apply(true,true);
+            return texture;
+        }
+
+        void ShowConfirmation(bool active)
+        {
+            if(!active) hitAt=float.NegativeInfinity;
+            float age=Time.time-hitAt;
+            hitMarker.enabled=age>=0 && age<.36f;
+            if(!hitMarker.enabled) return;
+            float settle=Mathf.SmoothStep(1.22f,1,age/.09f);
+            hitMarker.rectTransform.sizeDelta=Vector2.one*(Mathf.Clamp(eyes.pixelHeight/16f,40,100)*settle);
+            hitMarker.color=new Color(1,1,1,1-Mathf.SmoothStep(0,1,(age-.15f)/.21f));
         }
 
         static Texture2D SpreadRing()
@@ -426,6 +467,7 @@ namespace PirateGame.Gunnery
             bool active = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
             reticle.enabled = active && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
+            ShowConfirmation(reticle.enabled && selected<0);
             if (reticle.enabled && selected >= 0)
             {
                 // A fixed accuracy cue, independent of predicted hits, ship motion and reload.
@@ -598,6 +640,7 @@ namespace PirateGame.Gunnery
                     brig.planks?.Close();
                 }
             if (dot) Destroy(dot);
+            if (hitMarker) Destroy(hitMarker.texture);
             if (ring) Destroy(ring);
             if (hand) Destroy(hand);
         }
