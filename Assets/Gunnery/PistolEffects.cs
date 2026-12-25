@@ -6,7 +6,7 @@ namespace PirateGame.Gunnery
     {
         // Visual lock time, independent of the instantaneous authoritative trace.
         internal const float SparkAt=.033f, FlashAt=.052f;
-        const float SmokeLife=2.8f;
+        float SmokeLife=>musket ? 3.65f : 2.8f;
         PistolSurface surface;
         bool bayonet, musket, lit;
         Vector3 pan, lateral, drift;
@@ -149,8 +149,8 @@ namespace PirateGame.Gunnery
             float spread=1-Mathf.Exp(-t*4.7f);
             var origin=muzzle+drift*(.42f*(1-Mathf.Exp(-t/.42f)));
             var wind=new Vector3(.68f,.51f,.29f)*(t-.15f*spread);
-            float fade=Mathf.Clamp01(t*17)*Mathf.Pow(1-t/SmokeLife,2);
-            int count=musket ? 19 : 14;
+            float fade=Mathf.Clamp01(t*17)*Mathf.Pow(1-t/SmokeLife,musket ? 1.75f : 2);
+            int count=musket ? 24 : 14;
             for(int i=0;i<count;i++)
             {
                 float a=i*2.4f+.7f*t;
@@ -160,6 +160,7 @@ namespace PirateGame.Gunnery
                     +size*(axis*(.028f+spread*(.27f+1.62f*k))+
                     radial*(.012f+spread*(.075f+.28f*Rand(i+35))+t*.081f));
                 float radius=size*(.059f+spread*(.19f+.185f*Rand(i+72))+t*.085f);
+                if(musket) radius*=1.07f;
                 var tint=Color.Lerp(new(.45f,.445f,.41f),new(1.02f,1.01f,.96f),.27f+.46f*k+.23f*radial.y);
                 Puff(sea.ToDeck(body),radius,tint,fade*(.55f+.15f*k));
             }
@@ -168,6 +169,7 @@ namespace PirateGame.Gunnery
             // face the viewer, never the directions of the flame or sparks.
             if(t>.26f) return;
             float burn=Mathf.Clamp01(1-t/.091f);
+            var edge=musket ? new Color(3.6f,.135f,.015f) : Amber;
             var toDeck=Quaternion.Inverse(sea.Rotation);
             var basePoint=sea.ToDeck(origin);
             var flame=gun ? gun.TransformPoint(tip) : basePoint;
@@ -180,13 +182,13 @@ namespace PirateGame.Gunnery
                 Streak(basePoint+v*t+gravity*(4.9f*t*t),v*.005f,.0026f,Hot,1-t/(.085f+k*.17f));
                 if(burn<=0) continue;
                 var dir=(forward*(.072f+.16f*k)+toDeck*ray*(.023f+.089f*Rand(i+17)))*size;
-                Streak(flame+dir,dir*.96f,size*(.02f+.068f*burn),Amber,burn,1);
+                Streak(flame+dir,dir*.96f,size*(.02f+.068f*burn),edge,burn,1);
             }
             if(burn<=0) return;
-            Puff(flame+forward*(.12f*size),.37f*size,Amber,burn*.88f,0);
+            Puff(flame+forward*(.12f*size),.37f*size,edge,burn*.88f,0);
             for(int i=4;i>=0;i--)
                 Puff(flame+forward*(size*(.018f+.054f*i)),size*(.054f+.014f*i),
-                    Color.Lerp(Hot,Amber,i*.19f),burn,1);
+                    Color.Lerp(Hot,edge,i*.19f),burn,1);
         }
 
         // A brief fan of separate drops and a much shorter mist. Use the

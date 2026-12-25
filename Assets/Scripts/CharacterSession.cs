@@ -33,6 +33,11 @@ namespace PirateGame
                 return;
             }
             sailor.Health.CannonHit(hit.Travel);
+            ReleaseSailor(id,sailor);
+        }
+
+        void ReleaseSailor(ulong id,Sailor sailor)
+        {
             sailor.Input = default;
             sailing.Release(id);
             Battery.Release(id);

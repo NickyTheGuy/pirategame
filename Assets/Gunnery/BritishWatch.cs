@@ -8,14 +8,12 @@ namespace PirateGame.Gunnery
     {
         internal enum WatchRole : byte { Captain, Shipwright, Gunner, Rifleman }
 
-        // After the captain, shipwright and working battery, keep sentries in
-        // short lanes clear of the gunners' crossings. Metres in each hull.
+        // Between gun ports, mirrored to the threatened broadside. Metres in each hull.
         static readonly Vector3[][] RiflePosts = {
             new Vector3[] { new(1.94f,0,.75f) },
-            new Vector3[] { new(2.52f,0,2.1f), new(-1.78f,0,-7.12f), new(1.78f,0,-7.12f) },
-            new Vector3[] { new(2.86f,0,.37f), new(-2.86f,0,.37f), new(1.18f,0,10.54f),
-                new(-2.49f,0,-6.25f), new(2.49f,0,-6.25f),
-                new(-1.86f,1.1f,-12.68f), new(1.86f,1.1f,-12.68f) }
+            new Vector3[] { new(2.52f,0,2.1f), new(2.52f,0,-2.1f), new(2.23f,0,-7.12f) },
+            new Vector3[] { new(2.86f,0,.37f), new(2.64f,0,-5.64f), new(2.83f,0,-2.72f),
+                new(2.8f,0,3.5f), new(2.47f,0,6.08f), new(2.23f,0,7.2f), new(2.56f,0,-7.02f) }
         };
 
         internal struct Watchman : INetworkSerializeByMemcpy
@@ -28,9 +26,12 @@ namespace PirateGame.Gunnery
             internal sbyte Gun;
             internal WatchRole Role;
             internal Item Weapon;
+            internal sbyte Elevation;
+            internal float FiredAt;
             internal Item InHand(bool boarded) => Role==WatchRole.Rifleman || boarded ? Weapon : Item.Empty;
         }
         internal readonly Watchman[][] Watch = new Watchman[PatrolBrig.Count][];
+        internal readonly RifleLine[] Lines = new RifleLine[PatrolBrig.Count];
         PatrolBattery watchBattery;
 
         Vector3 BodyAt(in Watchman sailor)
@@ -108,6 +109,7 @@ namespace PirateGame.Gunnery
             int tier = index/2;
             int first=FirstRifleman(tier);
             var watch = Watch[index] = new Watchman[first+RiflePosts[tier].Length];
+            Lines[index]=new RifleLine(first,watch.Length);
             for (int i=0; i<watch.Length; i++)
             {
                 var feet=Post(tier,i);
@@ -153,11 +155,6 @@ namespace PirateGame.Gunnery
             facing=sign*(slot==0 ? 54 : slot==1 ? 78 : 108);
             if(slot==0) return home+Vector3.right*(.74f*sign);
             if(slot==1) return home+Vector3.forward*(sign*.64f-.27f);
-            if(slot>=FirstRifleman(tier))
-            {
-                facing=Mathf.Sign(home.x)*(90+24*sign);
-                return home+Vector3.forward*(sign*.32f);
-            }
             float length=tier==0 ? 1.2f : .75f;
             return home+Vector3.forward*(sign*length);
         }
@@ -165,6 +162,21 @@ namespace PirateGame.Gunnery
         // The open stairwells aren't shot colliders. Cross on planking at the
         // entry gate or abaft the mainmast, using separate lanes for a pair.
         static float Gate(int tier) => tier==0 ? .75f : tier==1 ? 2.1f : .37f;
+        static Vector3 RifleApproach(int tier,Vector3 feet,Vector3 goal)
+        {
+            // Two positions straddle the hatch. Pass one another at the gate,
+            // then walk inside the gun crews before turning out to the rail.
+            if(tier!=2 || Mathf.Abs(goal.z-Gate(tier))<1 || Mathf.Abs(goal.z-Gate(tier))>4)
+                return goal;
+            float x=Mathf.Sign(goal.x)*1.25f;
+            float cross=Gate(tier)+Mathf.Sign(goal.z)*.37f;
+            if(feet.x*goal.x>0 && Mathf.Abs(feet.z-goal.z)<.04f) return goal;
+            if(Mathf.Abs(feet.x-x)<.04f) return new Vector3(x,0,goal.z);
+            if(Mathf.Abs(feet.z-cross)<.04f) return new Vector3(x,0,cross);
+            if(Mathf.Abs(feet.x+x)>.04f) return new Vector3(-x,0,goal.z);
+            return new Vector3(-x,0,cross);
+        }
+
         static Vector3 Approach(int tier,int slot,Vector3 feet,Vector3 goal)
         {
             float side=Mathf.Sign(goal.x);
@@ -193,6 +205,8 @@ namespace PirateGame.Gunnery
             float across=bow.y*delta.x-bow.x*delta.y;
             bool afloat=brig.Afloat(ship.Seconds);
             bool fighting=index%2==1 && Engaged && !mooredDrill && battery!=null;
+            var line=Lines[index];
+            if(fighting && Mathf.Abs(across)>=3) line.Side=across>0 ? 1 : -1;
             for(int i=0;i<watch.Length;i++)
             {
                 ref var sailor=ref watch[i];
@@ -217,6 +231,7 @@ namespace PirateGame.Gunnery
                 }
 
                 bool gunner=sailor.Role==WatchRole.Gunner;
+                bool rifle=sailor.Role==WatchRole.Rifleman;
                 if(gunner) home.x=Mathf.Sign(feet.x)*Mathf.Abs(home.x);
                 var goal=Lookout(tier,i,ship.Seconds+index*.83f+i*1.34f,home,out float facing);
                 var alert=sailor.Reaction;
@@ -234,6 +249,15 @@ namespace PirateGame.Gunnery
                     facing=side*90+battery.Guns[gun].Traverse;
                     goal=Approach(tier,i,feet,goal);
                 }
+                else if(rifle)
+                {
+                    home.x*=line.Side;
+                    goal=RifleApproach(tier,feet,home);
+                    facing=line.Side*90;
+                    if(fighting)
+                        facing+=Mathf.Clamp(Mathf.DeltaAngle(facing,
+                            Mathf.Atan2(across,Vector2.Dot(bow,delta)-home.z)*Mathf.Rad2Deg),-68,68);
+                }
                 else if(alert.Active)
                 {
                     facing=alert.Bearing;
@@ -244,14 +268,20 @@ namespace PirateGame.Gunnery
                         alert.Duration-alert.Remaining<.36f)
                         goal-=alert.Direction;
                 }
-                else if(fighting && (i==0 || sailor.Role==WatchRole.Rifleman))
+                else if(fighting && i==0)
                     facing=Mathf.Atan2(across,Vector2.Dot(bow,delta))*Mathf.Rad2Deg;
 
-                float speed=gun>=0 || alert.Active ? 2.8f : 1.35f;
+                float speed=gun>=0 || rifle || alert.Active ? 2.8f : 1.35f;
                 bool moved=Move(index,i,Vector3.MoveTowards(feet,goal,speed*dt));
                 var travel=sailor.Feet-feet;
                 sailor.Action=moved ? TaskAtSea.Walk : TaskAtSea.Ready;
                 if(moved) facing=Mathf.Atan2(travel.x,travel.z)*Mathf.Rad2Deg;
+                else if(rifle && !alert.Active && !brig.Boarded && (feet-home).sqrMagnitude<.01f)
+                {
+                    sailor.Action=TaskAtSea.Aim;
+                    if(sailor.FiredAt>0 && ship.Seconds-sailor.FiredAt<.4f) continue;
+                    sailor.Elevation=0;
+                }
                 else if(gun>=0)
                 {
                     var offset=PatrolBattery.Pivot(gun)-feet;
@@ -274,9 +304,6 @@ namespace PirateGame.Gunnery
             int tier=index/2;
             var feet=watch[slot].Feet;
             if(feet==dest) return false;
-            // Keep sentries out of the reload lanes, even on a near miss.
-            if(watch[slot].Role==WatchRole.Rifleman && (dest-Post(tier,slot)).sqrMagnitude>.52f*.52f)
-                return false;
             // Keep the captain on the raised stern. Test the actual gun,
             // rail and spar geometry for both walking and knockback.
             if(slot==0 ? (dest-Post(tier,0)).sqrMagnitude>1 :

@@ -266,6 +266,12 @@ namespace PirateGame
             if (solo && HasFlag("-fallTest")) StartCoroutine(FallTest());
             if (HasFlag("-hitTest")) StartCoroutine(HitTest());
             if (solo && HasFlag("-riflemanTest")) StartCoroutine(RiflemanTest());
+            if (solo && HasFlag("-rifleFireDrill"))
+            {
+                ClosePass();
+                if (HasFlag("-rifleFireTest")) StartCoroutine(MovingPassTest());
+            }
+            else if (rifleTest) StartCoroutine(RifleFireTest());
             if (HasFlag("-musketTest")) StartCoroutine(MusketTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
             if (solo && HasFlag("-watchTest")) StartCoroutine(WatchTest());
@@ -458,10 +464,11 @@ namespace PirateGame
             sailing.Fitted=Range.JackalHull.Drive;
             var previous = sailing.Ship.Position;
             sailing.Step(dt, Hull.Water / HullDamage.Capacity);
+            if (rifleTest) StageLine(dt);
             Range.Step(ref sailing.Ship, dt, Enemy);
             if (solo && windward) windward.CheckShore(previous, ref sailing.Ship);
             Battery.Step(dt);
-            Enemy.Step(this,before,AuthorityFrame,sailing.Ship.Canvas,dt);
+            if (!rifleTest) Enemy.Step(this,before,AuthorityFrame,sailing.Ship.Canvas,dt);
             if (Hull.Lost) return;
             if(Range.Practice!=null) StepPractice(dt);
             bool mending=false;
@@ -505,6 +512,7 @@ namespace PirateGame
             Range.JackalHull.Repair(mending,dt);
             if(Hands.Roster.Count>0 && crew.Count>0) Watch.Step(Hands,Hull,Battery,Range,AuthorityFrame,dt);
             var frame = AuthorityFrame;
+            StepRifles(frame,dt);
             Ocean.Flood(Hull, new UnityEngine.Pose(frame.Origin, frame.Rotation), frame.Time, dt);
             if (Hull.Lost) EndStations();
         }

@@ -239,12 +239,54 @@ namespace PirateGame
             }
         }
 
+        // Work in the holder's frame so the same shaft and grip travel
+        // through the player's hands and the full-body watch animation.
+        internal static (Vector3 head,Quaternion turn,Vector3 hold,float roll,float slide) RodMotion(
+            float t,bool longArm,Vector3 outward,Vector3 forward,Vector3 bore,Vector3 mouth,Vector3 track,float tipZ)
+        {
+            // Two pulls on the long rod. Relax the outer fingers only
+            // while the shaft rests in its pipes or the bore.
+            float Stroke(float a,float b)
+                => longArm ? .49f*Ease(t,a,Mathf.Lerp(a,b,.372f))+.51f*Ease(t,Mathf.Lerp(a,b,.628f),b)
+                           : Ease(t,a,b);
+            float Slip(float a,float b)=>Ease(t,Mathf.Lerp(a,b,.372f),Mathf.Lerp(a,b,.628f));
+            float draw=Stroke(ReloadBeat.Draw,ReloadBeat.Clear)-Stroke(ReloadBeat.Return,ReloadBeat.Stowed);
+            float roll=TurnFraction(t);
+            float seat=Stroke(ReloadBeat.Ram,.727f)-Stroke(ReloadBeat.Lift,ReloadBeat.Lifted);
+            float tamp=Ease(t,.729f,.74f)-Ease(t,.741f,ReloadBeat.Tamp);
+            float length=tipZ-(longArm ? .194f : .183f);
+            float half=.5f*length;
+            var across=Vector3.ProjectOnPlane(outward+forward*.48f,bore).normalized;
+            var turn=Quaternion.AngleAxis(roll*180,Vector3.Cross(bore,across));
+            var axis=turn*bore;
+            var drawn=track+bore*(draw*(Vector3.Dot(mouth-track,bore)+length+.035f)-half);
+            // Sweep clear of the bayonet before bringing the cap to the lip.
+            var centre=Arc(drawn,mouth+bore*(half+.002f),roll,across*.135f-forward*.045f);
+            var head=centre+axis*half-bore*((length-.088f)*seat-.038f*tamp);
+            float regrip=Slip(ReloadBeat.Draw,ReloadBeat.Clear)-Slip(ReloadBeat.Return,ReloadBeat.Stowed);
+            float drive=Slip(ReloadBeat.Ram,.727f)-Slip(ReloadBeat.Lift,ReloadBeat.Lifted);
+            if(!longArm)
+            {
+                // Walk the shorter rod through the grip either side of
+                // the turn so the hand stays at its balance point in air.
+                regrip=Ease(t,.568f,ReloadBeat.Clear)-Ease(t,ReloadBeat.Return,.884f);
+                drive=Ease(t,.644f,.668f)-Ease(t,.792f,ReloadBeat.Lifted);
+            }
+            float along=Mathf.Lerp(.042f,half,regrip)+(half-.044f)*drive;
+            var hold=head-axis*along;
+            return (head,turn,hold,roll,Mathf.Sin(Mathf.PI*regrip)+Mathf.Sin(Mathf.PI*drive));
+        }
+
         void Reload(float t,bool longArm,float settle)
         {
             bool active=t>0;
             handPivot.gameObject.SetActive(longArm || active);
             bool carrying=t>=.14f && t<.486f;
-            if(carrying && !paper) MakeCartridge();
+            if(carrying && !paper)
+            {
+                paperMesh=CartridgeMesh();
+                paper=MakeCartridge(root,paperMesh,finish);
+            }
             if(paper) paper.gameObject.SetActive(carrying);
             if(!active)
             {
@@ -349,38 +391,9 @@ namespace PirateGame
             float closed=0,slide=0,elbowLift=0;
             if(t>=.476f && t<=.948f)
             {
-                // Two pulls on the long rod. Relax the outer fingers only
-                // while the shaft rests in its pipes or the bore.
-                float Stroke(float a,float b)
-                    => longArm ? .49f*Ease(t,a,Mathf.Lerp(a,b,.372f))+.51f*Ease(t,Mathf.Lerp(a,b,.628f),b)
-                               : Ease(t,a,b);
-                float Slip(float a,float b)=>Ease(t,Mathf.Lerp(a,b,.372f),Mathf.Lerp(a,b,.628f));
-                float draw=Stroke(ReloadBeat.Draw,ReloadBeat.Clear)-Stroke(ReloadBeat.Return,ReloadBeat.Stowed);
-                float roll=TurnFraction(t);
-                float seat=Stroke(ReloadBeat.Ram,.727f)-Stroke(ReloadBeat.Lift,ReloadBeat.Lifted);
-                float tamp=Ease(t,.729f,.74f)-Ease(t,.741f,ReloadBeat.Tamp);
-                float length=rodTip.z-(longArm ? .194f : .183f);
-                float half=.5f*length;
-                var across=Vector3.ProjectOnPlane(outward+Vector3.forward*.48f,bore).normalized;
-                var turn=Quaternion.AngleAxis(roll*180,Vector3.Cross(bore,across));
+                var (head,turn,hold,roll,sliding)=RodMotion(t,longArm,outward,Vector3.forward,bore,mouth,At(rodTip),rodTip.z);
                 var axis=turn*bore;
-                var track=At(rodTip);
-                var drawn=track+bore*(draw*(muzzle.z-rodTip.z+length+.035f)-half);
-                // Sweep clear of the bayonet before bringing the cap to the lip.
-                var centre=Arc(drawn,mouth+bore*(half+.002f),roll,across*.135f-Vector3.forward*.045f);
-                var head=centre+axis*half-bore*((length-.088f)*seat-.038f*tamp);
                 rammer.SetPositionAndRotation(root.parent.TransformPoint(head),root.parent.rotation*turn*root.localRotation);
-                float regrip=Slip(ReloadBeat.Draw,ReloadBeat.Clear)-Slip(ReloadBeat.Return,ReloadBeat.Stowed);
-                float drive=Slip(ReloadBeat.Ram,.727f)-Slip(ReloadBeat.Lift,ReloadBeat.Lifted);
-                if(!longArm)
-                {
-                    // Walk the shorter rod through the grip either side of
-                    // the turn so the hand stays at its balance point in air.
-                    regrip=Ease(t,.568f,ReloadBeat.Clear)-Ease(t,ReloadBeat.Return,.884f);
-                    drive=Ease(t,.644f,.668f)-Ease(t,.792f,ReloadBeat.Lifted);
-                }
-                float along=Mathf.Lerp(.042f,half,regrip)+(half-.044f)*drive;
-                var hold=head-axis*along;
                 float grab=Ease(t,.476f,ReloadBeat.Draw)*(1-Ease(t,ReloadBeat.Stowed,.948f));
                 elbowLift=roll;
                 var wrist=RodPose(hold,axis,longArm,roll);
@@ -395,7 +408,7 @@ namespace PirateGame
                 else hand=Arc(hand,hold,grab,outward*.053f+Vector3.up*.037f);
                 pose=Quaternion.Slerp(pose,wrist,grab);
                 closed=Ease(t,.491f,ReloadBeat.Draw)*(1-Ease(t,ReloadBeat.Stowed,.932f));
-                slide=Mathf.Sin(Mathf.PI*regrip)+Mathf.Sin(Mathf.PI*drive);
+                slide=sliding;
                 palm=Vector3.Lerp(palm,RodCentre(longArm),closed);
                 wrap=Mathf.Lerp(wrap,1,closed);
                 pinch*=1-closed;
@@ -421,7 +434,7 @@ namespace PirateGame
         }
 
         // Rolled rag paper, a tied waist around the ball and a dark torn lip.
-        void MakeCartridge()
+        internal static Mesh CartridgeMesh()
         {
             const int sides=24;
             float[] y={.005f,.004f,0,0,.006f,.014f,.058f,.065f,.067f,.068f,.069f,.071f,.079f,.085f,.086f};
@@ -448,14 +461,20 @@ namespace PirateGame
                     tris[k++]=n-sides; tris[k++]=n; tris[k++]=next;
                     tris[k++]=n-sides; tris[k++]=next; tris[k++]=next-sides;
                 }
-            paperMesh=new Mesh { name="Cartridge",vertices=points,colors=colors,triangles=tris };
-            paperMesh.RecalculateNormals();
-            paper=new GameObject("Paper cartridge").transform;
+            var mesh=new Mesh { name="Cartridge",vertices=points,colors=colors,triangles=tris };
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        internal static Transform MakeCartridge(Transform root,Mesh paperMesh,Material finish)
+        {
+            var paper=new GameObject("Paper cartridge").transform;
             paper.SetParent(root,false);
             paper.gameObject.AddComponent<MeshFilter>().sharedMesh=paperMesh;
             var renderer=paper.gameObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterial=finish;
             renderer.shadowCastingMode=ShadowCastingMode.Off;
+            return paper;
         }
     }
 }
