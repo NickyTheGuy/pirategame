@@ -96,9 +96,9 @@ namespace PirateGame
             if(Bag==null || (uint)slot>=Inventory.Keys) return;
             if(!Bag[slot].Empty)
             {
-                bool wasFirearm=FirearmDrawn;
+                bool wasWeapon=WeaponDrawn;
                 Equipped=Equipped==slot ? -1 : slot;
-                if(wasFirearm || FirearmDrawn) RequestFirearm(FirearmAction.Select);
+                if(wasWeapon || WeaponDrawn) RequestFirearm(FirearmAction.Select);
             }
             showKeysUntil=Time.unscaledTime+2.6f;
             inventoryPanel?.Refresh();
@@ -123,7 +123,7 @@ namespace PirateGame
                     if(InventoryOpen) CloseInventory();
                     else OpenInventory(false);
                 }
-                else if(!InventoryOpen && (keys.eKey.wasPressedThisFrame || (!FirearmDrawn && mouse?.leftButton.wasPressedThisFrame==true))
+                else if(!InventoryOpen && (keys.eKey.wasPressedThisFrame || (!WeaponDrawn && mouse?.leftButton.wasPressedThisFrame==true))
                     && FocusedChest && UnityEngine.Cursor.lockState==CursorLockMode.Locked)
                     OpenInventory(true);
                 for(int i=0;i<Inventory.Keys;i++)
@@ -165,7 +165,7 @@ namespace PirateGame
             if(!Inventory.Move(src ? Chest : sailor.Bag,src ? request.From-Inventory.Personal : request.From,
                 dst ? Chest : sailor.Bag,dst ? request.To-Inventory.Personal : request.To,request.Single)) return false;
             if(sailor.Key==request.From || sailor.Key==request.To)
-                SelectFirearm(sailor,Stack.IsFirearm(sailor.Bag[sailor.Key].Kind) ? sailor.Key : -1);
+                SelectFirearm(sailor,Stack.IsWeapon(sailor.Bag[sailor.Key].Kind) ? sailor.Key : -1);
             return true;
         }
 
@@ -179,7 +179,7 @@ namespace PirateGame
             {
                 if(!ApplyMove(LocalId,request)) return false;
                 if(InHand==Item.Empty) Equipped=-1;
-                if(FirearmDrawn) RequestFirearm(FirearmAction.Select);
+                if(WeaponDrawn) RequestFirearm(FirearmAction.Select);
                 inventoryPanel?.Refresh();
                 return true;
             }
@@ -215,7 +215,7 @@ namespace PirateGame
         void SendBag(ulong id,Sailor sailor,byte reply)
         {
             bool near=InReachOfChest(sailor.Pose.Feet);
-            using var w=new FastBufferWriter(128,Allocator.Temp);
+            using var w=new FastBufferWriter(10+3*(Inventory.Personal+Chest.Capacity),Allocator.Temp);
             w.WriteValueSafe(reply);
             w.WriteValueSafe(near);
             sailor.Bag.Write(w);
@@ -236,7 +236,7 @@ namespace PirateGame
             if(reply!=0)
             {
                 waitingMove=false;
-                if(FirearmDrawn) RequestFirearm(FirearmAction.Select);
+                if(WeaponDrawn) RequestFirearm(FirearmAction.Select);
             }
             if(InHand==Item.Empty) Equipped=-1;
             if(ChestOpen && !receivedChest) CloseInventory();

@@ -7,7 +7,7 @@ namespace PirateGame.Gunnery
 {
     internal sealed partial class PatrolBattery
     {
-        // Deterministic muzzle placement for -healthTest only. The normal battery
+        // Deterministic muzzle placement for the health and splinter drills. The normal battery
         // tick owns flight, closest contact, damage and the network shot record.
         internal void TestShot(int gun, Ocean.Frame sea, Vector3 feet, Vector3 travel)
         {

@@ -93,7 +93,8 @@ namespace PirateGame.Gunnery
                 if (skimTime >= 0) Fan(age, sea.Time);
                 else if (impact == GunCycle.Impact.Canvas) Shreds(age);
                 else if (impact == GunCycle.Impact.Water) Splash(age, sea.Time);
-                else if (impact != GunCycle.Impact.Character) Strike(age,sea.Time);
+                else if (impact==GunCycle.Impact.Wood || impact==GunCycle.Impact.Spar)
+                    Strike(age,sea.Time,Vector3.Distance(contact,sea.ToWorld(camera.position)));
                 seed=current;
             }
             if(t<PowderLife) Discharge(t,(muzzle-sea.ToWorld(camera.position)).sqrMagnitude);
@@ -268,59 +269,91 @@ namespace PirateGame.Gunnery
 
         void Splash(float t, float seconds)
         {
-            var water=new Color(.13f,.63f,.83f);
-            var foam=new Color(.95f,1.15f,1.22f);
-            var drift=Vector3.ProjectOnPlane(incoming,Vector3.up)*.07f;
-            float strength=Mathf.Clamp(-incoming.y/10,.82f,1.18f);
+            var water=new Color(.11f,.53f,.68f);
+            var foam=new Color(.91f,1.1f,1.16f);
+            var surface=Ocean.Normal(contact,seconds-t,out float heave);
+            var drift=Vector3.ProjectOnPlane(incoming,Vector3.up)*.041f;
+            float speed=-Vector3.Dot(incoming-Vector3.up*heave,surface);
+            float strength=Mathf.Lerp(.83f,1.13f,Mathf.InverseLerp(2,15,speed));
+            float level=Ocean.Level+Ocean.Rise(contact,seconds);
+            var root=new Vector3(contact.x,level+.06f,contact.z);
+            // Several unequal tongues of water peel apart as the plume rises.
+            // Base follows the swell while the tips fly free of it.
+            float rise=1-Mathf.Exp(-14*t);
+            for(int i=0;i<11 && t<1.4f;i++)
+            {
+                float a=2.4f*i+.7f*Rand(i+41);
+                var radial=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+                bool crown=i>=4;
+                float speedUp=(crown ? 3.1f : 7.1f)+3.2f*Rand(i+180);
+                var jet=drift+radial*((crown ? 3.2f : 1.04f)*(.45f+Rand(i+51)))
+                    +Vector3.Lerp(Vector3.up,surface,.42f)*(speedUp*strength);
+                var tip=contact+jet*t-Vector3.up*(5.2f*t*t);
+                float height=tip.y-level;
+                if(height<.1f) continue;
+                float peel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.23f,1.18f,t));
+                float fade=(1-peel)*Mathf.Clamp01(height*2);
+                var foot=root+radial*(rise*(crown ? .55f : .17f));
+                var stem=tip-foot;
+                float width=(crown ? .37f : .44f)*rise*(.69f+Rand(i+73)*.62f);
+                var tint=Color.Lerp(water,foam,crown ? .45f : .09f+.24f*Rand(i+90));
+                Streak(foot+.49f*stem,.56f*stem,width,tint,fade*.72f,4);
+                // Break the top into detached wisps before the heavier drops fall.
+                for(int j=0;j<4;j++)
+                {
+                    float scatter=Rand(i*4+j+550);
+                    var puff=foot+stem*(.61f+.12f*j)+radial*((scatter-.5f)*rise*(.4f+t));
+                    Puff(puff,rise*(.11f+.24f*scatter)+.06f*t,foam,fade*(.32f+.52f*scatter));
+                }
+            }
             // Let the foam follow the passing wave.
             for(int ring=0;ring<2;ring++)
             {
                 float age=t-.18f*ring;
                 if(age<0) continue;
-                float radius=.3f+3.1f*Mathf.Sqrt(age);
-                for(int i=0;i<64;i++)
+                float radius=.21f+(ring==0 ? 2.85f : 1.64f)*Mathf.Sqrt(age);
+                for(int i=0;i<44;i++)
                 {
-                    float angle=i*Mathf.PI/32;
+                    float angle=i*Mathf.PI/22;
                     var radial=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
                     var p=contact+Vector3.up*.035f+radial*(radius+.13f*Rand(i));
                     p.y = Ocean.Level + Ocean.Rise(p, seconds) + .045f;
-                    Quad(p,Vector3.Cross(radial,Vector3.up)*radius*.088f,radial*(.23f+Rand(i+90)*.2f),
-                        foam,(1-age/1.9f)*(.55f+.4f*Rand(i)),1);
+                    Quad(p,Vector3.Cross(radial,Vector3.up)*radius*.13f,radial*(.21f+Rand(i+90)*.34f),
+                        foam,(1-age/1.9f)*(.42f+.51f*Rand(i)),1);
                 }
             }
-            // A narrow upward jet, a lower crown and detached ballistic droplets.
-            float column=Mathf.Max(0,9.5f*strength*t-5.7f*t*t);
-            if(column>0)
-                for(int j=0;j<10;j++)
-                {
-                    float h=(j+.5f)/10;
-                    var centre=contact+drift*(h*t)+Vector3.up*(column*h);
-                    float width=(1.16f-.8f*h)*Mathf.Min(1,t*8);
-                    Quad(centre,right*width,up*(.38f+column*.18f),Color.Lerp(water,foam,h),
-                        .82f*Mathf.Clamp01(1.55f-t),1);
-                }
-            for(int i=0;i<156;i++)
+            // A spreading veil of drops breaks away and rains back into the swell.
+            for(int i=0;i<136;i++)
             {
                 float a=i*2.4f;
-                bool jet=i<42, mist=i>=85;
+                bool jet=i<34 || (i>=94 && i%2==0), mist=i>=58;
                 float age=t-.12f*Rand(400+i);
                 if(age<=0) continue;
                 var radial=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
-                float lift=jet?5.5f+Rand(i)*6.5f:3+Rand(i)*5;
-                var v=radial*((jet?.22f:2.2f)+Rand(170+i)*(jet?1.3f:4))+drift+Vector3.up*lift*strength;
+                float lift=jet?6.1f+Rand(i)*4.8f:3+Rand(i)*4.5f;
+                var v=radial*((jet?.26f:1.7f)+Rand(170+i)*(jet?1.68f:3.2f))+drift+Vector3.up*lift*strength;
                 var p=contact+v*age+Vector3.down*(4.905f*age*age);
                 if(p.y<Ocean.Level + Ocean.Rise(p, seconds)) continue;
                 var tail=v+Vector3.down*(9.81f*age);
-                float fade=Mathf.Clamp01((1.7f-age)*1.8f);
-                if(mist) Streak(p,tail*.026f,.033f+Rand(i)*.035f,foam,fade);
+                float fade=Mathf.Clamp01((1.91f-age)*2.4f);
+                if(mist) Streak(p,tail*.019f,.019f+Rand(i)*.032f,foam,fade);
                 else
                 {
-                    float size=(jet?.4f:.25f)*(.6f+Rand(i+110))*(1-.42f*age);
-                    Streak(p-tail*.085f,tail*.115f+Vector3.up*.2f,size,Color.Lerp(water,foam,Rand(i)),fade*.86f,1);
-                    Puff(p,size*.65f,foam,fade*.84f);
+                    float size=(jet?.245f:.18f)*(.6f+Rand(i+110))*(1-.42f*age);
+                    Streak(p-tail*.035f,tail*.045f+Vector3.up*.07f,size,Color.Lerp(water,foam,.42f+Rand(i)*.58f),fade*.71f,1);
+                    Puff(p,size*.77f,foam,fade*.88f);
                 }
             }
-            Puff(contact+drift*t,.7f+t*2,foam,.65f*(1-t/1.25f));
+            Puff(root+Vector3.up*.24f,.58f+rise*.81f,foam,.8f*Mathf.Clamp01(1-t/1.6f));
+            // The descending water churns the base before the foam disperses.
+            if(t>1)
+                for(int i=0;i<18;i++)
+                {
+                    float a=i*2.4f;
+                    var spot=root+new Vector3(Mathf.Sin(a),0,Mathf.Cos(a))*(.18f+1.52f*Rand(i+420));
+                    spot.y=Ocean.Level+Ocean.Rise(spot,seconds)+.08f;
+                    Puff(spot,.43f+Rand(i)*.36f,foam,.6f*Mathf.Sin(Mathf.PI*(t-1)/1.1f));
+                }
         }
 
         void Shreds(float t)
@@ -341,15 +374,16 @@ namespace PirateGame.Gunnery
             }
         }
 
-        // Short, blunt pieces of plank with a slanted break at each end.
-        void Chip(Vector3 centre, Vector3 axis, Vector3 edge, float width, Color tint, float alpha)
+        // A ragged heel and a tapered point catch different light as the sliver turns.
+        void Chip(Vector3 centre, Vector3 axis, Vector3 edge, float width, Color tint, float alpha, bool pointed=false)
         {
             var side = Vector3.Cross(axis,edge).normalized * width;
             var top = edge * (width*.48f);
             var a = centre - axis - side;
             var b = centre - axis*.72f + side;
-            var c = centre + axis + side*.74f;
-            var d = centre + axis*.64f - side*.84f;
+            var c = centre + axis + side*(pointed ? .18f : .74f);
+            var d = centre + axis*(pointed ? .91f : .64f) - side*(pointed ? .09f : .84f);
+            var tip=pointed ? top*.13f : top;
             void Face(Vector3 p, Vector3 q, Vector3 r, Vector3 s, float value)
             {
                 int i = vertices.Count;
@@ -360,24 +394,77 @@ namespace PirateGame.Gunnery
                 indices.Add(i); indices.Add(i+1); indices.Add(i+2);
                 indices.Add(i); indices.Add(i+2); indices.Add(i+3);
             }
-            Face(a+top,b+top,c+top,d+top,1);
-            Face(d-top,c-top,b-top,a-top,.72f);
+            Face(a+top,b+top,c+tip,d+tip,1);
+            Face(d-tip,c-tip,b-top,a-top,.72f);
             Face(a-top,b-top,b+top,a+top,1.2f);
-            Face(b-top,c-top,c+top,b+top,.52f);
-            Face(c-top,d-top,d+top,c+top,1.1f);
-            Face(d-top,a-top,a+top,d+top,.62f);
+            Face(b-top,c-tip,c+tip,b+top,.52f);
+            Face(c-tip,d-tip,d+tip,c+tip,1.1f);
+            Face(d-tip,a-top,a+top,d+tip,.62f);
         }
 
-        void Strike(float t,float seconds)
+        void Splinters(float t,float seconds,Vector3 start,Vector3 grain,Vector3 across,float wet,float distance)
         {
-            if(t>.85f) return;
+            float power=Mathf.InverseLerp(3,GunCycle.Speed,-Vector3.Dot(incoming,normal));
+            var glance=Vector3.ProjectOnPlane(incoming,normal)*.08f;
+            float speed=Mathf.Lerp(.64f,1,power);
+            // Keep an edge several pixels wide at practice range without
+            // making the fragments oversized next to the crew on deck.
+            float range=Mathf.InverseLerp(8,52,distance);
+            // Fresh pale heartwood and darker outer planking. Large shards turn
+            // broadside to the camera as they tumble. Fine fibres lose speed first.
+            float drag=(1-Mathf.Exp(-2.9f*t))*.345f;
+            for(int i=0;i<54;i++)
+            {
+                float a=i*2.4f+.34f*Rand(210+i);
+                var radial=grain*Mathf.Cos(a)+across*Mathf.Sin(a);
+                var v=normal*(1.7f+4.6f*Rand(i+72))+radial*(2.6f+4.9f*Rand(i+131))
+                    +Vector3.up*(2.85f+3.35f*Rand(i+47)+wet*.68f)+glance;
+                var tint=Color.Lerp(new(.18f,.054f,.016f),new(1.1f,.68f,.27f),Rand(i+265));
+                // The upper lip tears along the grain in both directions. Give
+                // these larger pieces lift even on a downward-facing strake.
+                if(i<10)
+                {
+                    float along=(i%2==0 ? -1 : 1)*(1.35f+5.6f*Rand(i+131));
+                    v=normal*(2+Rand(i+72)*3)+grain*along+glance*.42f;
+                    v.y=Mathf.Max(v.y,5.3f+3.4f*Rand(i+47)+wet*.83f);
+                    if(i%3!=0) tint=Color.Lerp(tint,new(1.12f,.74f,.39f),.68f);
+                }
+                if(i<10 && t<.36f)
+                    Puff(start+v*(drag*.52f),.18f+drag*1.62f,
+                        new(.74f,.49f,.25f),(.42f-.29f*wet)*(1-t/.36f));
+                bool fibre=i>=26;
+                float life=fibre ? .38f+.26f*Rand(i+361) : .89f+.55f*Rand(i+375);
+                if(t>=life) continue;
+                float travel=fibre ? 1.66f*drag : Mathf.Lerp(t,drag,.45f);
+                var pos=start+v*(travel*speed)+Vector3.down*(4.905f*t*t);
+                if(pos.y<Ocean.Level+Ocean.Rise(pos,seconds)) continue;
+                float alpha=Mathf.Clamp01((life-t)*5);
+                if(fibre)
+                {
+                    var tail=v*(.025f*(1-1.38f*t))-Vector3.up*(.18f*t);
+                    Streak(pos,tail,(.01f+.012f*Rand(i+19))*(1+range),Color.Lerp(tint,Ivory,.19f),alpha,3);
+                    continue;
+                }
+                float spin=a+(i%2==0 ? t : -t)*(7+Rand(i+18)*15);
+                var axis=radial*Mathf.Cos(spin)+normal*Mathf.Sin(spin);
+                var edge=normal*Mathf.Cos(spin)-radial*Mathf.Sin(spin);
+                float length=((i<10 ? .19f : .074f)+.118f*Rand(i+200))*(1+.83f*range);
+                Chip(pos,axis*length,edge,(.021f+length*.13f)*(1+.86f*range),tint,alpha,true);
+            }
+        }
+
+        void Strike(float t,float seconds,float distance)
+        {
+            bool hull=impact==GunCycle.Impact.Wood;
+            if(t>(hull ? 1.45f : .85f)) return;
             var tangent = Vector3.Cross(Mathf.Abs(normal.y) > .95f ? Vector3.right : Vector3.up, normal).normalized;
             var across = Vector3.Cross(normal, tangent);
             var p=contact + normal*.045f;
             float fade=Mathf.Clamp01((.72f-t)*6);
             float seaY=Ocean.Level+Ocean.Rise(contact,seconds-t);
             float wet=impact == GunCycle.Impact.Wood ? Mathf.InverseLerp(.56f,.03f,contact.y-seaY) : 0;
-            for(int i=0;i<19 && fade>0;i++)
+            if(hull) Splinters(t,seconds,p,tangent,across,wet,distance);
+            else for(int i=0;i<19 && fade>0;i++)
             {
                 float a=i*2.4f;
                 var radial=across*Mathf.Sin(a)+tangent*Mathf.Cos(a);

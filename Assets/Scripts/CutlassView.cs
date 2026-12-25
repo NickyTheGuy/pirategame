@@ -1,0 +1,87 @@
+using UnityEngine;
+
+namespace PirateGame
+{
+    internal sealed partial class FirearmView
+    {
+        // The server clock determines which cut is in progress. Smooth the pose
+        // between snapshots, with the edge crossing the reticle on contact.
+        float cutAge, lastCutSample, cutTime;
+        void CutlassPose(float pitch,float settle,float lift,float remaining,bool backhand)
+        {
+            float sample=DeckSession.CutSeconds-remaining;
+            if(remaining<=0 || sample<lastCutSample || lastCutSample>=DeckSession.CutSeconds)
+                cutAge=sample;
+            else
+                cutAge=Mathf.Clamp(cutAge+Time.time-cutTime,sample,sample+.045f);
+            cutTime=Time.time;
+            lastCutSample=sample;
+
+            float side=backhand ? -1 : 1;
+            float chamber=Ease(cutAge,0,backhand ? .145f : .105f);
+            float sweep=Ease(cutAge,.105f,DeckSession.CutContact*2-.105f);
+            float returnToGuard=Ease(cutAge,.36f,DeckSession.CutSeconds);
+            float active=chamber*(1-returnToGuard);
+            float extension=4*sweep*(1-sweep);
+            float across=side*(1-2*sweep);
+            float width=firstPerson ? Mathf.Min(1,eyes.aspect/1.4f) : 1;
+            var rest=new Vector3(.28f*width,-.17f,.417f);
+            // Keep the hand to the right of the sight line at contact on both
+            // strokes. Turn the edge with the forearm as the blade comes across.
+            var slash=new Vector3((.115f+.245f*across)*width,.044f-.286f*sweep,.427f+.132f*extension);
+            var point=Vector3.Lerp(rest,slash,active)+new Vector3(0,settle-.22f*lift,-.06f*lift);
+            var turn=Quaternion.Slerp(Quaternion.Euler(-52,-5*width,-35),
+                Quaternion.Euler(-29+46*sweep,-14+across*49,backhand ? 112 : -70),active);
+            turn=Quaternion.Euler(42*lift,0,0)*turn;
+            if(firstPerson)
+            {
+                root.localPosition=point;
+                root.localRotation=turn;
+            }
+            else
+            {
+                var look=Quaternion.Euler(Mathf.Clamp(pitch,-55,60),0,0);
+                var hand=new Vector3(.14f,1.38f,0)+look*new Vector3(point.x-.12f,point.y+.05f,point.z);
+                hand.z=Mathf.Max(.32f,hand.z);
+                root.localPosition=hand;
+                root.localRotation=look*turn;
+            }
+
+            // Keep the fingers on the grip. The exported wrist rings blend
+            // into a cuff that aims back at the elbow rather than following the tip.
+            var wrist=root.TransformPoint(.031f,.068f,-.031f);
+            var axis=root.TransformDirection(new Vector3(.18f,.77f,-.61f).normalized);
+            var shoulder=new Vector3(.31f,1.25f,.075f);
+            float cross=backhand ? active : 0;
+            var joint=firstPerson ? new Vector3((.446f-.14f*cross)*width,-.297f-.06f*cross,.11f) :
+                shoulder+new Vector3(.085f-.11f*cross,-.18f,.075f+.135f*cross);
+            var localWrist=root.parent.InverseTransformPoint(wrist);
+            var reach=joint-localWrist;
+            // Let the elbow move with the wrist at full extension. Forcing the
+            // cuff to a fixed joint folds the hand back on itself mid-swing.
+            var neutral=root.parent.InverseTransformDirection(axis);
+            var line=Vector3.RotateTowards(neutral,reach.normalized,55*Mathf.Deg2Rad,0);
+            var armEnd=localWrist+line*Mathf.Clamp(reach.magnitude,.24f,.37f);
+            if(!firstPerson)
+            {
+                // Swing the upper arm around the front corner of the coat.
+                armEnd.x=Mathf.Max(.22f,armEnd.x);
+                armEnd.z=Mathf.Max(armEnd.z,Mathf.Lerp(.285f,.14f,Mathf.InverseLerp(.24f,.35f,armEnd.x)));
+            }
+            var target=root.parent.TransformPoint(armEnd);
+            var direction=(target-wrist).normalized;
+            var rotate=Rotation(Quaternion.FromToRotation(axis,direction));
+            bend.Clear();
+            bend.SetVector("_Wrist",new Vector4(wrist.x,wrist.y,wrist.z,1));
+            bend.SetVector("_Forearm",axis);
+            bend.SetVector("_SkinAxis",axis);
+            bend.SetVector("_SkinRotation",rotate);
+            bend.SetVector("_CuffRotation",rotate);
+            bend.SetVector("_Elbow",new Vector4(target.x,target.y,target.z,firstPerson ? .305f : .268f));
+            bend.SetVector("_UpperRotation",Rotation(Quaternion.FromToRotation(direction,
+                root.parent.TransformDirection(new Vector3(.18f,-.25f,-1).normalized))));
+            triggerHand.SetPropertyBlock(bend);
+            if(!firstPerson) Connect(sleeve,shoulder,target);
+        }
+    }
+}

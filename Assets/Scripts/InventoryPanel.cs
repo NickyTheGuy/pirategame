@@ -33,7 +33,7 @@ namespace PirateGame
 
         void DragIcon()
         {
-            if(pressed==selected && pressed>=0 && hover!=pressed && Stack.IsFirearm(At(pressed).Kind))
+            if(pressed==selected && pressed>=0 && hover!=pressed && Stack.IsWeapon(At(pressed).Kind))
                 Place(ghost,At(pressed).Kind,pointer.x-34,pointer.y-34,68);
             else ghost.style.display=DisplayStyle.None;
         }
@@ -44,7 +44,7 @@ namespace PirateGame
             for(int i=0;i<(quick?Inventory.Keys:Count);i++)
             {
                 var item=At(i).Kind;
-                if(!Stack.IsFirearm(item)) continue;
+                if(!Stack.IsWeapon(item)) continue;
                 if(used==pictures.Count)
                 {
                     var image=Picture();
@@ -63,7 +63,8 @@ namespace PirateGame
         Vector2 pointer;
         string error;
         int Width => quick ? 404 : deck.ChestOpen ? 1112 : 562;
-        int Height => quick ? 122 : deck.ChestOpen && deck.Chest.Loot>5 ? 822 : 626;
+        const int ExtraRow=(Inventory.JackalArms/3-2)*Pitch;
+        int Height => quick ? 122 : !deck.ChestOpen ? 626 : 626+ExtraRow+(deck.Chest.Loot>5 ? 2*Pitch : 0);
         int Count => Inventory.Personal+(deck.ChestOpen ? deck.Chest.Capacity : 0);
         int DetailSlot => selected>=0 ? selected : hover;
         Stack At(int id) => id<Inventory.Personal ? deck.Bag[id] : deck.Chest[id-Inventory.Personal];
@@ -163,10 +164,11 @@ namespace PirateGame
             if(id<Inventory.Personal)
                 return new Vector2(40+(id-Inventory.Keys)%5*Pitch,311+(id-Inventory.Keys)/5*Pitch);
             int cell=id-Inventory.Personal;
-            if(cell<6) return new Vector2(590+cell%3*Pitch,153+cell/3*Pitch);
-            if(cell<8) return new Vector2(884+(cell-6)*Pitch,153);
-            int cargo=cell-8;
-            return new Vector2(590+cargo%5*Pitch,409+cargo/5*Pitch);
+            if(cell<Inventory.JackalArms) return new Vector2(590+cell%3*Pitch,153+cell/3*Pitch);
+            cell-=Inventory.JackalArms;
+            if(cell<Inventory.JackalBalls) return new Vector2(884+cell*Pitch,153);
+            int cargo=cell-Inventory.JackalBalls;
+            return new Vector2(590+cargo%5*Pitch,409+ExtraRow+cargo/5*Pitch);
         }
 
         int Hit(Vector2 point)
@@ -249,7 +251,7 @@ namespace PirateGame
             c.Box(x,y,size,size,edge);
             c.Box(x+border,y+border,size-border*2,size-border*2,
                 pick ? 0x55482F : active ? 0x1B5C57 : hover==id ? 0x2B515A : stack.Empty ? Deep : Slot);
-            if(!stack.Empty && !Stack.IsFirearm(stack.Kind)) ItemArt.Draw(c,stack.Kind,x+size/2,y+size/2+2);
+            if(!stack.Empty && !Stack.IsWeapon(stack.Kind)) ItemArt.Draw(c,stack.Kind,x+size/2,y+size/2+2);
             if(stack.Empty && !quick) c.Disc(x+size/2,y+size/2,2,Rim);
             if(id<Inventory.Keys)
             {
@@ -291,7 +293,7 @@ namespace PirateGame
                 c.Text(783,50,16,"RED JACKAL",Brass,true);
                 Group(c,"Armory",590,126,284,deck.Chest,0,deck.Chest.Armory);
                 Group(c,"Cannonballs",884,126,186,deck.Chest,deck.Chest.Armory,deck.Chest.Cannonballs);
-                Group(c,"Loot",590,382,480,deck.Chest,deck.Chest.Armory+deck.Chest.Cannonballs,deck.Chest.Loot);
+                Group(c,"Loot",590,382+ExtraRow,480,deck.Chest,deck.Chest.Armory+deck.Chest.Cannonballs,deck.Chest.Loot);
             }
             int right=Width-44;
             c.Line(right-9,35,right+9,53,3,hover==Close ? Paper : Brass);
@@ -309,8 +311,9 @@ namespace PirateGame
             else if(DetailSlot>=0 && !At(DetailSlot).Empty)
             {
                 var stack=At(DetailSlot);
-                c.Text(40,Height-49,Stack.IsFirearm(stack.Kind)?21:25,stack.Name,Paper,true);
-                string type=Stack.IsFirearm(stack.Kind) ? (stack.Spent ? "Unloaded" : "Loaded") :
+                c.Text(40,Height-49,Stack.IsWeapon(stack.Kind)?21:25,stack.Name,Paper,true);
+                string type=Stack.IsCutlass(stack.Kind) ? $"Melee   {Gunnery.PatrolRange.CutDamage(stack.Kind)} damage" :
+                    Stack.IsFirearm(stack.Kind) ? (stack.Spent ? "Unloaded" : "Loaded") :
                     stack.Gear ? "Equipment" : stack.Kind==Item.Cannonball ? "Ammunition" : "Loot";
                 c.Text(244,Height-48,16,stack.Gear ? type : $"{type}   {stack.Count}/{stack.Limit}",Muted);
             }
@@ -330,7 +333,7 @@ namespace PirateGame
             {
                 int x=(int)pointer.x,y=(int)pointer.y;
                 c.Disc(x,y,34,Deep);
-                if(!Stack.IsFirearm(At(pressed).Kind)) ItemArt.Draw(c,At(pressed).Kind,x,y);
+                if(!Stack.IsWeapon(At(pressed).Kind)) ItemArt.Draw(c,At(pressed).Kind,x,y);
             }
         }
     }

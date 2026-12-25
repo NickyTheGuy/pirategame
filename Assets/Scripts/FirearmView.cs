@@ -5,7 +5,7 @@ using Object=UnityEngine.Object;
 
 namespace PirateGame
 {
-    // Share a grip between finishes. Muskets use a separate two-handed pose.
+    // Each weapon family shares a grip across its three finishes.
     internal sealed partial class FirearmView
     {
         readonly Camera eyes;
@@ -87,20 +87,32 @@ namespace PirateGame
                 Object.Destroy(model.gameObject);
             }
             var name=ItemArt.FirearmAsset(kind);
-            bool longArm=Stack.IsMusket(kind);
-            var folder=longArm ? "Muskets/" : "Pistols/";
-            if(!grip || longArm!=Stack.IsMusket(shown))
+            bool longArm=Stack.IsMusket(kind), cutlass=Stack.IsCutlass(kind);
+            var folder=cutlass ? "Cutlasses/" : longArm ? "Muskets/" : "Pistols/";
+            if(!grip || longArm!=Stack.IsMusket(shown) || cutlass!=Stack.IsCutlass(shown))
             {
                 if(grip)
                 {
                     grip.gameObject.SetActive(false);
                     Object.Destroy(grip.gameObject);
                 }
+                handPivot=support=null;
                 RestoreArms();
-                grip=Mount(folder+(longArm && !firstPerson ? "GripFar" : "Grip"));
+                grip=Mount(folder+((longArm || cutlass) && !firstPerson ? "GripFar" : "Grip"));
             }
             finish.SetTexture("_Grain",Resources.Load<Texture>(folder+name));
             model=Mount(folder+name+(firstPerson ? "" : "Far"));
+            shown=kind;
+            lastShot=-10;
+            draw=0;
+            if(cutlass)
+            {
+                if(paper) paper.gameObject.SetActive(false);
+                finish.SetVector("_PanLight",Vector4.zero);
+                finish.SetVector("_MuzzleLight",Vector4.zero);
+                triggerHand=grip.Find("Body").GetComponent<MeshRenderer>();
+                return;
+            }
             muzzle=new Vector3(0,longArm ? .035f : .076f,Length(kind));
             pan=new Vector3(.026f,muzzle.y-.002f,.116f);
             rodTip=new Vector3(0,longArm ? .0068f : .0469f,muzzle.z-(longArm ? .07f : .007f));
@@ -108,10 +120,7 @@ namespace PirateGame
             steel=Pivot("Steel",new Vector3(.025f,muzzle.y-.005f,.134f));
             trigger=Pivot("Trigger",longArm ? new Vector3(0,-.006f,.079f) : new Vector3(0,.034f,.073f));
             rammer=Pivot("Rammer",rodTip);
-            shown=kind;
             FitHands(longArm);
-            lastShot=-10;
-            draw=0;
         }
 
         void RestoreArms()
@@ -167,7 +176,7 @@ namespace PirateGame
         static float Ease(float t,float begin,float end)
             => Mathf.SmoothStep(0,1,Mathf.InverseLerp(begin,end,t));
 
-        internal void Draw(Item kind,bool spent,float remaining,float thrust,float pitch,Ocean.Frame sea,bool sight)
+        internal void Draw(Item kind,bool spent,float remaining,float thrust,float pitch,Ocean.Frame sea,bool sight,bool backhand=false)
         {
             if(kind==Item.Empty)
             {
@@ -193,6 +202,12 @@ namespace PirateGame
             draw=Mathf.MoveTowards(draw,1,Time.deltaTime*5);
             float lift=Mathf.SmoothStep(1,0,draw);
             raised=Mathf.MoveTowards(raised,sight && remaining==0 && thrust==0 ? 1 : 0,Time.deltaTime*6);
+            if(Stack.IsCutlass(kind))
+            {
+                CutlassPose(pitch,settle,lift,thrust,backhand);
+                effects.DrawPistol(eyes.transform,sea);
+                return;
+            }
             if(longArm)
                 LongArm(pitch,settle,lift,kick,thrust);
             else if(firstPerson)

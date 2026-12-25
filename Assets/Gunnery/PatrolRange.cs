@@ -285,6 +285,7 @@ namespace PirateGame.Gunnery
             {
                 if (!brig.Afloat(hit.Time) || hit.Blade) return;
                 var point = hit.Mark.Point;
+                Hear(hit.Index,point,point,CrewReaction.Sound.Splinters);
                 var damage = hulls[hit.Index];
                 // Scale the section lookup only. Measure wave contact at the
                 // actual hole, including the long bow and stern on II and III.

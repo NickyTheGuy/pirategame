@@ -8,11 +8,16 @@ namespace PirateGame
     {
         internal static string FirearmAsset(Item item) => item switch
         {
-            Item.Flintlock or Item.Musket => "Issue", Item.FineFlintlock or Item.FineMusket => "Purchase",
-            Item.OfficerFlintlock or Item.OfficerMusket => "Presentation", _ => null
+            Item.Flintlock or Item.Musket or Item.Cutlass => "Issue",
+            Item.FineFlintlock or Item.FineMusket or Item.FineCutlass => "Purchase",
+            Item.OfficerFlintlock or Item.OfficerMusket or Item.OfficerCutlass => "Presentation", _ => null
         };
 
-        internal static Texture2D Icon(Item item) => Resources.Load<Texture2D>("ItemIcons/"+(Stack.IsMusket(item) ? "Musket" : "")+FirearmAsset(item));
+        internal static Texture2D Icon(Item item)
+        {
+            string prefix=Stack.IsCutlass(item) ? "Cutlass" : Stack.IsMusket(item) ? "Musket" : "";
+            return Resources.Load<Texture2D>("ItemIcons/"+prefix+FirearmAsset(item));
+        }
 
         const int Shadow=0x081E29, Gold=0xE9A745, Sun=0xFFE39C, Wood=0xB56636,
             Rust=0x753624, Steel=0xA3C5CB, Light=0xF7F6D2, Iron=0x496875, Teal=0x35BDAA;
@@ -72,15 +77,6 @@ namespace PirateGame
                     }
                     Shape(0xC54227,-5,-3,9,-17,5,3);
                     Shape(Iron,-5,-3,-9,17,5,3); Dot(0,0,4,Gold); Dot(0,0,2,Shadow);
-                    break;
-                case Item.Cutlass:
-                    Shape(Steel,-16,8,6,-11,25,-26,23,-13,15,-4,-8,16);
-                    Shape(Light,-8,16,19,-10,25,-26,23,-12,16,-3);
-                    Bar(-25,24,-12,10,8,Rust);
-                    Bar(-26,21,-14,9,3,Wood);
-                    Bar(-24,25,-12,27,4,Gold); Bar(-12,27,-4,18,4,Gold);
-                    Bar(-22,1,-2,20,6,Gold); Bar(-20,-1,0,18,2,Sun);
-                    Dot(-25,24,4,Sun);
                     break;
                 case Item.Cannonball: Ball(0,-11); Ball(-13,10); Ball(13,10); break;
                 case Item.Coins: Coin(-10,7); Coin(-10,1); Coin(-10,-5); Coin(8,-13); Coin(10,10); break;
