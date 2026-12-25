@@ -19,9 +19,31 @@ The deeper report and iron rod distinguish the musket from the pistol. See [fire
 
 ![A rifleman carrying his service musket at the patrol brig’s starboard entry](british-rifleman.png)
 
-The director chose one rifleman for Tier I, three for Tier II and seven for Tier III on both [British formations](red-jackal.md#practice-gunnery). They carry the Tier I service musket in both hands, even while moving or ducking. They can be hit and return with a replacement ship. Their muskets do not fire yet.
+The director chose one rifleman for Tier I, three for Tier II and seven for Tier III on both [British formations](red-jackal.md#practice-gunnery). They carry the Tier I service musket in both hands, even while moving or ducking. They can be hit and return with a replacement ship. The anchored practice ships hold their fire.
+
+### Close passes
+
+![Three British riflemen taking aim between the Tier II guns](british-rifle-line.png)
+
+Try `-solo -rifleFireDrill` to start beside the approaching patrol. Watch the red coats between the guns. They shoulder their muskets on the side facing the Jackal. Look for [muzzle smoke from the deck](british-volley.png). Get behind the mast or go below to break their sight line.
+
+The director chose a 20 m opening range, a volley once at least half the line has a good shot and 25 damage per hit with some misses. Each moving ship measures the distance between ship centres. At full strength it needs one, two or four steady sights respectively. After seeing the line, the director wanted more warning. Riflemen now need 1.5 seconds of uninterrupted aim for the opening volley. Only those with a clear shot at a player fire. Stunned riflemen still count toward the strength of the line.
+
+After the volley, anyone who held fire can shoot as soon as they have a shot. Those who fired take 12 seconds to reload and aim again individually. Crossing the bow or slipping out of range briefly keeps the same engagement. Losing the patrol completely resets the order for a volley. Hired pirates are never targets.
+
+### Reloading on deck
+
+[Muzzle flash](british-musket-flash.png) · [Ramrod drawn](british-ramrod.png)
+
+The director wanted the whole drill visible within the existing 12 seconds. Watch the rifleman reach to his belt, tear the paper cartridge, prime the lock, tip the musket upright and work the ramrod. His hand slides along the stock as he turns the weapon. He returns the rod before bringing the butt to his shoulder. The movements draw on the [1708 British firelock exercise](https://books.google.com/books/about/The_New_Exercise_of_Firelocks_Bayonets_A.html?id=Gg5gAAAAcAAJ) and [David Blackmore’s account of the changes in stance](https://ntu.eprints-hosting.org/id/eprint/86/1/212395_David.Blackmore-2012.pdf#page=156). The smaller turns and raised barrel are adaptations for the rail and the neighbouring guns.
+
+The firing time already sent with each sailor drives the reload, including the cartridge, moving lock, ramrod and handling sounds. A flinch or crossing the deck interrupts the visible work. Once back in position, he resumes at the current point in the cycle. The same red-orange flash and denser 3.65-second smoke cloud apply to player and British muskets. Pistol smoke still lasts 2.8 seconds.
+
+### Other British crew
 
 The captain, shipwright and every gunner also carry a service musket. They keep it stowed until their own ship is boarded. The game has no boarding trigger yet. Getting close, taking fire and engaging the patrol leave those weapons stowed. British issue weapons are separate from loot, hired pirates and player equipment.
+
+### Rifleman appearance and practice
 
 Try `-solo -riflemanDrill` for a single practice rifleman beside the mast on the Jackal. This uses the same sparring rules as `-bayonetDrill`. Start a normal voyage to see the sentries on their own ships.
 
@@ -29,8 +51,10 @@ The director asked for a historically grounded look. The model takes its red coa
 
 ## Implementation and checks
 
-Use matching protocol 26 clients and server. Muskets share their inventory and firing code with [flintlocks](flintlocks.md) and use [character health](red-jackal.md#character-health) for British targets. The server resolves the weapon in the selected slot, its chamber, reload, attack timing and first exposed British hit. A shot uses the existing instantaneous 100 m sight line. The first tuning gives the bayonet 1.95 m of reach, a 0.16 s windup and 0.62 s between attacks. Check whether the point reaches where you expect at arm’s length.
+Use matching protocol 27 clients and server. Muskets share their inventory and firing code with [flintlocks](flintlocks.md) and use [character health](red-jackal.md#character-health) for British targets. The server resolves the weapon in the selected slot, its chamber, reload, attack timing and first exposed British hit. A shot uses the existing instantaneous 100 m sight line. The first tuning gives the bayonet 1.95 m of reach, a 0.16 s windup and 0.62 s between attacks. Check whether the point reaches where you expect at arm’s length.
 
+- Run `-solo -rifleFireTest` to check forming up, the opening volley and repeat fire. Run `-rifleFireTest` on a private server and both clients for a shared pass. Only this test holds the middle ship alongside with its cannons silent. Add `-rifleFireDrill` in solo to test a moving pass with live cannons instead.
+- Run `-solo -rifleFireTest -reloadStudy` with graphics to watch a close-up, check the grips and capture the cartridge and rod motions. Adding `-filmReload` records every frame at 30 fps under Builds and writes the Unity listener mix to the working directory.
 - Run `-solo -riflemanTest` for the six rosters, a near miss, stun, death and replacement. Only the test toggles the boarding flag. A graphical run checks both hands and saves views under Builds. Use `-fleetTest` on a private server and two clients to check the last rifleman on every ship.
 - Run `-solo -fallTest -riflemanDrill -poseStudy` with graphics to check the wounded rifleman's grip, the fall and the armed replacement. The pose study checks both fall directions on all eight rigs.
 - Run `-solo -musketTest` for the chest, grade swaps, a moored gunner, cover, damage, interrupted actions, holstering, reloads and a fresh voyage. A graphical run writes captures in Builds.

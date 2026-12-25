@@ -18,7 +18,7 @@ Left click once per swing. Successive cuts alternate sides. Aim the centre dot a
 
 The director chose one of each grade per boat, a single alternating cut per click, 0.6 seconds between attacks and the damage above. Only British sailors are targets. The three blades share their timing and reach. Initial tuning uses 1.32 m to the body surface, a 48° arc and contact 0.23 seconds after starting. Compare with the 1.95 m bayonet. A cut prioritizes the aimed sailor, then checks either side for an exposed target. A swing can hurt only one sailor. The surface effects are cosmetic.
 
-The solo game and dedicated server share the same hit checks. The server uses the selected item, inventory revision and player cooldown. Switching weapons cancels pending contact without clearing recovery. All players and the server need protocol 26 for the expanded chest and replicated swing direction.
+The solo game and dedicated server share the same hit checks. The server uses the selected item, inventory revision and player cooldown. Switching weapons cancels pending contact without clearing recovery. All players and the server need protocol 27 for the expanded chest and replicated swing direction.
 
 - Run `-solo -cutlassTest` to check the chest, cover, reach, alternating cuts, grade damage, defeat, interruption, hand poses, weapon changes and a fresh voyage. A graphical player saves captures under Builds. Add `-gripStudy` to record both officer cuts at 30 fps as `Grip00.png` through `Grip43.png`.
 - Run `-cutlassTest` on a local server and two clients with matching versions. The test starts both sailors by the chest, contests the same officer’s cutlass, checks both cuts and friendly safety, then returns the blade. Use `-connect 127.0.0.1` for the clients.

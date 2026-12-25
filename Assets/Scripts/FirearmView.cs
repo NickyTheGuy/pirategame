@@ -139,7 +139,7 @@ namespace PirateGame
             }
         }
 
-        static float Length(Item kind)=>kind switch {
+        internal static float Length(Item kind)=>kind switch {
             Item.Musket=>1.155f, Item.FineMusket=>1.106f, Item.OfficerMusket=>1.140f,
             Item.Flintlock=>.374f, Item.FineFlintlock=>.405f, _=>.432f
         };
@@ -150,7 +150,9 @@ namespace PirateGame
         }
 
         // Full and lightweight art share hinge positions in grip space.
-        Transform Pivot(string label,Vector3 point)
+        Transform Pivot(string label,Vector3 point)=>Pivot(model,root,label,point);
+
+        internal static Transform Pivot(Transform model,Transform root,string label,Vector3 point)
         {
             var part=model.Find(label);
             var pivot=new GameObject(label+" pivot").transform;

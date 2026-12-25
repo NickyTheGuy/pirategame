@@ -29,12 +29,45 @@ namespace PirateGame.Gunnery
             internal Transform ship;
             internal Rudder rudder;
             internal PirateModel[] hands;
+            internal RifleReport[] reports;
             internal PatrolFlag ensign, pennant;
             internal readonly System.Collections.Generic.List<Renderer>[] lines = new System.Collections.Generic.List<Renderer>[6];
             internal readonly System.Collections.Generic.List<Renderer> details = new();
             internal bool near=true;
             internal readonly MeshRenderer[] whole = new MeshRenderer[6], torn = new MeshRenderer[6];
             internal PlankDamage planks;
+        }
+
+        // The shot stamp persists across lost fleet packets. Only produce one
+        // report for a fresh stamp, never for a late join during the reload.
+        sealed class RifleReport
+        {
+            readonly GunEffects effects;
+            readonly FirearmSound sound;
+            float heard;
+
+            internal RifleReport(Transform parent,Transform stock)
+            {
+                var emitter=Node(parent,"Rifleman smoke");
+                effects=emitter.gameObject.AddComponent<GunEffects>();
+                sound=new FirearmSound(stock,emitter,false);
+            }
+
+            internal void Draw(Transform eye,Ocean.Frame sea,Transform stock,float firedAt,bool returning,float reload=0)
+            {
+                var tip=new Vector3(0,.035f,FirearmView.Length(Item.Musket));
+                var pan=new Vector3(.026f,.033f,.116f);
+                if(!returning && firedAt!=heard && firedAt>0 && sea.Time-firedAt<.5f)
+                {
+                    var muzzle=stock.TransformPoint(tip);
+                    sound.Fire(Item.Musket,muzzle);
+                    effects.FirearmShot(muzzle,stock.TransformPoint(pan),stock.forward,stock.right,
+                        PistolSurface.Air,default,default,true,sea);
+                }
+                heard=firedAt;
+                sound.Draw(Item.Musket,reload);
+                effects.DrawPistol(eye,sea,stock,tip,pan);
+            }
         }
 
         readonly Mount[] patrol = new Mount[PatrolBattery.Count];
@@ -221,6 +254,7 @@ namespace PirateGame.Gunnery
                     patrol[i]=PatrolMount(target.ship,model,i);
             target.planks = new PlankDamage(target.ship, view.Finish);
             target.hands=new PirateModel[session.Range.Watch[index].Length];
+            target.reports=new RifleReport[target.hands.Length];
             for (int i=0; i<target.hands.Length; i++)
             {
                 ref var hand=ref session.Range.Watch[index][i];
@@ -260,14 +294,24 @@ namespace PirateGame.Gunnery
                     if (model.Root.gameObject.activeSelf!=near) model.Root.gameObject.SetActive(near);
                     if (!near) continue;
                     if(returning) model.Stand();
-                    if(hand.Health.Dead && model.Settled) continue;
+                    if(hand.Health.Dead && model.Settled)
+                    {
+                        // Finish any cloud already drifting off this watchman's muzzle.
+                        b.reports[j]?.Draw(eyes.transform,sea,null,hand.FiredAt,true);
+                        continue;
+                    }
                     model.ShowWound(hand.Health.Bullet);
                     var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,Health=hand.Health,
                         Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action };
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
                         ? GunLoading.British(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
-                    model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded));
+                    model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
+                        hand.FiredAt,hand.Elevation);
+                    if(hand.FiredAt>0 && model.Musket && !returning && sea.Time-hand.FiredAt<.5f)
+                        b.reports[j]??=new RifleReport(transform,model.Musket);
+                    b.reports[j]?.Draw(eyes.transform,sea,model.Musket,hand.FiredAt,returning,
+                        hand.Health.Disabled ? 0 : model.ReloadPhase);
                     if(session.WatchReady(i)) session.Reactions.Observe(model,hand.Health,true,returning);
                 }
                 b.ensign.Wave(sea.Time, pose.rotation, state.Speed);

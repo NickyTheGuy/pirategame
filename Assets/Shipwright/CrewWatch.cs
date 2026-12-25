@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    internal enum TaskAtSea : byte { Ready, Walk, Repair, Bail, Gun, Stunned }
+    internal enum TaskAtSea : byte { Ready, Walk, Repair, Bail, Gun, Stunned, Aim }
     internal struct WatchPose : Unity.Netcode.INetworkSerializeByMemcpy
     {
         internal Vector3 Feet;
