@@ -221,6 +221,8 @@ The British gunner wears a blue cap, a striped waistcoat over rolled sleeves and
 
 Compare the [staged crew lineup](jackal-lineup.png) and [flintlock grip study](jackal-grip.png) with the [first-person view in a two-player session](jackal-coop.png). The lineup shows all five models together for review. The normal crew limit still applies in play.
 
+The [British lineup](british-lineup.png) shows the gunner, captain, shipwright and marine at rest. Compare the [player’s view during boarding](boarding-deck.png) with a [close-up of the kneeling gunner](gunner-kneeling.png). Look for the rolled sleeve above his bent elbow and the marine’s coat lifting over his knee.
+
 ### Clothing in motion
 
 The player and both crews use fitted waists and sleeves that gather at bent elbows. The physician, captain and marine have split coat panels. A raised knee lifts the front on that side. The back can swing out on a retreating leg. Each shipwright wears a continuous leather apron that shares the lift across its width. The sailor’s and gunner’s loose sash ends settle after a step. These effects follow the visible pose locally. They have no effect on aim, collisions or orders.
