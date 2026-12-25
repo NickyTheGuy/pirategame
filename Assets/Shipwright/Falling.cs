@@ -62,6 +62,13 @@ namespace PirateGame.Shipwright
         Vector3 startFeet,startHips;
         float fallYaw;
         bool prone,falling;
+        internal SailorAudio.Track Sounds;
+        internal Transform Throat => neck.bone;
+        internal Transform Seat => hips;
+        internal Transform Torso => chest.bone;
+        const float KneeAt=.485f, HipAt=.56f, LandAt=.84f;
+        internal float FirstContactAt => GunEffects.FlashAt+(prone ? KneeAt : HipAt);
+        internal const float ShoulderAt=GunEffects.FlashAt+LandAt;
         internal bool Settled { get; private set; }
 
         internal void Stand()
@@ -135,10 +142,10 @@ namespace PirateGame.Shipwright
             int side=fallYaw>=0 ? 1 : -1;
             float sign=prone ? 1 : -1;
             float give=Ease(t,.035f,.275f);
-            float sink=Mathf.InverseLerp(.13f,prone ? .485f : .56f,t);
-            float land=Ease(t,.46f,.84f);
-            float seat=Ease(t,.56f,.63f)-Ease(t,.63f,.75f);
-            float bounce=Ease(t,.84f,.91f)-Ease(t,.91f,1.12f);
+            float sink=Mathf.InverseLerp(.13f,prone ? KneeAt : HipAt,t);
+            float land=Ease(t,.46f,LandAt);
+            float seat=Ease(t,HipAt,.63f)-Ease(t,.63f,.75f);
+            float bounce=Ease(t,LandAt,.91f)-Ease(t,.91f,1.12f);
             float check=Ease(t,0,.09f)-Ease(t,.1f,.275f);
             bool broad=role==1 || role==2 || role==4;
             bool coat=role==3 || role==5 || role==British(PatrolRange.WatchRole.Rifleman);

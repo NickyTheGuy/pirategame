@@ -42,6 +42,7 @@ namespace PirateGame
             public Pose Pose;
             public Vector3 BeforeHelm;
             public CharacterHealth Health;
+            public SailorAudio.Track Sounds;
             public Command Input;
             public float LastInput;
             public DeckLayout.Motion Motion;
@@ -59,6 +60,9 @@ namespace PirateGame
         readonly Dictionary<ulong, Sailor> crew = new();
         NetworkManager network;
         Camera eyes;
+        internal SailorAudio Reactions { get; private set; }
+        int receivedWatch;
+        internal bool WatchReady(int ship) => solo || (receivedWatch & (1<<ship))!=0;
         DeckView view;
         DamageControl damage;
         int AimedCut => damage ? damage.Target(new Ray(eyes.transform.position,eyes.transform.forward)) : 0;
@@ -147,6 +151,7 @@ namespace PirateGame
             walkTest = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-walkTest");
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             eyes = Camera.main;
+            Reactions=new SailorAudio(eyes.transform);
             view = gameObject.AddComponent<DeckView>();
             view.Create(eyes);
             gameObject.AddComponent<GunView>().Initialize(this, view, eyes);
@@ -194,6 +199,8 @@ namespace PirateGame
             drillZone = 4;
             drillId = 0;
             repairPreview = false;
+            Reactions?.Clear();
+            receivedWatch=0;
             EndPractice();
             Range.Reset();
             Enemy = new PatrolBattery();
@@ -640,6 +647,7 @@ namespace PirateGame
             if ((uint)i>=PatrolBrig.Count) return;
             reader.ReadValueSafe(out Range.Brigs[i]);
             for (int j=0; j<Range.Watch[i].Length; j++) reader.ReadValueSafe(out Range.Watch[i][j]);
+            receivedWatch|=1<<i;
             Range.Sync(i);
         }
 
@@ -821,7 +829,21 @@ namespace PirateGame
         void LateUpdate()
         {
             if(view && Playing)
-                foreach(var pair in crew) DrawFirearm(pair.Key,pair.Value);
+            {
+                Reactions.Pause(solo && (InMenu || Shipyard.IsOpen || Surveying));
+                foreach(var pair in crew)
+                {
+                    var player=pair.Value;
+                    DrawFirearm(pair.Key,player);
+                    Reactions.Player(ref player.Sounds,player.Health,player.Figure?.body,(int)pair.Key,pair.Key==LocalId);
+                }
+                if(practiceModel!=null) Reactions.Observe(practiceModel,Range.Practice[0].Health,true);
+                for(int i=0;i<Crew.Capacity;i++)
+                {
+                    var model=displayHands.Body(i);
+                    if(model!=null) Reactions.Observe(model,Watch.Poses[i].Health,false);
+                }
+            }
             if (route != null && view && route.Capture != null)
             {
                 view.Capture(route.Capture);
