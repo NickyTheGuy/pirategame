@@ -281,6 +281,7 @@ namespace PirateGame
             if (solo && HasFlag("-fallTest")) StartCoroutine(FallTest());
             if (HasFlag("-hitTest")) StartCoroutine(HitTest());
             if (solo && HasFlag("-wardrobeStudy")) StartCoroutine(WardrobeStudy());
+            if (solo && view && HasFlag("-cargoStudy")) StartCoroutine(CargoStudy());
             if (solo && HasFlag("-riflemanTest")) StartCoroutine(RiflemanTest());
             if (HasFlag("-cutlassTest")) StartCoroutine(CutlassTest());
             if (solo && HasFlag("-rifleFireDrill"))
