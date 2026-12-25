@@ -4,7 +4,7 @@ Use the Bootstrap scene or the Windows client, then choose Singleplayer. The pla
 
 ## Inventory
 
-Each sailor has ten private pack slots and five separate equipment slots. Press **I** while walking. Select gear and press **1–5** to place it in a numbered slot. While walking, use the same keys to ready an item or put it away. The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. The cutlass can be equipped. Each sailor starts with three [flintlocks](flintlocks.md) on **3–5**. Hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistol hits are visual only. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. While a firearm is drawn, use **E** for interactions and aimed repairs.
+Each sailor has ten private pack slots and five separate equipment slots. Press **I** while walking. Select gear and press **1–5** to place it in a numbered slot. While walking, use the same keys to ready an item or put it away. The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. The cutlass can be equipped. Each sailor starts with three [flintlocks](flintlocks.md) on **3–5**. Hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. While a firearm is drawn, use **E** for interactions and aimed repairs.
 
 The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
 
@@ -72,6 +72,8 @@ The director chose 90 damage per direct hit. Survivors lose their station, slide
 
 Compare the gameplay camera [during the stun](health-stunned.png) and [after recovery](health-recovered.png) in the solo health drill.
 
+The director chose to keep fallen sailors on deck until they respawn or their ship is replaced. You can walk and shoot past them. The view drops with the local player. Other players see a fall on the existing simplified player model. See [hit reactions and falls](flintlocks.md#hit-reactions-and-falls) for the pistol drill.
+
 Try the port aft gun at spawn. Aim just above the near rail at the gunner aft of the mast on the 21 m brig. The moored crews are targets for practice. To see a change in return fire, take the wheel and tap **W** twice to meet the moving patrol. Its smallest ship has one gunner for both sides. On the larger ships each gunner serves the port and starboard guns at their post. A disabled gunner stops only those guns. Shots already in flight continue. The director chose to keep dead British sailors out until their ship is replaced. The captain and shipwright have no separate combat orders yet.
 
 ## Damage control
@@ -104,6 +106,14 @@ Look at a free gun and left-click or press E to take it. Aim with the mouse or a
 
 The camera looks down the barrel. The hollow ring represents the gun's spread. It stays the same size through aiming, waves and reload. All current guns share a 1.1° half-angle. Guns elevate to 34° to reach high canvas. The ball inherits the muzzle's motion, then travels independently under gravity and air resistance. A wave can intercept a low shot.
 
+Watch the [flash at the muzzle](cannon-recoil.png), then follow the ball through the thinning smoke. The sight kicks briefly and settles within a quarter of a second. The jolt has no effect on the shot. From the deck, watch the wheels roll back and the breeching rope pull tight. After the second tamp the crew takes up the slack and runs the gun back out in two heaves. The carriage settles before the next shot.
+
+The movement draws on the USS Constitution Museum’s accounts of [breeching during gun drill](https://ussconstitutionmuseum.org/wp-content/uploads/2018/09/Sailors-Stories-Wentworth-Exercising-the-Guns.pdf#page=2) and [running the guns in and out](https://ussconstitutionmuseum.org/2014/03/07/a-gun-by-any-other-name/). The game compresses a crew’s work into one gunner and the existing reload time.
+
+At a nearby gun, listen for the sharp crack, rolling boom and creak as the rope checks the carriage. The ball goes in, the rammer scrapes and knocks twice, then the wheels rumble back to the port. The sounds follow each gun’s reload, including the powder room bonus. Leaving the gun or ordering **Stand by** silences the tools while the boom and carriage can finish. Across the water the boom reaches you after the flash and the small handling sounds drop away.
+
+The [13 mono WAV files](../Assets/Resources/CannonAudio) are original game effects edited by Codex from four OpenAI Sound recordings of cannon fire, a distant report, carriage motion and loading. The edits layer in the project’s [wooden rod sounds](flintlocks.md), with cuts, fades, pitch and level changes. The [National Park Service cannon demonstration](https://www.nps.gov/media/video/view.htm?id=DB7AEB35-BF0F-7EB9-6F868E162D3061DE) was a reference for the boom. The project stores the WAVs in Git LFS. No outside recordings or separate public licence are included.
+
 For testing, enable **Settings → Cannon guide (debug)** from the main or pause menu. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
 
 [Inspection line](fleet-inspection.png) · [Patrol formation](fleet-column.png) · [Torn canvas](fleet-torn.png)
@@ -128,7 +138,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 23 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 24 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -151,6 +161,9 @@ The gameplay camera shows the galley in the single port bay after applying the r
 ![Galley installed in the hold on the port side of the Red Jackal](red-jackal-galley.png)
 
 ## Verification
+
+- Add `-recoilClip` to `-solo -watchTest` for a fixed view of the Jackal’s full cycle and the British broadside. Add it to `-solo -cannonTest` to check the flash, sight recovery and visibility of the first hit. The graphical player writes 24 fps frames to `Builds/Watch` or `Builds/Sight`. Use separate working directories to keep earlier captures.
+- With stereo audio, add `-soundCheck` to either clip command to check the peak and save the listener mix as interleaved 32-bit float PCM in `Cannons-<rate>-<channels>.f32`. The watch drill checks that **Stand by** cuts off an active rammer stroke. For multiplayer, run two graphical clients with `-cannonTest -soundCheck` in separate working directories against a fresh `-server -mooredDrill`. Each client checks for the other gun’s blast and reload.
 
 - Run `-solo -watchTest` to check a flintlock near a hire, movement, a nearby cannon blast, two shots, both tamps and release during reload. The drill brings the patrol alongside with the gunner on the engaged side. A graphical run saves the poses under `Builds/Watch*.png` and checks the open and closed finger poses and measures both palms against the shaft on both crews. It also checks all five working rigs with the three gun sizes. Add `-watchClip` to record the sequence as 24 fps frames in `Builds/Watch`.
 

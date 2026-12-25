@@ -87,8 +87,10 @@ namespace PirateGame.Shipwright
             for(int i=0;i<team.Length;i++)
             {
                 if (id!=team[i].Id || Poses[i].Recruit==0) continue;
+                var feet=BodyAt(i);
                 Release(team[i],battery,hull);
                 Poses[i].Health.CannonHit(travel);
+                if(Poses[i].Health.Dead) Poses[i].Feet=feet;
                 Poses[i].Reaction=default;
                 Poses[i].Action=TaskAtSea.Stunned;
             }

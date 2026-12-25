@@ -45,7 +45,8 @@ namespace PirateGame
             public Command Input;
             public float LastInput;
             public DeckLayout.Motion Motion;
-            public Transform Model;
+            public DeckView.Shipmate Figure;
+            public Transform Model => Figure?.Root;
             public int Key=-1, Shots, Thrusts;
             public float MeleeCooldown;
             public Vector3 ThrustAim;
@@ -132,7 +133,7 @@ namespace PirateGame
 
         public void Begin(NetworkManager manager)
         {
-            Range = new PatrolRange(healthDrill || HasFlag("-musketTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
+            Range = new PatrolRange(healthDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
                 HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest"));
             Range.JackalHull.CheckCrew = CheckCrew;
             Watch = new CrewWatch(this);
@@ -259,8 +260,11 @@ namespace PirateGame
             if (healthDrill) StartCoroutine(HealthTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
             if (HasFlag("-pistolTest")) StartCoroutine(PistolTest());
-            if (solo && (HasFlag("-bayonetDrill") || HasFlag("-musketTest") || HasFlag("-riflemanDrill")))
+            if (solo && (HasFlag("-bayonetDrill") || HasFlag("-musketTest") || HasFlag("-hitTest") ||
+                HasFlag("-fallTest") || HasFlag("-riflemanDrill")))
                 PracticeOnDeck(HasFlag("-riflemanDrill"));
+            if (solo && HasFlag("-fallTest")) StartCoroutine(FallTest());
+            if (HasFlag("-hitTest")) StartCoroutine(HitTest());
             if (solo && HasFlag("-riflemanTest")) StartCoroutine(RiflemanTest());
             if (HasFlag("-musketTest")) StartCoroutine(MusketTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
@@ -658,7 +662,7 @@ namespace PirateGame
                 if (!crew.TryGetValue(id, out var sailor))
                 {
                     crew[id] = sailor = new Sailor();
-                    if (view && id != network.LocalClientId) sailor.Model = view.MakeSailor(id, feet);
+                    if (view && id != network.LocalClientId) sailor.Figure = view.MakeSailor(id, feet);
                     if (eyes && id == network.LocalClientId) eyes.transform.position = feet + Vector3.up * EyeHeight;
                 }
                 reader.ReadValueSafe(out sailor.Health);
@@ -770,7 +774,7 @@ namespace PirateGame
                 if (pair.Key == LocalId)
                 {
                     if (Piloting || atStation || LocalGun >= 0 || Hull.Lost) continue;
-                    float height = pair.Value.Health.Dead ? .42f : EyeHeight;
+                    float height = Mathf.SmoothStep(EyeHeight,.42f,(pair.Value.Health.FallenFor-.13f)/.76f);
                     eyes.transform.position = Vector3.Lerp(eyes.transform.position, pose.Feet + Vector3.up * height, blend);
                     var level = Quaternion.Inverse(Sea.Rotation) * Quaternion.Euler(0, display.Heading, 0);
                     eyes.transform.rotation = Quaternion.Slerp(Quaternion.identity, level, .42f) *
@@ -778,17 +782,8 @@ namespace PirateGame
                 }
                 else if (pair.Value.Model)
                 {
-                    var model = pair.Value.Model;
-                    bool alive = !pair.Value.Health.Dead;
-                    if (model.gameObject.activeSelf != alive)
-                    {
-                        model.position = pose.Feet;
-                        model.gameObject.SetActive(alive);
-                    }
-                    if (!alive) continue;
                     var feet = pair.Key == sailing.Ship.Pilot ? HelmStance : pose.Feet;
-                    model.position = Vector3.Lerp(model.position, feet, blend);
-                    model.rotation = Quaternion.Euler(pair.Value.Health.Disabled ? 15 : 0, pose.Yaw, 0);
+                    pair.Value.Figure.Show(feet,pose.Yaw,pair.Value.Health,blend);
                 }
             }
         }

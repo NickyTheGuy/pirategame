@@ -123,10 +123,10 @@ namespace PirateGame
             var here=target[0].Feet;
             var centre=here+Vector3.up*1.32f;
             var dir=(centre-eye).normalized;
-            Range.MusketHit(eye,dir,sea,Battery,true);
+            Range.FirearmHit(eye,dir,sea,Battery,InHand,true);
             Verify(target[0].Health.HP==100,"too far for bayonet");
             target[0].Feet=new Vector3(0,0,1.5f);
-            var bore=Range.MusketHit(new Vector3(0,1.25f,-1.5f),Vector3.forward,sea,Battery,false);
+            var bore=Range.FirearmHit(new Vector3(0,1.25f,-1.5f),Vector3.forward,sea,Battery,InHand,false);
             Verify(bore.Surface==PistolSurface.Wood && target[0].Health.HP==100,"mast stops musket ball");
             target[0].Feet=here;
             var ship=Range.Brigs[0].At(sea.Time);
@@ -135,10 +135,10 @@ namespace PirateGame
             {
                 var start=new Vector3(-1.05f,EyeHeight,z);
                 var gunner=sea.ToDeck(ship.position+ship.rotation*(Range.Watch[0][2].Feet+Vector3.up*1.59f));
-                var hit=Range.MusketHit(start,(gunner-start).normalized,sea,Battery,false);
+                var hit=Range.FirearmHit(start,(gunner-start).normalized,sea,Battery,InHand,false);
                 reached=hit.Surface==PistolSurface.Character && Range.Watch[0][2].Health.HP==25;
             }
-            Verify(reached && Range.Brigs[0].Health==100,"British gunner took 75, ship intact");
+            Verify(reached && Range.Watch[0][2].Health.Bullet.Present && Range.Brigs[0].Health==100,"British gunner took 75, ship intact");
             Debug.Log("Musket stopped at mast and struck exposed moored gunner for 75.");
 
             me.Pose.Feet=here-Vector3.forward*1.63f;
@@ -149,7 +149,8 @@ namespace PirateGame
             RequestFirearm(FirearmAction.Fire);
             yield return new WaitForSeconds(.21f);
             if(view) view.Capture("Bayonet");
-            Verify(me.Thrusts==previousThrusts+1 && target[0].Health.HP==65 && !Bag[4].Spent,"one loaded thrust deals 35");
+            Verify(me.Thrusts==previousThrusts+1 && target[0].Health.HP==65 && !target[0].Health.Bullet.Present &&
+                !Bag[4].Spent,"one loaded thrust deals 35 without a bullet hole");
             yield return new WaitForSeconds(.48f);
             target[0].Health=default;
             me.Pose.Feet=DeckLayout.Spawn(LocalId);
@@ -159,7 +160,8 @@ namespace PirateGame
             if(view) { view.Capture("MusketAim"); yield return new WaitForSeconds(.15f); }
             RequestFirearm(FirearmAction.Fire);
             RequestFirearm(FirearmAction.Fire);
-            Verify(me.Shots==previousShots+1 && Bag[4].Spent && target[0].Health.HP==25,"one aimed shot");
+            Verify(me.Shots==previousShots+1 && Bag[4].Spent && target[0].Health.HP==25 &&
+                target[0].Health.Bullet.Present,"one aimed shot leaves a wound");
             if(view)
             {
                 yield return new WaitForEndOfFrame();

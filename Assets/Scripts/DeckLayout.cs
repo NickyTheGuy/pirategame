@@ -37,6 +37,19 @@ namespace PirateGame
             return true;
         }
 
+        internal static bool RoomToFall(Vector3 feet,Vector3 direction)
+        {
+            bool below=feet.y<-.5f;
+            for(int i=1;i<=3;i++)
+            {
+                var p=feet+direction*(i*.44f);
+                if(!Clear(p.x,p.z,below,0)) return false;
+                if(!below && (Floor(feet.z)!=Floor(p.z) ||
+                    (Mathf.Abs(p.x)<HalfWidth && p.z>Lip && p.z<Rim))) return false;
+            }
+            return true;
+        }
+
         static bool Clear(float x, float z, bool below, int empty)
         {
             if (!StationClear(x,z,below,empty)) return false;

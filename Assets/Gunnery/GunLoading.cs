@@ -20,6 +20,35 @@ namespace PirateGame.Gunnery
         internal static float Clock(float remaining,float duration) =>
             GunCycle.Reload*Mathf.Clamp01(1-remaining/duration);
 
+        // The shot starts the trucks rolling immediately. The breeching takes
+        // the load, gives a few centimetres and holds until the crew hauls out.
+        internal static float Travel(float t, float reach, bool crew)
+        {
+            float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+            float roll=Mathf.Clamp01(t/.24f);
+            float stop=.71f*roll*(2-roll)-.047f*Ease(.24f,.37f)+.009f*Ease(.37f,.51f);
+            // Keep the working muzzle at the established hand position for each barrel.
+            float distance=crew ? Mathf.Lerp(stop,reach+.24f,Ease(.54f,1.84f)) : stop;
+            // The first heave starts the wheels slowly. Carry the weight of the
+            // carriage into the second pull, brake at the port and settle once.
+            float outboard=.25f*Ease(6.8f,7.38f)+.63f*Ease(7.08f,7.85f)+.12f*Ease(7.59f,7.89f);
+            return distance*(1-outboard)+.011f*(Ease(7.89f,7.94f)-Ease(7.94f,GunCycle.Reload));
+        }
+
+        internal static float SightKick(float age)
+        {
+            if(age<=0 || age>=.24f) return 0;
+            return Mathf.Sin(age*24)*Mathf.Exp(-age*10)*1.68f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.15f,.24f,age)));
+        }
+
+        internal static float PitchKick(float t)
+        {
+            float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+            return 1.85f*Ease(0,.067f)-2.18f*Ease(.067f,.206f)
+                +.49f*Ease(.206f,.28f)-.16f*Ease(.28f,.45f)
+                -.42f*(Ease(7.82f,7.9f)-Ease(7.9f,GunCycle.Reload));
+        }
+
         // The hand nearest the muzzle finishes seating the ball first.
         // The butt hand closes first, then the other hand joins the grip.
         internal float Fingers(int hand)
@@ -44,12 +73,12 @@ namespace PirateGame.Gunnery
             // Approach from the wider part of the deck, clear of the rolling wheels.
             int rail=pivot.x<0 ? -1 : 1;
             Side=pivot.z>0 ? rail : -rail;
-            Across=Ease(.12f,.84f)-Ease(7.37f,GunCycle.Reload);
-            Step=Ease(.42f,2.04f)-Ease(6.88f,7.86f);
-            float work=Ease(.49f,1.93f)-Ease(6.9f,7.92f);
+            Across=Ease(.025f,.48f)-Ease(7.48f,GunCycle.Reload);
+            Step=Ease(.46f,2.04f)-Ease(6.72f,7.77f);
+            float work=Ease(.49f,1.93f)-Ease(7.27f,7.98f);
             Traverse=gun.Traverse*(1-work);
-            Elevation=Mathf.Lerp(gun.Elevation,4,work)+3*(Ease(0,.08f)-Ease(.08f,.36f));
-            Recoil=.33f*(Ease(0,.12f)-Ease(6.9f,7.96f))+(reach-.09f)*work;
+            Elevation=Mathf.Lerp(gun.Elevation,4,work)+PitchKick(t);
+            Recoil=Travel(t,reach,true);
             var bed=Quaternion.Euler(0,rail*90+Traverse,0);
             var bore=bed*Quaternion.Euler(-Elevation,0,0);
             var muzzle=pivot-bed*Vector3.forward*Recoil+bore*Vector3.forward*reach;
@@ -77,7 +106,13 @@ namespace PirateGame.Gunnery
 
         internal Vector3 Feet(Vector3 post)
         {
-            post.z=Mathf.Lerp(post.z,Stance.z,Across);
+            // Step back from the breech first, then pass alongside the wheels.
+            // Use the same offset when testing incoming shots against the crew.
+            float back=Mathf.SmoothStep(0,1,Time/.18f)-Mathf.SmoothStep(0,1,(Time-.36f)/.42f);
+            float outside=Mathf.SmoothStep(0,1,(Time-.07f)/.37f)-Mathf.SmoothStep(0,1,(Time-.57f)/.83f);
+            outside+=Mathf.SmoothStep(0,1,(Time-6.83f)/.42f)-Mathf.SmoothStep(0,1,(Time-7.49f)/.46f);
+            post.x-=Mathf.Sign(Stance.x)*back*.36f;
+            post.z=Mathf.Lerp(post.z,Stance.z,Across)+Mathf.Sign(Stance.z-post.z)*outside*.23f;
             post.x=Mathf.Lerp(post.x,Stance.x,Step);
             return post;
         }

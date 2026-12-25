@@ -53,7 +53,8 @@ namespace PirateGame
         {
             helmTest=true;
             yield return new WaitForSeconds(.6f);
-            bool clip=view && HasFlag("-watchClip");
+            bool recoil=view && HasFlag("-recoilClip");
+            bool clip=view && (recoil || HasFlag("-watchClip"));
             var gunView=GetComponent<GunView>();
             if(view) gunView.HideSightForCapture();
             float jackalGap=0,britishGap=0;
@@ -69,7 +70,7 @@ namespace PirateGame
             {
                 if(!view) return;
                 if(name!=null) CrewPlaytest.Picture(view,name,from,at);
-                if(clip) CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",from,at);
+                if(clip && !recoil) CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",from,at);
             }
             void ReloadView(string name,GunLoading load,UnityEngine.Pose deck,Vector3 from,Vector3 at,bool british)
             {
@@ -142,6 +143,8 @@ namespace PirateGame
             float[] times={-1,.11f,2.15f,3,3.44f,4.12f,4.75f,5.14f,5.4f,5.97f,6.88f,7.5f};
             float firstShot=-1;
             bool response=false;
+            using var mix=recoil && HasFlag("-soundCheck") ? new CannonPlaytest.Mix() : null;
+            bool heardWork=false;
             while(Time.time<limit)
             {
                 int held=Battery.Held(CrewWatch.Id(0));
@@ -153,11 +156,13 @@ namespace PirateGame
                     if(state.Shot==1 && firstShot<0) firstShot=Time.time;
                     if(state.Shot>=2)
                     {
+                        mix?.Render(false);
                         Verify(Time.time-firstShot>=Battery.ReloadTime-.1f,"no early second shot");
                         Debug.Log($"Gunner fired again after {Time.time-firstShot:F2} s");
                         break;
                     }
                     float age=state.Shot==0 ? -1 : GunLoading.Clock(state.Remaining,Battery.ReloadTime);
+                    if(mix!=null && age>GunLoading.Align && age<4.7f) heardWork|=gunView.HandlingSound(station);
                     if(view && age>=GunLoading.Lift && age<=GunLoading.SetDown)
                     {
                         jackalSamples++;
@@ -167,6 +172,9 @@ namespace PirateGame
                     string name=phase<times.Length && age>=times[phase] && Time.time-arrival>.31f ? names[phase++] : null;
                     var pivot=GunBattery.Pivot(station);
                     float x=GunBattery.Side(station),z=Mathf.Sign(pivot.z);
+                    if(recoil)
+                        CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",
+                            pivot+new Vector3(-1.89f*x,1.02f,z*2.62f),pivot+new Vector3(-.31f*x,.14f,-.12f*z));
                     float close=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.4f,2.12f,age))*
                         Mathf.SmoothStep(0,1,Mathf.InverseLerp(7.92f,6.96f,age));
                     ReloadView(name,GunLoading.Jackal(Battery,station),UnityEngine.Pose.identity,
@@ -174,16 +182,30 @@ namespace PirateGame
                         new Vector3(.65f*x,.81f,1.58f*z),close),
                         pivot+new Vector3(x*Mathf.Lerp(-.69f,0,close),.16f,-z*.27f),false);
                 }
+                mix?.Render(station>=0);
                 yield return nextFrame;
             }
+            Verify(mix==null || heardWork,"audible rammer on first stroke");
             Verify(station>=0 && Battery.Guns[station].Shot>=2 && phase==times.Length,"repeated reload");
             Verify(response,"nearby hire braced for cannon");
             // Interrupt while both hands are actually on the second reload.
-            yield return new WaitForSeconds(Battery.ReloadTime*.51f);
+            if(mix==null) yield return new WaitForSeconds(Battery.ReloadTime*.51f);
+            else
+            {
+                // Keep the audio clock advancing through the omitted second shot.
+                while(Time.time-firstShot<Battery.ReloadTime*1.55f)
+                {
+                    yield return nextFrame;
+                    mix.Render(false);
+                }
+                Verify(gunView.HandlingSound(station),"second rammer stroke started");
+            }
             Verify(Battery.Held(CrewWatch.Id(0))==station && Battery.Guns[station].Remaining>0 &&
                 (!view || gunView.RammerVisible(station)),"second reload reached the rammer");
             GiveOrder(CrewAction.StandBy,gunner.Id);
             yield return nextFrame;
+            mix?.Render(false);
+            Verify(mix==null || !gunView.HandlingSound(station),"stand by stops tool audio");
             Verify(Battery.Held(CrewWatch.Id(0))<0 && (!view || !gunView.RammerVisible(station)),
                 "stand by interrupts second reload");
             Range.Brigs[1].Position=sailing.Ship.Position+Vector2.right*35;
@@ -220,6 +242,10 @@ namespace PirateGame
                     if(!released && left>0 && age>=6.88f) { released=true; name="WatchBritishRelease"; }
                 }
                 var p=PatrolBattery.Pivot(1);
+                mix?.Render();
+                if(recoil)
+                    CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",
+                        Here(p+new Vector3(-4.4f,1.33f,4.25f)),Here(p+new Vector3(-.5f,.22f,-1.18f)));
                 ReloadView(name,GunLoading.British(Enemy,1),
                     new UnityEngine.Pose(Here(Vector3.zero),Quaternion.Inverse(Sea.Rotation)*pose.rotation),
                     Here(p+new Vector3(-.5f,.9f,1.72f)),Here(p+new Vector3(.08f,.15f,-.23f)),true);

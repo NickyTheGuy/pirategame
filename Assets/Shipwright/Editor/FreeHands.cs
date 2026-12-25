@@ -7,7 +7,7 @@ namespace PirateGame.Shipwright
     // silhouettes on import so the original portraits and idle poses survive.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         void OnPostprocessModel(GameObject root)
         {
