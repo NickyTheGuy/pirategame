@@ -9,7 +9,7 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         const string FirearmRequest="firearm.action", FirearmReport="firearm.shot";
-        internal const float ReloadSeconds=1.55f, MusketReload=4f, ThrustSeconds=.62f, ContactDelay=.16f;
+        internal const float ReloadSeconds=15f, MusketReload=12f, ThrustSeconds=.62f, ContactDelay=.16f;
         internal static float ReloadTime(Item kind) => Stack.IsMusket(kind) ? MusketReload : ReloadSeconds;
         internal bool FirearmDrawn => Stack.IsFirearm(InHand);
         internal bool SightingFirearm => FirearmDrawn && (testSight || Mouse.current?.rightButton.isPressed==true);
@@ -179,7 +179,7 @@ namespace PirateGame
                 player.Weapon=new FirearmState{ Kind=shot.Kind, Spent=true };
             DrawFirearm(shot.Shooter,player);
             if(shot.Melee) player.Display?.Strike(shot.Surface,shot.Point,shot.Normal);
-            else player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,shot.Surface,shot.Point,shot.Normal);
+            else player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,shot.Surface,shot.Point,shot.Normal,Sea);
         }
 
         void DrawFirearm(ulong id,Sailor player)

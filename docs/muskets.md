@@ -4,7 +4,7 @@
 
 1. On the Red Jackal, go below deck and walk forward on the starboard side of the stairs. Face the sea chest by the barrels and press **E**.
 2. Select any musket in the second armory row. Press **3**, **4** or **5** to exchange it for a pistol. Close the chest and press that number again to draw. Right-clicking a chest item takes it into your pack instead.
-3. **Left click** for a bayonet thrust. **Hold right click** to sight along the barrel and **left click** once to shoot. Tap **R** once for a free four-second reload. An empty musket still has its bayonet. A thrust cancels a reload. Tap **R** again after recovering to start over.
+3. **Left click** for a bayonet thrust. **Hold right click** to sight along the barrel and **left click** once to shoot. Tap **R** once for a free 12-second reload. An empty musket still has its bayonet. A thrust cancels a reload. Tap **R** again after recovering to start over.
 4. Open **I** and select a weapon to see its load state. Use **E** for ship interactions and aimed repairs while armed. Return scarce pieces to the chest before disconnecting. As with other gear, leaving the voyage discards your personal inventory.
 
 A fresh voyage stocks one service, one fine and one officer’s musket. The director chose 75 damage per shot and 35 per thrust against British sailors only. All three have the same handling. Firearms leave hulls, sails, hires and players unharmed. A thrust never spends a shot. Swapping, stowing, taking a station or being stunned interrupts a reload. After re-equipping, start a fresh reload if needed.
@@ -12,6 +12,8 @@ A fresh voyage stocks one service, one fine and one officer’s musket. The dire
 **Practice at close range.** Launch with `-solo -bayonetDrill` for an optional British sparring partner on the Jackal’s upper deck, just aft of the mast on the port side. Collect a musket from the usual place. Try a shot followed by a thrust or three thrusts. The partner stands still, takes normal musket damage and returns after ten seconds once the spot is clear. This partner only appears in the drill. Ordinary British sailors stay aboard their ships until boarding is available. Look for an exposed sailor on the quiet brig to port for ranged practice.
 
 [Sea chest](musket-chest.png) · [Firing from the shoulder](musket-shot.png) · [Bayonet thrust](musket-thrust.png)
+
+The deeper report and iron rod distinguish the musket from the pistol. See [firearm sound](flintlocks.md#firearm-sound) for the timing, source credits and listening checks.
 
 ## Implementation and checks
 

@@ -10,14 +10,48 @@ On foot, draw a pistol with **3**, **4** or **5**. The same key puts it away. Le
 
 ## Decisions and test
 
-The director chose all three on every player's quick keys, one shot per free manual reload and visual impacts without damage. No ammunition check or consumption occurs. The three finishes share the same handling for this test. The 1.55-second reload, 100 m sight line and right-click pose are tuning choices. The server owns the selected slot, loaded state, reload and hit. Use matching protocol 19 clients and server.
+The director chose one shot per free manual reload, visual pistol impacts without damage, **15 seconds for pistols** and **12 seconds for muskets**. The paper cartridge is visual. No inventory ammunition is consumed. All three finishes share their weapon’s timing. The server owns the selected slot, loaded state, reload and hit. Run this revision on the server and all clients. The protocol is still 19, but earlier builds assume different reload times.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.
 3. Put an empty pistol in the sea chest, then take it back. It should still need a reload. In co-op, check the other player's hand and muzzle flash.
 4. Use `-solo -pistolTest` for the scripted checks and camera captures. For co-op run a fresh server, then two clients with `-connect 127.0.0.1 -pistolTest`. Run `-inventoryTest` and `-cannonTest` separately. Each test exits on completion.
 
-Reloading uses a wrist and lock animation. Crew AI still has its previous orders. The [muskets](muskets.md) use character health. Pistol damage, ammunition requirements and firearm sounds remain deferred. The next playtest question for the director is whether the moment a pistol becomes ready is clear from the animation.
+## Firing and reloading
+
+[Pistol flash](flintlock-flash.png) · [Musket held between the arms](musket-lock.png) · [Turning the ramrod](musket-ramrod.png)
+
+Watch the finger and trigger, the flint striking the steel and the little flash beside the pan. The barrel flash and kick follow. The shot still resolves immediately. The smoke starts along the barrel and drifts independently of where you look. Try turning away and back, or shooting while underway. The [muskets](muskets.md) have a larger cloud. Try interrupting a reload with a thrust while the ramrod is out. The rod should return to the gun and the chamber should stay empty.
+
+The [National Park Service drill](https://www.nps.gov/paal/planyourvisit/musket-drill.htm) informed the half-cock, cartridge, pan, muzzle and ramrod motions. It describes a later drill. The animation borrows its sequence for these earlier guns. [Charleston Museum’s pistol](https://www.charlestonmuseum.org/research/collection/flintlock-pistol/1E489930-3996-404C-844D-632861737499) illustrates a wooden rod under the barrel. The [Smithsonian](https://americanhistory.si.edu/collections/object/nmah_316227) describes the action of the flint and frizzen. The [U.S. Army’s historical account](https://history.army.mil/Revwar250/Continental-Soldier/tactics/tactics/tactics/) describes the white smoke. The timing, density and breeze are game tuning. No museum assets ship with the game.
+
+The director kept the smoke density after reviewing both guns. The cloud fades over 2.8 seconds. Each shot reuses the same mesh with 14 smoke puffs for a pistol or 19 for a musket.
+
+Run `-solo -pistolTest -actionClip` with graphics for sampled gameplay frames in Builds. Add `-allFrames` for 30 fps. Use `-solo -pistolTest -powderFrames` separately to repeat the musket effects once per second. After warmup this diagnostic renders 600 pairs of identical views, alternately drawing the powder mesh first or last. Each sample includes rendering at 1280 × 720 and a blocking pixel readback. The comparison measures the cost of drawing the mesh. It excludes simulation and mesh updates.
+
+As the barrel comes up, watch the supporting palm slide along the stock. The loading fingers close around the paper, release it and take the rod. Look for the torn lip, falling grains, cupped brass tip and second grip on the long rod. The pan and barrel get separate pours. The short pistol rod comes out in one pull.
+
+Watch the thumb as the rod reverses. It travels with the cap through the half turn. The wrist stays in line with the moving elbow. During a change of grip, the outer fingers loosen while the index finger guides the shaft. On the musket, the rod should pause while the hand slides. Check both the loading and return turns from either player's view.
+
+The director approved the pistol movement. Keep it unchanged when tuning the musket. On the musket, look down the stock while priming. The guard and butt should stay clear of the left sleeve. Once the rod is stowed, watch the right hand come back around the barrel to the lock. The gameplay drill samples both forearms against each other, the opposite palm and the musket every frame. It uses rounded bounds, so also check the cuffs and fingers in the recording.
+
+The [Unity importer](../Assets/Editor/FirearmRig.cs) separates the original moving parts and adds the brass ferrule to the close rod mesh. It bakes [loading hand poses](../Assets/Editor/LoadingHands.bytes) and [trigger hand detail](../Assets/Editor/TriggerHand.bytes) into the project's existing meshes. The loading hand blends between an open reach, a thumb and index pinch and a closed rod grip. Wrist weights let the cuff point toward the elbow while the finger pads stay on the object.
+
+The tables are original project work derived from the crew hand. To regenerate after a model change, run [ExportLoadingHands.py](../Tools/ExportLoadingHands.py) with Blender 5.3 in background mode once on `BritishMuskets.blend` and once on `Flintlocks.blend`. It edits the control points in memory. Close without saving either study. Check both detail levels after a mesh change.
+
+The exporter checks the four curled pads against the wood at both subdivision levels. The gameplay capture logs the maximum distance and angle between the moving grip and ramrod from draw to stow. It fails if the grip leaves the axis by 1 mm or tilts by 0.1 degrees. Inspect the wrist and elbow in the clip as well. The measurements test alignment and leave room for the fingers to slide along the shaft.
+
+[FirearmReload.cs](../Assets/Scripts/FirearmReload.cs) generates the cartridge and drives the movement. It interpolates between crew updates for display. The server still controls the reload. Use the shared `ReloadBeat` timings for the pours, rod and matching sounds. Pistol damage and ammunition requirements remain deferred.
+
+## Firearm sound
+
+The director chose a natural close reload with the paper tear and ramrod clear between shots, then kept the balance after hearing the in-game mix. The pistol has a short crack. The musket has a deeper report and a longer tail. Listen for the trigger, strike and report in quick succession. The blast starts about 52 ms into each recording to match the flash.
+
+[FirearmSound.cs](../Assets/Scripts/FirearmSound.cs) follows the same reload progress as the visible hand. It plays 14 cues, stretching slides and powder pours to fit each gun. Holster mid-stroke or thrust with an empty musket. The reload falls silent, and any previous shot can finish ringing out. Listen to a second player nearby and across the deck. Their sounds come from the gun and the report carries farther than the handling.
+
+With graphics and stereo sound, add `-soundCheck` to `-solo -pistolTest -actionClip` to record Unity's mix. Add `-allFrames` for a matching image sequence. The test writes interleaved 32-bit float PCM to the working directory with the sample rate and channel count in the filename. It checks the solo peak and leaves time for the last echo. Run `-musketTest` solo and on two connected graphical clients to check cancellation and the other sailor's ramrod.
+
+The [21 mono WAV files](../Assets/Resources/FlintlockAudio) were edited for this game from five original OpenAI Sound effects generated by Codex. The sources were the pistol, musket, lock, cartridge and ramrod. Edits include cutting, fades, layering both reports with mechanical clicks, timing, levels and softening the wooden rod. The WAVs use Git LFS. No external recordings or separate public licence are included.
 
 ## Art
 
