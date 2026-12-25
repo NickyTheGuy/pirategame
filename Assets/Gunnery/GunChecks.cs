@@ -59,8 +59,82 @@ namespace PirateGame.Gunnery
                 }
             }
             CheckSkips();
+            CheckRecoil();
+            CheckTrucks();
             for (int i = 0; i < GunBattery.Count; i++) CheckMount(i);
             Debug.Log("Gunnery checks passed");
+        }
+
+        static void CheckRecoil()
+        {
+            float peak=0;
+            for(int i=0;i<=24;i++)
+                peak=Mathf.Max(peak,Mathf.Abs(GunLoading.SightKick(i*.01f)));
+            Require(peak>.7f && peak<1.1f && GunLoading.SightKick(.24f)==0,"Brief sight impulse");
+            foreach(float reach in new[]{GunBattery.Reach*.79f,GunBattery.Reach*.84f,GunBattery.Reach})
+            foreach(bool crew in new[]{false,true})
+            {
+                float Travel(float t) => GunLoading.Travel(t,reach,crew);
+                Require(Travel(0)==0 && Travel(.1f)>.3f && Travel(.24f)>Travel(.39f),"Breeching checks recoil");
+                Require(Mathf.Abs(Travel(2)-Travel(GunLoading.SetDown))<.001f,"Carriage still during loading");
+                if(crew) Require(Mathf.Abs(Travel(GunLoading.Lift)-reach-.24f)<.001f,"Working muzzle");
+                Require(Travel(7)>Travel(7.5f) && Travel(7.5f)>Travel(7.78f),"Haul out");
+                Require(Travel(GunCycle.Reload)==0 && Mathf.Abs(GunLoading.PitchKick(GunCycle.Reload))<.001f,
+                    "Back on aim at readiness");
+            }
+        }
+
+        // Exercise the actual combined truck meshes on port and starboard.
+        // A change in a hull export must not pull the iron eyes off the rail.
+        static void CheckTrucks()
+        {
+            var timer=new System.Diagnostics.Stopwatch();
+            const int samples=60;
+            for(int tier=0;tier<3;tier++)
+            {
+                var model=PatrolRange.Model(2*tier+1);
+                try
+                {
+                    for(int gun=PatrolBattery.Start(tier);gun<PatrolBattery.Start(tier+1);gun++)
+                    {
+                        var source=model.Find(PatrolBattery.Label(gun)+" | trucks & breeching").GetComponent<MeshFilter>();
+                        var bed=new GameObject("Test axle").transform;
+                        bed.SetPositionAndRotation(PatrolBattery.Pivot(gun),GunBattery.Bore(PatrolBattery.Facing(gun),0,0));
+                        source.transform.SetParent(bed,true);
+                        var original=source.sharedMesh;
+                        try
+                        {
+                            var trucks=new PatrolTrucks(source,bed);
+                            var matrix=bed.worldToLocalMatrix*source.transform.localToWorldMatrix;
+                            var rest=original.vertices;
+                            trucks.Move(.71f,0);
+                            var rolled=source.sharedMesh.vertices;
+                            int fixedEyes=0,turned=0;
+                            for(int i=0;i<rest.Length;i++)
+                            {
+                                var p=matrix.MultiplyPoint3x4(rest[i]);
+                                var delta=matrix.MultiplyVector(rolled[i]-rest[i]);
+                                if(Mathf.Abs(p.x)>.7f && p.z>.58f && Mathf.Abs(delta.z-.71f)<.002f) fixedEyes++;
+                                if(p.y<-.63f && Mathf.Abs(p.x)<.59f && delta.y>.12f) turned++;
+                            }
+                            Require(fixedEyes>20 && turned>20,"Breeching anchored and trucks turning on gun "+gun);
+                            timer.Start();
+                            for(int i=0;i<samples;i++) trucks.Move(1.32f*(1-i/(samples-1f)),0);
+                            timer.Stop();
+                            var home=source.sharedMesh.vertices;
+                            for(int i=0;i<rest.Length;i++)
+                                Require(matrix.MultiplyVector(home[i]-rest[i]).sqrMagnitude<.000001f,"Truck returned to rest");
+                        }
+                        finally
+                        {
+                            if(source.sharedMesh!=original) Object.DestroyImmediate(source.sharedMesh);
+                            Object.DestroyImmediate(bed.gameObject);
+                        }
+                    }
+                }
+                finally { Object.DestroyImmediate(model.gameObject); }
+            }
+            Debug.Log($"Moving patrol truck meshes, {PatrolBattery.Count*samples} updates in {timer.Elapsed.TotalMilliseconds:F1} ms (editor CPU)");
         }
 
         sealed class Plank : IShotTarget

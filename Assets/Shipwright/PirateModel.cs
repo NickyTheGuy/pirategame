@@ -265,7 +265,11 @@ namespace PirateGame.Shipwright
             float fetch=gun*(Ramp(.72f,1.44f)-Ramp(1.54f,2.48f));
             float seat=gun*(Ramp(1.93f,2.54f)-Ramp(2.54f,3.1f));
             float pull=load.Grip*(1-load.Drive);
-            float push=load.Drive+gun*(Ramp(6.77f,7.6f)-Ramp(7.62f,GunCycle.Reload));
+            // Set the feet before the wheels move. Bear down again as the
+            // carriage gathers speed, then straighten as it reaches the port.
+            float heave=gun*(Ramp(6.68f,7.02f)-.34f*Ramp(7.02f,7.19f)
+                +.34f*Ramp(7.19f,7.48f)-Ramp(7.63f,7.97f));
+            float push=load.Drive+heave;
             float aim=gun*load.Elevation/34;
             float age=alert.Duration-alert.Remaining;
             float flinch=Mathf.SmoothStep(0,1,age/.075f)*Mathf.SmoothStep(0,1,alert.Remaining/(alert.Duration*.52f));
@@ -283,7 +287,7 @@ namespace PirateGame.Shipwright
 
             float drop=.009f+.081f*bounce+.12f*Mathf.Abs(stairs)*walk+.046f*gun+
                 (.058f+.033f*strike)*repair+(.025f+.112f*scoop)*bail+.29f*duck+
-                .194f*kick+.125f*fetch+.045f*push+.14f*stun;
+                .194f*kick+.125f*fetch+.045f*push+.052f*heave+.14f*stun;
             drop=Mathf.Min(.36f,drop);
             float back=.04f*gun+.07f*repair+(.025f+.084f*scoop)*bail+.14f*duck+
                 .154f*kick+.075f*pull+.05f*push+.06f*stun;
@@ -296,12 +300,13 @@ namespace PirateGame.Shipwright
             shift=Mathf.Lerp(shift,load.Shift,handling);
             back=Mathf.Lerp(back,.015f,handling);
             hips.position=Root.TransformPoint(hipRest+new Vector3(shift,-drop,-back));
-            float moving=Mathf.Max(walk,stride);
+            float sideStep=4*load.Across*(1-load.Across);
+            float moving=Mathf.Max(walk,Mathf.Max(stride,sideStep));
             Step(legL,kneeL,shoeL,cycle,drop,back,moving,(.047f-shift)*handling);
             Step(legR,kneeR,shoeR,Mathf.Repeat(cycle+.5f,1),drop,back,moving,(-.047f-shift)*handling);
 
             float lean=1.8f+wave+walk*4+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
-                25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+33*duck+stun*(29+4*wave);
+                25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+7*heave+33*duck+stun*(29+4*wave);
             lean=Mathf.Lerp(lean,30+7*load.Drive+14*duck,handling);
             chest.Turn(lean,Mathf.Lerp(4*sway+11*swing+repair*(10-14*strike)-43*fetch+12*seat+
                 glance*.27f+9*scan+19*kick,load.Side*(10-23*load.Drive),handling),

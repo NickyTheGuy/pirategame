@@ -106,6 +106,14 @@ Look at a free gun and left-click or press E to take it. Aim with the mouse or a
 
 The camera looks down the barrel. The hollow ring represents the gun's spread. It stays the same size through aiming, waves and reload. All current guns share a 1.1° half-angle. Guns elevate to 34° to reach high canvas. The ball inherits the muzzle's motion, then travels independently under gravity and air resistance. A wave can intercept a low shot.
 
+Watch the [flash at the muzzle](cannon-recoil.png), then follow the ball through the thinning smoke. The sight kicks briefly and settles within a quarter of a second. The jolt has no effect on the shot. From the deck, watch the wheels roll back and the breeching rope pull tight. After the second tamp the crew takes up the slack and runs the gun back out in two heaves. The carriage settles before the next shot.
+
+The movement draws on the USS Constitution Museum’s accounts of [breeching during gun drill](https://ussconstitutionmuseum.org/wp-content/uploads/2018/09/Sailors-Stories-Wentworth-Exercising-the-Guns.pdf#page=2) and [running the guns in and out](https://ussconstitutionmuseum.org/2014/03/07/a-gun-by-any-other-name/). The game compresses a crew’s work into one gunner and the existing reload time.
+
+At a nearby gun, listen for the sharp crack, rolling boom and creak as the rope checks the carriage. The ball goes in, the rammer scrapes and knocks twice, then the wheels rumble back to the port. The sounds follow each gun’s reload, including the powder room bonus. Leaving the gun or ordering **Stand by** silences the tools while the boom and carriage can finish. Across the water the boom reaches you after the flash and the small handling sounds drop away.
+
+The [13 mono WAV files](../Assets/Resources/CannonAudio) are original game effects edited by Codex from four OpenAI Sound recordings of cannon fire, a distant report, carriage motion and loading. The edits layer in the project’s [wooden rod sounds](flintlocks.md), with cuts, fades, pitch and level changes. The [National Park Service cannon demonstration](https://www.nps.gov/media/video/view.htm?id=DB7AEB35-BF0F-7EB9-6F868E162D3061DE) was a reference for the boom. The project stores the WAVs in Git LFS. No outside recordings or separate public licence are included.
+
 For testing, enable **Settings → Cannon guide (debug)** from the main or pause menu. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
 
 [Inspection line](fleet-inspection.png) · [Patrol formation](fleet-column.png) · [Torn canvas](fleet-torn.png)
@@ -151,6 +159,9 @@ The gameplay camera shows the galley in the single port bay after applying the r
 ![Galley installed in the hold on the port side of the Red Jackal](red-jackal-galley.png)
 
 ## Verification
+
+- Add `-recoilClip` to `-solo -watchTest` for a fixed view of the Jackal’s full cycle and the British broadside. Add it to `-solo -cannonTest` to check the flash, sight recovery and visibility of the first hit. The graphical player writes 24 fps frames to `Builds/Watch` or `Builds/Sight`. Use separate working directories to keep earlier captures.
+- With stereo audio, add `-soundCheck` to either clip command to check the peak and save the listener mix as interleaved 32-bit float PCM in `Cannons-<rate>-<channels>.f32`. The watch drill checks that **Stand by** cuts off an active rammer stroke. For multiplayer, run two graphical clients with `-cannonTest -soundCheck` in separate working directories against a fresh `-server -mooredDrill`. Each client checks for the other gun’s blast and reload.
 
 - Run `-solo -watchTest` to check a flintlock near a hire, movement, a nearby cannon blast, two shots, both tamps and release during reload. The drill brings the patrol alongside with the gunner on the engaged side. A graphical run saves the poses under `Builds/Watch*.png` and checks the open and closed finger poses and measures both palms against the shaft on both crews. It also checks all five working rigs with the three gun sizes. Add `-watchClip` to record the sequence as 24 fps frames in `Builds/Watch`.
 
