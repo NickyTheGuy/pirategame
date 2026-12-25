@@ -215,7 +215,18 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 ## Art source
 
-The eight original rigged characters, their tools and palette were created for this project by Codex from the director's chosen crew concepts. Run Blender 5.3 from the project root with `-b --factory-startup -P Tools/CrewModels.py` to regenerate the FBXs and palette in Assets/Shipwright/Resources/Hands and the editable Crew.blend in the adjacent CrewModels folder. This replaces existing exports. Save any hand edits separately first. The models use the same palette in Unity and Blender. No third-party character assets were added. Confirm redistribution rights before publishing.
+The director chose Weathered (B) and the hand studies, then approved the Red Jackal gunner in motion. The player, sailor, gunner, shipwright and physician use this style in the deck view. The four hires also use these meshes in Crew. The patrol keeps its own uniforms and palette.
+
+Compare the [staged crew lineup](jackal-lineup.png) and [flintlock grip study](jackal-grip.png) with the [first-person view in a two-player session](jackal-coop.png). The lineup shows all five models together for review. The normal crew limit still applies in play.
+
+Save hand edits separately before regenerating exports. Run Blender 5.3 from the project root.
+
+- Use `-b --factory-startup -P Tools/JackalGunner.py -- Player` to replace `Assets/Shipwright/Resources/Hands/Player.fbx` and write the editable `Builds/Player/Player.blend`. Substitute `Sailor`, `Gunner`, `Shipwright` or `Physician` to rebuild just that role. Keep the four PNGs alongside the FBXs. The importer reads each horizontal UV tile as a material slot and combines the spread, curl and closed poses for each hand.
+- Use `-b --factory-startup -P Tools/CrewModels.py` for the British rigs, shared palette and tools. The combined `Crew.blend` keeps the older hires for palette compatibility. Their FBXs are excluded from this export.
+- For firearm grips run Blender in background mode with the original `Flintlocks.blend` and then `BritishMuskets.blend`, each with `-P Tools/ExportLoadingHands.py`. The two generated pose tables in `Assets/Editor` include hand UVs and trigger weights. Regenerate both when changing the table format and update `FirearmRig` in the same change.
+- The Windows client accepts `-solo -pistolTest -crewStudy` for staged deck portraits, all six holds, a reload for each family and a wrist alignment check. Use `-solo -pistolTest -actionClip -allFrames -soundCheck` for the first-person film. Run each in its own working folder.
+
+Codex authored these character meshes and poses for this project. OpenAI image generation supplied `GunnerHide.png`, `GunnerHands.png`, `JackalFaces.png` and `JackalWeave.png` from the project's Weathered lineup and hand study. The grips use the existing project weapons and hand meshes. No third-party character assets were added. Confirm redistribution rights before publishing.
 
 Unity imports `Assets/Shipwright/Resources/ShipFinish.rigfinish` to bake shared wood and metal textures, relief maps and decorative meshes. ShipNormals smooths curved surfaces and projects metal textures on the two ships and the lower deck fittings. Keep the gun parts on their original materials. The gameplay camera uses FXAA when post-processing is on and no other anti-aliasing mode is selected.
 

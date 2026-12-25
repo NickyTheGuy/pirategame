@@ -211,7 +211,7 @@ namespace PirateGame
             if(state.Kind!=Item.Empty && player.Display==null)
             {
                 if(!local && !player.Model) return;
-                player.Display=new FirearmView(eyes,local ? null : player.Model,transform);
+                player.Display=new FirearmView(eyes,local ? null : player.Figure,transform);
             }
             player.Display?.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
                 local && SightingFirearm,state.Backhand);

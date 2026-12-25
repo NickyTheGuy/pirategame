@@ -81,7 +81,7 @@ namespace PirateGame
             bend.SetVector("_UpperRotation",Rotation(Quaternion.FromToRotation(direction,
                 root.parent.TransformDirection(new Vector3(.18f,-.25f,-1).normalized))));
             triggerHand.SetPropertyBlock(bend);
-            if(!firstPerson) Connect(sleeve,shoulder,target);
+            if(!firstPerson) sailor.WeaponArm(true,target,true);
         }
     }
 }

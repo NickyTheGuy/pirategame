@@ -1,5 +1,6 @@
 using System.Collections;
 using PirateGame.Gunnery;
+using PirateGame.Shipwright;
 using UnityEngine;
 
 namespace PirateGame
@@ -16,6 +17,11 @@ namespace PirateGame
                   Time.realtimeSinceStartup<limit) yield return null;
             Verify(Bag!=null && (solo || crew.Count>=2),"pistol crew joined");
             var me=crew[LocalId];
+            if(solo && view && HasFlag("-crewStudy"))
+            {
+                yield return CrewStudy();
+                yield break;
+            }
             if(solo && view && (HasFlag("-actionClip") || HasFlag("-powderFrames")))
             {
                 yield return PowderCheck();
@@ -118,6 +124,7 @@ namespace PirateGame
                         {
                             var peer=entry.Value;
                             Verify(peer.Display!=null && peer.Display.Visible,"remote gun visible");
+                            Verify(peer.Display.WristGap<.006f,$"other player pistol wrist {peer.Display.WristGap:F4} m");
                             var pose=eyes.transform;
                             pose.LookAt(peer.Pose.Feet+Vector3.up*1.3f+Vector3.forward*.38f);
                             view.Capture("CrewPistol");
@@ -163,6 +170,81 @@ namespace PirateGame
                 yield return new WaitForSeconds(1.4f);
             }
             Debug.Log("Pistol test passed");
+            Application.Quit();
+        }
+
+        // Photograph the same player and equipment that a second client sees.
+        IEnumerator CrewStudy()
+        {
+            yield return new WaitForSeconds(.65f);
+            var frame=new WaitForEndOfFrame();
+            var actor=view.MakeSailor(2,new Vector3(-.3f,0,-1.65f));
+            var gun=new FirearmView(eyes,actor,transform);
+            var mates=new PirateModel[4];
+            for(int i=0;i<4;i++) mates[i]=new PirateModel(i,transform,i+1);
+            void Shot(string name,Vector3 eye,Vector3 focus)
+            {
+                CrewPlaytest.Picture(view,name,actor.Root.TransformPoint(eye),actor.Root.TransformPoint(focus));
+            }
+            actor.Root.SetPositionAndRotation(new Vector3(-.45f,0,-4.76f),Quaternion.Euler(0,90,0));
+            for(int i=0;i<4;i++)
+            {
+                var mate=mates[i];
+                mate.Root.SetPositionAndRotation(actor.Root.TransformPoint(-(i+1)*.875f,0,0),actor.Root.rotation);
+                mate.Pose(TaskAtSea.Ready,2.5f-i*1.18f,.2f);
+            }
+            yield return frame;
+            Shot("Line",new Vector3(-1.75f,1.15f,2.63f),new Vector3(-1.75f,.91f,0));
+            for(int i=0;i<=4;i++)
+            {
+                float x=-i*.875f;
+                Shot("Face"+i,new Vector3(x+.17f,1.47f,.69f),new Vector3(x,1.412f,.04f));
+            }
+            foreach(var mate in mates) Destroy(mate.Root.gameObject);
+            actor.Root.SetPositionAndRotation(new Vector3(.55f,0,-1.46f),Quaternion.Euler(0,196,0));
+            yield return frame;
+            Shot("Player",new Vector3(.64f,1.13f,1.81f),new Vector3(0,.902f,0));
+            int num=0;
+            float worst=0;
+            foreach(var kind in new[]{Item.Flintlock,Item.FineFlintlock,Item.OfficerFlintlock,
+                Item.Musket,Item.FineMusket,Item.OfficerMusket})
+            {
+                bool musket=Stack.IsMusket(kind);
+                for(int i=0;i<18;i++)
+                {
+                    actor.Rig.MovePlayer(Vector3.zero,false);
+                    gun.Draw(kind,false,0,0,0,Sea,false);
+                    worst=Mathf.Max(worst,gun.WristGap);
+                    yield return frame;
+                }
+                var focus=musket ? new Vector3(.174f,1.265f,.354f) : new Vector3(.244f,1.383f,.544f);
+                Shot("Hold"+num,new Vector3(1.29f,1.48f,1.18f),new Vector3(.08f,1.29f,.419f));
+                Shot("Trigger"+num,focus+new Vector3(.39f,-.116f,.086f),focus);
+                if(musket)
+                    Shot("Stock"+num,new Vector3(-.204f,1.476f,.914f),new Vector3(.115f,1.291f,.652f));
+                else Shot("Stock"+num,focus+new Vector3(-.38f,.104f,.06f),focus);
+                if(num==0 || num==3)
+                {
+                    for(int j=1;j<=10;j++)
+                    {
+                        actor.Rig.MovePlayer(Vector3.zero,false);
+                        gun.Draw(kind,true,ReloadTime(kind)*(1-j*.095f),0,0,Sea,false);
+                        worst=Mathf.Max(worst,gun.WristGap);
+                        yield return frame;
+                        Shot($"Reload{num}-{j}",new Vector3(1.26f,1.53f,1.18f),new Vector3(.08f,1.27f,.32f));
+                    }
+                }
+                gun.Draw(Item.Empty,false,0,0,0,Sea,false);
+                Verify(!gun.Visible,"holster player weapon");
+                num++;
+            }
+            actor.Rig.MovePlayer(Vector3.zero,false);
+            yield return frame;
+            Shot("Holstered",new Vector3(.57f,1.05f,1.24f),new Vector3(0,1.2f,0));
+            gun.Dispose();
+            Destroy(actor.Root.gameObject);
+            Verify(worst<.006f,$"maximum player wrist gap {worst:F4} m");
+            Debug.Log($"Crew study passed, maximum wrist gap {worst*1000:F2} mm");
             Application.Quit();
         }
 

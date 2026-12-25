@@ -13,7 +13,7 @@ namespace PirateGame.Gunnery
         internal const float OpenHand=30;
         internal readonly float Time, Traverse, Elevation, Recoil, Grip, Seat, Drive, Across, Step, Shift;
         internal readonly int Side;
-        internal readonly Vector3 Rod, Ball, Stance;
+        internal readonly Vector3 Rod, Ball, Stance, Muzzle;
         internal readonly Quaternion Axis, Facing;
 
         // Even the powder-room upgrade passes through all poses.
@@ -81,7 +81,7 @@ namespace PirateGame.Gunnery
             Recoil=Travel(t,reach,true);
             var bed=Quaternion.Euler(0,rail*90+Traverse,0);
             var bore=bed*Quaternion.Euler(-Elevation,0,0);
-            var muzzle=pivot-bed*Vector3.forward*Recoil+bore*Vector3.forward*reach;
+            Muzzle=pivot-bed*Vector3.forward*Recoil+bore*Vector3.forward*reach;
 
             // Take the rammer from beside the port, swing the head in line,
             // seat the load, draw back 24 cm for a second tamp, then withdraw.
@@ -94,10 +94,10 @@ namespace PirateGame.Gunnery
             float align=Ease(3.78f,Align)-Ease(Clear,6.28f);
             float clear=Ease(Lift,3.84f)-Ease(6.24f,SetDown);
             Axis=bore*Quaternion.Euler(-10*(1-lift),0,0);
-            Rod=muzzle+bore*new Vector3(Side*.277f*(1-align),.065f*Mathf.Sin(lift*Mathf.PI)-.158f*(1-lift),
+            Rod=Muzzle+bore*new Vector3(Side*.277f*(1-align),.065f*Mathf.Sin(lift*Mathf.PI)-.158f*(1-lift),
                 .055f-.52f*Drive-.38f*(1-clear))+Axis*Vector3.forward*(RodLength*.5f);
             float offer=Ease(1.58f,2.34f);
-            Ball=muzzle+bore*new Vector3(.23f*Side*(1-offer),.28f*(1-offer),
+            Ball=Muzzle+bore*new Vector3(.23f*Side*(1-offer),.28f*(1-offer),
                 -.34f*(1-offer)+.12f-.32f*Ease(2.32f,2.88f));
             Facing=bed*Quaternion.Euler(0,-Side*90,0);
             Stance=new Vector3(pivot.x+rail*.14f,0,pivot.z-rail*Side*.63f);

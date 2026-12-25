@@ -1,6 +1,12 @@
 Shader "PirateGame/Flintlock"
 {
-    Properties { _Grain("Stock",2D)="white"{} _InHand("First person",Float)=0 }
+    Properties
+    {
+        _Grain("Stock",2D)="white"{}
+        _Hands("Hands",2D)="white"{}
+        _Weave("Sleeves",2D)="white"{}
+        _InHand("First person",Float)=0
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry+5" }
@@ -13,9 +19,14 @@ Shader "PirateGame/Flintlock"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_Grain);
             SAMPLER(sampler_Grain);
+            TEXTURE2D(_Hands);
+            SAMPLER(sampler_Hands);
+            TEXTURE2D(_Weave);
+            SAMPLER(sampler_Weave);
             CBUFFER_START(UnityPerMaterial)
             float _InHand;
-            float3 _Finger;
+            float3 _Pivot;
+            float4 _Pull, _Join;
             float4 _PanLight, _MuzzleLight;
             float4 _Wrist, _Forearm, _Elbow, _CuffRotation;
             float4 _SkinAxis, _SkinRotation;
@@ -35,8 +46,15 @@ Shader "PirateGame/Flintlock"
                 Output o;
                 pos+=reach*_Pose.x+pinch*_Pose.y+grip*_Pose.z;
                 normal+=(reachN-normal)*_Pose.x+(pinchN-normal)*_Pose.y+(gripN-normal)*_Pose.z;
-                float3 p=TransformObjectToWorld(pos)+_Finger*weight.x;
+                float3 p=TransformObjectToWorld(pos);
                 float3 n=TransformObjectToWorldNormal(normal);
+                if(color.a>.14 && color.a<.2 && weight.x>0 && _Pull.w>0)
+                {
+                    // Follow the trigger's actual hinge through the squeeze.
+                    float curl=saturate(weight.x*1.28);
+                    p=lerp(p,_Pivot+Turn(p-_Pivot,_Pull),curl);
+                    n=lerp(n,Turn(n,_Pull),curl);
+                }
                 // The original contact shadows were baked with the cuff at
                 // the wrist and the stock in the palm. Lift them as these
                 // surfaces separate, leaving the creases between fingers.
@@ -59,7 +77,14 @@ Shader "PirateGame/Flintlock"
                 }
                 // The sleeve follows the elbow. Only the wrist rings blend
                 // this rotation into the hand. Knuckles stay on the tool.
-                if(_Wrist.w>0 && weight.y>0)
+                if(_Join.w>0)
+                {
+                    // Remote players have full skinned sleeves. Stop the close
+                    // camera mesh inside their cuffs, retaining only the hand.
+                    float end=color.a>.14 && color.a<.2 ? smoothstep(.84,.99,weight.y) : 1;
+                    p=lerp(p,_Join.xyz,end);
+                }
+                else if(_Wrist.w>0 && weight.y>0)
                 {
                     float3 d=p-_Wrist.xyz;
                     // Both the wool and its metal buttons belong to the cuff.
@@ -108,9 +133,8 @@ Shader "PirateGame/Flintlock"
                 float light=_PanLight.w*saturate(1-dot(pan,pan)*38)
                     +_MuzzleLight.w*saturate(1-dot(muzzle,muzzle)*6);
                 o.color.rgb+=float3(1,.37,.07)*light;
-                // Firearm hands pack nail coordinates with the pose data.
-                // The cutlass hand (alpha .125) carries them directly in UV0.
-                o.uv=color.a>.14 && color.a<.2 ? weight.zw : uv;
+                // UV1 carries the texture coordinates for the gun hand and sleeve.
+                o.uv=(color.a>.14 && color.a<.2) || (color.a>.06 && color.a<.10) ? weight.zw : uv;
                 o.clip=TransformWorldToHClip(p);
                 // Reserve a shallow depth range for the player's own hand near walls.
                 #if UNITY_REVERSED_Z
@@ -127,7 +151,17 @@ Shader "PirateGame/Flintlock"
                 half metal=step(.78,i.color.a);
                 half wood=step(.25,i.color.a)-metal;
                 half3 paint=i.color.rgb*lerp(1,SAMPLE_TEXTURE2D(_Grain,sampler_Grain,i.uv).rgb,wood);
-                if(i.color.a>.1 && i.color.a<.2)
+                if(i.color.a>.14 && i.color.a<.2)
+                {
+                    half3 skin=SAMPLE_TEXTURE2D(_Hands,sampler_Hands,i.uv).rgb;
+                    paint=skin*clamp(paint.r/.58,.34,1.1)*1.42;
+                }
+                else if(i.color.a>.06 && i.color.a<.10)
+                {
+                    float2 cell=i.color.a<.084 ? float2(0,0) : float2(3,0);
+                    paint*=SAMPLE_TEXTURE2D(_Weave,sampler_Weave,(cell+i.uv)*.25).rgb*1.32;
+                }
+                else if(i.color.a>.1 && i.color.a<.14)
                 {
                     float2 pad=abs(i.uv*float2(1.25,1.34));
                     float nail=length(pad*pad);

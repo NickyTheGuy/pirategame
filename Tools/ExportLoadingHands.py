@@ -16,25 +16,32 @@ x,y,z = V((1,0,0)),V((0,1,0)),V((0,0,1))
 
 
 def markers(ob):
-    # Forearm influence, local nail coordinates and trigger weight are
-    # interpolated through the same subdivision as the skin surface.
+    # Subdivide the pressure points and the hand study in the same pass.
+    # UVs run along each finger and fold back at the sides onto the pads.
     mesh = ob.data
     info = mesh.attributes.new('Articulation','FLOAT_VECTOR','POINT')
     for i, item in enumerate(info.data):
         sleeve = 1 if i < 10 or i >= 176 else .27 if i < 20 else 0
-        item.vector = (sleeve,0,-4)
-    for d in range(5):
-        for k in range(6 if d==4 else 7):
-            start = 40+d*28+4*k
-            for j in range(4):
-                # Thumb nail is on the back of the opposing digit.
-                side = (j+1)%4 if d==4 else j
-                a = (-1,1,1,-1)[side]
-                b = (1,1,-1,-1)[side]
-                v = (k-(4 if d==4 else 5))*1.25 if b==1 else -5
-                info.data[start+j].vector = (0,a*1.6,v)
+        if i<40 or i>=176:
+            row=i//10 if i<40 else 0
+            j=i%10 if i<40 else (i-176)%10
+            u=396+(-1,-.54,0,.54,1,1,.54,0,-.54,-1)[j]*(228+row*31)
+            v=(190,333,515,678)[row] if i<40 else 22+abs(3-(i-176)//10)*42
+            if j>4: v+=112
+        else:
+            f,k=divmod(i-40,28)
+            ring,j=divmod(k,4)
+            if f==4:
+                u=636+ring*65+(-59,60,55,-52)[j]
+                v=391+ring*91+(-28,-16,-96,-75)[j]
+            else:
+                u=(104,278,454,643)[f]+(-71,71,66,-66)[j]
+                end=(1302,1475,1525,1430)[f]
+                v=675+(end-675)*(0,.198,.385,.53,.705,.915,1.02)[ring]
+                if j>1: v-=max(0,ring-4)*91
+        item.vector=(sleeve,u/1024,1-min(v,1534)/1536)
     weights = mesh.attributes.new('Trigger','FLOAT','POINT')
-    for i in range(124,152):
+    for i in range(124,152) if not ob.name.startswith("Support") else []:
         weights.data[i].value = (.05,.21,.43,.67,.85,.97,1)[(i-124)//4]
 
 
@@ -58,6 +65,23 @@ def refine_rest(ob):
             center = sum((points[i].co for i in ids), V())/4
             for i in ids:
                 points[i].co = center.lerp(points[i].co,scale)
+    # Corrections in grip space, measured against the lock, wood and trigger.
+    # The front hand supports the musket and never pulls its trigger.
+    left=ob.name.startswith('Support')
+    to_cage=(root.matrix_world.inverted()@ob.matrix_world).to_3x3().inverted()
+    def curl(digit,mm):
+        for k,factor in enumerate((0,.34,.86,1,1,1,1)):
+            start=40+digit*28+4*k
+            if start>=176: break
+            for v in points[start:start+4]:
+                v.co+=to_cage@V(mm)*(.001*factor)
+    if pistol:
+        curl(3,(-1.35,0,-.4))
+    elif left:
+        curl(4,(0,-3.05,-1.25))
+    else:
+        curl(3,(-4.25,1,-4.55))
+        curl(4,(.75,-1.18,-4.17))
     ob.data.update()
 
 
@@ -207,14 +231,14 @@ def sample_table():
             def unity(p):
                 return tuple(round(c*100) for c in (-p.y,p.z,p.x))
             for i,(a,(arm,nx,ny),trigger) in enumerate(rest):
-                attributes = (round(arm*255),round(trigger*255),round(nx*24),round(max(-5,ny)*24))
+                attributes = (round(arm*255),round(trigger*255),round(nx*65535),round(ny*65535))
                 rows[unity(a)] = attributes+tuple(c for s in poses for c in unity(s[i][0]-a))
     assert rows
     return rows
 
 
 rows = sample_table()
-with (dest/('TriggerHand.bytes' if pistol else 'LoadingHands.bytes')).open('wb') as out:
-    for p,data in sorted(rows.items()):
-        out.write(struct.pack('<hh i BBbb '+('3h' if pistol else '12h'),*p,*data))
+record=struct.Struct('<hh i BBHH '+('3h' if pistol else '12h'))
+data=b''.join(record.pack(*p,*row) for p,row in sorted(rows.items()))
+(dest/('TriggerHand.bytes' if pistol else 'LoadingHands.bytes')).write_bytes(data)
 print('Hand vertices',len(rows))
