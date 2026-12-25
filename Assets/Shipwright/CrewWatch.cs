@@ -11,6 +11,7 @@ namespace PirateGame.Shipwright
         internal TaskAtSea Action;
         internal int Recruit;
         internal CharacterHealth Health;
+        internal CrewReaction Reaction;
     }
 
     // A tree of safe walking lanes, including both ends of the real stair slope.
@@ -20,9 +21,9 @@ namespace PirateGame.Shipwright
         const float Hold=DeckLayout.Hold, WalkSpeed=2.8f;
         static readonly Vector3[] Stops = {
             new(0,0,-3.26f), new(-1.43f,0,-2.1f),new(1.43f,0,-2.1f),
-            new(-.72f,0,-4.65f),new(.72f,0,-4.65f),
+            new(-.47f,0,-4.65f),new(.47f,0,-4.65f),
             new(1.15f,0,1.15f),new(1.1f,0,3.16f),new(0,0,3.16f),
-            new(-.48f,0,4.1f),new(.48f,0,4.1f),new(0,Hold,1.21f),
+            new(-.35f,0,4.1f),new(.35f,0,4.1f),new(0,Hold,1.21f),
             new(-1.1f,Hold,1.21f),new(1.1f,Hold,1.21f),
             new(-1.42f,Hold,.08f),new(1.42f,Hold,.08f),
             new(-1.29f,Hold,2.24f),new(1.29f,Hold,2.24f),
@@ -45,6 +46,8 @@ namespace PirateGame.Shipwright
             internal DeckLayout.Motion walk;
             internal int step, gun=-1, section=-1, home, alternative=-1;
             internal float think, check, settle, gap;
+            internal int lookout;
+            internal float pause, blocked;
             internal bool tracking;
             internal CrewAim.Solution aim;
             internal Duty order;
@@ -53,9 +56,31 @@ namespace PirateGame.Shipwright
         }
         internal static ulong Id(int berth) => ulong.MaxValue-(ulong)(berth+1);
         readonly Worker[] team={new(){home=1},new(){home=2}};
+        readonly uint[] lastShot=new uint[GunBattery.Count];
         internal readonly WatchPose[] Poses=new WatchPose[Crew.Capacity];
         readonly DeckSession deck;
         internal CrewWatch(DeckSession deck=null) => this.deck=deck;
+
+        // Keep the navigation post available for orders, but test the actual
+        // body beside the barrel for shots and passing sailors.
+        internal Vector3 BodyAt(int i)
+        {
+            ref var pose=ref Poses[i];
+            if(pose.Action!=TaskAtSea.Gun || !deck) return pose.Feet;
+            int gun=deck.Battery.Held(Id(i));
+            return gun>=0 && deck.Battery.Guns[gun].Remaining>0
+                ? GunLoading.Jackal(deck.Battery,gun).Feet(pose.Feet) : pose.Feet;
+        }
+
+        internal void Hear(Vector3 from,Vector3 to,CrewReaction.Sound cause,ulong operatorId=0)
+        {
+            for(int i=0;i<Poses.Length;i++)
+            {
+                ref var p=ref Poses[i];
+                if(p.Recruit!=0 && !p.Health.Disabled && Id(i)!=operatorId)
+                    p.Reaction.Hear(BodyAt(i),from,to,cause);
+            }
+        }
 
         internal void Hit(ulong id,Vector3 travel,GunBattery battery,HullDamage hull)
         {
@@ -64,6 +89,7 @@ namespace PirateGame.Shipwright
                 if (id!=team[i].Id || Poses[i].Recruit==0) continue;
                 Release(team[i],battery,hull);
                 Poses[i].Health.CannonHit(travel);
+                Poses[i].Reaction=default;
                 Poses[i].Action=TaskAtSea.Stunned;
             }
         }
@@ -74,6 +100,9 @@ namespace PirateGame.Shipwright
             w.walk=default;
             if (deck) w.walk.Blocked=(from,to)=>deck.Blocked(w.Id,from,to);
             w.order=hand.Order;
+            w.lookout=w.home;
+            w.pause=1.1f+i*.87f;
+            w.blocked=0;
             var home=Stops[w.home];
             var feet=deck ? deck.FreeSpawn(w.Id,home) : home;
             w.step=NearestStop(feet);
@@ -115,7 +144,14 @@ namespace PirateGame.Shipwright
                 if(h!=null && h.Order==w.order) continue;
                 Release(w,battery,hull);
                 if(h==null) pose=default;
-                else { w.order=h.Order;pose.Action=TaskAtSea.Ready; }
+                else
+                {
+                    w.order=h.Order;
+                    w.lookout=w.home;
+                    w.pause=1.2f;
+                    w.blocked=0;
+                    pose.Action=TaskAtSea.Ready;
+                }
             }
             foreach(var hand in crew.Roster)
             {
@@ -132,7 +168,7 @@ namespace PirateGame.Shipwright
         }
 
         static bool Arrived(Vector3 a,Vector3 b) => (a-b).sqrMagnitude<.0025f;
-        static bool Walk(Worker w,ref WatchPose pose,int dest,int empty,float dt)
+        static bool Walk(Worker w,ref WatchPose pose,int dest,int empty,float dt,float speed=WalkSpeed)
         {
             if(Arrived(pose.Feet,Stops[w.step]))
             {
@@ -150,13 +186,78 @@ namespace PirateGame.Shipwright
                 dir=Vector3.Cross(Vector3.up,dir.normalized);
             }
             pose.Facing=Mathf.Atan2(dir.x,dir.z)*Mathf.Rad2Deg;
-            pose.Action=TaskAtSea.Walk;
-            w.walk.Step(ref pose.Feet,Vector3.ClampMagnitude(dir/dt,WalkSpeed)/DeckLayout.Speed,0,dt,empty);
+            var before=pose.Feet;
+            w.walk.Step(ref pose.Feet,Vector3.ClampMagnitude(dir/dt,speed)/DeckLayout.Speed,0,dt,empty);
+            pose.Action=pose.Feet==before ? TaskAtSea.Ready : TaskAtSea.Walk;
             return true;
+        }
+
+        // Keep a free hand on their own side of the hatch. This walk never
+        // reserves a workstation. A new job takes over on the next tick.
+        static void Lookout(Worker w,ref WatchPose pose,int empty,float dt)
+        {
+            int bow=w.home==1 ? 22 : 6;
+            int side=w.home==1 ? -1 : 1;
+            var alert=pose.Reaction;
+            if(alert.Active && alert.Cause==CrewReaction.Sound.SmallArm && pose.Feet.y==0)
+            {
+                pose.Facing=alert.Bearing;
+                return;
+            }
+            if(alert.Active && alert.Cause!=CrewReaction.Sound.SmallArm)
+            {
+                int safe=alert.Direction.z>0 ? w.home : bow;
+                if(w.lookout!=safe)
+                {
+                    w.lookout=safe;
+                    if(pose.Feet.y==0)
+                    {
+                        // Turn back along this lane immediately instead of
+                        // walking toward the shot to finish the current edge.
+                        if(pose.Feet.x*side>.96f && pose.Feet.z>=-2.1f && pose.Feet.z<=3.16f)
+                        {
+                            int middle=w.home==1 ? 21 : 5;
+                            bool ahead=safe==bow ? pose.Feet.z<Stops[middle].z : pose.Feet.z>Stops[middle].z;
+                            w.step=ahead ? middle : safe;
+                        }
+                        else w.step=NearestStop(pose.Feet);
+                    }
+                    w.pause=1.5f;
+                }
+            }
+            var before=pose.Feet;
+            if(Walk(w,ref pose,w.lookout,empty,dt,alert.Active || pose.Feet.y<0 ? WalkSpeed : 1.55f))
+            {
+                // Give up a crowded lookout instead of circling a player.
+                bool progressing=(Stops[w.step]-before).sqrMagnitude>(Stops[w.step]-pose.Feet).sqrMagnitude;
+                w.blocked=progressing ? 0 : w.blocked+dt;
+                if(w.blocked>.55f && pose.Feet.y==0)
+                {
+                    w.step=NearestStop(pose.Feet);
+                    w.lookout=w.lookout==bow ? w.home : bow;
+                    w.blocked=0;
+                }
+                return;
+            }
+            pose.Facing=alert.Active ? alert.Bearing : side*(w.lookout==bow ? 51 : 116);
+            if(!alert.Active && (w.pause-=dt)<=0)
+            {
+                w.lookout=w.lookout==bow ? w.home : bow;
+                w.pause=1.6f+.37f*w.home+(w.lookout==bow ? .65f : 0);
+            }
         }
 
         internal void Step(Crew crew, HullDamage hull, GunBattery battery, PatrolRange range, Ocean.Frame frame,float dt)
         {
+            for(int gun=0;gun<lastShot.Length;gun++)
+            {
+                ref var state=ref battery.Guns[gun];
+                if(lastShot[gun]==state.Shot) continue;
+                lastShot[gun]=state.Shot;
+                if(state.Remaining<battery.ReloadTime-2*dt) continue;
+                var pivot=GunBattery.Pivot(gun);
+                Hear(pivot,pivot,CrewReaction.Sound.Cannon,state.Owner);
+            }
             for(int i=0;i<team.Length;i++)
             {
                 ref var pose=ref Poses[i];
@@ -164,6 +265,7 @@ namespace PirateGame.Shipwright
                 var hand=crew.Find(pose.Recruit);
                 var w=team[i];
                 var other=team[1-i];
+                pose.Reaction.Step(dt);
                 pose.Action=TaskAtSea.Ready;
                 if (pose.Health.Disabled)
                 {
@@ -180,7 +282,7 @@ namespace PirateGame.Shipwright
                 }
                 if(w.order==Duty.Shipwright) Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
                 else if(w.order==Duty.Gunner) Shoot(hand,w,other,ref pose,battery,range,frame,dt);
-                else if(!Walk(w,ref pose,w.home,battery.EmptyMask,dt)) pose.Facing=i==0 ? 155 : -155;
+                else Lookout(w,ref pose,battery.EmptyMask,dt);
             }
         }
 
@@ -203,9 +305,10 @@ namespace PirateGame.Shipwright
             if(target>=0) dest=Repairs[target];
             else if(hull.Water>0) dest=10+w.home;
             byte input=0;
-            if(!Walk(w,ref pose,dest,empty,dt))
+            if(dest==w.home) Lookout(w,ref pose,empty,dt);
+            else if(!Walk(w,ref pose,dest,empty,dt))
             {
-                pose.Facing=dest==w.home ? (w.home==1 ? 155 : -155) : pose.Feet.x<0 ? -90 : 90;
+                pose.Facing=pose.Feet.x<0 ? -90 : 90;
                 if(target>=0) { input=HullDamage.Repair;pose.Action=TaskAtSea.Repair; }
                 else if(hull.Water>0) { input=HullDamage.Bail;pose.Action=TaskAtSea.Bail; }
             }
@@ -307,8 +410,8 @@ namespace PirateGame.Shipwright
             }
 
             int gun = w.gun;
-            if (Walk(w, ref pose, gun < 0 ? w.home : Guns[gun], battery.EmptyMask, dt)) return;
-            if (gun < 0) { pose.Facing = w.home == 1 ? 155 : -155; return; }
+            if (gun < 0) { Lookout(w,ref pose,battery.EmptyMask,dt); return; }
+            if (Walk(w, ref pose, Guns[gun], battery.EmptyMask, dt)) return;
             ref var state = ref battery.Guns[gun];
             if (state.Owner == 0)
             {

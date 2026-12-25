@@ -15,7 +15,7 @@ namespace PirateGame.Gunnery
             public Light flash;
             public GunEffects effects, skipSpray;
             public uint shot, impact, skip;
-            public bool settled, installed;
+            public bool settled, installed, crewReload;
             public float traverse, elevation;
             public Vector3 scale;
         }
@@ -45,6 +45,20 @@ namespace PirateGame.Gunnery
         RectTransform dotRect;
         Texture2D dot, hand, ring;
         internal bool GuideVisible => guide.gameObject.activeSelf;
+        internal void HideSightForCapture() => reticle.gameObject.SetActive(false);
+        internal bool RammerVisible(int gun) => mounts[gun].rammer.gameObject.activeInHierarchy;
+        internal float GripError(int gun,PirateModel hire=null)
+        {
+            bool british=hire==null;
+            var shaft=(british ? patrol : mounts)[gun].rammer;
+            if(!shaft.gameObject.activeInHierarchy) return float.PositiveInfinity;
+            if(british)
+            {
+                var load=GunLoading.British(session.Enemy,gun);
+                return brigs[2*PatrolBattery.Tier(gun)+1].hands[PatrolRange.Gunner(gun)].GripError(shaft,load.Side);
+            }
+            return hire.GripError(shaft,GunLoading.Jackal(session.Battery,gun).Side);
+        }
         internal bool RingVisible => reticle.enabled && image.texture == ring;
         UnityEngine.UI.RawImage image;
         int selected = -1;
@@ -99,9 +113,6 @@ namespace PirateGame.Gunnery
             gun.pivot.localRotation = RestPitch;
             foreach (var part in gun.parts)
                 if (BarrelPart(part.name)) part.transform.SetParent(gun.barrel,true);
-            gun.charge = Part("Fresh shot", gun.pivot, Vector3.zero, Vector3.one*.19f, "222431", true);
-            gun.rammer = Part("Rammer", gun.pivot, Vector3.zero, new(.042f,.042f,1.12f), "A56739");
-            Part("Swab", gun.rammer, new(0,0,-.5f), new(3,3,.1f), "E5CAA0", true);
             AddEffects(gun,label);
             AnimateGun(gun, i, default);
             return gun;
@@ -109,6 +120,19 @@ namespace PirateGame.Gunnery
 
         void AddEffects(Mount gun, string label)
         {
+            gun.charge = Part("Fresh shot", gun.pivot, Vector3.zero, Vector3.one*.19f, "222431", true);
+            gun.rammer = Node(gun.pivot,"Rammer");
+            float half=GunLoading.RodLength*.5f;
+            void Turned(string name,float z,float radius,float length,string colour)
+            {
+                var piece=Part(name,gun.rammer,new(0,0,z),new(radius*2,length*.5f,radius*2),
+                    colour,false,PrimitiveType.Cylinder);
+                piece.localRotation=Quaternion.Euler(90,0,0);
+            }
+            Turned("Ash shaft",0,.024f,GunLoading.RodLength,"BE854B");
+            Turned("Rammer head",.054f-half,.072f,.108f,"E5CAA0");
+            Turned("Ferrule",.128f-half,.041f,.045f,"49342A");
+            Turned("Butt cap",half-.022f,.031f,.044f,"52301C");
             gun.ball = Part("Round shot", transform, Vector3.zero, Vector3.one*.215f, "191826", true);
             gun.flash = Node(transform, "Muzzle flash").gameObject.AddComponent<Light>();
             gun.flash.color = new Color(1,.51f,.12f);
@@ -173,7 +197,7 @@ namespace PirateGame.Gunnery
             target.hands=new PirateModel[session.Range.Watch[index].Length];
             for (int i=0; i<target.hands.Length; i++)
             {
-                var m=target.hands[i]=new PirateModel(i==0 ? 5 : i==1 ? 6 : 4,target.ship);
+                var m=target.hands[i]=new PirateModel(i==0 ? 5 : i==1 ? 6 : 4,target.ship,index*10+i);
                 m.Root.localPosition=PatrolRange.Post(tier,i);
                 m.Root.localRotation=Quaternion.Euler(0,i==0 ? 180 : i==1 ? -81 : 84,0);
             }
@@ -206,12 +230,15 @@ namespace PirateGame.Gunnery
                     ref var hand=ref session.Range.Watch[i][j];
                     var model=b.hands[j];
                     bool show=near && !hand.Health.Dead;
+                    bool returning=show && !model.Root.gameObject.activeInHierarchy;
                     if (model.Root.gameObject.activeSelf!=show) model.Root.gameObject.SetActive(show);
                     if (!show) continue;
-                    model.Root.localPosition=hand.Feet;
-                    var action=hand.Health.Disabled ? TaskAtSea.Stunned :
-                        hand.Feet!=PatrolRange.Post(state.Tier,j) ? TaskAtSea.Walk : TaskAtSea.Ready;
-                    model.Pose(action,sea.Time);
+                    var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,
+                        Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action };
+                    var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
+                        ? GunLoading.British(session.Enemy,hand.Gun) : default;
+                    float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
+                    model.Follow(target,sea.Time,dt,loading,returning);
                 }
                 b.ensign.Wave(sea.Time, pose.rotation, state.Speed);
                 b.pennant.Wave(sea.Time, pose.rotation, state.Speed);
@@ -433,7 +460,8 @@ namespace PirateGame.Gunnery
             {
                 var enemy = patrol[i];
                 var incoming = session.Enemy.Guns[i];
-                AnimateMount(enemy,PatrolBattery.Facing(i),incoming,GunCycle.Reload);
+                AnimateMount(enemy,PatrolBattery.Facing(i),incoming,GunCycle.Reload,GunBattery.Reach,
+                    session.Range.AtGun(i),true);
                 DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach);
             }
         }
@@ -486,31 +514,49 @@ namespace PirateGame.Gunnery
             gun.elevation = state.Elevation;
             gun.bed.gameObject.SetActive(installed);
             gun.barrel.localScale=BoreScale(scale);
-            float reach=battery.Length(index);
-            float t = AnimateMount(gun,index,state,battery.ReloadTime);
-            float Blend(float start,float end) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,end,t));
-            gun.charge.gameObject.SetActive(t>.65f && t<1.49f);
-            gun.charge.localPosition = Vector3.forward*(reach+.24f-.54f*Blend(1.03f,1.48f))
-                + Vector3.up*(.42f*(1-Blend(.65f,1.03f)));
-            gun.rammer.gameObject.SetActive(t>1.1f && t<2.56f);
-            gun.rammer.localPosition = Vector3.forward*(reach+.78f-.89f*(Blend(1.32f,1.88f)-Blend(1.98f,2.46f)))
-                + Vector3.up*(.35f*(1-Blend(1.1f,1.32f)+Blend(2.46f,2.56f)));
+            bool hire=state.Owner==CrewWatch.Id(0) || state.Owner==CrewWatch.Id(1);
+            AnimateMount(gun,index,state,battery.ReloadTime,battery.Length(index),hire,false);
         }
 
-        float AnimateMount(Mount gun, int index, GunBattery.State state, float reload)
+        void AnimateMount(Mount gun,int index,GunBattery.State state,float reload,float reach,bool staffed,bool british)
         {
-            float t = GunCycle.Reload*(1-state.Remaining/reload);
+            float t = GunLoading.Clock(state.Remaining,reload);
             float Blend(float start,float end) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,end,t));
-            float kick = Blend(0,.09f)-.19f*Blend(.09f,.27f)-.81f*Blend(2.47f,3.18f);
-            gun.bed.localRotation = GunBattery.Bore(index, state.Traverse, 0);
-            gun.carriage.localPosition = Vector3.back*(.36f*kick);
-            gun.pivot.localRotation = Quaternion.Euler(-state.Elevation
-                -3*(Blend(0,.08f)-Blend(.08f,.36f)),0,0);
+            // If an order releases the hire, let the carriage finish rolling out.
+            if(staffed || state.Owner!=0 || state.Remaining<=0) gun.crewReload=staffed;
+            if(t<GunCycle.Reload && (gun.crewReload || british))
+            {
+                var pose=new GunLoading(gun.bed.localPosition,state,reload,reach);
+                gun.bed.localRotation=GunBattery.Bore(index,pose.Traverse,0);
+                gun.carriage.localPosition=Vector3.back*pose.Recoil;
+                gun.pivot.localRotation=Quaternion.Euler(-pose.Elevation,0,0);
+                gun.charge.gameObject.SetActive(staffed && t>1.43f && t<2.88f);
+                gun.rammer.gameObject.SetActive(staffed && t>2.28f && t<7.14f);
+                var deck=gun.bed.parent;
+                gun.charge.position=deck.TransformPoint(pose.Ball);
+                gun.rammer.SetPositionAndRotation(deck.TransformPoint(pose.Rod),deck.rotation*pose.Axis);
+            }
+            else
+            {
+                // A human keeps control of the sights throughout the reload.
+                float kick=Blend(0,.09f)-.19f*Blend(.09f,.27f)-.81f*Blend(6.9f,7.96f);
+                gun.bed.localRotation=GunBattery.Bore(index,state.Traverse,0);
+                gun.carriage.localPosition=Vector3.back*(.36f*kick);
+                gun.pivot.localRotation=Quaternion.Euler(-state.Elevation-3*(Blend(0,.08f)-Blend(.08f,.36f)),0,0);
+                gun.charge.gameObject.SetActive(state.Owner!=0 && t>1.43f && t<2.88f);
+                gun.charge.localPosition=Vector3.forward*(reach+.24f-.54f*Blend(2.32f,2.88f))
+                    +Vector3.up*(.42f*(1-Blend(1.43f,2.32f)));
+                gun.rammer.gameObject.SetActive(state.Owner!=0 && t>GunLoading.Lift && t<GunLoading.SetDown);
+                gun.rammer.localRotation=Quaternion.identity;
+                float drive=gun.rammer.gameObject.activeSelf
+                    ? new GunLoading(gun.bed.localPosition,state,reload,reach).Drive : 0;
+                gun.rammer.localPosition=Vector3.forward*(reach+.78f-.89f*drive)
+                    +Vector3.up*(.35f*(1-Blend(GunLoading.Lift,GunLoading.Align)+Blend(GunLoading.Clear,GunLoading.SetDown)));
+            }
             gun.flash.intensity = 65*(1-Blend(0,.145f));
             gun.flash.enabled = t < .145f;
             gun.ball.gameObject.SetActive(state.Flying);
             if (state.Flying) gun.ball.position = session.Sea.ToDeck(state.Position);
-            return t;
         }
 
         const float SightFov = 43;

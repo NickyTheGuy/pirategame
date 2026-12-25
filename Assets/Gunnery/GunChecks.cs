@@ -15,6 +15,15 @@ namespace PirateGame.Gunnery
             limits.Aim(-Vector2.one, 10);
             Require(limits.Traverse == -27 && limits.Elevation == 0, "Lower aim limits");
 
+            foreach (var ticks in new[] { 400, 320 })
+            {
+                var timer = new GunCycle { Remaining = ticks == 400 ? GunCycle.Reload : GunCycle.Reload*.8f };
+                for (int step=1; step<ticks; step++) timer.Step(.02f);
+                Require(!timer.Ready,"Locked until final reload tick");
+                timer.Step(.02f);
+                Require(timer.Ready,"Reload ends exactly on the final tick");
+            }
+
             foreach (float elevation in new[] { 0f, 10.25f, 22f, GunCycle.MaxElevation })
             {
                 var bore = Quaternion.Euler(-elevation, 90, 0);
@@ -95,7 +104,7 @@ namespace PirateGame.Gunnery
                 var result = GunCycle.Impact.None;
                 while (shot.Flying) result = shot.Step(dt,plank);
                 Require(result == GunCycle.Impact.Wood && shot.Skipped && !shot.Ready &&
-                    shot.Velocity.magnitude < .85f * GunCycle.Speed && shot.Step(4,plank) == GunCycle.Impact.None,
+                    shot.Velocity.magnitude < .85f * GunCycle.Speed && shot.Step(shot.Remaining,plank) == GunCycle.Impact.None,
                     "Single post-skip hit with energy loss");
                 Require(shot.Fire(Vector3.zero,Quaternion.identity,Vector2.zero) && !shot.Skipped, "New shot clears skip");
             }
@@ -156,7 +165,10 @@ namespace PirateGame.Gunnery
             aim.Turn = gun.Turn;
             aim.Traverse = 0;
             Require(battery.Apply(2, feet, aim), "New gunner can aim before reload ends");
-            battery.Step(1.3f);
+            Require(reload==8f,"Eight second base reload");
+            battery.Step(reload-2.125f);
+            Require(!gun.Ready,"Reload still in progress");
+            battery.Step(.125f);
             Require(gun.Traverse == 0 && gun.Elevation == 4, "Aim persists after reload");
             Require(gun.Ready && gun.Shot == 1, "Ready after reload");
             fire.Turn = gun.Turn;

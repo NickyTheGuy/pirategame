@@ -79,7 +79,9 @@ namespace PirateGame
             Verify(feet.x<=DeckLayout.WidthAt(-3)-.49f && feet.x>1.9f,"rail stops throw");
 
             // From the actual port aft muzzle, clear the rail and hit the
-            // moored gunner. A forecast alone must never hurt him.
+            // moored gunner. Start this fixed-bearing shot at muster, since
+            // the watch can walk away while the second client connects.
+            Range.Reset();
             var frame = new Ocean.Frame(default);
             var pilot = crew[1];
             pilot.Pose.Feet=HelmStance;
@@ -100,7 +102,8 @@ namespace PirateGame
                 ball.Remaining=0;
                 Battery.Launch(ball,0,3.5f,elevation,frame,Vector2.zero);
                 if (ball.Step(3,Range)!=GunCycle.Impact.Character || ball.Contact.Sailor!=2) continue;
-                Verify(Range.Watch[0][2].Health.HP==100,"forecast is harmless");
+                Verify(Range.Watch[0][2].Health.HP==100 && !Range.Watch[0][2].Reaction.Active,
+                    "forecast is harmless");
                 Range.Apply(ball.Contact);
                 Verify(Range.Watch[0][2].Health.HP==10 && ball.Step(.02f,Range)==GunCycle.Impact.None,
                     "one terminal contact from port aft");

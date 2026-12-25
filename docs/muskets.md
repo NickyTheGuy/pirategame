@@ -15,7 +15,7 @@ A fresh voyage stocks one service, one fine and one officer’s musket. The dire
 
 ## Implementation and checks
 
-Use matching protocol 19 clients and server. Muskets share their inventory and firing code with [flintlocks](flintlocks.md) and use [character health](red-jackal.md#character-health) for British targets. The server resolves the weapon in the selected slot, its chamber, reload, attack timing and first exposed British hit. A shot uses the existing instantaneous 100 m sight line. The first tuning gives the bayonet 1.95 m of reach, a 0.16 s windup and 0.62 s between attacks. Check whether the point reaches where you expect at arm’s length.
+Use matching protocol 21 clients and server. Muskets share their inventory and firing code with [flintlocks](flintlocks.md) and use [character health](red-jackal.md#character-health) for British targets. The server resolves the weapon in the selected slot, its chamber, reload, attack timing and first exposed British hit. A shot uses the existing instantaneous 100 m sight line. The first tuning gives the bayonet 1.95 m of reach, a 0.16 s windup and 0.62 s between attacks. Check whether the point reaches where you expect at arm’s length.
 
 - Run `-solo -musketTest` for the chest, grade swaps, a moored gunner, cover, damage, interrupted actions, holstering, reloads and a fresh voyage. A graphical run writes captures in Builds.
 - On a fresh server, pass `-musketTest` to the server and both clients. The two players compete for the same officer’s musket. Both check the shot, thrust, reload, safe friendly crew and the return. Use `-connect 127.0.0.1` on clients for local play.

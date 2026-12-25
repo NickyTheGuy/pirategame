@@ -128,6 +128,7 @@ namespace PirateGame.Gunnery
             cycle.LaunchTime = time;
             cycle.Velocity += motion;
             state.Shot++;
+            range.Blast(index);
             estimate[index] = Estimate();
             state.Impact = GunCycle.Impact.None;
             state.ImpactTime = 0;
@@ -146,7 +147,12 @@ namespace PirateGame.Gunnery
                 var cycle = cycles[i];
                 if (cycle.Ready) continue;
                 ref var state = ref Guns[i];
+                var from = cycle.Position;
+                bool flying = cycle.Flying;
                 var impact = cycle.Step(dt,hull);
+                if (flying)
+                    deck.Watch.Hear(before.ToDeck(from),now.ToDeck(cycle.Position),
+                        Shipwright.CrewReaction.Sound.Incoming);
                 cycle.CopyMotion(ref state);
                 if (impact == GunCycle.Impact.None) continue;
                 state.Impact = impact;

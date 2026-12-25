@@ -32,7 +32,7 @@ namespace PirateGame
                 var before = new Ocean.Frame(ship.Ship);
                 ship.Heel = Hull.Heel;
                 ship.Step(dt, Hull.Water / HullDamage.Capacity);
-                Range.Step(ref ship.Ship,dt);
+                Range.Step(ref ship.Ship,dt,Enemy);
                 var now = new Ocean.Frame(ship.Ship);
                 Enemy.Step(this,before,now,ship.Ship.Canvas,dt);
                 Ocean.Flood(Hull, new UnityEngine.Pose(now.Origin, now.Rotation), now.Time, dt);
@@ -120,6 +120,7 @@ namespace PirateGame
                 {
                     var before = new Ocean.Frame(ship.Ship);
                     ship.Ship.Seconds += dt;
+                    for(int j=1;j<PatrolBrig.Count;j+=2) Range.StepWatch(j,ship.Ship,dt,Enemy);
                     Enemy.Step(this,before,new Ocean.Frame(ship.Ship),0,dt);
                 }
             }
@@ -144,7 +145,15 @@ namespace PirateGame
                 ref var gun = ref Enemy.Guns[fore];
                 string label = $"tier {tier+1} {PatrolBattery.Label(fore)}";
                 Verify(Range.ClearShot(ship.Ship.Position,id,0),"clear amidships");
-                GunsOnly(120);
+                GunsOnly(210);
+                for(int j=2;j<Range.Watch[id].Length;j++)
+                {
+                    var hand=Range.Watch[id][j];
+                    Verify(hand.Action==TaskAtSea.Gun && hand.Gun>=0 &&
+                        PatrolBattery.Side(hand.Gun)==side && PatrolBattery.Tier(hand.Gun)==tier &&
+                        (hand.Feet-PatrolBattery.Pivot(hand.Gun)).sqrMagnitude<2.2f*2.2f,
+                        $"{label} hand {j} reached the battery at {hand.Feet}");
+                }
                 Verify(gun.Shot==0 && gun.Ready && gun.Traverse==0 && gun.Elevation==0,
                     "friendly across bow gun "+label);
                 ally.Position = ship.Ship.Position + Vector2.up*100;
