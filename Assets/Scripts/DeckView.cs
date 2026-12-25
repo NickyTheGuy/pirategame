@@ -14,7 +14,7 @@ namespace PirateGame
         Material basePaint, ocean, sky;
         Mesh water;
         Texture2D holdWidths;
-        Transform surface;
+        Transform surface, skyBox;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
         SurfaceWaves waves;
         SeaReflection reflection;
@@ -124,6 +124,7 @@ namespace PirateGame
             RenderSettings.ambientLight = new Color(.65f, .71f, .81f);
 
             var horizon = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            skyBox = horizon.transform;
             horizon.name = "Sea and sky";
             Destroy(horizon.GetComponent<Collider>());
             horizon.transform.localScale = Vector3.one * 600;
@@ -169,7 +170,22 @@ namespace PirateGame
             ocean.SetFloat("_Archipelago", active ? 1 : 0);
         }
 
-        // Closely spaced vertices around the hull, widening continuously towards the horizon.
+        internal void SurveyWater(Ocean.Frame frame, Vector3 centre)
+        {
+            skyBox.position = viewer.position;
+            ocean.SetFloat("_Survey", 1);
+            surface.position = frame.ToDeck(centre);
+            ocean.SetVector("_Voyage", new Vector4(centre.x, centre.z, frame.Time, Ocean.Level));
+            dial.Show(false,0);
+        }
+
+        internal void EndSurvey()
+        {
+            skyBox.position = Vector3.zero;
+            ocean.SetFloat("_Survey", 0);
+        }
+
+        // Closely spaced vertices around the hull, widening towards the horizon.
         void CreateSurface()
         {
             const int n = 449;
@@ -196,7 +212,7 @@ namespace PirateGame
                 name = "Swell", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
                 vertices = points, triangles = triangles
             };
-            water.bounds = new Bounds(Vector3.zero, new Vector3(20000, 16, 20000));
+            water.bounds = new Bounds(Vector3.zero, new Vector3(80000, 16, 80000));
             water.UploadMeshData(true); // Only the vertex shader moves the surface.
             surface = new GameObject("Ocean surface").transform;
             surface.gameObject.AddComponent<MeshFilter>().sharedMesh = water;

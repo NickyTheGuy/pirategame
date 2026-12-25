@@ -19,7 +19,7 @@ namespace PirateGame
             for (int i=0; i<Watch.Poses.Length; i++)
             {
                 ref var hand = ref Watch.Poses[i];
-                if (hand.Recruit != 0 && !hand.Health.Dead) shot.Test(CrewWatch.Id(i),hand.Feet);
+                if (hand.Recruit != 0 && !hand.Health.Dead) shot.Test(CrewWatch.Id(i),Watch.BodyAt(i));
             }
         }
 
@@ -50,7 +50,7 @@ namespace PirateGame
             {
                 ref var hand = ref Watch.Poses[i];
                 if (hand.Recruit != 0 && !hand.Health.Dead && CrewWatch.Id(i) != id &&
-                    CharacterBody.Blocks(from,to,hand.Feet)) return true;
+                    CharacterBody.Blocks(from,to,Watch.BodyAt(i))) return true;
             }
             return false;
         }

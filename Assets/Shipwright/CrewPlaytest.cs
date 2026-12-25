@@ -1,6 +1,5 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.UIElements;
 using Unity.Netcode;
 using PirateGame.Gunnery;
 
@@ -17,7 +16,7 @@ namespace PirateGame.Shipwright
             throw new System.InvalidOperationException(message);
         }
 
-        static void Picture(DeckView view,string name,Vector3 from,Vector3 at)
+        internal static void Picture(DeckView view,string name,Vector3 from,Vector3 at)
         {
             if(!view) return;
             var camera=Camera.main;
@@ -98,7 +97,10 @@ namespace PirateGame.Shipwright
                     uint turn = 0;
                     bool switched = false, aimed = false;
                     var previous = new GunBattery.State[GunBattery.Count];
-                    for (int t = 0; t < 680; t++)
+                    // Allow a target to roll out of sight at reload completion.
+                    // Stop as soon as three rounds and a hull strike are seen.
+                    bool struck=false;
+                    for (int t = 0; t*dt < 8+3*battery.ReloadTime; t++)
                     {
                         sail.Step(dt);
                         ref var ship = ref sail.Ship;
@@ -110,8 +112,8 @@ namespace PirateGame.Shipwright
                         // present the other broadside for the rest of the drill.
                         if (trial == "turn" && first >= 0)
                         {
-                            if (elapsed > 3 && elapsed < 3.92f) frame.Heading = 90;
-                            if (elapsed > 5) frame.Heading = 180;
+                            if (elapsed > battery.ReloadTime-.2f && elapsed < battery.ReloadTime+.72f) frame.Heading = 90;
+                            if (elapsed > battery.ReloadTime+1.8f) frame.Heading = 180;
                         }
                         if (trial == "canvas") frame.Motion.z = -23;
                         watch.Step(crew, hull, battery, range, new Ocean.Frame(frame), dt);
@@ -135,11 +137,16 @@ namespace PirateGame.Shipwright
                                 turn = gun.Turn;
                                 first = ship.Seconds;
                             }
+                            if(gun.Shot!=previous[i].Shot)
+                                Debug.Log($"Gunner {trial} at {ship.Seconds:F2}s, station {i}, shot {gun.Shot}");
                             if (i >= 2 && gun.Shot > 0) switched = true;
                             previous[i] = gun;
                         }
-                        if (trial == "turn" && station >= 0 && elapsed < 5)
+                        if (trial == "turn" && station >= 0 && elapsed < battery.ReloadTime+1.8f)
                             Check(battery.Guns[station].Turn == turn, "abandoned brief gap");
+                        struck|=range.Brigs[0].Health<100;
+                        if (trial=="turn" && switched) break;
+                        if (trial!="turn" && trial!="canvas" && station>=0 && struck && battery.Guns[station].Shot>=3) break;
                     }
                     Check(aimed && station >= 0, trial + " aimed shot");
                     ref var brig = ref range.Brigs[0];
@@ -148,7 +155,8 @@ namespace PirateGame.Shipwright
                         Check(brig.Fore.Hits + brig.ForeTop.Hits + brig.Aft.Hits + brig.MainTop.Hits > 0, "sail fallback");
                     else
                         Check(station == (trial == "stern" ? 1 : 0) && battery.Guns[station].Shot >= 3 &&
-                            brig.Health < 100, trial + " repeated hull shots");
+                            struck, $"{trial} repeated hull shots, gun {station}, {battery.Guns[station].Shot} rounds, " +
+                            $"hit {struck}, generation {brig.Generation}, foundered at {brig.FounderedAt}");
                 }
                 Debug.Log("Gunner drill passed: off-centre hits, tracking, reloads, canvas and switching sides");
             }
@@ -171,7 +179,7 @@ namespace PirateGame.Shipwright
             {
                 dock.Toggle();
                 // Use the player's dimensions even when the test runs in a hidden window.
-                var settings=dock.GetComponentInChildren<UIDocument>().panelSettings;
+                var settings=dock.Settings;
                 var target=new RenderTexture(Screen.width,Screen.height,24);
                 target.Create();
                 settings.targetTexture=target;

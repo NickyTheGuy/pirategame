@@ -10,7 +10,9 @@ On foot, draw a pistol with **3**, **4** or **5**. The same key puts it away. Le
 
 ## Decisions and test
 
-The director chose one shot per free manual reload, visual pistol impacts without damage, **15 seconds for pistols** and **12 seconds for muskets**. The paper cartridge is visual. No inventory ammunition is consumed. All three finishes share their weapon’s timing. The server owns the selected slot, loaded state, reload and hit. Run this revision on the server and all clients. The protocol is still 19, but earlier builds assume different reload times.
+The director chose all three pistols for every player's quick keys. Pistol hits show impacts without dealing damage. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. The 100 m sight line and right-click pose are tuning choices.
+
+The server owns the selected slot, loaded state, reload and hit. Use matching protocol 21 builds on the server and all clients.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.

@@ -6,11 +6,11 @@ using UnityEngine.InputSystem;
 namespace PirateGame
 {
     // Solo chart. The horizon and islands move into deck space just like the practice brigs.
-    internal sealed class WindwardMap : MonoBehaviour
+    internal sealed partial class WindwardMap : MonoBehaviour
     {
-        const int Width = 3600, Height = 2400, Patch = 96;
-        const float East = 24000, North = 16000, Bearing = 282;
-        static readonly Vector2 Start = new(9300,7040);
+        const int Width = 3001, Height = 2001, Patch = 64;
+        const float East = 48000, North = 32000, Bearing = 282;
+        static readonly Vector2 Start = new(15680,19328);
         static readonly Quaternion ChartRotation = Quaternion.Euler(0,Bearing,0);
         short[] bottom;
         Material coast;
@@ -44,7 +44,9 @@ namespace PirateGame
             sounding.SetPixelData(depths,0);
             sounding.Apply(true,true);
             coast=new Material(Resources.Load<Shader>("WindwardLand"));
-            land=new GameObject("Windward Banks III").transform;
+            foreach(string layer in new[]{"Sand","Grass","Rock","Dirt"})
+                coast.SetTexture("_"+layer,Resources.Load<Texture2D>("Windward"+layer));
+            land=new GameObject("Windward Banks VII").transform;
             land.SetParent(transform,false);
             for(int z=0;z<Height-1;z+=Patch)
             for(int x=0;x<Width-1;x+=Patch) BuildPatch(x,z);
@@ -60,18 +62,24 @@ namespace PirateGame
                 if(HeightAt(x+i,z+j)>-3){visible=true;break;}
             if(!visible)return;
             var vertices=new Vector3[w*h];
+            var normals=new Vector3[w*h];
             var faces=new int[(w-1)*(h-1)*6];
             int f=0;
             for(int j=0;j<h;j++)for(int i=0;i<w;i++)
             {
                 int v=j*w+i;
                 vertices[v]=new Vector3((x+i)*East/(Width-1),HeightAt(x+i,z+j),(z+j)*North/(Height-1));
+                // Use the neighbouring patch too, so the slope masks meet across mesh boundaries.
+                int u=x+i, vNorth=z+j;
+                float dx=HeightAt(Mathf.Max(u-1,0),vNorth)-HeightAt(Mathf.Min(u+1,Width-1),vNorth);
+                float dz=HeightAt(u,Mathf.Max(vNorth-1,0))-HeightAt(u,Mathf.Min(vNorth+1,Height-1));
+                normals[v]=new Vector3(dx*(Width-1)/(2*East),1,dz*(Height-1)/(2*North)).normalized;
                 if(i==0||j==0)continue;
                 faces[f++]=v-w-1;faces[f++]=v-1;faces[f++]=v;
                 faces[f++]=v-w-1;faces[f++]=v;faces[f++]=v-w;
             }
             var mesh=new Mesh{name=$"Bank {x},{z}",vertices=vertices,triangles=faces};
-            mesh.RecalculateNormals();
+            mesh.normals=normals;
             mesh.UploadMeshData(true);
             meshes.Add(mesh);
             var patch=new GameObject(mesh.name);
@@ -118,16 +126,21 @@ namespace PirateGame
         void OnGUI()
         {
             if(!deck || !deck.IsSolo || !deck.Playing || deck.InMenu || deck.Shipyard.IsOpen ||
-               Keyboard.current==null || !Keyboard.current.mKey.isPressed)return;
+               Keyboard.current==null)return;
+            if(!Keyboard.current.mKey.isPressed)
+            {
+                if(Flying) SurveyHelp();
+                return;
+            }
             float w=Mathf.Min(Screen.width*.93f,Screen.height*1.395f), h=w*2/3;
             var r=new Rect((Screen.width-w)/2,(Screen.height-h)/2,w,h);
             GUI.DrawTexture(r,chart);
             var ship=deck.SailingSnapshot;
-            var p=Locate(ship.Position);
+            var p=Flying ? new Vector2(observer.x,observer.z) : Locate(ship.Position);
             var c=new Vector2(r.x+w*p.x/East,r.yMax-h*p.y/North);
             var matrix=GUI.matrix;
             var color=GUI.color;
-            GUIUtility.RotateAroundPivot(ship.Heading+Bearing,c);
+            GUIUtility.RotateAroundPivot(Flying ? yaw : ship.Heading+Bearing,c);
             GUI.color=Color.black;GUI.DrawTexture(new Rect(c.x-6,c.y-12,12,20),Texture2D.whiteTexture);
             GUI.color=Color.yellow;GUI.DrawTexture(new Rect(c.x-4,c.y-10,8,16),Texture2D.whiteTexture);
             GUI.color=Color.white;GUI.DrawTexture(new Rect(c.x-2,c.y-14,4,6),Texture2D.whiteTexture);

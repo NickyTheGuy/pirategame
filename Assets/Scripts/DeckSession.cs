@@ -100,7 +100,8 @@ namespace PirateGame
         static bool BetweenDecks(Vector3 p) => p.y < 0 && p.y > DeckLayout.Hold;
         public int NearbyGun => Playing && !StationLocked && crew.TryGetValue(LocalId, out var me)
             && me.Pose.Feet.y == 0 ? Battery.Nearest(me.Pose.Feet) : -1;
-        public bool StationLocked => Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled;
+        internal bool Surveying => solo && windward && windward.Flying;
+        public bool StationLocked => Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled;
         public bool IsSolo => solo;
 
         public Shipwright.ShipwrightPreview Shipyard { get; private set; }
@@ -182,7 +183,7 @@ namespace PirateGame
         public void Leave()
         {
             ResetInventory();
-            if (windward) windward.gameObject.SetActive(false);
+            if (windward) { windward.EndSurvey(); windward.gameObject.SetActive(false); }
             if (view) view.SetArchipelago(null);
             Playing = solo = InMenu = atStation = false;
             Hull = new HullDamage();
@@ -261,6 +262,7 @@ namespace PirateGame
             if (solo && (HasFlag("-bayonetDrill") || HasFlag("-musketTest"))) PracticeOnDeck();
             if (HasFlag("-musketTest")) StartCoroutine(MusketTest());
             if (HasFlag("-crewTest")) StartCoroutine(CrewPlaytest.Run(this,view));
+            if (solo && HasFlag("-watchTest")) StartCoroutine(WatchTest());
             if (HasFlag("-sailTest")) StartCoroutine(SailPlaytest.Run(this, view));
             if (solo && view && HasFlag("-flagTest")) StartCoroutine(SailPlaytest.Flag(this, view));
             if (HasFlag("-skipTest")) StartCoroutine(CannonPlaytest.Skip(this, view));
@@ -279,6 +281,12 @@ namespace PirateGame
                 eyes.transform.SetPositionAndRotation(Spawn(LocalId).Feet + Vector3.up * EyeHeight,
                     Quaternion.Euler(pitch, 0, 0));
                 RefreshCursor();
+            }
+            if (solo && windward && view && (HasFlag("-survey") || HasFlag("-surveyTest")))
+            {
+                HelmView();
+                windward.BeginSurvey(eyes,view);
+                if (HasFlag("-surveyTest")) StartCoroutine(SurveyTest());
             }
         }
 
@@ -405,6 +413,7 @@ namespace PirateGame
         {
             if (solo)
             {
+                if (Surveying) return;
                 if (InMenu || (Shipyard && Shipyard.IsOpen))
                 {
                     Hull.Release(LocalId);
@@ -443,7 +452,7 @@ namespace PirateGame
             sailing.Fitted=Range.JackalHull.Drive;
             var previous = sailing.Ship.Position;
             sailing.Step(dt, Hull.Water / HullDamage.Capacity);
-            Range.Step(ref sailing.Ship, dt);
+            Range.Step(ref sailing.Ship, dt, Enemy);
             if (solo && windward) windward.CheckShore(previous, ref sailing.Ship);
             Battery.Step(dt);
             Enemy.Step(this,before,AuthorityFrame,sailing.Ship.Canvas,dt);
@@ -690,6 +699,23 @@ namespace PirateGame
         {
             if (!Playing) return;
             if (LocalHealth.Disabled && Shipyard && Shipyard.IsOpen) Shipyard.Toggle();
+            if (solo && windward && eyes)
+            {
+                if (!InMenu && !Shipyard.IsOpen && !Hull.Lost && !LocalHealth.Disabled && LocalGun < 0 && !atStation &&
+                    Application.isFocused && Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame)
+                {
+                    if (Surveying) windward.EndSurvey();
+                    else windward.BeginSurvey(eyes,view);
+                }
+                if (Surveying)
+                {
+                    command.Move = Vector2.zero;
+                    command.Buttons = 0;
+                    InventoryInput();
+                    windward.Fly(Sea);
+                    return;
+                }
+            }
             if (eyes) InventoryInput();
             if (!helmTest) command.Move = Vector2.zero;
             command.Buttons &= unchecked((byte)~WorkMask);
@@ -739,7 +765,7 @@ namespace PirateGame
             }
             if (!eyes) return;
             HelmView();
-            displayHands.Show(Hands,Watch,Hull.Lost);
+            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost);
             float blend = 1 - Mathf.Exp(-24 * Time.deltaTime);
             foreach (var pair in crew)
             {
@@ -768,6 +794,32 @@ namespace PirateGame
                     model.rotation = Quaternion.Euler(pair.Value.Health.Disabled ? 15 : 0, pose.Yaw, 0);
                 }
             }
+        }
+
+        System.Collections.IEnumerator SurveyTest()
+        {
+            var before = sailing.Ship;
+            yield return new WaitForSecondsRealtime(1);
+            view.Capture("SurveyHarbor");
+            windward.InspectAt(new Vector3(13478,12,19453),0,22);
+            yield return new WaitForSecondsRealtime(.35f);
+            view.Capture("SurveyBeach");
+            windward.InspectAt(new Vector3(13776,2450,19680),108,12);
+            yield return new WaitForSecondsRealtime(.35f);
+            view.Capture("SurveyDistance");
+            windward.InspectAt(new Vector3(14248,26,19165),78,4);
+            yield return new WaitForSecondsRealtime(.35f);
+            view.Capture("SurveyRock");
+            windward.Visit(39);
+            yield return new WaitForSecondsRealtime(.5f);
+            view.Capture("SurveyCay");
+            Verify(sailing.Ship.Position == before.Position && sailing.Ship.Seconds == before.Seconds,"paused voyage");
+            windward.EndSurvey();
+            yield return new WaitForSecondsRealtime(.6f);
+            view.Capture("SurveyReturn");
+            Verify(sailing.Ship.Seconds > before.Seconds && !Surveying,"resume sailing");
+            Debug.Log("Island survey passed");
+            Application.Quit();
         }
 
         void LateUpdate()

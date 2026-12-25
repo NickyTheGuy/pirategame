@@ -2,7 +2,7 @@
 
 ## Next playtest
 
-Singleplayer starts at [Windward Banks III](windward-voyage.md). Multiplayer uses the open ocean. Both use the same helm, damage and fleet simulation. See [combat direction](design-direction.md) for the wider damage and crew decisions.
+Singleplayer starts at [Windward Banks VII](windward-voyage.md). Multiplayer uses the open ocean. Both use the same helm, damage and fleet simulation. See [combat direction](design-direction.md) for the wider damage and crew decisions.
 
 **Phase 1 playtest.** The lead chose a crossing from starboard, unlimited preparation at spawn and a close brawler. The [port practice brig](red-jackal.md#practice-gunnery) stays 38 m away. Sail straight at half sail for contact. Look for a turn toward you, then a broadside at roughly 30–40 m. The patrol can chase at 8 m/s and turns a little wider than the Jackal. Try outrunning it at full sail. Three anchored ships remain quiet. The active patrol runs in tier order with the 21 m ship leading, then the 26 m heavy brig and the 30 m brigantine. Each ship tracks and fires independently when its own broadside can bear. Stations follow the same wake 58 m apart. Each damaged working sail reduces the pace of the formation.
 
@@ -16,7 +16,7 @@ Try sailing past unnoticed, approaching in view, firing first from beyond sight 
 
 ## Phase 2 · Rolling broadside
 
-The lead chose a quick bow-to-stern pair for Tier I. The larger ships fire along the same side in sequence, with up to three shots on Tier II and six on Tier III. The patrol opens fire when a clear shot is within the guns’ physical reach. There is no extra distance cutoff. The aft gun follows 0.45 seconds later on the next simulation tick if it still bears. Each gun reloads in 3.2 seconds. Losing sight or sinking cancels an unfinished pair. Cannonballs already airborne finish their flight.
+The lead chose a quick bow-to-stern pair for Tier I. The larger ships fire along the same side in sequence, with up to three shots on Tier II and six on Tier III. The patrol opens fire when a clear shot is within the guns’ physical reach. There is no extra distance cutoff. The aft gun follows 0.45 seconds later on the next simulation tick if it still bears. Each gun reloads in eight seconds. Losing sight or sinking cancels an unfinished pair. Cannonballs already airborne finish their flight.
 
 The Red Jackal is the patrol’s only target. A British ship can screen you, including one at anchor. Each gun checks its own view of the Jackal and holds fire if another British hull is likely to cross the shot before it reaches you. Sail behind a moored ship and come out the other side to see the patrol resume fire. Run `-solo -broadsideTest` to check all three tiers, a blocked bow gun, an interrupted volley and a moving escort.
 

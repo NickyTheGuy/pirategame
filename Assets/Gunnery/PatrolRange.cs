@@ -341,12 +341,12 @@ namespace PirateGame.Gunnery
         }
 
         readonly Formation formation = new();
-        internal void Step(ref Sailing.State ship, float dt)
+        internal void Step(ref Sailing.State ship, float dt, PatrolBattery battery=null)
         {
             for (int i = 0; i < Brigs.Length; i++)
             {
                 if (!Brigs[i].Afloat(ship.Seconds)) continue;
-                StepWatch(i,dt);
+                StepWatch(i,ship,dt,battery);
                 if (hulls[i].Leaks == 0) continue;
                 Ocean.Flood(hulls[i], Brigs[i].At(ship.Seconds), ship.Seconds, dt);
                 Brigs[i].SampleHull(hulls[i], ship.Seconds);
@@ -431,7 +431,7 @@ namespace PirateGame.Gunnery
                     var shot = new CharacterSweep(from,delta,found || blade ? hit.distance : float.PositiveInfinity);
                     var watch = Watch[i];
                     for (int j=0; j<watch.Length; j++)
-                        if (!watch[j].Health.Dead) shot.Test((ulong)j,watch[j].Feet);
+                        if (!watch[j].Health.Dead) shot.Test((ulong)j,BodyAt(watch[j]));
                     if (shot.Found)
                     {
                         float time = Mathf.Lerp(start,end,shot.Fraction);
