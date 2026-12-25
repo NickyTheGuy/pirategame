@@ -11,6 +11,7 @@ namespace PirateGame
         // in both fall directions. Gameplay never reads back a mesh.
         void StudyContact()
         {
+            string failure=null;
             var mesh=new Mesh();
             var verts=new System.Collections.Generic.List<Vector3>();
             for(int r=0;r<PirateModel.RigCount;r++)
@@ -47,7 +48,7 @@ namespace PirateGame
                     int chest=System.Array.FindIndex(bones,bone=>bone.name=="Chest");
                     var log=$"Contact {r} {sign} min={min:F3} {worst} resting chest={lows[chest]:F3}";
                     Debug.Log(log);
-                    Verify(m.Settled && min>-.08f && Mathf.Abs(lows[chest])<.065f,log);
+                    if(!m.Settled || min<=-.08f || Mathf.Abs(lows[chest])>=.065f) failure??=log;
                     // A late observer must reach the same resting pose in one frame.
                     var head=System.Array.Find(bones,bone=>bone.name=="Neck");
                     var settled=head.position;
@@ -60,6 +61,7 @@ namespace PirateGame
                 Destroy(m.Root.gameObject);
             }
             Destroy(mesh);
+            Verify(failure==null,failure);
         }
 
         // One sound per transition, even when two frames share a snapshot.

@@ -810,23 +810,12 @@ namespace PirateGame
             HelmView();
             displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost);
             float blend = 1 - Mathf.Exp(-24 * Time.deltaTime);
-            foreach (var pair in crew)
+            if(!Piloting && !atStation && LocalGun<0 && !Hull.Lost && crew.TryGetValue(LocalId,out var localPlayer))
             {
-                var pose = pair.Value.Pose;
-                if (pair.Key == LocalId)
-                {
-                    if (Piloting || atStation || LocalGun >= 0 || Hull.Lost) continue;
-                    float height = Mathf.SmoothStep(EyeHeight,.42f,(pair.Value.Health.FallenFor-.13f)/.76f);
-                    eyes.transform.position = Vector3.Lerp(eyes.transform.position, pose.Feet + Vector3.up * height, blend);
-                    var level = Quaternion.Inverse(Sea.Rotation) * Quaternion.Euler(0, display.Heading, 0);
-                    eyes.transform.rotation = Quaternion.Slerp(Quaternion.identity, level, .42f) *
-                        Quaternion.Euler(pitch, command.Yaw, 0);
-                }
-                else if (pair.Value.Model)
-                {
-                    var feet = pair.Key == sailing.Ship.Pilot ? HelmStance : pose.Feet;
-                    pair.Value.Figure.Show(feet,pose.Yaw,pair.Value.Health,blend);
-                }
+                float height=Mathf.SmoothStep(EyeHeight,.42f,(localPlayer.Health.FallenFor-.13f)/.76f);
+                eyes.transform.position=Vector3.Lerp(eyes.transform.position,localPlayer.Pose.Feet+Vector3.up*height,blend);
+                var level=Quaternion.Inverse(Sea.Rotation)*Quaternion.Euler(0,display.Heading,0);
+                eyes.transform.rotation=Quaternion.Slerp(Quaternion.identity,level,.42f)*Quaternion.Euler(pitch,command.Yaw,0);
             }
         }
 
@@ -861,9 +850,17 @@ namespace PirateGame
             if(view && Playing)
             {
                 Reactions.Pause(solo && (InMenu || Shipyard.IsOpen || Surveying));
+                float blend=1-Mathf.Exp(-24*Time.deltaTime);
                 foreach(var pair in crew)
                 {
                     var player=pair.Value;
+                    // Pose the body and both weapon arms together. Cameras that
+                    // render between Update and LateUpdate see the last complete pose.
+                    if(pair.Key!=LocalId && player.Model)
+                    {
+                        var feet=pair.Key==sailing.Ship.Pilot ? HelmStance : player.Pose.Feet;
+                        player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend);
+                    }
                     DrawFirearm(pair.Key,player);
                     Reactions.Player(ref player.Sounds,player.Health,player.Figure?.body,(int)pair.Key,pair.Key==LocalId);
                 }

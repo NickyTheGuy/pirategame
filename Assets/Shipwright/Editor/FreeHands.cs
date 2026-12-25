@@ -7,15 +7,21 @@ namespace PirateGame.Shipwright
     // silhouettes on import so the original portraits and idle poses survive.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 3;
+        public override uint GetVersion() => 5;
 
         void OnPostprocessModel(GameObject root)
         {
             const string path="Assets/Shipwright/Resources/Hands/";
-            bool prop=assetPath==path+"Gunner.fbx" || assetPath==path+"BritishGunner.fbx" ||
-                assetPath==path+"Physician.fbx" || assetPath==path+"BritishShipwright.fbx";
-            if(!prop && assetPath!=path+"Sailor.fbx" && assetPath!=path+"Shipwright.fbx" &&
-                assetPath!=path+"BritishRifleman.fbx" && assetPath!=path+"Captain.fbx") return;
+            if(assetPath==path+"Gunner.fbx" || assetPath==path+"Player.fbx" ||
+                assetPath==path+"Sailor.fbx" || assetPath==path+"Shipwright.fbx" || assetPath==path+"Physician.fbx")
+            {
+                var sculpt=root.GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh;
+                if(assetPath!=path+"Gunner.fbx") SortMaterials(sculpt);
+                JackalPoses(sculpt);
+                return;
+            }
+            bool prop=assetPath==path+"BritishGunner.fbx" || assetPath==path+"BritishShipwright.fbx";
+            if(!prop && assetPath!=path+"BritishRifleman.fbx" && assetPath!=path+"Captain.fbx") return;
             var body=root.GetComponentInChildren<SkinnedMeshRenderer>();
             var bones=body.bones;
             int left=System.Array.FindIndex(bones,b=>b.name=="HandL");
@@ -96,6 +102,56 @@ namespace PirateGame.Shipwright
             }
             Bake(left,"RammerL");
             Bake(right,"RammerR");
+        }
+
+        // FBX lists the first material encountered first. Read the map number
+        // stored in the UV tile before normalizing it for the menu and deck.
+        static void SortMaterials(Mesh mesh)
+        {
+            var uv=mesh.uv;
+            var indices=new int[4][];
+            for(int part=0;part<mesh.subMeshCount;part++)
+            {
+                var triangles=mesh.GetTriangles(part);
+                int slot=Mathf.FloorToInt(uv[triangles[0]].x);
+                indices[slot]=triangles;
+            }
+            for(int i=0;i<uv.Length;i++) uv[i].x-=Mathf.Floor(uv[i].x);
+            mesh.uv=uv;
+            for(int i=0;i<indices.Length;i++)
+            {
+                if(indices[i]==null) throw new System.InvalidOperationException("Missing Jackal texture slot "+i);
+                mesh.SetTriangles(indices[i],i,false);
+            }
+        }
+
+        // The Jackal crew have sculpted knuckles and nails. Keep their FBX
+        // poses on the same open / partial / closed clock as the other rigs.
+        static void JackalPoses(Mesh mesh)
+        {
+            var source=Object.Instantiate(mesh);
+            try
+            {
+                var delta=new Vector3[mesh.vertexCount];
+                var normal=new Vector3[mesh.vertexCount];
+                mesh.ClearBlendShapes();
+                void Add(string pose,string channel,int weight)
+                {
+                    int index=source.GetBlendShapeIndex(pose);
+                    if(index<0) throw new System.InvalidOperationException("Missing crew pose "+pose);
+                    source.GetBlendShapeFrameVertices(index,0,delta,normal,null);
+                    mesh.AddBlendShapeFrame(channel,weight,delta,normal,null);
+                }
+                if(source.GetBlendShapeIndex("FreeHands")>=0) Add("FreeHands","FreeHands",100);
+                foreach(string side in new[]{"L","R"})
+                {
+                    string channel="Rammer"+side;
+                    Add("Spread"+side,channel,30);
+                    Add("Curl"+side,channel,65);
+                    Add(channel,channel,100);
+                }
+            }
+            finally { Object.DestroyImmediate(source); }
         }
 
         // Each digit is a sweep. Match its original ring planes rather than

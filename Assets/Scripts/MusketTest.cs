@@ -240,7 +240,11 @@ namespace PirateGame
             }
             yield return new WaitForSeconds(.84f);
             Verify(weapon.Weapon.Kind==Item.OfficerMusket && (!view || weapon.Display.Visible),"visible on both clients");
-            if(view && !won) view.Capture("CrewMusket");
+            if(view && !won)
+            {
+                Verify(weapon.Display.WristGap<.006f,$"other player's musket wrists {weapon.Display.WristGap:F4} m");
+                view.Capture("CrewMusket");
+            }
             if(won) command.Yaw-=60;
             yield return new WaitForSeconds(.34f);
             if(won)
@@ -268,6 +272,7 @@ namespace PirateGame
             {
                 yield return new WaitForSeconds(MusketReload*.71f);
                 Verify(weapon.Display.HandlingSound,"hear the other sailor's ramrod");
+                Verify(weapon.Display.WristGap<.006f,$"other player loading, wrists {weapon.Display.WristGap:F4} m");
                 view.Capture("CrewMusketReload");
             }
             while((weapon.Weapon.Spent || (won && Bag[4].Spent)) && Time.realtimeSinceStartup<limit) yield return null;

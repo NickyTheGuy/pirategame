@@ -97,7 +97,7 @@ namespace PirateGame.Shipwright
             return Mathf.DeltaAngle(0,yaw+(sign>0 ? 0 : 180));
         }
 
-        internal void Fall(CharacterHealth health,Vector3 feet,float facing,PatrolRange range,int ship)
+        internal void Fall(CharacterHealth health,Vector3 feet,float facing,PatrolRange range,int ship,Transform playerFrame=null)
         {
             var heading=Quaternion.Euler(0,facing,0);
             if(!falling)
@@ -110,7 +110,11 @@ namespace PirateGame.Shipwright
                 startHips=Root.InverseTransformPoint(hips.position);
                 startHeading=Root.localRotation;
                 startFeet=Root.localPosition;
-                float angle=FallDirection(feet,heading,health.Travel,range,ship);
+                // Player rigs sit inside the unscaled weapon frame. Evaluate
+                // obstructions and travel in deck space before folding the rig.
+                float angle=playerFrame
+                    ? FallDirection(playerFrame.position,playerFrame.rotation,health.Travel,null,-1)
+                    : FallDirection(feet,heading,health.Travel,range,ship);
                 prone=Mathf.Abs(angle)<90;
                 fallYaw=prone ? angle : Mathf.DeltaAngle(180,angle);
                 if(mallet) mallet.gameObject.SetActive(false);
@@ -151,6 +155,7 @@ namespace PirateGame.Shipwright
             bool broad=role==1 || role==2 || role==4;
             bool coat=role==3 || role==5 || role==British(PatrolRange.WatchRole.Rifleman);
             float rest=prone ? (broad ? .302f : coat ? .26f : .235f) : (broad || coat ? .255f : .199f);
+            if(Jackal(role)) rest+=role==Player ? .022f : role==0 ? .012f : 0;
             float height=hipRest.y-.163f*give-(hipRest.y-.163f-(prone ? .44f : .17f))*sink*sink+
                 (prone ? (rest-.44f)*land : .029f*seat+(rest-.17f)*land);
             // The officer's sword and long coat hang well below the waist.
@@ -167,7 +172,9 @@ namespace PirateGame.Shipwright
             float tilt=prone ? (coat ? -1 : broad ? 5 : 4) : (coat ? 0 : broad ? -1 : 3);
             chest.bone.rotation=frame*Quaternion.Euler(pitch+sign*20*check+tilt*land,
                 side*(8*give-11*land+16*check),side*(6*(give-land)+9*check))*chest.RestInModel;
-            neck.Turn(11*give-(prone ? 18 : 8)*Ease(t,.67f,1.08f)+6*bounce,
+            // Draw the taller crowns clear of the planks as the shoulders land.
+            float chin=Jackal(role) ? (prone ? -17 : 22)*land : 0;
+            neck.Turn(chin+11*give-(prone ? 18 : 8)*Ease(t,.67f,1.08f)+6*bounce,
                 side*(prone ? 68 : 41)*Ease(t,.55f,1.28f),side*5*land);
 
             void Leg(Joint thigh,Joint shin,Joint shoe,int s)
