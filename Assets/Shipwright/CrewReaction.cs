@@ -6,11 +6,12 @@ namespace PirateGame.Shipwright
     // authority hears a shot. Clients joining mid-reaction see the same phase.
     internal struct CrewReaction
     {
-        internal enum Sound : byte { SmallArm, Cannon, Incoming }
+        internal enum Sound : byte { SmallArm, Cannon, Incoming, Wounded }
         internal float Remaining;
         internal short Bearing;
         internal Sound Cause;
-        internal float Duration => Cause==Sound.Incoming ? 1.35f : Cause==Sound.Cannon ? .96f : .74f;
+        internal const float Recovery=1.65f;
+        internal float Duration => Cause==Sound.Wounded ? Recovery : Cause==Sound.Incoming ? 1.35f : Cause==Sound.Cannon ? .96f : .74f;
         internal bool Active => Remaining>0;
         internal Vector3 Direction => Quaternion.Euler(0,Bearing,0)*Vector3.forward;
         internal void Step(float dt) => Remaining=Mathf.Max(0,Remaining-dt);

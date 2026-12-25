@@ -34,8 +34,7 @@ namespace PirateGame.Shipwright
         Mesh patch;
         Material blood;
         int key;
-        internal float HitAt { get; private set; }
-        internal Vector3 Outward { get; private set; }
+        internal BulletMark Mark { get; private set; }
         internal bool Ready => patch && patch.vertexCount>0 && blood && blood.shader.isSupported;
 
         void OnDestroy()
@@ -71,11 +70,11 @@ namespace PirateGame.Shipwright
         {
             if(gameObject.activeSelf && key==mark.Key) return;
             gameObject.SetActive(true);
-            HitAt=Time.time+Gunnery.GunEffects.FlashAt;
-            Outward=mark.Outward;
+            var hitAt=Time.time+Gunnery.GunEffects.FlashAt;
+            Mark=mark;
             if(key==mark.Key)
             {
-                blood.SetFloat("_HitAt",HitAt);
+                blood.SetFloat("_HitAt",hitAt);
                 return;
             }
             key=mark.Key;
@@ -155,7 +154,7 @@ namespace PirateGame.Shipwright
             patch.boneWeights=skin.ToArray();
             patch.SetTriangles(indices,0);
             blood.SetFloat("_Seed",mark.Key%137);
-            blood.SetFloat("_HitAt",HitAt);
+            blood.SetFloat("_HitAt",hitAt);
         }
     }
 }

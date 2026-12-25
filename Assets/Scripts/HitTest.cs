@@ -44,6 +44,8 @@ namespace PirateGame
                 yield return new WaitForSeconds(.12f);
                 var struck=Range.Watch[0][2].Health;
                 Verify(struck.HP==50 && struck.Bullet.Present && me.Health.HP==100,"one shared wound");
+                Verify(Range.Watch[0][2].Reaction.Cause==Shipwright.CrewReaction.Sound.Wounded &&
+                    Range.Watch[0][2].Reaction.Active,"shared flinch");
                 if(view) Verify(sight.WoundVisible(0,2),"remote skinned wound");
                 Debug.Log($"Shared hit test passed sailor {LocalId} wound {struck.Bullet.Key} HP {struck.HP}");
                 Application.Quit();

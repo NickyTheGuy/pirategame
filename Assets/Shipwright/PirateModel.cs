@@ -21,7 +21,7 @@ namespace PirateGame.Shipwright
         readonly SkinnedMeshRenderer body;
         readonly int freeHands, fingersL, fingersR;
         readonly Vector3 hipRest;
-        readonly Joint shoeL,shoeR;
+        readonly Joint pelvis,shoeL,shoeR;
         Vector3 velocity,post;
         float heading,turnSpeed,cycle,stairs,walk,gun,repair,bail,stun,glance;
         bool placed;
@@ -67,6 +67,7 @@ namespace PirateGame.Shipwright
             wrist=System.Array.Find(bones,b=>b.name=="HandR");
             hips=System.Array.Find(bones,b=>b.name=="Hips");
             hipRest=Root.InverseTransformPoint(hips.position);
+            pelvis=new Joint(hips,Root);
             shoeL=Get("ShoeL"); shoeR=Get("ShoeR");
             neck=Get("Neck"); chest=Get("Chest");
             armL=Get("ArmL"); armR=Get("ArmR");
@@ -94,8 +95,15 @@ namespace PirateGame.Shipwright
         }
 
         // Stride advances by deck distance, independent of swell and render rate.
-        internal void Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false)
+        internal void Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false,
+            PatrolRange range=null,int ship=-1)
         {
+            if(target.Health.Dead)
+            {
+                Fall(target.Health,target.Feet,target.Facing,range,ship);
+                return;
+            }
+            Stand();
             bool working=target.Action==TaskAtSea.Gun;
             var from=Root.localPosition;
             if(!placed || reset || (post-target.Feet).sqrMagnitude>9)
@@ -160,19 +168,27 @@ namespace PirateGame.Shipwright
             var ball=load.Ball+load.Facing*new Vector3(side*.055f,.025f,-.055f);
             var grip=Vector3.Lerp(load.Handle(side),ball,offer);
             var goal=deck.TransformPoint(grip)-palm*Palm(side)*Root.localScale.x;
+            var pole=Root.right*side*.72f-Root.up*.6f-Root.forward;
+            Bend(shoulder,elbow,hand,goal,pole,palm,weight);
+        }
+
+        // Shared two-bone solve. Limit unreachable targets without stretching the rig.
+        static void Bend(Transform shoulder,Transform elbow,Joint hand,Vector3 goal,Vector3 pole,
+            Quaternion palm,float weight=1)
+        {
             var upper=elbow.position-shoulder.position;
             var lower=hand.bone.position-elbow.position;
             var ray=goal-shoulder.position;
-            float d=Mathf.Clamp(ray.magnitude,.04f,upper.magnitude+lower.magnitude-.001f);
+            float d=Mathf.Clamp(ray.magnitude,Mathf.Abs(upper.magnitude-lower.magnitude)+.001f,
+                upper.magnitude+lower.magnitude-.001f);
             float along=(upper.sqrMagnitude-lower.sqrMagnitude+d*d)/(2*d);
             float bend=Mathf.Sqrt(Mathf.Max(0,upper.sqrMagnitude-along*along));
-            var pole=Root.right*side*.72f-Root.up*.6f-Root.forward;
             var joint=ray.normalized*along+Vector3.ProjectOnPlane(pole,ray).normalized*bend;
             var armRest=shoulder.localRotation;
             var foreRest=elbow.localRotation;
             var wristRest=hand.bone.localRotation;
             shoulder.rotation=Quaternion.FromToRotation(upper,joint)*shoulder.rotation;
-            elbow.rotation=Quaternion.FromToRotation(hand.bone.position-elbow.position,goal-elbow.position)*elbow.rotation;
+            elbow.rotation=Quaternion.FromToRotation(hand.bone.position-elbow.position,ray.normalized*d-joint)*elbow.rotation;
             hand.bone.rotation=palm*hand.RestInModel;
             shoulder.localRotation=Quaternion.Slerp(armRest,shoulder.localRotation,weight);
             elbow.localRotation=Quaternion.Slerp(foreRest,elbow.localRotation,weight);
@@ -222,7 +238,8 @@ namespace PirateGame.Shipwright
             }
             if(freeHands>=0)
             {
-                bool empty=working || (fingersL>=0 && body.GetBlendShapeWeight(fingersL)>0);
+                bool empty=working || (stain && stain.gameObject.activeSelf) ||
+                    (fingersL>=0 && body.GetBlendShapeWeight(fingersL)>0);
                 body.SetBlendShapeWeight(freeHands,empty ? 100 : 0);
             }
             float t=time+role*.81f+Recruit*.37f;
@@ -255,15 +272,8 @@ namespace PirateGame.Shipwright
             float turn=Mathf.Clamp(Mathf.DeltaAngle(heading,alert.Bearing),-62,62);
             float duck=flinch*(alert.Cause==CrewReaction.Sound.SmallArm ? .72f :
                 alert.Cause==CrewReaction.Sound.Cannon ? .89f : 1)*(1-.55f*gun)*(1-stun)*(1-kick);
-            // Let the ball land before the usual take-cover pose. Keep the
-            // feet planted and leave the loading hand on its rammer.
-            Vector3 jolt=default;
-            if(alert.Active && stain && stain.gameObject.activeSelf)
-            {
-                float since=Time.time-stain.HitAt;
-                jolt=stain.Outward*(Mathf.SmoothStep(0,1,since/.086f)*Mathf.SmoothStep(1,0,(since-.09f)/.24f)*(1-gun));
-                duck*=Mathf.SmoothStep(0,1,(since-.08f)/.25f);
-            }
+            bool wounded=alert.Active && alert.Cause==CrewReaction.Sound.Wounded;
+            if(wounded) duck=0;
             float shield=duck*(idle+walk);
             // Tuck an arm over the brow while the legs keep moving.
             swing*=1-shield;
@@ -292,11 +302,11 @@ namespace PirateGame.Shipwright
 
             float lean=1.8f+wave+walk*4+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
                 25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+33*duck+stun*(29+4*wave);
-            lean=Mathf.Lerp(lean,30+7*load.Drive+14*duck,handling)-jolt.z*11;
+            lean=Mathf.Lerp(lean,30+7*load.Drive+14*duck,handling);
             chest.Turn(lean,Mathf.Lerp(4*sway+11*swing+repair*(10-14*strike)-43*fetch+12*seat+
                 glance*.27f+9*scan+19*kick,load.Side*(10-23*load.Drive),handling),
-                -7*rock+7*bail+6*fetch+5*stun*sway+.14f*glance-9*kick+10*jolt.x);
-            neck.Turn(-wave-3*bounce-6*repair+8*bail-14*gun-8*aim+48*kick+21*fetch-5*jolt.z+
+                -7*rock+7*bail+6*fetch+5*stun*sway+.14f*glance-9*kick);
+            neck.Turn(-wave-3*bounce-6*repair+8*bail-14*gun-8*aim+48*kick+21*fetch+
                 23*duck+22*stun+19*handling,18*sway*idle-8*swing+glance*.7f+12*fetch+21*kick-
                 25*load.Side*handling,sway*3+5*rock);
             armL.Turn(26*swing-31*repair-43*bail-43*gun+9*fetch-26*seat+9*pull-16*push-
@@ -309,6 +319,7 @@ namespace PirateGame.Shipwright
                 33*pull+12*push-66*kick-64*stun-95*shield-83*scan);
             handL.Turn(hold+3+20*fetch);
             handR.Turn(0);
+            if(wounded && stain) Recoil(age-GunEffects.FlashAt,1-handling);
             if(handling>0)
             {
                 // The FBX conversion mirrors authored X in model space.
@@ -344,7 +355,6 @@ namespace PirateGame.Shipwright
                 var m=bodies[i];
                 if(m!=null && m.Recruit!=pose.Recruit) { Remove(i); m=null; }
                 if(pose.Recruit==0) continue;
-                if(pose.Health.Dead) { if(m!=null) Remove(i); continue; }
                 if(m==null)
                 {
                     var h=hands.Find(pose.Recruit);

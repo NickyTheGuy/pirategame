@@ -7,13 +7,13 @@ namespace PirateGame.Shipwright
     // silhouettes on import so the original portraits and idle poses survive.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         void OnPostprocessModel(GameObject root)
         {
             const string path="Assets/Shipwright/Resources/Hands/";
             bool prop=assetPath==path+"Gunner.fbx" || assetPath==path+"BritishGunner.fbx" ||
-                assetPath==path+"Physician.fbx";
+                assetPath==path+"Physician.fbx" || assetPath==path+"BritishShipwright.fbx";
             if(!prop && assetPath!=path+"Sailor.fbx" && assetPath!=path+"Shipwright.fbx") return;
             var body=root.GetComponentInChildren<SkinnedMeshRenderer>();
             var bones=body.bones;

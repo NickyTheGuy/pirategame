@@ -28,6 +28,23 @@ namespace PirateGame.Gunnery
                 ? GunLoading.British(watchBattery,gun).Feet(sailor.Feet) : sailor.Feet;
         }
 
+        Quaternion FacingAt(in Watchman sailor)
+        {
+            var facing=Quaternion.Euler(0,sailor.Facing,0);
+            if(sailor.Action!=TaskAtSea.Gun || sailor.Gun<0 || watchBattery==null) return facing;
+            var load=GunLoading.British(watchBattery,sailor.Gun);
+            return Quaternion.Slerp(facing,load.Facing,load.Step);
+        }
+
+        void LeaveStation(ref Watchman sailor)
+        {
+            sailor.Feet=BodyAt(sailor);
+            sailor.Facing=(short)Mathf.RoundToInt(FacingAt(sailor).eulerAngles.y);
+            sailor.Gun=-1;
+            sailor.Action=TaskAtSea.Ready;
+            sailor.Reaction=default;
+        }
+
         internal void PassShot(Vector3 from,Vector3 to,float time,CrewReaction.Sound cause)
         {
             for(int i=0;i<Brigs.Length;i++)
@@ -145,11 +162,18 @@ namespace PirateGame.Gunnery
             var delta=ship.Position-brig.Position;
             var bow=PatrolBrig.Forward(brig.Heading);
             float across=bow.y*delta.x-bow.x*delta.y;
+            bool afloat=brig.Afloat(ship.Seconds);
             bool fighting=index%2==1 && Engaged && !mooredDrill && battery!=null;
             for(int i=0;i<watch.Length;i++)
             {
                 ref var sailor=ref watch[i];
-                if(sailor.Health.Dead) continue;
+                if(sailor.Health.Dead)
+                {
+                    // Keep the final pose until Muster replaces this ship's watch.
+                    if(sailor.Health.Remaining>0) sailor.Health.Step(dt);
+                    continue;
+                }
+                if(!afloat) continue;
                 var feet=sailor.Feet;
                 sailor.Reaction.Step(dt);
                 var home=Post(tier,i);
@@ -186,7 +210,8 @@ namespace PirateGame.Gunnery
                     // Spring away from the actual position, then face the
                     // disturbance. Never run back toward it to reach home.
                     goal=feet;
-                    if(alert.Cause!=CrewReaction.Sound.SmallArm && alert.Duration-alert.Remaining<.36f)
+                    if(alert.Cause!=CrewReaction.Sound.SmallArm && alert.Cause!=CrewReaction.Sound.Wounded &&
+                        alert.Duration-alert.Remaining<.36f)
                         goal-=alert.Direction;
                 }
                 else if(fighting && i==0)
@@ -204,6 +229,13 @@ namespace PirateGame.Gunnery
                 }
                 sailor.Facing=(short)Mathf.RoundToInt(facing);
             }
+        }
+
+        internal bool RoomToFall(int ship,Vector3 feet,Vector3 direction)
+        {
+            int tier=ship/2;
+            return !geometry.SphereCast(feet+Vector3.up*.31f,.23f,direction,out _,1.32f,
+                (1 << SparLayer(tier)) | (1 << ShipLayer(ship)),QueryTriggerInteraction.Ignore);
         }
 
         bool Move(int index,int slot,Vector3 dest)

@@ -44,19 +44,19 @@ namespace PirateGame.Gunnery
             }
             if(target==null) return hit;
             ref var sailor=ref target[post];
+            var facing=FacingAt(sailor);
             if(!thrust)
             {
-                var facing=Quaternion.Euler(0,sailor.Facing,0);
-                if(sailor.Action==Shipwright.TaskAtSea.Gun && sailor.Gun>=0 && watchBattery!=null)
-                {
-                    var load=GunLoading.British(watchBattery,sailor.Gun);
-                    facing=Quaternion.Slerp(facing,load.Facing,load.Step);
-                }
                 var local=Quaternion.Inverse(facing);
                 sailor.Health.Bullet=new BulletMark(local*(strike.Mark.Point-BodyAt(sailor)),local*strike.Travel);
-                if(target==Practice) sailor.Reaction.Hear(sailor.Feet,eye,hit.Point,Shipwright.CrewReaction.Sound.SmallArm);
             }
-            sailor.Health.Damage(thrust ? BayonetDamage : Stack.IsMusket(weapon) ? MusketDamage : PistolDamage);
+            sailor.Health.Damage(thrust ? BayonetDamage : Stack.IsMusket(weapon) ? MusketDamage : PistolDamage,strike.Travel);
+            if(sailor.Health.Dead) LeaveStation(ref sailor);
+            else if(!thrust && !sailor.Health.Disabled)
+                sailor.Reaction=new Shipwright.CrewReaction { Cause=Shipwright.CrewReaction.Sound.Wounded,
+                    Bearing=sailor.Facing, Remaining=Shipwright.CrewReaction.Recovery };
+            else if(target==Practice)
+                sailor.Reaction.Hear(sailor.Feet,eye,hit.Point,Shipwright.CrewReaction.Sound.SmallArm);
             return hit;
         }
 

@@ -48,6 +48,7 @@ namespace PirateGame.Gunnery
         float hitAt=float.NegativeInfinity;
         internal bool HitVisible => hitMarker.enabled && reticle.enabled;
         internal bool WoundVisible(int ship,int post) => brigs[ship].hands[post].Wounded;
+        internal bool Fallen(int ship,int post) => brigs[ship].hands[post].Settled;
         internal void ConfirmHit() => hitAt=Time.time+GunEffects.FlashAt;
         internal bool GuideVisible => guide.gameObject.activeSelf;
         internal void HideSightForCapture() => reticle.gameObject.SetActive(false);
@@ -234,17 +235,18 @@ namespace PirateGame.Gunnery
                 {
                     ref var hand=ref session.Range.Watch[i][j];
                     var model=b.hands[j];
-                    bool show=near && !hand.Health.Dead;
-                    bool returning=show && !model.Root.gameObject.activeInHierarchy;
-                    if (model.Root.gameObject.activeSelf!=show) model.Root.gameObject.SetActive(show);
-                    if (!show) continue;
+                    bool returning=near && !model.Root.gameObject.activeInHierarchy;
+                    if (model.Root.gameObject.activeSelf!=near) model.Root.gameObject.SetActive(near);
+                    if (!near) continue;
+                    if(returning) model.Stand();
+                    if(hand.Health.Dead && model.Settled) continue;
                     model.ShowWound(hand.Health.Bullet);
-                    var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,
+                    var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,Health=hand.Health,
                         Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action };
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
                         ? GunLoading.British(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
-                    model.Follow(target,sea.Time,dt,loading,returning);
+                    model.Follow(target,sea.Time,dt,loading,returning,session.Range,i);
                 }
                 b.ensign.Wave(sea.Time, pose.rotation, state.Speed);
                 b.pennant.Wave(sea.Time, pose.rotation, state.Speed);

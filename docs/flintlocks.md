@@ -31,6 +31,16 @@ The authority stores a [position and bearing](../Assets/Scripts/CharacterHealth.
 
 Run `-solo -hitTest` to check cover, damage, a miss, the marker, a finishing shot and respawn. With graphics, add `-allFrames` to capture the shot and approach. Run `-hitTest` on a fresh server and two local clients to check one shared wound and a private marker.
 
+## Hit reactions and falls
+
+[First hit](sailor-stagger.png) · [Knees buckling from the side](sailor-fall.png) · [Resting on deck](sailor-down.png)
+
+In `-solo -bayonetDrill`, press **3** and left-click the practice sailor. Watch for the struck shoulder to pull back, the sailor to fold toward the wound and a boot to step out for balance. After two seconds, press **4** and fire again. Follow the knees, hips and shoulders down. Move around the body. It should stay on the planks until the sailor respawns. Stand clear of the spawn point to let the new sailor appear.
+
+The director asked for a stronger flinch and faster knee buckle after seeing the first pass. The [animation](../Assets/Shipwright/Falling.cs) starts from the sailor’s current pose and checks the deck for space to fall. The shot direction and the existing health and reaction clocks drive the pose. The stagger is visual and keeps the same hit capsule and damage rules. Bodies move with their ship and stop animating once they settle. The fall is posed for a level deck, so a limb may overlap a fitting or a step in tight quarters.
+
+Run `-solo -fallTest` for two shots, recovery, the lasting wound, movement through the fallen sailor and a clean respawn. Add `-allFrames -sideView` to capture both angles at 30 fps. Use the [health drill](red-jackal.md#verification) to check hired crew, remote players and the replacement British watch.
+
 ## Firing and reloading
 
 [Pistol flash](flintlock-flash.png) · [Musket held between the arms](musket-lock.png) · [Turning the ramrod](musket-ramrod.png)

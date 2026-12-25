@@ -201,6 +201,11 @@ namespace PirateGame
                 }
                 if (hand.Health.HP==10 && hand.Health.Disabled) hireHurt=true;
                 if (hand.Health.Dead) hireKilled=true;
+                if (view && hand.Health.Dead && hand.Health.FallenFor>2)
+                    Verify(displayHands.Body(0)?.Settled==true,"fallen hire remains visible");
+                if (view && LocalId!=1 && hp.Dead && hp.FallenFor>2)
+                    Verify(player.Model && player.Model.gameObject.activeInHierarchy && player.Figure.Down,
+                        "crewmate stays on deck");
                 if (hp.HP==10 && !hp.Disabled && !recovered)
                 {
                     recovered=true;
@@ -209,6 +214,13 @@ namespace PirateGame
                 if (hp.Dead && !killed && view && LocalId==1) yield return HealthPhoto("Returning");
                 if (hp.Dead) killed=true;
                 if (!killed || hp.Dead) continue;
+                if(view)
+                {
+                    yield return null;
+                    Verify(GetComponent<GunView>().Fallen(1,2),"British gunner remains down");
+                    Verify(displayHands.Body(0)?.Settled==false && (LocalId==1 || !player.Figure.Down),
+                        "respawn clears the fall");
+                }
                 Verify(hurt && recovered && hireHurt && hireKilled,"all hit states received");
                 Verify(hp.HP==100 && player.Pose.Feet==DeckLayout.Spawn(1) && hand.Health.HP==100 &&
                     hand.Recruit!=0 && !Range.Manned(0) && !Range.Manned(4) && !Range.Manned(10),"respawn isolation");
@@ -219,6 +231,8 @@ namespace PirateGame
                     CannonPlaytest.Flood(ref Range.Brigs[1],sailing.Ship.Seconds-PatrolBrig.ResetSeconds-1);
                     yield return new WaitForFixedUpdate();
                     Verify(Range.Brigs[1].Generation==1 && Range.Manned(0) && !Range.Manned(4),"replacement watch");
+                    yield return null;
+                    if(view) Verify(!GetComponent<GunView>().Fallen(1,2),"replacement gunner is upright");
                 }
                 Debug.Log("Health test passed: stun, release, death, respawn and gun pairs");
                 yield return new WaitForSeconds(.4f);

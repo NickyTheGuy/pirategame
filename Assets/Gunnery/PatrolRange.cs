@@ -274,7 +274,11 @@ namespace PirateGame.Gunnery
             if (hit.Kind == GunCycle.Impact.Character)
             {
                 if (brig.Afloat(hit.Time))
-                    Watch[hit.Index][(int)hit.Sailor].Health.CannonHit(hit.Travel);
+                {
+                    ref var sailor=ref Watch[hit.Index][(int)hit.Sailor];
+                    sailor.Health.CannonHit(hit.Travel);
+                    if(sailor.Health.Dead) LeaveStation(ref sailor);
+                }
                 return;
             }
             if (hit.Kind == GunCycle.Impact.Wood)
@@ -345,9 +349,9 @@ namespace PirateGame.Gunnery
         {
             for (int i = 0; i < Brigs.Length; i++)
             {
-                if (!Brigs[i].Afloat(ship.Seconds)) continue;
+                if (!Brigs[i].Visible(ship.Seconds)) continue;
                 StepWatch(i,ship,dt,battery);
-                if (hulls[i].Leaks == 0) continue;
+                if (!Brigs[i].Afloat(ship.Seconds) || hulls[i].Leaks == 0) continue;
                 Ocean.Flood(hulls[i], Brigs[i].At(ship.Seconds), ship.Seconds, dt);
                 Brigs[i].SampleHull(hulls[i], ship.Seconds);
             }

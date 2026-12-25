@@ -72,6 +72,8 @@ The director chose 90 damage per direct hit. Survivors lose their station, slide
 
 Compare the gameplay camera [during the stun](health-stunned.png) and [after recovery](health-recovered.png) in the solo health drill.
 
+The director chose to keep fallen sailors on deck until they respawn or their ship is replaced. You can walk and shoot past them. The view drops with the local player. Other players see a fall on the existing simplified player model. See [hit reactions and falls](flintlocks.md#hit-reactions-and-falls) for the pistol drill.
+
 Try the port aft gun at spawn. Aim just above the near rail at the gunner aft of the mast on the 21 m brig. The moored crews are targets for practice. To see a change in return fire, take the wheel and tap **W** twice to meet the moving patrol. Its smallest ship has one gunner for both sides. On the larger ships each gunner serves the port and starboard guns at their post. A disabled gunner stops only those guns. Shots already in flight continue. The director chose to keep dead British sailors out until their ship is replaced. The captain and shipwright have no separate combat orders yet.
 
 ## Damage control
