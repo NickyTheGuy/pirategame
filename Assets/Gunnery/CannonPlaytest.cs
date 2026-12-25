@@ -7,6 +7,40 @@ namespace PirateGame.Gunnery
     // Run against a fresh solo voyage or two fresh clients on one server with -cannonTest.
     internal static class CannonPlaytest
     {
+        // Opt-in capture of Unity's real listener mix alongside the gameplay frames.
+        internal sealed class Mix : System.IDisposable
+        {
+            readonly System.IO.BinaryWriter output;
+            readonly int channels=AudioSettings.speakerMode==AudioSpeakerMode.Mono ? 1 : 2;
+            float peak;
+            int frames;
+            internal Mix()
+            {
+                if(!AudioRenderer.Start()) throw new System.InvalidOperationException("Cannon audio capture unavailable");
+                output=new System.IO.BinaryWriter(System.IO.File.Create($"Cannons-{AudioSettings.outputSampleRate}-{channels}.f32"));
+            }
+            internal void Render(bool keep=true)
+            {
+                int count=AudioRenderer.GetSampleCountForCaptureFrame()*channels;
+                using var pcm=new Unity.Collections.NativeArray<float>(count,Unity.Collections.Allocator.Temp);
+                if(count==0 || !AudioRenderer.Render(pcm)) throw new System.InvalidOperationException("Empty cannon mix");
+                if(!keep) return;
+                frames++;
+                for(int i=0;i<count;i++)
+                {
+                    peak=Mathf.Max(peak,Mathf.Abs(pcm[i]));
+                    output.Write(pcm[i]);
+                }
+            }
+            public void Dispose()
+            {
+                AudioRenderer.Stop();
+                output.Dispose();
+                Debug.Log($"Cannon audio frames {frames}, peak {peak:F4}");
+                if(peak<=.05f || peak>=1) Fail("silent or clipped cannon mix");
+            }
+        }
+
         // Sideways dispersion can catch a gun or a rail beside a clean centre shot.
         static readonly Vector2[] SpreadSamples =
         {
@@ -54,14 +88,39 @@ namespace PirateGame.Gunnery
             yield return new WaitForSeconds(.4f);
             if (deck.LocalGun != i) { Fail("take"); yield break; }
             var sight = deck.GetComponent<GunView>();
+            bool soundCheck=view && System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-soundCheck")>=0;
+            bool remoteBlast=false,remoteWork=false;
+            if(soundCheck && !deck.IsSolo) deck.StartCoroutine(ListenAcrossDeck());
+            IEnumerator ListenAcrossDeck()
+            {
+                while(!remoteBlast || !remoteWork)
+                {
+                    remoteBlast|=sight.FiringSound(i ^ 2);
+                    remoteWork|=sight.HandlingSound(i ^ 2);
+                    yield return null;
+                }
+            }
             if (view)
             {
                 if (!sight.RingVisible || sight.GuideVisible || Camera.main.fieldOfView != 43)
                 { Fail("default cannon sight"); yield break; }
                 view.Capture("CannonAim");
+                // The server keeps rolling the deck during synchronous PNG encoding.
+                // Line up from a fresh snapshot once the readback has finished.
+                if(!deck.IsSolo)
+                {
+                    float captured=deck.AuthorityFrame.Time,limit=Time.time+3;
+                    while(deck.AuthorityFrame.Time<=captured && Time.time<limit) yield return null;
+                }
             }
 
             var start = guns[i];
+            bool recoil=view && deck.IsSolo && System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recoilClip")>=0;
+            if(recoil)
+            {
+                Time.captureFramerate=24;
+                System.IO.Directory.CreateDirectory("Builds/Sight");
+            }
             // Opposite broadsides get clear shots at different points in the swell.
             const float shotWindow = 25;
             float deadline = Time.time + shotWindow;
@@ -72,11 +131,32 @@ namespace PirateGame.Gunnery
                 yield return null;
             }
             start.Elevation = angle;
+            var mix=recoil && soundCheck ? new Mix() : null;
             deck.GunCommand(i, Action.Fire, start.Traverse, start.Elevation);
             deck.GunCommand(i, Action.Fire, start.Traverse, start.Elevation);
-            yield return new WaitForSeconds(.08f);
-            if (view) view.Capture("CannonFire");
-            yield return new WaitForSeconds(1.55f);
+            if(recoil)
+            {
+                var frame=new WaitForEndOfFrame();
+                for(int j=0;j<40;j++)
+                {
+                    yield return frame;
+                    mix?.Render();
+                    view.Capture($"Sight/Frame{j:0000}");
+                }
+                mix?.Dispose();
+                Time.captureFramerate=0;
+            }
+            else
+            {
+                yield return new WaitForSeconds(.08f);
+                if (view) view.Capture("CannonFire");
+                yield return new WaitForSeconds(1.55f);
+                if(!deck.IsSolo)
+                {
+                    deadline=Time.time+1;
+                    while(guns[i].Impact==GunCycle.Impact.None && Time.time<deadline) yield return null;
+                }
+            }
             if (view) view.Capture("CannonHit");
             if (guns[i].Shot != 1 || guns[i].Impact != GunCycle.Impact.Wood)
             { Fail($"single hit ({guns[i].Shot} shots, {guns[i].Impact})"); yield break; }
@@ -119,6 +199,14 @@ namespace PirateGame.Gunnery
                 {
                     if (Time.time > deadline) { Fail("remote shot"); yield break; }
                     yield return null;
+                }
+                if(soundCheck)
+                {
+                    deadline=Time.time+4;
+                    while((!remoteBlast || !remoteWork) && Time.time<deadline) yield return null;
+                    if(!remoteBlast || !remoteWork)
+                    { Fail($"remote cannon sound (blast={remoteBlast}, reload={remoteWork})"); yield break; }
+                    Debug.Log("Remote cannon blast and reload heard");
                 }
             }
             if (view && deck.IsSolo)

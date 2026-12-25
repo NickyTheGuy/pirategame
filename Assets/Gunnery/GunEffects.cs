@@ -18,6 +18,16 @@ namespace PirateGame.Gunnery
         GunCycle.Impact impact;
         int seed, impactSeed;
         float skimTime = -1;
+        const float PowderLife=2.45f;
+        Vector3 shipMotion;
+
+        // Keep the cloud in sea space as the deck rolls and sails past it.
+        internal void CannonShot(Vector3 at,Vector3 bore,Vector3 motion,Ocean.Frame sea,int gun)
+        {
+            Fire(sea.ToWorld(at),sea.Rotation*bore);
+            shipMotion=motion;
+            seed+=gun*29;
+        }
 
         void Awake()
         {
@@ -72,26 +82,23 @@ namespace PirateGame.Gunnery
                 age = sea.Time - skimTime;
                 if (age < 0) { skimTime = -1; struck = -10; age = 10; }
             }
-            if(t>1 && age>2.1f && vertices.Count==0) return;
-            right=camera.right;
-            up=camera.up;
+            if(t>=PowderLife && age>=2.1f && vertices.Count==0) return;
+            right=sea.Rotation*camera.right;
+            up=sea.Rotation*camera.up;
             vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
             if(age<2.1f)
             {
                 int current=seed;
                 seed=impactSeed;
-                right = sea.Rotation * camera.right;
-                up = sea.Rotation * camera.up;
                 if (skimTime >= 0) Fan(age, sea.Time);
                 else if (impact == GunCycle.Impact.Canvas) Shreds(age);
                 else if (impact == GunCycle.Impact.Water) Splash(age, sea.Time);
                 else if (impact != GunCycle.Impact.Character) Strike(age,sea.Time);
-                for (int i = 0; i < vertices.Count; i++) vertices[i] = sea.ToDeck(vertices[i]);
-                right = camera.right;
-                up = camera.up;
                 seed=current;
             }
-            if(t<1) Discharge(t);
+            if(t<PowderLife) Discharge(t,(muzzle-sea.ToWorld(camera.position)).sqrMagnitude);
+            var inverse=Quaternion.Inverse(sea.Rotation);
+            for(int i=0;i<vertices.Count;i++) vertices[i]=inverse*(vertices[i]-sea.Origin);
             Upload();
         }
 
@@ -179,43 +186,64 @@ namespace PirateGame.Gunnery
             Quad(p,side.normalized*width,vector,color,alpha,mode);
         }
 
-        void Discharge(float t)
+        void Discharge(float t,float distanceSquared)
         {
-            var hot=new Color(3,1.8f,.65f);
-            var flame=new Color(2,.14f,.006f);
+            if(distanceSquared>210*210) return;
+            bool near=distanceSquared<55*55;
             var side=Vector3.Cross(Vector3.up,axis).normalized;
             var vertical=Vector3.Cross(axis,side);
-            float burn=Mathf.Clamp01(1-t/.155f);
-            for(int i=0;i<23;i++)
+            var origin=muzzle+shipMotion*(.42f*(1-Mathf.Exp(-t/.42f)));
+            float jet=1-Mathf.Exp(-5*t);
+            float burn=Mathf.Clamp01(1-t/.128f);
+            // A dense, fast jet rolls out into billows. Thin the centre first so
+            // the gunner can see a water strike through the clearing smoke.
+            int puffs=near ? 14 : 6;
+            float clear=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.28f,1.14f,t));
+            float density=Mathf.Clamp01(t*16)*Mathf.Pow(1-t/PowderLife,1.5f);
+            var wind=new Vector3(.68f,.51f,.29f)*t;
+            if(density>.008f)
+            for(int i=0;i<puffs;i++)
             {
-                float a=i*2.4f;
-                var radial=side*Mathf.Cos(a)+vertical*Mathf.Sin(a);
-                float speed=Rand(i);
-                var p=muzzle+axis*(.12f+(1-Mathf.Exp(-5*t))*(.6f+speed*2.2f))
-                    +radial*(.06f+t*(.8f+Rand(i+50)))+Vector3.up*t*t*1.6f;
-                Puff(p,.18f+t*(.75f+speed),Color.Lerp(new(.16f,.14f,.13f),new(.68f,.65f,.59f),speed),
-                    .43f*Mathf.Clamp01(1-t/.78f)*Mathf.Clamp01(t*9));
-                if(burn>0)
-                    Streak(p,axis*(.46f*burn)+radial*(.18f+speed*.32f),.13f*burn,flame,burn,1);
+                float flow=Rand(42+i), edge=Rand(74+i);
+                float angle=i*2.4f+.64f*edge+jet*(.6f+edge);
+                var radial=side*Mathf.Cos(angle)+vertical*Mathf.Sin(angle);
+                float spread=jet*(.18f+edge*.72f)+clear*(.29f+edge*.63f);
+                var centre=origin+axis*(.11f+jet*(.46f+2.88f*flow))+radial*spread
+                    +wind*(.64f+.8f*edge)+Vector3.up*(t*jet*.52f);
+                var tint=Color.Lerp(new(.32f,.29f,.24f),new(.98f,.94f,.84f),
+                    Mathf.Clamp01(.28f+.32f*flow+.27f*radial.y+.28f*jet));
+                tint+=new Color(1,.34f,.04f)*burn;
+                float size=.13f+jet*(.32f+flow*.36f)+t*.29f;
+                float opacity=density*(near ? .54f : .8f)*Mathf.Lerp(1,.34f,clear);
+                Puff(centre,size,tint,opacity,i%3==2 ? 0 : 1);
             }
-            if(t<.45f)
-                for(int i=0;i<40;i++)
-                {
-                    float a=i*2.4f;
-                    var v=axis*(4+Rand(81+i)*12)+(side*Mathf.Cos(a)+vertical*Mathf.Sin(a))*(1+Rand(143+i)*6);
-                    Streak(muzzle+v*t+Vector3.down*4.9f*t*t,v*.013f,.012f,hot,1-t/(.15f+.3f*Rand(i+212)));
-                }
+
+            // Just a few incandescent grains survive the flash.
+            if(near && t<.37f)
+            for(int i=0;i<18;i++)
+            {
+                float life=.11f+.26f*Rand(120+i);
+                if(t>=life) continue;
+                var radial=side*Mathf.Cos(i*2.4f)+vertical*Mathf.Sin(i*2.4f);
+                var v=axis*(6+Rand(81+i)*11)+radial*(1+Rand(143+i)*5);
+                var p=origin+v*t+Vector3.down*4.905f*t*t;
+                Streak(p,(v+Vector3.down*9.81f*t)*.008f,.011f,Color.Lerp(Amber,Hot,1-t/life),1-t/life);
+            }
             if(burn<=0) return;
-            var centre=muzzle+axis*(.35f+t*6);
-            Puff(centre,1.72f,flame,.95f*burn,0);
-            for(int i=0;i<12;i++)
+            float swell=1+.42f*Mathf.Sin(burn*Mathf.PI);
+            var core=origin+axis*(.46f+t*5);
+            Puff(core,1.32f*swell,Amber,.76f*burn,0);
+            Streak(core,axis*.9f*swell,.36f*swell,Amber,burn,1);
+            for(int i=0;i<(near ? 8 : 4);i++)
             {
                 float a=i*2.4f;
-                var ray=(side*Mathf.Cos(a)+vertical*Mathf.Sin(a))*(.24f+.52f*Rand(i+52));
-                Streak(centre+ray*.65f,ray*.92f,.09f+.1f*Rand(i),flame,burn,1);
+                var plume=axis*(.58f+Rand(i)*.76f)
+                    +(side*Mathf.Cos(a)+vertical*Mathf.Sin(a))*(.2f+.47f*Rand(i+30));
+                var tint=Color.Lerp(Amber,Hot,.12f+.39f*Rand(i+15));
+                Streak(origin+plume*(.6f+t*4),plume*.59f,.16f*swell,tint,burn,1);
             }
-            Puff(centre,.67f*burn+.17f,hot,Mathf.Min(1,1.45f*burn));
-            Puff(muzzle,.32f,new Color(4,3,1.6f),burn,0);
+            Puff(core,.45f*swell,Hot,Mathf.Min(1,1.65f*burn));
+            Puff(origin,.27f,Hot,burn,0);
         }
 
         void Fan(float t, float seconds)
