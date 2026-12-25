@@ -1,0 +1,229 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+// The project FBXs batch stationary and moving pieces into Body. Separate
+// complete connected surfaces at import, leaving the source art untouched.
+sealed class FirearmRig : AssetPostprocessor
+{
+    public override uint GetVersion() => 7;
+
+    // Turn a cupped cap and two retaining bands on the existing rammer.
+    // Add the rings at import so the detail follows the rod in one draw.
+    static void Ferrule(Mesh rod, Transform body, Quaternion basis, float scale)
+    {
+        var points=new List<Vector3>(rod.vertices);
+        var colors=new List<Color>(rod.colors);
+        var uv=new List<Vector2>(rod.uv);
+        var indices=new List<int>(rod.triangles);
+        var toLocal=body.InverseTransformVector(Quaternion.Inverse(basis)*Vector3.forward*scale);
+        var right=body.InverseTransformVector(Quaternion.Inverse(basis)*Vector3.right*scale);
+        var up=body.InverseTransformVector(Quaternion.Inverse(basis)*Vector3.up*scale);
+        var b=new Bounds(points[indices[0]],Vector3.zero);
+        foreach(int i in indices) b.Encapsulate(points[i]);
+        var direction=toLocal.normalized;
+        float length=0;
+        foreach(int i in indices) length=Mathf.Max(length,Vector3.Dot(points[i]-b.center,direction));
+        var end=b.center+direction*length;
+        if(uv.Count==0) uv.AddRange(new Vector2[points.Count]);
+        const int sides=20;
+        Color brass=new(.76f,.43f,.127f,1), edge=new(.95f,.72f,.31f,1), groove=new(.108f,.062f,.034f,1);
+        void Ring(float z,float r,Color tint,bool connect=true)
+        {
+            int start=points.Count;
+            for(int i=0;i<sides;i++)
+            {
+                float a=i*(2*Mathf.PI/sides);
+                points.Add(end+.001f*(toLocal*z+r*(right*Mathf.Cos(a)+up*Mathf.Sin(a))));
+                colors.Add(tint);
+                uv.Add(Vector2.zero);
+                if(!connect) continue;
+                int k=start+i, n=start+(i+1)%sides;
+                indices.Add(k-sides); indices.Add(n-sides); indices.Add(k);
+                indices.Add(k); indices.Add(n-sides); indices.Add(n);
+            }
+        }
+        Ring(-31,4.6f,groove,false);
+        Ring(-30,6.05f,brass);
+        Ring(-29,6.1f,edge);
+        Ring(-28.5f,5.65f,groove);
+        Ring(-27,5.65f,groove);
+        Ring(-26.5f,6.1f,edge);
+        Ring(-25,6.05f,brass);
+        Ring(-24,4.6f,groove);
+        Ring(-5.4f,5.7f,groove,false);
+        Ring(-4.6f,7.05f,brass);
+        Ring(-3.8f,7.2f,edge);
+        Ring(-2.8f,7.2f,groove);
+        Ring(-1.9f,7.2f,brass);
+        Ring(1.7f,7.2f,brass);
+        Ring(2.6f,6.45f,edge);
+        Ring(2.6f,5.4f,brass);
+        Ring(.8f,3.2f,groove);
+        Ring(.5f,0,groove);
+        rod.SetVertices(points);
+        rod.SetColors(colors);
+        rod.SetUVs(0,uv);
+        rod.SetTriangles(indices,0);
+        rod.RecalculateNormals();
+    }
+
+    // The hand studies share a control cage. Attach the sculpted poses
+    // to their rest vertices after FBX seam splitting and reordering.
+    void BakeGrip(Mesh mesh, Vector3[] points, Transform body, Quaternion basis, float scale, bool musket)
+    {
+        string path=musket ? "Assets/Editor/LoadingHands.bytes" : "Assets/Editor/TriggerHand.bytes";
+        context.DependsOnSourceAsset(path);
+        var poses=new Dictionary<Vector3Int,(Vector4 skin,Vector3[] offsets)>();
+        int count=musket ? 4 : 1;
+        using(var input=new BinaryReader(File.OpenRead(path)))
+            while(input.BaseStream.Position<input.BaseStream.Length)
+            {
+                var rest=new Vector3Int(input.ReadInt16(),input.ReadInt16(),input.ReadInt32());
+                float arm=input.ReadByte()/255f, trigger=input.ReadByte()/255f;
+                var skin=new Vector4(trigger,arm,input.ReadSByte()/24f,input.ReadSByte()/24f);
+                var offsets=new Vector3[count];
+                for(int k=0;k<count;k++)
+                {
+                    var d=new Vector3(input.ReadInt16(),input.ReadInt16(),input.ReadInt16());
+                    offsets[k]=body.InverseTransformVector(Quaternion.Inverse(basis)*d*(scale/100000));
+                }
+                poses.Add(rest,(skin,offsets));
+            }
+        var vertices=mesh.vertices;
+        var colors=mesh.colors;
+        var skinData=new Vector4[points.Length];
+        var targets=new Vector3[count][];
+        for(int k=0;k<count;k++) targets[k]=new Vector3[points.Length];
+        int matched=0;
+        for(int i=0;i<vertices.Length;i++)
+        {
+            var key=Vector3Int.RoundToInt((points[i]-Vector3.up*(musket ? 41 : 0))*100);
+            if(!poses.TryGetValue(key,out var pose))
+            {
+                // FBX unit conversion can shift the last decimal place.
+                for(int j=0;j<27;j++)
+                    if(poses.TryGetValue(key+new Vector3Int(j%3-1,j/3%3-1,j/9-1),out pose)) break;
+            }
+            skinData[i]=new Vector4(0,1,0,-5); // linen and buttons
+            if(pose.offsets==null) continue;
+            matched++;
+            colors[i].a=.16f;
+            skinData[i]=pose.skin;
+            vertices[i]+=pose.offsets[0];
+            for(int k=1;k<count;k++) targets[k][i]=pose.offsets[k]-pose.offsets[0];
+        }
+        int required=musket ? (assetPath.EndsWith("GripFar.fbx") ? 1300 : 5400) : 3800;
+        if(matched<required) context.LogImportError($"Hand registration {matched} in {assetPath}");
+        mesh.SetUVs(1,skinData);
+        mesh.colors=colors;
+        for(int k=1;k<count;k++)
+        {
+            for(int i=0;i<vertices.Length;i++) targets[0][i]=vertices[i]+targets[k][i];
+            mesh.vertices=targets[0];
+            mesh.RecalculateNormals();
+            mesh.SetUVs(2*k,targets[k]);
+            mesh.SetUVs(2*k+1,mesh.normals);
+        }
+        mesh.vertices=vertices;
+        mesh.RecalculateNormals();
+    }
+
+    void OnPostprocessModel(GameObject prefab)
+    {
+        bool musket=assetPath.StartsWith("Assets/Resources/Muskets/");
+        if(!musket && !assetPath.StartsWith("Assets/Resources/Pistols/")) return;
+        var name=Path.GetFileNameWithoutExtension(assetPath);
+        bool grip=name.StartsWith("Grip"), far=name.EndsWith("Far");
+        var root=prefab.transform;
+        var body=root.Find("Body");
+        if(!body || !root.Find("Forward") || !root.Find("Up")) return;
+        var forward=root.Find("Forward").position-root.position;
+        var up=root.Find("Up").position-root.position;
+        var basis=Quaternion.Inverse(Quaternion.LookRotation(forward,up));
+        var filter=body.GetComponent<MeshFilter>();
+        var mesh=filter.sharedMesh;
+        var positions=mesh.vertices;
+        var triangles=mesh.triangles;
+        var points=new Vector3[positions.Length];
+        // Use the study's dimensions in mm, with the common lock at height 76.
+        for(int i=0;i<points.Length;i++)
+            points[i]=basis*(body.TransformPoint(positions[i])-root.position)*(1000/forward.magnitude)
+                +Vector3.up*(musket ? 41 : 0);
+
+        // Rejoin normals split at a sharp edge or UV seam for classification only.
+        var index=new Dictionary<Vector3,int>();
+        var parent=new int[positions.Length];
+        int Find(int v)
+        {
+            while(parent[v]!=v) v=parent[v]=parent[parent[v]];
+            return v;
+        }
+        for(int i=0;i<positions.Length;i++)
+        {
+            if(!index.TryGetValue(positions[i],out var j)) index.Add(positions[i],j=i);
+            parent[i]=j;
+        }
+        for(int i=0;i<triangles.Length;i+=3)
+        {
+            int a=Find(triangles[i]);
+            parent[Find(triangles[i+1])]=a;
+            parent[Find(triangles[i+2])]=a;
+        }
+        var bounds=new Dictionary<int,Bounds>();
+        for(int i=0;i<points.Length;i++)
+        {
+            int k=Find(i);
+            if(bounds.TryGetValue(k,out var b)) b.Encapsulate(points[i]);
+            else b=new Bounds(points[i],Vector3.zero);
+            bounds[k]=b;
+        }
+
+        string Part(Bounds b)
+        {
+            var p=b.center;
+            if(grip) return musket && p.z>125 ? "Support" : "Body";
+            if(b.min.z>66 && b.max.z<94 && b.max.y<38 && b.size.x<10) return "Trigger";
+            if(b.min.z>180 && Mathf.Abs(p.y-(musket ? 47.8f : 46.9f))<.2f &&
+                Mathf.Abs(p.x)<.2f && b.size.x<14 && b.size.y<14 && b.size.z>12) return "Rammer";
+            // The low-detail exports combine the lock with the stock too.
+            if(far && p.x>16 && b.max.y>81)
+            {
+                if(b.min.z>99 && b.max.z<142) return "Steel";
+                if(b.min.z>42 && b.max.z<114) return "Cock";
+            }
+            return "Body";
+        }
+
+        var groups=new Dictionary<string,List<int>>();
+        foreach(var i in triangles)
+        {
+            string label=Part(bounds[Find(i)]);
+            if(!groups.TryGetValue(label,out var list)) groups[label]=list=new List<int>();
+            list.Add(i);
+        }
+        if(grip) BakeGrip(mesh,points,body,basis,forward.magnitude,musket);
+        foreach(var pair in groups)
+        {
+            if(pair.Key=="Body") continue;
+            var part=new GameObject(pair.Key).transform;
+            part.SetParent(root,false);
+            part.localRotation=body.localRotation;
+            part.localPosition=body.localPosition;
+            part.localScale=body.localScale;
+            var subset=Object.Instantiate(mesh);
+            subset.name=pair.Key;
+            subset.triangles=pair.Value.ToArray();
+            UnityEditor.MeshUtility.Optimize(subset);
+            if(pair.Key=="Rammer" && !far) Ferrule(subset,body,basis,forward.magnitude);
+            context.AddObjectToAsset(pair.Key,subset);
+            part.gameObject.AddComponent<MeshFilter>().sharedMesh=subset;
+            part.gameObject.AddComponent<MeshRenderer>().sharedMaterials=body.GetComponent<MeshRenderer>().sharedMaterials;
+        }
+        mesh.triangles=groups["Body"].ToArray();
+        foreach(string required in grip ? (musket ? new[]{"Support"} : new string[0]) :
+                new[]{"Trigger","Rammer","Cock","Steel"})
+            if(!root.Find(required)) context.LogImportError("Missing "+required+" for "+assetPath);
+    }
+}

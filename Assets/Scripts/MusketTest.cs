@@ -4,6 +4,69 @@ using UnityEngine;
 
 namespace PirateGame
 {
+    internal sealed partial class FirearmView
+    {
+        // Camera drill only. Sweep the cuffs and linen against the stock,
+        // guard, lock, barrel and each other in the musket's local frame.
+        // Exclude the grasping fingers, which must touch the weapon.
+        internal float SleeveClearance(out string nearest)
+        {
+            nearest="";
+            if(!usingRight || reloadPose<=0) return 1;
+            var leftWrist=root.InverseTransformPoint(support.TransformPoint(WristPoint(false)));
+            var rightWrist=root.InverseTransformPoint(handPivot.TransformPoint(WristPoint(true)));
+            var leftEnd=root.InverseTransformPoint(supportElbow);
+            var rightEnd=root.InverseTransformPoint(elbow);
+            var hand=Vector3.Lerp(rightWrist,root.InverseTransformPoint(handPivot.TransformPoint(RodCentre(true))),.57f);
+            var bracePoint=Vector3.Lerp(leftWrist,root.InverseTransformPoint(support.TransformPoint(0,.026f,.393f)),.57f);
+            var cap=root.InverseTransformPoint(rammer.position);
+            var tail=cap-root.InverseTransformDirection(rammer.forward)*(rodTip.z-.194f);
+            float clearance=1;
+            string part="";
+            void Test(float d,string name)
+            {
+                if(d>=clearance) return;
+                clearance=d;
+                part=name;
+            }
+            float Distance(Vector3 p,Vector3 a,Vector3 b)
+            {
+                var dir=b-a;
+                return (p-a-dir*Mathf.Clamp01(Vector3.Dot(p-a,dir)/dir.sqrMagnitude)).magnitude;
+            }
+            void SleeveGap(Vector3 p,float radius,bool right)
+            {
+                // The butt is deep but only 56 mm wide. Cover its comb,
+                // middle and toe separately to preserve that side clearance.
+                float stock=Distance(p,new(0,-.029f,-.081f),new(0,.014f,.12f));
+                for(int j=-1;j<=1;j++)
+                    stock=Mathf.Min(stock,Distance(p,new(0,-.08f+j*.038f,-.322f),new(0,-.029f+j*.009f,-.081f)));
+                Test(stock-.029f-radius,right ? "R stock" : "L stock");
+                Test(Distance(p,new(0,-.04f,.017f),new(0,-.032f,.113f))-.015f-radius,right ? "R guard" : "L guard");
+                Test(Distance(p,new(.027f,.041f,.045f),new(.023f,.048f,.145f))-.023f-radius,right ? "R lock" : "L lock");
+                Test(Distance(p,new(0,.024f,.12f),muzzle)-.022f-radius,right ? "R barrel" : "L barrel");
+                Test(Distance(p,muzzle+new Vector3(.049f,-.022f,0),muzzle+new Vector3(.049f,-.022f,.44f))-.016f-radius,
+                    right ? "R bayonet" : "L bayonet");
+                Test(Distance(p,cap,tail)-.007f-radius,right ? "R rod" : "L rod");
+            }
+            for(int i=0;i<=12;i++)
+            {
+                float a=Mathf.Lerp(.13f,1,i/12f);
+                float radius=Mathf.Lerp(.034f,.054f,Mathf.Clamp01((a-.13f)*3));
+                var p=Vector3.Lerp(leftWrist,leftEnd,a);
+                var q=Vector3.Lerp(rightWrist,rightEnd,a);
+                SleeveGap(p,radius,false);
+                SleeveGap(q,radius,true);
+                Test(Distance(q,leftWrist,leftEnd)-.047f-radius,"sleeves");
+                Test(Distance(p,rightWrist,rightEnd)-.047f-radius,"sleeves");
+                Test((p-hand).magnitude-.044f-radius,"L cuff-hand");
+                Test((q-bracePoint).magnitude-.044f-radius,"R cuff-hand");
+            }
+            nearest=part;
+            return clearance;
+        }
+    }
+
     public sealed partial class DeckSession
     {
         const int FirstMusket=Inventory.Personal+3;
@@ -100,19 +163,26 @@ namespace PirateGame
             if(view)
             {
                 yield return new WaitForEndOfFrame();
+                yield return new WaitForSeconds(GunEffects.FlashAt);
+                yield return new WaitForEndOfFrame();
                 view.Capture("MusketFire");
                 yield return new WaitForSeconds(.17f);
                 view.Capture("MusketSmoke");
             }
             testSight=false;
             RequestFirearm(FirearmAction.Reload);
-            Verify(me.Weapon.Remaining==4,"four second reload");
+            Verify(me.Weapon.Remaining==12,"twelve second reload");
             me.Pose.Feet=here-Vector3.forward*1.63f;
             pitch=10;
             yield return new WaitForSeconds(.96f);
             if(view) view.Capture("MusketReload");
+            yield return new WaitForSeconds(MusketReload*.69f-.96f);
+            if(view) Verify(me.Display.HandlingSound,"ramrod audible during the stroke");
+            if(view) view.Capture("MusketRod");
             RequestFirearm(FirearmAction.Fire);
-            yield return new WaitForSeconds(.7f);
+            yield return new WaitForSeconds(.12f);
+            if(view) Verify(!me.Display.HandlingSound,"thrust stops the ramrod sound");
+            yield return new WaitForSeconds(.58f);
             Verify(target[0].Health.Dead && me.Thrusts==previousThrusts+2 && me.Weapon.Remaining==0 &&
                 Bag[4].Spent && LocalHealth.HP==100,"thrust interrupts reload and finishes target");
             RequestFirearm(FirearmAction.Reload);
@@ -126,7 +196,7 @@ namespace PirateGame
             Equip(4);
             testSight=true;
             RequestFirearm(FirearmAction.Reload);
-            yield return new WaitForSeconds(3.5f);
+            yield return new WaitForSeconds(MusketReload-.5f);
             RequestFirearm(FirearmAction.Fire);
             Verify(me.Shots==previousShots+1 && Bag[4].Spent,"cannot shoot early");
             yield return new WaitForSeconds(.62f);
@@ -192,6 +262,12 @@ namespace PirateGame
             if(won) RequestFirearm(FirearmAction.Reload);
             while(weapon.Weapon.Remaining<=0 && Time.realtimeSinceStartup<limit) yield return null;
             Verify(weapon.Weapon.Remaining>0,"reload visible");
+            if(view && !won)
+            {
+                yield return new WaitForSeconds(MusketReload*.71f);
+                Verify(weapon.Display.HandlingSound,"hear the other sailor's ramrod");
+                view.Capture("CrewMusketReload");
+            }
             while((weapon.Weapon.Spent || (won && Bag[4].Spent)) && Time.realtimeSinceStartup<limit) yield return null;
             Verify(!weapon.Weapon.Spent && weapon.Shots==1 && weapon.Thrusts==1,"shared reload");
             Verify(OpenInventory(true),"reopen chest");

@@ -11,11 +11,16 @@ namespace PirateGame
         IEnumerator PistolTest()
         {
             helmTest=true;
-            float limit=Time.realtimeSinceStartup+55;
+            float limit=Time.realtimeSinceStartup+55+3*ReloadSeconds;
             while((Bag==null || !crew.ContainsKey(LocalId) || (!solo && crew.Count<2)) &&
                   Time.realtimeSinceStartup<limit) yield return null;
             Verify(Bag!=null && (solo || crew.Count>=2),"pistol crew joined");
             var me=crew[LocalId];
+            if(solo && view && (HasFlag("-actionClip") || HasFlag("-powderFrames")))
+            {
+                yield return PowderCheck();
+                yield break;
+            }
             var set=new[]{Item.Flintlock,Item.FineFlintlock,Item.OfficerFlintlock};
             yield return new WaitForSeconds(.8f);
             for(int i=0;i<3;i++)
@@ -59,7 +64,12 @@ namespace PirateGame
                 RequestFirearm(FirearmAction.Fire);
                 while((!Bag[key].Spent || me.Shots==before) && Time.realtimeSinceStartup<limit) yield return null;
                 Verify(Bag[key].Spent && me.Shots==before+1,"one shot per load");
-                if(view && solo) { yield return new WaitForEndOfFrame(); view.Capture("Fire"+(key+1)); }
+                if(view && solo)
+                {
+                    yield return new WaitForSeconds(GunEffects.FlashAt);
+                    yield return new WaitForEndOfFrame();
+                    view.Capture("Fire"+(key+1));
+                }
                 testSight=false;
                 if(solo && view)
                 {
@@ -88,10 +98,17 @@ namespace PirateGame
                         Revision=Bag.Revision-1}),"stale request");
                 }
                 RequestFirearm(FirearmAction.Reload);
+                if(solo) Verify(me.Weapon.Remaining==15,"fifteen second pistol reload");
                 yield return new WaitForSeconds(.5f);
                 if(view && solo && key==4) view.Capture("Reload");
                 RequestFirearm(FirearmAction.Fire);
                 Verify(Bag[key].Spent,"unavailable during reload");
+                if(solo)
+                {
+                    yield return new WaitForSeconds(ReloadSeconds-1);
+                    RequestFirearm(FirearmAction.Fire);
+                    Verify(me.Shots==before+1 && Bag[key].Spent,"blocked just before pistol is ready");
+                }
                 while(Bag[key].Spent && Time.realtimeSinceStartup<limit) yield return null;
                 Verify(!Bag[key].Spent && me.Shots==before+1,"free reload");
                 if(!solo && view && key==3)
@@ -143,6 +160,156 @@ namespace PirateGame
                 yield return new WaitForSeconds(1.4f);
             }
             Debug.Log("Pistol test passed");
+            Application.Quit();
+        }
+
+        IEnumerator PowderCheck()
+        {
+            var me=crew[LocalId];
+            WalkToChest();
+            Verify(OpenInventory(true) && MoveItem(FirstMusket+2,4),"pick up musket for capture");
+            CloseInventory();
+            me.Pose.Feet=DeckLayout.Spawn(LocalId);
+            pitch=6;
+            command.Yaw=270;
+            if(HasFlag("-powderFrames"))
+            {
+                Equip(4);
+                testSight=true;
+                QualitySettings.vSyncCount=0;
+                Application.targetFrameRate=-1;
+                yield return new WaitForSeconds(1);
+                // A hidden batch player can skip camera rendering. Draw to a
+                // fixed target and read a pixel to wait for actual GPU work.
+                var prior=eyes.targetTexture;
+                var target=RenderTexture.GetTemporary(1280,720,24);
+                var pixel=new Texture2D(1,1,TextureFormat.RGB24,false);
+                var endOfFrame=new WaitForEndOfFrame();
+                eyes.targetTexture=target;
+                var powder=transform.Find("Powder and impact").GetComponent<MeshRenderer>();
+                double Sample(bool visible)
+                {
+                    powder.enabled=visible;
+                    var active=RenderTexture.active;
+                    double begin=Time.realtimeSinceStartupAsDouble;
+                    eyes.Render();
+                    RenderTexture.active=target;
+                    pixel.ReadPixels(new Rect(640,360,1,1),0,0,false);
+                    RenderTexture.active=active;
+                    return (Time.realtimeSinceStartupAsDouble-begin)*1000;
+                }
+                // Pair identical poses and reverse the order on alternate
+                // frames so waves, changing GPU clocks and first-pass work
+                // don't systematically favor one sample.
+                const int pairs=600;
+                var clear=new double[pairs];
+                var fired=new double[pairs];
+                var cost=new double[pairs];
+                float next=Time.time;
+                for(int i=-60;i<pairs;i++)
+                {
+                    if(Time.time>=next)
+                    {
+                        me.Display.Fire(InHand,eyes.transform.position,eyes.transform.forward,
+                            PistolSurface.Air,default,default,Sea,audible:false);
+                        next=Time.time+1;
+                    }
+                    yield return endOfFrame;
+                    bool first=(i&1)==0;
+                    double a=Sample(first), b=Sample(!first);
+                    powder.enabled=true;
+                    if(i<0) continue;
+                    fired[i]=first ? a : b;
+                    clear[i]=first ? b : a;
+                    cost[i]=fired[i]-clear[i];
+                }
+                System.Array.Sort(clear);
+                System.Array.Sort(fired);
+                System.Array.Sort(cost);
+                Debug.Log($"Powder trial {target.width}x{target.height} render + readback {SystemInfo.graphicsDeviceName} " +
+                    $"pairs={pairs} median/p95 ms hidden={clear[pairs/2]:F3}/{clear[pairs*95/100]:F3} " +
+                    $"visible={fired[pairs/2]:F3}/{fired[pairs*95/100]:F3} paired median change={cost[pairs/2]:F3}ms");
+                eyes.targetTexture=prior;
+                RenderTexture.ReleaseTemporary(target);
+                Destroy(pixel);
+            }
+            else
+            {
+                const int fps=30;
+                Time.captureFramerate=fps;
+                bool film=HasFlag("-allFrames");
+                bool listen=HasFlag("-soundCheck");
+                if(listen) Verify(AudioRenderer.Start(),"start in-game audio capture");
+                int rate=AudioSettings.outputSampleRate;
+                int channels=AudioSettings.speakerMode==AudioSpeakerMode.Mono ? 1 : 2;
+                using var mix=listen ? new System.IO.BinaryWriter(System.IO.File.Create($"Flintlocks-{rate}-{channels}.f32")) : null;
+                int samples=0;
+                float peak=0;
+                int frame=0;
+                foreach(int slot in new[]{3,4})
+                {
+                    Equip(slot);
+                    yield return new WaitForSeconds(.4f);
+                    bool musket=Stack.IsMusket(InHand);
+                    float duration=ReloadTime(InHand);
+                    int grips=0;
+                    float gap=0,tilt=0,step=0;
+                    float sleeveGap=1;
+                    string nearest="";
+                    var priorGrip=Quaternion.identity;
+                    int length=Mathf.RoundToInt((duration+(listen && musket ? 4.25f : 2.8f))*fps);
+                    for(int i=0;i<length;i++)
+                    {
+                        if(musket && i==6) testSight=true;
+                        if(i==21 || i==(duration+2)*fps) RequestFirearm(FirearmAction.Fire);
+                        if(i==45) testSight=false;
+                        if(i==54) RequestFirearm(FirearmAction.Reload);
+                        if(i==54+(int)duration*fps && musket) testSight=true;
+                        yield return new WaitForEndOfFrame();
+                        if(musket)
+                        {
+                            float distance=me.Display.SleeveClearance(out string part);
+                            if(distance<sleeveGap) { sleeveGap=distance; nearest=part+" at "+i; }
+                        }
+                        if(me.Display.CheckGrip(out float offset,out float angle,out var orientation))
+                        {
+                            if(grips++>0) step=Mathf.Max(step,Quaternion.Angle(priorGrip,orientation));
+                            priorGrip=orientation;
+                            gap=Mathf.Max(gap,offset);
+                            tilt=Mathf.Max(tilt,angle);
+                        }
+                        if(listen)
+                        {
+                            int count=AudioRenderer.GetSampleCountForCaptureFrame()*channels;
+                            using var pcm=new Unity.Collections.NativeArray<float>(count,Unity.Collections.Allocator.Temp);
+                            Verify(count>0 && AudioRenderer.Render(pcm),"render firearm audio");
+                            for(int j=0;j<count;j++)
+                            {
+                                peak=Mathf.Max(peak,Mathf.Abs(pcm[j]));
+                                mix.Write(pcm[j]);
+                            }
+                            samples+=count;
+                        }
+                        if(film || i%9==0 || (i>=21 && i<30))
+                            view.Capture("Action"+(frame++).ToString("D4"));
+                    }
+                    Debug.Log($"Rod grip {InHand} frames {grips} drift {gap*1000:F3} mm tilt {tilt:F3} deg step {step:F1} deg");
+                    if(musket)
+                    {
+                        Debug.Log($"Musket sleeve clearance {sleeveGap*1000:F1} mm {nearest}");
+                        Verify(sleeveGap>0,"musket reload clears both forearms");
+                    }
+                    Verify(grips>duration*fps*.38f && gap<.001f && tilt<.1f,"maintain contact through both rod turns");
+                    Verify(Bag[slot].Spent && me.Shots==(musket ? 4 : 2),$"fire again after visible reload {InHand} {me.Shots} shots");
+                }
+                if(listen)
+                {
+                    AudioRenderer.Stop();
+                    Debug.Log($"Audio captured {samples} samples {rate} Hz {channels} channels peak {peak}");
+                    Verify(peak>.1f && peak<1,"audible, unclipped solo firearms");
+                }
+                Debug.Log("Action frames captured "+frame);
+            }
             Application.Quit();
         }
     }
