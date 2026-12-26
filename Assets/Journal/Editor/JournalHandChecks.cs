@@ -40,7 +40,12 @@ namespace PirateGame.Journal
             pen.Style = JournalHand.Script.Caption;
             int caption = Render(heading);
             Require(cursive != caption && caption == Render(heading), "Unstable or missing menu hand");
+            pen.Tension = .14f;
+            int tighter = Render(heading);
+            Require(tighter != caption && tighter == Render(heading), "Unstable or missing stroke tension");
             Require(Render("I") != Render("J") && Render("F11") != Render("F1"), "Ambiguous shortcuts");
+            pen.Tension = 0;
+            Require(caption == Render(heading), "Tighter strokes changed the original menu hand");
             pen.Style = JournalHand.Script.Journal;
             Require(first == Render(entry), "Menu lettering changed the logbook");
 

@@ -38,8 +38,9 @@ namespace PirateGame
             // The same scribe writes the smaller rows a little more evenly.
             var hand = PauseLettering.MenuPen();
             hand.XHeightPixels = 20;
-            hand.SlantDegrees = 28;
-            hand.Variation = .58f;
+            hand.SlantDegrees = 27;
+            hand.Variation = .42f;
+            hand.Tension = .14f;
             for (int i = 0; i < count; i++)
             {
                 var entry = i < bindings.Length ? bindings[i] : Survey[i - bindings.Length];

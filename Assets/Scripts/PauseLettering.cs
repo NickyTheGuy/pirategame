@@ -104,8 +104,9 @@ namespace PirateGame
             {
                 bool ornament = i >= Lines.Length;
                 bool back = i == Lines.Length + 1;
+                // Centre the arrow on the lettering above the descending y.
                 var (word, ink, delay, duration) = ornament
-                    ? (null, back ? new Rect(10, HeaderY + 13, 49, 36) : new Rect(-1, 0, 62, 55), 0f, .72f)
+                    ? (null, back ? new Rect(10, HeaderY + 4, 49, 36) : new Rect(-1, 0, 62, 55), 0f, .72f)
                     : Lines[i];
                 pen.Seed = 1729 + 41 * i;
                 float length;

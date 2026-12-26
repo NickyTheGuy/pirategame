@@ -18,6 +18,7 @@ namespace PirateGame.Journal
             public Script Style;
             public float XHeightPixels, LineHeightPixels, LowercaseScale;
             public float SlantDegrees, Variation, Weight;
+            [Range(0, 1)] public float Tension;
             public Color32 Ink;
 
             public static Pen Logbook => new Pen
@@ -235,7 +236,16 @@ namespace PirateGame.Journal
                     {
                         var b = Point(path[j]);
                         var d = Point(path[j + 2]);
-                        nib.Curve(p, b, Point(path[j + 1]), d);
+                        var control = Point(path[j + 1]);
+                        // Pull the handles toward the straight stroke, preserving
+                        // the endpoints where adjacent strokes meet.
+                        if (pen.Tension > 0)
+                        {
+                            var third = (d - p) / 3;
+                            b = Vector2.Lerp(b, p + third, pen.Tension);
+                            control = Vector2.Lerp(control, d - third, pen.Tension);
+                        }
+                        nib.Curve(p, b, control, d);
                         p = d;
                     }
                     if (s == 0) exit = p;

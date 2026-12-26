@@ -172,7 +172,7 @@ The director chose the [journal hand](journal-hand.md) for the labels, edge flou
 
 **Carry On** resumes play. **Abandon** quits the application immediately on release. **Adjust** has hover feedback only. Use Settings on the start screen for now. **Keys** retracts the scene drawing and writes the heading again at the top of the same sheet. It pairs the Settings controls and island survey shortcuts with their actions. The list is read-only. Click the arrow or the heading, or press **Esc**, to restore the drawing. In multiplayer the page stays local and the voyage continues.
 
-After the first hover and shortcut captures, the director chose about 40% less extra ink on hover and 10% tighter pair spacing. The print trial felt like a different writer, so the four main labels and the Keys sheet share a calligraphic hand. The smaller pairs have a slightly steadier slant. The arrow replaces the first chevron and the heading is redrawn in place.
+After the first hover and shortcut captures, the director chose about 40% less extra ink on hover and 10% tighter pair spacing. The print trial felt like a different writer, so the four main labels and the Keys sheet share a calligraphic hand. On review, the director asked for gentler curves and more even lettering in the smaller pairs. The heading redraws in place. The back arrow centres on the body of **Keys**, above the tail of the **y**.
 
 After reviewing the first capture, the director asked for a finer, looser hand. Settling means the ink spreads into the paper and keeps the extra width. The nib starts narrow, then ink reaches the surrounding fibres in two stages. Check the joins in **Carry On** and **Adjust** against the rigging.
 
