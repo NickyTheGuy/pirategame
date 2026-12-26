@@ -27,7 +27,7 @@ namespace PirateGame
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
             // Rack snapshots include room for planks, and requests can salvage an empty container.
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 35, EnableSceneManagement = false };
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 36, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }

@@ -15,7 +15,9 @@ namespace PirateGame
         const string PatrolMessage = "deck.patrol";
         internal PatrolBattery Enemy { get; private set; }
         const string CutMessage = "deck.cuts";
-        int sentRevision;
+        // Slot zero is the Jackal. Patrol slots follow it in fleet order.
+        readonly HullDamage[] sentHull = new HullDamage[1+PatrolBrig.Count];
+        readonly int[] sentRevision = new int[1+PatrolBrig.Count];
         const string StateMessage = "deck.crew";
         const string GunMessage = "deck.cannon";
         const float EyeHeight = 1.65f;
@@ -254,7 +256,6 @@ namespace PirateGame
         public void Play(bool offline)
         {
             solo = offline;
-            Range.SoloRefits = offline;
             if (solo && view)
             {
                 if (!windward)
@@ -353,11 +354,12 @@ namespace PirateGame
         static bool HasFlag(string name) => System.Array.IndexOf(System.Environment.GetCommandLineArgs(),name) >= 0;
 
         // Only authoritative hit resolution can supply the point, strength and voyage-unique impact ID.
-        public bool HitHull(ulong impactId, Vector3 localPoint, int strength, float normalPower = 0, float aboveSea = 0, Vector3 normal = default)
+        public bool HitHull(ulong impactId, Vector3 localPoint, int strength, float normalPower = 0, float aboveSea = 0, Vector3 normal = default,
+            float shotRadius = HullDamage.StandardShot)
         {
             if (!solo && !(network.IsServer && network.IsListening)) return false;
             if (!Hull.Hit(impactId,localPoint.x,localPoint.z,strength,localPoint.y,normalPower,aboveSea,
-                normal.x,normal.y,normal.z)) return false;
+                normal.x,normal.y,normal.z,shotRadius)) return false;
             if (Hull.Lost) EndStations();
             return true;
         }
@@ -391,13 +393,18 @@ namespace PirateGame
                     drillZone = 4;
                     nextDrill = 0;
                 }
-                sentRevision = 0; // Include the complete plank history for a new sailor.
+                System.Array.Clear(sentRevision,0,sentRevision.Length); // Replay every hull for a new sailor.
                 nextRoster=0;
                 crew[e.ClientId] = JoinDeck(e.ClientId);
                 if (HasFlag("-inventoryTest")) StageRepairTest(e.ClientId);
                 if (HasFlag("-musketTest") || HasFlag("-cutlassTest")) crew[e.ClientId].Pose.Feet=new Vector3(1,DeckLayout.Hold,
                     crew.Count==1 ? 1.41f : 2.83f);
-                if (repairPreview && drillId == 0) Drill(crew[e.ClientId].Pose.Feet);
+                if (repairPreview && drillId == 0)
+                {
+                    Drill(crew[e.ClientId].Pose.Feet);
+                    if (HasFlag("-mergedDrill"))
+                        HitHull(ulong.MaxValue-drillId++,new Vector3(2,-1.59f,HullDamage.Station(4)+.19f),25);
+                }
             }
             if (e.EventType == ConnectionEvent.PeerDisconnected ||
                 e.EventType == ConnectionEvent.ClientDisconnected)
@@ -603,50 +610,72 @@ namespace PirateGame
         // Reliable changes travel separately from the frequent, size-limited crew snapshots.
         void SendCuts()
         {
-            if (sentRevision == Hull.Revision) return;
-            const int batch = 24;
-            using var packet = new FastBufferWriter(batch * 38, Allocator.Temp);
-            for (int i = 0; i < Hull.Cuts.Count;)
+            for (int slot=0; slot<sentHull.Length; slot++)
             {
-                packet.Seek(0);
-                int written = 0;
-                while (i < Hull.Cuts.Count && written < batch)
+                var hull = slot==0 ? Hull : Range.HullAt(slot-1);
+                bool replaced = sentHull[slot] != hull;
+                int since = replaced ? 0 : sentRevision[slot];
+                if (!replaced && since == hull.Revision) continue;
+                // A new patrol hull clears the previous generation even if untouched.
+                const int batch = 20, header = 5, record = 46;
+                using var packet = new FastBufferWriter(header + batch*record, Allocator.Temp);
+                int i = 0;
+                do
                 {
-                    var cut = Hull.Cuts[i++];
-                    if (cut.Changed <= sentRevision) continue;
-                    packet.WriteValueSafe(cut.Index);
-                    packet.WriteValueSafe(cut.Section);
-                    packet.WriteValueSafe(cut.Hits);
-                    packet.WriteValueSafe(cut.Open);
-                    packet.WriteValueSafe(cut.Patched);
-                    packet.WriteValueSafe(new Vector3(cut.X,cut.Y,cut.Z));
-                    packet.WriteValueSafe(new Vector3(cut.Nx,cut.Ny,cut.Nz));
-                    written++;
-                }
-                if (written == 0) continue;
-                packet.Truncate();
-                network.CustomMessagingManager.SendNamedMessageToAll(CutMessage,packet,NetworkDelivery.ReliableSequenced);
+                    packet.Seek(0);
+                    packet.WriteValueSafe(slot);
+                    packet.WriteValueSafe(replaced && i==0);
+                    int written = 0;
+                    while (i < hull.Cuts.Count && written < batch)
+                    {
+                        var cut = hull.Cuts[i++];
+                        if (cut.Changed <= since) continue;
+                        packet.WriteValueSafe(cut.Index);
+                        packet.WriteValueSafe(cut.Root.Index);
+                        packet.WriteValueSafe(cut.Section);
+                        packet.WriteValueSafe(cut.Hits);
+                        packet.WriteValueSafe(cut.Radius);
+                        packet.WriteValueSafe(cut.Open);
+                        packet.WriteValueSafe(cut.Patched);
+                        packet.WriteValueSafe(new Vector3(cut.X,cut.Y,cut.Z));
+                        packet.WriteValueSafe(new Vector3(cut.Nx,cut.Ny,cut.Nz));
+                        written++;
+                    }
+                    if (written == 0 && !replaced) break;
+                    packet.Truncate();
+                    network.CustomMessagingManager.SendNamedMessageToAll(CutMessage,packet,NetworkDelivery.ReliableSequenced);
+                } while (i < hull.Cuts.Count);
+                sentHull[slot] = hull;
+                sentRevision[slot] = hull.Revision;
             }
-            sentRevision = Hull.Revision;
         }
 
         void ReceiveCuts(ulong sender, FastBufferReader reader)
         {
             if (!Playing || solo || sender != NetworkManager.ServerClientId) return;
+            reader.ReadValueSafe(out int slot);
+            reader.ReadValueSafe(out bool replaced);
+            if ((uint)slot>PatrolBrig.Count) return;
+            if (slot>0 && replaced) Range.ResetHull(slot-1);
+            var hull = slot==0 ? Hull : Range.HullAt(slot-1);
             while (reader.Position < reader.Length)
             {
                 var cut = new HullDamage.Hole();
                 reader.ReadValueSafe(out cut.Index);
+                reader.ReadValueSafe(out int root);
                 reader.ReadValueSafe(out cut.Section);
                 reader.ReadValueSafe(out cut.Hits);
+                reader.ReadValueSafe(out cut.Radius);
                 reader.ReadValueSafe(out cut.Open);
                 reader.ReadValueSafe(out cut.Patched);
                 reader.ReadValueSafe(out Vector3 point);
                 reader.ReadValueSafe(out Vector3 normal);
                 (cut.X,cut.Y,cut.Z) = (point.x,point.y,point.z);
                 (cut.Nx,cut.Ny,cut.Nz) = (normal.x,normal.y,normal.z);
-                Hull.ReceiveCut(cut);
+                hull.ReceiveCut(cut,root);
             }
+            hull.FinishCuts();
+            if (slot>0) Range.Sync(slot-1);
         }
 
         void SendCrew()

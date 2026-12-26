@@ -148,10 +148,28 @@ namespace PirateGame.Shipwright
             knocks.minDistance = 2;
         }
 
+        // One board assembly per repair. Keep the ordinary patch at its
+        // original size and extend it only to cover a wider connected cut.
+        void FitPatch(RoundBreach breach)
+        {
+            if (breach.Parts.Count == 1) return;
+            var bounds = new Bounds();
+            var inverse = Quaternion.Inverse(transform.localRotation);
+            foreach (var part in breach.Parts)
+            {
+                var offset = inverse * (Location(part).position-transform.localPosition);
+                bounds.Encapsulate(new Bounds(offset, new Vector3(2.6f,2.2f,0)*part.Radius));
+            }
+            boards.localPosition = new Vector3(bounds.center.x,bounds.center.y,0);
+            boards.localScale = new Vector3(Mathf.Max(1,bounds.size.x/.76f),Mathf.Max(1,bounds.size.y/.433f),1);
+        }
+
         public void Show(HullDamage.Hole cut, float progress, float time, bool paused, float level)
         {
-            boards.gameObject.SetActive(cut.Patched);
-            bool leaking = cut.Open && cut.Fill > 0;
+            bool covered = cut.Patched && cut.Root == cut;
+            if (covered && !patched) FitPatch(cut.Breach);
+            boards.gameObject.SetActive(covered);
+            bool leaking = cut.Open && cut == cut.Breach.Lowest && cut.Fill > 0;
             stream.gameObject.SetActive(leaking);
             float severity = Mathf.Sqrt(HullDamage.SubmergedArea(cut.Fill));
             if (cut.Hits > previousHits && !cut.Patched)
@@ -160,12 +178,12 @@ namespace PirateGame.Shipwright
                 knocks.PlayOneShot(kit.Hit,1);
             }
             chips.InsideStrike(time<struck ? 1 : time-struck,level);
-            if (cut.Patched && !patched && previousHits != 0) knocks.PlayOneShot(kit.Knock,1);
+            if (covered && !patched && previousHits != 0) knocks.PlayOneShot(kit.Knock,1);
             int next = (int)(progress * 5);
             if (next > beat) knocks.PlayOneShot(kit.Knock,.75f);
             beat = next;
             previousHits = cut.Hits;
-            patched = cut.Patched;
+            patched = covered;
             if (leaking) jet.Draw(time,severity,level,cut.Fill,cut.Radius);
             if (!leaking || paused)
             {

@@ -9,10 +9,11 @@ namespace PirateGame.Gunnery
     // Move the shot into target space instead of teleporting colliders on every preview sample.
     internal sealed partial class PatrolRange : IShotTarget
     {
-        internal const float Radius = .1075f;
+        internal const float Radius = HullDamage.StandardShot;
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
         internal readonly Inventory[] Stores = new Inventory[PatrolBrig.Count];
-        internal bool SoloRefits;
+        internal HullDamage HullAt(int index) => hulls[index];
+        internal void ResetHull(int index) => hulls[index] = new HullDamage();
         readonly HullDamage[] hulls = new HullDamage[PatrolBrig.Count];
         ulong impactId;
         readonly bool mooredDrill;
@@ -162,7 +163,7 @@ namespace PirateGame.Gunnery
             for (int i = 0; i < Brigs.Length; i++)
             {
                 Muster(i);
-                hulls[i] = new HullDamage();
+                ResetHull(i);
                 Brigs[i] = Spawn(i, 0);
                 Sync(i);
             }
@@ -179,7 +180,7 @@ namespace PirateGame.Gunnery
         }
 
         internal void SyncPlanks(int index, PlankDamage target) =>
-            target.SyncPatrol(Brigs[index], SoloRefits ? hulls[index] : null);
+            target.Sync(hulls[index],patrol:true);
 
         internal void Sync(int index)
         {
@@ -298,7 +299,7 @@ namespace PirateGame.Gunnery
                 int section = HullDamage.Zone(point.x,point.z*19/length);
                 var n = hit.Mark.Normal;
                 damage.Strike(++impactId,section,point.x,point.z,PatrolBattery.Strength,
-                    point.y,normalPower,hit.AboveSea,n.x,n.y,n.z,HullDamage.SmallRadius * shotRadius / Radius);
+                    point.y,normalPower,hit.AboveSea,n.x,n.y,n.z,shotRadius);
                 brig.SampleHull(damage, hit.Time);
                 brig.Scar(hit.Mark, hit.Time);
                 SyncPlanks(hit.Index,planks[hit.Index]);
@@ -378,7 +379,7 @@ namespace PirateGame.Gunnery
                     if (!clear) continue;
                     fresh.SampleTime=ship.Seconds;
                     Muster(i);
-                    hulls[i] = new HullDamage();
+                    ResetHull(i);
                     brig=fresh;
                     Sync(i);
                 }

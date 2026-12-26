@@ -141,6 +141,7 @@ namespace PirateGame.Gunnery
             var range = deck.Range;
             var hull = range.JackalHull;
             hull.Move(before,now,canvas);
+            hull.SyncPlanks(deck.Hull);
             // Flight continues even if the attacker sinks or loses contact.
             for (int i=0; i<cycles.Length; i++)
             {
@@ -168,7 +169,8 @@ namespace PirateGame.Gunnery
                     p.x = Mathf.Clamp(p.x,-3,3);
                     p.z = Mathf.Clamp(p.z,-10.5f,8.5f);
                     deck.HitHull((1UL<<63) + ++impactId,p,Strength,cycle.NormalPower,
-                        cycle.Contact.AboveSea,cycle.Contact.Mark.Normal);
+                        cycle.Contact.AboveSea,cycle.Contact.Mark.Normal,cycle.ShotRadius);
+                    hull.SyncPlanks(deck.Hull);
                 }
             }
 

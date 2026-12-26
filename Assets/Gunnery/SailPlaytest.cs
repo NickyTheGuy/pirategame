@@ -270,7 +270,7 @@ namespace PirateGame.Gunnery
             {
                 var brig = range.Brigs[i];
                 if (brig.Aft.Hits != (i>=2 || deck.IsSolo && i!=target ? 0 : 4) || brig.Fore.Hits+brig.Jib.Hits != 0 ||
-                    brig.Health != 100 || brig.Flow != 0 || brig.Scars.Length != 0)
+                    brig.Health != 100 || brig.Flow != 0 || range.HullAt(i).Cuts.Count != 0)
                 { Fail("volley or snapshot"); yield break; }
             }
             Debug.Log("Sail test passed: live shots, independent rigs and undamaged hulls");

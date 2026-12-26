@@ -1,4 +1,3 @@
-using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -59,7 +58,6 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal FixedList128Bytes<Mark> Scars;
         internal int Health, Generation;
         // Set from the grapple order through cast-off. Fresh ships start secure.
         internal bool Boarded;
@@ -83,8 +81,6 @@ namespace PirateGame.Shipwright
         {
             LastHit = time;
             Trim = Mathf.Clamp(Trim + hit.Point.z * .23f, -5, 5);
-            if (Scars.Length == Scars.Capacity) Scars.RemoveAt(0);
-            Scars.Add(hit);
         }
 
         // Replicate the latest sea-space motion. Look back over the last shot tick

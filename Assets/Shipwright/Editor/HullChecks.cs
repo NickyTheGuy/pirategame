@@ -52,12 +52,12 @@ namespace PirateGame.Shipwright
             aim.Hit(1,2,0,55,-.6f);
             aim.Hit(2,2,0,55,-1.8f);
             aim.Hit(3,2,.03f,25,-1.82f);
-            Check(aim.Leaks == 2 && aim.Sections[4].Height == -1.8f, "overlap widens in place");
+            Check(aim.Leaks == 2 && aim.Sections[4].Height == -1.82f, "overlap shares one repair and tracks its lower hit");
             aim.Work(1,1,floor,0,HullDamage.Repair,2,2);
             aim.Work(1,1,floor,0,HullDamage.Repair,1,1);
             Check(aim.Leaks == 2 && aim.Sections[4].Progress < .4f, "switching starts fresh");
             aim.Work(1,1,floor,0,HullDamage.Repair,2,1);
-            Check(aim.Leaks == 1 && aim.Sections[4].Height == -1.8f, "aimed high patch leaves low cut");
+            Check(aim.Leaks == 1 && aim.Sections[4].Height == -1.82f, "aimed high patch leaves low cut");
             aim.Work(1,1,floor,0,HullDamage.Repair,4,1);
             aim.Work(1,-1,floor,0,HullDamage.Repair,4,2);
             aim.Work(1,1,floor,0,HullDamage.Repair,4,999);

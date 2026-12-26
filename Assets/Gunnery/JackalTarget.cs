@@ -15,6 +15,7 @@ namespace PirateGame.Gunnery
         internal delegate void CrewQuery(ref CharacterSweep shot);
         internal CrewQuery CheckCrew;
         readonly Transform[] folds = new Transform[2];
+        readonly PlankDamage planks = new();
         Ocean.Frame previous, current;
         float hoist=-1;
         readonly PatrolCanvas[] cloth = new PatrolCanvas[2];
@@ -85,6 +86,7 @@ namespace PirateGame.Gunnery
 
         internal void Close()
         {
+            planks.Close();
             foreach(var mesh in surfaces) Object.Destroy(mesh);
         }
 
@@ -112,7 +114,14 @@ namespace PirateGame.Gunnery
                     Sync(sail,default);
                     continue;
                 }
-                else if (PlankDamage.Timber(name)) part.gameObject.layer = Planks;
+                else if (PlankDamage.Timber(name))
+                {
+                    part.gameObject.layer = Planks;
+                    var wood = part.gameObject.AddComponent<MeshCollider>();
+                    wood.sharedMesh = part.sharedMesh;
+                    planks.Add(part,wood);
+                    continue;
+                }
                 else if (name is "Mast" or "Boom" or "Gaff" or "Bowsprit" or "Helm - open framing")
                     part.gameObject.layer = Spars;
                 else if(name is "Sea chest" || name.Contains("deck") || name.Contains("rail") ||
@@ -122,6 +131,9 @@ namespace PirateGame.Gunnery
                 part.gameObject.AddComponent<MeshCollider>().sharedMesh = part.sharedMesh;
             }
         }
+
+        // Open breaches let shot through, as on the patrol. Patches stop it again.
+        internal void SyncPlanks(HullDamage hull) => planks.Sync(hull);
 
         internal void Fit(Refit plan)
         {

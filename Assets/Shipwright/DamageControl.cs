@@ -41,8 +41,8 @@ namespace PirateGame.Shipwright
             foreach (var cut in Hull.Cuts)
             {
                 if (cut.Index >= breaches.Count || !HullDamage.CanReach(cut,feet.x,feet.y,feet.z)) continue;
-                var section = Hull.Sections[cut.Section];
-                if (section.Worker != 0 && !deck.Working(cut.Section)) continue;
+                var section = Hull.Sections[cut.Root.Section];
+                if (section.Worker != 0 && !deck.Working(cut.Root.Section)) continue;
                 var breach = breaches[cut.Index].transform;
                 var plane = new Plane(breach.forward,breach.position);
                 if (!plane.Raycast(ray,out float distance)) continue;
@@ -134,8 +134,8 @@ namespace PirateGame.Shipwright
                     breach.Build(cut,kit,water.Surface);
                     breaches.Add(breach);
                 }
-                var section = Hull.Sections[cut.Section];
-                if (deck.Working(cut.Section)) patch = section.Progress;
+                var section = Hull.Sections[cut.Root.Section];
+                if (deck.Working(cut.Root.Section)) patch = section.Progress;
                 float work = section.RepairIndex == cut.Index ? section.Progress : 0;
                 breaches[cut.Index].Show(cut,work,clock,quiet,water.Level);
             }

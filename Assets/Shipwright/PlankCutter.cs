@@ -65,7 +65,7 @@ namespace PirateGame.Shipwright
 
         void Profile(PlankDamage.Break hole)
         {
-            if (!visual && hole.boreRadius > 0)
+            if (!visual)
             {
                 // Sequential subtraction leaves the union, including offset lobes.
                 // Opening the back of a dent must not change its footprint.
@@ -82,7 +82,7 @@ namespace PirateGame.Shipwright
             float phase = hole.seed * 2.4f;
             // Keep the original dent and breach profiles at the shot's cut height.
             float baseHeight = hole.open ? HullDamage.LargeRadius : HullDamage.SmallRadius;
-            float scale = hole.boreRadius > 0 ? hole.boreRadius / baseHeight : hole.size;
+            float scale = hole.boreRadius / baseHeight;
             height = baseHeight * scale;
             float radius = (hole.open ? .321f : .185f) * scale;
             // Crushed wood narrows the first hit inside the plank. Repeated

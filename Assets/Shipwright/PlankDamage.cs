@@ -12,16 +12,15 @@ namespace PirateGame.Shipwright
         {
             internal readonly Vector3 point;
             internal readonly Quaternion axes;
-            internal readonly float size, boreRadius;
+            internal readonly float boreRadius;
             internal readonly bool open;
             internal readonly int seed;
 
-            internal Break(Vector3 point, Vector3 outward, int seed, bool open, float size = 1, float boreRadius = 0)
+            internal Break(Vector3 point, Vector3 outward, int seed, bool open, float boreRadius)
             {
                 this.point = point;
                 this.seed = seed;
                 this.open = open;
-                this.size = size;
                 this.boreRadius = boreRadius;
                 axes = Quaternion.LookRotation(outward,
                     Mathf.Abs(outward.y) > .85f ? Vector3.forward : Vector3.up);
@@ -58,7 +57,7 @@ namespace PirateGame.Shipwright
                     {
                         var old=applied[count];
                         changed |= !old.point.Equals(hole.point) || !old.axes.Equals(hole.axes) ||
-                            old.seed!=hole.seed || old.open!=hole.open || old.size!=hole.size || old.boreRadius!=hole.boreRadius;
+                            old.seed!=hole.seed || old.open!=hole.open || old.boreRadius!=hole.boreRadius;
                         applied[count]=hole;
                     }
                     count++;
@@ -73,7 +72,6 @@ namespace PirateGame.Shipwright
         readonly List<Break> damage = new();
         readonly ShipFinish finish;
         readonly PlankCutter cutter = new();
-        PatrolBrig previous;
         HullDamage voyage;
         int revision;
 
@@ -116,64 +114,26 @@ namespace PirateGame.Shipwright
             });
         }
 
-        internal void SyncPatrol(in PatrolBrig brig, HullDamage hull)
+        internal void Sync(HullDamage hull, bool patrol = false)
         {
-            // Clients only receive standard long-gun marks. Rebuild the same
-            // footprints from the existing five-mark snapshot on both peers.
-            if (hull == null)
+            if (voyage == hull && revision == hull.Revision) return;
+            voyage = hull;
+            revision = hull.Revision;
+            damage.Clear();
+            foreach (var cut in hull.Cuts)
             {
-                if (voyage == null && SameMarks(brig)) return;
-                voyage = null;
-                previous = brig;
-                damage.Clear();
-                for (int i=0; i<brig.Scars.Length; i++)
+                // Patrol models use outside contacts. The Jackal also has a
+                // walkable hold, so cut at the same inside pose as its patch.
+                // Boards cover the visible cut and make the collision solid again.
+                if (patrol)
+                    damage.Add(new Break(new Vector3(cut.X,cut.Y,cut.Z), new Vector3(cut.Nx,cut.Ny,cut.Nz),
+                        cut.Index, cut.Open, boreRadius: cut.Radius));
+                else
                 {
-                    var hit = brig.Scars[i];
-                    bool through = false;
-                    for (int j=0; j<damage.Count; j++)
-                    {
-                        var prior = damage[j];
-                        if ((prior.point-hit.Point).sqrMagnitude >= 4*HullDamage.SmallRadius*HullDamage.SmallRadius) continue;
-                        through = true;
-                        damage[j] = new Break(prior.point,prior.axes*Vector3.forward,prior.seed,true,
-                            boreRadius: HullDamage.SmallRadius);
-                    }
-                    damage.Add(new Break(hit.Point,hit.Normal,i,through,boreRadius: HullDamage.SmallRadius));
+                    var pose = BreachView.Location(cut);
+                    damage.Add(new Break(pose.position,pose.rotation*Vector3.forward,
+                        cut.Index+11,cut.Open || cut.Patched && finish != null,boreRadius: cut.Radius));
                 }
-                Rebuild();
-                return;
-            }
-            if (voyage == hull && revision == hull.Revision) return;
-            voyage = hull;
-            revision = hull.Revision;
-            damage.Clear();
-            foreach (var cut in hull.Cuts)
-                damage.Add(new Break(new Vector3(cut.X,cut.Y,cut.Z), new Vector3(cut.Nx,cut.Ny,cut.Nz),
-                    cut.Index, cut.Open, boreRadius: cut.Radius));
-            Rebuild();
-        }
-
-        bool SameMarks(in PatrolBrig brig)
-        {
-            if (brig.Scars.Length != previous.Scars.Length) return false;
-            for (int i=0; i<brig.Scars.Length; i++)
-                if (!brig.Scars[i].Point.Equals(previous.Scars[i].Point) ||
-                    !brig.Scars[i].Normal.Equals(previous.Scars[i].Normal)) return false;
-            return true;
-        }
-
-        internal void Sync(HullDamage hull)
-        {
-            if (voyage == hull && revision == hull.Revision) return;
-            voyage = hull;
-            revision = hull.Revision;
-            damage.Clear();
-            foreach (var cut in hull.Cuts)
-            {
-                var pose = BreachView.Location(cut);
-                bool dent = !cut.Open && !cut.Patched;
-                damage.Add(new Break(pose.position, pose.rotation * Vector3.forward,
-                    cut.Index + 11, cut.Hits > 1, dent ? .48f : HullDamage.StationScale));
             }
             Rebuild();
         }

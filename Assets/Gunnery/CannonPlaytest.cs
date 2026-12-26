@@ -524,7 +524,7 @@ namespace PirateGame.Gunnery
             bool sawRemoteDamage = false;
             while (range.Brigs[target].Afloat(deck.AuthorityFrame.Time) && Time.time < deadline)
             {
-                sawRemoteDamage |= range.Brigs[target ^ 1].Scars.Length > 0;
+                sawRemoteDamage |= range.HullAt(target ^ 1).Cuts.Count > 0;
                 var gun = guns[i];
                 if (!gun.Ready || !Waterline(deck, i, gun.Traverse, out float angle))
                 { yield return null; continue; }
@@ -536,19 +536,19 @@ namespace PirateGame.Gunnery
                 yield return new WaitForSeconds(.35f);
                 if (guns[i].Shot != shots) { Fail("duplicate or dropped shot"); yield break; }
                 var brig = range.Brigs[target];
-                Debug.Log($"Practice {target} shot {shots} {guns[i].Impact} health={brig.Health} scars={brig.Scars.Length} water={brig.WaterLevel} flow={brig.Flow}");
+                Debug.Log($"Practice {target} shot {shots} {guns[i].Impact} health={brig.Health} scars={range.HullAt(target).Cuts.Count} water={brig.WaterLevel} flow={brig.Flow}");
                 if (view && shots == 2) view.Capture("BrigDamage");
             }
             var wreck = range.Brigs[target];
-            if (wreck.Afloat(deck.AuthorityFrame.Time) || wreck.Scars.Length < 3 || shots < 3)
+            if (wreck.Afloat(deck.AuthorityFrame.Time) || range.HullAt(target).Cuts.Count < 3 || shots < 3)
             { Fail("foundering"); yield break; }
             yield return new WaitForSeconds(2.3f);
             if (view) view.Capture("BrigSink");
-            if (!deck.IsSolo && !sawRemoteDamage && range.Brigs[target ^ 1].Scars.Length == 0)
+            if (!deck.IsSolo && !sawRemoteDamage && range.HullAt(target ^ 1).Cuts.Count == 0)
             { Fail("remote damage"); yield break; }
             while (range.Brigs[target].Generation == 0 && Time.time < deadline+15) yield return null;
             var fresh = range.Brigs[target];
-            if (fresh.Generation != 1 || fresh.Health != 100 || fresh.Scars.Length != 0 || fresh.Flow != 0)
+            if (fresh.Generation != 1 || fresh.Health != 100 || range.HullAt(target).Cuts.Count != 0 || fresh.Flow != 0)
             { Fail("replacement"); yield break; }
             if (view) view.Capture("BrigReset");
             Debug.Log("Brig test passed: flood, draft, sink and replacement");

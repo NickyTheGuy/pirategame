@@ -60,6 +60,7 @@ namespace PirateGame.Gunnery
                 }
             }
             CheckBores();
+            CheckSharedBreaches();
             CheckSkips();
             CheckSplinters();
             CheckRecoil();
@@ -86,7 +87,7 @@ namespace PirateGame.Gunnery
             ulong id = 0;
             const float r = HullDamage.SmallRadius;
             void Hit(float z, float radius = r, int section = 4) =>
-                hull.Strike(++id,section,2,z,25,-2,1,-1,1,0,0,radius);
+                hull.Strike(++id,section,2,z,25,-2,1,-1,1,0,0,radius * PatrolRange.Radius / r);
             Hit(0);
             Hit(0);
             Hit(0,r*.8f);
@@ -102,6 +103,46 @@ namespace PirateGame.Gunnery
             Require(hull.Leaks==1 && hull.Inflow==1.25f,"bridge across sections");
             Hit(0,1.2f*r);
             Require(hull.Leaks==1 && hull.Cuts[0].Breach.Area>expected,"larger shot over earlier cut");
+        }
+
+        static void CheckSharedBreaches()
+        {
+            var jackal = new HullDamage();
+            var brig = new HullDamage();
+            ulong id = 0;
+            void Pair(float z, Part gun)
+            {
+                var radius = GunBattery.RadiusFor(gun);
+                int section = HullDamage.Zone(2,z);
+                jackal.Hit(++id,2,z,25,-1.48f,1,-.08f,1,0,0,radius);
+                brig.Strike(id,section,2,z,25,-1.48f,1,-.08f,1,0,0,radius);
+                Require(jackal.Cuts.Count == brig.Cuts.Count && jackal.Leaks == brig.Leaks &&
+                    jackal.Inflow == brig.Inflow && jackal.Integrity == brig.Integrity, "same damage on both hulls");
+            }
+            Pair(.68f,Part.Light);
+            Pair(1.1f,Part.Heavy);
+            Require(jackal.Leaks==2,"distinct openings across sections");
+            var chest = Inventory.Ship(0);
+            void Repair(ulong sailor,int cut,float dt) =>
+                jackal.Work(chest,sailor,1,HullDamage.Floor,.8f,HullDamage.Repair,dt,cut);
+            Repair(1,1,1);
+            Repair(2,2,1);
+            Pair(.89f,Part.Long);
+            Require(jackal.Leaks==1 && jackal.Sections[4].Worker==0 && jackal.Sections[5].Worker==0,
+                "bridging hit interrupts both repairs");
+            Repair(1,2,1);
+            Repair(2,3,4);
+            Require(jackal.Leaks==1 && chest.SupplyCount(Item.Planks)==20,"one worker across the connected hole");
+            Repair(1,3,2);
+            Require(jackal.Leaks==0 && jackal.Inflow==0 && chest.SupplyCount(Item.Planks)==19 &&
+                jackal.Cuts.TrueForAll(c=>c.Patched && !c.Open),"aim across the union, one patch, one plank");
+            Repair(2,1,4);
+            Require(chest.SupplyCount(Item.Planks)==19,"stale target costs nothing");
+            jackal.Hit(++id,2,1.1f,25,-1.48f,1,-.08f,1,0,0,GunBattery.RadiusFor(Part.Heavy));
+            Require(jackal.Leaks==1 && jackal.Cuts.Count==3 && jackal.Cuts.TrueForAll(c=>c.Open && !c.Patched),
+                "strike on a patched lobe reopens one breach");
+            jackal.Work(chest,2,1,HullDamage.Floor,.08f,HullDamage.Repair,3);
+            Require(jackal.Leaks==0 && chest.SupplyCount(Item.Planks)==18,"station seals entire breach");
         }
 
         static void CheckSplinters()

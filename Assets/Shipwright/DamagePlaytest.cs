@@ -89,6 +89,17 @@ namespace PirateGame.Shipwright
             Debug.Log("All six hull sections reachable");
         }
 
+        // Follow a ball's path straight through the cut at the ship's current pose.
+        bool StopsShot(HullDamage.Hole cut, float along = 0)
+        {
+            var frame = deck.AuthorityFrame;
+            var hole = BreachView.Location(cut);
+            var centre = hole.position + Vector3.forward*along;
+            var inward = hole.rotation * Vector3.forward;
+            return deck.Range.JackalHull.Sweep(frame.ToWorld(centre-inward*2),frame.ToWorld(centre+inward*.3f),
+                frame.Time,frame.Time,out var hit) && hit.Kind == Gunnery.GunCycle.Impact.Wood;
+        }
+
         IEnumerator Capture(string name)
         {
             if (!view) yield break;
@@ -101,7 +112,13 @@ namespace PirateGame.Shipwright
             var hull = deck.Hull;
             if (deck.IsSolo) CheckAccess();
             yield return new WaitForSeconds(.55f);
-            if (deck.IsSolo && hull.Leaks == 0) held = HullDamage.Drill;
+            if (deck.IsSolo && hull.Leaks == 0)
+            {
+                held = HullDamage.Drill;
+                float until = Time.time + 2;
+                while (hull.Leaks == 0 && Time.time < until) yield return null;
+                held = 0;
+            }
             if (!deck.IsSolo) Check(!deck.HitHull(900,Vector3.zero,100),"client attempted damage");
             yield return new WaitForSeconds(.1f);
             held = HullDamage.Repair;
@@ -109,6 +126,7 @@ namespace PirateGame.Shipwright
             Check(hull.Leaks == 1 && hull.Sections[4].Worker == 0,"repair from deck");
             if (deck.IsSolo)
             {
+                Check(!StopsShot(hull.Cuts[0]) && StopsShot(hull.Cuts[0],.6f),"shot clears the breach but not the planks beside it");
                 yield return Capture("HullHit");
                 deck.InMenu = true;
                 float before = hull.Water;
@@ -124,8 +142,10 @@ namespace PirateGame.Shipwright
             while (!atHole && Time.time < deadline) yield return null;
             Check(atHole,"reachable repair " + deck.LocalFeet);
             Debug.Log("At leak " + deck.LocalFeet);
-            Check(hull.Cuts.Count == 1 && hull.Cuts[0].Open, "initial breach position received");
-            RepairTarget = 1;
+            bool pair = !deck.IsSolo && Array.IndexOf(Environment.GetCommandLineArgs(),"-mergedDrill") >= 0;
+            Check(hull.Cuts.Count == (pair ? 2 : 1) && hull.Cuts[0].Open, "initial breach position received");
+            if (pair) Check(hull.Cuts[1].Root == hull.Cuts[0] && hull.Leaks == 1,"shared connected breach");
+            RepairTarget = pair && deck.LocalFeet.z > 0 ? 2 : 1;
             held = HullDamage.Repair;
             if (deck.IsSolo)
             {
@@ -136,9 +156,13 @@ namespace PirateGame.Shipwright
                 yield return new WaitForSeconds(.15f);
                 Check(hull.Sections[4].Progress == 0 && deck.ShipPlanks==20,"release without charge");
                 held = HullDamage.Drill;
-                yield return new WaitForSeconds(.12f);
+                deadline = Time.time + 2;
+                while (hull.Cuts[0].Hits < 2 && Time.time < deadline) yield return null;
                 held = 0;
-                Check(hull.Sections[4].Health==0 && hull.Leaks==1 && hull.Cuts.Count == 1 && hull.Cuts[0].Hits == 2,"one wider opening");
+                Check(hull.Sections[4].Health==0 && hull.Leaks==1 && hull.Cuts.Count == 1 && hull.Cuts[0].Hits == 2,"same impact stays one opening");
+                deck.HitHull(99,new Vector3(2,-1.59f,HullDamage.Station(4)+.19f),25);
+                Check(hull.Cuts.Count==2 && hull.Leaks==1 && hull.Cuts[1].Root==hull.Cuts[0],"overlapping opening");
+                RepairTarget = 2;
                 yield return Capture("HullBreak");
                 held = HullDamage.Repair;
             }
@@ -163,6 +187,17 @@ namespace PirateGame.Shipwright
             Check(hull.Water > 0 && hull.Integrity < 100 && hull.Leaks == 0 && hull.Sections[4].Patched,"patch");
             RepairTarget = 0;
             Check(hull.Cuts[0].Patched && deck.ShipPlanks==19 && deck.ShipLinen==20, "board on repaired opening");
+            if (deck.IsSolo || pair)
+            {
+                Check(hull.Cuts[1].Patched && !hull.Cuts[1].Open && hull.Inflow==0,$"one plank seals both cuts, patched={hull.Cuts[1].Patched} flow={hull.Inflow}");
+                Debug.Log("Merged patch confirmed on both footprints, 19 planks left");
+            }
+            if (deck.IsSolo)
+            {
+                yield return new WaitForSeconds(.1f);
+                Check(StopsShot(hull.Cuts[0]) && StopsShot(hull.Cuts[1]),"patch stops a shot");
+                Debug.Log("Jackal passage passed: open breach clear, rim and patch solid");
+            }
             Debug.Log("Patch confirmed. Contested=" + contested + " Acquired=" + acquired);
             if (deck.IsSolo) yield return Capture("HullPatched");
             held = HullDamage.Bail;
@@ -187,7 +222,7 @@ namespace PirateGame.Shipwright
                 Check(hull.Sections[4].Health == 0 && hull.Sections[4].Holes == 2 &&
                     hull.Water == 0 && hull.Sections[4].Height > Ocean.Level, "dry high holes");
                 yield return Capture("HullHigh");
-                var high = hull.Cuts[1];
+                var high = hull.Cuts[2];
                 var fixedPoint = BreachView.Location(high).position;
                 deck.HitHull(102, new Vector3(2,-1.85f,-.55f),25);
                 yield return new WaitForSeconds(1);
@@ -210,7 +245,8 @@ namespace PirateGame.Shipwright
                 Check(deck.ShipPlanks==0 && deck.ShipLinen==20 && !deck.FocusedRepair,"out of planks");
                 yield return Capture("OutOfPlanks");
                 Check(Inventory.Move(deck.Bag,7,deck.Chest,Inventory.PlankSlot),"restock planks");
-                yield return new WaitForSeconds(hull.PatchSeconds + .1f);
+                deadline = Time.time + hull.PatchSeconds + 1;
+                while (!hull.Cuts[4].Patched && Time.time < deadline) yield return null;
                 held = 0;
                 // A crest can still wash over the two high holes. Check a full dry interval.
                 float remaining = hull.Water, drySince = Time.time;
@@ -218,20 +254,20 @@ namespace PirateGame.Shipwright
                 while (Time.time-drySince < .3f && Time.time < deadline)
                 {
                     yield return null;
-                    if (hull.Inflow==0) continue;
+                    if (hull.Inflow==0 && remaining==hull.Water) continue;
                     remaining=hull.Water;
                     drySince=Time.time;
                 }
                 Check(hull.Sections[4].Holes == 2 && hull.Sections[4].Height == -.64f &&
-                    high.Open && BreachView.Location(high).position == fixedPoint && hull.Cuts[3].Patched &&
-                    Time.time-drySince >= .3f && hull.Water == remaining, "patching low opening leaves dry high holes");
+                    high.Open && BreachView.Location(high).position == fixedPoint && hull.Cuts[4].Patched &&
+                    Time.time-drySince >= .3f && hull.Water == remaining, $"patching low opening leaves dry high holes, holes={hull.Leaks} height={hull.Sections[4].Height} patched={hull.Cuts[4].Patched} dry={Time.time-drySince} water={hull.Water}");
                 yield return Capture("HullFixed");
                 RepairTarget = high.Index + 1;
                 held = HullDamage.Repair;
                 yield return new WaitForSeconds(hull.PatchSeconds + .15f);
                 held = 0;
                 RepairTarget = 0;
-                Check(high.Patched && hull.Cuts[2].Open && hull.Cuts[3].Patched && deck.ShipPlanks==17, "aimed individual patch");
+                Check(high.Patched && hull.Cuts[3].Open && hull.Cuts[4].Patched && deck.ShipPlanks==17, "aimed individual patch");
                 deck.HitHull(103, new Vector3(2,HullDamage.Waterline,.72f),25);
                 deadline = Time.time + 12;
                 while (Time.time < deadline && (hull.Sections[4].Fill < .23f || hull.Sections[4].Fill > .6f))

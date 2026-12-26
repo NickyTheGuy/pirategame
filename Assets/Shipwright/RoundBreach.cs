@@ -5,18 +5,25 @@ using Hole = PirateGame.Shipwright.HullDamage.Hole;
 
 namespace PirateGame.Shipwright
 {
-    // One connected opening on a patrol hull. Project the shot footprints onto
+    // One connected opening on either hull. Project the shot footprints onto
     // the local plank, then integrate their union once, when the timber changes.
     internal sealed class RoundBreach
     {
         internal readonly List<Hole> Parts = new();
         internal Hole Centre => Parts[0];
+        internal Hole Lowest { get; private set; }
         internal float Area { get; private set; } // square metres
         float bottom, step;
         float[] cumulative;
 
         static Vector3 Point(Hole h) => new(h.X,h.Y,h.Z);
-        static Vector3 Normal(Hole h) => new(h.Nx,h.Ny,h.Nz);
+        static Vector3 Normal(Hole h)
+        {
+            // Practice hits omit the contact normal. Keep their original
+            // placement data intact and use the broadside for projection.
+            var n = new Vector3(h.Nx,h.Ny,h.Nz);
+            return n.sqrMagnitude > .01f ? n.normalized : Vector3.right*HullDamage.Side(h.Section);
+        }
 
         internal static bool Touch(Hole a, Hole b, out float distance)
         {
@@ -31,6 +38,7 @@ namespace PirateGame.Shipwright
         internal void Measure()
         {
             var centre = Centre;
+            Lowest = centre;
             if (Parts.Count == 1)
             {
                 Area = Mathf.PI * centre.Radius * centre.Radius;
@@ -45,6 +53,7 @@ namespace PirateGame.Shipwright
             float top = float.NegativeInfinity;
             foreach (var part in Parts)
             {
+                if (part.Y < Lowest.Y) Lowest = part;
                 var p = axes * (Point(part) - Point(centre));
                 disks.Add(new Vector3(p.x,p.y,part.Radius));
                 bottom = Mathf.Min(bottom,p.y-part.Radius);
