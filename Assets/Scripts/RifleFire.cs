@@ -99,12 +99,14 @@ namespace PirateGame
             return id!=0 && crew.ContainsKey(id);
         }
 
-        ulong FirstPirate(Ocean.Frame sea,Vector3 eye,Vector3 aim,float distance)
+        ulong FirstPirate(Ocean.Frame sea,Vector3 eye,Vector3 aim,float distance,bool fired=false)
         {
             var stop=Range.TraceFirearm(eye,aim,sea,Battery,distance);
             var shot=new CharacterSweep(eye,aim*distance,(stop.Point-eye).magnitude,.006f);
             CheckCrew(ref shot);
-            return shot.Found ? shot.Contact(UnityEngine.Pose.identity,sea.Time).Sailor : 0;
+            var victim=shot.Found ? shot.Contact(UnityEngine.Pose.identity,sea.Time).Sailor : 0;
+            if(fired) PassBy(eye,eye+aim*(distance*shot.Fraction),victim);
+            return victim;
         }
 
         void RifleShot(Ocean.Frame sea,Vector3 eye,Vector3 aim)
@@ -123,8 +125,8 @@ namespace PirateGame
 
         void RifleStrike(Ocean.Frame sea,Vector3 eye,Vector3 travel)
         {
-            if(!FirstInSight(sea,eye,travel,45,out var id)) return;
-            var player=crew[id];
+            var id=FirstPirate(sea,eye,travel,45,true);
+            if(id==0 || !crew.TryGetValue(id,out var player)) return;
             if(player.Pose.Feet.y<0) return;
             player.Health.Damage(RifleLine.Damage,travel);
             if(player.Health.Dead) ReleaseSailor(id,player);

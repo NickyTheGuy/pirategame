@@ -1,0 +1,206 @@
+using System.Collections.Generic;
+using PirateGame.Shipwright;
+using UnityEngine;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        sealed partial class DeckMix
+        {
+            AudioSource wash,sail,speech;
+            int speaker,voiceId;
+            float wheel,nextWheel,nextTimber,nextRope,nextCall,nextFlood,nextLaugh;
+            int setting,caller,spokenCarriers;
+            bool wet,storm,hauling;
+            Dictionary<int,Stowage> loads=new(),current=new();
+
+            void ResetShip()
+            {
+                if(wash) wash.Stop();
+                if(sail) sail.Stop();
+                speech=null;
+                loads.Clear();
+                current.Clear();
+                nextCall=nextFlood=nextWheel=nextPass=0;
+                spokenCarriers=0;
+                caller=0;
+            }
+
+            void PauseShip(bool stop)
+            {
+                if(!wash) return;
+                if(stop) { wash.Pause(); sail.Pause(); }
+                else { wash.UnPause(); sail.UnPause(); }
+            }
+
+            AudioSource Loop(string name)
+            {
+                var v=new GameObject(name).AddComponent<AudioSource>();
+                v.transform.SetParent(d.transform,false);
+                v.playOnAwake=false;
+                v.dopplerLevel=0;
+                v.loop=true;
+                v.priority=165;
+                v.clip=clips[name];
+                return v;
+            }
+
+            void ShipSounds()
+            {
+                float now=Time.time;
+                var state=d.sailing.Ship;
+                if(!ready)
+                {
+                    if(!wash) { wash=Loop("Wash"); sail=Loop("Sail"); }
+                    wash.volume=sail.volume=0;
+                    wash.Play();
+                    sail.Play();
+                    wheel=state.Wheel;
+                    setting=state.Setting;
+                    nextTimber=now+2.4f;
+                    nextRope=now+6.8f;
+                    nextLaugh=now+28;
+                }
+                // Keep the water well behind voices and the existing breach hiss.
+                bool away=deck.Away(d.LocalFeet);
+                float height=away ? deck.There(d.LocalFeet).y : d.LocalFeet.y;
+                float open=Mathf.InverseLerp(-2.2f,0,height);
+                float speed=Mathf.Clamp01(state.Speed/Sailing.FullSpeed);
+                float blend=1-Mathf.Exp(-3*Time.deltaTime);
+                wash.volume=Mathf.Lerp(wash.volume,(.018f+.026f*speed)*(.31f+.69f*open),blend);
+                sail.volume=Mathf.Lerp(sail.volume,state.Canvas*.035f*open*(away ? .23f : 1),blend);
+                sail.pitch=.82f+speed*.25f;
+                float turn=Mathf.Abs(state.Wheel-wheel);
+                if(turn>.0001f && now>=nextWheel)
+                {
+                    Play("Wheel",new Vector3(0,1.3f,-8.68f),.087f,state.Wheel>wheel ? 1.07f : .93f,d.Piloting);
+                    nextWheel=now+.79f;
+                }
+                wheel=state.Wheel;
+                if(setting!=state.Setting)
+                {
+                    Play("Taut",new Vector3(0,2.5f,0),.135f,state.Setting>setting ? 1.07f : .9f,false,23);
+                    setting=state.Setting;
+                    nextRope=now+5;
+                }
+                if(now>=nextTimber)
+                {
+                    Play("Wood",new Vector3(Mathf.Sin(now)*1.8f,-.7f,Mathf.Cos(now)*4),.046f,.87f+.19f*Mathf.Abs(Mathf.Sin(now)));
+                    nextTimber=now+8+3*Mathf.Sin(now);
+                }
+                if(now>=nextRope && state.Canvas>.05f)
+                {
+                    Play("Rope",new Vector3(1.7f,2,-2.3f),.067f,.89f+.24f*speed);
+                    nextRope=now+11+3*Mathf.Cos(now);
+                }
+                CargoSounds();
+            }
+
+            // Cargo snapshots replace their parcel objects. Track location by ID,
+            // so walking into inspection range cannot play a second delivery.
+            void CargoSounds()
+            {
+                current.Clear();
+                foreach(var box in d.cargo.Items)
+                {
+                    var b=box.Data;
+                    current[b.Id]=b.Place;
+                    if(!loads.TryGetValue(b.Id,out var before) || before==b.Place) continue;
+                    var at=Location(box,deck);
+                    if(box.Held)
+                    {
+                        if(d.crew.TryGetValue(b.Carrier,out var player)) at=player.Pose.Feet;
+                        for(int i=0;i<hands.Length;i++)
+                        {
+                            if(b.Carrier!=CrewWatch.Id(i)) continue;
+                            at=d.Watch.Poses[i].Feet;
+                            if((spokenCarriers & (1<<i))==0 && !d.Watch.Poses[i].Health.Disabled && Time.time>=nextCall)
+                            {
+                                Call(i,i==1 && box.Small ? "Prize" : "Heave");
+                                spokenCarriers|=1<<i;
+                            }
+                        }
+                        at+=Vector3.up*.7f;
+                    }
+                    Play(box.Held ? "Lift" : b.Place==Stowage.Rack ? "Rack" : "Drop",at,.16f,box.Small ? 1.13f : .96f);
+                    if(box.Small) Play("Coins",at,.095f);
+                }
+                (loads,current)=(current,loads);
+            }
+
+            void FollowSpeaker()
+            {
+                if(!speech) return;
+                ref var p=ref d.Watch.Poses[speaker];
+                if(!speech.isPlaying || p.Recruit!=voiceId || p.Health.Disabled)
+                {
+                    speech.Stop();
+                    speech=null;
+                }
+                else speech.transform.position=SourcePosition(p.Feet+Vector3.up*1.51f);
+            }
+
+            void Call(int i,string line)
+            {
+                bool laugh=line=="Laugh";
+                if(i==1 && line!="Prize") line+="2";
+                var p=d.Watch.Poses[i];
+                speaker=i;
+                voiceId=p.Recruit;
+                speech=Play(line,p.Feet+Vector3.up*1.51f,laugh ? .105f : .24f,1,false,27);
+                nextCall=Time.time+Mathf.Max(2.7f,clips[line].length+1);
+                caller=(i+1)%hands.Length;
+            }
+
+            void CrewCalls()
+            {
+                int available=-1,reply=-1;
+                for(int j=0;j<hands.Length;j++)
+                {
+                    int i=(caller+j)%hands.Length;
+                    ref var t=ref hands[i];
+                    var p=d.Watch.Poses[i];
+                    bool hired=t.Recruit!=p.Recruit;
+                    if(hired) t=new StepTrack{Recruit=p.Recruit};
+                    if(p.Recruit==0) continue;
+                    var hand=d.Hands.Find(p.Recruit);
+                    if(!p.Health.Disabled)
+                    {
+                        if(available<0) available=i;
+                        if(hand!=null && (hired || t.KnowsOrder && hand.Order!=t.Order)) reply=i;
+                    }
+                    if(hand!=null) { t.Order=hand.Order; t.KnowsOrder=true; }
+                }
+
+                var f=d.fight;
+                bool flooding=d.Hull.Water>.01f;
+                bool rushing=f.Stage==Boarding.Phase.Storm;
+                bool pull=f.Stage==Boarding.Phase.Haul;
+                float now=Time.time;
+                if(ready && available>=0 && !d.Hull.Lost && now>=nextCall)
+                {
+                    if(flooding && !wet && now>=nextFlood)
+                    {
+                        Call(available,"Flood");
+                        nextFlood=now+30;
+                    }
+                    else if(f.Active && !boarding) Call(available,"Arms");
+                    else if(rushing && !storm) Call(available,"Charge");
+                    else if(pull && !hauling) Call(available,"Heave");
+                    else if(reply>=0 && !f.Active) Call(reply,"Aye");
+                    else if(now>=nextLaugh && !f.Active && d.Hull.Leaks==0 && !d.Range.Engaged &&
+                        d.Watch.Poses[available].Action is TaskAtSea.Walk or TaskAtSea.Ready)
+                    {
+                        Call(available,"Laugh");
+                        nextLaugh=now+58+12*Mathf.Sin(now);
+                    }
+                }
+                if(!f.Active) spokenCarriers=0;
+                wet=flooding;
+                storm=rushing;
+                hauling=pull;
+            }
+        }
+    }
+}

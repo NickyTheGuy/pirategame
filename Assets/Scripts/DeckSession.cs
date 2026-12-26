@@ -46,6 +46,7 @@ namespace PirateGame
             public Vector3 BeforeHelm;
             public CharacterHealth Health;
             public SailorAudio.Track Sounds;
+            public StepTrack Steps;
             public Command Input;
             public float LastInput;
             public DeckLayout.Motion Motion;
@@ -147,6 +148,12 @@ namespace PirateGame
 
         public void Begin(NetworkManager manager)
         {
+            // Keep the audio sources and mixing in the test, silence only this player.
+            if (HasFlag("-mute"))
+            {
+                AudioListener.volume = 0;
+                Debug.Log($"Muted player. Listener volume={AudioListener.volume}");
+            }
             Range = new PatrolRange(healthDrill || splinterDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
                 HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest"));
             Range.JackalHull.CheckCrew = CheckCrew;
@@ -161,6 +168,7 @@ namespace PirateGame
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             eyes = Camera.main;
             Reactions=new SailorAudio(eyes.transform);
+            deckMix=new DeckMix(this);
             view = gameObject.AddComponent<DeckView>();
             view.Create(eyes);
             gameObject.AddComponent<GunView>().Initialize(this, view, eyes);
@@ -193,6 +201,7 @@ namespace PirateGame
             else
             {
                 network.CustomMessagingManager.RegisterNamedMessageHandler(FirearmReport, ReceiveDischarge);
+                network.CustomMessagingManager.RegisterNamedMessageHandler(SoundMessage, ReceiveSound);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(StateMessage, ReceiveCrew);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(FleetMessage,ReceiveFleet);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(CutMessage, ReceiveCuts);
@@ -222,6 +231,7 @@ namespace PirateGame
             drillId = 0;
             repairPreview = false;
             Reactions?.Clear();
+            deckMix?.Clear();
             receivedWatch=0;
             EndPractice();
             Range.Reset();
@@ -312,6 +322,14 @@ namespace PirateGame
             if (solo && view && HasFlag("-cargoStudy")) StartCoroutine(CargoStudy());
             if (solo && HasFlag("-riflemanTest")) StartCoroutine(RiflemanTest());
             if (HasFlag("-cutlassTest")) StartCoroutine(CutlassTest());
+            if(solo && view && HasFlag("-deckAudioTest")) StartCoroutine(CheckDeckSounds());
+            if(solo && HasFlag("-audioDrill"))
+            {
+                SetBoardingDrill();
+                Inventory.Move(Chest,0,Bag,2);
+                Inventory.Move(Chest,3,Bag,3);
+                command.Yaw=26;
+            }
             if (solo && HasFlag("-rifleFireDrill"))
             {
                 ClosePass();
@@ -902,6 +920,7 @@ namespace PirateGame
             if(view && Playing)
             {
                 Reactions.Pause(solo && (InMenu || Shipyard.IsOpen || Surveying));
+                deckMix.Update(solo && (InMenu || Shipyard.IsOpen || Surveying));
                 float blend=1-Mathf.Exp(-24*Time.deltaTime);
                 foreach(var pair in crew)
                 {
