@@ -70,12 +70,24 @@ namespace PirateGame.Shipwright
                 // Sequential subtraction leaves the union, including offset lobes.
                 // Opening the back of a dent must not change its footprint.
                 width = height = hole.boreRadius;
-                bite = 0;
+                // Only the visible plank splinters. Key the grain to the strike
+                // position so rebuilding the mesh never reshuffles old edges.
+                bite = visual ? .085f * height : 0;
+                float grainSeed = Vector3.Dot(hole.point, new Vector3(17,31,23));
+                float Edge(float span, int row, float side)
+                {
+                    if (!visual) return span;
+                    float t = grainSeed + side * 3.4f;
+                    float split = Mathf.Max(0, Mathf.Sin(2.65f*row+t) + .45f*Mathf.Sin(1.3f*row-t));
+                    return span * (1 + .055f*Mathf.Sin(row+t) + .18f*split);
+                }
                 for (int row=0; row<=Rows; row++)
                 {
                     float angle = Mathf.PI*row/Rows;
-                    float span = row==Rows ? 0 : width*Mathf.Sin(angle);
-                    profile[row] = new Vector3(-span,span,-height*Mathf.Cos(angle));
+                    float span = row==Rows ? 0 : height*Mathf.Sin(angle);
+                    float left = Edge(span,row,-1), right = Edge(span,row,1);
+                    width = Mathf.Max(width,Mathf.Max(left,right));
+                    profile[row] = new Vector3(-left,right,-height*Mathf.Cos(angle));
                 }
                 return;
             }
