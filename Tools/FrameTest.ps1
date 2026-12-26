@@ -1,4 +1,7 @@
-param([ValidateSet('Dry','Flood','Deck')] [string]$View = 'Dry')
+param(
+    [ValidateSet('Dry','Flood','Deck')] [string]$View = 'Dry',
+    [switch]$Visible
+)
 $ErrorActionPreference = 'Stop'
 $builds = Join-Path (Split-Path $PSScriptRoot) 'Builds'
 $exe = Join-Path $builds 'Client/PirateGame.exe'
@@ -8,7 +11,8 @@ New-Item -ItemType Directory -Path $folder -Force | Out-Null
 $log = "$folder/player.log"
 $mode = @{Dry='-dryTrace'; Flood='-flood'; Deck=''}[$View]
 $expected = @{Dry=1; Flood=5; Deck=2}[$View]
-$player = Start-Process -FilePath $exe -WindowStyle Hidden -WorkingDirectory $folder -PassThru -ArgumentList (
+$style = if ($Visible) { 'Normal' } else { 'Hidden' }
+$player = Start-Process -FilePath $exe -WindowStyle $style -WorkingDirectory $folder -PassThru -ArgumentList (
     "-mute -solo -frameTest -uncapped $mode -force-d3d11 -screen-fullscreen 0 " +
     "-screen-width 1920 -screen-height 1080 -logFile `"$log`"")
 
@@ -42,6 +46,15 @@ if ($player.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -SimpleMatch 'M
 $views = @(Select-String -LiteralPath $log -Pattern '^Frame test .*offscreen=')
 if ($views.Count -ne $expected) { throw "Incomplete camera measurements. See $log" }
 $views.Line
+if ($Visible -and ($views.Line -match 'offscreen=[1-9]')) {
+    throw "Window stopped drawing during the visible test. See $log"
+}
+if ($views.Line -match 'pausedFrames=[1-9]') {
+    Write-Warning 'The simulation paused during sampling. Repeat before comparing results.'
+}
+if ($Visible -and ($views.Line -match 'focused=False')) {
+    Write-Warning 'The game lost focus during sampling. Check the focus column in the dry trace.'
+}
 if ($activity.Players -gt 1) {
     Write-Warning 'Another copy of the game was running during this launch. Check the overlap in Compilers.csv.'
 }

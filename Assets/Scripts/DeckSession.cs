@@ -291,6 +291,7 @@ namespace PirateGame
                     route = new JackalWalkTest();
             }
             bool frameTest = solo && view && HasFlag("-frameTest");
+            freeTestCursor = frameTest || (solo && HasFlag("-flagTest"));
             bool broadside = HasFlag("-broadsideTest");
             bool patrolTest = broadside || HasFlag("-patrolTest");
             helmTest = frameTest || patrolTest || HasFlag("-helmTest");
@@ -983,10 +984,12 @@ namespace PirateGame
             SetMouseLook(Application.isFocused);
         }
 
+        // Automated camera tests drive their own view and should not trap the mouse.
+        bool freeTestCursor;
         void SetMouseLook(bool focused)
         {
             if (!eyes) return;
-            bool capture = focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
+            bool capture = !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;
         }

@@ -111,7 +111,8 @@ namespace PirateGame
         {
             internal double Before, Render;
             internal int Cameras, Collections;
-            internal bool Manual;
+            internal bool Manual, Focused, Paused;
+            internal double EndOfFrame;
         }
 
         // Log only after the last sample so disk writes can't cause measured stalls.
@@ -119,7 +120,7 @@ namespace PirateGame
         {
             System.IO.Directory.CreateDirectory("Builds");
             using var log = new System.IO.StreamWriter("Builds/DryTrace.csv");
-            log.WriteLine("endUTC,frameMs,toCameraMs,camerasMs,tailMs,cameras,collections,manual");
+            log.WriteLine("endUTC,frameMs,toCameraMs,camerasMs,tailMs,cameras,collections,manual,focused,paused,endOfFrameMs");
             double elapsed = 0;
             for (int i = 0; i < count; i++)
             {
@@ -128,7 +129,7 @@ namespace PirateGame
                 var stamp = start.AddTicks((long)(elapsed * TimeSpan.TicksPerMillisecond));
                 double tail = frames[i] - s.Before - s.Render;
                 log.WriteLine(FormattableString.Invariant(
-                    $"{stamp:O},{frames[i]:F4},{s.Before:F4},{s.Render:F4},{tail:F4},{s.Cameras},{s.Collections},{s.Manual}"));
+                    $"{stamp:O},{frames[i]:F4},{s.Before:F4},{s.Render:F4},{tail:F4},{s.Cameras},{s.Collections},{s.Manual},{s.Focused},{s.Paused},{s.EndOfFrame:F4}"));
             }
         }
 
@@ -189,7 +190,7 @@ namespace PirateGame
 
         IEnumerator MeasureView(string name, bool bail = false, bool trace = false)
         {
-            var frames = new double[16384];
+            var frames = new double[trace ? 32768 : 16384];
             var samples = trace ? new Sample[frames.Length] : null;
             var end = new WaitForEndOfFrame();
             using var probe = new FrameProbe(eyes);
@@ -203,6 +204,7 @@ namespace PirateGame
             } while (Time.realtimeSinceStartupAsDouble - warm < 3);
 
             int count = 0, slow = 0, manual = 0, extra = 0, invalid = 0;
+            int pausedFrames = 0;
             bool focused = Application.isFocused;
             damage.Measure = true;
             damage.SampleTicks = 0;
@@ -214,10 +216,15 @@ namespace PirateGame
                 if (bail) command.Buttons |= HullDamage.Bail;
                 probe.Cameras = probe.EyeFrames = 0;
                 yield return end;
+                // A hidden window can reach this boundary before any cameras run.
+                double endOfFrame = Time.realtimeSinceStartupAsDouble;
                 bool offscreen = probe.DrawIfHidden();
                 yield return null;
                 double now = Time.realtimeSinceStartupAsDouble;
-                focused &= Application.isFocused;
+                bool hasFocus = Application.isFocused;
+                bool menu = InMenu || (Shipyard && Shipyard.IsOpen);
+                focused &= hasFocus;
+                if (menu) pausedFrames++;
                 if (probe.EyeFrames != 1) invalid++;
                 if (offscreen) manual++;
                 if (probe.Cameras > 1) extra++;
@@ -227,7 +234,8 @@ namespace PirateGame
                         Before = (probe.Begin - previous) * 1000,
                         Render = (probe.End - probe.Begin) * 1000,
                         Cameras = probe.Cameras, Collections = GC.CollectionCount(0) - collections,
-                        Manual = offscreen
+                        Manual = offscreen, Focused = hasFocus, Paused = menu,
+                        EndOfFrame = (endOfFrame - previous) * 1000
                     };
                 frames[count++] = (now - previous) * 1000;
                 if (now - previous > 1.0 / 60) slow++;
@@ -253,7 +261,7 @@ namespace PirateGame
                 $"damageUs={damage.SampleTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency / count:F1} " +
                 $"camera={camera.scaledPixelWidth}x{camera.scaledPixelHeight} renderScale={pipeline.renderScale:F2} " +
                 $"focused={focused} cursor={Cursor.lockState} visible={Cursor.visible} " +
-                $"offscreen={manual} multiCamera={extra} collections={collections}");
+                $"offscreen={manual} multiCamera={extra} collections={collections} pausedFrames={pausedFrames}");
         }
     }
 }

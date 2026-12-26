@@ -120,9 +120,13 @@ For a repeatable check on Windows, run `./Tools/Build.ps1 Client` first. Then ru
 | `./Tools/FrameTest.ps1 Flood` | Compare five views from dry to bailing with visible jets. |
 | `./Tools/FrameTest.ps1 Deck` | Check the open deck and the cannon sight. |
 
+For a visible run, use `./Tools/FrameTest.ps1 Dry -Visible` or add `-Visible` to either other command. The player stays muted. The camera drives itself and leaves the mouse free. Keep the game focused and menus closed for comparable timings. The launcher warns about focus changes and pauses. It rejects a visible run if any draw fell back to a texture.
+
 In the intact hold the hull blocks the ocean. The exterior surface and reflection stop drawing once the camera is inside. Waves keep moving. Opening a hole, climbing back out or sinking restores the ocean. In `player.log`, `multiCamera` counts frames with an extra camera. Expect zero in the dry hold. The reflection also switches off near or below the waterline.
 
 If Windows skips a hidden window's draw, the test renders the active cameras to textures. `offscreen` counts these frames. Compare like runs and check a visible, focused player separately for display pacing. Each sample requires one completed gameplay camera draw. The test leaves screenshots and file writes until after sampling.
+
+In the dry trace, `focused` and `paused` record the state at the end of each sample. `endOfFrameMs` is the elapsed time when Unity resumes the end-of-frame coroutine. In a hidden run the fallback camera draw happens after that point. The time before the camera can therefore include different work in visible and hidden runs.
 
 To trace manually, use `-mute -solo -frameTest -dryTrace -uncapped`. The CSV divides each frame into time before, inside and after the camera callbacks, through the next update. These are elapsed times on the main thread. A rise in `collections` marks a garbage collection. On Windows compare UTC timestamps against the launcher's `Compilers.csv`. It samples the number of players and cumulative CPU seconds for editors and shader workers. Totals can drop when processes exit. For a quiet baseline, repeat after overlapping builds and other players finish.
 
