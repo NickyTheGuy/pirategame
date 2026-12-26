@@ -7,6 +7,8 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         const float SlashInterval=1.12f, ThrustInterval=2.35f;
+        // Ease back to the normal closing pace before reaching blade range.
+        const float CloseQuarters=2.4f;
         internal const float BayonetWindup=.78f;
 
         // March along the outboard planking and cross the centreline only
@@ -50,7 +52,7 @@ namespace PirateGame
             if(best>PatrolRange.CutReach*PatrolRange.CutReach)
             {
                 var goal=crossing.Here(OnDeck(here,guard.Feet));
-                WalkTo(ref pirate,goal,dt);
+                WalkTo(ref pirate,goal,dt,sprint:best>CloseQuarters*CloseQuarters);
                 pirate.Action=TaskAtSea.Charge;
                 return;
             }
@@ -230,7 +232,10 @@ namespace PirateGame
         void MoveGuard(ref PatrolRange.Watchman guard,Vector3 goal,float dt,bool charge)
         {
             var next=OnDeck(guard.Feet,goal);
-            var step=Vector3.MoveTowards(guard.Feet,next,dt*(charge ? 3.45f : 2.12f));
+            float speed=charge ? 3.45f : 2.12f;
+            if(!charge || (guard.Feet-goal).sqrMagnitude>CloseQuarters*CloseQuarters)
+                speed*=DeckLayout.SprintFactor;
+            var step=Vector3.MoveTowards(guard.Feet,next,dt*speed);
             float stern=fight.Tier==0 ? -7.12f : fight.Tier==1 ? -8.82f : -10.2f;
             float high=fight.Tier==0 ? .45f : fight.Tier==1 ? .9f : 1.1f;
             step.y=high*Mathf.InverseLerp(stern+1,stern,step.z);

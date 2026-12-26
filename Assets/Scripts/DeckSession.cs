@@ -19,7 +19,8 @@ namespace PirateGame
         const string StateMessage = "deck.crew";
         const string GunMessage = "deck.cannon";
         const float EyeHeight = 1.65f;
-        const byte WorkMask = HullDamage.Repair | HullDamage.Bail;
+        // Held inputs survive multiple physics ticks and are sampled again each frame.
+        const byte HeldMask = HullDamage.Repair | HullDamage.Bail | DeckLayout.Sprint;
 
         struct Command
         {
@@ -281,6 +282,7 @@ namespace PirateGame
             else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());
             if(lootTest) StartCoroutine(CargoTrial());
+            if(sprintTest) StartCoroutine(SprintTrial());
             if(solo && (HasFlag("-goodsTest") || HasFlag("-goodsDrill") ||
                 HasFlag("-salvageTest") || HasFlag("-salvageDrill"))) StartCoroutine(GoodsTrial());
             if(lootDrill && solo) command.Yaw=90;
@@ -474,7 +476,7 @@ namespace PirateGame
                     route.Tick(player.Pose.Feet, ref command.Move, ref command.Buttons, ref command.Yaw, ref pitch);
                 player.Input = command;
                 player.LastInput = Time.time;
-                command.Buttons &= WorkMask;
+                command.Buttons &= HeldMask;
             }
             else if (!network.IsServer || !network.IsListening) return;
             if (healthDrill && !Hull.Lost) StageHealthTest();
@@ -795,7 +797,7 @@ namespace PirateGame
                 !LocalHealth.Disabled && Application.isFocused && Keyboard.current!=null &&
                 Keyboard.current.gKey.wasPressedThisFrame) OrderGrapple();
             if (!helmTest) command.Move = Vector2.zero;
-            command.Buttons &= unchecked((byte)~WorkMask);
+            command.Buttons &= unchecked((byte)~HeldMask);
             command.RepairTarget = 0;
             if (Piloting)
             {
@@ -803,6 +805,7 @@ namespace PirateGame
                 if (eyes && !helmTest) ReadHelm();
             }
             else if (InMenu || StationLocked) command.Buttons = 0;
+            else if (sprintTest) command = sprintInput;
             else if (mendForTest) command.Buttons |= HullDamage.Repair;
             else if (damageTest != null)
             {
@@ -939,6 +942,7 @@ namespace PirateGame
             command.Move = new Vector2(keys.dKey.ReadValue() - keys.aKey.ReadValue(),
                 keys.wKey.ReadValue() - keys.sKey.ReadValue()).normalized;
             if(Carrying || CargoUsed) { command.Buttons=0; return; }
+            if (keys.shiftKey.isPressed) command.Buttons |= DeckLayout.Sprint;
             if (keys.spaceKey.wasPressedThisFrame) command.Buttons |= DeckLayout.Jump;
             if (CanDrill && keys.hKey.wasPressedThisFrame) command.Buttons |= HullDamage.Drill;
             FirearmControls(keys,mouse);

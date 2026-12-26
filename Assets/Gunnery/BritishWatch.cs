@@ -289,6 +289,7 @@ namespace PirateGame.Gunnery
                     facing=Mathf.Atan2(across,Vector2.Dot(bow,delta))*Mathf.Rad2Deg;
 
                 float speed=gun>=0 || rifle || alert.Active ? 2.8f : 1.35f;
+                if(fighting && (gun>=0 || rifle)) speed=CrewWatch.SprintSpeed;
                 bool ducking=gun<0 && alert.Active && (alert.Timber || alert.Cause==CrewReaction.Sound.Incoming);
                 bool moved=Move(index,i,Vector3.MoveTowards(feet,goal,speed*dt),ducking);
                 var travel=sailor.Feet-feet;

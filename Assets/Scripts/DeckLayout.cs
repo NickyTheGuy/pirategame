@@ -7,8 +7,9 @@ namespace PirateGame
     {
         public const float Stern = -10.5f, Bow = 8.5f, Hold = -2.32f;
         public const float Speed = 4.5f;
+        internal const float SprintFactor = 1.4f;
         const float Gravity = 20f;
-        public const byte Jump = 1;
+        public const byte Jump = 1, Sprint = 2;
 
         public static float WidthAt(float z)
         {
@@ -132,7 +133,8 @@ namespace PirateGame
                 bool riding=Crossing.Away(feet);
                 bool grounded = feet.y <= Surface(feet) || riding && vertical==0;
                 bool stairs = Opening(feet.x,feet.z);
-                Vector3 delta = direction * (Speed * dt);
+                float speed = (buttons & Sprint) != 0 ? Speed * SprintFactor : Speed;
+                Vector3 delta = direction * (speed * dt);
                 if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
                 if (delta.x != 0 && CanMove(feet,feet.x+delta.x,feet.z,empty) &&
                     Blocked?.Invoke(feet,feet+Vector3.right*delta.x) != true) feet.x += delta.x;

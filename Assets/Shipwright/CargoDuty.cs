@@ -191,6 +191,7 @@ namespace PirateGame
             if(trip.Pause>0) { trip.Pause-=dt; return; }
             var id=CrewWatch.Id(i);
             var box=cargo.Load(id);
+            bool sprint=SaveShip && box==null;
             if(trip.Goal==Stop.Board)
             {
                 if(!trip.Returning && advance[i]==0 && WaitingCargo()==null)
@@ -198,7 +199,7 @@ namespace PirateGame
                     WalkTo(ref p,new Vector3(1.18f*fight.Side,0,-1.35f-i*.81f),dt);
                     return;
                 }
-                Cross(i,trip.Returning ? -dt : dt);
+                Cross(i,trip.Returning ? -dt : dt,sprint);
                 p.Action=TaskAtSea.Walk;
                 if(!trip.Returning && advance[i]>=1) trip.Goal=Stop.Entry;
                 else if(trip.Returning && advance[i]<=0)
@@ -216,7 +217,7 @@ namespace PirateGame
                 if(Watch.WalkLane(i,target,dt*.79f)) return;
                 trip.ToHatch=false;
             }
-            if(WalkTo(ref p,target,dt*(box==null ? 1 : .79f))) return;
+            if(WalkTo(ref p,target,dt*(box==null ? 1 : .79f),sprint)) return;
             if(trip.Goal==Stop.Prize)
             {
                 box=WaitingCargo();

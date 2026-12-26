@@ -654,6 +654,9 @@ namespace PirateGame
             int ship=2*tier+1;
             Verify(ApplyGrapple(LocalId,false) && fight.Ship==ship,"moving target "+ship);
             var anchor=Range.Brigs[ship].Position;
+            var start=Range.Watch[ship][1].Feet;
+            Simulate(.02f);
+            Verify(Vector3.Distance(start,Range.Watch[ship][1].Feet)>.02f*2.8f,"defenders sprint to the rail");
             for(int j=0;j<1400 && !fight.Bridged;j++) Simulate(.02f);
             Verify(fight.Bridged && Range.Brigs[ship].Position==anchor,"held alongside "+ship);
             for(int g=PatrolBattery.Start(tier);g<PatrolBattery.Start(tier+1);g++)
