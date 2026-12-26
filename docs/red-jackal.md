@@ -132,6 +132,8 @@ To trace manually, use `-mute -solo -frameTest -dryTrace -uncapped`. The CSV div
 
 Start with `-solo -floodDrill` to stand below deck with 60 litres and no leaks. Hold **Q** through a few scoops, release partway through one and start again. Look toward the barrels and along the ribs as the water drops. Press **H** to open a leak beside you. Turn toward starboard to watch the jet meet the ripples. Patch with **E** and bail until the planks are dry. The test setup is solo only.
 
+![Water spraying through the starboard planks as the player bails](red-jackal-flood-drill.png)
+
 Each completed stroke still removes its full volume immediately. The surface settles over about a fifth of a second for a standard bucket. Waves follow the hull in the vertex shader. Spray stops drawing when the opening is below the water inside or outside the camera view. Inflow, audio, buoyancy and sinking still follow the simulation.
 
 Run a standalone player with `-solo -frameTest -flood -uncapped`. Keep the game focused. Each view warms up for three seconds and records eight seconds at the same camera angle. The log compares the dry hold, 55 litres, continuous bailing from 85 litres, then bailing with six low holes in deep and shallow water. The shallow run exposes the jets. Compare the same resolution and render scale. Lower p95 and p99 frame times mean fewer long frames. `over60Hz` counts frames longer than 16.67 ms. `damageUs` measures average main-thread microseconds in the damage effects update, excluding GPU work and the HUD.
