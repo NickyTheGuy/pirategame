@@ -51,7 +51,8 @@ namespace PirateGame
 
         IEnumerator GoodsTrial()
         {
-            bool test=HasFlag("-goodsTest");
+            bool salvage=HasFlag("-salvageTest") || HasFlag("-salvageDrill");
+            bool test=HasFlag("-goodsTest") || HasFlag("-salvageTest");
             if(test) helmTest=true;
             yield return new WaitForSeconds(.7f);
             cargo.Board(0,1);
@@ -69,6 +70,20 @@ namespace PirateGame
             crew[LocalId].Pose.Feet=new Vector3(-.25f,DeckLayout.Hold,PrizeCargo.Rack.z);
             command.Yaw=90;
             pitch=34;
+            if(salvage)
+            {
+                cargo.Board(1,1);
+                for(int i=PrizeCargo.Shelves;i<PrizeCargo.Capacity;i++)
+                {
+                    var box=cargo.Items[i];
+                    Verify(cargo.Take(box,LocalId),"reserve deck cargo");
+                    cargo.Stow(box);
+                }
+                cargo.Release();
+                HirePorters();
+                if(test) yield return SalvageTrial();
+                yield break;
+            }
             if(!test) yield break;
             CheckGoods();
             var finish=Resources.Load<Material>("Goods/Merchant");

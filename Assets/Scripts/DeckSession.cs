@@ -40,6 +40,7 @@ namespace PirateGame
             public readonly Inventory Bag = Inventory.Sailor();
             public int SentBag = -1, SentChest = -1, SentCargo = -1;
             public bool SentShelves;
+            public byte SentPlankSpace;
             public Pose Pose;
             public Vector3 BeforeHelm;
             public CharacterHealth Health;
@@ -280,7 +281,8 @@ namespace PirateGame
             else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());
             if(lootTest) StartCoroutine(CargoTrial());
-            if(solo && (HasFlag("-goodsTest") || HasFlag("-goodsDrill"))) StartCoroutine(GoodsTrial());
+            if(solo && (HasFlag("-goodsTest") || HasFlag("-goodsDrill") ||
+                HasFlag("-salvageTest") || HasFlag("-salvageDrill"))) StartCoroutine(GoodsTrial());
             if(lootDrill && solo) command.Yaw=90;
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
             if (HasFlag("-boardingTest") || HasFlag("-boardingDrill")) StartCoroutine(BoardingTrial());

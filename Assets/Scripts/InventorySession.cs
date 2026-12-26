@@ -148,12 +148,12 @@ namespace PirateGame
             else inventoryPanel.Hide();
         }
 
-        // Ordinary moves use pack and sea chest IDs. A parcel request can only withdraw.
+        // Ordinary moves use pack and sea chest IDs. Parcel requests withdraw goods or salvage an empty container.
         // No request can name another sailor or a British ship.
         struct MoveRequest : INetworkSerializeByMemcpy
         {
             public int From, To, PersonalRevision, ChestRevision, ParcelId, ParcelRevision;
-            public bool Single;
+            public bool Single,Salvage;
             public bool UsesChest => From>=Inventory.Personal || To>=Inventory.Personal;
         }
 
@@ -162,6 +162,9 @@ namespace PirateGame
             if(cargo.Load(id)!=null || !crew.TryGetValue(id,out var sailor) || sailor.Health.Disabled || Hull.Lost || sailing.Ship.Pilot==id ||
                Battery.Held(id)>=0 || request.PersonalRevision!=sailor.Bag.Revision ||
                request.From<0 || request.To<0) return false;
+            if(request.Salvage)
+                return request.ParcelId>0 && request.From==0 && request.To==0 && !request.Single &&
+                    cargo.BreakDown(request.ParcelId,request.ParcelRevision,sailor.Bag,Chest,sailor.Pose.Feet);
             if(request.ParcelId!=0)
                 return request.To==0 && cargo.Withdraw(request.ParcelId,request.ParcelRevision,request.From,
                     sailor.Bag,sailor.Pose.Feet,request.Single);
@@ -193,11 +196,20 @@ namespace PirateGame
                 ParcelId=box.Data.Id,ParcelRevision=box.Data.Revision });
         }
 
+        internal bool BreakDownCargo()
+        {
+            var box=OpenCargo;
+            if(!InventoryOpen || box==null || waitingMove || Bag==null || !box.Empty) return false;
+            return SubmitMove(new MoveRequest {Salvage=true,PersonalRevision=Bag.Revision,
+                ParcelId=box.Data.Id,ParcelRevision=box.Data.Revision});
+        }
+
         bool SubmitMove(MoveRequest request)
         {
             if(solo)
             {
                 if(!ApplyMove(LocalId,request)) return false;
+                if(request.Salvage) { CloseInventory(); return true; }
                 if(InHand==Item.Empty) Equipped=-1;
                 if(WeaponDrawn) RequestFirearm(FirearmAction.Select);
                 inventoryPanel?.Refresh();

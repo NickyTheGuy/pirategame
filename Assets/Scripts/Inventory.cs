@@ -63,16 +63,40 @@ namespace PirateGame
             return inv;
         }
 
-        // A withdrawal can span existing partial stacks and one free space.
-        // Never swap pack contents back into a prize or touch equipment.
-        internal bool TakeFrom(Inventory prize,int index,bool single)
+        int GoodsStart => Armory==0 ? Keys : Armory+Cannonballs;
+
+        internal int RoomFor(Stack goods)
         {
-            if(Capacity!=Personal || prize.Capacity!=ParcelSlots || (uint)index>=ParcelSlots ||
-                prize[index].Empty) return false;
+            int space=0;
+            for(int i=GoodsStart;i<Capacity;i++)
+                if((slots[i].Empty || slots[i].Kind==goods.Kind) && Accepts(i,goods))
+                    space+=goods.Limit-slots[i].Count;
+            return space;
+        }
+
+        // Only salvage can reach the sea chest from the rack. Preflight the whole
+        // yield before changing either inventory so a full hold never costs wood.
+        internal static bool RecoverPlanks(int count,Inventory bag,Inventory chest)
+        {
+            var wood=new Stack(Item.Planks,count);
+            if(bag.RoomFor(wood)+chest.RoomFor(wood)<count) return false;
+            var lot=Parcel(wood);
+            bag.FillFrom(lot,0,false);
+            if(!lot[0].Empty) chest.FillFrom(lot,0,false);
+            return true;
+        }
+
+        internal bool TakeFrom(Inventory prize,int index,bool single) =>
+            Capacity==Personal && prize.Capacity==ParcelSlots && (uint)index<ParcelSlots &&
+            !prize[index].Empty && FillFrom(prize,index,single);
+
+        // Merge before filling an empty slot. Never swap or touch equipment.
+        bool FillFrom(Inventory prize,int index,bool single)
+        {
             var kind=prize[index].Kind;
             bool moved=false;
             for(int pass=0;pass<2;pass++)
-            for(int i=Keys;i<Personal;i++)
+            for(int i=GoodsStart;i<Capacity;i++)
             {
                 if(pass==0 ? slots[i].Kind!=kind : !slots[i].Empty) continue;
                 if(!Move(prize,index,this,i,single)) continue;
