@@ -244,6 +244,56 @@ namespace PirateGame
             Verify(false,"paired boarding timeout");
         }
 
+        // Follow the crew, close on the nearest guard and swing through the
+        // ordinary input path. Neither side receives scripted casualties.
+        IEnumerator TacticsChecks()
+        {
+            helmTest=true;
+            yield return null;
+            SetBoardingDrill();
+            var captain=crew[LocalId];
+            Inventory.Move(Chest,0,captain.Bag,2);
+            Verify(ApplyGrapple(LocalId,false),"start tactical boarding");
+            for(int n=0;n<1200 && !fight.Bridged;n++) Simulate(.02f);
+            Verify(fight.Bridged,"tactical crossing opens");
+            captain.Pose.Feet=new Vector3(1.18f,0,Boarding.Lane);
+            Verify(ApplyFirearm(LocalId,new FirearmInput { Action=FirearmAction.Select,Slot=2 }),"draw boarding cutlass");
+            int struck=0;
+            var guards=Range.Watch[fight.Ship];
+            for(int tick=0;tick<1800 && !fight.Finished;tick++)
+            {
+                var feet=captain.Pose.Feet;
+                Vector3 delta=Vector3.right;
+                float nearest=float.PositiveInfinity;
+                foreach(var guard in guards)
+                {
+                    if(guard.Health.Dead) continue;
+                    var offset=crossing.Here(guard.Feet)-feet;
+                    if(offset.sqrMagnitude>=nearest) continue;
+                    nearest=offset.sqrMagnitude;
+                    delta=offset;
+                }
+                bool landed=feet.x>crossing.End.x+.18f;
+                captain.Input.Move=tick<132 || landed && nearest<1.14f ? Vector2.zero : Vector2.up;
+                captain.Input.Yaw=landed ? Bearing(delta) : 90;
+                captain.LastInput=Time.time;
+                if(landed && nearest<1.9f && ApplyFirearm(LocalId,new FirearmInput {
+                    Action=FirearmAction.Fire, Slot=2, Revision=captain.Bag.Revision,
+                    Direction=(delta+Vector3.up*(1.27f-EyeHeight)).normalized })) struck++;
+                Simulate(.02f);
+                if(tick%250==249)
+                {
+                    string line="";
+                    foreach(var g in guards) line+=$" {g.Health.HP}/{g.Action}@{g.Feet:F1}";
+                    Debug.Log($"Tactical {tick} captain {feet:F2}/{captain.Health.HP} hands {Watch.Poses[0].Health.HP}/{Watch.Poses[1].Health.HP} watch{line}");
+                }
+            }
+            Debug.Log($"Tactical outcome {fight.Stage}, swings {struck}, captain {captain.Health.HP}, hires {Watch.Poses[0].Health.HP}/{Watch.Poses[1].Health.HP}");
+            Verify(fight.Finished && struck>0,"boarding settles through combat");
+            Debug.Log("Tactical checks passed");
+            Application.Quit();
+        }
+
         IEnumerator BoardingTrial()
         {
             if(!boardingTest)

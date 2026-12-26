@@ -29,13 +29,14 @@ namespace PirateGame
 
         // Choose a reachable place to fight rather than walking to the
         // opponent's centre. Test both shoulders before circling behind.
-        Vector3 FightingSpot(Vector3 here,Vector3 target,int guard,ulong hire=0)
+        Vector3 FightingSpot(Vector3 here,Vector3 target,int guard,ulong hire=0,bool flank=false)
         {
             var direction=here-target;
             direction.y=0;
             direction.Normalize();
             float radius=guard<0 ? 1.03f : 1.18f;
             int preferred=(guard<0 ? hire==CrewWatch.Id(0) : guard%2==0) ? 1 : -1;
+            if(flank) direction=Quaternion.Euler(0,preferred*72,0)*direction;
             var space=new Passage(this,hire,guard);
             for(int n=0;n<12;n++)
             {
@@ -256,6 +257,51 @@ namespace PirateGame
             return new Vector3(lane*side,0,fight.Gate+(slot%2==0 ? -spread : spread));
         }
 
+        enum Defence { Front, Flank, Cover, Reserve }
+
+        // Only two bayonets close on one attacker. The second takes a
+        // shoulder. Refill ranks from the surviving watch on this deck.
+        Defence Assignment(int i,ulong target,Vector3 mark,float age)
+        {
+            var guards=Range.Watch[fight.Ship];
+            var guard=guards[i];
+            int alive=0,closer=0;
+            float gap=(crossing.Here(guard.Feet)-mark).sqrMagnitude;
+            for(int j=0;j<guards.Length;j++)
+            {
+                if(guards[j].Health.Disabled) continue;
+                alive++;
+                if(i==j || target==0 || attackers[j]!=target) continue;
+                float other=(crossing.Here(guards[j].Feet)-mark).sqrMagnitude;
+                if(other<gap || other==gap && j<i) closer++;
+            }
+            if(closer>=2) return Defence.Reserve;
+            if(gap>1.6f*1.6f && alive>2)
+            {
+                if(guard.Role==PatrolRange.WatchRole.Captain && age<6) return Defence.Reserve;
+                if(guard.Role==PatrolRange.WatchRole.Rifleman && age<MusketReload+3 && gap>2.4f*2.4f)
+                    return Defence.Cover;
+            }
+            return closer==0 ? Defence.Front : Defence.Flank;
+        }
+
+        bool ClearBarrel(int slot,Vector3 eye,Vector3 ray,float distance)
+        {
+            var guards=Range.Watch[fight.Ship];
+            var dir=ray.normalized;
+            for(int j=0;j<guards.Length;j++)
+            {
+                if(slot==j || guards[j].Health.Dead) continue;
+                var offset=crossing.Here(guards[j].Feet)-eye;
+                float along=Vector3.Dot(offset,dir);
+                if(along<=0 || along>=distance) continue;
+                var gap=dir*along-offset;
+                if(gap.y>0 && gap.y<CharacterBody.Height &&
+                    gap.x*gap.x+gap.z*gap.z<CharacterBody.Radius*CharacterBody.Radius) return false;
+            }
+            return true;
+        }
+
         // The shot, the step up from one knee and the rush share the authority's
         // clock. Delay the charge until a pirate actually reaches the plank.
         float invasion;
@@ -325,7 +371,8 @@ namespace PirateGame
                 {
                     if(contact && invasion>0 && now>=trigger &&
                         now-guard.ActionStart>=Boarding.LowerSeconds+.6f &&
-                        now>=fire[i] && (guard.FiredAt==0 || now-guard.FiredAt>=MusketReload))
+                        now>=fire[i] && (guard.FiredAt==0 || now-guard.FiredAt>=MusketReload) &&
+                        ClearBarrel(i,eye,ray,(aim-eye).magnitude))
                     {
                         fire[i]=now+.15f;
                         FireAtBoarder(ref guard,eye,ray);
@@ -333,6 +380,14 @@ namespace PirateGame
                     continue;
                 }
                 if(guard.Action==TaskAtSea.Rise && now-guard.ActionStart<Boarding.RiseSeconds) continue;
+                var duty=Assignment(i,target,mark,now-invasion);
+                if(duty==Defence.Reserve)
+                {
+                    thrust[i]=0;
+                    if(!inPlace) MoveGuard(i,post,dt,false);
+                    else guard.Action=TaskAtSea.Ready;
+                    continue;
+                }
                 if(contact && (mark-feet).sqrMagnitude<1.46f*1.46f)
                 {
                     guard.Action=TaskAtSea.Thrust;
@@ -351,13 +406,14 @@ namespace PirateGame
                 }
                 if(thrust[i]-now<=BayonetWindup) thrust[i]=0;
                 var local=crossing.There(mark);
-                if(contact && local.x*fight.Bank<fight.Beam-.32f)
-                    MoveGuard(i,FightingSpot(guard.Feet,local,i),dt,true);
+                if(contact && local.x*fight.Bank<fight.Beam-.32f && duty!=Defence.Cover)
+                    MoveGuard(i,FightingSpot(guard.Feet,local,i,flank:duty==Defence.Flank),dt,true);
                 else
                 {
                     // Hold the entry if the attackers have gone back for repairs.
                     guard.Action=TaskAtSea.Aim;
-                    if(contact && now>=fire[i] && (guard.FiredAt==0 || now-guard.FiredAt>=MusketReload))
+                    if(contact && now>=fire[i] && (guard.FiredAt==0 || now-guard.FiredAt>=MusketReload) &&
+                        ClearBarrel(i,eye,ray,ray.magnitude))
                     {
                         fire[i]=now+.25f;
                         FireAtBoarder(ref guard,eye,ray);
