@@ -39,6 +39,7 @@ namespace PirateGame.Journal
 
         static readonly Dictionary<char, Letter> letters = new Dictionary<char, Letter>();
         static readonly Dictionary<char, Letter> alternates = new Dictionary<char, Letter>();
+        static readonly Dictionary<char, Letter> captions = new Dictionary<char, Letter>();
 
         static void Add(char c, float width, string form, string alternate = null)
         {
@@ -46,8 +47,10 @@ namespace PirateGame.Journal
             if (alternate != null) alternates.Add(c, new Letter(width, alternate));
         }
 
-        internal static Letter Get(char c, bool alternate)
+        internal static Letter Get(char c, bool alternate, JournalHand.Script style)
         {
+            if (style == JournalHand.Script.Caption && captions.TryGetValue(c, out var simpler))
+                return simpler;
             if (alternate && alternates.TryGetValue(c, out var other)) return other;
             return letters.TryGetValue(c, out var letter) ? letter : letters['?'];
         }
@@ -171,6 +174,14 @@ namespace PirateGame.Journal
             Add('{', 8, "7 18 1 18 6 8 1 7 6 6 1 -3 7 -3");
             Add('}', 8, "0 18 6 18 1 8 6 7 1 6 6 -3 0 -3");
             Add('\u0060', 5, "1 18 1 16 3 14 4 13");
+
+            // Alternate pen paths for short labels. Reuse the journal's
+            // advances so the hand can change without moving the margins.
+            void Caption(char c, string path) => captions.Add(c, new Letter(letters[c].Width, path));
+            Caption('I', "0 19 -1 22 6 22 11 23/7 22 6 16 5 6 4 1/-1 0 2 2 8 -1 10 2");
+            Caption('d', "8 9 4 12 0 7 1 2 2 -2 7 1 8 9/9 22 9 13 7 1 10 0");
+            Caption('r', "1 10 2 8 1 3 1 0 2 6 5 11 8 9");
+            Caption('s', "7 9 3 12 -1 7 4 5 10 2 5 -2 1 1");
         }
     }
 }

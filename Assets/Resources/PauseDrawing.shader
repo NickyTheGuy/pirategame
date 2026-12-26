@@ -13,8 +13,13 @@ Shader "Hidden/PirateGame/PauseDrawing"
         sampler2D _BlitTexture, _Page;
         float4 _Lift; // page scale, return progress and current width in paper units
         sampler2D _Letters;
-        float4 _InkRect[4], _InkSample[4];
+        float4 _InkRect[6], _InkSample[6];
         float4 _Quill; // atlas texel size, pen start and absorption time
+        float4 _Hover;
+        float _HeaderY, _BackHover, _Turn;
+        sampler2D _Keys;
+        float4 _Sheet; // texel size, rows per column, total entries
+        float4 _KeySample[80]; // left edge, baseline, ink width, scale
 
         // Inverse depth varies linearly on a plane. Its second differences
         // pick out the direction of maximum bend on a curved surface.
@@ -233,7 +238,15 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float2 hatch = tex2D(_Hatches,uv).rg;
             float age = _Timing.x - _Timing.y*hatch.g/max(hatch.r,.0001);
             float pen = smoothstep(-.06,.04,age)*(.79+.21*smoothstep(.03,_Timing.z,age));
-            float ink = marks.r*pressure + bleed*.42 + saturate(shade+hatch.r*pen);
+            // Retrace the actual stroke order back to the upper left. The
+            // paper channel is untouched, including all its stains and fibres.
+            float undo = smoothstep(0,.68,_Turn);
+            float stop = lerp(1.09,-.09,undo);
+            float outline = smoothstep(-.08,.08,stop-marks.a);
+            float hatchLeft = smoothstep(-.055,.055,stop-hatch.g/max(hatch.r,.0001));
+            float ink = (marks.r*pressure + bleed*.42)*outline +
+                        saturate(shade*outline+hatch.r*pen*hatchLeft);
+            wash = max(wash,smoothstep(0,.35,_Turn));
             ink *= smoothstep(0,.22,_Timing.x);
             // Lay the ink over the grayscale exposure at full strength. Only
             // the surface beneath the marks fades from the scene to the paper.
@@ -275,18 +288,84 @@ Shader "Hidden/PirateGame/PauseDrawing"
             return mark.r * smoothstep(float3(0,.024,.17),float3(.024,.68,_Quill.w-touch),age);
         }
 
+        float3 keyList(float3 paper, float2 p, float2 stepX, float2 stepY)
+        {
+            float width = _Lift.w;
+            float gap = min(100, width*.07);
+            float extent = .90*min(737,width*.5-gap*.5-min(70,width*.05));
+            int column = p.x >= width*.5 ? 1 : 0;
+            float x = p.x - (column == 0 ? width*.5-gap*.5-extent : width*.5+gap*.5);
+            float pitch = 731/_Sheet.z;
+            int row = int(floor((p.y-127)/pitch));
+            if (row < 0 || row >= _Sheet.z || row + column*_Sheet.z >= _Sheet.w) return paper;
+            int side = x >= extent*.55 ? 1 : 0;
+            float4 sampleBox = _KeySample[row*4+column*2+side];
+            float sy = sampleBox.w;
+            float sx = min(sy,(extent*(side == 0 ? .55 : .45)-10)/sampleBox.z);
+            float span = sampleBox.z * sx;
+            float left = side == 0 ? 0 : extent-span;
+            float2 local = float2(x-left,p.y-(127+row*pitch+29));
+            if (local.x < -2 || local.x > span+2) return paper;
+
+            // Reveal the pen paths in overlapping lines down the two columns.
+            float start = .52 + .19*(row/_Sheet.z) + .048*column + .044*side;
+            float t = saturate((_Turn-start)/.19);
+            if (t <= 0) return paper;
+            float2 scale = _Sheet.xy/float2(sx,-sy);
+            float2 uv = _Sheet.xy * sampleBox.xy + local*scale;
+            float2 mark = tex2Dgrad(_Keys,uv,stepX*scale,stepY*scale).rg;
+            if (mark.r <= 0) return paper;
+            float age = t*1.14-mark.g/mark.r;
+            float fibre = noise(p*float2(.8,2.4));
+            float coverage = saturate(mark.r*(1.55+.38*fibre))*smoothstep(0,.08,age);
+            float3 ink = side == 0 ? float3(.21,.125,.067) : float3(.135,.073,.034);
+            return GammaToLinearSpace(lerp(LinearToGammaSpace(paper),ink,coverage));
+        }
+
         float3 lettering(float3 background, float2 uv)
         {
             float clock = _Timing.x - _Quill.z;
             float2 p = float2(uv.x*_Lift.w, (1-uv.y)*_Paper.y);
             float2 stepX = ddx(p), stepY = ddy(p);
-            [branch] if (clock <= 0 || p.x > 312 || p.y < 410) return background;
-            int row = p.y < 600 ? 0 : p.y < 718 ? 1 : p.y < 798 ? 2 : 3;
-            float4 rect = _InkRect[row];
+            [branch] if (_Turn > .52 && p.y >= 127)
+                background = keyList(background,p,stepX,stepY);
+            [branch] if (clock <= 0 || p.x > _InkRect[0].x + _InkRect[0].z + 8) return background;
+            // The original line stays on its baseline until it disappears.
+            // Restart the quill from the first stroke at the top of the sheet.
+            bool header = p.y < _HeaderY + 76;
+            float menu = 1-smoothstep(.01,.28,_Turn);
+            int row = p.y < _InkRect[1].y-8 ? 0 : p.y < _InkRect[2].y-6 ? 1 : p.y < _InkRect[3].y-6 ? 2 : 3;
+            if (header)
+            {
+                row = 2;
+                clock = .63*smoothstep(.25,.73,_Turn) + 3.5*smoothstep(.69,1,_Turn);
+            }
+            float wet = header ? _BackHover : _Hover[row];
+            float opacity = header ? 1 : menu;
+            int mark = row;
+            if (p.x < _InkRect[row].x - 5)
+            {
+                if (header)
+                {
+                    mark = 5;
+                    clock = 1.2*smoothstep(.22,.62,_Turn);
+                }
+                else
+                {
+                    mark = 4;
+                    opacity = menu;
+                    clock = .94*smoothstep(0,.93,wet);
+                    wet = 0;
+                }
+            }
+            [branch] if (clock <= 0 || opacity <= 0) return background;
+            float4 rect = _InkRect[mark];
+            if (mark == 4) rect.y = _InkRect[row].y + 5;
+            if (header && mark == 2) rect.y = _HeaderY;
             float2 local = p - rect.xy;
             [branch] if (any(local < -8) || any(local > rect.zw + 8)) return background;
 
-            float4 mapping = _InkSample[row];
+            float4 mapping = _InkSample[mark];
             float2 scale = mapping.zw * _Quill.xy;
             float2 dx = stepX*scale, dy = stepY*scale;
             float tooth = noise(p*1.6);
@@ -305,15 +384,34 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float farInk = .25*(deposit(at+float2(edge.x,0),dx,dy,clock).z + deposit(at-float2(edge.x,0),dx,dy,clock).z
                          + deposit(at+float2(0,edge.y),dx,dy,clock).z + deposit(at-float2(0,edge.y),dx,dy,clock).z);
             float load = core.x*1.1 + core.y*.12 + nearInk*1.28 + farInk*(.58+.68*tooth);
-            if (load < .001) return background;
+            // Additional ink follows the grain outwards. Use the original
+            // nib's coverage so it can also bleed during the first pen pass.
+            float bloom = smoothstep(0,1,wet);
+            [branch] if (bloom > 0)
+            {
+                float2 reach = scale * (1.25 + bloom*(.72 + .62*pulp));
+                float2 tangent = float2(reach.x,-reach.y)*.72;
+                float2 diagonal = reach*.72;
+                float wickOut = deposit(at+diagonal,dx,dy,clock).x + deposit(at-diagonal,dx,dy,clock).x
+                              + deposit(at+tangent,dx,dy,clock).x + deposit(at-tangent,dx,dy,clock).x;
+                float rim = deposit(at+float2(reach.x,0),dx,dy,clock).x + deposit(at-float2(reach.x,0),dx,dy,clock).x
+                          + deposit(at+float2(0,reach.y),dx,dy,clock).x + deposit(at-float2(0,reach.y),dx,dy,clock).x;
+                // The core already saturates. Half-load at the rim gives
+                // approximately 60% of the original increase in stroke area.
+                load += .50 * bloom * (.16 + .21*fibres) * (wickOut + rim + nearInk);
+            }
+            // A little bare paper around the pen keeps crossing rigging
+            // distinct from the strokes. Sample a coarser mip of the same path.
+            float2 margin = tex2Dgrad(_Letters,at,float2(scale.x*9,0),float2(0,scale.y*9)).rg;
+            float reserve = smoothstep(.01,.21,margin.r) * smoothstep(0,.18,clock-margin.g/max(.001,margin.r));
+            if (load < .001 && reserve < .001) return background;
             float gap = smoothstep(.71,.93,tooth*.62+fibres*.38);
-            float strength = saturate(load) * (.96 - gap*.35 - .11*(1-fibres));
-            float3 ink = float3(.174,.094,.044) * (.71 + .46*pulp + .42*tooth);
+            float strength = saturate(load) * (.96 - gap*.35 - .11*(1-fibres) + .035*bloom);
+            float3 ink = float3(.174,.094,.044) * (.71 + .46*pulp + .42*tooth) * (1-.23*bloom);
             // Lighten only paper immediately beneath and beside the writing.
             float3 base = LinearToGammaSpace(background);
-            float reserve = saturate(load*.86);
-            base = lerp(base, max(base,float3(.83,.756,.65)),reserve*.58);
-            return GammaToLinearSpace(lerp(base,ink,strength));
+            base = lerp(base, max(base,float3(.83,.756,.65)),max(reserve*.72,saturate(load*.86)*.58));
+            return lerp(background,GammaToLinearSpace(lerp(base,ink,strength)),opacity);
         }
 
         float4 Present(v2f_img i) : SV_Target

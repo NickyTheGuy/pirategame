@@ -9,10 +9,13 @@ namespace PirateGame.Journal
     // Layout once per text or pen change. Each page can be drawn independently.
     public sealed class JournalHand
     {
+        public enum Script { Journal, Caption }
+
         [Serializable]
         public struct Pen
         {
             public int Seed;
+            public Script Style;
             public float XHeightPixels, LineHeightPixels, LowercaseScale;
             public float SlantDegrees, Variation, Weight;
             public Color32 Ink;
@@ -96,9 +99,12 @@ namespace PirateGame.Journal
                 char accent = '\0';
                 if (i + 1 < text.Length && CharUnicodeInfo.GetUnicodeCategory(text[i + 1]) == UnicodeCategory.NonSpacingMark)
                     accent = text[++i];
-                float advance = QuillAlphabet.Get(c, false).Width;
+                float advance = QuillAlphabet.Get(c, false, pen.Style).Width;
                 float delta = (float)(2 * random.NextDouble() - 1) * pen.Variation;
-                advance *= c == ' ' ? 1.45f + .35f * delta : 1.08f + .16f * delta;
+                if (pen.Style == Script.Caption)
+                    advance *= c == ' ' ? 1.17f + .23f * delta : 1 + .11f * delta;
+                else
+                    advance *= c == ' ' ? 1.45f + .35f * delta : 1.08f + .16f * delta;
                 marks.Add(new Mark(c, accent, advance));
             }
         }
@@ -185,7 +191,7 @@ namespace PirateGame.Journal
                 bool small = Small(c);
                 bool next = i + 1 < end && Small(marks[i + 1].Character);
                 bool alternate = small && (Vary(1) > .24f || (c == 's' && !next));
-                var letter = QuillAlphabet.Get(c, alternate);
+                var letter = QuillAlphabet.Get(c, alternate, pen.Style);
                 drift = .81f * drift + Vary(.92f);
                 float baseline = y + (x / width - .5f) * rise + (drift + Vary(.58f)) * unit;
                 float slant = angle + wordSlant + Vary(.10f);
@@ -221,7 +227,7 @@ namespace PirateGame.Journal
                     if (s == 0 && small)
                     {
                         if (joined) nib.Join(exit, p, Vary(1.4f));
-                        else if (path[0].y >= 4 && c != 't')
+                        else if (pen.Style == Script.Journal && path[0].y >= 4 && c != 't')
                             nib.Join(Point(new Vector2(-2 + Vary(2), 1 + Vary(1))), p, Vary(1.6f));
                     }
                     if (path.Length == 1) nib.Dot(p);
@@ -243,7 +249,7 @@ namespace PirateGame.Journal
                 joined = small && next && Vary(1) < .88f;
                 if (small && !joined && !next)
                 {
-                    float length = 6 + Vary(3.5f);
+                    float length = pen.Style == Script.Caption ? 3 + Vary(1.5f) : 6 + Vary(3.5f);
                     nib.Join(exit, exit + unit * new Vector2(length, 3 + Vary(2)), Vary(2));
                 }
                 x += mark.Advance * unit;

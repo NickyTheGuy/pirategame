@@ -22,11 +22,13 @@ namespace PirateGame
         const float SettleSeconds = 2;
         const float Finish = DrawSeconds + SettleSeconds * Speed;
         const float ReturnSeconds = .62f;
+        const float KeysSeconds = .74f;
+        const float BleedSeconds = .29f, RecedeSeconds = .38f;
         const float PaperHeight = 900;
         const float StrokeSpacing = 28;
 
         readonly Material pen = new(Resources.Load<Shader>("PauseDrawing"));
-        readonly Texture2D letters;
+        readonly Texture2D letters, keys;
         readonly DeckSession deck;
         // Private randomness never consumes a roll from gameplay.
         readonly System.Random variations = new();
@@ -38,6 +40,10 @@ namespace PirateGame
         RenderTexture marks, hatches;
         Camera eyes;
         float elapsed, lift;
+        float turn, backHover;
+        Vector4 hover;
+        int pressed = -1;
+        internal bool ReadingKeys { get; private set; }
         bool captured;
         public bool ReadyToPlay => lift >= .5f;
 
@@ -47,10 +53,41 @@ namespace PirateGame
         static float PenClock(float time) =>
             time < DrawSeconds ? DrawSeconds * Ease(time / DrawSeconds) : time;
 
-        public PauseDrawing(DeckSession deck)
+        internal void Back()
+        {
+            ReadingKeys = false;
+            pressed = -1;
+        }
+
+        internal int Pointer(Vector2 pixel, bool down, bool up, bool active)
+        {
+            var p = new Vector2(pixel.x, Screen.height - pixel.y) * (PaperHeight / Screen.height);
+            bool ready = ReadingKeys ? turn >= .8f : turn <= .08f;
+            int target = active && ready && page != null && lift == 0 ?
+                PauseLettering.Hit(p, ReadingKeys, PenClock(elapsed) - PenClock(LetterStartSeconds * Speed)) : -1;
+            if (!active || down) pressed = target;
+            int clicked = up && pressed == target ? target : -1;
+            if (up) pressed = -1;
+            if (clicked == PauseLettering.Keys) ReadingKeys = true;
+            if (clicked == PauseLettering.Back) Back();
+            // Each word has its own capillary spread so a quick change of
+            // target lets one recede while the next one is still filling.
+            float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            float Wet(float value, bool on) =>
+                Mathf.MoveTowards(value, on ? 1 : 0, dt / (on ? BleedSeconds : RecedeSeconds));
+            for (int i = 0; i < 4; i++)
+                hover[i] = Wet(hover[i], i == target);
+            backHover = Wet(backHover, target == PauseLettering.Back);
+            pen.SetVector("_Hover", hover);
+            pen.SetFloat("_BackHover", backHover);
+            return clicked;
+        }
+
+        public PauseDrawing(DeckSession deck, (string action, string key)[] bindings)
         {
             this.deck = deck;
             letters = PauseLettering.Prepare(pen, PenClock(LetterStartSeconds * Speed), Finish);
+            keys = PauseKeys.Prepare(pen, bindings);
             pen.SetVector("_PaperFade", new Vector4(PaperStartSeconds, PenClock(DrawSeconds - PaperLeadSeconds * Speed), 0, 0));
             blotAngle = (float)variations.NextDouble()*2*Mathf.PI;
             renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing;
@@ -75,16 +112,26 @@ namespace PirateGame
                 lift = Mathf.MoveTowards(lift, returning ? 1 : 0, Time.unscaledDeltaTime * Speed / duration);
                 return lift < 1;
             }
-            if (!captured || scene == null) return true;
+            if (!captured) return true;
+            float step = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            float lastTurn = turn;
+            turn = Mathf.MoveTowards(turn, ReadingKeys ? 1 : 0, step / KeysSeconds);
+            if (elapsed >= Finish && lastTurn == turn) return true;
+            pen.SetFloat("_Turn", turn);
             var previous = RenderTexture.active;
             // A slow capture frame should not skip the start of the color drain.
-            float step = Mathf.Min(Time.unscaledDeltaTime, .05f) * Speed;
             if (page == null) Sketch();
-            else elapsed = Mathf.Min(elapsed + step, Finish);
+            else elapsed = Mathf.Min(elapsed + step * Speed, Finish);
             pen.SetVector("_Timing", new Vector4(PenClock(elapsed), DrawSeconds, SettleSeconds * Speed, DrainSeconds));
-            Graphics.Blit(scene.rt, page.rt, pen, 1);
+            Graphics.Blit(scene?.rt, page.rt, pen, 1);
             RenderTexture.active = previous;
-            if (elapsed >= Finish) ReleaseSource();
+            // Retain stroke times and the original paper until the book closes.
+            // The colour capture can go as soon as the drawing has settled.
+            if (elapsed >= Finish && scene != null)
+            {
+                scene.Release();
+                scene = null;
+            }
             return true;
         }
 
@@ -234,7 +281,9 @@ namespace PirateGame
             RenderPipelineManager.beginCameraRendering -= Enqueue;
             eyes = null;
             captured = false;
-            elapsed = lift = 0;
+            Back();
+            elapsed = lift = turn = backHover = 0;
+            hover = Vector4.zero;
             ReleaseSource();
             pen.SetTexture("_Page", null);
             page?.Release();
@@ -245,6 +294,7 @@ namespace PirateGame
         {
             Close();
             Object.Destroy(letters);
+            Object.Destroy(keys);
             Object.Destroy(pen);
         }
     }

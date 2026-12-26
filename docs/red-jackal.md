@@ -168,13 +168,17 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 Press **Esc** while walking, at a cannon or at the helm. If the pack, sea chest or Shipwright is open, **Esc** closes that panel first. The next press turns the current view into an ink drawing. Press **Esc** again to resume, or reverse the transition mid-stroke. Solo play resumes halfway through the return. A multiplayer crew keeps playing throughout.
 
-The director chose the [journal hand](journal-hand.md) for this pass. The supplied layout puts **Carry On** halfway down the left edge and groups **Adjust**, **Keys** and **Abandon** at the lower left. These labels are visual only. Use the main menu for settings. Hover, actions and a potential Old English treatment remain open for the director.
+The director chose the [journal hand](journal-hand.md) for the labels, edge flourish, back arrow and both columns of shortcuts. Hover over any label to draw the leaf from the left margin and let the strokes take up more ink. Move away and the lettering settles back to its original weight. A click takes effect when released over the same item.
+
+**Carry On** resumes play. **Abandon** quits the application immediately on release. **Adjust** has hover feedback only. Use Settings on the start screen for now. **Keys** retracts the scene drawing and writes the heading again at the top of the same sheet. It pairs the Settings controls and island survey shortcuts with their actions. The list is read-only. Click the arrow or the heading, or press **Esc**, to restore the drawing. In multiplayer the page stays local and the voyage continues.
+
+After the first hover and shortcut captures, the director chose about 40% less extra ink on hover and 10% tighter pair spacing. The print trial felt like a different writer, so the four main labels and the Keys sheet share a calligraphic hand. The smaller pairs have a slightly steadier slant. The arrow replaces the first chevron and the heading is redrawn in place.
 
 After reviewing the first capture, the director asked for a finer, looser hand. Settling means the ink spreads into the paper and keeps the extra width. The nib starts narrow, then ink reaches the surrounding fibres in two stages. Check the joins in **Carry On** and **Adjust** against the rigging.
 
 The director requested a 20% faster transition with a quicker middle and gentler ends. The first pen stroke starts 150 ms into the drawing. The lower entries follow at short intervals. The paper reaches full opacity at 1.15 seconds, 200 ms before the last background strokes. The ink then keeps spreading for two more seconds. The full return takes about 0.52 seconds and can start at any time. Slow frames can extend the opening.
 
-Mac playtests covered closing the inventory with Esc, reopening the drawing, reversing the fade, resizing to 960 × 540 and walking before the fade ended. In a 1440 × 900 cannon capture, all four words gained ink during settling and then held still. A second sailor kept moving on a local dedicated server. The journal checks passed. Windows rendering and the director’s review of the new pacing remain open.
+Mac playtests covered closing the inventory with Esc, reversing the fade, walking before the fade ended and keeping a second sailor moving on a dedicated server. The interactive pass covered all four hovers, leaving a row, returning from Keys by arrow and Esc, interrupting that transition, resizing to 960 × 540, resuming and quitting the player. Windows rendering remains unverified. The director will decide what Adjust opens in a later pass.
 
 ## Verification
 

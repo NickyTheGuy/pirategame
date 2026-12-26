@@ -36,7 +36,7 @@ namespace PirateGame
         public void Initialize(VoyageConnection connection)
         {
             voyage = connection;
-            drawing = new PauseDrawing(Deck);
+            drawing = new PauseDrawing(Deck, Bindings);
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
             // macOS can remember a window's render size even after entering fullscreen.
             if (Screen.fullScreen && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-screen-width") < 0)
@@ -77,6 +77,7 @@ namespace PirateGame
             if (voyage.Waiting) voyage.ReturnToMenu();
             else if (Deck.Playing)
             {
+                if (drawing.ReadingKeys) { drawing.Back(); return; }
                 if (Deck.InMenu && !Deck.Resuming) Deck.Resuming = true;
                 else
                 {
@@ -96,6 +97,12 @@ namespace PirateGame
         {
             if (Deck.Playing && Deck.DrawingVisible && !Deck.Shipyard.IsOpen)
             {
+                var mouse = Mouse.current;
+                int clicked = drawing.Pointer(mouse?.position.ReadValue() ?? Vector2.zero,
+                    mouse?.leftButton.wasPressedThisFrame == true, mouse?.leftButton.wasReleasedThisFrame == true,
+                    mouse != null && Application.isFocused && !Deck.Resuming);
+                if (clicked == PauseLettering.Resume) Deck.Resuming = true;
+                if (clicked == PauseLettering.Abandon) Application.Quit();
                 bool visible = drawing.Show(Deck.Resuming);
                 if (Deck.Resuming && Deck.InMenu && (!visible || drawing.ReadyToPlay))
                     SetMenu(false);

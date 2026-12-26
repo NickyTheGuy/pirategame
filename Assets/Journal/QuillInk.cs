@@ -12,6 +12,7 @@ namespace PirateGame.Journal
         readonly float[] firstTouch;
         public float Distance { get; private set; }
         readonly float unit, weight, opacity;
+        readonly bool calligraphic;
         public float Flow { get; set; }
 
         internal QuillInk(Color32[] pixels, int width, int height, float unit, JournalHand.Pen pen, float[] firstTouch)
@@ -22,6 +23,7 @@ namespace PirateGame.Journal
             this.height = height;
             this.unit = unit;
             weight = unit * pen.Weight;
+            calligraphic = pen.Style == JournalHand.Script.Caption;
             var tint = pen.Ink;
             opacity = tint.a;
             tint.a = 0;
@@ -58,7 +60,7 @@ namespace PirateGame.Journal
                 d - new Vector2(delta.x * .24f, delta.y * .22f + bend * unit), d, true);
         }
 
-        internal void Curve(Vector2 a, Vector2 b, Vector2 c, Vector2 d, bool hairline = false)
+        internal void Curve(Vector2 a, Vector2 b, Vector2 c, Vector2 d, bool hairline = false, float swell = 0)
         {
             float length = (b - a).magnitude + (c - b).magnitude + (d - c).magnitude;
             int n = Math.Max(3, Math.Min(48, (int)(length / (1.8f * unit))));
@@ -71,7 +73,16 @@ namespace PirateGame.Journal
                 Vector2 delta = p - prev;
                 float down = Mathf.Clamp01(-delta.y / (.05f + delta.magnitude) * 1.48f);
                 float pressure = hairline ? .145f : .176f + down * down * .66f;
+                if (calligraphic)
+                {
+                    // A slightly turned flat nib catches the diagonal, and
+                    // leaves a narrow return stroke when the hand lifts.
+                    float edge = Mathf.Abs(.40f * delta.x + .92f * delta.y) / (.05f + delta.magnitude);
+                    pressure = hairline ? .21f : .14f + .61f * down * down + .24f * edge;
+                }
                 pressure *= .79f + .74f * t * u;
+                // A broad ornamental stroke opens the nib and returns to a point.
+                if (swell > 0) pressure = .12f + swell * Mathf.Sin(Mathf.PI * t);
                 Segment(prev, p, i == 1 ? pressure * .76f : last, pressure);
                 prev = p;
                 last = pressure;

@@ -35,6 +35,15 @@ namespace PirateGame.Journal
             for (int c = 33; c <= 126; c++)
                 Require(Render(((char)c).ToString()) != 0, "Missing ASCII character " + c);
 
+            const string heading = "Keys";
+            int cursive = Render(heading);
+            pen.Style = JournalHand.Script.Caption;
+            int caption = Render(heading);
+            Require(cursive != caption && caption == Render(heading), "Unstable or missing menu hand");
+            Require(Render("I") != Render("J") && Render("F11") != Render("F1"), "Ambiguous shortcuts");
+            pen.Style = JournalHand.Script.Journal;
+            Require(first == Render(entry), "Menu lettering changed the logbook");
+
             string longWord = new string('W', 130);
             var book = new JournalHand(longWord, width, height, pen);
             Require(book.PageCount > 1, "Long words did not wrap");
