@@ -47,14 +47,19 @@ namespace PirateGame
                     pair.Value.Pose.Feet=crossing.Here(new PrizeHold(0).Landing+Vector3.right*(pair.Key==1 ? -.41f : .41f));
                 prizeStep++;
             }
-            if(prizeStep==2 && cargo.Items[1].Held)
+            if(prizeStep!=2 || !fight.Recalling) return;
+            // Stage the captain back first. The second player is still on the
+            // plank for a full second, with no second release order.
+            prizeClock+=Time.fixedDeltaTime;
+            if(prizeClock<.5f) return;
+            crew[1].Pose.Feet=new Vector3(0,DeckLayout.Hold,-3.83f);
+            if(prizeClock<1.5f)
             {
-                prizeClock+=Time.fixedDeltaTime;
-                if(prizeClock<1.5f) return;
-                foreach(var pair in crew)
-                    pair.Value.Pose.Feet=new Vector3(0,DeckLayout.Hold,-3.43f+(pair.Key==1 ? -.4f : .4f));
-                prizeStep++;
+                crew[2].Pose.Feet=crossing.Plank(.54f);
+                return;
             }
+            crew[2].Pose.Feet=new Vector3(0,DeckLayout.Hold,-3.03f);
+            prizeStep++;
         }
 
         void HirePorters()
@@ -82,15 +87,20 @@ namespace PirateGame
             Verify(cargo.Items.Count==6,"network prize aboard");
             // Send the original shelf revision even if the competing claim
             // already arrived. A slow second client must exercise stale pickup.
-            RequestCargo(new CargoRequest {Id=cargo.Items[1].Data.Id,Revision=0});
-            while((!receivedShelves || !PrizeCargo.ByRack(LocalFeet)) && Time.realtimeSinceStartup<until)
-                yield return null;
-            Verify(receivedShelves,"arrived at rack");
+            int id=cargo.Items[1].Data.Id;
+            RequestCargo(new CargoRequest {Id=id,Revision=0});
+            while(cargo.Find(id)?.Held!=true && Time.realtimeSinceStartup<until) yield return null;
+            if(LocalId==fight.Captain) OrderGrapple();
+            while(!fight.Recalling && Time.realtimeSinceStartup<until) yield return null;
+            Verify(fight.Recalling && fight.Bridged,"shared recall");
+            while((fight.Active || cargo.Items.Count!=1 || !receivedShelves || !PrizeCargo.ByRack(LocalFeet)) &&
+                Time.realtimeSinceStartup<until) yield return null;
+            Verify(!fight.Active && receivedShelves && cargo.Items.Count==1,"release after second player");
             Debug.Log("Cargo race winner "+Carrying);
             if(Carrying) Verify(UseCargo(),"network delivery");
-            while(cargo.Items[1].Data.Place!=Stowage.Rack && Time.realtimeSinceStartup<until) yield return null;
-            LookAtCargo(cargo.Items[1]);
-            Verify(UseCargo() && OpenCargo==cargo.Items[1] && cargo.Items.Count==6 && !Carrying,$"shared inspection {LocalFeet}, {cargo.Items[1].Data.Place}, received {receivedShelves}, open {OpenCargo?.Title}");
+            while(cargo.Find(id)?.Data.Place!=Stowage.Rack && Time.realtimeSinceStartup<until) yield return null;
+            LookAtCargo(cargo.Find(id));
+            Verify(UseCargo() && OpenCargo==cargo.Find(id) && !Carrying,"shared inspection after recall");
             CloseInventory();
             Debug.Log("Network cargo passed");
             yield return new WaitForSeconds(.75f);
@@ -121,6 +131,66 @@ namespace PirateGame
             if(inbound) System.Array.Reverse(points);
             foreach(var p in points) WalkPrize(p);
             if(inbound) WalkPrize(new Vector3(fight.Side*1.14f,0,Boarding.Lane));
+        }
+
+        void CheckEmptyRecall()
+        {
+            PrizeFixture(2);
+            Simulate(.02f);
+            Simulate(.02f);
+            Verify(crossing.Won,"port recall fixture");
+            // One outbound hand halfway over, the other waiting on our deck.
+            advance[0]=.5f;
+            Watch.Poses[0].Feet=crossing.Plank(.54f);
+            Verify(ApplyGrapple(LocalId,true) && fight.Recalling,"recall on outbound plank");
+            for(int n=0;fight.Active && n<90;n++)
+            {
+                float before=advance[0];
+                Simulate(.02f);
+                Verify(advance[0]<before && advance[1]==0,"turn back immediately, no fresh trip");
+            }
+            Verify(!fight.Active && cargo.Items.Count==3,"no empty return takes a prize");
+            Debug.Log("Empty recall passed");
+        }
+
+        IEnumerator MixedRecall()
+        {
+            cargo.Reset();
+            PrizeFixture(5);
+            yield return new WaitForSeconds(.3f);
+            // Stagger the second hand so the first has lifted a crate and the
+            // second is still descending when the captain calls them home.
+            for(int i=0;i<2;i++)
+            {
+                advance[i]=1;
+                Watch.Poses[i].Feet=crossing.Here(fight.Entry);
+                trips[i]=new Trip { Goal=Stop.Gate, Pause=i*.8f };
+            }
+            for(int n=0;n<500 && cargo.Load(CrewWatch.Id(0))==null;n++) Simulate(.02f);
+            var delivery=cargo.Load(CrewWatch.Id(0));
+            Verify(delivery!=null && cargo.Load(CrewWatch.Id(1))==null &&
+                trips[1].Goal==Stop.Bottom,"one loaded hire and one on stairs");
+            Verify(ApplyGrapple(LocalId,true) && fight.Recalling && WaitingCargo()==null,"recall in hold");
+            Simulate(.02f);
+            Verify(trips[1].Returning && trips[1].Goal==Stop.Head,"turn around on stairs");
+            bool pictured=false;
+            for(int i=0;i<150 && fight.Active;i++)
+            {
+                Verify(cargo.Load(CrewWatch.Id(1))==null && Range.Brigs[5].Boarded,"return empty over live bridge");
+                if(!pictured && advance[0]>.3f && advance[0]<.74f)
+                {
+                    pictured=true;
+                    yield return new WaitForEndOfFrame();
+                    var p=Watch.Poses[0].Feet;
+                    CrewPlaytest.Picture(view,"Recall",p+new Vector3(-2.4f,2.5f,3.1f),p+Vector3.up*1.2f);
+                }
+                yield return new WaitForSeconds(.06f);
+            }
+            Verify(!fight.Active && advance[0]==0 && advance[1]==0 && cargo.Items.Count==1 &&
+                delivery.Home && delivery.Held,"release with only the load already taken");
+            yield return new WaitForSeconds(6);
+            Verify(delivery.Data.Place==Stowage.Rack,"finish delivery after cast-off");
+            Debug.Log("Mixed recall passed");
         }
 
         IEnumerator CargoTrial()
@@ -166,14 +236,19 @@ namespace PirateGame
                     Verify(UseCargo() && box.Data.Place==Stowage.Plank,"drop on plank");
                     LookAtCargo(box);
                     Verify(UseCargo() && Carrying,"recover on plank");
+                    Verify(ApplyGrapple(LocalId,true) && fight.Recalling && fight.Bridged && Carrying,
+                        "captain still carrying on plank");
+                    Verify(!ApplyGrapple(LocalId,true) && fight.Active,"no release override");
                     WalkPrize(fight.Near);
                     WalkPrize(new Vector3(1.14f,0,Boarding.Lane));
+                    yield return new WaitForFixedUpdate();
+                    Verify(!fight.Active && Carrying && box.Home,"release after captain returns");
                 }
                 else ToPrize(true);
                 if(tier==1)
                 {
-                    CastOff();
-                    Verify(Carrying && box.Home,"retain across rail");
+                    Verify(ApplyGrapple(LocalId,true) && !fight.Active && Carrying && box.Home,
+                        "immediate cast-off with everyone aboard");
                 }
                 WalkPrize(new Vector3((tier==1 ? -1 : 1)*1.14f,0,3.16f));
                 WalkPrize(new Vector3(0,0,3.16f));
@@ -202,7 +277,7 @@ namespace PirateGame
                 Verify(cargo.Items.Count==tier+1,"leave remaining prize");
                 Debug.Log("Cargo walk passed tier "+tier);
             }
-            // Cast off with a crate still in the carrier’s hands on the plank.
+            // Unclaimed cargo stays behind. No new claim after the recall.
             PrizeFixture(3);
             yield return new WaitForSeconds(.18f);
             ToPrize(false);
@@ -213,8 +288,14 @@ namespace PirateGame
             WalkPrize(crossing.Here(fight.Entry));
             WalkPrize(crossing.End);
             WalkPrize(crossing.Plank(.32f));
-            Verify(ApplyGrapple(LocalId,true) && !Carrying && cargo.Items.Count==3,"leave plank cargo");
+            Verify(UseCargo() && !Carrying,"leave a crate on the plank");
+            Verify(ApplyGrapple(LocalId,true) && fight.Recalling && !UseCargo(),"recall closes pickup");
+            WalkPrize(fight.Near);
+            WalkPrize(new Vector3(1.14f,0,Boarding.Lane));
+            yield return new WaitForFixedUpdate();
+            Verify(!fight.Active && cargo.Items.Count==3,"leave loose plank cargo");
             HirePorters();
+            CheckEmptyRecall();
             PrizeFixture(1);
             Time.timeScale=2;
             bool pictured=false;
@@ -249,24 +330,7 @@ namespace PirateGame
             Verify(UseCargo() && shelf.Data.Place==Stowage.Loose,"put down displaced cargo");
             CastOff();
             Verify(cargo.Items.Count==8,"retain exactly eight after cast-off");
-            // When the lines come off during a run, the sailor already on
-            // the Jackal must still walk downstairs before the box opens.
-            cargo.Reset();
-            PrizeFixture(5);
-            yield return new WaitForSeconds(.3f);
-            int arrived=-1;
-            for(int i=0;i<280 && arrived<0;i++)
-            {
-                yield return new WaitForSeconds(.08f);
-                for(int j=0;j<2;j++)
-                    if(cargo.Load(CrewWatch.Id(j))!=null && advance[j]<=0 && trips[j].Goal==Stop.Turn) arrived=j;
-            }
-            Verify(arrived>=0,"hire returned across rail");
-            var delivery=cargo.Load(CrewWatch.Id(arrived));
-            CastOff();
-            Verify(delivery.Home && delivery.Held,"keep returning hire cargo sealed");
-            yield return new WaitForSeconds(6);
-            Verify(delivery.Data.Place==Stowage.Rack,"finish delivery after cast-off");
+            yield return MixedRecall();
             Debug.Log("Cargo test passed");
             Application.Quit();
         }

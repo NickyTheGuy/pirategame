@@ -16,7 +16,7 @@ namespace PirateGame
         internal float Clock, Duration;
         internal bool Active => Stage!=Phase.Free;
         internal bool Finished => Stage==Phase.Victory || Stage==Phase.Defeat;
-        internal bool Bridged;
+        internal bool Bridged, Recalling;
         internal int Tier => Ship/2;
         internal int Bank => -Side*Ahead;
         internal float Gate => PatrolRange.Gate(Tier);

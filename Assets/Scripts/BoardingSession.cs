@@ -39,6 +39,7 @@ namespace PirateGame
         // player can never release a line or start a second attack.
         void OrderGrapple()
         {
+            if(fight.Recalling) return;
             bool release=fight.Stage==Phase.Victory;
             if(solo) ApplyGrapple(LocalId,release);
             else if(network.IsConnectedClient)
@@ -71,9 +72,10 @@ namespace PirateGame
                 Battery.Held(id)>=0) return false;
             if(release)
             {
-                if(fight.Stage!=Phase.Victory ||
+                if(fight.Stage!=Phase.Victory || fight.Recalling ||
                     (crew.ContainsKey(fight.Captain) && id!=fight.Captain)) return false;
-                CastOff();
+                fight.Recalling=true;
+                if(EveryoneAboard()) CastOff();
                 return true;
             }
             if(fight.Active || !Boarding.Find(sailing.Ship,Range,out var choice)) return false;
@@ -164,6 +166,18 @@ namespace PirateGame
             workers=AvailableHands();
         }
 
+        // The moving plank and the steps must be clear before the board comes
+        // in. Players walk back under their own control. A fallen sailor can
+        // respawn aboard normally during victory, and disconnects leave crew.
+        bool EveryoneAboard()
+        {
+            foreach(var sailor in crew.Values)
+                if(crossing.Away(sailor.Pose.Feet)) return false;
+            for(int i=0;i<Crew.Capacity;i++)
+                if(Watch.Poses[i].Recruit!=0 && (advance[i]>0 || crossing.Away(Watch.Poses[i].Feet))) return false;
+            return true;
+        }
+
         void CastOff()
         {
             if(fight.Stage==Phase.Victory) FinishCargo();
@@ -220,7 +234,7 @@ namespace PirateGame
             if(fight.Finished)
             {
                 fight.Clock+=dt;
-                if(fight.Stage==Phase.Defeat && fight.Progress>=1) CastOff();
+                if(fight.Stage==Phase.Defeat && fight.Progress>=1 || fight.Recalling && EveryoneAboard()) CastOff();
                 return;
             }
             if(fight.Bridged) { fight.Clock+=dt; return; }
@@ -290,7 +304,7 @@ namespace PirateGame
             ref var p=ref Watch.Poses[i];
             if(fight.Stage==Phase.Victory)
             {
-                if(fight.Clock<Boarding.CheerSeconds) p.Action=TaskAtSea.Cheer;
+                if(!fight.Recalling && fight.Clock<Boarding.CheerSeconds) p.Action=TaskAtSea.Cheer;
                 else HaulPrize(i,dt);
                 return;
             }

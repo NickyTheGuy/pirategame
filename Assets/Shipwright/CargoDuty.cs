@@ -28,7 +28,7 @@ namespace PirateGame
 
         Parcel WaitingCargo()
         {
-            if(cargo.Space()<0) return null;
+            if(fight.Recalling || cargo.Space()<0) return null;
             foreach(var box in cargo.Items)
                 if(box.Data.Place==Stowage.Enemy || box.Data.Place==Stowage.Foreign &&
                     Reachable(box,crossing.Here(new PrizeHold(fight.Tier).Landing),crossing)) return box;
@@ -77,15 +77,27 @@ namespace PirateGame
                 trip=new Trip {Goal=Stop.Board};
                 return true;
             }
-            if(!trip.Returning)
-            {
-                trip.Returning=true;
-                if(advance[i]<1) trip.Goal=Stop.Board;
-                else if(trip.Goal>Stop.Gate) trip.Goal--;
-                else trip.Goal=Stop.Gate;
-            }
+            TurnHome(i);
             HaulPrize(i,dt);
             return false;
+        }
+
+        // Reverse the current leg. On the stairs retrace the last landing,
+        // on the bridge keep the exact crossing progress, and in the gun
+        // lanes reach the clear strip between hatches before heading out.
+        void TurnHome(int i)
+        {
+            ref var trip=ref trips[i];
+            if(trip.Returning || advance[i]==0) return;
+            trip.Pause=0;
+            trip.Returning=true;
+            if(advance[i]<1) trip.Goal=Stop.Board;
+            else if(trip.Goal>Stop.Gate) trip.Goal--;
+            else
+            {
+                var here=crossing.There(Watch.Poses[i].Feet);
+                trip.Goal=Mathf.Abs(here.z-fight.Gate)>.45f ? Stop.Gate : Stop.Entry;
+            }
         }
 
         internal void RejoinBoarding(int i)
@@ -123,6 +135,11 @@ namespace PirateGame
             ref var p=ref Watch.Poses[i];
             ref var trip=ref trips[i];
             p.Action=TaskAtSea.Ready;
+            if(fight.Recalling && !trip.Returning)
+            {
+                if(advance[i]==0) return;
+                TurnHome(i);
+            }
             if(trip.Pause>0) { trip.Pause-=dt; return; }
             var id=CrewWatch.Id(i);
             var box=cargo.Load(id);

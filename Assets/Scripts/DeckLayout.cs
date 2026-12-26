@@ -96,6 +96,10 @@ namespace PirateGame
                     Mathf.Abs(x)<=Boarding.Rail && Boarding.StepHeight(x)>from.y+.28f) return false;
                 if(Crossing.Fight.Bridged && (from.y>=0 || Crossing.Away(from)))
                 {
+                    // Keep the return path open, but stop new outbound trips.
+                    int side=Crossing.Fight.Side;
+                    if(Crossing.Fight.Recalling && from.x*side<=Boarding.Rail && x*side>Boarding.Rail)
+                        return false;
                     if(Crossing.Floor(new Vector3(x,0,z),out float landing))
                     {
                         if(Crossing.Won && from.x*Crossing.Fight.Side>Crossing.End.x*Crossing.Fight.Side &&

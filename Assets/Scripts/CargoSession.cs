@@ -25,19 +25,19 @@ namespace PirateGame
             _ => box.Data.Feet
         };
 
-        static bool Reachable(Parcel box,Vector3 feet,BoardingDeck span)
+        bool Reachable(Parcel box,Vector3 feet,BoardingDeck span)
         {
             if(box==null || box.Held) return false;
             var p=box.Data.Place;
             if(p==Stowage.Rack) return PrizeCargo.ByRack(feet);
+            if(p is Stowage.Enemy or Stowage.Foreign or Stowage.Plank && (!span.Won || fight.Recalling))
+                return false;
             if(p==Stowage.Enemy)
             {
-                if(!span.Won) return false;
                 var local=span.There(feet);
                 var hold=new PrizeHold(span.Fight.Tier);
                 return hold.OnStairs(local) && local.y<hold.Floor+.27f;
             }
-            if(p is Stowage.Foreign or Stowage.Plank && !span.Won) return false;
             var d=Location(box,span)-feet;
             return Mathf.Abs(d.y)<1.36f && d.sqrMagnitude<2.15f*2.15f;
         }

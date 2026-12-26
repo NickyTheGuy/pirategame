@@ -64,6 +64,15 @@ namespace PirateGame
                     p.Input.Yaw=90;
                     p.LastInput=Time.time;
                 }
+            if(trialStep==3 && fight.Recalling)
+            {
+                // The release order no longer teleports the captain back.
+                // Use the same movement input as on the outbound crossing.
+                var captain=crew[fight.Captain];
+                captain.Input.Move=captain.Pose.Feet.x>1.25f ? Vector2.up : Vector2.zero;
+                captain.Input.Yaw=270;
+                captain.LastInput=Time.time;
+            }
             if(trialStep==3 && !fight.Active)
             {
                 Verify(!Range.Brigs[0].Boarded,"cast off");
@@ -232,7 +241,7 @@ namespace PirateGame
                             won=true;
                         }
                         if(LocalFeet.x>5) walked=true;
-                        if(fight.Clock>4.6f && LocalId==fight.Captain)
+                        if(!fight.Recalling && fight.Clock>4.6f && LocalId==fight.Captain)
                         {
                             Verify(walked,"player crossed bridge");
                             OrderGrapple();
