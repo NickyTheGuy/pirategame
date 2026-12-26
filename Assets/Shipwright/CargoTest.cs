@@ -115,20 +115,37 @@ namespace PirateGame
             while((waitingMove || !OpenCargo.Contents[0].Empty) && Time.realtimeSinceStartup<until) yield return null;
             Verify(!waitingMove && OpenCargo.Contents[0].Empty && OpenCargo.Contents[1].Kind==Item.Linen &&
                 (Bag[7].Empty || Bag[7].Kind==Item.Planks && Bag[7].Count==first.Count),"shared withdrawal");
-            int before=Bag[7].Count;
+            int before=CountWood(Bag);
             Debug.Log("Network cargo planks "+before);
             Verify(!BreakDownCargo(),"cannot dismantle with linen inside");
+            int revision=OpenCargo.Data.Revision;
             yield return new WaitForSeconds(.7f);
             if(LocalId==1) Verify(TakeGood(1),"take last goods");
-            while((waitingMove || !OpenCargo.Empty) && Time.realtimeSinceStartup<until) yield return null;
-            Verify(OpenCargo.Empty && BreakDownCargo(),"race to salvage the same empty crate");
+            bool delay=HasFlag("-lateSalvage");
+            while(Time.realtimeSinceStartup<until)
+            {
+                var box=OpenCargo;
+                if(box!=null) revision=box.Data.Revision;
+                if(!waitingMove && (box==null || (box.Empty && !delay))) break;
+                yield return null;
+            }
+            // Both snapshots can arrive in one frame. The peer may already
+            // have removed the crate and closed this client's inspection.
+            bool late=OpenCargo==null;
+            if(late)
+            {
+                Verify(!waitingMove && !InventoryOpen && cargo.Find(id)==null,"peer cleared the rack");
+                Verify(SubmitMove(new MoveRequest {Salvage=true,PersonalRevision=Bag.Revision,
+                    ParcelId=id,ParcelRevision=revision}),"submit stale salvage claim");
+            }
+            else Verify(!delay && BreakDownCargo(),"race to salvage the same empty crate");
             while((waitingMove || InventoryOpen || cargo.Find(id)!=null) &&
                 Time.realtimeSinceStartup<until) yield return null;
-            int planks=0;
-            for(int i=Inventory.Keys;i<Inventory.Personal;i++) if(Bag[i].Kind==Item.Planks) planks+=Bag[i].Count;
+            int gained=CountWood(Bag)-before;
             Verify(!waitingMove && !InventoryOpen && cargo.Find(id)==null &&
-                (planks==before || planks==before+2),"rack cleared on both clients");
-            Debug.Log("Network salvage gained "+(planks-before));
+                (gained==0 || (!late && gained==2)),"rack cleared on both clients");
+            if(late) Debug.Log("Late salvage claim awarded no planks");
+            Debug.Log("Network salvage gained "+gained);
             Debug.Log("Network cargo passed");
             yield return new WaitForSeconds(.75f);
             Application.Quit();
