@@ -38,6 +38,9 @@ namespace PirateGame
             else ghost.style.display=DisplayStyle.None;
         }
 
+        bool RepairSlot(int id) => deck.ChestOpen &&
+            (id==Inventory.Personal+Inventory.PlankSlot || id==Inventory.Personal+Inventory.LinenSlot);
+
         void Pictures()
         {
             int used=0;
@@ -52,7 +55,7 @@ namespace PirateGame
                     pictures.Add(image);
                 }
                 var p=quick ? new Vector2(9+i*78,43) : deck.OpenCargo!=null ? PrizeSlot(i) : SlotOrigin(i);
-                if(TradeGoods.HasModel(item) && At(i).Count>1)
+                if(TradeGoods.HasModel(item) && (At(i).Count>1 || RepairSlot(i)))
                     Place(pictures[used++],item,p.x+8,p.y+1,Size-17);
                 else Place(pictures[used++],item,p.x+3,p.y+4,(quick?72:Size)-7);
             }
@@ -178,9 +181,9 @@ namespace PirateGame
                 return new Vector2(40+(id-Inventory.Keys)%5*Pitch,311+(id-Inventory.Keys)/5*Pitch);
             int cell=id-Inventory.Personal;
             if(cell<Inventory.JackalArms) return new Vector2(590+cell%3*Pitch,153+cell/3*Pitch);
-            cell-=Inventory.JackalArms;
-            if(cell<Inventory.JackalBalls) return new Vector2(884+cell*Pitch,153);
-            int cargo=cell-Inventory.JackalBalls;
+            if(cell<Inventory.PlankSlot) return new Vector2(884+(cell-Inventory.JackalArms)*Pitch,153);
+            if(cell<=Inventory.LinenSlot) return new Vector2(884+(cell-Inventory.PlankSlot)*Pitch,311);
+            int cargo=cell-Inventory.LinenSlot-1;
             return new Vector2(590+cargo%5*Pitch,409+ExtraRow+cargo/5*Pitch);
         }
 
@@ -234,6 +237,15 @@ namespace PirateGame
             if(id<Inventory.Personal && deck.ChestOpen) { start=Inventory.Personal; end=Count; }
             else if(id>=Inventory.Keys && id<Inventory.Personal) { start=0; end=Inventory.Keys; }
             var held=At(id);
+            if(start==Inventory.Personal)
+            {
+                int reserved=deck.Chest.SupplySlot(held.Kind);
+                if(reserved>=0 && deck.Chest[reserved].Count<held.Limit)
+                {
+                    Drop(Inventory.Personal+reserved,one);
+                    return;
+                }
+            }
             int empty=None;
             for(int i=start;i<end;i++)
             {
@@ -274,10 +286,10 @@ namespace PirateGame
                 c.Box(x+3,y+3,20,20,active ? Aqua : Ink);
                 c.Text(x+13,y+13,15,(id+1).ToString(),active ? Deep : Brass,true,true);
             }
-            if(stack.Count>1)
+            if(stack.Count>1 || RepairSlot(id))
             {
                 c.Box(x+size-30,y+size-24,27,21,Deep);
-                c.Text(x+size-17,y+size-14,16,stack.Count.ToString(),Paper,true,true);
+                c.Text(x+size-17,y+size-14,16,stack.Count.ToString(),stack.Empty ? Red : Paper,true,true);
             }
         }
 
@@ -309,7 +321,10 @@ namespace PirateGame
                 c.Text(783,50,16,"RED JACKAL",Brass,true);
                 Group(c,"Armory",590,126,284,deck.Chest,0,deck.Chest.Armory);
                 Group(c,"Cannonballs",884,126,186,deck.Chest,deck.Chest.Armory,deck.Chest.Cannonballs);
-                Group(c,"Loot",590,382+ExtraRow,480,deck.Chest,deck.Chest.Armory+deck.Chest.Cannonballs,deck.Chest.Loot);
+                c.Text(884,284,20,"Repairs",Paper,true);
+                c.Text(928,418,16,"Planks",Muted,true,true);
+                c.Text(1026,418,16,"Linen",Muted,true,true);
+                Group(c,"Loot",590,382+ExtraRow,480,deck.Chest,deck.Chest.LootStart,deck.Chest.Loot);
             }
             int right=Width-44;
             c.Line(right-9,35,right+9,53,3,hover==Close ? Paper : Brass);
@@ -335,7 +350,8 @@ namespace PirateGame
                 c.Text(40,Height-49,Stack.IsWeapon(stack.Kind)?21:25,stack.Name,Paper,true);
                 string type=Stack.IsCutlass(stack.Kind) ? $"Melee   {Gunnery.PatrolRange.CutDamage(stack.Kind)} damage" :
                     Stack.IsFirearm(stack.Kind) ? (stack.Spent ? "Unloaded" : "Loaded") :
-                    stack.Gear ? "Equipment" : stack.Kind is Item.Cannonball or Item.MusketAmmo or Item.PistolAmmo ? "Ammunition" : "Loot";
+                    stack.Gear ? "Equipment" : stack.Kind is Item.Planks or Item.Linen ? "Repairs" :
+                    stack.Kind is Item.Cannonball or Item.MusketAmmo or Item.PistolAmmo ? "Ammunition" : "Loot";
                 c.Text(244,Height-48,16,stack.Gear ? type : $"{type}   {stack.Count}/{stack.Limit}",Muted);
             }
             else

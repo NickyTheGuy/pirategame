@@ -263,7 +263,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Step(Crew crew, HullDamage hull, GunBattery battery, PatrolRange range, Ocean.Frame frame,float dt)
+        internal void Step(Crew crew, HullDamage hull, Inventory stores, GunBattery battery, PatrolRange range, Ocean.Frame frame,float dt)
         {
             for(int gun=0;gun<lastShot.Length;gun++)
             {
@@ -301,7 +301,7 @@ namespace PirateGame.Shipwright
                 if(deck && deck.BoardingActive)
                 {
                     if(deck.SaveShip && deck.HomeForRepair(i,dt))
-                        Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
+                        Control(hand,w,other,ref pose,hull,stores,battery.EmptyMask,dt);
                     else if(!deck.SaveShip)
                     {
                         if(w.section>=0) Release(w,battery,hull);
@@ -312,7 +312,7 @@ namespace PirateGame.Shipwright
                     }
                 }
                 else if(deck && deck.FinishDelivery(i,dt)) continue;
-                else if(w.order==Duty.Shipwright) Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
+                else if(w.order==Duty.Shipwright) Control(hand,w,other,ref pose,hull,stores,battery.EmptyMask,dt);
                 else if(w.order==Duty.Gunner) Shoot(hand,w,other,ref pose,battery,range,frame,dt);
                 else Lookout(w,ref pose,battery.EmptyMask,dt);
             }
@@ -329,13 +329,14 @@ namespace PirateGame.Shipwright
         internal bool WalkLane(int i,Vector3 target,float dt) =>
             Walk(team[i],ref Poses[i],NearestStop(target),deck.Battery.EmptyMask,dt);
 
-        static void Control(Hand hand,Worker w,Worker other,ref WatchPose pose,HullDamage hull,int empty,float dt)
+        static void Control(Hand hand,Worker w,Worker other,ref WatchPose pose,HullDamage hull,Inventory stores,int empty,float dt)
         {
             // Reserve a job en route without locking a human out of the actual patch.
             int dest= w.home;
             float worst=0;
             int target=-1;
-            for(int i=0;i<HullDamage.Count;i++)
+            int sections=stores.SupplyCount(Item.Planks)>0 ? HullDamage.Count : 0;
+            for(int i=0;i<sections;i++)
             {
                 ref var s=ref hull.Sections[i];
                 if(!s.CanPatch || (s.Worker!=0 && s.Worker!=w.Id) || i==other.section) continue;
@@ -356,7 +357,7 @@ namespace PirateGame.Shipwright
                 else if(hull.Water>0) { input=HullDamage.Bail;pose.Action=TaskAtSea.Bail; }
             }
             var p=pose.Feet;
-            hull.Work(w.Id,p.x,p.y,p.z,input,dt*(float)hand.Rate(Duty.Shipwright));
+            hull.Work(stores,w.Id,p.x,p.y,p.z,input,dt*(float)hand.Rate(Duty.Shipwright));
             if(input!=0) Earn(hand,Duty.Shipwright,dt);
         }
 

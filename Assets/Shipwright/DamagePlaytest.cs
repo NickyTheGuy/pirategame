@@ -41,7 +41,9 @@ namespace PirateGame.Shipwright
                     else stage++;
                     break;
                 case 3:
-                    if (feet.z > -.68f) move.y = -.65f;
+                    // Approach from the other side of an occupied opening.
+                    float stop=!deck.IsSolo && deck.Hull.Sections[4].Worker!=0 ? .48f : -.68f;
+                    if (feet.z > stop) move.y = -.65f;
                     else atHole = true;
                     break;
             }
@@ -52,6 +54,7 @@ namespace PirateGame.Shipwright
             if (ok) return;
             Debug.LogError("Hull playtest failed at " + step);
             Application.Quit(1);
+            throw new InvalidOperationException(step);
         }
 
         // Exercise the actual floor, hatch, mast and lower-deck collision rules with a fitted bay.
@@ -72,7 +75,8 @@ namespace PirateGame.Shipwright
                 }
                 float lane = HullDamage.Side(i)*.97f;
                 Walk(lane,1.23f);
-                if (i == 0)
+                // Both aft routes now use the aisle between the fitted bay and prize rack.
+                if (i == 0 || i == 3)
                 {
                     Walk(lane,-1);
                     Walk(-.25f,-1);
@@ -130,7 +134,7 @@ namespace PirateGame.Shipwright
                 yield return Capture("HullRepair");
                 held = 0;
                 yield return new WaitForSeconds(.15f);
-                Check(hull.Sections[4].Progress == 0,"release");
+                Check(hull.Sections[4].Progress == 0 && deck.ShipPlanks==20,"release without charge");
                 held = HullDamage.Drill;
                 yield return new WaitForSeconds(.12f);
                 held = 0;
@@ -158,7 +162,7 @@ namespace PirateGame.Shipwright
             held = 0;
             Check(hull.Water > 0 && hull.Integrity < 100 && hull.Leaks == 0 && hull.Sections[4].Patched,"patch");
             RepairTarget = 0;
-            Check(hull.Cuts[0].Patched, "board on repaired opening");
+            Check(hull.Cuts[0].Patched && deck.ShipPlanks==19 && deck.ShipLinen==20, "board on repaired opening");
             Debug.Log("Patch confirmed. Contested=" + contested + " Acquired=" + acquired);
             if (deck.IsSolo) yield return Capture("HullPatched");
             held = HullDamage.Bail;
@@ -198,20 +202,36 @@ namespace PirateGame.Shipwright
                         "aim high with low hole present");
                 }
                 yield return Capture("HullLow");
+                Check(Inventory.Move(deck.Chest,Inventory.PlankSlot,deck.Bag,7),"move planks to pack");
                 held = HullDamage.Repair;
+                yield return new WaitForSeconds(.4f);
+                Check(hull.Sections[4].Worker==0 && hull.Sections[4].Progress==0 && hull.Sections[4].Holes==3,
+                    "no station repair with private planks");
+                Check(deck.ShipPlanks==0 && deck.ShipLinen==20 && !deck.FocusedRepair,"out of planks");
+                yield return Capture("OutOfPlanks");
+                Check(Inventory.Move(deck.Bag,7,deck.Chest,Inventory.PlankSlot),"restock planks");
                 yield return new WaitForSeconds(hull.PatchSeconds + .1f);
                 held = 0;
-                float remaining = hull.Water;
-                yield return new WaitForSeconds(.3f);
+                // A crest can still wash over the two high holes. Check a full dry interval.
+                float remaining = hull.Water, drySince = Time.time;
+                deadline = Time.time + 8;
+                while (Time.time-drySince < .3f && Time.time < deadline)
+                {
+                    yield return null;
+                    if (hull.Inflow==0) continue;
+                    remaining=hull.Water;
+                    drySince=Time.time;
+                }
                 Check(hull.Sections[4].Holes == 2 && hull.Sections[4].Height == -.64f &&
-                    high.Open && BreachView.Location(high).position == fixedPoint && hull.Cuts[3].Patched && hull.Water == remaining, "patching low opening leaves dry high holes");
+                    high.Open && BreachView.Location(high).position == fixedPoint && hull.Cuts[3].Patched &&
+                    Time.time-drySince >= .3f && hull.Water == remaining, "patching low opening leaves dry high holes");
                 yield return Capture("HullFixed");
                 RepairTarget = high.Index + 1;
                 held = HullDamage.Repair;
                 yield return new WaitForSeconds(hull.PatchSeconds + .15f);
                 held = 0;
                 RepairTarget = 0;
-                Check(high.Patched && hull.Cuts[2].Open && hull.Cuts[3].Patched, "aimed individual patch");
+                Check(high.Patched && hull.Cuts[2].Open && hull.Cuts[3].Patched && deck.ShipPlanks==17, "aimed individual patch");
                 deck.HitHull(103, new Vector3(2,HullDamage.Waterline,.72f),25);
                 deadline = Time.time + 12;
                 while (Time.time < deadline && (hull.Sections[4].Fill < .23f || hull.Sections[4].Fill > .6f))

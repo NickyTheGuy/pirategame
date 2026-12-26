@@ -91,6 +91,7 @@ namespace PirateGame
             Debug.Log("Fleet waterline hits and flooding passed");
             Range.Reset();
             var target=Range.JackalHull;
+            var stores=Inventory.Ship(0);
             var frame=new Ocean.Frame(default);
             for (int i=0;i<2;i++)
             {
@@ -108,19 +109,31 @@ namespace PirateGame
                 Verify(!target.Sweep(p-normal,p+normal,0,0,out _),"Jackal passage "+i);
                 for (int n=0;n<3;n++) target.Tear(hit);
                 Verify(target.Health(i)==0 && target.Drive==.5f,"Jackal loss of drive");
-                target.Repair(true,2);
-                target.Repair(false,.1f);
-                Verify(target.Progress==0 && target.Health(i)==0,"interrupted repair");
-                target.Repair(true,4.1f);
+                int before=stores.SupplyCount(Item.Linen);
+                target.Repair(stores,true,2);
+                target.Repair(stores,false,.1f);
+                Verify(target.Progress==0 && target.Health(i)==0 && stores.SupplyCount(Item.Linen)==before,"interrupted repair");
+                target.Repair(stores,true,4.1f);
+                Verify(stores.SupplyCount(Item.Linen)==before-1,"one linen per sail");
                 Verify(target.Drive==1 && target.Sweep(p-normal,p+normal,0,0,out _),"repaired cloth");
             }
             for(int n=0;n<4;n++)
                 for(int panel=0;panel<2;panel++)
                     target.Tear(new PatrolRange.Contact { Panel=panel });
             Verify(target.Drive==0,"shredded sails");
-            target.Repair(true,4.1f);
-            Verify(target.Drive==.5f && target.Damaged,"one repair at a time");
-            target.Repair(true,4.1f);
+            var bag=Inventory.Sailor();
+            target.Repair(stores,true,2);
+            Verify(Inventory.Move(stores,Inventory.LinenSlot,bag,7),"withdraw remaining linen mid-mend");
+            target.Repair(stores,true,4.1f);
+            Verify(target.Progress==0 && target.Drive==0 && stores.SupplyCount(Item.Planks)==20,"no linen in ship");
+            Verify(Inventory.Move(bag,7,stores,stores.LootStart+2,true),"stow a spare linen");
+            target.Repair(stores,true,4.1f);
+            Verify(target.Drive==.5f && target.Damaged && stores.SupplyCount(Item.Linen)==0,"one repair at a time");
+            target.Repair(stores,true,4.1f);
+            Verify(target.Progress==0 && target.Drive==.5f,"no free second sail");
+            Verify(Inventory.Move(stores,Inventory.PlankSlot,bag,8) &&
+                Inventory.Move(bag,7,stores,Inventory.LinenSlot,true),"restock linen alone");
+            target.Repair(stores,true,4.1f);
             Verify(target.Drive==1 && !target.Damaged,"both sails driving");
             Debug.Log("Jackal sail sweeps and repairs passed");
             Range.Reset();
@@ -174,7 +187,7 @@ namespace PirateGame
                 while(Time.time<deadline && Range.JackalHull.Health(0)<100)
                     yield return null;
                 mendForTest=false;
-                Verify(Range.JackalHull.Health(0)==100,"network repair");
+                Verify(Range.JackalHull.Health(0)==100 && ShipLinen==19 && ShipPlanks==20,"network repair");
                 Verify(Hull.Cuts.Count==1 && Hull.Cuts[0].Open && Hull.Leaks==1 && Hull.Water>0,
                     "mending canvas must leave the hull breach open");
                 Debug.Log("Network fleet passed");

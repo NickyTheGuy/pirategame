@@ -33,6 +33,7 @@ namespace PirateGame.Shipwright
         static void Routes()
         {
             var hull=new HullDamage();
+            var stores=Inventory.Ship(0);
             var crew=new Crew(4);
             var watch=new CrewWatch();
             var battery=new GunBattery(null);
@@ -46,7 +47,7 @@ namespace PirateGame.Shipwright
                 hull.Hit((ulong)j+1,HullDamage.Side(j)*2,HullDamage.Station(j),55);
                 for(int t=0;t<1300;t++)
                 {
-                    watch.Step(crew,hull,battery,null,default,.02f);
+                    watch.Step(crew,hull,stores,battery,null,default,.02f);
                     hull.Step(.02f);
                     if(hull.Sections[j].Worker!=0) reached=true;
                     if(hull.Sections[j].Patched && hull.Water==0 && watch.Poses[0].Feet.y==0 &&
@@ -58,12 +59,29 @@ namespace PirateGame.Shipwright
             // A reassignment cancels active work and releases the repair lock immediately.
             hull.Hit(99,2,0,55);
             for(int t=0;t<500 && hull.Sections[4].Worker==0;t++)
-                watch.Step(crew,hull,battery,null,default,.02f);
+                watch.Step(crew,hull,stores,battery,null,default,.02f);
             Check(hull.Sections[4].Worker!=0,"claimed leak");
             crew.Apply(CrewAction.StandBy,h.Id);
             watch.Sync(crew,battery,hull);
             Check(hull.Sections[4].Worker==0 && hull.Sections[4].Progress==0,"abandoned patch");
-            Debug.Log("All six crew repair routes passed");
+            Check(stores.SupplyCount(Item.Planks)==14 && stores.SupplyCount(Item.Linen)==20,"six completed patches");
+            var bag=Inventory.Sailor();
+            Check(Inventory.Move(stores,Inventory.PlankSlot,bag,7),"take remaining planks");
+            crew.Assign(h,Duty.Shipwright);
+            watch.Sync(crew,battery,hull);
+            bool bailed=false;
+            for(int t=0;t<700;t++)
+            {
+                watch.Step(crew,hull,stores,battery,null,default,.02f);
+                hull.Step(.02f);
+                bailed|=watch.Poses[0].Action==TaskAtSea.Bail;
+                Check(hull.Sections[4].Worker==0 && hull.Leaks==1,"hire cannot patch without planks");
+            }
+            Check(bailed && Inventory.Move(bag,7,stores,Inventory.PlankSlot,true),"bail until restocked");
+            for(int t=0;t<700 && hull.Leaks>0;t++)
+                watch.Step(crew,hull,stores,battery,null,default,.02f);
+            Check(hull.Leaks==0 && stores.SupplyCount(Item.Planks)==0,"resume on final plank");
+            Debug.Log("All six crew repair routes and resupply passed");
         }
 
         // Run synchronously before hiring the live crew. Reuse the test range
@@ -84,6 +102,7 @@ namespace PirateGame.Shipwright
                     crew.Assign(hand, Duty.Gunner);
                     var watch = new CrewWatch();
                     var hull = new HullDamage();
+                    var stores = Inventory.Ship(0);
                     var battery = new GunBattery(range);
                     watch.Sync(crew, battery, hull);
                     var sail = new Sailing();
@@ -116,7 +135,7 @@ namespace PirateGame.Shipwright
                             if (elapsed > battery.ReloadTime+1.8f) frame.Heading = 180;
                         }
                         if (trial == "canvas") frame.Motion.z = -23;
-                        watch.Step(crew, hull, battery, range, new Ocean.Frame(frame), dt);
+                        watch.Step(crew, hull, stores, battery, range, new Ocean.Frame(frame), dt);
                         for (int i = 0; i < GunBattery.Count; i++)
                         {
                             var gun = battery.Guns[i];

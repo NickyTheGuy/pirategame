@@ -2,7 +2,7 @@ namespace PirateGame
 {
     internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket, FineCutlass, OfficerCutlass,
         Cocoa, Tobacco, Sugar, RumBottle, MusketAmmo, PistolAmmo, Planks, Linen, Ruby, Emerald, Sapphire }
-    internal enum Storage { Equipment, Pack, Armory, Cannonballs, Loot }
+    internal enum Storage { Equipment, Pack, Armory, Cannonballs, Planks, Linen, Loot }
 
     // A move exchanges complete stacks unless it is a split or the two stacks combine.
     internal readonly struct Stack
@@ -22,7 +22,8 @@ namespace PirateGame
         internal static bool IsCutlass(Item item) => item is Item.Cutlass or Item.FineCutlass or Item.OfficerCutlass;
         internal static bool IsWeapon(Item item) => IsFirearm(item) || IsCutlass(item);
         internal bool Gear => Kind>=Item.Spyglass && Kind<=Item.Compass || IsWeapon(Kind);
-        internal int Limit => Gear ? 1 : Kind==Item.Cannonball ? 50 : 20;
+        internal const int GoodsLimit=20;
+        internal int Limit => Gear ? 1 : Kind==Item.Cannonball ? 50 : GoodsLimit;
         internal string Name => Kind switch {
             Item.Cutlass => "Service cutlass", Item.FineCutlass => "Fine cutlass",
             Item.OfficerCutlass => "Officer’s cutlass",
@@ -41,17 +42,19 @@ namespace PirateGame
     {
         internal const int Keys=5, Pack=10, Personal=Keys+Pack, BaseLoot=5;
         internal const int JackalArms=9, JackalBalls=2;
-        internal readonly int Armory, Cannonballs;
-        internal int Loot => slots.Length-Armory-Cannonballs;
+        internal const int PlankSlot=JackalArms+JackalBalls, LinenSlot=PlankSlot+1;
+        internal readonly int Armory, Cannonballs, LootStart;
+        internal int Loot => slots.Length-LootStart;
         internal int Capacity => slots.Length;
         internal int Revision { get; private set; }
         Stack[] slots;
         internal Stack this[int i] => slots[i];
 
-        Inventory(int armory,int balls,int count)
+        Inventory(int armory,int balls,int count,int supplies=0)
         {
             Armory=armory;
             Cannonballs=balls;
+            LootStart=armory+balls+supplies;
             slots=new Stack[count];
         }
 
@@ -64,6 +67,38 @@ namespace PirateGame
         }
 
         int GoodsStart => Armory==0 ? Keys : Armory+Cannonballs;
+
+        // The Jackal keeps a dedicated stack of each material ahead of general loot.
+        internal int SupplySlot(Item kind)
+        {
+            if(LootStart==Armory+Cannonballs) return -1;
+            return kind==Item.Planks ? PlankSlot : kind==Item.Linen ? LinenSlot : -1;
+        }
+
+        internal int SupplyCount(Item kind)
+        {
+            int slot=SupplySlot(kind);
+            if(slot<0) return 0;
+            int count=slots[slot].Count;
+            for(int i=LootStart;i<Capacity;i++)
+                if(slots[i].Kind==kind) count+=slots[i].Count;
+            return count;
+        }
+
+        internal bool SpendSupply(Item kind)
+        {
+            int slot=SupplySlot(kind);
+            if(slot<0) return false;
+            if(slots[slot].Empty)
+            {
+                slot=LootStart;
+                while(slot<Capacity && slots[slot].Kind!=kind) slot++;
+                if(slot==Capacity) return false;
+            }
+            slots[slot]=new Stack(kind,slots[slot].Count-1);
+            Revision++;
+            return true;
+        }
 
         internal int RoomFor(Stack goods)
         {
@@ -94,9 +129,11 @@ namespace PirateGame
         bool FillFrom(Inventory prize,int index,bool single)
         {
             var kind=prize[index].Kind;
-            bool moved=false;
+            int reserved=SupplySlot(kind);
+            bool moved=reserved>=0 && Move(prize,index,this,reserved,single);
+            if(moved && (single || prize[index].Empty)) return true;
             for(int pass=0;pass<2;pass++)
-            for(int i=GoodsStart;i<Capacity;i++)
+            for(int i=Armory==0 ? Keys : LootStart;i<Capacity;i++)
             {
                 if(pass==0 ? slots[i].Kind!=kind : !slots[i].Empty) continue;
                 if(!Move(prize,index,this,i,single)) continue;
@@ -123,7 +160,8 @@ namespace PirateGame
         internal static Inventory Ship(int tier)
         {
             int arms=tier==0 ? JackalArms : 3+tier, balls=tier==0 ? JackalBalls : 2+tier, loot=BaseLoot+2*tier;
-            var hold=new Inventory(arms,balls,arms+balls+loot);
+            int supplies=tier==0 ? 2 : 0;
+            var hold=new Inventory(arms,balls,arms+balls+supplies+loot,supplies);
             hold.slots[0]=new Stack(Item.Cutlass);
             hold.slots[tier==0 ? 6 : 1]=new Stack(Item.Flintlock);
             if(tier==0)
@@ -133,18 +171,23 @@ namespace PirateGame
                 hold.slots[3]=new Stack(Item.Musket);
                 hold.slots[4]=new Stack(Item.FineMusket);
                 hold.slots[5]=new Stack(Item.OfficerMusket);
+                hold.slots[PlankSlot]=new Stack(Item.Planks,Stack.GoodsLimit);
+                hold.slots[LinenSlot]=new Stack(Item.Linen,Stack.GoodsLimit);
             }
             for(int i=0;i<=tier;i++) hold.slots[arms+i]=new Stack(Item.Cannonball,30);
-            hold.slots[arms+balls]=new Stack(Item.Silk,2+tier);
-            hold.slots[arms+balls+1]=new Stack(Item.Coins,8+3*tier);
-            if(tier>0) hold.slots[arms+balls+2]=new Stack(Item.Pearls,tier);
+            hold.slots[hold.LootStart]=new Stack(Item.Silk,2+tier);
+            hold.slots[hold.LootStart+1]=new Stack(Item.Coins,8+3*tier);
+            if(tier>0) hold.slots[hold.LootStart+2]=new Stack(Item.Pearls,tier);
             return hold;
         }
 
         internal Storage Group(int slot)
         {
             if(Armory==0) return Capacity==Personal && slot<Keys ? Storage.Equipment : Storage.Pack;
-            return slot<Armory ? Storage.Armory : slot<Armory+Cannonballs ? Storage.Cannonballs : Storage.Loot;
+            if(slot<Armory) return Storage.Armory;
+            if(slot<Armory+Cannonballs) return Storage.Cannonballs;
+            if(slot>=LootStart) return Storage.Loot;
+            return slot==PlankSlot ? Storage.Planks : Storage.Linen;
         }
 
         internal bool Accepts(int slot,Stack stack)
@@ -154,6 +197,8 @@ namespace PirateGame
             return Group(slot) switch {
                 Storage.Pack => true,
                 Storage.Cannonballs => stack.Kind==Item.Cannonball,
+                Storage.Planks => stack.Kind==Item.Planks,
+                Storage.Linen => stack.Kind==Item.Linen,
                 Storage.Loot => !stack.Gear && stack.Kind!=Item.Cannonball,
                 _ => stack.Gear
             };
@@ -169,7 +214,7 @@ namespace PirateGame
         internal bool ResizeLoot(int count)
         {
             if(count==Loot) return true;
-            int start=Armory+Cannonballs;
+            int start=LootStart;
             if(Armory==0 || count<Used(start,Loot)) return false;
             var next=new Stack[start+count];
             System.Array.Copy(slots,next,System.Math.Min(Capacity,next.Length));
