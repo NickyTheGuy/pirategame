@@ -124,13 +124,16 @@ namespace PirateGame
                 Equip(2);
             }
             bool film=view && solo && HasFlag("-filmRevive");
-            if(film) Time.captureFramerate=30;
+            // Capture every 20 ms simulation step, including cheek contact.
+            if(film) Time.captureFramerate=50;
             int frame=0;
             yield return new WaitForSeconds(.65f);
             Transform wrist=null,roll=null,bottle=null;
             Transform slapHand=null,slapRoll=null;
             Quaternion hold=default,before=default;
-            float slapBend=0,lastTime=0,lastX=0,speed=0,contact=0,follow=0,recoil=0;
+            RumTarget mark=default;
+            float slapBend=0,lastTime=0,lastX=0,speed=0,recoil=0;
+            float miss=float.MaxValue,alignment=0,travel=0,rebound=0;
             float bend=0;
             if(view)
             {
@@ -153,7 +156,7 @@ namespace PirateGame
             testTreat=true;
             bool paid=false;
             float started=Time.time;
-            float[] moments={.9f,2.54f,4.44f,PirateModel.SlapAt,PirateModel.SlapAt+.11f,4.9f,5.16f,5.66f};
+            float[] moments={.9f,2.54f,4.52f,PirateModel.SlapAt,PirateModel.SlapAt+.058f,4.9f,5.16f,5.66f};
             int shot=0;
             while(Time.time-started<6.3f && Time.realtimeSinceStartup<until)
             {
@@ -172,18 +175,29 @@ namespace PirateGame
                     float age=t-PirateModel.SlapAt;
                     if(film && age>=-.58f && age<=.2f)
                     {
-                        var neck=displayHands.Body(0).Throat;
-                        float x=eyes.transform.InverseTransformPoint(slapHand.position).x;
+                        var patient=displayHands.Body(0);
+                        var palm=firstPerson.SlapPalm;
+                        float x=eyes.transform.InverseTransformPoint(palm).x;
                         slapBend=Mathf.Max(slapBend,Quaternion.Angle(slapRoll.rotation,slapHand.rotation));
                         if(age<0)
                         {
-                            before=neck.rotation;
-                            contact=x;
+                            before=patient.Throat.rotation;
+                            mark=patient.AimRum(LocalFeet);
                         }
-                        else if(age<.15f)
+                        else
                         {
-                            recoil=Mathf.Max(recoil,Quaternion.Angle(before,neck.rotation));
-                            follow=Mathf.Max(follow,contact-x);
+                            float offset=x-eyes.transform.InverseTransformPoint(mark.Cheek).x;
+                            if(age<.05f && miss==float.MaxValue)
+                            {
+                                miss=Vector3.Distance(palm,mark.Cheek);
+                                alignment=Vector3.Dot(firstPerson.CastingAngle*Vector3.right,mark.Normal);
+                            }
+                            if(age<.1f)
+                            {
+                                recoil=Mathf.Max(recoil,Quaternion.Angle(before,patient.Throat.rotation));
+                                travel=Mathf.Max(travel,-offset);
+                            }
+                            else rebound=Mathf.Max(rebound,offset);
                         }
                         if(age>-.12f && age<.05f && t>lastTime)
                             speed=Mathf.Max(speed,(lastX-x)/(t-lastTime));
@@ -209,8 +223,10 @@ namespace PirateGame
             if(film)
             {
                 Time.captureFramerate=0;
-                Debug.Log($"Slap wrist bend {slapBend:F1} degrees, speed {speed:F2} m/s, travel {follow:F3} m, recoil {recoil:F1} degrees");
-                Verify(speed>1.6f && follow>.07f && recoil>20,"palm swings through and head turns on impact");
+                Debug.Log($"Slap wrist bend {slapBend:F1} degrees, palm speed {speed:F2} m/s, cheek offset {miss:F3} m, alignment {alignment:F2}, travel {travel:F3} m, rebound {rebound:F3} m, recoil {recoil:F1} degrees");
+                Verify(miss<.015f && alignment>.95f,"palm lands flat against side of cheek");
+                Verify(speed>3.5f && travel>.015f && travel<.05f && rebound>.08f && recoil>34,
+                    "quick cheek slap, short follow-through and snap back");
             }
             if(view && bend>0) Debug.Log($"Rum grip peak wrist bend {bend:F1} degrees");
             Verify(Watch.Poses[0].Health.HP==50 && (!solo || paid && Bag[2].Count==1),"hire returns on one bottle");

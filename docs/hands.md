@@ -16,7 +16,7 @@ All nine crew models come from [JackalGunner.py](../Tools/JackalGunner.py). Pres
 
 For the player and physician, the rum bottle uses the narrow handle pose. The importer fits the index finger to the wax rim and opens the little finger over the wider glass shoulder. The bottle follows the palm as the forearm turns. The grip is centred 197 mm above the base in the original model.
 
-The right hand uses `SlapL` for the revival. The importer starts from `SpreadL` and bends each finger around its three joints, keeping the nail with the fingertip. The relaxed, raised and contact shapes sit at weights 35, 72 and 100. The ring and little fingers retain more curl during the wind-up. Aim the palm pad at the cheek before the head turns. The camera stays on that mark as the wrist travels past and lifts clear.
+The right hand uses `SlapL` for the revival. The importer starts from `SpreadL` and bends each finger around its three joints, keeping the nail with the fingertip. The relaxed, raised and contact shapes sit at weights 35, 72 and 100. The ring and little fingers retain more curl during the wind-up. The wrist turns palm-in for the side of the cheek. The swing takes 83 ms after the wind-up, travels about 26 mm with the head, then rebounds on the same side. The camera stays on the original face position.
 
 The player’s weapons use separate near and far meshes. [FirearmRig.cs](../Assets/Editor/FirearmRig.cs) packs the cutlass grip pressure and skin coordinates for the shared weapon shader. All mesh and texture data are original project assets. No outside photos or recordings are bundled.
 
@@ -27,7 +27,7 @@ Run each flag set separately from a working directory containing a writable `Bui
 | Solo flags | What to inspect |
 | --- | --- |
 | `-solo -wardrobeStudy -handStudy` | Both wrist pivots, moving poses, prop release, cargo contacts and close-ups. Add `-filmHands` for 30 fps studies. |
-| `-solo -reviveTest` | Check `InHand`, `RumThumb` and `RumFingers` for contact on both sides of the bottle. The test checks wrist alignment, grip stability during the pour and release after the last bottle. Add `-filmRevive` to record the full motion and check wrist speed, follow-through and head recoil at 30 fps. Inspect `Close2` through `Close4` from the eye line and `Back2` through `Back4` from above the knuckles for crowding as the hand opens and relaxes. |
+| `-solo -reviveTest` | Check `InHand`, `RumThumb` and `RumFingers` for contact on both sides of the bottle. The test checks wrist alignment, grip stability during the pour and release after the last bottle. Add `-filmRevive` to record the full motion and check palm speed, cheek contact, rebound and head recoil at 50 fps. Inspect `Close2` through `Close4` from the eye line and `Back2` through `Back4` from above the knuckles for crowding as the hand opens and relaxes. |
 | `-solo -watchTest` | Both batteries, open fingers on pickup, grip during both tamps and release. |
 | `-solo -pairedBoardingTest -boardingClip` | Captain’s actual view of both chains and four hands on the plank. |
 | `-solo -cutlassTest -gripStudy` | Guard and both directions of cut. |

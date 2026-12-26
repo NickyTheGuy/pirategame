@@ -15,18 +15,21 @@ namespace PirateGame
             firstPerson?.HideRum();
         }
 
-        Vector3 Attend(Treatment aid,Vector3 helper)
+        RumTarget Attend(Treatment aid,Vector3 helper)
         {
             PirateModel patient=null;
             if(crew.TryGetValue(aid.Target,out var player))
             {
                 patient=player.Figure?.Rig;
                 if(patient==null)
-                    return new Casualty(aid.Target,player.Pose.Feet,player.Pose.Yaw,player.Health).Head+Vector3.up*.4f;
+                {
+                    var face=new Casualty(aid.Target,player.Pose.Feet,player.Pose.Yaw,player.Health).Head+Vector3.up*.4f;
+                    return new RumTarget(face,Quaternion.Euler(-90,player.Pose.Yaw,0),helper);
+                }
             }
             else for(int i=0;i<Crew.Capacity;i++)
                 if(aid.Target==CrewWatch.Id(i)) patient=displayHands.Body(i);
-            if(patient==null) return helper;
+            if(patient==null) return new RumTarget(helper,Quaternion.identity,helper);
             return patient.TurnForRum(aid.Seconds,helper);
         }
 
@@ -65,8 +68,8 @@ namespace PirateGame
                 var model=local ? firstPerson : player.Figure?.Rig;
                 float time=visible ? player.Aid.Seconds : 0;
                 var feet=player.Pose.Feet;
-                var face=time>0 ? Attend(player.Aid,feet) : default;
-                if(local && (time>0 || treatmentView>0)) LeanOver(player,face,time);
+                var target=time>0 ? Attend(player.Aid,feet) : default;
+                if(local && (time>0 || treatmentView>0)) LeanOver(player,target.Face,time);
                 if(!visible)
                 {
                     model?.HideRum();
@@ -80,7 +83,7 @@ namespace PirateGame
                     model.Root.SetPositionAndRotation(feet,Quaternion.Euler(0,command.Yaw,0));
                     model.Pose(TaskAtSea.Ready,Sea.Time,Time.deltaTime);
                 }
-                model?.OfferRum(time,face,local ? eyes.transform : null);
+                model?.OfferRum(time,target,local ? eyes.transform : null);
             }
             for(int i=0;i<Crew.Capacity;i++)
             {

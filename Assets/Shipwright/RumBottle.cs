@@ -92,7 +92,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Show(Vector3 grip,Quaternion tilt,Vector3 face,Quaternion yaw,float time)
+        internal void Show(Vector3 grip,Quaternion tilt,RumTarget target,Quaternion yaw,float time)
         {
             root.gameObject.SetActive(true);
             root.SetPositionAndRotation(grip,tilt);
@@ -110,7 +110,7 @@ namespace PirateGame.Shipwright
             previous=time;
             if(drops==null) return;
             var mouth=root.TransformPoint(0,LipHeight,0);
-            var travel=face-mouth;
+            var travel=target.Face-mouth;
             for(int i=0;i<Count;i++)
             {
                 var drop=drops[i];
@@ -127,10 +127,10 @@ namespace PirateGame.Shipwright
                 Vector3 velocity;
                 if(flick)
                 {
-                    velocity=yaw*new Vector3(-1.33f+.42f*Mathf.Cos(i*3),.92f+.43f*Mathf.Sin(i*4),
+                    velocity=yaw*new Vector3(-1.9f+.53f*Mathf.Cos(i*3),1.09f+.47f*Mathf.Sin(i*4),
                         .32f+.65f*Mathf.Cos(i*8));
                     width*=.62f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.14f,.24f,age)));
-                    drop.position=face+velocity*age-Vector3.up*(4.905f*age*age);
+                    drop.position=target.Cheek+Vector3.up*.035f+velocity*age-Vector3.up*(4.905f*age*age);
                 }
                 else if(stream)
                 {
@@ -141,7 +141,7 @@ namespace PirateGame.Shipwright
                 else
                 {
                     velocity=new Vector3(Mathf.Sin(i*17)*.69f,1.12f+.63f*Mathf.Sin(i*34),Mathf.Cos(i*17)*.69f);
-                    drop.position=face+velocity*age-Vector3.up*(4.905f*age*age);
+                    drop.position=target.Face+velocity*age-Vector3.up*(4.905f*age*age);
                 }
                 velocity.y-=9.81f*age;
                 drop.rotation=Quaternion.LookRotation(velocity);
