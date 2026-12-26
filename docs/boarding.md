@@ -30,7 +30,9 @@ The director approved the quicker two-sailor carry for either pair. Both chains 
 
 ## Repeatable checks
 
-Living crew give each other room when approaching the racks, carrying the plank, fighting and delivering cargo. The two porters keep opposite lanes on the bridge and stairs. If a sailor waits at a narrow crossing, step clear of the landing to let them through. The server checks body positions and movement between ticks. A musket, hand or coat can still touch another character during an animation.
+Living crew give each other room when approaching the racks, carrying the plank, fighting and delivering cargo. The two porters keep opposite lanes on the bridge and stairs. Sailors look ahead and steer around occupied routes. Idle hires step aside for an approaching player. Hires can change sides on the plank and keep that offset if called back midway. Leave a gap if you block the whole width. The server checks body positions and movement between ticks. A musket, hand or coat can still touch another character during an animation.
+
+Run `-solo -trafficTest -spacingTest` to check a stationary player in the way, an approaching captain, a guard passing a crewmate and a blocked plank in both directions.
 
 Add `-spacingTest` to a solo drill or the local server to check the distance between living sailors each simulation tick. Run it with `-boardingTest`, `-grappleTest`, `-lootTest` or `-salvageTest`. The check uses the gunner’s position beside the barrel while reloading. It reports the closest approaches in metres and fails if the 0.64 m spacing falls short by more than 1 cm.
 

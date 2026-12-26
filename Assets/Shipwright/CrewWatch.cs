@@ -181,7 +181,7 @@ namespace PirateGame.Shipwright
         }
 
         static bool Arrived(Vector3 a,Vector3 b) => (a-b).sqrMagnitude<.0025f;
-        static bool Walk(Worker w,ref WatchPose pose,int dest,int empty,float dt,float speed=WalkSpeed)
+        bool Walk(Worker w,ref WatchPose pose,int dest,int empty,float dt,float speed=WalkSpeed)
         {
             if(Arrived(pose.Feet,Stops[w.step]))
             {
@@ -190,7 +190,15 @@ namespace PirateGame.Shipwright
             }
             var dir=Stops[w.step]-pose.Feet;
             dir.y=0;
-            if (w.walk.Blocked?.Invoke(pose.Feet,pose.Feet+dir.normalized*.11f)==true)
+            // Stay on the slope between the two stair landings. On level
+            // deck, use the same early avoidance as the boarding party.
+            if(deck && pose.Feet.y==Stops[w.step].y && w.step!=7 && w.step!=10 &&
+                (w.step==dest || dir.sqrMagnitude>.68f*.68f))
+            {
+                var next=deck.StepPast(w.Id,pose.Feet,Stops[w.step],speed*dt);
+                dir=next-pose.Feet;
+            }
+            else if (w.walk.Blocked?.Invoke(pose.Feet,pose.Feet+dir.normalized*.11f)==true)
             {
                 // Pass another sailor on the right. Skip a crowded intermediate
                 // waypoint only on level ground, never a stair landing or a job.
@@ -210,8 +218,13 @@ namespace PirateGame.Shipwright
 
         // Keep a free hand on their own side of the hatch. This walk never
         // reserves a workstation. A new job takes over on the next tick.
-        static void Lookout(Worker w,ref WatchPose pose,int empty,float dt)
+        void Lookout(Worker w,ref WatchPose pose,int empty,float dt)
         {
+            if(deck && pose.Feet.y==0 && deck.GiveWay(w.home-1,ref pose,dt))
+            {
+                w.step=NearestStop(pose.Feet);
+                return;
+            }
             int bow=w.home==1 ? 22 : 6;
             int side=w.home==1 ? -1 : 1;
             var alert=pose.Reaction;
@@ -335,7 +348,7 @@ namespace PirateGame.Shipwright
         internal bool WalkLane(int i,Vector3 target,float dt) =>
             Walk(team[i],ref Poses[i],NearestStop(target),deck.Battery.EmptyMask,dt);
 
-        static void Control(Hand hand,Worker w,Worker other,ref WatchPose pose,HullDamage hull,int empty,float dt)
+        void Control(Hand hand,Worker w,Worker other,ref WatchPose pose,HullDamage hull,int empty,float dt)
         {
             // Reserve a job en route without locking a human out of the actual patch.
             int dest= w.home;
@@ -425,7 +438,7 @@ namespace PirateGame.Shipwright
             return best;
         }
 
-        static void Shoot(Hand h, Worker w, Worker other, ref WatchPose pose,
+        void Shoot(Hand h, Worker w, Worker other, ref WatchPose pose,
             GunBattery battery, PatrolRange range, Ocean.Frame sea, float dt)
         {
             // Intent on the way to a station never locks a player out.

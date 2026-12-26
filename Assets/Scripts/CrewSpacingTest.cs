@@ -9,6 +9,52 @@ namespace PirateGame
         int spacingTick;
         float nearestCrew=100, nearestGuard=100;
 
+        System.Collections.IEnumerator TrafficChecks()
+        {
+            helmTest=true;
+            yield return null;
+            SetBoardingDrill();
+            var player=crew[LocalId];
+            var hires=Watch.Poses;
+            // Put a player on the direct line. A distance check alone would
+            // allow a deadlock here forever.
+            player.Pose.Feet=new Vector3(1.39f,0,-2.12f);
+            hires[0].Feet=new Vector3(1.39f,0,-3.65f);
+            hires[1].Feet=new Vector3(-1.45f,0,-3);
+            var goal=new Vector3(1.39f,0,-.52f);
+            for(int tick=0;tick<160 && WalkTo(0,goal,.02f);tick++) CheckSpacing();
+            Verify(hires[0].Feet==goal,"hire goes around stationary captain");
+            player.Input.Move=Vector2.up;
+            player.Input.Yaw=0;
+            player.Pose.Feet=hires[0].Feet-Vector3.forward*.93f;
+            for(int tick=0;tick<20;tick++) GiveWay(0,ref hires[0],.02f);
+            Verify(Mathf.Abs(hires[0].Feet.x-player.Pose.Feet.x)>.64f,"idle hire yields to captain");
+            player.Input=default;
+            player.Pose.Feet=new Vector3(.46f,0,-3.35f);
+            Verify(ApplyGrapple(LocalId,false),"traffic grapple");
+            for(int tick=0;tick<1300 && !fight.Bridged;tick++) Simulate(.02f);
+            Verify(fight.Bridged,"both hands ready for traffic check");
+            var guards=Range.Watch[fight.Ship];
+            guards[0].Feet=new Vector3(-1.24f,0,fight.Gate-1.48f);
+            guards[1].Feet=new Vector3(-1.24f,0,fight.Gate);
+            var post=new Vector3(-1.24f,0,fight.Gate+1.48f);
+            for(int tick=0;tick<180 && guards[0].Feet!=post;tick++)
+            {
+                MoveGuard(0,post,.02f,false);
+                CheckSpacing();
+            }
+            Verify(guards[0].Feet==post,$"guard passes a stationary crewmate at {guards[0].Feet}");
+            // Block just the aft lane, then reverse a hire mid-crossing.
+            player.Pose.Feet=crossing.Plank(.52f)+Vector3.forward*LaneOffset(0);
+            hires[1].Feet=new Vector3(-1.45f,0,-3);
+            for(int tick=0;tick<200 && advance[0]<.7f;tick++) { Cross(0,.02f); CheckSpacing(); }
+            Verify(advance[0]>=.7f,$"hire uses the open side of the plank at {hires[0].Feet} {advance[0]} {passing[0]}");
+            for(int tick=0;tick<200 && advance[0]>0;tick++) { Cross(0,-.02f); CheckSpacing(); }
+            Verify(advance[0]==0,"return past a blocked lane");
+            Debug.Log("Traffic checks passed");
+            Application.Quit();
+        }
+
         void CheckSpacing()
         {
             void Check(Vector3 a,Vector3 b,int ship,int first,int second)

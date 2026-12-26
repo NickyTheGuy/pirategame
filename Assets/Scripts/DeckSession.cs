@@ -288,6 +288,7 @@ namespace PirateGame
             if (HasFlag("-boardingTest") || HasFlag("-boardingDrill")) StartCoroutine(BoardingTrial());
             if (pairedBoardingTest || solo && (HasFlag("-pairedBoardingDrill") || HasFlag("-soloBoardingDrill")))
                 StartCoroutine(PairedBoardingTrial());
+            if (solo && HasFlag("-trafficTest")) StartCoroutine(TrafficChecks());
             if (solo && HasFlag("-grappleTest")) StartCoroutine(GrappleChecks());
             if (healthDrill) StartCoroutine(HealthTest());
             if (splinterDrill) StartCoroutine(SplinterTest());

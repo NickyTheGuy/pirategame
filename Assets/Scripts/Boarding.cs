@@ -27,6 +27,24 @@ namespace PirateGame
         internal int Bank => -Side*Ahead;
         internal float Gate => PatrolRange.Gate(Tier);
         internal float Beam => Tier==0 ? 3.06f : Tier==1 ? 3.84f : 4.29f;
+        internal bool OpenDeck(Vector3 local)
+        {
+            int tier=Tier;
+            float across=Mathf.Abs(local.x);
+            float gap=Mathf.Abs(local.z-Gate);
+            if(gap<=.55f && across<=Beam+.05f) return true;
+            // Keep feet off both open stairwells and out of the gun carriages.
+            if(across<(tier==0 ? .86f : 1.12f) || across>Beam-.52f ||
+                local.z<-(tier==0 ? 6.65f : tier==1 ? 8.3f : 9.6f) ||
+                local.z>(tier==0 ? 5.4f : tier==1 ? 6.8f : 8.2f)) return false;
+            for(int g=PatrolBattery.Start(tier);g<PatrolBattery.Start(tier+1);g++)
+            {
+                var gun=PatrolBattery.Pivot(g);
+                if(Mathf.Abs(local.z-gun.z)<.78f && Mathf.Abs(local.x-gun.x)<1.23f) return false;
+            }
+            return true;
+        }
+
         internal float Progress => Duration>0 ? Mathf.Clamp01(Clock/Duration) : 0;
 
         internal const float Reach=13, Lane=1.58f, HalfWidth=.54f;
@@ -250,20 +268,7 @@ namespace PirateGame
             height=Vector3.Dot(pose.position-new Vector3(at.x,0,at.z),up)/up.y;
             var local=There(new Vector3(at.x,height,at.z));
             if(Won && StairFloor(local,height,ref height)) return true;
-            int tier=Fight.Tier;
-            float across=Mathf.Abs(local.x);
-            float gap=Mathf.Abs(local.z-Fight.Gate);
-            if(gap<=.55f && across<=Fight.Beam+.05f) return true;
-            // Keep feet off both open stairwells and out of the gun carriages.
-            if(across<(tier==0 ? .86f : 1.12f) || across>Fight.Beam-.52f ||
-                local.z<-(tier==0 ? 6.65f : tier==1 ? 8.3f : 9.6f) ||
-                local.z>(tier==0 ? 5.4f : tier==1 ? 6.8f : 8.2f)) return false;
-            for(int g=PatrolBattery.Start(tier);g<PatrolBattery.Start(tier+1);g++)
-            {
-                var gun=PatrolBattery.Pivot(g);
-                if(Mathf.Abs(local.z-gun.z)<.78f && Mathf.Abs(local.x-gun.x)<1.23f) return false;
-            }
-            return true;
+            return Fight.OpenDeck(local);
         }
     }
 }
