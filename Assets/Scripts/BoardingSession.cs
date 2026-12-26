@@ -344,7 +344,7 @@ namespace PirateGame
             }
             if(local && firstPerson==null)
             {
-                firstPerson=new PirateModel(PirateModel.Player,transform);
+                firstPerson=new PirateModel(PirateModel.Player,transform,armsOnly:true);
                 boardingArms=firstPerson.FirstPersonArms();
             }
             var model=local ? firstPerson : sailor.Figure?.Rig;

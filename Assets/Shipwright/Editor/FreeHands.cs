@@ -6,7 +6,7 @@ namespace PirateGame.Shipwright
     // Import the sculpted poses for every skinned crew member.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 11;
+        public override uint GetVersion() => 12;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -15,7 +15,7 @@ namespace PirateGame.Shipwright
                 !assetPath.EndsWith(".fbx",System.StringComparison.Ordinal)) return;
             var body=root.GetComponentInChildren<SkinnedMeshRenderer>();
             if(!body) return; // Separate mallet and pail.
-            if(assetPath!=path+"Gunner.fbx") SortMaterials(body.sharedMesh);
+            SortMaterials(body.sharedMesh);
             SculptedPoses(body.sharedMesh);
         }
 
@@ -24,7 +24,7 @@ namespace PirateGame.Shipwright
         static void SortMaterials(Mesh mesh)
         {
             var uv=mesh.uv;
-            var indices=new int[4][];
+            var indices=new int[mesh.subMeshCount][];
             for(int part=0;part<mesh.subMeshCount;part++)
             {
                 var triangles=mesh.GetTriangles(part);

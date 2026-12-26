@@ -103,7 +103,10 @@ namespace PirateGame.Shipwright
             rod.SetPositionAndRotation(track,axis);
             if(t<.51f)
             {
-                var pocket=At(new(-.294f,.834f,.103f));
+                // Follow the rifleman's lid as his hips move. Other roles
+                // take their cartridge from the front of the coat.
+                var pocket=cartridgeBox ? cartridgeBox.position+up*.028f+forward*.037f
+                    : At(new(-.294f,.834f,.103f));
                 float fetch=AtDrill(.095f,.14f);
                 hand=Arc(hand,pocket,fetch,-right*.125f);
                 if(t>=.14f)

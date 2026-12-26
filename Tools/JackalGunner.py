@@ -13,11 +13,16 @@ from mathutils import Vector as V, Matrix
 root = Path(__file__).resolve().parents[1]
 out = root / "Assets/Shipwright/Resources/Hands"
 names=['Player','Sailor','Shipwright','Physician','Gunner','BritishRifleman','BritishGunner','Captain','BritishShipwright']
-role=sys.argv[-1] if '--' in sys.argv else 'Gunner'
+baking='--' in sys.argv and sys.argv[-1]=='CrewSkin'
+role=names[0] if baking else sys.argv[-1] if '--' in sys.argv else 'Gunner'
 style=names.index(role)
 player,sailor,smith,doc,gunner,marine,artillery,captain,carpenter=[role==name for name in names]
 patrol=artillery or captain or carpenter
 service=marine or patrol
+rise=[.036,.012,-.064,.066,0,.014,-.024,.062,.034][style]
+# Keep the palm offset in PirateModel in sync with the hand sculpture.
+hand_size=.88
+boot_width,boot_length=.845,.89
 width=[.234,.217,.269,.215,.295,.218,.277,.222,.226][style]
 depth=[.171,.156,.215,.157,.226,.16,.212,.16,.163][style]
 studio = root / "Builds" / role
@@ -30,6 +35,7 @@ points, faces, coords, joints, weights, poses = [], [], [], {}, [], {}
 hand_vertices=set()
 sections={}
 sleeves=[]
+fittings=[]
 
 def cloth_section(first,name):
     for i in range(first,len(points)): sections[i]=name
@@ -81,6 +87,19 @@ def shell(rows, tile, uv=None, blend=None, cap=True):
         face([(0,j) for j in reversed(range(n))])
         face([(last,j) for j in range(n)])
 
+def rounded(profile,refine=True):
+    # Cut corners on the silhouette. On dense cloth keep just the midpoint
+    # of each cut so the original button and trim rows still line up.
+    # Interpolate every field together, including face texture landmarks.
+    yield profile[0]
+    for prev,row,nxt in zip(profile,profile[1:],profile[2:]):
+        if refine:
+            for neighbour in (prev,nxt):
+                yield tuple(.77*a+.23*b for a,b in zip(row,neighbour,strict=True))
+        else:
+            yield tuple(.77*b+.115*(a+c) for a,b,c in zip(prev,row,nxt,strict=True))
+    yield profile[-1]
+
 def loft(profile,tile,x=0,z=0,n=24,warp=None,uv=None,blend=None):
     rows=[]
     for y,w,d,*offset in profile:
@@ -96,16 +115,10 @@ def oval(p,r,tile,n=12,k=8):
     loft([(p[1]+r[1]*sin(a),r[0]*cos(a),r[2]*cos(a))
           for a in [-1.54+3.08*i/k for i in range(k+1)]],tile,p[0],p[2],n)
 
-def tube(track,tile,n=10,flat=1,ref=None,detail=0,blend=None):
-    if tile in (hair,black,ginger,silver,chestnut,blond) and len(track)<12:
-        smooth=[]
-        for i in range(len(track)-1):
-            a,b,c,d=[V(track[max(0,min(len(track)-1,k))]) for k in (i-1,i,i+1,i+2)]
-            smooth.extend([b,b.lerp(c,.5)+(b+c-a-d)*.0625])
-        track=smooth+[track[-1]]
+def tube_rows(track,n,flat,ref,detail):
     pts=[V(t[:3]) for t in track]
     axis=(pts[-1]-pts[0]).normalized()
-    if axis.length<.01: axis=(pts[1]-pts[0]).normalized()
+    if callable(flat) or axis.length<.01: axis=(pts[1]-pts[0]).normalized()
     u=axis.cross(ref or min((X,Y,Z),key=lambda a:abs(a.dot(axis)))).normalized()
     rows=[]
     for i,(p,t) in enumerate(zip(pts,track)):
@@ -116,27 +129,39 @@ def tube(track,tile,n=10,flat=1,ref=None,detail=0,blend=None):
         for j in range(n):
             a=tau*j/n
             radius=t[3]*(1+detail*(.55*cos(4*a+i*1.54)+.45*sin(7*a-i*.86)))
-            row.append(p+radius*(u*sin(a)+flat*v*cos(a)))
+            depth=flat(i) if callable(flat) else flat
+            row.append(p+radius*(u*sin(a)+depth*v*cos(a)))
         rows.append(row)
-    shell(rows,tile,blend=blend)
+    return rows
+
+def tube(track,tile,n=10,flat=1,ref=None,detail=0,blend=None):
+    if tile in (hair,black,ginger,silver,chestnut,blond) and len(track)<12:
+        # Ease the locks around their bends without overshooting the small
+        # radii of the tips. Leave the longer woven plaits on their paths.
+        track=list(rounded(track))
+        if max(p[3] for p in track)>.026: n=max(n,12)
+        detail*=.5
+    shell(tube_rows(track,n,flat,ref,detail),tile,blend=blend)
 
 def rod(p,q,r,tile,n=10):
     tube([(*p,r),(*q,r)],tile,n)
 
-def trim(p,q,r,tile):
+def trim(p,q,r,tile,n=14):
     a,b=V(p),V(q)
     d=(b-a)*.12
-    tube([(*a,.93*r),(*(a+d),r),(*(b-d),r),(*b,.93*r)],tile,14)
+    tube([(*a,.93*r),(*(a+d),r),(*(b-d),r),(*b,.93*r)],tile,n)
 
 def buckle(p,w,h,tilt=0,r=.005):
+    start=len(points)
     mid=V(p)
     u=X*cos(tilt)+Y*sin(tilt)
     v=Y*cos(tilt)-X*sin(tilt)
     corners=[mid+u*a*w/2+v*b*h/2 for a,b in [(1,1),(-1,1),(-1,-1),(1,-1)]]
     for i,a in enumerate(corners):
         rod(a,corners[i-1],r,brass)
-        oval(a,(r,r,r),brass,8,4)
+        oval(a,(r,r,r),brass,6,3)
     rod(mid+v*h*.51,mid-v*h*.16,.68*r,brass)
+    fittings.append((start,len(points),False))
 
 def boots_and_breeches(s,side):
     global group
@@ -147,10 +172,10 @@ def boots_and_breeches(s,side):
         f=1+.024*cos(a*5+p.y*40)+.016*sin(8*a-10*p.y)
         return V((x+(k-x)*(.831-p.y)/.391+(p.x-x)*f,p.y+.009*sin(2*a+11*p.y),p.z*f))
     trouser=len(points)
-    loft([(.399,.074,.082,.018),(.432,.083,.093,.023),(.45,.102,.111,.018),
+    loft(rounded([(.399,.074,.082,.018),(.432,.083,.093,.023),(.45,.102,.111,.018),
           (.47,.109,.12,.016),(.482,.101,.11,.019),(.496,.112,.12,.016),
-          (.519,.119,.122,.013),(.534,.109,.117,.01),(.582,.122,.131),
-          (.682,.137,.144),(.793,.143,.156),(.86,.125,.131)],canvas,x,n=28,warp=crease)
+          (.519,.119,.122,.013),(.534,.109,.117,.01),(.582,.122,.131,0),
+          (.682,.137,.144,0),(.793,.143,.156,0),(.86,.125,.131,0)]),canvas,x,n=28,warp=crease)
     if s<0 and (gunner or sailor):
         rows=[]
         for i in range(6):
@@ -179,9 +204,9 @@ def boots_and_breeches(s,side):
     bone("Shin"+side,(k,.44,.023),(k,.116,0),"Leg"+side)
     if service:
         stocking=calf if artillery or carpenter else pleats
-        loft([(.103,.057,.059),(.157,.053,.056),(.228,.059,.066,-.005),
+        loft(rounded([(.103,.057,.059,0),(.157,.053,.056,0),(.228,.059,.066,-.005),
               (.289,.069,.081,-.007),(.34,.072,.083,.001),(.393,.067,.076,.018),
-              (.459,.069,.08,.021)],stocking,k)
+              (.459,.069,.08,.021)],refine=False),stocking,k)
         loft([(.39,.069,.078,.017),(.397,.074,.082,.017),(.408,.074,.083,.019),
               (.434,.071,.082,.022)],stocking,k)
     else:
@@ -207,8 +232,8 @@ def shoe(s,k):
         return V((p.x+s*.11*p.z,p.y,p.z))
     loft([(.002,.084,.159,.058),(.008,.093,.17,.058),(.031,.094,.171,.056),
           (.041,.093,.166,.055)],dark,k,warp=toe)
-    loft([(.034,.093,.166,.055),(.052,.094,.165,.056),(.082,.09,.156,.052),
-          (.098,.087,.139,.042),(.117,.081,.108,.019),(.152,.073,.081,.004)],boot,k,warp=toe)
+    loft(rounded([(.034,.093,.166,.055),(.052,.094,.165,.056),(.082,.09,.156,.052),
+          (.098,.087,.139,.042),(.117,.081,.108,.019),(.152,.073,.081,.004)]),boot,k,warp=toe)
     loft([(.112,.085,.115,.017),(.119,.088,.118,.017),(.149,.081,.099,.015),
           (.154,.077,.096,.015)],hide,k)
     buckle((k,.133,.138),.061,.042,.05*s,.0045)
@@ -235,6 +260,7 @@ def body():
              (1.294,.3,.199,.003),(1.357,.308,.181,.0),(1.403,.307,.163,-.002),
              (1.446,.295,.139,-.006),(1.472,.26,.119,-.008),(1.493,.195,.104,-.003),
              (1.512,.106,.093,0)]
+    profile=list(rounded(profile))
     def vest_uv(i,j):
         a=(j/48-.5)*tau
         t=max(0,min(1,(1.50-profile[i][0])/.561))
@@ -245,27 +271,23 @@ def body():
         p.z+=max(0,cos(a))*(.009*cos(6*a-p.y*4)+.006*sin(3*a+31*p.y))
         return p
     loft(profile,hide,n=48,uv=vest_uv,warp=shape)
-    loft([(1.425,.113,.112),(1.494,.104,.102),(1.585,.09,.093)],skin,z=.015)
     # Diagonal bandolier wraps back across the shoulder. Raised edges and loops.
     strap=[(-.248,.918,.135),(-.212,.958,.181),(-.16,1.024,.227),
            (-.108,1.087,.24),(-.05,1.157,.238),(.003,1.224,.231),
            (.064,1.295,.214),(.119,1.361,.183),(.171,1.424,.142),
-           (.206,1.476,.081),(.211,1.495,.006),(.197,1.465,-.099),
+           (.206,1.467,.077),(.211,1.481,.006),(.197,1.453,-.09),
            (.149,1.397,-.151),(.061,1.289,-.209),(-.035,1.176,-.215),
            (-.147,1.047,-.199),(-.236,.927,-.13),(-.273,.889,-.02)]
-    tube([(*p,.06) for p in strap],boot,14,.22,Z)
-    for s in (-1,1):
-        tube([(x+s*.039,y-s*.032,z+(.006 if z>0 else -.006),.0026)
-              for x,y,z in strap],hide,6)
+    shoulder_strap(strap,.058,.01,boot,hide)
     buckle((.116,1.362,.205),.123,.077,-.68,.007)
     for i in range(3):
         p=V((-.13+i*.049,1.064+i*.061,.248))
         d=V((.78,-.625,.055))
-        trim(p-d*.079,p+d*.079,.031,boot)
+        trim(p-d*.079,p+d*.079,.031,boot,12)
         for s in (-1,1):
-            trim(p+d*s*.061,p+d*s*.086,.032,brass)
-        trim(p-d*.014,p+d*.014,.033,hide)
-        oval(p+Z*.033,(.006,.006,.003),brass)
+            trim(p+d*s*.061,p+d*s*.086,.032,brass,12)
+        trim(p-d*.014,p+d*.014,.033,hide,12)
+        oval(p+Z*.033,(.006,.006,.003),brass,8,4)
     # Overlapping gathered sash with a knotted tail.
     def sash(p,a):
         p.y+=.013*sin(a+.9)+.008*sin(a*3+p.y*21)
@@ -273,36 +295,86 @@ def body():
     loft([(.805,.253,.194),(.819,.283,.219),(.853,.286,.226),
           (.88,.281,.221),(.89,.286,.221),(.917,.291,.226),
           (.947,.291,.222),(.963,.279,.212)],red,n=40,warp=sash)
-    oval((.2,.892,.167),(.069,.064,.058),red,16)
+    sash_knot(.195,.176)
     tail=len(points)
-    tube([(.204,.875,.17,.042),(.216,.805,.186,.055),(.218,.746,.194,.052),
-          (.206,.687,.196,.047),(.218,.624,.192,.04),(.206,.573,.187,.034)],red,12,.38,Z,detail=.13)
-    tube([(.199,.884,.171,.038),(.166,.808,.201,.043),(.142,.75,.204,.028)],red,10,.4,Z)
+    scarf_end([(.194,.885,.177,.029),(.216,.805,.186,.055),(.218,.746,.194,.052),
+               (.206,.687,.196,.042),(.216,.615,.189,.036),(.199,.573,.186,.025)],red,1)
+    scarf_end([(.19,.886,.177,.025),(.166,.808,.201,.041),(.142,.735,.204,.023)],red,-1)
     cloth_section(tail,'sash')
-    # Brass-bound horn, strapped on below the sash.
+    # Seat the horn in two loops that feed under the belt. The leather
+    # bends at the top and moves with the brass at the bottom.
+    first=len(points)
+    anchor=(0,.853,.212)
+    for x,y,z in ((-.094,.786,.217),(.069,.767,.218)):
+        tube([(x,.88,.19,.014),(x,.852,.221,.015),(x,y+.037,z+.034,.015),
+              (x,y,z+.041,.014),(x,y-.031,z+.019,.013),(x,y-.017,z-.012,.012)],hide,8,.44,Z)
+        oval((x,.846,.225),(.006,.006,.004),brass,8,4)
+    mobile(first,'Gear',anchor,lambda p:ease(.858-p.y,0,.046),'Hips')
+    first=len(points)
     tube([(-.11,.804,.204,.012),(-.095,.781,.216,.022),(-.068,.76,.225,.03),
           (-.02,.745,.227,.041),(.034,.747,.218,.05),(.087,.772,.212,.057)],brass,18)
     trim((.067,.764,.213),(.09,.775,.21),.059,hide)
     trim((.086,.772,.21),(.097,.778,.209),.057,brass)
     rod((-.101,.789,.213),(-.121,.822,.206),.013,hide)
+    mobile(first,'Gear',anchor,1,'Hips')
 
 # The four new outfits share the gunner's skin, leather, metal and hand maps.
 teal, moss, blue, green, felt, knit, apron, port, black, ginger, silver, chestnut, pleats, duck, gold, calf = range(8,24)
 
-def rim(centre,rx,ry,thick,tile):
+def rim(centre,rx,ry,thick,tile,n=32,sides=7):
     x,y,z=centre
-    tube([(x+rx*cos(tau*j/32),y+ry*sin(tau*j/32),z,thick) for j in range(33)],tile,7,ref=Z)
+    tube([(x+rx*cos(tau*j/n),y+ry*sin(tau*j/n),z,thick) for j in range(n+1)],tile,sides,ref=Z)
+
+def shoulder_strap(strap,width,thick,tile,piping):
+    # Turn the wide face around the shoulder, with a slight camber along
+    # the body. Derive the binding directly from the two rolled edges.
+    bands=[]
+    for i,p in enumerate(strap):
+        tangent=(V(strap[min(i+1,len(strap)-1)])-V(strap[max(0,i-1)])).normalized()
+        outward=V((p[0]*.42,max(0,p[1]-1.39),p[2])).normalized()
+        u=tangent.cross(outward).normalized()
+        outward=u.cross(tangent).normalized()
+        bands.append([V(p)+u*(x*width)+outward*(h*thick-.005*x*x) for x,h in
+                      [(-1,0),(-.91,.79),(0,1),(.91,.79),(1,0),(.91,-1),(0,-1),(-.91,-1)]])
+    shell(bands,tile)
+    for n in (1,3): tube([(*row[n],.0022) for row in bands],piping,5)
+
+def sash_knot(x,z):
+    for s in (-1,1):
+        tube(list(rounded([(x-.06*s,.93,z-.017,.02),(x-.032*s,.912,z+.027,.033),
+              (x+.021*s,.874,z+.039,.034),(x+.039*s,.851,z+.008,.022),
+              (x+.037*s,.853,z-.022,.018)])),red,10,.76,Z,.09)
 
 def panel(edge,tile,hem=None):
     # Width / height / front / camber for each horizontal seam.
     rows=[]
     for w,y,z,bow in edge:
-        rows.append([V((w*i/12,y,z-bow*(i/12)**2-depth)) for depth in (0,.012)
-                     for i in (range(-12,13) if not depth else range(12,-13,-1))])
+        row=[]
+        for back in (False,True):
+            for i in (range(12,-13,-1) if back else range(-12,13)):
+                u=i/12
+                p=V((w*u,y,z-bow*u*u-.012*back))
+                if tile==apron:
+                    # Leather settles between the rivets, then breaks into
+                    # broad soft folds as the lower edge clears the thighs.
+                    fall=ease(.94-y,0,.45)
+                    p.y+=.014*fall*(u*u+.36*sin(5*u))-.006*(1-u*u)
+                    p.z+=(.003+.01*fall)*sin(8*u+2*y)+.003*cos(14*u-4*y)
+                    p.x*=1-.035*fall**6*u**6
+                elif (smith or carpenter) and tile==hide:
+                    # Box pleat and a doubled-over lip at the tool pocket.
+                    p.z+=.007*(1-u*u)-.007*bell(abs(u)-.82,.127)
+                    p.y-=.007*(1-u*u)
+                row.append(p)
+        rows.append(row)
     shell(rows,tile,uv=lambda i,j:tex(tile,min(j,49-j)/24,1-i/(len(rows)-1)))
     if hem is not None:
         for idx in (0,24): tube([(*row[idx],.004) for row in rows],hem,6)
         for row in [rows[0],rows[-1]]: tube([(*p,.004) for p in row[:25]],hem,6)
+        if (smith or carpenter) and tile==hide:
+            tube([(*(p-Y*.011+Z*.002),.007) for p in rows[-1][:25:2]],tile,8,.75,Z)
+            for p in (rows[-1][2],rows[-1][22]):
+                oval(p-Y*.013+Z*.007,(.006,.006,.004),brass,8,4)
 
 def watch(x,y,z,r,compass=False):
     rod((x,y,z-.013),(x,y,z),r,brass,24)
@@ -314,7 +386,7 @@ def watch(x,y,z,r,compass=False):
         p=V((x,y,z+.006))
         rod(p+d*(0 if compass else .68),p+d*.8,.002,linen if compass else boot,5)
     rod((x-.012,y-.015,z+.009),(x+.017,y+.023,z+.009),.003,red if compass else dark)
-    oval((x,y,z+.009),(.005,)*3,brass)
+    oval((x,y,z+.009),(.005,)*3,brass,8,4)
 
 # The marine shares the crew skeleton, hand topology, and leather / linen atlas.
 # MarineCloth holds the portrait, two broadcloth swatches and bare skin.
@@ -330,7 +402,6 @@ def watch_clothes():
     global group
     # Both men wear open collars. The gunner's belly and seamed waistcoat
     # flare out over his breeches. The shipwright wears a looser work shirt.
-    loft([(1.36,.097,.087),(1.455,.085,.092),(1.588,.078,.081)],skin,z=.019)
     if artillery:
         profile=[(.82,.282,.202),(.855,.279,.203),(.923,.271,.211),
                  (1.016,.282,.231),(1.107,.279,.222),(1.22,.278,.209),
@@ -339,46 +410,50 @@ def watch_clothes():
         def seam(p,a):
             p.y-=max(0,.96-p.y)*.41*exp(-((abs(a)-.38)/.42)**2)
             return p
+        profile=list(rounded(profile,refine=False))
         loft(profile,navy,n=64,warp=seam)
-        for k in range(-18,19):
-            a=k*tau/37
+        for k in range(-15,16):
+            a=k*tau/31
             line=[(*seam(V(((w+.004)*sin(a),max(y,.843),(d+.004)*cos(a))),a),.0016)
                   for y,w,d in profile[:-2]]
             tube(line,duck if k else calf,5)
         for y,z in [(.917,.214),(.98,.228),(1.047,.232),(1.114,.224),
-                    (1.181,.216),(1.248,.207),(1.315,.197),(1.382,.179)]:
-            oval((.018,y,z+.003),(.012,.012,.006),brass)
+                    (1.181,.216),(1.248,.207),(1.315,.197)]:
+            oval((.018,y,z+.003),(.012,.012,.006),brass,9,5)
             rod((-.018,y,z+.004),(.011,y,z+.004),.0027,duck,6)
-        loft([(1.424,.109,.105),(1.473,.122,.114),(1.49,.113,.103)],port,z=.014)
-        oval((.016,1.418,.164),(.037,.032,.03),port)
-        for s in (-1,1):
-            tube([(.016,1.423,.166,.014),(.018+.023*s,1.383,.19,.025),
-                  (.02+.034*s,1.328+.014*s,.211,.026),(.042+.046*s,1.27+.03*s,.226,.003)],port,12,.52,Z,.11)
+        neck_stock(port,.016,1.423,.178,.041)
     else:
-        loft([(.79,.232,.162),(.908,.231,.154),(1.01,.221,.17),(1.088,.224,.174),
+        loft(rounded([(.79,.232,.162),(.908,.231,.154),(1.01,.221,.17),(1.088,.224,.174),
               (1.22,.227,.156),(1.37,.248,.16),(1.43,.237,.134),(1.475,.186,.112),
-              (1.5,.091,.089)],blue,n=36)
-        panel([(.005,1.343,.169,0),(.047,1.421,.152,.008),(.066,1.467,.133,.019),
-               (.072,1.497,.103,.021)],skin)
+              (1.5,.091,.089)]),blue,n=40,warp=open_shirt)
+        panel([(.005,1.343,.169,0),(.047,1.421,.152,.008),(.064,1.467,.133,.019),
+               (.056,1.493,.108,.022),(.039,1.502,.089,.019),(.026,1.51,.067,.013)],skin)
+        shirt_collar(blue)
         for s in (-1,1):
             tube([(s*.005,1.344,.167,.004),(s*.048,1.421,.143,.007),
-                  (s*.072,1.469,.116,.01),(s*.08,1.492,.079,.008)],blue,9)
-    for s in (-1,1):
-        tube([(s*.106,1.493,.016,.019),(s*.091,1.473,.107,.038),
-              (s*.126,1.403,.141 if artillery else .125,.006)],linen if artillery else blue,10,.4,Z)
-    if artillery: return
+                  (s*.066,1.469,.116,.01),(s*.059,1.5,.079,.008)],blue,9)
+    if artillery:
+        for s in (-1,1):
+            tube(list(rounded([(s*.085,1.503,-.016,.014),(s*.096,1.5,.06,.028),
+                  (s*.093,1.468,.107,.043),(s*.106,1.436,.13,.033),
+                  (s*.126,1.403,.151,.006)])),linen,10,.37,Z,.085)
+        return
     # Heavy leather apron with a riveted bib, curved skirt and tool pockets.
     for s in (-1,1):
-        strap=[(s*.115,1.275,.167,.021),(s*.121,1.421,.132,.022),
-               (s*.14,1.487,.064,.022),(s*.15,1.493,-.041,.021),
-               (s*.11,1.376,-.154,.021),(s*.057,1.207,-.174,.021),
+        # Turn the broad side across the shoulder and follow the shirt
+        # down the back. The straps cross below the shoulder blades.
+        strap=[(s*.115,1.275,.167,.021),(s*.115,1.335,.156,.022),
+               (s*.121,1.421,.128,.022),(s*.135,1.472,.084,.022),
+               (s*.142,1.494,.037,.022),(s*.145,1.496,-.009,.022),
+               (s*.139,1.483,-.064,.022),(s*.125,1.443,-.115,.022),
+               (s*.11,1.376,-.152,.021),(s*.057,1.207,-.168,.021),
                (-s*.086,.988,-.178,.021),(-s*.149,.91,-.137,.02)]
-        tube(strap,apron,10,.34,X)
+        tube(list(rounded(strap)),apron,12,.27,Z)
         buckle((s*.115,1.323,.17),.045,.042,s*.03,.003)
-        oval((s*.115,1.269,.186),(.009,.009,.005),brass)
+        oval((s*.115,1.269,.171),(.009,.009,.005),brass,9,5)
     panel([(.217,.86,.203,.082),(.214,1,.197,.086),(.177,1.113,.185,.056),
            (.144,1.237,.18,.026),(.14,1.293,.178,.022)],apron,hide)
-    rim((0,1.237,.189),.009,.009,.0035,boot)
+    rim((0,1.237,.189),.009,.009,.0035,boot,16,5)
     rod((0,1.234,.189),(0,1.154,.19),.004,boot)
     rod((-.025,1.218,.19),(.025,1.218,.19),.003,boot)
     tube([(-.04,1.184,.188,.005),(-.029,1.163,.19,.004),(0,1.151,.192,.005),
@@ -390,8 +465,7 @@ def watch_clothes():
            (.256,.751,.217,.073),(.25,.793,.209,.078),
            (.243,.876,.208,.089),(.228,.944,.204,.084)],apron,hide)
     panel([(.084,.776,.226,.009),(.089,.841,.227,.01),(.092,.903,.228,.011),(.091,.934,.233,.009)],hide,duck)
-    for s in (-1,1):
-        for y in (.791,.92): oval((s*.076,y,.224),(.006,)*3,brass)
+    for s in (-1,1): oval((s*.076,.791,.223),(.006,)*3,brass,8,4)
     cloth_section(start,'apron')
     # Steel square and a beech caulking mallet carried against the left seam.
     rod((-.022,.918,.217),(.009,1.057,.207),.015,iron,6)
@@ -407,7 +481,7 @@ def watch_clothes():
         trim(a-X*.004,a+X*.004,.057,hide)
     cloth_section(start,'mallet')
     trim((.13,.903,.169),(.201,.903,.149),.049,hide)
-    oval((.173,.903,.211),(.009,)*3,brass)
+    oval((.173,.903,.211),(.009,)*3,brass,9,5)
     group='Chest'
 
 def frock():
@@ -416,7 +490,6 @@ def frock():
     # side gores to their own thighs so the hem follows the boarding stance.
     loft([(.815,.135,.096),(.93,.176,.123),(1.22,.208,.14),(1.4,.222,.128),
           (1.478,.14,.097),(1.514,.088,.08)],duck)
-    loft([(1.421,.084,.077),(1.51,.081,.082),(1.583,.08,.088)],skin if captain else fair,z=.015)
     outer=navy if captain else scarlet
     piping=blue if captain else port
     if captain:
@@ -424,7 +497,7 @@ def frock():
                (.11,1.323,.146,.019),(.076,1.413,.139,.012)],duck,hide)
         for i in range(8):
             y=.892+.066*i
-            oval((.008,y,.171-.022*(i/7)**2),(.009,.009,.005),brass)
+            oval((.008,y,.171-.022*(i/7)**2),(.009,.009,.005),brass,9,5)
     profile=[(.493,.304,.224,.53),(.507,.303,.223,.515),(.581,.299,.217,.45),
              (.717,.292,.207,.31),(.764,.284,.202,.256),(.824,.272,.195,.18),(.888,.249,.184,.082),
              (.965,.225,.177,.045),(1.055,.228,.18,.043),(1.146,.237,.181,.052),
@@ -443,41 +516,46 @@ def frock():
                 ripple=.0028*cos(6*a+26*y)+pleat
                 row.append(V((s*(w+ripple)*sin(a),y,(d+ripple)*cos(a))))
             rows.append(row+[V((p.x*.95,p.y,p.z*.95)) for p in reversed(row)])
+        rows=list(rounded(rows,refine=False))
         shell(rows,outer,uv=lambda i,j:tex(outer,min(j,65-j)/32,1-i/(len(rows)-1)))
         tube([(*r[0],.004) for r in rows],piping,7)
         tube([(*p,.004) for p in rows[0][:33]],piping,6)
+        lapel(rows,outer,piping,gold if captain else port)
         for i in range(3 if captain else 6,15):
             if i==4: continue  # Extra bend row between the pocket and waist.
-            p=rows[i][1]+Z*.006
+            # Keep the frogs and buttons clear of the rolled lapels.
+            start_col=2 if i>=10 else 1 if i==9 else 0
+            p=rows[i][1+start_col]+Z*.006
             if captain:
                 # Embroidered double buttonholes follow the curved coat front.
                 if s==1:
-                    a=rows[i][0]+Z*.006
-                    b=rows[i][3]+Z*.006+X*.003
-                    mid=rows[i][2]+Z*.009
+                    a=rows[i][start_col]+Z*.006
+                    b=rows[i][start_col+3]+Z*.006+X*.003
+                    mid=rows[i][start_col+2]+Z*.009
                     for sign in (-1,1):
                         tube([(*a,.0035),(*(p+Y*.006*sign),.003),
                               (*(mid+Y*.006*sign),.003),(*b,.0035)],gold,6)
-                    oval(p,(.014,.014,.008),brass)
-                    oval(p+Z*.007,(.01,.01,.003),gold)
+                    oval(p,(.014,.014,.008),brass,10,5)
+                    oval(p+Z*.007,(.01,.01,.003),gold,8,4)
                 continue
             if s==1:
-                oval(p,(.011,.011,.006),brass,12,6)
+                oval(p,(.011,.011,.006),brass,9,5)
                 oval(p+Z*.005,(.007,.007,.002),gold,8,4)
             else: rod(p-X*.021,p+X*.009,.0026,port,6)
-        # Welt pockets on both sides of the skirt.
-        for y in [.812,.804,.75]:
-            tube([(s*.103,y,.171,.005),(s*.164,y-.006,.142,.006),
-                  (s*.214,y-.016,.095,.005)],piping,7)
-        oval((.168*s,.764,.147),(.009,.009,.005),brass)
+        # Curved pocket flaps following the skirt, with a rolled lower edge.
+        flap=[]
+        for t in [0,.16,.78,1]:
+            row=[]
+            for i in range(10):
+                a=.41+.63*i/9
+                y=.817-.073*t-.012*t*sin(pi*i/9)-.009*a
+                row.append(V((s*(.279+.014*t)*sin(a),y,(.201+.02*t)*cos(a))))
+            flap.append(row+[p-V((s*.009,0,.007)) for p in reversed(row)])
+        shell(flap,outer)
+        for row in (flap[0],flap[-1]): tube([(*p,.004) for p in row[:10]],piping,6)
+        oval(flap[2][4]+V((.003*s,0,.004)),(.009,.009,.005),brass,9,5)
         cloth_section(start,'skirt')
-    # White linen stock, knot and tucked ends.
-    loft([(1.416,.089,.096),(1.446,.112,.116),(1.468,.111,.118),
-          (1.475,.106,.117),(1.487,.111,.116),(1.509,.094,.103)],pleats,z=.008)
-    oval((0,1.453,.142),(.042,.03,.024),pleats)
-    for s in [-1,1]:
-        tube([(0,1.454,.149,.018),(.025*s,1.409,.15,.028),
-              (.027*s,1.361,.17,.023),(.015*s,1.322,.18,.007)],pleats,14,.47,Z,.13)
+    neck_stock(pleats,0,1.45,.147,.012)
     if captain:
         # D-guard and scabbard tucked under the left side of the waistcoat.
         group='Hips'
@@ -493,64 +571,75 @@ def frock():
         rod(guard-X*.059,guard+X*.046,.007,gold)
         tube([(*end,.006),(*(end-X*.053-Y*.022),.006),
               (*(guard-X*.072+Y*.044),.007),(*(guard-X*.047),.006)],gold)
-        cloth_section(scabbard,'fixed')
+        mobile(scabbard,'Gear',guard,1,'Hips')
+        tube([(.104,.979,.153,.016),(.126,.938,.194,.019),
+              (.147,.898,.234,.019),(.17,.887,.211,.017),(.18,.893,.135,.014)],hide,8,.56,Z)
+        oval((.147,.898,.244),(.006,.006,.004),brass,8,4)
         group='Chest'
         return
     # Buff sling runs around the shoulder and down to the cartridge pouch.
     sling=len(points)
-    strap=[(-.301,.837,.063),(-.268,.901,.12),(-.16,1.031,.176),
+    # Run the sling behind the right arm so the hand clears the lid.
+    pouch=-.104
+    strap=[(-.301,.837,pouch+.052),(-.284,.883,.035),(-.247,.929,.112),(-.16,1.031,.176),
            (-.038,1.148,.194),(.05,1.25,.19),(.112,1.341,.167),
            (.156,1.428,.127),(.167,1.476,.075),(.163,1.492,0),
            (.161,1.46,-.08),(.111,1.334,-.167),(.032,1.209,-.195),
-           (-.082,1.097,-.186),(-.18,.988,-.163),(-.269,.903,-.137),(-.309,.834,-.049)]
-    # Model the flat strap's cross section including stitched piped edges.
-    bands=[]
-    for i,p in enumerate(strap):
-        a=(V(strap[min(i+1,len(strap)-1)])-V(strap[max(0,i-1)])).normalized()
-        normal=V((p[0]*.42,max(0,p[1]-1.39),p[2])).normalized()
-        u=a.cross(normal).normalized()
-        normal=u.cross(a).normalized()
-        bands.append([V(p)+u*x+normal*z for x,z in
-                     [(-.036,0),(-.033,.004),(.033,.004),(.036,0),(.033,-.006),(-.033,-.006)]])
-    shell(bands,linen)
-    for n in (0,3): tube([(*row[n],.0018) for row in bands],apron,6)
+           (-.082,1.097,-.186),(-.18,.988,-.163),(-.269,.903,-.164),(-.309,.834,pouch-.055)]
+    shoulder_strap(strap,.036,.005,linen,apron)
     buckle((-.083,1.102,.202),.081,.049,-.713,.004)
-    for x,y,z in strap[2:5]: oval((x,y,z+.006),(.003,.003,.003),hide,8,4)
+    for x,y,z in strap[3:6]: oval((x,y,z+.006),(.003,.003,.003),hide,8,4)
     cloth_section(sling,'sling')
     # A leather box beside the right hip. Its lid is at the reach target.
     group='Hips'
+    start=len(points)
     def square(p,a):
-        return V((-.298+.068*math.copysign(abs(sin(a))**.46,sin(a)),p.y,
-                  .022+.11*math.copysign(abs(cos(a))**.46,cos(a))))
-    for y,r,tile in [(.695,.155,boot),(.784,.079,hide)]:
-        loft([(y,.07,.1),(y+.006,.07,.1),(y+r-.005,.07,.1),(y+r,.07,.1)],
-             tile,n=28,warp=lambda p,a:V((-.298,p.y,.022))+(square(p,a)-V((-.298,p.y,.022)))*(1.045 if tile==hide else 1))
-    oval((-.371,.798,.03),(.006,.013,.013),brass)
+        return V((-.298+p.x*abs(sin(a))**.46*math.copysign(1,sin(a)),p.y,
+                  pouch+p.z*abs(cos(a))**.46*math.copysign(1,cos(a))))
+    def box(y,w,d):
+        return [square(V((w,y,d)),j*tau/28) for j in range(28)]
+    shell([box(.695,.058,.098),box(.702,.068,.11),box(.832,.068,.11),box(.847,.064,.106)],boot)
+    shell([box(.78,.07,.112),box(.787,.074,.118),box(.842,.074,.118),
+           box(.858,.069,.113),box(.864,.055,.099)],hide)
+    lip=box(.786,.074,.118)
+    tube([(*p,.003) for p in lip+lip[:1]],calf,6)
+    trim((-.373,.819,pouch),(-.376,.747,pouch),.014,boot,8)
+    oval((-.388,.764,pouch),(.006,.01,.01),brass,9,5)
+    mobile(start,'Gear',(-.298,.849,pouch),1,'Hips')
     group='Chest'
 
 def marine_cap():
-    # Short swept locks, with the ears clear of the lower band.
-    oval((0,1.638,-.058),(.115,.117,.093),blond,24,11)
+    oval((0,1.637,-.056),(.104,.084,.077),blond,16,8)
     for s in (-1,1):
-        for j in range(11):
-            a=j*.184-.24
-            x=.114*cos(a)
-            z=-.021-.127*sin(a)
-            tip=1.509+.102*max(0,cos(a+.32))**3+.012*sin(4*j+s)
-            tube([(s*x,1.672,z,.018),(s*(x+.006),1.648,z-.005,.021),
-                  (s*(x+.011),tip+.046,z-.003,.021),
-                  (s*(x+.012),tip+.017,z-.015,.012),
-                  (s*(x+.022),tip+.008,z-.029,.002)],blond,10,.94,Z,.064)
-        tube([(s*.083,1.711,.092,.015),(s*.101,1.692,.079,.022),
-              (s*.113,1.668,.069,.012),(s*.11,1.636,.069,.002)],blond,10,.8,Z,.12)
+        temples(blond,s,False)
+        first=len(points)
+        for j in range(10):
+            a=j*.195-.24
+            x=.108*cos(a)
+            z=-.019-.119*sin(a)
+            tip=1.529+.071*max(0,cos(a+.45))**3+.009*sin(4*j+s)
+            track=[(s*x*.84,1.661,z*.81,.008),(s*x*.9,1.644,z*.91,.015),
+                   (s*(x+.002),1.619,z-.003,.021),
+                   (s*(x+.005),tip+.024,z-.004,.017),
+                   (s*(x+.002),tip+.012,z-.007,.009),
+                   (s*(x-.006),tip,z+.002,.0006)]
+            feather(track,blond,s,j)
+        side_locks(first,s,146,68)
+    start=len(points)
     def tilt(p,a):
-        p.y+=.023*cos(a)
+        p.y+=.019*cos(a)
+        p.z-=.016*ease(p.y,1.764,1.949)
         return p
-    loft([(1.67,.12,.14),(1.695,.13,.15),(1.761,.129,.142),
-          (1.837,.108,.114,.013),(1.9,.081,.086,.029),
-          (1.931,.041,.042,.041),(1.942,.013,.016,.046)],scarlet,n=36,warp=tilt)
-    loft([(1.662,.126,.149),(1.67,.134,.156),(1.688,.136,.154),
-          (1.694,.131,.151)],facing,n=40,warp=tilt)
+    profile=[(1.665,.11,.135),(1.693,.119,.143),(1.729,.123,.146),
+             (1.769,.12,.139),(1.837,.104,.114,.013),(1.9,.081,.086,.029),
+             (1.931,.041,.042,.041),(1.942,.013,.016,.046)]
+    loft(profile,scarlet,n=32,warp=tilt)
+    for a in (-2.26,pi,2.26):
+        tube([(*tilt(V((w*sin(a),y,d*cos(a)+(o[0] if o else 0))),a),.0026)
+              for y,w,d,*o in profile],port,5)
+    loft([(1.667,.109,.133),(1.662,.117,.142),(1.667,.123,.147),
+          (1.677,.124,.148),(1.694,.126,.15),(1.699,.121,.146),
+          (1.697,.117,.14)],facing,n=36,warp=tilt)
     # Stiff arched yellow front. Curve the raised anchor over its surface.
     def front(x,y): return .168-.037*((y-1.69)/.266)**2-4.4*x*x
     profile=[(1.686,.125),(1.703,.127),(1.806,.116),(1.858,.098),
@@ -568,18 +657,45 @@ def marine_cap():
         cord([(0,1.74,.008),(s*.039,1.751,.008),(s*.06,1.766,.007),
               (s*.071,1.787,.006)])
         cord([(s*.05,1.777,.002),(s*.065,1.779,.012),(s*.073,1.8,.001)])
+    mobile(start,'Brim',(0,1.68,0),lambda p:ease(p.y,1.697,1.92),'Neck')
+
+def upper_sleeve(s,sh,e,track,cloth,n):
+    # Sweep the cloth from inside the yoke to the biceps. Each meridian
+    # meets the arm tangent at the first full ring. The crown travels much
+    # farther than the underarm so the shoulder slopes out from the neck.
+    axis=(e-sh).normalized()
+    rows=tube_rows(track,n,1,Z,.028)
+    cap=[]
+    steps=10
+    for i in range(steps):
+        t=i/steps
+        u=1-t
+        row=[]
+        for j,rim in enumerate(rows[0]):
+            a=tau*j/n
+            crown=(1-s*sin(a))*.5
+            front=-cos(a)
+            root=sh+V((-.126*s,-.043+.119*crown,.057*front))
+            shoulder=sh+V((s*(-.108+.094*crown),-.074+.139*crown,track[0][3]*1.19*front))
+            tangent=rim-axis*(.039+.053*crown)
+            row.append(root*u**3+shoulder*(3*u*u*t)+tangent*(3*u*t*t)+rim*t**3)
+        cap.append(row)
+    def uv(i,j):
+        v=.32*i/steps if i<=steps else .32+.68*(i-steps)/(len(rows)-1)
+        return tex(cloth,j/n,v)
+    shell(cap+rows,cloth,uv=uv)
 
 def coat_sleeve(s,side,sh,e,w):
     colour=navy if captain else scarlet
     def sleeve(t,r): return (*sh.lerp(e,t),r)
-    tube([sleeve(t,r) for t,r in [(-.254,.028),(-.21,.061),(-.115,.086),
-          (.01,.092),(.28,.095),(.46,.091),(.66,.083),(.72,.09),(.81,.085),
-          (.84,.091),(.904,.083),(1,.079),(1.11,.059)]],colour,24,ref=Z,detail=.048)
+    upper_sleeve(s,sh,e,[sleeve(t,r) for t,r in rounded([
+          (.28,.095),(.46,.091),(.66,.083),(.72,.09),(.81,.085),
+          (.84,.091),(.904,.083),(1,.079),(1.11,.059)])],colour,24)
     bone("Fore"+side,e,w,"Arm"+side)
     def fore(t,r): return (*e.lerp(w,t),r)
-    tube([fore(t,r) for t,r in [(-.205,.06),(-.09,.081),(.018,.084),(.17,.076),
-          (.23,.081),(.269,.077),(.32,.082),(.39,.071),(.69,.068),(.91,.052)]],
-         colour,24,ref=Z,detail=.045)
+    tube([fore(t,r) for t,r in rounded([(-.267,.008),(-.235,.043),(-.16,.069),
+          (-.09,.081),(.018,.084),(.17,.076),(.23,.081),(.269,.077),(.32,.082),
+          (.39,.071),(.69,.068),(.91,.052)],refine=False)],colour,24,ref=Z,detail=.022)
     # Flared turnback, stitched edge, row of domed cuff buttons and linen.
     tube([fore(t,r) for t,r in [(.35,.079),(.344,.093),(.363,.096),(.41,.093),
           (.72,.078),(.816,.074),(.85,.069),(.852,.055)]],navy if captain else facing,24,ref=Z,detail=.021)
@@ -599,6 +715,139 @@ def coat_sleeve(s,side,sh,e,w):
     bone("Hand"+side,w,w-Y*.124,"Fore"+side)
     hand(w,s,side)
 
+def lapel(rows,tile,lining,edge):
+    # Fold the facing out from the opening. Sample the actual curved fronts,
+    # so the pressed roll and the outer piping sit on the same coat.
+    fold=[]
+    for row in rows:
+        if row[0].y<1.018: continue
+        y=row[0].y
+        w=(.22+2.05*ease(y,1.058,1.358))*(1-.48*ease(y,1.41,1.49))
+        lip=[]
+        for t,h in ((0,.001),(.09,.012),(.24,.017),(.81,.013),(1,.02),(.97,.011),(.43,.005),(.09,-.001)):
+            u=t*w
+            i=int(u)
+            p=row[i].lerp(row[i+1],u-i)
+            normal=V((p.x*.6,0,p.z)).normalized()
+            lip.append(p+normal*(h*min(1,w)))
+        # Follow the turn of the shoulder into the cloth at the neck.
+        if y>=1.415:
+            t=ease(y,1.415,1.485)
+            if marine or captain: t*=.63
+            for p in lip:
+                p.y+=(-.009 if marine or captain else .006)*t
+                p.z-=.014*t
+                p.x*=1-.33*t
+        fold.append(lip)
+    shell(fold,tile,uv=lambda i,j:tex(tile,min(j,8-j)/4,i/(len(fold)-1)))
+    tube([(*r[4],.0027) for r in fold],edge,5)
+    tube([(*r[2],.0022) for r in fold],lining,5)
+
+def scarf_end(track,tile,s):
+    # A folded strip of cloth with rolled sides, hollow flutes and an
+    # oblique cut across the end. Both faces share the same drape.
+    rows=[]
+    for i,(x,y,z,w) in enumerate(rounded(track)):
+        row=[]
+        for k in range(16):
+            a=k*pi/8
+            u=sin(a)
+            f=i/(2*len(track)-3)
+            ripple=.005*sin(5.8*u+s+3*f)+.003*sin(11*u-2*f)
+            row.append(V((x+w*u,y+.018*s*u*f**5,z+w*.27*cos(a)+ripple)))
+        rows.append(row)
+    shell(rows,tile)
+
+def open_shirt(p,a):
+    # Recess the shirt beneath the exposed throat on both sides of the V.
+    inset=ease(p.y,1.431,1.502)*max(0,cos(a))**1.5
+    p.z-=.043*inset
+    p.y-=.019*inset
+    return p
+
+def shirt_collar(tile):
+    # Roll a continuous collar from the nape to the two points. Its inner
+    # edge returns inside the shirt so a turned neck never exposes a cut end.
+    a=.079 if smith else .069
+    rear=[(0,1.531,-.069,.027),(.047,1.529,-.056,.026),
+          (a+.009,1.524,-.017,.027),(a+.012,1.516,.029,.029),
+          (a+.004,1.503,.071,.03)]
+    if smith:
+        tip=[(.083,1.476,.121,.04),(.099,1.433,.162,.036),(.066,1.379,.207,.004)]
+    elif carpenter:
+        tip=[(.072,1.475,.113,.035),(.082,1.436,.144,.03),(.069,1.392,.166,.004)]
+    else:
+        tip=[(.073,1.479,.117,.035),(.085,1.442,.142,.037),
+             (.083,1.39,depth+.006,.027),(.056,1.329,depth+.018,.004)]
+    half=rear+tip
+    track=[(-x,y,z,r) for x,y,z,r in reversed(half[1:])]+half
+    rows=[]
+    # Twist the front portions flat as they leave the throat.
+    for x,y,z,r in rounded(track):
+        t=ease(z,.023,.139)
+        side=V((x*11,0,z*13)).normalized()
+        u=(Y*(1-t)+X*(-t if x>0 else t)).normalized()
+        n=side.lerp(Z,t).normalized()
+        rows.append([V((x,y,z))+r*(u*sin(j*tau/12)+n*(.43*cos(j*tau/12)-.096*cos(j*tau/6)))
+                     for j in range(12)])
+    shell(rows,tile)
+
+def neck_stock(tile,x,y,z,reach):
+    def roll(p,a):
+        p.y+=.005*sin(2*a+31*p.y)-.012*max(0,cos(a))**2
+        p.z+=.004*cos(3*a+15*p.y)
+        return p
+    loft([(1.412,.091,.1),(1.445,.113,.123),(1.458,.114,.122),
+          (1.467,.109,.117),(1.481,.113,.12),(1.504,.102,.11),
+          (1.525,.08,.092),(1.521,.056,.071)],tile,z=.006,n=28,warp=roll)
+    for s in (-1,1):
+        tube(list(rounded([(.09*s,1.482,.072,.017),(.059*s,1.466,.114,.021),
+                           (x,y,z-.004,.017)])),tile,8,.6,Z)
+    oval((x,y,z),(.039,.029,.026),tile,12,6)
+    first=len(points)
+    for s in (-1,1):
+        scarf_end([(x,y,z+.003,.014),(x+.019*s,y-.04,z+.016,.023),
+                   (x+.027*s,y-.087,z+.022+reach*.44,.026),
+                   (x+.024*s,y-.139+.012*s,z+.024+reach,.018)],tile,s)
+    mobile(first,'Drape',(x,y,z),lambda p:ease(y-p.y,.012,.12))
+
+def cravat():
+    def rumple(p,a):
+        p.y+=.006*sin(2*a+.4)+.002*sin(3*a+32*p.y)-.021*max(0,cos(a))**3
+        p.z+=.003*cos(3*a-43*p.y)
+        return p
+    loft([(1.395,.095,.11),(1.408,.111,.136),(1.428,.119,.143),
+          (1.447,.117,.134),(1.458,.12,.141),(1.478,.113,.137),
+          (1.484,.108,.13),(1.501,.104,.123),(1.519,.09,.108),
+          (1.526,.075,.091),(1.523,.059,.072),(1.511,.051,.064)],port,n=32,warp=rumple)
+    for a in (-1,1):
+        tube(list(rounded([(.087*a,1.488,.06,.018),(.069*a,1.466,.108,.022),
+              (.032*a,1.439,.141,.023),(.004,1.414,.16,.019)])),port,9,.56,Z)
+    oval((.003,1.421,.158),(.043,.036,.036),port,12,6)
+    first=len(points)
+    for s in (-1,1):
+        scarf_end([(.003,1.418,.163,.014),(.019*s,1.385,.184,.029),
+                   (.031*s,1.329,.203,.035),(.039*s,1.282,.211,.031),
+                   (.049*s,1.234+.02*s,.209+.009*s,.029)],port,s)
+    mobile(first,'Drape',(0,1.415,.158),lambda p:ease(1.414-p.y,.01,.132))
+
+    # Both ends of the chain meet metal. Weight the bezel as a single piece.
+    first=len(points)
+    chain=[(.133,1.326,.161,.004),(.14,1.294,.176,.0032),
+           (.15,1.219,.172,.0032),(.161,1.163,.165,.0032),
+           (.163,1.136,.161,.0032),(.161,1.118,.159,.0032)]
+    oval(chain[0][:3],(.009,.009,.006),brass,8,4)
+    tube(list(rounded(chain)),brass,6)
+    mobile(first,'Gear',chain[0][:3],lambda p:ease(1.354-p.y,.01,.216))
+    first=len(points)
+    centre=V((.161,1.059,.159))
+    rim(centre+Y*.05,.008,.009,.0028,brass,16,5)
+    watch(*centre,.043)
+    turn=Matrix.Rotation(.52,3,'Y')
+    for p in points[first:]: p.xyz=centre+turn@(p-centre)
+    fittings.append((first,len(points),True))
+    mobile(first,'Gear',chain[0][:3],1)
+
 def tailoring():
     # Raised, turned-back front edges over a separate pleated linen placket.
     w=width
@@ -612,16 +861,20 @@ def tailoring():
         waist=exp(-((p.y-.962)/.208)**2)
         p.x*=1+(.02 if smith else .078)*sin(pi*max(0,min(1,(p.y-1)/.476)))-.025*waist
         p.z+=.004*sin(4*a+21*p.y)+.0025*cos(9*a-12*p.y)
+        if not smith:
+            p.z+=.005*cos(15*a+2*p.y)*bell(p.y-1.29,.165)*bell(a,.47)
+            p.y+=.007*cos(a*5-2*p.y)*bell(p.y-.932,.112)
         return p
-    loft([(y,w*b,d*c) for y,b,c in base],blue if smith else boot if doc else pleats,n=40,warp=shape,
-         uv=lambda i,j:tex(blue if smith else boot if doc else pleats,j/40,1-i/12))
-    loft([(1.409,.092,.093),(1.49,.083,.087),(1.584,.08,.084)],skin,z=.013)
+    shirt=list(rounded(base,refine=smith))
+    def fit_shirt(p,a):
+        p=shape(p,a)
+        return open_shirt(p,a) if player or sailor else p
+    loft([(y,w*b,d*c) for y,b,c in shirt],blue if smith else boot if doc else pleats,n=40,warp=fit_shirt,
+         uv=lambda i,j:tex(blue if smith else boot if doc else pleats,j/40,1-i/(len(shirt)-1)))
     if smith:
-        for s in [-1,1]:
-            tube([(s*.082,1.51,.061,.03),(s*.115,1.465,.112,.046),
-                  (s*.09,1.4,.167,.034),(s*.058,1.369,.203,.002)],blue,12,.4,Z)
+        shirt_collar(blue)
         for j in range(3):
-            oval((0,1.342+.034*j,.205-.012*j),(.009,)*3,hide)
+            oval((0,1.342+.034*j,.205-.012*j),(.009,)*3,hide,9,5)
         # Tool apron with a sewn pocket and a carpenter's square.
         lower=len(points)
         panel([(.284,.515,.272,.071),(.285,.544,.272,.071),(.282,.635,.268,.068),
@@ -630,10 +883,12 @@ def tailoring():
         cloth_section(lower,'apron')
         for s in [-1,1]:
             x=.146*s
-            tube([(x,1.27,.202,.026),(x,1.325,.194,.027),(x,1.42,.151,.026),
-                  (x,1.488,.074,.028),(x,1.501,-.014,.027),(x,1.453,-.147,.027),
-                  (-.135*s,.92,-.248,.026)],hide,12,.36,Z)
-            oval((x,1.293,.209),(.014,.014,.007),brass)
+            strap=[(x,1.27,.202,.026),(x,1.325,.194,.027),(x,1.42,.16,.026),
+                   (x,1.472,.109,.027),(x,1.495,.061,.028),(x,1.502,-.014,.027),
+                   (x,1.486,-.091,.027),(x,1.442,-.144,.027),(x,1.362,-.18,.027),
+                   (-.135*s,.92,-.248,.026)]
+            tube(list(rounded(strap)),hide,12,.32,Z)
+            oval((x,1.293,.202),(.014,.014,.007),brass,10,5)
         tube([(-.024,1.062,.255,.015),(-.084,1.225,.251,.015),(.034,1.263,.244,.015)],iron,8,.42,Z)
         rod((.048,1.06,.251),(.083,1.238,.24),.016,hide)
         trim((.056,1.103,.25),(.062,1.135,.246),.017,brass)
@@ -647,19 +902,24 @@ def tailoring():
         rod((.24,.914,.148),(.301,.63,.171),.02,hide)
         trim((.237,.652,.187),(.401,.692,.13),.051,duck)
         cloth_section(hammer,'mallet')
-        for x in [-.208,.208]: oval((x,.917,.201),(.015,)*3,brass)
+        tube([(.216,.93,.155,.021),(.229,.896,.193,.023),(.26,.887,.19,.024),
+              (.277,.89,.154,.021),(.249,.915,.115,.013)],hide,9,.5,Z)
+        for x in [-.208,.208]: oval((x,.917,.201),(.015,)*3,brass,10,5)
     else:
         if doc:
             for j in range(5):
-                oval((0,1.012+.054*j,d+.012),(.009,.009,.008),brass)
+                oval((0,1.012+.054*j,d+.012),(.009,.009,.008),brass,9,5)
         if not doc:
             # Open collar with a glimpse of the neck inside it.
             panel([(.004,1.259,d+.011,0),(.039,1.346,d-.001,.006),
-                   (.071,1.421,d*.84,.006),(.079,1.462,.118,.02),
-                   (.067,1.508,.1,.019),(.048,1.547,.082,.017)],skin)
+                   (.066,1.421,d*.84,.008),(.064,1.462,.118,.018),
+                   (.052,1.486,.102,.02),(.037,1.501,.086,.018),
+                   (.025,1.511,.064,.012)],skin)
+            shirt_collar(linen)
             for s in [-1,1]:
-                tube([(s*.073,1.493,.098,.013),(s*.072,1.437,.135,.011),
-                      (s*.045,1.355,d+.006,.01),(s*.004,1.257,d+.014,.004)],pleats,9,.58,Z)
+                tube([(s*.055,1.509,.079,.011),(s*.066,1.462,.104,.012),
+                      (s*.066,1.424,d*.84,.012),(s*.043,1.35,d+.006,.009),
+                      (s*.004,1.257,d+.014,.004)],pleats,9,.58,Z)
         for s in [-1,1]:
             rows=[]
             lower=len(points)
@@ -679,44 +939,58 @@ def tailoring():
                              (1 if zz>0 else -1)*abs(zz)**k*(d*c+layer+flare*.17)))
                         row.append(shape(p,s*a))
                 rows.append(row)
+            rows=list(rounded(rows,refine=False))
             shell(rows,cloth,uv=lambda i,j:tex(cloth,min(j,49-j)/24,1-i/(len(rows)-1)))
             tube([(*row[0],.0045) for row in rows],hide if not doc else moss,7)
             tube([(*p,.0045) for p in rows[0][:25]],hide,6)
             for row in rows:
                 p=row[0]
                 if .969<p.y<1.39 and (not player or s==1):
-                    oval(p+V((.019*s,0,-.001)),(.012,.012,.009),brass)
+                    stud=p+V((.019*s,0,-.001))
+                    if p.y>1.06:
+                        stud=row[3]+V((s*.003,0,.005))
+                    oval(stud,(.012,.012,.009),brass,9,5)
+            lapel(rows,cloth,hide,moss if doc else calf)
             if doc: cloth_section(lower,'skirt')
-            if not doc:
-                tube([(s*.072,1.493,.045,.027),(s*.097,1.45,.115,.037),
-                      (s*.083,1.385,d-.006,.026),(s*.052,1.318,d+.013,.004)],linen,12,.34,Z)
-        if doc:
-            loft([(1.402,.106,.115),(1.457,.122,.137),(1.515,.103,.113)],port)
-            oval((0,1.414,.149),(.043,.04,.038),port)
-            for s in (-1,1):
-                tube([(0,1.404,.152,.025),(.026*s,1.345,.185,.04),
-                      (.034*s,1.271,.204,.037),(.042*s,1.235,.206,.032)],port,12,.45,Z,detail=.14)
-            tube([(.151,1.396,.136,.004),(.154,1.233,.166,.004),(.169,1.15,.165,.004),
-                  (.188,1.117,.159,.004),(.216,1.139,.126,.004)],brass,7)
-            watch(.183,1.058,.168,.042)
+        if doc: cravat()
         if sailor:
             for s in (-1,1):
-                tube([(s*.093,1.454,.115,.005),(s*.071,1.33,.19,.005),(0,1.188,d+.041,.005)],hide,7)
+                first=len(points)
+                tube(list(rounded([(s*.093,1.454,.107,.005),(s*.09,1.406,.164,.005),
+                      (s*.066,1.335,.182,.005),(s*.034,1.253,.191,.005),
+                      (0,1.193,d+.049,.004)])),hide,7)
+                mobile(first,'Gear',(0,1.398,.135),lambda p:ease(1.401-p.y,0,.191))
+            first=len(points)
+            rim((0,1.192,d+.05),.008,.009,.0032,brass,14,5)
             watch(0,1.132,d+.053,.057,True)
+            fittings.append((first,len(points),True))
+            mobile(first,'Gear',(0,1.398,.135),1)
     if player:
-        # Thin welted pocket over the fitted waistcoat.
-        tube([(-.161,1.186,.16,.006),(-.128,1.172,.178,.006),(-.084,1.177,.187,.006)],calf,7)
+        # Turned breast pocket with its top edge sewn to the waistcoat.
+        first=len(points)
+        rows=[]
+        for t in [0,.19,.85,1]:
+            row=[]
+            for j in range(11):
+                a=.31+.47*j/10
+                y=1.19-.058*t-.012*sin(pi*j/10)*t
+                row.append(V((-.272*sin(a),y,(.199+.013*t)*cos(a))))
+            rows.append(row+[p-Z*.01 for p in reversed(row)])
+        shell(rows,teal)
+        for row in [rows[0],rows[-1]]: tube([(*p,.0036) for p in row[:11]],calf,6)
+        oval(rows[2][5]+Z*.005,(.009,.009,.005),brass,9,5)
+        mobile(first,'Drape',(-.138,1.19,.17),lambda p:.67*ease(1.19-p.y,0,.062))
     if sailor:
         def folds(p,a):
             p.y+=.011*sin(a*3+p.y*14)+.014*cos(a-.3)
             return p
         loft([(y,w+r,d+r) for y,r in [(.825,.023),(.842,.034),(.856,.029),(.872,.038),
               (.89,.031),(.902,.036),(.935,.039),(.956,.025)]],red,n=36,warp=folds)
-        oval((.19,.892,.162),(.057,.058,.051),red)
+        sash_knot(.171,.141)
         tail=len(points)
-        for s in [-1,1]:
-            tube([(.191,.891,.165,.035),(.208+s*.016,.787,.187,.049),
-                  (.208+s*.032,.688,.204,.04),(.216+s*.043,.579+s*.041,.205,.035)],red,14,.36,Z,detail=.13)
+        for s in (-1,1):
+            scarf_end([(.173,.891,.163,.026),(.184+s*.018,.787,.175,.046),
+                       (.191+s*.031,.688,.189,.039),(.202+s*.043,.579+s*.041,.187,.026)],red,s)
         cloth_section(tail,'sash')
     else:
         extra=.046 if smith else .027
@@ -724,95 +998,217 @@ def tailoring():
         buckle((0,.9,d+extra+.019),.111,.079,.033,.008)
         for i in [-1,1]:
             for j in [1,2,3]:
-                oval((i*(.049+.035*j),.899,d+extra+.013-.008*j*j*.52),(.005,)*3,brass)
+                oval((i*(.049+.035*j),.899,d+extra+.013-.008*j*j*.52),(.005,)*3,brass,8,4)
+
+# Additional weights are applied after fitting the torso and sleeves. A hat
+# shares the unscaled scalp coordinates used by the hair and ears.
+trim_weights={}
+
+def mobile(first,name,anchor,weight,parent='Chest'):
+    global group
+    if name not in joints:
+        old=group
+        p=V(anchor)
+        if parent=='Neck':
+            p=head_point(p.x*1000,(p.y-1.5)*1000,p.z*1000)
+        bone(name,p,p-Y*.06,parent)
+        group=old
+    for k in range(first,len(points)):
+        t=weight(points[k]) if callable(weight) else weight
+        trim_weights[k]=(parent,name,t)
+
+def felt_hat():
+    # Fit the oval band to the hair above the ears, independent of the
+    # projecting corners. Give the crown a crease and two pinched cheeks.
+    def tilt(p,a):
+        p.y+=.066*p.x-.029*p.z+.004*sin(2*a+.3)
+        return p
+    def pinch(p,a):
+        t=ease(p.y,1.754,1.85)
+        p.z-=.014*t*bell(abs(a)-.61,.28)
+        p.y+=t*(.012*sin(a)**2-.006*cos(2*a+.3))
+        return tilt(p,a)
+    loft([(1.684,.108,.134),(1.689,.115,.141),(1.709,.12,.145),
+          (1.765,.117,.138),(1.813,.115,.132),(1.842,.11,.126),
+          (1.853,.1,.116),(1.852,.082,.101),(1.842,.06,.085),
+          (1.831,.031,.062),(1.829,.009,.014)],felt,n=36,warp=pinch)
+    def ribbon(p,a):
+        p.y+=.005*sin(3*a+17*p.y)
+        return tilt(p,a)
+    loft([(1.683,.109,.136),(1.686,.117,.145),(1.696,.119,.148),
+          (1.708,.12,.147),(1.717,.123,.148),(1.727,.122,.145),
+          (1.742,.117,.141)],port if doc else duck if player else navy,n=36,warp=ribbon)
+
+    # The two faces of the swept brim follow the same roll. Use the local
+    # surface normal to carry the edge binding even up the steep folds.
+    first=len(points)
+    n=56
+    def edge(a,t,d):
+        fold=(.5-.5*cos(3*a+(.04 if captain else .24)))**(.58 if captain else .74)
+        curl=fold*(.95+.07*sin(a))
+        run=(.152 if captain else .139)-.027*curl
+        s=sin(a)
+        c=cos(a)
+        radius=run*t-.078*curl*t*t
+        h=1.722+.026*t*t+(.117*curl+.013*sin(2*a+.5))*t**2.25
+        slope=math.atan2(.052*t+2.25*(.117*curl+.013*sin(2*a+.5))*t**1.25,run-.156*curl*t)
+        if player:
+            # Worn leather sags over the brow and sweeps up on one side.
+            lift=.033*sin(2*a+.28)-.016*c+.016
+            radius=.124*t
+            h=1.724+lift*t*t
+            slope=math.atan2(2*t*lift,.124)
+        radius-=d*sin(slope)
+        h+=d*cos(slope)
+        return tilt(V(((.112+radius)*s,h,(.132+radius)*c)),a)
+    shape=[(0,-.005),(.34,-.006),(.58,-.006),(.77,-.006),(.91,-.006),
+           (.99,-.004),(1,0),(.99,.004),(.91,.006),(.77,.006),
+           (.58,.006),(.34,.006),(0,.005)]
+    rows=[[edge(j*tau/n,t,d) for j in range(n)] for t,d in shape]
+    shell(rows,felt,cap=False)
+    binding=[(1,0,.0046,calf)] if player else [(1,0,.0057,gold),(.931,-.006,.0025,gold if captain else port)]
+    for t,d,r,tile in binding:
+        tube([(*edge(j*tau/n,t,d),r) for j in range(n+1)],tile,6,ref=Y)
+    pivot=(0,1.715,0)
+    mobile(first,'Brim',pivot,lambda p:.29*ease(math.hypot(p.x,p.z)+max(0,p.y-1.75)*.73,.146,.239),'Neck')
+
+    if player:
+        buckle((0,1.699,.148),.051,.026,.081,.003)
+        return
+    if captain:
+        first=len(points)
+        socket=edge(-1.04,.78,-.012)
+        for i in range(10):
+            a=tau*i/10
+            p=socket+Y*(.021*cos(a))+V((.51,0,.86))*(.021*sin(a))
+            oval(p,(.014,.017,.014),calf,8,4)
+        oval(socket+V((-.012,0,.007)),(.018,.018,.018),brass,10,6)
+        mobile(first,'Brim',pivot,.29,'Neck')
+        return
+
+    # A rosette holds the quills at the cocked edge. Each vane has a raised
+    # spine, a hollow underside and a few splits along its trailing edge.
+    socket=edge(.94,.79,-.01)
+    oval(socket,(.033,.032,.026),port,12,6)
+    oval(socket+V((.017,.002,.014)),(.019,.019,.015),brass,12,6)
+    first=len(points)
+    for j in range(2):
+        track=[]
+        rows=[]
+        for k in range(19):
+            f=k/18
+            p=socket+V(((.207-.038*j)*f,.125*sin(f*2.87)+(.021-.061*j)*f,
+                        -(.185+.063*j)*f+.014*sin(f*7+j)))
+            side=V((-(.359*cos(f*2.87)+.021-.061*j),.207-.038*j,.035)).normalized()
+            side=side*cos(.78*f)+Z*sin(.78*f)
+            width=(.03-.004*j)*sin(.02+f*3.11)**.74
+            notch=.4 if k in (5+j,10+j,14+j) else 1
+            rows.append([p+side*(width*u*(notch if u<0 else 1))+Z*(width*v)
+                         for u,v in ((-1,0),(-.31,.21),(0,.32),(.38,.24),(1,0),(.15,.055),(-.36,.04))])
+            track.append((*(p+Z*(width*.34)),.0029-.0023*f))
+        shell(rows,red)
+        tube(track,duck,5)
+    mobile(first,'Brim',pivot,lambda p:ease((p-socket).length,.015,.266),'Neck')
+
+def seat_hat(first,level,width,depth,roll=0,pitch=0):
+    # Compress the hair against the inside of the band. Relax the tuck
+    # below its edge so there is no separate ledge above the ear.
+    for p in points[first:]:
+        y=p.y-level-roll*p.x-pitch*p.z
+        delta=p.z-.006
+        radius=math.hypot(p.x/width,delta/depth)
+        if radius>1 and y>-.04:
+            scale=1-(1-1/radius)*ease(y,-.04,.001)
+            p.x*=scale
+            p.z=.006+delta*scale
+
+def soft_cap(first):
+    # The underfold turns back into the hairline. Let the upper part sag
+    # sideways and to the rear while keeping the rolled band snug.
+    seat_hat(first,1.68,.11,.132,.07,.028)
+    tile=knit if smith else navy if artillery else red
+    def drape(p,a):
+        f=ease(p.y,1.708,1.846)
+        crush=.005*sin(7*a+2*f)+.003*sin(11*a-3*f+.4)
+        r=crush*ease(p.y,1.72,1.758)*min(1,abs(p.x)*9+abs(p.z)*7)
+        p.x+=r*sin(a)+f*(-.049 if artillery else .032 if smith else -.019)
+        p.z+=r*cos(a)-f*(.057 if artillery else .021)
+        p.y+=.009*sin(a+.42)+.004*sin(3*a+p.y*27)+r*.67
+        if sailor: p.y-=.016*f
+        return p
+    start=len(points)
+    loft([(1.683,.111,.139),(1.704,.119,.145),(1.739,.127,.148),
+          (1.75,.132,.154),(1.769,.131,.151),(1.795,.115,.137),
+          (1.815,.094,.118),(1.834,.061,.078),(1.839,.035,.045),
+          (1.84,.012,.015)],tile,n=40,warp=drape)
+    if not sailor:
+        mobile(start,'Brim',(0,1.682,0),lambda p:.72*ease(p.y,1.718,1.821),'Neck')
+    loft([(1.683,.107,.13),(1.68,.115,.14),(1.685,.122,.147),
+          (1.698,.126,.149),(1.705,.124,.148),(1.711,.127,.15),
+          (1.724,.13,.153),(1.735,.13,.153),(1.739,.126,.149),
+          (1.737,.12,.142)],blue if artillery else tile,n=36,warp=drape)
+    if sailor:
+        knot=(-.112,1.69,-.069)
+        oval(knot,(.033,.033,.034),red,12,6)
+        start=len(points)
+        for s in (-1,1):
+            scarf_end([(*knot,.018),(-.144,1.66,-.079+.011*s,.03),
+                       (-.153,1.617,-.09+.023*s,.033),(-.142,1.568+.016*s,-.094+.03*s,.023),
+                       (-.152,1.516+.038*s,-.083+.044*s,.014)],red,s)
+        mobile(start,'Brim',knot,lambda p:ease(1.684-p.y,0,.104),'Neck')
 
 def headgear():
     colour=[black,ginger,silver,chestnut][style]
-    oval((0,1.72,-.019),(.116,.085,.135),colour,24,12)
-    oval((0,1.638,-.063),(.117,.104,.092),colour,24,12)
+    scalp_start=len(points)
+    oval((0,1.718,-.028),(.102,.075,.104),colour,14,7)
+    oval((0,1.638,-.053),(.097,.095,.071),colour,14,7)
+    if sailor: beard(ginger,12,.56)
+    if smith: moustache(silver,91,13,1.56)
+    if doc:
+        moustache(chestnut,69,9,.89)
+        first=len(points)
+        for i in range(11):
+            x=(i-5)*.0041
+            strand([(x,1.542,.126,.003),(x,1.526,.136,.008),
+                    (x*.78,1.512,.142,.009),(x*.66,1.492,.133,.005),
+                    (x*.38,1.474+.01*sin(i*4),.119,.0003)],chestnut,5,.82)
+        loose(first,'Beard',(0,35,124),-14)
     for s in (-1,1):
         if not smith:
-            rim((s*.114,1.588,.042),.013,.021,.003,brass)
-        for i in range(8):
-            a=.354*i
-            def lock(t,r):
-                phi=a+.18*sin(7*t+i+s)
-                w=.112+.011*sin(pi*t)+.008*sin(t*6+i)
-                end=(.196 if sailor else .172 if smith else .259 if player else .23)
-                length=(end+.017*sin(i*5+s))*(.55+.45*min(1,a*1.47))
-                return (s*w*cos(phi),1.736-t*length,.051-.133*sin(a)+.026*sin(7*t+i)-.023*t,r)
-            tube([lock(k/6,r) for k,r in enumerate([.012,.031,.027,.024,.02,.015,.002])],colour,10,.84,Z,.12)
-        if sailor:
-            for j in range(7):
-                x=.011+.012*j
-                z=.159-.063*(x/.1)**2
-                tube([(s*x,1.541+.004*j,z-.012,.013),
-                    (s*x,1.519+.005*j,z+.001,.014),
-                    (s*(x-.003),1.498+.005*j,z-.005,.014),
-                    (s*(x-.01),1.487+.006*j+.004*sin(3*j+s),z-.021,.002)],ginger,8,.69,Z)
-        if smith:
-            for j in range(5):
-                y=1.59-j*.004
-                tube([(0,y,.169,.004),(s*.023,y-.005,.175,.009),(s*.055,y-.018,.163,.008),
-                      (s*.081,y-.019,.137,.007),(s*.102,y-.004+.003*j,.112,.001)],silver,8)
+            hoop=len(points)
+            rim((s*.110,1.588,.040),.013,.021,.003,brass,24,5)
+            # Reuse the nearby lock for a small swing below the lobe.
+            for k in range(hoop,len(points)):
+                trim_weights[k]=('Neck','LockL' if s<0 else 'LockR',.46*ease(1.606-points[k].y,0,.034))
+        temples(colour,s,sailor)
+        first=len(points)
+        for i in range(9):
+            a=.221*i-.024
+            end=(.20 if sailor else .17 if smith else .259 if player else .23)
+            length=(end+.02*sin(i*5+s))*(.54+.46*ease(a,-.1,.67))
+            track=[]
+            for k,r in enumerate((.006,.025,.027,.026,.023,.019,.012,.0006)):
+                t=k/7
+                phi=a+.05*sin(6*t+i+s)
+                w=.097+.022*sin(2.52*t)+.005*sin(7*t+i)
+                h=1.735-t*length
+                # Sweep behind the ear before separating over the nape.
+                # A shared bend keeps the ends from sticking out sideways.
+                z=.041-.172*sin(a)+.009*sin(6*t+.61*i+s)-.022*t
+                z-=.053*ease(1.712-h,0,.09)*ease(z,-.105,.025)
+                tuck=1-.14*ease(h,1.67,1.728)
+                track.append((s*w*cos(phi)*tuck,h,z*tuck,r*tuck))
+            feather(track,colour,s,i)
+        side_locks(first,s,167,80 if smith else 47)
         if doc:
-            rim((s*.043,1.637,.151),.034,.031,.0024,gold)
-            rod((s*.076,1.644,.15),(s*.118,1.653,.014),.0024,gold,6)
-            tube([(s*.008,1.576,.161,.005),(s*.033,1.573,.162,.009),
-                  (s*.061,1.566,.142,.006),(s*.075,1.579,.127,.001)],chestnut,10)
-            tube([(s*.012,1.527,.143,.02),(s*.009,1.504,.154,.022),
-                  (s*.006,1.473,.147,.002)],chestnut,10)
+            rim((s*.042,1.649,.146),.034,.031,.0024,gold)
+            tube([(s*.076,1.653,.146,.0027),(s*.094,1.658,.116,.0026),
+                  (s*.106,1.662,.052,.0025),(s*.108,1.646,.024,.0022)],gold,6)
     if doc:
-        tube([(-.01,1.64,.153,.0025),(0,1.645,.167,.0025),(.01,1.64,.153,.0025)],brass,8)
-    if smith or sailor:
-        tile=knit if smith else red
-        def cap(p,a):
-            p.y+=.012*sin(a+.3)+.003*sin(3*a+p.y*29)
-            return p
-        loft([(1.696,.121,.142),(1.709,.136,.158),(1.73,.143,.16),
-              (1.766,.137,.159),(1.797,.121,.139),(1.824,.091,.117),
-              (1.844,.056,.067),(1.851,.016,.018)],tile,n=40,warp=cap)
-        loft([(1.692,.119,.143),(1.697,.14,.157),(1.709,.145,.165),
-              (1.724,.141,.162),(1.737,.146,.167),(1.753,.144,.165),(1.76,.134,.153)],tile,n=48,warp=cap)
-        if sailor:
-            # Knot beside the ear so the two tails fall along the shoulder.
-            oval((-.121,1.694,-.074),(.043,.041,.039),red)
-            for s in [-1,1]:
-                tube([(-.126,1.693,-.069,.025),(-.143,1.656,-.091,.038),
-                      (-.166,1.628+s*.018,-.073,.033),(-.155,1.572+s*.025,-.084,.025),
-                      (-.179,1.528+s*.048,-.056,.004)],red,12,.39,Z,.13)
-        return
-    loft([(1.712,.145,.157),(1.789,.14,.15),(1.843,.123,.133),
-          (1.863,.109,.119),(1.86,.078,.09),(1.843,.05,.063)],felt,n=36)
-    loft([(1.741,.151,.162),(1.749,.153,.162),(1.782,.147,.159),
-          (1.789,.141,.155)],port if doc else duck,n=36)
-    def brim(p,a):
-        r=max(0,(p.y-1.701)/.037)
-        p.y=1.738+.031*sin(a+.6)
-        if doc:
-            tuck=r*r*(.74-.26*cos(3*a))
-            p.x*=1-.32*tuck
-            p.z*=1-.25*tuck
-            p.y+=.133*tuck
-        else:
-            p.y+=.029*r*r*sin(2*a+.23)-.015*cos(a)
-        return p
-    # Radial thickness on the turned brim.
-    rows=[]
-    for r,dy in [(0,-.006),(.46,-.006),(.9,-.006),(1,0),(.95,.007),(.5,.008),(0,.006)]:
-        row=[]
-        for j in range(64):
-            a=tau*j/64
-            p=brim(V(((.119+r*.128)*sin(a),1.701+r*.037,(.132+r*.114)*cos(a))),a)
-            row.append(p+Y*dy)
-        rows.append(row)
-    shell(rows,felt,cap=False)
-    tube([(*p,.005 if doc else .0035) for p in rows[3]+rows[3][:1]],gold if doc else calf,7)
-    if doc:
-        oval((.18,1.791,.098),(.026,)*3,brass)
-        for j in range(3):
-            tube([(.17,1.784,.079,.009),(.218,1.883,.041,.022),(.271,1.918,.002,.034),
-                  (.324,1.902-.019*j,-.011,.023),(.36,1.837-.025*j,-.019,.002)],red,10,.36,Z,.14)
+        tube([(-.01,1.652,.153,.0025),(0,1.657,.159,.0025),(.01,1.652,.153,.0025)],brass,8)
+    if smith or sailor: return soft_cap(scalp_start)
+    seat_hat(scalp_start,1.681,.111,.134,.066,-.029)
+    felt_hat()
 
 def bottle(p):
     x,y,z=p
@@ -828,229 +1224,580 @@ def bottle(p):
     tube([(*(q-X*.022),.002),(*(q-Y*.021),.003),(*(q+X*.022),.002)],boot,7)
 
 def patrol_hair():
+    scalp_start=len(points)
     colour=ginger if artillery else silver if captain else black
-    if not artillery: oval((0,1.721,-.02),(.118,.091,.136),colour,24,12)
-    oval((0,1.64,-.074),(.115,.11,.089),colour,24,12)
+    if captain: oval((0,1.717,-.024),(.103,.079,.115),colour,16,8)
+    if not carpenter: oval((0,1.64,-.063),(.101,.102,.074),colour,14,7)
+    if artillery: beard(ginger,18,.76)
+    if carpenter:
+        crown(black)
+        moustache(black,71,8,.92)
     for s in (-1,1):
-        for i in range(0 if artillery else 7):
-            a=i*.245
-            x=.117*sin(a)
-            z=.134*cos(a)
-            lift=.019*cos(4*a+s)
-            tube([(s*x,1.721-.071*sin(a)**2,z,.018),
-                  (s*(x+.015),1.758+lift-.065*sin(a)**2,z+.008,.026),
-                  (s*(x+.021),1.795+lift-.082*sin(a)**2,z-.045,.028),
-                  (s*(x+.01),1.797-.083*sin(a)**2,z-.114,.029),
-                  (s*x,1.757-.076*sin(a),-.126+.069*sin(a),.025),
-                  (s*(x+.008),1.661-.049*sin(a),-.143+.054*sin(a),.009)],colour,10,1,Z,.105)
-        for i in range(7):
-            a=.27*i
-            def lock(t,r):
+        temples(colour,s,artillery)
+        first=len(points)
+        if carpenter:
+            # Gather into the actual bow instead of ending in a second
+            # floating fringe behind it.
+            for i in range(9):
+                a=1.02+.238*i
+                start=scalp(s*a,171,-1)
+                x=s*cos(a-1.28)
+                z=.027-.132*sin(a-1.08)
+                low=.013*cos(4*i)
+                track=[(start.x,1.674,start.z,.001),
+                       (x*.104,1.682+low,z,.012),
+                       (x*.106,1.67+low,z-.03,.018),
+                       (x*.088,1.645+low,z*.52-.081,.02),
+                       (x*.062,1.625+low,-.133,.017),
+                       (s*.024,1.614+low*.45,-.171,.009)]
+                feather(track,colour,s,i)
+            continue
+        for i in range(9):
+            a=.23*i
+            track=[]
+            for k,r in enumerate((.006,.022,.027,.024,.023,.019,.013,.001)):
+                t=k/7
                 wave=.014*sin(10*t+i*.42) if captain else .011*sin(6*t+i)
-                size=.118+wave if not carpenter else .116-.066*t*t+wave
-                length=(.23 if captain else .143 if artillery else .135)+.021*sin(2*i+s)
-                return (s*size*cos(a),(1.687 if artillery else 1.728)-length*t,
-                        .041-.174*sin(a)-(.152 if carpenter else .03)*t,r)
-            tube([lock(k/9,.027 if k<8 else .018 if k==8 else .003) for k in range(10)],colour,10,.84,Z,.138)
+                size=.086+.03*ease(t,0,.3)+.61*wave-.018*t*t
+                length=(.221 if captain else .136)+.018*sin(2*i+s)
+                track.append((s*size*cos(a),(1.69 if artillery else 1.728)-length*t,
+                              .029-.157*sin(a)-.023*t+.026*t*t,r))
+            feather(track,colour,s,i)
         if captain:
             for i in range(3):
                 for j in range(3):
-                    c=V((s*(.123+.009*i-.012*j),1.652-.056*i+.007*j,.047-.074*j-.018*i))
-                    tube([(*(c+V((s*.029*cos(t),.025*sin(t),-.075*k/14))),.019-.005*k/14)
-                          for k,t in [(k,k*.69) for k in range(15)]],silver,9,.95,Z,.082)
-        if artillery:
-            for i in range(6):
-                a=.24*i
-                x=.089*sin(a)
-                z=.144-.069*(1-cos(a))
-                tube([(s*x,1.536+.026*sin(a),z,.015),(s*(x+.003),1.502+.041*sin(a),z+.008,.017),
-                      (s*x,1.48+.05*sin(a),z-.01,.005)],ginger,9,.76,Z,.105)
-        if carpenter:
-            tube([(s*.014,1.573,.157,.006),(s*.036,1.569,.156,.009),
-                  (s*.058,1.57,.141,.006),(s*.071,1.58,.136,.001)],black,9,.63,Z)
-            tube([(s*.056,1.757,.098,.013),(s*.093,1.727,.118,.017),
-                  (s*.106,1.684,.105,.012),(s*.091,1.652,.105,.006),
-                  (s*.103,1.628,.087,.001)],black,9,.76,Z,.094)
+                    c=V((s*(.116+.004*i-.016*j),1.647-.05*i+.004*j,.04-.052*j-.012*i))
+                    curl=[]
+                    for k in range(22):
+                        f=k/21
+                        t=(9.66+.84*sin(2*i+j))*f+.34*j
+                        r=(.018-.006*f)*(.09+.91*ease(min(f,1-f),0,.16))
+                        curl.append((*(c+V((s*.027*cos(t),.024*sin(t),-.075*f))),r))
+                    strand(curl,silver,8,.83,Z)
+        side_locks(first,s,174 if captain else 144,45 if captain else 80)
     if carpenter:
         trim((0,1.612,-.154),(0,1.61,-.202),.044,calf)
         for s in (-1,1):
             oval((s*.042,1.621,-.197),(.035,.022,.016),felt)
-        for i in range(8):
-            x=(i-3.5)*.009
-            tube([(x,1.614,-.192,.012),(x*1.46,1.558,-.221,.022),
-                  (x*1.62-.019,1.485,-.222,.02),(x*1.57-.052,1.394+.021*sin(i),-.207,.003)],black,9,.91,Z,.12)
-    if artillery:
-        def tilt(p,a):
-            p.x-=(p.y-1.71)*.26
-            p.z-=(p.y-1.71)*.41
-            p.y+=.012*sin(a+.36)+.003*sin(3*a+p.y*29)
-            return p
-        loft([(1.697,.136,.158),(1.738,.146,.161),(1.771,.14,.159),
-              (1.806,.133,.142),(1.827,.106,.12),(1.846,.065,.079),
-              (1.854,.012,.019)],navy,n=40,warp=tilt)
-        loft([(1.688,.134,.151),(1.693,.145,.164),(1.702,.149,.168),
-              (1.732,.15,.171),(1.744,.148,.165),(1.749,.14,.161)],blue,n=40,warp=tilt)
-    if not captain: return
-    # Black cocked felt hat, with both edges of the gold lace carried round the brim.
-    loft([(1.707,.146,.17),(1.803,.137,.153),(1.845,.133,.143),
-          (1.868,.112,.128),(1.87,.068,.08)],felt,n=36)
-    def brim(a,t):
-        fold=(.5-.5*cos(3*a))**.62
-        r=.134+t*(.148-.104*fold)
-        return V((sin(a)*r,1.72+.01*sin(a+.3)+(.039+.112*fold)*t*t,cos(a)*(r+.016)))
-    rows=[]
-    for t,drop in [(0,0),(.36,0),(.72,0),(.93,0),(1,0),(1,.01),(.93,.01),(.72,.01),(.36,.01),(0,.01)]:
-        rows.append([brim(tau*j/72,t)-Y*drop for j in range(72)])
-    shell(rows,felt,cap=False)
-    for t,r in [(1,.006),(.958,.003)]:
-        tube([(*(brim(tau*j/72,t)+V((sin(tau*j/72)*.004,-.004,cos(tau*j/72)*.004))),r)
-              for j in range(73)],gold,8,ref=Y)
-    for i in range(10):
-        a=tau*i/10
-        oval((-.161+.02*sin(a),1.793+.026*cos(a),.102),(.018,.019,.013),calf,9,5)
-    oval((-.177,1.796,.112),(.014,.014,.013),brass)
+        first=len(points)
+        for i in range(12):
+            x=(i-5.5)*.006
+            strand([(x,1.614,-.192,.009),(x*1.28,1.574,-.212,.015),
+                    (x*1.63,1.52,-.224,.018),(x*1.56-.019,1.47,-.222,.013),
+                    (x*1.59-.042,1.428,-.218,.007),
+                    (x*1.53-.056,1.395+.027*sin(i),-.207,.0003)],black,6,.96,Z)
+        loose(first,'LockL',(0,110,-190),-28)
+    if artillery: return soft_cap(scalp_start)
+    if captain:
+        seat_hat(scalp_start,1.681,.111,.134,.066,-.029)
+        felt_hat()
+
+# Individual proportions around the approved tapered head. The skull scale also
+# carries hair and headgear. Offsets and radii below are in millimetres.
+#               width height depth  lift   jaw  cheek chin  nose  neck depth  flare
+proportions={
+    'Player':          (.888,.925,.927,  4,   0,  0,  0, .98, 57, 64, 22),
+    'Sailor':          (.862,.906,.915,  9,  -3,  2, -1, .92, 53, 59, 21),
+    'Shipwright':      (.951,.907,.941,  0,   6,  3,  1, .96, 68, 70, 24),
+    'Physician':       (.840,.970,.920, 17,  -5, -2,  1,1.09, 49, 57, 19),
+    'Gunner':          (.964,.937,.952,  2,   5, -1,  3,1.04, 72, 76, 24),
+    'BritishRifleman': (.901,.942,.929, 11,   3,  1,  1, .95, 60, 65, 19),
+    'BritishGunner':   (.956,.897,.934, -1,   3,  5, -2, .91, 69, 74, 22),
+    'Captain':         (.888,.925,.927,  4,   3,  0,  0,1.00, 56, 62, 19),
+    'BritishShipwright':(.858,.952,.920,13,  -4,  1,  2,1.06, 52, 61, 24)
+}
+
+# Portrait registration within the existing fabric sheets, in pixels.
+#           centre, top, eyes, nose, lips, chin, eye spacing, cheek edge, ear centre
+registration=[
+    (332,  0,237,345,402,545,41,161,202,318),
+    (951,  0,229,330,390,548,42,159,202,316),
+    (332,627,222,332,398,542,42,191,230,313),
+    (954,627,228,350,405,563,41,151,198,302),
+    (325,  0,245,363,425,572,44,185,237,273),
+    (317,  0,252,371,441,578,44,175,215,333),
+    (324,  0,244,344,382,554,40,170,199,318),
+    (953,  0,243,341,397,526,39,146,176,343),
+    (316,627,250,371,420,548,39,148,191,320)
+]
+
+def fit_head(index):
+    global sx,sy,sz,lift,jaw,cheek,chin,nose,throat,nape,flare
+    global cx,top,eyes,nostrils,lips,tip,pupil,edge,ear_x,ear_y,landmarks
+    sx,sy,sz,lift,jaw,cheek,chin,nose,throat,nape,flare=proportions[names[index]]
+    cx,top,eyes,nostrils,lips,tip,pupil,edge,ear_x,ear_y=registration[index]
+    landmarks=[(4,tip),(20,tip-28),(38,lips+.57*(tip-lips)),(65,lips),
+               (95,nostrils),(149,eyes),(170,eyes-35),(203,142),(241,72),(294,12)]
+    return landmarks
+
+def portrait(u,v):
+    return ((0 if gunner else 3)+(cx+u)/1254,1-(top+v)/1254)
+
+def head_point(x,h,z):
+    return V((.001*x*sx,1.5+.001*(147+(h-135)*sy+lift),.001*(z*sz+9)))
+
+def bell(x,w):
+    return exp(-.5*(x/w)**2)
+
+def sample(rows,h):
+    # Cubic Hermite interpolation for irregularly spaced cross sections.
+    for i,(b,c) in enumerate(zip(rows,rows[1:])):
+        if h>c[0]: continue
+        a,d=rows[max(0,i-1)],rows[min(len(rows)-1,i+2)]
+        span=c[0]-b[0]
+        t=max(0,(h-b[0])/span)
+        return tuple(y+(z-y)*t*t*(3-2*t)+span*t*(1-t)*(
+            (1-t)*(z-x)/(c[0]-a[0])-t*(w-y)/(d[0]-b[0]))
+            for x,y,z,w in zip(a[1:],b[1:],c[1:],d[1:]))
+    return rows[-1][1:]
+
+# Height, half-width, ear plane, front and back of skull.
+skull=[
+    (12,44,98,130,71),(18,53,86,135,54),(26,62,66,137,29),
+    (36,74,42,136,-7),(49,81,26,135,-31),(62,86,24,135,-51),
+    (81,89,21,137,-68),(100,93,19,132,-83),(117,98,17,133,-91),
+    (130,99,16,132,-95),(148,96,16,132,-98),(164,96,17,137,-101),
+    (182,99,17,141,-105),(205,103,16,138,-107),(225,104,13,131,-108),
+    (245,101,10,118,-104),(270,80,6,93,-86),(286,45,4,53,-50),(294,2,4,6,2)]
+
+def relief(x,h):
+    # Minor planes at the cheekbone, below the lip and across the temples.
+    z=(11.25+cheek)*bell(x-54,23)*bell(h-116,49)
+    z+=5*bell(x-61,18)*bell(h-122,13)
+    z-=(4-.55*cheek)*bell(x-62,16)*bell(h-82,23)
+    z+=3*bell(x-50,19)*bell(h-47,21)
+    z+=(chin-2)*bell(x,29)*bell(h-27,13)
+    z-=1.8*bell(x,25)*bell(h-45,5)+4.5*bell(x-81,14)*bell(h-156,22)
+    # Orbit, lid rims, brow and glabella.
+    u=x-pupil
+    v=h-149-.035*u
+    z-=13*bell(u,21)*bell(v,12)
+    z+=5.8*bell(u,13)*bell(v,7)
+    z+=2.4*bell(u,16)*bell(v+6-.009*u*u,2.6)
+    z+=2*bell(u,17)*bell(v-5+.009*u*u,2.1)
+    z-=1.4*bell(u,15)*bell(v-9+.008*u*u,1.9)
+    z+=5*bell(u,24)*bell(v-17-.17*u+.005*u*u,6.6)
+    z+=3.4*bell(x,14)*bell(h-163,11)
+    # Nasal bridge, tip, nostrils and philtrum.
+    f=h-95
+    z+=nose*(13*bell(x,12)*bell(f-30,20)+8*bell(x,11)*bell(f-23,14)
+             +20*bell(x,14)*bell(f-11,9)+7*bell(x,7)*bell(f-2,6))
+    z+=.6*bell(x,10)*bell(f-30,9)+12*bell(x-17,7)*bell(f-7,7)
+    z-=3*bell(x-12,5)*bell(f,3)+2.2*bell(x-26,4)*bell(f-7,7)
+    z+=2.5*bell(x-5,3.6)*bell(f+10,7)
+    # Keep the lip seam on the smile or frown in each portrait.
+    smile=[.003,.003,0,.001,-.001,-.001,.002,-.006,.001][style]
+    m=h-65-smile*min(x,45)**2
+    z+=5.7*bell(x,31)*bell(m,17)
+    z+=3.6*bell(x-9,15)*bell(m-4,3.6)+3.8*bell(x,19)*bell(m+5,4.3)
+    z-=2.6*bell(x,25)*bell(m,1.6)+2*bell(x-39,6)*bell(m,5)
+    return z-1.4*bell(x-(27+.42*(95-h)),4)*bell(h-77,15)
+
+def jaw_height(a,level):
+    return level+42*(1-cos(a))*(1-ease(level,12,203))
+
+def face_profile(h):
+    w,mid,front,back=sample(skull,h)
+    w+=jaw*bell(h-52,32)-bell(h-89,21)-bell(h-158,16)
+    w+=cheek*.65*bell(h-112,21)-4*bell(h-39,19)
+    return w,mid,front,back
+
+def face_point(a,h):
+    w,mid,front,back=face_profile(h)
+    q=cos(a)
+    x=w*sin(a)
+    z=mid+q*(front-mid if q>0 else mid-back)
+    if q>0: z+=relief(abs(x),h)*ease(q,0,.45)
+    return head_point(x,h,z)
+
+# Unwrap the face and throat into one 3x3 sheet. Reserve most of each
+# square for the portrait, compressing the covered nape and crown.
+def skin_uv(index,a,row):
+    t=abs(a)
+    u=min(t,1)*.29+min(max(0,t-1),.65)*.205+max(0,t-1.65)*.041
+    # Reserve a band above the covered crown. The face and neck keep
+    # their exact UVs and texel density through the brow.
+    if row<1: v=row*.19
+    elif row<=181: v=.19+.67*(row-1)/196
+    elif row<=221: v=.19+.67*180/196+.089*(row-181)/40
+    else: v=.19+.67*180/196+.089+.0215*(row-221)/74
+    return ((index%3+.5+math.copysign(u,a))/3,(index//3+.01+v)/3)
+
+def neck_point(a,t):
+    # Splay into the shoulder line and roll up behind the jaw. A pair of
+    # shallow tendons runs from below the ears toward the collarbones.
+    q=cos(a)
+    bulge=bell(abs(a)-(.52+.82*t),.16)*sin(pi*t)
+    radius=throat+flare*(1-t)**1.5+3.6*bulge
+    d=nape+17*(1-t)**2+3*bulge+3*bell(a,.21)*bell(t-.66,.14)
+    crest=23+lift+21*(1-q)+14*max(0,-q)
+    y=-67+(crest+67)*t
+    z=12+q*d+3*t
+    if player or sailor or carpenter:
+        # Continue the throat into the open shirt. Let the sides roll
+        # behind the collar even when looking over the shoulder.
+        z+=(24 if carpenter else 20)*ease(q,.35,.98)*(1-ease(t,.31,.96))
+    return V((.001*radius*sin(a),1.5+.001*y,.001*z))
+
+
+def face_and_neck():
+    # Most loops are around the eyes, nose and lips. The covered back of
+    # the head needs only a few columns. All rows share vertices at the jaw.
+    half=[i*.05 for i in range(19)]+[.99,1.09,1.20,1.32,1.445,pi/2,
+          1.72,1.88,2.05,2.22,2.4,2.59,2.78,2.96,pi]
+    angles=[-a for a in reversed(half[1:])]+half[:-1]
+    levels=[12,16,21,27,34,40,45,50,54,58,61,64,66,69,72,76,80,84,
+            88,92,95,98,101,104,107,111,115,119,124,129,133,137,140,143,
+            146,149,152,155,158,161,165,169,174,180,188,197,207,220,235,
+            248,261,273,282,289,294]
+    neck=[0,.2,.36,.5,.62,.72,.81,.89,.95,1]
+    cols=[]
+    for a in angles:
+        q=cos(a)
+        col=[(neck_point(a,t),ease(t,.17,1)) for t in neck]
+        upper=[]
+        for level in levels:
+            h=jaw_height(a,level)
+            upper.append((face_point(a,h),1))
+        # A continuous underside curves in toward the throat, then out to
+        # the mandibular rim. Keep this curve rigid with the lower jaw.
+        start=col[-1][0]
+        end=upper[0][0]
+        # Tangent to the neck at the throat, tangent to the chin at the rim.
+        low=start+Y*.008
+        high=V((end.x*.90,end.y-.015,end.z-.012*q))
+        for t in (.15,.34,.53,.72,.87):
+            r=1-t
+            p=start*(r**3)+low*(3*r*r*t)+high*(3*r*t*t)+end*(t**3)
+            col.append((p,1))
+        cols.append(col+upper)
+    rows=[[v[0] for v in row] for row in zip(*cols)]
+    def weight(i,j):
+        turn=cols[j][i][1]
+        if turn==0: return 'Chest'
+        if turn==1: return 'Neck'
+        return {'Chest':1-turn,'Neck':turn}
+    # Rows below 1 run from the collar to the underside of the chin.
+    bands=[.68*t for t in neck]+[.73,.79,.85,.91,.96]+[1+h for h in levels]
+    def uv(i,j):
+        a=angles[j] if j<len(angles) else pi
+        u,v=skin_uv(style,a,bands[i])
+        return ((2 if gunner else 4)+u,v)
+    shell(rows,skin,uv=uv,blend=weight)
+
+def pinna(s):
+    # A raised helix and recessed bowl with a closed back extending into
+    # the skull. Keep the earring centred on the lower lobe.
+    n=24
+    rows,uv=[],[]
+    for r,offset in ((.05,-26),(.72,-16),(1,-4),(.92,1),(.78,5),(.64,0),
+                     (.46,2),(.30,0),(.14,-1),(.04,-1)):
+        row=[]
+        for j in range(n):
+            a=tau*j/n
+            h=125+37*r*cos(a)
+            w=r*sin(a)*(14+3*r*cos(a))
+            x=s*(106+w+offset)
+            z=42-1.04*w+offset-.17*(h-121)
+            row.append(head_point(x,h,z))
+            # The painted lobes are shorter on the short-haired crew.
+            height=1.26 if doc or marine or carpenter or gunner else 1.65
+            if gunner:
+                # The exposed ears sit just inside the braids on the source.
+                u=ear_x+(9 if s<0 else 0)+.84*w+.14*(h-125)
+                uv.append(portrait(s*u,ear_y-1.03*(h-125)))
+            else: uv.append(portrait(s*(ear_x+1.45*w),ear_y-height*(h-125)))
+        rows.append(row)
+    shell(rows,skin,uv=lambda i,j:uv[i*n+j%n])
 
 def head():
+    global scalp_end
     bone("Neck",(0,1.526,0),(0,1.741,.01),"Chest")
-    # Circumferences at beard tip, jaw, lips, cheeks, orbital ridge and hairline.
-    # Nose, brow, cheekbones and eye sockets displace the forward surface in metres.
-    profile=[(1.476,.027,.031,.101,595),(1.49,.058,.06,.078,548),
-             (1.512,.083,.089,.056,505),(1.532,.094,.103,.042,464),
-             (1.542,.098,.106,.04,446),(1.552,.1,.106,.039,424),
-             (1.562,.101,.109,.04,407),(1.576,.104,.109,.038,382),
-             (1.585,.106,.111,.033,367),(1.595,.105,.11,.031,347),
-             (1.607,.104,.112,.028,326),(1.62,.103,.114,.027,303),
-             (1.635,.102,.114,.025,274),(1.647,.101,.116,.024,249),
-             (1.658,.101,.118,.024,229),(1.669,.104,.119,.023,206),
-             (1.679,.105,.12,.022,188),(1.697,.106,.12,.02,151),
-             (1.72,.107,.116,.018,107),(1.74,.103,.111,.017,72),
-             (1.76,.09,.097,.016,45),(1.778,.067,.078,.014,25),
-             (1.79,.03,.04,.009,14)]
-    if not gunner:
-        # Eye, nostril, lip and chin landmarks of the projected portraits.
-        landmarks=(252,371,441,578) if marine else [(237,346,402,537),(229,330,390,548),(222,332,398,542),(228,350,405,563),None,None,(244,344,379,558),(243,347,395,525),(250,371,420,548)][style]
-        stops=list(zip([14,229,347,424,526,595],[12,*landmarks,landmarks[-1]+15]))
-        def vertical(v):
-            for (a,x),(b,y) in zip(stops,stops[1:]):
-                if v<=b: return y+(v-b)*(y-x)/(b-a)
-        profile=[(y+max(0,1.537-y)*.52,w*(1.005 if marine else [.99,.97,1.10,.925,1,1,1.106,.981,.923][style]),d,z,vertical(v)) for y,w,d,z,v in profile]
-    n=64
-    def gauss(x,w): return exp(-.5*(x/w)**2)
-    def contour(p,a):
-        x,y=abs(p.x),p.y
-        if cos(a)>0:
-            sculpt=(.021*gauss(x,.013)*gauss(y-1.625,.03)
-                    +.024*gauss(x,.018)*gauss(y-1.598,.013)
-                    +.014*gauss(x-.019,.009)*gauss(y-1.593,.008)
-                    -.009*gauss(x,.016)*gauss(y-1.582,.005)
-                    +.012*gauss(x-.051,.022)*gauss(y-1.621,.015)
-                    -.006*gauss(x-.04,.022)*gauss(y-1.647,.009)
-                    +.011*gauss(x-.039,.029)*gauss(y-1.661-.16*x,.008)
-                    +.01*gauss(x-.025,.026)*gauss(y-1.567+.26*x,.009)
-                    -.008*gauss(x,.027)*gauss(y-1.551,.005)
-                    +.018*gauss(x,.045)*gauss(y-1.52,.023))
-            p.z+=sculpt*([1,.97,1.08,1.06,1,.965,1.15,1.14,1.04][style])
-        return p
-    def face_uv(i,j):
-        a=tau*(j/n-.5)
-        y,w,_,_,v=profile[i]
-        if patrol:
-            cx=[324,953,316][style-6]
-            # Turn the mapping back over a clear patch of cheek at the
-            # temples. Clamping the profile to one column smears the pores.
-            column=abs(j-n//2)
-            x=abs(sin(a))*w*[1840,2040,2160][style-6]
-            if column>=8:
-                edge=166 if artillery else 137
-                side=min(1,(column-8)/8)
-                x=edge-(73 if artillery else 57)*side
-                # Stay below the eye socket and above the curled moustache.
-                # Tilt this patch slightly to follow the corner of the jaw.
-                cheek=318+(v-345)*.39-12*side
-                if artillery: cheek+=17
-                v+=min(1,(column-7)/3)*(cheek-v)
-                x-=max(0,v-427)*.64
-            return 3+(cx+x*(1 if a>0 else -1))/1254,1-(v+(627 if carpenter else 0))/1254
-        if marine:
-            scale=2110-398*abs(sin(a))**7-250*min(1,max(0,(1.613-y)/.085))*abs(sin(a))**4
-            # Wrap cheek colour under the ear. Crossing to the separate skin
-            # swatch here would project a stripe of coat fabric down the jaw.
-            side=min(1,max(0,(abs(a)-1.03)/.41))
-            x=sin(a)*w*scale
-            x+=side*((155+11*sin(4*abs(a)))*(1 if a>0 else -1)-x)
-            v+=side*(min(v,453)-v)
-            return 3+(317+x)/1254,1-v/1254
-        if not gunner:
-            if abs(a)>1.58: return tex(black+style,j/n,1-i/(len(profile)-1))
-            cx=[332,951,332,954][style]
-            return 3+(cx+sin(a)*w*[1830,1840,1860,1830][style])/1254,1-(v+627*(style//2))/1254
-        if abs(a)>1.58: return tex(hair,j/n,1-i/(len(profile)-1))
-        return pixel(323+sin(a)*w*1980,v)
-    loft(profile,hair,n=n,warp=contour,uv=face_uv)
+    face_and_neck()
+    for s in (-1,1): pinna(s)
+    scalp_end=len(points)
+    first=len(points)
+    hair_and_hat()
+    for p in points[first:]:
+        p.xyz=head_point(p.x*1000,(p.y-1.5)*1000,p.z*1000)
+
+groom=set()
+
+# Hair follows the scalp until a lock clears the ear or the jaw. The free
+# lengths share a handful of joints, including the beads tied onto the braids.
+def loose(first,name,anchor,end):
+    global group
+    if name not in joints:
+        p=head_point(*anchor)
+        bone(name,p,p-Y*.065,'Neck')
+        group='Neck'
+    for k in range(first,len(points)):
+        t=ease(anchor[1]-(points[k].y-1.5)*1000,0,anchor[1]-end)
+        if t>.001: weights[k]=name if t>.999 else {'Neck':1-t,name:t}
+
+def side_locks(first,s,height=168,end=39):
+    loose(first,'LockL' if s<0 else 'LockR',(s*106,height,-18),end)
+
+def strand(track,colour,n=6,flat=.56,ref=Z):
+    # Offset each lock along its own pigment strip. Denser sampling on
+    # thicker locks keeps the grain about the same size across the crew.
+    seed=len(points)*.751
+    if n==3:
+        track=list(rounded(track,False))
+    elif len(track)<12:
+        knots=[(i,*p) for i,p in enumerate(rounded(track,False))]
+        steps=len(track)-(n<6)+(1 if n==6 and len(track)==6 else 0)
+        track=[sample(knots,j*(len(knots)-1)/steps) for j in range(steps+1)]
+    groom.update(range(len(points),len(points)+n*len(track)))
+    width=max(p[3] for p in track)
+    span=min(.85,(.019+width*13.7)*(1+.26*cos(seed*2.34)))
+    left=.03+(.47+.46*sin(seed))*(1-span-.06)
+    steps=len(track)-1
+    def uv(i,j):
+        t=i/steps
+        u=left+span*(j/n+.024*sin(5*t+seed))
+        return ((2 if gunner else 4)+(style%3+u)/3,(style//3+.941+.039*t)/3)
+    shell(tube_rows(track,n,flat,ref,.067),colour,uv=uv)
+
+def wisp(track,colour,outward,along,seed):
+    # A fine split off the surface, tucked inside at the root and curling
+    # free towards the end. It inherits the same skinning as its parent.
+    first=len(track)-4
+    spread=sin(seed*2.63)
+    lift=.002+.002*cos(seed*3.5)
+    fine=[]
+    for j,(x,y,z,r) in enumerate(track[first:]):
+        t=j/3
+        p=V((x,y,z))
+        p+=outward*(r*(.38+.66*sin(t*2.8))+lift*t)
+        p+=along*(r*.47*spread+.005*t*sin(4*t+seed))
+        p.y-=(.004+.004*spread)*t*t
+        radius=(.00036,.00177,.00116,.00013)[j]*(1+.18*cos(seed*7))
+        fine.append((*p,radius))
+    strand(fine,colour,3,.85,None)
+
+def feather(track,colour,s,i):
+    # Part a shallow lock into a fine crest and a few uneven tips.
+    seed=1.9*i+style*2.43+s
+    root=[]
+    crest=[]
+    for k,(x,y,z,r) in enumerate(track):
+        t=k/(len(track)-1)
+        wave=sin(5*t+seed)
+        drift=.0035*t*wave
+        size=r*(.97+.06*cos(seed)-.28*t**3)
+        root.append((x+drift,y+.003*t*cos(seed*3),z-.003*t*wave,size))
+        crest.append((x+s*(.76*size+.006*wave*t),y-.007*sin(seed*4)*t,
+                      z+.009*wave,size*(.128+.03*cos(i))))
+    strand(root,colour,6,.73)
+    strand(crest,colour,3,.78)
+    if not carpenter:
+        wisp(root,colour,V((s*cos(.22*i),0,-sin(.22*i))),Z,seed)
+
+def beard(colour,length,fullness):
+    # Overlapping layers flow inward under the jaw. Keep the lip opening
+    # and the sideburn roots glued to the painted face.
+    first=len(points)
+    def path(a,t,ripple):
+        f=abs(a)/1.35
+        wave=sin(8*t+5*a)
+        turn=a*(1-.21*t*t)+.072*wave*t
+        root=43+51*f*f+5*sin(14*a)
+        y=root-(root+length*(1-.84*f*f)+ripple)*t
+        width=81+9*fullness+7*sin(pi*t)-14*t*t
+        x=width*sin(turn)
+        z=27+(104+13*fullness*sin(pi*t)+6*sin(2.2*t)-16*t*t)*cos(turn)
+        z+=3*wave+4*(1-f)*sin(pi*t)-13*t**3
+        if not gunner: z-=7*t
+        return V((.001*x,1.5+.001*y,.001*z))
+    for layer,count in enumerate((17,19,15) if gunner else (14,13,8)):
+        for i in range(count):
+            k=i+layer*count
+            a=1.32*(2*i/(count-1)-1)+.024*sin(5.6*k)
+            normal=V((sin(a),0,cos(a)))
+            track=[]
+            for j,r in enumerate((.11,.88,.98,.71,.32,.026)):
+                t=(0,.19,.42,.68,.88,1)[j]
+                curl=sin(3.8*k+4.2*t)
+                p=path(a,t,7*sin(k*2.41)+3*sin(.74*k)-layer*4)
+                if not gunner:
+                    p.z-=.010*ease(t,.31,1)*cos(a)
+                    p.y+=.005*ease(t,.28,1)
+                p+=normal*((.009*layer-.004)*sin(pi*t)+.003*curl*t-.011*(1-t)**4)
+                p.x+=.0048*t*curl+.004*t*t*sin(k*.77)
+                size=(.016,.0068,.002)[layer]*(.87+.16*cos(k*5.1))*(1 if gunner else .82)
+                track.append((*p,r*size*(1-.31*t*t)))
+            strand(track,colour,(6,5,3)[layer],.78 if gunner else .69)
+            if layer==1:
+                wisp(track,colour,normal,V((cos(a),0,-sin(a))),k+style)
+    loose(first,'Beard',(0,52,111),-length*.45)
+
+def moustache(colour,spread,drop,bulk):
     for s in (-1,1):
-        if service:
-            # Wrap the portrait's ear onto the pinna, seen from either side.
-            ear=[(1.588,.003,.007),(1.594,.008,.013),(1.61,.012,.018),
-                 (1.63,.015,.022),(1.646,.013,.021),(1.656,.008,.016),(1.659,.002,.005)]
-            def ear_uv(i,j):
-                if patrol:
-                    cx=[324,953,316][style-6]
-                    return 3+(cx+s*((202 if artillery else 178)-16*cos(tau*j/16)))/1254,1-((627 if carpenter else 0)+375-81*i/6)/1254
-                return 3+(318+s*(218-18*cos(tau*j/16)))/1254,1-(366-91*i/6)/1254
-            loft(ear,skin,(.118 if artillery else .099 if carpenter else .107)*s,.046,n=16,uv=ear_uv)
-        else: oval((s*.103,1.625,.024),(.021,.036,.021),skin)
-        if not gunner: continue
-        # Layered whiskers follow the cheek instead of a spherical beard.
-        for i in range(6):
-            x=.018+i*.014
-            z=.157-.056*(x/.092)**2
-            tube([(s*x,1.543+(.019 if i>3 else 0),z-.015,.012),
-                  (s*(x+.003),1.519+.004*i,z-.002,.017),
-                  (s*x,1.49+.005*i,z-.004,.014),
-                  (s*(x-.008),1.469+.006*i+.006*sin(i*2+s),z-.023,.002)],hair,9,.78,Z)
-        tube([(s*.004,1.577,.153,.006),(s*.026,1.573,.161,.013),
-              (s*.05,1.561,.146,.014),(s*.067,1.549,.132,.011),
-              (s*.077,1.537,.123,.002)],hair,10,.78,Z)
+        for i in range(5):
+            t=i/4
+            track=[]
+            for k,r in enumerate((.42,1,.96,.8,.49,.04)):
+                u=k/5
+                x=3+spread*u*(.94+.06*cos(i)+.037*sin(i*7+s))
+                curl=0 if gunner else 17*ease(u,.67,1)
+                h=81-8*t-drop*u*u+2*sin(6*u+i)+curl-5*sin(u*pi)
+                z=143+6*bulk*sin(pi*u)-.0068*x*x+4*sin(t*pi)+1.6*cos(i+5*u)
+                if smith: z+=11*u
+                h+=u*(2*sin(4*i+s)+2*t*cos(6*u+s))
+                track.append((s*x*.001,1.5+h*.001,z*.001,.001*r*bulk*(6.7-4*t)))
+            strand(track,colour,6,.86)
+            wisp(track,colour,Z,Y,4*i+s)
+
+def hairline(index,a):
+    # One contour in scalp coordinates drives the root shading and the
+    # first few millimetres of the swept hair, even at the temples.
+    t=abs(a)
+    peak=13 if index==4 else 8
+    wave=2.1*sin(13*a+index)+1.5*sin(26*a+.32*index)
+    return 215-peak*bell(a-.03,.143)-48*ease(t,.57,1.16)-94*ease(t,1.54,2.48)+wave
+
+def scalp(a,h,offset):
+    # Root positions on the same curved surface as the portrait. A negative
+    # offset buries the first few millimetres beneath the skin.
+    w,mid,front,back=face_profile(h)
+    x=w*sin(a)
+    z=mid+(front-mid if cos(a)>0 else mid-back)*cos(a)
+    z+=relief(abs(x),h)*ease(cos(a),0,.45)
+    return V((.001*(x+offset*sin(a)),1.5+.001*h,.001*(z+offset*cos(a))))
+
+def temples(colour,s,long):
+    for k in range(6):
+        a=1.066+.041*k+.012*cos(3*k+s)
+        tip=(116 if long else 125)+5*sin(k*4+s)+2*k
+        path=[]
+        for t,r in ((0,1),(.20,4),(.52,5.3),(.76,2.4),(1,.18)):
+            h=183+(tip-183)*t
+            az=s*(a+.028*sin(5*t+s)+.02*t)
+            p=scalp(az,h,-.9-2.3*t+1.16*sin(k+2*t))
+            path.append((*p,r*.001))
+        strand(path,colour,5,.65,X)
+
+def scalp_top(ray,lift):
+    # Project the sweep onto the actual skull, including its changing
+    # cross section. The ray starts inside the cranium and points out.
+    ray=ray.normalized()
+    low,high=0,175
+    for _ in range(13):
+        d=(low+high)*.5
+        x,y,v=ray*d
+        w,mid,front,back=face_profile(min(294,181+y))
+        q=12+v-mid
+        if y>113 or (x/w)**2+(q/(front-mid if q>=0 else mid-back))**2>1:
+            high=d
+        else: low=d
+    return V((0,1.681,.012))+ray*((low+lift)*.001)
+
+def crown(colour):
+    # Keep the first rings under the short roots. Roll back around the
+    # cranium on a continuous arc without a corner just above the brow.
+    for i in range(-10,11):
+        a=i*.125
+        side=sin(a)**2
+        high=hairline(style,a)+3.2+1.9*cos(i*7.62)
+        wave=sin(i*4.53)
+        outward=V((sin(a),0,cos(a)))
+        tangent=V((cos(a),0,-sin(a)))
+        line=[]
+        for k,(dh,r,d) in enumerate(((-2,.42,-2),(6,3.6,-1.6),(16,7.6,-1))):
+            az=a+.024*k+.018*sin(4*i-.85*k)
+            p=scalp(az,high+dh,d)
+            line.append((*p,r*.001))
+        x,y,z=(p-V((0,1.681,.012)))*1000
+        start=math.atan2(y,z)
+        radius=math.hypot(y,z)
+        for k,theta in enumerate((.112,.255,.44,.68,.98,1.30,1.64,1.98,2.34,2.7,3.05,3.35)):
+            f=theta/3.35
+            ang=start+theta
+            cross=x+(16+6*wave)*sin(1.8*theta)*(1-side)-x*.15*f*f
+            # On the sides the hair turns behind the ear much sooner.
+            sweep=V((cross,radius*sin(ang)*(1-side*.43*ease(theta,0,1)),
+                     radius*cos(ang)-side*(37+12*wave)*sin(theta*.87)))
+            lift=-1.1+4.2*ease(theta,0,1.3)+2.5*wave*sin(2*theta)
+            r=(10,12,14,16,17,17,18,18,17,16,13,4)[k]
+            line.append((*scalp_top(sweep,lift),r*.001))
+        strand(line,colour,6,lambda k:.27+.26*ease(k,2,7),outward)
+        # Fine, staggered wisps emerge from under the scalp before the
+        # thicker sections. Both ends bury into the parent surface.
+        for j in (-1,1):
+            edge=[]
+            for k,(xx,y,zz,r) in enumerate(line[:7]):
+                lift=(0,.0014,.0026,.0031,.0043,.004,.001)[k]
+                p=V((xx,y,zz))+outward*lift
+                p+=tangent*(j*.0036+.0024*sin(.85*k+i*3+j))
+                p.y+=.0025*cos(2*i+j)*max(0,1-k/4)
+                edge.append((*p,(.00014,.00078,.00165,.002,.0018,.00125,.00014)[k]))
+            if j==1 and i%3:
+                for k,(xx,y,zz,r) in enumerate(line[7:11]):
+                    p=V((xx,y,zz))
+                    p+=(p-V((0,1.681,.012))).normalized()*r*(.54+.065*wave)
+                    p+=tangent*(.004*sin(k+i))
+                    edge.append((*p,(.0017,.00165,.00122,.00012)[k]))
+            strand(edge,colour,3,.74,None)
+
+def sweep_ear(colour,s):
+    # Curved bands over the ear pass underneath the hair at the back.
+    # Their origin is on the temple, well in front of the hanging braids.
+    for j in range(6):
+        i=j*1.4
+        a=.81+i*.059
+        h=hairline(style,s*a)
+        track=[]
+        for k,(d,r) in enumerate(((-3,.3),(-1,3),(2,7),(6,10),(8,12),(6,11),(3,7),(-3,.5))):
+            t=k/7
+            az=s*(a+(2.38-a)*t+.027*sin(7*t+i))
+            height=h+9+(170-6*i-h)*t+(45-4*i)*sin(t*pi)+3*cos(5*t+i)
+            p=scalp(az,height,d)
+            track.append((*p,r*.001))
+        strand(track,colour,5,.52,X)
+
+def hair_and_hat():
     if patrol: return patrol_hair()
     if marine: return marine_cap()
     if not gunner: return headgear()
-    # Scalp dome with swept ridges, loose locks, interwoven plaits and tied ends.
-    oval((0,1.705,-.012),(.121,.106,.133),hair,24,14)
-    oval((0,1.623,-.057),(.127,.12,.091),hair,24,12)
+    beard(hair,33,1)
+    moustache(hair,68,27,1.35)
+    oval((0,1.699,-.031),(.102,.083,.103),hair,12,6)
+    oval((0,1.626,-.057),(.106,.104,.076),hair,12,6)
+    crown(hair)
     for s in (-1,1):
-        for i in range(7):
-            a=i*.236
-            x=.109*sin(a)
-            z=.115*cos(a)
-            rise=.015*sin(4*i+2*s)
-            tube([(s*x,1.733-.058*sin(a)**3+rise,z,.017),
-                  (s*(x+.017),1.772-.056*sin(a)**2+rise,z+.006,.029),
-                  (s*(x+.026),1.802-.077*sin(a)**2+rise,z-.045,.032),
-                  (s*(x+.014),1.803-.095*sin(a)**2,z-.112,.03),
-                  (s*x,1.751-.099*sin(a)**2,-.11+.057*sin(a),.027),
-                  (s*(x+.011),1.66-.052*sin(a),-.129+.054*sin(a),.008)],hair,10,1,Z,detail=.11)
-        for i in range(4):
-            base=.45*i+.09*s
+        temples(hair,s,True)
+        sweep_ear(hair,s)
+        first=len(points)
+        for i in range(3):
+            # Loose braids gather at the nape. Keep their upper lengths
+            # flush with the back of the head before they clear the neck.
             def centre(t):
-                a=base+.17*sin(t*5+i)
-                return V((s*(.121+.032*t+.012*sin(t*4))*cos(a),
-                          1.723-.239*t+.019*cos(i*4+s),.071-.155*sin(a)-.029*t))
-            for strand in range(3):
+                a=.16+.46*i+.064*sin(t*4+i+s*.6)
+                settle=ease(t,0,.38)
+                radius=.084+.031*settle+.013*t+.003*sin(i+5*t)
+                f=t*t
+                return V((s*radius*cos(a),1.713-(.186+.010*sin(i*7+s))*t+.007*cos(i*4+s),
+                         -.027-.113*sin(a)+.008*(1-settle)+(.052-.019*i)*f))
+            for plait in range(3):
                 track=[]
-                for j in range(20):
-                    t=j/19
-                    phase=t*13.5+strand*tau/3
-                    p=centre(t)+V((.012*cos(phase),.005*sin(phase*2),.012*sin(phase)))
-                    track.append((*p,.0145-.005*t))
-                tube(track,hair,7)
+                for j in range(17):
+                    t=j/16
+                    phase=t*12.3+plait*tau/3+.39*i
+                    p=centre(t)+V((.0095*cos(phase),.003*sin(phase*2),.0095*sin(phase)))
+                    track.append((*p,(.012-.004*t)*(.44+.56*ease(t,0,.18))))
+                strand(track,hair,5,.95)
             p=centre(.89)
             q=centre(.98)
-            trim(p,q,.022,brass if (i+s)%3 else red)
-            trim(centre(.81),centre(.86),.023,red if i%2==0 else brass)
-            tube([(*q,.015),(*(q-Y*.014+X*.004*s),.017),(*(q-Y*.041+X*.013*s),.002)],hair,9)
-        tube([(s*.082,1.757,.081,.015),(s*.109,1.722,.097,.014),
-              (s*.117,1.69,.084,.01),(s*.102,1.666,.095,.007),
-              (s*.113,1.636,.092,.001)],hair,8)
+            trim(p,q,.017,brass if (i+s)%3 else red,12)
+            trim(centre(.81),centre(.86),.018,red if i%2==0 else brass,12)
+            for k in range(4):
+                off=X*(.005*(k-1.5))+Z*(.004*sin(k*2))
+                tail=[(*(p+off),.008),(*(q+off),.009),(*(q+off*1.6-Y*.018),.007),
+                      (*(q+off*2-Y*(.042+.011*sin(i*k+s))+X*.009*s),.00025)]
+                strand(tail,hair,4)
+                if k%2: wisp(tail,hair,Z,X,k*6+i+s)
+        side_locks(first,s)
 
 def arms(s,side):
     sh=V((s*width,1.418,0))
@@ -1059,6 +1806,11 @@ def arms(s,side):
     if service:
         e.y-=.048
         w=e+V((.006*s,-.282,.084))
+    # Patrol sleeves already have a longer cut. Distribute the additional
+    # reach above and below the elbow and account for each shoulder height.
+    add=(.036 if service else .106)+.48*rise
+    e.y-=add*.52
+    w.y-=add
     bone("Arm"+side,sh,e,"Chest")
     if marine or captain: return coat_sleeve(s,side,sh,e,w)
     scale=1 if gunner else .92 if artillery else .90 if smith else .81 if carpenter else .752
@@ -1068,10 +1820,9 @@ def arms(s,side):
         # shortened sleeve into the original seam above the biceps.
         if artillery: t=min(t,.927)-.106*ease(t,.32,.72)
         return (*sh.lerp(e,t),r*scale)
-    tube([sleeve(t,r) for t,r in [(-.245,.042),(-.204,.077),(-.13,.099),
-        (-.04,.109),(.18,.115),(.31,.12),(.48,.117),(.58,.108),(.625,.12),
-        (.708,.114),(.74,.111),(.835,.11),(.903,.097),(1,.076)]],cloth,28,
-        ref=Z,detail=.055)
+    upper_sleeve(s,sh,e,[sleeve(t,r) for t,r in rounded([
+        (.31,.12),(.48,.117),(.58,.108),(.625,.12),(.708,.114),
+        (.74,.111),(.835,.11),(.903,.097),(1,.076)])],cloth,28)
     if gunner and s<0:
         tube([sleeve(t,r) for t,r in [(.32,.121),(.339,.126),(.409,.124),
               (.49,.122),(.526,.117)]],red,28,ref=Z,detail=.018)
@@ -1086,21 +1837,19 @@ def arms(s,side):
               (1.217,.025),(1.23,.004)]],skin,24,.97,Z,.012,
              lambda i,j: {"Arm"+side:1})
     bone("Fore"+side,e,w,"Arm"+side)
-    def fore(t,r): return (*e.lerp(w,t),r*(scale if t<.5 else max(scale,.92)))
-    # Soft elbow and a tapered wrist. Blend the last two rings into the hand.
+    def fore(t,r): return (*e.lerp(w,t),r*(scale+max(0,.92-scale)*ease(t,.32,.66)))
+    # Round the exposed elbow about the pivot. A flat end under a short
+    # sleeve becomes visible as a sharp ledge when the forearm folds up.
+    radius=.084*scale
+    joint=[(*e.lerp(w,-radius*cos(a)/(w-e).length),radius*sin(a))
+           for a in (.06,.32,.61,.89,1.16,1.38,pi/2)]
+    forearm=joint+[fore(t,r) for t,r in rounded([(.082,.088),(.15,.09),
+        (.28,.086),(.42,.078),(.57,.066),(.7,.057),(.81,.051),(.96,.045),(1.055,.039)],refine=False)]
     def weight(i,j):
-        if player or artillery: return "Fore"+side
-        if i<2: return {"Arm"+side:.45,"Fore"+side:.55}
-        if patrol: return "Fore"+side
-        if i>=9: return {"Fore"+side:.42,"Hand"+side:.58}
+        if not player and not patrol and i>=len(forearm)-2:
+            return {"Fore"+side:.42,"Hand"+side:.58}
         return "Fore"+side
-    # A flat cap or half-weighted ring folds through the cuff on a deep
-    # bend. Keep the elbow tip round as the forearm turns under the stock.
-    joint=[(-.26,.005),(-.247,.028),(-.213,.05),(-.155,.068),(-.078,.08),
-           (0,.084),(.082,.088)] if artillery else [(-.19,.077),(-.09,.084),(.03,.087)]
-    tube([fore(t,r) for t,r in joint+[(.15,.09),
-        (.28,.086),(.42,.078),(.57,.066),(.7,.057),(.81,.051),(.96,.045),(1.055,.039)]],
-        cloth if player or doc else skin,24,.94,Z,.036,weight)
+    tube(forearm,cloth if player or doc else skin,24,.96,Z,.012,weight)
     if patrol:
         # The support wrist rolls nearly half a turn between the rammer and
         # a kneeling shot. Keep its volume at the pivot throughout that twist.
@@ -1111,7 +1860,7 @@ def arms(s,side):
         for t in [.56,.86]:
             tube([fore(t,.074 if t<.6 else .068),fore(t+.018,.074 if t<.6 else .068)],hide,24,ref=Z)
         for t in [.62,.786]:
-            oval(e.lerp(w,t)+V((s*.049,.016,.045)),(.011,)*3,brass)
+            oval(e.lerp(w,t)+V((s*.049,.016,.045)),(.011,)*3,brass,9,5)
         tube([fore(.899,.058),fore(.974,.056)],pleats,24,ref=Z)
     elif sailor or gunner:
         tube([fore(t,r) for t,r in [(.646,.061),(.67,.066),(.73,.064),(.79,.059),
@@ -1147,7 +1896,7 @@ def hand(w,s,side):
                 knuckle=exp(-((d-74)/17)**2)
                 u-=(.7+3.1*knuckle)*cos(tau*(b-1)/25)
                 u+=.003*(b-z)**2
-            if u>0 and d>58: u=min(u,56-sqrt(max(0,26**2-(d-92)**2)))
+            if u>0 and d>58: u=min(u,56-sqrt(max(0,(26/hand_size)**2-(d-92)**2)))
             row.append(P(u,d,b))
             uvs.append(skin_uv(404-.51*d+(199+min(1,(d+12)/65)*117)*sin(a),209+6.74*d))
         rows.append(row)
@@ -1170,7 +1919,9 @@ def hand(w,s,side):
             axes=turn(math.radians(32),3,'X') @ turn(math.radians(114 if port else 124),3,'Z')
             if port: axes=turn(math.radians(15),3,'Y') @ axes
         def local(x,y,z):
-            v=axes.transposed() @ V((x,y-(16 if s>0 else 0),z))/.93
+            # The gun stays full size. Author the contact points in its
+            # coordinates, then undo the hand and crew scales.
+            v=axes.transposed() @ V((x,y-(16 if s>0 else 0),z))/(.93*hand_size)
             return P(56+s*v.x,92-v.y,13+v.z)
         return local
     stock=stock_pose() if service else None
@@ -1207,6 +1958,11 @@ def hand(w,s,side):
                          (8,-21,4,21,49),(15,-19,5,17,45),(21,-16,6,10,40)]
         target=[]
         for i,(c,h,k,depth,breadth) in enumerate(profile):
+            # Bring the heel of the hand back inside the cuff. Retain the
+            # stock-side surface under the thumb and trigger finger.
+            breadth*=hand_size
+            if i<4:
+                c*=hand_size+(1-hand_size)*ease(i,0,4)
             for j in range(48):
                 a=tau*j/48
                 # Round the back, flatten the inside under compression.
@@ -1305,7 +2061,7 @@ def hand(w,s,side):
                     # thicker paper sits high in a thumb and forefinger pinch.
                     paper=key=='Paper'
                     a=-.68+(3.78-.33*max(0,2-f) if paper else 4.42)*h
-                    radius=(12.7 if paper else 5.7)+scale*r
+                    radius=(12.7 if paper else 5.7)/hand_size+scale*r
                     x,d=56-radius*cos(a),92+radius*sin(a)
                     zz=z+fan
                     x-=max(0,1-4*h)*20
@@ -1315,13 +2071,14 @@ def hand(w,s,side):
                         zz-=13*min(1,h*3)
                 elif key==100:
                     a=-.48+3.05*h
-                    radius=25.8+scale*r
+                    radius=25.8/hand_size+scale*r
                     x,d=56-radius*cos(a),92+radius*sin(a)
                     zz=z+.8*fan
                 elif key==0 and artillery and s<0:
                     a=.095+1.17*h
-                    radius=84+scale*r
-                    x,d=111-radius*cos(a),65+radius*sin(a)
+                    radius=84/hand_size+scale*r
+                    x=56+55/hand_size-radius*cos(a)
+                    d=92-27/hand_size+radius*sin(a)
                     zz=z+6*fan
                 elif key==65:
                     a=-.29+1.92*h
@@ -1470,6 +2227,12 @@ def garment_weights():
         if coat:
             bone("Vent"+side,(x,.83,-.08),(x,.63,-.08),"Hips")
 
+    if leather:
+        # The loop follows the leather skirt. Let the tool respond to its
+        # acceleration around the loop without moving the hanging strap.
+        p=V((.24,.9,.149) if smith else (.17,.9,.19))
+        bone('Gear',p,p-Y*.11,'HemR')
+
     def fit(a,b,f):
         if f<=.001: return a
         if f>=.999: return b
@@ -1479,14 +2242,11 @@ def garment_weights():
         p=points[i]
         side='L' if p.x<0 else 'R'
         part=sections.get(i)
-        if part=='fixed':
-            weights[i]='Hips'
-            continue
         if part=='sash':
             weights[i]=fit('Hips','HemR',ease(.89-p.y,0,.105))
             continue
         if part=='mallet':
-            weights[i]='HemR'
+            weights[i]='Gear'
             continue
         # The belt stays on the pelvis. Compress the cloth above it on a
         # forward bend. Keep long diagonals such as the crossbelt continuous.
@@ -1542,8 +2302,11 @@ def garment_weights():
                 radial=p-sh-h*axis
                 # A shaped sleeve head sits on the shoulder line. Gather the
                 # underside close to the seam as the arm reaches forward.
-                anchor=.77*(1-ease(h,-.035,.115))
-                if h<.12:
+                # Lock the seam under the vest, then hand the outer sleeve
+                # over to the arm sooner than the fabric under the armpit.
+                reach=abs(p.x)-abs(sh.x)
+                anchor=1-ease(h+.41*reach,-.036,.156)
+                if anchor>0:
                     weights[i]=fit(g,'Chest',anchor)
                 if h>=(e-sh).length-.062 and (marine or captain):
                     weights[i]=fit(g,'Fore'+side,.77*ease(h-(e-sh).length,-.062,.062))
@@ -1564,10 +2327,97 @@ def garment_weights():
             targets.append(p+offset)
         poses['Sleeve'+side]=(start,targets)
 
+    for i,(a,b,t) in trim_weights.items(): weights[i]=fit(a,b,t)
     for i,g in enumerate(weights):
         if isinstance(g,dict):
             weights[i]={key:value for key,value in g.items() if value>1e-6}
             assert len(weights[i])<=4 and abs(sum(weights[i].values())-1)<1e-5
+
+def fit_build(frame,depth_scale,head_width,head_height):
+    # Resize in modelling space before baking normals and contact colours.
+    # The shoulder, cuffs, hand poses and grip origins travel together.
+    pivot=joints['Neck'][0][2]
+    neck=1+(head_width-1)*.28
+    def head_fit(p,w=1):
+        side=neck+(head_width-neck)*w
+        return V((p.x*side,p.y+(p.y-pivot)*(head_height-1)*w,p.z*side))
+    def trunk(p):
+        return V((p.x*frame,p.y,p.z*depth_scale))
+    # The buckle corners and circular bezels keep their own aspect ratio.
+    # Take the centre from the finished geometry, after body height fitting.
+    rigid_parts={}
+    for start,stop,hanging in fittings:
+        if not waist_start<=start<waist_end: continue
+        part=points[start:stop]
+        centre=sum(part,V((0,0,0)))/len(part)
+        if hanging: centre.y=max(p.y for p in part)
+        anchor=trunk(centre)
+        for i in range(start,stop):
+            rigid_parts[i]=anchor+(points[i]-centre)*.95
+
+    arm_origin={}
+    for side in ('L','R'):
+        def loc(j):
+            x,z,y=joints[j+side][0]
+            return V((x,y,-z))
+        arm_origin[side]=[loc(j) for j in ('Arm','Fore','Hand')]
+    def limb(p,side,hand=False,prop=False):
+        sh,e,w=arm_origin[side]
+        shift=sh.x*(frame-1)
+        if hand:
+            # The stowed object stays full size. Move its socket with the palm.
+            if prop:
+                return p+X*shift+V((math.copysign(.056,-w.x),-.092,.013))*(hand_size-1)
+            return w+(p-w)*hand_size+X*shift
+        # Ease out the change in sleeve girth before reaching the palm.
+        t=ease(p.y,w.y+.025,e.y+.03)
+        centre=e.lerp(sh,(p.y-e.y)/(sh.y-e.y)) if p.y>e.y else w.lerp(e,(p.y-w.y)/(e.y-w.y))
+        p=V((p.x+(p.x-centre.x)*(frame-1)*t,
+             p.y,p.z+(p.z-centre.z)*(depth_scale-1)*t))
+        # Ease the cuffs and fastenings down to the smaller wrist as a unit.
+        axis=w-e
+        u=(p-e).dot(axis)/axis.length_squared
+        radial=p-(e+axis*u)
+        return p+X*shift+radial*((hand_size-1)*ease(u,.42,.98))
+    hip=abs(joints['LegR'][0][0])
+    ankle=abs(joints['ShinR'][0][0])
+    def leg(p):
+        # Narrow the stance while retaining the knee and sole profile.
+        t=ease(p.y,.34,.745)
+        foot=p.x+math.copysign(hip,p.x)*(frame-1)
+        dx=p.x-math.copysign(ankle,p.x)
+        # Keep the sole planted and blend the smaller shoe into the calf.
+        fade=1-ease(p.y,.13,.25) if service else 1-.48*ease(p.y,.15,.32)-.52*ease(p.y,.4,.46)
+        foot+=dx*(boot_width-1)*fade
+        z=p.z*(1+(boot_length-1)*fade+(depth_scale-1)*t)
+        y=p.y*(1+.62*(boot_length-1)*(1-ease(p.y,.084,.18)))
+        return V((foot+(p.x*frame-foot)*t,y,z))
+    def vertex(i,p):
+        if i<waist_start: return leg(p)
+        if i in rigid_parts: return rigid_parts[i]
+        if i<waist_end: return trunk(p)
+        if i<sleeves[0][1]:
+            # Meet the old collar at the base. Hair and headwear remain
+            # in the same coordinate system as the jaw, even below the ears.
+            w=ease(p.y-pivot,-.085,.012) if i<scalp_end else 1
+            return head_fit(p,w)
+        side,_,end=sleeves[0 if i<sleeves[1][1] else 1]
+        return limb(p,side,i>=end,i>=end and i not in hand_vertices)
+    for i,p in enumerate(points): points[i]=vertex(i,p)
+    for name,(start,shape) in poses.items():
+        poses[name]=(start,[vertex(start+i,p) for i,p in enumerate(shape)])
+    def transform(name,parent,b):
+        x,z,y=b
+        p=V((x,y,-z))
+        if name=='Neck' or parent=='Neck': return world(head_fit(p))
+        if name.startswith(('Arm','Fore','Hand')):
+            return world(p+X*(arm_origin[name[-1]][0].x*(frame-1)))
+        if name.startswith(('Leg','Shin','Shoe')):
+            # Translate the entire chain to preserve the calibrated stride.
+            return world(p+X*(math.copysign(hip,p.x)*(frame-1)))
+        return world(trunk(p))
+    for name,(a,b,parent) in joints.items():
+        joints[name]=(transform(name,parent,a),transform(name,parent,b),parent)
 
 def paint(name):
     material=bpy.data.materials.new(name)
@@ -1579,12 +2429,48 @@ def paint(name):
     tree.links.new(texture.outputs[0],shader.inputs['Base Color'])
     return material,texture
 
+def bake_contacts(mesh):
+    # Short-range contact shade on the clothing, baked once at export. Keep
+    # the mobile fingers, face and hair free of fixed shadows from the pose.
+    from mathutils.bvhtree import BVHTree
+    tree=BVHTree.FromPolygons([v.co for v in mesh.vertices],[p.vertices[:] for p in mesh.polygons])
+    samples=[]
+    for j in range(24):
+        r=sqrt((j+.5)/24)
+        a=j*2.39996323
+        samples.append((r*cos(a),r*sin(a),sqrt(1-r*r)))
+    values=[]
+    for v in mesh.vertices:
+        if v.index in hand_vertices or v.index in groom or waist_end<=v.index<scalp_end:
+            values.append(1.)
+            continue
+        n=v.normal
+        u=n.orthogonal().normalized()
+        b=n.cross(u)
+        p=v.co+.0015*n
+        blocked=0
+        for x,y,z in samples:
+            dist=tree.ray_cast(p,u*x+b*y+n*z,.062)[3]
+            if dist is not None: blocked+=1-dist/.062
+        values.append(max(.38,1-.89*blocked/len(samples)))
+    # Neighbouring samples on the same surface share the contact falloff.
+    neighbours=[[] for _ in values]
+    for edge in mesh.edges:
+        i,j=edge.vertices
+        neighbours[i].append(values[j])
+        neighbours[j].append(values[i])
+    tint=mesh.color_attributes.new(name='Contact',type='BYTE_COLOR',domain='POINT')
+    for i,adjacent in enumerate(neighbours):
+        shade=.72*values[i]+.28*(sum(adjacent)/len(adjacent) if adjacent else values[i])
+        tint.data[i].color=(shade,shade,shade,1)
+
 def export():
     mesh=bpy.data.meshes.new(role)
     mesh.from_pydata([world(p) for p in points],[],faces)
     textures=[]
     maps=['GunnerHide','GunnerHands']
     if not gunner: maps.extend(['JackalWeave','MarineCloth' if marine else 'PatrolFaces' if patrol else 'JackalFaces'])
+    maps.append('CrewSkin')
     for name in maps:
         material,texture=paint(name)
         mesh.materials.append(material)
@@ -1597,16 +2483,18 @@ def export():
         poly.material_index=1 if poly.vertices[0] in hand_vertices else tile
         for j,(u,v) in zip(poly.loop_indices,texcoords):
             # Whole horizontal repeats mark the source map across FBX material reordering.
-            base=poly.material_index if not gunner else 0
+            base=poly.material_index
             uv.data[j].uv=(base+u-tile,v) if int(u)==tile else (base+.12+style*.25,.4)
     bm=bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
     bmesh.ops.triangulate(bm,faces=[f for f in bm.faces if len(f.verts)>4])
     for edge in bm.edges:
-        if edge.calc_face_angle(0)>1.1: edge.smooth=False
+        if edge.verts[0].index not in groom and edge.calc_face_angle(0)>1.1:
+            edge.smooth=False
     bm.to_mesh(mesh)
     bm.free()
+    bake_contacts(mesh)
     assert all((v.co-V(world(p))).length < 1e-5 for v,p in zip(mesh.vertices,points))
     obj=bpy.data.objects.new(role,mesh)
     scene.collection.objects.link(obj)
@@ -1636,7 +2524,7 @@ def export():
     rig.select_set(True)
     bpy.ops.export_scene.fbx(filepath=str(out/(role+'.fbx')),use_selection=True,axis_forward='-Z',
         axis_up='Y',apply_scale_options='FBX_SCALE_UNITS',use_mesh_modifiers=False,
-        add_leaf_bones=False,bake_anim=False,path_mode='STRIP')
+        add_leaf_bones=False,bake_anim=False,path_mode='STRIP',colors_type='LINEAR')
     for key in obj.data.shape_keys.key_blocks[1:]: key.value=0
     for texture,material in zip(textures,mesh.materials):
         texture.image=bpy.data.images.load(str(out/(material.name+'.png')))
@@ -1657,6 +2545,13 @@ def export():
           'triangles',len(joints),'bones',len(poses),'shape keys')
     bpy.ops.wm.save_as_mainfile(filepath=str(studio/(role+'.blend')))
 
+if baking:
+    import runpy
+    bake=runpy.run_path(str(root/'Tools/CrewSkin.py'))['bake']
+    bake(out,names,fit_head,skin_uv,face_profile,jaw_height,sample,registration,hairline)
+    sys.exit(0)
+
+fit_head(style)
 if marine or artillery: canvas=pleats
 if captain: canvas=blue
 if carpenter: canvas=duck
@@ -1669,7 +2564,6 @@ for sign,side in ((-1,'L'),(1,'R')):
     arms(sign,side)
 if not gunner:
     # Vary the length of the torso while keeping the stance and palm axes intact.
-    rise=[.036,.012,-.064,.066,0,.014,-.024,.062,.034][style]
     def shift(p):
         return min(1,max(0,(p[1]-.92)/.46))*rise
     for i,p in enumerate(points):
@@ -1684,7 +2578,10 @@ if not gunner:
     for _,targets in poses.values():
         for p in targets: p.y+=rise
     for name,(a,b,parent) in joints.items():
-        if name.startswith(('Arm','Fore','Hand','Neck','Chest')):
+        if name in ('Gear','Drape') and parent=='Hips': continue
+        if name.startswith(('Arm','Fore','Hand','Neck','Chest','Lock','Beard','Brim','Drape','Gear')):
             joints[name]=((a[0],a[1],a[2]+(0 if name=='Chest' else rise)),(b[0],b[1],b[2]+rise),parent)
 garment_weights()
+# Chosen full-body proportions, applied to each role's individual build.
+fit_build(frame=.88,depth_scale=.93,head_width=1.064,head_height=1.055)
 export()

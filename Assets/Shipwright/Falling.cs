@@ -155,11 +155,15 @@ namespace PirateGame.Shipwright
             float bounce=Ease(t,LandAt,.91f)-Ease(t,.91f,1.12f);
             float check=Ease(t,0,.09f)-Ease(t,.1f,.275f);
             bool broad=role==1 || role==2 || role==4;
-            bool coat=role==3 || role==5 || role==British(PatrolRange.WatchRole.Rifleman);
+            bool coat=role==Physician || role==Captain || role==British(PatrolRange.WatchRole.Rifleman);
             float rest=prone ? (broad ? .302f : coat ? .26f : .235f) : (broad || coat ? .255f : .199f);
-            // The officer's fitted waistcoat compresses against the planks.
-            if(prone && role==Captain) rest-=.022f;
+            // Let the fitted coat settle against the deck, independent
+            // of the watch and scabbard hanging over its front.
+            if(prone && (role==Captain || role==Physician)) rest-=.022f;
             if(Jackal(role)) rest+=role==Player ? .022f : role==0 ? .012f : 0;
+            // Match the front-to-back fit in JackalGunner.fit_build. Only
+            // the resting clearance changes. Keep the stride and impact time.
+            rest*=.93f;
             float height=hipRest.y-.163f*give-(hipRest.y-.163f-(prone ? .44f : .17f))*sink*sink+
                 (prone ? (rest-.44f)*land : .029f*seat+(rest-.17f)*land);
             // The officer's sword and long coat hang well below the waist.

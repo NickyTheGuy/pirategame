@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     {
         static readonly string[] Names={"Sailor","Gunner","Shipwright","Physician","BritishGunner","Captain","BritishShipwright","BritishRifleman","Player"};
         internal const int Player=8;
-        const int PatrolGunner=4, Captain=5, Carpenter=6, Marine=7;
+        const int JackalSailor=0, JackalGunner=1, JackalShipwright=2, Physician=3, PatrolGunner=4, Captain=5, Carpenter=6, Marine=7;
         static bool Jackal(int index) => index<=3 || index==Player;
         internal static int RigCount => Names.Length;
         internal static int British(PatrolRange.WatchRole role) => role switch {
@@ -18,13 +18,19 @@ namespace PirateGame.Shipwright
         };
         static readonly GameObject[] Prefabs=new GameObject[Names.Length];
         static Material paint;
-        static readonly string[] Fabrics={"GunnerHide","GunnerHands","JackalWeave","JackalFaces","MarineCloth","PatrolFaces"};
+        static Shader wear;
+        static readonly string[] Fabrics={"GunnerHide","GunnerHands","JackalWeave","JackalFaces","MarineCloth","PatrolFaces","CrewSkin"};
         static readonly Material[] wardrobe=new Material[Fabrics.Length];
         static readonly Texture[] fabrics=new Texture[Fabrics.Length];
         static Texture palette;
         internal static Texture Palette => palette ? palette : palette=Resources.Load<Texture>("Hands/Quarterdeck");
-        static int FabricSlot(int type,int part) =>
-            part!=3 || Jackal(type) ? part : type==Marine ? 4 : 5;
+        static int FabricSlot(int type,int part)
+        {
+            // The face and throat share the final material. The original
+            // gunner has just two fabric maps, the other crew have four.
+            if(part==(type==JackalGunner ? 2 : 4)) return 6;
+            return part!=3 || Jackal(type) ? part : type==Marine ? 4 : 5;
+        }
         internal static Texture Clothing(int type,int part)
         {
             part=FabricSlot(type,part);
@@ -36,7 +42,7 @@ namespace PirateGame.Shipwright
         internal readonly Transform Root;
         internal readonly int Recruit;
         readonly int role;
-        readonly Transform wrist,hips;
+        readonly Transform wrist,hips,cartridgeBox;
         readonly SkinnedMeshRenderer body;
         readonly int freeHands, fingersL, fingersR;
         readonly int smallGrip, triggerGrip, supportGrip, cockGrip, paperGrip, rodGrip, portGrip, cradleGrip;
@@ -65,7 +71,7 @@ namespace PirateGame.Shipwright
                 => bone.localRotation=basis*turn*Quaternion.Inverse(basis)*rest;
         }
 
-        internal PirateModel(int type,Transform parent,int recruit=0)
+        internal PirateModel(int type,Transform parent,int recruit=0,bool armsOnly=false)
         {
             role=type;
             Recruit=recruit;
@@ -92,13 +98,20 @@ namespace PirateGame.Shipwright
                     name="Quarterdeck",mainTexture=Palette,color=Color.white,hideFlags=HideFlags.HideAndDontSave };
                 paint.SetFloat("_Smoothness",.22f);
             }
+            if(!wear) wear=Resources.Load<Shader>("CrewWear");
             var parts=new Material[body.sharedMesh.subMeshCount];
             for(int i=0;i<parts.Length;i++)
             {
                 int slot=FabricSlot(type,i);
-                if(!wardrobe[slot]) wardrobe[slot]=new Material(paint) {
-                    name=Fabrics[slot],mainTexture=Clothing(type,i),
-                    color=new Color(1.08f,1.075f,1.065f),hideFlags=HideFlags.HideAndDontSave };
+                if(!wardrobe[slot])
+                {
+                    var fabric=wear && wear.isSupported ? new Material(wear) : new Material(paint);
+                    fabric.name=Fabrics[slot];
+                    fabric.mainTexture=Clothing(type,i);
+                    fabric.color=new Color(1.08f,1.075f,1.065f);
+                    fabric.hideFlags=HideFlags.HideAndDontSave;
+                    wardrobe[slot]=fabric;
+                }
                 parts[i]=wardrobe[slot];
             }
             body.sharedMaterials=parts;
@@ -118,6 +131,23 @@ namespace PirateGame.Shipwright
             pelvis=new Joint(hips,Root);
             shoeL=Get("ShoeL"); shoeR=Get("ShoeR");
             neck=Get("Neck"); chest=Get("Chest");
+            if(!armsOnly)
+            {
+                var left=Cloth("LockL").bone;
+                var right=Cloth("LockR").bone;
+                var chin=Cloth("Beard").bone;
+                var gear=Cloth("Gear").bone;
+                if(type==Marine) cartridgeBox=gear;
+                if(left || right || chin)
+                {
+                    float length=type switch {
+                        Marine or JackalShipwright=>.42f, JackalSailor or PatrolGunner=>.65f,
+                        Captain=>.78f, _=>1 };
+                    float give=type switch { Physician=>12, JackalSailor=>10, Marine=>2, _=>5 };
+                    Root.gameObject.AddComponent<CrewMotion>().Bind(body,Root,neck.bone,left,right,chin,length,
+                        Cloth("Brim").bone,Cloth("Drape").bone,gear,give);
+                }
+            }
             armL=Get("ArmL"); armR=Get("ArmR");
             foreL=Get("ForeL"); foreR=Get("ForeR"); handL=Get("HandL"); handR=Get("HandR");
             legL=Get("LegL"); legR=Get("LegR"); kneeL=Get("ShinL"); kneeR=Get("ShinR");
@@ -198,7 +228,7 @@ namespace PirateGame.Shipwright
                 part.GetComponentInChildren<MeshRenderer>().sharedMaterial=paint;
             }
             if(!tool.gameObject.activeSelf) tool.gameObject.SetActive(true);
-            tool.SetPositionAndRotation(wrist.position+wrist.up*.068f+wrist.right*.017f,
+            tool.SetPositionAndRotation(wrist.position+(wrist.up*.068f+wrist.right*.017f)*HandSize,
                 Root.rotation*Quaternion.Euler(angle,0,0));
         }
 
@@ -253,7 +283,8 @@ namespace PirateGame.Shipwright
         }
 
         // Rig-space point inside the curled fingers authored in JackalGunner.py.
-        static Vector3 Palm(int side) => new(-side*.056f,-.092f,.013f);
+        const float HandSize=.88f;
+        static Vector3 Palm(int side) => new Vector3(-side*.056f,-.092f,.013f)*HandSize;
 
         // Used by the camera drill to measure the actual skinned rig against
         // the drawn shaft after both the ship and the cannon have moved.
