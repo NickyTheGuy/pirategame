@@ -36,6 +36,7 @@ namespace PirateGame.Gunnery
         readonly List<Vector2> uv = new();
         internal Mesh Surface(int index, int panel) => surfaces[index,panel];
         internal PatrolCanvas Canvas(int panel,int index=0) => cuts[index/2,panel];
+        internal Vector3 RudderBearing(int index) => bearing[index/2];
 
         internal static Transform Model(int index)
         {
@@ -415,7 +416,7 @@ namespace PirateGame.Gunnery
                     1 << SparLayer(i/2) | 1 << ShipLayer(i), QueryTriggerInteraction.Ignore);
                 // Both brigs share a stationary collision model. Transform the
                 // sweep near the stern into this vessel's blade frame only.
-                var bearing = this.bearing[i/2];
+                var bearing = RudderBearing(i);
                 bool blade = false;
                 if ((from - bearing).sqrMagnitude < 16)
                 {
