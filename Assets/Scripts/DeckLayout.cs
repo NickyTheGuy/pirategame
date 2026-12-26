@@ -59,6 +59,7 @@ namespace PirateGame
                 if (z < -6.43f || z > 3.24f || side > .68f * WidthAt(z) - .39f) return false;
                 if (x*x + z*z < .59f*.59f) return false;
                 if (z > Foot && z < 3.18f && side < HalfWidth) return false;
+                if (x > .66f && z > -4.38f && z < -1.29f) return false; // prize rack
                 if (x < -.33f && z < -5.04f) return false; // casks
                 if (z > 2.94f && x < -.16f) return false;
                 // The forward chest and stores end the walking lane.
@@ -95,7 +96,12 @@ namespace PirateGame
                     Mathf.Abs(x)<=Boarding.Rail && Boarding.StepHeight(x)>from.y+.28f) return false;
                 if(Crossing.Fight.Bridged && (from.y>=0 || Crossing.Away(from)))
                 {
-                    if(Crossing.Floor(new Vector3(x,0,z),out _)) return true;
+                    if(Crossing.Floor(new Vector3(x,0,z),out float landing))
+                    {
+                        if(Crossing.Won && from.x*Crossing.Fight.Side>Crossing.End.x*Crossing.Fight.Side &&
+                           Mathf.Abs(landing-Surface(from))>.34f) return false;
+                        return true;
+                    }
                     if(Crossing.Away(from) && from.x*Crossing.Fight.Side>2.14f) return false;
                 }
                 if (from.y >= 0) return Clear(x,z,false,empty);
@@ -133,7 +139,8 @@ namespace PirateGame
                     Blocked?.Invoke(feet,candidate+Vector3.forward*delta.z) != true)
                     feet = candidate+Vector3.forward*delta.z;
                 float floor = Surface(feet);
-                if (grounded && (down & Jump) != 0 && feet.y >= 0) vertical = 5.2f;
+                if (grounded && (down & Jump) != 0 && feet.y >= 0 &&
+                    !(riding && Crossing.Won && Crossing.There(feet).y<-.05f)) vertical = 5.2f;
                 else if (grounded && (stairs || riding || floor >= feet.y - .23f)) feet.y = floor;
                 vertical -= Gravity * dt;
                 feet.y = Mathf.Max(floor, feet.y + vertical * dt);

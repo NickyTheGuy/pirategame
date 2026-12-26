@@ -52,6 +52,8 @@ namespace PirateGame
             slots=new Stack[count];
         }
 
+        internal static Inventory Parcel() => new(0,0,5);
+
         internal static Inventory Sailor()
         {
             var bag=new Inventory(0,0,Personal);
@@ -89,7 +91,7 @@ namespace PirateGame
 
         internal Storage Group(int slot)
         {
-            if(Armory==0) return slot<Keys ? Storage.Equipment : Storage.Pack;
+            if(Armory==0) return Capacity==Personal && slot<Keys ? Storage.Equipment : Storage.Pack;
             return slot<Armory ? Storage.Armory : slot<Armory+Cannonballs ? Storage.Cannonballs : Storage.Loot;
         }
 

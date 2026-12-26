@@ -1,4 +1,21 @@
-# Closed cargo models
+# Carrying loot home
+
+Start a regular voyage and [board a British ship](boarding.md), or run the Windows client with `-solo -lootDrill` to start at the Jackal’s starboard steps after a victory. Add `-lootCrew` to try it with two hired hands.
+
+![Carrying a naval stores crate back to the Jackal](carrying-loot.png)
+
+1. Cross the plank. Go to the middle of the enemy deck and take the stairs down toward the stern. Aim at a crate or chest and press **E** to pick it up.
+2. Walk back up and across. Press **E** away from the Jackal’s rack to put the load at your feet. Aim at it and press **E** to pick it up again.
+3. On the Jackal, enter the central stairs from the bow end. Walk aft past the mast. The rack is on the starboard side, opposite the workshop. Press **E** beside it to stow your load.
+4. Aim at a racked piece and press **E** to inspect that container. Close with **E**, **I** or the cross. Each container has its own empty inventory in this prototype. The lids stay closed.
+
+After the victory cheer, hired hands fetch the same crates and chests. You can join them or do every trip yourself. They leave room for cargo already in transit. Flooding takes priority. If someone drops cargo along the route, a player can finish that trip.
+
+The starter rack holds six pieces. Hires put up to two more forward of the guns on the upper deck and leave any excess behind. Deck pieces stay sealed. Bring one down and aim at a racked piece to exchange them with **E**. The displaced piece goes into your hands. The rack is independent of the sea chest and workshop refits.
+
+The captain can cast off with **G**. Anything still on the enemy ship or plank stays behind. Once the carrier has stepped onto the Jackal, the piece stays aboard. A hire completes the remaining walk. A player keeps carrying it. Cargo lasts for this voyage.
+
+## Models
 
 Run the Windows client with `-solo -cargoStudy` to start below deck facing the samples. Walk with WASD and look with the mouse. Check the names from across the aisle, then look down at the lids. In the Shipwright, fit another room and return to the workshop to hide and restore the display. Start without the switch to see the regular workshop.
 
@@ -27,6 +44,10 @@ blender -b --factory-startup --python-exit-code 1 -P Tools/CargoModels.py
 
 ## Handoff
 
-The layout is a solo display in the Jackal’s existing workshop footprint. Normal voyages and [enemy stores](red-jackal.md#inventory) are unchanged. The director wants loot aboard every enemy. The lead still needs to choose how crews reach it and which goods each ship carries before connecting the models to boarding and inventory. There are no open art decisions for this pass.
+The director chose physical trips, automatic help from hired hands, a dedicated starter rack, two overflow spots and retention at the Jackal’s rail. The trial uses one of each crate and two small chests per ship, six rack berths and five empty slots per container. The director will choose goods and quantities in the next pass. The existing [ship inventories](red-jackal.md#inventory) are separate.
 
-Run `-solo -cargoStudy -cargoTest` for material, clearance, refit and cleanup checks plus two gameplay captures. Run `-solo -inventoryTest` separately for the normal sea chest. Both passed on Windows. A static clearance check found space for the display on all three British lower decks. The enemy layouts have not been playtested. Multiplayer and macOS were not tested.
+## Checks
+
+- Run `-solo -lootTest` for all three stair layouts, pickup, drop, redelivery, inspection, crew trips, overflow, exchange and cast-off. Gameplay captures go under `Builds`.
+- Run a private `-server -lootTest` and two matching `-connect 127.0.0.1 -lootTest` clients. The drill stages both players in reach of the same crate and then beside the Jackal’s rack. Expect one winner and two successful inspections. Use protocol 30 throughout.
+- Run `-solo -boardingTest` for the original fight and release, `-solo -jackalTest` for the workshop aisle, `-solo -crewTest` for repair routes, `-solo -inventoryTest` for the sea chest and `-solo -cargoStudy -cargoTest` for the workshop display.

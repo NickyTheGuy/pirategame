@@ -27,7 +27,7 @@ namespace PirateGame
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
             // Includes the boarding order, shared phases and crew combat poses.
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 28, EnableSceneManagement = false };
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 30, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }

@@ -36,7 +36,7 @@ namespace PirateGame.Shipwright
         public void Toggle()
         {
             if (opened) { Close(); return; }
-            if (!deck.Playing || !deck.CrewReady || deck.InMenu || deck.StationLocked || deck.BoardingActive) return;
+            if (!deck.Playing || deck.Carrying || !deck.CrewReady || deck.InMenu || deck.StationLocked || deck.BoardingActive) return;
             Open();
         }
 

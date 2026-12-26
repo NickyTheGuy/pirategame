@@ -33,7 +33,7 @@ namespace PirateGame.Shipwright
             new(-1.21f,Hold,-4.86f),new(1.21f,Hold,-5.07f),
             new(-1.15f,0,1.15f),new(-1.1f,0,3.16f) // Port recovery lane beside the hatch.
         };
-        static readonly int[] Parent = {-1,0,0,0,0,2,5,6,7,7,7,10,10,11,12,11,12,13,17,18,14,1,21};
+        static readonly int[] Parent = {-1,0,0,0,0,2,5,6,7,7,7,10,10,11,12,11,12,13,17,18,18,1,21};
         static readonly int[] Guns = {3,8,4,9};
         static readonly int[] Repairs = {19,13,15,20,14,16};
         static int Next(int here,int dest)
@@ -113,6 +113,7 @@ namespace PirateGame.Shipwright
             w.lookout=w.home;
             w.pause=1.1f+i*.87f;
             w.blocked=0;
+            if(deck) deck.RejoinBoarding(i);
             var feet=Home(i);
             w.step=NearestStop(feet);
             Poses[i]=new WatchPose { Recruit=hand.Id, Feet=feet, Facing=i==0 ? 155 : -155 };
@@ -304,11 +305,12 @@ namespace PirateGame.Shipwright
                     {
                         if(w.section>=0) Release(w,battery,hull);
                         hull.Release(w.Id);
-                        if(pose.Feet.y<0 && Mathf.Abs(pose.Feet.x)<2)
+                        if(!deck.OnCargoRoute(i) && pose.Feet.y<0 && Mathf.Abs(pose.Feet.x)<2)
                             Walk(w,ref pose,6,battery.EmptyMask,dt);
                         else deck.BoardingDuty(i,dt);
                     }
                 }
+                else if(deck && deck.FinishDelivery(i,dt)) continue;
                 else if(w.order==Duty.Shipwright) Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
                 else if(w.order==Duty.Gunner) Shoot(hand,w,other,ref pose,battery,range,frame,dt);
                 else Lookout(w,ref pose,battery.EmptyMask,dt);

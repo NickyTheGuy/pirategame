@@ -84,6 +84,7 @@ namespace PirateGame
                 bool NearChain(int i) => (feet-choice.Station(i)).sqrMagnitude<=1.55f*1.55f;
                 if(feet.y<0 || (!NearChain(0) && !NearChain(1))) return false;
             }
+            for(int i=0;i<Crew.Capacity;i++) StopDelivery(i);
             fight=choice;
             fight.Captain=id;
             fight.Begin(Phase.Muster);
@@ -165,6 +166,7 @@ namespace PirateGame
 
         void CastOff()
         {
+            if(fight.Stage==Phase.Victory) FinishCargo();
             Range.Brigs[fight.Ship].Boarded=false;
             if(Range.Brigs[fight.Ship].Afloat(AuthorityFrame.Time)) Range.StandDownBoarders(fight.Ship);
             foreach(var entry in crew)
@@ -180,7 +182,7 @@ namespace PirateGame
                 if(hand.Recruit==0) continue;
                 // Leave the strip of deck beside the steps clear while the
                 // plank is coming back aboard.
-                if(advance[i]>0 || crossing.Away(hand.Feet))
+                if(trips[i].AfterCastOff==0 && (advance[i]>0 || crossing.Away(hand.Feet)))
                     hand.Feet=Watch.Home(i);
                 hand.Action=TaskAtSea.Ready;
                 Watch.Rejoin(i);
@@ -208,7 +210,8 @@ namespace PirateGame
                 {
                     if(!british && !pirates) { CastOff(); return; }
                     fight.Begin(pirates ? Phase.Victory : Phase.Defeat,Boarding.CheerSeconds);
-                    if(!pirates)
+                    if(pirates) BeginCargo();
+                    else
                         for(int i=0;i<guards.Length;i++)
                             if(!guards[i].Health.Dead) guards[i].Action=TaskAtSea.Cheer;
                     return;
@@ -261,6 +264,7 @@ namespace PirateGame
 
         internal bool HomeForRepair(int i,float dt)
         {
+            if(fight.Stage==Phase.Victory) return RecallPorter(i,dt);
             if(advance[i]<=0) return true;
             ref var p=ref Watch.Poses[i];
             if(advance[i]>=1 && WalkTo(ref p,crossing.Here(fight.Entry),dt)) return false;
@@ -286,7 +290,8 @@ namespace PirateGame
             ref var p=ref Watch.Poses[i];
             if(fight.Stage==Phase.Victory)
             {
-                p.Action=fight.Clock<Boarding.CheerSeconds ? TaskAtSea.Cheer : TaskAtSea.Ready;
+                if(fight.Clock<Boarding.CheerSeconds) p.Action=TaskAtSea.Cheer;
+                else HaulPrize(i,dt);
                 return;
             }
             int post=AssignedPost(i);
