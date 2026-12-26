@@ -275,6 +275,11 @@ namespace PirateGame
             {
                 crew[LocalId] = JoinDeck(LocalId);
                 Debug.Log("Solo voyage started");
+                if (view && HasFlag("-floodDrill"))
+                {
+                    FaceHold();
+                    Hull.ReadWater(60);
+                }
                 if (HasFlag("-repairPreview")) Drill(crew[LocalId].Pose.Feet);
                 if (System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-jackalTest"))
                     route = new JackalWalkTest();

@@ -108,6 +108,16 @@ Each side has aft, middle and forward sections worth 100 health each. Hits that 
 
 ![Bailing after the patch has stopped the water](red-jackal-bail.png)
 
+### Flooding and frame pacing
+
+Start with `-solo -floodDrill` to stand below deck with 60 litres and no leaks. Hold **Q** through a few scoops, release partway through one and start again. Look toward the barrels and along the ribs as the water drops. Press **H** to open a leak beside you. Turn toward starboard to watch the jet meet the ripples. Patch with **E** and bail until the planks are dry. The test setup is solo only.
+
+Each completed stroke still removes its full volume immediately. The surface settles over about a fifth of a second for a standard bucket. Waves follow the hull in the vertex shader. Spray stops drawing when the opening is below the water inside or outside the camera view. Inflow, audio, buoyancy and sinking still follow the simulation.
+
+Run a standalone player with `-solo -frameTest -flood -uncapped`. Keep the game focused. Each view warms up for three seconds and records eight seconds at the same camera angle. The log compares the dry hold, 55 litres, continuous bailing from 85 litres, then bailing with six low holes in deep and shallow water. The shallow run exposes the jets. Compare the same resolution and render scale. Lower p95 and p99 frame times mean fewer long frames. `over60Hz` counts frames longer than 16.67 ms. `damageUs` measures average main-thread microseconds in the damage effects update, excluding GPU work and the HUD.
+
+For a separate 13-second capture, run `-solo -frameTest -flood -floodFilm` from a fresh working folder. The player writes 390 gameplay-camera PNGs to `Builds/` at 30 frames per simulated second. This mode skips timing.
+
 ### Crew drill
 
 Start a local server from the project folder, then join from two copies of the same client using Multiplayer. The first arrival starts a leak. Anyone on foot can press **H** on a drill server, subject to a shared three-second cooldown. Normal servers ignore practice hit requests.

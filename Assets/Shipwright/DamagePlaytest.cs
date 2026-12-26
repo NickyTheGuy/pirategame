@@ -168,7 +168,15 @@ namespace PirateGame.Shipwright
             held = HullDamage.Bail;
             if (deck.IsSolo)
             {
+                float before = hull.Water;
+                yield return new WaitForSeconds(.4f);
+                Check(deck.LocalStroke > 0 && hull.Water == before,"partial scoop");
+                held = 0;
+                yield return new WaitForSeconds(.15f);
+                Check(deck.LocalStroke == 0 && hull.Water == before,"release without draining");
+                held = HullDamage.Bail;
                 yield return new WaitForSeconds(.62f);
+                Check(hull.Water == before,"restart scoop");
                 yield return Capture("HullBail");
             }
             deadline = Time.time + 12;
@@ -177,6 +185,13 @@ namespace PirateGame.Shipwright
             held = 0;
             if (deck.IsSolo)
             {
+                // Let the last visible bucketful settle before checking the floor.
+                yield return new WaitForSeconds(.35f);
+                if (view)
+                {
+                    var water = deck.GetComponentInChildren<HoldWater>();
+                    Check(water && !water.GetComponent<MeshRenderer>().enabled,"dry floor after bailing");
+                }
                 yield return Capture("HullDry");
                 // Reproduce high hits into an already exhausted section, then a submerged hit.
                 // Leave time to the normal voyage and wave simulation throughout this check.
