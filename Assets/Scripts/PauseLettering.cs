@@ -10,6 +10,9 @@ namespace PirateGame
         const int Width = 1024, Height = 320;
         internal const int Resume = 0, Keys = 2, Abandon = 3, Back = 4;
         internal const float HeaderY = 38;
+        // Optical centres from the top of each word, in Lines order. Balance
+        // the capitals and lowercase strokes without counting the y and j tails.
+        static readonly Vector4 LeafCenters = new Vector4(24, 25, 23, 31);
         // Ink bounds on the 1440 x 900 sheet. Allow the loops under y and j
         // to extend below the 60 point line boxes in the composition.
         static readonly (string word, Rect ink, float delay, float duration)[] Lines =
@@ -148,6 +151,7 @@ namespace PirateGame
             material.SetTexture("_Letters", atlas);
             material.SetVectorArray("_InkRect", rects);
             material.SetVectorArray("_InkSample", samples);
+            material.SetVector("_LeafCenters", LeafCenters);
             material.SetVector("_Quill", new Vector4(1f / Width, 1f / atlas.height, start, finish - start));
             material.SetFloat("_HeaderY", HeaderY);
             return atlas;

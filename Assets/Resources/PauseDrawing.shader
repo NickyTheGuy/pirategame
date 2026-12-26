@@ -15,7 +15,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
         sampler2D _Letters;
         float4 _InkRect[6], _InkSample[6];
         float4 _Quill; // atlas texel size, pen start and absorption time
-        float4 _Hover;
+        float4 _Hover, _LeafCenters;
         float _HeaderY, _BackHover, _Turn;
         sampler2D _Keys;
         float4 _Sheet; // texel size, rows per column, total entries
@@ -370,7 +370,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
             }
             [branch] if (clock <= 0 || opacity <= 0) return background;
             float4 rect = _InkRect[mark];
-            if (mark == 4) rect.y = _InkRect[row].y + 5;
+            if (mark == 4) rect.y = _InkRect[row].y + _LeafCenters[row] - .5*rect.w;
             if (header && mark == 2) rect.y = _HeaderY;
             float2 local = p - rect.xy;
             [branch] if (any(local < -8) || any(local > rect.zw + 8)) return background;
