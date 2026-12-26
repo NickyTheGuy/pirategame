@@ -21,6 +21,9 @@ namespace PirateGame.Shipwright
             internal float Yaw;
         }
         internal State Data;
+        // A failed trip stays available to players. Don't immediately send
+        // another porter down the same blocked route with this parcel.
+        internal bool Deferred;
         internal readonly Inventory Contents;
         internal Parcel(Inventory contents=null) => Contents=contents ?? Inventory.Parcel();
         internal bool Small => Data.Kind==Freight.TreasureChest;
@@ -86,6 +89,7 @@ namespace PirateGame.Shipwright
             if(box==null || box.Data.Place!=Stowage.Rack || box.Data.Revision!=revision ||
                 !ByRack(feet) || !box.Empty || !Inventory.RecoverPlanks(box.PlankYield,bag,chest)) return false;
             Items.Remove(box);
+            foreach(var other in Items) other.Deferred=false;
             Revision++;
             return true;
         }
@@ -108,13 +112,51 @@ namespace PirateGame.Shipwright
 
         // Reserve a destination on pickup. Two sailors at the last space
         // cannot both start a run. Always prefer a newly freed shelf.
-        internal int Space(Parcel except=null)
+        internal int Space(Parcel except=null,Vector3? near=null,bool deckOnly=false)
         {
             int used=0;
             foreach(var box in Items)
                 if(box!=except && box.Data.Slot>=0) used|=1<<box.Data.Slot;
-            for(int i=0;i<Capacity;i++) if((used&(1<<i))==0) return i;
-            return -1;
+            int best=-1;
+            float distance=float.PositiveInfinity;
+            for(int i=deckOnly ? Shelves : 0;i<Capacity;i++)
+            {
+                if(i==Shelves && best>=0) break;
+                if((used&(1<<i))!=0) continue;
+                if(!near.HasValue) return i;
+                var offset=Stowed(i)-near.Value;
+                // Both tiers of a column are accessible from the same stance.
+                float d=offset.x*offset.x+offset.z*offset.z;
+                if(d>=distance) continue;
+                best=i;
+                distance=d;
+            }
+            return best;
+        }
+
+        internal void ReserveNearest(Parcel box,Vector3 near)
+        {
+            int slot=Space(box,near);
+            if(slot<0 || slot==box.Data.Slot) return;
+            box.Data.Slot=slot;
+            box.Data.Revision=++Revision;
+        }
+
+        internal void LeaveOnDeck(Parcel box,Vector3 feet)
+        {
+            box.Deferred=true;
+            int slot=Space(box,feet,true);
+            if(slot>=0)
+            {
+                box.Data.Slot=slot;
+                Stow(box);
+                return;
+            }
+            // Both deck berths are spoken for. Keep the parcel's existing
+            // capacity reservation and put it clear of the hatch and guns.
+            int berth=box.Data.Slot;
+            var point=new Vector3(berth%2==0 ? -.49f : .49f,0,-6.82f+.82f*(berth/2));
+            Drop(box,point,180,true);
         }
         // A dropped load may already have a shelf reserved. Count that space
         // as available to its own carrier, just as for a manual pickup.
@@ -122,6 +164,7 @@ namespace PirateGame.Shipwright
         {
             foreach(var box in Items)
             {
+                if(box.Deferred) continue;
                 if(box.Data.Place!=Stowage.Deck &&
                     !(box.Data.Place==Stowage.Loose && box.Data.Feet.y>=0)) continue;
                 int slot=Space(box);
@@ -130,11 +173,12 @@ namespace PirateGame.Shipwright
             return null;
         }
 
-        internal bool Take(Parcel box,ulong id)
+        internal bool Take(Parcel box,ulong id,Vector3? near=null)
         {
             if(id==0 || box==null || box.Held || box.Data.Place==Stowage.Rack || Load(id)!=null) return false;
-            int slot=Space(box);
+            int slot=Space(box,near);
             if(slot<0) return false;
+            box.Deferred=false;
             ref var b=ref box.Data;
             b.Slot=slot;
             b.Carrier=id;

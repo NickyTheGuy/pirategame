@@ -11,6 +11,16 @@ namespace PirateGame.Shipwright
             Teal = new Color32(17,121,114,255), Ocean = new Color32(19,129,173,255),
             Track = new Color32(219,202,161,255);
         GUIStyle text;
+        Texture2D planks, linen;
+
+        void Supply(float x,float y,bool wood,int count)
+        {
+            var icon=wood ? (planks ??= ItemArt.Icon(Item.Planks)) : (linen ??= ItemArt.Icon(Item.Linen));
+            Block(x,y,78,38,Ink);
+            GUI.DrawTexture(new Rect(x+4,y+1,36,36),icon);
+            Label(x+39,y+7,36,count.ToString(),count>0 ? Paper : new Color32(255,157,116,255),16,true);
+        }
+
         static void Block(float x, float y, float w, float h, Color color)
         {
             GUI.color = color;
@@ -37,7 +47,8 @@ namespace PirateGame.Shipwright
             if (Event.current.type != EventType.Repaint) return;
             bool inspect = Keyboard.current?.tabKey.isPressed == true;
             bool shipDamage = control.Hull.Leaks != 0 || control.Hull.Water != 0;
-            if (!inspect && health.HP==CharacterHealth.Maximum && control.Canvas.Progress==0 && !shipDamage && !control.Hull.Lost) return;
+            bool shortLinen = !locked && control.Canvas.Damaged && control.AtRigging && control.Linen==0;
+            if (!inspect && !shortLinen && health.HP==CharacterHealth.Maximum && control.Canvas.Progress==0 && !shipDamage && !control.Hull.Lost) return;
             text ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, padding = new RectOffset() };
             var matrix = GUI.matrix;
             var tint = GUI.color;
@@ -104,6 +115,8 @@ namespace PirateGame.Shipwright
                     Label(116,116,61,"AFT",Ink,12,true);
                     Label(34,144,94,"PORT",Ink,12);
                     Label(169,144,96,"STARBOARD",Ink,12,true);
+                    Supply(18,176,true,control.Planks);
+                    Supply(96,176,false,control.Linen);
                 }
                 else if (shipDamage)
                 {
@@ -118,7 +131,10 @@ namespace PirateGame.Shipwright
                             section.Leaking ? Copper : section.Health < 100 ? Brass : Teal);
                     }
                     Bar(29,89,42,hull.Water/HullDamage.Capacity,Ocean);
+                    if (!locked && control.Planks==0 && (nearby>=0 && hull.Sections[nearby].CanPatch || control.AimingAtHole))
+                        Supply(24,104,true,0);
                 }
+                if (!inspect && shortLinen) Supply(Screen.width/scale-96,18,false,0);
             }
             GUI.matrix = matrix;
             GUI.color = tint;

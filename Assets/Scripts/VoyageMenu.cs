@@ -18,7 +18,7 @@ namespace PirateGame
         readonly (string action, string key)[] Bindings =
         {
             ("Move / sprint", "W A S D / Hold Shift"), ("Look", "Mouse"), ("Jump", "Space"),
-            ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire / swing cutlass", "Left click"),
+            ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire / swing cutlass", "Left click"), ("Parry with cutlass", "Right click"),
             ("Patch hull", "Hold E / R / LMB"), ("Mend sail at mast", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull / sails", "Tab"), ("Chart (solo)", "Hold M"),
             ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Grapple / cast off", "G"), ("Orbit / pan", "Drag / right drag"),
             ("Inventory / equipment", "I / 1 – 5"), ("Sea chest", "E / Left click"),

@@ -172,7 +172,8 @@ namespace PirateGame
                 var hand=Watch.Poses[i];
                 if(hand.Health.Disabled || hand.Recruit==0)
                 {
-                    SetDown(cargo.Load(CrewWatch.Id(i)),hand.Feet,hand.Facing);
+                    if(Across(crossing,hand.Feet)) EndDelivery(i);
+                    else SetDown(cargo.Load(CrewWatch.Id(i)),hand.Feet,hand.Facing);
                     trips[i].AfterCastOff=0;
                     trips[i].Pickup=0;
                 }
@@ -196,6 +197,7 @@ namespace PirateGame
                 cargo.Retain(box);
                 // Keep walking with this load even after the two ships separate.
                 ref var trip=ref trips[i];
+                trip.Returning=true;
                 if(trip.Goal==Stop.Board) trip.Goal=Stop.Rail;
                 trip.AfterCastOff=fight.Side;
                 advance[i]=0;

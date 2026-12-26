@@ -68,9 +68,13 @@ namespace PirateGame
         internal bool WatchReady(int ship) => solo || (receivedWatch & (1<<ship))!=0;
         DeckView view;
         DamageControl damage;
-        int AimedCut => damage ? damage.Target(new Ray(eyes.transform.position,eyes.transform.forward)) : 0;
+        internal int AimedCut => damage ? damage.Target(new Ray(eyes.transform.position,eyes.transform.forward)) : 0;
         bool AimedMast => damage && damage.AtMast(new Ray(eyes.transform.position,eyes.transform.forward));
-        internal bool FocusedRepair => AimedMast || AimedCut != 0;
+        internal bool FocusedRepair => AimedMast && ShipLinen>0 || AimedCut!=0 && ShipPlanks>0;
+        // Only totals travel to sailors out of reach of the sea chest.
+        ushort remotePlanks, remoteLinen;
+        internal int ShipPlanks => solo || network.IsServer ? Chest.SupplyCount(Item.Planks) : remotePlanks;
+        internal int ShipLinen => solo || network.IsServer ? Chest.SupplyCount(Item.Linen) : remoteLinen;
         Command command;
         float pitch = 9;
         float nextSend;
@@ -213,6 +217,7 @@ namespace PirateGame
             Hull = new HullDamage();
             damageTest = null;
             remoteStroke = nextDrill = 0;
+            remotePlanks = remoteLinen = 0;
             drillZone = 4;
             drillId = 0;
             repairPreview = false;
@@ -282,6 +287,7 @@ namespace PirateGame
             else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());
             if(lootTest) StartCoroutine(CargoTrial());
+            if(deliveryTest) StartCoroutine(DeliveryChecks());
             if(sprintTest) StartCoroutine(SprintTrial());
             if(solo && (HasFlag("-goodsTest") || HasFlag("-goodsDrill") ||
                 HasFlag("-salvageTest") || HasFlag("-salvageDrill"))) StartCoroutine(GoodsTrial());
@@ -290,6 +296,8 @@ namespace PirateGame
             if (HasFlag("-boardingTest") || HasFlag("-boardingDrill")) StartCoroutine(BoardingTrial());
             if (pairedBoardingTest || solo && (HasFlag("-pairedBoardingDrill") || HasFlag("-soloBoardingDrill")))
                 StartCoroutine(PairedBoardingTrial());
+            if (solo && HasFlag("-tacticsTest")) StartCoroutine(TacticsChecks());
+            if (solo && HasFlag("-trafficTest")) StartCoroutine(TrafficChecks());
             if (solo && HasFlag("-grappleTest")) StartCoroutine(GrappleChecks());
             if (healthDrill) StartCoroutine(HealthTest());
             if (splinterDrill) StartCoroutine(SplinterTest());
@@ -385,7 +393,7 @@ namespace PirateGame
                 sentRevision = 0; // Include the complete plank history for a new sailor.
                 nextRoster=0;
                 crew[e.ClientId] = JoinDeck(e.ClientId);
-                if (HasFlag("-inventoryTest")) crew[e.ClientId].Pose.Feet=ChestTestPosition;
+                if (HasFlag("-inventoryTest")) StageRepairTest(e.ClientId);
                 if (HasFlag("-musketTest") || HasFlag("-cutlassTest")) crew[e.ClientId].Pose.Feet=new Vector3(1,DeckLayout.Hold,
                     crew.Count==1 ? 1.41f : 2.83f);
                 if (repairPreview && drillId == 0) Drill(crew[e.ClientId].Pose.Feet);
@@ -487,7 +495,7 @@ namespace PirateGame
                 SetPairedDrill(crew[1]);
                 trialStep++;
             }
-            if ((lootTest || solo && lootDrill) && !Hull.Lost) StagePrize();
+            if ((lootTest || (solo ? lootDrill : deliveryTest)) && !Hull.Lost) StagePrize();
             if (!Hull.Lost) Simulate(Time.fixedDeltaTime);
             else if (sailing.Ship.Foundering < 1)
             {
@@ -563,14 +571,15 @@ namespace PirateGame
                     Drill(pose.Feet);
                 sailor.Input.Buttons &= unchecked((byte)~HullDamage.Drill);
                 mending |= JackalTarget.Near(pose.Feet) && (input.Buttons & HullDamage.Repair)!=0;
-                Hull.Work(entry.Key,pose.Feet.x,pose.Feet.y,pose.Feet.z,
+                Hull.Work(Chest,entry.Key,pose.Feet.x,pose.Feet.y,pose.Feet.z,
                     BetweenDecks(sailor.Pose.Feet) ? (byte)0 : input.Buttons,dt,input.RepairTarget);
             }
-            Range.JackalHull.Repair(mending,dt);
-            if(Hands.Roster.Count>0 && crew.Count>0) Watch.Step(Hands,Hull,Battery,Range,AuthorityFrame,dt);
+            Range.JackalHull.Repair(Chest,mending,dt);
+            if(Hands.Roster.Count>0 && crew.Count>0) Watch.Step(Hands,Hull,Chest,Battery,Range,AuthorityFrame,dt);
             var frame = AuthorityFrame;
             StepRifles(frame,dt);
             if(BoardingActive) StepBoarding(dt);
+            if(spacingTest) CheckSpacing();
             InterruptCargo();
             Ocean.Flood(Hull, new UnityEngine.Pose(frame.Origin, frame.Rotation), frame.Time, dt);
             if (Hull.Lost) EndStations();
@@ -646,7 +655,7 @@ namespace PirateGame
             SendCuts();
             if(Time.fixedTime>=nextRoster && (nextRoster==0 || Hands.Roster.Count>0)) SendRoster();
             nextSend = Time.fixedTime + .039f;
-            const int hullBytes = 5 + HullDamage.Count * 19;
+            const int hullBytes = 5 + 2*sizeof(ushort) + HullDamage.Count * 19;
             int sailorBytes = 28 + FastBufferWriter.GetWriteSize<CharacterHealth>() + FastBufferWriter.GetWriteSize<FirearmState>();
             using var packet = new FastBufferWriter(4 + FastBufferWriter.GetWriteSize<Boarding>() + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * sailorBytes + hullBytes +
                 2 * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>() + 4 +
@@ -670,6 +679,8 @@ namespace PirateGame
             packet.WriteValueSafe(Range.JackalHull.Progress);
             packet.WriteValueSafe(Hull.Water);
             packet.WriteValueSafe(repairPreview);
+            packet.WriteValueSafe((ushort)ShipPlanks);
+            packet.WriteValueSafe((ushort)ShipLinen);
             foreach (var section in Hull.Sections)
             {
                 packet.WriteValueSafe(section.Health);
@@ -755,6 +766,8 @@ namespace PirateGame
             reader.ReadValueSafe(out float water);
             Hull.ReadWater(water);
             reader.ReadValueSafe(out repairPreview);
+            reader.ReadValueSafe(out remotePlanks);
+            reader.ReadValueSafe(out remoteLinen);
             for (int i = 0; i < HullDamage.Count; i++)
             {
                 ref var section = ref Hull.Sections[i];

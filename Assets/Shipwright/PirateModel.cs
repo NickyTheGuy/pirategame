@@ -537,7 +537,7 @@ namespace PirateGame.Shipwright
             shoulder=Mathf.MoveTowards(shoulder,sighting ? 1-workingStock : 0,dt*4);
             // Port arms ends before the trigger finger moves. The separate
             // upright reload and the bayonet use their own wrist targets.
-            bool carrying=ServiceGrip && armed && ReloadPhase==0 && action!=TaskAtSea.Rush && action!=TaskAtSea.Thrust;
+            bool carrying=ServiceGrip && armed && ReloadPhase==0 && action!=TaskAtSea.Rush && action!=TaskAtSea.Thrust && action!=TaskAtSea.Recoil;
             port=carrying ? 1-Ease(shoulder,0,.66f) : 0;
             // Let the support wrist finish turning as the gunner draws the
             // stock back. Its heel stays seated while the elbow swings out.
