@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
 {
     // Bake once in the editor. The Windows player only samples two shared
     // tileable surface pairs, independent of how many stains are in use.
-    [ScriptedImporter(2,"rigfinish")]
+    [ScriptedImporter(4,"rigfinish")]
     sealed class ShipFinishImporter : ScriptedImporter
     {
         [System.Serializable]
