@@ -241,7 +241,25 @@ Compare the [staged crew lineup](jackal-lineup.png) and [flintlock grip study](j
 
 The [British lineup](british-lineup.png) shows the gunner, captain, shipwright and marine at rest. Compare the [player’s view during boarding](boarding-deck.png) with a [close-up of the kneeling gunner](gunner-kneeling.png). Look for the rolled sleeve above his bent elbow and the marine’s coat lifting over his knee.
 
+### Crew proportions
+
+Compare [all nine models in the wardrobe drill](crew-fit.png) with [the gunner at his station from the player's camera](crew-fit-deck.png). In `-solo -boardingDrill`, press **G** to follow a hire and watch the elbows, cuffs and boots as the crew crosses the plank.
+
+The player and both crews use build B. `fit_build` in `Tools/JackalGunner.py` reduces torso width by 12% and depth by 7%. It increases head width and depth by 6.4% and height by 5.5%, blending the change through the throat. Hair, hats and eyewear follow the head. Buckles, the watch and compass keep their aspect ratios. The rig and hand poses move together to retain the grips and leg lengths.
+
+The director chose medium reach for both crews. `arms` adds 52% of the extra length above the elbow and 48% below, allowing for each character's height and the longer British sleeves. Hands are 12% smaller from the wrist. Keep `hand_size` in the exporter in sync with `HandSize` in `PirateModel.cs`. Weapons and tools stay full size. The rifleman reaches for the lid of the pouch at the back of his right hip. Boots taper into the calf from a sole 15.5% narrower and 11% shorter, with the ankle and ground level unchanged.
+
+Re-export the nine FBXs after changing the fit. A proportion change alone uses the same skin UVs. In solo mode use `-pistolTest -crewStudy` for wrist joins, `-riflemanTest -raiseStudy` for musket clearance, `-rifleFireTest -reloadStudy` for loading and `-watchTest` for the rammer grip. If you change the torso depth, update the resting clearance in `Falling.cs` and check both landing directions with `-fallTest -riflemanDrill -poseStudy`.
+
 ### Clothing in motion
+
+The hatbands sit against the hair above the ears. The outer brim, feathers, loose headscarf and soft caps have different amounts of give. The scarf knots, belt loops and hatbands follow their wearer. Free cloth, hanging tools, the watch and compass, the powder horn, scabbard and cartridge pouch can lag behind a turn. Each shipwright’s mallet pivots from the apron joint. The rifleman’s pouch and captain’s sword follow the hips separately from the neck cloth.
+
+`CrewMotion` runs after the body pose and shares the visibility and distance checks with the hair. Each model adds one to three joints for clothing and accessories. Their motion uses damped springs with limited travel. The exporter bakes short-range shading at the seams into vertex colours. Keep the colour channel on the FBXs for `Resources/CrewWear.shader`. It uses the existing materials and textures.
+
+Use `-solo -wardrobeStudy -tailorStudy` for a turn and stop on each model. Add `-filmTailor` for four seconds of 1280 × 720 frames at 30 fps per character. Look at the hatband over each ear, the folds at the throat and the hanging gear when the character stops. The log checks the shader, colour channel, joint motion and distance reset. It also records the mesh counts and the cost of 10,000 warmed-up motion updates per character. That timing excludes skinning and rendering.
+
+Use `-filmTailor` when running this check in a hidden Windows player. Motion depends on renderer visibility. With only occasional captures, the sailor can report zero swing. Recording every frame keeps the character in view throughout the turn.
 
 The player and both crews use fitted waists and sleeves that gather at bent elbows. The physician, captain and marine have split coat panels. A raised knee lifts the front on that side. The back can swing out on a retreating leg. Each shipwright wears a continuous leather apron that shares the lift across its width. The sailor’s and gunner’s loose sash ends settle after a step. These effects follow the visible pose locally. They have no effect on aim, collisions or orders.
 
@@ -249,11 +267,20 @@ For reference, [ClothCap](https://clothcap.is.tue.mpg.de/) tracks garments separ
 
 Use a graphical client in an empty working folder. Run `-solo -wardrobeStudy` for 33 stills under `Builds`, or add `-filmWardrobe` for 648 full HD frames at 24 fps. The three groups start at 0, 9 and 18 seconds. Check the player’s reach, both aprons at mid-stride and the marine’s forward knee. These are staged actions on deck. For the two live cannon crews run `-solo -watchTest -watchClip`. For deck contact on all nine rigs run `-solo -fallTest -riflemanDrill -poseStudy`.
 
+### Hair and beards
+
+The roots follow the head. One to three weighted joints let loose hair and longer beards swing and settle after a turn. This is a local visual effect. Motion fades between 11 and 16 metres and stops when the model is out of view. The joints have limited travel and no collision checks.
+
+The gunner and British shipwright share a hairline contour between the scalp texture and the first rows of hair. Their hair sweeps back over the ears. The gunner’s braids start behind them. Each role has its own strip of fine strands above the crown in its existing skin tile. The tapered locks and whiskers sample different parts of that strip. Keep the strip coordinates in `fibres` and `strand` aligned when changing the layout. A layout change requires a new skin bake and all nine exports.
+
+Run `-solo -wardrobeStudy -hairStudy` in a graphical client for nine walking turns, stills and checks for drift, distance and frame hitches. Add `-filmHair` to record four seconds per character at 30 fps under `Builds`. The log times the joint updates alone.
+
 ### Rebuilding and checking the models
 
 Save hand edits separately before regenerating exports. Run Blender 5.3 from the project root.
 
-- Use `-b --factory-startup -P Tools/JackalGunner.py -- Player` to replace `Assets/Shipwright/Resources/Hands/Player.fbx` and write the editable `Builds/Player/Player.blend`. Substitute `Sailor`, `Gunner`, `Shipwright` or `Physician` to rebuild just that role. Keep the four PNGs alongside the FBXs. The importer reads each horizontal UV tile as a material slot and combines the spread, curl and closed poses for each hand.
+- The face and neck form a single surface. Each role has its own proportions and portrait landmarks in `Tools/JackalGunner.py`. After changing the face profiles, hairlines, UV layout or source portraits, run `-b --factory-startup --python-exit-code 1 -P Tools/JackalGunner.py -- CrewSkin` before exporting the affected models. This runs `Tools/CrewSkin.py` to bake all nine heads, including the roots and stubble, into `CrewSkin.png` using the existing crew artwork. Keep this shared map and the original PNGs alongside the FBXs.
+- Use `-b --factory-startup -P Tools/JackalGunner.py -- Player` to replace `Assets/Shipwright/Resources/Hands/Player.fbx` and write the editable `Builds/Player/Player.blend`. Substitute `Sailor`, `Gunner`, `Shipwright` or `Physician` to rebuild just that role. The importer reads each horizontal UV tile as a material slot and combines the spread, curl and closed poses for each hand.
 - Pass `BritishGunner`, `Captain`, `BritishShipwright` or `BritishRifleman` to the same script for the patrol. Each writes its own FBX and editable file in `Builds/<role>/<role>.blend`. Use `-b --factory-startup -P Tools/CrewModels.py` for the shared palette and tools. The combined `Crew.blend` keeps the older blockouts for reference. This command no longer exports any characters.
 - Run `-solo -riflemanTest -patrolStudy` on a graphical client for a staged lineup, close views and a second lineup with muskets. It checks that the watch props stow and return, then measures [hand placement](muskets.md#british-hand-positions) on the posed meshes in carry and aim. Run `-solo -watchTest -patrolStudy -soundCheck` to capture the British gunner’s reload at 24 fps under `Builds/Watch` and record the game audio in the working directory.
 - For firearm grips run Blender in background mode with the original `Flintlocks.blend` and then `BritishMuskets.blend`, each with `-P Tools/ExportLoadingHands.py`. The two generated pose tables in `Assets/Editor` include hand UVs and trigger weights. Regenerate both when changing the table format and update `FirearmRig` in the same change.
