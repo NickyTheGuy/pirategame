@@ -45,7 +45,7 @@ namespace PirateGame.Shipwright
         readonly Transform hips,cartridgeBox;
         readonly SkinnedMeshRenderer body;
         readonly int freeHands, fingersL, fingersR;
-        readonly int handleL,handleR,shotL,shotR;
+        readonly int handleL,handleR,shotL,shotR,bottleGrip;
         readonly Joint rollL,rollR;
         readonly int smallGrip, triggerGrip, supportGrip, cockGrip, paperGrip, rodGrip, portGrip, cradleGrip;
         float port, cradle;
@@ -86,6 +86,7 @@ namespace PirateGame.Shipwright
             fingersR=body.sharedMesh.GetBlendShapeIndex("RammerR");
             handleL=body.sharedMesh.GetBlendShapeIndex("HandleL");
             handleR=body.sharedMesh.GetBlendShapeIndex("HandleR");
+            bottleGrip=body.sharedMesh.GetBlendShapeIndex("BottleR");
             shotL=body.sharedMesh.GetBlendShapeIndex("ShotL");
             shotR=body.sharedMesh.GetBlendShapeIndex("ShotR");
             smallGrip=body.sharedMesh.GetBlendShapeIndex("Small");

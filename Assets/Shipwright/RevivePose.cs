@@ -104,7 +104,12 @@ namespace PirateGame.Shipwright
             Plant(legR,kneeR,shoeR,bootR,right,-1);
         }
 
-        internal void HideRum() => bottle?.Hide();
+        internal void HideRum()
+        {
+            if(bottle==null || !bottle.Visible) return;
+            bottle.Hide();
+            body.SetBlendShapeWeight(bottleGrip,0);
+        }
 
         internal void OfferRum(float t,Vector3 face,Transform camera)
         {
@@ -137,7 +142,9 @@ namespace PirateGame.Shipwright
             FreeArm(true);
             FreeArm(false);
             if(freeHands>=0) body.SetBlendShapeWeight(freeHands,100);
-            Shape(-1,100);
+            // Close around the twine and squeeze as the bottle tips.
+            Shape(-1,100,.78f+.06f*pour);
+            body.SetBlendShapeWeight(bottleGrip,100);
             Shape(1,30);
             var view=camera ? camera.rotation : yaw;
             var idle=camera ? camera.TransformPoint(-.216f,-.09f,.434f) :
@@ -148,14 +155,22 @@ namespace PirateGame.Shipwright
             var high=camera ? new Vector3(-.186f,.132f,-.11f) : new Vector3(-.186f,.302f,-.11f);
             var grip=Vector3.Lerp(idle,face+view*Vector3.Lerp(low,high,pour),lean);
             var angle=view*Quaternion.Euler(-3+8*pour,0,-9-105*pour);
-            var hand=angle*Quaternion.Euler(-83,0,-4);
+            // The handle runs along the thumb. Turn the wrist with the forearm
+            // on the pour, then carry the glass with the final fitted palm.
+            var mount=Quaternion.Euler(-90,40,0);
+            var hand=angle*Quaternion.AngleAxis(-68*pour,Vector3.up)*mount;
             if(camera)
             {
                 handR.bone.rotation=hand*handR.RestInModel;
                 handR.bone.position=grip-hand*Palm(-1)*Root.localScale.x;
             }
-            else Reach(armR.bone,foreR.bone,handR,-1,grip,hand,1);
-            bottle.Show(ThrowHand,angle,face,t);
+            else
+            {
+                var pole=-Root.right-Root.up*.74f-Root.forward*.48f;
+                hand=FitGrip(armR,foreR,handR,-1,grip,hand,ref pole);
+                Bend(armR.bone,foreR.bone,handR,grip-hand*Palm(-1)*Root.localScale.x,pole,hand);
+            }
+            bottle.Show(ThrowHand,HandFrame(-1)*Quaternion.Inverse(mount),face,t);
             if(t>0)
             {
                 var back=new Vector3(.78f,0,-.62f);

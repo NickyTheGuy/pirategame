@@ -10,6 +10,7 @@ namespace PirateGame.Shipwright
         readonly Renderer glass;
         readonly MaterialPropertyBlock open=new();
         const int Count=46;
+        const float GripHeight=.197f, LipHeight=.235f-GripHeight;
         Transform[] drops;
         static Material gold,glint;
         static AudioClip splash,slap;
@@ -20,7 +21,7 @@ namespace PirateGame.Shipwright
             root=new GameObject("Rum in hand").transform;
             root.SetParent(owner,false);
             var model=Object.Instantiate(Resources.Load<GameObject>("Goods/RumBottle"),root,false);
-            model.transform.localPosition=Vector3.down*.19f;
+            model.transform.localPosition=Vector3.down*GripHeight;
             model.transform.localRotation=Quaternion.Euler(0,180,0)*model.transform.localRotation;
             glass=model.GetComponentInChildren<MeshRenderer>();
             source=root.gameObject.AddComponent<AudioSource>();
@@ -30,9 +31,11 @@ namespace PirateGame.Shipwright
             source.playOnAwake=false;
         }
 
+        internal bool Visible => root.gameObject.activeSelf;
+
         internal void Hide()
         {
-            if(root.gameObject.activeSelf) root.gameObject.SetActive(false);
+            root.gameObject.SetActive(false);
             previous=0;
         }
 
@@ -95,7 +98,7 @@ namespace PirateGame.Shipwright
             root.SetPositionAndRotation(grip,tilt);
             if(time>1.28f)
             {
-                var lip=root.TransformPoint(0,.045f,0);
+                var lip=root.TransformPoint(0,LipHeight,0);
                 var up=root.up;
                 open.SetVector("_BottleLip",new Vector4(up.x,up.y,up.z,-Vector3.Dot(lip,up)));
                 glass.SetPropertyBlock(open);
@@ -106,7 +109,7 @@ namespace PirateGame.Shipwright
             if(previous<4.83f && time>=4.83f && time<5) source.PlayOneShot(slap);
             previous=time;
             if(drops==null) return;
-            var mouth=root.TransformPoint(0,.045f,0);
+            var mouth=root.TransformPoint(0,LipHeight,0);
             var travel=face-mouth;
             for(int i=0;i<Count;i++)
             {

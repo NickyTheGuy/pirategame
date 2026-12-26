@@ -127,7 +127,25 @@ namespace PirateGame
             if(film) Time.captureFramerate=30;
             int frame=0;
             yield return new WaitForSeconds(.65f);
-            if(view) view.Capture("InHand");
+            Transform wrist=null,roll=null,bottle=null;
+            Quaternion hold=default;
+            float bend=0;
+            if(view)
+            {
+                var body=firstPerson.Root.GetComponentInChildren<SkinnedMeshRenderer>();
+                var bones=body.bones;
+                wrist=System.Array.Find(bones,b=>b.name=="HandR");
+                roll=System.Array.Find(bones,b=>b.name=="RollR");
+                bottle=firstPerson.Root.Find("Rum in hand");
+                hold=Quaternion.Inverse(wrist.rotation)*bottle.rotation;
+                Verify(body.GetBlendShapeWeight(body.sharedMesh.GetBlendShapeIndex("HandleR"))>70 &&
+                    body.GetBlendShapeWeight(body.sharedMesh.GetBlendShapeIndex("BottleR"))==100,"fitted bottle grip");
+                view.Capture("InHand");
+                GetComponent<PirateGame.Gunnery.GunView>().HideSightForCapture();
+                var grip=firstPerson.ThrowHand;
+                CrewPlaytest.Picture(view,"RumThumb",grip+eyes.transform.rotation*new Vector3(.10f,.04f,-.14f),grip);
+                CrewPlaytest.Picture(view,"RumFingers",grip+eyes.transform.rotation*new Vector3(.14f,-.02f,.11f),grip);
+            }
             testTreat=true;
             bool paid=false;
             float started=Time.time;
@@ -140,6 +158,13 @@ namespace PirateGame
                 foreach(var sailor in crew.Values)
                     if(sailor.Aid.Seconds>0) started=Time.time-sailor.Aid.Seconds;
                 float t=Time.time-started;
+                if(view && Reviving)
+                {
+                    Verify(Vector3.Distance(roll.position,wrist.position)<.0001f,"cuff follows wrist");
+                    Verify(Vector3.Distance(firstPerson.ThrowHand,bottle.position)<.0001f &&
+                        Quaternion.Angle(wrist.rotation*hold,bottle.rotation)<.1f,"bottle follows hand");
+                    bend=Mathf.Max(bend,Quaternion.Angle(roll.rotation,wrist.rotation));
+                }
                 if(solo && t<4.95f) Verify(Watch.Poses[0].Health.Dead && Bag[2].Count==2,"five seconds required");
                 if(view && shot<moments.Length && t>=moments[shot]) view.Capture("Revive"+shot++);
                 if(film) view.Capture("Rum"+(frame++).ToString("D3"));
@@ -148,6 +173,7 @@ namespace PirateGame
             }
             testTreat=false;
             if(film) Time.captureFramerate=0;
+            if(view && bend>0) Debug.Log($"Rum grip peak wrist bend {bend:F1} degrees");
             Verify(Watch.Poses[0].Health.HP==50 && (!solo || paid && Bag[2].Count==1),"hire returns on one bottle");
             if(solo)
             {
@@ -163,6 +189,7 @@ namespace PirateGame
                 Verify(Watch.Poses[0].Health.HP==50 && Equipped==-1 && Bag[2].Empty &&
                     !Reviving && !FocusedRevive,"last bottle, no repeat on a living hand");
                 testTreat=false;
+                if(view) Verify(!bottle.gameObject.activeSelf,"release after last bottle");
             }
             else
             {

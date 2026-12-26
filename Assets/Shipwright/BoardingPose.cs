@@ -82,7 +82,9 @@ namespace PirateGame.Shipwright
                 upper.localScale=new Vector3(1,(elbow-shoulder).magnitude/sleeve.magnitude,1)*scale;
                 lower.localScale=Vector3.one*scale;
                 lower.SetPositionAndRotation(elbow,Quaternion.FromToRotation(forearm,wrist-elbow)*fore.bone.rotation);
-                Roll(side>0 ? rollL : rollR,hand,elbow);
+                var roll=side>0 ? rollL : rollR;
+                roll.bone.position=wrist;
+                Roll(roll,hand,elbow);
             }
             Fit(1,upperL,lowerL,armL,foreL,handL);
             Fit(-1,upperR,lowerR,armR,foreR,handR);

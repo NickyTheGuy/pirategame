@@ -6,7 +6,7 @@ namespace PirateGame.Shipwright
     // Import the sculpted poses for every skinned crew member.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 13;
+        public override uint GetVersion() => 14;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -16,7 +16,8 @@ namespace PirateGame.Shipwright
             var body=root.GetComponentInChildren<SkinnedMeshRenderer>();
             if(!body) return; // Separate mallet and pail.
             SortMaterials(body.sharedMesh);
-            SculptedPoses(body.sharedMesh);
+            bool rum=assetPath==path+"Player.fbx" || assetPath==path+"Physician.fbx";
+            SculptedPoses(body,rum ? root.transform : null);
         }
 
         // FBX lists the first material encountered first. Read the map number
@@ -42,8 +43,9 @@ namespace PirateGame.Shipwright
 
         // These crews have sculpted knuckles and nails. Keep their FBX
         // poses on the same open / partial / closed clock as the other rigs.
-        static void SculptedPoses(Mesh mesh)
+        static void SculptedPoses(SkinnedMeshRenderer body,Transform bottleRig)
         {
+            var mesh=body.sharedMesh;
             var source=Object.Instantiate(mesh);
             try
             {
@@ -82,9 +84,50 @@ namespace PirateGame.Shipwright
                         tightNormal[i]-=normal[i];
                     }
                     mesh.AddBlendShapeFrame("Handle"+side,100,tight,tightNormal,null);
+                    if(bottleRig && side=="R") BottleGrip(bottleRig,body,delta,normal,tight,tightNormal);
                 }
             }
             finally { Object.DestroyImmediate(source); }
+        }
+
+        // The four fingers are spaced 22 mm along the handle in the imported
+        // rig. Derive a correction from the two existing wraps, in palm space.
+        // The bottle flares from the narrow neck to a 40 mm shoulder radius.
+        static void BottleGrip(Transform root,SkinnedMeshRenderer body,Vector3[] wrap,Vector3[] wrapNormals,
+            Vector3[] tight,Vector3[] tightNormals)
+        {
+            var mesh=body.sharedMesh;
+            var wrist=System.Array.Find(body.bones,b=>b.name=="HandR");
+            var centre=root.InverseTransformPoint(wrist.position)+new Vector3(.056f,-.092f,.013f)*.88f;
+            var local=Matrix4x4.Translate(-centre)*root.worldToLocalMatrix*body.transform.localToWorldMatrix;
+            var back=local.inverse;
+            var positions=mesh.vertices;
+            var normals=mesh.normals;
+            for(int i=0;i<tight.Length;i++)
+            {
+                if(tight[i]==Vector3.zero) continue;
+                var p=local.MultiplyPoint3x4(positions[i]+wrap[i]);
+                // Leave room for the wax rim and the twine under the ring finger.
+                float release=p.z>.022f ? .40f : p.z<0 ? .19f : 0;
+                if(p.z<-.022f)
+                {
+                    // Uncurl the little finger along a wider arc of the same
+                    // length. Turn the nail and the skin normals with the pad.
+                    var radial=new Vector3(p.x,p.y,0);
+                    float arc=Mathf.Max(0,Mathf.Atan2(-p.y,-p.x));
+                    var turn=Quaternion.AngleAxis(-arc*.34f*Mathf.Rad2Deg,Vector3.forward);
+                    var offset=turn*(radial+radial.normalized*.017f)-radial;
+                    var n=local.MultiplyVector(normals[i]+wrapNormals[i]);
+                    tight[i]=back.MultiplyVector(offset)-tight[i]*.78f;
+                    tightNormals[i]=back.MultiplyVector(turn*n-n)-tightNormals[i]*.78f;
+                }
+                else
+                {
+                    tight[i]*=-release;
+                    tightNormals[i]*=-release;
+                }
+            }
+            mesh.AddBlendShapeFrame("BottleR",100,tight,tightNormals,null);
         }
     }
 }
