@@ -8,6 +8,7 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         readonly bool lootTest=HasFlag("-lootTest"),lootDrill=HasFlag("-lootDrill");
+        readonly bool deliveryTest=HasFlag("-deliveryTest");
         int prizeStep;
         float prizeClock;
 
@@ -24,7 +25,10 @@ namespace PirateGame
             target.Speed=target.TurnRate=0;
             target.SampleTime=sailing.Ship.Seconds;
             fight.Alongside(target,out sailing.Ship.Position,out sailing.Ship.Heading);
-            for(int i=0;i<Range.Watch[ship].Length;i++) Range.Watch[ship][i].Health.Damage(100);
+            // The final combat tick clears each defeated guard's attack.
+            stabs=new Strike[Range.Watch[ship].Length];
+            attackers=new ulong[stabs.Length];
+            for(int i=0;i<stabs.Length;i++) Range.Watch[ship][i].Health.Damage(100);
             System.Array.Clear(advance,0,advance.Length);
             foreach(var pair in crew)
                 pair.Value.Pose.Feet=new Vector3(1.14f*fight.Side,0,Boarding.Lane);
@@ -36,7 +40,12 @@ namespace PirateGame
             if(prizeStep==0)
             {
                 PrizeFixture(0);
-                if(solo && HasFlag("-lootCrew")) HirePorters();
+                if(deliveryTest || solo && HasFlag("-lootCrew")) HirePorters();
+                if(!solo && deliveryTest)
+                {
+                    crew[2].Pose.Feet=new Vector3(0,DeckLayout.Hold,PrizeCargo.Rack.z);
+                    SendRoster();
+                }
                 prizeStep++;
                 return;
             }
@@ -209,6 +218,116 @@ namespace PirateGame
             yield return new WaitForSeconds(6);
             Verify(delivery.Data.Place==Stowage.Rack,"finish delivery after cast-off");
             Debug.Log("Mixed recall passed");
+        }
+
+        static bool NearestPair(Parcel a,Parcel b) =>
+            a.Home && b.Home && a.Data.Place==Stowage.Rack && b.Data.Place==Stowage.Rack &&
+            a.Data.Slot!=b.Data.Slot && a.Data.Slot is 2 or 5 && b.Data.Slot is 2 or 5;
+
+        IEnumerator DeliveryChecks()
+        {
+            helmTest=true;
+            if(!solo)
+            {
+                float until=Time.realtimeSinceStartup+50;
+                while((!VisibleSpan.Won || cargo.Items.Count!=6 || !cargo.Items[0].Held || !cargo.Items[1].Held)
+                      && Time.realtimeSinceStartup<until) yield return null;
+                Verify(cargo.Items.Count==6 && cargo.Items[0].Held && cargo.Items[1].Held,"both hires carrying online");
+                int a=cargo.Items[0].Data.Id,b=cargo.Items[1].Data.Id;
+                if(LocalId==fight.Captain) OrderGrapple();
+                while((fight.Active || cargo.Items.Count!=2 || cargo.Items[0].Held || cargo.Items[1].Held)
+                      && Time.realtimeSinceStartup<until) yield return null;
+                Verify(!fight.Active && cargo.Items.Count==2 && cargo.Find(a)!=null && cargo.Find(b)!=null &&
+                    NearestPair(cargo.Find(a),cargo.Find(b)),"both deliveries replicated after recall");
+                Debug.Log("Network delivery checks passed");
+                yield return new WaitForSeconds(.5f);
+                Application.Quit();
+                yield break;
+            }
+            yield return null;
+            HirePorters();
+            var captain=crew[LocalId];
+            for(int trial=0;trial<4;trial++)
+            {
+                cargo.Reset();
+                PrizeFixture(trial==1 ? 2 : 0);
+                for(int i=0;i<2;i++)
+                {
+                    Watch.Poses[i].Feet=Watch.Home(i);
+                    Watch.Rejoin(i);
+                }
+                Simulate(.02f);
+                Simulate(.02f);
+                var first=cargo.Items[0];
+                var second=cargo.Items[1];
+                for(int n=0;n<900 && !(first.Held && second.Held);n++) Simulate(.02f);
+                Verify(first.Held && second.Held,"two loaded porters");
+                if(trial>=2)
+                {
+                    // A player inspecting the middle of the rack or standing
+                    // at the foot of the stairs can obstruct the nominal route.
+                    captain.Pose.Feet=new Vector3(0,DeckLayout.Hold,trial==2 ? -2.83f : 1.55f);
+                }
+                if(trial==1)
+                {
+                    for(int n=0;n<470 && (advance[0]>0 || Watch.Poses[0].Feet.y>-.5f);n++) Simulate(.02f);
+                    Verify(advance[0]==0 && Watch.Poses[0].Feet.y<=-.5f && cargo.Load(CrewWatch.Id(0))!=null,"recall on the home stairs");
+                }
+                Verify(ApplyGrapple(LocalId,true),"recall loaded pair");
+                for(int n=0;n<1100 && (fight.Active || first.Held || second.Held);n++) Simulate(.02f);
+                string result=$"Delivery {trial}: {first.Data.Place} {first.Data.Slot} / {second.Data.Place} {second.Data.Slot}, {trips[0].Goal} {Watch.Poses[0].Feet:F2}, {trips[1].Goal} {Watch.Poses[1].Feet:F2}";
+                Debug.Log(result);
+                Verify(!fight.Active && !first.Held && !second.Held && cargo.Items.Count==2,result);
+                Verify(cargo.Items.Contains(first) && cargo.Items.Contains(second) && first.Home && second.Home,"retain both original parcels");
+                if(trial<3) Verify(NearestPair(first,second),"nearest distinct berths after recall");
+                else Verify(first.Data.Place==Stowage.Deck && second.Data.Place==Stowage.Deck &&
+                    first.Data.Slot!=second.Data.Slot && first.Data.Feet.y==0 && second.Data.Feet.y==0,"blocked stairs leave both on deck");
+                for(int n=0;n<200;n++) Simulate(.02f);
+                Verify(!first.Held && !second.Held && cargo.DeckLoad()==null,"no repeated pickup after fallback");
+            }
+            CheckInterruptedDelivery();
+            Debug.Log("Delivery checks passed");
+            Application.Quit();
+        }
+
+        void CheckInterruptedDelivery()
+        {
+            // Fill both deck berths and reserve two shelves. An interruption
+            // must not evict another load, lose the manifest or stack boxes.
+            cargo.Reset();
+            cargo.Board(0,1);
+            cargo.Board(1,1);
+            for(int j=0;j<PrizeCargo.Capacity;j++)
+            {
+                var box=cargo.Items[j];
+                if(j<Crew.Capacity)
+                {
+                    Verify(cargo.Take(box,CrewWatch.Id(j)),"reserve a berth per hire");
+                    cargo.Retain(box);
+                }
+                else
+                {
+                    Verify(cargo.Take(box,LocalId),"fill remaining berths");
+                    cargo.Stow(box);
+                }
+            }
+            cargo.Release();
+            var a=cargo.Items[0];
+            var b=cargo.Items[1];
+            for(int i=0;i<2;i++)
+            {
+                Watch.Poses[i].Feet=new Vector3(i==0 ? -.94f : .94f,DeckLayout.Hold,-.77f);
+                trips[i]=new Trip {Goal=Stop.Mast,AfterCastOff=1,Returning=true};
+                StopDelivery(i);
+            }
+            Verify(a.Data.Place==Stowage.Loose && b.Data.Place==Stowage.Loose &&
+                a.Data.Feet.y==0 && b.Data.Feet.y==0 && (a.Data.Feet-b.Data.Feet).sqrMagnitude>.8f &&
+                cargo.Space()==-1 && cargo.DeckLoad()==null && cargo.Items.Count==PrizeCargo.Capacity,
+                "interrupted loads clear the hold even with a full deck");
+            Verify(cargo.Take(a,LocalId) && cargo.Shelve(a,null) && a.Data.Slot==0,"recover emergency drop");
+            Verify(cargo.Take(b,CrewWatch.Id(1)),"resume a delivery");
+            Watch.Poses[1].Feet=new Vector3(.3f,DeckLayout.Hold,PrizeCargo.Rack.z);
+            Verify(RecallPorter(1,.02f) && b.Data.Place==Stowage.Rack && b.Data.Slot==1,"stow within reach before repairs");
         }
 
         IEnumerator CargoTrial()

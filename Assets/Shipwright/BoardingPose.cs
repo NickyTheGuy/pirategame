@@ -178,7 +178,7 @@ namespace PirateGame.Shipwright
 
         void BoardingPose(TaskAtSea task,float age,float t)
         {
-            bool fencing=task==TaskAtSea.Charge || task==TaskAtSea.Slash;
+            bool fencing=task==TaskAtSea.Charge || task==TaskAtSea.Slash || task==TaskAtSea.Guard;
             if(blade && !fencing) blade.gameObject.SetActive(false);
             if(task<TaskAtSea.Cast) return;
             void Hands(Vector3 left,Vector3 right)
@@ -196,15 +196,17 @@ namespace PirateGame.Shipwright
             else if(task==TaskAtSea.Haul) HeaveChain(age);
             else if(task==TaskAtSea.Plank) CarryPlank(age);
             else if(task==TaskAtSea.Cast) CastHook(age);
-            else if((task==TaskAtSea.Thrust || task==TaskAtSea.Rush) && musket)
+            else if((task==TaskAtSea.Thrust || task==TaskAtSea.Rush || task==TaskAtSea.Recoil) && musket)
             {
-                if(task==TaskAtSea.Rush) age=-1;
+                float recoil=task==TaskAtSea.Recoil ? 1-Ease(age,.28f,.8f) : 0;
+                if(task!=TaskAtSea.Thrust) age=-1;
                 float contact=DeckSession.BayonetWindup;
                 float push=Ease(age,contact-.21f,contact)-Ease(age,contact+.12f,contact+.46f);
                 float wind=Ease(age,0,.51f)-Ease(age,contact-.21f,contact);
-                chest.Turn(10+14*push-18*wind,(32+19*wind)*TriggerSide);
+                chest.Turn(10+14*push-18*wind-32*recoil,(32+19*wind+27*recoil)*TriggerSide);
                 var point=Root.TransformPoint(.16f*TriggerSide,1.16f,.05f+.36f*push-.16f*wind);
-                musket.SetPositionAndRotation(point,Root.rotation);
+                point+=Root.rotation*new Vector3(recoil*.17f,recoil*.16f,0);
+                musket.SetPositionAndRotation(point,Root.rotation*Quaternion.Euler(-25*recoil,30*recoil,0));
                 if(ServiceGrip)
                 {
                     Reach(armL.bone,foreL.bone,handL,1,point,Root.rotation*SmallRotation,1);
@@ -228,6 +230,13 @@ namespace PirateGame.Shipwright
                     FirearmView.Mount("Cutlasses/IssueFar",blade,bladeSteel);
                 }
                 blade.gameObject.SetActive(true);
+                if(task==TaskAtSea.Guard)
+                {
+                    chest.Turn(-8,20);
+                    Hands(new Vector3(.32f,1.32f,.21f),new Vector3(-.19f,1.46f,.47f));
+                    blade.SetPositionAndRotation(ThrowHand,Root.rotation*Quaternion.Euler(-22,67,48));
+                    return;
+                }
                 float swing=task==TaskAtSea.Slash ? Ease(age,0,.34f)-Ease(age,.4f,.83f) : 0;
                 if(task==TaskAtSea.Slash) chest.Turn(12,32-65*swing);
                 Hands(new Vector3(.31f,1.27f,.32f),new Vector3(-.37f+.62f*swing,1.35f-.24f*swing,.48f));

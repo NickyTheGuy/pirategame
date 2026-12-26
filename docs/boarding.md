@@ -1,6 +1,6 @@
 # Boarding from the Red Jackal
 
-Try `-solo -boardingDrill` to start beside the patrol brig with two hired hands. Press **G**. The crew casts both hooks, hauls the Jackal alongside, drops the plank and charges. Draw the service cutlass with **3**, walk up the steps between the racks and swing with left click. Weapons in **4** and **5** are pistols. A regular voyage keeps the usual [sea chest loadout](cutlasses.md).
+Try `-solo -boardingDrill` to start beside the patrol brig with two hired hands. Press **G**. The crew casts both hooks, hauls the Jackal alongside, drops the plank and secures the landing. Draw the service cutlass with **3**, walk up the steps between the racks and swing with left click. Face an incoming bayonet and tap right click as it comes forward to parry. Weapons in **4** and **5** are pistols. A regular voyage keeps the usual [sea chest loadout](cutlasses.md).
 
 Try `-solo -pairedBoardingDrill` to start at the starboard rack with one hire. Press **G** to cast together. The captain's movement and view follow the whole job until the plank lands. The old `-soloBoardingDrill` shortcut starts the same paired drill.
 
@@ -15,12 +15,22 @@ Come alongside in either direction. Hold a roughly parallel course and bring the
 - With two living hires, press **G** from the helm or on foot. The crew handles both chains and the plank. You keep control on deck.
 - Either pair raises the outboard end to clear the mast, levels the plank above the steps and pushes it straight across. The board returns to the center of the deck on cast-off.
 - The wheel and guns release. Both boarding ships stop firing cannons, including queued broadsides. Existing shot stays in flight. A moving patrol holds its spacing while one of its ships is tied. The other ships can still fire.
-- Hires put their usual orders aside. Active flooding takes priority. They return to patch and bail, then rejoin the assault. If a carrier dies or the working captain disconnects before the crossing is ready, the ships disengage. Once the plank lands, normal boarding victory and defeat rules apply.
-- Defenders spread along both gun lanes as the hooks fly. They drop to one knee and cover the two chains. The first pirate stepping onto the crossing triggers a staggered volley. The defenders commit to their aim just before firing, so a moving pirate can dodge. They then stand and charge with bayonets. If the boarding party retreats, they hold the entry.
+- Hires put their usual orders aside. Active flooding takes priority. After the plank lands, one hire returns for a small leak. The better available repairer goes first. Two holes or 40% water call both back until the hold is dry. Before the plank lands and while looting, all hands still respond. If a carrier dies or the working captain disconnects before the crossing is ready, the ships disengage. Once the plank lands, normal boarding victory and defeat rules apply.
+- Defenders spread along both gun lanes as the hooks fly. They drop to one knee and cover the two chains. The first pirate stepping onto the crossing triggers a staggered volley. The defenders commit to their aim just before firing, so a moving pirate can dodge. The first pair closes with bayonets. The second fighter looks for a flank. Surplus defenders hold back, riflemen look for a clear line and the captain commits when the line thins or the fight reaches them. If the boarding party retreats, they hold the entry.
 - After victory, carry crates and chests below deck to the Jackal’s [prize rack](cargo.md). Hires start after cheering. The captain who ordered the grapple can press **G** to call everyone home. If the captain disconnects, another player can give that order.
 - Players and hires stay down during the fight. The surviving side cheers. On recall, hires turn back immediately with what they are carrying. New trips stop. Walk back if you are still across. The plank stays down until the last player and hire is clear of the steps. The lines then release automatically. A defeat releases the ships after the cheer. Ordinary respawns then resume. Sinking breaks the grapple.
 
+## Tactical boarding
+
+With two hires, follow the first wave. While you stay aboard, the hires guard the entry and engage threats nearby. When any player reaches the far deck, they advance with that player. They favour different opponents, help a threatened ally, and try to leave a lane in front of a drawn, loaded firearm. At 35 health or less a hire looks for a position behind a nearby ally, but can still strike when cornered. A successful cut trains the existing Sailor skill, which shortens the wait between guards. No new orders are needed.
+
+A drawn cutlass can deflect one frontal thrust. The first timing allows 0.06 seconds to raise the blade and 0.32 seconds of protection. A miss takes 0.78 seconds to recover from the start of the move. A successful parry lets you swing again after 0.1 seconds, while the defender recoils. You can also sidestep after the thrust begins. A parry cannot stop a musket ball.
+
 ## Handoff
+
+The director chose a tactical landing, a wounded hire withdrawing behind an ally, one hand for a minor leak, both for serious flooding and a timed right-click cutlass parry. The 35 HP retreat threshold, flooding thresholds, guard timing and engagement distances are first-pass tuning. The crossing needs a clear lane. A player standing across the entire passage can still stop traffic. Try stopping on one edge of the plank, stepping onto the far deck, then dodging or parrying the first bayonet. Judge whether the crew leaves you enough room to join the fight.
+
+Windows solo checks covered traffic, delayed orders, three watch sizes, a paired crossing, parry timing and three fights with normal damage. Two local clients agreed on both boarding routes and saw the cutlass guard on a headless Windows player. A late order used to leave the captain behind a gunner. The captain now chooses a side on the open stern. Use matching builds on all participants. The packet layout is unchanged. Native server builds and internet latency are untested.
 
 The director set a minimum of one living hire. The one-hire order uses the same rack interaction and automatic guidance as the earlier captain-only version. The server records the captain's chosen rack so observers see the same assignments on both chains and both sides of the plank. Use matching protocol 34 clients and server. Regular voyages still start without hires. The weather deck opens when the plank lands. Victory opens the stairs to the [cargo hold](cargo.md). Players can then carry loot without help.
 
@@ -30,7 +40,11 @@ The director approved the quicker two-sailor carry for either pair. Both chains 
 
 ## Repeatable checks
 
-Living crew give each other room when approaching the racks, carrying the plank, fighting and delivering cargo. The two porters keep opposite lanes on the bridge and stairs. If a sailor waits at a narrow crossing, step clear of the landing to let them through. The server checks body positions and movement between ticks. A musket, hand or coat can still touch another character during an animation.
+Living crew give each other room when approaching the racks, carrying the plank, fighting and delivering cargo. The two porters keep opposite lanes on the bridge and stairs. Sailors look ahead and steer around occupied routes. Idle hires step aside for an approaching player. Hires can change sides on the plank and keep that offset if called back midway. Leave a gap if you block the whole width. The server checks body positions and movement between ticks. A musket, hand or coat can still touch another character during an animation.
+
+Run `-solo -trafficTest -spacingTest` to check a stationary player in the way, an approaching captain, a guard passing a crewmate and a blocked plank in both directions. It also checks split targets, the landing, retreat, a parried thrust, a dodge, an unguarded hit and both levels of flooding response.
+
+Run `-solo -tacticsTest -spacingTest` for a fight without staged kills. Add `-heavy` or `-brigantine` for the two larger crews. The automated captain follows the hires, closes and cuts without parrying. Both victory and defeat count as completed fights. Check the outcome and remaining health in the player log.
 
 Add `-spacingTest` to a solo drill or the local server to check the distance between living sailors each simulation tick. Run it with `-boardingTest`, `-grappleTest`, `-lootTest` or `-salvageTest`. The check uses the gunner’s position beside the barrel while reloading. It reports the closest approaches in metres and fails if the 0.64 m spacing falls short by more than 1 cm.
 

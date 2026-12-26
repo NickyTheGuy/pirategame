@@ -7,7 +7,7 @@ namespace PirateGame
         // The server clock determines which cut is in progress. Smooth the pose
         // between snapshots, with the edge crossing the reticle on contact.
         float cutAge, lastCutSample, cutTime;
-        void CutlassPose(float pitch,float settle,float lift,float remaining,bool backhand)
+        void CutlassPose(float pitch,float settle,float lift,float remaining,bool backhand,float parry)
         {
             float sample=DeckSession.CutSeconds-remaining;
             if(remaining<=0 || sample<lastCutSample || lastCutSample>=DeckSession.CutSeconds)
@@ -32,6 +32,9 @@ namespace PirateGame
             var point=Vector3.Lerp(rest,slash,active)+new Vector3(0,settle-.22f*lift,-.06f*lift);
             var turn=Quaternion.Slerp(Quaternion.Euler(-52,-5*width,-35),
                 Quaternion.Euler(-29+46*sweep,-14+across*49,backhand ? 112 : -70),active);
+            float brace=Ease(DeckSession.ParrySeconds-parry,0,.06f)*Ease(parry,0,.075f);
+            point=Vector3.Lerp(point,new Vector3(.21f*width,-.12f,.48f),brace);
+            turn=Quaternion.Slerp(turn,Quaternion.Euler(-26,-63,-68),brace);
             turn=Quaternion.Euler(42*lift,0,0)*turn;
             if(firstPerson)
             {

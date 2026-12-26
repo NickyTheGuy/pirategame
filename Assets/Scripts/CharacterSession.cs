@@ -70,50 +70,86 @@ namespace PirateGame
             return false;
         }
 
-        // Scripted deck work doesn't go through DeckLayout.Motion. Try the
-        // forward step, then progressively wider steps to either side. Two
-        // sailors approaching head-on both favour their own right.
-        Vector3 StepPast(ulong id,Vector3 from,Vector3 goal,float distance,int guard=-1)
+        readonly CrewPath[] hirePaths=new CrewPath[Crew.Capacity];
+        CrewPath captainPath;
+        CrewPath[] guardPaths;
+
+        readonly struct Passage : IDeckPassage
         {
-            bool Occupied(Vector3 p)
+            readonly DeckSession session;
+            readonly ulong id;
+            readonly int guard;
+            internal Passage(DeckSession session,ulong id,int guard)
             {
-                if(guard<0) return Blocked(id,from,p);
-                var line=Range.Watch[fight.Ship];
-                for(int j=0;j<line.Length;j++)
-                    if(j!=guard && !line[j].Health.Dead && CharacterBody.Blocks(from,p,line[j].Feet))
-                        return true;
-                return fight.Bridged && CrewBlocks(0,crossing.Here(from),crossing.Here(p));
+                this.session=session;
+                this.id=id;
+                this.guard=guard;
             }
-            var next=Vector3.MoveTowards(from,goal,distance);
-            if(!Occupied(next)) return next;
-            var forward=next-from;
-            forward.y=0;
-            if(forward.sqrMagnitude<1e-9f) return from;
-            var right=Vector3.Cross(Vector3.up,forward);
-            for(int turn=1;turn<=4;turn++)
+
+            public bool Clear(Vector3 from,Vector3 to,bool detour)
             {
-                float angle=turn*Mathf.PI/8;
-                var along=forward*Mathf.Cos(angle);
-                var across=right*Mathf.Sin(angle);
-                for(int sign=1;sign>=-1;sign-=2)
+                var fight=session.fight;
+                var crossing=session.crossing;
+                if(guard>=0)
                 {
-                    var step=from+along+across*sign;
-                    if(guard>=0)
+                    if(detour && !fight.OpenDeck(to)) return false;
+                    var line=session.Range.Watch[fight.Ship];
+                    for(int j=0;j<line.Length;j++)
+                        if(j!=guard && !line[j].Health.Dead && CharacterBody.Blocks(from,to,line[j].Feet))
+                            return false;
+                    return !fight.Bridged || !session.CrewBlocks(0,crossing.Here(from),crossing.Here(to));
+                }
+                if(detour)
+                {
+                    if(crossing.Away(from))
                     {
-                        float x=Mathf.Abs(step.x);
-                        if(x>fight.Beam-.5f || x<(fight.Tier==0 ? .86f : 1.12f) &&
-                            Mathf.Abs(step.z-fight.Gate)>.55f) continue;
+                        if(!crossing.Floor(to,out to.y) || Mathf.Abs(to.y-from.y)>.24f) return false;
                     }
-                    else if(crossing.Away(from))
-                    {
-                        if(!crossing.Floor(step,out step.y) || Mathf.Abs(step.y-from.y)>.24f) continue;
-                    }
-                    else if(DeckLayout.Opening(step.x,step.z)) continue;
-                    else if(!DeckLayout.Clear(step.x,step.z,from.y<0,Battery.EmptyMask)) continue;
-                    if(!Occupied(step)) return step;
+                    else if(DeckLayout.Opening(to.x,to.z) ||
+                        !DeckLayout.Clear(to.x,to.z,from.y<0,session.Battery.EmptyMask)) return false;
+                }
+                return !session.Blocked(id,from,to);
+            }
+        }
+
+        internal Vector3 StepPast(ulong id,Vector3 from,Vector3 goal,float distance,int guard=-1)
+        {
+            var passage=new Passage(this,id,guard);
+            if(guard>=0) return guardPaths[guard].Step(passage,from,goal,distance);
+            if(id==fight.Captain) return captainPath.Step(passage,from,goal,distance);
+            int slot=id==CrewWatch.Id(0) ? 0 : 1;
+            return hirePaths[slot].Step(passage,from,goal,distance);
+        }
+
+        // A walking player has right of way. An idle hand can give ground
+        // before the player's movement is stopped by the collision sweep.
+        internal bool GiveWay(int slot,ref WatchPose hand,float dt)
+        {
+            foreach(var pair in crew)
+            {
+                var sailor=pair.Value;
+                if(sailor.Health.Disabled || sailor.Input.Move.sqrMagnitude<.05f) continue;
+                var offset=hand.Feet-sailor.Pose.Feet;
+                if(Mathf.Abs(offset.y)>.45f || offset.sqrMagnitude>1.45f*1.45f) continue;
+                var move=sailor.Input.Move;
+                var heading=Quaternion.Euler(0,sailor.Input.Yaw,0)*new Vector3(move.x,0,move.y).normalized;
+                var right=Vector3.Cross(Vector3.up,heading);
+                float across=Vector3.Dot(right,offset);
+                if(Vector3.Dot(heading,offset)<0 || Mathf.Abs(across)>.74f) continue;
+                if(across<0) right=-right;
+                var passage=new Passage(this,CrewWatch.Id(slot),-1);
+                for(int n=0;n<3;n++)
+                {
+                    var dir=n==0 ? right : n==1 ? -right : heading;
+                    var next=hand.Feet+dir*(dt*2.8f);
+                    if(!passage.Clear(hand.Feet,next,true)) continue;
+                    hand.Feet=next;
+                    hand.Facing=Bearing(dir);
+                    hand.Action=TaskAtSea.Walk;
+                    return true;
                 }
             }
-            return from;
+            return false;
         }
 
         internal Vector3 FreeSpawn(ulong id, Vector3 preferred)

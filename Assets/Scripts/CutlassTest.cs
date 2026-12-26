@@ -65,6 +65,25 @@ namespace PirateGame
                 Verify(WeaponDrawn && !SightingFirearm && (!view || me.Display.Visible && me.Display.Shown==grades[i]),
                     "visible cutlass");
                 if(view) view.Capture("Cutlass"+(i+1));
+                if(i==0)
+                {
+                    var parry=new FirearmInput { Action=FirearmAction.Parry,Slot=2,Revision=Bag.Revision };
+                    Verify(ApplyFirearm(LocalId,parry) && !ApplyFirearm(LocalId,parry),"no repeat parry");
+                    Verify(!Parry(me,Vector3.back),"raising the blade takes time");
+                    yield return new WaitForSeconds(.15f);
+                    if(view)
+                    {
+                        DrawFirearm(LocalId,me);
+                        view.Capture("CutlassParry");
+                    }
+                    Verify(!Parry(me,Vector3.forward) && Parry(me,Vector3.back) && !Parry(me,Vector3.back),
+                        "one frontal parry only");
+                    yield return new WaitForSeconds(.16f);
+                    Verify(ApplyFirearm(LocalId,parry),"early recovery on a successful guard");
+                    yield return new WaitForSeconds(.48f);
+                    Verify(!Parry(me,Vector3.back) && !ApplyFirearm(LocalId,parry),"missed guard leaves an opening");
+                    yield return new WaitForSeconds(.4f);
+                }
                 var cut=new FirearmInput{Slot=i+2,Direction=Quaternion.Euler(11,0,0)*Vector3.forward,
                     Action=FirearmAction.Fire,Revision=Bag.Revision,Aiming=true};
                 cut.Revision--;
@@ -148,6 +167,11 @@ namespace PirateGame
             yield return new WaitForSeconds(1);
             Verify(owner.Weapon.Kind==Item.OfficerCutlass && (!view || owner.Display.Visible),"replicated grip");
             if(view && !won) view.Capture("CrewCutlass");
+            if(won) RequestFirearm(FirearmAction.Parry);
+            float wait=Time.realtimeSinceStartup+2;
+            while(owner.Weapon.Remaining<=0 && Time.realtimeSinceStartup<wait) yield return null;
+            Verify(owner.Weapon.Remaining>0 && owner.Weapon.Thrust==0,"both clients see the parry");
+            yield return new WaitForSeconds(.84f);
             for(int i=1;i<=2;i++)
             {
                 if(won)
