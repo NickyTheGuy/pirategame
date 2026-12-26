@@ -166,11 +166,23 @@ namespace PirateGame
             if(won) Equip(4);
             yield return new WaitForSeconds(1);
             Verify(owner.Weapon.Kind==Item.OfficerCutlass && (!view || owner.Display.Visible),"replicated grip");
-            if(view && !won) view.Capture("CrewCutlass");
-            if(won) RequestFirearm(FirearmAction.Parry);
+            // Rendering and saving the observer's capture can take longer than
+            // the guard. Signal readiness with a replicated draw, without firing.
+            if(!won)
+            {
+                if(view) view.Capture("CrewCutlass");
+                Equip(2);
+            }
+            else
+            {
+                while(other.Weapon.Kind!=Item.Flintlock && Time.realtimeSinceStartup<limit) yield return null;
+                Verify(other.Weapon.Kind==Item.Flintlock,"observer ready for parry");
+                RequestFirearm(FirearmAction.Parry);
+            }
             float wait=Time.realtimeSinceStartup+2;
             while(owner.Weapon.Remaining<=0 && Time.realtimeSinceStartup<wait) yield return null;
             Verify(owner.Weapon.Remaining>0 && owner.Weapon.Thrust==0,"both clients see the parry");
+            if(!won) Equip(2);
             yield return new WaitForSeconds(.84f);
             for(int i=1;i<=2;i++)
             {
