@@ -27,8 +27,7 @@ namespace PirateGame
             else for(int i=0;i<Crew.Capacity;i++)
                 if(aid.Target==CrewWatch.Id(i)) patient=displayHands.Body(i);
             if(patient==null) return helper;
-            patient.TurnForRum(aid.Seconds,helper);
-            return patient.Face;
+            return patient.TurnForRum(aid.Seconds,helper);
         }
 
         // Frame the actual posed face. The authority continues to check the

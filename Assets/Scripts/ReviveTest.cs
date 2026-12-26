@@ -128,7 +128,9 @@ namespace PirateGame
             int frame=0;
             yield return new WaitForSeconds(.65f);
             Transform wrist=null,roll=null,bottle=null;
-            Quaternion hold=default;
+            Transform slapHand=null,slapRoll=null;
+            Quaternion hold=default,before=default;
+            float slapBend=0,lastTime=0,lastX=0,speed=0,contact=0,follow=0,recoil=0;
             float bend=0;
             if(view)
             {
@@ -136,6 +138,8 @@ namespace PirateGame
                 var bones=body.bones;
                 wrist=System.Array.Find(bones,b=>b.name=="HandR");
                 roll=System.Array.Find(bones,b=>b.name=="RollR");
+                slapHand=System.Array.Find(bones,b=>b.name=="HandL");
+                slapRoll=System.Array.Find(bones,b=>b.name=="RollL");
                 bottle=firstPerson.Root.Find("Rum in hand");
                 hold=Quaternion.Inverse(wrist.rotation)*bottle.rotation;
                 Verify(body.GetBlendShapeWeight(body.sharedMesh.GetBlendShapeIndex("HandleR"))>70 &&
@@ -149,7 +153,7 @@ namespace PirateGame
             testTreat=true;
             bool paid=false;
             float started=Time.time;
-            float[] moments={.9f,2.54f,4.48f,4.84f,5.16f,5.66f};
+            float[] moments={.9f,2.54f,4.44f,PirateModel.SlapAt,PirateModel.SlapAt+.11f,4.9f,5.16f,5.66f};
             int shot=0;
             while(Time.time-started<6.3f && Time.realtimeSinceStartup<until)
             {
@@ -164,6 +168,28 @@ namespace PirateGame
                     Verify(Vector3.Distance(firstPerson.ThrowHand,bottle.position)<.0001f &&
                         Quaternion.Angle(wrist.rotation*hold,bottle.rotation)<.1f,"bottle follows hand");
                     bend=Mathf.Max(bend,Quaternion.Angle(roll.rotation,wrist.rotation));
+                    Verify(Vector3.Distance(slapRoll.position,slapHand.position)<.0001f,"slapping cuff follows wrist");
+                    float age=t-PirateModel.SlapAt;
+                    if(film && age>=-.58f && age<=.2f)
+                    {
+                        var neck=displayHands.Body(0).Throat;
+                        float x=eyes.transform.InverseTransformPoint(slapHand.position).x;
+                        slapBend=Mathf.Max(slapBend,Quaternion.Angle(slapRoll.rotation,slapHand.rotation));
+                        if(age<0)
+                        {
+                            before=neck.rotation;
+                            contact=x;
+                        }
+                        else if(age<.15f)
+                        {
+                            recoil=Mathf.Max(recoil,Quaternion.Angle(before,neck.rotation));
+                            follow=Mathf.Max(follow,contact-x);
+                        }
+                        if(age>-.12f && age<.05f && t>lastTime)
+                            speed=Mathf.Max(speed,(lastX-x)/(t-lastTime));
+                        lastTime=t;
+                        lastX=x;
+                    }
                 }
                 if(solo && t<4.95f) Verify(Watch.Poses[0].Health.Dead && Bag[2].Count==2,"five seconds required");
                 if(view && shot<moments.Length && t>=moments[shot]) view.Capture("Revive"+shot++);
@@ -172,7 +198,12 @@ namespace PirateGame
                 if(!solo && !Watch.Poses[0].Health.Dead) break;
             }
             testTreat=false;
-            if(film) Time.captureFramerate=0;
+            if(film)
+            {
+                Time.captureFramerate=0;
+                Debug.Log($"Slap wrist bend {slapBend:F1} degrees, speed {speed:F2} m/s, travel {follow:F3} m, recoil {recoil:F1} degrees");
+                Verify(speed>1.6f && follow>.07f && recoil>20,"palm swings through and head turns on impact");
+            }
             if(view && bend>0) Debug.Log($"Rum grip peak wrist bend {bend:F1} degrees");
             Verify(Watch.Poses[0].Health.HP==50 && (!solo || paid && Bag[2].Count==1),"hire returns on one bottle");
             if(solo)

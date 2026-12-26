@@ -6,7 +6,7 @@ namespace PirateGame.Shipwright
     // Import the sculpted poses for every skinned crew member.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 14;
+        public override uint GetVersion() => 15;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -86,8 +86,31 @@ namespace PirateGame.Shipwright
                     mesh.AddBlendShapeFrame("Handle"+side,100,tight,tightNormal,null);
                     if(bottleRig && side=="R") BottleGrip(bottleRig,body,delta,normal,tight,tightNormal);
                 }
+                if(bottleRig) SlapGrip(bottleRig,body,delta,normal);
             }
             finally { Object.DestroyImmediate(source); }
+        }
+
+        // Extend the fingers together for broad contact. The thumb moves
+        // back toward the wrist on SpreadL, while the four fingers extend.
+        static void SlapGrip(Transform root,SkinnedMeshRenderer body,Vector3[] delta,Vector3[] normal)
+        {
+            var mesh=body.sharedMesh;
+            int spread=mesh.GetBlendShapeIndex("RammerL");
+            mesh.GetBlendShapeFrameVertices(spread,0,delta,normal,null);
+            var local=root.worldToLocalMatrix*body.transform.localToWorldMatrix;
+            var back=local.inverse;
+            for(int i=0;i<delta.Length;i++)
+            {
+                if(delta[i]==Vector3.zero) continue;
+                var motion=local.MultiplyVector(delta[i]);
+                float thumb=Mathf.InverseLerp(0,.005f,motion.y);
+                // Keep the relaxed spacing across the knuckles.
+                motion.z*=.18f;
+                delta[i]=Vector3.Lerp(back.MultiplyVector(motion),.16f*delta[i],thumb);
+                normal[i]*=1-.84f*thumb;
+            }
+            mesh.AddBlendShapeFrame("SlapL",100,delta,normal,null);
         }
 
         // The four fingers are spaced 22 mm along the handle in the imported

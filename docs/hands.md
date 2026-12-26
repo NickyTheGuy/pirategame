@@ -16,6 +16,8 @@ All nine crew models come from [JackalGunner.py](../Tools/JackalGunner.py). Pres
 
 For the player and physician, the rum bottle uses the narrow handle pose. The importer fits the index finger to the wax rim and opens the little finger over the wider glass shoulder. The bottle follows the palm as the forearm turns. The grip is centred 197 mm above the base in the original model.
 
+The right hand uses `SlapL` for the revival. It extends the four fingers together and keeps the thumb close to the palm. Aim the palm pad at the cheek before the head turns. The camera stays on that mark as the wrist travels past and lifts clear.
+
 The player’s weapons use separate near and far meshes. [FirearmRig.cs](../Assets/Editor/FirearmRig.cs) packs the cutlass grip pressure and skin coordinates for the shared weapon shader. All mesh and texture data are original project assets. No outside photos or recordings are bundled.
 
 ## Repeatable checks
@@ -25,7 +27,7 @@ Run each flag set separately from a working directory containing a writable `Bui
 | Solo flags | What to inspect |
 | --- | --- |
 | `-solo -wardrobeStudy -handStudy` | Both wrist pivots, moving poses, prop release, cargo contacts and close-ups. Add `-filmHands` for 30 fps studies. |
-| `-solo -reviveTest` | Check `InHand`, `RumThumb` and `RumFingers` for contact on both sides of the bottle. The test checks wrist alignment, grip stability during the pour and release after the last bottle. Add `-filmRevive` for the full motion. |
+| `-solo -reviveTest` | Check `InHand`, `RumThumb` and `RumFingers` for contact on both sides of the bottle. The test checks wrist alignment, grip stability during the pour and release after the last bottle. Add `-filmRevive` to record the full motion and check wrist speed, follow-through and head recoil at 30 fps. |
 | `-solo -watchTest` | Both batteries, open fingers on pickup, grip during both tamps and release. |
 | `-solo -pairedBoardingTest -boardingClip` | Captain’s actual view of both chains and four hands on the plank. |
 | `-solo -cutlassTest -gripStudy` | Guard and both directions of cut. |
