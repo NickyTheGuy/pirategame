@@ -75,26 +75,38 @@ namespace PirateGame
 
         void CheckRudderHits()
         {
-            ref var brig = ref Range.Brigs[1];
+            for (int i = 1; i < Range.Brigs.Length; i += 2) CheckRudderHits(i);
+            Debug.Log("Port and starboard rudder contacts passed on all three patrol hulls");
+        }
+
+        void CheckRudderHits(int index)
+        {
+            ref var brig = ref Range.Brigs[index];
             var saved = brig;
             try
             {
-                Verify(Range.Brigs[0].Helm == 0, "moored rudder");
+                Verify(Range.Brigs[index - 1].Helm == 0, "moored rudder");
                 brig.Speed = PatrolPilot.ChaseSpeed;
+                brig.TurnRate = 0;
+                float time = brig.SampleTime;
+                var pose = brig.At(time);
+                // Probe the wood aft of each model's stock, clear of the fixed pintles.
+                var probe = Range.RudderBearing(index) + new Vector3(0, -1.8f, -.62f);
+                Vector3 Stern(float x) => pose.position + pose.rotation * (probe + Vector3.right * x);
+                Verify(Range.Sweep(Stern(1.1f), Stern(0), time, time, out var centre)
+                    && centre.Index == index && centre.Blade, $"centred blade contact on ship {index}");
                 foreach (int side in new[] { -1, 1 })
                 {
                     brig.TurnRate = side * PatrolPilot.TurnLimit(brig.Speed);
                     Verify(brig.Helm == side, "patrol steering direction");
-                    float time = brig.SampleTime;
-                    var pose = brig.At(time);
-                    Vector3 Stern(float x) => pose.position + pose.rotation * new Vector3(x, -1.8f, -10.64f);
                     Verify(Range.Sweep(Stern(side * 1.1f), Stern(side * .22f), time, time, out var hit)
-                        && hit.Index == 1 && hit.Blade && hit.Mark.Point.x * side > .2f, "turned blade contact");
-                    Verify(!Range.Sweep(Stern(-.12f), Stern(.12f), time, time, out _), "clear of old blade");
+                        && hit.Index == index && hit.Blade && hit.Mark.Point.x * side > .2f,
+                        $"turned blade contact on ship {index}, side {side}");
+                    Verify(!Range.Sweep(Stern(-.12f), Stern(.12f), time, time, out _),
+                        $"clear of old blade on ship {index}, side {side}");
                 }
             }
             finally { brig = saved; }
-            Debug.Log("Both patrol rudder contacts passed");
         }
 
         void CaptureRudder(string name)
