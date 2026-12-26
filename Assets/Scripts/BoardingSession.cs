@@ -123,6 +123,8 @@ namespace PirateGame
             System.Array.Clear(advance,0,advance.Length);
             System.Array.Clear(nextCut,0,nextCut.Length);
             var guards=Range.Watch[fight.Ship];
+            opponent[0]=opponent[1]=-1;
+            attackers=new ulong[guards.Length];
             guardPaths=new CrewPath[guards.Length];
             captainPath=default;
             System.Array.Clear(hirePaths,0,hirePaths.Length);

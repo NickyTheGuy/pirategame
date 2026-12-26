@@ -51,6 +51,15 @@ namespace PirateGame
             Verify(advance[0]>=.7f,$"hire uses the open side of the plank at {hires[0].Feet} {advance[0]} {passing[0]}");
             for(int tick=0;tick<200 && advance[0]>0;tick++) { Cross(0,-.02f); CheckSpacing(); }
             Verify(advance[0]==0,"return past a blocked lane");
+            // Two equally close defenders should draw separate hires.
+            guards[0].Feet=new Vector3(-1.18f,0,fight.Gate-1.3f);
+            guards[1].Feet=new Vector3(-1.18f,0,fight.Gate+1.3f);
+            advance[0]=advance[1]=1;
+            opponent[0]=PickOpponent(0,fight.Entry);
+            opponent[1]=PickOpponent(1,fight.Entry);
+            Verify(opponent[0]>=0 && opponent[1]>=0 && opponent[0]!=opponent[1],"different opponents");
+            guards[opponent[0]].Health.Damage(100);
+            Verify(PickOpponent(0,fight.Entry)!=opponent[0],"replace fallen opponent");
             Debug.Log("Traffic checks passed");
             Application.Quit();
         }
