@@ -34,6 +34,7 @@ namespace PirateGame
             Verify(ApplyGrapple(LocalId,false),"traffic grapple");
             for(int tick=0;tick<1300 && !fight.Bridged;tick++) Simulate(.02f);
             Verify(fight.Bridged,"both hands ready for traffic check");
+            UpdateCrossing();
             var guards=Range.Watch[fight.Ship];
             guards[0].Feet=new Vector3(-1.24f,0,fight.Gate-1.48f);
             guards[1].Feet=new Vector3(-1.24f,0,fight.Gate);
@@ -60,6 +61,21 @@ namespace PirateGame
             Verify(opponent[0]>=0 && opponent[1]>=0 && opponent[0]!=opponent[1],"different opponents");
             guards[opponent[0]].Health.Damage(100);
             Verify(PickOpponent(0,fight.Entry)!=opponent[0],"replace fallen opponent");
+            player.Pose.Feet=new Vector3(.46f,0,-3.35f);
+            Verify(HoldEntry(out _,out _),"stay at the landing without the captain");
+            player.Pose.Feet=crossing.Here(fight.Entry);
+            Verify(!HoldEntry(out _,out _),"advance with the captain");
+            hires[0].Feet=crossing.Here(LandingPost(0));
+            hires[1].Feet=crossing.Here(LandingPost(1));
+            hires[0].Health.Damage(70);
+            Verify(FallBack(0,LandingPost(0),fight.Entry+Vector3.right,out var retreat) &&
+                retreat.x<fight.Entry.x,"wounded hire finds cover behind ally");
+            Drill(new Vector3(.7f,0,-4.65f));
+            UpdateCrossing();
+            Verify(repairTeam==1 || repairTeam==2,"one hand for a single leak");
+            Hull.ReadWater(45);
+            UpdateCrossing();
+            Verify(repairTeam==3,"two hands for high water");
             Debug.Log("Traffic checks passed");
             Application.Quit();
         }

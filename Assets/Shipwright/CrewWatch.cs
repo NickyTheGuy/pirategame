@@ -319,9 +319,11 @@ namespace PirateGame.Shipwright
                 if(deck && deck.FetchDeckLoad(i,dt)) continue;
                 if(deck && deck.BoardingActive)
                 {
-                    if(deck.SaveShip && deck.HomeForRepair(i,dt))
-                        Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
-                    else if(!deck.SaveShip)
+                    if(deck.OnRepairs(i))
+                    {
+                        if(deck.HomeForRepair(i,dt)) Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
+                    }
+                    else
                     {
                         if(w.section>=0) Release(w,battery,hull);
                         hull.Release(w.Id);

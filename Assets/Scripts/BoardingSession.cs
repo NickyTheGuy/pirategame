@@ -40,7 +40,26 @@ namespace PirateGame
         }
         internal bool BoardingActive => fight.Active;
         internal bool AwaitingResult => fight.Active && fight.Stage!=Phase.Victory;
-        internal bool SaveShip { get; private set; }
+        int repairTeam;
+        internal bool SaveShip => repairTeam!=0;
+        internal bool OnRepairs(int slot) => (repairTeam & (1<<slot))!=0;
+
+        // Keep the same repairer for the entire trip. A second breach or a
+        // rising bilge calls both hands back until the emergency is over.
+        int RepairTeam(int available)
+        {
+            if(Hull.Inflow<=0 && (!SaveShip || Hull.Water<=0)) return 0;
+            if(!fight.Bridged || fight.Finished || available!=3 || Hull.Leaks>=2 ||
+                Hull.Water>=HullDamage.Capacity*.4f || repairTeam==3) return available;
+            if((available & repairTeam)!=0) return repairTeam;
+            double Skill(int slot)
+            {
+                ref var hand=ref Watch.Poses[slot];
+                if(hand.Health.Disabled) return 0;
+                return Hands.Find(hand.Recruit).Rate(Duty.Shipwright);
+            }
+            return Skill(1)>Skill(0) ? 2 : 1;
+        }
 
         // Cast-off is a separate command, so a second order from another
         // player can never release a line or start a second attack.
@@ -140,7 +159,7 @@ namespace PirateGame
                 guards[i].Reaction=default;
                 fire[i]=ship.Seconds+1.2f+i*.14f;
             }
-            SaveShip=false;
+            repairTeam=0;
             invasion=0;
             return true;
         }
@@ -176,14 +195,11 @@ namespace PirateGame
                 for(int i=0;i<Crew.Capacity;i++)
                     Watch.Poses[i].Feet=crossing.Carry(prior,Watch.Poses[i].Feet);
             }
-            bool urgent=Hull.Inflow>0 || SaveShip && Hull.Water>0;
-            if(urgent!=SaveShip)
-            {
-                SaveShip=urgent;
-                for(int i=0;i<Crew.Capacity;i++)
-                    if(advance[i]==0) Watch.Rejoin(i);
-            }
             workers=AvailableHands();
+            int next=RepairTeam(workers);
+            for(int i=0;i<Crew.Capacity;i++)
+                if(((next^repairTeam)&(1<<i))!=0 && advance[i]==0) Watch.Rejoin(i);
+            repairTeam=next;
         }
 
         // The moving plank and the steps must be clear before the board comes
@@ -224,7 +240,7 @@ namespace PirateGame
             Watch.Stop(Battery,Hull);
             fight=default;
             crossing=default;
-            SaveShip=false;
+            repairTeam=0;
         }
 
         TaskAtSea WorkAction => fight.Stage switch {
@@ -440,7 +456,13 @@ namespace PirateGame
             if(fight.Stage==Phase.Victory) return RecallPorter(i,dt);
             if(advance[i]<=0) return true;
             ref var p=ref Watch.Poses[i];
-            if(advance[i]>=1 && WalkTo(i,Landing(i),dt)) return false;
+            if(advance[i]>=1)
+            {
+                var here=crossing.There(p.Feet);
+                var goal=OnDeck(here,crossing.There(Landing(i)));
+                if(WalkTo(i,crossing.Here(goal),dt)) return false;
+                if((p.Feet-Landing(i)).sqrMagnitude>.01f) return false;
+            }
             Cross(i,-dt);
             if(advance[i]==0) Watch.Rejoin(i);
             return false;

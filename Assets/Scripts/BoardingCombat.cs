@@ -44,21 +44,94 @@ namespace PirateGame
                 spot.y=0;
                 if(!fight.OpenDeck(spot)) continue;
                 var check=guard<0 ? crossing.Here(spot) : spot;
-                if(space.Clear(check,check,false)) return spot;
+                if(!space.Clear(check,check,false)) continue;
+                if(guard<0 && InFiringLine(check)) continue;
+                return spot;
             }
             return here;
+        }
+
+        bool InFiringLine(Vector3 point)
+        {
+            foreach(var player in crew.Values)
+            {
+                if(player.Health.Disabled || !Stack.IsFirearm(player.Weapon.Kind) || player.Weapon.Spent) continue;
+                var local=Quaternion.Euler(0,-player.Pose.Yaw,0)*(point-player.Pose.Feet);
+                if(local.z>0 && local.z<4 && Mathf.Abs(local.y)<1 && Mathf.Abs(local.x)<.53f) return true;
+            }
+            return false;
+        }
+
+        // With the captain still on the Jackal, keep both sides of the
+        // entry clear. Any living player on the far deck can lead the push.
+        bool HoldEntry(out Vector3 leader,out bool alive)
+        {
+            leader=fight.Entry;
+            alive=false;
+            foreach(var pair in crew)
+            {
+                var p=pair.Value;
+                if(p.Health.Dead) continue;
+                alive=true;
+                if(!crossing.Away(p.Pose.Feet)) continue;
+                var at=crossing.There(p.Pose.Feet);
+                if(at.x*fight.Bank>=fight.Beam-.24f) continue;
+                leader=new Vector3(at.x,0,at.z);
+                return false;
+            }
+            return alive;
+        }
+
+        Vector3 LandingPost(int slot) => fight.Entry+Vector3.forward*
+            (Mathf.Sign(LaneOffset(slot))*fight.Ahead*1.02f);
+
+        bool FallBack(int slot,Vector3 here,Vector3 danger,out Vector3 safe)
+        {
+            safe=here;
+            ref var hand=ref Watch.Poses[slot];
+            if(hand.Health.HP>35) return false;
+            float nearest=3.8f;
+            var cover=here;
+            void Cover(Vector3 p)
+            {
+                var ally=crossing.There(p);
+                ally.y=0;
+                var dist=Vector3.Distance(ally,here);
+                if(dist>=nearest) return;
+                var retreat=ally+(ally-danger).normalized*.94f;
+                if(!fight.OpenDeck(retreat)) return;
+                var point=crossing.Here(retreat);
+                if(Blocked(CrewWatch.Id(slot),point,point)) return;
+                nearest=dist;
+                cover=retreat;
+            }
+            foreach(var player in crew.Values)
+                if(!player.Health.Disabled && crossing.Away(player.Pose.Feet)) Cover(player.Pose.Feet);
+            int other=1-slot;
+            if(advance[other]>=1 && !OnRepairs(other) && Watch.Poses[other].Health.HP>35) Cover(Watch.Poses[other].Feet);
+            safe=cover;
+            return nearest<3.8f;
         }
 
         int PickOpponent(int slot,Vector3 here)
         {
             var guards=Range.Watch[fight.Ship];
             int best=-1,other=1-slot;
+            bool hold=HoldEntry(out var lead,out bool alive);
             float cost=float.PositiveInfinity;
             for(int j=0;j<guards.Length;j++)
             {
                 ref var guard=ref guards[j];
                 if(guard.Health.Dead) continue;
                 float score=Vector3.Distance(guard.Feet,here);
+                if(hold && (guard.Feet-fight.Entry).sqrMagnitude>2.55f*2.55f && score>1.45f) continue;
+                if(!hold && alive && (guard.Feet-lead).sqrMagnitude>4.5f*4.5f && score>1.6f) continue;
+                if(score<=PatrolRange.CutReach) score-=2;
+                if(attackers[j]!=0 && attackers[j]!=CrewWatch.Id(slot))
+                {
+                    if(crew.ContainsKey(attackers[j]) && (guard.Feet-lead).sqrMagnitude<5) score-=1.65f;
+                    if(attackers[j]==CrewWatch.Id(other) && Watch.Poses[other].Health.HP<=35) score-=1.5f;
+                }
                 if(guard.Feet.x*here.x<0) score+=Mathf.Abs(here.z-fight.Gate);
                 if(opponent[slot]==j) score-=.62f;
                 if(advance[other]>=1 && !Watch.Poses[other].Health.Dead && opponent[other]==j) score+=1.6f;
@@ -78,13 +151,32 @@ namespace PirateGame
             here.y=0;
             pirate.Feet=crossing.Here(here);
             int foe=opponent[slot]=PickOpponent(slot,here);
-            if(foe<0) return;
+            if(foe<0)
+            {
+                var post=LandingPost(slot);
+                if(!HoldEntry(out var lead,out bool alive) && alive)
+                {
+                    var beside=lead+Vector3.forward*Mathf.Sign(LaneOffset(slot));
+                    post=fight.OpenDeck(beside) ? beside : Vector3.MoveTowards(lead,here,1);
+                }
+                if((here-post).sqrMagnitude>.1f) WalkTo(slot,crossing.Here(OnDeck(here,post)),dt);
+                else pirate.Facing=Bearing(crossing.Here(new Vector3(0,0,fight.Gate))-pirate.Feet);
+                pirate.Action=TaskAtSea.Charge;
+                return;
+            }
             ref var guard=ref guards[foe];
             Vector3 toward=crossing.Here(guard.Feet)-pirate.Feet;
             pirate.Facing=Bearing(toward);
             pirate.Action=TaskAtSea.Slash;
             float now=AuthorityFrame.Time;
-            if(toward.sqrMagnitude>PatrolRange.CutReach*PatrolRange.CutReach)
+            bool inReach=toward.sqrMagnitude<=PatrolRange.CutReach*PatrolRange.CutReach;
+            if((!inReach || now<nextCut[slot]-.4f) && FallBack(slot,here,guard.Feet,out var cover))
+            {
+                if((cover-here).sqrMagnitude>.12f) WalkTo(slot,crossing.Here(OnDeck(here,cover)),dt);
+                pirate.Action=TaskAtSea.Charge;
+                return;
+            }
+            if(!inReach)
             {
                 var spot=FightingSpot(here,guard.Feet,-1,CrewWatch.Id(slot));
                 var goal=crossing.Here(OnDeck(here,spot));
