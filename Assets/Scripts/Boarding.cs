@@ -22,7 +22,7 @@ namespace PirateGame
         internal float Clock, Duration;
         internal bool Active => Stage!=Phase.Free;
         internal bool Finished => Stage==Phase.Victory || Stage==Phase.Defeat;
-        internal bool Bridged;
+        internal bool Bridged, Recalling;
         internal int Tier => Ship/2;
         internal int Bank => -Side*Ahead;
         internal float Gate => PatrolRange.Gate(Tier);
@@ -201,6 +201,20 @@ namespace PirateGame
         internal Vector3 Here(Vector3 local) => pose.position+pose.rotation*local;
         internal Vector3 There(Vector3 feet) => inverse*(feet-pose.position);
         internal Vector3 Direction(Vector3 d) => inverse*d;
+        internal bool Won => Fight.Stage==Boarding.Phase.Victory;
+
+        // Intersect the vertical line over a Jackal-space footstep with the
+        // moving stair slope. Reproject after clamping to either landing.
+        bool StairFloor(Vector3 local, float deckHeight, ref float height)
+        {
+            var hold=new PrizeHold(Fight.Tier);
+            var axis=inverse*Vector3.up;
+            float slope=hold.Floor/(hold.Foot-hold.Rim);
+            float dy=Mathf.Clamp(slope*(local.z-hold.Rim)/(axis.y-slope*axis.z),hold.Floor/axis.y,0);
+            if(!hold.OnStairs(local+axis*dy)) return false;
+            height=deckHeight+dy;
+            return true;
+        }
         internal bool Away(Vector3 feet) => Fight.Bridged && feet.x*Fight.Side>1.48f &&
             (feet.x*Fight.Side>DeckLayout.WidthAt(feet.z)-.49f || Mathf.Abs(feet.z-Boarding.Lane)<=Boarding.HalfWidth && feet.y>0);
 
@@ -232,6 +246,7 @@ namespace PirateGame
             var up=pose.rotation*Vector3.up;
             height=Vector3.Dot(pose.position-new Vector3(at.x,0,at.z),up)/up.y;
             var local=There(new Vector3(at.x,height,at.z));
+            if(Won && StairFloor(local,height,ref height)) return true;
             int tier=Fight.Tier;
             float across=Mathf.Abs(local.x);
             float gap=Mathf.Abs(local.z-Fight.Gate);

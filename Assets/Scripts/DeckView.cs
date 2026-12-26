@@ -360,6 +360,14 @@ namespace PirateGame
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
             ocean.SetFloat("_Foundering", state.Foundering);
+            var battle=session.ActionAboard;
+            bool aboard=battle.Stage==Boarding.Phase.Victory;
+            ocean.SetFloat("_Boarded",aboard ? 1 : 0);
+            if(aboard)
+            {
+                var pose=battle.Relative(sea,session.Range.Brigs[battle.Ship]);
+                ocean.SetMatrix("_ToPrize",Matrix4x4.TRS(pose.position,pose.rotation,Vector3.one).inverse);
+            }
             daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
             for (int i = 0; i < marks.Length; i++)
             {

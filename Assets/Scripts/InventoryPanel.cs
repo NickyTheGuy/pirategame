@@ -64,10 +64,10 @@ namespace PirateGame
         string error;
         int Width => quick ? 404 : deck.ChestOpen ? 1112 : 562;
         const int ExtraRow=(Inventory.JackalArms/3-2)*Pitch;
-        int Height => quick ? 122 : !deck.ChestOpen ? 626 : 626+ExtraRow+(deck.Chest.Loot>5 ? 2*Pitch : 0);
-        int Count => Inventory.Personal+(deck.ChestOpen ? deck.Chest.Capacity : 0);
+        int Height => quick ? 122 : deck.OpenCargo!=null ? 282 : !deck.ChestOpen ? 626 : 626+ExtraRow+(deck.Chest.Loot>5 ? 2*Pitch : 0);
+        int Count => deck.OpenCargo?.Contents.Capacity ?? Inventory.Personal+(deck.ChestOpen ? deck.Chest.Capacity : 0);
         int DetailSlot => selected>=0 ? selected : hover;
-        Stack At(int id) => id<Inventory.Personal ? deck.Bag[id] : deck.Chest[id-Inventory.Personal];
+        Stack At(int id) => deck.OpenCargo!=null ? deck.OpenCargo.Contents[id] : id<Inventory.Personal ? deck.Bag[id] : deck.Chest[id-Inventory.Personal];
 
         internal InventoryPanel(DeckSession session)
         {
@@ -175,6 +175,7 @@ namespace PirateGame
         {
             if(quick || !deck.InventoryOpen) return None;
             if(new Rect(Width-68,19,48,48).Contains(point)) return Close;
+            if(deck.OpenCargo!=null) return None;
             if(selected>=0 && (deck.ChestOpen || At(selected).Gear) &&
                 new Rect(Width-191,Height-73,151,47).Contains(point)) return Action;
             for(int i=0;i<Count;i++) if(new Rect(SlotOrigin(i),new Vector2(Size,Size)).Contains(point)) return i;
@@ -240,7 +241,7 @@ namespace PirateGame
         void Cell(Chart c,int id,int x,int y,int size)
         {
             var stack=At(id);
-            bool pick=id==selected, active=id==deck.Equipped;
+            bool pick=id==selected, active=deck.OpenCargo==null && id==deck.Equipped;
             int edge=pick ? Brass : hover==id ? Paper : active ? Aqua : Rim;
             if(selected>=0 && !pick && hover==id)
             {
@@ -253,7 +254,7 @@ namespace PirateGame
                 pick ? 0x55482F : active ? 0x1B5C57 : hover==id ? 0x2B515A : stack.Empty ? Deep : Slot);
             if(!stack.Empty && !Stack.IsWeapon(stack.Kind)) ItemArt.Draw(c,stack.Kind,x+size/2,y+size/2+2);
             if(stack.Empty && !quick) c.Disc(x+size/2,y+size/2,2,Rim);
-            if(id<Inventory.Keys)
+            if(id<Inventory.Keys && deck.OpenCargo==null)
             {
                 c.Box(x+3,y+3,20,20,active ? Aqua : Ink);
                 c.Text(x+13,y+13,15,(id+1).ToString(),active ? Deep : Brass,true,true);
@@ -285,7 +286,7 @@ namespace PirateGame
             c.Box(6,6,Width-12,Height-12,Ink);
             c.Box(7,7,Width-14,80,Deep);
             c.Box(7,87,Width-14,1,0x917944);
-            c.Text(40,46,35,"Your inventory",Paper,false,false,true);
+            c.Text(40,46,35,deck.OpenCargo?.Title ?? "Your inventory",Paper,false,false,true);
             if(deck.ChestOpen)
             {
                 c.Box(555,106,1,Height-232,Rim);
@@ -298,6 +299,12 @@ namespace PirateGame
             int right=Width-44;
             c.Line(right-9,35,right+9,53,3,hover==Close ? Paper : Brass);
             c.Line(right-9,53,right+9,35,3,hover==Close ? Paper : Brass);
+            if(deck.OpenCargo is Parcel parcel)
+            {
+                Group(c,"Contents",40,126,480,parcel.Contents,0,Count);
+                for(int i=0;i<Count;i++) Cell(c,i,40+i*Pitch,153,Size);
+                return;
+            }
             Group(c,"Equipment",40,126,480,deck.Bag,0,Inventory.Keys);
             Group(c,"Pack",40,284,480,deck.Bag,Inventory.Keys,Inventory.Pack);
             for(int i=0;i<Count;i++)

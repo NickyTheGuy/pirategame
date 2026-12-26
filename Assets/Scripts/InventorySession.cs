@@ -1,3 +1,4 @@
+using PirateGame.Shipwright;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
@@ -28,7 +29,7 @@ namespace PirateGame
             Mathf.Abs(feet.y-DeckLayout.Hold)<.03f && feet.z>=1.25f &&
             (new Vector2(feet.x-.534f,feet.z-3.55f)).sqrMagnitude<=2.35f*2.35f;
 
-        internal bool FocusedChest => eyes && Playing && !StationLocked && InReachOfChest(LocalFeet) &&
+        internal bool FocusedChest => eyes && !Carrying && Playing && !StationLocked && InReachOfChest(LocalFeet) &&
             chestBounds.IntersectRay(new Ray(eyes.transform.position,eyes.transform.forward),out float d) && d<3.2f;
 
         void InitInventory()
@@ -72,7 +73,7 @@ namespace PirateGame
 
         internal bool OpenInventory(bool ship)
         {
-            if(!Playing || InMenu || StationLocked || (Shipyard && Shipyard.IsOpen) || Bag==null ||
+            if(!Playing || Carrying || InMenu || StationLocked || (Shipyard && Shipyard.IsOpen) || Bag==null ||
                (ship && (!InReachOfChest(LocalFeet) || (!solo && !receivedChest)))) return false;
             command.Move=Vector2.zero;
             command.Buttons=0;
@@ -87,13 +88,14 @@ namespace PirateGame
         {
             if(!InventoryOpen) return;
             ChestOpen=InventoryOpen=false;
+            inspecting=0;
             inventoryPanel?.Hide();
             RefreshCursor();
         }
 
         internal void Equip(int slot)
         {
-            if(Bag==null || (uint)slot>=Inventory.Keys) return;
+            if(Carrying || inspecting!=0 || Bag==null || (uint)slot>=Inventory.Keys) return;
             if(!Bag[slot].Empty)
             {
                 bool wasWeapon=WeaponDrawn;
@@ -113,18 +115,19 @@ namespace PirateGame
 
         void InventoryInput()
         {
-            if(InventoryOpen && (StationLocked || (ChestOpen && !InReachOfChest(LocalFeet)))) CloseInventory();
+            if(InventoryOpen && (Carrying || StationLocked || (ChestOpen && !InReachOfChest(LocalFeet)) ||
+                inspecting!=0 && (!PrizeCargo.ByRack(LocalFeet) || OpenCargo?.Data.Place!=Stowage.Rack))) CloseInventory();
             var keys=Keyboard.current;
             var mouse=Mouse.current;
             if(keys!=null && Application.isFocused && !paused && !StationLocked && !Shipyard.IsOpen)
             {
-                if(keys.iKey.wasPressedThisFrame)
+                if(keys.iKey.wasPressedThisFrame || inspecting!=0 && keys.eKey.wasPressedThisFrame)
                 {
                     if(InventoryOpen) CloseInventory();
                     else OpenInventory(false);
                 }
                 else if(!InventoryOpen && (keys.eKey.wasPressedThisFrame || (!WeaponDrawn && mouse?.leftButton.wasPressedThisFrame==true))
-                    && FocusedChest && UnityEngine.Cursor.lockState==CursorLockMode.Locked)
+                    && UnityEngine.Cursor.lockState==CursorLockMode.Locked && !UseCargo() && FocusedChest)
                     OpenInventory(true);
                 for(int i=0;i<Inventory.Keys;i++)
                     if(keys[Key.Digit1+i].wasPressedThisFrame)
@@ -156,7 +159,7 @@ namespace PirateGame
 
         bool ApplyMove(ulong id,MoveRequest request)
         {
-            if(!crew.TryGetValue(id,out var sailor) || sailor.Health.Disabled || Hull.Lost || sailing.Ship.Pilot==id ||
+            if(cargo.Load(id)!=null || !crew.TryGetValue(id,out var sailor) || sailor.Health.Disabled || Hull.Lost || sailing.Ship.Pilot==id ||
                Battery.Held(id)>=0 || request.PersonalRevision!=sailor.Bag.Revision ||
                request.From<0 || request.To<0) return false;
             if(request.UsesChest && (request.ChestRevision!=Chest.Revision ||
@@ -171,7 +174,7 @@ namespace PirateGame
 
         internal bool MoveItem(int from,int to,bool single=false)
         {
-            if(!InventoryOpen || waitingMove || Bag==null) return false;
+            if(inspecting!=0 || !InventoryOpen || waitingMove || Bag==null) return false;
             var request=new MoveRequest {From=from,To=to,Single=single,
                 PersonalRevision=Bag.Revision,ChestRevision=Chest.Revision};
             if(request.UsesChest && !ChestOpen) return false;

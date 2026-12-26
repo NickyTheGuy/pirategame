@@ -74,7 +74,8 @@ namespace PirateGame
 
         bool ApplyFirearm(ulong id,FirearmInput input)
         {
-            if(!crew.TryGetValue(id,out var player) || player.Health.Disabled || Hull.Lost || WorkingCaptain(id)) return false;
+            if(!crew.TryGetValue(id,out var player) || player.Health.Disabled || Hull.Lost ||
+                WorkingCaptain(id) || cargo.Load(id)!=null) return false;
             int k=input.Slot;
             if(input.Action==FirearmAction.Select)
             {

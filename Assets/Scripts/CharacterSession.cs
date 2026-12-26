@@ -56,6 +56,7 @@ namespace PirateGame
             foreach (var pair in crew)
                 if (pair.Key != id && !pair.Value.Health.Dead &&
                     CharacterBody.Blocks(from,to,pair.Value.Pose.Feet)) return true;
+            if(crossing.Won && !SaveShip) return false; // Pass porters on the one-person stairs.
             for (int i=0; i<Watch.Poses.Length; i++)
             {
                 ref var hand = ref Watch.Poses[i];

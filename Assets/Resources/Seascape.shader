@@ -30,6 +30,8 @@ Shader "PirateGame/Seascape"
             SAMPLER(sampler_Sounding);
             float4 _ChartBasis;
             float4 _HoldBounds, _ProfileStep;
+            float _Boarded;
+            float4x4 _ToPrize;
             TEXTURE2D(_HoldWidths);
             SAMPLER(sampler_HoldWidths);
             float2 Swirl(float2 p, float t)
@@ -169,6 +171,14 @@ Shader "PirateGame/Seascape"
 
                 #else
                 float3 local = _WorldSpaceCameraPos + input.ray;
+                // The boarded ship moves independently. Keep this cutout inside
+                // the narrowest hull, around its after companionway and shelves.
+                if (_Boarded > .5)
+                {
+                    float3 prize = mul(_ToPrize,float4(local,1)).xyz;
+                    if (abs(prize.x)<1.75 && prize.z> -4.5 && prize.z<2.9 && prize.y> -2.47)
+                        clip(-1);
+                }
                 float contact = 0;
                 // Clip the sea only inside the hold, independent of the observer.
                 // The damage system draws its own water there when a breach leaks.

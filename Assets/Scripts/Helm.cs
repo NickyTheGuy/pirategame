@@ -11,7 +11,7 @@ namespace PirateGame
         const string HelmMessage = "deck.helm";
         Sailing sailing = new();
         internal bool Piloting => Playing && sailing.Ship.Pilot != 0 && sailing.Ship.Pilot == LocalId;
-        internal bool FocusedHelm => Playing && !BoardingActive && !StationLocked && sailing.Ship.Pilot == 0 &&
+        internal bool FocusedHelm => Playing && !Carrying && !CargoUsed && !BoardingActive && !StationLocked && sailing.Ship.Pilot == 0 &&
             Sailing.Near(LocalFeet) && view.WheelInSight(eyes.transform);
 
         static readonly Vector3 HelmStance = new(0, .45f, -9.565f);
@@ -46,7 +46,7 @@ namespace PirateGame
 
         void ApplyHelm(ulong id, Sailing.Request request)
         {
-            if (BoardingActive || Hull.Lost || !crew.TryGetValue(id, out var sailor) || sailor.Health.Disabled || Battery.Held(id) >= 0 ||
+            if (cargo.Load(id)!=null || BoardingActive || Hull.Lost || !crew.TryGetValue(id, out var sailor) || sailor.Health.Disabled || Battery.Held(id) >= 0 ||
                 (request.Order == Order.Take && Blocked(id,HelmStance,HelmStance)) ||
                 !sailing.Apply(id, sailor.Pose.Feet, request)) return;
             if (request.Order != Order.Take && request.Order != Order.Release) return;

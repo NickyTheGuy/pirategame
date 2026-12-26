@@ -31,10 +31,13 @@ namespace PirateGame
             else if (t < 314) move = Vector2.down;
             else if (t < 330) move = Vector2.right;
             else if (t >= 428 && t < 437) move = Vector2.right;
-            else if (t >= 437 && t < 483) move = Vector2.down;
+            // Round the mast, then step into the aisle between the rack and workshop.
+            else if (t >= 437 && t < 483)
+                move = feet.z <= -.8f && feet.x > .5f ? Vector2.left : Vector2.down;
             else if (t >= 483 && t < 505) { yaw = 188; pitch = 12; }
             else if (t >= 505 && t < 530) { yaw = 268; pitch = 19; }
-            else if (t >= 530 && t < 576) move = Vector2.up;
+            else if (t >= 530 && t < 576)
+                move = feet.z >= -1.1f && feet.x < .8f ? Vector2.right : Vector2.up;
             else if (t >= 576 && t < 585) move = Vector2.left;
             // Look back down the stairs across the old camera-height cutoff.
             else if (t >= 585 && t < 624)

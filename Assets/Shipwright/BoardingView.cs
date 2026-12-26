@@ -35,7 +35,7 @@ namespace PirateGame.Shipwright
             return t;
         }
 
-        static Transform Bar(Transform parent,Vector3 at,Vector3 size,Material paint,float pitch=0)
+        internal static Transform Bar(Transform parent,Vector3 at,Vector3 size,Material paint,float pitch=0)
         {
             var part=GameObject.CreatePrimitive(PrimitiveType.Cube);
             Destroy(part.GetComponent<Collider>());
