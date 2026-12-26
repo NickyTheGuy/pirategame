@@ -297,6 +297,7 @@ namespace PirateGame.Shipwright
                     if (!pose.Health.Disabled) w.step=NearestStop(pose.Feet);
                     continue;
                 }
+                if(deck && deck.FetchDeckLoad(i,dt)) continue;
                 if(deck && deck.BoardingActive)
                 {
                     if(deck.SaveShip && deck.HomeForRepair(i,dt))
@@ -318,6 +319,15 @@ namespace PirateGame.Shipwright
         }
 
         internal void Rejoin(int i) => team[i].step=NearestStop(Poses[i].Feet);
+
+        internal void LeaveStation(int i)
+        {
+            Release(team[i],deck.Battery,deck.Hull);
+            Rejoin(i);
+        }
+
+        internal bool WalkLane(int i,Vector3 target,float dt) =>
+            Walk(team[i],ref Poses[i],NearestStop(target),deck.Battery.EmptyMask,dt);
 
         static void Control(Hand hand,Worker w,Worker other,ref WatchPose pose,HullDamage hull,int empty,float dt)
         {

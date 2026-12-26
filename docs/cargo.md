@@ -32,7 +32,17 @@ For a quick look, run the Windows client with `-solo -goodsDrill`. It puts you b
 | Naval stores | Planks, linen |
 | Unmarked chest | Gold coins, rubies, emeralds, sapphires |
 
-Each ship has its own quantities. Reboarding the same ship keeps its original loads. Your crew sees changes to shared containers. Withdrawals fill matching stacks in your pack first. Anything that cannot fit stays in the container. You cannot put goods back. Empty containers keep their berth and can still be exchanged with deck cargo. To free space in the pack, move items to the sea chest through the regular [inventory](red-jackal.md#inventory).
+Each ship has its own quantities. Reboarding the same ship keeps its original loads. Your crew sees changes to shared containers. Withdrawals fill matching stacks in your pack first. Anything that cannot fit stays in the container. You cannot put goods back. To free space in the pack, move items to the sea chest through the regular [inventory](red-jackal.md#inventory).
+
+## Recovering planks
+
+![An empty rum crate yields one plank for the pack and one for the sea chest](crate-salvage.png)
+
+After taking the last goods, you can leave the empty container in place or select **Break down**. An empty crate yields two planks and a small chest yields one. The panel shows how many will fit in your pack and how many will go to the Jackal’s sea chest. If the combined space is insufficient, the container stays intact. Make room in either inventory and try again.
+
+Breaking down a container frees its rack space immediately. A hired hand walks to cargo on the upper deck and carries it down the stairs, even after cast-off. Flooding takes priority. You can still pick up a load yourself until a hand lifts it. Without hires, bring it down with **E** as usual.
+
+Try `-solo -salvageDrill` to start beside a full rack with two hires and two pieces on deck.
 
 ## Models
 
@@ -70,13 +80,16 @@ blender -b -t 6 --factory-startup --python-exit-code 1 -P Tools/GoodsModels.py
 
 ## Handoff
 
+The director chose two planks for an empty crate and one for a small chest, with overflow from the pack going to the sea chest. The first pass keeps the container intact if there is no room for the full yield.
+
 The director chose physical trips, automatic help from hired hands, a dedicated starter rack, two overflow spots and retention at the Jackal’s rail. The trial uses one of each crate and two small chests per ship, six rack berths and five spaces per container. The director chose rendered icons, a larger 3D view, the goods above, separate musket and pistol ammo, quantities that vary by ship and take-only transfers. Cocoa outranks tobacco, then sugar, in [game data](../Assets/Shipwright/TradeGoods.cs) only. The quantity ranges and larger loads on bigger ships are initial tuning. No prices, selling, firing costs or repair costs are attached. The existing [ship inventories](red-jackal.md#inventory) are separate.
 
 After the first inspection, the director requested mixed cuts and rough stones, more definition in the tobacco and finer detail on the sugar. Each gem model now groups three cuts with three rough crystals of the same kind. The stack number gives the actual quantity. The tobacco has raised veins and curled leaf edges. Sugar keeps the original sack, cane and scoop silhouette.
 
 ## Checks
 
+- Run `-solo -salvageTest` for both wood yields, split and full inventories, repeated requests, deck pickup, player intervention and the walk down to the rack.
 - Run `-solo -goodsTest` for the 13 models, selection, withdrawals, reinspection, pack limits, a trip to the sea chest and small-window captures.
 - Run `-solo -lootTest` for all three stair layouts, pickup, drop, redelivery, inspection, crew trips, overflow, exchange and recall with empty and loaded hires. Gameplay captures go under `Builds`.
-- Run a private `-server -lootTest` and two matching `-connect 127.0.0.1 -lootTest` clients. The drill stages a race for the same crate and a recall with one player still on the plank. Expect one winner, automatic release when the second player returns and two successful inspections. Both players should see the same planks disappear, with just one pack receiving them. Use protocol 33 throughout.
+- Run a private `-server -lootTest` and two matching `-connect 127.0.0.1 -lootTest` clients. The drill stages a race for the same crate and a recall with one player still on the plank. Expect one winner, automatic release when the second player returns and two successful inspections. Both players should see the same planks disappear, with just one pack receiving them. After the last linen is taken, both players try to break down the same crate. Expect a single award of two planks and both views to close. Use protocol 34 throughout.
 - Run `-solo -boardingTest` for the original fight and release, `-solo -jackalTest` for the workshop aisle, `-solo -crewTest` for repair routes, `-solo -inventoryTest` for the sea chest and `-solo -cargoStudy -cargoTest` for the workshop display.

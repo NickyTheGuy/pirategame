@@ -174,6 +174,7 @@ namespace PirateGame
                 {
                     SetDown(cargo.Load(CrewWatch.Id(i)),hand.Feet,hand.Facing);
                     trips[i].AfterCastOff=0;
+                    trips[i].Pickup=0;
                 }
             }
         }
@@ -209,15 +210,23 @@ namespace PirateGame
             ApplyCargo(sender,action);
         }
 
+        // At the rack, reveal only room for the largest salvage yield.
+        byte receivedPlankSpace;
+        byte ChestPlankSpace => (byte)Mathf.Min(2,Chest.RoomFor(new Stack(Item.Planks)));
+        internal int SalvageSpace => solo ? ChestPlankSpace : receivedPlankSpace;
+
         void SendCargo()
         {
+            byte room=ChestPlankSpace;
             foreach(var pair in crew)
             {
                 var sailor=pair.Value;
                 bool near=PrizeCargo.ByRack(sailor.Pose.Feet);
-                if(sailor.SentCargo==cargo.Revision && near==sailor.SentShelves) continue;
+                if(sailor.SentCargo==cargo.Revision && near==sailor.SentShelves &&
+                    (!near || room==sailor.SentPlankSpace)) continue;
                 using var w=new FastBufferWriter(1200,Allocator.Temp);
                 w.WriteValueSafe(near);
+                if(near) w.WriteValueSafe(room);
                 w.WriteValueSafe(cargo.Items.Count);
                 foreach(var box in cargo.Items)
                 {
@@ -227,6 +236,7 @@ namespace PirateGame
                 network.CustomMessagingManager.SendNamedMessage(PrizeState,pair.Key,w,NetworkDelivery.ReliableSequenced);
                 sailor.SentCargo=cargo.Revision;
                 sailor.SentShelves=near;
+                sailor.SentPlankSpace=room;
             }
         }
 
@@ -235,6 +245,7 @@ namespace PirateGame
         {
             if(solo || sender!=NetworkManager.ServerClientId) return;
             reader.ReadValueSafe(out receivedShelves);
+            if(receivedShelves) reader.ReadValueSafe(out receivedPlankSpace);
             reader.ReadValueSafe(out int count);
             cargo.Items.Clear();
             for(int i=0;i<count;i++)

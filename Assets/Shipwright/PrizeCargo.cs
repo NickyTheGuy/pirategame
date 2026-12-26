@@ -24,6 +24,8 @@ namespace PirateGame.Shipwright
         internal readonly Inventory Contents;
         internal Parcel(Inventory contents=null) => Contents=contents ?? Inventory.Parcel();
         internal bool Small => Data.Kind==Freight.TreasureChest;
+        internal bool Empty => Contents.Used(0,Contents.Capacity)==0;
+        internal int PlankYield => Small ? 1 : 2;
         internal bool Home => Data.Origin<0;
         internal bool Held => Data.Place==Stowage.Held;
         internal string Title => Data.Kind switch {
@@ -78,6 +80,16 @@ namespace PirateGame.Shipwright
             return true;
         }
 
+        internal bool BreakDown(int id,int revision,Inventory bag,Inventory chest,Vector3 feet)
+        {
+            var box=Find(id);
+            if(box==null || box.Data.Place!=Stowage.Rack || box.Data.Revision!=revision ||
+                !ByRack(feet) || !box.Empty || !Inventory.RecoverPlanks(box.PlankYield,bag,chest)) return false;
+            Items.Remove(box);
+            Revision++;
+            return true;
+        }
+
         internal void Release()
         {
             Items.RemoveAll(p=>!p.Home || p.Data.Place is Stowage.Plank or Stowage.Foreign);
@@ -104,6 +116,20 @@ namespace PirateGame.Shipwright
             for(int i=0;i<Capacity;i++) if((used&(1<<i))==0) return i;
             return -1;
         }
+        // A dropped load may already have a shelf reserved. Count that space
+        // as available to its own carrier, just as for a manual pickup.
+        internal Parcel DeckLoad()
+        {
+            foreach(var box in Items)
+            {
+                if(box.Data.Place!=Stowage.Deck &&
+                    !(box.Data.Place==Stowage.Loose && box.Data.Feet.y>=0)) continue;
+                int slot=Space(box);
+                if(slot>=0 && slot<Shelves) return box;
+            }
+            return null;
+        }
+
         internal bool Take(Parcel box,ulong id)
         {
             if(id==0 || box==null || box.Held || box.Data.Place==Stowage.Rack || Load(id)!=null) return false;

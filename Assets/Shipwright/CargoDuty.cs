@@ -12,7 +12,8 @@ namespace PirateGame
             internal Stop Goal;
             internal bool Returning,Overflow;
             internal float Pause;
-            internal int AfterCastOff;
+            internal int AfterCastOff,Pickup;
+            internal bool NearPickup,ToHatch;
         }
         readonly Trip[] trips=new Trip[Crew.Capacity];
 
@@ -28,11 +29,58 @@ namespace PirateGame
 
         Parcel WaitingCargo()
         {
-            if(fight.Recalling || cargo.Space()<0) return null;
+            if(fight.Recalling || cargo.Space()<0 || cargo.DeckLoad()!=null) return null;
             foreach(var box in cargo.Items)
                 if(box.Data.Place==Stowage.Enemy || box.Data.Place==Stowage.Foreign &&
                     Reachable(box,crossing.Here(new PrizeHold(fight.Tier).Landing),crossing)) return box;
             return null;
+        }
+
+        // One hand approaches at a time. The box stays available to players
+        // until the hand actually lifts it and reserves the free shelf.
+        internal bool FetchDeckLoad(int i,float dt)
+        {
+            ref var trip=ref trips[i];
+            if(trip.AfterCastOff!=0 || Hull.Lost || Hull.Inflow>0 ||
+                fight.Active && (fight.Stage!=Boarding.Phase.Victory || fight.Recalling || SaveShip ||
+                    fight.Clock<Boarding.CheerSeconds || advance[i]!=0 || trip.Goal!=Stop.Board))
+            {
+                trip.Pickup=0;
+                return false;
+            }
+            if(trips[1-i].Pickup!=0) return false;
+            var box=cargo.DeckLoad();
+            if(box==null)
+            {
+                if(trip.Pickup!=0) Watch.Rejoin(i);
+                trip.Pickup=0;
+                return false;
+            }
+            if(trip.Pickup!=box.Data.Id)
+            {
+                Watch.LeaveStation(i);
+                trip.Pickup=box.Data.Id;
+                trip.NearPickup=false;
+            }
+            ref var hand=ref Watch.Poses[i];
+            var goal=box.Data.Feet;
+            if(!trip.NearPickup)
+            {
+                if(Watch.WalkLane(i,goal,dt)) return true;
+                trip.NearPickup=true;
+            }
+            if((goal-hand.Feet).sqrMagnitude>.65f*.65f)
+            {
+                WalkTo(ref hand,goal,dt);
+                return true;
+            }
+            hand.Facing=Bearing(goal-hand.Feet);
+            trip.Pickup=0;
+            if(!cargo.Take(box,CrewWatch.Id(i))) return false;
+            Watch.Rejoin(i);
+            trip=new Trip { Goal=Stop.Hatch,Returning=true,ToHatch=true,Pause=.36f,
+                AfterCastOff=fight.Active ? 0 : 1 };
+            return true;
         }
 
         Vector3 Waypoint(Stop stop,int slot,Vector3 feet,float side)
@@ -163,6 +211,11 @@ namespace PirateGame
             }
             int slot=box?.Data.Slot ?? 0;
             var target=Waypoint(trip.Goal,slot,p.Feet,trip.AfterCastOff==0 ? fight.Side : trip.AfterCastOff);
+            if(trip.ToHatch)
+            {
+                if(Watch.WalkLane(i,target,dt*.79f)) return;
+                trip.ToHatch=false;
+            }
             if(WalkTo(ref p,target,dt*(box==null ? 1 : .79f))) return;
             if(trip.Goal==Stop.Prize)
             {
@@ -188,6 +241,7 @@ namespace PirateGame
                 trip.Returning=false;
             }
             else if(trip.Goal==Stop.Hatch && trip.Overflow && trip.Returning) trip.Goal=Stop.Shelf;
+            else if(trip.Goal==Stop.Hatch && !trip.Returning && trip.AfterCastOff!=0) StopDelivery(i);
             else if(trip.Returning) trip.Goal--;
             else trip.Goal++;
         }
