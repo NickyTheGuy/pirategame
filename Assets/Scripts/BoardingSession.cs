@@ -233,12 +233,12 @@ namespace PirateGame
             var goal=Approach(pose.Feet,work);
             bool atWork=(pose.Feet-work).sqrMagnitude<.025f;
             pose.Yaw=atWork ? fight.CaptainFacing : Bearing(goal-pose.Feet);
-            pose.Feet=atWork ? work : Vector3.MoveTowards(pose.Feet,goal,dt*2.64f);
+            pose.Feet=StepPast(fight.Captain,pose.Feet,atWork ? work : goal,dt*2.64f);
             pose.Feet.y=fight.Footing(pose.Feet.x,pose.Feet.z);
             sailor.Motion=new DeckLayout.Motion { Blocked=sailor.Motion.Blocked, Crossing=crossing };
             sailor.Input.Move=Vector2.zero;
             sailor.Input.Buttons=0;
-            return atWork;
+            return pose.Feet==work;
         }
 
         // Stay on the actual deck route. Lead the hands to the next fitting,
@@ -382,6 +382,17 @@ namespace PirateGame
                     ready=false;
             }
             if(!ready && fight.Stage!=Phase.Cast) return;
+            if(fight.Stage==Phase.Lay)
+            {
+                // A carried plank is rigid. Wait with both hands on it if
+                // either carrier would walk through a spectator this tick.
+                var next=fight;
+                next.Clock+=dt;
+                if(captain!=null && Blocked(fight.Captain,captain.Pose.Feet,next.CaptainPosition)) return;
+                for(int i=0;i<Crew.Capacity;i++)
+                    if((workers & (1<<i))!=0 && Blocked(CrewWatch.Id(i),Watch.Poses[i].Feet,
+                        next.WorkPosition(fight.HirePost(i)))) return;
+            }
             fight.Clock+=dt;
             if(fight.Stage==Phase.Lay)
             {
@@ -422,7 +433,7 @@ namespace PirateGame
             if(fight.Stage==Phase.Victory) return RecallPorter(i,dt);
             if(advance[i]<=0) return true;
             ref var p=ref Watch.Poses[i];
-            if(advance[i]>=1 && WalkTo(ref p,crossing.Here(fight.Entry),dt)) return false;
+            if(advance[i]>=1 && WalkTo(i,Landing(i),dt)) return false;
             Cross(i,-dt);
             if(advance[i]==0) Watch.Rejoin(i);
             return false;
@@ -430,13 +441,21 @@ namespace PirateGame
 
         static float Bearing(Vector3 d) => Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg;
 
-        static bool WalkTo(ref WatchPose p,Vector3 goal,float dt)
+        bool WalkTo(int i,Vector3 goal,float dt)
         {
+            ref var p=ref Watch.Poses[i];
             Vector3 d=goal-p.Feet;
-            if(d.sqrMagnitude<.0025f) return false;
-            p.Action=TaskAtSea.Walk;
-            p.Facing=Bearing(d);
-            p.Feet=Vector3.MoveTowards(p.Feet,goal,dt*3.35f);
+            if(d.sqrMagnitude<.0025f && (p.Feet==goal || !Blocked(CrewWatch.Id(i),p.Feet,goal)))
+            {
+                // Finish on the landing itself. A foot left a few millimetres
+                // below deck still uses the hold walls for its next detour.
+                p.Feet=goal;
+                return false;
+            }
+            var next=StepPast(CrewWatch.Id(i),p.Feet,goal,dt*3.35f);
+            p.Action=next==p.Feet ? TaskAtSea.Ready : TaskAtSea.Walk;
+            if(next!=p.Feet) p.Facing=Bearing(next-p.Feet);
+            p.Feet=next;
             return true;
         }
 
@@ -458,9 +477,9 @@ namespace PirateGame
             }
             var work=fight.WorkPosition(post);
             var goal=Approach(p.Feet,work);
-            if((p.Feet-work).sqrMagnitude<.025f)
+            if(p.Feet==work || (p.Feet-work).sqrMagnitude<.025f && !Blocked(CrewWatch.Id(i),p.Feet,work))
                 p.Feet=work;
-            else if(WalkTo(ref p,goal,dt))
+            else if(WalkTo(i,goal,dt))
             {
                 p.Feet.y=fight.Footing(p.Feet.x,p.Feet.z);
                 return;
@@ -505,19 +524,29 @@ namespace PirateGame
             return goal;
         }
 
+        float LaneOffset(int i) => fight.Paired ? -fight.CaptainLane : (i==0 ? -1 : 1)*Boarding.PassingLane;
+        Vector3 Landing(int i) => crossing.Here(fight.Entry+Vector3.forward*(fight.Ahead*LaneOffset(i)));
+
         void Cross(int i,float dt)
         {
             ref var p=ref Watch.Poses[i];
             var prev=p.Feet;
-            float lane=fight.Paired ? -fight.CaptainLane : 0;
-            var start=new Vector3(1.51f*fight.Side,0,Boarding.Lane+lane);
-            if(advance[i]==0 && WalkTo(ref p,start,dt)) return;
-            float t=advance[i]=Mathf.Clamp01(advance[i]+dt/2.15f);
-            var end=crossing.Here(fight.Entry+Vector3.forward*(i==0 ? -.38f : .38f));
-            p.Feet=t<.22f ? Vector3.Lerp(start,fight.Near+Vector3.forward*lane,t/.22f) :
-                t<.74f ? crossing.Plank((t-.22f)/.52f) : Vector3.Lerp(crossing.End,end,(t-.74f)/.26f);
-            if(!fight.Paired) p.Feet.z+=(i==0 ? -.17f : .17f)*Mathf.Sin(t*Mathf.PI);
-            else if(t>=.22f) p.Feet.z+=lane*(1-Mathf.InverseLerp(.74f,1,t));
+            float lane=LaneOffset(i);
+            // Flare the two paths at the foot of the steps. Leave the middle
+            // clear for the captain coming down from the swaying plank.
+            var start=new Vector3(1.45f*fight.Side,0,Boarding.Lane+Mathf.Sign(lane)*.9f);
+            if(advance[i]==0 && WalkTo(i,start,dt)) return;
+            float t=Mathf.Clamp01(advance[i]+dt/2.15f);
+            var offset=Vector3.forward*lane;
+            var foot=new Vector3(2*fight.Side,0,Boarding.Lane+Mathf.Sign(lane)*.45f);
+            var step=t<.1f ? Vector3.Lerp(start,foot,t/.1f) :
+                t<.22f ? Vector3.Lerp(foot,fight.Near+offset,(t-.1f)/.12f) :
+                t<.74f ? crossing.Plank((t-.22f)/.52f)+offset : Vector3.Lerp(crossing.End+offset,Landing(i),(t-.74f)/.26f);
+            if(t<.22f) step.y=Boarding.StepHeight(step.x);
+            // Never advance the crossing clock through an occupied spot.
+            if(Blocked(CrewWatch.Id(i),prev,step)) return;
+            advance[i]=t;
+            p.Feet=step;
             p.Facing=Bearing(p.Feet-prev);
             p.Action=TaskAtSea.Charge;
         }

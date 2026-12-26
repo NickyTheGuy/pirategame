@@ -108,7 +108,10 @@ namespace PirateGame.Shipwright
         {
             var w=team[i];
             w.walk=default;
-            if (deck) w.walk.Blocked=(from,to)=>deck.Blocked(w.Id,from,to);
+            // A detour past another sailor must not walk off the side of the
+            // hatch. Descent is intentional only on the edge to the hold.
+            if(deck) w.walk.Blocked=(from,to)=>deck.Blocked(w.Id,from,to) ||
+                from.y>=0 && Stops[w.step].y>=0 && DeckLayout.Opening(to.x,to.z);
             w.order=hand.Order;
             w.lookout=w.home;
             w.pause=1.1f+i*.87f;
@@ -193,7 +196,10 @@ namespace PirateGame.Shipwright
                 // waypoint only on level ground, never a stair landing or a job.
                 if (w.step!=dest && w.step!=7 && w.step!=10 && dir.sqrMagnitude<.68f*.68f)
                     w.step=Next(w.step,dest);
+                // Use the outboard side when the inside is the open hatch.
                 dir=Vector3.Cross(Vector3.up,dir.normalized);
+                if(pose.Feet.y>=0 && pose.Feet.z>.8f && pose.Feet.z<3.1f &&
+                    dir.x*pose.Feet.x<0 && Mathf.Abs(pose.Feet.x)<1.96f) dir=-dir;
             }
             pose.Facing=Mathf.Atan2(dir.x,dir.z)*Mathf.Rad2Deg;
             var before=pose.Feet;

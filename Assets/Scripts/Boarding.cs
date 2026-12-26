@@ -71,7 +71,9 @@ namespace PirateGame
                 LetGo=Ease(ReleaseAt+.06f,PlankSeconds-.04f);
                 Hold=Ease(.42f,LiftAt)-Ease(ReleaseAt-.04f,ReleaseAt+.08f);
             }
-            internal float Z => Mathf.Lerp(StowZ,Lane,Carry);
+            // Step slightly forward as the plank comes up. The aft carrier
+            // clears the standing lane before the pair sidesteps together.
+            internal float Z => Mathf.Lerp(StowZ+.15f*Raise,Lane,Carry);
             internal float Stance => Passage*Shift+.09f*Push;
             internal float Reach => .30f+.04f*Raise;
             internal Quaternion Rotation(int side) => Quaternion.Euler(-Tilt*side,90,0);
@@ -99,7 +101,8 @@ namespace PirateGame
         // The aft hand walks forward. The forward hand backs toward the bow.
         internal static int CarrierEdge(int post) => post==0 ? -1 : 1;
         // Leave room for both shoulders if the captain follows immediately.
-        internal float CaptainLane => CarrierEdge(CaptainPost)*.31f;
+        internal const float PassingLane=.35f;
+        internal float CaptainLane => CarrierEdge(CaptainPost)*PassingLane;
         internal float WorkFacing(int post) => Stage==Phase.Lay ? (post==0 ? 0 : 180) : 90*Side;
         internal Vector3 Station(int post) => new(Side*1.97f,Footing(Side*1.97f,Post(post)),Post(post));
         internal Vector3 WorkPosition(int post)

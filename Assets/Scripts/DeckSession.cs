@@ -569,6 +569,7 @@ namespace PirateGame
             var frame = AuthorityFrame;
             StepRifles(frame,dt);
             if(BoardingActive) StepBoarding(dt);
+            if(spacingTest) CheckSpacing();
             InterruptCargo();
             Ocean.Flood(Hull, new UnityEngine.Pose(frame.Origin, frame.Rotation), frame.Time, dt);
             if (Hull.Lost) EndStations();

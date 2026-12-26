@@ -111,7 +111,10 @@ namespace PirateGame.Gunnery
             float back=Mathf.SmoothStep(0,1,Time/.18f)-Mathf.SmoothStep(0,1,(Time-.36f)/.42f);
             float outside=Mathf.SmoothStep(0,1,(Time-.07f)/.37f)-Mathf.SmoothStep(0,1,(Time-.57f)/.83f);
             outside+=Mathf.SmoothStep(0,1,(Time-6.83f)/.42f)-Mathf.SmoothStep(0,1,(Time-7.49f)/.46f);
-            post.x-=Mathf.Sign(Stance.x)*back*.36f;
+            // Opposing crews can recoil together. Keep each gunner on
+            // their own side of the centreline until clear of the breech.
+            float room=Mathf.Max(0,Mathf.Abs(post.x)-CharacterBody.Spacing*.5f);
+            post.x-=Mathf.Sign(Stance.x)*back*Mathf.Min(.36f,room);
             post.z=Mathf.Lerp(post.z,Stance.z,Across)+Mathf.Sign(Stance.z-post.z)*outside*.23f;
             post.x=Mathf.Lerp(post.x,Stance.x,Step);
             return post;
