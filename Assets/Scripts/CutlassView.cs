@@ -75,6 +75,11 @@ namespace PirateGame
             var direction=(target-wrist).normalized;
             var rotate=Rotation(Quaternion.FromToRotation(axis,direction));
             bend.Clear();
+            // Squeeze through contact, then let the outer fingers give
+            // slightly as the point returns. The thumb and index stay put.
+            float pressure=Mathf.Max(brace,active*Ease(sweep,0,.43f)*(1-Ease(sweep,.72f,1)));
+            bend.SetVector("_Pivot",root.TransformPoint(.03f,-.017f,0));
+            bend.SetVector("_Pull",Rotation(Quaternion.AngleAxis(4*(1-pressure),root.forward)));
             bend.SetVector("_Wrist",new Vector4(wrist.x,wrist.y,wrist.z,1));
             bend.SetVector("_Forearm",axis);
             bend.SetVector("_SkinAxis",axis);

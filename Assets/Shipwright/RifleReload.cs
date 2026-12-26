@@ -78,9 +78,9 @@ namespace PirateGame.Shipwright
             var grip=Vector3.Lerp(carry,brace-turn*support,work);
             musket.SetPositionAndRotation(grip,axis);
             var left=musket.TransformPoint(Vector3.Lerp(SupportGrip,support,work));
-            var leftWrist=axis*SupportRotation;
-            if(!ServiceGrip)
-                leftWrist=Quaternion.Slerp(leftWrist,Root.rotation*Quaternion.Euler(0,-30*mirror,223*mirror),cast);
+            // Slide around the fore-end as the barrel goes vertical.
+            var leftWrist=ServiceGrip ? axis*Quaternion.AngleAxis(-55*cast,Vector3.forward)*SupportRotation
+                : Quaternion.Slerp(axis*SupportRotation,Root.rotation*Quaternion.Euler(0,-30*mirror,223*mirror),cast);
             BraceStock(left,leftWrist);
             SupportGap=Vector3.Distance(left,GripPoint(SupportWrist,-TriggerSide));
 
@@ -144,9 +144,10 @@ namespace PirateGame.Shipwright
                     }
                     if(paper) packet.SetPositionAndRotation(tip,Quaternion.FromToRotation(Vector3.up,paperAxis));
                 }
-                palm=Quaternion.Slerp(palm,Root.rotation*Quaternion.Euler(-45,0,24*mirror),
+                palm=Quaternion.Slerp(palm,Root.rotation*Quaternion.Euler(-28,0,11*mirror),
                     fetch*(1-AtDrill(.14f,.183f)));
             }
+            var pole=-right*.76f-up*.74f-forward*(1-.94f*cast);
             if(t>=.476f && t<.949f)
             {
                 // Reuse the player's two pulls, turn clear of the bayonet,
@@ -157,16 +158,33 @@ namespace PirateGame.Shipwright
                 hand=Arc(hand,motion.hold,hold,-right*.068f);
                 // The long axis of the furled fingers follows the ramrod through
                 // the half-turn. Keep the wrist on the near side of the shaft.
-                var grasp=ServiceGrip
-                    ? Quaternion.LookRotation(rod.forward,-right*.68f-forward)*Quaternion.Euler(0,0,-31*mirror)
-                    : Root.rotation*Quaternion.Euler(0,0,151+23*motion.roll);
+                var grasp=Root.rotation*Quaternion.Euler(0,0,151+23*motion.roll);
+                if(ServiceGrip)
+                {
+                    // The normal of the turnover plane remains perpendicular
+                    // to the rod even when it points toward the camera.
+                    var normal=Vector3.Cross(musket.forward,-right+forward*.48f);
+                    grasp=Quaternion.LookRotation(rod.forward,normal);
+                    var flare=-right-up*.22f-forward*.65f;
+                    grasp=FitGrip(armL,foreL,handL,1,motion.hold,grasp,ref flare);
+                    pole=Vector3.Lerp(pole,flare,hold);
+                }
                 palm=Quaternion.Slerp(palm,grasp,hold);
             }
             // Carry the elbow out from the coat as the wrist rises over the muzzle.
             var wrist=hand-palm*Palm(TriggerSide)*Root.localScale.x;
-            var pole=-right*.76f-up*.74f-forward*(1-.94f*cast);
             Bend((ServiceGrip ? armL : armR).bone,(ServiceGrip ? foreL : foreR).bone,
                 TriggerWrist,wrist,pole,palm);
+            if(ServiceGrip && t>.095f && t<.174f)
+            {
+                // The cartridge box is attached to the moving hip. Before
+                // pinching the paper, follow the elbow down to its lid.
+                float free=AtDrill(.095f,.126f)-AtDrill(.14f,.174f);
+                Relax(TriggerSide,Mathf.Lerp(120,28,free));
+                palm=HandFrame(TriggerSide);
+                wrist=hand-palm*Palm(TriggerSide)*Root.localScale.x;
+                Bend(armL.bone,foreL.bone,handL,wrist,pole,palm);
+            }
             return true;
         }
     }
