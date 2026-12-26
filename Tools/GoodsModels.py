@@ -12,10 +12,8 @@ selected=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s=bpy.context.scene
 s.render.engine='CYCLES'
-s.cycles.samples=12
 s.cycles.max_bounces=5
 s.cycles.use_denoising=True
-s.render.resolution_x=s.render.resolution_y=512
 s.render.resolution_percentage=100
 s.render.film_transparent=True
 s.render.image_settings.file_format='PNG'
@@ -69,7 +67,7 @@ def material(f):
     link(dye.outputs[0],bs.inputs['Base Color'])
     bs.inputs['Roughness'].default_value=rough
     bs.inputs['Metallic'].default_value=metal
-    if gem:
+    if gem>0:
         bs.inputs['Transmission Weight'].default_value=.78
         bs.inputs['IOR'].default_value=1.75
         bs.inputs['Coat Weight'].default_value=.24
@@ -161,6 +159,8 @@ def build(name,fn,eye,roll):
     global verts,faces,rng
     if selected and name not in selected:return
     verts=[];faces=[];rng=random.Random(1797)
+    s.cycles.samples=36 if name in ('Ruby','Emerald','Sapphire','Tobacco','Sugar') else 12
+    s.render.resolution_x=s.render.resolution_y=1024 if name=='Sugar' else 512
     s.view_settings.exposure={'RumBottle':.06,'Tobacco':-.45,'Sugar':-1.64,'Cocoa':-1.17,
         'Linen':-1.18,'Planks':-.88,'PistolAmmo':-.87,'MusketAmmo':-.87,'Coins':-1.18,
         'Ruby':-1.6,'Sapphire':-1.5,'Emerald':-1.82}.get(name,-.28)
@@ -187,7 +187,7 @@ def build(name,fn,eye,roll):
     cam.ortho_scale=max((hi-lo).xy)*1.075
     s.render.filepath=str(icons/(name+'.png'))
     bpy.ops.render.render(write_still=True)
-    # Carry the surface response into one Unity draw call. Secondary UVs
+    # Carry the surface response into one Unity material. Secondary UVs
     # preserve the exact linear tint and roughness of the studio materials.
     for i in range(3):
         aux=mesh.uv_layers.new(name=['Finish','DyeRG','DyeB'][i])
@@ -196,6 +196,15 @@ def build(name,fn,eye,roll):
             pair=[(rough,metal),(red,green),(blue,gem)][i]
             for j in poly.loop_indices:aux.data[j].uv=pair
     mesh.uv_layers.active_index=0
+    if name=='Sugar':
+        # The grain bed has a rippled rim. Carry Blender's triangulation
+        # across the FBX boundary so Unity won't discard a nonplanar face.
+        bm=bmesh.new()
+        bm.from_mesh(mesh)
+        bmesh.ops.triangulate(bm,faces=list(bm.faces))
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.update()
     mesh.materials.clear()
     mesh.materials.append(unity)
     ob.select_set(True)
@@ -250,6 +259,37 @@ def leaf(p,rot,length,width,m,sag=.012,bow=.008,seed=0,stem=.0012):
         for side in (-1,1):
             cord([sample(j*.12+.14*k/4,side*k*.214)-rot@Y*.00025 for k in range(5)],
                 [.00056,.00042,.00032,.00023,.00015],shade(m,1.55),4)
+def sugar_sack(crinkle,profile,cloth):
+    # Rounded folds, linen stitching around the rolled hem, and plied cord.
+    lathe((0,0,0),profile,cloth,120,warp=crinkle)
+    thread=shade(twine,1.23)
+    def around(a,r,h):
+        return V(crinkle(a,r,h))
+    for i in range(60):
+        a=i*2*pi/60
+        cord([around(a,.1013,.134),around(a+.013,.1017,.137),around(a+.048,.1008,.142),
+              around(a+.056,.098,.148)],.00086,thread,5)
+    for z in [.102,.1065,.111]:
+        for strand in (0,pi):
+            line=[]
+            for j in range(288):
+                a=j*2*pi/288
+                twist=36*a+strand
+                line.append(around(a,.097+.00125*cos(twist),z+.00125*sin(twist)))
+            cord(line,.00153,shade(twine,.92 if strand else 1.12),5,True)
+    for side in [-1,1]:
+        loop=[(0,-.096,.111),(.017,-.107,.117),(.033,-.117,.124),(.045,-.121,.122),
+              (.048,-.124,.115),(.046,-.124,.105),(.039,-.122,.1),(.028,-.118,.099),
+              (.01,-.11,.106),(.003,-.106,.109),(.009,-.112,.092),(.022,-.112,.066),
+              (.026,-.104,.047)]
+        cord([(x*side,y,z) for x,y,z in loop],.0027,thread,9)
+        for j in range(4):
+            x=.026*side+.001*(j-1.5)
+            cord([(x,-.104,.047),(x,-.103,.044),(x+.001*j,-.102,.042-.0013*j)],
+                [.00094,.00077,.00026],twine,5)
+    for j in range(4):
+        torus((-.0045+j*.003,-.103,.109),.0064,.00185,thread,R(Y,90)@R(X,25),22)
+
 def sack(sugar=False):
     m=tint(flax,(.50,.335,.21) if not sugar else (.62,.48,.30))
     def crinkle(a,r,h):
@@ -257,6 +297,9 @@ def sack(sugar=False):
         return (r*cos(a),r*.94*sin(a),h+min(1,h*15)*(.005*cos(a*3)+.004*sin(7*a)))
     profile=[(0,.073),(.005,.09),(.024,.104),(.055,.107),(.096,.096),(.124,.088),(.13,.092),
         (.129,.099),(.136,.101),(.148,.098),(.158,.089),(.156,.083),(.147,.080),(.114,.081)]
+    if sugar:
+        sugar_sack(crinkle,profile,m)
+        return
     lathe((0,0,0),profile,m,60,warp=crinkle)
     for z in [.102,.1065,.111]:
         cord([crinkle(2*pi*i/72,.098,z) for i in range(72)],.00242,twine,6,True)
@@ -297,52 +340,103 @@ def cocoa():
 
 build('Cocoa',cocoa,(.05,-1,.65),-8)
 
-def tobacco():
-    # An unpressed hand of cured leaves, lashed at the stalks.
-    for j in range(13):
-        a=j*2.4
-        size=rng.uniform(.23,.305)
-        x,y=.019*sin(a),.014*cos(a)
-        start=(x,y,0)
-        rot=R(Z,a*38)@R(Y,12*sin(a))@R(X,8*cos(a))
-        m=tint(finish(5),[(.8,.54,.44),(1.18,1.33,.9),(.58,.53,.58),(.87,.96,.7)][j%4])
-        cord([V(start)-Z*rng.uniform(.044,.065),V(start),V(start)+rot@Z*.075],
-            [.003,.004,.002],shade(twine,.69))
-        leaf(start,rot,size,rng.uniform(.03,.045),m,-.025,.004,j,.0021)
-    for j in range(6):
-        torus((0,0,-.018+j*.005),.025,.0032,twine)
-    for j in range(4):
-        torus((0,.003,.084+j*.0046),.062,.0025,twine,R(Y,3))
+def cured_leaf(start,rot,length,width,m,phase):
+    # Pinch the blade into the binding. Its margin curls around the ribs
+    # instead of following the centre of the blade in a flat plane.
+    def sample(t,u):
+        span=width*(.024+.976*sin(t*pi)**.78)*(.94+.065*sin(27*t+phase+u))
+        span*=.30+.70*min(1,max(0,(t-.14)*4))
+        ripple=.17*sin(22*t+phase+u)+.088*cos(t*47-2*u)
+        v=span*(.38*abs(u)+u*u*ripple+.06*sin(47*t-3*abs(u))*abs(u))
+        return start+rot@V((u*span+.009*t*sin(6*t+phase),
+            v-.023*t**3+.005*sin(2*pi*t),t*length-.015*u*u*sin(t*pi)))
+    rows=[[sample(i/36,j/6) for j in range(-6,7)] for i in range(37)]
+    surface(rows,m,False)
+    surface([row[::-1] for row in rows],shade(m,.72),False)
+    vein=shade(twine,.62)
+    cord([sample(j/32,0)-rot@Y*.0004 for j in range(33)],
+        [.00255*(1-j/36) for j in range(33)],vein,7)
     for side in (-1,1):
-        cord([(0,-.06,.09),(.037*side,-.075,.084),(.04*side,-.078,.067),
-            (0,-.068,.087),(.018*side,-.069,.055),(.019*side,-.045,.008)],.003,twine)
-    bead((0,-.063,.088),(.018,.016,.014),shade(twine,.83))
-build('Tobacco',tobacco,(.16,-1,.24),-34)
+        for j in range(8):
+            t=.186+.084*j+.013*side
+            line=[sample(t+.132*k/7-.03*(k/7)**2,side*k*.127)-rot@Y*.00024 for k in range(8)]
+            cord(line,[.00094*(1-k/8)*(1-.035*j) for k in range(8)],shade(vein,.79),5)
+        # A dry, rolled lip catches the light around the silhouette.
+        cord([sample(j/36,side) for j in range(3,36)],.00061,shade(m,1.65),4)
+
+def tobacco():
+    # Layer bronze, chestnut and darker cured leaves in a loose fan.
+    hands=[(-12,10,-14,-3,-17,271,44),(7,11,13,-6,20,292,45),
+           (0,6,-1,0,9,310,46),(-16,0,-23,3,-26,217,38),
+           (16,0,22,6,24,233,40),(-10,-7,-10,10,-14,246,41),
+           (11,-8,11,11,14,225,40),(0,-14,1,18,-5,199,46)]
+    dyes=[(.72,.57,.36),(1,.95,.68),(1.47,1.46,1.29),(.88,.69,.43),
+          (1.56,1.42,.83),(1.27,.84,.52),(.64,.46,.41),(1.15,1.28,.81)]
+    for j,(x,y,lean,tilt,twist,h,w) in enumerate(hands):
+        p=V((x,y,0))*.001
+        rot=R(Y,lean)@R(X,tilt)@R(Z,twist)
+        stalk=shade(twine,.54+j*.04)
+        cord([p*1.18-Z*rng.uniform(.046,.061),p,p+rot@Z*.044],
+            [.0041,.0045,.0023],stalk,8)
+        cured_leaf(p,rot,h*.001,w*.001,tint(finish(5,.61),dyes[j]),j)
+    for z in [-.023,-.017,-.011,-.005,.001]:
+        cord([(.022*cos(a),.017*sin(a),z+.001*sin(a*3)) for a in
+            (j*2*pi/48 for j in range(48))],.0032,twine,7,True)
+    for j in range(5):
+        cord([(.039*cos(a),-.004+.026*sin(a),.026+j*.0049+.003*cos(a)) for a in
+            (i*2*pi/56 for i in range(56))],.00272,twine,7,True)
+    for side in (-1,1):
+        cord([(0,-.031,.038),(.024*side,-.035,.039),(.035*side,-.039,.034),
+            (.038*side,-.043,.024),(.028*side,-.047,.021),(.004*side,-.04,.036),
+            (.012*side,-.042,.016),(.026*side,-.036,-.012)],.00285,twine)
+    bead((0,-.035,.037),(.018,.016,.014),shade(twine,.83))
+build('Tobacco',tobacco,(.08,-1,.17),-25)
 
 def sugar():
     sack(True)
-    bead((0,0,.14),(.171,.17,.092),white,34)
-    for j in range(300):
+    # A fine granular bed under scattered, individually oriented crystals.
+    def height(r,a):
+        return .14+.046*math.sqrt(max(0,1-(r/.085)**2))+.0011*sin(7*a+97*r)*r/.085
+    # The negative optical flag softens shadows inside the translucent sugar.
+    grains=finish(12,.48,0,(.76,.82,.94),-1)
+    mound=[]
+    for i in range(32):
+        r=.085*(1-i/31.2)
+        mound.append([(r*cos(a),r*sin(a),height(r,a)+rng.uniform(-.0011,.0011))
+            for a in (2*pi*j/96 for j in range(96))])
+    surface(mound,grains,ends=True)
+    for j in range(1220):
         a=rng.random()*2*pi
-        r=.08*math.sqrt(rng.random())
-        k=rng.uniform(.002,.006)
-        block((r*sin(a),r*cos(a),.14+.046*math.sqrt(1-(r/.085)**2)),(k,k,k),
-            shade(white,rng.uniform(.81,1.03)),0,R(Z,a*70)@R(X,32))
+        r=.081*math.sqrt(rng.random())
+        k=rng.uniform(.0012,.0039)
+        block((r*cos(a),r*sin(a),height(r,a)),(k,k*.94,k*.83),
+            shade(grains,rng.choice([.81,.89,1,1.05,1.11])),0,
+            R(Z,a*70)@R(X,rng.uniform(5,70))@R(Y,rng.uniform(0,90)))
+    # The cane has raised nodes, close longitudinal ridges and exposed pith.
+    cane=tint(finish(10,.53),(.98,.91,.55))
+    pith=tint(white,(.85,.86,.6))
     for i in range(2):
         rot=R(Y,32+16*i)@R(X,-14)
         p=V((.038,.024,.117))
         for j in range(3):
             q=p+rot@Z*(.054*j)
             lathe(q,[(0,.014),(.002,.016),(.005,.016),(.007,.014),(.05,.014),(.054,.013)],
-                tint(finish(10),(.98,.91,.55)),22,rot)
-            torus(q+rot@Z*.005,.0153,.0014,finish(6),rot,20)
-            if j==2:lathe(q+rot@Z*.054,[(0,.011),(.001,.011)],white,20,rot)
-    # Small wooden scoop.
+                cane,48,rot,warp=lambda a,r,h:((r+.00021*cos(20*a))*cos(a),(r+.00021*cos(20*a))*sin(a),h))
+            torus(q+rot@Z*.005,.0153,.0014,finish(6),rot,36)
+            torus(q+rot@Z*.003,.0158,.00062,shade(cane,1.52),rot,36)
+            torus(q+rot@Z*.008,.014,.00052,shade(cane,.53),rot,36)
+        end=p+rot@Z*.162
+        lathe(end,[(0,.011),(.0003,.011)],pith,40,rot)
+        for j in range(34):
+            v=j*2.4
+            r=.010*math.sqrt(j/34)
+            bead(end+rot@V((cos(v)*r,sin(v)*r,.0003)),(.0011,.0011,.00024),shade(pith,.63),6,rot)
     rot=R(Y,-44)@R(X,-13)
     p=V((-.034,0,.141))
-    bead(p+rot@Z*.036,(.047,.017,.078),finish(9),24,rot)
-    lathe(p,[(.052,.012),(.073,.007),(.157,.008),(.17,.01),(.176,.007)],finish(9),18,rot)
-    for h in (.154,.163):torus(p+rot@Z*h,.009,.0013,bronze,rot,20)
+    bead(p+rot@Z*.036,(.047,.017,.078),finish(9),36,rot)
+    lathe(p,[(.052,.012),(.068,.009),(.073,.007),(.12,.0067),(.157,.008),(.17,.01),
+        (.175,.009),(.177,.007),(.178,.004)],finish(9),32,rot)
+    for h in (.074,.154,.163):torus(p+rot@Z*h,.0079,.0012,bronze,rot,32)
 build('Sugar',sugar,(.22,-1,.59),8)
 
 def lash(p,width,height,bend,mat,rot=I):
@@ -474,30 +568,35 @@ def coins():
     coin((.016,-.014,.019),R(Z,13)@R(X,63),True)
 build('Coins',coins,(.32,-1,.72),-11)
 
-def jewel(kind):
-    r=.022
-    color={'Ruby':(1,.013,.063),'Emerald':(.006,.85,.32),'Sapphire':(.019,.19,1)}[kind]
-    n={'Ruby':12,'Emerald':8,'Sapphire':10}[kind]
-    def shape(i,d):
-        a=i*2*pi/n
-        if kind=='Emerald':
-            x,y=[(1,.7),(.64,1),(-.64,1),(-1,.7),(-1,-.7),(-.64,-1),(.64,-1),(1,-.7)][i]
-            return x*.8,y*1.1
-        x=cos(a+d)
-        y=sin(a+d)
-        return (x*.83,y) if kind=='Ruby' else (x*(1-.21*y),y*1.1)
+# A merchant's lot of three cuts and three pieces of rough. Work in mm to
+# keep the girdle, crown and the broken ends of the natural crystals legible.
+def cut_stone(shape,color,center,radius,rotation):
+    n={'step':8,'oval':16,'pear':16,'round':16,'cushion':16}[shape]
+    def outline(i,offset):
+        if shape=='step':
+            x,y=[(1,.73),(.64,1),(-.64,1),(-1,.73),(-1,-.73),(-.64,-1),(.64,-1),(1,-.73)][i]
+            return x*.82,y*1.14
+        a=(i+.5*offset)*2*pi/n
+        x,y=cos(a),sin(a)
+        if shape=='oval':return x*.88,y*1.12
+        if shape=='pear':return x*(.87-.32*y),y*(1.15+.17*y)
+        if shape=='cushion':
+            k=(x**4+y**4)**(-.25)
+            return x*k*.92,y*k
+        return x,y
     rings=[]
-    style=[(-.68,.05,0),(-.38,.64,0),(0,1,0),(.057,1,0),(.22,.86,0),(.33,.59,0),(.39,.42,0)]
-    if kind!='Emerald':style=[(-.76,.026,0),(-.32,.63,1),(0,1,0),(.06,1,0),(.31,.78,1),(.46,.35,0)]
+    steps=shape=='step'
+    style=[(-.68,.05,0),(-.38,.64,0),(0,1,0),(.057,1,0),(.22,.86,0),(.33,.66,0),(.39,.50,0)]
+    if not steps:style=[(-.74,.03,0),(-.35,.65,1),(0,1,0),(.046,1,0),(.28,.76,1),(.41,.42,0)]
     for z,size,turn in style:
-        rings.append([pt(V((x*size,y*size,z))*r) for x,y in [shape(i,turn*pi/n) for i in range(n)]])
+        points=[outline(i,turn) for i in range(n)]
+        rings.append([pt((V(center)+rotation@V((x*size,y*size,z))*radius)*.001) for x,y in points])
     def facet(row,t):
-        m=finish(12,.084,.26,tuple(c*t for c in color),1)
-        face(row,m)
+        face(row,finish(12,.064,.25,tuple(c*t for c in color),1))
     for k,(a,b) in enumerate(zip(rings,rings[1:])):
         for i in range(n):
             j=(i+1)%n
-            if kind=='Emerald' or k==2:
+            if steps or k==2:
                 facet([a[i],a[j],b[j],b[i]],rng.choice([.34,.74,1,1.6]))
             elif k%2==0:
                 facet([a[i],a[j],b[i]],rng.choice([.15,.5,.94,1.5]))
@@ -506,6 +605,66 @@ def jewel(kind):
                 facet([a[i],a[j],b[j]],rng.choice([.15,.5,.94,1.5]))
                 facet([a[i],b[j],b[i]],rng.choice([.45,1,1.8]))
     facet(rings[0][::-1],.35)
-    facet(rings[-1],.38)
-for kind,eye,angle in [('Ruby',(.23,-1,1.56),-23),('Emerald',(.24,-1,1.88),-20),('Sapphire',(-.27,-1,1.48),25)]:
-    build(kind,lambda:jewel(kind),eye,angle)
+    facet(rings[-1],.58)
+
+def rough_crystal(color,center,radius,half,rotation):
+    # Broken, cloudy mineral, with a six-sided habit and visible growth bands.
+    n=6
+    section=[V((cos(i*pi/3),sin(i*pi/3),0))*rng.uniform(.77,1.12) for i in range(n)]
+    def place(v):
+        return pt((V(center)+rotation@v)*.001)
+    def ring(z,size,chip):
+        row=[]
+        for v in section:
+            p=v*size*radius*rng.uniform(1-chip*.6,1+chip*.6)
+            p.z=half*(z+rng.uniform(-chip,chip))
+            row.append(place(p))
+        return row
+    levels=[(-.96,.58,.19),(-.74,.94,.12),(-.36,1,.09),(-.26,.93,.08),
+            (-.18,1,.08),(.26,.98,.12),(.35,1,.09),(.64,.93,.19),(.85,.72,.19)]
+    rings=[ring(*level) for level in levels]
+    # Split shared edges once so the chipped faces meet with no cracks.
+    edges={}
+    def split(a,b,depth):
+        key=tuple(sorted((a,b)))
+        if key not in edges:
+            p,q=verts[a],verts[b]
+            delta=V([rng.uniform(-1,1) for _ in range(3)])*min((p-q).length,.004)
+            edges[key]=pt((p+q)*.5+delta*(.12 if depth==2 else .058))
+        return edges[key]
+    def shard(a,b,c,t,depth=2):
+        if depth:
+            x,y,z=split(a,b,depth),split(b,c,depth),split(c,a,depth)
+            for triangle in [(a,x,z),(x,b,y),(z,y,c),(x,y,z)]:
+                shard(*triangle,t*rng.choice([.72,.94,1,1.12,1.28]),depth-1)
+            return
+        haze=rng.choice([.015,.026,.035,.046,.06,.1])
+        tone=tuple((v+haze)*round(t,1) for v in color)
+        face([a,b,c],finish(12,.39,.085,tone),[(0,0),(1,.15),(.5,1)])
+    for k,(a,b) in enumerate(zip(rings,rings[1:])):
+        for i in range(n):
+            j=(i+1)%n
+            value=rng.choice([.22,.36,.48,.62,.75])
+            if k in (2,5):value*=.52
+            if k in (3,6):value*=1.32
+            shard(a[i],a[j],b[i],value)
+            shard(a[j],b[j],b[i],value*1.1)
+    for row,z in ((rings[0][::-1],-.93),(rings[-1],1.06)):
+        tip=place(V((.24*radius,-.22*radius,half*z)))
+        for i in range(n):
+            shard(row[i-1],row[i],tip,rng.choice([.42,.67,.82,1.1]))
+
+def jewel(kind):
+    color,hero,second,third,angle={
+        'Ruby':((1,.012,.056),'oval','cushion','step',-24),
+        'Emerald':((.004,.92,.3),'step','round','pear',19),
+        'Sapphire':((.018,.19,1),'pear','step','round',-29)
+    }[kind]
+    cut_stone(hero,color,(-6,5,16),15.4,R(X,16)@R(Z,angle)@R(Y,-9))
+    cut_stone(second,color,(15.7,1,8.3),9.8,R(Y,26)@R(X,12)@R(Z,-15))
+    cut_stone(third,color,(3.2,-13.9,7.2),9,R(X,27)@R(Y,-13)@R(Z,68))
+    rough_crystal(color,(-16,-10.1,6.3),6.5,9.4,R(Z,-30)@R(X,73))
+    rough_crystal(color,(-8,-16.2,4.3),4.3,5.2,R(Y,50)@R(X,-14))
+    rough_crystal(color,(11,15.5,6.1),6.1,8.4,R(Y,65)@R(Z,15))
+for kind,roll in [('Ruby',-8),('Emerald',7),('Sapphire',-11)]:
+    build(kind,lambda:jewel(kind),(.14,-1,1.32),roll)

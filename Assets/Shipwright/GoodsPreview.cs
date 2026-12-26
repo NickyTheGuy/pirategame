@@ -25,7 +25,7 @@ namespace PirateGame.Shipwright
             current=item;
             (pitch,yaw)=item switch {
                 Item.RumBottle=>(-12f,10f),
-                Item.Sapphire or Item.Ruby or Item.Emerald=>(-57f,19f),
+                Item.Sapphire or Item.Ruby or Item.Emerald=>(-53f,8f),
                 Item.MusketAmmo=>(-19f,21f),
                 Item.PistolAmmo=>(-19f,-21f),
                 Item.Linen=>(-27f,32f),

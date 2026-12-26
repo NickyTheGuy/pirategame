@@ -70,6 +70,8 @@ Shader "Pirate Game/Merchant"
                 color+=spec*(1-roughness)*(glint*6+rim*3+reflection*1.26);
                 color+=pow(saturate(1+n.z),4)*(.19+.16*n.y)*(1-roughness);
 
+                // Light scattered by adjacent sugar crystals fills their dark faces.
+                if(s.tintGem.a<0) color=lerp(albedo,color,.43);
                 if(s.tintGem.a>.5)
                 {
                     // Long studio lights sweep across the facets as the stone turns.

@@ -61,7 +61,7 @@ python Tools/CargoPaint.py
 blender -b --factory-startup --python-exit-code 1 -P Tools/CargoModels.py
 ```
 
-The [13 goods](../Assets/Shipwright/Resources/Goods) share a 2048 × 2048 atlas. Shipwright created the meshes, labels, materials and [transparent icons](../Assets/Resources/ItemIcons) for Pirate Game under the same terms as the containers. The goods use the same local font setup. The Blender script renders each 512 × 512 icon from its mesh with Cycles before exporting the mesh. The first UV set addresses the atlas. The other three encode roughness and metallic finish, red and green tint, then blue tint and a gem flag for the inspection shader.
+The [13 goods](../Assets/Shipwright/Resources/Goods) share a 2048 × 2048 atlas. Shipwright created the meshes, labels, materials and [transparent icons](../Assets/Resources/ItemIcons) for Pirate Game under the same terms as the containers. The goods use the same local font setup. The Blender script renders each icon directly from its mesh with Cycles before export. Icons are 512 × 512, with a 1024 × 1024 render for the fine sugar crystals and stitching. To rebuild just the revised pieces, append `-- Ruby Emerald Sapphire Tobacco Sugar` to the Blender command. The first UV set addresses the atlas. The other three encode roughness and metallic finish, red and green tint, then blue tint and an optical flag (positive for cut gems, negative for sugar crystals) for the inspection shader.
 
 ```text
 python Tools/GoodsPaint.py
@@ -71,6 +71,8 @@ blender -b -t 6 --factory-startup --python-exit-code 1 -P Tools/GoodsModels.py
 ## Handoff
 
 The director chose physical trips, automatic help from hired hands, a dedicated starter rack, two overflow spots and retention at the Jackal’s rail. The trial uses one of each crate and two small chests per ship, six rack berths and five spaces per container. The director chose rendered icons, a larger 3D view, the goods above, separate musket and pistol ammo, quantities that vary by ship and take-only transfers. Cocoa outranks tobacco, then sugar, in [game data](../Assets/Shipwright/TradeGoods.cs) only. The quantity ranges and larger loads on bigger ships are initial tuning. No prices, selling, firing costs or repair costs are attached. The existing [ship inventories](red-jackal.md#inventory) are separate.
+
+After the first inspection, the director requested mixed cuts and rough stones, more definition in the tobacco and finer detail on the sugar. Each gem model now groups three cuts with three rough crystals of the same kind. The stack number gives the actual quantity. The tobacco has raised veins and curled leaf edges. Sugar keeps the original sack, cane and scoop silhouette.
 
 ## Checks
 
