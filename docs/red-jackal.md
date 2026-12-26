@@ -112,6 +112,20 @@ Each side has aft, middle and forward sections worth 100 health each. Hits that 
 
 Add `-mute` to a test launch to silence that player for the session. Audio sources still run. The next normal launch uses the usual volume.
 
+For a repeatable check on Windows, run `./Tools/Build.ps1 Client` first. Then run one of these from the repository root. Each starts the muted player at 1920×1080 with display sync off and saves a new folder under `Builds/Frames/`.
+
+| Command | What to check |
+| --- | --- |
+| `./Tools/FrameTest.ps1 Dry` | Trace 24 seconds below deck with zero water. Check the longest frames in `Builds/DryTrace.csv` and the camera in `Builds/DryHold.png` inside the run folder. |
+| `./Tools/FrameTest.ps1 Flood` | Compare five views from dry to bailing with visible jets. |
+| `./Tools/FrameTest.ps1 Deck` | Check the open deck and the cannon sight. |
+
+In the intact hold the hull blocks the ocean. The exterior surface and reflection stop drawing once the camera is inside. Waves keep moving. Opening a hole, climbing back out or sinking restores the ocean. In `player.log`, `multiCamera` counts frames with an extra camera. Expect zero in the dry hold. The reflection also switches off near or below the waterline.
+
+If Windows skips a hidden window's draw, the test renders the active cameras to textures. `offscreen` counts these frames. Compare like runs and check a visible, focused player separately for display pacing. Each sample requires one completed gameplay camera draw. The test leaves screenshots and file writes until after sampling.
+
+To trace manually, use `-mute -solo -frameTest -dryTrace -uncapped`. The CSV divides each frame into time before, inside and after the camera callbacks, through the next update. These are elapsed times on the main thread. A rise in `collections` marks a garbage collection. On Windows compare UTC timestamps against the launcher's `Compilers.csv`. It samples the number of players and cumulative CPU seconds for editors and shader workers. Totals can drop when processes exit. For a quiet baseline, repeat after overlapping builds and other players finish.
+
 Start with `-solo -floodDrill` to stand below deck with 60 litres and no leaks. Hold **Q** through a few scoops, release partway through one and start again. Look toward the barrels and along the ribs as the water drops. Press **H** to open a leak beside you. Turn toward starboard to watch the jet meet the ripples. Patch with **E** and bail until the planks are dry. The test setup is solo only.
 
 Each completed stroke still removes its full volume immediately. The surface settles over about a fifth of a second for a standard bucket. Waves follow the hull in the vertex shader. Spray stops drawing when the opening is below the water inside or outside the camera view. Inflow, audio, buoyancy and sinking still follow the simulation.
