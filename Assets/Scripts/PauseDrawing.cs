@@ -22,7 +22,8 @@ namespace PirateGame
         const float SettleSeconds = 2;
         const float Finish = DrawSeconds + SettleSeconds * Speed;
         const float ReturnSeconds = .62f;
-        const float KeysSeconds = .74f;
+        const float KeysTurnSeconds = .74f;
+        const float KeysWriteSeconds = 1.32f, KeysBackSeconds = .88f;
         const float BleedSeconds = .29f, RecedeSeconds = .38f;
         const float PaperHeight = 900;
         const float StrokeSpacing = 28;
@@ -40,7 +41,8 @@ namespace PirateGame
         RenderTexture marks, hatches;
         Camera eyes;
         float elapsed, lift;
-        float turn, backHover;
+        float keysTime, backHover;
+        float Turn => Mathf.Clamp01(keysTime / KeysTurnSeconds);
         Vector4 hover, keyColumns;
         int pressed = -1;
         internal bool ReadingKeys { get; private set; }
@@ -62,7 +64,7 @@ namespace PirateGame
         internal int Pointer(Vector2 pixel, bool down, bool up, bool active)
         {
             var p = new Vector2(pixel.x, Screen.height - pixel.y) * (PaperHeight / Screen.height);
-            bool ready = ReadingKeys ? turn >= .8f : turn <= .08f;
+            bool ready = ReadingKeys ? Turn >= .8f : Turn <= .08f;
             int target = active && ready && page != null && lift == 0 ?
                 PauseLettering.Hit(p, ReadingKeys, keyColumns.x, PenClock(elapsed) - PenClock(LetterStartSeconds * Speed)) : -1;
             if (!active || down) pressed = target;
@@ -114,10 +116,14 @@ namespace PirateGame
             }
             if (!captured) return true;
             float step = Mathf.Min(Time.unscaledDeltaTime, .05f);
-            float lastTurn = turn;
-            turn = Mathf.MoveTowards(turn, ReadingKeys ? 1 : 0, step / KeysSeconds);
-            if (elapsed >= Finish && lastTurn == turn) return true;
-            pen.SetFloat("_Turn", turn);
+            // Reverse from the current stroke, even if Back interrupts the list.
+            // The last rows keep soaking after the scene and heading have stopped.
+            float lastTurn = Turn;
+            keysTime = ReadingKeys ? Mathf.Min(KeysWriteSeconds, keysTime + step)
+                : Mathf.Max(0, keysTime - step * KeysWriteSeconds / KeysBackSeconds);
+            pen.SetFloat("_ListProgress", keysTime / KeysWriteSeconds);
+            if (elapsed >= Finish && lastTurn == Turn) return true;
+            pen.SetFloat("_Turn", Turn);
             var previous = RenderTexture.active;
             // A slow capture frame should not skip the start of the color drain.
             if (page == null) Sketch();
@@ -285,7 +291,7 @@ namespace PirateGame
             eyes = null;
             captured = false;
             Back();
-            elapsed = lift = turn = backHover = 0;
+            elapsed = lift = keysTime = backHover = 0;
             hover = Vector4.zero;
             ReleaseSource();
             pen.SetTexture("_Page", null);

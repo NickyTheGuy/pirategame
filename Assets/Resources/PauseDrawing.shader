@@ -16,7 +16,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
         float4 _InkRect[6], _InkSample[6];
         float4 _Quill; // atlas texel size, pen start and absorption time
         float4 _Hover, _LeafCenters;
-        float _HeaderY, _BackHover, _Turn;
+        float _HeaderY, _BackHover, _Turn, _ListProgress;
         sampler2D _Keys;
         float4 _Sheet; // texel size, rows per column, total entries
         float4 _KeyColumns; // left and right column origins, shared extent
@@ -298,6 +298,15 @@ Shader "Hidden/PirateGame/PauseDrawing"
             return 1.32*progress + (_Quill.w-1.32)*smoothstep(.68,1,progress);
         }
 
+        // Each neighbour carries its own pen time so a stroke cannot bleed
+        // into a nearby loop before it has been written.
+        float3 keyDeposit(float2 at, float2 dx, float2 dy, float clock)
+        {
+            float2 mark = tex2Dgrad(_Keys,at,dx,dy).rg;
+            float age = clock - .105 * mark.g / max(mark.r,.0001);
+            return mark.r * smoothstep(float3(0,.018,.05),float3(.08,.14,.215),age);
+        }
+
         float3 keyList(float3 paper, float2 p, float2 stepX, float2 stepY)
         {
             float extent = _KeyColumns.z;
@@ -315,19 +324,31 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float2 local = float2(x-left,p.y-(127+row*pitch+29));
             if (local.x < -2 || local.x > span+2) return paper;
 
-            // Reveal the pen paths in overlapping lines down the two columns.
-            float start = .52 + .19*(row/_Sheet.z) + .048*column + .044*side;
-            float t = saturate((_Turn-start)/.19);
-            if (t <= 0) return paper;
+            // One front crosses the whole writing area, including the gutter.
+            // Blend the diagonal with the scene's irregular pen order.
+            float2 page = saturate(float2((p.x-_KeyColumns.x)/(_Lift.w-2*_KeyColumns.x),
+                                          (p.y-127)/731));
+            float order = lerp(dot(page,float2(.49,.51)),strokeOrder(page),.42);
+            float clock = _ListProgress - .215 - .46*order;
+            if (clock <= 0) return paper;
+
             float2 scale = _Sheet.xy/float2(sx,-sy);
             float2 uv = _Sheet.xy * sampleBox.xy + local*scale;
-            float2 mark = tex2Dgrad(_Keys,uv,stepX*scale,stepY*scale).rg;
-            if (mark.r <= 0) return paper;
-            float age = t*1.14-mark.g/mark.r;
+            float2 dx = stepX*scale, dy = stepY*scale;
+            float3 core = keyDeposit(uv,dx,dy,clock);
             float fibre = noise(p*float2(.8,2.4));
-            float coverage = saturate(mark.r*(1.55+.38*fibre))*smoothstep(0,.08,age);
-            float3 ink = side == 0 ? float3(.21,.125,.067) : float3(.135,.073,.034);
-            return GammaToLinearSpace(lerp(LinearToGammaSpace(paper),ink,coverage));
+            float pulp = noise(p*.52+13);
+            // A smaller spread than the headings keeps the counters open.
+            // First darken the nib, then draw ink out along the fibres.
+            float2 wick = scale*float2(.43+.36*pulp,.36+.28*fibre);
+            float2 across = float2(wick.x,-wick.y);
+            float2 spread = .25*(keyDeposit(uv+wick,dx,dy,clock).yz + keyDeposit(uv-wick,dx,dy,clock).yz
+                              + keyDeposit(uv+across,dx,dy,clock).yz + keyDeposit(uv-across,dx,dy,clock).yz);
+            float load = core.x*(.93+.19*fibre) + .17*core.y + .36*spread.x + (.18+.24*pulp)*spread.y;
+            if (load < .001) return paper;
+            float3 ink = side == 0 ? float3(.235,.15,.09) : float3(.15,.09,.048);
+            ink *= .78 + .25*pulp + .19*fibre;
+            return paper * GammaToLinearSpace(lerp(float3(1,1,1),ink,saturate(load)));
         }
 
         float3 lettering(float3 background, float2 uv)
@@ -335,7 +356,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float clock = _Timing.x - _Quill.z;
             float2 p = float2(uv.x*_Lift.w, (1-uv.y)*_Paper.y);
             float2 stepX = ddx(p), stepY = ddy(p);
-            [branch] if (_Turn > .52 && p.y >= 127)
+            [branch] if (_ListProgress > .215 && p.y >= 127)
                 background = keyList(background,p,stepX,stepY);
             // Work in the original label coordinates for both the arrow
             // and the heading, including the early bounds check on wide screens.

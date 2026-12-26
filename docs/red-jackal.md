@@ -176,6 +176,8 @@ After the first hover and shortcut captures, the director chose about 40% less e
 
 The director wanted the heading aligned with the first action and about 4% more space between the two lists. The **K** redraws directly above **Move**. The back arrow centres on the body of **Keys**, above the tail of the **y**. Resize the window with the list open and check that the arrow and title both take you back.
 
+The director wanted both lists to bleed in and out together across the sheet. Watch **Move** start first, then follow the ink across the gap to **Survey help**. The lettering darkens and spreads as it settles. Back or **Esc** reverses the strokes from their current point, including halfway through a word. The Mac preview allows 1.32 seconds to settle and 0.88 seconds to return. The arrow works while the last rows are still filling in.
+
 The director wanted a finer, looser hand. The labels now start at the upper left in overlapping strokes. Each stroke fades in as the nib moves, then spreads into the nearby fibres and keeps the extra width. The director asked for another 25% less bleed. The leaf uses the same nib, ink and edge treatment as the hovered word. Its stem aligns with the body of each label so the long tails on **y** and **j** don’t pull it down.
 
 Watch **Carry On** over the sea and **Adjust** over the cannon as the colour drains. The ink should darken the scene directly, with no pale backing around the letters. Hover, move away and return before the leaf has finished drawing to check that the pen can reverse smoothly.
