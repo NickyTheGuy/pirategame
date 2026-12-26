@@ -2,6 +2,23 @@
 
 Use the Bootstrap scene or the Windows client, then choose Singleplayer. The player starts between the aft guns and the steps. Turn around to climb to the wheel. To go below, walk forward around the mast to either side of the hatch. Drop into the opening near the mast or walk down from the bow end. Go around the mast post to reach the workbench. Walk up the stairs toward the bow to return. Jumping is limited to the upper deck because of the overhead beams.
 
+## Inventory
+
+Each sailor has ten private pack slots and five separate equipment slots. Press **I** while walking. Select gear and press **1–5** to place it in a numbered slot. While walking, use the same keys to ready an item or put it away. The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. The cutlass can be equipped. Each sailor starts with three [flintlocks](flintlocks.md) on **3–5**. Hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
+
+The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
+
+| Ship | Armory | Cannonballs | Loot |
+| --- | ---: | ---: | ---: |
+| Red Jackal | 9 | 2 | 5 |
+| British patrol brig | 4 | 3 | 7 |
+| British heavy brig | 5 | 4 | 9 |
+| British brigantine | 6 | 5 | 11 |
+
+The Jackal’s optional cargo hold adds eight loot slots. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
+
+Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass.
+
 ## Coordinates and gameplay
 
 The weather deck is the reference plane. Dimensions are in metres with the mast at the origin, +X starboard, +Z bow and +Y up. Hull length is 19 and beam is 5.70. The helm platform is at +0.45 and the hold floor is at -2.32. The wheel controls a persistent rudder and four sail settings. All four stations use the textured DeckCannon prefab in play and in the Shipwright. Look at a nearby free gun for the hand cursor and press E or left-click to take it. Press E to leave. The hold has one workshop position.
@@ -22,7 +39,7 @@ The authority samples the sea at five points each tick and shares the resulting 
 
 Press B in Singleplayer while away from the gun controls. Choose a marker or a slot below the inspection model. Drag to orbit, scroll to zoom and right-drag to pan. Select a fitting or Remove, then Apply refit. Revert clears the draft. B or Esc closes the panel. A draft stays available when you reopen it. A new voyage resets the loadout.
 
-Each of the four deck guns can be fitted independently. Removing one opens its walking space and disables gunnery there. Stand clear of an empty bay before reinstalling its equipment. The starter sloop has a single port-side bay below deck. Swap the workshop for pumps, infirmary, galley, powder room or cargo hold. The workshop cuts a patch from four seconds to three. Pumps clear 14 L per stroke instead of 10 L. The powder room shortens reload from 3.2 to 2.56 seconds. Sail changes and gun sizes appear aboard. The remaining performance and crew effects are planning values for future systems. Multiplayer keeps its shared starting loadout.
+Each of the four deck guns can be fitted independently. Removing one opens its walking space and disables gunnery there. Stand clear of an empty bay before reinstalling its equipment. The starter sloop has a single port-side bay below deck. Swap the workshop for pumps, infirmary, galley, powder room or cargo hold. The workshop cuts a patch from four seconds to three. Pumps clear 14 L per stroke instead of 10 L. The powder room shortens reload from 8 to 6.4 seconds. Sail changes and gun sizes appear aboard. The remaining performance and crew effects are planning values for future systems. Multiplayer keeps its shared starting loadout.
 
 The inspection panel renders the imported hull and fitted meshes. The below-deck view cuts through the starboard side to show the same equipment that appears in the world. Tools/JackalFittings.py contains the original Blender 5.3 source for the five additional modules, built for this project with the Red Jackal geometry helpers. The original workshop is part of the hull asset. Keep the shared Socket_Refit_01 pivot and the JackalPaint material names when exporting.
 
@@ -33,9 +50,33 @@ On foot, press **B** and choose **Crew**. Multiplayer opens the crew panel direc
 - **Damage control** sends the pirate down the stairs to patch hull damage and bail water. Press **H** on foot to try a leak in solo. Co-op practice hits require a server launched with `-repairPreview`.
 - **Fire** chooses a free cannon by walking time, reload and where the brig will be when the hire arrives. [The gunner](crew-gunner.png) turns the barrel, leads moving targets and keeps tracking through reloads. They aim at exposed planking from bow to stern and try intact canvas when the hull is out of reach. Ordinary limits and shot spread still apply.
 - A brief roll out of view keeps the gunner at their post. A sustained better shot can draw them to another gun after reload. If a player takes a gun before the hire arrives, the hire looks for another. Turn broadside if no gun can bear.
-- **Stand by** is the starting order. It releases a station or unfinished patch and sends the hire back on deck. Completed work and shots in flight remain.
+- **Stand by** is the starting order. It releases a station or unfinished patch and sends the hire back on deck. Completed work and shots in flight remain. Idle hands walk their side of the hatch and scan the water. A new assignment takes priority.
 
-All four hire types can perform either job. The physician uses the existing Surgeon skill and carries a bottle of rum. No medical or sailing order is implemented. The captain, gunner and shipwright on each British brig are passive and have no hit colliders. They move with the hull as it sinks or resets.
+### Crews under fire
+
+Hire two sailors and leave one on **Stand by**. Fire a flintlock close to the idle hand, then give the other **Fire**. Watch the gunner sight along the barrel, brace, bend to load and heave the carriage forward. Turn toward the patrol at half sail to see the British gunners cross to the engaged side. At anchor, their crews walk the deck and react to shots but never open fire.
+
+Both crews glance toward gunfire, [duck and move clear of close shots](crew-duck.png) when free. Look for a raised forearm, bent knees and a longer recoil pose. A working sailor can flinch without losing the job or delaying the next shot. A direct cannon hit still interrupts work.
+
+Watch the sailors beside a plank when a cannonball hits [the Jackal](crew-splinters.png) or [a British brig](british-splinters.png). Within about three metres, free hands duck and cover their faces. A little farther out, up to about five metres, they flinch and turn away. Gunners keep their grip during the stroke and riflemen tuck behind the stock. Splinters cause no extra damage. The server measures distance from the hit on that ship and sends the reaction with the sailor’s pose.
+
+On both ships, the gun rolls in and levels as the gunner steps around the wheels. The gunner seats the ball and opens both hands. [Fingers and thumbs close around the rammer](british-grip.png) before it lifts. The gunner pushes, draws back about 24 cm for a [second tamp](crew-ramrod.png), withdraws the rammer and opens both hands to let go. The gun returns to the tracked aim. The full reload takes 8 seconds, or 6.4 seconds with the powder room in solo play. Players keep control of their own sights when they take a gun.
+
+The server sends positions, facing and reactions with the watch snapshots. Aim previews have no effect. The short walks, stance clearance and reaction distances are first-pass tuning. One gunner still serves the smallest British battery, alternating between the two carriages on a side. The broadside can continue while the sailor is crossing.
+
+All four hire types can perform either job. The physician uses the existing Surgeon skill and carries a bottle of rum. No medical or sailing order is implemented.
+
+## Character health
+
+Each player, hire and British sailor starts with 100 health. **Tab** shows your health, and the gauge stays visible while wounded. Living sailors block movement on the same deck. Cannonballs stop on the first sailor or solid ship part they hit. The same deck-relative capsule follows a sailor at the wheel, at a gun or on the stairs. Aiming and the optional shot guide cause no damage.
+
+The director chose 90 damage per direct hit. Survivors lose their station, slide up to 2 m in the shot’s direction and cannot act for 2.5 seconds. The injured player’s view blurs. Rails, fittings and other sailors can shorten the slide. A direct hit at 90 health or less kills immediately. Players and hires return with full health after 10 seconds. Players keep their pack, and hires resume their orders. A released wheel keeps its setting. There is no passive healing.
+
+Compare the gameplay camera [during the stun](health-stunned.png) and [after recovery](health-recovered.png) in the solo health drill.
+
+The director chose to keep fallen sailors on deck until they respawn or their ship is replaced. You can walk and shoot past them. The view drops with the local player. Other players see a fall on the existing simplified player model. See [hit reactions and falls](flintlocks.md#hit-reactions-and-falls) for the pistol drill.
+
+Try the port aft gun at spawn. Aim just above the near rail at the gunner aft of the mast on the 21 m brig. The moored crews are targets for practice. To see a change in return fire, take the wheel and tap **W** twice to meet the moving patrol. Its smallest ship has one gunner for both sides. On the larger ships each gunner serves the port and starboard guns at their post. A disabled gunner stops only those guns. Shots already in flight continue. The director chose to keep dead British sailors out until their ship is replaced. The captain and shipwright have no separate combat orders yet.
 
 ## Damage control
 
@@ -63,9 +104,19 @@ The server or offline session owns the simulation. Incoming hull shots call `Dec
 
 ## Practice gunnery
 
-Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. Press E to step away at any time. A fired gun reloads on its own over 3.2 seconds, so another sailor can take over. Ammunition is unlimited.
+Look at a free gun and left-click or press E to take it. Aim with the mouse or arrow keys, then left-click to fire. You can aim throughout the reload. Early clicks do not queue shots. Press E to step away at any time. A fired gun reloads on its own over eight seconds, so another sailor can take over. Ammunition is unlimited.
 
 The camera looks down the barrel. The hollow ring represents the gun's spread. It stays the same size through aiming, waves and reload. All current guns share a 1.1° half-angle. Guns elevate to 34° to reach high canvas. The ball inherits the muzzle's motion, then travels independently under gravity and air resistance. A wave can intercept a low shot.
+
+Watch the [flash at the muzzle](cannon-recoil.png), then follow the ball through the thinning smoke. The sight kicks briefly and settles within a quarter of a second. The jolt has no effect on the shot. From the deck, watch the wheels roll back and the breeching rope pull tight. After the second tamp the crew takes up the slack and runs the gun back out in two heaves. The carriage settles before the next shot.
+
+The movement draws on the USS Constitution Museum’s accounts of [breeching during gun drill](https://ussconstitutionmuseum.org/wp-content/uploads/2018/09/Sailors-Stories-Wentworth-Exercising-the-Guns.pdf#page=2) and [running the guns in and out](https://ussconstitutionmuseum.org/2014/03/07/a-gun-by-any-other-name/). The game compresses a crew’s work into one gunner and the existing reload time.
+
+At a nearby gun, listen for the sharp crack, rolling boom and creak as the rope checks the carriage. The ball goes in, the rammer scrapes and knocks twice, then the wheels rumble back to the port. The sounds follow each gun’s reload, including the powder room bonus. Leaving the gun or ordering **Stand by** silences the tools while the boom and carriage can finish. Across the water the boom reaches you after the flash and the small handling sounds drop away.
+
+Watch where the ball lands. A [plank hit](cannon-splinters.png) throws pale, sharp splinters and darker chips, with a heavy crack and smaller taps as the pieces fall. A [direct water strike](cannon-splash.png) throws up a plume that falls back into a patch of foam. A skip leaves a low fan and a shorter slap. Keep following the ball for its final impact. Sounds from either crew’s shots come from the contact points, with quieter, later arrivals across the water.
+
+The [16 mono WAV files](../Assets/Resources/CannonAudio) are original game effects edited by Codex. Four OpenAI Sound recordings supplied the cannon fire, distant report, carriage motion and loading. The edits layer in the project’s [wooden rod sounds](flintlocks.md), with cuts, fades, pitch and level changes. Two more original Sound effects supplied the splitting oak and deep splash. The three impact clips use layered cuts of those recordings, including a short, higher splash for a skip. The [National Park Service cannon demonstration](https://www.nps.gov/media/video/view.htm?id=DB7AEB35-BF0F-7EB9-6F868E162D3061DE) was a reference for the boom. The project stores the WAVs in Git LFS. No outside recordings or separate public licence are included.
 
 For testing, enable **Settings → Cannon guide (debug)** from the main menu. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
 
@@ -73,11 +124,13 @@ For testing, enable **Settings → Cannon guide (debug)** from the main menu. It
 
 Three British targets lie abeam to port with their bows parallel to the Jackal. Take the wheel and turn left to inspect them. Keep near the starting line to avoid the [armed patrol](first-battle.md). The ships remain moored while they ride the swell.
 
-| Tier | Hull | Length | Distance to port | Guns per side |
-| --- | --- | --- | --- | --- |
-| I | Patrol brig | 21 m | 38 m | 2 |
-| II | Heavy brig | 26 m | 90 m | 3 |
-| III | Naval brigantine | 30 m | 142 m | 6 |
+| Tier | Hull | Length | Distance to port | Guns per side | Riflemen |
+| --- | --- | --- | --- | --- | --- |
+| I | Patrol brig | 21 m | 38 m | 2 | 1 |
+| II | Heavy brig | 26 m | 90 m | 3 | 3 |
+| III | Naval brigantine | 30 m | 142 m | 6 | 7 |
+
+Look for a [rifleman](muskets.md#british-riflemen) in red at the opening in the near rail of the patrol brig. The same complement serves on each moving ship. Watch for a [musket volley](muskets.md#close-passes) when the patrol closes to 20 m. The captain, shipwright and gunners keep their own posts.
 
 The second set sails in tier order with 58 m between stations along the lead ship’s wake. The patrol follows the same route around turns. The next ship keeps its place if one sinks. A replacement waits until its slot is clear. Only the moving patrol fires. Watch for a [short burst of wood chips](hull-impact.png), spray near the waterline and the hull listing toward the damaged side. All six hulls use the Jackal’s flooding rules. The British crews do not repair or bail yet. Solid fittings and spars interrupt shots without opening hull leaks. Fine rigging and flags let balls through. The brig sinks when its hold fills. Allow about 13 seconds from the start of sinking for a new brig. Its return waits if another hull is at its starting point. Hulls slide past each other using approximate waterline sections. Cannonballs sweep against the actual moving meshes. After first touching a wave, round shot continues up to 4 m along its entry direction. It slows to half its entry speed over that distance. A near splash can still punch through fresh planks. A deeper hit may need a follow-up. Both crews and the debug guide use these rules.
 
@@ -89,7 +142,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 15 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British tier has a separate snapshot with both hulls, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 33 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -113,7 +166,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 ## Handwritten pause preview
 
-Press **Esc** while walking, at a cannon or at the helm. The current view drains to gray and turns into an ink drawing. Press **Esc** again to resume, or reverse the transition mid-stroke. Solo play resumes halfway through the return. A multiplayer crew keeps playing throughout.
+Press **Esc** while walking, at a cannon or at the helm. If the pack, sea chest or Shipwright is open, **Esc** closes that panel first. The next press turns the current view into an ink drawing. Press **Esc** again to resume, or reverse the transition mid-stroke. Solo play resumes halfway through the return. A multiplayer crew keeps playing throughout.
 
 The director chose the [journal hand](journal-hand.md) for this pass. The supplied layout puts **Carry On** halfway down the left edge and groups **Adjust**, **Keys** and **Abandon** at the lower left. These labels are visual only. Use the main menu for settings. Hover, actions and a potential Old English treatment remain open for the director.
 
@@ -121,9 +174,18 @@ After reviewing the first capture, the director asked for a finer, looser hand. 
 
 The director requested a 20% faster transition with a quicker middle and gentler ends. The first pen stroke starts 150 ms into the drawing. The lower entries follow at short intervals. The paper reaches full opacity at 1.15 seconds, 200 ms before the last background strokes. The ink then keeps spreading for two more seconds. The full return takes about 0.52 seconds and can start at any time. Slow frames can extend the opening.
 
-Mac playtests covered repeated Esc presses, reversing the fade, resizing to 960 × 540 and walking before the fade ended. In a 1440 × 900 cannon capture, all four words gained ink during settling and then held still. A second sailor kept moving on a local dedicated server. The journal checks passed. Windows rendering and the director’s review of the new pacing remain open.
+Mac playtests covered closing the inventory with Esc, reopening the drawing, reversing the fade, resizing to 960 × 540 and walking before the fade ended. In a 1440 × 900 cannon capture, all four words gained ink during settling and then held still. A second sailor kept moving on a local dedicated server. The journal checks passed. Windows rendering and the director’s review of the new pacing remain open.
 
 ## Verification
+
+- Add `-recoilClip` to `-solo -watchTest` for a fixed view of the Jackal’s full cycle and the British broadside. Add it to `-solo -cannonTest` to check the flash, sight recovery and visibility of the first hit. The graphical player writes 24 fps frames to `Builds/Watch` or `Builds/Sight`. Use separate working directories to keep earlier captures.
+- With stereo audio, add `-soundCheck` to either clip command to check the peak and save the listener mix as interleaved 32-bit float PCM in `Cannons-<rate>-<channels>.f32`. The watch drill checks that **Stand by** cuts off an active rammer stroke. For multiplayer, run two graphical clients with `-cannonTest -soundCheck` in separate working directories against a fresh `-server -mooredDrill`. Each client checks for the other gun’s blast, reload and impact.
+- Run `-solo -cannonTest -impactClip -soundCheck` in a fresh working directory for two 24 fps sight captures. The player writes frames under `Builds/Timber` and `Builds/Water`, records matching PCM files prefixed with `Timber` and `Water`, and logs the frame of each contact. Run `-solo -skipTest -soundCheck` with graphics to check the order and playback of the skip and the final splash or hull strike.
+
+- Run `-solo -splinterTest` to see one hit on the Jackal followed by one on a moored British brig. The drill stages the last few metres of both shots, checks the reactions and recovery, then exits. A graphical run saves deck and close views under Builds. Add `-splinterClip -soundCheck` for 24 fps frames and the listener mix. To check replication, launch `-server -splinterTest` and two clients with `-connect 127.0.0.1 -splinterTest` in separate working directories.
+- Run `-solo -watchTest` to check a flintlock near a hire, movement, a nearby cannon blast, two shots, both tamps and release during reload. The drill brings the patrol alongside with the gunner on the engaged side. A graphical run saves the poses under `Builds/Watch*.png` and checks the open and closed finger poses and measures both palms against the shaft on both crews. It also checks all five working rigs with the three gun sizes. Add `-watchClip` to record the sequence as 24 fps frames in `Builds/Watch`.
+
+- Launch `-solo -healthTest` for a scripted hit at the gun, blurred vision, recovery, a lethal hit and return to the deck. It exits automatically. The graphical run saves Stunned, Recovered and Returning under Builds. For co-op use a private `-server -healthTest` and two matching `-connect 127.0.0.1 -healthTest` clients. Both should report **Health test passed**. The drill stages incoming shots and checks body collision, helm release, a reachable shot from the Jackal, all British posts, hire recovery and independent gun pairs. The solo run also checks ship replacement. Use the broadside drill to verify actual firing on each side after a gunner dies.
 
 - Run `-solo -broadsideTest` for a repeatable close-range sample, an interrupted volley, reload and damage checks, then a live half-sail pass. The graphical client saves `Builds/RollingBroadside.png`. Add `-broadsideClip` in solo to capture 11 seconds of the pass at 24 fps as numbered PNGs under `Builds/Broadside`. Start a fresh dedicated server and join with two `-connect 127.0.0.1 -broadsideTest` clients. Compare the incoming shot results after the helm handoff and look for **Broadside test passed** on each.
 
@@ -165,13 +227,41 @@ Mac playtests covered repeated Esc presses, reversing the fade, resizing to 960 
 
 ## Art source
 
-The seven original rigged characters, their tools and palette were created for this project by Codex from the director's chosen crew concepts. Run Blender 5.3 from the project root with `-b --factory-startup -P Tools/CrewModels.py` to regenerate the FBXs and palette in Assets/Shipwright/Resources/Hands and the editable Crew.blend in the adjacent CrewModels folder. This replaces existing exports. Save any hand edits separately first. The models use the same palette in Unity and Blender. No third-party character assets were added. Confirm redistribution rights before publishing.
+The director chose Weathered (B) and the hand studies, then approved the Red Jackal gunner in motion. The player, sailor, gunner, shipwright and physician use this style in the deck view. The four hires also use these meshes in Crew. After reviewing the [marine’s musket drill](muskets.md#british-riflemen), the director chose the same treatment for the rest of the British watch.
+
+The British gunner wears a blue cap, a striped waistcoat over rolled sleeves and a red neckerchief. The captain wears the cocked hat and ochre waistcoat with the embroidered buttonholes from the first coat study. The shipwright keeps the blue shirt, leather apron, square, mallet and tea bowl. The round shot, telescope and tea bowl disappear when those hands are needed for work or combat. The shipwright carries his tools on his apron. His orders are unchanged.
+
+Compare the [staged crew lineup](jackal-lineup.png) and [flintlock grip study](jackal-grip.png) with the [first-person view in a two-player session](jackal-coop.png). The lineup shows all five models together for review. The normal crew limit still applies in play.
+
+The [British lineup](british-lineup.png) shows the gunner, captain, shipwright and marine at rest. Compare the [player’s view during boarding](boarding-deck.png) with a [close-up of the kneeling gunner](gunner-kneeling.png). Look for the rolled sleeve above his bent elbow and the marine’s coat lifting over his knee.
+
+### Clothing in motion
+
+The player and both crews use fitted waists and sleeves that gather at bent elbows. The physician, captain and marine have split coat panels. A raised knee lifts the front on that side. The back can swing out on a retreating leg. Each shipwright wears a continuous leather apron that shares the lift across its width. The sailor’s and gunner’s loose sash ends settle after a step. These effects follow the visible pose locally. They have no effect on aim, collisions or orders.
+
+For reference, [ClothCap](https://clothcap.is.tue.mpg.de/) tracks garments separately on moving people. [CAPE](https://cape.is.tue.mpg.de/dataset.html) shows how the shoulder area changes during arm rotation. [Motion Guided Deep Dynamic 3D Garments](https://arxiv.org/abs/2209.11449) considers recent movement when predicting loose cloth. Our rigs approximate these effects with skin weights, elbow shapes and a few extra joints. Tight contact between layers or tools can still cause small intersections.
+
+Use a graphical client in an empty working folder. Run `-solo -wardrobeStudy` for 33 stills under `Builds`, or add `-filmWardrobe` for 648 full HD frames at 24 fps. The three groups start at 0, 9 and 18 seconds. Check the player’s reach, both aprons at mid-stride and the marine’s forward knee. These are staged actions on deck. For the two live cannon crews run `-solo -watchTest -watchClip`. For deck contact on all nine rigs run `-solo -fallTest -riflemanDrill -poseStudy`.
+
+### Rebuilding and checking the models
+
+Save hand edits separately before regenerating exports. Run Blender 5.3 from the project root.
+
+- Use `-b --factory-startup -P Tools/JackalGunner.py -- Player` to replace `Assets/Shipwright/Resources/Hands/Player.fbx` and write the editable `Builds/Player/Player.blend`. Substitute `Sailor`, `Gunner`, `Shipwright` or `Physician` to rebuild just that role. Keep the four PNGs alongside the FBXs. The importer reads each horizontal UV tile as a material slot and combines the spread, curl and closed poses for each hand.
+- Pass `BritishGunner`, `Captain`, `BritishShipwright` or `BritishRifleman` to the same script for the patrol. Each writes its own FBX and editable file in `Builds/<role>/<role>.blend`. Use `-b --factory-startup -P Tools/CrewModels.py` for the shared palette and tools. The combined `Crew.blend` keeps the older blockouts for reference. This command no longer exports any characters.
+- Run `-solo -riflemanTest -patrolStudy` on a graphical client for a staged lineup, close views and a second lineup with muskets. It checks that the watch props stow and return, then measures [hand placement](muskets.md#british-hand-positions) on the posed meshes in carry and aim. Run `-solo -watchTest -patrolStudy -soundCheck` to capture the British gunner’s reload at 24 fps under `Builds/Watch` and record the game audio in the working directory.
+- For firearm grips run Blender in background mode with the original `Flintlocks.blend` and then `BritishMuskets.blend`, each with `-P Tools/ExportLoadingHands.py`. The two generated pose tables in `Assets/Editor` include hand UVs and trigger weights. Regenerate both when changing the table format and update `FirearmRig` in the same change.
+- The Windows client accepts `-solo -pistolTest -crewStudy` for staged deck portraits, all six holds, a reload for each family and a wrist alignment check. Use `-solo -pistolTest -actionClip -allFrames -soundCheck` for the first-person film. Run each in its own working folder.
+
+Codex authored these character meshes and poses for this project. OpenAI image generation supplied `GunnerHide.png`, `GunnerHands.png`, `JackalFaces.png` and `JackalWeave.png` from the project's Weathered lineup and hand study, plus `MarineCloth.png` and `PatrolFaces.png` from the British concepts. The grips use the existing project weapons and hand meshes. No third-party character assets were added. Confirm redistribution rights before publishing.
 
 Unity imports `Assets/Shipwright/Resources/ShipFinish.rigfinish` to bake shared wood and metal textures, relief maps and decorative meshes. ShipNormals smooths curved surfaces and projects metal textures on the two ships and the lower deck fittings. Keep the gun parts on their original materials. The gameplay camera uses FXAA when post-processing is on and no other anti-aliasing mode is selected.
 
+The Jackal has a 1.30 m walkable opening above the hold stairs. The model importer fits the deck seams, coaming, rails and treads to the inset in DeckLayout. It also leads the two low lines over the shrouds to leave headroom for the [shared boarding plank](boarding.md). When changing the source FBX, check those named parts and run the walk and boarding tests.
+
 ShipInlays places the compass roses, hatch straps, brass vents and room details in deck coordinates. They have no colliders. The original hulls and canvas still define shot contacts. The compass and gauges are decorative. After editing ShipInlays, reimport ShipFinish.rigfinish and check all six rooms both aboard and in the refit panel with `-solo -refitTest`.
 
-The three British vessels are original Pirate Game art made in Blender by Codex for the director, reusing the project’s gun, helm, paint and crew designs. The director chose the hulls and batteries, plain sails, an ordered inspection line and a second armed patrol. The source models have furnished interiors. Walking or transferring onto other ships remains separate work.
+The three British vessels are original Pirate Game art made in Blender by Codex for the director, reusing the project’s gun, helm, paint and crew designs. The director chose the hulls and batteries, plain sails, an ordered inspection line and a second armed patrol. After a successful [boarding](boarding.md), the after stairs lead down to each ship’s prize cargo.
 
 The local BritishBrigs folder contains Patrol.blend, Heavy.blend and Brigantine.blend. To update all three runtime assets, use Blender 5.3 with `-b --factory-startup -P Tools/ExportFleet.py -- path/to/BritishBrigs` from the project root. The exporter bakes the opening trim and removes the posed watch. The game places its own crew and simulates flags. The FBXs use Git LFS. Keep their matching meta files, texture names and UV grids. The original BritishPatrol package is retained for earlier builds. No external meshes or textures are included. Confirm redistribution rights before publishing.
 

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using PirateGame.Shipwright;
 
@@ -13,7 +14,7 @@ namespace PirateGame
         Material basePaint, ocean, sky;
         Mesh water;
         Texture2D holdWidths;
-        Transform surface;
+        Transform surface, skyBox;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
         SurfaceWaves waves;
         SeaReflection reflection;
@@ -78,17 +79,18 @@ namespace PirateGame
             Capture("Deck");
         }
 
-        public void Capture(string name)
+        public void Capture(string name,int width=1280)
         {
             System.IO.Directory.CreateDirectory("Builds");
             var camera = Camera.main;
-            var target = RenderTexture.GetTemporary(1280, 720, 24);
+            int height=width*9/16;
+            var target = RenderTexture.GetTemporary(width, height, 24);
             var previous = RenderTexture.active;
             camera.targetTexture = target;
             camera.Render();
             RenderTexture.active = target;
-            var image = new Texture2D(1280, 720, TextureFormat.RGB24, false);
-            image.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            var image = new Texture2D(width, height, TextureFormat.RGB24, false);
+            image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
             camera.targetTexture = null;
             RenderTexture.active = previous;
             RenderTexture.ReleaseTemporary(target);
@@ -123,6 +125,7 @@ namespace PirateGame
             RenderSettings.ambientLight = new Color(.65f, .71f, .81f);
 
             var horizon = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            skyBox = horizon.transform;
             horizon.name = "Sea and sky";
             Destroy(horizon.GetComponent<Collider>());
             horizon.transform.localScale = Vector3.one * 600;
@@ -135,6 +138,7 @@ namespace PirateGame
             renderer.sharedMaterial = sky;
             CreateSurface();
             viewer = camera.transform;
+            RenderPipelineManager.beginCameraRendering += BlurPlayer;
             session = GetComponent<DeckSession>();
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = surface.gameObject.layer = waterLayer;
@@ -167,7 +171,22 @@ namespace PirateGame
             ocean.SetFloat("_Archipelago", active ? 1 : 0);
         }
 
-        // Closely spaced vertices around the hull, widening continuously towards the horizon.
+        internal void SurveyWater(Ocean.Frame frame, Vector3 centre)
+        {
+            skyBox.position = viewer.position;
+            ocean.SetFloat("_Survey", 1);
+            surface.position = frame.ToDeck(centre);
+            ocean.SetVector("_Voyage", new Vector4(centre.x, centre.z, frame.Time, Ocean.Level));
+            dial.Show(false,0);
+        }
+
+        internal void EndSurvey()
+        {
+            skyBox.position = Vector3.zero;
+            ocean.SetFloat("_Survey", 0);
+        }
+
+        // Closely spaced vertices around the hull, widening towards the horizon.
         void CreateSurface()
         {
             const int n = 449;
@@ -194,7 +213,7 @@ namespace PirateGame
                 name = "Swell", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
                 vertices = points, triangles = triangles
             };
-            water.bounds = new Bounds(Vector3.zero, new Vector3(20000, 16, 20000));
+            water.bounds = new Bounds(Vector3.zero, new Vector3(80000, 16, 80000));
             water.UploadMeshData(true); // Only the vertex shader moves the surface.
             surface = new GameObject("Ocean surface").transform;
             surface.gameObject.AddComponent<MeshFilter>().sharedMesh = water;
@@ -341,6 +360,14 @@ namespace PirateGame
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
             ocean.SetFloat("_Foundering", state.Foundering);
+            var battle=session.ActionAboard;
+            bool aboard=battle.Stage==Boarding.Phase.Victory;
+            ocean.SetFloat("_Boarded",aboard ? 1 : 0);
+            if(aboard)
+            {
+                var pose=battle.Relative(sea,session.Range.Brigs[battle.Ship]);
+                ocean.SetMatrix("_ToPrize",Matrix4x4.TRS(pose.position,pose.rotation,Vector3.one).inverse);
+            }
             daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
             for (int i = 0; i < marks.Length; i++)
             {
@@ -414,29 +441,86 @@ namespace PirateGame
         }
 
 
-        public Transform MakeSailor(ulong id, Vector3 feet)
+        // Remote players have a simpler silhouette than the hired crew.
+        // Hinge the existing parts at the hips, knees and shoulders.
+        internal sealed class Shipmate
         {
-            parent = new GameObject($"Sailor {id}").transform;
-            parent.position = feet;
-            var coat = id % 2 == 0 ? "BA3930" : "1B757A";
-            foreach (int sign in new[] {-1,1})
+            internal const float SeatAt=.58f, ShoulderAt=.85f;
+            internal Transform Root;
+            internal PirateModel Rig;
+            internal Transform body => Rig.Torso;
+            internal bool Down { get; private set; }
+
+            internal void Show(Vector3 feet,float yaw,CharacterHealth health,float blend)
             {
-                Part("Boot", new Vector3(.12f*sign,.33f,0), new Vector3(.19f,.66f,.26f), Tar);
-                Part("Sleeve", new Vector3(.31f*sign,1,0), new Vector3(.14f,.59f,.21f), "FFDEAE");
+                var previous=Root.position;
+                Root.SetPositionAndRotation(health.Dead ? feet : Vector3.Lerp(previous,feet,blend),
+                    Quaternion.Euler(0,yaw,0));
+                Down=health.Dead;
+                if(Down)
+                {
+                    Rig.FreeArm(true);
+                    Rig.FreeArm(false);
+                    Rig.Fall(health,Vector3.zero,0,null,-1,Root);
+                }
+                else
+                {
+                    Rig.Root.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+                    Rig.MovePlayer(Root.position-previous,health.Disabled);
+                }
             }
-            Part("Coat", Vector3.up*.99f, new Vector3(.49f,.76f,.32f), coat);
-            Part("Belt", Vector3.up*.87f, new Vector3(.52f,.11f,.36f), Tar);
-            Part("Head", Vector3.up*1.53f, Vector3.one*.42f, "BC744D", PrimitiveType.Sphere);
-            Round(Vector3.up*1.68f,.34f,.055f,Tar);
-            Round(Vector3.up*1.77f,.22f,.16f,Tar);
-            Round(Vector3.up*1.74f,.23f,.05f,Trim);
-            return parent;
         }
 
-        void LateUpdate() => reflection?.Align(session.Sea);
+        internal Shipmate MakeSailor(ulong id, Vector3 feet)
+        {
+            parent=new GameObject($"Sailor {id}").transform;
+            parent.position=feet;
+            var rig=new PirateModel(PirateModel.Player,parent,(int)id);
+            rig.MovePlayer(Vector3.zero,false);
+            return new Shipmate { Root=parent,Rig=rig };
+        }
+
+        Volume injury;
+        readonly StunBlur blur = new();
+        Vignette edges;
+
+        void BlurPlayer(ScriptableRenderContext context, Camera camera)
+        {
+            if (blur.Strength > 0 && camera.transform == viewer)
+                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
+        }
+
+        void LateUpdate()
+        {
+            reflection?.Align(session.Sea);
+            var health = session.LocalHealth;
+            bool active = health.Disabled && !session.Hull.Lost;
+            if (!active && !injury) return;
+            if (!injury)
+            {
+                injury = gameObject.AddComponent<Volume>();
+                injury.isGlobal = true;
+                injury.priority = 100;
+                edges = injury.profile.Add<Vignette>();
+                edges.smoothness.Override(.84f);
+            }
+            injury.weight = active ? 1 : 0;
+            blur.Strength = 0;
+            if (!active) return;
+            float intensity = Mathf.SmoothStep(0,1,Mathf.Clamp01(health.Remaining/.65f));
+            if (!health.Dead) blur.Strength = intensity;
+            edges.color.Override(health.Dead ? Color.black : new Color(.24f,.015f,.01f));
+            edges.intensity.Override((health.Dead ? .88f : .37f)*intensity);
+        }
 
         void OnDestroy()
         {
+            RenderPipelineManager.beginCameraRendering -= BlurPlayer;
+            if (injury)
+            {
+                Destroy(edges);
+                Destroy(injury.profile);
+            }
             swallowtail?.Close();
             reflection?.Dispose();
             waves?.Dispose();

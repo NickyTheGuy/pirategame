@@ -1,0 +1,319 @@
+using PirateGame.Gunnery;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object=UnityEngine.Object;
+
+namespace PirateGame
+{
+    // Each weapon family shares a grip across its three finishes.
+    internal sealed partial class FirearmView
+    {
+        readonly Camera eyes;
+        readonly bool firstPerson;
+        readonly Transform root;
+        readonly Shipwright.PirateModel sailor;
+        Transform grip;
+        readonly Material finish;
+        readonly GunEffects effects;
+        readonly FirearmSound sound;
+        Transform model, cock, steel, trigger, rammer;
+        Vector3 muzzle, pan, rodTip;
+        Item shown;
+        float lastShot=-10, raised, draw;
+        internal bool Visible=>root.gameObject.activeSelf;
+        internal bool HandlingSound=>sound.Handling;
+        internal Item Shown=>shown;
+
+        public FirearmView(Camera camera,DeckView.Shipmate player,Transform parent)
+        {
+            eyes=camera;
+            firstPerson=player==null;
+            sailor=player?.Rig;
+            root=new GameObject("Firearm grip").transform;
+            root.SetParent(firstPerson ? camera.transform : player.Root,false);
+            finish=new Material(Resources.Load<Shader>("Pistols/Flintlock"));
+            finish.SetFloat("_InHand",firstPerson?1:0);
+            finish.SetTexture("_Hands",Shipwright.PirateModel.Clothing(Shipwright.PirateModel.Player,1));
+            finish.SetTexture("_Weave",Shipwright.PirateModel.Clothing(Shipwright.PirateModel.Player,2));
+            var emitter=new GameObject("Powder and impact");
+            emitter.transform.SetParent(parent,false);
+            effects=emitter.AddComponent<GunEffects>();
+            sound=new FirearmSound(root,emitter.transform,firstPerson);
+            root.gameObject.SetActive(false);
+        }
+
+        Transform Mount(string name) => Mount(name,root,finish);
+
+        // The watch uses the same grip axes and metre scale as a remote player.
+        internal static Transform Mount(string name,Transform root,Material finish)
+        {
+            var piece=Object.Instantiate(Resources.Load<GameObject>(name),root,false).transform;
+            var forward=piece.Find("Forward").position-piece.position;
+            var up=piece.Find("Up").position-piece.position;
+            piece.rotation=root.rotation*Quaternion.Inverse(Quaternion.LookRotation(forward,up))*piece.rotation;
+            piece.localScale/=forward.magnitude;
+            foreach(var mesh in piece.GetComponentsInChildren<MeshRenderer>())
+            {
+                mesh.sharedMaterial=finish;
+                mesh.shadowCastingMode=ShadowCastingMode.Off;
+                mesh.receiveShadows=false;
+            }
+            return piece;
+        }
+
+        void Swap(Item kind)
+        {
+            sound.Cancel();
+            reloadPose=0;
+            if(model)
+            {
+                model.gameObject.SetActive(false);
+                Object.Destroy(model.gameObject);
+            }
+            var name=ItemArt.FirearmAsset(kind);
+            bool longArm=Stack.IsMusket(kind), cutlass=Stack.IsCutlass(kind);
+            var folder=cutlass ? "Cutlasses/" : longArm ? "Muskets/" : "Pistols/";
+            if(!grip || longArm!=Stack.IsMusket(shown) || cutlass!=Stack.IsCutlass(shown))
+            {
+                if(grip)
+                {
+                    grip.gameObject.SetActive(false);
+                    Object.Destroy(grip.gameObject);
+                }
+                handPivot=support=null;
+                RestoreArms();
+                grip=Mount(folder+((longArm || cutlass) && !firstPerson ? "GripFar" : "Grip"));
+            }
+            finish.SetTexture("_Grain",Resources.Load<Texture>(folder+name));
+            model=Mount(folder+name+(firstPerson ? "" : "Far"));
+            shown=kind;
+            lastShot=-10;
+            draw=0;
+            if(cutlass)
+            {
+                if(paper) paper.gameObject.SetActive(false);
+                finish.SetVector("_PanLight",Vector4.zero);
+                finish.SetVector("_MuzzleLight",Vector4.zero);
+                triggerHand=grip.Find("Body").GetComponent<MeshRenderer>();
+                return;
+            }
+            muzzle=new Vector3(0,longArm ? .035f : .076f,Length(kind));
+            pan=new Vector3(.026f,muzzle.y-.002f,.116f);
+            rodTip=new Vector3(0,longArm ? .0068f : .0469f,muzzle.z-(longArm ? .07f : .007f));
+            cock=Pivot("Cock",new Vector3(.030f,muzzle.y-.020f,.071f));
+            steel=Pivot("Steel",new Vector3(.025f,muzzle.y-.005f,.134f));
+            trigger=Pivot("Trigger",longArm ? new Vector3(0,-.006f,.079f) : new Vector3(0,.034f,.073f));
+            rammer=Pivot("Rammer",rodTip);
+            FitHands(longArm);
+        }
+
+        void RestoreArms()
+        {
+            sailor?.FreeArm(true);
+            sailor?.FreeArm(false);
+        }
+
+        internal static float Length(Item kind)=>kind switch {
+            Item.Musket=>1.155f, Item.FineMusket=>1.106f, Item.OfficerMusket=>1.140f,
+            Item.Flintlock=>.374f, Item.FineFlintlock=>.405f, _=>.432f
+        };
+
+        internal void Strike(PistolSurface surface,Vector3 hit,Vector3 normal)
+        {
+            if(surface!=PistolSurface.Air) effects.BayonetImpact(surface,hit,normal);
+        }
+
+        // Full and lightweight art share hinge positions in grip space.
+        Transform Pivot(string label,Vector3 point)=>Pivot(model,root,label,point);
+
+        internal static Transform Pivot(Transform model,Transform root,string label,Vector3 point)
+        {
+            var part=model.Find(label);
+            var pivot=new GameObject(label+" pivot").transform;
+            pivot.SetParent(model,false);
+            pivot.SetPositionAndRotation(root.TransformPoint(point),root.rotation);
+            part.SetParent(pivot,true);
+            return pivot;
+        }
+
+        internal void Fire(Item kind,Vector3 eye,Vector3 aim,PistolSurface surface,Vector3 hit,Vector3 normal,Ocean.Frame sea,
+            bool audible=true)
+        {
+            bool held=Visible && kind==shown;
+            if(held) lastShot=Time.time;
+            var origin=held ? root.TransformPoint(muzzle) : eye+aim*.68f;
+            if(audible) sound.Fire(kind,origin);
+            effects.FirearmShot(origin,
+                held ? root.TransformPoint(pan) : eye+aim*.38f,held ? root.forward : aim,
+                held ? root.right : Vector3.Cross(Vector3.up,aim).normalized,
+                surface,hit,normal,Stack.IsMusket(kind),sea);
+        }
+
+        static float Ease(float t,float begin,float end)
+            => Mathf.SmoothStep(0,1,Mathf.InverseLerp(begin,end,t));
+
+        internal void Draw(Item kind,bool spent,float remaining,float thrust,float pitch,Ocean.Frame sea,bool sight,bool backhand=false)
+        {
+            if(kind==Item.Empty)
+            {
+                effects.DrawPistol(eyes.transform,sea);
+                if(Visible)
+                {
+                    sound.Cancel();
+                    reloadPose=0;
+                    root.gameObject.SetActive(false);
+                    RestoreArms();
+                    draw=raised=0;
+                    lastShot=-10;
+                }
+                return;
+            }
+            if(kind!=shown) Swap(kind);
+            if(!Visible) root.gameObject.SetActive(true);
+            bool longArm=Stack.IsMusket(kind);
+            float age=Time.time-lastShot;
+            float recoil=age-GunEffects.FlashAt;
+            float kick=Ease(recoil,.024f,.089f)*Mathf.Exp(-Mathf.Max(0,recoil-.089f)*9);
+            float settle=.003f*Mathf.Sin(sea.Time*2.1f);
+            draw=Mathf.MoveTowards(draw,1,Time.deltaTime*5);
+            float lift=Mathf.SmoothStep(1,0,draw);
+            raised=Mathf.MoveTowards(raised,sight && remaining==0 && thrust==0 ? 1 : 0,Time.deltaTime*6);
+            if(Stack.IsCutlass(kind))
+            {
+                CutlassPose(pitch,settle,lift,thrust,backhand);
+                effects.DrawPistol(eyes.transform,sea);
+                return;
+            }
+            if(longArm)
+                LongArm(pitch,settle,lift,kick,thrust);
+            else if(firstPerson)
+            {
+                float offset=Mathf.Min(1,eyes.aspect/1.45f);
+                root.localPosition=Vector3.Lerp(new Vector3(.249f*offset,-.241f,.397f),
+                    new Vector3(.021f,-.118f,.442f),raised)+
+                    new Vector3(0,settle-.17f*lift+.022f*kick,-.052f*kick);
+                root.localRotation=Quaternion.Euler(Mathf.Lerp(-7,-2,raised)+lift*42-kick*16,
+                    Mathf.Lerp(-19*offset,-2,raised),Mathf.Lerp(-11,0,raised)+kick*4);
+            }
+            else
+            {
+                root.localRotation=Quaternion.Euler(pitch-10+lift*54-kick*17,-7,0);
+                root.localPosition=new Vector3(.31f,1.29f,0)+root.localRotation*Vector3.forward*(.54f-.03f*kick);
+            }
+
+            float cycle=ReloadProgress(remaining);
+            Reload(cycle,longArm,settle);
+            sound.Draw(kind,cycle);
+            float pull=Ease(age,0,.023f)*(1-Ease(age,.11f,.245f));
+            float fall=age<.22f ? Ease(age,.014f,.046f) : spent ? 1 : 0;
+            float open=age<.22f ? Ease(age,.028f,.054f) : spent ? 1 : 0;
+            if(remaining>0)
+            {
+                fall=Mathf.Lerp(fall,.48f,Ease(cycle,.056f,.093f))*(1-Ease(cycle,.924f,.966f));
+                open*=1-Ease(cycle,.277f,.305f);
+            }
+            var basis=Quaternion.Inverse(model.localRotation);
+            trigger.localRotation=basis*Quaternion.Euler(17*pull,0,0);
+            cock.localRotation=basis*Quaternion.Euler(Mathf.Lerp(-12,23,fall),0,0);
+            steel.localRotation=basis*Quaternion.Euler(72*open,0,0);
+            // Only the grip has authored finger weights. A mesh without UV2
+            // can receive its grain UV in that channel in a player build.
+            if(pull>0 && (!longArm || cycle==0))
+            {
+                finger.SetVector("_Pivot",trigger.position);
+                finger.SetVector("_Pull",Rotation(Quaternion.AngleAxis(17*pull,root.right)));
+                triggerHand.SetPropertyBlock(finger);
+            }
+            else if((!longArm || cycle==0) && triggerHand.HasPropertyBlock()) triggerHand.SetPropertyBlock(null);
+            LightAt("_PanLight",pan,age-GunEffects.SparkAt,.075f);
+            LightAt("_MuzzleLight",muzzle,recoil,.094f);
+            effects.DrawPistol(eyes.transform,sea,age<.18f || cycle>0 ? root : null,muzzle,pan);
+            if(!firstPerson)
+            {
+                sailor.AimPlayer(longArm,pitch,cycle);
+                Sleeves(longArm,cycle);
+            }
+        }
+
+        void LightAt(string property,Vector3 local,float t,float life)
+        {
+            Vector4 p=root.TransformPoint(local);
+            p.w=t<0 ? 0 : Mathf.Clamp01(1-t/life);
+            finish.SetVector(property,p);
+        }
+
+        // The same pulse as the authoritative contact tick, followed by a slower recovery.
+        void LongArm(float pitch,float settle,float lift,float kick,float thrust)
+        {
+            float age=DeckSession.ThrustSeconds-thrust;
+            float jab=Mathf.SmoothStep(0,1,age/DeckSession.ContactDelay)*Mathf.SmoothStep(0,1,thrust/.41f);
+            if(firstPerson)
+            {
+                float offset=Mathf.Min(1,eyes.aspect/1.45f);
+                var rest=new Vector3(.244f*offset,-.215f,.279f);
+                var sight=new Vector3(.003f,-.131f,.242f);
+                var gripPoint=Vector3.Lerp(rest,sight,raised);
+                var angles=Vector3.Lerp(new Vector3(-4,-26*offset,22),new Vector3(-2.12f,0,0),raised);
+                gripPoint=Vector3.Lerp(gripPoint,new Vector3(.138f,-.133f,.433f),jab);
+                angles=Vector3.Lerp(angles,new Vector3(-3.7f,-6.75f,-6),jab);
+                root.localPosition=gripPoint+new Vector3(0,settle-.19f*lift+.022f*kick,-.061f*kick);
+                root.localRotation=Quaternion.Euler(angles+new Vector3(lift*30-kick*11,0,kick*3));
+            }
+            else
+            {
+                var rotation=Quaternion.Euler(pitch,0,0);
+                root.localRotation=rotation*Quaternion.Euler(lift*37-kick*12,-8+4*jab,10);
+                root.localPosition=new Vector3(.178f,1.27f,0)+rotation*
+                    new Vector3(-.06f*jab,.07f*jab,.31f-.045f*kick+.247f*jab);
+            }
+        }
+
+        // Read actual wrist joints in the camera drills, even between render callbacks.
+        internal float WristGap
+        {
+            get
+            {
+                bool rifle=Stack.IsMusket(shown);
+                var right=rifle ? handPivot.TransformPoint(WristPoint(true)) : root.TransformPoint(PistolWrist);
+                float gap=Vector3.Distance(right,sailor.WeaponWrist(true));
+                if(!rifle && !handPivot.gameObject.activeSelf) return gap;
+                var left=(rifle ? support : handPivot).TransformPoint(WristPoint(false));
+                return Mathf.Max(gap,Vector3.Distance(left,sailor.WeaponWrist(false)));
+            }
+        }
+
+        static readonly Vector3 PistolWrist=new(.027f,-.005f,-.084f);
+        readonly MaterialPropertyBlock cuff=new();
+
+        void Sleeves(bool longArm,float cycle)
+        {
+            void Join(MeshRenderer renderer,bool right,Vector3 wrist)
+            {
+                // Preserve this frame's finger pressure and reload weights.
+                renderer.GetPropertyBlock(cuff);
+                cuff.SetVector("_Join",new Vector4(wrist.x,wrist.y,wrist.z,1));
+                renderer.SetPropertyBlock(cuff);
+                sailor.WeaponArm(right,wrist);
+            }
+            if(longArm)
+            {
+                Join(triggerHand,true,handPivot.TransformPoint(WristPoint(true)));
+                Join(supportingHand,false,support.TransformPoint(WristPoint(false)));
+            }
+            else
+            {
+                Join(triggerHand,true,root.TransformPoint(PistolWrist));
+                if(cycle>0) Join(loadingHand,false,handPivot.TransformPoint(WristPoint(false)));
+                else sailor.FreeArm(false);
+            }
+        }
+
+        internal void Dispose()
+        {
+            if(root) Object.Destroy(root.gameObject);
+            if(effects) Object.Destroy(effects.gameObject);
+            if(paperMesh) Object.Destroy(paperMesh);
+            Object.Destroy(finish);
+        }
+    }
+}

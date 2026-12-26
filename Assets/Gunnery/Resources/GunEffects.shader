@@ -50,7 +50,19 @@ Shader "PirateGame/GunEffects"
                     c.rgb*=.7+.65*n;
                 }
                 else if(mode<2.5) c.a*=1-smoothstep(.5,1,d);
-                else c.a*=1-smoothstep(.78,1,max(abs(p.x+.14*p.y),abs(p.y)));
+                else if(mode<3.5) c.a*=1-smoothstep(.78,1,max(abs(p.x+.14*p.y),abs(p.y)));
+                else
+                {
+                    // Narrow streaks open into white, broken edges towards the lip.
+                    float height=saturate(p.y*.5+.5);
+                    float2 flow=float2(p.x*4,p.y*3.4-_Time.y*3);
+                    float grain=.62*noise(flow)+.38*noise(flow*2.8);
+                    float rim=abs(p.x)+.48*height+.66*(.5-grain);
+                    c.a*=(1-smoothstep(.56,1,rim))*(1-smoothstep(.68,1,p.y+.34*(.5-grain)));
+                    c.a*=smoothstep(.14,.56,grain+.19*(1-height));
+                    c.rgb=lerp(c.rgb,float3(.91,1.06,1.12),saturate(height*.41+rim*.24+grain*.32));
+                    c.rgb*=.64+.63*grain;
+                }
                 return c;
             }
             ENDHLSL

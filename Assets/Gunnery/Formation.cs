@@ -67,6 +67,18 @@ namespace PirateGame.Gunnery
             public void Advance(PatrolRange range,PatrolPilot pilot,Sailing.State ship,bool alarm,float dt)
             {
                 var fleet=range.Brigs;
+                // The column keeps its station spacing when a member is grappled.
+                // Other ships retain their own guns and rifle orders.
+                for(int i=1;i<fleet.Length;i+=2)
+                    if(fleet[i].Boarded)
+                    {
+                        for(int j=1;j<fleet.Length;j+=2)
+                        {
+                            fleet[j].Speed=fleet[j].TurnRate=0;
+                            fleet[j].SampleTime=ship.Seconds;
+                        }
+                        return;
+                    }
                 if (fleet[1].Afloat(ship.Seconds)) guide=fleet[1];
                 var before=guide;
                 float pace=1, handling=1;

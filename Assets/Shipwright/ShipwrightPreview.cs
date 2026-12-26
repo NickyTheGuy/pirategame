@@ -16,6 +16,7 @@ namespace PirateGame.Shipwright
 
         public bool IsOpen => opened;
         internal UpgradeMenu Menu => menu;
+        internal PanelSettings Settings => settings;
         internal ShipUpgradePanel Panel { get; private set; }
         public void Initialize(DeckSession session) => deck=session;
         public void ResetVoyage()
@@ -35,7 +36,7 @@ namespace PirateGame.Shipwright
         public void Toggle()
         {
             if (opened) { Close(); return; }
-            if (!deck.Playing || !deck.CrewReady || deck.InMenu || deck.StationLocked) return;
+            if (!deck.Playing || deck.Carrying || !deck.CrewReady || deck.InMenu || deck.StationLocked || deck.BoardingActive) return;
             Open();
         }
 
@@ -56,6 +57,7 @@ namespace PirateGame.Shipwright
             {
                 menu=new UpgradeMenu(deck);
                 menu.Install=deck.TryRefit;
+                menu.OverCapacity=()=>deck.Chest.Used(deck.Chest.Armory+deck.Chest.Cannonballs,deck.Chest.Loot)>menu.Plan.Totals().Crates;
             }
             document.gameObject.SetActive(true);
             var ui=document.rootVisualElement;

@@ -21,9 +21,13 @@ namespace PirateGame
         readonly (string action, string key)[] Bindings =
         {
             ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
-            ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire", "Left click"),
+            ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire / swing cutlass", "Left click"),
             ("Patch hull", "Hold E / R / LMB"), ("Mend sail at mast", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull / sails", "Tab"), ("Chart (solo)", "Hold M"),
-            ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Orbit / pan", "Drag / right drag"),
+            ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Grapple / cast off", "G"), ("Orbit / pan", "Drag / right drag"),
+            ("Inventory / equipment", "I / 1 – 5"), ("Sea chest", "E / Left click"),
+            ("Quick move / move one", "Right click / Shift"),
+            ("Pistol aim / reload", "Right click / R"), ("Spyglass", "Hold right click"),
+            ("Musket thrust / reload", "Left click / R"), ("Aim musket to fire", "Hold right + left click"),
             ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
             ("Set sails", "W / S"), ("Center wheel", "Hold Space"), ("Pause / resume", "Esc"), ("Fullscreen", "F11")
         };
@@ -67,6 +71,7 @@ namespace PirateGame
             }
             if (key != KeyCode.Escape || Time.unscaledTime - lastEscape < .15f) return;
             lastEscape = Time.unscaledTime;
+            if (Deck.InventoryOpen) { Deck.CloseInventory(); return; }
             if (settings) { settings = false; return; }
             if (Deck.Shipyard && Deck.Shipyard.IsOpen) { Deck.Shipyard.Toggle(); return; }
             if (voyage.Waiting) voyage.ReturnToMenu();
@@ -148,9 +153,9 @@ namespace PirateGame
                 Text(new Rect(0,48,420,72),"Settings",48,Paper,serif:true);
                 for (int i=0; i<Bindings.Length; i++)
                 {
-                    float y = 124 + i*20;
-                    Text(new Rect(0,y,230,25),Bindings[i].action,18,Paper);
-                    Text(new Rect(214,y,187,25),Bindings[i].key,18,Gold,TextAnchor.MiddleRight);
+                    float y = 113 + i*16f;
+                    Text(new Rect(0,y,230,21),Bindings[i].action,16,Paper);
+                    Text(new Rect(214,y,187,21),Bindings[i].key,16,Gold,TextAnchor.MiddleRight);
                 }
                 if (Checkbox(546,"Cannon guide (debug)",Deck.DebugShotGuide))
                     Deck.DebugShotGuide = !Deck.DebugShotGuide;

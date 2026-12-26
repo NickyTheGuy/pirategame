@@ -35,6 +35,7 @@ namespace PirateGame.Shipwright
         string message = "Red Jackal";
         public Func<Refit,bool> Install;
         bool blocked;
+        internal Func<bool> OverCapacity;
         public int First => View.Interior ? 6 : 0;
         public int Last => View.Interior ? 7 : 6;
         int Step => View.Interior ? 852 : 142;
@@ -295,7 +296,7 @@ namespace PirateGame.Shipwright
         {
             bool rooms = Kind(Selected)==Group.Room;
             c.Text(32,692,15, rooms ? "HOLD EFFECTS" : "PLANNED STATS",Gold,true);
-            if (blocked) c.Text(255,692,16,"Station obstructed",Gold);
+            if (blocked) c.Text(255,692,16,OverCapacity?.Invoke()==true ? "Move excess loot first" : "Station obstructed",Gold);
             int x=32;
             void Stat(string name, int value, int previous, string unit="", bool tenths=false, bool lower=false)
             {
@@ -314,7 +315,7 @@ namespace PirateGame.Shipwright
                 Stat("Revive time",now.ReviveTenths,old.ReviveTenths," s",true,true);
                 Stat("Stamina",now.Stamina,old.Stamina);
                 Stat("Live reload",now.ReloadTenths,old.ReloadTenths," s",true,true);
-                Stat("Cargo",now.Crates,old.Crates," crates");
+                Stat("Cargo",now.Crates,old.Crates," slots");
             }
             else
             {

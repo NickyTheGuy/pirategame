@@ -8,8 +8,12 @@ namespace PirateGame.Gunnery
     // ends in their own deck frames so the hull can roll into a passing shot.
     internal sealed class JackalTarget : IShotTarget
     {
-        const int Planks = 11, Spars = 12, Cloth = 13;
+        const int Planks = 11, Spars = 12, Fittings = 14;
+        internal const int Cloth = 13;
+        internal const int PistolMask = (1<<Planks)|(1<<Spars)|(1<<Cloth)|(1<<Fittings);
         readonly PhysicsScene geometry;
+        internal delegate void CrewQuery(ref CharacterSweep shot);
+        internal CrewQuery CheckCrew;
         readonly Transform[] folds = new Transform[2];
         Ocean.Frame previous, current;
         float hoist=-1;
@@ -111,6 +115,9 @@ namespace PirateGame.Gunnery
                 else if (PlankDamage.Timber(name)) part.gameObject.layer = Planks;
                 else if (name is "Mast" or "Boom" or "Gaff" or "Bowsprit" or "Helm - open framing")
                     part.gameObject.layer = Spars;
+                else if(name is "Sea chest" || name.Contains("deck") || name.Contains("rail") ||
+                    name.Contains("barrel") && !name.EndsWith("barrel pitch") || name.Contains("stair"))
+                    part.gameObject.layer=Fittings;
                 else continue;
                 part.gameObject.AddComponent<MeshCollider>().sharedMesh = part.sharedMesh;
             }
@@ -149,8 +156,18 @@ namespace PirateGame.Gunnery
             var from = Local(At(start),a);
             var delta = Local(At(end),b)-from;
             float length = delta.magnitude;
-            if (length < .00001f || !geometry.SphereCast(from,PatrolRange.Radius,delta/length,out var hit,
-                length,(1<<Planks)|(1<<Cloth)|(1<<Spars),QueryTriggerInteraction.Ignore)) return false;
+            if (length < .00001f) return false;
+            bool found = geometry.SphereCast(from,PatrolRange.Radius,delta/length,out var hit,
+                length,(1<<Planks)|(1<<Cloth)|(1<<Spars),QueryTriggerInteraction.Ignore);
+            var shot = new CharacterSweep(from,delta,found ? hit.distance : float.PositiveInfinity);
+            CheckCrew?.Invoke(ref shot);
+            if (shot.Found)
+            {
+                float when = Mathf.Lerp(start,end,shot.Fraction);
+                contact = shot.Contact(At(when),when);
+                return true;
+            }
+            if (!found) return false;
             float time = Mathf.Lerp(start,end,hit.distance/length);
             var pose = At(time);
             int layer = hit.collider.gameObject.layer;

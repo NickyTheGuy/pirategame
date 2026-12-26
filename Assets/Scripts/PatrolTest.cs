@@ -121,7 +121,7 @@ namespace PirateGame
                 OrderHelm(Order.Raise);
             }
             float start = Time.time;
-            bool captured = false, salvo = false;
+            bool captured = false, salvo = false, working = false;
             bool clip = broadside && solo && view && HasFlag("-broadsideClip");
             int frame = 0;
             if (clip)
@@ -135,6 +135,8 @@ namespace PirateGame
             {
                 var ship = sailing.Ship;
                 var brig = Range.Brigs[1];
+                var gunner = Range.Watch[1][2];
+                working |= gunner.Action==TaskAtSea.Gun && gunner.Gun>=0 && Enemy.Guns[gunner.Gun].Remaining>0;
                 var delta = brig.Position - ship.Position;
                 float distance = delta.magnitude;
                 float bearing = Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
@@ -187,12 +189,13 @@ namespace PirateGame
                         Debug.Log($"Broadside test passed, integrity={Hull.Integrity}");
                     }
                 }
-                if (salvo && (!clip || Time.time-start>=25)) break;
+                if (salvo && working && (!clip || Time.time-start>=25)) break;
                 yield return null;
             }
             if (clip) Time.captureFramerate = 0;
             Verify(passed,"mutual broadside");
             if (broadside) Verify(salvo,"incoming salvo");
+            if (broadside) Verify(working,"British gunner at a reloading gun");
             yield return new WaitForSeconds(1);
             if (Piloting) OrderHelm(Order.Release);
             Debug.Log("Patrol test passed");

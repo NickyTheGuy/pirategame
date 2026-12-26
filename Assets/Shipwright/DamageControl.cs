@@ -140,8 +140,8 @@ namespace PirateGame.Shipwright
 
         void OnGUI()
         {
-            if (!deck.Playing || deck.DrawingVisible || deck.Shipyard.IsOpen) return;
-            hud.Draw(this, deck.StationLocked);
+            if (!deck.Playing || deck.MenuVisible || deck.Shipyard.IsOpen) return;
+            hud.Draw(this, deck.StationLocked, deck.LocalHealth);
         }
 
         void OnDestroy()

@@ -4,6 +4,8 @@ using UnityEditor.Build.Reporting;
 
 public static class PirateBuild
 {
+    public static void SurveyClient() => Build(BuildTarget.StandaloneWindows64, false, "Survey/PirateGame.exe");
+
     [MenuItem("Pirate Game/Build/Windows Client")]
     public static void Client() => Build(BuildTarget.StandaloneWindows64, false, "Client/PirateGame.exe");
 

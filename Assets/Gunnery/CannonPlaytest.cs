@@ -7,6 +7,40 @@ namespace PirateGame.Gunnery
     // Run against a fresh solo voyage or two fresh clients on one server with -cannonTest.
     internal static class CannonPlaytest
     {
+        // Opt-in capture of Unity's real listener mix alongside the gameplay frames.
+        internal sealed class Mix : System.IDisposable
+        {
+            readonly System.IO.BinaryWriter output;
+            readonly int channels=AudioSettings.speakerMode==AudioSpeakerMode.Mono ? 1 : 2;
+            float peak;
+            int frames;
+            internal Mix(string name="Cannons")
+            {
+                if(!AudioRenderer.Start()) throw new System.InvalidOperationException("Audio capture unavailable");
+                output=new System.IO.BinaryWriter(System.IO.File.Create($"{name}-{AudioSettings.outputSampleRate}-{channels}.f32"));
+            }
+            internal void Render(bool keep=true)
+            {
+                int count=AudioRenderer.GetSampleCountForCaptureFrame()*channels;
+                using var pcm=new Unity.Collections.NativeArray<float>(count,Unity.Collections.Allocator.Temp);
+                if(count==0 || !AudioRenderer.Render(pcm)) throw new System.InvalidOperationException("Empty audio mix");
+                if(!keep) return;
+                frames++;
+                for(int i=0;i<count;i++)
+                {
+                    peak=Mathf.Max(peak,Mathf.Abs(pcm[i]));
+                    output.Write(pcm[i]);
+                }
+            }
+            public void Dispose()
+            {
+                AudioRenderer.Stop();
+                output.Dispose();
+                Debug.Log($"Captured audio frames {frames}, peak {peak:F4}");
+                if(peak<=.05f || peak>=1) Fail("silent or clipped mix");
+            }
+        }
+
         // Sideways dispersion can catch a gun or a rail beside a clean centre shot.
         static readonly Vector2[] SpreadSamples =
         {
@@ -54,14 +88,66 @@ namespace PirateGame.Gunnery
             yield return new WaitForSeconds(.4f);
             if (deck.LocalGun != i) { Fail("take"); yield break; }
             var sight = deck.GetComponent<GunView>();
+            bool soundCheck=view && System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-soundCheck")>=0;
+            bool remoteBlast=false,remoteWork=false,remoteHit=false;
+            if(soundCheck && !deck.IsSolo) deck.StartCoroutine(ListenAcrossDeck());
+            IEnumerator ListenAcrossDeck()
+            {
+                while(!remoteBlast || !remoteWork || !remoteHit)
+                {
+                    remoteBlast|=sight.FiringSound(i ^ 2);
+                    remoteWork|=sight.HandlingSound(i ^ 2);
+                    remoteHit|=sight.ImpactSound(i ^ 2);
+                    yield return null;
+                }
+            }
             if (view)
             {
                 if (!sight.RingVisible || sight.GuideVisible || Camera.main.fieldOfView != 43)
                 { Fail("default cannon sight"); yield break; }
                 view.Capture("CannonAim");
+                // The server keeps rolling the deck during synchronous PNG encoding.
+                // Line up from a fresh snapshot once the readback has finished.
+                if(!deck.IsSolo)
+                {
+                    float captured=deck.AuthorityFrame.Time,limit=Time.time+3;
+                    while(deck.AuthorityFrame.Time<=captured && Time.time<limit) yield return null;
+                }
             }
 
             var start = guns[i];
+            bool impacts=view && deck.IsSolo && System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-impactClip")>=0;
+            IEnumerator RecordStrike(string name)
+            {
+                System.IO.Directory.CreateDirectory($"Builds/{name}");
+                Time.captureFramerate=24;
+                using var recording=soundCheck ? new Mix(name) : null;
+                var frame=new WaitForEndOfFrame();
+                int hit=-1;
+                bool heard=false;
+                for(int j=0;j<192;j++)
+                {
+                    yield return frame;
+                    recording?.Render();
+                    view.Capture($"{name}/Frame{j:0000}");
+                    if(guns[i].Impact==GunCycle.Impact.None) continue;
+                    if(hit<0)
+                    {
+                        hit=j;
+                        Debug.Log($"{name} contact {j} at {guns[i].Position}, normal {guns[i].Normal}, skip {guns[i].SkipTime}");
+                    }
+                    heard|=sight.ImpactSound(i);
+                    if(j-hit>=60) break;
+                }
+                Time.captureFramerate=0;
+                if(hit<0 || (soundCheck && !heard)) Fail($"{name} impact or sound missing");
+            }
+            bool recoil=view && deck.IsSolo && System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-recoilClip")>=0;
+            if(recoil)
+            {
+                Time.captureFramerate=24;
+                System.IO.Directory.CreateDirectory("Builds/Sight");
+            }
             // Opposite broadsides get clear shots at different points in the swell.
             const float shotWindow = 25;
             float deadline = Time.time + shotWindow;
@@ -72,11 +158,34 @@ namespace PirateGame.Gunnery
                 yield return null;
             }
             start.Elevation = angle;
+            if(impacts) sight.AimForCapture(start.Traverse,start.Elevation);
+            var mix=recoil && !impacts && soundCheck ? new Mix() : null;
             deck.GunCommand(i, Action.Fire, start.Traverse, start.Elevation);
             deck.GunCommand(i, Action.Fire, start.Traverse, start.Elevation);
-            yield return new WaitForSeconds(.08f);
-            if (view) view.Capture("CannonFire");
-            yield return new WaitForSeconds(1.55f);
+            if(impacts) yield return RecordStrike("Timber");
+            else if(recoil)
+            {
+                var frame=new WaitForEndOfFrame();
+                for(int j=0;j<40;j++)
+                {
+                    yield return frame;
+                    mix?.Render();
+                    view.Capture($"Sight/Frame{j:0000}");
+                }
+                mix?.Dispose();
+                Time.captureFramerate=0;
+            }
+            else
+            {
+                yield return new WaitForSeconds(.08f);
+                if (view) view.Capture("CannonFire");
+                yield return new WaitForSeconds(1.55f);
+                if(!deck.IsSolo)
+                {
+                    deadline=Time.time+1;
+                    while(guns[i].Impact==GunCycle.Impact.None && Time.time<deadline) yield return null;
+                }
+            }
             if (view) view.Capture("CannonHit");
             if (guns[i].Shot != 1 || guns[i].Impact != GunCycle.Impact.Wood)
             { Fail($"single hit ({guns[i].Shot} shots, {guns[i].Impact})"); yield break; }
@@ -91,7 +200,7 @@ namespace PirateGame.Gunnery
             if (deck.StationLocked || guns[i].Ready || deck.NearbyGun != i)
             { Fail("leave during reload"); yield break; }
             if (view) view.Capture("CannonWalk");
-            yield return new WaitForSeconds(1.7f);
+            yield return new WaitForSeconds(guns[i].Remaining+.35f);
             if (!guns[i].Ready) { Fail("reload"); yield break; }
             deck.GunCommand(i, Action.Take);
             yield return new WaitForSeconds(.35f);
@@ -99,9 +208,13 @@ namespace PirateGame.Gunnery
             yield return new WaitForSeconds(.2f);
             if (guns[i].Elevation != 5 || guns[i].Traverse != 0) { Fail("aim"); yield break; }
             // Aim outboard of the stern even when the waves lift the barrel.
-            deck.GunCommand(i, Action.Fire, GunBattery.Side(i)*27, 0);
+            float outboard=GunBattery.Side(i)*27;
+            float pitch=impacts ? 10 : 0;
+            if(impacts) sight.AimForCapture(outboard,pitch);
+            deck.GunCommand(i, Action.Fire, outboard, pitch);
             // A grazing shot may still be on its second arc at two seconds.
             float fired = Time.time;
+            if(impacts) yield return RecordStrike("Water");
             while (Time.time - fired < 5 && (guns[i].Shot < 2 || guns[i].Flying)) yield return null;
             var miss = guns[i];
             if (miss.Shot != 2 || miss.Flying || miss.Impact != GunCycle.Impact.Water)
@@ -109,7 +222,7 @@ namespace PirateGame.Gunnery
                 Fail($"water miss ({miss.Shot} shots, flying={miss.Flying}, impact={miss.Impact}, skip={miss.SkipTime})");
                 yield break;
             }
-            Debug.Log($"Water miss after {Time.time-fired:F3}s, skip={miss.SkipTime:F3}");
+            Debug.Log($"Water miss at {miss.ImpactTime:F3}s, skip={miss.SkipTime:F3}");
             yield return new WaitForSeconds(.38f);
             if (view) view.Capture("CannonSplash");
             if (!deck.IsSolo)
@@ -119,6 +232,14 @@ namespace PirateGame.Gunnery
                 {
                     if (Time.time > deadline) { Fail("remote shot"); yield break; }
                     yield return null;
+                }
+                if(soundCheck)
+                {
+                    deadline=Time.time+4;
+                    while((!remoteBlast || !remoteWork || !remoteHit) && Time.time<deadline) yield return null;
+                    if(!remoteBlast || !remoteWork || !remoteHit)
+                    { Fail($"remote cannon sound (blast={remoteBlast}, reload={remoteWork}, impact={remoteHit})"); yield break; }
+                    Debug.Log("Remote cannon blast, reload and impact heard");
                 }
             }
             if (view && deck.IsSolo)
@@ -244,11 +365,15 @@ namespace PirateGame.Gunnery
             // miss the narrow ridge at almost every sideways offset.
             float deadline = Time.time + 50, retry = 0;
             bool captured = false;
+            var sight=deck.GetComponent<GunView>();
+            bool listen=view && System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-soundCheck")>=0;
+            bool heardSkip=false;
             while (Time.time < deadline)
             {
                 var state = deck.Battery.Guns[gun];
                 if (state.SkipTime > 0)
                 {
+                    if(listen) heardSkip|=sight.SkipSound(gun);
                     if (view && firing && !captured && (deck.Sea.Time > state.SkipTime + .15f || !state.Flying))
                     {
                         view.Capture("SkipFan");
@@ -257,9 +382,26 @@ namespace PirateGame.Gunnery
                     if (state.Impact != GunCycle.Impact.None)
                     {
                         if (state.Flying || state.ImpactTime <= state.SkipTime) { Fail("skip order"); yield break; }
+                        float age=deck.Sea.Time-state.ImpactTime;
+                        bool heardLanding=false;
+                        // The two contacts can arrive in one snapshot. Observe
+                        // both sources after the view has processed that frame.
+                        float until=Time.time+.48f;
+                        do
+                        {
+                            yield return null;
+                            if(!listen) continue;
+                            heardSkip|=sight.SkipSound(gun);
+                            heardLanding|=sight.ImpactSound(gun);
+                        } while(Time.time<until);
+                        if(listen)
+                        {
+                            Debug.Log($"Skip playback {heardSkip}, landing {heardLanding}, age {age:F3}s");
+                            bool audible=state.Impact==GunCycle.Impact.Water || state.Impact==GunCycle.Impact.Wood;
+                            if(!heardSkip || (audible && !heardLanding)) { Fail("skip and landing audio"); yield break; }
+                        }
                         Debug.Log($"Skip test passed, shot={state.Shot} at {state.SkipTime:F3} {state.SkipPoint:F2}, " +
                             $"{state.Impact} at {state.ImpactTime:F3} {state.Position:F2}");
-                        yield return new WaitForSeconds(.48f);
                         if (view && firing) view.Capture("SkipLanding");
                         if (firing) deck.GunCommand(gun,Action.Leave);
                         yield return new WaitForSeconds(.4f);
@@ -285,6 +427,7 @@ namespace PirateGame.Gunnery
                     }
                     if (best >= 4)
                     {
+                        if(view) sight.AimForCapture(aim.x,aim.y);
                         deck.GunCommand(gun,Action.Fire,aim.x,aim.y);
                         retry = Time.time + 1;
                     }

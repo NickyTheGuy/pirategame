@@ -37,6 +37,19 @@ namespace PirateGame
             return true;
         }
 
+        internal static bool RoomToFall(Vector3 feet,Vector3 direction)
+        {
+            bool below=feet.y<-.5f;
+            for(int i=1;i<=3;i++)
+            {
+                var p=feet+direction*(i*.44f);
+                if(!Clear(p.x,p.z,below,0)) return false;
+                if(!below && (Floor(feet.z)!=Floor(p.z) ||
+                    (Mathf.Abs(p.x)<HalfWidth && p.z>Lip && p.z<Rim))) return false;
+            }
+            return true;
+        }
+
         static bool Clear(float x, float z, bool below, int empty)
         {
             if (!StationClear(x,z,below,empty)) return false;
@@ -46,6 +59,7 @@ namespace PirateGame
                 if (z < -6.43f || z > 3.24f || side > .68f * WidthAt(z) - .39f) return false;
                 if (x*x + z*z < .59f*.59f) return false;
                 if (z > Foot && z < 3.18f && side < HalfWidth) return false;
+                if (x > .66f && z > -4.38f && z < -1.29f) return false; // prize rack
                 if (x < -.33f && z < -5.04f) return false; // casks
                 if (z > 2.94f && x < -.16f) return false;
                 // The forward chest and stores end the walking lane.
@@ -60,7 +74,8 @@ namespace PirateGame
         }
 
         // Walkable slope through the rungs, leaving the aft end open for a drop.
-        const float HalfWidth = .79f, Lip = .96f, Foot = 1.55f, Rim = 2.94f;
+        public const float HatchInset = .14f;
+        const float HalfWidth = .79f-HatchInset, Lip = .96f, Foot = 1.55f, Rim = 2.94f;
         static bool Opening(float x, float z) => Mathf.Abs(x) < HalfWidth && z >= Lip && z < Rim;
         static float Stair(float z) => Mathf.Lerp(Hold, 0, Mathf.InverseLerp(Foot, Rim, z));
 
@@ -68,11 +83,32 @@ namespace PirateGame
         {
             float vertical;
             byte pressed;
+            internal System.Func<Vector3,Vector3,bool> Blocked;
+            internal BoardingDeck Crossing;
 
             // Below the rim the sides are solid. Enter the stairs from the lower landing,
             // or step off any edge of the opening above.
-            static bool CanMove(Vector3 from, float x, float z, int empty)
+            bool CanMove(Vector3 from, float x, float z, int empty)
             {
+                // Approach the steps from below. Passing beside a high tread
+                // must not lift a sailor straight up to the rail.
+                if(from.y>=0 && Mathf.Abs(z-Boarding.Lane)<=Boarding.HalfWidth &&
+                    Mathf.Abs(from.z-Boarding.Lane)>Boarding.HalfWidth &&
+                    Mathf.Abs(x)<=Boarding.Rail && Boarding.StepHeight(x)>from.y+.28f) return false;
+                if(Crossing.Fight.Bridged && (from.y>=0 || Crossing.Away(from)))
+                {
+                    // Keep the return path open, but stop new outbound trips.
+                    int side=Crossing.Fight.Side;
+                    if(Crossing.Fight.Recalling && from.x*side<=Boarding.Rail && x*side>Boarding.Rail)
+                        return false;
+                    if(Crossing.Floor(new Vector3(x,0,z),out float landing))
+                    {
+                        if(Crossing.Won && from.x*Crossing.Fight.Side>Crossing.End.x*Crossing.Fight.Side &&
+                           Mathf.Abs(landing-Surface(from))>.34f) return false;
+                        return true;
+                    }
+                    if(Crossing.Away(from) && from.x*Crossing.Fight.Side>2.14f) return false;
+                }
                 if (from.y >= 0) return Clear(x,z,false,empty);
                 if (Opening(x,z))
                 {
@@ -82,29 +118,35 @@ namespace PirateGame
                 return from.y == Hold && Clear(x,z,true,empty);
             }
 
-            static float Surface(Vector3 p)
+            float Surface(Vector3 p)
             {
+                if((p.y>=0 || Crossing.Away(p)) && Crossing.Floor(p,out float height)) return height;
                 if (Opening(p.x,p.z)) return Stair(p.z);
-                return p.y < 0 ? Hold : Floor(p.z);
+                return p.y < 0 ? Hold : Mathf.Max(Floor(p.z),Crossing.Fight.Footing(p.x,p.z));
             }
 
             public void Step(ref Vector3 feet, Vector3 direction, byte buttons, float dt, int empty = 0)
             {
                 int down = buttons & ~pressed;
                 pressed = buttons;
-                bool grounded = feet.y <= Surface(feet);
+                bool riding=Crossing.Away(feet);
+                bool grounded = feet.y <= Surface(feet) || riding && vertical==0;
                 bool stairs = Opening(feet.x,feet.z);
                 Vector3 delta = direction * (Speed * dt);
                 if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
-                if (CanMove(feet,feet.x+delta.x,feet.z,empty)) feet.x += delta.x;
+                if (delta.x != 0 && CanMove(feet,feet.x+delta.x,feet.z,empty) &&
+                    Blocked?.Invoke(feet,feet+Vector3.right*delta.x) != true) feet.x += delta.x;
                 float next = feet.z + delta.z;
                 // A grounded step over the last tread clears the forward coaming.
-                if (stairs && grounded && next >= Rim && feet.z >= Foot)
-                    feet.y = 0;
-                if (CanMove(feet,feet.x,next,empty)) feet.z = next;
+                var candidate = feet;
+                if (stairs && grounded && next >= Rim && feet.z >= Foot) candidate.y = 0;
+                if (delta.z != 0 && CanMove(candidate,feet.x,next,empty) &&
+                    Blocked?.Invoke(feet,candidate+Vector3.forward*delta.z) != true)
+                    feet = candidate+Vector3.forward*delta.z;
                 float floor = Surface(feet);
-                if (grounded && (down & Jump) != 0 && feet.y >= 0) vertical = 5.2f;
-                else if (grounded && (stairs || floor >= feet.y - .23f)) feet.y = floor;
+                if (grounded && (down & Jump) != 0 && feet.y >= 0 &&
+                    !(riding && Crossing.Won && Crossing.There(feet).y<-.05f)) vertical = 5.2f;
+                else if (grounded && (stairs || riding || floor >= feet.y - .23f)) feet.y = floor;
                 vertical -= Gravity * dt;
                 feet.y = Mathf.Max(floor, feet.y + vertical * dt);
                 if (feet.y == floor) vertical = 0;

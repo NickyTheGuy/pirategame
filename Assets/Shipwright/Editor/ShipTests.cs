@@ -29,9 +29,9 @@ namespace PirateGame.Shipwright
             Check(p.Totals().Damage==22 && p.Totals().Starboard==44 && p.EmptyMask==2,"one gun removed");
             p.Apply();
             p.Fit(Berth.LowerDeck,Part.Magazine);
-            Check(p.Totals().ReloadTenths==26 && p.Totals().PatchTenths==40,"magazine replaces bench");
+            Check(p.Totals().ReloadTenths==64 && p.Totals().PatchTenths==40,"magazine replaces bench");
             p.Fit(Berth.LowerDeck,Part.Pumps);
-            Check(p.Totals().ReloadTenths==32 && p.Totals().WaterPerStroke==14,"replace powder room");
+            Check(p.Totals().ReloadTenths==80 && p.Totals().WaterPerStroke==14,"replace powder room");
             p.Revert();
             Check(p.Changes==0 && p.Totals().Batteries==3 && p.Totals().Rooms==1,"restore applied");
             Check(!DeckLayout.StationClear(-1.36f,-4.65f,false,0) &&

@@ -1,0 +1,238 @@
+using UnityEngine;
+
+namespace PirateGame.Shipwright
+{
+    internal sealed partial class PirateModel
+    {
+        Transform blade;
+        static Material bladeSteel;
+        internal Vector3 ThrowHand => GripPoint(handR,-1);
+        internal Vector3 CastingHand => GripPoint(handL,1);
+        Transform upperL,lowerL,upperR,lowerR;
+
+        // Keep the player's actual sleeves, wrist skinning and finger shapes.
+        // Exclude the face and torso even when looking straight down to lift.
+        internal Mesh FirstPersonArms()
+        {
+            var mesh=Object.Instantiate(body.sharedMesh);
+            mesh.name="Captain's boarding arms";
+            var weights=mesh.boneWeights;
+            var bones=body.bones;
+            var arm=System.Array.ConvertAll(bones,b=>b.name is "ArmL" or "ArmR" or
+                "ForeL" or "ForeR" or "HandL" or "HandR");
+            Transform SleeveBone(Joint joint)
+            {
+                int i=System.Array.IndexOf(bones,joint.bone);
+                var proxy=new GameObject(joint.bone.name+" sleeve").transform;
+                proxy.SetParent(Root,false);
+                bones[i]=proxy;
+                return proxy;
+            }
+            upperL=SleeveBone(armL);
+            lowerL=SleeveBone(foreL);
+            upperR=SleeveBone(armR);
+            lowerR=SleeveBone(foreR);
+            body.bones=bones;
+            bool Sleeve(int v) => arm[weights[v].boneIndex0];
+            // Drop the seam's residual chest influence on the cropped mesh.
+            for(int i=0;i<weights.Length;i++)
+                if(Sleeve(i) && weights[i].weight1>0 && !arm[weights[i].boneIndex1])
+                    weights[i]=new BoneWeight { boneIndex0=weights[i].boneIndex0,weight0=1 };
+            mesh.boneWeights=weights;
+            var kept=new System.Collections.Generic.List<int>();
+            for(int i=0;i<mesh.subMeshCount;i++)
+            {
+                kept.Clear();
+                var triangles=mesh.GetTriangles(i);
+                for(int j=0;j<triangles.Length;j+=3)
+                {
+                    if(!Sleeve(triangles[j]) || !Sleeve(triangles[j+1]) || !Sleeve(triangles[j+2])) continue;
+                    kept.Add(triangles[j]);
+                    kept.Add(triangles[j+1]);
+                    kept.Add(triangles[j+2]);
+                }
+                mesh.SetTriangles(kept,i,false);
+            }
+            mesh.UploadMeshData(true);
+            body.sharedMesh=mesh;
+            return mesh;
+        }
+
+        // The stabilized eye doesn't roll or fold with the character's spine.
+        // Fit the upper sleeve to the bottom of that view. The real wrists
+        // and finger bones stay exactly where the full-body solve put them.
+        internal void FrameSleeves(Transform eye)
+        {
+            void Fit(int side,Transform upper,Transform lower,Joint arm,Joint fore,Joint hand)
+            {
+                var shoulder=eye.TransformPoint(side*.235f,-.27f,-.065f);
+                var wrist=hand.bone.position;
+                var toWrist=wrist-shoulder;
+                var elbowBias=eye.TransformDirection(side*.62f,-1,0);
+                var bend=Vector3.ProjectOnPlane(elbowBias,toWrist).normalized;
+                var forearm=wrist-fore.bone.position;
+                float amount=Mathf.Lerp(.76f,.26f,Mathf.InverseLerp(.25f,.57f,toWrist.magnitude));
+                var elbow=wrist-(toWrist.normalized-bend*amount).normalized*forearm.magnitude;
+                var sleeve=fore.bone.position-arm.bone.position;
+                upper.SetPositionAndRotation(shoulder,Quaternion.FromToRotation(sleeve,elbow-shoulder)*arm.bone.rotation);
+                float scale=arm.bone.lossyScale.x/Root.lossyScale.x;
+                upper.localScale=new Vector3(1,(elbow-shoulder).magnitude/sleeve.magnitude,1)*scale;
+                lower.localScale=Vector3.one*scale;
+                lower.SetPositionAndRotation(elbow,Quaternion.FromToRotation(forearm,wrist-elbow)*fore.bone.rotation);
+            }
+            Fit(1,upperL,lowerL,armL,foreL,handL);
+            Fit(-1,upperR,lowerR,armR,foreR,handR);
+        }
+
+        // The ferrule turns with the hand from pickup through release.
+        internal static Quaternion HookAngle(float age)
+        {
+            float tuck=Ease(age,Boarding.Pickup,.86f);
+            float snap=Ease(age,.86f,Boarding.Windup);
+            return Quaternion.Euler(-24-53*tuck+59*snap,14*(tuck-snap),38*(tuck-snap));
+        }
+
+        // Targets use deck metres. The same grip fits the different coats,
+        // and the fingers close on the iron only after the reach.
+        void Hold(int side,Vector3 target,Quaternion palm,float curl,float weight=1)
+        {
+            var arm=side>0 ? armL : armR;
+            var fore=side>0 ? foreL : foreR;
+            var hand=side>0 ? handL : handR;
+            Reach(arm.bone,fore.bone,hand,side,Root.position+Root.rotation*target,
+                Root.rotation*palm,weight);
+            int fingers=side>0 ? fingersL : fingersR;
+            if(fingers>=0) body.SetBlendShapeWeight(fingers,Mathf.Clamp01(curl)*100);
+        }
+
+        void CastHook(float age)
+        {
+            float grab=Ease(age,.04f,Boarding.Pickup);
+            float draw=Ease(age,Boarding.Pickup,.89f);
+            float drive=Ease(age,.84f,Boarding.Windup);
+            float follow=Ease(age,Boarding.Windup,1.45f);
+            float recover=Ease(age,1.42f,Boarding.CastSeconds);
+            float weight=grab-recover;
+            chest.Turn(27*grab-42*draw+36*drive-18*recover,19*grab+16*draw-61*drive+26*recover);
+            neck.Turn(12*grab-2*draw-30*drive+20*recover,-30*(draw-drive)+18*(drive-recover));
+            var hand=new Vector3(0,1.19f-Root.position.y,.455f);
+            hand=Vector3.Lerp(hand,new Vector3(.41f,1.62f,-.26f),draw);
+            hand.x+=.20f*4*draw*(1-draw);
+            hand.z+=.15f*4*draw*(1-draw);
+            hand=Vector3.Lerp(hand,new Vector3(.21f,1.62f,.66f),drive);
+            hand.y+=.29f*4*drive*(1-drive);
+            hand+=new Vector3(-.24f,-.51f,-.03f)*follow;
+            var palm=HookAngle(age)*Quaternion.Euler(0,0,52+46*draw-45*drive);
+            Hold(1,hand,palm,Ease(age,.26f,.42f)-Ease(age,Boarding.Windup-.04f,Boarding.Windup+.08f),weight);
+            var feed=new Vector3(-.10f-.17f*draw,1.01f+.28f*draw-.23f*drive,.42f+.15f*draw-.38f*drive);
+            Hold(-1,feed,Quaternion.Euler(-15,0,-54),.72f*(grab-drive),weight);
+        }
+
+        void HeaveChain(float age)
+        {
+            float enter=Ease(age,0,.26f), pull=Boarding.Heave(age);
+            chest.Turn(enter*(30-44*pull),-11+21*pull);
+            neck.Turn(enter*(-12+35*pull));
+            float high=1.1f-Root.position.y;
+            float reach=.61f-.39f*pull;
+            Hold(1,new Vector3(.047f,high,reach-.16f),Quaternion.Euler(-7,0,57),enter,enter);
+            Hold(-1,new Vector3(-.047f,high,reach+.03f),Quaternion.Euler(-7,0,-57),enter,enter);
+        }
+
+        void CarryPlank(float age)
+        {
+            var lift=new Boarding.Lift(age);
+            float reach=Ease(age,.03f,.56f)-lift.LetGo;
+            // Face one another across the timber. The outboard stroke goes
+            // to one carrier's left and the other carrier's right.
+            float outward=Mathf.Sign(Root.position.x*Root.forward.z);
+            float drive=outward*(lift.Push-lift.LetGo);
+            chest.Turn(6+72*lift.Grip+9*lift.Dip,17*drive,-9*drive+outward*lift.Tilt*.16f);
+            neck.Turn(-27*lift.Grip+10*lift.Dip,24*outward*lift.Carry);
+            for(int side=-1;side<=1;side+=2)
+            {
+                var target=lift.Palm(side,outward);
+                target.y+=.91f*(1-reach)-1.4f*lift.LetGo;
+                var palm=Quaternion.AngleAxis(outward*lift.Tilt,Vector3.forward)*
+                    Quaternion.Euler(-78+38*lift.Grip,0,0)*Quaternion.Euler(0,-90*side,0);
+                Hold(side,target,palm,lift.Hold,reach);
+            }
+        }
+
+        // Front foot planted, the trailing knee and boot resting on the planks.
+        void KneelingStance(float weight)
+        {
+            void Turn(Joint joint,float angle,float roll=0)
+            {
+                var before=joint.bone.localRotation;
+                joint.Turn(angle,0,roll);
+                joint.bone.localRotation=Quaternion.Slerp(before,joint.bone.localRotation,weight);
+            }
+            Turn(legL,-86,9);
+            Turn(kneeL,84);
+            Turn(shoeL,2,-9);
+            Turn(legR,1,-10);
+            Turn(kneeR,90);
+            Turn(shoeR,-26,10);
+        }
+
+        void BoardingPose(TaskAtSea task,float age,float t)
+        {
+            bool fencing=task==TaskAtSea.Charge || task==TaskAtSea.Slash;
+            if(blade && !fencing) blade.gameObject.SetActive(false);
+            if(task<TaskAtSea.Cast) return;
+            void Hands(Vector3 left,Vector3 right)
+            {
+                Reach(armL.bone,foreL.bone,handL,1,Root.TransformPoint(left),Root.rotation*Quaternion.Euler(-45,0,70),1);
+                Reach(armR.bone,foreR.bone,handR,-1,Root.TransformPoint(right),Root.rotation*Quaternion.Euler(-45,0,-70),1);
+            }
+            if(task==TaskAtSea.Cheer)
+            {
+                float pump=.5f+.5f*Mathf.Sin(t*9);
+                chest.Turn(-12+7*pump,8*Mathf.Sin(t*6));
+                neck.Turn(-15,13*Mathf.Cos(t*3));
+                Hands(new Vector3(.46f,1.76f+.27f*pump,.14f),new Vector3(-.35f,2.09f-.34f*pump,.18f));
+            }
+            else if(task==TaskAtSea.Haul) HeaveChain(age);
+            else if(task==TaskAtSea.Plank) CarryPlank(age);
+            else if(task==TaskAtSea.Cast) CastHook(age);
+            else if((task==TaskAtSea.Thrust || task==TaskAtSea.Rush) && musket)
+            {
+                if(task==TaskAtSea.Rush) age=-1;
+                float contact=DeckSession.BayonetWindup;
+                float push=Ease(age,contact-.21f,contact)-Ease(age,contact+.12f,contact+.46f);
+                float wind=Ease(age,0,.51f)-Ease(age,contact-.21f,contact);
+                chest.Turn(10+14*push-18*wind,(32+19*wind)*TriggerSide);
+                var point=Root.TransformPoint(.16f*TriggerSide,1.16f,.05f+.36f*push-.16f*wind);
+                musket.SetPositionAndRotation(point,Root.rotation);
+                if(ServiceGrip)
+                {
+                    Reach(armL.bone,foreL.bone,handL,1,point,Root.rotation*SmallRotation,1);
+                    BraceStock(musket.TransformPoint(SupportGrip),Root.rotation*SupportRotation);
+                }
+                else Hands(Root.InverseTransformPoint(musket.TransformPoint(SupportGrip)),Root.InverseTransformPoint(point));
+            }
+            else if(fencing)
+            {
+                if(!blade)
+                {
+                    if(!bladeSteel)
+                    {
+                        bladeSteel=new Material(Resources.Load<Shader>("Pistols/Flintlock")) {
+                            name="Boarding steel",hideFlags=HideFlags.HideAndDontSave };
+                        bladeSteel.SetTexture("_Grain",Resources.Load<Texture>("Cutlasses/Issue"));
+                    }
+                    blade=new GameObject("Boarding cutlass").transform;
+                    blade.SetParent(Root,false);
+                    blade.localScale=Vector3.one/Root.localScale.x;
+                    FirearmView.Mount("Cutlasses/IssueFar",blade,bladeSteel);
+                }
+                blade.gameObject.SetActive(true);
+                float swing=task==TaskAtSea.Slash ? Ease(age,0,.34f)-Ease(age,.4f,.83f) : 0;
+                if(task==TaskAtSea.Slash) chest.Turn(12,32-65*swing);
+                Hands(new Vector3(.31f,1.27f,.32f),new Vector3(-.37f+.62f*swing,1.35f-.24f*swing,.48f));
+                blade.SetPositionAndRotation(ThrowHand,Root.rotation*Quaternion.Euler(-42+57*swing,-41+99*swing,32));
+            }
+        }
+    }
+}

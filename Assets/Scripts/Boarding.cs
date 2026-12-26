@@ -1,0 +1,266 @@
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace PirateGame
+{
+    // Metres and seconds. Only the voyage authority changes the phase. A client
+    // joining mid-haul can reconstruct both hooks from this and the hull poses.
+    internal struct Boarding : INetworkSerializeByMemcpy
+    {
+        internal enum Phase : byte { Free, Muster, Cast, Haul, Lay, Storm, Victory, Defeat }
+        internal Phase Stage;
+        internal int Ship, Side, Ahead;
+        // The captain's chosen rack is fixed for the whole order, including
+        // when the pair leave their chains to pick up the plank.
+        internal int CaptainPost;
+        internal bool Paired => Active && CaptainPost>=0;
+        internal int HirePost(int berth) => Paired ? 1-CaptainPost : berth;
+        internal bool Caught => Stage is Phase.Haul or Phase.Lay || Bridged;
+        internal ulong Captain;
+        internal float Clock, Duration;
+        internal bool Active => Stage!=Phase.Free;
+        internal bool Finished => Stage==Phase.Victory || Stage==Phase.Defeat;
+        internal bool Bridged, Recalling;
+        internal int Tier => Ship/2;
+        internal int Bank => -Side*Ahead;
+        internal float Gate => PatrolRange.Gate(Tier);
+        internal float Beam => Tier==0 ? 3.06f : Tier==1 ? 3.84f : 4.29f;
+        internal float Progress => Duration>0 ? Mathf.Clamp01(Clock/Duration) : 0;
+
+        internal const float Reach=13, Lane=1.58f, HalfWidth=.54f;
+        internal const float Pickup=.36f, Windup=1.16f, Flight=.92f, CastSeconds=Windup+Flight;
+        internal const float PlankSeconds=2.96f, CheerSeconds=4;
+        // One transverse plank, with room for the forward hand behind the mast.
+        internal const float StowZ=-1.82f, Length=2.53f, Thickness=.124f, Passage=1.32f;
+        internal const float StepFoot=1.46f, StepTop=2.45f, Rail=2.82f, RailHeight=1.02f;
+        internal static Vector3 Stow => new(0,Thickness,StowZ);
+        internal static float StepHeight(float x) =>
+            Mathf.SmoothStep(0,RailHeight,Mathf.InverseLerp(StepFoot,StepTop,Mathf.Abs(x)));
+
+        // Both sets of steps remain usable when the shared plank leaves the deck.
+        internal float Footing(float x,float z)
+        {
+            float across=Mathf.Abs(x);
+            if(across<=StepTop && Mathf.Abs(z-Lane)<=HalfWidth) return StepHeight(x);
+            if(across>Length*.5f || Mathf.Abs(z-StowZ)>HalfWidth) return 0;
+            return Bridged || Stage==Phase.Lay && Clock>LiftAt ? 0 : Thickness;
+        }
+
+        // Share the lift and carry between the sailors' feet, hands and
+        // the board. All tracks are sampled from the same phase clock.
+        internal const float LiftAt=.62f, ReleaseAt=2.48f, Handle=.63f, HandleDepth=.06f;
+        internal const float GripWidth=.19f;
+        // The two outer iron cleats run across the short ends of the board.
+        internal const float EndCleat=.438f;
+        internal readonly struct Lift
+        {
+            internal readonly float Grip, Raise, Shift, Carry, Dip, Push, Throw, LetGo, Hold, Tilt;
+            internal Lift(float age)
+            {
+                float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,age));
+                Raise=Ease(LiftAt,1.34f);
+                Grip=Ease(.04f,LiftAt)-Raise;
+                Shift=Ease(.70f,1.35f);
+                Carry=Ease(1.32f,2.22f);
+                Tilt=52*(Ease(.92f,1.35f)-Ease(1.88f,2.23f));
+                Push=Ease(2.24f,ReleaseAt);
+                Dip=Ease(2.02f,2.24f)-Push;
+                Throw=Mathf.Clamp01((age-ReleaseAt)/(PlankSeconds-ReleaseAt));
+                LetGo=Ease(ReleaseAt+.06f,PlankSeconds-.04f);
+                Hold=Ease(.42f,LiftAt)-Ease(ReleaseAt-.04f,ReleaseAt+.08f);
+            }
+            internal float Z => Mathf.Lerp(StowZ,Lane,Carry);
+            internal float Stance => Passage*Shift+.09f*Push;
+            internal float Reach => .30f+.04f*Raise;
+            internal Quaternion Rotation(int side) => Quaternion.Euler(-Tilt*side,90,0);
+            internal Vector3 Position(int side) => new(side*(Passage*Shift-.06f*Dip+.30f*Push),
+                Thickness+1.15f*Raise-.16f*Dip+.18f*Push,Z);
+
+            // Pitch the two grips around the centre of the same rigid board.
+            // Each carrier sees the uphill end on a different side.
+            internal Vector3 Palm(int hand,float outward)
+            {
+                var grip=Quaternion.AngleAxis(outward*Tilt,Vector3.forward)*
+                    new Vector3(hand*GripWidth,-HandleDepth,Reach);
+                var board=Position(1);
+                return grip+new Vector3(outward*(board.x-Stance),board.y,0);
+            }
+        }
+        internal static float Heave(float age) => .5f-.5f*Mathf.Cos(Mathf.Max(0,age-.28f)*5.6f);
+        internal const float KneeDrop=.36f, LowerSeconds=.52f, RiseSeconds=.57f;
+        internal static float Crouch(TaskAtSea action,float age) => action switch {
+            TaskAtSea.Kneel=>Mathf.SmoothStep(0,1,age/LowerSeconds),
+            TaskAtSea.Rise=>Mathf.SmoothStep(1,0,age/RiseSeconds),
+            _=>0 };
+        internal static float Post(int i) => Lane+(i==0 ? -1.15f : 1.15f);
+        internal static Vector3 Chain(int side,int i) => new(side*2.61f,.92f,Post(i));
+        // The aft hand walks forward. The forward hand backs toward the bow.
+        internal static int CarrierEdge(int post) => post==0 ? -1 : 1;
+        // Leave room for both shoulders if the captain follows immediately.
+        internal float CaptainLane => CarrierEdge(CaptainPost)*.31f;
+        internal float WorkFacing(int post) => Stage==Phase.Lay ? (post==0 ? 0 : 180) : 90*Side;
+        internal Vector3 Station(int post) => new(Side*1.97f,Footing(Side*1.97f,Post(post)),Post(post));
+        internal Vector3 WorkPosition(int post)
+        {
+            if(Stage!=Phase.Lay) return Station(post);
+            var lift=new Lift(Clock);
+            return new Vector3(Side*lift.Stance,0,lift.Z+CarrierEdge(post)*(Handle+lift.Reach));
+        }
+        internal Vector3 CaptainPosition
+        {
+            get
+            {
+                var work=WorkPosition(CaptainPost);
+                // Step clear of the hire's run and face the crossing on release.
+                if(Stage!=Phase.Lay) return work;
+                return Vector3.Lerp(work,new Vector3(Side*1.10f,0,Lane+CaptainLane),new Lift(Clock).LetGo);
+            }
+        }
+        internal float CaptainFacing => Stage==Phase.Lay
+            ? Mathf.LerpAngle(WorkFacing(CaptainPost),90*Side,new Lift(Clock).LetGo) : 90*Side;
+        internal Vector3 Hook(int i) => new(Bank*(Beam-.08f),1.17f,Gate+(i==0 ? -1 : 1)*Ahead*1.09f);
+        internal Vector3 Near => new(Side*Rail,RailHeight,Lane);
+        internal Vector3 Far => new(Bank*(Beam-.27f),.11f,Gate);
+        internal Vector3 Entry => new(Bank*(Tier==0 ? 1.12f : 1.42f),0,Gate);
+
+        internal void Begin(Phase stage,float duration=0)
+        {
+            Stage=stage;
+            Clock=0;
+            Duration=duration;
+        }
+
+        internal static bool Find(in Sailing.State s,PatrolRange range,out Boarding best)
+        {
+            best=default;
+            float nearest=float.PositiveInfinity;
+            var bow=PatrolBrig.Forward(s.Heading);
+            var right=new Vector2(bow.y,-bow.x);
+            for(int i=0;i<range.Brigs.Length;i++)
+            {
+                ref var b=ref range.Brigs[i];
+                if(!b.Afloat(s.Seconds) || b.Boarded) continue;
+                float dot=Vector2.Dot(bow,PatrolBrig.Forward(b.Heading));
+                if(Mathf.Abs(dot)<.72f) continue;
+                var d=b.Position-s.Position;
+                float across=Vector2.Dot(d,right);
+                if(Mathf.Abs(across)<5 || Mathf.Abs(Vector2.Dot(d,bow))>8) continue;
+                var test=new Boarding { Ship=i,Side=across>0 ? 1 : -1,Ahead=dot>0 ? 1 : -1 };
+                var pose=test.Relative(new Ocean.Frame(s),b);
+                float span=0;
+                for(int j=0;j<2;j++)
+                {
+                    var start=Chain(test.Side,j);
+                    var end=pose.position+pose.rotation*test.Hook(j);
+                    span=Mathf.Max(span,Vector3.Distance(start,end));
+                }
+                if(span>Reach || span>=nearest || !range.ClearShot(s.Position,i,s.Seconds)) continue;
+                bool living=false;
+                foreach(var hand in range.Watch[i]) living|=!hand.Health.Dead;
+                if(!living) continue;
+                nearest=span;
+                best=test;
+            }
+            return best.Side!=0;
+        }
+
+        internal Pose Relative(Ocean.Frame sea,in PatrolBrig brig)
+        {
+            var pose=brig.At(sea.Time);
+            return new Pose(sea.ToDeck(pose.position),Quaternion.Inverse(sea.Rotation)*pose.rotation);
+        }
+
+        // The larger ship is the anchor. Pull the Jackal's waist to the open
+        // entry between gun ports, preserving a clear strip of water for the board.
+        internal void Alongside(in PatrolBrig target,out Vector2 centre,out float heading)
+        {
+            heading=target.Heading+(Ahead<0 ? 180 : 0);
+            var bow=PatrolBrig.Forward(heading);
+            var right=new Vector2(bow.y,-bow.x);
+            centre=target.Position+bow*(Gate*Ahead-Lane)-right*(Side*(Beam+Rail+2.20f));
+        }
+    }
+
+    // Player and hires always stay in Jackal coordinates. The enemy deck has
+    // a changing elevation and slope in that frame, even with both ships stopped.
+    internal readonly struct BoardingDeck
+    {
+        internal readonly Boarding Fight;
+        readonly Pose pose;
+        readonly Quaternion inverse;
+        internal readonly Vector3 End;
+        internal BoardingDeck(Boarding fight,Ocean.Frame sea,in PatrolBrig brig)
+        {
+            Fight=fight;
+            pose=fight.Relative(sea,brig);
+            inverse=Quaternion.Inverse(pose.rotation);
+            End=pose.position+pose.rotation*fight.Far;
+        }
+        internal Vector3 Here(Vector3 local) => pose.position+pose.rotation*local;
+        internal Vector3 There(Vector3 feet) => inverse*(feet-pose.position);
+        internal Vector3 Direction(Vector3 d) => inverse*d;
+        internal bool Won => Fight.Stage==Boarding.Phase.Victory;
+
+        // Intersect the vertical line over a Jackal-space footstep with the
+        // moving stair slope. Reproject after clamping to either landing.
+        bool StairFloor(Vector3 local, float deckHeight, ref float height)
+        {
+            var hold=new PrizeHold(Fight.Tier);
+            var axis=inverse*Vector3.up;
+            float slope=hold.Floor/(hold.Foot-hold.Rim);
+            float dy=Mathf.Clamp(slope*(local.z-hold.Rim)/(axis.y-slope*axis.z),hold.Floor/axis.y,0);
+            if(!hold.OnStairs(local+axis*dy)) return false;
+            height=deckHeight+dy;
+            return true;
+        }
+        internal bool Away(Vector3 feet) => Fight.Bridged && feet.x*Fight.Side>1.48f &&
+            (feet.x*Fight.Side>DeckLayout.WidthAt(feet.z)-.49f || Mathf.Abs(feet.z-Boarding.Lane)<=Boarding.HalfWidth && feet.y>0);
+
+        internal Vector3 Plank(float along) => Vector3.Lerp(Fight.Near,End,along);
+
+        // Keep a planted foot in its original local frame while the far end
+        // pitches. A footprint halfway across inherits half the displacement.
+        internal Vector3 Carry(BoardingDeck previous,Vector3 p)
+        {
+            if(!previous.Away(p) || p.x*Fight.Side<=Boarding.Rail) return p;
+            if(p.x*Fight.Side>=previous.End.x*Fight.Side) return Here(previous.There(p));
+            float t=Mathf.InverseLerp(Boarding.Rail,previous.End.x*Fight.Side,p.x*Fight.Side);
+            return p+t*(End-previous.End);
+        }
+
+        // Meet the permanent steps at the rail and follow the inclined timber.
+        internal bool Floor(Vector3 at,out float height)
+        {
+            height=0;
+            if(!Fight.Bridged || at.x*Fight.Side<Boarding.StepFoot) return false;
+            float x=at.x*Fight.Side;
+            float along=Mathf.InverseLerp(Boarding.Rail,End.x*Fight.Side,x);
+            var p=Plank(along);
+            if(x<End.x*Fight.Side && Mathf.Abs(at.z-p.z)<=Boarding.HalfWidth)
+            {
+                height=x<Boarding.Rail ? Boarding.StepHeight(x) : p.y;
+                return true;
+            }
+            var up=pose.rotation*Vector3.up;
+            height=Vector3.Dot(pose.position-new Vector3(at.x,0,at.z),up)/up.y;
+            var local=There(new Vector3(at.x,height,at.z));
+            if(Won && StairFloor(local,height,ref height)) return true;
+            int tier=Fight.Tier;
+            float across=Mathf.Abs(local.x);
+            float gap=Mathf.Abs(local.z-Fight.Gate);
+            if(gap<=.55f && across<=Fight.Beam+.05f) return true;
+            // Keep feet off both open stairwells and out of the gun carriages.
+            if(across<(tier==0 ? .86f : 1.12f) || across>Fight.Beam-.52f ||
+                local.z<-(tier==0 ? 6.65f : tier==1 ? 8.3f : 9.6f) ||
+                local.z>(tier==0 ? 5.4f : tier==1 ? 6.8f : 8.2f)) return false;
+            for(int g=PatrolBattery.Start(tier);g<PatrolBattery.Start(tier+1);g++)
+            {
+                var gun=PatrolBattery.Pivot(g);
+                if(Mathf.Abs(local.z-gun.z)<.78f && Mathf.Abs(local.x-gun.x)<1.23f) return false;
+            }
+            return true;
+        }
+    }
+}

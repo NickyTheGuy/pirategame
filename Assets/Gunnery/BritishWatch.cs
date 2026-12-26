@@ -1,0 +1,347 @@
+using PirateGame.Shipwright;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace PirateGame.Gunnery
+{
+    internal sealed partial class PatrolRange
+    {
+        internal enum WatchRole : byte { Captain, Shipwright, Gunner, Rifleman }
+
+        // Between gun ports, mirrored to the threatened broadside. Metres in each hull.
+        static readonly Vector3[][] RiflePosts = {
+            new Vector3[] { new(1.94f,0,.75f) },
+            new Vector3[] { new(2.52f,0,2.1f), new(2.52f,0,-2.1f), new(2.23f,0,-7.12f) },
+            new Vector3[] { new(2.86f,0,.37f), new(2.64f,0,-5.64f), new(2.83f,0,-2.72f),
+                new(2.8f,0,3.5f), new(2.47f,0,6.08f), new(2.23f,0,7.2f), new(2.56f,0,-7.02f) }
+        };
+
+        internal struct Watchman : INetworkSerializeByMemcpy
+        {
+            internal Vector3 Feet;
+            internal CharacterHealth Health;
+            internal CrewReaction Reaction;
+            internal short Facing;
+            internal TaskAtSea Action;
+            internal sbyte Gun;
+            internal WatchRole Role;
+            internal Item Weapon;
+            internal sbyte Elevation;
+            internal float FiredAt, ActionStart;
+            internal float Crouch(float now) => Boarding.Crouch(Action,now-ActionStart);
+            internal Item InHand(bool boarded) => Role==WatchRole.Rifleman || boarded ? Weapon : Item.Empty;
+        }
+        internal readonly Watchman[][] Watch = new Watchman[PatrolBrig.Count][];
+        internal readonly RifleLine[] Lines = new RifleLine[PatrolBrig.Count];
+        PatrolBattery watchBattery;
+
+        Vector3 BodyAt(in Watchman sailor)
+        {
+            int gun=sailor.Gun;
+            return sailor.Action==TaskAtSea.Gun && gun>=0 && watchBattery!=null &&
+                watchBattery.Guns[gun].Remaining>0
+                ? GunLoading.British(watchBattery,gun).Feet(sailor.Feet) : sailor.Feet;
+        }
+
+        Quaternion FacingAt(in Watchman sailor)
+        {
+            var facing=Quaternion.Euler(0,sailor.Facing,0);
+            if(sailor.Action!=TaskAtSea.Gun || sailor.Gun<0 || watchBattery==null) return facing;
+            var load=GunLoading.British(watchBattery,sailor.Gun);
+            return Quaternion.Slerp(facing,load.Facing,load.Step);
+        }
+
+        void LeaveStation(ref Watchman sailor)
+        {
+            sailor.Feet=BodyAt(sailor);
+            sailor.Facing=(short)Mathf.RoundToInt(FacingAt(sailor).eulerAngles.y);
+            sailor.Gun=-1;
+            sailor.Action=TaskAtSea.Ready;
+            sailor.Reaction=default;
+        }
+
+        internal void PassShot(Vector3 from,Vector3 to,float time,CrewReaction.Sound cause)
+        {
+            for(int i=0;i<Brigs.Length;i++)
+            {
+                ref var brig=ref Brigs[i];
+                if(!brig.Afloat(time)) continue;
+                if(cause==CrewReaction.Sound.Incoming && (brig.Centre(time)-to).sqrMagnitude>25*25) continue;
+                var pose=brig.At(time);
+                Hear(i,Local(pose,from),Local(pose,to),cause);
+            }
+        }
+
+        internal void Blast(int gun)
+        {
+            int tier=PatrolBattery.Tier(gun);
+            var pivot=PatrolBattery.Pivot(gun);
+            Hear(2*tier+1,pivot,pivot,CrewReaction.Sound.Cannon,Gunner(gun));
+        }
+
+        void Hear(int ship,Vector3 from,Vector3 to,CrewReaction.Sound cause,int skip=-1)
+        {
+            var crew=Watch[ship];
+            for(int i=0;i<crew.Length;i++)
+                if(i!=skip && !crew[i].Health.Disabled)
+                    crew[i].Reaction.Hear(BodyAt(crew[i]),from,to,cause);
+        }
+
+        // Tier I shares one gunner. Larger ships have one per opposing pair.
+        static int FirstRifleman(int tier) => 1 + Gunner(PatrolBattery.Start(tier+1)-1);
+
+        static Vector3 Post(int tier, int slot)
+        {
+            if (slot == 0) return tier switch {
+                0 => new Vector3(0,.45f,-9.545f),
+                1 => new Vector3(0,.9f,-11.469f),
+                _ => new Vector3(0,1.1f,-13.169f)
+            };
+            if (slot == 1) return new Vector3(-1.06f,0,tier == 0 ? 6.28f : tier == 1 ? 7.81f : 10.67f);
+            int sentry=slot-FirstRifleman(tier);
+            if (sentry>=0) return RiflePosts[tier][sentry];
+            var pivot = PatrolBattery.Pivot(PatrolBattery.Start(tier) + slot - 2);
+            float x = tier == 0 ? 1.154f : tier == 1 ? 1.4f : -pivot.x - 1.62f;
+            return new Vector3(x,0,pivot.z + (tier == 0 ? -.887f : .135f));
+        }
+
+        // Normal patrol movement keeps the captain on the stern and gunners
+        // in their own lanes. Return survivors without replacing the watch.
+        internal void StandDownBoarders(int index)
+        {
+            for(int i=0;i<Watch[index].Length;i++)
+            {
+                ref var sailor=ref Watch[index][i];
+                if(sailor.Health.Dead) continue;
+                sailor.Feet=Post(index/2,i);
+                sailor.Action=TaskAtSea.Ready;
+                sailor.Elevation=0;
+            }
+        }
+
+        void Muster(int index)
+        {
+            int tier = index/2;
+            int first=FirstRifleman(tier);
+            var watch = Watch[index] = new Watchman[first+RiflePosts[tier].Length];
+            Lines[index]=new RifleLine(first,watch.Length);
+            for (int i=0; i<watch.Length; i++)
+            {
+                var feet=Post(tier,i);
+                var role=i==0 ? WatchRole.Captain : i==1 ? WatchRole.Shipwright :
+                    i<first ? WatchRole.Gunner : WatchRole.Rifleman;
+                watch[i]=new Watchman { Feet=feet, Facing=(short)(i==0 ? 0 : feet.x<0 ? -81 : 84),
+                    Role=role, Weapon=Item.Musket, Gun=-1 };
+            }
+        }
+
+        internal static int Gunner(int gun) => PatrolBattery.Tier(gun)==0 ? 2 : 2+PatrolBattery.Slot(gun);
+
+        internal bool Manned(int gun)
+        {
+            int tier = PatrolBattery.Tier(gun);
+            return !Watch[2*tier+1][Gunner(gun)].Health.Disabled;
+        }
+
+        internal bool AtGun(int gun)
+        {
+            ref var sailor=ref Watch[2*PatrolBattery.Tier(gun)+1][Gunner(gun)];
+            return sailor.Gun==gun && sailor.Action==TaskAtSea.Gun && !sailor.Health.Disabled;
+        }
+
+        // The smallest watch serves a whole side. Work one carriage through
+        // its reload, then cross to the other on the next rolling pair.
+        static int WorkingGun(int tier,int slot,int side,int current,PatrolBattery battery)
+        {
+            int first=PatrolBattery.Start(tier);
+            int count=(PatrolBattery.Start(tier+1)-first)/2;
+            int aft=first+(side>0 ? count : 0);
+            if(current>=0 && battery.Guns[current].Remaining>0) return current;
+            if(tier!=0) return aft+slot-2;
+            return aft+((battery.Guns[aft+1].Shot & 1)==0 ? 1 : 0);
+        }
+
+        // Walk a short watch on the working deck. Give the gun crews separate
+        // lanes and stagger their pauses without consuming the combat RNG.
+        static Vector3 Lookout(int tier,int slot,float clock,Vector3 home,out float facing)
+        {
+            float turn=Mathf.Repeat(clock/(3.1f+.16f*slot),2);
+            float sign=turn<1 ? -1 : 1;
+            facing=sign*(slot==0 ? 54 : slot==1 ? 78 : 108);
+            if(slot==0) return home+Vector3.right*(.74f*sign);
+            if(slot==1) return home+Vector3.forward*(sign*.64f-.27f);
+            float length=tier==0 ? 1.2f : .75f;
+            return home+Vector3.forward*(sign*length);
+        }
+
+        // The open stairwells aren't shot colliders. Cross on planking at the
+        // entry gate or abaft the mainmast, using separate lanes for a pair.
+        internal static float Gate(int tier) => tier==0 ? .75f : tier==1 ? 2.1f : .37f;
+        static Vector3 RifleApproach(int tier,Vector3 feet,Vector3 goal)
+        {
+            // Two positions straddle the hatch. Pass one another at the gate,
+            // then walk inside the gun crews before turning out to the rail.
+            if(tier!=2 || Mathf.Abs(goal.z-Gate(tier))<1 || Mathf.Abs(goal.z-Gate(tier))>4)
+                return goal;
+            float x=Mathf.Sign(goal.x)*1.25f;
+            float cross=Gate(tier)+Mathf.Sign(goal.z)*.37f;
+            if(feet.x*goal.x>0 && Mathf.Abs(feet.z-goal.z)<.04f) return goal;
+            if(Mathf.Abs(feet.x-x)<.04f) return new Vector3(x,0,goal.z);
+            if(Mathf.Abs(feet.z-cross)<.04f) return new Vector3(x,0,cross);
+            if(Mathf.Abs(feet.x+x)>.04f) return new Vector3(-x,0,goal.z);
+            return new Vector3(-x,0,cross);
+        }
+
+        static Vector3 Approach(int tier,int slot,Vector3 feet,Vector3 goal)
+        {
+            float side=Mathf.Sign(goal.x);
+            float lane=tier==0 ? .96f : tier==1 ? 1.29f : 1.4f;
+            if(tier==0) goal.x=side*Mathf.Max(lane,Mathf.Abs(goal.x));
+            lane=Mathf.Min(lane,Mathf.Abs(goal.x));
+            if(feet.x*side>=lane-.06f) return goal;
+
+            float cross=goal.z;
+            if(tier==0) cross=Gate(tier);
+            if(tier==1 && slot>=3) cross=Gate(tier)+(slot==3 ? -.37f : .37f);
+            if(tier==2 && slot==3) cross=-6.32f;
+            if(tier==2 && (slot==4 || slot==5)) cross=Gate(tier)+(slot==4 ? -.37f : .37f);
+            float x=Mathf.Abs(feet.z-cross)>.06f ? feet.x : side*lane;
+            return new Vector3(x,0,cross);
+        }
+
+        internal void StepWatch(int index,in Sailing.State ship,float dt,PatrolBattery battery)
+        {
+            watchBattery=battery;
+            var watch=Watch[index];
+            int tier=index/2;
+            ref var brig=ref Brigs[index];
+            var delta=ship.Position-brig.Position;
+            var bow=PatrolBrig.Forward(brig.Heading);
+            float across=bow.y*delta.x-bow.x*delta.y;
+            bool afloat=brig.Afloat(ship.Seconds);
+            bool fighting=index%2==1 && Engaged && !mooredDrill && battery!=null;
+            var line=Lines[index];
+            if(fighting && Mathf.Abs(across)>=3) line.Side=across>0 ? 1 : -1;
+            for(int i=0;i<watch.Length;i++)
+            {
+                ref var sailor=ref watch[i];
+                if(sailor.Health.Dead)
+                {
+                    // Keep the final pose until Muster replaces this ship's watch.
+                    if(sailor.Health.Remaining>0) sailor.Health.Step(dt);
+                    continue;
+                }
+                if(!afloat) continue;
+                var feet=sailor.Feet;
+                sailor.Reaction.Step(dt);
+                var home=Post(tier,i);
+                int prior=sailor.Gun;
+                sailor.Gun=-1;
+                if(sailor.Health.Disabled)
+                {
+                    sailor.Reaction=default;
+                    sailor.Action=TaskAtSea.Stunned;
+                    Move(index,i,feet+sailor.Health.Step(dt));
+                    continue;
+                }
+
+                if(brig.Boarded) continue; // Boarding combat owns movement and aim.
+                bool gunner=sailor.Role==WatchRole.Gunner;
+                bool rifle=sailor.Role==WatchRole.Rifleman;
+                if(gunner) home.x=Mathf.Sign(feet.x)*Mathf.Abs(home.x);
+                var goal=Lookout(tier,i,ship.Seconds+index*.83f+i*1.34f,home,out float facing);
+                var alert=sailor.Reaction;
+                int gun=-1;
+                bool loading=prior>=0 && battery!=null && battery.Guns[prior].Remaining>0;
+                if(gunner && !brig.Boarded && (fighting || loading))
+                {
+                    // Hold a side while the target passes across the bow.
+                    int side=Mathf.Abs(across)<3 ? (feet.x>=0 ? 1 : -1) : across>0 ? 1 : -1;
+                    gun=WorkingGun(tier,i,side,prior,battery);
+                    sailor.Gun=(sbyte)gun;
+                    var pivot=PatrolBattery.Pivot(gun);
+                    side=PatrolBattery.Side(gun);
+                    goal=new Vector3(pivot.x-side*1.48f,0,pivot.z);
+                    facing=side*90+battery.Guns[gun].Traverse;
+                    goal=Approach(tier,i,feet,goal);
+                }
+                else if(rifle)
+                {
+                    home.x*=line.Side;
+                    goal=RifleApproach(tier,feet,home);
+                    facing=line.Side*90;
+                    if(fighting)
+                        facing+=Mathf.Clamp(Mathf.DeltaAngle(facing,
+                            Mathf.Atan2(across,Vector2.Dot(bow,delta)-home.z)*Mathf.Rad2Deg),-68,68);
+                }
+                else if(alert.Active)
+                {
+                    facing=alert.Timber ? alert.Bearing+180 : alert.Bearing;
+                    // Step away from danger. Keep the face turned away from
+                    // flying wood even after the first step has finished.
+                    goal=feet;
+                    if(alert.Cause!=CrewReaction.Sound.SmallArm && alert.Cause!=CrewReaction.Sound.Wounded &&
+                        alert.Cause!=CrewReaction.Sound.SplinterFlinch &&
+                        alert.Duration-alert.Remaining<.36f)
+                        goal-=alert.Direction;
+                }
+                else if(fighting && i==0)
+                    facing=Mathf.Atan2(across,Vector2.Dot(bow,delta))*Mathf.Rad2Deg;
+
+                float speed=gun>=0 || rifle || alert.Active ? 2.8f : 1.35f;
+                bool ducking=gun<0 && alert.Active && (alert.Timber || alert.Cause==CrewReaction.Sound.Incoming);
+                bool moved=Move(index,i,Vector3.MoveTowards(feet,goal,speed*dt),ducking);
+                var travel=sailor.Feet-feet;
+                sailor.Action=moved ? TaskAtSea.Walk : TaskAtSea.Ready;
+                if(moved) facing=Mathf.Atan2(travel.x,travel.z)*Mathf.Rad2Deg;
+                else if(rifle && !alert.Active && !brig.Boarded && (feet-home).sqrMagnitude<.01f)
+                {
+                    sailor.Action=TaskAtSea.Aim;
+                    if(sailor.FiredAt>0 && ship.Seconds-sailor.FiredAt<.4f) continue;
+                    sailor.Elevation=0;
+                }
+                else if(gun>=0)
+                {
+                    var offset=PatrolBattery.Pivot(gun)-feet;
+                    if(offset.sqrMagnitude<2.2f*2.2f) sailor.Action=TaskAtSea.Gun;
+                }
+                sailor.Facing=(short)Mathf.RoundToInt(facing);
+            }
+        }
+
+        internal bool RoomToFall(int ship,Vector3 feet,Vector3 direction)
+        {
+            int tier=ship/2;
+            return !geometry.SphereCast(feet+Vector3.up*.31f,.23f,direction,out _,1.32f,
+                (1 << SparLayer(tier)) | (1 << ShipLayer(ship)),QueryTriggerInteraction.Ignore);
+        }
+
+        bool Move(int index,int slot,Vector3 dest,bool ducking=false)
+        {
+            var watch=Watch[index];
+            int tier=index/2;
+            var feet=watch[slot].Feet;
+            if(feet==dest) return false;
+            // Keep the captain on the raised stern. Test the actual gun,
+            // rail and spar geometry for both walking and knockback.
+            if(slot==0 ? (dest-Post(tier,0)).sqrMagnitude>1 :
+                Mathf.Abs(dest.x)>(tier==0 ? 2.48f : tier==1 ? 3.15f : 3.55f)) return false;
+            float gap=Mathf.Abs(dest.z-Gate(tier));
+            // Leave room for bent knees and forearms at the hatch rope.
+            // A sailor already alongside it can still move parallel or away.
+            float clearance=tier==0 ? .83f : 1.05f;
+            if(ducking && Mathf.Abs(dest.x)<Mathf.Abs(feet.x)) clearance+=.32f;
+            if(Mathf.Abs(dest.x)<clearance && gap>.58f &&
+                gap<(tier==0 ? 3.6f : 4.08f)) return false;
+            for(int j=0;j<watch.Length;j++)
+                if(slot!=j && !watch[j].Health.Dead && CharacterBody.Blocks(feet,dest,BodyAt(watch[j])))
+                    return false;
+            if(geometry.CapsuleCast(feet+Vector3.up*.4f,feet+Vector3.up*1.5f,
+                CharacterBody.Radius,(dest-feet).normalized,out _,(dest-feet).magnitude,
+                (1 << SparLayer(tier)) | (1 << ShipLayer(index)),QueryTriggerInteraction.Ignore))
+                return false;
+            watch[slot].Feet=dest;
+            return true;
+        }
+    }
+}

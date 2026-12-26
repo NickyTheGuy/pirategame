@@ -141,7 +141,7 @@ namespace PirateGame.Shipwright
             board.MarkDirtyRepaint();
         }
 
-        sealed class UnityChart : Chart
+        internal sealed class UnityChart : Chart
         {
             readonly List<Label> labels = new List<Label>();
             VisualElement parent;
@@ -160,17 +160,23 @@ namespace PirateGame.Shipwright
                 new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
 
             public void Paint(UpgradeMenu menu, Painter2D painter, bool overlay=false)
+                => Paint(overlay ? menu.DrawMarkers : menu.Draw,painter);
+
+            internal void Paint(System.Action<Chart> draw, Painter2D painter)
             {
                 pen = painter;
-                try { if(overlay) menu.DrawMarkers(this); else menu.Draw(this); }
+                try { draw(this); }
                 finally { pen = null; }
             }
 
             public void UpdateLabels(UpgradeMenu menu, VisualElement board)
+                => UpdateLabels(menu.Draw,board);
+
+            internal void UpdateLabels(System.Action<Chart> draw, VisualElement board)
             {
                 parent = board;
                 used = 0;
-                menu.Draw(this);
+                draw(this);
                 for(int i=used;i<labels.Count;i++) labels[i].style.display = DisplayStyle.None;
             }
 

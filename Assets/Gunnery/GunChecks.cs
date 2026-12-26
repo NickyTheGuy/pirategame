@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using UnityEditor;
 using UnityEngine;
+using PirateGame.Shipwright;
 
 namespace PirateGame.Gunnery
 {
@@ -14,6 +15,15 @@ namespace PirateGame.Gunnery
             Require(limits.Traverse == 27 && limits.Elevation == GunCycle.MaxElevation, "Upper aim limits");
             limits.Aim(-Vector2.one, 10);
             Require(limits.Traverse == -27 && limits.Elevation == 0, "Lower aim limits");
+
+            foreach (var ticks in new[] { 400, 320 })
+            {
+                var timer = new GunCycle { Remaining = ticks == 400 ? GunCycle.Reload : GunCycle.Reload*.8f };
+                for (int step=1; step<ticks; step++) timer.Step(.02f);
+                Require(!timer.Ready,"Locked until final reload tick");
+                timer.Step(.02f);
+                Require(timer.Ready,"Reload ends exactly on the final tick");
+            }
 
             foreach (float elevation in new[] { 0f, 10.25f, 22f, GunCycle.MaxElevation })
             {
@@ -50,8 +60,111 @@ namespace PirateGame.Gunnery
                 }
             }
             CheckSkips();
+            CheckSplinters();
+            CheckRecoil();
+            CheckTrucks();
             for (int i = 0; i < GunBattery.Count; i++) CheckMount(i);
             Debug.Log("Gunnery checks passed");
+        }
+
+        static void CheckSplinters()
+        {
+            var reaction=new CrewReaction();
+            var near=new Vector3(1.7f,.2f,0);
+            var far=new Vector3(4.2f,0,0);
+            void Burst(Vector3 p) => reaction.Hear(Vector3.zero,p,p,CrewReaction.Sound.Splinters);
+            Burst(Vector3.right*6);
+            Require(!reaction.Active,"Distant timber does not interrupt a watch");
+            reaction.Hear(Vector3.zero,far,near,CrewReaction.Sound.Incoming);
+            Require(reaction.Cause==CrewReaction.Sound.Incoming && reaction.Active,"Ball approaching the rail");
+            Burst(-far);
+            Require(reaction.Cause==CrewReaction.Sound.SplinterFlinch && reaction.Bearing==-90,"Outer flinch replaces a near miss");
+            Burst(near);
+            reaction.Step(.1f);
+            float remaining=reaction.Remaining;
+            Burst(-far);
+            reaction.Hear(Vector3.zero,near,near,CrewReaction.Sound.Cannon);
+            Require(reaction.Cause==CrewReaction.Sound.Splinters && reaction.Bearing==90 &&
+                reaction.Remaining==remaining,"Nearby shards take priority over a second distant burst or report");
+            reaction.Step(remaining);
+            Require(!reaction.Timber && !reaction.Active,"Cover ends");
+            reaction.Hear(Vector3.up*DeckLayout.Hold,near,near,CrewReaction.Sound.Splinters);
+            Require(!reaction.Active,"High rail does not throw chips through the deck");
+            reaction=new CrewReaction { Cause=CrewReaction.Sound.Wounded, Remaining=CrewReaction.Recovery };
+            Burst(near);
+            Require(reaction.Cause==CrewReaction.Sound.Wounded,"Wound recoil takes priority");
+        }
+
+        static void CheckRecoil()
+        {
+            float peak=0;
+            for(int i=0;i<=24;i++)
+                peak=Mathf.Max(peak,Mathf.Abs(GunLoading.SightKick(i*.01f)));
+            Require(peak>.7f && peak<1.1f && GunLoading.SightKick(.24f)==0,"Brief sight impulse");
+            foreach(float reach in new[]{GunBattery.Reach*.79f,GunBattery.Reach*.84f,GunBattery.Reach})
+            foreach(bool crew in new[]{false,true})
+            {
+                float Travel(float t) => GunLoading.Travel(t,reach,crew);
+                Require(Travel(0)==0 && Travel(.1f)>.3f && Travel(.24f)>Travel(.39f),"Breeching checks recoil");
+                Require(Mathf.Abs(Travel(2)-Travel(GunLoading.SetDown))<.001f,"Carriage still during loading");
+                if(crew) Require(Mathf.Abs(Travel(GunLoading.Lift)-reach-.24f)<.001f,"Working muzzle");
+                Require(Travel(7)>Travel(7.5f) && Travel(7.5f)>Travel(7.78f),"Haul out");
+                Require(Travel(GunCycle.Reload)==0 && Mathf.Abs(GunLoading.PitchKick(GunCycle.Reload))<.001f,
+                    "Back on aim at readiness");
+            }
+        }
+
+        // Exercise the actual combined truck meshes on port and starboard.
+        // A change in a hull export must not pull the iron eyes off the rail.
+        static void CheckTrucks()
+        {
+            var timer=new System.Diagnostics.Stopwatch();
+            const int samples=60;
+            for(int tier=0;tier<3;tier++)
+            {
+                var model=PatrolRange.Model(2*tier+1);
+                try
+                {
+                    for(int gun=PatrolBattery.Start(tier);gun<PatrolBattery.Start(tier+1);gun++)
+                    {
+                        var source=model.Find(PatrolBattery.Label(gun)+" | trucks & breeching").GetComponent<MeshFilter>();
+                        var bed=new GameObject("Test axle").transform;
+                        bed.SetPositionAndRotation(PatrolBattery.Pivot(gun),GunBattery.Bore(PatrolBattery.Facing(gun),0,0));
+                        source.transform.SetParent(bed,true);
+                        var original=source.sharedMesh;
+                        try
+                        {
+                            var trucks=new PatrolTrucks(source,bed);
+                            var matrix=bed.worldToLocalMatrix*source.transform.localToWorldMatrix;
+                            var rest=original.vertices;
+                            trucks.Move(.71f,0);
+                            var rolled=source.sharedMesh.vertices;
+                            int fixedEyes=0,turned=0;
+                            for(int i=0;i<rest.Length;i++)
+                            {
+                                var p=matrix.MultiplyPoint3x4(rest[i]);
+                                var delta=matrix.MultiplyVector(rolled[i]-rest[i]);
+                                if(Mathf.Abs(p.x)>.7f && p.z>.58f && Mathf.Abs(delta.z-.71f)<.002f) fixedEyes++;
+                                if(p.y<-.63f && Mathf.Abs(p.x)<.59f && delta.y>.12f) turned++;
+                            }
+                            Require(fixedEyes>20 && turned>20,"Breeching anchored and trucks turning on gun "+gun);
+                            timer.Start();
+                            for(int i=0;i<samples;i++) trucks.Move(1.32f*(1-i/(samples-1f)),0);
+                            timer.Stop();
+                            var home=source.sharedMesh.vertices;
+                            for(int i=0;i<rest.Length;i++)
+                                Require(matrix.MultiplyVector(home[i]-rest[i]).sqrMagnitude<.000001f,"Truck returned to rest");
+                        }
+                        finally
+                        {
+                            if(source.sharedMesh!=original) Object.DestroyImmediate(source.sharedMesh);
+                            Object.DestroyImmediate(bed.gameObject);
+                        }
+                    }
+                }
+                finally { Object.DestroyImmediate(model.gameObject); }
+            }
+            Debug.Log($"Moving patrol truck meshes, {PatrolBattery.Count*samples} updates in {timer.Elapsed.TotalMilliseconds:F1} ms (editor CPU)");
         }
 
         sealed class Plank : IShotTarget
@@ -80,6 +193,13 @@ namespace PirateGame.Gunnery
             Require(miss.Step(4) == GunCycle.Impact.Water && miss.Skipped && !miss.Flying, "One skip then sink");
             var snapshot = new GunBattery.State();
             miss.CopyMotion(ref snapshot);
+            // Preserve the entry position for a splash even though confirmation
+            // arrives after the ball has travelled the full underwater leg.
+            var timed=Fire(.27f);
+            float resolved=miss.FlightSeconds+(float)GunCycle.WaterTransit(snapshot.Velocity.magnitude);
+            Require(timed.Step(resolved-.001f)==GunCycle.Impact.None &&
+                timed.Step(.002f)==GunCycle.Impact.Water &&
+                Vector3.Distance(timed.Position,snapshot.Position)<.002f,"Water entry and confirmation time");
             Require(snapshot.SkipTime > 0 && snapshot.SkipTime < miss.FlightSeconds &&
                 Mathf.Abs(snapshot.SkipPoint.y - GunCycle.Sea) < .001f, "Intermediate splash retained");
             Require(miss.Sample(snapshot.SkipTime+.1f).y > GunCycle.Sea &&
@@ -95,7 +215,7 @@ namespace PirateGame.Gunnery
                 var result = GunCycle.Impact.None;
                 while (shot.Flying) result = shot.Step(dt,plank);
                 Require(result == GunCycle.Impact.Wood && shot.Skipped && !shot.Ready &&
-                    shot.Velocity.magnitude < .85f * GunCycle.Speed && shot.Step(4,plank) == GunCycle.Impact.None,
+                    shot.Velocity.magnitude < .85f * GunCycle.Speed && shot.Step(shot.Remaining,plank) == GunCycle.Impact.None,
                     "Single post-skip hit with energy loss");
                 Require(shot.Fire(Vector3.zero,Quaternion.identity,Vector2.zero) && !shot.Skipped, "New shot clears skip");
             }
@@ -156,7 +276,10 @@ namespace PirateGame.Gunnery
             aim.Turn = gun.Turn;
             aim.Traverse = 0;
             Require(battery.Apply(2, feet, aim), "New gunner can aim before reload ends");
-            battery.Step(1.3f);
+            Require(reload==8f,"Eight second base reload");
+            battery.Step(reload-2.125f);
+            Require(!gun.Ready,"Reload still in progress");
+            battery.Step(.125f);
             Require(gun.Traverse == 0 && gun.Elevation == 4, "Aim persists after reload");
             Require(gun.Ready && gun.Shot == 1, "Ready after reload");
             fire.Turn = gun.Turn;

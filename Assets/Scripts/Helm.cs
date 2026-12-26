@@ -11,7 +11,7 @@ namespace PirateGame
         const string HelmMessage = "deck.helm";
         Sailing sailing = new();
         internal bool Piloting => Playing && sailing.Ship.Pilot != 0 && sailing.Ship.Pilot == LocalId;
-        internal bool FocusedHelm => Playing && !StationLocked && sailing.Ship.Pilot == 0 &&
+        internal bool FocusedHelm => Playing && !Carrying && !CargoUsed && !BoardingActive && !StationLocked && sailing.Ship.Pilot == 0 &&
             Sailing.Near(LocalFeet) && view.WheelInSight(eyes.transform);
 
         static readonly Vector3 HelmStance = new(0, .45f, -9.565f);
@@ -46,9 +46,16 @@ namespace PirateGame
 
         void ApplyHelm(ulong id, Sailing.Request request)
         {
-            if (Hull.Lost || !crew.TryGetValue(id, out var sailor) || Battery.Held(id) >= 0 ||
+            if (cargo.Load(id)!=null || BoardingActive || Hull.Lost || !crew.TryGetValue(id, out var sailor) || sailor.Health.Disabled || Battery.Held(id) >= 0 ||
+                (request.Order == Order.Take && Blocked(id,HelmStance,HelmStance)) ||
                 !sailing.Apply(id, sailor.Pose.Feet, request)) return;
             if (request.Order != Order.Take && request.Order != Order.Release) return;
+            if (request.Order == Order.Take)
+            {
+                sailor.BeforeHelm = sailor.Pose.Feet;
+                sailor.Pose.Feet = HelmStance;
+            }
+            else if (!Blocked(id,sailor.BeforeHelm,sailor.BeforeHelm)) sailor.Pose.Feet = sailor.BeforeHelm;
             Hull.Release(id);
             sailor.Input.Move = Vector2.zero;
             sailor.Input.Buttons = 0;
@@ -95,7 +102,7 @@ namespace PirateGame
             display.Motion = Vector3.Lerp(display.Motion, ship.Motion, blend);
             display.Seconds = Mathf.Lerp(display.Seconds, ship.Seconds, blend);
             Sea = new Ocean.Frame(display);
-            view.ShowVoyage(ship, Sea, Piloting && !DrawingVisible && !Hull.Lost);
+            view.ShowVoyage(ship, Sea, Piloting && !MenuVisible && !Hull.Lost);
             if (solo && windward) windward.Follow(Sea);
             if (!crew.TryGetValue(LocalId, out var me)) return;
             if (Hull.Lost)
@@ -121,7 +128,7 @@ namespace PirateGame
                 }
                 orbit = 0;
                 elevation = 19;
-                if (!me.Model) me.Model = view.MakeSailor(LocalId, me.Pose.Feet);
+                if (!me.Model) me.Figure = view.MakeSailor(LocalId, me.Pose.Feet);
                 me.Model.gameObject.SetActive(true);
                 me.Model.SetPositionAndRotation(HelmStance, Quaternion.identity);
             }

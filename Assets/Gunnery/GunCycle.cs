@@ -10,7 +10,7 @@ namespace PirateGame.Gunnery
     // Shared ballistics for the offline world and the dedicated server. All lengths in metres, angles in degrees.
     public sealed class GunCycle
     {
-        public const float Reload = 3.2f, Speed = 29, Gravity = 9.81f, Sea = Ocean.Level;
+        public const float Reload = 8f, Speed = 29, Gravity = 9.81f, Sea = Ocean.Level;
         public const float MaxElevation = 34; // Topsails at the practice moorings.
         internal const float MaxTraverse = 27, TraverseRate = 22, ElevationRate = 12; // degrees, degrees/s
         public const float SpreadDegrees = 1.1f; // Half-angle of the smoothbore shot cone.
@@ -43,7 +43,7 @@ namespace PirateGame.Gunnery
             return true;
         }
 
-        public enum Impact { None, Water, Wood, Canvas, Spar }
+        public enum Impact { None, Water, Wood, Canvas, Spar, Character }
         internal float? LaunchTime;
         internal PatrolRange.Contact Contact;
         internal float FlightSeconds => (float)age;
@@ -57,12 +57,15 @@ namespace PirateGame.Gunnery
 
         // Over this short submerged leg, follow the entry tangent with constant deceleration.
         // Speed falls to half by the end, reducing the normal speed used for penetration.
+        internal static double WaterTransit(float speed) =>
+            2 * WaterCarry / ((1 + ExitFraction) * System.Math.Max(.01, speed));
+
         void EnterWater(double seconds)
         {
             entry = At(seconds);
             entryVelocity = SpeedAt(seconds);
             waterAt = seconds;
-            waterDuration = 2 * WaterCarry / ((1 + ExitFraction) * System.Math.Max(.01, entryVelocity.magnitude));
+            waterDuration = WaterTransit(entryVelocity.magnitude);
         }
         double age, skip = double.PositiveInfinity;
         Vector3 touch, outgoing;
@@ -147,7 +150,10 @@ namespace PirateGame.Gunnery
 
         internal Impact Step(float dt, IShotTarget range)
         {
-            Remaining = Mathf.Max(0, Remaining - dt);
+            // Repeated 20 ms float subtractions can leave a few microseconds
+            // at tick 400 and delay the next shot by an entire physics step.
+            Remaining -= dt;
+            if (Remaining < .00001f) Remaining = 0;
             if (!Flying) return Impact.None;
             if (age == 0) { launch = Position; initial = Velocity; }
             double end = age + dt;
