@@ -11,7 +11,7 @@ ARM=V((-.61,-.18,.77)).normalized()
 def hand_cage():
     vertices=[]
     faces=[]
-    nails={}
+    surface={}
     def loop(points):
         start=len(vertices)
         vertices.extend(V(p) for p in points)
@@ -45,12 +45,21 @@ def hand_cage():
     bridge(heel,pad,6)
     bridge(pad,web)
 
-    def digit(socket,path,thumb=False):
+    # Reuse the crew's painted skin. Unwrap on the cage so the cuts in
+    # the subdivided and distant hands follow the same knuckles.
+    for i,p in enumerate(vertices):
+        v=p-WRIST*1000
+        x=397+v.dot(width)*5.3
+        y=max(40,203-v.dot(ARM)*6.6)
+        surface[i]=(x,y)
+
+    def digit(socket,path,index):
+        thumb=index==4
         centres=[sum((vertices[j] for j in socket),V())/4]+[V(p[:3]) for p in path]
         length=[0.0]*len(centres)
         for i in range(len(path)-1,-1,-1):
             length[i]=length[i+1]+(centres[i]-centres[i+1]).length
-        nail=8.1 if thumb else 6.5
+        start=length[0]
         for i,(*_,half,depth) in enumerate(path,1):
             tangent=(centres[min(len(path),i+1)]-centres[i-1]).normalized()
             outer=tangent.cross(X).normalized()
@@ -63,14 +72,16 @@ def hand_cage():
             if not thumb:half*=.885
             ring=loop(centres[i]+outer*(v*depth)+sideways*(u*half) for u,v in corners)
             bridge(socket,ring)
-            # Isolate the nail bed on the outside of the last phalanx.
-            if length[i]<nail*2.4:
-                a=socket[3:]+socket[:1] if thumb else socket
-                b=ring[3:]+ring[:1] if thumb else ring
-                # The thumbnail faces the opposite way to the fingernails.
-                nails[len(faces)-(4 if thumb else 3)]={
-                    v:(u,(length[k]-nail)/nail)
-                    for row,k in ((a,i-1),(b,i)) for u,v in zip((-1.11,1.11),row)}
+            t=1-length[i]/start
+            for j,(u,v) in zip(ring,corners):
+                # The nail is only on the back of the distal joint. Shorten
+                # the other side of the island to cover the fingertip pad.
+                if thumb:
+                    surface[j]=(654+290*t+u*54,405+435*t-u*35)
+                else:
+                    x=(99,281,457,647)[index]+u*(47,62,66,64)[index]
+                    y=(1301,1475,1515,1420)[index]
+                    surface[j]=(x,690+(y-690)*t-max(0,t-.68)*485*(v<0))
             socket=ring
         faces.append(socket)
 
@@ -96,27 +107,26 @@ def hand_cage():
          (29,27,5,13,10),(28,23,12,12,10),(28,21,15,7,7)]
     ]
     for j,path in enumerate(paths):
-        digit([web[j],web[j+1],web[8-j],web[9-j]],path)
+        digit([web[j],web[j+1],web[8-j],web[9-j]],path,j)
     digit([heel[5],pad[5],pad[6],heel[6]],[
         (25,10,37,21,19),(28,20,36,19,16),(30,29,33,16,15),
         (30,37,28,15,14),(28,42,22,14,13),(25,46,16,15,14),
         (23,48,12,15,14),(21,49,9,14,12),(19,49,5,14,12.5),
         (15,49,-2,14,12),(13,48.5,-6,12,11),(12,48,-9,8,7),
-        (11,47,-10,4,4)],True)
-    return vertices,faces,nails
+        (11,47,-10,4,4)],4)
+    return vertices,faces,surface
 
 def fit_cutlass(hand):
     skin=next(ob for ob in hand.children if 'hand' in ob.name)
     sleeve=next(ob for ob in hand.children if 'sleeve' in ob.name)
-    verts,faces,nails=hand_cage()
+    verts,faces,surface=hand_cage()
     mesh=bpy.data.meshes.new('Cutlass hand')
     mesh.from_pydata([p*.001 for p in verts],[],faces)
     mesh.materials.append(skin.data.materials[0])
     uv=mesh.uv_layers.new(name='Surface')
-    for f in mesh.polygons:
-        coords=nails.get(f.index,{})
-        for j in f.loop_indices:
-            uv.data[j].uv=coords.get(mesh.loops[j].vertex_index,(3,3))
+    for loop in mesh.loops:
+        x,y=surface[loop.vertex_index]
+        uv.data[loop.index].uv=(x/1024,1-y/1536)
     bm=bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))

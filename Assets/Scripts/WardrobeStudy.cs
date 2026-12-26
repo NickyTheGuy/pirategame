@@ -12,6 +12,11 @@ namespace PirateGame
         IEnumerator WardrobeStudy()
         {
             helmTest=true;
+            if(HasFlag("-handStudy"))
+            {
+                yield return HandStudy();
+                yield break;
+            }
             if(HasFlag("-hairStudy") || HasFlag("-tailorStudy"))
             {
                 yield return HairStudy();

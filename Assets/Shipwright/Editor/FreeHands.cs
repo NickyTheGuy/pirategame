@@ -6,7 +6,7 @@ namespace PirateGame.Shipwright
     // Import the sculpted poses for every skinned crew member.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 12;
+        public override uint GetVersion() => 13;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -66,10 +66,22 @@ namespace PirateGame.Shipwright
                 foreach(string side in new[]{"L","R"})
                 {
                     Add("Sleeve"+side,"Sleeve"+side,100);
+                    Add("Shot"+side,"Shot"+side,100);
                     string channel="Rammer"+side;
                     Add("Spread"+side,channel,30);
                     Add("Curl"+side,channel,65);
                     Add(channel,channel,100);
+                    // Handle tightens only the last part of the wrap. Keep
+                    // the open and half-closed keys on a single timeline.
+                    var tight=new Vector3[mesh.vertexCount];
+                    var tightNormal=new Vector3[mesh.vertexCount];
+                    source.GetBlendShapeFrameVertices(source.GetBlendShapeIndex("Handle"+side),0,tight,tightNormal,null);
+                    for(int i=0;i<tight.Length;i++)
+                    {
+                        tight[i]-=delta[i];
+                        tightNormal[i]-=normal[i];
+                    }
+                    mesh.AddBlendShapeFrame("Handle"+side,100,tight,tightNormal,null);
                 }
             }
             finally { Object.DestroyImmediate(source); }

@@ -150,9 +150,13 @@ def gather(root,tag,neighbours=None):
                 mesh.update()
             weights=mesh.uv_layers.new(name='Wrist')
             for loop in mesh.loops:
-                delta=mesh.vertices[loop.vertex_index].co-wrist
+                p=mesh.vertices[loop.vertex_index].co
+                delta=p-wrist
                 w=1 if cloth else min(1,max(0,(delta.dot(axis)+.032)/.035))
-                weights.data[loop.index].uv=(0,w)
+                # Ease off the pommel end first. Keep the index and thumb
+                # seated when the other fingertips relax between strikes.
+                pressure=0 if cloth else min(1,max(0,(.013-p.x)/.045))*min(1,max(0,(p.y+.018)/.042))
+                weights.data[loop.index].uv=(pressure,w)
         tint(mesh,tag)
         if name in ('Chased sideplate','Lock engraving'):
             # Move gold inlays with the lock parts.

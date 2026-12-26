@@ -8,6 +8,7 @@ namespace PirateGame.Shipwright
         static Material bladeSteel;
         internal Vector3 ThrowHand => GripPoint(handR,-1);
         internal Vector3 CastingHand => GripPoint(handL,1);
+        internal Quaternion CastingAngle => HandFrame(1);
         Transform upperL,lowerL,upperR,lowerR;
 
         // Keep the player's actual sleeves, wrist skinning and finger shapes.
@@ -19,7 +20,7 @@ namespace PirateGame.Shipwright
             var weights=mesh.boneWeights;
             var bones=body.bones;
             var arm=System.Array.ConvertAll(bones,b=>b.name is "ArmL" or "ArmR" or
-                "ForeL" or "ForeR" or "HandL" or "HandR");
+                "ForeL" or "ForeR" or "RollL" or "RollR" or "HandL" or "HandR");
             Transform SleeveBone(Joint joint)
             {
                 int i=System.Array.IndexOf(bones,joint.bone);
@@ -79,6 +80,7 @@ namespace PirateGame.Shipwright
                 upper.localScale=new Vector3(1,(elbow-shoulder).magnitude/sleeve.magnitude,1)*scale;
                 lower.localScale=Vector3.one*scale;
                 lower.SetPositionAndRotation(elbow,Quaternion.FromToRotation(forearm,wrist-elbow)*fore.bone.rotation);
+                Roll(side>0 ? rollL : rollR,hand,elbow);
             }
             Fit(1,upperL,lowerL,armL,foreL,handL);
             Fit(-1,upperR,lowerR,armR,foreR,handR);
@@ -94,15 +96,45 @@ namespace PirateGame.Shipwright
 
         // Targets use deck metres. The same grip fits the different coats,
         // and the fingers close on the iron only after the reach.
-        void Hold(int side,Vector3 target,Quaternion palm,float curl,float weight=1)
+        void Hold(int side,Vector3 target,Quaternion palm,float curl,float weight=1,float tight=0,
+            bool rail=false,bool chain=false)
         {
             var arm=side>0 ? armL : armR;
             var fore=side>0 ? foreL : foreR;
             var hand=side>0 ? handL : handR;
-            Reach(arm.bone,fore.bone,hand,side,Root.position+Root.rotation*target,
-                Root.rotation*palm,weight);
-            int fingers=side>0 ? fingersL : fingersR;
-            if(fingers>=0) body.SetBlendShapeWeight(fingers,Mathf.Clamp01(curl)*100);
+            var grip=Root.position+Root.rotation*target;
+            var turn=Root.rotation*palm;
+            var pole=Root.right*side-Root.up*.74f-Root.forward*.48f;
+            if(rail) turn=LiftGrip(arm,fore,hand,side,grip,turn*Vector3.forward,out pole);
+            else if(chain) turn=FitGrip(arm,fore,hand,side,grip,turn,ref pole);
+            var wrist=grip-turn*Palm(side)*Root.localScale.x;
+            Bend(arm.bone,fore.bone,hand,wrist,pole,turn,weight);
+            Relax(side,rail || chain ? 55 : 42);
+            Shape(side,100*curl,tight);
+        }
+
+        // Solve to the cleat with the wrist straight. The elbow can move
+        // around a circle about the shoulder-to-grip line. Choose the low
+        // point where the forearm is square to the bar, including its tilt.
+        Quaternion LiftGrip(Joint arm,Joint fore,Joint hand,int side,Vector3 grip,Vector3 axis,out Vector3 pole)
+        {
+            var pad=Palm(side)*Root.localScale.x;
+            var line=grip-arm.bone.position-axis*pad.z;
+            var along=line.normalized;
+            var lateral=Vector3.ProjectOnPlane(axis,along);
+            float a=Vector3.Distance(fore.bone.position,arm.bone.position);
+            float b=Vector3.Distance(hand.bone.position,fore.bone.position)-pad.y;
+            float c=Mathf.Sqrt(b*b+pad.x*pad.x);
+            float d=Mathf.Clamp(line.magnitude,Mathf.Abs(a-c)+.001f,a+c-.001f);
+            float mid=(a*a-c*c+d*d)/(2*d);
+            float radius=Mathf.Sqrt(Mathf.Max(0,a*a-mid*mid));
+            float across=Mathf.Clamp(Vector3.Dot(axis,along)*(d-mid)/
+                Mathf.Max(.001f,radius*lateral.magnitude),-.91f,.91f);
+            var below=Vector3.Cross(along,axis*side).normalized;
+            pole=below*Mathf.Sqrt(1-across*across)+lateral.normalized*across;
+            var lower=along*(d-mid)-pole*radius;
+            return Quaternion.LookRotation(axis,-lower)*Quaternion.AngleAxis(
+                Mathf.Atan2(-pad.x,b)*Mathf.Rad2Deg,Vector3.forward);
         }
 
         void CastHook(float age)
@@ -122,10 +154,12 @@ namespace PirateGame.Shipwright
             hand=Vector3.Lerp(hand,new Vector3(.21f,1.62f,.66f),drive);
             hand.y+=.29f*4*drive*(1-drive);
             hand+=new Vector3(-.24f,-.51f,-.03f)*follow;
-            var palm=HookAngle(age)*Quaternion.Euler(0,0,52+46*draw-45*drive);
-            Hold(1,hand,palm,Ease(age,.26f,.42f)-Ease(age,Boarding.Windup-.04f,Boarding.Windup+.08f),weight);
+            var palm=HookAngle(age)*Quaternion.Euler(0,0,-45+52*draw-18*drive);
+            float close=.3f*Ease(age,.05f,.25f)+.7f*Ease(age,.26f,.42f);
+            float open=.7f*Ease(age,Boarding.Windup-.052f,Boarding.Windup+.035f)+.3f*recover;
+            Hold(1,hand,palm,close-open,weight);
             var feed=new Vector3(-.10f-.17f*draw,1.01f+.28f*draw-.23f*drive,.42f+.15f*draw-.38f*drive);
-            Hold(-1,feed,Quaternion.Euler(-15,0,-54),.72f*(grab-drive),weight);
+            Hold(-1,feed,Quaternion.Euler(-63,0,32),.92f*(grab-drive),weight,.88f);
         }
 
         void HeaveChain(float age)
@@ -135,8 +169,14 @@ namespace PirateGame.Shipwright
             neck.Turn(enter*(-12+35*pull));
             float high=1.1f-Root.position.y;
             float reach=.61f-.39f*pull;
-            Hold(1,new Vector3(.047f,high,reach-.16f),Quaternion.Euler(-7,0,57),enter,enter);
-            Hold(-1,new Vector3(-.047f,high,reach+.03f),Quaternion.Euler(-7,0,-57),enter,enter);
+            // The wrists come around the sides of the same link. Close on
+            // the return, then ease the trailing fingers between pulls.
+            var link=Quaternion.LookRotation(new Vector3(-.094f,0,.19f));
+            float relax=4*pull*(1-pull);
+            Hold(1,new Vector3(.047f,high,reach-.16f),link*Quaternion.Euler(0,0,-48),
+                Ease(age,0,.23f),enter,1-.34f*relax,chain:true);
+            Hold(-1,new Vector3(-.047f,high,reach+.03f),link*Quaternion.Euler(0,0,48),
+                Ease(age,.046f,.28f),enter,1-.24f*relax,chain:true);
         }
 
         void CarryPlank(float age)
@@ -155,7 +195,8 @@ namespace PirateGame.Shipwright
                 target.y+=.91f*(1-reach)-1.4f*lift.LetGo;
                 var palm=Quaternion.AngleAxis(outward*lift.Tilt,Vector3.forward)*
                     Quaternion.Euler(-78+38*lift.Grip,0,0)*Quaternion.Euler(0,-90*side,0);
-                Hold(side,target,palm,lift.Hold,reach);
+                float offer=Ease(age,.08f,.4f)*(1-lift.LetGo);
+                Hold(side,target,palm,Mathf.Lerp(.3f*offer,1,lift.Hold),reach,rail:true);
             }
         }
 
@@ -191,7 +232,8 @@ namespace PirateGame.Shipwright
                 float pump=.5f+.5f*Mathf.Sin(t*9);
                 chest.Turn(-12+7*pump,8*Mathf.Sin(t*6));
                 neck.Turn(-15,13*Mathf.Cos(t*3));
-                Hands(new Vector3(.46f,1.76f+.27f*pump,.14f),new Vector3(-.35f,2.09f-.34f*pump,.18f));
+                Hold(1,new(.415f,1.57f+.26f*pump,.16f),Quaternion.Euler(-160,8,14),1,1,1);
+                Hold(-1,new(-.34f,1.87f-.32f*pump,.19f),Quaternion.Euler(-153,-8,-8),.23f+.06f*pump);
             }
             else if(task==TaskAtSea.Haul) HeaveChain(age);
             else if(task==TaskAtSea.Plank) CarryPlank(age);
@@ -209,8 +251,8 @@ namespace PirateGame.Shipwright
                 musket.SetPositionAndRotation(point,Root.rotation*Quaternion.Euler(-25*recoil,30*recoil,0));
                 if(ServiceGrip)
                 {
-                    Reach(armL.bone,foreL.bone,handL,1,point,Root.rotation*SmallRotation,1);
-                    BraceStock(musket.TransformPoint(SupportGrip),Root.rotation*SupportRotation);
+                    Reach(armL.bone,foreL.bone,handL,1,point,musket.rotation*SmallRotation,1);
+                    BraceStock(musket.TransformPoint(SupportGrip),musket.rotation*SupportRotation);
                 }
                 else Hands(Root.InverseTransformPoint(musket.TransformPoint(SupportGrip)),Root.InverseTransformPoint(point));
             }
@@ -230,17 +272,20 @@ namespace PirateGame.Shipwright
                     FirearmView.Mount("Cutlasses/IssueFar",blade,bladeSteel);
                 }
                 blade.gameObject.SetActive(true);
-                if(task==TaskAtSea.Guard)
-                {
-                    chest.Turn(-8,20);
-                    Hands(new Vector3(.32f,1.32f,.21f),new Vector3(-.19f,1.46f,.47f));
-                    blade.SetPositionAndRotation(ThrowHand,Root.rotation*Quaternion.Euler(-22,67,48));
-                    return;
-                }
+                bool guard=task==TaskAtSea.Guard;
                 float swing=task==TaskAtSea.Slash ? Ease(age,0,.34f)-Ease(age,.4f,.83f) : 0;
-                if(task==TaskAtSea.Slash) chest.Turn(12,32-65*swing);
-                Hands(new Vector3(.31f,1.27f,.32f),new Vector3(-.37f+.62f*swing,1.35f-.24f*swing,.48f));
-                blade.SetPositionAndRotation(ThrowHand,Root.rotation*Quaternion.Euler(-42+57*swing,-41+99*swing,32));
+                if(guard) chest.Turn(-8,20);
+                else if(task==TaskAtSea.Slash) chest.Turn(12,32-65*swing);
+                // The guard, blade and thumb always share the hilt axis.
+                // Bring the open balancing hand back as the cut comes across.
+                var point=guard ? new Vector3(-.19f,1.46f,.47f) :
+                    new Vector3(-.37f+.62f*swing,1.35f-.24f*swing,.48f+.065f*4*swing*(1-swing));
+                var angle=guard ? Quaternion.Euler(-22,67,48) :
+                    Quaternion.Euler(-42+57*swing,-41+99*swing,32+13*swing);
+                Hold(-1,point*Root.localScale.x,angle,1,1,guard ? 1 : .82f+.18f*swing);
+                Hold(1,new(.34f,1.18f+.065f*swing,.33f-.07f*swing),
+                    Quaternion.Euler(-94,-22,4),.16f+.12f*swing);
+                blade.SetPositionAndRotation(ThrowHand,HandFrame(-1));
             }
         }
     }

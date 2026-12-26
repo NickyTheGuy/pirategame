@@ -177,7 +177,8 @@ namespace PirateGame.Gunnery
 
         void AddEffects(Mount gun, string label)
         {
-            gun.charge = Part("Fresh shot", gun.pivot, Vector3.zero, Vector3.one*.19f, "222431", true);
+            // Match the shot carried on watch (83 mm radius at crew scale).
+            gun.charge = Part("Fresh shot", gun.pivot, Vector3.zero, Vector3.one*(.166f*.93f), "222431", true);
             gun.rammer = Node(gun.pivot,"Rammer");
             float half=GunLoading.RodLength*.5f;
             void Turned(string name,float z,float radius,float length,string colour)

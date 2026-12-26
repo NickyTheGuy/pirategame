@@ -1,5 +1,5 @@
 """Generate a detailed crew member. Pass -- Player, Sailor, Gunner, Shipwright, Physician, BritishRifleman, BritishGunner, Captain or BritishShipwright. Blender 5.3, metres, +Y up, +Z forward.
-The 15 body joints and the 48 mm rammer are the animation contract. Hem and vent joints only carry clothing.
+The 15 body joints and the 48 mm rammer are the animation contract. Roll joints shape the wrist. Hem and vent joints only carry clothing.
 The local studio file retains the intermediate finger poses as editable shape keys.
 """
 from math import cos, sin, pi, sqrt, exp
@@ -1845,11 +1845,7 @@ def arms(s,side):
            for a in (.06,.32,.61,.89,1.16,1.38,pi/2)]
     forearm=joint+[fore(t,r) for t,r in rounded([(.082,.088),(.15,.09),
         (.28,.086),(.42,.078),(.57,.066),(.7,.057),(.81,.051),(.96,.045),(1.055,.039)],refine=False)]
-    def weight(i,j):
-        if not player and not patrol and i>=len(forearm)-2:
-            return {"Fore"+side:.42,"Hand"+side:.58}
-        return "Fore"+side
-    tube(forearm,cloth if player or doc else skin,24,.96,Z,.012,weight)
+    tube(forearm,cloth if player or doc else skin,24,.96,Z,.012)
     if patrol:
         # The support wrist rolls nearly half a turn between the rammer and
         # a kneeling shot. Keep its volume at the pivot throughout that twist.
@@ -1877,12 +1873,17 @@ def hand(w,s,side):
     # Local axes: across the palm toward the thumb pad, down the hand, along the pole.
     # In the final grip each knuckle follows its own radius about (56,92) mm.
     def P(x,d,z): return w+V((-s*x,-d,z))*.001
+    # At the cuff the oval follows the forearm direction, but rolls with
+    # the thumb. Only the remaining wrist bend is blended across the heel.
+    bone("Roll"+side,w,w-Y*.085,"Fore"+side)
+    global group
+    group="Hand"+side
     def skin_uv(x,y): return x/1024,1-y/1536
     hand_start=len(points)
     sleeves.append((side,sleeve_start,hand_start))
     rows=[]
     palm_uv=[]
-    for d,x,rx,rz,z in [(-19,0,33,38,2),(1,0,35,42,3),(18,0,31,46,6),
+    for d,x,rx,rz,z in [(-26,0,32,37,0),(-10,0,32,39,1),(5,0,32,42,3),(18,0,30,46,6),
                          (32,0,28,48,9),(47,1,25,51,12),(59,2,23,53,13),
                          (68,5,21,53,13),(74,7,19,52,13),(80,10,16,50,13),
                          (84,12,14,49,13),(90,16,10,46,13),(93,17,8,42,13)]:
@@ -1893,18 +1894,23 @@ def hand(w,s,side):
             u=x+rx*cos(a)
             b=z+rz*sin(a)
             if cos(a)<0:
-                knuckle=exp(-((d-74)/17)**2)
-                u-=(.7+3.1*knuckle)*cos(tau*(b-1)/25)
+                # Four low extensor ridges run into a staggered knuckle arch.
+                arch=78-.006*(b-19)**2
+                knuckle=exp(-((d-arch)/13)**2)
+                u-=(.95*ease(d,0,32)+3.4*knuckle)*cos(tau*(b-.5)/25)
                 u+=.003*(b-z)**2
+            else:
+                u+=cos(a)*(5*exp(-((b-36)/21)**2-((d-39)/22)**2)
+                         -4*exp(-((b-5)/24)**2-((d-48)/22)**2))
             if u>0 and d>58: u=min(u,56-sqrt(max(0,(26/hand_size)**2-(d-92)**2)))
             row.append(P(u,d,b))
             uvs.append(skin_uv(404-.51*d+(199+min(1,(d+12)/65)*117)*sin(a),209+6.74*d))
         rows.append(row)
         palm_uv.append(uvs)
     def wrist(i,j):
-        if not service or i>1: return group
-        flex=[.54,.16][i]
-        return {"Fore"+side:flex,"Hand"+side:1-flex}
+        if i>3: return group
+        flex=[1,.81,.39,.09][i]
+        return {"Roll"+side:flex,"Hand"+side:1-flex}
     shell(rows,skin,uv=lambda i,j:palm_uv[i][j%48],blend=wrist)
     # Save the same ring layout in each hand pose, including nails and knuckle pads.
     start=len(points)
@@ -1956,6 +1962,9 @@ def hand(w,s,side):
                          (-58,-43,-31,38,45),(-44,-36,-20,36,48),(-30,-30,-11,32,50),
                          (-17,-25,-5,28,51),(-7,-22,0,24,51),(1,-22,2,23,50),
                          (8,-21,4,21,49),(15,-19,5,17,45),(21,-16,6,10,40)]
+        # Match the additional wrist ring in the open hand without moving
+        # any of the fitted contact points farther along the stock.
+        profile.insert(1,tuple((a+b)*.5 for a,b in zip(profile[0],profile[1])))
         target=[]
         for i,(c,h,k,depth,breadth) in enumerate(profile):
             # Bring the heel of the hand back inside the cuff. Retain the
@@ -2039,11 +2048,11 @@ def hand(w,s,side):
             def finger_uv(u,v):
                 # Wrap the scan about each phalanx. Keep nails on the dorsal side.
                 a=tau*u
-                if service: v=max(0,(v*19-4)/15)
+                v=max(0,(v*19-4)/15)
                 return skin_uv(px+cos(a)*[48,60,62,60][f],
                                643+(py-643)*v-max(0,sin(a)*s)*max(0,v-.75)*540)
-            reach=[.83,.98,1.04,.95][f]
-            scale=[.88,.97,1,.99][f]
+            reach=[.80,.96,1.035,.94][f]
+            scale=[.82,.935,.98,.955][f]
             track=[]
             if on_stock: path=finger_path(key,f)
             for j,(t,r) in enumerate([(0,15),(.105,15.4),(.19,14.3),(.305,13.2),(.41,12.6),
@@ -2069,40 +2078,48 @@ def hand(w,s,side):
                     if paper:
                         d+=max(0,2-f)*10*h
                         zz-=13*min(1,h*3)
-                elif key==100:
-                    a=-.48+3.05*h
-                    radius=25.8/hand_size+scale*r
+                elif key in (100,'Handle'):
+                    # Each pad folds around the same centre. The narrower
+                    # handles let the tips return further toward the palm.
+                    narrow=key=='Handle'
+                    a=-.42+(3.93 if narrow else 3.08)*h
+                    radius=(16.4 if narrow else 25.8)/hand_size+scale*r
                     x,d=56-radius*cos(a),92+radius*sin(a)
+                    if narrow: x-=10*max(0,1-3*h)
                     zz=z+.8*fan
-                elif key==0 and artillery and s<0:
+                elif key=='Shot':
                     a=.095+1.17*h
                     radius=84/hand_size+scale*r
                     x=56+55/hand_size-radius*cos(a)
                     d=92-27/hand_size+radius*sin(a)
                     zz=z+6*fan
-                elif key==65:
-                    a=-.29+1.92*h
-                    x,d=63-56*cos(a),87+56*sin(a)
-                    zz=z+3*fan
-                elif key==30:
-                    x,d=-2-12*h+8*h*h,72+104*h
-                    zz=z+10*fan
                 else:
-                    a=-.12+1.48*h
-                    x,d=71-67*cos(a),79+67*sin(a)
-                    zz=z+2*fan
+                    # The proximal phalanx leads. Ease into the middle
+                    # and end joints, with more resting curl at the pinky.
+                    curl=(3-f)*.095
+                    if key==30: angle=-.14+.045*(3-f)
+                    elif key==65: angle=.35+curl*.7
+                    else: angle=.18+curl
+                    x,d=6,78-[10,3,0,4][f]
+                    for joint,part in enumerate((.45,.30,.25)):
+                        begin=(0,.45,.75)[joint]
+                        length=min(part,max(0,t-begin))*reach*104
+                        x+=length*sin(angle)
+                        d+=length*cos(angle)
+                        angle+=((.16,.105,0) if key==30 else
+                                (.89,.58,0) if key==65 else (.54,.32,0))[joint]
+                    zz=z+fan*(10 if key==30 else 2.5)
                 if j<3: x-=max(0,8-j*4)
                 track.append((*P(x,d,zz),r*scale*.001))
             # Extend each metacarpal under the palm. Round the knuckle where
             # it emerges, so no flat tube ends are exposed on a curled hand.
-            if service:
-                p=V(track[0][:3])
-                if on_stock:
-                    q=stock(-15,-25,-34+f*22) if s>0 else stock(
-                        *[(53,-16,-39),(50,-13,-16),(48,-10,5),(50,-16,7)][f])
-                else: q=P(2,52,z)
-                track[:0]=[(*(q.lerp(p,t)),r*scale) for t,r in
-                           [(0,.006),(.23,.012),(.53,.015),(.8,.016)]]
+            p=V(track[0][:3])
+            if on_stock:
+                q=stock(-15,-25,-34+f*22) if s>0 else stock(
+                    *[(53,-16,-39),(50,-13,-16),(48,-10,5),(50,-16,7)][f])
+            else: q=P(2,46,z)
+            track[:0]=[(*(q.lerp(p,t)),r*scale) for t,r in
+                       [(0,.006),(.23,.012),(.53,.015),(.8,.016)]]
             # An extended finger runs almost parallel to the bore. Give its
             # cross sections a stable axis and turn the nail away from the lock.
             extended=key=='Port' and f==3
@@ -2116,14 +2133,14 @@ def hand(w,s,side):
                   [(.05,.003,.011),(.19,.0065,.0116),(.64,.0067,.0102),(.81,.005,.0085)]],
                  lambda u,v:skin_uv(456+33*cos(tau*u),1416+77*v),10,.21,normal)
         thumb={
-            0:[(7,19,36),(20,32,48),(33,49,59),(46,67,63),(53,81,57),(56,87,55)],
-            30:[(7,19,36),(21,24,50),(38,27,66),(51,28,85),(57,32,101),(59,35,107)],
+            0:[(7,19,36),(20,32,48),(31,49,60),(38,68,67),(42,84,67),(43,94,64)],
+            30:[(7,19,36),(21,27,50),(35,37,66),(45,46,84),(50,56,96),(52,61,102)],
             65:[(7,19,36),(24,24,46),(45,31,57),(64,39,65),(77,49,63),(81,55,61)],
+            'Handle':[(7,19,36),(25,32,44),(45,47,49),(67,58,46),(81,71,37),(84,83,31)],
+            'Shot':[(7,19,36),(24,21,48),(39,19,61),(56,15,73),(70,18,78),(80,19,82)],
             'Rod':[(7,19,36),(22,31,46),(42,45,52),(62,55,52),(69,77,45),(69,90,38)],
             'Paper':[(7,19,36),(21,34,48),(41,48,51),(60,60,47),(75,72,39),(81,82,32)],
             100:[(7,19,36),(26,30,45),(46,43,52),(68,52,47),(85,64,39),(91,75,34)]}[100 if on_stock else key]
-        if artillery and key==0 and s<0:
-            thumb=[(7,19,36),(24,21,48),(39,19,61),(56,15,73),(70,18,78),(80,19,82)]
         if on_stock:
             path=([(53,7,-24),(38,21,-12),(19,35,-2),(-2,39,2),
                    (-19,33,7),(-30,22,10)] if s<0 else
@@ -2136,17 +2153,16 @@ def hand(w,s,side):
             nail=(stock(*outward)-stock(0,0,0)).normalized()
         else:
             thumb=[P(*p) for p in thumb]
-            nail=Z
-        pad=[(*p,r) for p,r in zip(thumb,[.022,.022,.019,.017,.014,.007])]
-        if service:
-            base=P(2,16,11)
-            if on_stock: base=stock(-27,-35,-23) if s>0 else stock(60,-6,-43)
-            pad[:0]=[(*base,.009),(*base.lerp(thumb[0],.5),.019)]
-            pad.append((*(thumb[-1]+(thumb[-1]-thumb[-2]).normalized()*.002),.003))
+            tangent=(thumb[-1]-thumb[-3]).normalized()
+            outward=V((-s*.54,0,1))
+            nail=(outward-tangent*tangent.dot(outward)).normalized()
+        pad=[(*p,r) for p,r in zip(thumb,[.023,.022,.019,.016,.013,.007])]
+        base=stock(-27,-35,-23) if on_stock and s>0 else stock(60,-6,-43) if on_stock else P(2,16,11)
+        pad[:0]=[(*base,.009),(*base.lerp(thumb[0],.5),.019)]
+        pad.append((*(thumb[-1]+(thumb[-1]-thumb[-2]).normalized()*.002),.003))
         tube(pad,lambda u,v:skin_uv(625+258*v+49*sin(tau*u),384+440*v),14,.91,nail)
         p,q=thumb[3],thumb[5]
         def nail_point(t):
-            if not on_stock: return p.lerp(q,t)+nail*.012
             # Follow the curved last joint and sit flush with the nail bed.
             middle=thumb[4]
             if t<.5: return p.lerp(middle,2*t)+nail*(.016-.004*t)
@@ -2154,7 +2170,7 @@ def hand(w,s,side):
         tube([(*nail_point(t),r) for t,r in
               [(.22,.004),(.38,.008),(.67 if on_stock else .76,.007 if on_stock else .006),(.87,.003)]],
              lambda u,v:skin_uv(283+30*cos(tau*u),1374+66*v),8,.21,nail)
-    for key,label in [(30,'Spread'),(65,'Curl'),(100,'Rammer'),(0,'Rest')]:
+    for key,label in [(30,'Spread'),(65,'Curl'),(100,'Rammer'),('Handle','Handle'),('Shot','Shot'),(0,'Rest')]:
         digits(key)
         if key==0: break
         poses[label+side]=(start,points[start:])
@@ -2172,13 +2188,18 @@ def hand(w,s,side):
             if key in ('Rod','Paper'):
                 poses[key]=(start,points[end:])
             else:
-                poses[key]=(hand_start,cup(port)+points[end:])
+                palm=cup(port)
+                assert len(palm)==start-hand_start
+                poses[key]=(hand_start,palm+points[end:])
             del points[end:],weights[end:],faces[cut:],coords[cut:]
     hand_vertices.update(range(hand_start,len(points)))
     # The carried shot stows when GunView draws the loading shot.
     if s<0 and doc:
         first=len(points)
-        bottle(P(53,69,59))
+        pivot=P(56,92,13)
+        bottle(pivot-Y*.035)
+        for i in range(first,len(points)):
+            points[i]=pivot+Matrix.Rotation(pi/2,3,'X')@(points[i]-pivot)
         poses['FreeHands']=(first,[w.copy() for _ in points[first:]])
     if s<0 and captain:
         first=len(points)
@@ -2206,7 +2227,7 @@ def hand(w,s,side):
         poses['FreeHands']=(first,[w.copy() for _ in points[first:]])
     if s<0 and (gunner or artillery):
         first=len(points)
-        centre=P(111,65,13) if artillery else P(69,62,94)
+        centre=P(111,65,13)
         oval(centre,(.083,)*3,iron,24,16)
         poses['FreeHands']=(first,[w.copy() for _ in points[first:]])
 
@@ -2410,7 +2431,7 @@ def fit_build(frame,depth_scale,head_width,head_height):
         x,z,y=b
         p=V((x,y,-z))
         if name=='Neck' or parent=='Neck': return world(head_fit(p))
-        if name.startswith(('Arm','Fore','Hand')):
+        if name.startswith(('Arm','Fore','Hand','Roll')):
             return world(p+X*(arm_origin[name[-1]][0].x*(frame-1)))
         if name.startswith(('Leg','Shin','Shoe')):
             # Translate the entire chain to preserve the calibrated stride.
@@ -2567,10 +2588,10 @@ if not gunner:
     def shift(p):
         return min(1,max(0,(p[1]-.92)/.46))*rise
     for i,p in enumerate(points):
-        if service and isinstance(weights[i],dict):
+        if isinstance(weights[i],dict):
             # The whole arm follows the shoulder. Only the skirt and sling
             # interpolate the height change down to the fixed hips.
-            p.y+=rise if any(k.startswith('Fore') for k in weights[i]) else shift(p)
+            p.y+=rise if any(k.startswith(('Fore','Roll')) for k in weights[i]) else shift(p)
             continue
         dy=shift(p) if weights[i] in ('Chest','Neck') else 0
         if weights[i] not in ('Hips','Chest','Neck','LegR','LegL','ShinR','ShinL','ShoeR','ShoeL'): dy=rise
@@ -2579,7 +2600,7 @@ if not gunner:
         for p in targets: p.y+=rise
     for name,(a,b,parent) in joints.items():
         if name in ('Gear','Drape') and parent=='Hips': continue
-        if name.startswith(('Arm','Fore','Hand','Neck','Chest','Lock','Beard','Brim','Drape','Gear')):
+        if name.startswith(('Arm','Fore','Hand','Roll','Neck','Chest','Lock','Beard','Brim','Drape','Gear')):
             joints[name]=((a[0],a[1],a[2]+(0 if name=='Chest' else rise)),(b[0],b[1],b[2]+rise),parent)
 garment_weights()
 # Chosen full-body proportions, applied to each role's individual build.

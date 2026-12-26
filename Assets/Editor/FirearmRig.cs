@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 8;
+    public override uint GetVersion() => 9;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -145,6 +145,34 @@ sealed class FirearmRig : AssetPostprocessor
 
     void OnPostprocessModel(GameObject prefab)
     {
+        if(assetPath.StartsWith("Assets/Resources/Cutlasses/Grip"))
+        {
+            // The cutlass has its own cage and grip pressure, but uses the
+            // same hand, linen and leather maps as the other weapon rigs.
+            var gripMesh=prefab.transform.Find("Body").GetComponent<MeshFilter>().sharedMesh;
+            var color=gripMesh.colors;
+            var wrist=gripMesh.uv2;
+            var uv=gripMesh.uv;
+            var p=gripMesh.vertices;
+            var data=new Vector4[p.Length];
+            for(int i=0;i<p.Length;i++)
+            {
+                var tex=uv[i];
+                if(color[i].a>.1f && color[i].a<.14f) color[i].a=.16f;
+                else if(color[i].a<.1f)
+                {
+                    bool linen=color[i].r>.22f;
+                    float shade=Mathf.Clamp(color[i].g/(linen ? .65f : .091f),.48f,1);
+                    color[i]=new Color(shade,shade,shade,linen ? .075f : .093f);
+                    tex=new Vector2(.5f+.42f*Mathf.Sin(13*(p[i].x+p[i].y)),
+                        .5f+.43f*Mathf.Sin(15*(p[i].z-.37f*p[i].x)));
+                }
+                data[i]=new Vector4(wrist[i].x,wrist[i].y,tex.x,tex.y);
+            }
+            gripMesh.colors=color;
+            gripMesh.SetUVs(1,data);
+            return;
+        }
         bool musket=assetPath.StartsWith("Assets/Resources/Muskets/");
         if(!musket && !assetPath.StartsWith("Assets/Resources/Pistols/")) return;
         var name=Path.GetFileNameWithoutExtension(assetPath);

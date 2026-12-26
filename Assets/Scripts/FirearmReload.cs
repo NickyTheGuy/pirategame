@@ -370,7 +370,8 @@ namespace PirateGame
                 var pinchPoint=tip+axis*Mathf.Lerp(.051f,.119f,stuff);
                 var toward=RodPose(pinchPoint,axis,longArm,0);
                 pose=Quaternion.Slerp(working,toward,Ease(t,.202f,.237f));
-                hand=pinchPoint-pose*(Quaternion.Inverse(Upright(longArm))*Vector3.up*.021f);
+                var pinchGrip=pinchPoint-pose*(Quaternion.Inverse(Upright(longArm))*Vector3.up*.021f);
+                hand=Vector3.Lerp(pocket,pinchGrip,Ease(t,.141f,.151f));
                 if(carrying)
                 {
                     paper.SetPositionAndRotation(root.parent.TransformPoint(tip),

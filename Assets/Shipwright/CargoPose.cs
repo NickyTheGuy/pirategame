@@ -14,7 +14,7 @@ namespace PirateGame.Shipwright
             var bones=body.bones;
             var weights=mesh.boneWeights;
             var arms=System.Array.ConvertAll(bones,b=>b.name is "ArmL" or "ArmR" or
-                "ForeL" or "ForeR" or "HandL" or "HandR");
+                "ForeL" or "ForeR" or "RollL" or "RollR" or "HandL" or "HandR");
             bool Keep(int i) => arms[weights[i].boneIndex0];
             var indices=new List<int>();
             for(int sub=0;sub<mesh.subMeshCount;sub++)
@@ -41,16 +41,18 @@ namespace PirateGame.Shipwright
         {
             var yaw=Root.rotation;
             load.SetPositionAndRotation(Root.position+yaw*new Vector3(0,small ? .886f : .739f,
-                small ? .395f : .495f),yaw*Quaternion.Euler(0,180,0));
-            var centre=load.position+yaw*Vector3.up*(small ? .123f : .269f);
+                small ? .395f : .448f),yaw*Quaternion.Euler(0,180,0));
+            // Hook under the lower arc of the brass ring or the middle of
+            // the rope. Both run fore and aft, with the thumbs forward.
+            var centre=load.position+yaw*Vector3.up*(small ? .078f : .269f);
             var side=yaw*Vector3.right*(small ? .255f : .402f);
             FreeArm(true);
             FreeArm(false);
             if(freeHands>=0) body.SetBlendShapeWeight(freeHands,100);
-            if(fingersL>=0) body.SetBlendShapeWeight(fingersL,100);
-            if(fingersR>=0) body.SetBlendShapeWeight(fingersR,100);
-            Reach(armL.bone,foreL.bone,handL,1,centre+side,yaw*Quaternion.Euler(-48,0,86),1);
-            Reach(armR.bone,foreR.bone,handR,-1,centre-side,yaw*Quaternion.Euler(-48,0,-86),1);
+            Shape(1,100,1);
+            Shape(-1,100,1);
+            Reach(armL.bone,foreL.bone,handL,1,centre+side,yaw*Quaternion.Euler(-9,0,-9),1);
+            Reach(armR.bone,foreR.bone,handR,-1,centre-side,yaw*Quaternion.Euler(-9,0,9),1);
             Sleeves();
         }
     }

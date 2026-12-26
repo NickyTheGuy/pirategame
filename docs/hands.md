@@ -1,0 +1,35 @@
+# Hands on deck
+
+Start a Windows player with `-solo -pairedBoardingDrill`. Press **G** at the rack. Watch the fingers open after the throw, curl around the chain, and rise together under the tilted plank. After it lands, draw the cutlass with **3**. Alternate single left clicks and tap right click to parry. See [boarding](boarding.md) and [cutlasses](cutlasses.md) for the drills.
+
+## Movement references
+
+- [Forearm rotation and wrist motion](https://pubmed.ncbi.nlm.nih.gov/25097812/) informed the separate roll at the cuff. The palm can bend while the forearm turns.
+- [Hand shaping during a reach](https://pmc.ncbi.nlm.nih.gov/articles/PMC6757566/) and [different kinds of grasp](https://pubmed.ncbi.nlm.nih.gov/35684800/) informed the spread, cup, wrap and release. Compare a round shot to a narrow handle.
+- [Sword grips](https://swordfight.uk/hold-the-sword/) informed the steady thumb and index finger. [Hammering kinematics](https://pubmed.ncbi.nlm.nih.gov/20610055/) informed the follow-through of the mallet. These are visual guides. Timing and reach follow the game.
+
+## Rig notes
+
+All nine crew models come from [JackalGunner.py](../Tools/JackalGunner.py). Preserve the existing hand size and the 48 mm rammer. Export mirrors X. HandL is the sailor’s right hand. Local down points from wrist to knuckles and local forward follows the shaft toward the thumb. Each Roll bone shares its wrist pivot and follows the forearm. Include both Roll bones when cropping the first-person sleeves.
+
+[FreeHands.cs](../Assets/Shipwright/Editor/FreeHands.cs) packs the relaxed, spread, cupped and wrapped shapes at weights 0, 30, 65 and 100. Handle adds the difference between the narrow grip and full wrap. Shot has its own thumb span. The service musket has separate contacts for the stock, lock, paper and ramrod.
+
+The player’s weapons use separate near and far meshes. [FirearmRig.cs](../Assets/Editor/FirearmRig.cs) packs the cutlass grip pressure and skin coordinates for the shared weapon shader. All mesh and texture data are original project assets. No outside photos or recordings are bundled.
+
+## Repeatable checks
+
+Run each flag set separately from a working directory containing a writable `Builds` folder. Use a graphical player for captures.
+
+| Solo flags | What to inspect |
+| --- | --- |
+| `-solo -wardrobeStudy -handStudy` | Both wrist pivots, moving poses, prop release, cargo contacts and close-ups. Add `-filmHands` for 30 fps studies. |
+| `-solo -watchTest` | Both batteries, open fingers on pickup, grip during both tamps and release. |
+| `-solo -pairedBoardingTest -boardingClip` | Captain’s actual view of both chains and four hands on the plank. |
+| `-solo -cutlassTest -gripStudy` | Guard and both directions of cut. |
+| `-solo -pistolTest -actionClip -allFrames` | Pistol and musket reloads, rod drift, rotation and sleeve clearance. |
+| `-solo -pistolTest -crewStudy` | Remote weapon wrists and sleeves. |
+| `-solo -riflemanTest -patrolStudy` | Four British roles at port arms and aim. |
+| `-solo -rifleFireTest -reloadStudy` | Cartridge, both rod turns and support hand. Add `-marineStudy` for the closer view. |
+| `-solo -lootTest`, `-solo -splinterTest`, `-solo -fallTest -riflemanDrill -poseStudy` | Carry, shielding and deck contact. |
+
+The isolated study cycles the bodies through poses. Use the live drills to judge timing with moving props, other sailors and the ship. Contact checks measure named points. They cannot rule out every intersection between triangles.
