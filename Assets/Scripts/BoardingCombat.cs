@@ -7,6 +7,8 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         const float SlashInterval=1.12f, ThrustInterval=2.35f;
+        // Ease back to the normal closing pace before reaching blade range.
+        const float CloseQuarters=2.4f;
         internal const float BayonetWindup=.78f;
 
         // March along the outboard planking and cross the centreline only
@@ -207,7 +209,7 @@ namespace PirateGame
                     var beside=lead+Vector3.forward*Mathf.Sign(LaneOffset(slot));
                     post=fight.OpenDeck(beside) ? beside : Vector3.MoveTowards(lead,here,1);
                 }
-                if((here-post).sqrMagnitude>.1f) WalkTo(slot,crossing.Here(OnDeck(here,post)),dt);
+                if((here-post).sqrMagnitude>.1f) WalkTo(slot,crossing.Here(OnDeck(here,post)),dt,sprint:(here-post).sqrMagnitude>CloseQuarters*CloseQuarters);
                 else pirate.Facing=Bearing(crossing.Here(new Vector3(0,0,fight.Gate))-pirate.Feet);
                 pirate.Action=pirate.Action==TaskAtSea.Walk ? TaskAtSea.Charge : TaskAtSea.Slash;
                 return;
@@ -219,7 +221,7 @@ namespace PirateGame
             bool inReach=toward.sqrMagnitude<=PatrolRange.CutReach*PatrolRange.CutReach;
             if((!inReach || now<nextCut[slot]-.4f) && FallBack(slot,here,guard.Feet,out var cover))
             {
-                if((cover-here).sqrMagnitude>.12f) WalkTo(slot,crossing.Here(OnDeck(here,cover)),dt);
+                if((cover-here).sqrMagnitude>.12f) WalkTo(slot,crossing.Here(OnDeck(here,cover)),dt,sprint:toward.sqrMagnitude>CloseQuarters*CloseQuarters);
                 pirate.Action=pirate.Action==TaskAtSea.Walk ? TaskAtSea.Charge : TaskAtSea.Slash;
                 return;
             }
@@ -227,7 +229,7 @@ namespace PirateGame
             {
                 var spot=FightingSpot(here,guard.Feet,-1,CrewWatch.Id(slot));
                 var goal=crossing.Here(OnDeck(here,spot));
-                WalkTo(slot,goal,dt);
+                WalkTo(slot,goal,dt,sprint:toward.sqrMagnitude>CloseQuarters*CloseQuarters);
                 pirate.Action=pirate.Action==TaskAtSea.Walk ? TaskAtSea.Charge : TaskAtSea.Slash;
                 return;
             }
@@ -510,7 +512,7 @@ namespace PirateGame
                 }
                 var local=crossing.There(mark);
                 if(contact && local.x*fight.Bank<fight.Beam-.32f && duty!=Defence.Cover)
-                    MoveGuard(i,FightingSpot(guard.Feet,local,i,flank:duty==Defence.Flank),dt,true);
+                    MoveGuard(i,FightingSpot(guard.Feet,local,i,flank:duty==Defence.Flank),dt,true,(mark-feet).sqrMagnitude);
                 else
                 {
                     // Hold the entry if the attackers have gone back for repairs.
@@ -525,7 +527,7 @@ namespace PirateGame
             }
         }
 
-        void MoveGuard(int i,Vector3 goal,float dt,bool charge)
+        void MoveGuard(int i,Vector3 goal,float dt,bool charge,float distanceSquared=0)
         {
             ref var guard=ref Range.Watch[fight.Ship][i];
             // The raised stern is clear behind the aft hatch. Choose the
@@ -534,7 +536,9 @@ namespace PirateGame
                 guard.Feet.x*Mathf.Sign(goal.x)<.9f
                 ? new Vector3(Mathf.Sign(goal.x)*(fight.Tier==0 ? 1.06f : 1.43f),guard.Feet.y,guard.Feet.z)
                 : OnDeck(guard.Feet,goal);
-            var step=StepPast(0,guard.Feet,next,dt*(charge ? 3.45f : 2.12f),i);
+            float speed=charge ? 3.45f : 2.12f;
+            if(!charge || distanceSquared>CloseQuarters*CloseQuarters) speed*=DeckLayout.SprintFactor;
+            var step=StepPast(0,guard.Feet,next,dt*speed,i);
             if(step==guard.Feet)
             {
                 guard.Action=TaskAtSea.Ready;

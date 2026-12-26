@@ -53,9 +53,9 @@ namespace PirateGame
             // Block just the aft lane, then reverse a hire mid-crossing.
             player.Pose.Feet=crossing.Plank(.52f)+Vector3.forward*LaneOffset(0);
             hires[1].Feet=new Vector3(-1.45f,0,-3);
-            for(int tick=0;tick<200 && advance[0]<.7f;tick++) { Cross(0,.02f); CheckSpacing(); }
+            for(int tick=0;tick<200 && advance[0]<.7f;tick++) { Cross(0,.02f,sprint:true); CheckSpacing(); }
             Verify(advance[0]>=.7f,$"hire uses the open side of the plank at {hires[0].Feet} {advance[0]} {passing[0]}");
-            for(int tick=0;tick<200 && advance[0]>0;tick++) { Cross(0,-.02f); CheckSpacing(); }
+            for(int tick=0;tick<200 && advance[0]>0;tick++) { Cross(0,-.02f,sprint:true); CheckSpacing(); }
             Verify(advance[0]==0,"return past a blocked lane");
             // Two equally close defenders should draw separate hires.
             guards[0].Feet=new Vector3(-1.18f,0,fight.Gate-1.3f);

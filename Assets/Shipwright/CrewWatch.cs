@@ -21,6 +21,7 @@ namespace PirateGame.Shipwright
     internal sealed class CrewWatch
     {
         const float Hold=DeckLayout.Hold, WalkSpeed=2.8f;
+        internal const float SprintSpeed=WalkSpeed*DeckLayout.SprintFactor;
         static readonly Vector3[] Stops = {
             new(0,0,-3.26f), new(-1.56f,0,-2.89f),new(1.56f,0,-2.89f),
             new(-.47f,0,-4.65f),new(.47f,0,-4.65f),
@@ -328,7 +329,7 @@ namespace PirateGame.Shipwright
                         if(w.section>=0) Release(w,battery,hull);
                         hull.Release(w.Id);
                         if(!deck.OnCargoRoute(i) && pose.Feet.y<0 && Mathf.Abs(pose.Feet.x)<2)
-                            Walk(w,ref pose,6,battery.EmptyMask,dt);
+                            Walk(w,ref pose,6,battery.EmptyMask,dt,deck.AwaitingResult ? SprintSpeed : WalkSpeed);
                         else deck.BoardingDuty(i,dt);
                     }
                 }
@@ -371,7 +372,7 @@ namespace PirateGame.Shipwright
             else if(hull.Water>0) dest=10+w.home;
             byte input=0;
             if(dest==w.home) Lookout(w,ref pose,empty,dt);
-            else if(!Walk(w,ref pose,dest,empty,dt))
+            else if(!Walk(w,ref pose,dest,empty,dt,SprintSpeed))
             {
                 pose.Facing=pose.Feet.x<0 ? -90 : 90;
                 if(target>=0) { input=HullDamage.Repair;pose.Action=TaskAtSea.Repair; }
@@ -398,7 +399,7 @@ namespace PirateGame.Shipwright
             w.alternative = -1;
         }
 
-        static float WalkSeconds(Worker w, Vector3 feet, int gun)
+        static float TravelSeconds(Worker w, Vector3 feet, int gun)
         {
             int stop = w.step;
             float metres = Vector3.Distance(feet, Stops[stop]);
@@ -408,7 +409,7 @@ namespace PirateGame.Shipwright
                 metres += Vector3.Distance(Stops[stop], Stops[next]);
                 stop = next;
             }
-            return metres / WalkSpeed;
+            return metres / SprintSpeed;
         }
 
         static int Choose(Worker w, Worker other, Vector3 feet, GunBattery battery, PatrolRange range,
@@ -427,7 +428,7 @@ namespace PirateGame.Shipwright
             {
                 ref var state = ref battery.Guns[i];
                 if (!battery.Installed(i) || i == other.gun || state.Owner != 0) continue;
-                float walk = WalkSeconds(w, feet, i);
+                float walk = TravelSeconds(w, feet, i);
                 float delay = Mathf.Min(2.5f, Mathf.Max(walk, state.Remaining));
                 bool bears = CrewAim.Find(battery, range, sea, i, delay, out var aim);
                 // If it's a fleeting shot, prefer a station that will still bear on arrival.
@@ -476,7 +477,7 @@ namespace PirateGame.Shipwright
 
             int gun = w.gun;
             if (gun < 0) { Lookout(w,ref pose,battery.EmptyMask,dt); return; }
-            if (Walk(w, ref pose, Guns[gun], battery.EmptyMask, dt)) return;
+            if (Walk(w, ref pose, Guns[gun], battery.EmptyMask, dt, SprintSpeed)) return;
             ref var state = ref battery.Guns[gun];
             if (state.Owner == 0)
             {

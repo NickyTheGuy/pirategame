@@ -17,7 +17,7 @@ namespace PirateGame
         bool settings;
         readonly (string action, string key)[] Bindings =
         {
-            ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
+            ("Move / sprint", "W A S D / Hold Shift"), ("Look", "Mouse"), ("Jump", "Space"),
             ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire / swing cutlass", "Left click"), ("Parry with cutlass", "Right click"),
             ("Patch hull", "Hold E / R / LMB"), ("Mend sail at mast", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull / sails", "Tab"), ("Chart (solo)", "Hold M"),
             ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Grapple / cast off", "G"), ("Orbit / pan", "Drag / right drag"),
@@ -118,8 +118,12 @@ namespace PirateGame
             var previous = GUI.matrix;
             float scale = Mathf.Min(Screen.width / 880f, Screen.height / 720f);
             float x = Mathf.Min(Screen.width * .085f, 140 * scale);
-            GUI.DrawTexture(new Rect(0, 0, Mathf.Min(Screen.width, x + 780 * scale), Screen.height), shade);
-            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - (settings ? 660 : 510) * scale) / 2, 0),
+            // Keep the gold bindings legible over the moving rigging.
+            float shadeWidth = x + (settings ? 1040 : 780) * scale;
+            GUI.DrawTexture(new Rect(0, 0, Mathf.Min(Screen.width, shadeWidth), Screen.height), shade);
+            const float firstRow = 113, rowHeight = 16;
+            float footer = firstRow + Bindings.Length * rowHeight + 5;
+            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - (settings ? footer + 112 : 510) * scale) / 2, 0),
                 Quaternion.identity, Vector3.one * scale);
 
             Compass();
@@ -128,13 +132,13 @@ namespace PirateGame
                 Text(new Rect(0,48,420,72),"Settings",48,Paper,serif:true);
                 for (int i=0; i<Bindings.Length; i++)
                 {
-                    float y = 113 + i*16f;
+                    float y = firstRow + i*rowHeight;
                     Text(new Rect(0,y,230,21),Bindings[i].action,16,Paper);
                     Text(new Rect(214,y,187,21),Bindings[i].key,16,Gold,TextAnchor.MiddleRight);
                 }
-                if (Checkbox(546,"Cannon guide (debug)",Deck.DebugShotGuide))
+                if (Checkbox(footer,"Cannon guide (debug)",Deck.DebugShotGuide))
                     Deck.DebugShotGuide = !Deck.DebugShotGuide;
-                if (Button(596,"Back",false)) settings = false;
+                if (Button(footer+48,"Back",false)) settings = false;
                 GUI.matrix = previous;
                 return;
             }

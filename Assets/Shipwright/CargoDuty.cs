@@ -276,6 +276,7 @@ namespace PirateGame
                 TurnHome(i);
             }
             if(trip.Pause>0) { trip.Pause-=dt; return; }
+            bool sprint=OnRepairs(i) && box==null;
             if(trip.Goal==Stop.Board)
             {
                 trip.ChangedLane=false;
@@ -289,7 +290,7 @@ namespace PirateGame
                     WalkTo(i,new Vector3(1.18f*fight.Side,0,-1.35f-i*.81f),dt);
                     return;
                 }
-                Cross(i,trip.Returning ? -dt : dt);
+                Cross(i,trip.Returning ? -dt : dt,sprint);
                 if(p.Action==TaskAtSea.Charge) p.Action=TaskAtSea.Walk;
                 if(!trip.Returning && advance[i]>=1) trip.Goal=Stop.Entry;
                 else if(trip.Returning && advance[i]<=0)
@@ -339,7 +340,7 @@ namespace PirateGame
                 BlockedDelivery(i,box);
                 return;
             }
-            if(WalkTo(i,target,dt*(box==null ? 1 : .79f))) return;
+            if(WalkTo(i,target,dt*(box==null ? 1 : .79f),sprint)) return;
             if(trip.Goal==Stop.Prize)
             {
                 box=WaitingCargo();

@@ -474,17 +474,17 @@ namespace PirateGame
             {
                 var here=crossing.There(p.Feet);
                 var goal=OnDeck(here,crossing.There(Landing(i)));
-                if(WalkTo(i,crossing.Here(goal),dt)) return false;
+                if(WalkTo(i,crossing.Here(goal),dt,sprint:true)) return false;
                 if((p.Feet-Landing(i)).sqrMagnitude>.01f) return false;
             }
-            Cross(i,-dt);
+            Cross(i,-dt,sprint:true);
             if(advance[i]==0) Watch.Rejoin(i);
             return false;
         }
 
         static float Bearing(Vector3 d) => Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg;
 
-        bool WalkTo(int i,Vector3 goal,float dt)
+        bool WalkTo(int i,Vector3 goal,float dt,bool sprint=false)
         {
             ref var p=ref Watch.Poses[i];
             Vector3 d=goal-p.Feet;
@@ -495,7 +495,7 @@ namespace PirateGame
                 p.Feet=goal;
                 return false;
             }
-            var next=StepPast(CrewWatch.Id(i),p.Feet,goal,dt*3.35f);
+            var next=StepPast(CrewWatch.Id(i),p.Feet,goal,dt*3.35f*(sprint ? DeckLayout.SprintFactor : 1));
             p.Action=next==p.Feet ? TaskAtSea.Ready : TaskAtSea.Walk;
             if(next!=p.Feet) p.Facing=Bearing(next-p.Feet);
             p.Feet=next;
@@ -515,14 +515,14 @@ namespace PirateGame
             if(fight.Bridged)
             {
                 if(advance[i]>=1) Attack(i,dt);
-                else if(i==0 || workers!=3 || fight.Clock>.62f) Cross(i,dt);
+                else if(i==0 || workers!=3 || fight.Clock>.62f) Cross(i,dt,sprint:true);
                 return;
             }
             var work=fight.WorkPosition(post);
             var goal=Approach(p.Feet,work);
             if(p.Feet==work || (p.Feet-work).sqrMagnitude<.025f && !Blocked(CrewWatch.Id(i),p.Feet,work))
                 p.Feet=work;
-            else if(WalkTo(i,goal,dt))
+            else if(WalkTo(i,goal,dt,sprint:fight.Stage==Phase.Muster))
             {
                 p.Feet.y=fight.Footing(p.Feet.x,p.Feet.z);
                 return;
@@ -590,13 +590,13 @@ namespace PirateGame
             return step;
         }
 
-        void Cross(int i,float dt)
+        void Cross(int i,float dt,bool sprint)
         {
             ref var p=ref Watch.Poses[i];
             var prev=p.Feet;
-            if(advance[i]==0 && WalkTo(i,CrossingPoint(i,0,0),dt)) return;
+            if(advance[i]==0 && WalkTo(i,CrossingPoint(i,0,0),dt,sprint)) return;
             var id=CrewWatch.Id(i);
-            float t=Mathf.Clamp01(advance[i]+dt/2.15f);
+            float t=Mathf.Clamp01(advance[i]+dt*(sprint ? DeckLayout.SprintFactor : 1)/2.15f);
             float lane=LaneOffset(i);
             float ahead=Mathf.Clamp01(t+Mathf.Sign(dt)*.18f);
             float offset=passing[i];

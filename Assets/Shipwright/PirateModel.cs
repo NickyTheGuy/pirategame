@@ -44,7 +44,7 @@ namespace PirateGame.Shipwright
         readonly Vector3 hipRest;
         readonly Joint pelvis,shoeL,shoeR;
         Vector3 velocity,post;
-        float heading,turnSpeed,cycle,stairs,walk,gun,repair,bail,stun,glance,hitSide,shoulder;
+        float heading,turnSpeed,cycle,stairs,walk,pace,run,gun,repair,bail,stun,glance,hitSide,shoulder;
         bool placed;
         Transform mallet, pail, musket;
         static Material gunstock;
@@ -178,7 +178,7 @@ namespace PirateGame.Shipwright
         {
             Stand();
             float metres=Vector3.ProjectOnPlane(stride,Vector3.up).magnitude;
-            cycle=Mathf.Repeat(cycle+metres/(Stride*Root.localScale.x),1);
+            AdvanceStride(metres,Time.deltaTime,!disabled);
             var action=disabled ? TaskAtSea.Stunned : metres>.24f*Time.deltaTime ? TaskAtSea.Walk : TaskAtSea.Ready;
             Pose(action,Time.time,Time.deltaTime);
         }
@@ -219,7 +219,7 @@ namespace PirateGame.Shipwright
                 from=post=target.Feet;
                 heading=target.Facing;
                 velocity=default;
-                turnSpeed=stairs=walk=gun=repair=bail=stun=glance=shoulder=0;
+                turnSpeed=stairs=walk=pace=run=gun=repair=bail=stun=glance=shoulder=0;
                 cycle=Mathf.Repeat(Recruit*.37f,1);
                 placed=true;
                 draped=false;
@@ -246,7 +246,7 @@ namespace PirateGame.Shipwright
             }
             var delta=Root.localPosition-from;
             delta.y=0;
-            cycle=Mathf.Repeat(cycle+delta.magnitude*(1+.74f*Mathf.Abs(stairs))/(Stride*Root.localScale.x),1);
+            AdvanceStride(delta.magnitude,dt,target.Action is TaskAtSea.Walk or TaskAtSea.Rush or TaskAtSea.Charge);
             var forward=Quaternion.Euler(0,heading,0);
             Root.localRotation=working ? Quaternion.Slerp(forward,load.Facing,load.Step*(1-approach)) : forward;
             Pose(target.Action,time,dt,target.Reaction,load,weapon,firedAt,elevation,target.ActionStart);
@@ -453,18 +453,31 @@ namespace PirateGame.Shipwright
                 SupportWrist,-TriggerSide,target,palm,1,port);
         }
 
-        // A planted boot travels aft at deck speed for 40% of a stride. Hermite
-        // return matches that velocity at both ends, with a lifted heel mid-swing.
+        // Estimate pace over several snapshots, so rendering between packets
+        // doesn't alternate between a walk and a sprint. Only the rig uses it.
         const float Stride=1.52f;
+        float StrideLength => Stride*(1+.4f*run);
+        void AdvanceStride(float metres,float dt,bool moving)
+        {
+            if(dt<=0) return;
+            pace=Mathf.Lerp(pace,moving ? Mathf.Min(metres/dt,9) : 0,1-Mathf.Exp(-9*dt));
+            run=role==Player ? Mathf.InverseLerp(DeckLayout.Speed+.25f,DeckLayout.Speed*DeckLayout.SprintFactor,pace)
+                             : Mathf.InverseLerp(3.45f,CrewWatch.SprintSpeed,pace);
+            cycle=Mathf.Repeat(cycle+metres*(1+.74f*Mathf.Abs(stairs))/(StrideLength*Root.localScale.x),1);
+        }
+
+        // A faster stride spends less time planted. The boot travels aft at
+        // deck speed in contact, then returns with a higher heel.
         void Step(Joint thigh,Joint shin,Joint shoe,float phase,float drop,float back,float moving,float lateral,float direction=1,float cross=0)
         {
-            float u=Mathf.Clamp01((phase-.4f)/.6f);
-            float reach=Stride*(.2f-phase+u*u*(3-2*u))*moving;
+            float contact=.4f-.1f*run;
+            float u=Mathf.Clamp01((phase-contact)/(1-contact));
+            float reach=StrideLength*(contact*.5f-phase+u*u*(3-2*u))*moving;
             float arc=16*u*u*(1-u)*(1-u)*moving;
             lateral+=reach*cross;
             reach*=direction;
             float forward=reach*(1-.6f*Mathf.Abs(stairs))+back;
-            float down=.715f-drop-.17f*arc-.62f*reach*stairs;
+            float down=.715f-drop-(.17f+.09f*run)*arc-.62f*reach*stairs;
             // Counter the hip shift to keep the boots planted during the drive.
             float roll=Mathf.Atan2(lateral,down)*Mathf.Rad2Deg;
             if(lateral!=0) down=Mathf.Sqrt(down*down+lateral*lateral);
@@ -660,7 +673,8 @@ namespace PirateGame.Shipwright
             Step(legR,kneeR,shoeR,Mathf.Repeat(phase+.5f,1),drop,back,moving,(-.047f-shift)*handling,direction,cross);
             if(kneel>0) KneelingStance(kneel);
 
-            float lean=1.8f+wave+walk*4+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
+            float sprint=run*walk;
+            float lean=1.8f+wave+walk*4+sprint*11+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
                 25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+7*heave+33*duck+stun*(29+4*wave);
             lean=Mathf.Lerp(lean,30+7*load.Drive+14*duck,handling)-9*pickup;
             float twist=Mathf.Lerp(4*sway+11*swing+repair*(10-14*strike)-43*fetch+12*seat+
@@ -678,9 +692,9 @@ namespace PirateGame.Shipwright
                 35*stun-62*shield-31*jerk,-hold*.23f-10*gun,3+hold*.18f+4*walk+11*stun+11*shield+8*kick+23*jerk);
             armR.Turn(-26*swing-repair*(62-18*strike)-58*bail-43*gun+23*fetch+21*pull-17*push-
                 33*stun-98*shield-62*scan-10*kick-31*jerk,8*(repair+bail+gun)+29*shield+19*kick,-4-4*walk-10*stun-8*shield-9*kick-15*scan-23*jerk);
-            foreL.Turn(-4-hold-10*walk-28*repair-26*bail-19*gun-34*pull-21*kick+12*push-
+            foreL.Turn(-4-hold-10*walk-44*sprint-28*repair-26*bail-19*gun-34*pull-21*kick+12*push-
                 78*stun-70*shield-66*jerk,-hold*.17f);
-            foreR.Turn(-6-10*walk-repair*(71-50*strike)-bail*(55-scoop*51)-gun*(19+6*wave)-
+            foreR.Turn(-6-10*walk-44*sprint-repair*(71-50*strike)-bail*(55-scoop*51)-gun*(19+6*wave)-
                 33*pull+12*push-66*kick-64*stun-95*shield-83*scan-66*jerk);
             handL.Turn(hold+3+20*fetch);
             handR.Turn(0);
