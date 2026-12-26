@@ -14,10 +14,10 @@ namespace PirateGame
         // to extend below the 60 point line boxes in the composition.
         static readonly (string word, Rect ink, float delay, float duration)[] Lines =
         {
-            ("Carry On", new Rect(70, 402, 268, 68), 0, .52f),
-            ("Adjust",   new Rect(70, 622, 185, 68), .065f, .42f),
-            ("Keys",     new Rect(70, 702, 153, 68), .130f, .33f),
-            ("Abandon",  new Rect(70, 782, 244, 55), .195f, .46f)
+            ("Carry On", new Rect(70, 402, 268, 68), 0, .60f),
+            ("Adjust",   new Rect(70, 622, 185, 68), .135f, .52f),
+            ("Keys",     new Rect(70, 702, 153, 68), .215f, .46f),
+            ("Abandon",  new Rect(70, 782, 244, 55), .305f, .57f)
         };
 
         // Include the margin so the pointer can follow the flourish without
@@ -52,7 +52,7 @@ namespace PirateGame
             var quill = new QuillInk(pixels, Width, Height, 5, pen, arrival) { Flow = 1 };
             Vector2 P(float x, float y) => new Vector2(30 + 5*x, Height - 18 - 5*y);
             void Stroke(Vector2 a, Vector2 b, Vector2 c, Vector2 d, float width = 0) =>
-                quill.Curve(a, b, c, d, true, width);
+                quill.Curve(a, b, c, d, width == 0, width);
             if (back)
             {
                 Stroke(P(51, 27), P(37, 26), P(16, 29), P(2, 28), 1.8f);
@@ -62,16 +62,16 @@ namespace PirateGame
             else
             {
                 Stroke(P(0,28), P(9,28), P(14,27), P(25,28));
-                Stroke(P(9,25), P(12,28), P(12,28), P(9,31), 1.6f);
-                Stroke(P(18,28), P(41,25), P(11,10), P(34,1), 5);
+                Stroke(P(9,25), P(12,28), P(12,28), P(9,31), 1.05f);
+                Stroke(P(18,28), P(41,25), P(11,10), P(34,1), 2.85f);
                 Stroke(P(34,1), P(53,10), P(41,25), P(21,28));
-                Stroke(P(21,28), P(39,28), P(46,23), P(46,15));
-                Stroke(P(46,15), P(54,20), P(52,25), P(41,28), 3.2f);
-                Stroke(P(18,28), P(36,28), P(43,42), P(41,54), 4.6f);
-                Stroke(P(41,54), P(21,46), P(35,36), P(18,28));
-                Stroke(P(22,28), P(41,27), P(47,34), P(47,41));
-                Stroke(P(47,41), P(55,36), P(51,30), P(40,28), 3.3f);
-                Stroke(P(50,28), P(53,28), P(56,28), P(61,28), 3.4f);
+                Stroke(P(21,28), P(39,28), P(46,21), P(46,14));
+                Stroke(P(46,14), P(55,19), P(53,25), P(41,28), 1.82f);
+                Stroke(P(18,28), P(36,28), P(44,42), P(41,54), 2.36f);
+                Stroke(P(41,54), P(19,46), P(32,36), P(18,28));
+                Stroke(P(22,28), P(41,27), P(47,35), P(47,42));
+                Stroke(P(47,42), P(56,36), P(53,30), P(40,28), 1.9f);
+                Stroke(P(50,28), P(53,28), P(56,28), P(61,28), 1.82f);
             }
             return quill.Distance;
         }
@@ -110,15 +110,8 @@ namespace PirateGame
                     ? (null, back ? new Rect(10, HeaderY + 4, 49, 36) : new Rect(-1, 0, 62, 55), 0f, .72f)
                     : Lines[i];
                 pen.Seed = 1729 + 41 * i;
-                float length;
-                if (ornament)
-                {
-                    var fine = JournalHand.Pen.Logbook;
-                    fine.Ink = Color.black;
-                    fine.Weight = .88f;
-                    length = Ornament(back, pixels, arrival, fine);
-                }
-                else length = new JournalHand(word, Width, Height, pen).Trace(pixels, arrival);
+                float length = ornament ? Ornament(back, pixels, arrival, pen)
+                    : new JournalHand(word, Width, Height, pen).Trace(pixels, arrival);
                 int left = Width, right = 0, bottom = Height, top = 0;
                 for (int j = 0; j < pixels.Length; j++)
                 {
@@ -129,8 +122,21 @@ namespace PirateGame
                     right = Mathf.Max(right, x);
                     bottom = Mathf.Min(bottom, y);
                     top = Mathf.Max(top, y);
+                }
+                // The nib leads. Give the upper left of each word a small
+                // head start without cutting straight across the loops.
+                for (int y = bottom; y <= top; y++)
+                for (int x = left; x <= right; x++)
+                {
+                    int j = y * Width + x;
+                    byte coverage = pixels[j].a;
+                    if (coverage == 0) continue;
+                    float order = arrival[j] / length;
+                    if (!ornament)
+                        order = .74f * order + .14f * (x - left) / (right + 1 - left)
+                            + .12f * (top - y) / (top + 1 - bottom);
                     // Premultiply the writing time for filtering across hairlines.
-                    float time = delay + duration * (arrival[j] / length);
+                    float time = delay + duration * order;
                     pixels[j] = new Color32(coverage, (byte)Mathf.RoundToInt(time * coverage), 0, 0);
                 }
                 atlas.SetPixels32(0, i * Height, Width, Height, pixels);

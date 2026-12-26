@@ -81,8 +81,8 @@ namespace PirateGame.Journal
                     pressure = hairline ? .21f : .14f + .61f * down * down + .24f * edge;
                 }
                 pressure *= .79f + .74f * t * u;
-                // A broad ornamental stroke opens the nib and returns to a point.
-                if (swell > 0) pressure = .12f + swell * Mathf.Sin(Mathf.PI * t);
+                // Keep the angle and pressure of the nib through a tapered flourish.
+                if (swell > 0) pressure = .12f + swell * (.65f + .35f * pressure) * Mathf.Sin(Mathf.PI * t);
                 Segment(prev, p, i == 1 ? pressure * .76f : last, pressure);
                 prev = p;
                 last = pressure;

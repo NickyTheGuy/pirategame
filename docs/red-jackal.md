@@ -176,7 +176,9 @@ After the first hover and shortcut captures, the director chose about 40% less e
 
 The director wanted the heading aligned with the first action and about 4% more space between the two lists. The **K** redraws directly above **Move**. The back arrow centres on the body of **Keys**, above the tail of the **y**. Resize the window with the list open and check that the arrow and title both take you back.
 
-After reviewing the first capture, the director asked for a finer, looser hand. Settling means the ink spreads into the paper and keeps the extra width. The nib starts narrow, then ink reaches the surrounding fibres in two stages. Check the joins in **Carry On** and **Adjust** against the rigging.
+The director wanted a finer, looser hand. The labels now start at the upper left in overlapping strokes. Each stroke fades in as the nib moves, then spreads into the nearby fibres and keeps the extra width. The director asked for another 25% less bleed. The leaf uses the same nib, ink and edge treatment as the hovered word.
+
+Watch **Carry On** over the sea and **Adjust** over the cannon as the colour drains. The ink should darken the scene directly, with no pale backing around the letters. Hover, move away and return before the leaf has finished drawing to check that the pen can reverse smoothly.
 
 The director requested a 20% faster transition with a quicker middle and gentler ends. The first pen stroke starts 150 ms into the drawing. The lower entries follow at short intervals. The paper reaches full opacity at 1.15 seconds, 200 ms before the last background strokes. The ink then keeps spreading for two more seconds. The full return takes about 0.52 seconds and can start at any time. Slow frames can extend the opening.
 

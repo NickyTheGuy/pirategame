@@ -284,9 +284,18 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float2 mark = tex2Dgrad(_Letters,at,dx,dy).rg;
             float touch = mark.g/max(mark.r,.0001);
             float age = clock - touch;
-            // Each sample retains its own age even where a new loop crosses
-            // an old one. No part of the spread retracts once the ink arrives.
-            return mark.r * smoothstep(float3(0,.024,.17),float3(.024,.68,_Quill.w-touch),age);
+            // A fine first touch gains opacity while the nib moves on. Nearby
+            // fibres fill next, followed by the slower spread through the paper.
+            float3 stain = smoothstep(float3(0,.05,.17),float3(.28,.72,_Quill.w-touch),age);
+            stain.x = lerp(stain.x,smoothstep(0,.105,age),.24);
+            return mark.r * stain;
+        }
+
+        // Short gestures still pass through the full settling curve. Spend
+        // most of the gesture tracing the nib, then let the edges catch up.
+        float gestureClock(float progress)
+        {
+            return 1.32*progress + (_Quill.w-1.32)*smoothstep(.68,1,progress);
         }
 
         float3 keyList(float3 paper, float2 p, float2 stepX, float2 stepY)
@@ -335,12 +344,13 @@ Shader "Hidden/PirateGame/PauseDrawing"
             [branch] if (clock <= 0 || p.x > _InkRect[0].x + _InkRect[0].z + 8) return background;
             // The original line stays on its baseline until it disappears.
             // Restart the quill from the first stroke at the top of the sheet.
-            float menu = 1-smoothstep(.01,.28,_Turn);
+            float menu = 1-smoothstep(.12,.48,_Turn);
+            clock = min(clock,gestureClock(saturate(1-_Turn/.48)));
             int row = p.y < _InkRect[1].y-8 ? 0 : p.y < _InkRect[2].y-6 ? 1 : p.y < _InkRect[3].y-6 ? 2 : 3;
             if (header)
             {
                 row = 2;
-                clock = .63*smoothstep(.25,.73,_Turn) + 3.5*smoothstep(.69,1,_Turn);
+                clock = gestureClock(smoothstep(.25,1,_Turn));
             }
             float wet = header ? _BackHover : _Hover[row];
             float opacity = header ? 1 : menu;
@@ -350,14 +360,12 @@ Shader "Hidden/PirateGame/PauseDrawing"
                 if (header)
                 {
                     mark = 5;
-                    clock = 1.2*smoothstep(.22,.62,_Turn);
+                    clock = gestureClock(smoothstep(.22,.85,_Turn));
                 }
                 else
                 {
                     mark = 4;
-                    opacity = menu;
-                    clock = .94*smoothstep(0,.93,wet);
-                    wet = 0;
+                    clock = min(clock,gestureClock(smoothstep(0,1,wet)));
                 }
             }
             [branch] if (clock <= 0 || opacity <= 0) return background;
@@ -385,35 +393,31 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float2 edge = scale*float2(1.32+.94*pulp,1.12+.78*fibres);
             float farInk = .25*(deposit(at+float2(edge.x,0),dx,dy,clock).z + deposit(at-float2(edge.x,0),dx,dy,clock).z
                          + deposit(at+float2(0,edge.y),dx,dy,clock).z + deposit(at-float2(0,edge.y),dx,dy,clock).z);
-            float load = core.x*1.1 + core.y*.12 + nearInk*1.28 + farInk*(.58+.68*tooth);
+            float bleed = core.y*.12 + nearInk*1.28 + farInk*(.58+.68*tooth);
             // Additional ink follows the grain outwards. Use the original
             // nib's coverage so it can also bleed during the first pen pass.
             float bloom = smoothstep(0,1,wet);
             [branch] if (bloom > 0)
             {
-                float2 reach = scale * (1.25 + bloom*(.72 + .62*pulp));
+                float2 reach = scale * (1.10 + bloom*(.60 + .54*pulp));
                 float2 tangent = float2(reach.x,-reach.y)*.72;
                 float2 diagonal = reach*.72;
                 float wickOut = deposit(at+diagonal,dx,dy,clock).x + deposit(at-diagonal,dx,dy,clock).x
                               + deposit(at+tangent,dx,dy,clock).x + deposit(at-tangent,dx,dy,clock).x;
                 float rim = deposit(at+float2(reach.x,0),dx,dy,clock).x + deposit(at-float2(reach.x,0),dx,dy,clock).x
                           + deposit(at+float2(0,reach.y),dx,dy,clock).x + deposit(at-float2(0,reach.y),dx,dy,clock).x;
-                // The core already saturates. Half-load at the rim gives
-                // approximately 60% of the original increase in stroke area.
-                load += .50 * bloom * (.16 + .21*fibres) * (wickOut + rim + nearInk);
+                bleed += .43 * bloom * (.16 + .21*fibres) * (wickOut + rim + nearInk);
             }
-            // A little bare paper around the pen keeps crossing rigging
-            // distinct from the strokes. Sample a coarser mip of the same path.
-            float2 margin = tex2Dgrad(_Letters,at,float2(scale.x*9,0),float2(0,scale.y*9)).rg;
-            float reserve = smoothstep(.01,.21,margin.r) * smoothstep(0,.18,clock-margin.g/max(.001,margin.r));
-            if (load < .001 && reserve < .001) return background;
+            // Reduce the spread, keeping the original pen weight under it.
+            float load = core.x*1.1 + .75*bleed;
+            if (load < .001) return background;
             float gap = smoothstep(.71,.93,tooth*.62+fibres*.38);
             float strength = saturate(load) * (.96 - gap*.35 - .11*(1-fibres) + .035*bloom);
             float3 ink = float3(.174,.094,.044) * (.71 + .46*pulp + .42*tooth) * (1-.23*bloom);
-            // Lighten only paper immediately beneath and beside the writing.
-            float3 base = LinearToGammaSpace(background);
-            base = lerp(base, max(base,float3(.83,.756,.65)),max(reserve*.72,saturate(load*.86)*.58));
-            return lerp(background,GammaToLinearSpace(lerp(base,ink,strength)),opacity);
+            // Ink absorbs light directly from the current frame, even before
+            // the paper appears. Neither the nib nor its edges can brighten it.
+            float3 transmission = lerp(float3(1,1,1),ink,strength*opacity);
+            return background * GammaToLinearSpace(transmission);
         }
 
         float4 Present(v2f_img i) : SV_Target
