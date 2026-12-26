@@ -22,8 +22,9 @@ namespace PirateGame
 
         // Include the margin so the pointer can follow the flourish without
         // repeatedly crossing a growing and shrinking edge.
-        internal static int Hit(Vector2 p, bool reading, float clock)
+        internal static int Hit(Vector2 p, bool reading, float firstColumn, float clock)
         {
+            if (reading) p.x -= firstColumn - Lines[Keys].ink.x;
             if (p.x < 0) return -1;
             if (reading)
                 return p.x < Lines[Keys].ink.xMax + 14 && p.y >= HeaderY - 8 && p.y < HeaderY + 76 ? Back : -1;

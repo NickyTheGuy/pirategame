@@ -18,6 +18,18 @@ namespace PirateGame
 
         const int Width = 704, Height = 128;
 
+        // The two left margins and the width of each list, in paper units.
+        // The first margin also positions the heading and its back target.
+        internal static Vector4 Columns(float width)
+        {
+            float gap = 1.04f * Mathf.Min(100, width * .07f);
+            float inner = (width - gap) * .5f;
+            float extent = .90f * Mathf.Min(737, inner - Mathf.Min(70, width * .05f));
+            // Keep the arrow inside the sheet even in a narrow window.
+            extent = Mathf.Min(extent, inner - 70);
+            return new Vector4(inner - extent, width - inner, extent, 0);
+        }
+
         internal static Texture2D Prepare(Material pen, (string action, string key)[] bindings)
         {
             int count = bindings.Length + Survey.Length;

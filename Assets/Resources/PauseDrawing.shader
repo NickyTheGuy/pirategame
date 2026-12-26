@@ -19,6 +19,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
         float _HeaderY, _BackHover, _Turn;
         sampler2D _Keys;
         float4 _Sheet; // texel size, rows per column, total entries
+        float4 _KeyColumns; // left and right column origins, shared extent
         float4 _KeySample[80]; // left edge, baseline, ink width, scale
 
         // Inverse depth varies linearly on a plane. Its second differences
@@ -290,11 +291,9 @@ Shader "Hidden/PirateGame/PauseDrawing"
 
         float3 keyList(float3 paper, float2 p, float2 stepX, float2 stepY)
         {
-            float width = _Lift.w;
-            float gap = min(100, width*.07);
-            float extent = .90*min(737,width*.5-gap*.5-min(70,width*.05));
-            int column = p.x >= width*.5 ? 1 : 0;
-            float x = p.x - (column == 0 ? width*.5-gap*.5-extent : width*.5+gap*.5);
+            float extent = _KeyColumns.z;
+            int column = p.x >= _Lift.w*.5 ? 1 : 0;
+            float x = p.x - (column == 0 ? _KeyColumns.x : _KeyColumns.y);
             float pitch = 731/_Sheet.z;
             int row = int(floor((p.y-127)/pitch));
             if (row < 0 || row >= _Sheet.z || row + column*_Sheet.z >= _Sheet.w) return paper;
@@ -329,10 +328,13 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float2 stepX = ddx(p), stepY = ddy(p);
             [branch] if (_Turn > .52 && p.y >= 127)
                 background = keyList(background,p,stepX,stepY);
+            // Work in the original label coordinates for both the arrow
+            // and the heading, including the early bounds check on wide screens.
+            bool header = p.y < _HeaderY + 76;
+            if (header) p.x -= _KeyColumns.x - _InkRect[2].x;
             [branch] if (clock <= 0 || p.x > _InkRect[0].x + _InkRect[0].z + 8) return background;
             // The original line stays on its baseline until it disappears.
             // Restart the quill from the first stroke at the top of the sheet.
-            bool header = p.y < _HeaderY + 76;
             float menu = 1-smoothstep(.01,.28,_Turn);
             int row = p.y < _InkRect[1].y-8 ? 0 : p.y < _InkRect[2].y-6 ? 1 : p.y < _InkRect[3].y-6 ? 2 : 3;
             if (header)

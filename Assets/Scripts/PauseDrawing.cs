@@ -41,7 +41,7 @@ namespace PirateGame
         Camera eyes;
         float elapsed, lift;
         float turn, backHover;
-        Vector4 hover;
+        Vector4 hover, keyColumns;
         int pressed = -1;
         internal bool ReadingKeys { get; private set; }
         bool captured;
@@ -64,7 +64,7 @@ namespace PirateGame
             var p = new Vector2(pixel.x, Screen.height - pixel.y) * (PaperHeight / Screen.height);
             bool ready = ReadingKeys ? turn >= .8f : turn <= .08f;
             int target = active && ready && page != null && lift == 0 ?
-                PauseLettering.Hit(p, ReadingKeys, PenClock(elapsed) - PenClock(LetterStartSeconds * Speed)) : -1;
+                PauseLettering.Hit(p, ReadingKeys, keyColumns.x, PenClock(elapsed) - PenClock(LetterStartSeconds * Speed)) : -1;
             if (!active || down) pressed = target;
             int clicked = up && pressed == target ? target : -1;
             if (up) pressed = -1;
@@ -168,7 +168,10 @@ namespace PirateGame
             var desc = graph.GetTextureDesc(live);
             desc.colorFormat = page.rt.graphicsFormat;
             data.cameraColor = graph.CreateTexture(desc);
-            pen.SetVector("_Lift", new Vector4(scale.x, scale.y, Ease(lift), PaperHeight * eyes.pixelWidth / eyes.pixelHeight));
+            float width = PaperHeight * eyes.pixelWidth / eyes.pixelHeight;
+            keyColumns = PauseKeys.Columns(width);
+            pen.SetVector("_KeyColumns", keyColumns);
+            pen.SetVector("_Lift", new Vector4(scale.x, scale.y, Ease(lift), width));
             if (lift == 0)
             {
                 graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(graph.ImportTexture(page), data.cameraColor, pen, 5));
