@@ -192,6 +192,14 @@ namespace PirateGame
                     }
                 }
                 if(solo && t<4.95f) Verify(Watch.Poses[0].Health.Dead && Bag[2].Count==2,"five seconds required");
+                if(film && shot>=2 && shot<=4 && t>=moments[shot])
+                {
+                    var frameOfHand=firstPerson.CastingAngle;
+                    var centre=slapHand.position+frameOfHand*new Vector3(-.007f,-.082f,.013f);
+                    var eye=eyes.transform.position;
+                    CrewPlaytest.Picture(view,"Close"+shot,Vector3.MoveTowards(centre,eye,.196f),centre);
+                    CrewPlaytest.Picture(view,"Back"+shot,centre+frameOfHand*new Vector3(.194f,.014f,.002f),centre);
+                }
                 if(view && shot<moments.Length && t>=moments[shot]) view.Capture("Revive"+shot++);
                 if(film) view.Capture("Rum"+(frame++).ToString("D3"));
                 if(Bag[2].Count==1) paid=true;

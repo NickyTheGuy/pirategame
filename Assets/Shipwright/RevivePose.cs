@@ -133,10 +133,10 @@ namespace PirateGame.Shipwright
         static Quaternion SlapHand(Vector3 fingers,Vector3 back) =>
             Quaternion.LookRotation(Vector3.Cross(fingers,back),-fingers);
 
-        static readonly Quaternion Loose=SlapHand(new(-.35f,.46f,.81f),new(-.18f,.75f,-.61f));
-        static readonly Quaternion Raised=SlapHand(new(.04f,.92f,.39f),new(-.21f,.36f,-.91f));
-        static readonly Quaternion Hit=SlapHand(new(-.76f,.62f,.17f),new(.52f,.32f,-.81f));
-        static readonly Quaternion Finish=SlapHand(new(-.94f,.23f,.22f),new(.25f,.47f,-.85f));
+        static readonly Quaternion Loose=SlapHand(new(-.54f,.64f,.55f),new(.04f,.66f,-.73f));
+        static readonly Quaternion Raised=SlapHand(new(-.47f,.85f,.21f),new(-.07f,.21f,-.96f));
+        static readonly Quaternion Hit=SlapHand(new(-.9f,.29f,.32f),new(-.16f,.48f,-.86f));
+        static readonly Quaternion Finish=SlapHand(new(-.91f,-.09f,.41f),new(-.41f,.29f,-.87f));
 
         void Slap(float age,Vector3 face,Quaternion frame,Transform camera,float lean)
         {
@@ -150,12 +150,12 @@ namespace PirateGame.Shipwright
             // A curved, accelerating swing. The wrist leads, the fingers catch up
             // at contact, and the palm peels away over the turning cheek.
             var rest=camera ? new Vector3(.28f,-.37f,-.06f) : new Vector3(.26f,-.13f,-.21f);
-            var ready=Vector3.Lerp(new Vector3(.226f,-.018f,-.125f),new Vector3(.326f,.073f,-.177f),wind);
+            var ready=Vector3.Lerp(new Vector3(.239f,-.046f,-.12f),new Vector3(.317f,.041f,-.178f),wind);
             if(!camera) ready+=new Vector3(0,.035f,-.21f)*wind;
             var pad=Vector3.Lerp(rest,ready,lift);
-            pad=Vector3.Lerp(pad,new Vector3(.053f,-.02f,-.007f),drive*drive);
+            pad=Vector3.Lerp(pad,new Vector3(.068f,-.027f,-.012f),drive*drive);
             pad+=new Vector3(0,.035f,-.04f)*(4*drive*(1-drive));
-            pad+=new Vector3(-.119f*coast,-.018f*through,-.103f*coast*coast);
+            pad+=new Vector3(-.119f*coast,-.028f*through,-.103f*coast*coast);
             pad=Vector3.Lerp(pad,rest,release)+new Vector3(0,-.11f,-.092f)*(4*release*(1-release));
 
             var turn=Quaternion.Slerp(Loose,Raised,.65f*lift+.35f*wind);
@@ -163,7 +163,7 @@ namespace PirateGame.Shipwright
             turn=Quaternion.Slerp(turn,Finish,Ease(age,0,.115f));
             turn=frame*Quaternion.Slerp(turn,Loose,release);
             Shape(1,0);
-            float open=(36+42*lift+22*Ease(age,-.1f,0)-34*through)*(1-release);
+            float open=35+22*lift+15*wind+28*Ease(age,-.14f,0)-41*Ease(age,.035f,.175f)-24*release;
             body.SetBlendShapeWeight(slapGrip,open);
 
             var wrist=face+frame*pad-turn*PalmPad*Root.localScale.x;
