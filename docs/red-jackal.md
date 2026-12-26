@@ -110,6 +110,8 @@ Each side has aft, middle and forward sections worth 100 health each. Hits that 
 
 ### Flooding and frame pacing
 
+Add `-mute` to a test launch to silence that player for the session. Audio sources still run. The next normal launch uses the usual volume.
+
 Start with `-solo -floodDrill` to stand below deck with 60 litres and no leaks. Hold **Q** through a few scoops, release partway through one and start again. Look toward the barrels and along the ribs as the water drops. Press **H** to open a leak beside you. Turn toward starboard to watch the jet meet the ripples. Patch with **E** and bail until the planks are dry. The test setup is solo only.
 
 Each completed stroke still removes its full volume immediately. The surface settles over about a fifth of a second for a standard bucket. Waves follow the hull in the vertex shader. Spray stops drawing when the opening is below the water inside or outside the camera view. Inflow, audio, buoyancy and sinking still follow the simulation.

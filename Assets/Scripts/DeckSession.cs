@@ -147,6 +147,12 @@ namespace PirateGame
 
         public void Begin(NetworkManager manager)
         {
+            // Keep the audio sources and mixing in the test, silence only this player.
+            if (HasFlag("-mute"))
+            {
+                AudioListener.volume = 0;
+                Debug.Log($"Muted player. Listener volume={AudioListener.volume}");
+            }
             Range = new PatrolRange(healthDrill || splinterDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
                 HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest"));
             Range.JackalHull.CheckCrew = CheckCrew;
