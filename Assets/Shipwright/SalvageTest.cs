@@ -31,7 +31,12 @@ namespace PirateGame
             Verify(bag.TakeFrom(Inventory.Parcel(new Stack(Item.Planks,19)),0,false),"partial pack");
             while(bag.Used(Inventory.Keys,Inventory.Pack)<Inventory.Pack)
                 Verify(bag.TakeFrom(Inventory.Parcel(new Stack(Item.Linen,20)),0,false),"fill the pack");
-            for(int i=chest.Armory+chest.Cannonballs+2;i<chest.Capacity;i++)
+            Verify(Inventory.Move(chest,Inventory.PlankSlot,chest,chest.LootStart+2,true) &&
+                Inventory.RecoverPlanks(2,bag,chest) && chest[Inventory.PlankSlot].Count==20 &&
+                chest[chest.LootStart+2].Count==1,"salvage fills pack and reserved stack before spare");
+            for(int i=Inventory.Keys;i<bag.Capacity;i++)
+                if(bag[i].Kind==Item.Planks) Verify(Inventory.Move(bag,i,Inventory.Parcel(),0,true),"one free space");
+            for(int i=chest.LootStart+2;i<chest.Capacity;i++)
                 Verify(Inventory.Move(Inventory.Parcel(new Stack(Item.Planks,20)),0,chest,i),"fill sea chest");
             int start=CountWood(chest);
             Verify(!Break() && stores.Find(1)==box && CountWood(bag)==19 && CountWood(chest)==start,
@@ -78,7 +83,7 @@ namespace PirateGame
                     target=new RenderTexture(960,540,24);
                     target.Create();
                     inventorySettings.targetTexture=target;
-                    for(int i=Chest.Armory+Chest.Cannonballs+2;i<Chest.Capacity;i++)
+                    for(int i=Chest.LootStart+2;i<Chest.Capacity;i++)
                         Verify(Inventory.Move(Inventory.Parcel(new Stack(Item.Linen,20)),0,Chest,i),"fill loot slots");
                     inventoryPanel.Refresh();
                     yield return RefitPlaytest.Capture(target,"NoRoom");
@@ -97,7 +102,7 @@ namespace PirateGame
                     board.SendEvent(down);
                 }
                 Verify(!InventoryOpen && cargo.Find(box.Data.Id)==null && cargo.Space()==slot &&
-                    CountWood(Bag)==before+1 && CountWood(Chest)==pass,"salvage and vacate berth");
+                    CountWood(Bag)==before+1 && CountWood(Chest)==Stack.GoodsLimit+pass,"salvage and vacate berth");
                 if(pass==1)
                 {
                     yield return new WaitForFixedUpdate();

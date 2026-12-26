@@ -9,6 +9,10 @@ namespace PirateGame.Shipwright
         internal Gunnery.JackalTarget Canvas => deck.Range.JackalHull;
         internal HullDamage Hull => deck.Hull;
         internal float Stroke => deck.LocalStroke;
+        internal int Planks => deck.ShipPlanks;
+        internal int Linen => deck.ShipLinen;
+        internal bool AimingAtHole => deck.AimedCut!=0;
+        internal bool AtRigging => Gunnery.JackalTarget.Near(deck.LocalFeet);
         internal int Nearby
         {
             get

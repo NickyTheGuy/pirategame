@@ -35,15 +35,15 @@ namespace PirateGame.Gunnery
         int Installed => (folds[0].gameObject.activeSelf ? 1:0)+(folds[1].gameObject.activeSelf ? 1:0);
         internal static bool Near(Vector3 p) => Mathf.Abs(p.y)<.03f && p.sqrMagnitude<2.5f*2.5f;
 
-        internal void Repair(bool working,float dt)
+        internal void Repair(Inventory stores,bool working,float dt)
         {
-            if (!working || !Damaged) { Progress=0; return; }
+            if (!working || !Damaged || stores.SupplyCount(Item.Linen)==0) { Progress=0; return; }
             Progress+=dt/4f;
             if (Progress<1) return;
             for (int i=0;i<2;i++)
                 if (folds[i].gameObject.activeSelf && damage[i].Hits>0)
                 {
-                    Sync(i,default);
+                    if (stores.SpendSupply(Item.Linen)) Sync(i,default);
                     break;
                 }
             Progress=0;

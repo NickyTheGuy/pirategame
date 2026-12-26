@@ -8,16 +8,20 @@ Each sailor has ten private pack slots and five separate equipment slots. Press 
 
 The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
 
-| Ship | Armory | Cannonballs | Loot |
-| --- | ---: | ---: | ---: |
-| Red Jackal | 9 | 2 | 5 |
-| British patrol brig | 4 | 3 | 7 |
-| British heavy brig | 5 | 4 | 9 |
-| British brigantine | 6 | 5 | 11 |
+![Planks and linen under Cannonballs in the Jackal’s sea chest](repair-supplies.png)
+
+| Ship | Armory | Cannonballs | Repairs | Loot |
+| --- | ---: | ---: | ---: | ---: |
+| Red Jackal | 9 | 2 | 2 | 5 |
+| British patrol brig | 4 | 3 | 0 | 7 |
+| British heavy brig | 5 | 4 | 0 | 9 |
+| British brigantine | 6 | 5 | 0 | 11 |
+
+A fresh Jackal carries **20 planks** and **20 linen**. The two **Repairs** slots each accept only the pictured material. Right-click a stack in your pack to stow it in the matching slot first. If that slot is full, use **Loot** for spares. The director chose to show each stack’s count in the chest and the combined totals on **Tab**.
 
 The Jackal’s optional cargo hold adds eight loot slots. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. Break down an empty crate for two planks or a small chest for one. Planks go into the pack first, then the sea chest. Hires bring deck cargo down to open berths. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
 
-Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass.
+Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass. Both sailors then try to patch two holes with one plank in Loot. Check that only one closes until one sailor puts the rest of the planks back.
 
 ## Coordinates and gameplay
 
@@ -80,9 +84,13 @@ Try the port aft gun at spawn. Aim just above the near rail at the gunner aft of
 
 ## Damage control
 
+The director chose a shared cost of **one plank per sealed hole** and **one linen per restored sail**. Players and hired hands draw from the reserved stack first, then from matching stacks in **Loot**. Private packs and unopened cargo are out of reach. Interrupted work costs nothing. Each repair stops when its own material runs out. Hired hands on damage control can still bail and resume patching when planks return.
+
+To try a shortage, take all the planks into your pack and stage a hit. The zero beside the plank icon at the damaged station shows the shortage. Stow one plank and patch the hole. For more supplies, open [naval stores or break down empty containers](cargo.md) at the rack, then stow the materials in the sea chest.
+
 Press **H** while walking in Singleplayer to stage a hit. The first hit from the weather deck opens the starboard midships section, beside the mast. Subsequent hits cycle through the sections. Below deck, stand next to a section to hit it again. Hold **Tab** for section health and bilge level. A small six-section diagram appears automatically during damage or flooding. Port is left when facing the bow.
 
-1. Go below through the hatch. Follow the rushing water to the damaged section. To reach port aft, walk down the centre aisle past the refit bay, then step left before the casks. To widen the same opening, stand beside the leak and press **H** again. One patch still seals it.
+1. Go below through the hatch. Follow the rushing water to the damaged section. To reach either aft section, use the centre aisle between the refit bay and prize rack, then turn toward the hole. To widen the same opening, stand beside the leak and press **H** again. One patch still seals it.
 2. Aim at a nearby hole below deck and hold **E** or the **left mouse button**. The boards stay on that opening. Switching holes, releasing the key, climbing, leaving reach or another strike in that section interrupts work. Hold **R** at the section’s station for the lowest remaining hole, including inaccessible hits. Hired crew use the same lowest-first order. The planks remain weak and water already aboard stays in the hold.
 3. Hold **Q** anywhere below deck to bail. One sailor can bail while another patches. The pump room improves every completed stroke. Other rooms retain the basic bucket.
 
@@ -100,7 +108,7 @@ Start a local server from the project folder, then join from two copies of the s
 ./Builds/Client/PirateGame.exe -batchmode -nographics -server -bind 127.0.0.1 -repairPreview -logFile Builds/repair-server.log
 ```
 
-The server or offline session owns the simulation. Incoming hull shots call `DeckSession.HitHull(impactId, localPoint, strength, normalPower, aboveSea, normal)` once on the authority after confirming the ship was struck. Use a unique ID across all guns in the voyage. X selects the side and Z selects the section, in metres relative to the mast. The client sends buttons and the chosen opening for aimed repairs. Server checks use the sailor's feet, current station and ladder state. One worker at a time can repair a section. Snapshots include damage, patch ownership, progress, bilge level and strokes for late arrivals. Each solid hit costs 25 of the section’s 100 health. The local height of each hole and the waves determine when it takes water. Cloth and spar hits give visual feedback only.
+The server or offline session owns the simulation. Incoming hull shots call `DeckSession.HitHull(impactId, localPoint, strength, normalPower, aboveSea, normal)` once on the authority after confirming the ship was struck. Use a unique ID across all guns in the voyage. X selects the side and Z selects the section, in metres relative to the mast. The client sends buttons and the chosen opening for aimed repairs. Server checks use the sailor's feet, current station and ladder state. One worker at a time can repair a section. Snapshots include damage, patch ownership, progress, bilge level and strokes for late arrivals. Each solid hit costs 25 of the section’s 100 health. The local height of each hole and the waves determine when it takes water. Cloth hits reduce drive. Spar hits give visual feedback only.
 
 ## Practice gunnery
 
@@ -142,7 +150,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 34 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 35 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -180,14 +188,14 @@ The gameplay camera shows the galley in the single port bay after applying the r
 - Run the client with `-solo -patrolTest` to exercise spotting, cover, provocation, escape, sustained broadside positioning, moving cloth and wood, sinking and replacement. The graphical run saves `Builds/PatrolPass.png` from the helm. On a fresh server, launch two clients with `-connect 127.0.0.1 -patrolTest`. Both should report **Patrol test passed** after trading pilots during pursuit and reaching a mutual broadside.
 - The legacy cannon, brig, sail and crew drills need two stationary targets. Their solo flags select this setup automatically. For the two-client versions of those four drills, add `-mooredDrill` to the server command. Keep the normal server for patrol and helm tests.
 
-- Run `-solo -crewTest` for the two-berth limit, all six repair routes, an interrupted patch, bailing, real cannon hits, human station ownership, two simultaneous gunners, stand by and dismissal. With graphics it also captures the first menu, four recruits, orders before and after reopening, and both crews in Builds.
+- Run `-solo -crewTest` for the two-berth limit, all six repair routes, an interrupted patch, bailing without supplies, resuming after restocking, real cannon hits, human station ownership, two simultaneous gunners, stand by and dismissal. With graphics it also captures the first menu, four recruits, orders before and after reopening, and both crews in Builds.
 - To check text across launches, run the graphical client several times with `-solo -crewTest -menuResize -screen-fullscreen 0 -screen-width 1280 -screen-height 720`. Compare CrewFirstOpen, Orders, OrdersReopened, OrdersSmall (960×540) and OrdersRestored before the next run overwrites them. Check the names, duty buttons and heading for missing or overlapping letters. Also open **B** in normal play, switch tabs, resize and reopen. A passing crew test alone confirms the actions, not readability.
 - The solo crew test also runs a **Gunner drill**. Check for bow and stern hits with the centre out of traverse, gradual aim, retention during reload and brief gaps, sail fallback and a sustained change of side.
 - On a fresh `-server -mooredDrill -repairPreview`, run two clients with `-connect 127.0.0.1 -crewTest`. Give graphical clients separate working directories so their captures cannot overwrite each other. Both must report **Crew test passed**. The clients request the same two hires, each assigns one job and both check that the same gun stays occupied through two shots. The server owns the roster, walking, station claims and work.
 
 - Run a graphical client with `-solo -flagTest` to check that all six Red Ensigns, six pennants and the swallowtail have independent meshes, fixed staff edges and moving tips. The test saves five seconds of close-up frames at 25 fps under Builds. The ensigns, masthead pennants and Jackal swallowtail use pinned cloth with local wind, ship motion and gravity. They follow sea time and have no effect on ballistics.
 
-- Run `-solo -fleetTest` for all 26 British cloth surfaces, both Jackal sails, six independent flooding checks, repairs, formation spacing, replacement and return fire. Use `-fleetTest` on a private test server and on two matching clients to stage a hit on each ship and mend the Jackal together. The test checks that the hull breach stays open while the sail is repaired. This switch moves the test crew to the mast.
+- Run `-solo -fleetTest` for all 26 British cloth surfaces, both Jackal sails, six independent flooding checks, repairs, formation spacing, replacement and return fire. Use `-fleetTest` on a private test server and on two matching clients to stage a hit on each ship and mend the Jackal together. The test checks that mending together uses one linen and leaves the hull breach open. This switch moves the test crew to the mast.
 
 - Run `-solo -sailTest` for projectile sweeps through the sixteen transitions on the first patrol brig, passage through torn cloth, hull strikes, restoration and a live volley. The graphical run saves Sail100, Sail75, Sail50, Sail25, Sail0 and HullScars under Builds. Use two `-connect 127.0.0.1 -sailTest` clients on a fresh `-mooredDrill` server to fire at opposite brigs and verify the shared results.
 
@@ -199,7 +207,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 - Open `Assets/Scenes/Bootstrap.unity`, press Play and stay at the main menu. Run **Pirate Game > Checks > Deck startup**. This starts a solo voyage, takes and releases the nearby gun, then returns to the menu. Check the Console for the pass message and no exceptions. Run this after changing ship rendering or refits. Headless tests skip the views.
 
 - **Pirate Game > Shipwright > Check hull damage** covers section mapping, repeated impacts, repair range, interruption, contention, volume, room bonuses, dry survival and flood loss.
-- **-solo -damageTest** checks access to all six sections and walks the sailor through a hit, an interrupted patch, one patch over overlapping hits, individual aimed and lowest-first repairs, bailing, high and submerged holes at zero strength, partial flow and loss. Compare `HullHigh.png`, `HullLow.png` and `HullFixed.png` under Builds. For a manual solo drill with an immediate leak, use **-solo -repairPreview**.
+- **-solo -damageTest** checks access to all six sections and walks the sailor through a hit, an interrupted patch, one patch over overlapping hits, individual aimed and lowest-first repairs, bailing, high and submerged holes at zero strength, partial flow and loss. Compare `HullHigh.png`, `HullLow.png`, `OutOfPlanks.png` and `HullFixed.png` under Builds. For a manual solo drill with an immediate leak, use **-solo -repairPreview**.
 - The solo `-sailTest` also checks the first and second wood strikes, passage to solid material beyond the opening, intact wood beside it, the other brig and reset. The graphical player saves `SplitPlank.png`, `OpenPlank.png` and `PlankImpact.png` under Builds.
 - With a fresh **-server -repairPreview** process, start two **-connect 127.0.0.1 -damageTest** clients about a second apart. Check for **Hull playtest passed** on both and one **Contested=True**. Repeat on a fresh server with **-dropPatch** on the first client. It leaves while repairing. The second should log **Contested=True Acquired=True** and pump dry.
 
