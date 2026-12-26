@@ -11,6 +11,7 @@ namespace PirateGame.Shipwright
         readonly Vector3[] points = new Vector3[Rows * Columns];
         Mesh mesh;
         Material sea;
+        internal Material Surface => sea;
         Texture2D ripples;
         MeshRenderer surface;
         public float Level { get; private set; }

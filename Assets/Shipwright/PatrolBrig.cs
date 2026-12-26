@@ -62,7 +62,7 @@ namespace PirateGame.Shipwright
         internal bool Afloat(float time) => time < FounderedAt;
         internal bool Visible(float time) => time < FounderedAt + SinkSeconds;
 
-        internal void Hit(Mark hit, float time)
+        internal void Hit(Mark hit, float time, bool leaveScar = true)
         {
             if (!Afloat(time)) return;
             float water = Water(time);
@@ -77,6 +77,7 @@ namespace PirateGame.Shipwright
                 Heel = Mathf.Clamp(Heel - hit.Point.x * .72f, -9, 9);
                 Trim = Mathf.Clamp(Trim + hit.Point.z * .23f, -5, 5);
             }
+            if (!leaveScar) return;
             if (Scars.Length == Scars.Capacity) Scars.RemoveAt(0);
             Scars.Add(hit);
         }
@@ -85,6 +86,9 @@ namespace PirateGame.Shipwright
         // or extrapolate a short lead for the sight and hired guns.
         internal Vector2 Position;
         internal float Heading, Speed, TurnRate, SampleTime;
+        // The pilot supplies a signed turn rate, already replicated with speed.
+        // Normalize by the same speed-dependent limit used to steer this ship.
+        internal float Helm => Speed > .01f ? Mathf.Clamp(TurnRate / PatrolPilot.TurnLimit(Speed), -1, 1) : 0;
         internal static Vector2 Forward(float degrees)
         {
             float a = degrees * Mathf.Deg2Rad;

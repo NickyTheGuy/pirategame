@@ -32,6 +32,7 @@ namespace PirateGame.Shipwright
         HullDamage voyage;
         Transform hold;
         HoldWater water;
+        PlankDamage planks;
         readonly BreachView[] breaches = new BreachView[HullDamage.Count];
         BreachView.Kit kit;
         RepairTools tools;
@@ -40,7 +41,12 @@ namespace PirateGame.Shipwright
         bool lost;
         readonly DamageHud hud = new();
 
-        internal void Initialize(DeckSession session) => deck = session;
+        internal void Initialize(DeckSession session)
+        {
+            deck = session;
+            var view = session.GetComponent<DeckView>();
+            planks = new PlankDamage(view.Ship,view.Finish,true);
+        }
 
         void CreateEffects()
         {
@@ -56,6 +62,7 @@ namespace PirateGame.Shipwright
 
         void LateUpdate()
         {
+            planks.Sync(Hull);
             if (!deck.Playing)
             {
                 if (hold && hold.gameObject.activeSelf) hold.gameObject.SetActive(false);
@@ -91,7 +98,7 @@ namespace PirateGame.Shipwright
                     var go = new GameObject(HullDamage.Label(i));
                     go.transform.SetParent(hold,false);
                     breaches[i] = go.AddComponent<BreachView>();
-                    breaches[i].Build(i,kit);
+                    breaches[i].Build(i,kit,water.Surface);
                 }
                 if (deck.Working(i)) patch = section.Progress;
                 breaches[i].Show(section,clock,quiet,water.Level);
@@ -105,7 +112,11 @@ namespace PirateGame.Shipwright
             hud.Draw(this, deck.StationLocked);
         }
 
-        void OnDestroy() => kit?.Dispose();
+        void OnDestroy()
+        {
+            planks?.Close();
+            kit?.Dispose();
+        }
     }
 
     // First-person tools follow the real patch and bailing progress.

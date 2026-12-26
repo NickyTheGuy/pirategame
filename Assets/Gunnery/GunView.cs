@@ -20,12 +20,13 @@ namespace PirateGame.Gunnery
         sealed class BrigView
         {
             internal Transform ship;
+            internal Rudder rudder;
             internal PirateModel[] hands;
             internal PatrolFlag ensign, pennant;
             internal readonly MeshFilter[] yards = new MeshFilter[6];
             internal readonly Mesh[] rigged = new Mesh[6], loose = new Mesh[6];
             internal readonly MeshRenderer[] whole = new MeshRenderer[6], torn = new MeshRenderer[6];
-            internal readonly Transform[] scars = new Transform[PatrolBrig.Fresh().Scars.Capacity];
+            internal PlankDamage planks;
         }
 
         readonly Mount[] mounts = new Mount[GunBattery.Count];
@@ -109,6 +110,7 @@ namespace PirateGame.Gunnery
         {
             var target = new BrigView { ship = Node(transform, "British brig " + index) };
             var model = PatrolRange.Model();
+            target.rudder = new Rudder(model);
             model.SetParent(target.ship, false);
             foreach (var mesh in model.GetComponentsInChildren<MeshRenderer>())
             {
@@ -140,6 +142,7 @@ namespace PirateGame.Gunnery
                 target.torn[panel].sharedMaterial = paints[0];
             }
             view.Finish.Patrol(target.ship);
+            target.planks = new PlankDamage(target.ship, view.Finish);
             PirateModel Post(int role,Vector3 feet,float yaw)
             {
                 var m=new PirateModel(role,target.ship);
@@ -153,11 +156,6 @@ namespace PirateGame.Gunnery
                 Post(4,new Vector3(1.06f*side,0,-1.65f),side*83),
                 Post(6,new Vector3(1.28f*side,0,4.23f),side*68)
             };
-            for (int i = 0; i < target.scars.Length; i++)
-            {
-                var scar = target.scars[i] = Node(target.ship, "Splintered planking");
-                HullScar.Build(scar.gameObject,paint,i+index*target.scars.Length);
-            }
             target.ship.gameObject.SetActive(false);
             return target;
         }
@@ -175,6 +173,7 @@ namespace PirateGame.Gunnery
                 if (visible != b.ship.gameObject.activeSelf) b.ship.gameObject.SetActive(visible);
                 if (!visible) continue;
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
+                b.rudder.Set(state.Helm);
                 if (pos.sqrMagnitude<70*70) foreach(var sailor in b.hands) sailor.Pose(TaskAtSea.Ready,sea.Time);
                 b.ensign.Wave(sea.Time);
                 b.pennant.Wave(sea.Time);
@@ -189,16 +188,7 @@ namespace PirateGame.Gunnery
                         if (b.yards[p].sharedMesh != yard) b.yards[p].sharedMesh = yard;
                     }
                 }
-                for (int j = 0; j < b.scars.Length; j++)
-                {
-                    var scar = b.scars[j];
-                    bool show = j < state.Scars.Length;
-                    if (scar.gameObject.activeSelf != show) scar.gameObject.SetActive(show);
-                    if (!show) continue;
-                    var mark = state.Scars[j];
-                    scar.SetLocalPositionAndRotation(mark.Point, Quaternion.LookRotation(mark.Normal,
-                        Mathf.Abs(mark.Normal.y) > .95f ? Vector3.forward : Vector3.up));
-                }
+                b.planks.Sync(state);
             }
         }
 
@@ -482,8 +472,7 @@ namespace PirateGame.Gunnery
                     brig.ensign?.Close();
                     brig.pennant?.Close();
                     foreach (var yard in brig.loose) if (yard) Destroy(yard);
-                    foreach (var scar in brig.scars)
-                        if (scar) Destroy(scar.GetComponent<MeshFilter>().sharedMesh);
+                    brig.planks?.Close();
                 }
             if (dot) Destroy(dot);
             if (ring) Destroy(ring);
