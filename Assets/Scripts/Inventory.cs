@@ -1,6 +1,7 @@
 namespace PirateGame
 {
-    internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket, FineCutlass, OfficerCutlass }
+    internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket, FineCutlass, OfficerCutlass,
+        Cocoa, Tobacco, Sugar, RumBottle, MusketAmmo, PistolAmmo, Planks, Linen, Ruby, Emerald, Sapphire }
     internal enum Storage { Equipment, Pack, Armory, Cannonballs, Loot }
 
     // A move exchanges complete stacks unless it is a split or the two stacks combine.
@@ -30,6 +31,8 @@ namespace PirateGame
             Item.Musket => "Service musket", Item.FineMusket => "Fine musket",
             Item.OfficerMusket => "Officer’s musket",
             Item.Cannonball => "Cannonballs", Item.Coins => "Gold coins", Item.Empty => "",
+            Item.RumBottle => "Rum bottle", Item.MusketAmmo => "Musket ammo", Item.PistolAmmo => "Pistol ammo",
+            Item.Ruby => "Ruby", Item.Emerald => "Emerald", Item.Sapphire => "Sapphire",
             _ => Kind.ToString()
         };
     }
@@ -52,7 +55,32 @@ namespace PirateGame
             slots=new Stack[count];
         }
 
-        internal static Inventory Parcel() => new(0,0,5);
+        internal const int ParcelSlots=5;
+        internal static Inventory Parcel(params Stack[] contents)
+        {
+            var inv=new Inventory(0,0,ParcelSlots);
+            System.Array.Copy(contents,inv.slots,contents.Length);
+            return inv;
+        }
+
+        // A withdrawal can span existing partial stacks and one free space.
+        // Never swap pack contents back into a prize or touch equipment.
+        internal bool TakeFrom(Inventory prize,int index,bool single)
+        {
+            if(Capacity!=Personal || prize.Capacity!=ParcelSlots || (uint)index>=ParcelSlots ||
+                prize[index].Empty) return false;
+            var kind=prize[index].Kind;
+            bool moved=false;
+            for(int pass=0;pass<2;pass++)
+            for(int i=Keys;i<Personal;i++)
+            {
+                if(pass==0 ? slots[i].Kind!=kind : !slots[i].Empty) continue;
+                if(!Move(prize,index,this,i,single)) continue;
+                moved=true;
+                if(single || prize[index].Empty) return true;
+            }
+            return moved;
+        }
 
         internal static Inventory Sailor()
         {

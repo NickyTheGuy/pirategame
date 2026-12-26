@@ -148,11 +148,11 @@ namespace PirateGame
             else inventoryPanel.Hide();
         }
 
-        // IDs 0..14 are private. Higher IDs always address this voyage's Jackal.
+        // Ordinary moves use pack and sea chest IDs. A parcel request can only withdraw.
         // No request can name another sailor or a British ship.
         struct MoveRequest : INetworkSerializeByMemcpy
         {
-            public int From, To, PersonalRevision, ChestRevision;
+            public int From, To, PersonalRevision, ChestRevision, ParcelId, ParcelRevision;
             public bool Single;
             public bool UsesChest => From>=Inventory.Personal || To>=Inventory.Personal;
         }
@@ -162,6 +162,9 @@ namespace PirateGame
             if(cargo.Load(id)!=null || !crew.TryGetValue(id,out var sailor) || sailor.Health.Disabled || Hull.Lost || sailing.Ship.Pilot==id ||
                Battery.Held(id)>=0 || request.PersonalRevision!=sailor.Bag.Revision ||
                request.From<0 || request.To<0) return false;
+            if(request.ParcelId!=0)
+                return request.To==0 && cargo.Withdraw(request.ParcelId,request.ParcelRevision,request.From,
+                    sailor.Bag,sailor.Pose.Feet,request.Single);
             if(request.UsesChest && (request.ChestRevision!=Chest.Revision ||
                !InReachOfChest(sailor.Pose.Feet))) return false;
             bool src=request.From>=Inventory.Personal, dst=request.To>=Inventory.Personal;
@@ -178,6 +181,20 @@ namespace PirateGame
             var request=new MoveRequest {From=from,To=to,Single=single,
                 PersonalRevision=Bag.Revision,ChestRevision=Chest.Revision};
             if(request.UsesChest && !ChestOpen) return false;
+            return SubmitMove(request);
+        }
+
+        internal bool TakeGood(int slot,bool single=false)
+        {
+            var box=OpenCargo;
+            if(!InventoryOpen || box==null || waitingMove || Bag==null ||
+                (uint)slot>=Inventory.ParcelSlots || box.Contents[slot].Empty) return false;
+            return SubmitMove(new MoveRequest { From=slot,Single=single,PersonalRevision=Bag.Revision,
+                ParcelId=box.Data.Id,ParcelRevision=box.Data.Revision });
+        }
+
+        bool SubmitMove(MoveRequest request)
+        {
             if(solo)
             {
                 if(!ApplyMove(LocalId,request)) return false;
@@ -201,6 +218,7 @@ namespace PirateGame
                !reader.TryBeginRead(FastBufferWriter.GetWriteSize<MoveRequest>())) return;
             reader.ReadValueSafe(out MoveRequest request);
             bool success=ApplyMove(id,request);
+            if(request.ParcelId!=0) SendCargo();
             SendBag(id,sailor,success ? (byte)1 : (byte)2);
         }
 

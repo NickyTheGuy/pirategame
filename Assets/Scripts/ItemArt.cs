@@ -13,8 +13,10 @@ namespace PirateGame
             Item.OfficerFlintlock or Item.OfficerMusket or Item.OfficerCutlass => "Presentation", _ => null
         };
 
+        internal static bool HasIcon(Item item) => Stack.IsWeapon(item) || TradeGoods.HasModel(item);
         internal static Texture2D Icon(Item item)
         {
+            if(TradeGoods.HasModel(item)) return Resources.Load<Texture2D>("ItemIcons/"+item);
             string prefix=Stack.IsCutlass(item) ? "Cutlass" : Stack.IsMusket(item) ? "Musket" : "";
             return Resources.Load<Texture2D>("ItemIcons/"+prefix+FirearmAsset(item));
         }
@@ -30,16 +32,6 @@ namespace PirateGame
             {
                 for(int i=0;i<points.Length;i+=2) { points[i]+=x; points[i+1]+=y; }
                 c.Shape(color,points);
-            }
-            void Ball(int u,int v)
-            {
-                Dot(u,v,14,Shadow); Dot(u,v-1,12,Iron);
-                Dot(u+3,v+2,9,0x253F51); Dot(u-5,v-6,4,Steel); Dot(u-6,v-7,2,Light);
-            }
-            void Coin(int u,int v)
-            {
-                Dot(u,v+3,12,Rust); Dot(u,v,12,Sun); Dot(u,v,10,Gold); Dot(u,v,7,0xC17821);
-                Shape(Sun,u,v-6,u+3,v,u,v+6,u-3,v);
             }
             switch(item)
             {
@@ -78,8 +70,6 @@ namespace PirateGame
                     Shape(0xC54227,-5,-3,9,-17,5,3);
                     Shape(Iron,-5,-3,-9,17,5,3); Dot(0,0,4,Gold); Dot(0,0,2,Shadow);
                     break;
-                case Item.Cannonball: Ball(0,-11); Ball(-13,10); Ball(13,10); break;
-                case Item.Coins: Coin(-10,7); Coin(-10,1); Coin(-10,-5); Coin(8,-13); Coin(10,10); break;
                 case Item.Silk:
                     Shape(0x913B42,-27,3,4,-19,26,-9,26,10,-4,25,-27,15);
                     Shape(0xE66C62,-27,3,4,-19,26,-9,-4,11);
