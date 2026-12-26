@@ -82,11 +82,16 @@ namespace PirateGame
 
         IEnumerator ReviveTrial()
         {
+            int slapFrame=-1;
             if(view && (reviveTest || physicianTest))
                 Reactions.OnPlay=(cue,distance)=>
                 {
                     if(cue==SailorAudio.Cue.Pour) pours++;
-                    else if(cue==SailorAudio.Cue.Slap) slaps++;
+                    else if(cue==SailorAudio.Cue.Slap)
+                    {
+                        slaps++;
+                        slapFrame=Time.frameCount;
+                    }
                     else if(cue==SailorAudio.Cue.UpFool) shouts++;
                     else return;
                     Debug.Log($"Revive sound {cue} at {distance:F1} m, time {Time.time:F3}");
@@ -209,6 +214,8 @@ namespace PirateGame
                             {
                                 miss=Vector3.Distance(palm,mark.Cheek);
                                 alignment=Vector3.Dot(firstPerson.CastingAngle*Vector3.right,mark.Normal);
+                                Verify(slapFrame==Time.frameCount,"slap starts on the frame the palm meets the cheek");
+                                Debug.Log($"Revive contact frame {frame} at {t:F3} seconds");
                             }
                             if(age<.1f)
                             {
@@ -243,6 +250,16 @@ namespace PirateGame
                 Time.captureFramerate=0;
                 Debug.Log($"Slap wrist bend {slapBend:F1} degrees, palm speed {speed:F2} m/s, cheek offset {miss:F3} m, alignment {alignment:F2}, travel {travel:F3} m, rebound {rebound:F3} m, recoil {recoil:F1} degrees");
                 Verify(miss<.015f && alignment>.95f,"palm lands flat against side of cheek");
+                // Starting on the right frame is only useful if the recording
+                // itself has no appreciable delay before the smack.
+                var slap=Resources.Load<AudioClip>("ReviveAudio/Slap");
+                var samples=new float[slap.samples*slap.channels];
+                Verify(slap.GetData(samples,0),"read slap waveform");
+                int peak=0;
+                for(int i=1;i<samples.Length;i++)
+                    if(Mathf.Abs(samples[i])>Mathf.Abs(samples[peak])) peak=i;
+                float attack=peak/(float)(slap.frequency*slap.channels);
+                Verify(Mathf.Abs(samples[peak])>0 && attack<.003f,$"slap peak at {attack*1000:F2} ms");
                 Verify(speed>3.5f && travel>.015f && travel<.05f && rebound>.08f && recoil>34,
                     "quick cheek slap, short follow-through and snap back");
             }
