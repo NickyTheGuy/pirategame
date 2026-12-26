@@ -100,6 +100,8 @@ A standing **physician** automatically approaches a fallen friendly, including t
 
 Try `-solo -reviveDrill` for a fallen hire and two bottles already transferred to your pack. Run `-solo -reviveTest` for the hotbar, interruption, repeat and last bottle checks. Add `-filmRevive` to save the sequence under Builds. Run `-solo -physicianTest` for ship supplies, hired and human casualties and an incapacitated physician. Run `-reviveTest` on a fresh local server and both clients for a contested rescue followed by a player revival.
 
+![The rescuer holds the rum bottle and slaps a fallen sailor on the cheek](red-jackal-revive.png)
+
 ## Damage control
 
 The director chose a shared cost of **one plank per sealed hole** and **one linen per restored sail**. Players and hired hands draw from the reserved stack first, then from matching stacks in **Loot**. Private packs and unopened cargo are out of reach. Interrupted work costs nothing. Each repair stops when its own material runs out. Hired hands on damage control can still bail and resume patching when planks return.
