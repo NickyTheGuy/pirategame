@@ -269,7 +269,7 @@ namespace PirateGame.Gunnery
         sealed class Plank : IShotTarget
         {
             internal float Z;
-            public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact hit)
+            public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact hit, float radius = PatrolRange.Radius)
             {
                 hit = default;
                 if (a.z >= Z || b.z < Z) return false;

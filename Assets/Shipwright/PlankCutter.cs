@@ -60,11 +60,25 @@ namespace PirateGame.Shipwright
         const int Rows = 16;
         readonly Vector3[] profile = new Vector3[Rows + 1];
         float width, height, bite, depth;
-        // A second hit clears the deep bulwarks on the larger navy hulls.
+        // Penetration clears the deep bulwarks on the larger navy hulls.
         const float OpenDepth = .62f;
 
         void Profile(PlankDamage.Break hole)
         {
+            if (hole.boreRadius > 0)
+            {
+                // Sequential subtraction leaves the union, including offset lobes.
+                // Opening the back of a dent must not change its footprint.
+                width = height = hole.boreRadius;
+                bite = 0;
+                for (int row=0; row<=Rows; row++)
+                {
+                    float angle = Mathf.PI*row/Rows;
+                    float span = row==Rows ? 0 : width*Mathf.Sin(angle);
+                    profile[row] = new Vector3(-span,span,-height*Mathf.Cos(angle));
+                }
+                return;
+            }
             float phase = hole.seed * 2.4f;
             height = (hole.open ? HullDamage.LargeRadius : HullDamage.SmallRadius) * hole.size;
             float radius = (hole.open ? .321f : .185f) * hole.size;

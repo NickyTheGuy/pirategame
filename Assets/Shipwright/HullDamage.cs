@@ -32,7 +32,9 @@ namespace PirateGame.Shipwright
             internal float X, Y, Z, Nx, Ny, Nz;
             internal bool Patched;
             internal float Fill;
-            internal float Radius => StationScale * (Hits > 1 ? LargeRadius : SmallRadius);
+            internal float BoreRadius;
+            internal RoundBreach Breach;
+            internal float Radius => BoreRadius > 0 ? BoreRadius : StationScale * (Hits > 1 ? LargeRadius : SmallRadius);
             internal float Depth; // metres from the centre to the surface, positive underwater
         }
 
@@ -150,12 +152,19 @@ namespace PirateGame.Shipwright
 
         // Enemy hulls use the same sections but their own deck-space dimensions.
         internal bool Strike(ulong id, int index, float x, float z, int strength, float y,
-            float normalPower, float aboveSea, float nx, float ny, float nz)
+            float normalPower, float aboveSea, float nx, float ny, float nz, float boreRadius = 0)
         {
             if (Lost || strength <= 0 || !impacts.Add(id)) return false;
             ref var s = ref Sections[index];
             Stop(ref s);
             s.Health = (byte)Math.Max(0, s.Health - strength);
+            bool penetrates = s.Health <= BreachAt || (aboveSea <= WaterlineBand && normalPower >= .75f);
+            if (boreRadius > 0)
+            {
+                StrikePlank(new Hole { Section=index, X=x, Y=y, Z=z, Nx=nx, Ny=ny, Nz=nz,
+                    Depth=Waterline-y, BoreRadius=boreRadius }, penetrates);
+                return true;
+            }
             // Match the existing plank grouping tolerances, preserving the first strike's centre.
             Hole cut = null;
             float best = 1;
@@ -176,7 +185,7 @@ namespace PirateGame.Shipwright
             }
             cut.Hits++;
             cut.Changed = ++Revision;
-            if (!cut.Open && (s.Health <= BreachAt || (aboveSea <= WaterlineBand && normalPower >= .75f)))
+            if (!cut.Open && penetrates)
             {
                 Openings[index].Add(cut);
                 cut.Open = true;
@@ -185,6 +194,54 @@ namespace PirateGame.Shipwright
             }
             Measure(index);
             return true;
+        }
+
+        // A patchable Jackal leak uses the station rules above. A patrol hull
+        // retains each distinct footprint for both the cutter and the waterline.
+        void StrikePlank(Hole hit, bool penetrates)
+        {
+            RoundBreach joined = null;
+            bool contained = false;
+            foreach (var prior in Cuts)
+            {
+                if (!RoundBreach.Touch(prior,hit,out float distance)) continue;
+                contained |= distance + hit.Radius <= prior.Radius + .00001f;
+                var group = prior.Breach;
+                if (group == joined) continue;
+                var centre = group.Centre;
+                if (centre.Open)
+                {
+                    penetrates = true;
+                    Openings[centre.Section].Remove(centre);
+                    Measure(centre.Section);
+                }
+                if (joined == null) joined = group;
+                else foreach (var part in group.Parts)
+                {
+                    part.Breach = joined;
+                    joined.Parts.Add(part);
+                }
+            }
+            joined ??= new RoundBreach();
+            if (!contained)
+            {
+                hit.Index = Cuts.Count;
+                hit.Breach = joined;
+                hit.Changed = ++Revision;
+                Cuts.Add(hit);
+                joined.Parts.Add(hit);
+                joined.Measure();
+            }
+            if (!penetrates) return;
+            foreach (var part in joined.Parts)
+            {
+                if (part.Open) continue;
+                part.Open = true;
+                part.Changed = ++Revision;
+            }
+            var opening = joined.Centre;
+            Openings[opening.Section].Add(opening);
+            Measure(opening.Section);
         }
 
         internal void Measure(int index)
@@ -198,7 +255,7 @@ namespace PirateGame.Shipwright
                 float fill = Math.Max(0, Math.Min(1, .5f + hole.Depth / (2 * hole.Radius)));
                 section.Height = Math.Min(section.Height, hole.Y);
                 hole.Fill = fill;
-                section.Wet += SubmergedArea(fill);
+                section.Wet += hole.Breach?.Submerged(hole.Depth) ?? SubmergedArea(fill);
                 section.Fill = Math.Max(section.Fill, fill);
             }
         }

@@ -12,6 +12,7 @@ namespace PirateGame.Gunnery
         internal const float Radius = .1075f;
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
         internal readonly Inventory[] Stores = new Inventory[PatrolBrig.Count];
+        internal bool SoloRefits;
         readonly HullDamage[] hulls = new HullDamage[PatrolBrig.Count];
         ulong impactId;
         readonly bool mooredDrill;
@@ -177,9 +178,12 @@ namespace PirateGame.Gunnery
             history[index,panel] = state;
         }
 
+        internal void SyncPlanks(int index, PlankDamage target) =>
+            target.SyncPatrol(Brigs[index], SoloRefits ? hulls[index] : null);
+
         internal void Sync(int index)
         {
-            planks[index].Sync(Brigs[index]);
+            SyncPlanks(index,planks[index]);
             for (int panel = 0; panel < 6; panel++)
             {
                 if (Canvas(panel,index)==null) continue;
@@ -268,7 +272,7 @@ namespace PirateGame.Gunnery
             return true;
         }
 
-        internal void Apply(Contact hit, float normalPower = 0)
+        internal void Apply(Contact hit, float normalPower = 0, float shotRadius = Radius)
         {
             ref var brig = ref Brigs[hit.Index];
             if (hit.Index%2 == 1 && brig.Afloat(hit.Time)) underFire = true;
@@ -294,10 +298,10 @@ namespace PirateGame.Gunnery
                 int section = HullDamage.Zone(point.x,point.z*19/length);
                 var n = hit.Mark.Normal;
                 damage.Strike(++impactId,section,point.x,point.z,PatrolBattery.Strength,
-                    point.y,normalPower,hit.AboveSea,n.x,n.y,n.z);
+                    point.y,normalPower,hit.AboveSea,n.x,n.y,n.z,HullDamage.SmallRadius * shotRadius / Radius);
                 brig.SampleHull(damage, hit.Time);
                 brig.Scar(hit.Mark, hit.Time);
-                planks[hit.Index].Sync(brig);
+                SyncPlanks(hit.Index,planks[hit.Index]);
             }
             if (hit.Kind != GunCycle.Impact.Canvas || !brig.Afloat(hit.Time)) return;
 
@@ -399,7 +403,7 @@ namespace PirateGame.Gunnery
         static Vector3 Local(Pose pose, Vector3 point) => Quaternion.Inverse(pose.rotation) * (point - pose.position);
 
         // Intervals are at most 20 ms. Transform BOTH ends so a rolling rail can sweep into a ball.
-        public bool Sweep(Vector3 a, Vector3 b, float start, float end, out Contact contact)
+        public bool Sweep(Vector3 a, Vector3 b, float start, float end, out Contact contact, float radius = PatrolRange.Radius)
         {
             contact = default;
             for (int i = 0; i < Brigs.Length; i++)
@@ -412,7 +416,7 @@ namespace PirateGame.Gunnery
                 float distance = delta.magnitude;
                 if (distance < .00001f) continue;
                 var direction = delta / distance;
-                bool found = geometry.SphereCast(from, Radius, direction, out var hit, distance,
+                bool found = geometry.SphereCast(from, radius, direction, out var hit, distance,
                     1 << SparLayer(i/2) | 1 << ShipLayer(i), QueryTriggerInteraction.Ignore);
                 // Both brigs share a stationary collision model. Transform the
                 // sweep near the stern into this vessel's blade frame only.
@@ -422,7 +426,7 @@ namespace PirateGame.Gunnery
                 {
                     var rotation = Rudder.Deflection(brig.Helm,true);
                     var inverse = Quaternion.Inverse(rotation);
-                    if (geometry.SphereCast(bearing + inverse * (from - bearing), Radius, inverse * direction,
+                    if (geometry.SphereCast(bearing + inverse * (from - bearing), radius, inverse * direction,
                         out var rudder, found ? hit.distance : distance, 1 << RudderLayer(i/2), QueryTriggerInteraction.Ignore))
                     {
                         hit = rudder;
@@ -431,10 +435,10 @@ namespace PirateGame.Gunnery
                         blade = true;
                     }
                 }
-                if (brig.Afloat(start) && from.y+Mathf.Max(0,delta.y) > -Radius &&
-                    from.y+Mathf.Min(0,delta.y) < 1.1f+CharacterBody.Height+Radius)
+                if (brig.Afloat(start) && from.y+Mathf.Max(0,delta.y) > -radius &&
+                    from.y+Mathf.Min(0,delta.y) < 1.1f+CharacterBody.Height+radius)
                 {
-                    var shot = new CharacterSweep(from,delta,found || blade ? hit.distance : float.PositiveInfinity);
+                    var shot = new CharacterSweep(from,delta,found || blade ? hit.distance : float.PositiveInfinity,radius);
                     var watch = Watch[i];
                     for (int j=0; j<watch.Length; j++)
                         if (!watch[j].Health.Dead) shot.Test((ulong)j,BodyAt(watch[j]),Boarding.KneeDrop*watch[j].Crouch(start));

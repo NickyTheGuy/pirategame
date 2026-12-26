@@ -4,7 +4,7 @@ namespace PirateGame.Gunnery
 {
     internal interface IShotTarget
     {
-        bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact);
+        bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact, float radius = PatrolRange.Radius);
     }
 
     // Shared ballistics for the offline world and the dedicated server. All lengths in metres, angles in degrees.
@@ -16,6 +16,7 @@ namespace PirateGame.Gunnery
         public const float SpreadDegrees = 1.1f; // Half-angle of the smoothbore shot cone.
         public float Traverse, Elevation = 5, Remaining;
         public Vector3 Position, Velocity;
+        internal float ShotRadius { get; private set; } = PatrolRange.Radius;
         internal float NormalPower => Mathf.Clamp01(-Vector3.Dot(Velocity, Contact.Normal) / Speed);
         public bool Flying;
         public bool Ready => !Flying && Remaining <= 0;
@@ -25,9 +26,10 @@ namespace PirateGame.Gunnery
             Elevation = Mathf.Clamp(Elevation + input.y * dt * ElevationRate, 0, MaxElevation);
         }
 
-        public bool Fire(Vector3 muzzle, Quaternion bore, Vector2 dispersion)
+        public bool Fire(Vector3 muzzle, Quaternion bore, Vector2 dispersion, float radius = PatrolRange.Radius)
         {
             if (!Ready) return false;
+            ShotRadius = radius;
             Position = muzzle;
             age = 0;
             waterAt = double.PositiveInfinity;
@@ -179,7 +181,7 @@ namespace PirateGame.Gunnery
                     }
                 }
                 // Sweep up to entry first, then continue on the slower leg across ticks.
-                if (range != null && range.Sweep(At(lo), At(hi), clock + (float)lo, clock + (float)hi, out Contact))
+                if (range != null && range.Sweep(At(lo), At(hi), clock + (float)lo, clock + (float)hi, out Contact, ShotRadius))
                 {
                     Finish(Contact.Time - clock, Contact.Kind);
                     Position = Contact.Point;

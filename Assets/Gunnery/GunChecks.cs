@@ -59,12 +59,49 @@ namespace PirateGame.Gunnery
                     }
                 }
             }
+            CheckBores();
             CheckSkips();
             CheckSplinters();
             CheckRecoil();
             CheckTrucks();
             for (int i = 0; i < GunBattery.Count; i++) CheckMount(i);
             Debug.Log("Gunnery checks passed");
+        }
+
+        static void CheckBores()
+        {
+            var battery = new GunBattery(null);
+            var plan = new Refit();
+            foreach (var (gun,diameter) in new[] { (Part.Light,.168f), (Part.Long,.215f), (Part.Heavy,.256f) })
+            {
+                plan.Fit(Refit.Gun(0),gun);
+                battery.Fit(plan);
+                var shot = new GunCycle();
+                Require(battery.Launch(shot,0,0,0,null,Vector2.zero),"launch after refit");
+                battery.Fit(new Refit());
+                Require(shot.ShotRadius*2 == diameter,"calibre fixed at launch");
+            }
+
+            var hull = new HullDamage();
+            ulong id = 0;
+            const float r = HullDamage.SmallRadius;
+            void Hit(float z, float radius = r, int section = 4) =>
+                hull.Strike(++id,section,2,z,25,-2,1,-1,1,0,0,radius);
+            Hit(0);
+            Hit(0);
+            Hit(0,r*.8f);
+            Require(hull.Cuts.Count==1 && hull.Leaks==1 && hull.Inflow==1.25f,"repeat and contained shots");
+            Hit(r);
+            var union = hull.Cuts[0].Breach;
+            float expected = r*r*(4*Mathf.PI/3+Mathf.Sqrt(3)/2);
+            Require(Mathf.Abs(union.Area-expected)<.00005f && hull.Leaks==1,"two intersecting circles");
+            Require(Mathf.Abs(union.Submerged(0)-.5f)<.001f,"half-covered union");
+            Hit(4*r,r,5);
+            Require(hull.Leaks==2,"separate openings");
+            Hit(2.5f*r);
+            Require(hull.Leaks==1 && hull.Inflow==1.25f,"bridge across sections");
+            Hit(0,1.2f*r);
+            Require(hull.Leaks==1 && hull.Cuts[0].Breach.Area>expected,"larger shot over earlier cut");
         }
 
         static void CheckSplinters()
@@ -169,7 +206,7 @@ namespace PirateGame.Gunnery
 
         sealed class Plank : IShotTarget
         {
-            public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact)
+            public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact, float radius = PatrolRange.Radius)
             {
                 contact = default;
                 if (a.z >= 9 || b.z < 9) return false;

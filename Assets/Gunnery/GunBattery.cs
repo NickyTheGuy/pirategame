@@ -11,6 +11,15 @@ namespace PirateGame.Gunnery
         public int EmptyMask { get; private set; }
         public float ReloadTime { get; private set; } = GunCycle.Reload;
         public readonly Vector3[] Scale = { Vector3.one,Vector3.one,Vector3.one,Vector3.one };
+        // Round-shot radii in metres. A refit only affects the next launch.
+        internal static float RadiusFor(Shipwright.Part gun) => gun switch
+        {
+            Shipwright.Part.Light => .084f,
+            Shipwright.Part.Heavy => .128f,
+            _ => PatrolRange.Radius
+        };
+        readonly float[] radii = { PatrolRange.Radius, PatrolRange.Radius, PatrolRange.Radius, PatrolRange.Radius };
+        internal float FlyingRadius(int index) => cycles[index].ShotRadius;
         public float Length(int index) => Reach*Scale[index].x;
         public bool Installed(int index) => (EmptyMask & (1<<index))==0;
 
@@ -21,7 +30,9 @@ namespace PirateGame.Gunnery
                 ? Shipwright.Refit.Info(Shipwright.Part.Magazine).Reload : 0));
             for (int i=0;i<Count;i++)
             {
-                Scale[i]=Shipwright.ShipFittings.BarrelScale(plan[Shipwright.Refit.Gun(i)]);
+                var gun = plan[Shipwright.Refit.Gun(i)];
+                Scale[i] = Shipwright.ShipFittings.BarrelScale(gun);
+                radii[i] = RadiusFor(gun);
                 cycles[i].Remaining=Mathf.Min(cycles[i].Remaining,ReloadTime);
                 CopyMotion(i);
             }
@@ -168,9 +179,9 @@ namespace PirateGame.Gunnery
         {
             var bore = Bore(i, traverse, elevation);
             var muzzle = Pivot(i) + bore * Vector3.forward * Length(i);
-            if (!sea.HasValue) return cycle.Fire(muzzle, bore, dispersion);
+            if (!sea.HasValue) return cycle.Fire(muzzle, bore, dispersion, radii[i]);
             var frame = sea.Value;
-            if (!cycle.Fire(frame.ToWorld(muzzle), frame.Rotation * bore, dispersion)) return false;
+            if (!cycle.Fire(frame.ToWorld(muzzle), frame.Rotation * bore, dispersion, radii[i])) return false;
             cycle.LaunchTime = frame.Time;
             cycle.Velocity += frame.AtMuzzle(muzzle);
             return true;
@@ -194,7 +205,7 @@ namespace PirateGame.Gunnery
                     Guns[i].Normal = cycle.Contact.Normal;
                     Guns[i].ImpactTime = (cycle.LaunchTime ?? 0) + cycle.FlightSeconds;
                     if (impact != GunCycle.Impact.Water)
-                        range.Apply(cycle.Contact, cycle.NormalPower);
+                        range.Apply(cycle.Contact, cycle.NormalPower, cycle.ShotRadius);
                 }
                 CopyMotion(i);
             }

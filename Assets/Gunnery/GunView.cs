@@ -190,7 +190,7 @@ namespace PirateGame.Gunnery
             Turned("Rammer head",.054f-half,.072f,.108f,"E5CAA0");
             Turned("Ferrule",.128f-half,.041f,.045f,"49342A");
             Turned("Butt cap",half-.022f,.031f,.044f,"52301C");
-            gun.ball = Part("Round shot", transform, Vector3.zero, Vector3.one*.215f, "191826", true);
+            gun.ball = Part("Round shot", transform, Vector3.zero, Vector3.one*(2*PatrolRange.Radius), "191826", true);
             gun.flash = Node(transform, "Muzzle flash").gameObject.AddComponent<Light>();
             gun.flash.enabled = false;
             gun.flash.color = new Color(1,.62f,.23f);
@@ -325,7 +325,7 @@ namespace PirateGame.Gunnery
                     if (b.lines[p]!=null)
                         foreach (var line in b.lines[p]) line.enabled=state.Cloth(p).Hits<3;
                 }
-                b.planks.Sync(state);
+                session.Range.SyncPlanks(i,b.planks);
             }
         }
 
@@ -669,6 +669,7 @@ namespace PirateGame.Gunnery
             gun.elevation = state.Elevation;
             gun.bed.gameObject.SetActive(installed);
             gun.barrel.localScale=BoreScale(scale);
+            if (state.Flying) gun.ball.localScale = Vector3.one * (2 * battery.FlyingRadius(index));
             bool hire=state.Owner==CrewWatch.Id(0) || state.Owner==CrewWatch.Id(1);
             AnimateMount(gun,index,state,battery.ReloadTime,battery.Length(index),hire,false);
         }

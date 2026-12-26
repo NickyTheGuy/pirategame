@@ -150,16 +150,16 @@ namespace PirateGame.Gunnery
 
         static Vector3 Local(Pose pose, Vector3 world) => Quaternion.Inverse(pose.rotation)*(world-pose.position);
 
-        public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact)
+        public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact, float radius = PatrolRange.Radius)
         {
             contact = default;
             var from = Local(At(start),a);
             var delta = Local(At(end),b)-from;
             float length = delta.magnitude;
             if (length < .00001f) return false;
-            bool found = geometry.SphereCast(from,PatrolRange.Radius,delta/length,out var hit,
+            bool found = geometry.SphereCast(from,radius,delta/length,out var hit,
                 length,(1<<Planks)|(1<<Cloth)|(1<<Spars),QueryTriggerInteraction.Ignore);
-            var shot = new CharacterSweep(from,delta,found ? hit.distance : float.PositiveInfinity);
+            var shot = new CharacterSweep(from,delta,found ? hit.distance : float.PositiveInfinity,radius);
             CheckCrew?.Invoke(ref shot);
             if (shot.Found)
             {

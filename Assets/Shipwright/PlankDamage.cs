@@ -12,27 +12,21 @@ namespace PirateGame.Shipwright
         {
             internal readonly Vector3 point;
             internal readonly Quaternion axes;
-            internal readonly float size;
+            internal readonly float size, boreRadius;
             internal readonly bool open;
             internal readonly int seed;
 
-            internal Break(Vector3 point, Vector3 outward, int seed, bool open, float size = 1)
+            internal Break(Vector3 point, Vector3 outward, int seed, bool open, float size = 1, float boreRadius = 0)
             {
                 this.point = point;
                 this.seed = seed;
                 this.open = open;
                 this.size = size;
+                this.boreRadius = boreRadius;
                 axes = Quaternion.LookRotation(outward,
                     Mathf.Abs(outward.y) > .85f ? Vector3.forward : Vector3.up);
             }
 
-            // A second ball must strike the same patch of timber. Distance
-            // through the planks allows for raised wales and the inner frames.
-            internal bool Near(PatrolBrig.Mark mark)
-            {
-                var p = Quaternion.Inverse(axes) * (mark.Point - point);
-                return Mathf.Abs(p.z) < .26f && p.x*p.x/.16f + p.y*p.y/.0784f < 1;
-            }
         }
 
         sealed class Panel
@@ -64,7 +58,7 @@ namespace PirateGame.Shipwright
                     {
                         var old=applied[count];
                         changed |= !old.point.Equals(hole.point) || !old.axes.Equals(hole.axes) ||
-                            old.seed!=hole.seed || old.open!=hole.open || old.size!=hole.size;
+                            old.seed!=hole.seed || old.open!=hole.open || old.size!=hole.size || old.boreRadius!=hole.boreRadius;
                         applied[count]=hole;
                     }
                     count++;
@@ -84,7 +78,7 @@ namespace PirateGame.Shipwright
         int revision;
 
         // Physics owns a separate set of wood panels for each brig. Intact
-        // colliders share the imported mesh until a second hit opens a passage.
+        // colliders share the imported mesh until penetration opens a passage.
         internal PlankDamage() { }
 
         internal static bool Timber(string name) =>
@@ -122,30 +116,50 @@ namespace PirateGame.Shipwright
             });
         }
 
-        internal void Sync(in PatrolBrig brig)
+        internal void SyncPatrol(in PatrolBrig brig, HullDamage hull)
         {
-            int count = brig.Scars.Length;
-            bool changed = count != previous.Scars.Length;
-            for (int i = 0; !changed && i < count; i++)
-                changed = !brig.Scars[i].Point.Equals(previous.Scars[i].Point) ||
-                    !brig.Scars[i].Normal.Equals(previous.Scars[i].Normal);
-            if (!changed) return;
-            previous = brig;
-            damage.Clear();
-            for (int i = 0; i < count; i++)
+            // Clients only receive standard long-gun marks. Rebuild the same
+            // footprints from the existing five-mark snapshot on both peers.
+            if (hull == null)
             {
-                var hit = brig.Scars[i];
-                int j = 0;
-                while (j < damage.Count && !damage[j].Near(hit)) j++;
-                if (j == damage.Count)
-                    damage.Add(new Break(hit.Point, hit.Normal, i, false));
-                else if (!damage[j].open)
+                if (voyage == null && SameMarks(brig)) return;
+                voyage = null;
+                previous = brig;
+                damage.Clear();
+                for (int i=0; i<brig.Scars.Length; i++)
                 {
-                    var first = damage[j];
-                    damage[j] = new Break(first.point, first.axes * Vector3.forward, first.seed, true);
+                    var hit = brig.Scars[i];
+                    bool through = false;
+                    for (int j=0; j<damage.Count; j++)
+                    {
+                        var prior = damage[j];
+                        if ((prior.point-hit.Point).sqrMagnitude >= 4*HullDamage.SmallRadius*HullDamage.SmallRadius) continue;
+                        through = true;
+                        damage[j] = new Break(prior.point,prior.axes*Vector3.forward,prior.seed,true,
+                            boreRadius: HullDamage.SmallRadius);
+                    }
+                    damage.Add(new Break(hit.Point,hit.Normal,i,through,boreRadius: HullDamage.SmallRadius));
                 }
+                Rebuild();
+                return;
             }
+            if (voyage == hull && revision == hull.Revision) return;
+            voyage = hull;
+            revision = hull.Revision;
+            damage.Clear();
+            foreach (var cut in hull.Cuts)
+                damage.Add(new Break(new Vector3(cut.X,cut.Y,cut.Z), new Vector3(cut.Nx,cut.Ny,cut.Nz),
+                    cut.Index, cut.Open, boreRadius: cut.Radius));
             Rebuild();
+        }
+
+        bool SameMarks(in PatrolBrig brig)
+        {
+            if (brig.Scars.Length != previous.Scars.Length) return false;
+            for (int i=0; i<brig.Scars.Length; i++)
+                if (!brig.Scars[i].Point.Equals(previous.Scars[i].Point) ||
+                    !brig.Scars[i].Normal.Equals(previous.Scars[i].Normal)) return false;
+            return true;
         }
 
         internal void Sync(HullDamage hull)

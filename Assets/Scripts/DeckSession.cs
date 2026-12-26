@@ -254,6 +254,7 @@ namespace PirateGame
         public void Play(bool offline)
         {
             solo = offline;
+            Range.SoloRefits = offline;
             if (solo && view)
             {
                 if (!windward)

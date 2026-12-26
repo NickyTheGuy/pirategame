@@ -153,6 +153,25 @@ namespace PirateGame.Gunnery
             var range = deck.Range;
             if (deck.IsSolo)
             {
+                if (view)
+                {
+                    // Equal camera distance, three bores and a pair of offset long-gun strikes.
+                    float t = deck.AuthorityFrame.Time;
+                    var pose = range.Brigs[0].At(t);
+                    var side = pose.rotation*Vector3.right;
+                    foreach (var (z,gun) in new[] { (-2.45f,Shipwright.Part.Light),(-1.83f,Shipwright.Part.Long),
+                        (-1.04f,Shipwright.Part.Heavy),(-.54f,Shipwright.Part.Long),(-.35f,Shipwright.Part.Long) })
+                    {
+                        float radius = GunBattery.RadiusFor(gun);
+                        var p = pose.position+pose.rotation*new Vector3(0,-.45f,z);
+                        if (!range.Sweep(p+side*5,p,t,t,out var hit,radius) || hit.Kind!=GunCycle.Impact.Wood)
+                        { Fail($"calibre comparison at {z} ({hit.Kind})"); yield break; }
+                        range.Apply(hit,1,radius);
+                    }
+                    yield return new WaitForEndOfFrame();
+                    Picture(deck,view,"ShotSizes",new(6.1f,-.45f,-1.38f),new(3,-.45f,-1.38f),34);
+                    range.Reset();
+                }
                 for (int stage=0; stage<=4; stage++)
                 {
                     float t=deck.AuthorityFrame.Time;
@@ -176,11 +195,12 @@ namespace PirateGame.Gunnery
                     if (range.Brigs[0].Generation != 1 || range.Brigs[0].Cloth(p).Health != 100 ||
                         !Across(range,p,new(.36f,.43f),station.Seconds,out _))
                     { Fail("restored canvas " + p); yield break; }
+                // Strike three different sections so the centre plank is still fresh.
                 for (int k=0; k<3; k++)
                 {
                     float t = deck.AuthorityFrame.Time;
                     var pose = range.Brigs[0].At(t);
-                    var centre = pose.position+pose.rotation*new Vector3(0,k==1 ? .29f : -.45f,-2.8f+k*2.17f);
+                    var centre = pose.position+pose.rotation*new Vector3(0,k==1 ? .29f : -.45f,k==0 ? -3.35f : -.63f+(k-1)*2.17f);
                     if (!range.Sweep(centre+pose.rotation*Vector3.right*5,centre,t,t,out var hit) ||
                         hit.Kind != GunCycle.Impact.Wood) { Fail($"planking {k} {hit.Kind} {hit.Mark.Point}"); yield break; }
                     range.Apply(hit);
