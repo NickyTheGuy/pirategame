@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     internal enum Stowage : byte { Enemy, Held, Loose, Foreign, Plank, Rack, Deck }
 
     // A parcel has one physical location and one inventory throughout a voyage.
-    // No goods are rolled in this pass. Only the authority writes the manifest.
+    // Only the authority generates and changes the manifest.
     internal sealed class Parcel
     {
         internal struct State : INetworkSerializeByMemcpy
@@ -21,7 +21,8 @@ namespace PirateGame.Shipwright
             internal float Yaw;
         }
         internal State Data;
-        internal readonly Inventory Contents=Inventory.Parcel();
+        internal readonly Inventory Contents;
+        internal Parcel(Inventory contents=null) => Contents=contents ?? Inventory.Parcel();
         internal bool Small => Data.Kind==Freight.TreasureChest;
         internal bool Home => Data.Origin<0;
         internal bool Held => Data.Place==Stowage.Held;
@@ -60,13 +61,23 @@ namespace PirateGame.Shipwright
             for(int i=0;i<Shelves;i++)
             {
                 if((taken[ship]&(1<<i))!=0) continue;
-                Items.Add(new Parcel { Data=new Parcel.State {
-                    Id=++next, Origin=ship, Source=i, Slot=-1, Kind=(Freight)Mathf.Min(i,4),
+                var kind=(Freight)Mathf.Min(i,4);
+                Items.Add(new Parcel(TradeGoods.Load(kind,ship,life,i)) { Data=new Parcel.State {
+                    Id=++next, Origin=ship, Source=i, Slot=-1, Kind=kind,
                     Feet=hold.Station+PrizeHold.Berth(i), Place=Stowage.Enemy
                 }});
             }
             Revision++;
         }
+        internal bool Withdraw(int id,int revision,int slot,Inventory bag,Vector3 feet,bool single)
+        {
+            var box=Find(id);
+            if(box==null || box.Data.Place!=Stowage.Rack || box.Data.Revision!=revision ||
+                !ByRack(feet) || !bag.TakeFrom(box.Contents,slot,single)) return false;
+            box.Data.Revision=++Revision;
+            return true;
+        }
+
         internal void Release()
         {
             Items.RemoveAll(p=>!p.Home || p.Data.Place is Stowage.Plank or Stowage.Foreign);

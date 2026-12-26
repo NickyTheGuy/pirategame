@@ -7,7 +7,8 @@ Start a regular voyage and [board a British ship](boarding.md), or run the Windo
 1. Cross the plank. Go to the middle of the enemy deck and take the stairs down toward the stern. Aim at a crate or chest and press **E** to pick it up.
 2. Walk back up and across. Press **E** away from the Jackal’s rack to put the load at your feet. Aim at it and press **E** to pick it up again.
 3. On the Jackal, enter the central stairs from the bow end. Walk aft past the mast. The rack is on the starboard side, opposite the workshop. Press **E** beside it to stow your load.
-4. Aim at a racked piece and press **E** to inspect that container. Close with **E**, **I** or the cross. Each container has its own empty inventory in this prototype. The lids stay closed.
+4. Aim at a racked piece and press **E** to inspect that container. Close with **E**, **I** or the cross. The lids stay closed.
+5. Click a good to inspect it. Drag its model to turn it. Take one or take the displayed quantity. Right-click a good to take it directly, or hold **Shift** while right-clicking to take one.
 
 After the victory cheer, hired hands fetch the same crates and chests. You can join them or do every trip yourself. They leave room for cargo already in transit. Flooding takes priority. If someone drops cargo along the route, a player can finish that trip.
 
@@ -16,6 +17,22 @@ The starter rack holds six pieces. Hires put up to two more forward of the guns 
 The captain who ordered boarding can press **G** once after victory to recall the crew. Hires already home stay aboard. Hires going to collect more cargo turn around, and carriers bring their current load back. You can still put down or stow what you have. New pickups on the enemy ship and plank stop. Loose cargo left there stays behind.
 
 Walk back to the Jackal and down the boarding steps. The lines release automatically as soon as every player and hire is aboard. If everyone is already aboard, the release is immediate. Hires finish their deliveries after release. Cargo lasts for this voyage.
+
+## Inside the rack
+
+For a quick look, run the Windows client with `-solo -goodsDrill`. It puts you beside a stocked rack in the starter hold.
+
+![Inspecting a prize at the Jackal’s rack](prize-goods.png)
+
+| Container | Contents |
+| --- | --- |
+| Cash crops | Cocoa, tobacco, sugar |
+| Rum | Bottles of rum |
+| Munitions | Cannonballs, musket ammo, pistol ammo |
+| Naval stores | Planks, linen |
+| Unmarked chest | Gold coins, rubies, emeralds, sapphires |
+
+Each ship has its own quantities. Reboarding the same ship keeps its original loads. Your crew sees changes to shared containers. Withdrawals fill matching stacks in your pack first. Anything that cannot fit stays in the container. You cannot put goods back. Empty containers keep their berth and can still be exchanged with deck cargo. To free space in the pack, move items to the sea chest through the regular [inventory](red-jackal.md#inventory).
 
 ## Models
 
@@ -44,12 +61,20 @@ python Tools/CargoPaint.py
 blender -b --factory-startup --python-exit-code 1 -P Tools/CargoModels.py
 ```
 
+The [13 goods](../Assets/Shipwright/Resources/Goods) share a 2048 × 2048 atlas. Shipwright created the meshes, labels, materials and [transparent icons](../Assets/Resources/ItemIcons) for Pirate Game under the same terms as the containers. The goods use the same local font setup. The Blender script renders each 512 × 512 icon from its mesh with Cycles before exporting the mesh. The first UV set addresses the atlas. The other three encode roughness and metallic finish, red and green tint, then blue tint and a gem flag for the inspection shader.
+
+```text
+python Tools/GoodsPaint.py
+blender -b -t 6 --factory-startup --python-exit-code 1 -P Tools/GoodsModels.py
+```
+
 ## Handoff
 
-The director chose physical trips, automatic help from hired hands, a dedicated starter rack, two overflow spots and retention at the Jackal’s rail. The trial uses one of each crate and two small chests per ship, six rack berths and five empty slots per container. The director will choose goods and quantities in the next pass. The existing [ship inventories](red-jackal.md#inventory) are separate.
+The director chose physical trips, automatic help from hired hands, a dedicated starter rack, two overflow spots and retention at the Jackal’s rail. The trial uses one of each crate and two small chests per ship, six rack berths and five spaces per container. The director chose rendered icons, a larger 3D view, the goods above, separate musket and pistol ammo, quantities that vary by ship and take-only transfers. Cocoa outranks tobacco, then sugar, in [game data](../Assets/Shipwright/TradeGoods.cs) only. The quantity ranges and larger loads on bigger ships are initial tuning. No prices, selling, firing costs or repair costs are attached. The existing [ship inventories](red-jackal.md#inventory) are separate.
 
 ## Checks
 
+- Run `-solo -goodsTest` for the 13 models, selection, withdrawals, reinspection, pack limits, a trip to the sea chest and small-window captures.
 - Run `-solo -lootTest` for all three stair layouts, pickup, drop, redelivery, inspection, crew trips, overflow, exchange and recall with empty and loaded hires. Gameplay captures go under `Builds`.
-- Run a private `-server -lootTest` and two matching `-connect 127.0.0.1 -lootTest` clients. The drill stages a race for the same crate and a recall with one player still on the plank. Expect one winner, automatic release when the second player returns and two successful inspections. Use protocol 32 throughout.
+- Run a private `-server -lootTest` and two matching `-connect 127.0.0.1 -lootTest` clients. The drill stages a race for the same crate and a recall with one player still on the plank. Expect one winner, automatic release when the second player returns and two successful inspections. Both players should see the same planks disappear, with just one pack receiving them. Use protocol 33 throughout.
 - Run `-solo -boardingTest` for the original fight and release, `-solo -jackalTest` for the workshop aisle, `-solo -crewTest` for repair routes, `-solo -inventoryTest` for the sea chest and `-solo -cargoStudy -cargoTest` for the workshop display.

@@ -101,6 +101,12 @@ namespace PirateGame
             while(cargo.Find(id)?.Data.Place!=Stowage.Rack && Time.realtimeSinceStartup<until) yield return null;
             LookAtCargo(cargo.Find(id));
             Verify(UseCargo() && OpenCargo==cargo.Find(id) && !Carrying,"shared inspection after recall");
+            var first=OpenCargo.Contents[0];
+            if(!first.Empty) Verify(TakeGood(0),"race for the same planks");
+            while((waitingMove || !OpenCargo.Contents[0].Empty) && Time.realtimeSinceStartup<until) yield return null;
+            Verify(!waitingMove && OpenCargo.Contents[0].Empty && OpenCargo.Contents[1].Kind==Item.Linen &&
+                (Bag[7].Empty || Bag[7].Kind==Item.Planks && Bag[7].Count==first.Count),"shared withdrawal");
+            Debug.Log("Network cargo planks "+Bag[7].Count);
             CloseInventory();
             Debug.Log("Network cargo passed");
             yield return new WaitForSeconds(.75f);
@@ -262,7 +268,7 @@ namespace PirateGame
                 LookAtCargo(box);
                 view.Capture("JackalRack"+tier);
                 Verify(UseCargo() && OpenCargo==box && InventoryOpen && !ChestOpen &&
-                    box.Contents.Used(0,5)==0 && !MoveItem(0,1),"inspect only this parcel");
+                    box.Contents.Used(0,Inventory.ParcelSlots)==2+tier && !MoveItem(0,1),"inspect only this parcel");
                 if(tier==0)
                 {
                     var target=new RenderTexture(960,540,24);

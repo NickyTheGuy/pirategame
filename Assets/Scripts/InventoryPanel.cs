@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 namespace PirateGame
 {
     // Slot IDs follow the transfer protocol, even when the hold grows.
-    internal sealed class InventoryPanel : VisualElement
+    internal sealed partial class InventoryPanel : VisualElement
     {
         const int None=-1, Close=-2, Action=-3, Pitch=98, Size=88;
         const int Deep=0x0D2630, Ink=0x12333D, Rim=0x446068, Paper=0xFFF0CE, Brass=0xE8B866,
@@ -33,7 +33,7 @@ namespace PirateGame
 
         void DragIcon()
         {
-            if(pressed==selected && pressed>=0 && hover!=pressed && Stack.IsWeapon(At(pressed).Kind))
+            if(pressed==selected && pressed>=0 && hover!=pressed && ItemArt.HasIcon(At(pressed).Kind))
                 Place(ghost,At(pressed).Kind,pointer.x-34,pointer.y-34,68);
             else ghost.style.display=DisplayStyle.None;
         }
@@ -44,15 +44,17 @@ namespace PirateGame
             for(int i=0;i<(quick?Inventory.Keys:Count);i++)
             {
                 var item=At(i).Kind;
-                if(!Stack.IsWeapon(item)) continue;
+                if(!ItemArt.HasIcon(item)) continue;
                 if(used==pictures.Count)
                 {
                     var image=Picture();
                     Board.Insert(0,image);
                     pictures.Add(image);
                 }
-                var p=quick ? new Vector2(9+i*78,43) : SlotOrigin(i);
-                Place(pictures[used++],item,p.x+3,p.y+4,(quick?72:Size)-7);
+                var p=quick ? new Vector2(9+i*78,43) : deck.OpenCargo!=null ? PrizeSlot(i) : SlotOrigin(i);
+                if(TradeGoods.HasModel(item) && At(i).Count>1)
+                    Place(pictures[used++],item,p.x+8,p.y+1,Size-17);
+                else Place(pictures[used++],item,p.x+3,p.y+4,(quick?72:Size)-7);
             }
             for(int i=used;i<pictures.Count;i++) pictures[i].style.display=DisplayStyle.None;
             DragIcon();
@@ -62,12 +64,12 @@ namespace PirateGame
         bool quick, split;
         Vector2 pointer;
         string error;
-        int Width => quick ? 404 : deck.ChestOpen ? 1112 : 562;
+        int Width => quick ? 404 : deck.OpenCargo!=null ? 988 : deck.ChestOpen ? 1112 : 562;
         const int ExtraRow=(Inventory.JackalArms/3-2)*Pitch;
-        int Height => quick ? 122 : deck.OpenCargo!=null ? 282 : !deck.ChestOpen ? 626 : 626+ExtraRow+(deck.Chest.Loot>5 ? 2*Pitch : 0);
-        int Count => deck.OpenCargo?.Contents.Capacity ?? Inventory.Personal+(deck.ChestOpen ? deck.Chest.Capacity : 0);
+        int Height => quick ? 122 : deck.OpenCargo!=null ? 594 : !deck.ChestOpen ? 626 : 626+ExtraRow+(deck.Chest.Loot>5 ? 2*Pitch : 0);
+        int Count => Inventory.Personal+(deck.ChestOpen ? deck.Chest.Capacity : 0);
         int DetailSlot => selected>=0 ? selected : hover;
-        Stack At(int id) => deck.OpenCargo!=null ? deck.OpenCargo.Contents[id] : id<Inventory.Personal ? deck.Bag[id] : deck.Chest[id-Inventory.Personal];
+        Stack At(int id) => deck.OpenCargo!=null && id<Inventory.ParcelSlots ? deck.OpenCargo.Contents[id] : id<Inventory.Personal ? deck.Bag[id] : deck.Chest[id-Inventory.Personal];
 
         internal InventoryPanel(DeckSession session)
         {
@@ -78,10 +80,15 @@ namespace PirateGame
             Board.style.transformOrigin=new TransformOrigin(0,0);
             Board.generateVisualContent+=ctx=>chart.Paint(Draw,ctx.painter2D);
             RegisterCallback<GeometryChangedEvent>(_=>Layout());
-            RegisterCallback<DetachFromPanelEvent>(_=>chart.ReleaseFont());
-            Board.RegisterCallback<PointerDownEvent>(e=>Down(Hit(e.localPosition),e.button,e.shiftKey));
+            RegisterCallback<DetachFromPanelEvent>(_=>{ preview.Release(); chart.ReleaseFont(); });
+            Board.Add(displayGood);
+            Board.RegisterCallback<PointerDownEvent>(e=>{
+                pointer=e.localPosition;
+                Down(Hit(pointer),e.button,e.shiftKey);
+            });
             Board.RegisterCallback<PointerMoveEvent>(e=>{
                 int id=Hit(e.localPosition);
+                if(pressed==Turntable) preview.Turn((Vector2)e.localPosition-pointer);
                 pointer=e.localPosition;
                 if(id!=hover) { hover=id; Refresh(); }
                 else if(pressed>=0) { DragIcon(); Board.MarkDirtyRepaint(); }
@@ -114,6 +121,7 @@ namespace PirateGame
         internal void Show()
         {
             quick=false;
+            chosen=None;
             hover=pressed=selected=None;
             error=null;
             style.backgroundColor=new Color(.012f,.045f,.065f,.64f);
@@ -125,7 +133,11 @@ namespace PirateGame
 
         internal void Hide()
         {
-            if(style.display.value!=DisplayStyle.None) style.display=DisplayStyle.None;
+            if(style.display.value==DisplayStyle.None) return;
+            displayGood.image=null;
+            displayGood.style.display=DisplayStyle.None;
+            preview.Release();
+            style.display=DisplayStyle.None;
         }
 
         internal void Quick(int degrees)
@@ -145,6 +157,7 @@ namespace PirateGame
         internal void Refresh()
         {
             if(style.display.value==DisplayStyle.None || deck.Bag==null) return;
+            if(deck.OpenCargo!=null) SelectGood();
             Pictures();
             chart.UpdateLabels(Draw,Board);
             ghost.BringToFront();
@@ -154,7 +167,7 @@ namespace PirateGame
         internal void Reconcile(bool rejected)
         {
             selected=pressed=None;
-            error=rejected ? "Contents changed. Select again." : null;
+            error=rejected ? (deck.OpenCargo==null ? "Contents changed. Select again." : "Loot changed") : null;
             Refresh();
         }
 
@@ -175,7 +188,7 @@ namespace PirateGame
         {
             if(quick || !deck.InventoryOpen) return None;
             if(new Rect(Width-68,19,48,48).Contains(point)) return Close;
-            if(deck.OpenCargo!=null) return None;
+            if(deck.OpenCargo!=null) return PrizeHit(point);
             if(selected>=0 && (deck.ChestOpen || At(selected).Gear) &&
                 new Rect(Width-191,Height-73,151,47).Contains(point)) return Action;
             for(int i=0;i<Count;i++) if(new Rect(SlotOrigin(i),new Vector2(Size,Size)).Contains(point)) return i;
@@ -190,6 +203,7 @@ namespace PirateGame
             split=one;
             pressed=None;
             if(id==Close) { deck.CloseInventory(); return; }
+            if(deck.OpenCargo!=null) { PrizeDown(id,button,one); return; }
             if(id==Action) { QuickMove(selected,one); return; }
             if(id<0 || id==selected && button==0) selected=None;
             else if(button==1 && !At(id).Empty) { QuickMove(id,one); return; }
@@ -200,6 +214,7 @@ namespace PirateGame
 
         internal void Number(int key)
         {
+            if(deck.OpenCargo!=null) return;
             if(selected>=0 && selected!=key) Drop(key,false);
             else { selected=None; deck.Equip(key); Refresh(); }
         }
@@ -241,7 +256,7 @@ namespace PirateGame
         void Cell(Chart c,int id,int x,int y,int size)
         {
             var stack=At(id);
-            bool pick=id==selected, active=deck.OpenCargo==null && id==deck.Equipped;
+            bool pick=id==(deck.OpenCargo==null ? selected : chosen), active=deck.OpenCargo==null && id==deck.Equipped;
             int edge=pick ? Brass : hover==id ? Paper : active ? Aqua : Rim;
             if(selected>=0 && !pick && hover==id)
             {
@@ -252,7 +267,7 @@ namespace PirateGame
             c.Box(x,y,size,size,edge);
             c.Box(x+border,y+border,size-border*2,size-border*2,
                 pick ? 0x55482F : active ? 0x1B5C57 : hover==id ? 0x2B515A : stack.Empty ? Deep : Slot);
-            if(!stack.Empty && !Stack.IsWeapon(stack.Kind)) ItemArt.Draw(c,stack.Kind,x+size/2,y+size/2+2);
+            if(!stack.Empty && !ItemArt.HasIcon(stack.Kind)) ItemArt.Draw(c,stack.Kind,x+size/2,y+size/2+2);
             if(stack.Empty && !quick) c.Disc(x+size/2,y+size/2,2,Rim);
             if(id<Inventory.Keys && deck.OpenCargo==null)
             {
@@ -301,8 +316,7 @@ namespace PirateGame
             c.Line(right-9,53,right+9,35,3,hover==Close ? Paper : Brass);
             if(deck.OpenCargo is Parcel parcel)
             {
-                Group(c,"Contents",40,126,480,parcel.Contents,0,Count);
-                for(int i=0;i<Count;i++) Cell(c,i,40+i*Pitch,153,Size);
+                DrawPrize(c,parcel);
                 return;
             }
             Group(c,"Equipment",40,126,480,deck.Bag,0,Inventory.Keys);
@@ -321,7 +335,7 @@ namespace PirateGame
                 c.Text(40,Height-49,Stack.IsWeapon(stack.Kind)?21:25,stack.Name,Paper,true);
                 string type=Stack.IsCutlass(stack.Kind) ? $"Melee   {Gunnery.PatrolRange.CutDamage(stack.Kind)} damage" :
                     Stack.IsFirearm(stack.Kind) ? (stack.Spent ? "Unloaded" : "Loaded") :
-                    stack.Gear ? "Equipment" : stack.Kind==Item.Cannonball ? "Ammunition" : "Loot";
+                    stack.Gear ? "Equipment" : stack.Kind is Item.Cannonball or Item.MusketAmmo or Item.PistolAmmo ? "Ammunition" : "Loot";
                 c.Text(244,Height-48,16,stack.Gear ? type : $"{type}   {stack.Count}/{stack.Limit}",Muted);
             }
             else
@@ -340,7 +354,7 @@ namespace PirateGame
             {
                 int x=(int)pointer.x,y=(int)pointer.y;
                 c.Disc(x,y,34,Deep);
-                if(!Stack.IsWeapon(At(pressed).Kind)) ItemArt.Draw(c,At(pressed).Kind,x,y);
+                if(!ItemArt.HasIcon(At(pressed).Kind)) ItemArt.Draw(c,At(pressed).Kind,x,y);
             }
         }
     }
