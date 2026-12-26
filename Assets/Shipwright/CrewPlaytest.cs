@@ -48,10 +48,10 @@ namespace PirateGame.Shipwright
                 for(int t=0;t<1300;t++)
                 {
                     watch.Step(crew,hull,battery,null,default,.02f);
+                    hull.Step(.02f);
                     if(j==0 && t==0)
                         Check(Mathf.Abs(Vector3.Distance(home,watch.Poses[0].Feet)/.02f-CrewWatch.SprintSpeed)<.01f,
                             "sprint to the leak");
-                    hull.Step(.02f);
                     if(hull.Sections[j].Worker!=0) reached=true;
                     if(hull.Sections[j].Patched && hull.Water==0 && watch.Poses[0].Feet.y==0 &&
                         watch.Poses[0].Action==TaskAtSea.Ready) break;
