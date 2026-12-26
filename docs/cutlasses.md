@@ -4,7 +4,7 @@
 
 Go below deck on the Red Jackal. The sea chest is on the starboard side just forward of the stairs. Look at it and press **E**. Select a cutlass in the top armory row. Press **3**, **4** or **5** to exchange it for a pistol. Close with **I** or **Esc** and press the same number to draw. Press it again to stow.
 
-Left click once per swing. Successive cuts alternate sides. Aim the centre dot at the sailor’s upper body and step close. Use **E** for stations, the chest and aimed repairs while armed. Try a [boarding fight](boarding.md) or launch with `-solo -bayonetDrill` and return to the upper deck after taking a sword. The British practice sailor is just aft of the mast.
+Left click once per swing. Tap right click facing a bayonet to parry just before impact. A successful guard knocks the weapon aside and gives you time to counter with left click. Holding the button does not repeat a parry. Successive cuts alternate sides. Aim the centre dot at the sailor’s upper body and step close. Use **E** for stations, the chest and aimed repairs while armed. Try a [boarding fight](boarding.md) or launch with `-solo -bayonetDrill` and return to the upper deck after taking a sword. The British practice sailor is just aft of the mast.
 
 [Sea chest](cutlass-chest.png) · [Player view](cutlass-ready.png) · [Swing](cutlass-strike.png)
 
@@ -21,7 +21,7 @@ The director chose one of each grade per boat, a single alternating cut per clic
 The solo game and dedicated server share the same hit checks. The server uses the selected item, inventory revision and player cooldown. Switching weapons cancels pending contact without clearing recovery. All players and the server need protocol 35 for the expanded chest and replicated swing direction.
 
 - Run `-solo -cutlassTest` to check the chest, cover, reach, alternating cuts, grade damage, defeat, interruption, hand poses, weapon changes and a fresh voyage. A graphical player saves captures under Builds. Add `-gripStudy` to record both officer cuts at 30 fps as `Grip00.png` through `Grip43.png`.
-- Run `-cutlassTest` on a local server and two clients with matching versions. The test starts both sailors by the chest, contests the same officer’s cutlass, checks both cuts and friendly safety, then returns the blade. Use `-connect 127.0.0.1` for the clients.
+- Run `-cutlassTest` on a local server and two clients with matching versions. The test starts both sailors by the chest, contests the same officer’s cutlass, checks the shared parry pose, both cuts and friendly safety, then returns the blade. Use `-connect 127.0.0.1` for the clients.
 - Use `-inventoryTest`, `-musketTest` and `-pistolTest` separately to check the original equipment and storage paths.
 
 ## Art

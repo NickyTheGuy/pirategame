@@ -81,13 +81,22 @@ namespace PirateGame
     {
         internal const float Radius = .29f, Height = 1.8f;
 
-        // An overlapping spawn or a landing must still be able to separate.
+        // Allow for the shoulders and the small sway between footfalls. Keep
+        // the projectile hit radius separate from walking clearance.
+        internal const float Spacing=.64f;
+
         internal static bool Blocks(Vector3 from, Vector3 to, Vector3 feet)
         {
-            if (Mathf.Abs(to.y - feet.y) >= Height) return false;
-            var gap = new Vector2(to.x-feet.x,to.z-feet.z);
-            return gap.sqrMagnitude < 4*Radius*Radius &&
-                (from == to || gap.sqrMagnitude < new Vector2(from.x-feet.x,from.z-feet.z).sqrMagnitude);
+            if(Mathf.Min(from.y,to.y)>=feet.y+Height || Mathf.Max(from.y,to.y)<=feet.y-Height) return false;
+            var offset=new Vector2(from.x-feet.x,from.z-feet.z);
+            var step=new Vector2(to.x-from.x,to.z-from.z);
+            if(step.sqrMagnitude<1e-10f) return offset.sqrMagnitude<Spacing*Spacing;
+            // Sweep the whole step, including throws. An overlapping spawn
+            // may move out, but never through the other sailor to get out.
+            float approach=-Vector2.Dot(offset,step);
+            if(approach<=0) return false;
+            var nearest=offset+step*Mathf.Min(1,approach/step.sqrMagnitude);
+            return nearest.sqrMagnitude<Spacing*Spacing;
         }
     }
 }

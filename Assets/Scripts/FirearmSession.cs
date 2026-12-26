@@ -15,7 +15,9 @@ namespace PirateGame
         internal const float CutSeconds=.60f, CutContact=.23f;
         internal bool WeaponDrawn => Stack.IsWeapon(InHand);
         internal bool SightingFirearm => Stack.IsFirearm(InHand) && (testSight || Mouse.current?.rightButton.isPressed==true);
-        enum FirearmAction : byte { Select, Fire, Reload }
+        internal const float ParrySeconds=.38f;
+        const float ParryRecovery=.78f;
+        enum FirearmAction : byte { Select, Fire, Reload, Parry }
 
         struct FirearmInput : INetworkSerializeByMemcpy
         {
@@ -86,6 +88,14 @@ namespace PirateGame
             if((uint)k>=Inventory.Keys || player.Key!=k || player.Bag.Revision!=input.Revision ||
                 sailing.Ship.Pilot==id || Battery.Held(id)>=0 || player.MeleeCooldown>0 ||
                 !Stack.IsWeapon(player.Bag[k].Kind)) return false;
+            if(input.Action==FirearmAction.Parry)
+            {
+                if(!Stack.IsCutlass(player.Weapon.Kind)) return false;
+                // The existing replicated weapon timer is unused by a cutlass.
+                player.Weapon.Remaining=ParrySeconds;
+                player.MeleeCooldown=ParryRecovery;
+                return true;
+            }
             if(input.Action==FirearmAction.Reload)
             {
                 if(!Stack.IsFirearm(player.Weapon.Kind) || !player.Bag[k].Spent || player.Weapon.Remaining>0) return false;
@@ -110,6 +120,18 @@ namespace PirateGame
             player.Bag.SetSpent(k,true);
             player.Weapon.Spent=true;
             ResolveAttack(id,player,input.Direction.normalized,false);
+            return true;
+        }
+
+        static bool Parry(Sailor player,Vector3 incoming)
+        {
+            if(player.Health.Disabled || !Stack.IsCutlass(player.Weapon.Kind) ||
+                player.Weapon.Remaining<=0 || player.Weapon.Remaining>ParrySeconds-.06f) return false;
+            incoming.y=0;
+            var forward=Quaternion.Euler(0,player.Pose.Yaw,0)*Vector3.forward;
+            if(Vector3.Dot(forward,-incoming.normalized)<.5f) return false;
+            player.Weapon.Remaining=0;
+            player.MeleeCooldown=.1f;
             return true;
         }
 
@@ -163,7 +185,7 @@ namespace PirateGame
             }
             if(state.Remaining<=0) return;
             state.Remaining=state.Remaining<=dt+.0001f ? 0 : state.Remaining-dt;
-            if(state.Remaining>0) return;
+            if(state.Remaining>0 || Stack.IsCutlass(state.Kind)) return;
             player.Bag.SetSpent(player.Key,false);
             state.Spent=false;
         }
@@ -171,7 +193,8 @@ namespace PirateGame
         void FirearmControls(Keyboard keys,Mouse mouse)
         {
             if(!WeaponDrawn || waitingMove || Shipyard.IsOpen || keys.eKey.isPressed || keys.qKey.isPressed) return;
-            if(Stack.IsFirearm(InHand) && keys.rKey.wasPressedThisFrame) RequestFirearm(FirearmAction.Reload);
+            if(Stack.IsCutlass(InHand) && mouse.rightButton.wasPressedThisFrame) RequestFirearm(FirearmAction.Parry);
+            else if(Stack.IsFirearm(InHand) && keys.rKey.wasPressedThisFrame) RequestFirearm(FirearmAction.Reload);
             else if(mouse.leftButton.wasPressedThisFrame) RequestFirearm(FirearmAction.Fire);
         }
 

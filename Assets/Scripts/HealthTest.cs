@@ -73,6 +73,11 @@ namespace PirateGame
             var feet = new Vector3(-1,0,-3);
             for (int i=0;i<30;i++) m.Step(ref feet,Vector3.right,0,.02f);
             Verify(feet.x<=-.58f && feet.x>-.7f,"body blocks walking");
+            Verify(CharacterBody.Blocks(Vector3.left,Vector3.right,Vector3.zero),
+                "a long step cannot pass through a sailor");
+            Verify(!CharacterBody.Blocks(Vector3.left*.1f,Vector3.left*.2f,Vector3.zero) &&
+                CharacterBody.Blocks(Vector3.left*.1f,Vector3.right*.2f,Vector3.zero),
+                "separate an overlapping landing without crossing the other sailor");
             Verify(!CharacterBody.Blocks(feet,feet+Vector3.right*.1f,new Vector3(0,DeckLayout.Hold,-3)),"separate decks");
             m.Blocked=null;
             for (int i=0;i<30;i++) m.Step(ref feet,Vector3.right*2,0,.02f);
