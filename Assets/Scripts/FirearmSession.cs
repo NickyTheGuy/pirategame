@@ -74,8 +74,8 @@ namespace PirateGame
 
         bool ApplyFirearm(ulong id,FirearmInput input)
         {
-            if(cargo.Load(id)!=null) return false;
-            if(!crew.TryGetValue(id,out var player) || player.Health.Disabled || Hull.Lost) return false;
+            if(!crew.TryGetValue(id,out var player) || player.Health.Disabled || Hull.Lost ||
+                WorkingCaptain(id) || cargo.Load(id)!=null) return false;
             int k=input.Slot;
             if(input.Action==FirearmAction.Select)
             {
@@ -148,7 +148,7 @@ namespace PirateGame
             if(player.Key<0) return;
             ref var state=ref player.Weapon;
             state.Pitch=player.Input.Pitch;
-            if(id==sailing.Ship.Pilot || Battery.Held(id)>=0 || player.Health.Disabled)
+            if(id==sailing.Ship.Pilot || Battery.Held(id)>=0 || player.Health.Disabled || WorkingCaptain(id))
             {
                 state.Remaining=state.Thrust=0;
                 return;
@@ -207,7 +207,7 @@ namespace PirateGame
                 state.Kind=WeaponDrawn ? InHand : Item.Empty;
                 if(WeaponDrawn) state.Spent=Bag[Equipped].Spent;
             }
-            if(Hull.Lost || player.Health.Disabled || sailing.Ship.Pilot==id || Battery.Held(id)>=0 ||
+            if(Hull.Lost || player.Health.Disabled || WorkingCaptain(id) || sailing.Ship.Pilot==id || Battery.Held(id)>=0 ||
                (local && (InMenu || StationLocked || Shipyard.IsOpen))) state.Kind=Item.Empty;
             if(state.Kind!=Item.Empty && player.Display==null)
             {

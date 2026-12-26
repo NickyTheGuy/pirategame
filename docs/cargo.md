@@ -13,7 +13,7 @@ After the victory cheer, hired hands fetch the same crates and chests. You can j
 
 The starter rack holds six pieces. Hires put up to two more forward of the guns on the upper deck and leave any excess behind. Deck pieces stay sealed. Bring one down and aim at a racked piece to exchange them with **E**. The displaced piece goes into your hands. The rack is independent of the sea chest and workshop refits.
 
-Press **G** once after victory to order cast-off. Hires already home stay aboard. Hires going to collect more cargo turn around, and carriers bring their current load back. You can still put down or stow what you have. New pickups on the enemy ship and plank stop. Loose cargo left there stays behind.
+The captain who ordered boarding can press **G** once after victory to recall the crew. Hires already home stay aboard. Hires going to collect more cargo turn around, and carriers bring their current load back. You can still put down or stow what you have. New pickups on the enemy ship and plank stop. Loose cargo left there stays behind.
 
 Walk back to the Jackal and down the boarding steps. The lines release automatically as soon as every player and hire is aboard. If everyone is already aboard, the release is immediate. Hires finish their deliveries after release. Cargo lasts for this voyage.
 
@@ -51,5 +51,5 @@ The director chose physical trips, automatic help from hired hands, a dedicated 
 ## Checks
 
 - Run `-solo -lootTest` for all three stair layouts, pickup, drop, redelivery, inspection, crew trips, overflow, exchange and recall with empty and loaded hires. Gameplay captures go under `Builds`.
-- Run a private `-server -lootTest` and two matching `-connect 127.0.0.1 -lootTest` clients. The drill stages a race for the same crate and a recall with one player still on the plank. Expect one winner, automatic release when the second player returns and two successful inspections. Use protocol 31 throughout.
+- Run a private `-server -lootTest` and two matching `-connect 127.0.0.1 -lootTest` clients. The drill stages a race for the same crate and a recall with one player still on the plank. Expect one winner, automatic release when the second player returns and two successful inspections. Use protocol 32 throughout.
 - Run `-solo -boardingTest` for the original fight and release, `-solo -jackalTest` for the workshop aisle, `-solo -crewTest` for repair routes, `-solo -inventoryTest` for the sea chest and `-solo -cargoStudy -cargoTest` for the workshop display.

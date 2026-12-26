@@ -127,7 +127,7 @@ namespace PirateGame
         bool ApplyCargo(ulong id,CargoRequest action)
         {
             if(!crew.TryGetValue(id,out var sailor) || sailor.Health.Disabled || Hull.Lost ||
-                sailing.Ship.Pilot==id || Battery.Held(id)>=0) return false;
+                WorkingCaptain(id) || sailing.Ship.Pilot==id || Battery.Held(id)>=0) return false;
             var box=cargo.Find(action.Id);
             if(box==null || box.Data.Revision!=action.Revision) return false;
             var feet=sailor.Pose.Feet;

@@ -74,7 +74,8 @@ namespace PirateGame
         }
 
         // Walkable slope through the rungs, leaving the aft end open for a drop.
-        const float HalfWidth = .79f, Lip = .96f, Foot = 1.55f, Rim = 2.94f;
+        public const float HatchInset = .14f;
+        const float HalfWidth = .79f-HatchInset, Lip = .96f, Foot = 1.55f, Rim = 2.94f;
         static bool Opening(float x, float z) => Mathf.Abs(x) < HalfWidth && z >= Lip && z < Rim;
         static float Stair(float z) => Mathf.Lerp(Hold, 0, Mathf.InverseLerp(Foot, Rim, z));
 

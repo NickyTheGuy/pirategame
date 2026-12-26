@@ -17,7 +17,7 @@ namespace PirateGame
         {
             aligned=false; // Do not interpolate the test camera between distant patrols.
             fight=new Boarding { Ship=ship,Side=ship==2 ? -1 : 1,Ahead=ship==2 ? -1 : 1,
-                Captain=1,Bridged=true,Caught=3 };
+                Captain=1,CaptainPost=-1,Bridged=true };
             fight.Begin(Phase.Storm);
             ref var target=ref Range.Brigs[ship];
             target.Boarded=true;

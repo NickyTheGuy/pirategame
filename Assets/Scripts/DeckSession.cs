@@ -97,6 +97,7 @@ namespace PirateGame
         public GunBattery Battery { get; private set; }
         void OnDestroy()
         {
+            if(boardingArms) Destroy(boardingArms);
             foreach(var sailor in crew.Values) sailor.Display?.Dispose();
             if(carryMesh) Destroy(carryMesh);
             if (inventorySettings) Destroy(inventorySettings);
@@ -109,7 +110,7 @@ namespace PirateGame
         public int NearbyGun => Playing && !BoardingActive && !StationLocked && crew.TryGetValue(LocalId, out var me)
             && me.Pose.Feet.y == 0 ? Battery.Nearest(me.Pose.Feet) : -1;
         internal bool Surveying => solo && windward && windward.Flying;
-        public bool StationLocked => Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled;
+        public bool StationLocked => Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled || WorkingCaptain(LocalId);
         public bool IsSolo => solo;
 
         public Shipwright.ShipwrightPreview Shipyard { get; private set; }
@@ -196,6 +197,7 @@ namespace PirateGame
         public void Leave()
         {
             ResetInventory();
+            if(firstPerson!=null) firstPerson.Root.gameObject.SetActive(false);
             cargo.Reset();
             System.Array.Clear(trips,0,trips.Length);
             prizeStep=0;
@@ -281,6 +283,8 @@ namespace PirateGame
             if(lootDrill && solo) command.Yaw=90;
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
             if (HasFlag("-boardingTest") || HasFlag("-boardingDrill")) StartCoroutine(BoardingTrial());
+            if (pairedBoardingTest || solo && (HasFlag("-pairedBoardingDrill") || HasFlag("-soloBoardingDrill")))
+                StartCoroutine(PairedBoardingTrial());
             if (solo && HasFlag("-grappleTest")) StartCoroutine(GrappleChecks());
             if (healthDrill) StartCoroutine(HealthTest());
             if (splinterDrill) StartCoroutine(SplinterTest());
@@ -473,6 +477,11 @@ namespace PirateGame
             if (healthDrill && !Hull.Lost) StageHealthTest();
             if (splinterDrill && !Hull.Lost) StageSplinters();
             if (boardingTest && !Hull.Lost) StageBoarding();
+            if (pairedBoardingTest && !solo && trialStep==0 && crew.Count==2)
+            {
+                SetPairedDrill(crew[1]);
+                trialStep++;
+            }
             if ((lootTest || solo && lootDrill) && !Hull.Lost) StagePrize();
             if (!Hull.Lost) Simulate(Time.fixedDeltaTime);
             else if (sailing.Ship.Foundering < 1)
@@ -517,6 +526,7 @@ namespace PirateGame
                     Recover(entry.Key,sailor,dt);
                     continue;
                 }
+                if(WorkingCaptain(entry.Key)) continue;
                 if (entry.Key == sailing.Ship.Pilot)
                 {
                     sailor.Pose.Yaw = 0;
@@ -761,7 +771,8 @@ namespace PirateGame
             if ((LocalHealth.Disabled || BoardingActive) && Shipyard && Shipyard.IsOpen) Shipyard.Toggle();
             if (solo && windward && eyes)
             {
-                if (!Carrying && !InMenu && !Shipyard.IsOpen && !Hull.Lost && !LocalHealth.Disabled && LocalGun < 0 && !atStation &&
+                if (!Carrying && !WorkingCaptain(LocalId) && !InMenu && !Shipyard.IsOpen &&
+                    !Hull.Lost && !LocalHealth.Disabled && LocalGun < 0 && !atStation &&
                     Application.isFocused && Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame)
                 {
                     if (Surveying) windward.EndSurvey();
@@ -828,12 +839,14 @@ namespace PirateGame
             }
             if (!eyes) return;
             HelmView();
-            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost);
+            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,fight);
             float blend = 1 - Mathf.Exp(-24 * Time.deltaTime);
             if(!Piloting && !atStation && LocalGun<0 && !Hull.Lost && crew.TryGetValue(LocalId,out var localPlayer))
             {
                 float height=Mathf.SmoothStep(EyeHeight,.42f,(localPlayer.Health.FallenFor-.13f)/.76f);
-                eyes.transform.position=Vector3.Lerp(eyes.transform.position,localPlayer.Pose.Feet+Vector3.up*height,blend);
+                var offset=Vector3.up*height;
+                if(WorkingCaptain(LocalId) && !localPlayer.Health.Disabled) offset=CaptainView(localPlayer.Pose.Feet);
+                eyes.transform.position=Vector3.Lerp(eyes.transform.position,localPlayer.Pose.Feet+offset,blend);
                 var level=Quaternion.Inverse(Sea.Rotation)*Quaternion.Euler(0,display.Heading,0);
                 eyes.transform.rotation=Quaternion.Slerp(Quaternion.identity,level,.42f)*Quaternion.Euler(pitch,command.Yaw,0);
             }
@@ -882,6 +895,7 @@ namespace PirateGame
                         player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend);
                     }
                     DrawFirearm(pair.Key,player);
+                    ShowCaptain(pair.Key,player);
                     Reactions.Player(ref player.Sounds,player.Health,player.Figure?.body,(int)pair.Key,pair.Key==LocalId);
                 }
                 DrawCargo();

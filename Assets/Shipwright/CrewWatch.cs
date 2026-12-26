@@ -22,7 +22,7 @@ namespace PirateGame.Shipwright
     {
         const float Hold=DeckLayout.Hold, WalkSpeed=2.8f;
         static readonly Vector3[] Stops = {
-            new(0,0,-3.26f), new(-1.43f,0,-2.1f),new(1.43f,0,-2.1f),
+            new(0,0,-3.26f), new(-1.56f,0,-2.89f),new(1.56f,0,-2.89f),
             new(-.47f,0,-4.65f),new(.47f,0,-4.65f),
             new(1.15f,0,1.15f),new(1.1f,0,3.16f),new(0,0,3.16f),
             new(-.35f,0,4.1f),new(.35f,0,4.1f),new(0,Hold,1.21f),
@@ -229,7 +229,7 @@ namespace PirateGame.Shipwright
                     {
                         // Turn back along this lane immediately instead of
                         // walking toward the shot to finish the current edge.
-                        if(pose.Feet.x*side>.96f && pose.Feet.z>=-2.1f && pose.Feet.z<=3.16f)
+                        if(pose.Feet.x*side>.96f && pose.Feet.z>=Stops[w.home].z && pose.Feet.z<=3.16f)
                         {
                             int middle=w.home==1 ? 21 : 5;
                             bool ahead=safe==bow ? pose.Feet.z<Stops[middle].z : pose.Feet.z>Stops[middle].z;
