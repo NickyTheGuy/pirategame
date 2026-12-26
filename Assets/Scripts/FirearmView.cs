@@ -180,7 +180,7 @@ namespace PirateGame
             raised=Mathf.MoveTowards(raised,sight && remaining==0 && thrust==0 ? 1 : 0,Time.deltaTime*6);
             if(Stack.IsCutlass(kind))
             {
-                CutlassPose(pitch,settle,lift,thrust,backhand);
+                CutlassPose(pitch,settle,lift,thrust,backhand,remaining);
                 effects.DrawPistol(eyes.transform,sea);
                 return;
             }

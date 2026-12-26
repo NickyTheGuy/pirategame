@@ -17,6 +17,15 @@ namespace PirateGame
         readonly float[] advance=new float[Crew.Capacity];
         readonly float[] nextCut=new float[Crew.Capacity];
         float[] thrust,fire;
+        struct Strike
+        {
+            internal ulong Target;
+            internal float Contact;
+            internal Vector3 Direction;
+        }
+        Strike[] stabs;
+        readonly Strike[] cuts=new Strike[Crew.Capacity];
+        readonly float[] braceAgain=new float[Crew.Capacity];
         Vector3[] volleyAim;
         int workers;
         PirateModel firstPerson;
@@ -149,6 +158,9 @@ namespace PirateGame
             System.Array.Clear(hirePaths,0,hirePaths.Length);
             System.Array.Clear(passing,0,passing.Length);
             System.Array.Clear(switched,0,switched.Length);
+            stabs=new Strike[guards.Length];
+            System.Array.Clear(cuts,0,cuts.Length);
+            System.Array.Clear(braceAgain,0,braceAgain.Length);
             thrust=new float[guards.Length];
             fire=new float[guards.Length];
             volleyAim=new Vector3[guards.Length];
@@ -200,6 +212,8 @@ namespace PirateGame
             for(int i=0;i<Crew.Capacity;i++)
                 if(((next^repairTeam)&(1<<i))!=0 && advance[i]==0) Watch.Rejoin(i);
             repairTeam=next;
+            for(int i=0;i<Crew.Capacity;i++)
+                if(OnRepairs(i) || Watch.Poses[i].Health.Disabled) cuts[i]=default;
         }
 
         // The moving plank and the steps must be clear before the board comes
@@ -608,7 +622,19 @@ namespace PirateGame
                     }
                 }
             }
-            if(Blocked(id,prev,step)) return;
+            if(Blocked(id,prev,step))
+            {
+                // A defender or captain can occupy the assigned landing.
+                // Once both feet are on the far deck, join the fight there.
+                if(dt>0 && fight.Stage==Phase.Storm && advance[i]>.81f &&
+                    fight.OpenDeck(crossing.There(prev)))
+                {
+                    passing[i]=0;
+                    switched[i]=false;
+                    advance[i]=1;
+                }
+                return;
+            }
             if(t<=0 || t>=1) { passing[i]=0; switched[i]=false; }
             advance[i]=t;
             p.Feet=step;

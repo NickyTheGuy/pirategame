@@ -31,11 +31,16 @@ namespace PirateGame
             Verify(Mathf.Abs(hires[0].Feet.x-player.Pose.Feet.x)>.64f,"idle hire yields to captain");
             player.Input=default;
             player.Pose.Feet=new Vector3(.46f,0,-3.35f);
+            // A late order can catch the captain on the other side of
+            // the stern after the gunner has already taken the narrow lane.
+            Range.Watch[0][0].Feet.x=.74f;
             Verify(ApplyGrapple(LocalId,false),"traffic grapple");
             for(int tick=0;tick<1300 && !fight.Bridged;tick++) Simulate(.02f);
             Verify(fight.Bridged,"both hands ready for traffic check");
             UpdateCrossing();
             var guards=Range.Watch[fight.Ship];
+            for(int n=0;n<guards.Length;n++)
+                Verify(guards[n].Action==TaskAtSea.Kneel,$"defender {n} at {guards[n].Feet:F2} missed post {Perimeter(n):F2}");
             guards[0].Feet=new Vector3(-1.24f,0,fight.Gate-1.48f);
             guards[1].Feet=new Vector3(-1.24f,0,fight.Gate);
             var post=new Vector3(-1.24f,0,fight.Gate+1.48f);
@@ -70,6 +75,27 @@ namespace PirateGame
             hires[0].Health.Damage(70);
             Verify(FallBack(0,LandingPost(0),fight.Entry+Vector3.right,out var retreat) &&
                 retreat.x<fight.Entry.x,"wounded hire finds cover behind ally");
+            Inventory.Move(Chest,0,player.Bag,2);
+            Verify(ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Select,Slot=2}),"draw for parry");
+            Verify(ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Parry,Slot=2,
+                Revision=player.Bag.Revision}),"raise blade");
+            int j=opponent[1];
+            guards[j].Feet=fight.Entry+Vector3.right;
+            var incoming=player.Pose.Feet-crossing.Here(guards[j].Feet);
+            player.Pose.Yaw=Bearing(-incoming);
+            float now=AuthorityFrame.Time;
+            StepFirearm(LocalId,player,.15f);
+            void Thrust(Vector3 dir)
+            {
+                stabs[j]=new Strike { Target=LocalId, Direction=dir, Contact=now };
+                Verify(FinishThrust(j,now) && !FinishThrust(j,now),"one contact per thrust");
+            }
+            Thrust(incoming);
+            Verify(guards[j].Action==TaskAtSea.Recoil && player.Health.HP==100,"bayonet knocked aside");
+            Thrust(Vector3.forward);
+            Verify(player.Health.HP==100,"sidestep evades a committed thrust");
+            Thrust(incoming);
+            Verify(player.Health.HP==65,"unguarded thrust lands");
             Drill(new Vector3(.7f,0,-4.65f));
             UpdateCrossing();
             Verify(repairTeam==1 || repairTeam==2,"one hand for a single leak");

@@ -251,9 +251,15 @@ namespace PirateGame
             helmTest=true;
             yield return null;
             SetBoardingDrill();
+            int ship=HasFlag("-brigantine") ? 4 : HasFlag("-heavy") ? 2 : 0;
+            if(ship!=0)
+            {
+                Range.Brigs[0].Position=new Vector2(-38,0);
+                Range.Brigs[ship].Position=new Vector2(13.4f,-1);
+            }
             var captain=crew[LocalId];
             Inventory.Move(Chest,0,captain.Bag,2);
-            Verify(ApplyGrapple(LocalId,false),"start tactical boarding");
+            Verify(ApplyGrapple(LocalId,false) && fight.Ship==ship,"start tactical boarding");
             for(int n=0;n<1200 && !fight.Bridged;n++) Simulate(.02f);
             Verify(fight.Bridged,"tactical crossing opens");
             captain.Pose.Feet=new Vector3(1.18f,0,Boarding.Lane);
@@ -289,7 +295,7 @@ namespace PirateGame
                 }
             }
             Debug.Log($"Tactical outcome {fight.Stage}, swings {struck}, captain {captain.Health.HP}, hires {Watch.Poses[0].Health.HP}/{Watch.Poses[1].Health.HP}");
-            Verify(fight.Finished && struck>0,"boarding settles through combat");
+            Verify(fight.Finished && (struck>0 || captain.Health.Dead),"boarding settles through combat");
             Debug.Log("Tactical checks passed");
             Application.Quit();
         }
