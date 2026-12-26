@@ -9,6 +9,7 @@ namespace PirateGame
         readonly bool reviveTest=HasFlag("-reviveTest"), physicianTest=HasFlag("-physicianTest");
         bool testTreat;
         int rescueStage;
+        int pours,slaps,shouts;
 
         void StageRevive()
         {
@@ -74,12 +75,22 @@ namespace PirateGame
             player.Health.Damage(100);
             yield return new WaitForSeconds(6);
             Verify(player.Health.Dead && Chest[slot].Count==5,"fallen physician cannot treat");
+            if(view) Verify(pours>=3 && slaps==3 && shouts==0,"physician pours and slaps without captain's shout");
             Debug.Log("Physician test passed");
             Application.Quit();
         }
 
         IEnumerator ReviveTrial()
         {
+            if(view && (reviveTest || physicianTest))
+                Reactions.OnPlay=(cue,distance)=>
+                {
+                    if(cue==SailorAudio.Cue.Pour) pours++;
+                    else if(cue==SailorAudio.Cue.Slap) slaps++;
+                    else if(cue==SailorAudio.Cue.UpFool) shouts++;
+                    else return;
+                    Debug.Log($"Revive sound {cue} at {distance:F1} m, time {Time.time:F3}");
+                };
             if(physicianTest) { yield return PhysicianTrial(); yield break; }
             if(solo) { rescueStage=0; StageRevive(); }
             float until=Time.realtimeSinceStartup+65;
@@ -103,11 +114,18 @@ namespace PirateGame
                 Verify(Patient(LocalId,head+Vector3.up*DeckLayout.Hold,command.Yaw,pitch)==0 &&
                     Patient(LocalId,LocalFeet+Vector3.left*4,command.Yaw,pitch)==0,"separate deck and reach");
                 testTreat=true;
-                yield return new WaitForSeconds(1.2f);
+                // The first equip can stall a frame before the authority sees input.
+                // Cancel during the actual stream, even on a cold graphics cache.
+                while(crew[LocalId].Aid.Seconds<RumBottle.PourAt+.22f && Time.realtimeSinceStartup<until)
+                    yield return null;
+                yield return new WaitForEndOfFrame();
                 Verify(Reviving && Watch.Poses[0].Health.Dead,"started");
+                var stream=crew[LocalId].Sounds.stream;
+                if(view) Verify(stream && pours==1 && slaps==0 && shouts==0,"pour before contact");
                 pitch=-15;
                 yield return new WaitForSeconds(.2f);
                 Verify(!Reviving && Bag[2].Count==2,"looking away cancels");
+                if(view) Verify(!stream.isPlaying && slaps==0 && shouts==0,"stop interrupted pour");
                 pitch=Quaternion.LookRotation(direction).eulerAngles.x;
                 yield return new WaitForSeconds(.3f);
                 Verify(Reviving,"retry");
@@ -244,7 +262,13 @@ namespace PirateGame
                 Verify(Watch.Poses[0].Health.HP==50 && Equipped==-1 && Bag[2].Empty &&
                     !Reviving && !FocusedRevive,"last bottle, no repeat on a living hand");
                 testTreat=false;
-                if(view) Verify(!bottle.gameObject.activeSelf,"release after last bottle");
+                if(view)
+                {
+                    Verify(!bottle.gameObject.activeSelf,"release after last bottle");
+                    var sources=eyes.GetComponentsInChildren<AudioSource>();
+                    Verify(System.Array.Exists(sources,s=>s.clip && s.clip.name=="UpFool" && s.isPlaying),
+                        "captain finishes the line after the last bottle disappears");
+                }
             }
             else
             {
@@ -255,6 +279,8 @@ namespace PirateGame
                 Verify(crew[2].Health.HP==50 && crew[2].Pose.Feet.z< -5,"human revived in place");
                 yield return new WaitForSeconds(.3f);
             }
+            if(view) Verify(pours==(solo ? 3 : 2) && slaps==2 && shouts==2,
+                $"two player revivals, heard {pours} pours, {slaps} slaps and {shouts} shouts");
             Debug.Log("Revive test passed");
             Application.Quit();
         }
