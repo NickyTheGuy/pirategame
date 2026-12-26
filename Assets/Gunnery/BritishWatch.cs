@@ -35,7 +35,7 @@ namespace PirateGame.Gunnery
         internal readonly RifleLine[] Lines = new RifleLine[PatrolBrig.Count];
         PatrolBattery watchBattery;
 
-        Vector3 BodyAt(in Watchman sailor)
+        internal Vector3 BodyAt(in Watchman sailor)
         {
             int gun=sailor.Gun;
             return sailor.Action==TaskAtSea.Gun && gun>=0 && watchBattery!=null &&

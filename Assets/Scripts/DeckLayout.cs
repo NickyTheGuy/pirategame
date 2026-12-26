@@ -50,7 +50,7 @@ namespace PirateGame
             return true;
         }
 
-        static bool Clear(float x, float z, bool below, int empty)
+        internal static bool Clear(float x, float z, bool below, int empty)
         {
             if (!StationClear(x,z,below,empty)) return false;
             float side = Mathf.Abs(x);
@@ -76,7 +76,7 @@ namespace PirateGame
         // Walkable slope through the rungs, leaving the aft end open for a drop.
         public const float HatchInset = .14f;
         const float HalfWidth = .79f-HatchInset, Lip = .96f, Foot = 1.55f, Rim = 2.94f;
-        static bool Opening(float x, float z) => Mathf.Abs(x) < HalfWidth && z >= Lip && z < Rim;
+        internal static bool Opening(float x, float z) => Mathf.Abs(x) < HalfWidth && z >= Lip && z < Rim;
         static float Stair(float z) => Mathf.Lerp(Hold, 0, Mathf.InverseLerp(Foot, Rim, z));
 
         public struct Motion

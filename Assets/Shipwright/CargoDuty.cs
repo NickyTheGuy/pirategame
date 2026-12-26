@@ -71,7 +71,7 @@ namespace PirateGame
             }
             if((goal-hand.Feet).sqrMagnitude>.65f*.65f)
             {
-                WalkTo(ref hand,goal,dt);
+                WalkTo(i,goal,dt);
                 return true;
             }
             hand.Facing=Bearing(goal-hand.Feet);
@@ -83,10 +83,14 @@ namespace PirateGame
             return true;
         }
 
-        Vector3 Waypoint(Stop stop,int slot,Vector3 feet,float side)
+        Vector3 Waypoint(int i,Stop stop,int slot,float side)
         {
             var hold=new PrizeHold(fight.Tier);
             float floor=DeckLayout.Hold;
+            // Keep the same side of each stair on the return journey so
+            // a loaded hand can pass a second hand coming the other way.
+            float lane=LaneOffset(i);
+            var stair=Vector3.right*(lane*side);
             switch(stop)
             {
                 case Stop.Shelf:
@@ -95,20 +99,16 @@ namespace PirateGame
                 case Stop.Aisle: return new Vector3(.38f,floor,-1.14f);
                 case Stop.Mast: return new Vector3(.94f,floor,-.77f);
                 case Stop.Foot: return new Vector3(.94f,floor,1.16f);
-                case Stop.Stair: return new Vector3(0,floor,1.55f);
-                case Stop.Rim: return new Vector3(0,0,2.94f);
-                case Stop.Hatch: return new Vector3(0,0,3.18f);
+                case Stop.Stair: return new Vector3(0,floor,1.55f)+stair;
+                case Stop.Rim: return new Vector3(0,0,2.94f)+stair;
+                case Stop.Hatch: return new Vector3(0,0,3.18f)+stair;
                 case Stop.Turn: return new Vector3(1.15f*side,0,3.18f);
-                case Stop.Rail: return new Vector3(1.15f*side,0,Boarding.Lane);
-                case Stop.Entry: return crossing.Here(fight.Entry);
-                case Stop.Gate:
-                    var here=crossing.There(feet);
-                    if(Mathf.Abs(here.z-fight.Gate)>.19f)
-                        return crossing.Here(new Vector3(here.x,0,fight.Gate));
-                    return crossing.Here(new Vector3(0,0,fight.Gate));
-                case Stop.Head: return crossing.Here(hold.Head);
-                case Stop.Bottom: return crossing.Here(hold.At(hold.Foot));
-                default: return crossing.Here(hold.Landing);
+                case Stop.Rail: return new Vector3(1.45f*side,0,Boarding.Lane+.72f);
+                case Stop.Entry: return Landing(i);
+                case Stop.Gate: return crossing.Here(new Vector3(stair.x,0,fight.Gate+lane*fight.Ahead));
+                case Stop.Head: return crossing.Here(hold.Head+stair);
+                case Stop.Bottom: return crossing.Here(hold.At(hold.Foot)+stair);
+                default: return crossing.Here(hold.Landing+stair);
             }
         }
 
@@ -195,11 +195,11 @@ namespace PirateGame
             {
                 if(!trip.Returning && advance[i]==0 && WaitingCargo()==null)
                 {
-                    WalkTo(ref p,new Vector3(1.18f*fight.Side,0,-1.35f-i*.81f),dt);
+                    WalkTo(i,new Vector3(1.18f*fight.Side,0,-1.35f-i*.81f),dt);
                     return;
                 }
                 Cross(i,trip.Returning ? -dt : dt);
-                p.Action=TaskAtSea.Walk;
+                if(p.Action==TaskAtSea.Charge) p.Action=TaskAtSea.Walk;
                 if(!trip.Returning && advance[i]>=1) trip.Goal=Stop.Entry;
                 else if(trip.Returning && advance[i]<=0)
                 {
@@ -210,13 +210,16 @@ namespace PirateGame
                 return;
             }
             int slot=box?.Data.Slot ?? 0;
-            var target=Waypoint(trip.Goal,slot,p.Feet,trip.AfterCastOff==0 ? fight.Side : trip.AfterCastOff);
+            var target=Waypoint(i,trip.Goal,slot,trip.AfterCastOff==0 ? fight.Side : trip.AfterCastOff);
+            // After delivery, rejoin the central walking lane before turning
+            // towards the next job. Leave the approach to the bow guns free.
+            if(trip.Goal==Stop.Hatch && !trip.Returning && trip.AfterCastOff!=0) target.x=0;
             if(trip.ToHatch)
             {
                 if(Watch.WalkLane(i,target,dt*.79f)) return;
                 trip.ToHatch=false;
             }
-            if(WalkTo(ref p,target,dt*(box==null ? 1 : .79f))) return;
+            if(WalkTo(i,target,dt*(box==null ? 1 : .79f))) return;
             if(trip.Goal==Stop.Prize)
             {
                 box=WaitingCargo();

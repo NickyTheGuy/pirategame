@@ -50,8 +50,8 @@ namespace PirateGame
             if(best>PatrolRange.CutReach*PatrolRange.CutReach)
             {
                 var goal=crossing.Here(OnDeck(here,guard.Feet));
-                WalkTo(ref pirate,goal,dt);
-                pirate.Action=TaskAtSea.Charge;
+                WalkTo(slot,goal,dt);
+                if(pirate.Action==TaskAtSea.Walk) pirate.Action=TaskAtSea.Charge;
                 return;
             }
             if(now<nextCut[slot]) return;
@@ -142,7 +142,7 @@ namespace PirateGame
                 bool engaged=invasion>0 && now-invasion>StandDelay+i%4*.12f;
                 if(!engaged && !inPlace)
                 {
-                    MoveGuard(ref guard,post,dt,false);
+                    MoveGuard(i,post,dt,false);
                     continue;
                 }
 
@@ -213,7 +213,7 @@ namespace PirateGame
                 if(thrust[i]-now<=BayonetWindup) thrust[i]=0;
                 var local=crossing.There(mark);
                 if(contact && local.x*fight.Bank<fight.Beam-.32f)
-                    MoveGuard(ref guard,new Vector3(local.x,0,local.z),dt,true);
+                    MoveGuard(i,new Vector3(local.x,0,local.z),dt,true);
                 else
                 {
                     // Hold the entry if the attackers have gone back for repairs.
@@ -227,20 +227,19 @@ namespace PirateGame
             }
         }
 
-        void MoveGuard(ref PatrolRange.Watchman guard,Vector3 goal,float dt,bool charge)
+        void MoveGuard(int i,Vector3 goal,float dt,bool charge)
         {
+            ref var guard=ref Range.Watch[fight.Ship][i];
             var next=OnDeck(guard.Feet,goal);
-            var step=Vector3.MoveTowards(guard.Feet,next,dt*(charge ? 3.45f : 2.12f));
+            var step=StepPast(0,guard.Feet,next,dt*(charge ? 3.45f : 2.12f),i);
+            if(step==guard.Feet)
+            {
+                guard.Action=TaskAtSea.Ready;
+                return;
+            }
             float stern=fight.Tier==0 ? -7.12f : fight.Tier==1 ? -8.82f : -10.2f;
             float high=fight.Tier==0 ? .45f : fight.Tier==1 ? .9f : 1.1f;
             step.y=high*Mathf.InverseLerp(stern+1,stern,step.z);
-            if(charge)
-                foreach(var friend in Range.Watch[fight.Ship])
-                    if(!friend.Health.Dead && CharacterBody.Blocks(guard.Feet,step,friend.Feet))
-                    {
-                        guard.Action=TaskAtSea.Ready;
-                        return;
-                    }
             guard.Facing=(short)Mathf.RoundToInt(Bearing(step-guard.Feet));
             guard.Feet=step;
             guard.Action=charge ? TaskAtSea.Rush : TaskAtSea.Walk;

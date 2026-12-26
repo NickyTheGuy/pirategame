@@ -176,13 +176,13 @@ namespace PirateGame
             cargo.Reset();
             PrizeFixture(5);
             yield return new WaitForSeconds(.3f);
-            // Stagger the second hand so the first has lifted a crate and the
-            // second is still descending when the captain calls them home.
+            // Start each porter on their own side of the landing. The outer
+            // route is longer, so allow half a second between departures.
             for(int i=0;i<2;i++)
             {
                 advance[i]=1;
-                Watch.Poses[i].Feet=crossing.Here(fight.Entry);
-                trips[i]=new Trip { Goal=Stop.Gate, Pause=i*.8f };
+                Watch.Poses[i].Feet=Landing(i);
+                trips[i]=new Trip { Goal=Stop.Gate, Pause=i*.5f };
             }
             for(int n=0;n<500 && cargo.Load(CrewWatch.Id(0))==null;n++) Simulate(.02f);
             var delivery=cargo.Load(CrewWatch.Id(0));
