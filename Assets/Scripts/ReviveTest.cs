@@ -131,17 +131,14 @@ namespace PirateGame
             testTreat=true;
             bool paid=false;
             float started=Time.time;
-            bool running=false;
             float[] moments={.9f,2.54f,4.48f,4.84f,5.16f,5.66f};
             int shot=0;
             while(Time.time-started<6.3f && Time.realtimeSinceStartup<until)
             {
                 yield return new WaitForEndOfFrame();
-                if(!running && Reviving)
-                {
-                    running=true;
-                    started=Time.time-crew[LocalId].Aid.Seconds;
-                }
+                // Time the observer's captures to the rescuer's server clock too.
+                foreach(var sailor in crew.Values)
+                    if(sailor.Aid.Seconds>0) started=Time.time-sailor.Aid.Seconds;
                 float t=Time.time-started;
                 if(solo && t<4.95f) Verify(Watch.Poses[0].Health.Dead && Bag[2].Count==2,"five seconds required");
                 if(view && shot<moments.Length && t>=moments[shot]) view.Capture("Revive"+shot++);

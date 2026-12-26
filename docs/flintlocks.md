@@ -89,7 +89,7 @@ The voice and wooden impact clips were created for the game with OpenAI Sound, t
 
 Run `-solo -fallTest -soundMix` with graphics to record the listener output in `Sailors-<sample rate>-<channels>.f32` as interleaved floats. Add `-allFrames` for the gameplay frames. Add `-soundRange` to record three isolated reactions in `Distance-<sample rate>-<channels>.f32`. Listen straight ahead, to the right farther along the deck and to the left across the water. Keep playback gain fixed between all three hits.
 
-Run `-solo -healthTest -soundMix` to hear the local player and a hire take cannon hits in `Pirates-<sample rate>-<channels>.f32`. Use `-hitTest` and `-healthTest` separately on a local server and two graphical clients for shared hits, falls and respawns.
+Run `-solo -healthTest -soundMix` to hear the local player and a hire take cannon hits in `Pirates-<sample rate>-<channels>.f32`. Use `-hitTest` and `-healthTest` separately on a local server and two graphical clients for shared hits and falls. The practice target respawns. Players and hired pirates stay down until [revived with rum](red-jackal.md#rum-revival).
 
 ## Art
 

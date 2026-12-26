@@ -142,8 +142,11 @@ namespace PirateGame.Shipwright
             var view=camera ? camera.rotation : yaw;
             var idle=camera ? camera.TransformPoint(-.216f,-.09f,.434f) :
                 Root.position+yaw*new Vector3(-.26f,1.18f,.34f);
-            var grip=Vector3.Lerp(idle,face+view*new Vector3(-.26f,-.092f,-.136f),lean);
-            grip+=view*new Vector3(.074f,.224f,.026f)*pour;
+            // The camera looks down. Other sailors pose in the level deck frame,
+            // so keep the bottle base and the waiting palm above the patient.
+            var low=camera ? new Vector3(-.26f,-.092f,-.136f) : new Vector3(-.26f,.115f,-.15f);
+            var high=camera ? new Vector3(-.186f,.132f,-.11f) : new Vector3(-.186f,.302f,-.11f);
+            var grip=Vector3.Lerp(idle,face+view*Vector3.Lerp(low,high,pour),lean);
             var angle=view*Quaternion.Euler(-3+8*pour,0,-9-105*pour);
             var hand=angle*Quaternion.Euler(-83,0,-4);
             if(camera)
@@ -158,9 +161,10 @@ namespace PirateGame.Shipwright
                 var back=new Vector3(.78f,0,-.62f);
                 var wrist=new Vector3(.44f,-.73f,.58f);
                 var palm=view*Quaternion.LookRotation(Vector3.Cross(back,wrist),wrist);
-                var rest=face+view*new Vector3(.26f,-.34f,-.052f);
-                var swing=Vector3.Lerp(rest,face+view*new Vector3(.29f,.01f,-.13f),lift);
-                swing=Vector3.Lerp(swing,face+view*new Vector3(.059f,-.032f,-.018f),slap);
+                var rest=camera ? new Vector3(.26f,-.34f,-.052f) : new Vector3(.26f,.097f,-.23f);
+                var raised=new Vector3(.29f,camera ? .01f : .21f,-.13f);
+                var cheek=new Vector3(.059f,camera ? -.032f : .026f,-.018f);
+                var swing=face+view*Vector3.Lerp(Vector3.Lerp(rest,raised,lift),cheek,slap);
                 Reach(armL.bone,foreL.bone,handL,1,swing,palm,lean);
                 if(camera)
                 {
