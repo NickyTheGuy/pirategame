@@ -48,7 +48,7 @@ namespace PirateGame
         {
             if(Bag==null || !Playing) return;
             var input=new FirearmInput {
-                Slot=WeaponDrawn ? Equipped : -1, Action=action, Revision=Bag.Revision, Aiming=SightingFirearm,
+                Slot=Stack.Drawn(InHand) ? Equipped : -1, Action=action, Revision=Bag.Revision, Aiming=SightingFirearm,
                 Direction=eyes ? eyes.transform.forward : Quaternion.Euler(pitch,command.Yaw,0)*Vector3.forward
             };
             if(solo) ApplyFirearm(LocalId,input);
@@ -69,6 +69,7 @@ namespace PirateGame
 
         static void SelectFirearm(Sailor player,int key)
         {
+            player.Aid=default;
             player.Key=key;
             player.Weapon=key<0 ? default : new FirearmState {
                 Kind=player.Bag[key].Kind, Spent=player.Bag[key].Spent };
@@ -81,7 +82,7 @@ namespace PirateGame
             int k=input.Slot;
             if(input.Action==FirearmAction.Select)
             {
-                if(k!=-1 && ((uint)k>=Inventory.Keys || !Stack.IsWeapon(player.Bag[k].Kind))) return false;
+                if(k!=-1 && ((uint)k>=Inventory.Keys || !Stack.Drawn(player.Bag[k].Kind))) return false;
                 if(player.Key!=k) SelectFirearm(player,k);
                 return true;
             }
@@ -232,6 +233,7 @@ namespace PirateGame
             }
             if(Hull.Lost || player.Health.Disabled || WorkingCaptain(id) || sailing.Ship.Pilot==id || Battery.Held(id)>=0 ||
                (local && (InMenu || StationLocked || Shipyard.IsOpen))) state.Kind=Item.Empty;
+            if(state.Kind==Item.RumBottle) state.Kind=Item.Empty;
             if(state.Kind!=Item.Empty && player.Display==null)
             {
                 if(!local && !player.Model) return;

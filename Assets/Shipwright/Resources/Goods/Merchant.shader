@@ -1,6 +1,10 @@
 Shader "Pirate Game/Merchant"
 {
-    Properties { [MainTexture] _BaseMap("Goods atlas", 2D) = "white" {} }
+    Properties
+    {
+        [MainTexture] _BaseMap("Goods atlas", 2D) = "white" {}
+        [HideInInspector] _BottleLip("Bottle lip", Vector)=(0,0,0,0)
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
@@ -8,6 +12,7 @@ Shader "Pirate Game/Merchant"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
+            float4 _BottleLip;
 
             // UV sets carry the studio finish and per-face dyes from GoodsModels.
             struct Input
@@ -52,6 +57,8 @@ Shader "Pirate Game/Merchant"
 
             half4 Frag(Surface s) : SV_Target
             {
+                // Only the in-hand bottle supplies a world plane at the rim.
+                clip(-dot(_BottleLip,float4(s.studioPos,1)));
                 float3 albedo=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,s.atlasFinish.xy).rgb*s.tintGem.rgb;
                 float roughness=s.atlasFinish.z, metal=s.atlasFinish.w;
 

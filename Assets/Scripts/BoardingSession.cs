@@ -108,7 +108,7 @@ namespace PirateGame
             if(release)
             {
                 if(fight.Stage!=Phase.Victory || fight.Recalling ||
-                    (crew.ContainsKey(fight.Captain) && id!=fight.Captain)) return false;
+                    (crew.TryGetValue(fight.Captain,out var leader) && !leader.Health.Dead && id!=fight.Captain)) return false;
                 fight.Recalling=true;
                 if(EveryoneAboard()) CastOff();
                 return true;
@@ -217,14 +217,13 @@ namespace PirateGame
         }
 
         // The moving plank and the steps must be clear before the board comes
-        // in. Players walk back under their own control. A fallen sailor can
-        // respawn aboard normally during victory, and disconnects leave crew.
+        // in. Bring casualties home still down so the crew can treat them later.
         bool EveryoneAboard()
         {
             foreach(var sailor in crew.Values)
-                if(crossing.Away(sailor.Pose.Feet)) return false;
+                if(!sailor.Health.Dead && crossing.Away(sailor.Pose.Feet)) return false;
             for(int i=0;i<Crew.Capacity;i++)
-                if(Watch.Poses[i].Recruit!=0 && (advance[i]>0 || crossing.Away(Watch.Poses[i].Feet))) return false;
+                if(Watch.Poses[i].Recruit!=0 && !Watch.Poses[i].Health.Dead && (advance[i]>0 || crossing.Away(Watch.Poses[i].Feet))) return false;
             return true;
         }
 
@@ -334,20 +333,25 @@ namespace PirateGame
             return new Vector3(-fight.Side*back,height,ahead);
         }
 
+        PirateModel CaptainArms()
+        {
+            if(firstPerson==null)
+            {
+                firstPerson=new PirateModel(PirateModel.Player,transform,armsOnly:true);
+                boardingArms=firstPerson.FirstPersonArms();
+            }
+            return firstPerson;
+        }
+
         void ShowCaptain(ulong id,Sailor sailor)
         {
             bool local=id==LocalId;
             if(!WorkingCaptain(id) || sailor.Health.Disabled)
             {
-                if(local && firstPerson!=null) firstPerson.Root.gameObject.SetActive(false);
+                if(local && firstPerson!=null && InHand!=Item.RumBottle) firstPerson.Root.gameObject.SetActive(false);
                 return;
             }
-            if(local && firstPerson==null)
-            {
-                firstPerson=new PirateModel(PirateModel.Player,transform,armsOnly:true);
-                boardingArms=firstPerson.FirstPersonArms();
-            }
-            var model=local ? firstPerson : sailor.Figure?.Rig;
+            var model=local ? CaptainArms() : sailor.Figure?.Rig;
             if(model==null) return;
             var feet=sailor.Pose.Feet;
             bool moving=(feet-fight.CaptainPosition).sqrMagnitude>.025f;

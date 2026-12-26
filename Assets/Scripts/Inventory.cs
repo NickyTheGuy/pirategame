@@ -22,6 +22,8 @@ namespace PirateGame
         internal static bool IsCutlass(Item item) => item is Item.Cutlass or Item.FineCutlass or Item.OfficerCutlass;
         internal static bool IsWeapon(Item item) => IsFirearm(item) || IsCutlass(item);
         internal bool Gear => Kind>=Item.Spyglass && Kind<=Item.Compass || IsWeapon(Kind);
+        internal static bool Drawn(Item kind) => kind==Item.RumBottle || IsWeapon(kind);
+        internal bool Equippable => Gear || Kind==Item.RumBottle;
         internal const int GoodsLimit=20;
         internal int Limit => Gear ? 1 : Kind==Item.Cannonball ? 50 : GoodsLimit;
         internal string Name => Kind switch {
@@ -177,7 +179,7 @@ namespace PirateGame
             for(int i=0;i<=tier;i++) hold.slots[arms+i]=new Stack(Item.Cannonball,30);
             hold.slots[hold.LootStart]=new Stack(Item.Silk,2+tier);
             hold.slots[hold.LootStart+1]=new Stack(Item.Coins,8+3*tier);
-            if(tier>0) hold.slots[hold.LootStart+2]=new Stack(Item.Pearls,tier);
+            hold.slots[hold.LootStart+2]=tier==0 ? new Stack(Item.RumBottle,8) : new Stack(Item.Pearls,tier);
             return hold;
         }
 
@@ -196,6 +198,7 @@ namespace PirateGame
             if(stack.Empty) return true;
             return Group(slot) switch {
                 Storage.Pack => true,
+                Storage.Equipment => stack.Equippable,
                 Storage.Cannonballs => stack.Kind==Item.Cannonball,
                 Storage.Planks => stack.Kind==Item.Planks,
                 Storage.Linen => stack.Kind==Item.Linen,
@@ -253,6 +256,23 @@ namespace PirateGame
             }
             src.Revision++;
             if(src!=dst) dst.Revision++;
+            return true;
+        }
+
+        // The player must draw the stack. A physician draws only from ship loot.
+        internal int RumInHold()
+        {
+            if(Armory==0) return -1;
+            for(int i=LootStart;i<Capacity;i++) if(slots[i].Kind==Item.RumBottle) return i;
+            return -1;
+        }
+
+        internal bool SpendRum(int slot)
+        {
+            if((uint)slot>=Capacity || slots[slot].Kind!=Item.RumBottle ||
+                (Armory==0 ? Capacity!=Personal || slot>=Keys : slot<LootStart)) return false;
+            slots[slot]=new Stack(Item.RumBottle,slots[slot].Count-1);
+            Revision++;
             return true;
         }
 

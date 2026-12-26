@@ -14,7 +14,7 @@ namespace PirateGame
             const int wood=Inventory.PlankSlot, cloth=Inventory.LinenSlot;
             var stores=Inventory.Ship(0);
             var bag=Inventory.Sailor();
-            int spare=stores.LootStart+2;
+            int spare=stores.LootStart+3;
             Verify(stores.Capacity==18 && stores[wood].Kind==Item.Planks && stores[wood].Count==20 &&
                 stores[cloth].Kind==Item.Linen && stores[cloth].Count==20,"starter supplies");
             Verify(!Inventory.Move(stores,wood,stores,cloth) && !Inventory.Move(stores,spare-1,stores,wood) &&
@@ -65,9 +65,9 @@ namespace PirateGame
             Verify(Inventory.Move(sample,ball,sample,ball+1,true) && sample[ball+1].Count==1 && sample[ball].Count==29,"split");
             Verify(Inventory.Move(sample,ball+1,sample,ball) && sample[ball+1].Empty && sample[ball].Count==30,"merge");
             Verify(sample.ResizeLoot(13),"expand");
-            for(int i=coin+1;i<=coin+4;i++) Verify(Inventory.Move(sample,coin,sample,i,true),"spread coins");
+            for(int i=coin+2;i<=coin+4;i++) Verify(Inventory.Move(sample,coin,sample,i,true),"spread coins");
             Verify(!sample.ResizeLoot(5) && sample[coin+4].Count==1,"reject overflow");
-            Verify(Inventory.Move(sample,coin+1,sample,coin) && sample.ResizeLoot(5) && sample[coin+1].Count==1,"compact");
+            Verify(Inventory.Move(sample,coin+2,sample,coin) && sample.ResizeLoot(5) && sample[coin+2].Count==1,"compact");
             Verify(!ApplyMove(LocalId,new MoveRequest{From=15,To=7}),"no chest from deck");
             Verify(!ApplyMove(LocalId,new MoveRequest{From=5,To=int.MaxValue}),"reject invalid index");
             Verify(OpenInventory(false) && !MoveItem(15,7) && !MoveItem(6,3),"bag only and no loot in equipment");
@@ -103,7 +103,7 @@ namespace PirateGame
 
         IEnumerator SharedRepairs(bool took)
         {
-            int wood=Inventory.Personal+Inventory.PlankSlot, spare=Inventory.Personal+Chest.LootStart+2;
+            int wood=Inventory.Personal+Inventory.PlankSlot, spare=Inventory.Personal+Chest.LootStart+3;
             float limit=Time.realtimeSinceStartup+28;
             if(took)
             {
@@ -238,7 +238,7 @@ namespace PirateGame
             plan.Fit(Berth.LowerDeck,Part.Hold);
             Verify(TryRefit(plan) && Chest.Loot==13,"cargo hold bonus");
             Verify(OpenInventory(true),"reopen chest");
-            for(int i=coin+1;i<=coin+4;i++) Verify(MoveItem(coin,i,true),"fill hold");
+            for(int i=coin+2;i<=coin+4;i++) Verify(MoveItem(coin,i,true),"fill hold");
             if(view)
             {
                 var small=new RenderTexture(960,540,24);

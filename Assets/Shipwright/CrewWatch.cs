@@ -14,6 +14,7 @@ namespace PirateGame.Shipwright
         internal CharacterHealth Health;
         internal CrewReaction Reaction;
         internal float ActionStart;
+        internal Treatment Aid;
     }
 
     // A tree of safe walking lanes, including both ends of the real stair slope.
@@ -305,18 +306,16 @@ namespace PirateGame.Shipwright
                 pose.Action=TaskAtSea.Ready;
                 if (pose.Health.Disabled)
                 {
+                    pose.Aid=default;
                     var delta=pose.Health.Step(dt);
-                    if (pose.Health.Dead)
-                    {
-                        if (pose.Health.Remaining<=0 && (!deck || !deck.AwaitingResult)) Spawn(i,hand);
-                        continue;
-                    }
+                    if (pose.Health.Dead) continue;
                     pose.Action=TaskAtSea.Stunned;
                     if(!deck || !deck.BoardingActive || pose.Feet.y<0 && Mathf.Abs(pose.Feet.x)<2)
                         w.walk.Step(ref pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,battery.EmptyMask);
                     if (!pose.Health.Disabled) w.step=NearestStop(pose.Feet);
                     continue;
                 }
+                if(deck && hand.Specialty==Duty.Surgeon && deck.TendCrew(i,dt)) continue;
                 if(deck && deck.FetchDeckLoad(i,dt)) continue;
                 if(deck && deck.BoardingActive)
                 {
