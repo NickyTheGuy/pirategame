@@ -13,6 +13,7 @@ namespace PirateGame.Shipwright
             {
                 if (!ok) throw new InvalidOperationException("Hull check failed: " + message);
             }
+            PlankChecks.Run();
             var partial = new HullDamage();
             partial.Hit(1, 1, 0, 55, HullDamage.Waterline);
             Check(partial.Inflow == .625f, "half of the opening");

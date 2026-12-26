@@ -96,6 +96,7 @@ namespace PirateGame.Shipwright
 
         // Real strikes keep the contact and surface orientation in deck coordinates.
         // Practice hits have no contact normal, so place them on the inside of the loft.
+        internal const float Inset = .16f;
         internal static Pose Location(HullDamage.Hole cut)
         {
             var normal = new Vector3(cut.Nx,cut.Ny,cut.Nz);
@@ -103,7 +104,7 @@ namespace PirateGame.Shipwright
             {
                 var inward = -normal.normalized;
                 var point = new Vector3(cut.X,cut.Y,cut.Z);
-                return new Pose(point + inward*.16f, Quaternion.LookRotation(inward,
+                return new Pose(point + inward*Inset, Quaternion.LookRotation(inward,
                     Mathf.Abs(inward.y) > .85f ? Vector3.forward : Vector3.up));
             }
             int side = HullDamage.Side(cut.Section);

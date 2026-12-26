@@ -62,6 +62,11 @@ namespace PirateGame.Shipwright
         float width, height, bite, depth;
         // Penetration clears the deep bulwarks on the larger navy hulls.
         const float OpenDepth = .62f;
+        // A dent stays shallower than the thinnest full plank, so its back is untouched.
+        const float CrushDepth = .075f, DeepestDent = .095f;
+        static readonly float[] Grooves = { -.86f, -.5f, -.17f, .17f, .5f, .86f };
+        float crush, phase;
+        bool dent;
 
         void Profile(PlankDamage.Break hole)
         {
@@ -79,15 +84,16 @@ namespace PirateGame.Shipwright
                 }
                 return;
             }
-            float phase = hole.seed * 2.4f;
+            phase = hole.seed * 2.4f;
             // Keep the original dent and breach profiles at the shot's cut height.
             float baseHeight = hole.open ? HullDamage.LargeRadius : HullDamage.SmallRadius;
             float scale = hole.boreRadius / baseHeight;
             height = baseHeight * scale;
             float radius = (hole.open ? .321f : .185f) * scale;
-            // Crushed wood narrows the first hit inside the plank. Repeated
-            // strikes knock that material clear, leaving just a small bevel.
-            bite = (hole.open ? .022f : .062f) * scale;
+            // A first hit crushes the face of the planks. Repeated strikes
+            // knock that material clear, leaving just a small bevel.
+            bite = .022f * scale;
+            crush = CrushDepth * scale;
             width = 0;
             for (int row = 0; row <= Rows; row++)
             {
@@ -115,16 +121,20 @@ namespace PirateGame.Shipwright
             back = into.inverse;
             Profile(hole);
             depth=hole.open ? OpenDepth : .34f;
+            dent = visual && !hole.open && thickness>0;
             local.Clear();
             for (int i = 0; i < points.Count; i++) local.Add(into.MultiplyPoint3x4(points[i]));
             bool changed = false;
+            // Crushed faces join the exposed wood, but this hit must not press them twice.
+            int keel = faces[slots].Count, oak = faces[slots+1].Count;
             // Clip earlier exposed grain first, before appending this cut's
             // splinters. Otherwise adjoining hits can leave floating fragments.
             for (int slot = visual ? slots+1 : slots-1; slot >= 0; slot--)
             {
                 var source = faces[slot];
+                int count = slot<slots ? source.Count : slot==slots ? keel : oak;
                 result.Clear();
-                for (int i = 0; i < source.Count; i += 3)
+                for (int i = 0; i < count; i += 3)
                 {
                     int a = source[i], b = source[i+1], c = source[i+2];
                     var min = Vector3.Min(local[a], Vector3.Min(local[b], local[c]));
@@ -136,13 +146,14 @@ namespace PirateGame.Shipwright
                         continue;
                     }
                     int start = result.Count;
-                    if (CutFace(a,b,c,visual && slot<slots && thickness>0)) changed = true;
+                    if (CutFace(a,b,c,visual && hole.open && slot<slots && thickness>0)) changed = true;
                     else
                     {
                         result.RemoveRange(start, result.Count - start);
                         result.Add(a); result.Add(b); result.Add(c);
                     }
                 }
+                for (int i = count; i < source.Count; i++) result.Add(source[i]);
                 faces[slot] = result;
                 result = source;
             }
@@ -216,6 +227,7 @@ namespace PirateGame.Shipwright
                 Keep(outside);
                 if (waste.Count<3) continue;
                 cut = true;
+                if (dent) Press(waste,row);
                 if (!edges) continue;
                 for (int i=0; i<waste.Count; i++)
                 {
@@ -229,6 +241,56 @@ namespace PirateGame.Shipwright
             }
             Keep(rest);
             return cut;
+        }
+
+        // Push the struck face into the plank and leave the timber behind it whole.
+        // Everything meets the untouched boards at the outline, so there are no gaps.
+        void Press(List<int> poly, int row)
+        {
+            var p=profile[row]; var q=profile[row+1];
+            var rest = poly;
+            var next = half;
+            for (int i=0; i<=Grooves.Length && rest.Count>=3; i++)
+            {
+                var piece = rest;
+                if (i<Grooves.Length)
+                {
+                    float Line(Vector3 edge) => Mathf.Lerp(edge.x,edge.y,(Grooves[i]+1)*.5f);
+                    float x=Line(p);
+                    var axis = new Vector3(1,(x-Line(q))/(q.z-p.z),0);
+                    Split(rest,axis,x+axis.y*p.z,slice,next);
+                    piece = slice;
+                    (rest,next) = (next,rest);
+                }
+                if (piece.Count<3) continue;
+                bool moved = false;
+                foreach (int id in piece) moved |= local[id].z-Crushed(local[id],p,q).z > .0002f;
+                if (!moved) { Keep(piece); continue; }
+                // Dark torn sides and grain lines set off the pale, broken wood.
+                bool side = row==0 || row==Rows-1 || i==0 || i==Grooves.Length;
+                bool streak = Mathf.Sin(row*2.7f+phase) > .7f && Mathf.Abs(i-3-1.5f*Mathf.Sin(row*5+phase)) < 2.3f;
+                int shade = side || streak ? 0 : 1;
+                for (int j=2; j<piece.Count; j++)
+                    Facet(Crushed(local[piece[0]],p,q),Crushed(local[piece[j-1]],p,q),Crushed(local[piece[j]],p,q),shade);
+            }
+        }
+
+        Vector3 Crushed(Vector3 v, Vector3 p, Vector3 q)
+        {
+            float t = Mathf.InverseLerp(p.z,q.z,v.y);
+            float left=Mathf.Lerp(p.x,q.x,t), right=Mathf.Lerp(p.y,q.y,t);
+            float across = right-left<.0001f ? 1 : Mathf.Abs(2*v.x-left-right)/(right-left);
+            float up = Mathf.Abs(v.y)/height;
+            // The rim breaks sharply between the outline and the first groove.
+            float rim = Mathf.Clamp01((1-across)/(1-Grooves[^1])) *
+                Mathf.Clamp01((1-up)/(1-Mathf.Cos(Mathf.PI/Rows)));
+            if (rim==0) return v;
+            float bowl = Mathf.Max(0,1-across*across)*Mathf.Max(0,1-up*up);
+            float grain = 1 + .2f*Mathf.Sin(83*v.y+phase) + .1f*Mathf.Sin(17*v.x+47*v.y-phase);
+            float face = -Mathf.Min(DeepestDent,crush*(.35f+.65f*bowl)*grain);
+            // Keep a trace of the original layers so wales and planks do not flicker together.
+            if (v.z>face) v.z = Mathf.Lerp(v.z,face+(v.z-face)*.06f,rim);
+            return v;
         }
 
         // Both lips start exactly on the cut. The entire reveal runs into
@@ -255,7 +317,8 @@ namespace PirateGame.Shipwright
 
         void Facet(Vector3 a, Vector3 b, Vector3 c, int shade)
         {
-            var n = Vector3.Cross(b-a,c-a).normalized;
+            // Scale up first. Unity rounds the normal of a tiny face to zero.
+            var n = Vector3.Cross((b-a)*100,(c-a)*100).normalized;
             if (n == Vector3.zero) return;
             var normal=back.MultiplyVector(n).normalized;
             var tangent=Vector3.Cross(Vector3.up,normal);

@@ -247,6 +247,25 @@ namespace PirateGame.Gunnery
                     range.Reset();
                 }
                 Debug.Log("Sail models passed: 16 cuts, projectile passage, wood and reset");
+                if (view)
+                {
+                    // Fire twice at the same dry planks on the player's own hull.
+                    var aim = new Vector3(0,-.55f,-.1f);
+                    for (int shot=0; shot<2; shot++)
+                    {
+                        var frame = deck.AuthorityFrame;
+                        if (!range.JackalHull.Sweep(frame.ToWorld(aim+Vector3.right*5),frame.ToWorld(aim),frame.Time,frame.Time,out var own) ||
+                            own.Kind != GunCycle.Impact.Wood) { Fail($"Jackal planking {shot}"); yield break; }
+                        var p = own.Mark.Point;
+                        deck.HitHull((ulong)(700+shot),p,25,1,2,own.Mark.Normal);
+                        yield return new WaitForEndOfFrame();
+                        yield return new WaitForEndOfFrame();
+                        if (deck.Hull.Cuts[0].Open != (shot==1)) { Fail("Jackal dent or hole"); yield break; }
+                        string name = shot==0 ? "JackalDent" : "JackalOpen";
+                        Shipwright.CrewPlaytest.Picture(view,name,p+new Vector3(.85f,.16f,-.42f),p);
+                        Shipwright.CrewPlaytest.Picture(view,name+"Hold",p+new Vector3(-1.1f,.12f,.35f),p);
+                    }
+                }
             }
 
             int mount = deck.NearbyGun;

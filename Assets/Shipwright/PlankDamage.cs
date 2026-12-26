@@ -131,8 +131,11 @@ namespace PirateGame.Shipwright
                 else
                 {
                     var pose = BreachView.Location(cut);
-                    damage.Add(new Break(pose.position,pose.rotation*Vector3.forward,
-                        cut.Index+11,cut.Open || cut.Patched && finish != null,boreRadius: cut.Radius));
+                    var inward = pose.rotation*Vector3.forward;
+                    bool open = cut.Open || cut.Patched && finish != null;
+                    // A dent only marks the outside, so go back to the shot's contact.
+                    damage.Add(new Break(open ? pose.position : pose.position-inward*BreachView.Inset,
+                        open ? inward : -inward,cut.Index+11,open,boreRadius: cut.Radius));
                 }
             }
             Rebuild();
