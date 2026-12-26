@@ -281,6 +281,7 @@ namespace PirateGame
             else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());
             if(lootTest) StartCoroutine(CargoTrial());
+            if(deliveryTest) StartCoroutine(DeliveryChecks());
             if(solo && (HasFlag("-goodsTest") || HasFlag("-goodsDrill") ||
                 HasFlag("-salvageTest") || HasFlag("-salvageDrill"))) StartCoroutine(GoodsTrial());
             if(lootDrill && solo) command.Yaw=90;
@@ -487,7 +488,7 @@ namespace PirateGame
                 SetPairedDrill(crew[1]);
                 trialStep++;
             }
-            if ((lootTest || solo && lootDrill) && !Hull.Lost) StagePrize();
+            if ((lootTest || (solo ? lootDrill : deliveryTest)) && !Hull.Lost) StagePrize();
             if (!Hull.Lost) Simulate(Time.fixedDeltaTime);
             else if (sailing.Ship.Foundering < 1)
             {

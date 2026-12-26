@@ -10,10 +10,27 @@ namespace PirateGame
         struct Trip
         {
             internal Stop Goal;
-            internal bool Returning,Overflow;
+            internal bool Returning;
             internal float Pause;
             internal int AfterCastOff,Pickup;
-            internal bool NearPickup,ToHatch;
+            internal bool NearPickup,ToHatch,BackToDeck,ChangedLane;
+            internal Stop ProgressLeg;
+            internal float BestDistance,Stalled;
+
+            // Only count progress towards the actual waypoint. Walking in
+            // circles or sidestepping in the aisle must not restart the clock.
+            internal bool BlockedByTraffic(float distance,float dt)
+            {
+                if(ProgressLeg!=Goal || BestDistance==0 || distance<BestDistance-.08f)
+                {
+                    ProgressLeg=Goal;
+                    BestDistance=distance;
+                    Stalled=0;
+                }
+                else Stalled+=dt;
+                // Allow longer for turns on the prize, the plank and deck lanes.
+                return Stalled>(Goal>=Stop.Board || ToHatch ? 4f : 1.5f);
+            }
         }
         readonly Trip[] trips=new Trip[Crew.Capacity];
 
@@ -41,6 +58,7 @@ namespace PirateGame
         internal bool FetchDeckLoad(int i,float dt)
         {
             ref var trip=ref trips[i];
+            if(cargo.Load(CrewWatch.Id(i))!=null) return false;
             if(trip.AfterCastOff!=0 || Hull.Lost || Hull.Inflow>0 ||
                 fight.Active && (fight.Stage!=Boarding.Phase.Victory || fight.Recalling || SaveShip ||
                     fight.Clock<Boarding.CheerSeconds || advance[i]!=0 || trip.Goal!=Stop.Board))
@@ -76,7 +94,7 @@ namespace PirateGame
             }
             hand.Facing=Bearing(goal-hand.Feet);
             trip.Pickup=0;
-            if(!cargo.Take(box,CrewWatch.Id(i))) return false;
+            if(!cargo.Take(box,CrewWatch.Id(i),hand.Feet)) return false;
             Watch.Rejoin(i);
             trip=new Trip { Goal=Stop.Hatch,Returning=true,ToHatch=true,Pause=.36f,
                 AfterCastOff=fight.Active ? 0 : 1 };
@@ -91,14 +109,18 @@ namespace PirateGame
             // a loaded hand can pass a second hand coming the other way.
             float lane=LaneOffset(i);
             var stair=Vector3.right*(lane*side);
+            if(stop<=Stop.Hatch && trips[i].ChangedLane) stair.x=-stair.x;
+            // Circle the mast in one direction. An empty porter turning
+            // back from the rack must leave the inbound aisle clear.
+            float route=trips[i].Returning ? 1 : -1;
             switch(stop)
             {
                 case Stop.Shelf:
                     var p=PrizeCargo.Stowed(slot);
                     return slot<PrizeCargo.Shelves ? new Vector3(.40f,floor,p.z) : new Vector3(.36f*Mathf.Sign(p.x),0,p.z);
-                case Stop.Aisle: return new Vector3(.38f,floor,-1.14f);
-                case Stop.Mast: return new Vector3(.94f,floor,-.77f);
-                case Stop.Foot: return new Vector3(.94f,floor,1.16f);
+                case Stop.Aisle: return new Vector3(.32f*route,floor,-1.14f);
+                case Stop.Mast: return new Vector3(.94f*route,floor,-.77f);
+                case Stop.Foot: return new Vector3(.94f*route,floor,1.16f);
                 case Stop.Stair: return new Vector3(0,floor,1.55f)+stair;
                 case Stop.Rim: return new Vector3(0,0,2.94f)+stair;
                 case Stop.Hatch: return new Vector3(0,0,3.18f)+stair;
@@ -117,10 +139,9 @@ namespace PirateGame
         bool RecallPorter(int i,float dt)
         {
             ref var trip=ref trips[i];
-            ref var p=ref Watch.Poses[i];
             if(advance[i]==0)
             {
-                SetDown(cargo.Load(CrewWatch.Id(i)),p.Feet,p.Facing);
+                EndDelivery(i);
                 if(trip.Goal!=Stop.Board) Watch.Rejoin(i);
                 trip=new Trip {Goal=Stop.Board};
                 return true;
@@ -154,19 +175,43 @@ namespace PirateGame
             trips[i]=new Trip {Goal=Stop.Board};
         }
 
+        // A new grapple or a repair order can cut a trip short. A living
+        // porter never abandons a crate in the hold to take another job.
+        void EndDelivery(int i)
+        {
+            var box=cargo.Load(CrewWatch.Id(i));
+            if(box==null) return;
+            var feet=Watch.Poses[i].Feet;
+            if(!StoreWithinReach(box,feet)) cargo.LeaveOnDeck(box,feet);
+        }
+
+        bool StoreWithinReach(Parcel box,Vector3 feet)
+        {
+            if(!PrizeCargo.ByRack(feet)) return false;
+            cargo.ReserveNearest(box,feet);
+            if(box.Data.Slot>=PrizeCargo.Shelves ||
+                Mathf.Abs(PrizeCargo.Stowed(box.Data.Slot).z-feet.z)>.8f) return false;
+            cargo.Stow(box);
+            return true;
+        }
+
         void StopDelivery(int i)
         {
             if(trips[i].AfterCastOff==0) return;
-            var p=Watch.Poses[i];
-            SetDown(cargo.Load(CrewWatch.Id(i)),p.Feet,p.Facing);
-            trips[i].AfterCastOff=0;
+            EndDelivery(i);
+            trips[i]=new Trip { Goal=Stop.Board };
             Watch.Rejoin(i);
         }
 
         internal bool FinishDelivery(int i,float dt)
         {
             ref var trip=ref trips[i];
-            if(trip.AfterCastOff==0) return false;
+            if(trip.AfterCastOff==0)
+            {
+                // Recover an interrupted job before normal duty takes the hand.
+                EndDelivery(i);
+                return false;
+            }
             if(Hull.Inflow>0 || trip.Goal==Stop.Board)
             {
                 StopDelivery(i);
@@ -178,21 +223,67 @@ namespace PirateGame
 
         internal bool OnCargoRoute(int i) => fight.Stage==Boarding.Phase.Victory && trips[i].Goal<Stop.Board;
 
+        void FinishStowing(int i,Parcel box,bool upstairs)
+        {
+            ref var hand=ref Watch.Poses[i];
+            ref var trip=ref trips[i];
+            hand.Facing=Bearing(box.Data.Feet-hand.Feet);
+            trip.Pause=.38f;
+            trip.Goal=upstairs ? Stop.Hatch : Stop.Aisle;
+            trip.Returning=trip.BackToDeck=trip.ToHatch=false;
+            trip.Stalled=trip.BestDistance=0;
+        }
+
+        void BlockedDelivery(int i,Parcel box)
+        {
+            ref var trip=ref trips[i];
+            var feet=Watch.Poses[i].Feet;
+            if(trip.Goal>=Stop.Board)
+            {
+                // A blocked crossing cannot award cargo still on the prize.
+                // Leave it at the upper landing on the carrier's side.
+                if(advance[i]>.5f)
+                    cargo.Drop(box,new Vector3(i==0 ? -.55f : .55f,0,fight.Gate),180,false);
+                else cargo.LeaveOnDeck(box,feet);
+                return;
+            }
+            if(!trip.BackToDeck && feet.y<0 && trip.Goal<Stop.Hatch)
+            {
+                // Retrace the last safe leg, then climb the same stair lane.
+                trip.BackToDeck=true;
+                trip.Goal++;
+                trip.BestDistance=trip.Stalled=0;
+                return;
+            }
+            // A player can block the entire width of the only hatch. If
+            // even the way back is impassable, secure the load topside.
+            EndDelivery(i);
+            RejoinBoarding(i);
+            Watch.Rejoin(i);
+        }
+
         void HaulPrize(int i,float dt)
         {
             ref var p=ref Watch.Poses[i];
             ref var trip=ref trips[i];
             p.Action=TaskAtSea.Ready;
+            var id=CrewWatch.Id(i);
+            var box=cargo.Load(id);
+            if(box!=null) trip.Returning=true;
             if(fight.Recalling && !trip.Returning)
             {
                 if(advance[i]==0) return;
                 TurnHome(i);
             }
             if(trip.Pause>0) { trip.Pause-=dt; return; }
-            var id=CrewWatch.Id(i);
-            var box=cargo.Load(id);
             if(trip.Goal==Stop.Board)
             {
+                trip.ChangedLane=false;
+                if(box!=null && trip.BlockedByTraffic(advance[i],dt))
+                {
+                    BlockedDelivery(i,box);
+                    return;
+                }
                 if(!trip.Returning && advance[i]==0 && WaitingCargo()==null)
                 {
                     WalkTo(i,new Vector3(1.18f*fight.Side,0,-1.35f-i*.81f),dt);
@@ -209,41 +300,78 @@ namespace PirateGame
                 }
                 return;
             }
+            if(box!=null && trip.Goal<Stop.Board)
+            {
+                if(!trip.BackToDeck && trip.Goal<=Stop.Aisle && StoreWithinReach(box,p.Feet))
+                {
+                    FinishStowing(i,box,false);
+                    return;
+                }
+                if(trip.Goal==Stop.Hatch && !trip.BackToDeck) cargo.ReserveNearest(box,p.Feet);
+            }
             int slot=box?.Data.Slot ?? 0;
             var target=Waypoint(i,trip.Goal,slot,trip.AfterCastOff==0 ? fight.Side : trip.AfterCastOff);
-            // After delivery, rejoin the central walking lane before turning
-            // towards the next job. Leave the approach to the bow guns free.
-            if(trip.Goal==Stop.Hatch && !trip.Returning && trip.AfterCastOff!=0) target.x=0;
+            // Sidestep on the slope when a sailor occupies just one
+            // landing. Commit to the new lane until clear of the hatch.
+            if((trip.Goal is Stop.Stair or Stop.Rim or Stop.Hatch) && !trip.ChangedLane &&
+                (p.Feet-target).sqrMagnitude<1 && Blocked(id,target,target))
+            {
+                var other=new Vector3(-target.x,target.y,target.z);
+                if(!Blocked(id,other,other))
+                {
+                    trip.ChangedLane=true;
+                    target=other;
+                    trip.BestDistance=0;
+                }
+            }
             if(trip.ToHatch)
             {
-                if(Watch.WalkLane(i,target,dt*.79f)) return;
+                if(Watch.WalkLane(i,target,dt*.79f))
+                {
+                    if(box!=null && trip.BlockedByTraffic(Vector3.Distance(p.Feet,target),dt)) BlockedDelivery(i,box);
+                    return;
+                }
                 trip.ToHatch=false;
+                trip.BestDistance=trip.Stalled=0;
+            }
+            if(box!=null && trip.BlockedByTraffic(Vector3.Distance(p.Feet,target),dt))
+            {
+                BlockedDelivery(i,box);
+                return;
             }
             if(WalkTo(i,target,dt*(box==null ? 1 : .79f))) return;
             if(trip.Goal==Stop.Prize)
             {
                 box=WaitingCargo();
-                if(box!=null && cargo.Take(box,id))
+                if(box!=null && cargo.Take(box,id,Landing(i)))
                 {
                     p.Facing=Bearing(crossing.Here(box.Data.Feet)-p.Feet);
                     trip.Pause=.36f;
-                    trip.Overflow=box.Data.Slot>=PrizeCargo.Shelves;
                 }
                 trip.Returning=true;
                 trip.Goal=Stop.Bottom;
             }
+            else if(trip.BackToDeck && box!=null)
+            {
+                if(trip.Goal==Stop.Hatch)
+                {
+                    cargo.LeaveOnDeck(box,p.Feet);
+                    FinishStowing(i,box,true);
+                }
+                else trip.Goal++;
+            }
             else if(trip.Goal==Stop.Shelf)
             {
-                if(box!=null)
+                if(box==null)
                 {
-                    p.Facing=Bearing(PrizeCargo.Stowed(slot)-p.Feet);
-                    cargo.Stow(box);
-                    trip.Pause=.38f;
+                    RejoinBoarding(i);
+                    Watch.Rejoin(i);
+                    return;
                 }
-                trip.Goal=trip.Overflow ? Stop.Hatch : Stop.Aisle;
-                trip.Returning=false;
+                cargo.Stow(box);
+                FinishStowing(i,box,slot>=PrizeCargo.Shelves);
             }
-            else if(trip.Goal==Stop.Hatch && trip.Overflow && trip.Returning) trip.Goal=Stop.Shelf;
+            else if(trip.Goal==Stop.Hatch && slot>=PrizeCargo.Shelves && trip.Returning) trip.Goal=Stop.Shelf;
             else if(trip.Goal==Stop.Hatch && !trip.Returning && trip.AfterCastOff!=0) StopDelivery(i);
             else if(trip.Returning) trip.Goal--;
             else trip.Goal++;

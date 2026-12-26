@@ -12,6 +12,10 @@ Start a regular voyage and [board a British ship](boarding.md), or run the Windo
 
 After the victory cheer, hired hands fetch the same crates and chests. You can join them or do every trip yourself. They leave room for cargo already in transit. Flooding takes priority. If someone drops cargo along the route, a player can finish that trip.
 
+Each hire reserves the nearest free rack slot and checks again on arrival. They can set a crate down from beside the rack, even if you’re standing where they planned to stop. Loaded hires pass the mast on the starboard side and leave by the port side. On the stairs they can switch lanes to pass you.
+
+If you block the way down, hires turn back and leave their loads on the upper deck. If the way back is blocked too, or an urgent order interrupts the trip, the crate goes straight to the deck unless the hire can already reach a shelf. Look forward of the guns first, then aft of the mast if both deck spaces were taken. Pick up a crate with **E** or free another shelf to let the crew try again. A hire blocked on the enemy side of the crossing can leave the crate on that ship’s upper deck. Bring it over before recall to keep it.
+
 The starter rack holds six pieces. Hires put up to two more forward of the guns on the upper deck and leave any excess behind. Deck pieces stay sealed. Bring one down and aim at a racked piece to exchange them with **E**. The displaced piece goes into your hands. The rack is independent of the sea chest and workshop refits.
 
 The captain who ordered boarding can press **G** once after victory to recall the crew. Hires already home stay aboard. Hires going to collect more cargo turn around, and carriers bring their current load back. You can still put down or stow what you have. New pickups on the enemy ship and plank stop. Loose cargo left there stays behind.
@@ -88,6 +92,7 @@ After the first inspection, the director requested mixed cuts and rough stones, 
 
 ## Checks
 
+- Run `-solo -deliveryTest -spacingTest` for two loaded hires recalled from either side, a captain in the rack aisle, blocked stairs, interrupted deliveries and a full deck. With `-deliveryTest` on a private server and two connected clients, the captain recalls both carriers while the other player stands at the rack. Both clients should report `Network delivery checks passed`.
 - Run `-solo -salvageTest` for both wood yields, split and full inventories, repeated requests, deck pickup, player intervention and the walk down to the rack.
 - Run `-solo -goodsTest` for the 13 models, selection, withdrawals, reinspection, pack limits, a trip to the sea chest and small-window captures.
 - Run `-solo -lootTest` for all three stair layouts, pickup, drop, redelivery, inspection, crew trips, overflow, exchange and recall with empty and loaded hires. Gameplay captures go under `Builds`.
