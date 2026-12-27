@@ -67,6 +67,21 @@ namespace PirateGame
             }
         }
 
+        static void CheckVisibleStrap(PirateModel model,ushort word)
+        {
+            var rack=model.Wardrobe.GetComponent<PG.CrewBases1710.PistolSling>();
+            Verify(rack && rack.Appearance==word && rack.Leather && rack.Leather.enabled,"02U sling visible");
+            for(int i=0;i<rack.Capacity;i++)
+            {
+                Item item=Inventory.Seated(word,i);
+                var parts=rack.Seat(i).GetComponentsInChildren<MeshRenderer>();
+                Verify((parts.Length>0)==(item!=Item.Empty),"02U occupied case "+i);
+                foreach(var r in parts)
+                    Verify(r.enabled && r.sharedMaterial.GetTexture("_Grain").name==ItemArt.FirearmAsset(item),
+                        "02U finish "+i);
+            }
+        }
+
         IEnumerator StrapTest()
         {
             float until=Time.realtimeSinceStartup+60;
@@ -79,6 +94,7 @@ namespace PirateGame
             Verify((hire.Strap&7)==3 && Inventory.Seated(hire.Strap,1)==Item.Empty &&
                 Inventory.Seated(hire.Strap,2)==Item.Flintlock,"hire shows actual gaps");
             if(view) Verify(displayHands.Body(0).WornStrap==hire.Strap,"hire wears its own strap");
+            if(view) CheckVisibleStrap(displayHands.Body(0),hire.Strap);
             if(!solo)
             {
                 bool owner=Owns(hire);
@@ -100,6 +116,7 @@ namespace PirateGame
                         mate.Display!=null && mate.Display.Visible),"one of two matching pistols drawn");
                     if(view)
                     {
+                        CheckVisibleStrap(mate.Figure.Rig,mate.Strap);
                         var root=mate.Figure.Rig.Root;
                         CrewPlaytest.Picture(view,"DrawnFromHarness",root.TransformPoint(-.84f,1.44f,1.48f),
                             root.TransformPoint(0,1.22f,.15f),1920);
@@ -156,10 +173,12 @@ namespace PirateGame
                 actor.Rig.MovePlayer(Vector3.zero,false);
                 yield return frame;
                 Verify(actor.Rig.WornStrap==outfits[n],"bind player strap "+n);
+                CheckVisibleStrap(actor.Rig,outfits[n]);
                 Shot(actor.Rig,"Strap"+n,new Vector3(.22f,1.38f,1.23f),new Vector3(0,1.24f,0));
             }
             actor.Rig.Dress(0,4);
             yield return frame;
+            CheckVisibleStrap(actor.Rig,4);
             Shot(actor.Rig,"EmptyStrap",new Vector3(.38f,1.51f,1.16f),new Vector3(0,1.22f,0));
             // Keep the full stride in view, clear of the sea chest.
             actor.Root.position=new Vector3(0,0,-5.15f);
@@ -205,6 +224,7 @@ namespace PirateGame
                     model.Pose(TaskAtSea.Walk,1+n*.2f,.1f);
                     yield return frame;
                     Verify(model.WornStrap==outfits[n],"hire binding");
+                    CheckVisibleStrap(model,outfits[n]);
                 }
                 Shot(model,"StrapCrew"+i,new Vector3(.46f,1.41f,1.35f),new Vector3(0,1.21f,0));
                 model.Dress(0,4);

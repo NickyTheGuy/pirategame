@@ -12,7 +12,6 @@ namespace PirateGame.Shipwright
 
         internal void Dress(byte worn,ushort strap=0,ulong attire=0,int face=-1)
         {
-            FitStrap(strap);
             Worn=worn;
             if(pirate)
             {
@@ -30,15 +29,14 @@ namespace PirateGame.Shipwright
                 props.SetVector("_Worn",new Vector4(worn&1,(worn>>1)&1,(worn>>2)&1,(worn>>3)&1));
                 body.SetPropertyBlock(props);
             }
+            FitStrap(strap);
         }
 
         internal static void DrawOutfit(int role,ulong attire,int face,Matrix4x4 model,CommandBuffer draw,
             Material shader,MaterialPropertyBlock props,ushort strap)
         {
             props.SetVector("_Worn",Vector4.zero);
-            JackalRig.Inspect(attire,face,model,draw,shader,props);
-            props.SetVector("_Paint",Color.white);
-            DrawStrap(role,strap,model,draw,shader,props);
+            JackalRig.Inspect(attire,face,model,draw,shader,props,strap);
         }
     }
 }
