@@ -42,7 +42,7 @@ namespace PirateGame
             }
             if(f.Phase==Action.Guard)
             {
-                if(regular) return World(new Blade(new(.34f,1.37f,.38f),Quaternion.Euler(-6,-85,0)));
+                if(regular) return World(new Blade(new(.34f,f.GuardHeight,.26f),Quaternion.Euler(-6,-85,0)));
                 // Meet the incoming shaft across the body, leaving the sides exposed.
                 var guard=new Blade(new(.29f,f.GuardHeight-.065f,.49f),Quaternion.Euler(-11,-83,-60));
                 if(f.Rebound>0)
@@ -61,8 +61,9 @@ namespace PirateGame
                 bool stock=f.Technique==Move.Stock;
                 float wind=Mathf.SmoothStep(0,1,f.Age/f.Active);
                 float y=(f.Technique==Move.Low ? .96f : 1.33f)-f.Aim;
-                var jab=new Blade(new(.12f,y,Mathf.Lerp(-.065f,.48f,u)),Quaternion.Euler(0,-6,0));
-                var butt=new Blade(new(.13f,1.27f,.23f+.40f*u),Quaternion.Euler(9,-95-42*u,0));
+                float reach=f.ShortGrip ? Mathf.Lerp(-.61f,.09f,u) : Mathf.Lerp(-.065f,.48f,u);
+                var jab=new Blade(new(.12f,y,reach),Quaternion.Euler(0,-6,0));
+                var butt=new Blade(new(.13f,1.27f-f.Aim,.23f+.40f*u),Quaternion.Euler(9,-95-42*u,0));
                 motion=Blade.Blend(rest,stock ? butt : jab,wind);
             }
             else
@@ -100,7 +101,7 @@ namespace PirateGame
         readonly struct Edge
         {
             internal readonly Vector3 A,B;
-            internal Edge(Blade blade,bool regular,bool stock,bool guard=false)
+            internal Edge(Blade blade,bool regular,bool stock,bool guard=false,bool brace=false)
             {
                 if(stock)
                 {
@@ -109,7 +110,7 @@ namespace PirateGame
                 }
                 else
                 {
-                    A=blade.Point(regular ? new Vector3(.04f,.02f,guard ? .37f : 1.13f) : new Vector3(0,0,.08f));
+                    A=blade.Point(regular ? new Vector3(.04f,.02f,brace ? -.19f : guard ? .37f : 1.13f) : new Vector3(0,0,.08f));
                     B=blade.Point(GunEffects.Tip(regular ? Item.Musket : Item.Cutlass));
                 }
             }
@@ -174,7 +175,7 @@ namespace PirateGame
             bool guard=target.Phase==Action.Guard && front;
             if(guard || intersect)
             {
-                var enemy=new Edge(other,target.British,target.Technique==Move.Stock,true);
+                var enemy=new Edge(other,target.British,!guard && target.Technique==Move.Stock,true,guard);
                 // Include the shaft when testing interception, only the point can wound.
                 var steel=new Edge(blade,f.British,stock,true);
                 hit.Test(steel,enemy.A,enemy.B,r+.048f,guard ? Result.Block : Result.Clash);
@@ -205,7 +206,7 @@ namespace PirateGame
                 length*Mathf.Deg2Rad*Quaternion.Angle(x.Turn,y.Turn);
             float travel=Travel(first,last,.70f)+Travel(second,end,1.61f)+
                 Vector3.Distance(oldA.Torso,a.Torso)+Vector3.Distance(oldB.Torso,b.Torso);
-            int count=Mathf.Clamp(Mathf.CeilToInt(travel/.022f),1,64);
+            int count=Mathf.Clamp(Mathf.CeilToInt(travel/.022f),1,256);
             float pad=Mathf.Max(0,travel/count-.022f);
             if(pad>0) Debug.LogWarning("Duel sweep reached subdivision limit");
             for(int i=0;i<=count;i++)
@@ -274,7 +275,10 @@ namespace PirateGame
                 else
                 {
                     damage=weak ? 13 : from.Heavy ? 8 : 3;
-                    Recoil(ref from,blade,from.British ? .36f : .50f,.055f);
+                    if(!from.British) from.Rebound=.24f;
+                    Recoil(ref from,blade,from.British ? .36f : .72f,.055f);
+                    // A successful brace can lead into a reply before the next buffered cut.
+                    if(to.British) to.Duration=Mathf.Min(to.Duration,to.Age+.16f);
                     Pressure(ref to,weak ? 62 : from.Heavy ? 54 : 37);
                 }
             }
@@ -303,13 +307,14 @@ namespace PirateGame
                 if(to.British && to.BraceCooldown==0 && to.Energy>=7 && !exposed)
                 {
                     to.Retreat=true;
+                    to.GuardHeight=hit.Region==Region.Head ? 1.57f : 1.28f-from.Lowered;
                     to.BraceCooldown=2.3f;
                 }
                 if(exposed) to.Posture=55;
                 bool interrupt=stock || from.Heavy || hit.Region==Region.Arm || exposed ||
                     (to.Grace<=0 && (to.Phase==Action.Prepare || to.Phase==Action.Strike && !to.Live));
                 if(!trade && interrupt) to.Interrupt(stock ? .43f : .22f);
-                Recoil(ref from,blade,from.British ? .50f : from.Heavy ? .54f : .42f,.075f);
+                Recoil(ref from,blade,from.British ? .50f : from.Quick ? .42f : from.Heavy ? .62f : .56f,.075f);
             }
             if(damage>0) to.Health.MeleeHit(damage,travel);
             if(to.Phase==Action.Flinch || to.Phase==Action.Broken || to.Health.Dead)

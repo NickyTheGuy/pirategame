@@ -13,10 +13,10 @@ namespace PirateGame
             int hits=0;
             d.Report=c=> { contact=c; hits++; };
             int seq=0;
-            void Key(Duel.Press edge=Duel.Press.None,bool held=false,bool guard=false,Vector2 walk=default)
+            void Key(Duel.Press edge=Duel.Press.None,bool held=false,bool guard=false,Vector2 walk=default,bool duck=false)
             {
                 d.Submit(new Duel.Input { Round=d.State.Round, Sequence=++seq, Pitch=12,
-                    Start=seq>1, Edge=edge, Attack=held, Guard=guard, Walk=walk });
+                    Start=seq>1, Edge=edge, Attack=held, Guard=guard, Walk=walk, Duck=duck });
             }
             void Reset(float gap=1.85f)
             {
@@ -29,7 +29,7 @@ namespace PirateGame
             }
             void Wait(int ticks)
             {
-                while(ticks-->0) d.Tick(.02f);
+                while(ticks-->0) d.Tick(Time.fixedDeltaTime);
             }
             void Opening(int tick,Duel.Press edge,bool hold,Duel.Result expected)
             {
@@ -48,6 +48,12 @@ namespace PirateGame
             Opening(10,Duel.Press.Defend,true,Duel.Result.Block);
             Opening(49,Duel.Press.Step,false,Duel.Result.Miss);
             Opening(64,Duel.Press.Defend,false,Duel.Result.Wound);
+            Verify(Mathf.RoundToInt(Time.fixedDeltaTime*1000)==20,"Duel timing grid");
+            Reset();
+            for(int i=0;i<56;i++) { Key(); Wait(1); }
+            Verify(hits==0,"Duel first point has not reached the chest at 1120 ms");
+            Wait(1);
+            Verify(hits==1 && contact.Damage==25,"Duel first wound at 1140 ms");
             Reset(1.16f);
             Key(Duel.Press.Attack);
             Wait(22);
@@ -61,14 +67,14 @@ namespace PirateGame
                 d.State.Player.Energy==90,"Duel defensive cancel");
             Wait(14);
             Verify(hits==0 && d.State.Player.Phase!=Duel.Action.Strike,"Duel no offensive feint");
-            foreach(int ticks in new[] { 12,13,31 })
+            foreach(int ticks in new[] { 12,13,29,30,31 })
             {
                 Reset();
                 for(int i=0;i<ticks;i++) { Key(i==0 ? Duel.Press.Attack : Duel.Press.None,true); Wait(1); }
                 Verify(hits==0,"Duel charge cannot land early");
                 Key();
                 Wait(1);
-                Verify(d.State.Player.Heavy==(ticks>12) && d.State.Player.Charged==(ticks>30),
+                Verify(d.State.Player.Heavy==(ticks>12) && d.State.Player.Charged==(ticks>=30),
                     $"Duel hold split {ticks}");
                 Key(Duel.Press.Defend);
                 Verify(d.State.Player.Phase==Duel.Action.Strike,"Duel committed");
@@ -77,8 +83,7 @@ namespace PirateGame
             d.State.Player.Energy=0;
             Key(Duel.Press.Step,false,false,Vector2.left);
             Verify(d.State.Player.StepTime==0,"Duel no exhausted dash");
-            Key(Duel.Press.Attack,true);
-            Wait(15);
+            for(int i=0;i<15;i++) { Key(i==0 ? Duel.Press.Attack : Duel.Press.None,true); Wait(1); }
             Verify(!d.State.Player.Heavy && d.State.Player.Active>.2f,"Duel tired light");
             Reset();
             d.State.Player.Feet=new Vector3(.78f,0,-4.65f);
@@ -90,6 +95,22 @@ namespace PirateGame
             Wait(55);
             Verify(contact.Outcome==Duel.Result.Butt && d.State.Player.Health.HP==1 &&
                 d.State.Player.Feet.z< -5.78f,"Duel nonlethal stock creates space");
+            foreach(bool duck in new[] { false,true })
+            {
+                Reset();
+                int shoves=0, jabs=0;
+                for(int i=0;i<750 && !d.State.Over;i++)
+                {
+                    int before=hits;
+                    Key(walk:Vector2.up,duck:duck);
+                    Wait(1);
+                    if(hits==before) continue;
+                    if(contact.Outcome==Duel.Result.Butt) shoves++;
+                    if(contact.Outcome==Duel.Result.Wound) jabs++;
+                }
+                Verify(shoves>0 && jabs>0 && d.State.Player.Health.Dead,
+                    $"Duel cannot crowd the point forever, crouch {duck}, stock {shoves}, jabs {jabs}");
+            }
             Reset();
             for(int i=0;i<47;i++) { Key(); Wait(1); }
             d.State.Player.Energy=0;
@@ -132,6 +153,22 @@ namespace PirateGame
             Key(Duel.Press.Attack,true);
             Wait(21);
             Verify(d.State.Player.Phase!=Duel.Action.Strike && hits==0,"Duel stale hold clears");
+            foreach(int energy in new[] { 0,21,22,28,100 })
+            {
+                Reset(1.18f);
+                d.State.Regular.Delay=3;
+                d.State.Player.Energy=energy;
+                Key(Duel.Press.Attack,true);
+                for(int i=0;i<(energy<22 ? 10 : 20);i++) { Key(held:true); Wait(1); }
+                Wait(60);
+                Verify(hits==0 && d.State.Player.Phase==Duel.Action.Ready,
+                    $"Duel lost release cannot force a hit at {energy} stamina");
+            }
+            Reset();
+            d.CueLead=Duel.MaxCueLead;
+            for(int i=0;i<70;i++) { Key(i==58 ? Duel.Press.Defend : Duel.Press.None); Wait(1); }
+            Verify(contact.Outcome==Duel.Result.Parried && d.State.Player.GuardWindow==Duel.Parry,
+                "Duel longer cue keeps the normal guard window");
             for(int i=0;i<10;i++)
             {
                 Reset();
@@ -235,7 +272,7 @@ namespace PirateGame
                 {
                     last=lastResult;
                     if(view && (solo || !AtSword)) view.Capture($"PG-Test-Duel-{round}-{last}-{lastContact.Outcome}",1920);
-                    Debug.Log($"PG-Test Duel seen {round}/{last} {lastContact.Outcome} by {LocalId}");
+                    Debug.Log($"PG-Test Duel frame {round}/{last} {lastContact.Outcome} by {LocalId}");
                 }
                 if(age<.65f) { OrderDuel(new Duel.Input { Pitch=12 }); continue; }
                 var key=new Duel.Input { Pitch=12, Start=!s.Started };

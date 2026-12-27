@@ -23,7 +23,15 @@ Guard or evade during wind-up to abandon an attack. Once acceleration starts the
 
 Use `-duelDrill` on the server and both clients. The server assigns the first player the cutlass. The second views the exchange from out of the way and can look around. The active player presses **R** to swap roles and reset. If that player leaves, the remaining player gets a fresh bout. A replacement observes the current round.
 
-The dedicated authority owns movement, timing, the regular, damage and reset. Solo uses the same simulation. The drill uses a separate network revision, 4201. The standard voyage retains protocol 41. The drill has fixed equipment and no station, inventory, firing, hiring, grapple or reward actions. Close the player and restart without the drill flags for ordinary boarding. Start a matching ordinary server for regular co-op.
+The server owns movement, timing, the regular, damage and reset. Solo uses the same simulation. Use drill revision 4202 on every peer. The standard voyage retains protocol 41. The drill has fixed equipment and no station, inventory, firing, hiring, grapple or reward actions. Close the player and restart without the drill flags for ordinary boarding. Start a matching ordinary server for regular co-op.
+
+## Close quarters
+
+Try holding forward, then repeat while crouched. The stock still cannot kill. The regular aims at your stance when he starts the blow, steps back or angles around an obstacle, and shortens his next jab if you follow. You can still duck a committed high attack. After a wound he may brace at the height you attacked. A cut that bounces off the musket gives him time to answer.
+
+A parry briefly shows when to move inside cutlass range. Try an ordinary strafe and then an Alt step late in the same thrust. The step escapes faster but costs stamina. Changing to guard or stepping during preparation still cancels the attack. An exhausted hold needs fresh input to force a swing.
+
+In co-op, the server adds up to 100 ms to the regular's wind-up for round trips above 75 ms. The server samples the captain's connection before committing. Both players see the same attack. Contact time never moves after the attack begins. The normal and emergency parry windows remain 180 and 100 ms.
 
 ## Verification
 

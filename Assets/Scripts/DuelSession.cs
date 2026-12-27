@@ -13,6 +13,7 @@ namespace PirateGame
         internal static readonly bool DuelMode=HasFlag("-duelDrill") || HasFlag("-duelTest");
         static readonly bool TestingDuel=HasFlag("-duelTest");
         const string DuelOrder="duel.order", DuelState="duel.state", DuelHit="duel.result";
+        const float CueDelayThresholdMs=75;
         readonly Duel duel=DuelMode ? new Duel() : null;
         PirateModel regular;
         int duelSequence, lastResult;
@@ -114,6 +115,8 @@ namespace PirateGame
                 ResetDuel(next);
                 return;
             }
+            if(TestingDuel && input.Edge==Duel.Press.Defend)
+                Debug.Log($"PG-Test guard received {input.Round} sequence {input.Sequence} tick {duel.State.Tick} time {duel.State.Time:F3} cue {duel.CueLead:F3}");
             duel.Submit(input);
         }
 
@@ -135,6 +138,8 @@ namespace PirateGame
             if(!solo && !changed && Time.unscaledTime<nextOrder) return;
             previousInput=key;
             nextOrder=Time.unscaledTime+.025f;
+            if(TestingDuel && key.Edge==Duel.Press.Defend)
+                Debug.Log($"PG-Test guard pressed {key.Round} sequence {key.Sequence} tick {duel.State.Tick} time {duel.State.Time:F3}");
             if(solo) { ApplyOrder(LocalId,key); return; }
             using var data=new FastBufferWriter(FastBufferWriter.GetWriteSize<Duel.Input>(),Allocator.Temp);
             data.WriteValueSafe(key);
@@ -149,6 +154,13 @@ namespace PirateGame
             float dt=Time.fixedDeltaTime;
             sailing.Step(dt,0);
             duel.Knockback=Melee.Knockback;
+            // Use only the captain's server-measured trip time. Allow for the outbound
+            // wind-up cue and returning command, never rewind an active blade.
+            if(!solo && duel.State.Regular.Phase==Duel.Action.Ready)
+            {
+                var rtt=network.NetworkConfig.NetworkTransport.GetCurrentRtt(duel.State.Captain);
+                duel.CueLead=Mathf.Clamp((rtt-CueDelayThresholdMs)*.001f,0,Duel.MaxCueLead);
+            }
             duel.Tick(dt);
             SyncDuelCrew();
             if(!solo && Time.fixedTime>=nextSend)
@@ -227,6 +239,8 @@ namespace PirateGame
         {
             if(result.Round!=duel.State.Round || result.Serial<=lastResult) return;
             lastResult=result.Serial;
+            if(TestingDuel)
+                Debug.Log($"PG-Test Duel seen {result.Round}/{result.Serial} {result.Outcome} by {LocalId}");
             if(result.Serial==1) firstContact=result;
             lastContact=result;
             if(!view) return;
@@ -286,14 +300,19 @@ namespace PirateGame
 
         internal void DuelHud()
         {
-            if(!DuelMode || !Playing || !view || InMenu || duel.State.Round==0 || TestingDuel) return;
+            if(!DuelMode || !Playing || !view || InMenu || duel.State.Round==0) return;
             var state=duel.State;
             var f=state.Player;
             float scale=Mathf.Clamp(Screen.height/900f,.85f,1.6f);
             var old=GUI.matrix;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             float width=Screen.width/scale, height=Screen.height/scale;
-            if(AtSword && (f.Energy<99.99f || f.Posture<=40) && !state.Over)
+            if(AtSword && f.Counter>0 && !state.Over)
+            {
+                bool outside=Vector3.Distance(f.Feet,state.Regular.Feet)>1.50f;
+                GUI.Box(new Rect(width*.5f-92,height-112,184,26),outside ? "Move in to counter" : "Counter");
+            }
+            if(!TestingDuel && AtSword && (f.Energy<99.99f || f.Posture<=40) && !state.Over)
             {
                 float y=height-101;
                 var tint=GUI.color;
@@ -304,7 +323,7 @@ namespace PirateGame
                 GUI.color=tint;
                 if(f.Posture<=40) GUI.Box(new Rect(22,y-30,166,26),f.Posture>0 ? "Guard strained" : "Guard broken");
             }
-            if(!state.Started || state.Over)
+            if(!TestingDuel && (!state.Started || state.Over))
             {
                 string hint=!AtSword ? "Observing   /   Swap on reset" :
                     state.Over ? (f.Health.Dead ? "Defeated" : "Victory") + "    /    R   Reset" :

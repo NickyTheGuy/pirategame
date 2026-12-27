@@ -7,9 +7,13 @@ namespace PirateGame
     // One encounter in Jackal metres. No Transform, view, network clock or physics scene.
     internal sealed partial class Duel
     {
-        internal const ushort Revision=4201;
+        internal const ushort Revision=4202;
         internal const float Charge=.25f, Full=.6f, Buffer=.15f, Parry=.18f, Emergency=.1f;
         const float StaminaDelay=.6f, BreakTime=.78f, CounterTime=.54f;
+        const float StockRange=1.42f, CloseReplyRange=1.65f, RetreatSeconds=.28f, RetreatSpeed=2.5f;
+        const float StrafeFactor=.57f;
+        static readonly float[] ExitAngles={ 0,45,-45,80,-80 };
+        internal const float MaxCueLead=.10f;
         internal enum Action : byte { Ready, Prepare, Strike, Recover, Guard, Flinch, Broken }
         internal enum Move : byte { Cut, Return, Stab, Chop, High, Low, Stock }
         internal enum Press : byte { None, Attack, Defend, Step }
@@ -31,7 +35,7 @@ namespace PirateGame
             internal float Yaw, Pitch, Lowered, Line, Aim, Age, Duration, Active, End;
             internal float StepAge, StepTime, Rest, Pressure, Energy, Posture, Counter, Grace, Penalty;
             internal float GuardWindow, GuardHeight, Pause, Delay, Rebound, BraceCooldown;
-            internal bool Retreat;
+            internal bool Retreat, ShortGrip;
             internal bool British, Heavy, Charged, Quick, Backhand, Lean, Used, Braced, EmergencyGuard;
             internal Action Phase;
             internal Move Technique;
@@ -89,6 +93,7 @@ namespace PirateGame
         internal int EmptyGuns;
         internal bool Knockback=true;
         internal float ParrySeconds=Parry;
+        internal float CueLead;
         Input held, queued;
         int serial;
         float queuedAge, silence;
@@ -105,6 +110,7 @@ namespace PirateGame
             held=queued=default;
             serial=0;
             silence=0;
+            CueLead=0;
             readyToPress=false;
         }
 
@@ -133,7 +139,11 @@ namespace PirateGame
             if(key.Edge==Press.None)
             {
                 // Classify the release now. Advancing another tick would turn a 240 ms tap into a heavy.
-                if(f.Phase==Action.Prepare && !key.Attack) Commit(ref f);
+                // At exhaustion require a fresh held sample before forcing release.
+                // A silent connection cannot spend the last reserve on a swing.
+                if(f.Phase==Action.Prepare && (!key.Attack ||
+                    f.Age>=Charge && f.Energy<22 ||
+                    f.Age>Full && f.Energy<=Reserve(f))) Commit(ref f);
                 return;
             }
             if(key.NoBuffer) queued=default;
@@ -185,6 +195,8 @@ namespace PirateGame
                 queued=default;
             }
         }
+
+        static float Reserve(in Fighter f) => f.Energy>=28 ? 28 : 22;
 
         static void Commit(ref Fighter f)
         {
@@ -254,13 +266,9 @@ namespace PirateGame
             }
             if(f.Phase==Action.Prepare)
             {
-                if(!held.Attack || f.Age>=Charge && f.Energy<22) Commit(ref f);
-                else if(f.Age>Full)
-                {
-                    float reserve=f.Energy>=28 ? 28 : 22;
-                    f.Spend(Mathf.Min(dt*5,f.Energy-reserve));
-                    if(f.Energy<=reserve) Commit(ref f);
-                }
+                if(!held.Attack) Commit(ref f);
+                else if(f.Age>Full && f.Energy>Reserve(f))
+                    f.Spend(Mathf.Min(dt*5,f.Energy-Reserve(f)));
             }
             if(f.Phase==Action.Strike && f.Age<f.Active)
                 f.Line=Mathf.MoveTowardsAngle(f.Line,f.Yaw,dt*(f.Heavy ? 40 : 85));
@@ -271,7 +279,10 @@ namespace PirateGame
             float speed=held.Duck ? DeckLayout.CrouchFactor : sprint ? DeckLayout.SprintFactor : 1;
             if(f.Phase is Action.Flinch or Action.Broken) speed=0;
             if(f.Phase==Action.Strike) speed*=.4f;
-            var delta=f.Facing*new Vector3(held.Walk.x,0,held.Walk.y)*(DeckLayout.Speed*speed*dt);
+            if(f.Phase==Action.Recover && f.Rebound>0) speed*=.4f;
+            // A committed step covers ground faster than ordinary lateral footwork.
+            var walk=new Vector3(held.Walk.x*StrafeFactor,0,held.Walk.y);
+            var delta=f.Facing*walk*(DeckLayout.Speed*speed*dt);
             if(f.StepTime>0)
             {
                 float u=Mathf.Clamp01(f.StepAge/f.StepTime);
@@ -290,7 +301,27 @@ namespace PirateGame
                 f.Energy=Mathf.Min(100,f.Energy+dt*(f.Phase==Action.Guard ? 10 : moving ? 25 : 35));
         }
 
-        // Read distance and visible facing only. Once the rear foot plants the point cannot track a dodge.
+        // Test the whole backstep before committing. A gun or mast can force an angled exit.
+        Vector3 ExitLine(Vector3 feet,Vector3 away)
+        {
+            Vector3 best=default;
+            float clearance=0;
+            foreach(float turn in ExitAngles)
+            {
+                var path=Quaternion.Euler(0,turn,0)*away;
+                for(int n=1;n<=10;n++)
+                {
+                    var p=feet+path*(n*.1f*RetreatSpeed*RetreatSeconds);
+                    if(!OnDeck(p)) break;
+                    float score=n*(1-.004f*Mathf.Abs(turn));
+                    if(score>clearance) { best=path; clearance=score; }
+                    if(turn==0 && n==10) return best;
+                }
+            }
+            return best;
+        }
+
+        // Read distance and visible facing only. Once planted the point cannot track a dodge.
         void Opponent(ref Fighter f,float dt)
         {
             var to=State.Player.Feet-f.Feet;
@@ -300,14 +331,19 @@ namespace PirateGame
             {
                 f.Retreat=false;
                 f.GuardWindow=0;
-                f.GuardHeight=1.38f;
+                f.Step=ExitLine(f.Feet,-to.normalized);
                 f.Begin(Action.Guard,1.06f);
             }
-            if(f.Phase==Action.Guard)
+            if(f.Phase==Action.Recover && f.Technique==Move.Stock && f.Rebound<=0)
+            {
+                if(f.Age<=dt) f.Step=ExitLine(f.Feet,-to.normalized);
+                if(f.Age<=RetreatSeconds) delta=f.Step*(RetreatSpeed*dt);
+            }
+            else if(f.Phase==Action.Guard)
             {
                 // Brace across the chest and take a short step back after a wound.
                 // A low sweep or a change of angle can still reach the regular.
-                if(f.Age<.28f) delta=-to.normalized*(1.4f*dt);
+                if(f.Age<=RetreatSeconds) delta=f.Step*(RetreatSpeed*dt);
                 if(f.Age>=f.Duration) f.Begin(Action.Ready);
             }
             else if(f.Open)
@@ -318,11 +354,16 @@ namespace PirateGame
                 if(gap>=1.87f) delta=to.normalized*(2.32f*dt);
                 if(gap<1.87f && f.Delay<=0 && f.Energy>=10 && Mathf.Abs(Mathf.DeltaAngle(f.Yaw,angle))<10)
                 {
-                    f.Technique=gap<1.42f ? Move.Stock : (f.Blows%2==0 ? Move.High : Move.Low);
+                    // If they follow the stock back, shorten the next jab instead of looping
+                    // a nonlethal shove. Keep the normal point at full distance.
+                    f.ShortGrip=f.Technique==Move.Stock && gap<CloseReplyRange;
+                    f.Technique=f.ShortGrip ? Move.Low : gap<StockRange ? Move.Stock :
+                        f.Blows%2==0 ? Move.High : Move.Low;
                     f.Blows++;
                     f.Line=f.Yaw;
                     f.Aim=State.Player.Lowered;
-                    f.End=f.Technique==Move.Stock ? .44f : f.Technique==Move.High ? .78f : .62f;
+                    f.End=(f.Technique==Move.Stock ? .44f : f.Technique==Move.High ? .78f : .62f)
+                        +Mathf.Clamp(CueLead,0,MaxCueLead);
                     f.Active=f.End-(f.Technique==Move.Stock ? .16f : .18f);
                     f.Spend(10);
                     f.Begin(Action.Strike,f.End);
@@ -334,14 +375,16 @@ namespace PirateGame
             RecoverEffort(ref f,delta!=Vector3.zero,dt);
         }
 
+        bool OnDeck(Vector3 p) => p.z>=-7.12f && p.z<=.52f &&
+            DeckLayout.Clear(p.x,p.z,false,EmptyGuns);
+
         void MoveFeet(ref Fighter f,Vector3 other,Vector3 delta,float dt)
         {
             delta+=f.Push*dt;
             f.Push=Vector3.MoveTowards(f.Push,Vector3.zero,dt*14);
             int steps=Mathf.Max(1,Mathf.CeilToInt(delta.magnitude/.04f));
             delta/=steps;
-            bool Clear(Vector3 from,Vector3 p) => p.z>=-7.12f && p.z<=.52f &&
-                DeckLayout.Clear(p.x,p.z,false,EmptyGuns) && !CharacterBody.Blocks(from,p,other);
+            bool Clear(Vector3 from,Vector3 p) => OnDeck(p) && !CharacterBody.Blocks(from,p,other);
             for(int i=0;i<steps;i++)
             {
                 var p=f.Feet+delta;
