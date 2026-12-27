@@ -497,9 +497,9 @@ namespace PirateGame
             float gap=(crossing.Here(guard.Feet)-mark).sqrMagnitude;
             for(int j=0;j<guards.Length;j++)
             {
-                if(guards[j].Health.Disabled) continue;
+                if(guards[j].Health.Disabled || defence[j].Withdrawing) continue;
                 alive++;
-                if(i==j || target==0 || attackers[j]!=target || defence[j].Withdrawing) continue;
+                if(i==j || target==0 || attackers[j]!=target) continue;
                 float other=(crossing.Here(guards[j].Feet)-mark).sqrMagnitude;
                 if(other<gap || other==gap && j<i) closer++;
             }
@@ -595,12 +595,19 @@ namespace PirateGame
             return false;
         }
 
-        bool LoadBehindLine(int i,Vector3 feet,float now,float dt)
+        bool LoadBehindLine(int i,Vector3 feet,float now,float dt,bool contested)
         {
-            ref var guard=ref Range.Watch[fight.Ship][i];
+            var watch=Range.Watch[fight.Ship];
+            ref var guard=ref watch[i];
             ref var d=ref defence[i];
+            // A loader may lose their screen halfway through a cartridge.
+            // Let one take the front again even if the pirates are still
+            // squeezing through the gap between the stairwells.
+            bool covered=!contested;
+            for(int j=0;j<watch.Length && !covered;j++)
+                covered=j!=i && !watch[j].Health.Disabled && !defence[j].Withdrawing;
             bool moving=(guard.Feet-d.Shelter).sqrMagnitude>.06f && now<d.BreakUntil;
-            if(moving)
+            if(covered && moving)
             {
                 MoveGuard(i,d.Shelter,dt,false);
                 return true;
@@ -610,7 +617,7 @@ namespace PirateGame
                 pressed|=!p.Health.Disabled && (p.Pose.Feet-feet).sqrMagnitude<1.9f*1.9f;
             foreach(var p in Watch.Poses)
                 pressed|=p.Recruit!=0 && !p.Health.Disabled && (p.Feet-feet).sqrMagnitude<1.9f*1.9f;
-            if(!pressed)
+            if(covered && !pressed)
             {
                 if(guard.Action!=TaskAtSea.LoadMusket)
                 {
@@ -756,11 +763,11 @@ namespace PirateGame
                 float gap=(mark-feet).sqrMagnitude;
                 bool ashore=local.x*fight.Bank<fight.Beam-.32f;
                 var duty=Assignment(i,target,mark,now-invasion);
-                if(d.Withdrawing && LoadBehindLine(i,feet,now,dt)) continue;
+                if(d.Withdrawing && LoadBehindLine(i,feet,now,dt,ashore)) continue;
                 if(AvoidBlade(i,feet,now)) thrust[i]=Mathf.Max(thrust[i],now+.45f);
                 if(TakeStep(ref foot,ref guard.Feet,ref guard.Action,i,now,dt,true)) continue;
                 if(guard.FiredAt>0 && now-guard.FiredAt<.4f) continue;
-                if(BreakAway(i,duty,local,now,ashore) && LoadBehindLine(i,feet,now,dt)) continue;
+                if(BreakAway(i,duty,local,now,ashore) && LoadBehindLine(i,feet,now,dt,ashore)) continue;
                 if((!ashore || duty is Defence.Cover or Defence.Reserve || gap>CloseQuarters*CloseQuarters) &&
                     CoverShot(i,target,eye,ray,now)) continue;
                 if(!ashore || duty==Defence.Reserve)

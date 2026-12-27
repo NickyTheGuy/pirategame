@@ -154,14 +154,13 @@ namespace PirateGame
             guard.Feet=new Vector3(1.06f,0,fight.Gate+2.53f);
             var feet=crossing.Here(guard.Feet);
             d=new Defender { Empty=true, Withdrawing=true, Shelter=guard.Feet };
-            Verify(LoadBehindLine(j,feet,now,.02f) && guard.Action==TaskAtSea.LoadMusket,"safe reload");
+            Verify(LoadBehindLine(j,feet,now,.02f,true) && guard.Action==TaskAtSea.LoadMusket,"safe reload");
             hand.Feet=crossing.Here(guard.Feet-Vector3.forward);
-            Verify(!LoadBehindLine(j,feet,now+1,.02f) && d.Empty && !d.Withdrawing,"abandon cartridge under pressure");
-            guard.Action=TaskAtSea.Fence;
+            Verify(!LoadBehindLine(j,feet,now+1,.02f,true) && d.Empty && !d.Withdrawing,"abandon cartridge under pressure");
             hand.Feet=crossing.Here(here);
             d.Withdrawing=true;
-            Verify(LoadBehindLine(j,feet,now+4,.02f) && LoadBehindLine(j,feet,now+MusketReload+3,.02f) &&
-                d.Empty && !LoadBehindLine(j,feet,now+MusketReload+4,.02f) && !d.Empty,"full reload after interruption");
+            Verify(LoadBehindLine(j,feet,now+4,.02f,true) && LoadBehindLine(j,feet,now+MusketReload+3,.02f,true) &&
+                d.Empty && !LoadBehindLine(j,feet,now+MusketReload+4,.02f,true) && !d.Empty,"full reload after interruption");
             var eye=feet+Vector3.up*1.43f;
             var ray=hand.Feet+Vector3.up*1.24f-eye;
             float sight=now+MusketReload+4;
@@ -175,6 +174,11 @@ namespace PirateGame
                 CoverShot(j,CrewWatch.Id(1),eye,ray,sight+.4f) && guard.FiredAt==0 &&
                 CoverShot(j,CrewWatch.Id(1),eye,ray,sight+.6f) && guard.FiredAt>0 && d.Empty &&
                 !CoverShot(j,CrewWatch.Id(1),eye,ray,sight+1),"settle, fire and expend one cartridge");
+            d.Withdrawing=true;
+            Verify(LoadBehindLine(j,feet,sight+2,.02f,true),"begin loading behind allies");
+            for(int i=0;i<guards.Length;i++) if(i!=j) guards[i].Health.Damage(100);
+            Verify(!LoadBehindLine(j,feet,sight+3,.02f,true) && d.Empty && guard.Action==TaskAtSea.Fence,
+                "last defender returns to melee when the line falls");
         }
 
         void CheckSpacing()
