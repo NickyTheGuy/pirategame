@@ -24,6 +24,10 @@ Come alongside in either direction. Hold a roughly parallel course and bring the
 
 For a guard practice run use `-solo -boardingDrill -guardDrill`. The service musket replaces the second pistol on **5** in this drill only. Hold right click to aim, fire once with left click and keep holding right click to guard with the empty musket. **R** lowers the guard to reload. Draw the cutlass with **3** and hold right click to stay in guard after a single parry attempt.
 
+![First-person musket-butt strike as a hired sailor attacks with a cutlass beside the rail](boarding-stock.jpg)
+
+In this PG-Test run, the defender guarded the blow and went from 30 HP to 19 HP. The capture uses the gameplay camera with scripted player input.
+
 With two hires, follow the first wave. While you stay aboard, the hires guard the entry and engage threats nearby. When any player reaches the far deck, they advance with that player. They favour different opponents, help a threatened ally, and try to leave a lane in front of a drawn, loaded firearm. At 35 health or less a hire looks for a position behind a nearby ally, but can still strike when cornered. A successful cut trains the existing Sailor skill, which shortens the wait between guards. No new orders are needed.
 
 A drawn cutlass can deflect one frontal thrust or musket-butt strike. The first timing allows 0.06 seconds to raise the blade and 0.32 seconds of protection. A miss takes 0.78 seconds to recover from the start of the move. A successful parry lets you swing again after 0.1 seconds, while the defender recoils. You can also sidestep after the thrust begins. A parry cannot stop a musket ball.
