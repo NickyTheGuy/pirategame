@@ -43,7 +43,7 @@ Look at the wheel from the raised stern deck. Take it with E or left click, then
 
 Press **0** at the wheel to drop anchor at half sail, quarter sail or with sails furled. From full sail, tap **S** and wait for the canvas to reach half before pressing **0**. An early press is ignored. Listen for the chain and look for the anchor beside the rudder dial. The ship brakes, then holds position and heading as the waves roll under it. You can leave the helm or disconnect. The next pilot can press **0** again to raise the anchor. The sails stay where the crew set them, so the ship gets underway if canvas is up. The number row and keypad both work.
 
-Swing the camera around to the bow. Both anchors drop together, leaving chains running into the water. The crew can watch from the rail. Press **0** during a drop to haul them straight back up. The British practice ships have their anchors down and the moving patrol carries theirs at the bow.
+Swing the camera around to the bow. [Both anchors drop together](bow-anchors.jpg), leaving chains running into the water. The crew can watch from the rail. Press **0** during a drop to haul them straight back up. The British practice ships have their anchors down and the moving patrol carries theirs at the bow.
 
 Only the pilot sees the small dial at bottom right. Hold A for [port](helm-port.png) (red, left) or D for [starboard](helm-starboard.png) (green, right). The needle shows the rudder setting, even when the ship is stopped. Look forward from [behind the stern](rudder-port.png) to see the trailing edge swing the same way. Hold Space to bring the blade and needle back to centre. Everyone can see the blades move. The British patrol steers with its turns and the anchored brig stays centred.
 
