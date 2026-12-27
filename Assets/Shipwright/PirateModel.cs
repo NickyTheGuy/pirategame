@@ -695,7 +695,7 @@ namespace PirateGame.Shipwright
                 float spread=(WornStrap&7)==4 ? 54 : 22;
                 float swivel=spread+.85f*Mathf.Atan2(forward,down)*Mathf.Rad2Deg;
                 var foot=shoe.bone.rotation;
-                var axis=shoe.bone.position-thigh.bone.position;
+                var axis=thigh.bone.position-shoe.bone.position;
                 thigh.bone.rotation=Quaternion.AngleAxis(side*StrapCrouch*Mathf.Clamp(swivel,0,97),axis)*thigh.bone.rotation;
                 shoe.bone.rotation=Quaternion.AngleAxis(side*StrapCrouch*spread*.4f,Root.up)*foot;
             }
@@ -922,13 +922,16 @@ namespace PirateGame.Shipwright
                 Mathf.Lerp(18*sway*idle-8*swing+glance*.7f+12*fetch+21*kick-
                 25*load.Side*handling,-49*TriggerSide,shoulder)+(upright*46-workingStock*(16-16*sway))*TriggerSide,
                 sway*3+5*rock-shoulder*12*TriggerSide);
-            armL.Turn(26*swing-31*repair-43*bail-43*gun+9*fetch-26*seat+9*pull-16*push-
+            // Bend the elbows to leave room above the outside of each knee.
+            float brace=StrapCrouch*(idle+walk);
+            float armSwing=(26-14*brace)*swing;
+            armL.Turn(armSwing-10*brace-31*repair-43*bail-43*gun+9*fetch-26*seat+9*pull-16*push-
                 35*stun-62*shield-31*jerk,-hold*.23f-10*gun,3+hold*.18f+4*walk+11*stun+11*shield+8*kick+23*jerk);
-            armR.Turn(-26*swing-repair*(62-18*strike)-58*bail-43*gun+23*fetch+21*pull-17*push-
+            armR.Turn(-armSwing-10*brace-repair*(62-18*strike)-58*bail-43*gun+23*fetch+21*pull-17*push-
                 33*stun-98*shield-62*scan-10*kick-31*jerk,8*(repair+bail+gun)+29*shield+19*kick,-4-4*walk-10*stun-8*shield-9*kick-15*scan-23*jerk);
-            foreL.Turn(-4-hold-10*walk-44*sprint-28*repair-26*bail-19*gun-34*pull-21*kick+12*push-
+            foreL.Turn(-4-53*brace-hold-10*walk-44*sprint-28*repair-26*bail-19*gun-34*pull-21*kick+12*push-
                 78*stun-70*shield-66*jerk,-hold*.17f);
-            foreR.Turn(-6-10*walk-44*sprint-repair*(71-50*strike)-bail*(55-scoop*51)-gun*(19+6*wave)-
+            foreR.Turn(-6-53*brace-10*walk-44*sprint-repair*(71-50*strike)-bail*(55-scoop*51)-gun*(19+6*wave)-
                 33*pull+12*push-66*kick-64*stun-95*shield-83*scan-66*jerk);
             // Counter the arm swing with a small delayed wrist motion.
             float loose=idle+walk;

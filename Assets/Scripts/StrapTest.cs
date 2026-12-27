@@ -166,6 +166,18 @@ namespace PirateGame
             actor.Rig.Dress(15,outfits[4]);
             actor.Rig.MovePlayer(Vector3.zero,false,lowered:DeckLayout.CrouchDrop);
             yield return frame;
+            var joints=actor.Rig.Root.GetComponentsInChildren<Transform>();
+            Vector3 Joint(string name) => actor.Rig.Root.InverseTransformPoint(System.Array.Find(joints,t=>t.name==name).position);
+            void CheckKnees()
+            {
+                foreach(var suffix in new[]{"L","R"})
+                {
+                    var hip=Joint("Leg"+suffix);
+                    var knee=Joint("Shin"+suffix);
+                    Verify(knee.x*Mathf.Sign(hip.x)>Mathf.Abs(hip.x),"knee outside hip on "+suffix+" at "+knee);
+                }
+            }
+            CheckKnees();
             Shot(actor.Rig,"StrapAtRest",new Vector3(.5f,.9f,2.24f),new Vector3(0,.62f,0));
             for(int i=0;i<12;i++)
             {
@@ -177,6 +189,7 @@ namespace PirateGame
             {
                 actor.Rig.MovePlayer(Vector3.forward*.036f,false,lowered:DeckLayout.CrouchDrop);
                 yield return frame;
+                CheckKnees();
                 if(i%4==0) Shot(actor.Rig,"Knees"+i,new Vector3(.16f,.82f,2.24f),new Vector3(0,.62f,0));
             }
             actor.Rig.Dress(0,0);
