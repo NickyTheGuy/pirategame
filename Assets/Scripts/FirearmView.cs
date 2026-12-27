@@ -1,4 +1,5 @@
 using PirateGame.Gunnery;
+using PirateGame.Shipwright;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object=UnityEngine.Object;
@@ -41,7 +42,7 @@ namespace PirateGame
             root.localRotation=Quaternion.Euler(-7*local.z,5*local.x,-8*local.x)*root.localRotation;
         }
 
-        public FirearmView(Camera camera,DeckView.Shipmate player,Transform parent)
+        public FirearmView(Camera camera,DeckView.Shipmate player,Transform parent,int face=-1)
         {
             eyes=camera;
             firstPerson=player==null;
@@ -50,6 +51,8 @@ namespace PirateGame
             root.SetParent(firstPerson ? camera.transform : player.Root,false);
             finish=new Material(Resources.Load<Shader>("Pistols/Flintlock"));
             finish.SetFloat("_InHand",firstPerson?1:0);
+            if(face<0) face=sailor?.Wardrobe.Face ?? -1;
+            finish.SetTexture("_HandSkin",JackalRig.HandSkin(face<0 ? WardrobeItems.PlayerFace(0) : face));
             finish.SetTexture("_Hands",Shipwright.PirateModel.Clothing(Shipwright.PirateModel.Player,1));
             finish.SetTexture("_Weave",Shipwright.PirateModel.Clothing(Shipwright.PirateModel.Player,2));
             var emitter=new GameObject("Powder and impact");
@@ -99,7 +102,12 @@ namespace PirateGame
                 }
                 handPivot=support=null;
                 RestoreArms();
-                grip=Mount(folder+((longArm || cutlass) && !firstPerson ? "GripFar" : "Grip"));
+                if(firstPerson || cutlass) grip=Mount(folder+(firstPerson ? "Grip" : "GripFar"));
+                else
+                {
+                    grip=new GameObject("Hand targets").transform;
+                    grip.SetParent(root,false);
+                }
             }
             finish.SetTexture("_Grain",Resources.Load<Texture>(folder+name));
             model=Mount(folder+name+(firstPerson ? "" : "Far"));
@@ -240,13 +248,13 @@ namespace PirateGame
             steel.localRotation=basis*Quaternion.Euler(72*open,0,0);
             // Only the grip has authored finger weights. A mesh without UV2
             // can receive its grain UV in that channel in a player build.
-            if(pull>0 && (!longArm || cycle==0))
+            if(firstPerson && pull>0 && (!longArm || cycle==0))
             {
                 finger.SetVector("_Pivot",trigger.position);
                 finger.SetVector("_Pull",Rotation(Quaternion.AngleAxis(17*pull,root.right)));
                 triggerHand.SetPropertyBlock(finger);
             }
-            else if((!longArm || cycle==0) && triggerHand.HasPropertyBlock()) triggerHand.SetPropertyBlock(null);
+            else if(firstPerson && (!longArm || cycle==0) && triggerHand.HasPropertyBlock()) triggerHand.SetPropertyBlock(null);
             if(firstPerson && longArm && stock && thrust>0)
             {
                 // The usual baked sleeves point sideways when the butt is
@@ -265,7 +273,7 @@ namespace PirateGame
             if(!firstPerson)
             {
                 sailor.AimPlayer(longArm,pitch,cycle);
-                Sleeves(longArm,cycle);
+                Sleeves(longArm,cycle,pull);
             }
         }
 
@@ -326,39 +334,29 @@ namespace PirateGame
         {
             get
             {
-                bool rifle=Stack.IsMusket(shown);
-                var right=rifle ? handPivot.TransformPoint(WristPoint(true)) : root.TransformPoint(PistolWrist);
-                float gap=Vector3.Distance(right,sailor.WeaponWrist(true));
-                if(!rifle && !handPivot.gameObject.activeSelf) return gap;
-                var left=(rifle ? support : handPivot).TransformPoint(WristPoint(false));
-                return Mathf.Max(gap,Vector3.Distance(left,sailor.WeaponWrist(false)));
+                float gap=Vector3.Distance(rightHold.wrist,sailor.WeaponWrist(true));
+                return !handPivot.gameObject.activeSelf ? gap :
+                    Mathf.Max(gap,Vector3.Distance(leftHold.wrist,sailor.WeaponWrist(false)));
             }
         }
 
-        static readonly Vector3 PistolWrist=new(.027f,-.005f,-.084f);
-        readonly MaterialPropertyBlock cuff=new();
+        HandHold rightHold,leftHold;
+        float reachTool,releaseTool;
+        Vector3 toolCentre;
 
-        void Sleeves(bool longArm,float cycle)
+        void Sleeves(bool longArm,float cycle,float pull)
         {
-            void Join(MeshRenderer renderer,bool right,Vector3 wrist)
+            rightHold=new HandHold(longArm ? HandShape.Musket : HandShape.Pistol,longArm ? handPivot : root,pull);
+            leftHold=new HandHold(HandShape.Support,longArm ? support : handPivot);
+            if(cycle>0)
             {
-                // Preserve this frame's finger pressure and reload weights.
-                renderer.GetPropertyBlock(cuff);
-                cuff.SetVector("_Join",new Vector4(wrist.x,wrist.y,wrist.z,1));
-                renderer.SetPropertyBlock(cuff);
-                sailor.WeaponArm(right,wrist);
+                ref var work=ref (longArm ? ref rightHold : ref leftHold);
+                work.LoadAt(handPivot.TransformPoint(toolCentre),handPivot.rotation*Quaternion.Inverse(Upright(longArm)),
+                    longArm,reachTool,releaseTool);
             }
-            if(longArm)
-            {
-                Join(triggerHand,true,handPivot.TransformPoint(WristPoint(true)));
-                Join(supportingHand,false,support.TransformPoint(WristPoint(false)));
-            }
-            else
-            {
-                Join(triggerHand,true,root.TransformPoint(PistolWrist));
-                if(cycle>0) Join(loadingHand,false,handPivot.TransformPoint(WristPoint(false)));
-                else sailor.FreeArm(false);
-            }
+            sailor.WeaponArm(true,rightHold.wrist,hold:rightHold);
+            if(longArm || cycle>0) sailor.WeaponArm(false,leftHold.wrist,hold:leftHold);
+            else sailor.FreeArm(false);
         }
 
         internal void Dispose()

@@ -81,7 +81,7 @@ namespace PirateGame
                         sleeves=new PirateModel(PirateModel.Player,eyes.transform,armsOnly:true);
                         carryMesh=sleeves.CarrySleeves();
                     }
-                    sleeves.Dress(Bag?.Outfit ?? 0);
+                    sleeves.Dress(Bag?.Outfit ?? 0,face:LocalFace);
                     sleeves.Root.localPosition=new Vector3(0,-EyeHeight+.095f,.065f);
                     sleeves.Root.localRotation=Quaternion.identity;
                     sleeves.Pose(TaskAtSea.Ready,Time.time,Time.deltaTime);

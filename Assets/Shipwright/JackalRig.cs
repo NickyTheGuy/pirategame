@@ -22,12 +22,14 @@ namespace PirateGame.Shipwright
         readonly List<(Transform from,Transform to,Quaternion offset)> joints=new();
         Transform hips,driverHips;
 
-        // The weapon models carry their own gripping fingers. Aim the actual 02U
-        // forearm at that seam and fold its open hand inside the cuff. A cutlass
-        // supplies the entire forearm so its seam is at the elbow.
+        // Firearms keep the full skinned arm and fingers. Only the cutlass
+        // supplies the entire forearm and meets the character at the elbow.
         sealed class Sleeve
         {
             internal Transform upper,fore,hand;
+            internal PlayerHand fingers;
+            internal HandHold hold;
+            internal Quaternion foreInHand;
             internal Vector3 target,restFore,restHand;
             internal bool active,blade;
             internal void Restore()
@@ -38,6 +40,7 @@ namespace PirateGame.Shipwright
             }
             internal void Join()
             {
+                if(!active || blade) fingers.Relax();
                 if(!active) return;
                 var start=upper.position;
                 var reach=target-start;
@@ -63,17 +66,19 @@ namespace PirateGame.Shipwright
                 var elbow=start+along*axis+Mathf.Sqrt(Mathf.Max(0,a*a-along*along))*pole;
                 upper.rotation=Quaternion.FromToRotation(fore.position-start,elbow-start)*upper.rotation;
                 fore.position=elbow;
-                fore.rotation=Quaternion.FromToRotation(hand.position-elbow,target-elbow)*fore.rotation;
-                fore.localScale=new Vector3(1,scale,1);
-                hand.position=target;
-                hand.localScale=Vector3.one*.0001f;
+                // Follow the palm's roll to avoid twisting the wrist shut. Move
+                // the joints for overreach so the fingers never inherit stretch.
+                fore.rotation=Quaternion.FromToRotation(hold.turn*Vector3.up,target-elbow)*hold.turn*foreInHand;
+                hand.SetPositionAndRotation(target,hold.turn);
+                fingers.Close(hold);
             }
         }
         readonly Sleeve[] sleeves=new Sleeve[2];
-        internal void JoinWeapon(bool right,Vector3 target,bool sword)
+        internal void JoinWeapon(bool right,Vector3 target,bool sword,HandHold hold)
         {
             var sleeve=sleeves[right ? 0 : 1];
             sleeve.target=target;
+            sleeve.hold=hold;
             sleeve.active=true;
             sleeve.blade=sword;
         }
@@ -81,7 +86,7 @@ namespace PirateGame.Shipwright
         internal bool Joined(bool right)
         {
             var s=sleeves[right ? 0 : 1];
-            return s.active && (s.blade ? s.fore : s.hand).localScale.y<.001f &&
+            return s.active && (s.blade ? s.fore.localScale.y<.001f : s.hand.localScale==Vector3.one) &&
                 Vector3.Distance((s.blade ? s.fore : s.hand).position,s.target)<.002f;
         }
         Vector3 hipOffset;
@@ -93,10 +98,13 @@ namespace PirateGame.Shipwright
         Dictionary<string,CrewWardrobe.Look> looks;
         readonly List<string> worn=new();
 
+        static GameObject Template => source ? source : source=Resources.Load<GameObject>("Wardrobe/CrewBases1710");
+        internal static Texture HandSkin(int face) =>
+            Template.GetComponent<CrewWardrobe>().portraits[face].GetTexture("_BaseMap");
+
         static JackalRig Spawn()
         {
-            if(!source) source=Resources.Load<GameObject>("Wardrobe/CrewBases1710");
-            var go=Instantiate(source);
+            var go=Instantiate(Template);
             var rig=go.AddComponent<JackalRig>();
             var w=rig.clothes=go.GetComponent<CrewWardrobe>();
             rig.Parts=go.GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(r=>r.name);
@@ -165,6 +173,7 @@ namespace PirateGame.Shipwright
                     src["Hand"+arm].position-src["Fore"+arm].position);
                 var fore=dst[side+"LowerArm"];
                 sleeves[arm=="L" ? 0 : 1]=new Sleeve {upper=dst[side+"UpperArm"],fore=fore,hand=hand,
+                    fingers=new PlayerHand(dst,side),foreInHand=Quaternion.Inverse(hand.rotation)*fore.rotation,
                     restFore=fore.localPosition,restHand=hand.localPosition};
                 var wrist=src["Hand"+arm];
                 joints.Add((wrist,hand,Quaternion.Inverse(wrist.rotation)*align*hand.rotation));
