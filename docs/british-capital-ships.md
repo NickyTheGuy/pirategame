@@ -30,8 +30,8 @@ Each cell gives the total number on both sides and nominal shot weight. The spli
 | T4 Light frigate | 33 × 8.54 m | 4 × 9 lb | — | 22 × 6 lb | 6 × 4 lb | — | 32 | 16 |
 | T5 Heavy frigate | 36 × 9.86 m | 18 × 9 lb | — | 20 × 6 lb | 4 × 6 lb | — | 42 | 21 |
 | T6 Fourth-rate warship | 40 × 10.44 m | 22 × 12 lb | — | 22 × 6 lb | 8 × 6 lb | 2 × 6 lb | 54 | 27 |
-| T7 Squadron flagship | 44 × 11.68 m | 24 × 18 lb | — | 26 × 9 lb | 10 × 6 lb | 4 × 6 lb | 64 | 32 |
-| T8 Third-rate warship | 48 × 13.26 m | 26 × 24 lb | 26 × 12 lb | 22 × 6 lb | 6 × 6 lb | — | 80 | 40 |
+| T7 Third-rate warship | 44 × 11.68 m | 24 × 18 lb | — | 26 × 9 lb | 10 × 6 lb | 4 × 6 lb | 64 | 32 |
+| T8 Second-rate warship | 48 × 13.26 m | 26 × 24 lb | 26 × 12 lb | 22 × 6 lb | 6 × 6 lb | — | 80 | 40 |
 | T9 First-rate flagship | 53 × 15.33 m | 28 × 32 lb | 28 × 18 lb | 28 × 9 lb | 12 × 6 lb | 4 × 6 lb | 100 | 50 |
 
 ## Muster at action stations
