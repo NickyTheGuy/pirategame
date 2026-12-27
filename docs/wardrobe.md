@@ -23,6 +23,12 @@ The [shared prefab](../Assets/Shipwright/Resources/Wardrobe/CrewBases1710.prefab
 
 The project owner directed the Golden Age Crew art. Codex prepared the game meshes, rig, fittings and materials in Blender using the project’s Tripo Studio assets and original generated portrait references. The local CrewBases release retains editable sources, art checks and generation records. The runtime files here are for local project use. No independent redistribution license is granted. Confirm source and redistribution rights with the owner before making this branch public. Keep the FBX in Git LFS.
 
+## Player hands
+
+Pistols and muskets use the character’s own fingers and wrist on deck. [PlayerHands](../Assets/Shipwright/PlayerHands.cs) fits their joints to the trigger, stock, cartridge and ramrod. The close camera retains its detailed meshes and takes skin colour from the selected portrait. The cutlass still supplies its own forearm. No new inventory or network fields are involved.
+
+Use `-solo -pistolTest -handFit` with graphics to check all eight identities, including holstering during a reload. Inspect the wrist, trigger, supporting hand and loading poses under `Builds`. The close-up study uses exposed arms. Use `-strapTest` on two clients for the clothed view from the other player.
+
 ## PG-Test
 
 - Start with `-solo -clothingDrill` for two hires and spare clothes near the sea chest. Regular voyages start with open berths.
