@@ -27,7 +27,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        // Use the same Third-person gun, grain and grip axes as FirearmView.
+        // Use the same third-person gun, grain and grip axes as FirearmView.
         // Cache immutable meshes only. The display never owns a weapon state.
         sealed class Sidearm
         {

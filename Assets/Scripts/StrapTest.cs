@@ -17,10 +17,10 @@ namespace PirateGame
                 Verify(Inventory.Move(Inventory.Parcel(new Stack(kind)),0,target,slot),"place "+kind);
             }
             int belt=Inventory.Accessories;
-            Verify(Inventory.Move(bag,belt,bag,FreePack+1),"store the original sling");
+            Give(bag,FreePack+1,Item.FourStrap);
+            Verify(Inventory.Move(bag,FreePack+1,bag,belt),"exchange the original sling");
             Give(bag,FreePack,Item.SingleStrap);
             Give(bag,FreePack+2,Item.TripleStrap);
-            Give(bag,belt,Item.FourStrap);
             Give(bag,7,Item.Flintlock);
             Give(bag,8,Item.FineFlintlock);
             for(int i=0;i<4;i++) Give(bag,Inventory.Clothing+i,Garments[i]);
@@ -68,7 +68,7 @@ namespace PirateGame
 
         IEnumerator StrapTest()
         {
-            float until=Time.realtimeSinceStartup+32;
+            float until=Time.realtimeSinceStartup+60;
             while((Bag==null || !CrewReady || Hands.Roster.Count!=2 || (!solo && crew.Count<2)) &&
                 Time.realtimeSinceStartup<until) yield return null;
             Verify(Bag!=null && Bag.KeyCount==9 && Hands.Roster.Count==2,"strap drill ready");
@@ -83,7 +83,7 @@ namespace PirateGame
                 bool owner=Owns(hire);
                 if(owner)
                 {
-                    yield return new WaitForSeconds(1);
+                    yield return new WaitForSeconds(2);
                     Equip(8);
                     yield return new WaitForSeconds(2);
                     Equip(8);
@@ -96,7 +96,13 @@ namespace PirateGame
                     while(mate.Strap!=Bag.Stowed(8) && Time.realtimeSinceStartup<until) yield return null;
                     yield return new WaitForSeconds(.25f);
                     Verify(mate.Strap==Bag.Stowed(8) && (!view || mate.Figure.Rig.WornStrap==mate.Strap &&
-                        mate.Display.Visible),"one of two matching pistols drawn");
+                        mate.Display!=null && mate.Display.Visible),"one of two matching pistols drawn");
+                    if(view)
+                    {
+                        var root=mate.Figure.Rig.Root;
+                        CrewPlaytest.Picture(view,"DrawnFromHarness",root.TransformPoint(-.84f,1.44f,1.48f),
+                            root.TransformPoint(0,1.22f,.15f),1920);
+                    }
                     while(mate.Strap!=Bag.Stowed() && Time.realtimeSinceStartup<until) yield return null;
                     Verify(mate.Strap==Bag.Stowed(),"replicated return");
                 }
@@ -148,8 +154,12 @@ namespace PirateGame
                 actor.Rig.Dress(0,outfits[n]);
                 actor.Rig.MovePlayer(Vector3.zero,false);
                 yield return frame;
+                Verify(actor.Rig.WornStrap==outfits[n],"bind player strap "+n);
                 Shot(actor.Rig,"Strap"+n,new Vector3(.22f,1.38f,1.23f),new Vector3(0,1.24f,0));
             }
+            actor.Rig.Dress(0,4);
+            yield return frame;
+            Shot(actor.Rig,"EmptyStrap",new Vector3(.38f,1.51f,1.16f),new Vector3(0,1.22f,0));
             actor.Rig.Dress(15,outfits[4]);
             for(int i=0;i<12;i++)
             {

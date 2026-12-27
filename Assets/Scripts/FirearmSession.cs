@@ -296,6 +296,10 @@ namespace PirateGame
             else player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,shot.Surface,shot.Point,shot.Normal,Sea);
         }
 
+        bool HandsBusy(ulong id,Sailor player) =>
+            Hull.Lost || player.Health.Disabled && !player.Health.Staggered || WorkingCaptain(id) ||
+            sailing.Ship.Pilot==id || Battery.Held(id)>=0;
+
         void DrawFirearm(ulong id,Sailor player)
         {
             bool local=id==LocalId;
@@ -306,7 +310,7 @@ namespace PirateGame
                 state.Kind=WeaponDrawn ? InHand : Item.Empty;
                 if(WeaponDrawn) state.Spent=Bag[Equipped].Spent;
             }
-            if(Hull.Lost || player.Health.Disabled && !player.Health.Staggered || WorkingCaptain(id) || sailing.Ship.Pilot==id || Battery.Held(id)>=0 ||
+            if(HandsBusy(id,player) ||
                (local && (InMenu || StationLocked && !player.Health.Staggered || Shipyard.IsOpen))) state.Kind=Item.Empty;
             if(state.Kind==Item.RumBottle) state.Kind=Item.Empty;
             if(state.Kind!=Item.Empty && player.Display==null)

@@ -26,7 +26,7 @@ namespace PirateGame
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
-            // Shared hire inventories, worn gear and expanded stores change the wire format.
+            // Additional pistol slots and public strap appearances change the wire format.
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 44, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);

@@ -744,7 +744,7 @@ namespace PirateGame
                 packet.WriteValueSafe(pair.Value.Weapon);
                 packet.WriteValueSafe(pair.Value.Aid);
                 packet.WriteValueSafe(pair.Value.Bag.Outfit);
-                packet.WriteValueSafe(pair.Value.Bag.Stowed(pair.Value.Key));
+                packet.WriteValueSafe(pair.Value.Bag.Stowed(HandsBusy(pair.Key,pair.Value) ? -1 : pair.Value.Key));
             }
             foreach (var pose in Watch.Poses) packet.WriteValueSafe(pose);
             foreach (var gun in Battery.Guns) packet.WriteValueSafe(gun);
