@@ -51,13 +51,29 @@ namespace PirateGame
                 var kit=model.Wardrobe;
                 for(int f=0;f<8;f++)
                 {
-                    var bag=Inventory.Recruit((byte)(f+2));
-                    kit.Wear(bag.Attire,f);
-                    Verify(!kit.Parts["Underlayer"].enabled && !kit.Parts["BaseTop"].enabled,"issued outfit");
-                    kit.Wear(0,f);
-                    VerifyBase(kit,f);
+                    for(byte style=1;style<=9;style++)
+                    {
+                        var bag=Inventory.Recruit(style);
+                        kit.Wear(bag.Attire,f);
+                        Verify(!kit.Parts["Underlayer"].enabled && !kit.Parts["BaseTop"].enabled &&
+                            kit.Parts[kit.Clothes.Character.hair].enabled,"issued outfit "+style);
+                        foreach(var accessory in WardrobeItems.Extras(style))
+                            Verify(kit.Parts[WardrobeItems.Piece(accessory)].enabled,"issue "+accessory);
+                        kit.Wear(0,f);
+                        VerifyBase(kit,f);
+                    }
                 }
-                Debug.Log("Modular binding passed on all eight identities");
+                var gunner=Inventory.Recruit(4);
+                var medic=Inventory.Recruit(9);
+                int top=Inventory.Clothing+1;
+                Verify(Inventory.Move(gunner,top,medic,top) && medic[top].Style==4 && gunner[top].Style==9,
+                    "trade differently tailored tops");
+                kit.Wear(medic.Attire,4);
+                Verify(kit.Parts["Gunners-Jerkin"].enabled && kit.Parts["Surgeons-Tricorn"].enabled
+                    && kit.Parts["Reading-Spectacles"].enabled,"mixed garments retain their style");
+                Verify(!Inventory.Move(gunner,Inventory.Accessories,medic,Inventory.Accessories+3),
+                    "reject an eyepatch over spectacles");
+                Debug.Log("Modular binding passed on all eight identities, nine outfits and mixed gear");
             }
             finally { Destroy(test); }
         }

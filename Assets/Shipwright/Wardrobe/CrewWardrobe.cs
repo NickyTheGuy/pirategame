@@ -1,4 +1,4 @@
-﻿namespace PG.CrewBases1710 {
+namespace PG.CrewBases1710 {
 using System;
 using System.Linq;
 using System.Collections.Generic;
@@ -116,30 +116,6 @@ public sealed class CrewWardrobe : MonoBehaviour {
         slots[item.slot]=id;Refresh();return true;
     }
     public void Remove(string slot){slots.Remove(slot);Refresh();}
-    // Slot numbers come from Inventory.cs. A look supplies bundle membership, not extra item IDs.
-    // The existing holster can occupy ANY accessory cell. Its visual is unique.
-    public bool Equipment(int index,string lookId){
-        if(index<17||index>25)return false;
-        var look=Library.looks.FirstOrDefault(l=>l.id==lookId);
-        if(look==null&&lookId!=null)return false;
-        var next=new Dictionary<string,string>(slots);
-        foreach(var p in Library.items)if(p.bundle==index)next.Remove(p.slot);
-        if(look!=null)foreach(string id in look.items)if(byId[id].bundle==index)next[byId[id].slot]=id;
-        slots=next;Refresh();return true;
-    }
-    public bool Snapshot(string style,IReadOnlyList<string> personal,float fit){
-        if(personal==null||personal.Count<26)return false;
-        var look=Library.looks.FirstOrDefault(l=>l.id==style);
-        if(look==null)return false;
-        var active=new List<string>();
-        foreach(var id in look.items){
-            var physical=byId[id].bundle;
-            if(physical<0 || (physical>=17 && physical<=20 &&
-                personal[physical]==new[]{"Hat","Shirt","Pants","Shoes"}[physical-17]))active.Add(id);
-        }
-        for(int i=21;i<=25;++i)if(personal[i]=="PistolHolster"){active.Add("Pistol-Frog");break;}
-        Replace(active,fit);return true;
-    }
     public void SetFit(float fit){
         if(!float.IsFinite(fit))throw new ArgumentOutOfRangeException(nameof(fit));
         Fit=Mathf.Clamp01(fit);

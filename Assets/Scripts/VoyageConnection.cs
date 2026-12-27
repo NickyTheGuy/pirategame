@@ -26,7 +26,7 @@ namespace PirateGame
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
-            // Additional pistol slots and public strap appearances change the wire format.
+            // Garment styles and visible accessories travel in player and roster snapshots.
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 45, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);

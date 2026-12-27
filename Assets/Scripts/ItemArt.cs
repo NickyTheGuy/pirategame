@@ -84,8 +84,46 @@ namespace PirateGame
                 else if(item is Item.HoopLeft or Item.HoopRight or Item.EmeraldSignet or Item.TwistedCuff)
                 {
                     Dot(0,1,17,Gold); Dot(0,1,13,Shadow); Dot(0,-14,6,item==Item.EmeraldSignet ? Teal : Light);
+                    if(item==Item.EmeraldSignet) Box(-8,-19,16,11,Teal);
                 }
-                else if(item is Item.SurgeonsBag or Item.PowderBox or Item.SatchelStrap or Item.BroadCrossbelt or Item.CaptainsBaldric)
+                else if(item==Item.LeatherEyepatch)
+                {
+                    Bar(-21,-17,21,8,4,Wood);
+                    Dot(-1,0,15,Wood); Dot(-1,0,12,Shadow); Bar(-8,-6,6,-4,2,Iron);
+                }
+                else if(item is Item.CaptainsBaldric or Item.BroadCrossbelt or Item.SatchelStrap)
+                {
+                    Bar(-18,18,18,-18,11,Wood);Bar(-18,20,20,-18,3,Rust);
+                    Shape(Gold,-12,0,0,-12,12,0,0,12); Shape(Rust,-6,0,0,-6,6,0,0,6);
+                }
+                else if(item is Item.CoiledLine or Item.BlockTackle or Item.FuseLine)
+                {
+                    for(int i=-1;i<=1;i++) { Dot(i*7,2,14,Sun); Dot(i*7,2,10,Wood); }
+                    Bar(-8,3,16,-16,4,Gold); Dot(16,-16,5,item==Item.FuseLine?Rust:Steel);
+                }
+                else if(item==Item.SilverRosette)
+                {
+                    for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
+                        if(i*j==0) Dot(i*11,j*11,8,Steel);
+                    Dot(0,0,9,Light); Dot(0,0,6,Gold);
+                }
+                else if(item is Item.SwordFrog or Item.PistolFrog)
+                {
+                    Bar(-14,19,14,-18,7,Steel); Bar(-4,-15,16,1,5,Gold);
+                    Shape(Wood,-21,-2,-6,-2,5,10,-13,22);
+                    Bar(-16,0,0,12,4,Gold);
+                }
+                else if(item==Item.LinenRolls)
+                {
+                    for(int x0=-10;x0<=10;x0+=10){ Bar(x0-6,14,x0+6,-14,9,Light);Dot(x0+6,-14,4,Steel); }
+                    Bar(-15,-6,13,6,5,Wood);
+                }
+                else if(item is Item.OakMallet or Item.AdzeLoop or Item.LoopChisels or Item.BibChisels or Item.BrassRule or Item.Farshore)
+                {
+                    Bar(-14,20,10,-15,7,Wood);
+                    Bar(-4,-20,19,-4,14,item==Item.OakMallet ? Gold : Steel);
+                }
+                else if(item is Item.SurgeonsBag or Item.PowderBox)
                 {
                     Bar(-18,10,14,-20,7,Wood);Box(-22,1,36,18,Wood);Box(-23,-1,38,8,Rust);Box(-8,3,7,7,Gold);
                 }

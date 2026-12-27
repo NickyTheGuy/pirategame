@@ -150,7 +150,8 @@ namespace PirateGame.Shipwright
                     if(!r.enabled) continue;
                     var mesh=new Mesh {name="Wardrobe preview "+r.name,hideFlags=HideFlags.DontSave};
                     r.BakeMesh(mesh,false);
-                    var matrix=r.transform.localToWorldMatrix;
+                    // BakeMesh(false) yields metres. These FBX renderers have a 100x unit conversion.
+                    var matrix=Matrix4x4.TRS(r.transform.position,r.transform.rotation,Vector3.one);
                     var points=mesh.vertices;var normals=mesh.normals;
                     for(int i=0;i<points.Length;i++)
                     {

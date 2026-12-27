@@ -67,6 +67,9 @@ namespace PirateGame
                     canvas.Create();
                     inventorySettings.targetTexture=canvas;
                     yield return RefitPlaytest.Capture(canvas,"IssuedKit");
+                    SelectHire(physician);
+                    yield return RefitPlaytest.Capture(canvas,"PhysicianKit");
+                    SelectHire(gunner);
                     inventorySettings.targetTexture=null;
                     canvas.Release();Destroy(canvas);
                 }
