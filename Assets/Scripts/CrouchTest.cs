@@ -77,8 +77,15 @@ namespace PirateGame
             // This line hits the nearby barrel only from a lowered eye.
             Verify(SightingFirearm,"aim from cover");
             var aim=(GunBattery.Pivot(LocalId==1 ? 0 : 2)-me.Pose.Eye).normalized;
-            command.Yaw=Mathf.Repeat(Bearing(aim),360);
+            movementInput.Yaw=Mathf.Repeat(Bearing(aim),360);
             pitch=-Mathf.Asin(aim.y)*Mathf.Rad2Deg;
+            // Saving the three captures can outlast the server's input timeout.
+            // Wait for the new aim and full crouch in the same authoritative pose.
+            bool ReadyToFire() => me.Pose.Lowered==DeckLayout.CrouchDrop &&
+                Mathf.Abs(Mathf.DeltaAngle(me.Pose.Yaw,movementInput.Yaw))<.01f;
+            deadline=Time.realtimeSinceStartup+5;
+            while(!ReadyToFire() && Time.realtimeSinceStartup<deadline) yield return null;
+            Verify(ReadyToFire(),"crouched aim confirmed after captures");
             if(eyes) eyes.transform.rotation=Quaternion.LookRotation(aim);
             RequestFirearm(FirearmAction.Fire);
             yield return new WaitForSeconds(.55f);
