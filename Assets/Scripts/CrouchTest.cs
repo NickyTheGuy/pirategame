@@ -62,19 +62,28 @@ namespace PirateGame
             {
                 Verify(Vector3.Distance(eyes.transform.position,me.Pose.Eye)<.04f,"crouched camera follows sights");
                 view.Capture("PG-Test-Crouching",1920);
+                // Clear our own gun from the observer camera for the pose checks.
+                me.Display.Draw(Item.Empty,false,0,0,0,Sea,false);
                 CrewPlaytest.Picture(view,"PG-Test-TakingCover",hire.Feet+new Vector3(1.95f,1.1f,-1.45f),
                     hire.Feet+Vector3.up*.72f);
                 if(!solo)
                 {
                     var mate=crew[LocalId==1 ? 2UL : 1UL];
-                    CrewPlaytest.Picture(view,"PG-Test-Shipmate",mate.Pose.Feet+new Vector3(1.7f,1.2f,1.8f),
+                    CrewPlaytest.Picture(view,"PG-Test-Shipmate",mate.Pose.Feet+new Vector3(-Mathf.Sign(mate.Pose.Feet.x)*1.75f,1.1f,1.74f),
                         mate.Pose.Feet+Vector3.up*.76f);
                 }
+                DrawFirearm(LocalId,me);
             }
+            // This line hits the nearby barrel only from a lowered eye.
             Verify(SightingFirearm,"aim from cover");
+            var aim=(GunBattery.Pivot(LocalId==1 ? 0 : 2)-me.Pose.Eye).normalized;
+            command.Yaw=Mathf.Repeat(Bearing(aim),360);
+            pitch=-Mathf.Asin(aim.y)*Mathf.Rad2Deg;
+            if(eyes) eyes.transform.rotation=Quaternion.LookRotation(aim);
             RequestFirearm(FirearmAction.Fire);
             yield return new WaitForSeconds(.55f);
-            Verify(me.Shots==1 && me.Pose.Lowered==DeckLayout.CrouchDrop,"fire without standing");
+            Verify(me.Shots==1 && me.LastHit==PistolSurface.Metal && me.Pose.Lowered==DeckLayout.CrouchDrop,
+                "fire from lowered sights without standing");
             testSight=false;
             movementInput=default;
             yield return new WaitForSeconds(.9f);
@@ -92,17 +101,6 @@ namespace PirateGame
                 nextSend=Time.time+1.5f;
                 yield return new WaitForSeconds(.8f);
                 Verify(me.Pose.Lowered==0,"stale crouch expired");
-            }
-            else if(view)
-            {
-                InMenu=true;
-                GetComponent<VoyageMenu>().OpenSettings();
-                yield return null;
-                yield return new WaitForEndOfFrame();
-                var image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
-                image.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
-                System.IO.File.WriteAllBytes("Builds/PG-Test-Settings.png",image.EncodeToPNG());
-                Destroy(image);
             }
             Debug.Log("Crouch test passed");
             Application.Quit();
