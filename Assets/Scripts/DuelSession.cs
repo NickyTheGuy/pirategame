@@ -19,7 +19,7 @@ namespace PirateGame
         float nextOrder;
         bool waitForRelease;
         Duel.Input previousInput;
-        Duel.Contact lastContact;
+        Duel.Contact firstContact, lastContact;
         bool AtSword => duel.State.Captain==LocalId;
 
         void RegisterDuel()
@@ -56,7 +56,7 @@ namespace PirateGame
             duel.State=default;
             duel.Report=null;
             previousInput=default;
-            lastContact=default;
+            firstContact=lastContact=default;
             duelSequence=lastResult=0;
         }
 
@@ -81,7 +81,7 @@ namespace PirateGame
         void ResetDuelView()
         {
             lastResult=0;
-            lastContact=default;
+            firstContact=lastContact=default;
             waitForRelease=true;
             previousInput=default;
             nextOrder=0;
@@ -227,6 +227,7 @@ namespace PirateGame
         {
             if(result.Round!=duel.State.Round || result.Serial<=lastResult) return;
             lastResult=result.Serial;
+            if(result.Serial==1) firstContact=result;
             lastContact=result;
             if(!view) return;
             var cue=result.Outcome switch {

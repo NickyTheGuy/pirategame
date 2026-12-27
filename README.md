@@ -4,6 +4,8 @@
 
 A co-op PvE game about keeping a ship afloat long enough to bring the loot home. Steer into range, fire cannons, patch holes and sing together on the voyage back.
 
+Try the [Red Jackal duel](docs/melee-duel.md) with `-solo -duelDrill`. Press **F** to face a fixed bayonet and **R** to reset. Omit the flag for ordinary boarding.
+
 **Current build** - Sail the Red Jackal, fire the four practice guns and [save a flooding sloop](docs/red-jackal.md#damage-control). Play offline or join a dedicated crew server. [Hire up to two pirates](docs/red-jackal.md#hired-crew) and face a three-ship British patrol in the normal ocean.
 
 See [naval combat direction](docs/design-direction.md) for playtest findings, agreed changes and open questions about the first enemy.

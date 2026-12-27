@@ -360,7 +360,9 @@ namespace PirateGame
             if(State.Over)
             {
                 if(a.Health.Dead) a.Health.Step(dt);
+                else Finish(ref a,dt);
                 if(b.Health.Dead) b.Health.Step(dt);
+                else Finish(ref b,dt);
                 return;
             }
             State.Time+=dt;
@@ -378,6 +380,15 @@ namespace PirateGame
             Player(ref a,dt);
             Opponent(ref b,dt);
             Resolve(beforeA,beforeB,dt);
+        }
+
+        static void Finish(ref Fighter survivor,float dt)
+        {
+            // Let the winner recover from the last contact without allowing another hit.
+            if(survivor.Phase is Action.Prepare or Action.Strike or Action.Guard)
+                Recoil(ref survivor,Pose(survivor),.42f);
+            survivor.StepTime=0;
+            StepBody(ref survivor,dt);
         }
     }
 }

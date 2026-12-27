@@ -171,9 +171,17 @@ namespace PirateGame
                     Verify(s.Player.Phase==Duel.Action.Ready && s.Player.Energy==100 &&
                         s.Player.Health.HP==100 && s.Regular.Health.HP==100,"Duel clean succession");
                 if(AtSword) OrderDuel(new Duel.Input { Start=clear++>3, Pitch=12 });
-                if(s.Viewers==2 && s.Time>1.3f && s.Player.Health.HP<100)
+                if(s.Viewers==2 && s.Player.Health.Dead && s.Regular.Health.HP==100)
                 {
                     Debug.Log($"PG-Test Duel rejoin passed {LocalId} captain {s.Captain} HP {s.Player.Health.HP}");
+                    // The captain must not disconnect (and trigger another reset) before
+                    // the joining observer actually receives the final snapshot.
+                    if(AtSword)
+                    {
+                        while(duel.State.Viewers==2 && Time.realtimeSinceStartup<deadline) yield return null;
+                        Verify(duel.State.Viewers==1,"Duel replacement completed");
+                    }
+                    else yield return new WaitForSecondsRealtime(.4f);
                     Application.Quit(0);
                     yield break;
                 }
@@ -245,10 +253,12 @@ namespace PirateGame
                 else if(round==2)
                 {
                     if(t>=.98f && !defended) { key.Edge=Duel.Press.Defend; defended=true; }
-                    if(t>=1.35f && !ready)
+                    // Several reliable results can arrive in one spectator frame after a capture.
+                    // The first event identifies the opening even when the riposte already landed.
+                    if(t>=1.35f && !ready && firstContact.Serial==1)
                     {
-                        Verify(lastContact.Outcome==Duel.Result.Parried && s.Player.Health.HP==100,
-                            $"Duel timely guard got {lastContact.Outcome}");
+                        Verify(firstContact.British && firstContact.Outcome==Duel.Result.Parried && firstContact.Damage==0,
+                            $"Duel timely guard got {firstContact.Outcome}");
                         ready=true;
                     }
                     float gap=s.Regular.Feet.z-s.Player.Feet.z;
@@ -295,6 +305,11 @@ namespace PirateGame
                     {
                         Verify(victories==1 && !s.Regular.Health.Dead,"Duel loss and retry");
                         if(view) view.Capture("PG-Test-Defeat",1920);
+                        if(!solo && AtSword)
+                        {
+                            while(duel.State.Viewers==2 && Time.realtimeSinceStartup<deadline) yield return null;
+                            Verify(duel.State.Viewers==1,"Duel observer completed");
+                        }
                         Debug.Log($"PG-Test Duel passed {LocalId} {lastResult} results, {frame} film frames");
                         Application.Quit(0);
                         yield break;
