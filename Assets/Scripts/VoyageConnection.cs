@@ -26,7 +26,7 @@ namespace PirateGame
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
-            // This build combines anchor state and orders with replicated blade wounds.
+            // The expanded personal inventory changes bag snapshots and sea chest slot IDs.
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 42, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);

@@ -303,7 +303,20 @@ namespace PirateGame
                 view.Capture("SeaChest");
             }
             Verify(OpenInventory(true),"open hold");
-            if(view) yield return RefitPlaytest.Capture(target,"Inventory");
+            if(view)
+            {
+                yield return RefitPlaytest.Capture(target,"Inventory");
+                Verify(MoveItem(Inventory.Personal+4,FreePack),"take fine musket");
+                CloseInventory();
+                Verify(OpenInventory(false),"open personal equipment");
+                yield return new WaitForEndOfFrame();
+                Click(FreePack,button:1);
+                Verify(Bag[Inventory.Rifle].Kind==Item.FineMusket && Bag[FreePack].Kind==Item.Musket,
+                    $"quick equip replaces the only rifle: {Bag[Inventory.Rifle].Kind} / {Bag[FreePack].Kind}");
+                Click(FreePack,button:1);
+                CloseInventory();
+                Verify(OpenInventory(true) && MoveItem(FreePack,Inventory.Personal+4),"restore musket to shared chest");
+            }
             int ball=Inventory.Personal+Chest.Armory, coin=Inventory.Personal+Chest.LootStart+1;
             int blade=Inventory.Personal+1;
             Verify(MoveItem(blade,Inventory.Melee) && !MoveItem(ball,blade) && MoveItem(ball,FreePack,true),"take gear and one ball");
@@ -323,7 +336,13 @@ namespace PirateGame
                 var small=new RenderTexture(960,540,24);
                 small.Create();
                 inventorySettings.targetTexture=small;
+                int[] sources={coin-1,coin,coin,coin,coin,coin+1,coin+1};
+                for(int i=0;i<sources.Length;i++)
+                    Verify(MoveItem(sources[i],coin+5+i,true),"fill remaining cargo space");
+                Verify(Chest.Used(Chest.LootStart,Chest.Loot)==13,"full expanded chest");
                 yield return RefitPlaytest.Capture(small,"CargoSmall");
+                for(int i=0;i<sources.Length;i++)
+                    Verify(MoveItem(coin+5+i,sources[i]),"recombine crowded cargo");
                 int wood=Inventory.Personal+Inventory.PlankSlot;
                 Verify(MoveItem(wood,FreePack) && MoveItem(FreePack,coin+5,true) && MoveItem(wood+1,FreePack+1),"empty supply slots");
                 yield return RefitPlaytest.Capture(small,"Restock");

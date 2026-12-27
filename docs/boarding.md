@@ -1,6 +1,6 @@
 # Boarding from the Red Jackal
 
-Try `-solo -boardingDrill` to start beside the patrol brig with two hired hands. Press **G**. The crew casts both hooks, hauls the Jackal alongside, drops the plank and secures the landing. Draw the service cutlass with **3**, walk up the steps between the racks and swing with left click. Face an incoming bayonet and tap right click as it comes forward to parry. Weapons in **4** and **5** are pistols. A regular voyage keeps the usual [sea chest loadout](cutlasses.md).
+Try `-solo -boardingDrill` to start beside the patrol brig with two hired hands. Press **G**. The crew casts both hooks, hauls the Jackal alongside, drops the plank and secures the landing. Draw the service cutlass with **5**, walk up the steps between the racks and swing with left click. Face an incoming bayonet and tap right click as it comes forward to parry. This uses the regular [equipment](red-jackal.md#inventory).
 
 Try `-solo -pairedBoardingDrill` to start at the starboard rack with one hire. Press **G** to cast together. The captain's movement and view follow the whole job until the plank lands. The old `-soloBoardingDrill` shortcut starts the same paired drill.
 
@@ -22,7 +22,7 @@ Come alongside in either direction. Hold a roughly parallel course and bring the
 
 ## Melee feedback
 
-Run `-solo -boardingDrill -guardDrill`. Press **G** to board. Draw the cutlass with **3** or the musket with **5**. Left click to cut or thrust. Try a cut just out of reach, then step in. Tap right click with the cutlass to parry or keep holding to guard. Listen for the sweep through air, the ring against a guard and the thud on an exposed side.
+Run `-solo -boardingDrill`. Press **G** to board. Draw the cutlass with **5** or the musket with **4**. Left click to cut or thrust. Try a cut just out of reach, then step in. Tap right click with the cutlass to parry or keep holding to guard. Listen for the sweep through air, the ring against a guard and the thud on an exposed side.
 
 **Esc → Settings → Melee** has separate switches for hitstop, camera kick, directional reactions, knockback, input buffering, block and parry sparks, and blade trails. **Melee sounds** controls flesh, blade and miss separately. All start on each launch. In co-op, start the server with `-noMeleeKnockback` to disable movement from hits for everyone. Other switches are personal. Use matching builds.
 
@@ -30,7 +30,7 @@ The moving tip leaves a silver trail for 110 ms during cuts and bayonet thrusts,
 
 **Blood and cuts** controls the melee spray and the wounds on enemy sailors. Cutlasses open angled cuts and bayonets leave smaller punctures. Blood runs down the cloth, then darkens. A guarded blow makes no new wound. Bleeding is cosmetic and does no extra damage. **Directional reactions** makes the defender bend toward the side you hit, with a deeper stagger for low blows. Knockback moves their feet independently.
 
-Use matching protocol 41 builds for co-op. The server shares anchor state and three four-byte blade marks per enemy. A stock blow has its own stagger and shove. It leaves no cut and triggers no blade trail. Run `-boardingTest -meleeTest` on a server and two clients to check that the cuts remain on fallen defenders on both screens.
+Use matching protocol 42 builds for co-op. The server shares anchor state and three four-byte blade marks per enemy. A stock blow has its own stagger and shove. It leaves no cut and triggers no blade trail. Run `-boardingTest -meleeTest` on a server and two clients to check that the cuts remain on fallen defenders on both screens.
 
 The director requested 50–100 ms of hitstop and a 150 ms buffer. First tuning holds the weapon at contact for 75 ms on flesh or 55 ms on steel. The sailing clock, aim, damage and attack timings keep running. A surviving target can move up to 24 cm over 140 ms, limited by obstacles. The last valid cut, thrust or parry pressed during the final 150 ms of recovery starts when ready. Changing weapons or opening a menu clears the queue. Aimed shots and reloads never queue.
 
@@ -38,7 +38,7 @@ Try an early second click while stepping after the first cut. Judge whether the 
 
 ## Tactical boarding
 
-For a guard practice run use `-solo -boardingDrill -guardDrill`. The service musket replaces the second pistol on **5** in this drill only. Hold right click to aim, fire once with left click and keep holding right click to guard with the empty musket. **R** lowers the guard to reload. Draw the cutlass with **3** and hold right click to stay in guard after a single parry attempt.
+For a guard practice run use `-solo -boardingDrill`. Draw the service musket with **4**. Hold right click to aim, fire once with left click and keep holding right click to guard with the empty musket. **R** lowers the guard to reload. Draw the cutlass with **5** and hold right click to stay in guard after a single parry attempt.
 
 ![First-person musket-butt strike as a hired sailor attacks with a cutlass beside the rail](boarding-stock.jpg)
 
@@ -56,7 +56,7 @@ The director chose 25% less damage from frontal melee hits during held guard, wi
 
 Fighters still circle a raised guard, but they pause between steps and can hold their position after a swing. Defenders prefer about 1.83 m for the bayonet. Crowd them and watch the barrel turn sideways as they bring the butt forward. The first tuning switches at 1.42 m for both players and defenders. A defender takes 0.44 seconds to deliver the blow. You can still step clear after the windup starts.
 
-The director chose a nonlethal 15 damage with a minimum of 1 HP, separation on contact and a short stagger. In open space the attacker steps back 19 cm and the target moves back 34 cm over 0.28 seconds. A frontal guard reduces this to 11 damage, 14 cm and 0.18 seconds for the target. A timed cutlass parry stops all three effects. Rails, guns and other sailors can limit the movement. Try a close hit and a follow-up thrust with **5** in the guard drill, then use **3** to try parrying the stock.
+The director chose a nonlethal 15 damage with a minimum of 1 HP, separation on contact and a short stagger. In open space the attacker steps back 19 cm and the target moves back 34 cm over 0.28 seconds. A frontal guard reduces this to 11 damage, 14 cm and 0.18 seconds for the target. A timed cutlass parry stops all three effects. Rails, guns and other sailors can limit the movement. Try a close hit and a follow-up thrust with **4** in the guard drill, then use **5** to try parrying the stock.
 
 The cutlass posture adapts the [Royal Navy training manual's first guard, p. 304](https://mail.whalesite.org/anthology/1870_Boys_Manual_Pages.htm#:~:text=the%20cutting%20practice). The stock and hands draw on the [1764 British manual exercise, p. 9](https://cdn.muzzleloadingforum.com/attach/299/299589-DrillManualOf1764-2167044R.pdf#page=9) and [McClellan's middle guard, plate V](https://49thohio.com/wp-content/uploads/2014/07/McClellanBayonetExercise.pdf#page=22). These later drills are references for the animation. The shorter steps, mirrored sword hand on the hires and clearance around guns are adaptations for this deck.
 
@@ -66,7 +66,7 @@ The director chose a tactical landing, a wounded hire withdrawing behind an ally
 
 Windows solo checks covered traffic, delayed orders, three watch sizes, a paired crossing, parry timing and three fights with normal damage. Two local clients agreed on both boarding routes and saw the cutlass guard on a headless Windows player. A late order used to leave the captain behind a gunner. The captain now chooses a side on the open stern. Use matching builds on all participants. Native server builds and internet latency are untested.
 
-The director set a minimum of one living hire. The one-hire order uses the same rack interaction and automatic guidance as the earlier captain-only version. The server records the captain's chosen rack so observers see the same assignments on both chains and both sides of the plank. Use matching protocol 41 clients and server. Regular voyages still start without hires. The weather deck opens when the plank lands. Victory opens the stairs to the [cargo hold](cargo.md). Players can then carry loot without help.
+The director set a minimum of one living hire. The one-hire order uses the same rack interaction and automatic guidance as the earlier captain-only version. The server records the captain's chosen rack so observers see the same assignments on both chains and both sides of the plank. Use matching protocol 42 clients and server. Regular voyages still start without hires. The weather deck opens when the plank lands. Victory opens the stairs to the [cargo hold](cargo.md). Players can then carry loot without help.
 
 The first deck view put the plank behind the shrouds. Moving the racks forward cleared the crossing. The director wanted a wider zone of fire and a pause to kneel and aim before the countercharge. The first volley can begin 0.55 seconds after the crossing starts. The first defenders start standing at 2.26 seconds and take 0.57 seconds to rise. The stagger and the bayonet wind-up give the captain a chance to follow the first sailor. The director can judge that window in the drill. These timings, the reach limit and using **G** again for recall are initial tuning choices.
 

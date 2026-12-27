@@ -230,8 +230,8 @@ namespace PirateGame
             Equip(Inventory.Pistol);
             Verify(Bag[Inventory.Rifle].Spent && me.Weapon.Remaining==0,"switch cancels reload");
             me.Pose.Feet=ChestTestPosition;
-            Verify(OpenInventory(true) && MoveItem(Inventory.Rifle,Inventory.Personal+2) && Chest[2].Spent &&
-                MoveItem(Inventory.Personal+2,Inventory.Rifle) && Bag[Inventory.Rifle].Spent,"stow empty, retrieve empty");
+            Verify(OpenInventory(true) && MoveItem(Inventory.Rifle,FirstMusket+2) && Chest[5].Spent &&
+                MoveItem(FirstMusket+2,Inventory.Rifle) && Bag[Inventory.Rifle].Spent,"stow empty, retrieve empty");
             CloseInventory();
             me.Pose.Feet=DeckLayout.Spawn(LocalId);
             Equip(Inventory.Rifle);

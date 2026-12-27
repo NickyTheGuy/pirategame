@@ -28,6 +28,7 @@ namespace PirateGame
             // The final combat tick clears each defeated guard's attack.
             stabs=new Strike[Range.Watch[ship].Length];
             attackers=new ulong[stabs.Length];
+            defence=new Defender[stabs.Length];
             for(int i=0;i<stabs.Length;i++) Range.Watch[ship][i].Health.Damage(100);
             System.Array.Clear(advance,0,advance.Length);
             foreach(var pair in crew)

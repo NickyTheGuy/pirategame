@@ -2,12 +2,12 @@
 
 ## Try a musket
 
-1. On the Red Jackal, go below deck and walk forward on the starboard side of the stairs. Face the sea chest by the barrels and press **E**.
-2. Select any musket in the second armory row. Press **3**, **4** or **5** to exchange it for a pistol. Close the chest and press that number again to draw. Right-clicking a chest item takes it into your pack instead.
+1. Draw your service musket with **4**. For a different grade, go below deck and walk forward on the starboard side of the stairs. Face the sea chest by the barrels and press **E**.
+2. Select another musket in the second armory row. Press **4** to exchange muskets. Close the chest and press that number again to draw. Right-clicking a chest item takes it into your pack instead.
 3. **Left click** for a bayonet thrust. Inside 1.42 m the same click strikes with the butt. With a loaded musket, **hold right click** to sight along the barrel and **left click** once to shoot. With an empty musket, **hold right click** to guard against frontal melee hits for 25% less damage. Tap **R** once to lower the guard and start a free 12-second reload. Either melee attack cancels a reload. Tap **R** again after recovering to start over.
 4. Open **I** and select a weapon to see its load state. Use **E** for ship interactions and aimed repairs while armed. Return scarce pieces to the chest before disconnecting. As with other gear, leaving the voyage discards your personal inventory.
 
-A fresh voyage stocks one service, one fine and one officer’s musket. The director chose 75 damage per shot and 35 per thrust against British sailors only. All three have the same handling. Firearms leave hulls, sails, hires and players unharmed. A thrust never spends a shot. Swapping, stowing, taking a station or being stunned interrupts a reload. After re-equipping, start a fresh reload if needed.
+The shared armory stocks one service, one fine and one officer’s musket. The director chose 75 damage per shot and 35 per thrust against British sailors only. All three have the same handling. Firearms leave hulls, sails, hires and players unharmed. A thrust never spends a shot. Swapping, stowing, taking a station or being stunned interrupts a reload. After re-equipping, start a fresh reload if needed.
 
 **Practice at close range.** Launch with `-solo -bayonetDrill` for a British sparring partner on the Jackal’s upper deck, just aft of the mast on the port side. Collect a musket from the usual place. Aim at the chest, step close and click. The butt deals 15 damage, always leaves at least 1 HP and briefly staggers your opponent. Both fighters move apart. Try a thrust from the resulting distance. Neither attack spends a shot. The partner returns ten seconds after death once the spot is clear. During [boarding](boarding.md#tactical-boarding), watch for the same counter from defenders.
 
@@ -59,7 +59,7 @@ Codex made the original skinned mesh and poses for Pirate Game. OpenAI image gen
 
 ## Implementation and checks
 
-Use matching protocol 41 clients and server. Muskets share their inventory and firing code with [flintlocks](flintlocks.md) and use [character health](red-jackal.md#character-health) for British targets. The server resolves the weapon in the selected slot, its chamber, reload, attack timing and first exposed British hit. A shot uses the existing instantaneous 100 m sight line. The first tuning gives the bayonet 1.95 m of reach, a 0.16 s windup and 0.62 s between attacks. Check whether the point reaches where you expect at arm’s length.
+Use matching protocol 42 clients and server. Muskets share their inventory and firing code with [flintlocks](flintlocks.md) and use [character health](red-jackal.md#character-health) for British targets. The server resolves the weapon in the selected slot, its chamber, reload, attack timing and first exposed British hit. A shot uses the existing instantaneous 100 m sight line. The first tuning gives the bayonet 1.95 m of reach, a 0.16 s windup and 0.62 s between attacks. Check whether the point reaches where you expect at arm’s length.
 
 - Run `-solo -rifleFireTest` to check forming up, the opening volley and repeat fire. Run `-rifleFireTest` on a private server and both clients for a shared pass. Only this test holds the middle ship alongside with its cannons silent. Add `-rifleFireDrill` in solo to test a moving pass with live cannons instead.
 - Run `-solo -rifleFireTest -reloadStudy` with graphics to watch a close-up, check the grips and capture the cartridge and rod motions. Add `-marineStudy` to move closer to the lock and cut to the opposite side during the ramrod stroke. This view reduces the recording level for the nearby volley. Adding `-filmReload` records every frame at 30 fps under Builds and writes the Unity listener mix to the working directory.

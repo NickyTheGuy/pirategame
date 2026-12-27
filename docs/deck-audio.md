@@ -2,10 +2,10 @@
 
 ## Try it
 
-Run the Windows client with `-solo -audioDrill`. The drill starts with two hires beside a brig and swaps the first two pistols for a cutlass and a musket. Ordinary voyages keep their usual inventory.
+Run the Windows client with `-solo -audioDrill`. The drill starts with two hires beside a brig.
 
 - Walk, hold **Shift**, then stop. Jump with **Space**. Listen for the difference between the upper deck, the hold and the boarding plank. Stand still on the captured ship while it rolls.
-- Draw with **3** and make two cuts with left clicks. Press **3** again to stow. Draw with **4** and left click for the shorter bayonet thrust. Compare a miss with a hit. **5** still draws a pistol.
+- Draw with **5** and make two cuts with left clicks. Press **5** again to stow. Draw with **4** and left click for the shorter bayonet thrust. Compare a miss with a hit. Use **3**, **6** or **7** for a pistol.
 - Press **G** to board. Follow the hires across. With the cutlass out, face an incoming bayonet and tap right click just before contact. A clean parry should ring once. A missed guard should stay quiet. Listen for the side a nearby musket ball passes on.
 - In a regular voyage, take the wheel with **E**, turn with **A/D** and set sail with **W**. Listen for the rope taking strain, the canvas filling and the wash growing with speed. Shoot at the practice brig's sails, then its hull.
 - Hire hands under **B** and change an order. Wait a few seconds, then stage a solo leak with **H**. Check whether you can locate the speaker and still hear the leak. Stand by in quiet water for occasional laughter.

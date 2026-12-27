@@ -71,9 +71,10 @@ namespace PirateGame
         Vector2 pointer;
         string error;
         const int ChestX=786, AccessoryX=354;
-        int Width => quick ? 14+78*deck.Bag.KeyCount : deck.OpenCargo!=null ? 988 : deck.ChestOpen ? ChestX+522 : 756;
+        int Width => quick ? 14+78*(deck.Bag?.KeyCount ?? Inventory.BaseKeys) : deck.OpenCargo!=null ? 988 : deck.ChestOpen ? ChestX+522 : 756;
         const int ExtraRow=(Inventory.JackalArms/3-2)*Pitch;
-        int Height => quick ? 122 : deck.OpenCargo!=null ? 594 : !deck.ChestOpen ? 626 : 626+ExtraRow+(deck.Chest.Loot>5 ? 2*Pitch : 0);
+        bool Expanded => deck.ChestOpen && deck.Chest.Loot>Inventory.BaseLoot;
+        int Height => quick ? 122 : deck.OpenCargo!=null ? 594 : !deck.ChestOpen ? 650 : 626+ExtraRow+(Expanded ? 44 : 0);
         int Count => deck.OpenCargo!=null ? Inventory.Clothing : Inventory.Personal+(deck.ChestOpen ? deck.Chest.Capacity : 0);
         int DetailSlot => selected>=0 ? selected : hover;
         Stack At(int id) => deck.OpenCargo!=null && id<Inventory.ParcelSlots ? deck.OpenCargo.Contents[id] : id<Inventory.Personal ? deck.Bag[id] : deck.Chest[id-Inventory.Personal];
@@ -157,7 +158,6 @@ namespace PirateGame
             style.backgroundColor=Color.clear;
             pickingMode=Board.pickingMode=PickingMode.Ignore;
             style.display=DisplayStyle.Flex;
-            Layout();
             Refresh();
         }
 
@@ -183,10 +183,12 @@ namespace PirateGame
             id<Inventory.ParcelSlots || id>=Inventory.PackStart && id<Inventory.Clothing :
             id<Inventory.BaseKeys || id>=Inventory.PackStart || id<deck.Bag.KeyCount;
 
-        static int SlotSize(int id) => id<Inventory.PackStart || id>=Inventory.Personal ? Size :
+        int SlotSize(int id) =>
+            Expanded && id>=Inventory.Personal+deck.Chest.LootStart ? 64 :
+            id<Inventory.PackStart || id>=Inventory.Personal ? Size :
             id<Inventory.Clothing ? 64 : 66;
         int BarY => deck.ChestOpen ? 340 : 296;
-        int PackY => deck.ChestOpen ? 528 : 444;
+        int PackY => deck.ChestOpen ? 528 : 466;
 
         internal Vector2 SlotOrigin(int id)
         {
@@ -199,7 +201,9 @@ namespace PirateGame
             if(cell<Inventory.PlankSlot) return new Vector2(ChestX+294+(cell-Inventory.JackalArms)*Pitch,153);
             if(cell<=Inventory.LinenSlot) return new Vector2(ChestX+294+(cell-Inventory.PlankSlot)*Pitch,311);
             int cargo=cell-Inventory.LinenSlot-1;
-            return new Vector2(ChestX+cargo%5*Pitch,409+ExtraRow+cargo/5*Pitch);
+            // Seven compact columns keep the upgraded hold and pack readable together.
+            int columns=Expanded ? 7 : 5, pitch=Expanded ? 69 : Pitch;
+            return new Vector2(ChestX+cargo%columns*pitch,409+ExtraRow+cargo/columns*pitch);
         }
 
         int Hit(Vector2 point)
@@ -253,6 +257,7 @@ namespace PirateGame
                 if(deck.MoveItem(selected,target,one)) selected=None;
                 else error="Try again";
             }
+            else if(selected==deck.Bag.Holster) selected=None;
             Refresh();
         }
 
@@ -277,7 +282,9 @@ namespace PirateGame
                     return;
                 }
             }
-            int empty=None;
+            // A fitted slot can exchange its item with the pack in one step.
+            // With several possible replacements the player chooses the target.
+            int empty=None,replace=None,choices=0;
             for(int i=start;i<end;i++)
             {
                 if(start==0 && i>=Inventory.PackStart && i<Inventory.Clothing) continue;
@@ -286,8 +293,10 @@ namespace PirateGame
                 var stack=At(i);
                 if(stack.Kind==held.Kind && stack.Count<held.Limit) { Drop(i,one); return; }
                 if(empty<0 && stack.Empty) empty=i;
+                if(start==0) { choices++; replace=i; }
             }
             if(empty>=0) Drop(empty,one);
+            else if(choices==1 && !one) Drop(replace,false);
             else { error=held.Equippable || deck.ChestOpen ? "No free slot" : "Equipment only"; Refresh(); }
         }
 

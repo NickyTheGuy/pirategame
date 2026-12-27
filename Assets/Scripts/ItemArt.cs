@@ -82,7 +82,7 @@ namespace PirateGame
                     Box(-27,-15,54,13,Shadow);
                     Box(-27,-17,54,11,Rust);
                     Box(-27,-17,54,3,Wood);
-                    foreach(int d in new[]{-1,1})
+                    for(int d=-1;d<=1;d+=2)
                     {
                         Shape(Shadow,d*5,-12,d*26,-12,d*19,21,d*12,26,d*6,23);
                         Shape(Rust,d*5,-13,d*25,-13,d*17,20,d*12,23,d*7,20);
