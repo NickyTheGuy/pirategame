@@ -70,7 +70,7 @@ namespace PirateGame.Shipwright
             Check(hull.Sections[4].Worker==0 && hull.Sections[4].Progress==0,"abandoned patch");
             Check(stores.SupplyCount(Item.Planks)==14 && stores.SupplyCount(Item.Linen)==20,"six completed patches");
             var bag=Inventory.Sailor();
-            Check(Inventory.Move(stores,Inventory.PlankSlot,bag,7),"take remaining planks");
+            Check(Inventory.Move(stores,Inventory.PlankSlot,bag,DeckSession.FreePack),"take remaining planks");
             crew.Assign(h,Duty.Shipwright);
             watch.Sync(crew,battery,hull);
             bool bailed=false;
@@ -81,7 +81,7 @@ namespace PirateGame.Shipwright
                 bailed|=watch.Poses[0].Action==TaskAtSea.Bail;
                 Check(hull.Sections[4].Worker==0 && hull.Leaks==1,"hire cannot patch without planks");
             }
-            Check(bailed && Inventory.Move(bag,7,stores,Inventory.PlankSlot,true),"bail until restocked");
+            Check(bailed && Inventory.Move(bag,DeckSession.FreePack,stores,Inventory.PlankSlot,true),"bail until restocked");
             for(int t=0;t<700 && hull.Leaks>0;t++)
                 watch.Step(crew,hull,stores,battery,null,default,.02f);
             Check(hull.Leaks==0 && stores.SupplyCount(Item.Planks)==0,"resume on final plank");

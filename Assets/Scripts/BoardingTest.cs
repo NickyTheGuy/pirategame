@@ -165,7 +165,6 @@ namespace PirateGame
             Hands.Hire(Hands.Offers[0]);
             Watch.Sync(Hands,Battery,Hull);
             if(!solo) SendRoster();
-            Inventory.Move(Chest,0,captain.Bag,2);
         }
 
         // One human gives a real G order. A second client observes the
@@ -272,12 +271,11 @@ namespace PirateGame
                 Range.Brigs[ship].Position=new Vector2(13.4f,-1);
             }
             var captain=crew[LocalId];
-            Inventory.Move(Chest,0,captain.Bag,2);
             Verify(ApplyGrapple(LocalId,false) && fight.Ship==ship,"start tactical boarding");
             for(int n=0;n<1200 && !fight.Bridged;n++) Simulate(.02f);
             Verify(fight.Bridged,"tactical crossing opens");
             captain.Pose.Feet=new Vector3(1.18f,0,Boarding.Lane);
-            Verify(ApplyFirearm(LocalId,new FirearmInput { Action=FirearmAction.Select,Slot=2 }),"draw boarding cutlass");
+            Verify(ApplyFirearm(LocalId,new FirearmInput { Action=FirearmAction.Select,Slot=Inventory.Melee }),"draw boarding cutlass");
             int struck=0;
             var guards=Range.Watch[fight.Ship];
             for(int tick=0;tick<1800 && !fight.Finished;tick++)
@@ -298,7 +296,7 @@ namespace PirateGame
                 captain.Input.Yaw=landed ? Bearing(delta) : 90;
                 captain.LastInput=Time.time;
                 if(landed && nearest<1.9f && ApplyFirearm(LocalId,new FirearmInput {
-                    Action=FirearmAction.Fire, Slot=2, Revision=captain.Bag.Revision,
+                    Action=FirearmAction.Fire, Slot=Inventory.Melee, Revision=captain.Bag.Revision,
                     Direction=(delta+Vector3.up*(1.27f-EyeHeight)).normalized })) struck++;
                 Simulate(.02f);
                 if(tick%250==249)
@@ -318,12 +316,7 @@ namespace PirateGame
         {
             if(!boardingTest)
             {
-                if(solo)
-                {
-                    SetBoardingDrill();
-                    Inventory.Move(Chest,0,crew[LocalId].Bag,2);
-                    if(HasFlag("-guardDrill")) Inventory.Move(Chest,3,crew[LocalId].Bag,4);
-                }
+                if(solo) SetBoardingDrill();
                 command.Yaw=26;
                 pitch=13;
                 yield break;
@@ -652,8 +645,7 @@ namespace PirateGame
             // Use the normal equipment and cutlass trace against the last defender.
             var guards=Range.Watch[0];
             for(int i=0;i<guards.Length;i++) guards[i].Health.Damage(i==2 ? 75 : 100);
-            Inventory.Move(Chest,0,sailor.Bag,2);
-            Verify(ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Select,Slot=2}),"draw cutlass");
+            Verify(ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Select,Slot=Inventory.Melee}),"draw cutlass");
             sailor.Input.Move=Vector2.up;
             sailor.Input.Yaw=90;
             sailor.LastInput=Time.time;
@@ -668,7 +660,7 @@ namespace PirateGame
             var mark=crossing.Here(guards[2].Feet+Vector3.up);
             var aim=mark-sailor.Pose.Feet-Vector3.up*EyeHeight;
             Debug.Log($"Captain on deck at {sailor.Pose.Feet}, defender {mark}, reach {aim.magnitude}");
-            Verify(ApplyFirearm(LocalId,new FirearmInput { Action=FirearmAction.Fire,Slot=2,
+            Verify(ApplyFirearm(LocalId,new FirearmInput { Action=FirearmAction.Fire,Slot=Inventory.Melee,
                 Revision=sailor.Bag.Revision,Direction=aim.normalized }),"cut on enemy deck");
             for(int i=0;i<26;i++) Simulate(.02f);
             Verify(fight.Stage==Phase.Victory && guards[2].Health.Dead,"captain strikes final blow");

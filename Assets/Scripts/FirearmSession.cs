@@ -106,11 +106,11 @@ namespace PirateGame
             int k=input.Slot;
             if(input.Action==FirearmAction.Select)
             {
-                if(k!=-1 && ((uint)k>=Inventory.Keys || !Stack.Drawn(player.Bag[k].Kind))) return false;
+                if(k!=-1 && ((uint)k>=player.Bag.KeyCount || !Stack.Drawn(player.Bag[k].Kind))) return false;
                 if(player.Key!=k) SelectFirearm(player,k);
                 return true;
             }
-            if((uint)k>=Inventory.Keys || player.Key!=k || player.Bag.Revision!=input.Revision ||
+            if((uint)k>=player.Bag.KeyCount || player.Key!=k || player.Bag.Revision!=input.Revision ||
                 sailing.Ship.Pilot==id || Battery.Held(id)>=0 || player.Aid.Target!=0 ||
                 !Stack.IsWeapon(player.Bag[k].Kind)) return false;
             bool cutting=Stack.IsCutlass(player.Weapon.Kind);

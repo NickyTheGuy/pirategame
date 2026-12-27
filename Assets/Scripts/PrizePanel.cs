@@ -19,7 +19,7 @@ namespace PirateGame
 
         internal static Vector2 PrizeSlot(int id) => id<Inventory.ParcelSlots ?
             new Vector2(468+id*Pitch,151) :
-            new Vector2(468+(id-Inventory.Keys)%5*Pitch,297+(id-Inventory.Keys)/5*Pitch);
+            new Vector2(468+(id-Inventory.PackStart)%5*Pitch,297+(id-Inventory.PackStart)/5*Pitch);
 
         void SelectGood()
         {
@@ -77,9 +77,10 @@ namespace PirateGame
             c.Box(37,115,370,370,Rim);
             c.Box(38,116,368,368,Deep);
             Group(c,chosen<0 ? "Empty" : "Contents",468,124,480,parcel.Contents,0,Inventory.ParcelSlots);
-            Group(c,"Pack",468,270,480,deck.Bag,Inventory.Keys,Inventory.Pack);
+            Group(c,"Pack",468,270,480,deck.Bag,Inventory.PackStart,Inventory.Pack);
             for(int i=0;i<Count;i++)
             {
+                if(!VisibleSlot(i)) continue;
                 var p=PrizeSlot(i);
                 Cell(c,i,(int)p.x,(int)p.y,Size);
             }

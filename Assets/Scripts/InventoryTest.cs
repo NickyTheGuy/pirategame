@@ -7,6 +7,8 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        // The compass and coins occupy the first two pack spaces on a new voyage.
+        internal const int FreePack=Inventory.PackStart+2;
         static Vector3 ChestTestPosition=>new(1,DeckLayout.Hold,2.5f);
 
         static void CheckRepairStores()
@@ -19,8 +21,8 @@ namespace PirateGame
                 stores[cloth].Kind==Item.Linen && stores[cloth].Count==20,"starter supplies");
             Verify(!Inventory.Move(stores,wood,stores,cloth) && !Inventory.Move(stores,spare-1,stores,wood) &&
                 !Inventory.Move(stores,0,stores,cloth),"typed repair slots");
-            Verify(Inventory.Move(stores,cloth,bag,8) && Inventory.Move(stores,wood,bag,7) &&
-                Inventory.Move(bag,7,stores,wood,true) && Inventory.Move(bag,7,stores,spare,true),"split reserve and spare");
+            Verify(Inventory.Move(stores,cloth,bag,FreePack+1) && Inventory.Move(stores,wood,bag,FreePack) &&
+                Inventory.Move(bag,FreePack,stores,wood,true) && Inventory.Move(bag,FreePack,stores,spare,true),"split reserve and spare");
             var hull=new HullDamage();
             hull.Hit(1,2,0,55);
             hull.Hit(2,-2,0,55);
@@ -34,24 +36,85 @@ namespace PirateGame
             Patch(2,-1,1);
             Patch(1,1,1);
             Verify(hull.Leaks==1 && hull.Sections[4].Progress==0 && hull.Sections[4].Worker==0 &&
-                stores.SupplyCount(Item.Planks)==0 && stores.Revision==revision+2 && bag[7].Count==18,
+                stores.SupplyCount(Item.Planks)==0 && stores.Revision==revision+2 && bag[FreePack].Count==18,
                 "two sailors cannot spend the same spare plank");
-            Verify(Inventory.Move(bag,7,stores,wood,true),"resupply");
+            Verify(Inventory.Move(bag,FreePack,stores,wood,true),"resupply");
             Patch(1,1,2);
-            Verify(Inventory.Move(stores,wood,bag,7),"withdraw last plank mid-patch");
+            Verify(Inventory.Move(stores,wood,bag,FreePack),"withdraw last plank mid-patch");
             Patch(1,1,2);
             Verify(hull.Leaks==1 && hull.Sections[4].Progress==0 && hull.Sections[4].Worker==0,"release blocked patch");
-            Verify(Inventory.Move(bag,7,stores,spare,true) && stores.ResizeLoot(13) && stores.ResizeLoot(5),
+            Verify(Inventory.Move(bag,FreePack,stores,spare,true) && stores.ResizeLoot(13) && stores.ResizeLoot(5),
                 "carry stock through refits");
             Patch(1,1,3);
             Verify(hull.Leaks==0 && stores.SupplyCount(Item.Planks)==0 && stores.SupplyCount(Item.Linen)==0,
                 "patch without linen");
         }
 
+        static void CheckEquipment()
+        {
+            var bag=Inventory.Sailor();
+            var chest=Inventory.Ship(0);
+            const int belt=Inventory.Accessories;
+            Verify(bag.KeyCount==7 && bag.Used(0,7)==7 && bag.Holster==belt &&
+                bag[2].Kind==Item.Flintlock && bag[3].Kind==Item.Musket && bag[4].Kind==Item.Cutlass,
+                "starting hotbar");
+            var clothes=new[]{Item.Hat,Item.Shirt,Item.Pants,Item.Shoes};
+            for(int i=0;i<4;i++)
+            {
+                int slot=Inventory.Clothing+i;
+                var piece=new Stack(clothes[i]);
+                Verify(piece.Limit==1 && bag.TakeFrom(Inventory.Parcel(piece),0,false) &&
+                    !Inventory.Move(bag,FreePack,bag,Inventory.Clothing+(i+1)%4) &&
+                    Inventory.Move(bag,FreePack,bag,slot),"matching clothing only");
+            }
+            Verify(bag.RoomFor(new Stack(Item.Linen))==8*Stack.GoodsLimit &&
+                !Inventory.Move(bag,0,bag,Inventory.Clothing) && !Inventory.Move(bag,6,bag,0) &&
+                !Inventory.Move(bag,3,bag,6) && !Inventory.Move(bag,4,bag,3) &&
+                !Inventory.Move(bag,2,bag,belt+1),"clothing, tools, guns and melee stay separate");
+            for(int i=1;i<5;i++) Verify(Inventory.Move(bag,belt+i-1,bag,belt+i),"move worn holster");
+            Verify(!Inventory.Move(Inventory.Parcel(new Stack(Item.PistolHolster)),0,bag,belt) &&
+                !Inventory.Move(bag,belt+4,chest,7) && chest.Revision==0,"no stacking or stowing an occupied holster");
+            bag.SetSpent(5,true);
+            Verify(Inventory.Move(bag,6,bag,FreePack) && !Inventory.Move(bag,belt+4,bag,FreePack+1) &&
+                Inventory.Move(bag,5,bag,FreePack+1) && Inventory.Move(bag,belt+4,chest,7),"empty both extra keys first");
+            Verify(bag.KeyCount==5 && !Inventory.Move(bag,FreePack+1,bag,5) &&
+                !Inventory.Move(bag,FreePack,bag,6) && bag[FreePack+1].Spent,"locked until re-equipped");
+            Verify(Inventory.Move(chest,7,bag,belt) && Inventory.Move(bag,FreePack+1,bag,6) &&
+                bag[6].Spent && !bag[2].Spent,"spent pistol follows its new key");
+        }
+
+        IEnumerator NetworkEquipment()
+        {
+            IEnumerator Send(int from,int to,bool accepted)
+            {
+                int revision=Bag.Revision;
+                Verify(MoveItem(from,to),"send equipment move");
+                float until=Time.realtimeSinceStartup+5;
+                while(waitingMove && Time.realtimeSinceStartup<until) yield return null;
+                Verify(!waitingMove && Bag.Revision==revision+(accepted ? 1 : 0),"server validates equipment move");
+            }
+            const int belt=Inventory.Accessories;
+            yield return Send(belt,FreePack+2,false);
+            yield return Send(5,FreePack,true);
+            yield return Send(belt,FreePack+2,false);
+            Equip(6);
+            yield return Send(6,FreePack+1,true);
+            Verify(Equipped==-1,"moving a drawn pistol releases it");
+            yield return Send(belt,FreePack+2,true);
+            Verify(Bag.KeyCount==5,"network holster off");
+            yield return Send(FreePack,5,false);
+            yield return Send(FreePack+2,belt+4,true);
+            yield return Send(FreePack,5,true);
+            yield return Send(FreePack+1,6,true);
+            Verify(Bag.KeyCount==7 && Bag[6].Kind==Item.OfficerFlintlock,"network holster on");
+            Debug.Log("Network equipment passed");
+        }
+
         void CheckInventory()
         {
             CheckRepairStores();
-            Verify(Bag.Capacity==15 && Chest.Armory==9 && Chest.Cannonballs==2 && Chest.Loot==5,"starter stores");
+            CheckEquipment();
+            Verify(Bag.Capacity==Inventory.Personal && Chest.Armory==9 && Chest.Cannonballs==2 && Chest.Loot==5,"starter stores");
             for(int i=0;i<Range.Stores.Length;i++)
             {
                 var hold=Range.Stores[i];
@@ -68,9 +131,9 @@ namespace PirateGame
             for(int i=coin+2;i<=coin+4;i++) Verify(Inventory.Move(sample,coin,sample,i,true),"spread coins");
             Verify(!sample.ResizeLoot(5) && sample[coin+4].Count==1,"reject overflow");
             Verify(Inventory.Move(sample,coin+2,sample,coin) && sample.ResizeLoot(5) && sample[coin+2].Count==1,"compact");
-            Verify(!ApplyMove(LocalId,new MoveRequest{From=15,To=7}),"no chest from deck");
+            Verify(!ApplyMove(LocalId,new MoveRequest{From=Inventory.Personal,To=FreePack}),"no chest from deck");
             Verify(!ApplyMove(LocalId,new MoveRequest{From=5,To=int.MaxValue}),"reject invalid index");
-            Verify(OpenInventory(false) && !MoveItem(15,7) && !MoveItem(6,3),"bag only and no loot in equipment");
+            Verify(OpenInventory(false) && !MoveItem(Inventory.Personal,FreePack) && !MoveItem(Inventory.PackStart+1,3),"bag only and no loot in equipment");
             CloseInventory();
             Debug.Log("Inventory rules passed for seven ships, split, merge, shrink and restricted access");
         }
@@ -108,9 +171,9 @@ namespace PirateGame
             if(took)
             {
                 yield return new WaitForSeconds(.6f);
-                Verify(MoveItem(wood,7),"take planks");
+                Verify(MoveItem(wood,FreePack),"take planks");
                 while(waitingMove && Time.realtimeSinceStartup<limit) yield return null;
-                Verify(Bag[7].Count==20 && MoveItem(7,spare,true),"leave a single plank in loot");
+                Verify(Bag[FreePack].Count==20 && MoveItem(FreePack,spare,true),"leave a single plank in loot");
             }
             while((waitingMove || ShipPlanks!=1 || Hull.Leaks!=2) && Time.realtimeSinceStartup<limit) yield return null;
             Verify(ShipPlanks==1 && Hull.Leaks==2,"shared spare and two holes");
@@ -122,7 +185,7 @@ namespace PirateGame
                 ShipPlanks==0 && ShipLinen==20,"no free repair after the last plank");
             if(took)
             {
-                Verify(OpenInventory(true) && Bag[7].Count==19 && MoveItem(7,wood),"restock from pack");
+                Verify(OpenInventory(true) && Bag[FreePack].Count==19 && MoveItem(FreePack,wood),"restock from pack");
                 while(waitingMove && Time.realtimeSinceStartup<limit) yield return null;
                 CloseInventory();
             }
@@ -141,15 +204,16 @@ namespace PirateGame
                 while((crew.Count<2 || Bag==null || !receivedChest) && Time.realtimeSinceStartup<limit) yield return null;
                 Verify(crew.Count==2 && OpenInventory(true),"both players below deck");
                 // Race for the sole cutlass. Only the winner's private pack should change.
-                Verify(MoveItem(15,7),"request cutlass");
+                Verify(MoveItem(Inventory.Personal,FreePack),"request cutlass");
                 while((waitingMove || !Chest[0].Empty) && Time.realtimeSinceStartup<limit) yield return null;
-                Verify(!waitingMove && Chest[0].Empty && Bag[5].Kind==Item.Compass,"shared chest update");
-                bool took=Bag[7].Kind==Item.Cutlass;
+                Verify(!waitingMove && Chest[0].Empty && Bag[Inventory.PackStart].Kind==Item.Compass,"shared chest update");
+                bool took=Bag[FreePack].Kind==Item.Cutlass;
                 Debug.Log("Personal cutlass "+took);
                 yield return new WaitForSeconds(1.6f);
-                if(took) Verify(MoveItem(7,15),"return cutlass");
+                if(took) Verify(MoveItem(FreePack,Inventory.Personal),"return cutlass");
                 while((waitingMove || Chest[0].Empty) && Time.realtimeSinceStartup<limit) yield return null;
-                Verify(Chest[0].Kind==Item.Cutlass && Bag[7].Empty && Chest.Revision==2,"one shared return");
+                Verify(Chest[0].Kind==Item.Cutlass && Bag[FreePack].Empty && Chest.Revision==2,"one shared return");
+                yield return NetworkEquipment();
                 yield return SharedRepairs(took);
                 Debug.Log("Network inventory passed");
                 yield return new WaitForSeconds(.5f);
@@ -163,13 +227,13 @@ namespace PirateGame
             void Click(int slot,int dragTo=-1,int button=0)
             {
                 var board=inventoryPanel.Board;
-                var point=board.LocalToWorld(InventoryPanel.SlotOrigin(slot)+new Vector2(40,40));
+                var point=board.LocalToWorld(inventoryPanel.SlotOrigin(slot)+new Vector2(40,40));
                 var picked=board.panel.Pick(point);
                 Verify(picked==board,"inventory picks "+slot);
                 using var click=PointerDownEvent.GetPooled(new Event{type=EventType.MouseDown,mousePosition=point,button=button});
                 click.target=picked;
                 picked.SendEvent(click);
-                if(dragTo>=0) point=board.LocalToWorld(InventoryPanel.SlotOrigin(dragTo)+new Vector2(40,40));
+                if(dragTo>=0) point=board.LocalToWorld(inventoryPanel.SlotOrigin(dragTo)+new Vector2(40,40));
                 using var up=PointerUpEvent.GetPooled(new Event{type=EventType.MouseUp,mousePosition=point,button=button});
                 up.target=picked;
                 picked.SendEvent(up);
@@ -182,24 +246,38 @@ namespace PirateGame
                 inventorySettings.targetTexture=target;
                 Verify(OpenInventory(false),"open bag");
                 yield return RefitPlaytest.Capture(target,"Personal");
-                Click(2,button:1);
-                Verify(Bag[7].Kind==Item.Flintlock && Bag[2].Empty,"stow service pistol");
-                Click(5);
-                inventoryPanel.Number(2);
-                Verify(Bag[2].Kind==Item.Compass && Bag[5].Empty,"assign compass");
-                inventoryPanel.Number(2);
+                Click(Inventory.Accessories,button:1);
+                Verify(Bag.Holster==Inventory.Accessories,"quick unequip blocked");
+                yield return RefitPlaytest.Capture(target,"HolsterBlocked");
+                Click(5,button:1);
+                Click(6,FreePack+1);
+                Click(Inventory.Accessories,button:1);
+                Verify(Bag.KeyCount==5 && Bag[FreePack+2].Kind==Item.PistolHolster,"put holster in pack");
+                yield return RefitPlaytest.Capture(target,"WithoutHolster");
+                Click(FreePack+2,Inventory.Personal-1);
+                Click(FreePack,button:1);
+                Click(FreePack+1);
+                inventoryPanel.Number(6);
+                Verify(Bag[5].Kind==Item.FineFlintlock && Bag[6].Kind==Item.OfficerFlintlock,"restore holstered pistols");
+                Click(Inventory.Personal-1,Inventory.Accessories);
+                Click(0,button:1);
+                Verify(Bag[FreePack].Kind==Item.Spyglass && Bag[0].Empty,"stow spyglass");
+                Click(Inventory.PackStart);
+                inventoryPanel.Number(0);
+                Verify(Bag[0].Kind==Item.Compass && Bag[Inventory.PackStart].Empty,"assign compass");
+                inventoryPanel.Number(0);
                 Verify(InHand==Item.Compass,"select gear");
-                Click(2); Click(5);
-                Verify(Equipped==-1 && Bag[5].Kind==Item.Compass,"unequip");
-                Click(5,9);
-                Verify(Bag[9].Kind==Item.Compass && Bag[5].Empty,"drag between pack slots");
-                Click(9,button:1);
-                Verify(Bag[2].Kind==Item.Compass,"quick equip");
-                Click(2,button:1);
-                Verify(Bag[5].Kind==Item.Compass,"quick unequip");
-                Click(7,button:1);
-                Verify(Bag[2].Kind==Item.Flintlock && Bag[7].Empty,"restore service pistol");
-                Click(4);
+                Click(0); Click(Inventory.PackStart);
+                Verify(Equipped==-1 && Bag[Inventory.PackStart].Kind==Item.Compass,"unequip");
+                Click(Inventory.PackStart,FreePack+1);
+                Verify(Bag[FreePack+1].Kind==Item.Compass && Bag[Inventory.PackStart].Empty,"drag between pack slots");
+                Click(FreePack+1,button:1);
+                Verify(Bag[0].Kind==Item.Compass,"quick equip");
+                Click(0,button:1);
+                Verify(Bag[Inventory.PackStart].Kind==Item.Compass,"quick unequip");
+                Click(FreePack,button:1);
+                Verify(Bag[0].Kind==Item.Spyglass && Bag[FreePack].Empty,"restore spyglass");
+                Click(Inventory.Accessories);
                 yield return RefitPlaytest.Capture(target,"ItemSelected");
                 CloseInventory();
                 Equip(1);
@@ -227,12 +305,13 @@ namespace PirateGame
             Verify(OpenInventory(true),"open hold");
             if(view) yield return RefitPlaytest.Capture(target,"Inventory");
             int ball=Inventory.Personal+Chest.Armory, coin=Inventory.Personal+Chest.LootStart+1;
-            Verify(MoveItem(15,2) && !MoveItem(ball,15) && MoveItem(ball,7,true),"take gear and one ball");
-            Verify(Chest[Chest.Armory].Count==29 && Bag[7].Count==1 && MoveItem(7,ball),"return ammunition");
-            Verify(!ApplyMove(LocalId,new MoveRequest{From=16,To=3,PersonalRevision=Bag.Revision,ChestRevision=0}),
+            int blade=Inventory.Personal+1;
+            Verify(MoveItem(blade,Inventory.Melee) && !MoveItem(ball,blade) && MoveItem(ball,FreePack,true),"take gear and one ball");
+            Verify(Chest[Chest.Armory].Count==29 && Bag[FreePack].Count==1 && MoveItem(FreePack,ball),"return ammunition");
+            Verify(!ApplyMove(LocalId,new MoveRequest{From=blade,To=Inventory.Melee,PersonalRevision=Bag.Revision,ChestRevision=0}),
                 "reject stale manifest");
-            Verify(MoveItem(16,3) && MoveItem(5,4),"fill hotbar");
-            for(int i=0;i<5;i++) { Equip(i); Verify(Equipped==i,"five working keys"); }
+            Verify(MoveItem(blade,Inventory.Melee) && MoveItem(Inventory.PackStart,0),"restore cutlass and swap tools");
+            for(int i=0;i<7;i++) { Equip(i); Verify(Equipped==i,"seven working keys"); }
             CloseInventory();
             var plan=new Refit();
             plan.Fit(Berth.LowerDeck,Part.Hold);
@@ -246,10 +325,10 @@ namespace PirateGame
                 inventorySettings.targetTexture=small;
                 yield return RefitPlaytest.Capture(small,"CargoSmall");
                 int wood=Inventory.Personal+Inventory.PlankSlot;
-                Verify(MoveItem(wood,7) && MoveItem(7,coin+5,true) && MoveItem(wood+1,8),"empty supply slots");
+                Verify(MoveItem(wood,FreePack) && MoveItem(FreePack,coin+5,true) && MoveItem(wood+1,FreePack+1),"empty supply slots");
                 yield return RefitPlaytest.Capture(small,"Restock");
-                Click(7,button:1);
-                Click(8,wood+1);
+                Click(FreePack,button:1);
+                Click(FreePack+1,wood+1);
                 Verify(Chest[Inventory.PlankSlot].Count==19 && Chest[Inventory.LinenSlot].Count==20 &&
                     MoveItem(coin+5,wood),"quick stow before merging spares and drag to restock");
                 inventorySettings.targetTexture=null;

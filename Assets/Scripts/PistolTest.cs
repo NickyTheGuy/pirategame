@@ -28,9 +28,10 @@ namespace PirateGame
                 yield break;
             }
             var set=new[]{Item.Flintlock,Item.FineFlintlock,Item.OfficerFlintlock};
+            int[] keys={Inventory.Pistol,Inventory.BaseKeys,Inventory.BaseKeys+1};
             yield return new WaitForSeconds(.8f);
             for(int i=0;i<3;i++)
-                Verify(Bag[i+2].Kind==set[i] && !Bag[i+2].Spent,"fresh key "+(i+3));
+                Verify(Bag[keys[i]].Kind==set[i] && !Bag[keys[i]].Spent,"fresh key "+(keys[i]+1));
             if(solo)
             {
                 var origin=me.Pose.Feet+Vector3.up*EyeHeight;
@@ -41,23 +42,24 @@ namespace PirateGame
                 Verify(metal.Surface==PistolSurface.Metal && water.Surface==PistolSurface.Water &&
                     wood.Surface==PistolSurface.Wood,"pistol impacts");
                 Verify(!ApplyFirearm(LocalId,new FirearmInput{Action=FirearmAction.Fire,Slot=2,Direction=Vector3.forward}),"holstered");
-                Verify(!ApplyFirearm(LocalId,new FirearmInput{Action=FirearmAction.Select,Slot=5}),"pack key");
+                Verify(!ApplyFirearm(LocalId,new FirearmInput{Action=FirearmAction.Select,Slot=Inventory.PackStart}),"pack key");
             }
-            for(int key=2;key<=4;key++)
+            for(int i=0;i<keys.Length;i++)
             {
+                int key=keys[i];
                 pitch=key==2?12:5;
                 command.Yaw=key==2?270:8;
                 Equip(key);
                 yield return new WaitForSeconds(.55f);
-                Verify(InHand==set[key-2] && (!view || me.Display.Visible && me.Display.Shown==InHand),"draw "+key);
+                Verify(InHand==set[i] && (!view || me.Display.Visible && me.Display.Shown==InHand),"draw "+key);
                 if(view && solo) view.Capture("Draw"+(key+1));
-                if(solo && view && key==4)
+                if(solo && view && i==2)
                 {
                     testSight=true;
                     yield return new WaitForSeconds(.3f);
                     view.Capture("PistolAim");
                 }
-                if(solo && view && key==3)
+                if(solo && view && i==1)
                 {
                     var look=GunBattery.Pivot(0)-eyes.transform.position;
                     command.Yaw=Mathf.Repeat(Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg,360);
@@ -86,7 +88,7 @@ namespace PirateGame
                     yield return new WaitForSeconds(.3f);
                 }
                 else yield return new WaitForSeconds(.42f);
-                if(view && solo && key==4) view.Capture("Spent");
+                if(view && solo && i==2) view.Capture("Spent");
                 RequestFirearm(FirearmAction.Fire);
                 yield return new WaitForSeconds(.15f);
                 Verify(me.Shots==before+1 && Bag[key].Spent,"cannot shoot empty");
@@ -96,8 +98,8 @@ namespace PirateGame
                     Verify(me.Weapon.Remaining>0,"reload starts");
                     Equip(key);
                     Verify(me.Weapon.Remaining==0 && Bag[key].Spent,"holster interrupts");
-                    Verify(OpenInventory(false) && MoveItem(key,8) && Bag[8].Spent &&
-                        MoveItem(8,key) && Bag[key].Spent,"spent pistol follows moves");
+                    Verify(OpenInventory(false) && MoveItem(key,FreePack) && Bag[FreePack].Spent &&
+                        MoveItem(FreePack,key) && Bag[key].Spent,"spent pistol follows moves");
                     CloseInventory();
                     Equip(key);
                     Verify(!ApplyFirearm(LocalId,new FirearmInput{Action=FirearmAction.Reload,Slot=key,
@@ -106,7 +108,7 @@ namespace PirateGame
                 RequestFirearm(FirearmAction.Reload);
                 if(solo) Verify(me.Weapon.Remaining==15,"fifteen second pistol reload");
                 yield return new WaitForSeconds(.5f);
-                if(view && solo && key==4) view.Capture("Reload");
+                if(view && solo && i==2) view.Capture("Reload");
                 RequestFirearm(FirearmAction.Fire);
                 Verify(Bag[key].Spent,"unavailable during reload");
                 if(solo)
@@ -117,7 +119,7 @@ namespace PirateGame
                 }
                 while(Bag[key].Spent && Time.realtimeSinceStartup<limit) yield return null;
                 Verify(!Bag[key].Spent && me.Shots==before+1,"free reload");
-                if(!solo && view && key==3)
+                if(!solo && view && i==1)
                 {
                     foreach(var entry in crew)
                         if(entry.Key!=LocalId)
@@ -136,24 +138,24 @@ namespace PirateGame
                 var balls=Chest[Chest.Armory].Count;
                 var original=me.Pose.Feet;
                 me.Pose.Feet=ChestTestPosition;
-                Verify(OpenInventory(true) && MoveItem(Inventory.Personal+Chest.Armory,7,true),"carry ammunition");
+                Verify(OpenInventory(true) && MoveItem(Inventory.Personal+Chest.Armory,FreePack,true),"carry ammunition");
                 CloseInventory();
                 me.Pose.Feet=original;
                 RequestFirearm(FirearmAction.Fire);
-                Verify(me.Shots==4 && Bag[4].Spent,"second shot after reload");
+                Verify(me.Shots==4 && Bag[keys[2]].Spent,"second shot after reload");
                 me.Pose.Feet=ChestTestPosition;
                 int spare=0;
                 while(spare<Chest.Armory && !Chest[spare].Empty) spare++;
-                Verify(spare<Chest.Armory && OpenInventory(true) && MoveItem(4,Inventory.Personal+spare) &&
-                    Chest[spare].Spent && Equipped==-1 && MoveItem(Inventory.Personal+spare,4) && Bag[4].Spent,
+                Verify(spare<Chest.Armory && OpenInventory(true) && MoveItem(keys[2],Inventory.Personal+spare) &&
+                    Chest[spare].Spent && Equipped==-1 && MoveItem(Inventory.Personal+spare,keys[2]) && Bag[keys[2]].Spent,
                     "stowing holsters the pistol and preserves its empty chamber");
                 CloseInventory();
                 me.Pose.Feet=original;
-                Equip(4);
+                Equip(keys[2]);
                 RequestFirearm(FirearmAction.Reload);
                 yield return new WaitForSeconds(ReloadSeconds+.15f);
-                Verify(!Bag[4].Spent && Bag[7].Count==1 && Chest[Chest.Armory].Count==balls-1,"ammo untouched");
-                Equip(4);
+                Verify(!Bag[keys[2]].Spent && Bag[FreePack].Count==1 && Chest[Chest.Armory].Count==balls-1,"ammo untouched");
+                Equip(keys[2]);
                 yield return null;
                 Verify(!view || !me.Display.Visible,"holster");
                 Leave();
@@ -252,14 +254,14 @@ namespace PirateGame
         {
             var me=crew[LocalId];
             WalkToChest();
-            Verify(OpenInventory(true) && MoveItem(FirstMusket+2,4),"pick up musket for capture");
+            Verify(OpenInventory(true) && MoveItem(FirstMusket+2,Inventory.Rifle),"pick up musket for capture");
             CloseInventory();
             me.Pose.Feet=DeckLayout.Spawn(LocalId);
             pitch=6;
             command.Yaw=270;
             if(HasFlag("-powderFrames"))
             {
-                Equip(4);
+                Equip(Inventory.Rifle);
                 testSight=true;
                 QualitySettings.vSyncCount=0;
                 Application.targetFrameRate=-1;
@@ -331,7 +333,7 @@ namespace PirateGame
                 int samples=0;
                 float peak=0;
                 int frame=0;
-                foreach(int slot in new[]{3,4})
+                foreach(int slot in new[]{Inventory.BaseKeys,Inventory.Rifle})
                 {
                     Equip(slot);
                     yield return new WaitForSeconds(.4f);

@@ -26,13 +26,13 @@ namespace PirateGame
                     var player=pair.Value;
                     player.Pose.Feet=new Vector3(pair.Key==1 ? -.68f : .8f,0,-4.76f);
                     for(int j=0;j<2;j++)
-                        Verify(Inventory.Move(Chest,Chest.RumInHold(),player.Bag,7,true),"withdraw two bottles");
+                        Verify(Inventory.Move(Chest,Chest.RumInHold(),player.Bag,FreePack,true),"withdraw two bottles");
                 }
                 if(!solo) SendRoster();
                 rescueStage++;
             }
             if(solo || rescueStage!=1 || Watch.Poses[0].Health.Dead) return;
-            Verify(Watch.Poses[0].Health.HP==50 && crew[1].Bag[2].Count+crew[2].Bag[2].Count==3,
+            Verify(Watch.Poses[0].Health.HP==50 && crew[1].Bag[1].Count+crew[2].Bag[1].Count==3,
                 "only one rescuer pays");
             var casualty=crew[2];
             casualty.Pose.Feet=new Vector3(.23f,0,-5.07f);
@@ -53,11 +53,11 @@ namespace PirateGame
             Verify(Chest[slot].Count==8,"ship starts with eight bottles");
             player.Health.Damage(100);
             yield return new WaitForSeconds(3);
-            Verify(Inventory.Move(Chest,slot,player.Bag,7),"withdraw the whole supply");
+            Verify(Inventory.Move(Chest,slot,player.Bag,FreePack),"withdraw the whole supply");
             yield return new WaitForSeconds(10);
-            Verify(player.Health.Dead && Watch.Poses[0].Aid.Seconds==0 && Bag[7].Count==8,
+            Verify(player.Health.Dead && Watch.Poses[0].Aid.Seconds==0 && Bag[FreePack].Count==8,
                 "no automatic recovery or taking private rum");
-            Verify(Inventory.Move(player.Bag,7,Chest,slot),"return the supply");
+            Verify(Inventory.Move(player.Bag,FreePack,Chest,slot),"return the supply");
             float until=Time.time+16;
             while(player.Health.Dead && Time.time<until) yield return null;
             Verify(player.Health.HP==50 && Chest[slot].Count==7,"physician saves solo player");
@@ -99,19 +99,19 @@ namespace PirateGame
             if(physicianTest) { yield return PhysicianTrial(); yield break; }
             if(solo) { rescueStage=0; StageRevive(); }
             float until=Time.realtimeSinceStartup+65;
-            while(reviveTest && (Bag==null || Bag[7].Count!=2 || Watch.Poses[0].Health.FallenFor<1.6f) &&
+            while(reviveTest && (Bag==null || Bag[FreePack].Count!=2 || Watch.Poses[0].Health.FallenFor<1.6f) &&
                 Time.realtimeSinceStartup<until) yield return null;
-            Verify(!reviveTest || Bag!=null && Bag[7].Kind==Item.RumBottle,"pack rum");
+            Verify(!reviveTest || Bag!=null && Bag[FreePack].Kind==Item.RumBottle,"pack rum");
             var direction=new Vector3(.23f,.25f,-3.92f)-LocalFeet-Vector3.up*EyeHeight;
             pitch=Quaternion.LookRotation(direction).eulerAngles.x;
             command.Yaw=Mathf.Repeat(Bearing(direction),360);
             if(!reviveTest) yield break;
-            Verify(!FocusedRevive && !Bag.SpendRum(7),"packed rum cannot revive");
-            Verify(OpenInventory(false) && MoveItem(7,2),"put on hotbar");
+            Verify(!FocusedRevive && !Bag.SpendRum(FreePack),"packed rum cannot revive");
+            Verify(OpenInventory(false) && MoveItem(FreePack,1),"put on hotbar");
             while(waitingMove && Time.realtimeSinceStartup<until) yield return null;
             CloseInventory();
-            Verify(!FocusedRevive && Bag[2].Kind==Item.RumBottle,"undrawn stack cannot revive");
-            Equip(2);
+            Verify(!FocusedRevive && Bag[1].Kind==Item.RumBottle,"undrawn stack cannot revive");
+            Equip(1);
             Verify(FocusedRevive,$"aim at downed hire {LocalFeet} {command.Yaw} {pitch} {InHand} {Watch.Poses[0].Feet} {Watch.Poses[0].Health.FallenFor}");
             if(solo)
             {
@@ -129,22 +129,22 @@ namespace PirateGame
                 if(view) Verify(stream && pours==1 && slaps==0 && shouts==0,"pour before contact");
                 pitch=-15;
                 yield return new WaitForSeconds(.2f);
-                Verify(!Reviving && Bag[2].Count==2,"looking away cancels");
+                Verify(!Reviving && Bag[1].Count==2,"looking away cancels");
                 if(view) Verify(!stream.isPlaying && slaps==0 && shouts==0,"stop interrupted pour");
                 pitch=Quaternion.LookRotation(direction).eulerAngles.x;
                 yield return new WaitForSeconds(.3f);
                 Verify(Reviving,"retry");
                 testTreat=false;
                 yield return new WaitForSeconds(.2f);
-                Verify(!Reviving && Bag[2].Count==2,"release cancels");
+                Verify(!Reviving && Bag[1].Count==2,"release cancels");
                 testTreat=true;
                 yield return new WaitForSeconds(.3f);
                 Verify(Reviving,"start before holster");
-                Equip(2);
+                Equip(1);
                 testTreat=false;
                 yield return new WaitForSeconds(.2f);
-                Verify(!Reviving && !FocusedRevive && Bag[2].Count==2,"holster cancels");
-                Equip(2);
+                Verify(!Reviving && !FocusedRevive && Bag[1].Count==2,"holster cancels");
+                Equip(1);
             }
             bool film=view && solo && HasFlag("-filmRevive");
             // Capture every 20 ms simulation step, including cheek contact.
@@ -230,7 +230,7 @@ namespace PirateGame
                         lastX=x;
                     }
                 }
-                if(solo && t<4.95f) Verify(Watch.Poses[0].Health.Dead && Bag[2].Count==2,"five seconds required");
+                if(solo && t<4.95f) Verify(Watch.Poses[0].Health.Dead && Bag[1].Count==2,"five seconds required");
                 if(film && shot>=2 && shot<=4 && t>=moments[shot])
                 {
                     var frameOfHand=firstPerson.CastingAngle;
@@ -241,7 +241,7 @@ namespace PirateGame
                 }
                 if(view && shot<moments.Length && t>=moments[shot]) view.Capture("Revive"+shot++);
                 if(film) view.Capture("Rum"+(frame++).ToString("D3"));
-                if(Bag[2].Count==1) paid=true;
+                if(Bag[1].Count==1) paid=true;
                 if(!solo && !Watch.Poses[0].Health.Dead) break;
             }
             testTreat=false;
@@ -264,7 +264,7 @@ namespace PirateGame
                     "quick cheek slap, short follow-through and snap back");
             }
             if(view && bend>0) Debug.Log($"Rum grip peak wrist bend {bend:F1} degrees");
-            Verify(Watch.Poses[0].Health.HP==50 && (!solo || paid && Bag[2].Count==1),"hire returns on one bottle");
+            Verify(Watch.Poses[0].Health.HP==50 && (!solo || paid && Bag[1].Count==1),"hire returns on one bottle");
             if(solo)
             {
                 // Repeat against a forward fall and spend the last bottle.
@@ -276,7 +276,7 @@ namespace PirateGame
                 yield return new WaitForSeconds(2.6f);
                 if(view) view.Capture("TurnedOver");
                 yield return new WaitForSeconds(2.8f);
-                Verify(Watch.Poses[0].Health.HP==50 && Equipped==-1 && Bag[2].Empty &&
+                Verify(Watch.Poses[0].Health.HP==50 && Equipped==-1 && Bag[1].Empty &&
                     !Reviving && !FocusedRevive,"last bottle, no repeat on a living hand");
                 testTreat=false;
                 if(view)

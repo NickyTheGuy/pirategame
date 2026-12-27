@@ -95,7 +95,7 @@ namespace PirateGame
 
         internal void Equip(int slot)
         {
-            if(Carrying || inspecting!=0 || Bag==null || (uint)slot>=Inventory.Keys) return;
+            if(Carrying || inspecting!=0 || Bag==null || (uint)slot>=Bag.KeyCount) return;
             if(!Bag[slot].Empty)
             {
                 bool wasDrawn=Stack.Drawn(InHand);
@@ -129,7 +129,8 @@ namespace PirateGame
                 else if(!InventoryOpen && (keys.eKey.wasPressedThisFrame || (!WeaponDrawn && mouse?.leftButton.wasPressedThisFrame==true))
                     && UnityEngine.Cursor.lockState==CursorLockMode.Locked && !FocusedRevive && !UseCargo() && FocusedChest)
                     OpenInventory(true);
-                for(int i=0;i<Inventory.Keys;i++)
+                int keyCount=Bag?.KeyCount ?? 0;
+                for(int i=0;i<keyCount;i++)
                     if(keys[Key.Digit1+i].wasPressedThisFrame)
                     {
                         if(InventoryOpen) inventoryPanel.Number(i);

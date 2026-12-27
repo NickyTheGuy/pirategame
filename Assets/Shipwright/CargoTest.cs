@@ -114,7 +114,7 @@ namespace PirateGame
             if(!first.Empty) Verify(TakeGood(0),"race for the same planks");
             while((waitingMove || !OpenCargo.Contents[0].Empty) && Time.realtimeSinceStartup<until) yield return null;
             Verify(!waitingMove && OpenCargo.Contents[0].Empty && OpenCargo.Contents[1].Kind==Item.Linen &&
-                (Bag[7].Empty || Bag[7].Kind==Item.Planks && Bag[7].Count==first.Count),"shared withdrawal");
+                (Bag[FreePack].Empty || Bag[FreePack].Kind==Item.Planks && Bag[FreePack].Count==first.Count),"shared withdrawal");
             int before=CountWood(Bag);
             Debug.Log("Network cargo planks "+before);
             Verify(!BreakDownCargo(),"cannot dismantle with linen inside");

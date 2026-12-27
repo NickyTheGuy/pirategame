@@ -30,7 +30,7 @@ namespace PirateGame
                 for(int j=0;j<Chest.Capacity;j++) if(Chest[j].Kind==grades[i]) copies+=Chest[j].Count;
                 Verify(copies==1 && Chest[i].Kind==grades[i] && Chest[3+i].Kind==(Item)((int)Item.Musket+i),
                     "one of each, muskets unchanged");
-                Verify(MoveItem(Inventory.Personal+i,2+i) && Bag[2+i].Kind==grades[i],"trade a pistol for a cutlass");
+                if(i>0) Verify(MoveItem(Inventory.Personal+i,FreePack+i),"pack alternate cutlass");
             }
             CloseInventory();
             var target=Range.Practice;
@@ -74,14 +74,20 @@ namespace PirateGame
             if(study) Time.captureFramerate=30;
             for(int i=0;i<3;i++)
             {
-                Equip(i+2);
+                if(i==0) Equip(Inventory.Melee);
+                else
+                {
+                    Verify(OpenInventory(false) && MoveItem(FreePack+i,Inventory.Melee),"change cutlass grade");
+                    CloseInventory();
+                }
+                Verify(InHand==grades[i],"one melee slot");
                 yield return new WaitForSeconds(.37f);
                 Verify(WeaponDrawn && !SightingFirearm && (!view || me.Display.Visible && me.Display.Shown==grades[i]),
                     "visible cutlass");
                 if(view) view.Capture("Cutlass"+(i+1));
                 if(i==0)
                 {
-                    var parry=new FirearmInput { Action=FirearmAction.Parry,Slot=2,Revision=Bag.Revision };
+                    var parry=new FirearmInput { Action=FirearmAction.Parry,Slot=Inventory.Melee,Revision=Bag.Revision };
                     Verify(ApplyFirearm(LocalId,parry) && !ApplyFirearm(LocalId,parry),"no repeat parry");
                     Verify(!Parry(me,Vector3.back),"raising the blade takes time");
                     yield return new WaitForSeconds(.15f);
@@ -106,7 +112,7 @@ namespace PirateGame
                     yield return new WaitForSeconds(.08f);
                     Verify(!me.Weapon.Guarding,"release lowers guard");
                 }
-                var cut=new FirearmInput{Slot=i+2,Direction=Quaternion.Euler(11,0,0)*Vector3.forward,
+                var cut=new FirearmInput{Slot=Inventory.Melee,Direction=Quaternion.Euler(11,0,0)*Vector3.forward,
                     Action=FirearmAction.Fire,Revision=Bag.Revision,Aiming=true};
                 cut.Revision--;
                 Verify(!ApplyFirearm(LocalId,cut),"stale swing rejected");
@@ -117,7 +123,7 @@ namespace PirateGame
                 if(study && i==2) yield return CaptureGrip(0,8);
                 else yield return new WaitForSeconds(.27f);
                 Verify(target[0].Health.HP==100-damage[i] && !target[0].Health.Bullet.Present &&
-                    me.Thrusts==i+1 && me.Shots==0 && !Bag[i+2].Spent,"grade damage once with no ammunition");
+                    me.Thrusts==i+1 && me.Shots==0 && !Bag[Inventory.Melee].Spent,"grade damage once with no ammunition");
                 if(view) view.Capture("CutlassStrike"+(i+1));
                 if(study && i==2) yield return CaptureGrip(8,20);
                 else yield return new WaitForSeconds(.4f);
@@ -142,17 +148,17 @@ namespace PirateGame
             Verify(!WeaponDrawn && (!view || !me.Display.Visible),"holster");
             me.Pose.Feet=ChestTestPosition;
             yield return new WaitForSeconds(.27f);
-            Verify(OpenInventory(true) && MoveItem(2,Inventory.Personal+3),"take musket");
+            Verify(OpenInventory(true) && !MoveItem(Inventory.Melee,Inventory.Rifle),"typed weapon keys");
             CloseInventory();
-            Equip(2);
+            Equip(Inventory.Rifle);
             yield return new WaitForSeconds(.28f);
             Verify(InHand==Item.Musket && (!view || me.Display.Shown==InHand),"return to a long arm");
-            Verify(OpenInventory(true) && MoveItem(2,Inventory.Personal+3),"restore blade");
+            Equip(Inventory.Melee);
+            Verify(OpenInventory(true) && MoveItem(Inventory.Melee,Inventory.Personal),"restore blade");
             CloseInventory();
             yield return new WaitForSeconds(.28f);
-            Verify(InHand==Item.Cutlass && (!view || me.Display.Shown==InHand),"replace equipped musket");
-            Verify(OpenInventory(true) && MoveItem(2,Inventory.Personal),"return blade");
-            CloseInventory();
+            Verify(InHand==Item.Cutlass && (!view || me.Display.Shown==InHand),"replace equipped cutlass");
+            Equip(Inventory.Pistol);
             yield return new WaitForSeconds(.28f);
             Verify(InHand==Item.Flintlock && (!view || me.Display.Shown==InHand),"pistol grip restored");
             me.Health.CannonHit(Vector3.right);
@@ -179,7 +185,7 @@ namespace PirateGame
             Verify(MoveItem(slot,4),"request officer cutlass");
             while((waitingMove || Chest[2].Kind==Item.OfficerCutlass) && Time.realtimeSinceStartup<limit) yield return null;
             bool won=Bag[4].Kind==Item.OfficerCutlass;
-            Verify(!waitingMove && Chest[2].Kind==Item.OfficerFlintlock,"single shared swap");
+            Verify(!waitingMove && Chest[2].Kind==Item.Cutlass,"single shared swap");
             CloseInventory();
             var me=crew[LocalId];
             Sailor other=null;
@@ -249,7 +255,7 @@ namespace PirateGame
             Verify(OpenInventory(true),"return to chest");
             if(won) Verify(MoveItem(4,slot),"return sword");
             while((waitingMove || Chest[2].Kind!=Item.OfficerCutlass) && Time.realtimeSinceStartup<limit) yield return null;
-            Verify(Chest[2].Kind==Item.OfficerCutlass && Chest.Revision==2 && Bag[4].Kind==Item.OfficerFlintlock,
+            Verify(Chest[2].Kind==Item.OfficerCutlass && Chest.Revision==2 && Bag[4].Kind==Item.Cutlass,
                 "returned once");
             Debug.Log("Network cutlass test passed. Took officer cutlass "+won);
             yield return new WaitForSeconds(.6f);

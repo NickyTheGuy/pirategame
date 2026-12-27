@@ -29,12 +29,12 @@ namespace PirateGame
             box.Data.Slot=0;
             Verify(!Break(1) && !stores.BreakDown(1,0,bag,chest,Vector3.zero),"stale and distant salvage");
             Verify(bag.TakeFrom(Inventory.Parcel(new Stack(Item.Planks,19)),0,false),"partial pack");
-            while(bag.Used(Inventory.Keys,Inventory.Pack)<Inventory.Pack)
+            while(bag.Used(Inventory.PackStart,Inventory.Pack)<Inventory.Pack)
                 Verify(bag.TakeFrom(Inventory.Parcel(new Stack(Item.Linen,20)),0,false),"fill the pack");
             Verify(Inventory.Move(chest,Inventory.PlankSlot,chest,chest.LootStart+3,true) &&
                 Inventory.RecoverPlanks(2,bag,chest) && chest[Inventory.PlankSlot].Count==20 &&
                 chest[chest.LootStart+3].Count==1,"salvage fills pack and reserved stack before spare");
-            for(int i=Inventory.Keys;i<bag.Capacity;i++)
+            for(int i=Inventory.PackStart;i<bag.Capacity;i++)
                 if(bag[i].Kind==Item.Planks) Verify(Inventory.Move(bag,i,Inventory.Parcel(),0,true),"one free space");
             for(int i=chest.LootStart+3;i<chest.Capacity;i++)
                 Verify(Inventory.Move(Inventory.Parcel(new Stack(Item.Planks,20)),0,chest,i),"fill sea chest");
@@ -76,7 +76,7 @@ namespace PirateGame
                 if(pass==1)
                 {
                     Verify(Bag.TakeFrom(Inventory.Parcel(new Stack(Item.Planks,18)),0,false),"leave one plank space");
-                    while(Bag.Used(Inventory.Keys,Inventory.Pack)<Inventory.Pack)
+                    while(Bag.Used(Inventory.PackStart,Inventory.Pack)<Inventory.Pack)
                         Verify(Bag.TakeFrom(Inventory.Parcel(new Stack(Item.Linen,20)),0,false),"crowd the pack");
                     inventorySettings.targetTexture=null;
                     Destroy(target);

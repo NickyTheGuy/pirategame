@@ -217,14 +217,14 @@ namespace PirateGame.Shipwright
                         "aim high with low hole present");
                 }
                 yield return Capture("HullLow");
-                Check(Inventory.Move(deck.Chest,Inventory.PlankSlot,deck.Bag,7),"move planks to pack");
+                Check(Inventory.Move(deck.Chest,Inventory.PlankSlot,deck.Bag,DeckSession.FreePack),"move planks to pack");
                 held = HullDamage.Repair;
                 yield return new WaitForSeconds(.4f);
                 Check(hull.Sections[4].Worker==0 && hull.Sections[4].Progress==0 && hull.Sections[4].Holes==3,
                     "no station repair with private planks");
                 Check(deck.ShipPlanks==0 && deck.ShipLinen==20 && !deck.FocusedRepair,"out of planks");
                 yield return Capture("OutOfPlanks");
-                Check(Inventory.Move(deck.Bag,7,deck.Chest,Inventory.PlankSlot),"restock planks");
+                Check(Inventory.Move(deck.Bag,DeckSession.FreePack,deck.Chest,Inventory.PlankSlot),"restock planks");
                 yield return new WaitForSeconds(hull.PatchSeconds + .1f);
                 held = 0;
                 // A crest can still wash over the two high holes. Check a full dry interval.

@@ -140,7 +140,7 @@ namespace PirateGame
             var practice=Range.Practice;
             var feet=practice[0].Feet;
             me.Pose.Feet=feet-Vector3.forward*2.22f;
-            Equip(3);
+            Equip(Inventory.BaseKeys);
             command.Yaw=0;
             pitch=10;
             yield return new WaitForSeconds(.7f);
@@ -165,7 +165,7 @@ namespace PirateGame
                 if(frame==85)
                 {
                     Verify(!practice[0].Reaction.Active && !practice[0].Health.Disabled,"recovered from pistol wound");
-                    Equip(4);
+                    Equip(Inventory.BaseKeys+1);
                 }
                 if(frame==105)
                 {

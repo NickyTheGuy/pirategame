@@ -89,7 +89,7 @@ namespace PirateGame
             for(int i=0;i<3;i++)
             {
                 Verify(Chest[3+i].Kind==(Item)((int)Item.Musket+i) && !Chest[3+i].Spent,"loaded in chest");
-                Verify(MoveItem(FirstMusket+i,i+2) && Chest[3+i].Gear,"swap pistol for musket");
+                if(i>0) Verify(MoveItem(FirstMusket+i,FreePack+i),"pack alternate musket");
             }
             CloseInventory();
             me.Pose.Feet=DeckLayout.Spawn(LocalId);
@@ -97,7 +97,13 @@ namespace PirateGame
             int balls=Chest[Chest.Armory].Count;
             for(int i=0;i<3;i++)
             {
-                Equip(i+2);
+                if(i==0) Equip(Inventory.Rifle);
+                else
+                {
+                    Verify(OpenInventory(false) && MoveItem(FreePack+i,Inventory.Rifle),"change musket grade");
+                    CloseInventory();
+                }
+                Verify(InHand==(Item)((int)Item.Musket+i) && !Bag[Inventory.Rifle].Spent,"fresh musket");
                 command.Yaw=i==0 ? 281 : 10;
                 pitch=i==0 ? 8 : 4;
                 yield return new WaitForSeconds(.45f);
@@ -109,10 +115,10 @@ namespace PirateGame
                 yield return new WaitForSeconds(.25f);
                 RequestFirearm(FirearmAction.Fire);
                 testSight=false;
-                Verify(Bag[i+2].Spent && me.Shots==i+1,"service and fine fire independently");
+                Verify(Bag[Inventory.Rifle].Spent && me.Shots==i+1,"service and fine fire independently");
                 RequestFirearm(FirearmAction.Fire);
                 yield return new WaitForSeconds(.69f);
-                Verify(Bag[i+2].Spent && me.Thrusts==i+1,"empty service and fine accept a thrust");
+                Verify(Bag[Inventory.Rifle].Spent && me.Thrusts==i+1,"empty service and fine accept a thrust");
             }
 
             int previousShots=me.Shots, previousThrusts=me.Thrusts;
@@ -150,7 +156,7 @@ namespace PirateGame
             Verify(me.Weapon.Stock && target[0].Health.HP==100,"commit close stock before contact");
             yield return new WaitForSeconds(.18f);
             if(view) view.Capture("MusketStock");
-            Verify(target[0].Health.HP==85 && target[0].Health.Staggered && !Bag[4].Spent,"loaded stock deals 15");
+            Verify(target[0].Health.HP==85 && target[0].Health.Staggered && !Bag[Inventory.Rifle].Spent,"loaded stock deals 15");
             yield return new WaitForSeconds(.52f);
             Verify(me.Pose.Feet.z<stockStart-.15f && target[0].Feet.z>here.z+.27f && target[0].Feet.z<=here.z+.35f &&
                 !target[0].Health.Disabled && !me.Weapon.Stock && target[0].Health.Travel==Vector3.zero &&
@@ -176,7 +182,7 @@ namespace PirateGame
             yield return new WaitForSeconds(.21f);
             if(view) view.Capture("Bayonet");
             Verify(me.Thrusts==previousThrusts+1 && target[0].Health.HP==65 && !target[0].Health.Bullet.Present &&
-                !Bag[4].Spent,"one loaded thrust deals 35 without a bullet hole");
+                !Bag[Inventory.Rifle].Spent,"one loaded thrust deals 35 without a bullet hole");
             yield return new WaitForSeconds(.48f);
             target[0].Health=default;
             target[0].Feet=here;
@@ -189,7 +195,7 @@ namespace PirateGame
             if(view) { view.Capture("MusketAim"); yield return new WaitForSeconds(.15f); }
             RequestFirearm(FirearmAction.Fire);
             RequestFirearm(FirearmAction.Fire);
-            Verify(me.Shots==previousShots+1 && Bag[4].Spent && target[0].Health.HP==25 &&
+            Verify(me.Shots==previousShots+1 && Bag[Inventory.Rifle].Spent && target[0].Health.HP==25 &&
                 target[0].Health.Bullet.Present,"one aimed shot leaves a wound");
             if(view)
             {
@@ -219,31 +225,31 @@ namespace PirateGame
             if(view) Verify(!me.Display.HandlingSound,"thrust stops the ramrod sound");
             yield return new WaitForSeconds(.58f);
             Verify(target[0].Health.Dead && me.Thrusts==previousThrusts+2 && me.Weapon.Remaining==0 &&
-                Bag[4].Spent && LocalHealth.HP==100,"thrust interrupts reload and finishes target");
+                Bag[Inventory.Rifle].Spent && LocalHealth.HP==100,"thrust interrupts reload and finishes target");
             RequestFirearm(FirearmAction.Reload);
-            Equip(3);
-            Verify(Bag[4].Spent && me.Weapon.Remaining==0,"switch cancels reload");
+            Equip(Inventory.Pistol);
+            Verify(Bag[Inventory.Rifle].Spent && me.Weapon.Remaining==0,"switch cancels reload");
             me.Pose.Feet=ChestTestPosition;
-            Verify(OpenInventory(true) && MoveItem(4,17) && Chest[2].Spent &&
-                MoveItem(17,4) && Bag[4].Spent,"stow empty, retrieve empty");
+            Verify(OpenInventory(true) && MoveItem(Inventory.Rifle,Inventory.Personal+2) && Chest[2].Spent &&
+                MoveItem(Inventory.Personal+2,Inventory.Rifle) && Bag[Inventory.Rifle].Spent,"stow empty, retrieve empty");
             CloseInventory();
             me.Pose.Feet=DeckLayout.Spawn(LocalId);
-            Equip(4);
+            Equip(Inventory.Rifle);
             testSight=true;
             RequestFirearm(FirearmAction.Reload);
             yield return new WaitForSeconds(MusketReload-.5f);
             RequestFirearm(FirearmAction.Fire);
-            Verify(me.Shots==previousShots+1 && Bag[4].Spent,"cannot shoot early");
+            Verify(me.Shots==previousShots+1 && Bag[Inventory.Rifle].Spent,"cannot shoot early");
             yield return new WaitForSeconds(.62f);
             RequestFirearm(FirearmAction.Fire);
-            Verify(me.Shots==previousShots+2 && Bag[4].Spent && Chest[Chest.Armory].Count==balls,"free reload and second shot");
+            Verify(me.Shots==previousShots+2 && Bag[Inventory.Rifle].Spent && Chest[Chest.Armory].Count==balls,"free reload and second shot");
             testSight=false;
             RequestFirearm(FirearmAction.Fire);
-            Equip(3);
+            Equip(Inventory.Pistol);
             yield return new WaitForSeconds(.7f);
             Verify(me.Thrusts==previousThrusts+2,"holstering cancels pending hit");
             me.Health.CannonHit(Vector3.right);
-            Verify(!ApplyFirearm(LocalId,new FirearmInput { Slot=3,Revision=Bag.Revision,
+            Verify(!ApplyFirearm(LocalId,new FirearmInput { Slot=Inventory.Pistol,Revision=Bag.Revision,
                 Action=FirearmAction.Fire,Direction=Vector3.forward,Aiming=true }),"no shots while stunned");
             Leave();
             Verify(Chest[3].Kind==Item.Musket && !Chest[5].Spent && Range.Practice==null,"reset musket stores");
@@ -264,10 +270,10 @@ namespace PirateGame
         {
             Verify(crew.Count==2 && OpenInventory(true),"both clients at the chest");
             const int slot=FirstMusket+2;
-            Verify(MoveItem(slot,4),"request officer musket");
+            Verify(MoveItem(slot,Inventory.Rifle),"request officer musket");
             while((waitingMove || Chest[5].Kind==Item.OfficerMusket) && Time.realtimeSinceStartup<limit) yield return null;
-            bool won=Bag[4].Kind==Item.OfficerMusket;
-            Verify(!waitingMove && Chest[5].Kind==Item.OfficerFlintlock,"shared swap visible");
+            bool won=Bag[Inventory.Rifle].Kind==Item.OfficerMusket;
+            Verify(!waitingMove && Chest[5].Kind==Item.Musket,"shared swap visible");
             CloseInventory();
             var me=crew[LocalId];
             Sailor other=null;
@@ -277,7 +283,7 @@ namespace PirateGame
             pitch=11;
             if(won)
             {
-                Equip(4);
+                Equip(Inventory.Rifle);
                 command.Yaw+=60;
             }
             yield return new WaitForSeconds(.84f);
@@ -295,7 +301,7 @@ namespace PirateGame
                 RequestFirearm(FirearmAction.Fire);
                 RequestFirearm(FirearmAction.Fire);
             }
-            while((weapon.Shots==0 || !weapon.Weapon.Spent || (won && !Bag[4].Spent)) &&
+            while((weapon.Shots==0 || !weapon.Weapon.Spent || (won && !Bag[Inventory.Rifle].Spent)) &&
                 Time.realtimeSinceStartup<limit) yield return null;
             Verify(weapon.Shots==1 && weapon.Weapon.Spent,"one replicated shot");
             if(won) testGuard=true;
@@ -339,7 +345,7 @@ namespace PirateGame
                 Verify(weapon.Display.WristGap<.006f,$"other player loading, wrists {weapon.Display.WristGap:F4} m");
                 view.Capture("CrewMusketReload");
             }
-            while((weapon.Weapon.Spent || (won && Bag[4].Spent)) && Time.realtimeSinceStartup<limit) yield return null;
+            while((weapon.Weapon.Spent || (won && Bag[Inventory.Rifle].Spent)) && Time.realtimeSinceStartup<limit) yield return null;
             Verify(!weapon.Weapon.Spent && weapon.Shots==1 && weapon.Thrusts==1,"shared reload");
             var start=weapon.Pose.Feet;
             if(won)
@@ -363,10 +369,10 @@ namespace PirateGame
                 Vector3.Dot(weapon.Pose.Feet-start,(start-StockTarget).normalized)>.12f &&
                 me.Health.HP==100 && other.Health.HP==100,"shared stock separates attacker and spares crew");
             Verify(OpenInventory(true),"reopen chest");
-            if(won) Verify(MoveItem(4,slot),"return musket");
+            if(won) Verify(MoveItem(Inventory.Rifle,slot),"return musket");
             while((waitingMove || Chest[5].Kind!=Item.OfficerMusket) && Time.realtimeSinceStartup<limit) yield return null;
             Verify(Chest[5].Kind==Item.OfficerMusket && !Chest[5].Spent && Chest.Revision==2 &&
-                Bag[4].Kind==Item.OfficerFlintlock,"exactly one returned, no duplicate");
+                Bag[Inventory.Rifle].Kind==Item.Musket,"exactly one returned, no duplicate");
             Debug.Log("Network musket test passed. Took officer musket "+won);
             yield return new WaitForSeconds(.65f);
             Application.Quit();

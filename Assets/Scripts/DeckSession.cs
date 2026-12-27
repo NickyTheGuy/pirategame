@@ -348,8 +348,6 @@ namespace PirateGame
             if(solo && HasFlag("-audioDrill"))
             {
                 SetBoardingDrill();
-                Inventory.Move(Chest,0,Bag,2);
-                Inventory.Move(Chest,3,Bag,3);
                 command.Yaw=26;
             }
             if (solo && HasFlag("-rifleFireDrill"))

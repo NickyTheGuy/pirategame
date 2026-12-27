@@ -1,8 +1,10 @@
 namespace PirateGame
 {
     internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket, FineCutlass, OfficerCutlass,
-        Cocoa, Tobacco, Sugar, RumBottle, MusketAmmo, PistolAmmo, Planks, Linen, Ruby, Emerald, Sapphire }
-    internal enum Storage { Equipment, Pack, Armory, Cannonballs, Planks, Linen, Loot }
+        Cocoa, Tobacco, Sugar, RumBottle, MusketAmmo, PistolAmmo, Planks, Linen, Ruby, Emerald, Sapphire,
+        Hat, Shirt, Pants, Shoes, PistolHolster }
+    internal enum Storage { Pack, Armory, Cannonballs, Planks, Linen, Loot,
+        Tool, Pistol, Rifle, Melee, Hat, Shirt, Pants, Shoes, Accessory }
 
     // A move exchanges complete stacks unless it is a split or the two stacks combine.
     internal readonly struct Stack
@@ -21,9 +23,18 @@ namespace PirateGame
         internal static bool IsFirearm(Item item) => IsMusket(item) || item is Item.Flintlock or Item.FineFlintlock or Item.OfficerFlintlock;
         internal static bool IsCutlass(Item item) => item is Item.Cutlass or Item.FineCutlass or Item.OfficerCutlass;
         internal static bool IsWeapon(Item item) => IsFirearm(item) || IsCutlass(item);
-        internal bool Gear => Kind>=Item.Spyglass && Kind<=Item.Compass || IsWeapon(Kind);
+        // All variants of an item share a fit, independent of their finish or charge.
+        internal Storage Fit => Kind switch {
+            Item.Spyglass or Item.Lantern or Item.Compass or Item.RumBottle => Storage.Tool,
+            Item.Hat => Storage.Hat, Item.Shirt => Storage.Shirt,
+            Item.Pants => Storage.Pants, Item.Shoes => Storage.Shoes,
+            Item.PistolHolster => Storage.Accessory,
+            _ => IsMusket(Kind) ? Storage.Rifle : IsFirearm(Kind) ? Storage.Pistol :
+                IsCutlass(Kind) ? Storage.Melee : Storage.Pack
+        };
+        internal bool Gear => Equippable && Kind!=Item.RumBottle;
         internal static bool Drawn(Item kind) => kind==Item.RumBottle || IsWeapon(kind);
-        internal bool Equippable => Gear || Kind==Item.RumBottle;
+        internal bool Equippable => Fit!=Storage.Pack;
         internal const int GoodsLimit=20;
         internal int Limit => Gear ? 1 : Kind==Item.Cannonball ? 50 : GoodsLimit;
         internal string Name => Kind switch {
@@ -33,6 +44,7 @@ namespace PirateGame
             Item.OfficerFlintlock => "Officer’s pistol",
             Item.Musket => "Service musket", Item.FineMusket => "Fine musket",
             Item.OfficerMusket => "Officer’s musket",
+            Item.PistolHolster => "Multi-pistol holster",
             Item.Cannonball => "Cannonballs", Item.Coins => "Gold coins", Item.Empty => "",
             Item.RumBottle => "Rum bottle", Item.MusketAmmo => "Musket ammo", Item.PistolAmmo => "Pistol ammo",
             Item.Ruby => "Ruby", Item.Emerald => "Emerald", Item.Sapphire => "Sapphire",
@@ -42,7 +54,11 @@ namespace PirateGame
 
     internal sealed class Inventory
     {
-        internal const int Keys=5, Pack=10, Personal=Keys+Pack, BaseLoot=5;
+        // Slot IDs stay fixed when an accessory comes off. Only active keys can be drawn.
+        internal const int Pistol=2, Rifle=3, Melee=4, BaseKeys=5, HolsterKeys=2;
+        internal const int PackStart=BaseKeys+HolsterKeys, Pack=10, Clothing=PackStart+Pack;
+        internal const int Accessories=Clothing+4, AccessoryCount=5, Personal=Accessories+AccessoryCount;
+        internal const int BaseLoot=5;
         internal const int JackalArms=9, JackalBalls=2;
         internal const int PlankSlot=JackalArms+JackalBalls, LinenSlot=PlankSlot+1;
         internal readonly int Armory, Cannonballs, LootStart;
@@ -68,7 +84,13 @@ namespace PirateGame
             return inv;
         }
 
-        int GoodsStart => Armory==0 ? Keys : Armory+Cannonballs;
+        bool IsSailor => Armory==0 && Capacity==Personal;
+        int GoodsStart => IsSailor ? PackStart : Armory+Cannonballs;
+        int GoodsEnd => IsSailor ? Clothing : Capacity;
+        internal int Holster => IsSailor ? System.Array.FindIndex(slots,Accessories,AccessoryCount,
+            s=>s.Kind==Item.PistolHolster) : -1;
+        internal int KeyCount => Holster<0 ? BaseKeys : BaseKeys+HolsterKeys;
+        internal bool HasSidearms => Used(BaseKeys,HolsterKeys)>0;
 
         // The Jackal keeps a dedicated stack of each material ahead of general loot.
         internal int SupplySlot(Item kind)
@@ -105,7 +127,7 @@ namespace PirateGame
         internal int RoomFor(Stack goods)
         {
             int space=0;
-            for(int i=GoodsStart;i<Capacity;i++)
+            for(int i=GoodsStart;i<GoodsEnd;i++)
                 if((slots[i].Empty || slots[i].Kind==goods.Kind) && Accepts(i,goods))
                     space+=goods.Limit-slots[i].Count;
             return space;
@@ -124,7 +146,7 @@ namespace PirateGame
         }
 
         internal bool TakeFrom(Inventory prize,int index,bool single) =>
-            Capacity==Personal && prize.Capacity==ParcelSlots && (uint)index<ParcelSlots &&
+            IsSailor && prize.Capacity==ParcelSlots && (uint)index<ParcelSlots &&
             !prize[index].Empty && FillFrom(prize,index,single);
 
         // Merge before filling an empty slot. Never swap or touch equipment.
@@ -135,7 +157,7 @@ namespace PirateGame
             bool moved=reserved>=0 && Move(prize,index,this,reserved,single);
             if(moved && (single || prize[index].Empty)) return true;
             for(int pass=0;pass<2;pass++)
-            for(int i=Armory==0 ? Keys : LootStart;i<Capacity;i++)
+            for(int i=IsSailor ? PackStart : LootStart;i<GoodsEnd;i++)
             {
                 if(pass==0 ? slots[i].Kind!=kind : !slots[i].Empty) continue;
                 if(!Move(prize,index,this,i,single)) continue;
@@ -150,11 +172,14 @@ namespace PirateGame
             var bag=new Inventory(0,0,Personal);
             bag.slots[0]=new Stack(Item.Spyglass);
             bag.slots[1]=new Stack(Item.Lantern);
-            bag.slots[2]=new Stack(Item.Flintlock);
-            bag.slots[3]=new Stack(Item.FineFlintlock);
-            bag.slots[4]=new Stack(Item.OfficerFlintlock);
-            bag.slots[Keys]=new Stack(Item.Compass);
-            bag.slots[Keys+1]=new Stack(Item.Coins,4);
+            bag.slots[Pistol]=new Stack(Item.Flintlock);
+            bag.slots[Rifle]=new Stack(Item.Musket);
+            bag.slots[Melee]=new Stack(Item.Cutlass);
+            bag.slots[Accessories]=new Stack(Item.PistolHolster);
+            bag.slots[BaseKeys]=new Stack(Item.FineFlintlock);
+            bag.slots[BaseKeys+1]=new Stack(Item.OfficerFlintlock);
+            bag.slots[PackStart]=new Stack(Item.Compass);
+            bag.slots[PackStart+1]=new Stack(Item.Coins,4);
             return bag;
         }
 
@@ -185,7 +210,15 @@ namespace PirateGame
 
         internal Storage Group(int slot)
         {
-            if(Armory==0) return Capacity==Personal && slot<Keys ? Storage.Equipment : Storage.Pack;
+            if(IsSailor) return slot switch {
+                0 or 1 => Storage.Tool, Rifle => Storage.Rifle, Melee => Storage.Melee,
+                < PackStart => Storage.Pistol,
+                < Clothing => Storage.Pack,
+                Clothing => Storage.Hat, Clothing+1 => Storage.Shirt,
+                Clothing+2 => Storage.Pants, Clothing+3 => Storage.Shoes,
+                _ => Storage.Accessory
+            };
+            if(Armory==0) return Storage.Pack;
             if(slot<Armory) return Storage.Armory;
             if(slot<Armory+Cannonballs) return Storage.Cannonballs;
             if(slot>=LootStart) return Storage.Loot;
@@ -196,15 +229,27 @@ namespace PirateGame
         {
             if((uint)slot>=Capacity) return false;
             if(stack.Empty) return true;
-            return Group(slot) switch {
+            if(IsSailor && slot>=BaseKeys && slot<PackStart && slot>=KeyCount) return false;
+            var group=Group(slot);
+            return group switch {
                 Storage.Pack => true,
-                Storage.Equipment => stack.Equippable,
+                Storage.Armory => stack.Gear,
                 Storage.Cannonballs => stack.Kind==Item.Cannonball,
                 Storage.Planks => stack.Kind==Item.Planks,
                 Storage.Linen => stack.Kind==Item.Linen,
                 Storage.Loot => !stack.Gear && stack.Kind!=Item.Cannonball,
-                _ => stack.Gear
+                _ => group==stack.Fit
             };
+        }
+
+        // Check both sides of a swap. Sliding a worn holster to another accessory
+        // position keeps its keys active. Spare holsters never stack their grants.
+        string AccessoryError(int slot,Stack incoming,Inventory other,int otherSlot)
+        {
+            if(!IsSailor || slot<Accessories || other==this && otherSlot>=Accessories) return null;
+            if(incoming.Kind==Item.PistolHolster && Holster>=0) return "Already wearing a holster";
+            if(slots[slot].Kind==Item.PistolHolster && HasSidearms) return "Empty slots 6 and 7 first";
+            return null;
         }
 
         internal int Used(int start,int count)
@@ -234,23 +279,32 @@ namespace PirateGame
             return true;
         }
 
-        internal static bool Move(Inventory src,int from,Inventory dst,int to,bool single=false)
+        internal static string MoveError(Inventory src,int from,Inventory dst,int to,bool single=false)
         {
+            const string invalid="Incompatible or full slot";
             if(src==null || dst==null || (uint)from>=src.Capacity || (uint)to>=dst.Capacity ||
-               (src==dst && from==to)) return false;
+               (src==dst && from==to)) return invalid;
             var held=src[from];
             var other=dst[to];
-            if(held.Empty || !dst.Accepts(to,held)) return false;
-            if(other.Empty || held.Kind==other.Kind)
+            if(held.Empty || !dst.Accepts(to,held)) return invalid;
+            if(!other.Empty && (held.Kind==other.Kind && held.Spent==other.Spent
+                ? other.Count>=held.Limit : single || !src.Accepts(from,other))) return invalid;
+            return src.AccessoryError(from,other,dst,to) ?? dst.AccessoryError(to,held,src,from);
+        }
+
+        internal static bool Move(Inventory src,int from,Inventory dst,int to,bool single=false)
+        {
+            if(MoveError(src,from,dst,to,single)!=null) return false;
+            var held=src[from];
+            var other=dst[to];
+            if(other.Empty || held.Kind==other.Kind && held.Spent==other.Spent)
             {
                 int take=System.Math.Min(single ? 1 : held.Count,held.Limit-other.Count);
-                if(take<=0) return false;
                 src.slots[from]=new Stack(held.Kind,held.Count-take,held.Spent);
                 dst.slots[to]=new Stack(held.Kind,other.Count+take,held.Spent);
             }
             else
             {
-                if(single || !src.Accepts(from,other)) return false;
                 src.slots[from]=other;
                 dst.slots[to]=held;
             }
@@ -270,7 +324,7 @@ namespace PirateGame
         internal bool SpendRum(int slot)
         {
             if((uint)slot>=Capacity || slots[slot].Kind!=Item.RumBottle ||
-                (Armory==0 ? Capacity!=Personal || slot>=Keys : slot<LootStart)) return false;
+                (Armory==0 ? !IsSailor || slot>=KeyCount : slot<LootStart)) return false;
             slots[slot]=new Stack(Item.RumBottle,slots[slot].Count-1);
             Revision++;
             return true;

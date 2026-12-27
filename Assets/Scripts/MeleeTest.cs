@@ -36,13 +36,11 @@ namespace PirateGame
             check.Step(CharacterHealth.StunSeconds);
             Verify(check.StepMelee(.02f,true)==Vector3.zero,"no melee push after a cannon stun");
             me.Pose.Feet=start-Vector3.forward*1.19f;
-            Inventory.Move(Chest,0,Bag,2);
-            Inventory.Move(Chest,3,Bag,3);
-            Equip(2);
+            Equip(Inventory.Melee);
             pitch=10;
             yield return new WaitForSeconds(.5f);
 
-            var input=new FirearmInput { Slot=2,Revision=Bag.Revision,Action=FirearmAction.Fire,
+            var input=new FirearmInput { Slot=Inventory.Melee,Revision=Bag.Revision,Action=FirearmAction.Fire,
                 Direction=Vector3.forward,Buffer=true };
             me.MeleeCooldown=.151f;
             Verify(!ApplyFirearm(LocalId,input) && !me.Buffered.HasValue,"early click expires");
@@ -67,7 +65,7 @@ namespace PirateGame
             Verify(me.Buffered.HasValue,"bayonet queues");
             StepFirearm(LocalId,me,.1f);
             Verify(me.Weapon.Thrust==ThrustSeconds && !me.Buffered.HasValue,"one buffered bayonet");
-            Equip(2);
+            Equip(Inventory.Melee);
             StepFirearm(LocalId,me,ThrustSeconds-.1f);
             RequestFirearm(FirearmAction.Fire);
             Verify(me.Buffered.HasValue,"queue before interruption");
@@ -182,7 +180,7 @@ namespace PirateGame
             yield return new WaitForEndOfFrame();
             Verify(steel.TrailSegments>0 && steel.Clashes==0,"thrust draws a trail");
             view.Capture("PG-Test-Jab",1920);
-            Equip(2);
+            Equip(Inventory.Melee);
             yield return new WaitForSeconds(.2f);
             Verify(steel.TrailSegments==0,"no trail across swaps");
             partner[0].Action=Shipwright.TaskAtSea.Ready;
