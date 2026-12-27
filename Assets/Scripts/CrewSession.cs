@@ -53,7 +53,7 @@ namespace PirateGame.Shipwright
                 {
                     w.WriteValueSafe(h.Owner);
                     if(h.Owner==recipient) h.Bag.Write(w);
-                    else { w.WriteValueSafe(h.Outfit); w.WriteValueSafe(h.Attire); w.WriteValueSafe(h.Strap); w.WriteValueSafe(h.HasItems); }
+                    else { w.WriteValueSafe(h.Outfit); w.WriteValueSafe(h.Attire); w.WriteValueSafe(h.Strap); w.WriteValueSafe(h.NeedsUnloading); }
                 }
                 for(int j=0;j<4;j++)
                 {
@@ -96,7 +96,7 @@ namespace PirateGame.Shipwright
                     if(!h.PrivateBag && h.Owner!=recipient) h.Bag=Inventory.Hire();
                     h.PrivateBag=h.Owner!=recipient;
                     if(!h.PrivateBag) h.Bag.Read(r);
-                    else { r.ReadValueSafe(out h.PublicOutfit); r.ReadValueSafe(out h.PublicAttire); r.ReadValueSafe(out h.PublicStrap); r.ReadValueSafe(out h.PublicItems); }
+                    else { r.ReadValueSafe(out h.PublicOutfit); r.ReadValueSafe(out h.PublicAttire); r.ReadValueSafe(out h.PublicStrap); r.ReadValueSafe(out h.PublicUnload); }
                 }
                 for(int j=0;j<4;j++)
                 {

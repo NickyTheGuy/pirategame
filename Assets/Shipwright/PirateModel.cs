@@ -44,6 +44,15 @@ namespace PirateGame.Shipwright
         readonly int role;
         readonly Transform hips,cartridgeBox;
         readonly SkinnedMeshRenderer body;
+        // Hands, guard and tool logic also read pose weights. A retargeted rig
+        // needs these values but never needs the previous skinned mesh.
+        readonly float[] grips;
+        float GripWeight(int index) => grips!=null ? grips[index] : body.GetBlendShapeWeight(index);
+        void SetGrip(int index,float value)
+        {
+            if(grips!=null) grips[index]=value;
+            else body.SetBlendShapeWeight(index,value);
+        }
         readonly int freeHands, fingersL, fingersR;
         readonly int handleL,handleR,shotL,shotR,bottleGrip,slapGrip;
         readonly Joint rollL,rollR;
@@ -106,24 +115,27 @@ namespace PirateGame.Shipwright
                     name="Quarterdeck",mainTexture=Palette,color=Color.white,hideFlags=HideFlags.HideAndDontSave };
                 paint.SetFloat("_Smoothness",.22f);
             }
-            if(!wear) wear=Resources.Load<Shader>("CrewWear");
-            var parts=new Material[body.sharedMesh.subMeshCount];
-            for(int i=0;i<parts.Length;i++)
+            if(armsOnly || !Jackal(type))
             {
-                int slot=FabricSlot(type,i);
-                if(!wardrobe[slot])
+                if(!wear) wear=Resources.Load<Shader>("CrewWear");
+                var parts=new Material[body.sharedMesh.subMeshCount];
+                for(int i=0;i<parts.Length;i++)
                 {
-                    var fabric=wear && wear.isSupported ? new Material(wear) : new Material(paint);
-                    fabric.name=Fabrics[slot];
-                    fabric.mainTexture=Clothing(type,i);
-                    fabric.color=new Color(1.08f,1.075f,1.065f);
-                    fabric.hideFlags=HideFlags.HideAndDontSave;
-                    wardrobe[slot]=fabric;
+                    int slot=FabricSlot(type,i);
+                    if(!wardrobe[slot])
+                    {
+                        var fabric=wear && wear.isSupported ? new Material(wear) : new Material(paint);
+                        fabric.name=Fabrics[slot];
+                        fabric.mainTexture=Clothing(type,i);
+                        fabric.color=new Color(1.08f,1.075f,1.065f);
+                        fabric.hideFlags=HideFlags.HideAndDontSave;
+                        wardrobe[slot]=fabric;
+                    }
+                    parts[i]=wardrobe[slot];
                 }
-                parts[i]=wardrobe[slot];
+                body.sharedMaterials=parts;
+                body.localBounds=new Bounds(new Vector3(0,.14f,0),Vector3.one*2.5f);
             }
-            body.sharedMaterials=parts;
-            body.localBounds=new Bounds(new Vector3(0,.14f,0),Vector3.one*2.5f);
             var bones=body.bones;
             Joint Get(string name) => new(System.Array.Find(bones,b=>b.name==name),Root);
             Joint Cloth(string name)
@@ -164,8 +176,11 @@ namespace PirateGame.Shipwright
             if(!armsOnly && Jackal(type))
             {
                 body.enabled=false;
-                body.forceRenderingOff=true;
                 pirate=JackalRig.Create(body,Root);
+                grips=new float[body.sharedMesh.blendShapeCount];
+                for(int i=0;i<grips.Length;i++) grips[i]=body.GetBlendShapeWeight(i);
+                Object.Destroy(body);
+                body=null;
             }
         }
 
@@ -353,7 +368,7 @@ namespace PirateGame.Shipwright
         {
             void Set(int index,float value)
             {
-                if(body.GetBlendShapeWeight(index)!=value) body.SetBlendShapeWeight(index,value);
+                if(GripWeight(index)!=value) SetGrip(index,value);
             }
             curl=Mathf.Clamp(curl,0,100);
             Set(side>0 ? fingersL : fingersR,curl);
@@ -415,25 +430,25 @@ namespace PirateGame.Shipwright
         // Used by the camera drill to measure the actual skinned rig against
         // the drawn shaft after both the ship and the cannon have moved.
         internal bool HandsAt(float weight) => fingersL>=0 && fingersR>=0 &&
-            Mathf.Abs(body.GetBlendShapeWeight(fingersL)-weight)<.01f &&
-            Mathf.Abs(body.GetBlendShapeWeight(fingersR)-weight)<.01f;
+            Mathf.Abs(GripWeight(fingersL)-weight)<.01f &&
+            Mathf.Abs(GripWeight(fingersR)-weight)<.01f;
 
         Vector3 GripPoint(Joint hand,int side) => hand.bone.position+
             hand.bone.rotation*Quaternion.Inverse(hand.RestInModel)*(Palm(side)*Root.localScale.x);
 
         internal bool MusketDrawn => musket && musket.gameObject.activeInHierarchy;
         internal Transform Musket => musket;
-        internal bool CarryingProp => freeHands>=0 && body.GetBlendShapeWeight(freeHands)==0;
+        internal bool CarryingProp => freeHands>=0 && GripWeight(freeHands)==0;
         // Blender's HandL is the anatomical right. All four British rigs
         // shoulder on that side, with a separate pose for the trigger finger.
         bool ServiceGrip => !Jackal(role);
         int TriggerSide => ServiceGrip ? 1 : -1;
         Joint TriggerWrist => ServiceGrip ? handL : handR;
         Joint SupportWrist => ServiceGrip ? handR : handL;
-        internal float TriggerWeight => ServiceGrip ? body.GetBlendShapeWeight(triggerGrip) : 0;
+        internal float TriggerWeight => ServiceGrip ? GripWeight(triggerGrip) : 0;
         bool HoldingStock => ServiceGrip ? HandsAt(0) &&
-            body.GetBlendShapeWeight(supportGrip)+body.GetBlendShapeWeight(cradleGrip)>99 &&
-            TriggerWeight+body.GetBlendShapeWeight(smallGrip)+body.GetBlendShapeWeight(portGrip)>99 : HandsAt(100);
+            GripWeight(supportGrip)+GripWeight(cradleGrip)>99 &&
+            TriggerWeight+GripWeight(smallGrip)+GripWeight(portGrip)>99 : HandsAt(100);
         internal float MusketGap => MusketDrawn && HoldingStock ? Mathf.Max(
             Vector3.Distance(GripPoint(TriggerWrist,TriggerSide),musket.position),
             Vector3.Distance(GripPoint(SupportWrist,-TriggerSide),musket.TransformPoint(SupportGrip))) : float.PositiveInfinity;
@@ -582,14 +597,14 @@ namespace PirateGame.Shipwright
                 (1-AtDrill(.012f,.03f)+AtDrill(.978f,1));
             float paper=AtDrill(.125f,.156f)-AtDrill(.46f,.485f);
             float grip=AtDrill(.485f,ReloadBeat.Draw)-AtDrill(ReloadBeat.Stowed,.95f);
-            body.SetBlendShapeWeight(supportGrip,armed ? 100*(1-cradle) : 0);
-            body.SetBlendShapeWeight(cradleGrip,armed ? 100*cradle : 0);
-            body.SetBlendShapeWeight(portGrip,100*(seat-aim)*port);
-            body.SetBlendShapeWeight(smallGrip,100*(seat-aim)*(1-port));
-            body.SetBlendShapeWeight(triggerGrip,100*aim);
-            body.SetBlendShapeWeight(cockGrip,armed ? 100*AtLock : 0);
-            body.SetBlendShapeWeight(paperGrip,armed ? 100*paper : 0);
-            body.SetBlendShapeWeight(rodGrip,armed ? 100*grip : 0);
+            SetGrip(supportGrip,armed ? 100*(1-cradle) : 0);
+            SetGrip(cradleGrip,armed ? 100*cradle : 0);
+            SetGrip(portGrip,100*(seat-aim)*port);
+            SetGrip(smallGrip,100*(seat-aim)*(1-port));
+            SetGrip(triggerGrip,100*aim);
+            SetGrip(cockGrip,armed ? 100*AtLock : 0);
+            SetGrip(paperGrip,armed ? 100*paper : 0);
+            SetGrip(rodGrip,armed ? 100*grip : 0);
         }
 
         void CarryMusket(float elevation,float recoil,float since,float guard,float kneel,float lift)
@@ -721,7 +736,7 @@ namespace PirateGame.Shipwright
                 !(stain && stain.gameObject.activeSelf) && !alert.Active;
             bool onWatch=resting && role is PatrolGunner or Captain or Carpenter;
             bool prop=onWatch || (resting && role is JackalGunner or Physician);
-            if(freeHands>=0) body.SetBlendShapeWeight(freeHands,prop ? 0 : 100);
+            if(freeHands>=0) SetGrip(freeHands,prop ? 0 : 100);
             float t=time+role*.81f+Recruit*.37f;
             float wave=Mathf.Sin(t*2), sway=Mathf.Sin(t*.81f);
             float blend=1-Mathf.Exp(-15*dt);

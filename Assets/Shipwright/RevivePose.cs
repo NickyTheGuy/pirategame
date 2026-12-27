@@ -37,7 +37,7 @@ namespace PirateGame.Shipwright
             if(!Jackal(role)) return;
             eyelids??=new MaterialPropertyBlock();
             eyelids.SetFloat(Lids,amount);
-            body.SetPropertyBlock(eyelids,role==JackalGunner ? 2 : 4);
+            if(body) body.SetPropertyBlock(eyelids,role==JackalGunner ? 2 : 4);
         }
 
         void RememberPose()
@@ -139,8 +139,8 @@ namespace PirateGame.Shipwright
         {
             if(bottle==null || !bottle.Visible) return;
             bottle.Hide();
-            body.SetBlendShapeWeight(bottleGrip,0);
-            body.SetBlendShapeWeight(slapGrip,0);
+            SetGrip(bottleGrip,0);
+            SetGrip(slapGrip,0);
         }
 
         // Rig forward runs toward the thumb, down runs out to the fingertips.
@@ -190,7 +190,7 @@ namespace PirateGame.Shipwright
             turn=Quaternion.Slerp(turn,frame*Loose,release);
             Shape(1,0);
             float open=35+22*lift+15*wind+28*Ease(age,-.11f,-.008f)-41*Ease(age,.038f,.153f)-24*release;
-            body.SetBlendShapeWeight(slapGrip,open);
+            SetGrip(slapGrip,open);
 
             var wrist=pad-turn*PalmPad*Root.localScale.x;
             if(camera)
@@ -239,10 +239,10 @@ namespace PirateGame.Shipwright
 
             FreeArm(true);
             FreeArm(false);
-            if(freeHands>=0) body.SetBlendShapeWeight(freeHands,100);
+            if(freeHands>=0) SetGrip(freeHands,100);
             // Close around the twine and squeeze as the bottle tips.
             Shape(-1,100,.78f+.06f*pour);
-            body.SetBlendShapeWeight(bottleGrip,100);
+            SetGrip(bottleGrip,100);
             var view=camera ? camera.rotation : yaw;
             var idle=camera ? camera.TransformPoint(-.216f,-.09f,.434f) :
                 Root.position+yaw*new Vector3(-.26f,1.18f,.34f);
@@ -271,7 +271,7 @@ namespace PirateGame.Shipwright
             if(t>0) Slap(age,target,camera ? view : yaw*Quaternion.Euler(56,0,0),camera,lean);
             else
             {
-                body.SetBlendShapeWeight(slapGrip,0);
+                SetGrip(slapGrip,0);
                 if(camera) handL.bone.position=camera.TransformPoint(.36f,-.38f,.24f);
             }
             Sleeves();

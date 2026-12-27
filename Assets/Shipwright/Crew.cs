@@ -46,9 +46,10 @@ namespace PirateGame.Shipwright
         internal byte PublicOutfit;
         internal ushort PublicStrap;
         internal ushort Strap => PrivateBag ? PublicStrap : Bag.Stowed();
-        internal bool PublicItems;
+        internal bool PublicUnload;
         internal byte Outfit => PrivateBag ? PublicOutfit : Bag.Outfit;
-        internal bool HasItems => PrivateBag ? PublicItems : Bag.Used(0,Bag.Capacity)>0;
+        // An untouched hire can leave with the issued kit. Protect all contents after the first move.
+        internal bool NeedsUnloading => PrivateBag ? PublicUnload : Bag.Revision!=0 && Bag.Used(0,Bag.Capacity)>0;
         public bool IsMate { get; internal set; }
         public bool Eligible => Trust + 1e-8 >= MateTrust;
         public int Level(Duty role) => levels[(int)role];
@@ -168,7 +169,7 @@ namespace PirateGame.Shipwright
 
         public bool Dismiss(Hand hand)
         {
-            if (hand==null || hand.HasItems || !roster.Remove(hand)) return false;
+            if (hand==null || hand.NeedsUnloading || !roster.Remove(hand)) return false;
             Revision++;
             if (Mate == hand) SetMate(null);
             return true;

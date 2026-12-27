@@ -32,7 +32,7 @@ namespace PirateGame
             var player=crew[gunner.Owner];
             foreach(var h in Hands.Roster)
             {
-                Verify(h.Outfit==15 && h.Attire!=0 && h.HasItems,"new hire dressed");
+                Verify(h.Outfit==15 && h.Attire!=0 && !h.NeedsUnloading,"new hire dressed");
                 if(owner) Verify(h.Bag[Inventory.Melee].Kind==Item.Cutlass &&
                     h.Bag[Inventory.Pistol].Kind==Item.Flintlock && !h.Bag[Inventory.Pistol].Spent,"issue charged service weapons");
                 else Verify(h.PrivateBag && h.Bag.Used(0,Inventory.Personal)==0,"private hire contents");
@@ -53,12 +53,23 @@ namespace PirateGame
                 if(!view || owner && i==0) return;
                 var model=Model(i);
                 var centre=model.Root.position+Vector3.up*.86f;
-                CrewPlaytest.Picture(view,"Wardrobe"+label+i,centre+model.Root.forward*2.04f+model.Root.right*.42f+Vector3.up*.18f,centre,1600);
+                var offset=i==0 ? model.Root.forward*2.04f+model.Root.right*.42f+Vector3.up*.18f :
+                    new Vector3(i==1 ? 1.44f : -1.44f,.56f,1.54f);
+                CrewPlaytest.Picture(view,"Wardrobe"+label+i,centre+offset,centre,1600);
             }
             if(owner)
             {
                 Verify(OpenInventory(false,true),"open owned inventory");
                 SelectHire(gunner);
+                if(view)
+                {
+                    var canvas=new RenderTexture(1920,1080,24);
+                    canvas.Create();
+                    inventorySettings.targetTexture=canvas;
+                    yield return RefitPlaytest.Capture(canvas,"IssuedKit");
+                    inventorySettings.targetTexture=null;
+                    canvas.Release();Destroy(canvas);
+                }
                 // Empty the loaded carrier before taking it off. Keep the pistols in the hire's pack.
                 for(int i=0;i<2;i++) events.Add((Inventory.BaseKeys+i,personal+Inventory.PackStart+i));
                 events.Add((Inventory.Accessories,personal+Inventory.PackStart+2));
@@ -104,7 +115,7 @@ namespace PirateGame
                 }
                 while(h.Attire!=0 && Time.realtimeSinceStartup<deadline) yield return null;
                 yield return new WaitForSecondsRealtime(.32f);
-                Verify(h.Attire==0 && h.Outfit==0,"public hire emptied");
+                Verify(h.Attire==0 && h.Outfit==0 && h.NeedsUnloading,"public hire emptied");
                 if(view) VerifyBase(Model(i).Wardrobe,h.Face);
                 Picture(i,"Linen");
                 if(owner)

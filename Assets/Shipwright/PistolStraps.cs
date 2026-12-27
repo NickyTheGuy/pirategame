@@ -107,7 +107,7 @@ namespace PirateGame.Shipwright
 
         Transform Piece(Transform parent,string label,Matrix4x4 basis,Mesh mesh=null,Material paint=null)
         {
-            var obj=new GameObject(label) {layer=body.gameObject.layer};
+            var obj=new GameObject(label) {layer=Root.gameObject.layer};
             var t=obj.transform;
             t.SetParent(parent,false);
             t.SetLocalPositionAndRotation(basis.GetColumn(3),basis.rotation);

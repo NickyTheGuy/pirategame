@@ -143,13 +143,14 @@ namespace PirateGame.Shipwright
             {
                 foreach(var part in portrait.parts) Destroy(part.mesh);
                 portrait.parts.Clear();
+                mannequin.gameObject.SetActive(true);
                 mannequin.Wear(attire,face);
                 foreach(var r in mannequin.Parts.Values)
                 {
                     if(!r.enabled) continue;
                     var mesh=new Mesh {name="Wardrobe preview "+r.name,hideFlags=HideFlags.DontSave};
-                    r.BakeMesh(mesh,true);
-                    var matrix=Matrix4x4.TRS(r.transform.position,r.transform.rotation,Vector3.one);
+                    r.BakeMesh(mesh,false);
+                    var matrix=r.transform.localToWorldMatrix;
                     var points=mesh.vertices;var normals=mesh.normals;
                     for(int i=0;i<points.Length;i++)
                     {
@@ -157,8 +158,12 @@ namespace PirateGame.Shipwright
                         normals[i]=matrix.MultiplyVector(normals[i]);
                     }
                     mesh.vertices=points;mesh.normals=normals;
+                    mesh.RecalculateBounds();
+                    if(r==mannequin.clothes.Surface && (mesh.bounds.size.y<1.4f || mesh.bounds.size.y>2.1f))
+                        Debug.LogError("Wardrobe portrait outside inspection scale "+mesh.bounds);
                     portrait.parts.Add((mesh,r.sharedMaterial.GetTexture("_BaseMap")));
                 }
+                mannequin.gameObject.SetActive(false);
                 portrait.Attire=attire;
             }
             props.SetVector("_Paint",Color.white);

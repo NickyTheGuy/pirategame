@@ -7,6 +7,7 @@ namespace PirateGame.Shipwright
 {
     internal sealed partial class PirateModel
     {
+        SkinnedMeshRenderer Surface => pirate ? pirate.Clothes.Surface : body;
         ShotWound stain;
         ShotWound cutA,cutB,cutC;
         BulletMark struck;
@@ -32,10 +33,10 @@ namespace PirateGame.Shipwright
             if(!patch)
             {
                 var node=new GameObject("Blade wound");
-                node.transform.SetParent(body.transform,false);
+                node.transform.SetParent(Surface.transform,false);
                 patch=node.AddComponent<ShotWound>();
             }
-            patch.Show(body,Root,mark.Line,mark.Stroke);
+            patch.Show(Surface,Root,mark.Line,mark.Stroke);
             patch.Visible=show;
         }
 
@@ -49,10 +50,10 @@ namespace PirateGame.Shipwright
             if(!stain)
             {
                 var node=new GameObject("Shot through");
-                node.transform.SetParent(body.transform,false);
+                node.transform.SetParent(Surface.transform,false);
                 stain=node.AddComponent<ShotWound>();
             }
-            stain.Show(body,Root,mark);
+            stain.Show(Surface,Root,mark);
         }
     }
 
