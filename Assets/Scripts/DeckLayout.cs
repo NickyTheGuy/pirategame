@@ -83,6 +83,7 @@ namespace PirateGame
         public struct Motion
         {
             float vertical;
+            internal bool Airborne => vertical!=0;
             byte pressed;
             internal System.Func<Vector3,Vector3,bool> Blocked;
             internal BoardingDeck Crossing;
@@ -119,7 +120,7 @@ namespace PirateGame
                 return from.y == Hold && Clear(x,z,true,empty);
             }
 
-            float Surface(Vector3 p)
+            internal float Surface(Vector3 p)
             {
                 if((p.y>=0 || Crossing.Away(p)) && Crossing.Floor(p,out float height)) return height;
                 if (Opening(p.x,p.z)) return Stair(p.z);

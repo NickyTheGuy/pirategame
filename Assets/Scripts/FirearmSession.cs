@@ -206,6 +206,7 @@ namespace PirateGame
             else player.Shots++;
             player.LastHit=shot.Surface;
             if(!view) return;
+            deckMix.Contact(player,shot);
             if((!shot.Melee || Stack.IsCutlass(shot.Kind)) && shot.Surface==PistolSurface.Character && shot.Shooter==LocalId)
                 GetComponent<GunView>().ConfirmHit();
             if(shot.Surface==PistolSurface.Water)

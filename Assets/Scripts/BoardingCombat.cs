@@ -165,6 +165,7 @@ namespace PirateGame
             if(!guard.Health.Dead && Connects(cut.Direction,offset,PatrolRange.CutReach+.1f))
             {
                 guard.Health.Damage(PatrolRange.CutDamage(Item.Cutlass),offset);
+                CombatSound(CombatCue.Cut,crossing.Here(guard.Feet+Vector3.up));
                 if(guard.Health.Dead) guard.Reaction=default;
                 var hand=Hands.Find(pirate.Recruit);
                 hand.RecordWork(Duty.Sailor,SlashInterval);
@@ -358,7 +359,11 @@ namespace PirateGame
                         guard.ActionStart=now;
                         thrust[i]=now+ThrustInterval;
                     }
-                    else WoundBoarder(strike.Target,PatrolRange.BayonetDamage,offset);
+                    else
+                    {
+                        WoundBoarder(strike.Target,PatrolRange.BayonetDamage,offset);
+                        CombatSound(CombatCue.Stab,feet+Vector3.up);
+                    }
                 }
             }
             strike=default;
@@ -556,7 +561,7 @@ namespace PirateGame
         {
             guard.FiredAt=AuthorityFrame.Time;
             var travel=Scatter(ray);
-            var enemy=FirstPirate(AuthorityFrame,eye,travel,45);
+            var enemy=FirstPirate(AuthorityFrame,eye,travel,45,true);
             if(enemy!=0) WoundBoarder(enemy,RifleLine.Damage,travel);
         }
     }

@@ -10,6 +10,8 @@ See [naval combat direction](docs/design-direction.md) for playtest findings, ag
 
 ## Play
 
+Try the [deck audio drill](docs/deck-audio.md) with `-solo -audioDrill` to start beside a brig with two hired hands, a cutlass and a musket.
+
 Open `Builds/Client/PirateGame.exe` on Windows, [launch the macOS player](#macos-playtest-on-apple-silicon), or press Play in Unity's Bootstrap scene.
 
 - **Singleplayer** starts on the Jackal at [Windward Banks VII](docs/windward-voyage.md). Hold **M** to view the chart while sailing. Multiplayer uses the open ocean. Use `-solo` to skip the menu during testing.
