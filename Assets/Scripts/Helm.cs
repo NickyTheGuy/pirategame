@@ -59,6 +59,7 @@ namespace PirateGame
             Hull.Release(id);
             sailor.Input.Move = Vector2.zero;
             sailor.Input.Buttons = 0;
+            sailor.Pose.Lowered = 0;
         }
 
         void ReadHelm()

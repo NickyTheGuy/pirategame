@@ -11,9 +11,9 @@ namespace PirateGame
         const string SoundMessage="deck.sound";
         enum CombatCue : byte { Pass, Cut, Stab, Parry, MissedCut, MissedThrust, BlockedCut, BlockedThrust, Stock }
 
-        static bool PassedEar(Vector3 start,Vector3 end,Vector3 feet,out Vector3 at)
+        static bool PassedEar(Vector3 start,Vector3 end,Vector3 feet,out Vector3 at,float lowered=0)
         {
-            var ear=feet+Vector3.up*EyeHeight;
+            var ear=feet+Vector3.up*(EyeHeight-lowered);
             var delta=end-start;
             float t=Vector3.Dot(ear-start,delta)/Mathf.Max(.001f,delta.sqrMagnitude);
             at=start+delta*t;
@@ -25,7 +25,7 @@ namespace PirateGame
         {
             foreach(var pair in crew)
                 if(pair.Key!=victim && !pair.Value.Health.Dead &&
-                    PassedEar(start,end,pair.Value.Pose.Feet,out var at))
+                    PassedEar(start,end,pair.Value.Pose.Feet,out var at,pair.Value.Pose.Lowered))
                     CombatSound(CombatCue.Pass,at,pair.Key);
         }
 

@@ -66,6 +66,7 @@ namespace PirateGame
         Casualty FindPatient(ulong helper,Vector3 from,Vector3 look,ulong current=0)
         {
             bool doctor=look==Vector3.zero;
+            var eye=crew.TryGetValue(helper,out var player) ? player.Pose.Eye : from+Vector3.up*EyeHeight;
             float best=doctor ? float.PositiveInfinity : .40f*.40f;
             Casualty result=default;
             void Consider(ulong id,Vector3 feet,float yaw,CharacterHealth health)
@@ -74,7 +75,7 @@ namespace PirateGame
                 var down=new Casualty(id,feet,yaw,health);
                 if(!doctor && !down.Nearby(from,Reach)) return;
                 float score=doctor ? (down.Head-from).sqrMagnitude :
-                    down.Miss(from+Vector3.up*EyeHeight,look);
+                    down.Miss(eye,look);
                 // Finish a treatment before changing to a newly fallen patient.
                 if(doctor && id==current && down.Nearby(from,1.05f)) score=-1;
                 if(score>=best) return;
@@ -131,7 +132,7 @@ namespace PirateGame
                 ulong id=pair.Key;
                 var p=pair.Value;
                 var input=p.Input;
-                if(input.Buttons!=ReviveButton || input.Move.sqrMagnitude>.001f || p.Health.Disabled ||
+                if((input.Buttons & ~DeckLayout.Crouch)!=ReviveButton || input.Move.sqrMagnitude>.001f || p.Health.Disabled ||
                     p.Key<0 || p.Bag[p.Key].Kind!=Item.RumBottle || p.Weapon.Kind!=Item.RumBottle ||
                     sailing.Ship.Pilot==id || Battery.Held(id)>=0 || cargo.Load(id)!=null || WorkingCaptain(id))
                 {

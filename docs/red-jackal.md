@@ -4,11 +4,17 @@ Use the Bootstrap scene or the Windows client, then choose Singleplayer. The pla
 
 ## Sprinting
 
-Hold **Shift** while moving on foot to sprint in solo or co-op. Release it to walk. Sprint lasts as long as you hold it and raises speed from 4.5 to 6.3 m/s. Carrying a crate or chest keeps you at walking speed. In the inventory, Shift still moves one item.
+Hold **Shift** while moving on foot to sprint in solo or co-op. Release it to walk. Sprint lasts as long as you hold it and raises speed from 4.5 to 6.3 m/s. You cannot sprint while carrying a crate or chest. In the inventory, Shift still moves one item.
 
 Try `-solo -boardingDrill` and press **G**. Hires run to the chains and across the plank. Defenders rush into position. Both sides slow down for close combat. Gun crews run to battle stations and hires hurry to leaks and bailing jobs. Routine patrols, hauling loot and the time spent doing each job stay the same.
 
 ![Two hired pirates crossing the boarding plank under musket fire](crew-sprint.png)
+
+## Crouching
+
+Hold **Left Ctrl** on foot to duck 48 cm and move at half walking speed (2.25 m/s). Release to stand. Crouch takes priority over sprint and blocks jumping. You can still aim, fire and reload. Use solid cover. Musket and cannon shots can pass overhead, but exposed body parts can still be hit. Check that the muzzle clears the cover before firing.
+
+Free hired hands duck and move low toward their safer lookout when a shot passes close or wood splinters nearby. They rise when the danger passes. Repairs, gun orders and boarding take priority.
 
 ## Inventory
 
@@ -212,7 +218,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 40 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 41 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -238,6 +244,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 - Run `-solo -anchorTest` to compare stopping from half sail by anchoring or furling. The drill also checks quarter sail, coasting, reversing a partial drop, a full-sail refusal and handing off the anchored ship. Compare `Builds/AnchorsStowed.png` and `Builds/AtAnchor.png` in the pilot’s working folder. For co-op, start a fresh server and two `-connect 127.0.0.1 -anchorTest` clients. Look for **Pilot disconnect at anchor** on one and **Anchor test passed** on the other.
 
+- Run `-solo -crouchTest` or use a fresh `-server -crouchTest` with two `-connect 127.0.0.1 -crouchTest` clients. Check ducking under fire, firing from cover, half speed, jump and sprint priority, standing back up and dropped inputs.
 - Run `-solo -sprintTest` to check the stairs, jumping, speed changes, opening the pack and carrying a crate. Join a fresh `-server` with two `-connect 127.0.0.1 -sprintTest` clients. Both measure movement on the server clock and check that movement stops when input packets stop. Use matching sprint builds throughout. Run `-solo -crewTest` for the rush to a leak and `-solo -grappleTest` for the defenders.
 
 - Add `-recoilClip` to `-solo -watchTest` for a fixed view of the Jackal’s full cycle and the British broadside. Add it to `-solo -cannonTest` to check the flash, sight recovery and visibility of the first hit. The graphical player writes 24 fps frames to `Builds/Watch` or `Builds/Sight`. Use separate working directories to keep earlier captures.

@@ -15,11 +15,11 @@ namespace PirateGame
         {
             if (Hull.Lost) return;
             foreach (var pair in crew)
-                if (!pair.Value.Health.Dead) shot.Test(pair.Key,pair.Value.Pose.Feet);
+                if (!pair.Value.Health.Dead) shot.Test(pair.Key,pair.Value.Pose.Feet,pair.Value.Pose.Lowered);
             for (int i=0; i<Watch.Poses.Length; i++)
             {
                 ref var hand = ref Watch.Poses[i];
-                if (hand.Recruit != 0 && !hand.Health.Dead) shot.Test(CrewWatch.Id(i),Watch.BodyAt(i));
+                if (hand.Recruit != 0 && !hand.Health.Dead) shot.Test(CrewWatch.Id(i),Watch.BodyAt(i),hand.Lowered);
             }
         }
 
@@ -40,6 +40,7 @@ namespace PirateGame
         {
             sailor.Buffered=null;
             sailor.Input = default;
+            sailor.Pose.Lowered = 0;
             sailing.Release(id);
             Battery.Release(id);
             Hull.Release(id);

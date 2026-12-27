@@ -69,7 +69,7 @@ namespace PirateGame
             {
                 var player=entry.Value;
                 if(player.Health.Dead || player.Pose.Feet.y<0) continue;
-                var offset=player.Pose.Feet+Vector3.up*1.28f-eye;
+                var offset=player.Pose.Feet+Vector3.up*(1.28f-player.Pose.Lowered)-eye;
                 float distance=offset.magnitude;
                 bool tracking=sight.Held>0 && sight.Target==entry.Key;
                 if(distance>=best && !tracking) continue;
@@ -105,7 +105,12 @@ namespace PirateGame
             var shot=new CharacterSweep(eye,aim*distance,(stop.Point-eye).magnitude,.006f);
             CheckCrew(ref shot);
             var victim=shot.Found ? shot.Contact(UnityEngine.Pose.identity,sea.Time).Sailor : 0;
-            if(fired) PassBy(eye,eye+aim*(distance*shot.Fraction),victim);
+            if(fired)
+            {
+                var end=eye+aim*(distance*shot.Fraction);
+                PassBy(eye,end,victim);
+                Watch.Hear(eye,end,CrewReaction.Sound.SmallArm);
+            }
             return victim;
         }
 

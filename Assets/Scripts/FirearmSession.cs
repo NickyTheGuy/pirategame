@@ -154,8 +154,8 @@ namespace PirateGame
                     player.NextStroke=(player.NextStroke+1)%4;
                 }
                 player.ThrustAim=input.Direction.normalized;
-                player.Weapon.Stock=!cutting && Range.InsideBayonet(player.Pose.Feet+Vector3.up*EyeHeight,
-                    player.ThrustAim,AuthorityFrame,Battery);
+                player.Weapon.Stock=!cutting && Range.InsideBayonet(player.Pose.Eye,
+                    player.ThrustAim,AuthorityFrame,Battery,player.Pose.Lowered);
                 return true;
             }
             if(player.Bag[k].Spent || player.Weapon.Remaining>0) return false;
@@ -179,14 +179,14 @@ namespace PirateGame
 
         void ResolveAttack(ulong id,Sailor player,Vector3 dir,bool melee)
         {
-            var origin=player.Pose.Feet+Vector3.up*EyeHeight;
+            var origin=player.Pose.Eye;
             bool stock=melee && player.Weapon.Stock;
             var hit=Range.FirearmHit(origin,dir,AuthorityFrame,Battery,player.Weapon.Kind,melee,
-                player.Weapon.Backhand,player.Weapon.SecondPair,stock);
+                player.Weapon.Backhand,player.Weapon.SecondPair,stock,player.Pose.Lowered);
             if(stock && hit.Surface==PistolSurface.Character) player.Kick=new Backstep(dir);
             if(!melee)
             {
-                Watch.Hear(origin,hit.Point,CrewReaction.Sound.SmallArm);
+                Watch.Hear(origin,hit.Point,CrewReaction.Sound.SmallArm,id);
                 Range.PassShot(AuthorityFrame.ToWorld(origin),AuthorityFrame.ToWorld(hit.Point),
                     AuthorityFrame.Time,CrewReaction.Sound.SmallArm);
             }

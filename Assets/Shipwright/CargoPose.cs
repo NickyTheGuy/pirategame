@@ -40,7 +40,7 @@ namespace PirateGame.Shipwright
         internal void LiftCargo(Transform load,bool small)
         {
             var yaw=Root.rotation;
-            load.SetPositionAndRotation(Root.position+yaw*new Vector3(0,small ? .886f : .739f,
+            load.SetPositionAndRotation(Root.position+yaw*new Vector3(0,(small ? .886f : .739f)-Lowered,
                 small ? .395f : .448f),yaw*Quaternion.Euler(0,180,0));
             // Hook under the lower arc of the brass ring or the middle of
             // the rope. Both run fore and aft, with the thumbs forward.

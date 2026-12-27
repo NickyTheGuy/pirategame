@@ -908,7 +908,10 @@ namespace PirateGame
                 // Cover both sides of the board. The second file tracks the
                 // following pirate instead of putting every muzzle on the leader.
                 if(!engaged && contact && i%2==1 && advance[1]>0 && !Watch.Poses[1].Health.Dead)
+                {
+                    target=CrewWatch.Id(1);
                     mark=Watch.Poses[1].Feet;
+                }
 
                 if(!engaged)
                 {
@@ -923,7 +926,10 @@ namespace PirateGame
                     guard.Action=TaskAtSea.Rise;
                     guard.ActionStart=now;
                 }
-                var aim=contact ? mark+Vector3.up*1.24f : Boarding.Chain(fight.Side,i%2)+Vector3.up*.34f;
+                float lowered=0;
+                if(contact) lowered=crew.TryGetValue(target,out var player) ? player.Pose.Lowered :
+                    Watch.Poses[target==CrewWatch.Id(0) ? 0 : 1].Lowered;
+                var aim=contact ? mark+Vector3.up*(1.24f-lowered) : Boarding.Chain(fight.Side,i%2)+Vector3.up*.34f;
                 float height=1.43f-guard.Crouch(now)*Boarding.KneeDrop;
                 var eye=crossing.Here(guard.Feet+Vector3.up*height);
                 var ray=aim-eye;

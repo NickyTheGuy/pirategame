@@ -302,7 +302,7 @@ namespace PirateGame
                 return;
             }
 
-            var offset=firstPerson ? Vector3.zero : new Vector3(0,1.49f,.015f);
+            var offset=firstPerson ? Vector3.zero : new Vector3(0,1.49f-sailor.Lowered,.015f);
             Present(t,longArm,offset,settle);
             Vector3 At(Vector3 p)=>root.localPosition+root.localRotation*p;
             float side=longArm ? 1 : -1;

@@ -13,9 +13,9 @@ namespace PirateGame.Gunnery
         // Horizontal distance between fighters, not the near face of the body capsule.
         internal const float InsidePoint=1.42f, StockReach=InsidePoint+.10f;
 
-        internal bool InsideBayonet(Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery)
+        internal bool InsideBayonet(Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,float lowered)
         {
-            FindContact(eye,aim,sea,battery,true,StockReach,out _,out float gap);
+            FindContact(eye,aim,sea,battery,true,StockReach,out _,out float gap,lowered);
             return gap<InsidePoint;
         }
 
@@ -28,10 +28,10 @@ namespace PirateGame.Gunnery
         // sailors in their own deck frames before applying damage to the closest one.
         internal (PistolSurface Surface, Vector3 Point, Vector3 Normal) FirearmHit(
             Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, Item weapon, bool thrust, bool backhand=false,
-            bool secondPair=false,bool stock=false)
+            bool secondPair=false,bool stock=false,float lowered=0)
         {
             if(!Stack.IsCutlass(weapon))
-                return StrikeAlong(eye,aim,sea,battery,weapon,thrust,stock ? StockReach : thrust ? 1.95f : 100f,stock:stock);
+                return StrikeAlong(eye,aim,sea,battery,weapon,thrust,stock ? StockReach : thrust ? 1.95f : 100f,stock:stock,lowered:lowered);
 
             // Sample a single cut across the reticle. Prefer the aimed target,
             // break ties in swing order and stop at the first exposed sailor.
@@ -56,7 +56,7 @@ namespace PirateGame.Gunnery
         // Selection and contact share the same cover, sight line and target ordering.
         (PistolSurface Surface, Vector3 Point, Vector3 Normal) FindContact(
             Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,bool thrust,float range,
-            out Contact strike,out float gap)
+            out Contact strike,out float gap,float lowered)
         {
             var hit=TraceFirearm(eye,aim,sea,battery,range);
             float reach=(hit.Point-eye).magnitude;
@@ -81,7 +81,7 @@ namespace PirateGame.Gunnery
                 if(thrust)
                 {
                     // The other hull can be pitched relative to our own.
-                    var feet=Local(pose,sea.ToWorld(eye-Vector3.up*DeckSession.EyeHeight));
+                    var feet=Local(pose,sea.ToWorld(eye-Vector3.up*(DeckSession.EyeHeight-lowered)));
                     var offset=BodyAt(watch[(int)contact.Sailor])-feet;
                     gap=new Vector2(offset.x,offset.z).magnitude;
                 }
@@ -93,9 +93,9 @@ namespace PirateGame.Gunnery
 
         (PistolSurface Surface, Vector3 Point, Vector3 Normal) StrikeAlong(
             Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,Item weapon,bool thrust,float range,float across=0,
-            Stroke stroke=Stroke.Jab,bool stock=false)
+            Stroke stroke=Stroke.Jab,bool stock=false,float lowered=0)
         {
-            var hit=FindContact(eye,aim,sea,battery,thrust,range,out var strike,out float gap);
+            var hit=FindContact(eye,aim,sea,battery,thrust,range,out var strike,out float gap,lowered);
             if(hit.Surface!=PistolSurface.Character) return hit;
             var target=strike.Index<0 ? Practice : Watch[strike.Index];
             ref var sailor=ref target[(int)strike.Sailor];
