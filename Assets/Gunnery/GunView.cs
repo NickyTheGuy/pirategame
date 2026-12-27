@@ -465,7 +465,7 @@ namespace PirateGame.Gunnery
 
         int FocusedGun()
         {
-            if (session.StationLocked || session.BoardingActive || session.Carrying || session.CargoUsed || session.FocusedRevive || session.FocusedCargo) return -1;
+            if (!session.OnJackal || session.StationLocked || session.BoardingActive || session.Carrying || session.CargoUsed || session.FocusedRevive || session.FocusedCargo) return -1;
             var ray = new Ray(eyes.transform.position,eyes.transform.forward);
             for (int i=0; i<mounts.Length; i++)
             {
@@ -666,7 +666,7 @@ namespace PirateGame.Gunnery
         void AnimateGun(Mount gun, int index, GunBattery.State state)
         {
             var battery=session.Battery;
-            bool installed = battery.Installed(index);
+            bool installed = session.OnJackal && battery.Installed(index);
             var scale = battery.Scale[index];
             // Leave a resting mount alone until it moves, fires or gets refitted.
             // Always draw the final frame after a reload or an airborne shot.

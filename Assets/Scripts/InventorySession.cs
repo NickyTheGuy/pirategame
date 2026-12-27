@@ -25,12 +25,14 @@ namespace PirateGame
         float showKeysUntil;
 
         // Deck-space bounds of the existing Sea chest mesh, forward of the stair.
-        static bool InReachOfChest(Vector3 feet) =>
+        bool InReachOfChest(Vector3 feet) => !OnJackal ?
+            Mathf.Abs(feet.y-sailing.Hull.chest.y)<.03f && (feet-sailing.Hull.chest).sqrMagnitude<=2.35f*2.35f :
             Mathf.Abs(feet.y-DeckLayout.Hold)<.03f && feet.z>=1.25f &&
             (new Vector2(feet.x-.534f,feet.z-3.55f)).sqrMagnitude<=2.35f*2.35f;
 
+        Bounds ActiveChest => OnJackal ? chestBounds : new Bounds(sailing.Hull.chest+Vector3.up*.36f,chestBounds.size);
         internal bool FocusedChest => eyes && !Carrying && Playing && !StationLocked && InReachOfChest(LocalFeet) &&
-            chestBounds.IntersectRay(new Ray(eyes.transform.position,eyes.transform.forward),out float d) && d<3.2f;
+            ActiveChest.IntersectRay(new Ray(eyes.transform.position,eyes.transform.forward),out float d) && d<3.2f;
 
         void InitInventory()
         {
@@ -127,7 +129,7 @@ namespace PirateGame
                     else OpenInventory(false);
                 }
                 else if(!InventoryOpen && (keys.eKey.wasPressedThisFrame || (!WeaponDrawn && mouse?.leftButton.wasPressedThisFrame==true))
-                    && UnityEngine.Cursor.lockState==CursorLockMode.Locked && !FocusedRevive && !UseCargo() && FocusedChest)
+                    && UnityEngine.Cursor.lockState==CursorLockMode.Locked && !FocusedRevive && (!OnJackal || !UseCargo()) && FocusedChest)
                     OpenInventory(true);
                 for(int i=0;i<Inventory.Keys;i++)
                     if(keys[Key.Digit1+i].wasPressedThisFrame)

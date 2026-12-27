@@ -13,6 +13,7 @@ namespace PirateGame.Shipwright
 
         readonly Image ship = new Image { pickingMode = PickingMode.Ignore };
         readonly VisualElement pins = new VisualElement { pickingMode = PickingMode.Ignore };
+        readonly Image[] portraits=new Image[9];
         ShipRenderer renderer;
         int pointer=-1;
         bool pan, dragging;
@@ -57,7 +58,7 @@ namespace PirateGame.Shipwright
                 if (!menu.OverModel(p.x,p.y)) return;
                 menu.Camera.Magnify(Mathf.Exp(-Mathf.Clamp(e.delta.y,-12,12)*.052f),p.x,p.y);
                 menu.Move(p.x,p.y);
-                Refresh();
+                if(panel!=null) Refresh();
                 e.StopPropagation();
             });
             RegisterCallback<GeometryChangedEvent>(e =>
@@ -122,6 +123,23 @@ namespace PirateGame.Shipwright
         void RefreshView()
         {
             if (panel==null) return;
+            ship.style.display=pins.style.display=menu.ManagingShips ? DisplayStyle.None : DisplayStyle.Flex;
+            for(int i=0;i<portraits.Length;i++)
+            {
+                if(menu.ManagingShips && portraits[i]==null)
+                {
+                    var image=portraits[i]=new Image { pickingMode=PickingMode.Ignore,scaleMode=ScaleMode.ScaleToFit,
+                        image=Resources.Load<Texture2D>("Dock/Card"+(i+1)) };
+                    image.style.position=Position.Absolute;
+                    image.style.left=UpgradeMenu.CardLeft(i)+9;
+                    image.style.top=UpgradeMenu.CardTop(i)+10;
+                    image.style.width=184;
+                    image.style.height=174;
+                    board.Add(image);
+                }
+                if(portraits[i]!=null) portraits[i].style.display=menu.ManagingShips ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+            if(menu.ManagingShips) return;
             var view=menu.Camera;
             ship.style.left=view.Left;
             ship.style.top=view.Top;

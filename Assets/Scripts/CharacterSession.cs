@@ -185,7 +185,8 @@ namespace PirateGame
 
         void Respawn(ulong id, Sailor sailor)
         {
-            sailor.Pose = new Pose { Feet = FreeSpawn(id,DeckLayout.Spawn(id)) };
+            sailor.Pose = new Pose { Feet = sailing.Hull?.spawn ?? FreeSpawn(id,DeckLayout.Spawn(id)) };
+            if(!OnJackal) deckWalk=new PirateWalk(sailing.Hull);
             sailor.Motion = new DeckLayout.Motion { Blocked = (from,to) => Blocked(id,from,to) };
             sailor.Health = default;
             sailor.Kick = default;

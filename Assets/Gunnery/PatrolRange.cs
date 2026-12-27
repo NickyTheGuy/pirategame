@@ -333,14 +333,40 @@ namespace PirateGame.Gunnery
             System.Array.ConvertAll(Patrol,s=>new Vector2(s.x*length,s.y*beam));
         internal static System.ReadOnlySpan<Vector2> Waterline(int tier) => tier==0 ? Patrol : tier==1 ? Heavy : Naval;
 
-        static void Slide(ref Vector2 position, Vector2 forward, Vector2[] sections, in PatrolBrig obstacle, float time)
+        // Measured waterline footprints, ordered in port/starboard pairs.
+        internal static readonly (Vector2 at,float heading,Vector2[] shape)[] Displays=MakeDisplays();
+        static (Vector2,float,Vector2[])[] MakeDisplays()
         {
-            if (time >= obstacle.FounderedAt + 3 || (position - obstacle.Position).sqrMagnitude >= 32 * 32) return;
-            var axis = PatrolBrig.Forward(obstacle.Heading);
-            foreach (var section in sections)
-            foreach (var other in Waterline(obstacle.Tier))
+            (float length,float beam)[] hulls={
+                (21,6.16f),(21,4.82f),(26,7.76f),(24,6.67f),(30,8.573f),(29,7.84f),
+                (33,8.54f),(32,8.64f),(36,9.86f),(36,10.19f),(40,10.44f),(38,11.21f),
+                (44,11.68f),(44,13.63f),(48,13.26f),(48,14.12f),(53,15.33f),(53,15.96f)
+            };
+            var rows=new (Vector2,float,Vector2[])[hulls.Length];
+            for(int i=0;i<rows.Length;i++)
             {
-                var d = position + forward * section.x - obstacle.Position - axis * other.x;
+                int side=i%2==0 ? -1 : 1;
+                var p=new Vector2(side*(57+i/2*24),69+i/2*54);
+                rows[i]=(p,-side*61,Scale(hulls[i].length/21,hulls[i].beam/6.16f));
+            }
+            return rows;
+        }
+
+        static void Slide(ref Vector2 position,Vector2 forward,Vector2[] sections,in PatrolBrig obstacle,float time)
+        {
+            if(time>=obstacle.FounderedAt+3) return;
+            Slide(ref position,forward,sections,obstacle.Position,obstacle.Heading,Waterline(obstacle.Tier));
+        }
+
+        static void Slide(ref Vector2 position,Vector2 forward,Vector2[] sections,Vector2 at,float heading,
+            System.ReadOnlySpan<Vector2> otherHull)
+        {
+            if((position-at).sqrMagnitude>64*64) return;
+            var axis=PatrolBrig.Forward(heading);
+            foreach (var section in sections)
+            foreach (var other in otherHull)
+            {
+                var d=position+forward*section.x-at-axis*other.x;
                 float min = section.y + other.y;
                 if (d.sqrMagnitude < min * min)
                     position += (d == Vector2.zero ? -forward : d.normalized) * (min - d.magnitude);
@@ -348,7 +374,9 @@ namespace PirateGame.Gunnery
         }
 
         readonly Formation formation = new();
-        internal void Step(ref Sailing.State ship, float dt, PatrolBattery battery=null)
+        PirateHull lastHull;
+        Vector2[] footprint=Jackal;
+        internal void Step(ref Sailing.State ship,float dt,PatrolBattery battery=null,PirateHull hull=null,bool displays=false)
         {
             for (int i = 0; i < Brigs.Length; i++)
             {
@@ -362,6 +390,14 @@ namespace PirateGame.Gunnery
             underFire = false;
             var before = ship.Position;
             var forward = PatrolBrig.Forward(ship.Heading);
+            if (lastHull!=hull)
+            {
+                lastHull=hull;
+                footprint=hull==null ? Jackal : Scale(hull.length/21,hull.beam/6.16f);
+            }
+            if(displays)
+                foreach(var berth in Displays)
+                    Slide(ref ship.Position,forward,footprint,berth.at,berth.heading,berth.shape);
             for (int i=0; i<Brigs.Length; i++)
             {
                 ref var brig = ref Brigs[i];
@@ -379,7 +415,7 @@ namespace PirateGame.Gunnery
                     brig=fresh;
                     Sync(i);
                 }
-                if(!brig.Boarded) Slide(ref ship.Position, forward, Jackal, brig, ship.Seconds);
+                if(!brig.Boarded) Slide(ref ship.Position, forward, footprint, brig, ship.Seconds);
             }
             ship.Slide = (ship.Position - before) / dt;
         }

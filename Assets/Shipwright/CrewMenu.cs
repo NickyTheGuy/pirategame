@@ -15,6 +15,7 @@ namespace PirateGame.Shipwright
         internal UpgradeMenu(DeckSession deck)
         {
             Hands=deck.Hands;
+            session=deck;
             Shared=!deck.IsSolo;
             request=deck.GiveOrder;
             if(Shared) OpenCrew();
@@ -37,7 +38,7 @@ namespace PirateGame.Shipwright
         static string OrderName(Duty order) => order==Duty.Shipwright ? "Damage control" :
             order==Duty.Gunner ? "Fire" : "Stand by";
         public bool ManagingCrew { get; private set; }
-        public void OpenCrew() => ManagingCrew=true;
+        public void OpenCrew() { ManagingShips=false; ManagingCrew=true; }
         readonly Inspection figure = new Inspection(true);
         public Inspection Camera => ManagingCrew ? figure : View;
         bool hiring=true, confirm;
@@ -48,7 +49,7 @@ namespace PirateGame.Shipwright
         int Stride => hiring ? 111 : 76;
 
         public bool OverModel(float x,float y) =>
-            Inside(x,y,Camera.Left,Camera.Top,Camera.Width,Camera.Height);
+            !ManagingShips && Inside(x,y,Camera.Left,Camera.Top,Camera.Width,Camera.Height);
 
         int CrewHit(float x,float y)
         {

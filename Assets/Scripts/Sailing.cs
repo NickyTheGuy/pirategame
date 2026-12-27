@@ -29,6 +29,8 @@ namespace PirateGame
         }
 
         internal State Ship;
+        internal PirateHull Hull;
+        internal bool AtWheel(Vector3 feet) => Hull?.Near(feet) ?? Near(feet);
         internal float Fitted = 1, Heel;
         int direction;
         float remaining;
@@ -46,7 +48,7 @@ namespace PirateGame
 
         internal bool Apply(ulong id, Vector3 feet, Request request)
         {
-            if (id == 0 || request.Turn != Ship.Turn || !Near(feet)) return false;
+            if (id == 0 || request.Turn != Ship.Turn || !AtWheel(feet)) return false;
             if (request.Order == Order.Take)
             {
                 if (Ship.Pilot != 0) return false;
@@ -84,14 +86,16 @@ namespace PirateGame
             float target = Ship.Setting == 3 ? 1 : Ship.Setting * .25f;
             Ship.Canvas = Mathf.MoveTowards(Ship.Canvas, target, dt / SetSailSeconds);
             float handling = Ocean.Handling(flooding);
-            float speed = Ship.Anchored ? 0 : FullSpeed * Ship.Canvas * Fitted * handling;
-            float rate = Ship.Anchored ? AnchorBrake : speed > Ship.Speed ? Acceleration : Drag;
+            float maximum=Hull?.speed ?? FullSpeed;
+            float speed = Ship.Anchored ? 0 : maximum * Ship.Canvas * (Hull==null ? Fitted : 1) * handling;
+            float rate = Ship.Anchored ? AnchorBrake : speed > Ship.Speed ? (Hull?.acceleration ?? Acceleration) : Drag;
             Ship.Speed = Mathf.MoveTowards(Ship.Speed, speed, dt * rate);
 
             // Half sail yields the smallest turning circle. Rudder authority falls away at rest.
-            float fraction = Mathf.Min(1, Ship.Speed / (FullSpeed * handling));
-            float degreesPerSecond = fraction < .5f ? 14 * Mathf.Pow(2 * fraction, 1.45f)
-                : Mathf.Lerp(14, 8, 2 * fraction - 1);
+            float fraction = Mathf.Min(1, Ship.Speed / (maximum * handling));
+            float half=Hull?.halfTurn ?? 14;
+            float degreesPerSecond = fraction < .5f ? half * Mathf.Pow(2 * fraction, 1.45f)
+                : Mathf.Lerp(half, Hull?.fullTurn ?? 8, 2 * fraction - 1);
             Ship.TurnRate = Mathf.Lerp(Ship.TurnRate, Ship.Wheel * degreesPerSecond * handling, 1 - Mathf.Exp(-dt / TurnResponse));
             if (Ship.Speed == 0) Ship.TurnRate = 0;
             Ship.Heading = Mathf.Repeat(Ship.Heading + Ship.TurnRate * dt, 360);

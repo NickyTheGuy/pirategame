@@ -94,6 +94,9 @@ namespace PirateGame.Shipwright
         internal long SampleTicks;
         void LateUpdate()
         {
+            if(hold && hold.gameObject.activeSelf!=(deck.Playing && deck.OnJackal))
+                hold.gameObject.SetActive(deck.Playing && deck.OnJackal);
+            if(!deck.OnJackal) return;
             if (!Measure)
             {
                 ShowDamage();

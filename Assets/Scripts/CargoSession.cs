@@ -75,7 +75,7 @@ namespace PirateGame
         {
             get
             {
-                if(StationLocked || !Playing || !eyes) return false;
+                if(!OnJackal || StationLocked || !Playing || !eyes) return false;
                 if(Carrying) return PrizeCargo.ByRack(LocalFeet) &&
                     (cargo.Space(cargo.Load(LocalId))<PrizeCargo.Shelves || AimCargo()?.Data.Place==Stowage.Rack);
                 var box=AimCargo();

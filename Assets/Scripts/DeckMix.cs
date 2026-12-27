@@ -53,7 +53,7 @@ namespace PirateGame
             // At the helm the camera pulls 29–37 metres behind the ship. Keep
             // positions relative to the pilot, preserving the current view's pan.
             Vector3 SourcePosition(Vector3 at) => d.Piloting ?
-                d.eyes.transform.position+at-(HelmStance+Vector3.up*EyeHeight) : at;
+                d.eyes.transform.position+at-(d.PilotStance+Vector3.up*EyeHeight) : at;
 
             AudioSource Play(string name,Vector3 at,float gain,float pitch=1,bool local=false,float range=16)
             {
