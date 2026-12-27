@@ -34,15 +34,29 @@ namespace PirateGame
         internal const float StunSeconds = 2.5f, RespawnSeconds = 10;
         const float ThrowMetres = 2, ThrowSeconds = .36f;
         // Keep the old four-byte budget for damage in every crew/fleet snapshot.
+        // Damage uses 0..100. The high bit distinguishes a short stagger
+        // from a cannon throw without growing every sailor snapshot.
+        const byte StaggerFlag=128, DamageMask=127;
+        const float StaggerSeconds=.28f, GuardSeconds=.18f, ShoveMetres=.34f;
         byte wounds;
         internal BulletMark Bullet;
         Vector2 direction;
         internal float Remaining { get; private set; }
-        internal int HP => Maximum - wounds;
+        internal int HP => Maximum - (wounds & DamageMask);
+        internal bool Staggered => (wounds & StaggerFlag)!=0;
         internal bool Dead => HP == 0;
         internal bool Disabled => Dead || Remaining > 0;
         internal float FallenFor => Dead ? RespawnSeconds-Remaining : 0;
         internal Vector3 Travel => new(direction.x,0,direction.y);
+
+        // Travel points into the victim, in the same deck frame as facing.
+        internal static int MeleeDamage(int points,bool guarding,float facing,Vector3 travel)
+        {
+            travel.y=0;
+            if(!guarding || Vector3.Dot(Quaternion.Euler(0,facing,0)*Vector3.forward,-travel.normalized)<.5f)
+                return points;
+            return Mathf.RoundToInt(points*.75f);
+        }
 
         internal void Damage(int points,Vector3 travel=default)
         {
@@ -50,10 +64,24 @@ namespace PirateGame
             wounds += (byte)Mathf.Min(HP,points);
             if (Dead)
             {
+                wounds=Maximum;
                 Remaining = RespawnSeconds;
                 // Reuse the impulse bearing for the fall. Step never pushes a dead sailor.
                 direction = new Vector2(travel.x,travel.z).normalized;
             }
+        }
+
+        // A stock blow can interrupt a swing even at 1 HP. A second blow
+        // cannot extend an existing stun or replace a heavier cannon throw.
+        internal void ButtStrike(bool guarding,float facing,Vector3 travel)
+        {
+            const int damage=15;
+            int hit=MeleeDamage(damage,guarding,facing,travel);
+            Damage(Mathf.Min(HP-1,hit));
+            if(Disabled) return;
+            wounds|=StaggerFlag;
+            Remaining=hit<damage ? GuardSeconds : StaggerSeconds;
+            direction=new Vector2(travel.x,travel.z).normalized;
         }
 
         internal void Revive()
@@ -67,6 +95,7 @@ namespace PirateGame
         {
             Damage(CannonDamage,localTravel);
             if (Dead) return;
+            wounds&=DamageMask;
             Remaining = StunSeconds;
             direction = new Vector2(localTravel.x,localTravel.z).normalized;
         }
@@ -78,6 +107,11 @@ namespace PirateGame
             float before = Remaining;
             Remaining = before <= dt+.0001f ? 0 : before-dt;
             if (Dead || before == 0) return default;
+            if(Staggered)
+            {
+                if(Remaining==0) wounds&=DamageMask;
+                return Travel*(ShoveMetres*(before*before-Remaining*Remaining)/(StaggerSeconds*StaggerSeconds));
+            }
             float Left(float clock) => Mathf.Clamp01(1 - (StunSeconds - clock) / ThrowSeconds);
             float a = Left(before), b = Left(Remaining);
             return new Vector3(direction.x,0,direction.y) * (ThrowMetres * (a*a - b*b));
@@ -92,18 +126,18 @@ namespace PirateGame
         // the projectile hit radius separate from walking clearance.
         internal const float Spacing=.64f;
 
-        internal static bool Blocks(Vector3 from, Vector3 to, Vector3 feet)
+        internal static bool Blocks(Vector3 from, Vector3 to, Vector3 feet,float clearance=Spacing)
         {
             if(Mathf.Min(from.y,to.y)>=feet.y+Height || Mathf.Max(from.y,to.y)<=feet.y-Height) return false;
             var offset=new Vector2(from.x-feet.x,from.z-feet.z);
             var step=new Vector2(to.x-from.x,to.z-from.z);
-            if(step.sqrMagnitude<1e-10f) return offset.sqrMagnitude<Spacing*Spacing;
+            if(step.sqrMagnitude<1e-10f) return offset.sqrMagnitude<clearance*clearance;
             // Sweep the whole step, including throws. An overlapping spawn
             // may move out, but never through the other sailor to get out.
             float approach=-Vector2.Dot(offset,step);
             if(approach<=0) return false;
             var nearest=offset+step*Mathf.Min(1,approach/step.sqrMagnitude);
-            return nearest.sqrMagnitude<Spacing*Spacing;
+            return nearest.sqrMagnitude<clearance*clearance;
         }
     }
 }

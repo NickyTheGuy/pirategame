@@ -56,16 +56,19 @@ namespace PirateGame
 
         bool CrewBlocks(ulong id,Vector3 from,Vector3 to)
         {
+            // Two planted feet on the rolling far deck draw closer in the
+            // Jackal's horizontal plane as the hulls pitch independently.
+            float clearance=CharacterBody.Spacing+(fight.Bridged && crossing.Away(to) ? .02f : 0);
             if (Range.Practice!=null && !Range.Practice[0].Health.Dead &&
                 CharacterBody.Blocks(from,to,Range.Practice[0].Feet)) return true;
             foreach (var pair in crew)
                 if (pair.Key != id && !pair.Value.Health.Dead &&
-                    CharacterBody.Blocks(from,to,pair.Value.Pose.Feet)) return true;
+                    CharacterBody.Blocks(from,to,pair.Value.Pose.Feet,clearance)) return true;
             for (int i=0; i<Watch.Poses.Length; i++)
             {
                 ref var hand = ref Watch.Poses[i];
                 if (hand.Recruit != 0 && !hand.Health.Dead && CrewWatch.Id(i) != id &&
-                    CharacterBody.Blocks(from,to,Watch.BodyAt(i))) return true;
+                    CharacterBody.Blocks(from,to,Watch.BodyAt(i),clearance)) return true;
             }
             return false;
         }
@@ -183,13 +186,14 @@ namespace PirateGame
             sailor.Pose = new Pose { Feet = FreeSpawn(id,DeckLayout.Spawn(id)) };
             sailor.Motion = new DeckLayout.Motion { Blocked = (from,to) => Blocked(id,from,to) };
             sailor.Health = default;
+            sailor.Kick = default;
             sailor.Input = default;
         }
 
         void Recover(ulong id, Sailor sailor, float dt)
         {
             var delta = sailor.Health.Step(dt);
-            sailor.Input = default;
+            sailor.Input = new() { Yaw=sailor.Pose.Yaw };
             if (sailor.Health.Dead) return;
             sailor.Motion.Step(ref sailor.Pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);
         }

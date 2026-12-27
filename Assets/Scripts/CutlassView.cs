@@ -7,7 +7,7 @@ namespace PirateGame
         // The server clock determines which cut is in progress. Smooth the pose
         // between snapshots, with the edge crossing the reticle on contact.
         float cutAge, lastCutSample, cutTime;
-        void CutlassPose(float pitch,float settle,float lift,float remaining,bool backhand,float parry)
+        void CutlassPose(float pitch,float settle,float lift,float remaining,bool backhand,bool secondPair,float parry)
         {
             float sample=DeckSession.CutSeconds-remaining;
             if(remaining<=0 || sample<lastCutSample || lastCutSample>=DeckSession.CutSeconds)
@@ -26,12 +26,21 @@ namespace PirateGame
             float across=side*(1-2*sweep);
             float width=firstPerson ? Mathf.Min(1,eyes.aspect/1.4f) : 1;
             var rest=new Vector3(.28f*width,-.17f,.417f);
-            // Keep the hand to the right of the sight line at contact on both
-            // strokes. Turn the edge with the forearm as the blade comes across.
-            var slash=new Vector3((.115f+.245f*across)*width,.044f-.286f*sweep,.427f+.132f*extension);
+            // Diagonal cut, rising return, steep chop and level backhand.
+            // All paths pass the same grip and point at CutContact (u == 0).
+            float u=2*sweep-1;
+            float span=secondPair ? (backhand ? .29f : .116f) : .245f;
+            float slope=secondPair ? (backhand ? -.023f : -.207f) : (backhand ? .141f : -.143f);
+            float tilt=secondPair ? (backhand ? 4 : 45) : (backhand ? -25 : 23);
+            float roll=backhand ? 112 : -70;
+            var slash=new Vector3((.115f+span*across)*width,-.099f+slope*u,.427f+.132f*extension);
             var point=Vector3.Lerp(rest,slash,active)+new Vector3(0,settle-.22f*lift,-.06f*lift);
             var turn=Quaternion.Slerp(Quaternion.Euler(-52,-5*width,-35),
-                Quaternion.Euler(-29+46*sweep,-14+across*49,backhand ? 112 : -70),active);
+                Quaternion.Euler(-6+tilt*u,-14+across*(span*200),roll),active);
+            // First guard. Cover the elbow with the hilt and present the
+            // point just off the sight line. The higher parry passes over it.
+            point=Vector3.Lerp(point,new Vector3(.212f*width,-.133f+settle,.535f),guardWeight);
+            turn=Quaternion.Slerp(turn,Quaternion.Euler(-16,-22*width,-48),guardWeight);
             float brace=Ease(DeckSession.ParrySeconds-parry,0,.06f)*Ease(parry,0,.075f);
             point=Vector3.Lerp(point,new Vector3(.21f*width,-.12f,.48f),brace);
             turn=Quaternion.Slerp(turn,Quaternion.Euler(-26,-63,-68),brace);

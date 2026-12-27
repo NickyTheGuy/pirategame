@@ -22,9 +22,27 @@ Come alongside in either direction. Hold a roughly parallel course and bring the
 
 ## Tactical boarding
 
+For a guard practice run use `-solo -boardingDrill -guardDrill`. The service musket replaces the second pistol on **5** in this drill only. Hold right click to aim, fire once with left click and keep holding right click to guard with the empty musket. **R** lowers the guard to reload. Draw the cutlass with **3** and hold right click to stay in guard after a single parry attempt.
+
+![First-person musket-butt strike as a hired sailor attacks with a cutlass beside the rail](boarding-stock.jpg)
+
+In this PG-Test run, the defender guarded the blow and went from 30 HP to 19 HP. The capture uses the gameplay camera with scripted player input.
+
 With two hires, follow the first wave. While you stay aboard, the hires guard the entry and engage threats nearby. When any player reaches the far deck, they advance with that player. They favour different opponents, help a threatened ally, and try to leave a lane in front of a drawn, loaded firearm. At 35 health or less a hire looks for a position behind a nearby ally, but can still strike when cornered. A successful cut trains the existing Sailor skill, which shortens the wait between guards. No new orders are needed.
 
-A drawn cutlass can deflect one frontal thrust. The first timing allows 0.06 seconds to raise the blade and 0.32 seconds of protection. A miss takes 0.78 seconds to recover from the start of the move. A successful parry lets you swing again after 0.1 seconds, while the defender recoils. You can also sidestep after the thrust begins. A parry cannot stop a musket ball.
+A drawn cutlass can deflect one frontal thrust or musket-butt strike. The first timing allows 0.06 seconds to raise the blade and 0.32 seconds of protection. A miss takes 0.78 seconds to recover from the start of the move. A successful parry lets you swing again after 0.1 seconds, while the defender recoils. You can also sidestep after the thrust begins. A parry cannot stop a musket ball.
+
+Watch a hire and a defender trade blows. Hires mix a diagonal cut, a rising backhand and an overhead chop. Defenders use a high thrust or a quicker low jab. Both sides can step off the attack line, face the opponent while circling and step back in after a miss. A sailor penned against a cannon may have no room to dodge. A step only saves them if the weapon actually misses.
+
+After the first volley some defenders charge with fixed bayonets while others break away to load. A defender needs 12 seconds clear to finish a cartridge. Close in before the rammer goes home to make them switch back to melee. If you hang back, watch for the musket coming up again. A crewmate in the line of fire makes the shooter hold the shot.
+
+The director chose 25% less damage from frontal melee hits during held guard, with full damage from flanks, behind and gunfire. The same rule covers hires and watchmen. The first tuning uses the parry's 60° half-angle and rounds to whole HP. A 35-point thrust deals 26. Guard drops during attacks, reloads and station work. A loaded musket can aim. An empty one can guard.
+
+Fighters still circle a raised guard, but they pause between steps and can hold their position after a swing. Defenders prefer about 1.83 m for the bayonet. Crowd them and watch the barrel turn sideways as they bring the butt forward. The first tuning switches at 1.42 m for both players and defenders. A defender takes 0.44 seconds to deliver the blow. You can still step clear after the windup starts.
+
+The director chose a nonlethal 15 damage with a minimum of 1 HP, separation on contact and a short stagger. In open space the attacker steps back 19 cm and the target moves back 34 cm over 0.28 seconds. A frontal guard reduces this to 11 damage, 14 cm and 0.18 seconds for the target. A timed cutlass parry stops all three effects. Rails, guns and other sailors can limit the movement. Try a close hit and a follow-up thrust with **5** in the guard drill, then use **3** to try parrying the stock.
+
+The cutlass posture adapts the [Royal Navy training manual's first guard, p. 304](https://mail.whalesite.org/anthology/1870_Boys_Manual_Pages.htm#:~:text=the%20cutting%20practice). The stock and hands draw on the [1764 British manual exercise, p. 9](https://cdn.muzzleloadingforum.com/attach/299/299589-DrillManualOf1764-2167044R.pdf#page=9) and [McClellan's middle guard, plate V](https://49thohio.com/wp-content/uploads/2014/07/McClellanBayonetExercise.pdf#page=22). These later drills are references for the animation. The shorter steps, mirrored sword hand on the hires and clearance around guns are adaptations for this deck.
 
 ## Handoff
 
@@ -43,6 +61,8 @@ The director approved the quicker two-sailor carry for either pair. Both chains 
 Living crew give each other room when approaching the racks, carrying the plank, fighting and delivering cargo. The two porters keep opposite lanes on the bridge and stairs. Sailors look ahead and steer around occupied routes. Idle hires step aside for an approaching player. Hires can change sides on the plank and keep that offset if called back midway. Leave a gap if you block the whole width. The server checks body positions and movement between ticks. A musket, hand or coat can still touch another character during an animation.
 
 Run `-solo -trafficTest -spacingTest` to check a stationary player in the way, an approaching captain, a guard passing a crewmate and a blocked plank in both directions. It also checks split targets, the landing, retreat, a parried thrust, a dodge, an unguarded hit and both levels of flooding response.
+
+The same check exercises a dodge by each side, breaking off a reload, restarting it, a blocked barrel and firing one round. Run `-solo -wardrobeStudy -handStudy` to check the wrists through each attack and the handoff from loading to a bayonet charge.
 
 Run `-solo -tacticsTest -spacingTest` for a fight without staged kills. Add `-heavy` or `-brigantine` for the two larger crews. The automated captain follows the hires, closes and cuts without parrying. Both victory and defeat count as completed fights. Check the outcome and remaining health in the player log.
 

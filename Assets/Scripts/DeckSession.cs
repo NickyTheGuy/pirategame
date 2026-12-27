@@ -18,9 +18,9 @@ namespace PirateGame
         int sentRevision;
         const string StateMessage = "deck.crew";
         const string GunMessage = "deck.cannon";
-        const float EyeHeight = 1.65f;
+        internal const float EyeHeight = 1.65f;
         // Held inputs survive multiple physics ticks and are sampled again each frame.
-        const byte HeldMask = HullDamage.Repair | HullDamage.Bail | DeckLayout.Sprint | ReviveButton;
+        const byte HeldMask = HullDamage.Repair | HullDamage.Bail | DeckLayout.Sprint | ReviveButton | GuardButton;
 
         struct Command
         {
@@ -54,9 +54,10 @@ namespace PirateGame
             public DeckView.Shipmate Figure;
             public Transform Model => Figure?.Root;
             public int Key=-1, Shots, Thrusts;
-            public bool NextBackhand;
+            public int NextStroke;
             public float MeleeCooldown;
             public Vector3 ThrustAim;
+            public Backstep Kick;
             public PistolSurface LastHit;
             public FirearmState Weapon;
             public FirearmView Display;
@@ -423,6 +424,7 @@ namespace PirateGame
                 if (HasFlag("-inventoryTest")) StageRepairTest(e.ClientId);
                 if (HasFlag("-musketTest") || HasFlag("-cutlassTest")) crew[e.ClientId].Pose.Feet=new Vector3(1,DeckLayout.Hold,
                     crew.Count==1 ? 1.41f : 2.83f);
+                if (HasFlag("-musketTest") && crew.Count==2) StageStockTarget();
                 if (repairPreview && drillId == 0) Drill(crew[e.ClientId].Pose.Feet);
             }
             if (e.EventType == ConnectionEvent.PeerDisconnected ||
@@ -566,6 +568,7 @@ namespace PirateGame
                 StepFirearm(entry.Key,sailor,dt);
                 if (sailor.Health.Disabled)
                 {
+                    sailor.Kick=default;
                     Recover(entry.Key,sailor,dt);
                     continue;
                 }
@@ -591,6 +594,11 @@ namespace PirateGame
                 ref var pose = ref sailor.Pose;
                 pose.Yaw = input.Yaw;
                 var direction = Quaternion.Euler(0, input.Yaw, 0) * new Vector3(input.Move.x, 0, input.Move.y);
+                if(sailor.Kick.Active)
+                {
+                    direction=sailor.Kick.Step(dt)/(DeckLayout.Speed*dt);
+                    input.Buttons=0;
+                }
                 sailor.Motion.Step(ref pose.Feet, direction, input.Buttons, dt, Battery.EmptyMask);
                 if(crossing.Away(pose.Feet))
                 {
@@ -876,6 +884,7 @@ namespace PirateGame
                 if (t > .3f && t < .55f) command.Buttons = DeckLayout.Jump;
             }
             else if (!helmTest && route == null && eyes) ReadControls();
+            if(helmTest && testGuard) command.Buttons|=GuardButton;
 
             if (!solo && network.IsConnectedClient && Time.time >= nextSend)
             {

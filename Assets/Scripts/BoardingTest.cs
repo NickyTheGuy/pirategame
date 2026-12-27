@@ -309,6 +309,7 @@ namespace PirateGame
                 {
                     SetBoardingDrill();
                     Inventory.Move(Chest,0,crew[LocalId].Bag,2);
+                    if(HasFlag("-guardDrill")) Inventory.Move(Chest,3,crew[LocalId].Bag,4);
                 }
                 command.Yaw=26;
                 pitch=13;
@@ -329,6 +330,7 @@ namespace PirateGame
             var end=view ? new WaitForEndOfFrame() : null;
             float deadline=Time.realtimeSinceStartup+(clip ? 300 : 110);
             bool ordered=false,won=false,lost=false,walked=false,cast=false,haul=false,lay=false,storm=false;
+            bool footwork=false,loading=false;
             bool ready=false,volley=false,stood=false,rush=false;
             bool lifted=false,port=false;
             Transform plank=null;
@@ -422,9 +424,13 @@ namespace PirateGame
                         int kneeling=0;
                         var span=new BoardingDeck(fight,AuthorityFrame,Range.Brigs[0]);
                         var guards=Range.Watch[0];
+                        foreach(var h in Watch.Poses)
+                            footwork|=h.Action is TaskAtSea.Circle or TaskAtSea.Dodge or TaskAtSea.GuardStep;
                         for(int j=0;j<guards.Length;j++)
                         {
                             var g=guards[j];
+                            footwork|=g.Action is TaskAtSea.Circle or TaskAtSea.Dodge or TaskAtSea.GuardStep;
+                            loading|=g.Action==TaskAtSea.LoadMusket;
                             if(g.Action==TaskAtSea.Kneel && g.Crouch(AuthorityFrame.Time)>.95f &&
                                 (g.Feet-Perimeter(j)).sqrMagnitude<.03f) kneeling++;
                             volley|=g.FiredAt>0;
@@ -469,6 +475,7 @@ namespace PirateGame
                 {
                     Verify(won && cast && haul && lifted && lay && storm && (!view || port),"full sequence");
                     Debug.Log($"Boarding perimeter {ready}, musket fire {volley}, rose {stood}, charged {rush}");
+                    Debug.Log($"Boarding footwork {footwork}, loading behind the line {loading}");
                     Verify(ready && volley && stood && rush,"kneeling fire and charge");
                     Verify(worstGap<.04f,"crew's hands on the plank");
                     Debug.Log("Boarding test passed, both hooks, tow, crossing, victory, release, port reversal, defeat and persistent casualties");

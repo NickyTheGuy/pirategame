@@ -23,6 +23,11 @@ namespace PirateGame
         {
             ref var target=ref Range.Practice[0];
             target.Reaction.Step(dt);
+            if(target.Health.Staggered)
+            {
+                var push=new DeckLayout.Motion();
+                push.Step(ref target.Feet,target.Health.Step(dt)/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);
+            }
             if(target.Health.Dead)
             {
                 target.Health.Step(dt);
@@ -46,7 +51,8 @@ namespace PirateGame
             root.localPosition=target.Feet;
             if(gaze.sqrMagnitude>.01f) root.localRotation=Quaternion.LookRotation(gaze);
             practiceModel.ShowWound(target.Health.Bullet);
-            practiceModel.Pose(TaskAtSea.Ready,Sea.Time,dt,target.Reaction,weapon:target.InHand(false));
+            practiceModel.Pose(target.Health.Staggered ? TaskAtSea.Stunned : TaskAtSea.Ready,
+                Sea.Time,dt,target.Reaction,weapon:target.InHand(false));
         }
 
         void EndPractice()

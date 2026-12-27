@@ -42,11 +42,12 @@ namespace PirateGame
                 yield return end;
                 Shot($"Rest{role}",model.CastingHand,new(.26f,.10f,.26f));
                 foreach(var task in new[]{TaskAtSea.Walk,TaskAtSea.Repair,TaskAtSea.Bail,TaskAtSea.Cast,TaskAtSea.Haul,
-                    TaskAtSea.Plank,TaskAtSea.Charge,TaskAtSea.Slash,TaskAtSea.Guard,TaskAtSea.Cheer,
-                    TaskAtSea.Rush,TaskAtSea.Thrust,TaskAtSea.Recoil,TaskAtSea.Kneel,TaskAtSea.Rise,
+                    TaskAtSea.Plank,TaskAtSea.Charge,TaskAtSea.Slash,TaskAtSea.Backcut,TaskAtSea.Chop,
+                    TaskAtSea.Fence,TaskAtSea.Dodge,TaskAtSea.Circle,TaskAtSea.Guard,TaskAtSea.Block,TaskAtSea.GuardStep,TaskAtSea.Cheer,
+                    TaskAtSea.Rush,TaskAtSea.Thrust,TaskAtSea.LowThrust,TaskAtSea.ButtStrike,TaskAtSea.Recoil,TaskAtSea.Kneel,TaskAtSea.Rise,
                     TaskAtSea.Aim,TaskAtSea.Gun,TaskAtSea.Stunned,TaskAtSea.Ready})
                 {
-                    bool rifle=task is TaskAtSea.Thrust or TaskAtSea.Recoil or TaskAtSea.Aim or
+                    bool rifle=Stabbing(task) || (Blocking(task) && role is >=4 and <=7) || task is TaskAtSea.Recoil or TaskAtSea.Aim or
                         TaskAtSea.Rush or TaskAtSea.Kneel or TaskAtSea.Rise;
                     if(rifle && role is not (>=4 and <=7)) continue;
                     int length=Mathf.RoundToInt(fps*(task switch {
@@ -89,7 +90,7 @@ namespace PirateGame
                             last[i]=hand.rotation;
                             samples++;
                         }
-                        if(task is TaskAtSea.Guard or TaskAtSea.Charge or TaskAtSea.Slash)
+                        if(Cutting(task) || !rifle && Blocking(task) || task is TaskAtSea.Guard or TaskAtSea.Charge)
                             Verify(body.GetBlendShapeWeight(mesh.GetBlendShapeIndex("HandleR"))>75,"cutlass grip");
                         if(task==TaskAtSea.Ready) Verify(!model.MusketDrawn,"release after interruption");
                         bool selected=role==2 && !rifle || role==7 && rifle;
@@ -108,7 +109,14 @@ namespace PirateGame
                             TaskAtSea.Plank or TaskAtSea.Haul=>new(.42f,.45f,.48f),
                             TaskAtSea.Cast or TaskAtSea.Cheer=>new(.38f,.14f,.32f),
                             _=>new(-.42f,.15f,.32f) };
-                        Shot($"{task}{k:D3}",focus,eye);
+                        if(task==TaskAtSea.ButtStrike)
+                            Shot($"ButtStrike{k:D3}",stage.TransformPoint(home+Vector3.up*1.12f),new(1.38f,.28f,2.32f));
+                        else if(Blocking(task))
+                        {
+                            string name=rifle ? "Musket" : "Cutlass";
+                            Shot($"{name}{task}{k:D3}",stage.TransformPoint(home+Vector3.up*.97f),new(1.38f,.28f,2.32f));
+                        }
+                        else Shot($"{task}{k:D3}",focus,eye);
                     }
                     Debug.Log($"Hand study {role} {task} bend {peak:F1} at {where}, step {step:F1} at {when}");
                     // Catch a change of roll direction at a half turn. These
@@ -118,6 +126,34 @@ namespace PirateGame
                 }
                 if(role is >=4 and <=7)
                 {
+                    // Close to minimum body spacing and open out again while
+                    // guarding and thrusting. Both palms must follow the stock.
+                    foreach(var move in new[]{TaskAtSea.Block,TaskAtSea.Thrust,TaskAtSea.LowThrust,TaskAtSea.ButtStrike})
+                    {
+                        float worst=0,bend=0,step=0;
+                        int wrist=0,frame=0;
+                        for(int k=0;k<=120;k++)
+                        {
+                            float gap=Mathf.Lerp(.64f,2.1f,.5f+.5f*Mathf.Cos(k*Mathf.PI/60));
+                            model.Pose(move,2+k/60f,1f/60,weapon:Item.Musket,actionStart:2,bladeSpace:gap);
+                            worst=Mathf.Max(worst,model.MusketGap);
+                            for(int i=0;i<2;i++)
+                            {
+                                var rot=hands[i].rotation;
+                                float angle=Quaternion.Angle(rot,rolls[i].rotation);
+                                if(angle>bend) { bend=angle; wrist=i; frame=k; }
+                                if(k>0) step=Mathf.Max(step,Quaternion.Angle(last[i],rot));
+                                last[i]=rot;
+                                samples++;
+                            }
+                        }
+                        Debug.Log($"Close guard {role} {move} gap {worst:F4} bend {bend:F1} wrist {wrist} frame {frame} step {step:F1}");
+                        Verify(worst<.015f && bend<90 && step<30,$"close bayonet grip {role} {move}");
+                    }
+                    model.Pose(TaskAtSea.LoadMusket,12+.24f*MusketReload,.25f,weapon:Item.Musket,firedAt:2,actionStart:12);
+                    Verify(model.HasPacket,"boarding reload starts after retreat");
+                    model.Pose(TaskAtSea.Rush,12+.25f*MusketReload,1f/fps,weapon:Item.Musket,firedAt:2);
+                    Verify(!model.HasPacket && model.MusketDrawn,"drop cartridge when pressed");
                     model.Pose(TaskAtSea.Aim,2+.24f*MusketReload,.25f,weapon:Item.Musket,firedAt:2);
                     Verify(model.HasPacket,"cartridge in hand");
                     model.Pose(TaskAtSea.Stunned,2+.25f*MusketReload,1f/fps);

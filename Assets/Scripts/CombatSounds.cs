@@ -9,7 +9,7 @@ namespace PirateGame
         // Only the authority knows where a scattered British round actually
         // stopped. Send an optional sound at that instant, never on late join.
         const string SoundMessage="deck.sound";
-        enum CombatCue : byte { Pass, Cut, Stab }
+        enum CombatCue : byte { Pass, Cut, Stab, Stock }
 
         static bool PassedEar(Vector3 start,Vector3 end,Vector3 feet,out Vector3 at)
         {
@@ -67,6 +67,7 @@ namespace PirateGame
             internal void Combat(CombatCue cue,Vector3 at)
             {
                 if(cue==CombatCue.Pass) Whiz(at);
+                if(cue==CombatCue.Stock) Play("Drop",at,.19f,.87f);
                 if(cue is CombatCue.Cut or CombatCue.Stab)
                     Play("Strike",at,.16f,cue==CombatCue.Cut ? 1 : .87f);
             }

@@ -146,7 +146,7 @@ namespace PirateGame
                 if(!player.Steps.Swing)
                     Swing(shot.Kind,shot.Origin,player.Weapon.Backhand,local);
                 if(shot.Surface==PistolSurface.Character)
-                    Play("Strike",shot.Point,.21f,Stack.IsCutlass(shot.Kind) ? 1 : .87f);
+                    Play(shot.Stock ? "Drop" : "Strike",shot.Point,.21f,Stack.IsCutlass(shot.Kind) ? 1 : .87f);
                 else if(shot.Surface==PistolSurface.Wood) Play("Drop",shot.Point,.115f,1.42f);
                 else if(shot.Surface==PistolSurface.Metal) Play("Sheathe",shot.Point,.11f,1.25f);
             }
@@ -193,18 +193,18 @@ namespace PirateGame
                 if(t.Ready && !disabled)
                 {
                     float age=d.Sea.Time-actionStart;
-                    if(task==TaskAtSea.Slash && actionStart!=t.Attack && age<CutContact)
-                        Swing(Item.Cutlass,feet+Vector3.up,false,false);
-                    if(task==TaskAtSea.Thrust && (!t.Swing || t.Attack!=actionStart) &&
-                       age>=BayonetWindup-ContactDelay && age<BayonetWindup+.08f)
+                    float toContact=ContactTime(task)-age;
+                    if((Cutting(task) || Stabbing(task)) && (!t.Swing || t.Attack!=actionStart) &&
+                       toContact<=ContactDelay && toContact>-.08f)
                     {
-                        Play("Thrust",feet+Vector3.up,.17f,.96f);
+                        if(Cutting(task)) Swing(Item.Cutlass,feet+Vector3.up,task==TaskAtSea.Backcut,false);
+                        else Play("Thrust",feet+Vector3.up,.17f,.96f);
                         t.Swing=true;
                     }
                     if(task==TaskAtSea.Recoil && t.Task!=task && age<.3f)
                         Play("Parry",feet+Vector3.up,.22f);
                 }
-                if(task!=TaskAtSea.Thrust) t.Swing=false;
+                if(!Stabbing(task) && !Cutting(task)) t.Swing=false;
                 t.Task=task;
                 t.Attack=actionStart;
                 t.Ready=true;

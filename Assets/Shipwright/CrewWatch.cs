@@ -4,7 +4,8 @@ using UnityEngine;
 namespace PirateGame.Shipwright
 {
     internal enum TaskAtSea : byte { Ready, Walk, Repair, Bail, Gun, Stunned, Aim,
-        Cast, Haul, Plank, Charge, Slash, Thrust, Cheer, Kneel, Rise, Rush, Guard, Recoil }
+        Cast, Haul, Plank, Charge, Slash, Thrust, Cheer, Kneel, Rise, Rush, Guard, Recoil,
+        Fence, Circle, Dodge, Backcut, Chop, LowThrust, LoadMusket, Block, GuardStep, ButtStrike }
     internal struct WatchPose : Unity.Netcode.INetworkSerializeByMemcpy
     {
         internal Vector3 Feet;
@@ -307,9 +308,11 @@ namespace PirateGame.Shipwright
                 if (pose.Health.Disabled)
                 {
                     pose.Aid=default;
+                    bool stagger=pose.Health.Staggered;
                     var delta=pose.Health.Step(dt);
                     if (pose.Health.Dead) continue;
                     pose.Action=TaskAtSea.Stunned;
+                    if(stagger && deck && deck.BoardingActive && deck.ShoveHire(i,delta)) continue;
                     if(!deck || !deck.BoardingActive || pose.Feet.y<0 && Mathf.Abs(pose.Feet.x)<2)
                         w.walk.Step(ref pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,battery.EmptyMask);
                     if (!pose.Health.Disabled) w.step=NearestStop(pose.Feet);

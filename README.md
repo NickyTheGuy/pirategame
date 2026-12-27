@@ -31,7 +31,7 @@ Open `Builds/Client/PirateGame.exe` on Windows, [launch the macOS player](#macos
 - **Settings** in the main or pause menu lists the key bindings. On Windows and macOS, use **Fullscreen** in either menu or **F11** while playing. Windowed mode supports dragging the edges to resize. Unity's Game view uses the editor's own sizing controls.
 
 - Find the [three cutlasses](docs/cutlasses.md) in the first armory row of the sea chest. Select a blade, press **3**, **4** or **5** to swap it for a pistol, close the chest and press the same number to draw it. **Left click** for one alternating cut. Use **E** to interact while armed.
-- Find the three [British muskets](docs/muskets.md) in the shared sea chest below deck. Select one and press a number to swap it into equipment. Left click thrusts. Hold right click and left click to fire. Press **R** for a free 12-second reload. Try `-solo -bayonetDrill` for an on-deck practice partner. Against British sailors a pistol shot deals 50 damage and a musket shot deals 75. A brief cross around the dot confirms a hit.
+- Find the three [British muskets](docs/muskets.md) in the shared sea chest below deck. Select one and press a number to swap it into equipment. Left click thrusts or strikes with the butt at close range. Hold right click to aim a loaded musket or guard with an empty one. Left click while aiming to fire. Press **R** for a free 12-second reload. Try `-solo -bayonetDrill` for an on-deck practice partner. Against British sailors a pistol shot deals 50 damage and a musket shot deals 75. A brief cross around the dot confirms a hit.
 
 ### Inventory
 
