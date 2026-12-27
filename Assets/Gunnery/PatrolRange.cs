@@ -15,6 +15,7 @@ namespace PirateGame.Gunnery
         readonly HullDamage[] hulls = new HullDamage[PatrolBrig.Count];
         ulong impactId;
         readonly bool mooredDrill;
+        internal bool Moored(int index) => mooredDrill || index % 2 == 0;
         readonly Scene scene;
         readonly PhysicsScene geometry;
         internal readonly JackalTarget JackalHull;
@@ -148,7 +149,7 @@ namespace PirateGame.Gunnery
             brig.Tier = index/2;
             Stores[index] = Inventory.Ship(brig.Tier+1);
             brig.Position = new Vector2(PatrolBrig.Anchor(index).x, 0);
-            if (!mooredDrill && index%2==1) formation.Place(ref brig);
+            if (!Moored(index)) formation.Place(ref brig);
             return brig;
         }
 

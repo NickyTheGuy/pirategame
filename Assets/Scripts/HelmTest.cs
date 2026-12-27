@@ -44,6 +44,136 @@ namespace PirateGame
             Verify(Radius(2) < Radius(1) && Radius(2) < Radius(3), "half sail circle");
         }
 
+        static void CheckAnchorRules()
+        {
+            var boat = new Sailing();
+            bool OrderAtWheel(Order order) => boat.Apply(1, HelmStance,
+                new Sailing.Request { Order = order, Turn = boat.Ship.Turn });
+            Verify(OrderAtWheel(Order.Take), "take helm for anchor");
+            var old = new Sailing.Request { Order = Order.Anchor, Turn = boat.Ship.Turn };
+            Verify(!boat.Apply(2, HelmStance, old), "only the pilot may drop anchor");
+            boat.Release(1);
+            Verify(OrderAtWheel(Order.Take) && !boat.Apply(1, HelmStance, old), "stale anchor order");
+            OrderAtWheel(Order.Raise);
+            OrderAtWheel(Order.Raise);
+            OrderAtWheel(Order.Raise);
+            Verify(!OrderAtWheel(Order.Anchor), "full sail ordered, even before the canvas rises");
+            for (int i = 0; i < 400; i++) boat.Step(.02f);
+            OrderAtWheel(Order.Lower);
+            Verify(!OrderAtWheel(Order.Anchor), "still above half while lowering");
+            for (int i = 0; i < 300; i++) boat.Step(.02f);
+            Verify(!boat.Ship.Anchored && boat.Ship.Canvas == .5f, "rejected drop does not queue");
+
+            var coast = new Sailing { Ship = boat.Ship };
+            coast.Ship.Setting = 0;
+            var start = boat.Ship.Position;
+            Verify(OrderAtWheel(Order.Anchor), "half sail drop");
+            float Stop(Sailing ship)
+            {
+                int steps = 0;
+                while (ship.Ship.Speed > 0 && steps < 500) { ship.Step(.02f); steps++; }
+                Verify(ship.Ship.Speed == 0, "ship stopped");
+                return steps * .02f;
+            }
+            float brakeTime = Stop(boat), coastTime = Stop(coast);
+            float brake = Vector2.Distance(start, boat.Ship.Position), drift = Vector2.Distance(start, coast.Ship.Position);
+            Verify(brake > 0 && brake < drift && brakeTime < coastTime, "brake faster than furling");
+            Debug.Log($"Half sail stop: anchor {brakeTime:F2}s / {brake:F2}m, furl {coastTime:F2}s / {drift:F2}m");
+            Verify(OrderAtWheel(Order.Anchor) && boat.Ship.Setting == 2, "weigh without changing sail");
+            boat.Ship.Wheel = 1;
+            OrderAtWheel(Order.Lower);
+            for (int i = 0; i < 150; i++) boat.Step(.02f);
+            Verify(boat.Ship.Canvas == .25f && OrderAtWheel(Order.Anchor), "quarter sail drop");
+            boat.Step(.02f);
+            Verify(boat.Ship.Speed > 0 && OrderAtWheel(Order.Anchor), "interrupt braking");
+            OrderAtWheel(Order.Lower);
+            for (int i = 0; i < 50; i++) boat.Step(.02f);
+            Verify(boat.Ship.Canvas == 0 && boat.Ship.Speed > 0 && OrderAtWheel(Order.Anchor), "drop while coasting");
+            Stop(boat);
+            var held = boat.Ship;
+            for (int i = 0; i < 100; i++) boat.Step(.02f);
+            Verify(boat.Ship.Position == held.Position && boat.Ship.Heading == held.Heading &&
+                boat.Ship.TurnRate == 0 && boat.Ship.Motion != held.Motion, "hold position and heading with live swell");
+        }
+
+        // Both clients approach the same wheel. The first pilot leaves the anchor down.
+        IEnumerator AnchorTest()
+        {
+            CheckAnchorRules();
+            if (view)
+            {
+                Verify(view.Anchors.Travel == 0, "anchors stowed on departure");
+                int moorings = 0;
+                foreach (var part in GetComponentsInChildren<MeshFilter>(true))
+                    if (part.sharedMesh && part.sharedMesh.name == "Bower cable" &&
+                        part.transform.parent.localPosition.y < -5) moorings++;
+                Verify(moorings == (Range.Moored(1) ? 12 : 6), "two cables on each moored brig");
+            }
+            if (Piloting)
+            {
+                for (int i = 0; i < 3; i++) OrderHelm(Order.Raise);
+                yield return new WaitForSeconds(8);
+                OrderHelm(Order.Anchor);
+                yield return new WaitForSeconds(.5f);
+                Verify(!sailing.Ship.Anchored && sailing.Ship.Speed > 8, "reject full sail underway");
+                if (view) Verify(view.Anchors.Travel == 0, "rejected drop leaves irons stowed");
+                orbit = 132;
+                elevation = 9;
+                OrderHelm(Order.Lower);
+                yield return new WaitForSeconds(6);
+                Verify(sailing.Ship.Canvas == .5f && sailing.Ship.Speed > 4, "settled at half sail");
+                if (view) view.Capture("AnchorsStowed", Screen.width);
+                OrderHelm(Order.Anchor);
+                yield return new WaitForSeconds(.4f);
+                Verify(sailing.Ship.Anchored && sailing.Ship.Speed > 0 && sailing.Ship.Speed < 4.5f, "braking");
+                if (view) Verify(view.Anchors.Travel > 0 && view.Anchors.Travel < 5, "anchors falling");
+                yield return new WaitForSeconds(2);
+                Verify(sailing.Ship.Speed == 0 && sailing.Ship.Anchored, "anchor set");
+                if (view) view.Capture("AtAnchor", Screen.width);
+                if (!solo)
+                {
+                    Debug.Log("Pilot disconnect at anchor");
+                    Application.Quit();
+                    yield break;
+                }
+                OrderHelm(Order.Release);
+            }
+            else
+            {
+                float deadline = Time.time + 30;
+                while (!sailing.Ship.Anchored && Time.time < deadline) yield return null;
+                Verify(sailing.Ship.Anchored && sailing.Ship.Pilot != 0, "crew sees anchor drop");
+                OrderHelm(Order.Anchor); // The server must ignore a bystander's request.
+                while (sailing.Ship.Pilot != 0 && Time.time < deadline) yield return null;
+            }
+            var held = sailing.Ship;
+            if (view) Verify(view.Anchors.Travel > 5, "anchors below the surface");
+            yield return new WaitForSeconds(.6f);
+            Verify(held.Pilot == 0 && held.Anchored && held.Speed == 0 &&
+                sailing.Ship.Position == held.Position && sailing.Ship.Heading == held.Heading, "unattended anchor");
+            OrderHelm(Order.Take);
+            yield return new WaitForSeconds(.4f);
+            Verify(Piloting && sailing.Ship.Anchored, "new pilot inherits anchor");
+            OrderHelm(Order.Anchor);
+            yield return new WaitForSeconds(1);
+            Verify(!sailing.Ship.Anchored && sailing.Ship.Setting == 2 && sailing.Ship.Speed > 0 &&
+                sailing.Ship.Position != held.Position, "resume half sail");
+            if (view)
+            {
+                Verify(view.Anchors.Travel > 0 && view.Anchors.Travel < 5, "weighing anchor");
+                yield return new WaitForSeconds(1);
+                Verify(view.Anchors.Travel == 0, "anchors back at the rail");
+                OrderHelm(Order.Anchor);
+                yield return new WaitForSeconds(.5f);
+                Verify(view.Anchors.Travel > 0 && view.Anchors.Travel < 5, "second drop");
+                OrderHelm(Order.Anchor);
+                yield return new WaitForSeconds(1.2f);
+                Verify(view.Anchors.Travel == 0 && !sailing.Ship.Anchored, "reverse a partial drop");
+            }
+            Debug.Log("Anchor test passed");
+            Application.Quit();
+        }
+
         static void CheckSea()
         {
             var rules = new Sailing();
@@ -152,6 +282,11 @@ namespace PirateGame
             }
             OrderHelm(Order.Take);
             yield return new WaitForSeconds(.6f);
+            if (HasFlag("-anchorTest"))
+            {
+                yield return AnchorTest();
+                yield break;
+            }
             if (Piloting)
             {
                 Debug.Log("First pilot acquired");

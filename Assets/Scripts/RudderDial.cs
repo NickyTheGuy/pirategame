@@ -12,6 +12,7 @@ namespace PirateGame
         const float Sweep = 60;
         Canvas panel;
         float angle;
+        bool anchored;
         internal bool Visible => panel.enabled;
 
         internal static RudderDial Create(Camera eyes, Transform parent)
@@ -39,12 +40,13 @@ namespace PirateGame
             return dial;
         }
 
-        internal void Show(bool pilot, float wheel)
+        internal void Show(bool pilot, float wheel, bool anchorDown)
         {
             if (panel.enabled != pilot) panel.enabled = pilot;
             float next = Sweep * Mathf.Clamp(wheel, -1, 1);
-            if (!pilot || next == angle) return;
+            if (!pilot || (next == angle && anchored == anchorDown)) return;
             angle = next;
+            anchored = anchorDown;
             SetVerticesDirty();
         }
 
@@ -67,14 +69,14 @@ namespace PirateGame
                 mesh.AddTriangle(n, n+1, n+2);
                 mesh.AddTriangle(n, n+2, n+3);
             }
-            void Arc(float from, float to, float inside, float outside, Color32 tint)
+            void Arc(float from, float to, float inside, float outside, Color32 tint, Vector2 centre = default)
             {
                 var last = Ray(from);
                 int count = Mathf.CeilToInt((to - from) / (outside < 15 ? 15 : 5));
                 for (int i = 1; i <= count; i++)
                 {
                     var next = Ray(Mathf.Lerp(from, to, i / (float)count));
-                    Quad(last * inside, last * outside, next * outside, next * inside, tint);
+                    Quad(centre + last * inside, centre + last * outside, centre + next * outside, centre + next * inside, tint);
                     last = next;
                 }
             }
@@ -98,6 +100,19 @@ namespace PirateGame
             Arc(0, 360, 0, 11, Ink);
             Arc(0, 360, 5, 8, Gold);
             Arc(0, 360, 0, 3, Ivory);
+            if (!anchored) return;
+
+            // Keep the anchor clear of the needle, even at full port lock.
+            var badge = new Vector2(-90, 30);
+            Vector2 Point(float x, float y) => badge + new Vector2(x, y);
+            Arc(0, 360, 0, 21, Ink, badge);
+            Arc(0, 360, 17, 19, Gold, badge);
+            Arc(0, 360, 2, 4.5f, Ivory, Point(0, 9));
+            Quad(Point(-1.5f,-11), Point(-1.5f,6), Point(1.5f,6), Point(1.5f,-11), Ivory);
+            Quad(Point(-6,1), Point(-6,4), Point(6,4), Point(6,1), Ivory);
+            Arc(112, 248, 8.5f, 11.5f, Ivory, badge);
+            Quad(Point(-12,0), Point(-6,-5), Point(-12,-6), Point(-12,0), Ivory);
+            Quad(Point(12,0), Point(12,-6), Point(6,-5), Point(12,0), Ivory);
         }
     }
 }
