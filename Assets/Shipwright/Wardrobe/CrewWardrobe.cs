@@ -55,11 +55,14 @@ public sealed class CrewWardrobe : MonoBehaviour {
     int lastBase=-1;
     readonly Dictionary<string,Mesh> outerLayer=new Dictionary<string,Mesh>();
     readonly Dictionary<string,Mesh> innerLayer=new Dictionary<string,Mesh>();
-    void LayerCoat(){
+    void TuckInnerLayers(){
         bool coat=meshes["Physicians-Coat"].enabled;
         foreach(var id in lining){
             var r=meshes[id];
-            if(!r.enabled||!coat){
+            bool tuck=id=="Linen-Rolled" ?
+                meshes["Surgery-Waistcoat"].enabled || meshes["Gunners-Jerkin"].enabled ||
+                meshes["Carpenters-Vest"].enabled : coat;
+            if(!r.enabled||!tuck){
                 if(outerLayer.TryGetValue(id,out var clean)&&r.sharedMesh!=clean)r.sharedMesh=clean;
                 continue;
             }
@@ -71,13 +74,13 @@ public sealed class CrewWardrobe : MonoBehaviour {
                 for(int i=0;i<ids.Length;i+=3)if(zone[ids[i]].x<.5f){
                     visible.Add(ids[i]);visible.Add(ids[i+1]);visible.Add(ids[i+2]);
                 }
-                tucked=Instantiate(full);tucked.SetTriangles(visible,0,false);tucked.name=id+" inside coat";
+                tucked=Instantiate(full);tucked.SetTriangles(visible,0,false);tucked.name=id+" tucked";
                 outerLayer.Add(id,full);innerLayer.Add(id,tucked);
             }
             if(r.sharedMesh!=tucked)r.sharedMesh=tucked;
         }
     }
-    static readonly string[] lining={"Linen-Cropped","Surgery-Waistcoat","Verdant"};
+    static readonly string[] lining={"Linen-Rolled","Linen-Cropped","Surgery-Waistcoat","Verdant"};
     readonly List<int> faces=new List<int>(60396);
     void Awake(){
         Library=JsonUtility.FromJson<Catalog>(source.text);
@@ -140,7 +143,7 @@ public sealed class CrewWardrobe : MonoBehaviour {
                 }
             }
         }
-        LayerCoat();
+        TuckInnerLayers();
         meshes["Underlayer"].enabled=(mask&16)==0;
         meshes["BaseTop"].enabled=Fit>0 && (mask&1)==0;
         int layer=(meshes["BaseTop"].enabled?2:0)|(meshes["Underlayer"].enabled?1:0);

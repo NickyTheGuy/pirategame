@@ -10,7 +10,7 @@ namespace PirateGame.Shipwright
     // at import, keeping the shared body, seams, materials and runtime draws intact.
     sealed class GarmentEdges : AssetPostprocessor
     {
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         // Fold width in millimetres. The original outer face stays in place.
         static float Width(string name) => name switch {
@@ -31,11 +31,22 @@ namespace PirateGame.Shipwright
             foreach(var skin in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 float mm=Width(skin.name);
-                if(mm>0) TurnEdge(skin.sharedMesh,mm*.001f/skin.transform.lossyScale.x);
+                if(mm<=0)continue;
+                var mesh=skin.sharedMesh;
+                if(skin.name=="Linen-Rolled")
+                {
+                    // The lower shirt stays underneath the jerkin and the surgeon's vest.
+                    // Preserve linen down the front opening, along sleeves and above the waist.
+                    mesh.uv2=mesh.vertices.Select(v=>{
+                        Vector3 p=skin.transform.TransformPoint(v);
+                        return p.y<1.18f && (Mathf.Abs(p.x)>.055f || p.z<0) ? Vector2.one : Vector2.zero;
+                    }).ToArray();
+                }
+                TurnEdge(mesh,mm*.001f/skin.transform.lossyScale.x,skin.name=="Gunners-Jerkin");
             }
         }
 
-        static void TurnEdge(Mesh mesh,float width)
+        static void TurnEdge(Mesh mesh,float width,bool outside)
         {
             var pos=mesh.vertices;
             var norm=mesh.normals;
@@ -93,7 +104,8 @@ namespace PirateGame.Shipwright
                 if(folded.TryGetValue(v,out int start)) return start;
                 start=positions.Count;
                 folded.Add(v,start);
-                var n=normal[weld[v]].normalized;
+                // The short gunner's cut sits close to the hip. Turn its seam to the outside.
+                var n=normal[weld[v]].normalized*(outside ? -1 : 1);
                 var edge=Vector3.ProjectOnPlane(rim[weld[v]],n).normalized;
                 void Point(Vector3 offset,Vector3 shading)
                 {
@@ -111,8 +123,9 @@ namespace PirateGame.Shipwright
                 int i=Add(a),j=Add(b);
                 for(int k=0;k<2;k++,i++,j++)
                 {
-                    indices.Add(j);indices.Add(i);indices.Add(i+1);
-                    indices.Add(j);indices.Add(i+1);indices.Add(j+1);
+                    int first=outside?i:j,second=outside?j:i;
+                    indices.Add(first);indices.Add(second);indices.Add(second+1);
+                    indices.Add(first);indices.Add(second+1);indices.Add(first+1);
                 }
             }
             if(originals.Count==0) return;
