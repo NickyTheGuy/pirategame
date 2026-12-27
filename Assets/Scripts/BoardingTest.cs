@@ -14,6 +14,7 @@ namespace PirateGame
         readonly int drillSide=HasFlag("-portBoarding") ? -1 : 1;
         int trialStep;
         float trialClock;
+        static BulletMark TrialCut=>new(new Vector3(-.14f,1.18f,.22f),Vector3.back);
 
         // No half-turn when the port end leads.
         static void CheckDirection(Transform plank)
@@ -86,7 +87,19 @@ namespace PirateGame
                 Verify(struck,"boarding cutlass damage");
                 foreach(var pair in crew)
                     if(pair.Key==fight.Captain) pair.Value.Pose.Feet=new Vector3(1.2f,0,Boarding.Lane);
-                for(int i=0;i<Range.Watch[0].Length;i++) Range.Watch[0][i].Health.Damage(100);
+                // The early exchanges can all be blocked. Give one of the
+                // staged casualties a known finishing cut for both observers.
+                bool finishWithBlade=HasFlag("-meleeTest");
+                for(int i=0;i<Range.Watch[0].Length;i++)
+                {
+                    ref var guard=ref Range.Watch[0][i];
+                    if(finishWithBlade && !guard.Health.Dead)
+                    {
+                        guard.TakeBlade(100,Vector3.back,0,PatrolRange.Stroke.Cut,TrialCut);
+                        finishWithBlade=false;
+                    }
+                    else guard.Health.Damage(100);
+                }
                 trialStep++;
                 trialClock=0;
             }
@@ -455,10 +468,16 @@ namespace PirateGame
                             if(view && HasFlag("-meleeTest"))
                             {
                                 int wounds=0;
+                                bool finishingCut=false;
                                 for(int i=0;i<Range.Watch[0].Length;i++)
-                                    wounds+=GetComponent<GunView>().WatchModel(0,i).VisibleCuts;
-                                Verify(wounds>0,"boarding cuts remain on fallen defenders");
-                                Debug.Log($"Visible boarding cuts {wounds}");
+                                {
+                                    int visible=GetComponent<GunView>().WatchModel(0,i).VisibleCuts;
+                                    var guard=Range.Watch[0][i];
+                                    wounds+=visible;
+                                    finishingCut|=visible>0 && guard.Health.Dead && guard.Wounds.Latest.Key==TrialCut.Key;
+                                }
+                                Debug.Log($"Visible boarding cuts {wounds}, finishing cut {finishingCut}");
+                                Verify(finishingCut,"known boarding cut remains on fallen defender");
                             }
                             CrewPlaytest.Picture(view,"Victory",new Vector3(3,2.66f,3.88f),new Vector3(6.8f,1.04f,Boarding.Lane));
                             won=true;
