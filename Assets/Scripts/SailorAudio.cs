@@ -7,13 +7,15 @@ namespace PirateGame
     // through a fall they are. Never replay a wound when a model first appears.
     internal sealed class SailorAudio
     {
-        internal enum Cue { None, Hurt, LastBreath, FirstContact, Weight }
+        internal enum Cue { None, Hurt, LastBreath, FirstContact, Weight, Pour, Slap, UpFool }
 
         internal struct Track
         {
             bool known;
             int hp;
             float age;
+            internal Treatment lastAid;
+            internal AudioSource stream;
 
             internal Cue Advance(CharacterHealth health,float first,float last,bool reset=false)
             {
@@ -41,6 +43,7 @@ namespace PirateGame
 
         readonly Transform listener;
         readonly AudioClip hurt, lastBreath, pirateHurt, pirateBreath, contact, weight;
+        readonly AudioClip pour, slap, upFool;
         // Only audible impacts need sources. Allow the breath and both
         // wooden hits to overlap without creating an emitter per crew member.
         readonly AudioSource[] pool=new AudioSource[16];
@@ -57,6 +60,9 @@ namespace PirateGame
             pirateBreath=Load("PirateBreath");
             contact=Load("FirstContact");
             weight=Load("Weight");
+            pour=Resources.Load<AudioClip>("ReviveAudio/Pour");
+            slap=Resources.Load<AudioClip>("ReviveAudio/Slap");
+            upFool=Resources.Load<AudioClip>("ReviveAudio/UpFool");
         }
 
         internal void Pause(bool pause)
@@ -101,25 +107,51 @@ namespace PirateGame
             var cue=model.Sounds.Advance(health,model.FirstContactAt,PirateModel.ShoulderAt,reset);
             if(cue==Cue.None) return;
             var anchor=cue==Cue.Weight ? model.Torso : cue==Cue.FirstContact ? model.Seat : model.Throat;
-            Play(cue,anchor,model.Recruit,false,british);
+            Play(cue,anchor,false,model.Recruit,british);
         }
 
         internal void Player(ref Track track,CharacterHealth health,Transform figure,int id,bool local)
         {
             if(paused) return;
             var cue=track.Advance(health,DeckView.Shipmate.SeatAt,DeckView.Shipmate.ShoulderAt);
-            if(cue!=Cue.None) Play(cue,local ? listener : figure,id,local,false);
+            if(cue!=Cue.None) Play(cue,local ? listener : figure,local,id);
         }
 
-        void Play(Cue cue,Transform anchor,int id,bool local,bool british)
+        // Use the same treatment clock as the hand and droplets. The rescuer's
+        // voice must outlive both the slap and the last bottle leaving their hand.
+        internal void Revive(ref Track track,Treatment aid,Transform throat,bool captain,bool local=false)
         {
-            if(!anchor || !anchor.gameObject.activeInHierarchy) return;
-            bool voice=cue==Cue.Hurt || cue==Cue.LastBreath;
-            float range=voice ? 65 : 35;
+            if(paused) return;
+            var anchor=local ? listener : throat;
+            var before=track.lastAid;
+            track.lastAid=aid;
+            if(aid.Target!=before.Target || aid.Seconds<before.Seconds)
+            {
+                // A finished source may already be playing another sailor's cue.
+                var stream=track.stream;
+                if(stream && stream.clip==pour && stream.transform.parent==anchor) stream.Stop();
+                track.stream=null;
+                return;
+            }
+            if(before.Seconds<RumBottle.PourAt && aid.Seconds>=RumBottle.PourAt && aid.Seconds<RumBottle.PourEnd)
+                track.stream=Play(Cue.Pour,anchor,local);
+            if(before.Seconds<PirateModel.SlapAt && aid.Seconds>=PirateModel.SlapAt)
+            {
+                Play(Cue.Slap,anchor,local);
+                // The shout clip includes a short beat of silence after impact.
+                if(captain) Play(Cue.UpFool,anchor,local);
+            }
+        }
+
+        AudioSource Play(Cue cue,Transform anchor,bool local,int id=1,bool british=false)
+        {
+            if(!anchor || !anchor.gameObject.activeInHierarchy) return null;
+            bool voice=cue==Cue.Hurt || cue==Cue.LastBreath || cue==Cue.UpFool;
+            float range=cue==Cue.Pour ? 15 : voice ? 65 : 35;
             float distance=local ? 0 : Vector3.Distance(listener.position,anchor.position);
-            if(distance>=range) return;
+            if(distance>=range) return null;
             var source=Available();
-            if(!source) return;
+            if(!source) return null;
             source.transform.SetParent(anchor,false);
             source.transform.localPosition=Vector3.zero;
             source.spatialBlend=local ? 0 : 1;
@@ -144,6 +176,9 @@ namespace PirateGame
                 Cue.Hurt=>british ? (hurt,.12f) : (pirateHurt,.094f),
                 Cue.LastBreath=>british ? (lastBreath,.113f) : (pirateBreath,.105f),
                 Cue.FirstContact=>(contact,.20f),
+                Cue.Pour=>(pour,.235f),
+                Cue.Slap=>(slap,.38f),
+                Cue.UpFool=>(upFool,.169f),
                 _=>(weight,.37f)
             };
             float fadeFrom=voice ? 29 : 12;
@@ -153,6 +188,7 @@ namespace PirateGame
             if(distance<10) source.Play();
             else source.PlayDelayed(distance/343f);
             OnPlay?.Invoke(cue,distance);
+            return source;
         }
     }
 }

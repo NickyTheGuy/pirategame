@@ -66,6 +66,7 @@ namespace PirateGame
                     sailing.Ship.Pilot!=pair.Key && Battery.Held(pair.Key)<0 &&
                     (!local || !StationLocked && !InMenu && !Shipyard.IsOpen);
                 var model=local ? firstPerson : player.Figure?.Rig;
+                Reactions.Revive(ref player.Sounds,player.Aid,model?.Throat,captain:true,local:local);
                 float time=visible ? player.Aid.Seconds : 0;
                 var feet=player.Pose.Feet;
                 var target=time>0 ? Attend(player.Aid,feet) : default;
@@ -90,6 +91,7 @@ namespace PirateGame
                 var model=displayHands.Body(i);
                 if(model==null) continue;
                 var p=Watch.Poses[i];
+                Reactions.Revive(ref model.Sounds,p.Aid,model.Throat,captain:false);
                 if(!Hull.Lost && !p.Health.Disabled && p.Aid.Seconds>0)
                     model.OfferRum(p.Aid.Seconds,Attend(p.Aid,p.Feet),null);
                 else model.HideRum();
