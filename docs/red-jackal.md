@@ -41,6 +41,8 @@ The client sends move direction, yaw and action bits. Offline play and the dedic
 
 Look at the wheel from the raised stern deck. Take it with E or left click, then tap W twice for half sail. Hold D briefly and release. The turn continues even if you press E to walk away. Another sailor can take over, inherit the wheel angle and hold Space to straighten it. Release Space early to keep a smaller turn. Tap S twice from half sail to furl and coast. Orbit with the mouse. Camera distance follows speed.
 
+Press **0** at the wheel to drop anchor at half sail, quarter sail or with sails furled. From full sail, tap **S** and wait for the canvas to reach half before pressing **0**. An early press is ignored. Listen for the chain and look for the anchor beside the rudder dial. The ship brakes, then holds position and heading as the waves roll under it. You can leave the helm or disconnect. The next pilot can press **0** again to raise the anchor. The sails stay where the crew set them, so the ship gets underway if canvas is up. The number row and keypad both work.
+
 Only the pilot sees the small dial at bottom right. Hold A for [port](helm-port.png) (red, left) or D for [starboard](helm-starboard.png) (green, right). The needle shows the rudder setting, even when the ship is stopped. Look forward from [behind the stern](rudder-port.png) to see the trailing edge swing the same way. Hold Space to bring the blade and needle back to centre. Everyone can see the blades move. The British patrol steers with its turns and the anchored brig stays centred.
 
 Compare a full-lock turn at half sail with one at full sail using the striped channel markers. They are temporary, fixed, non-solid reference points. The bow rises and falls over travelling swells. Turn broadside to feel the roll. The chase view follows the horizon, walking compensates for part of the tilt and gun sights stay aligned with the moving barrels. Wind and regional sea states are outside this test.
@@ -208,7 +210,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 37 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 38 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -231,6 +233,8 @@ The gameplay camera shows the galley in the single port bay after applying the r
 ![Galley installed in the hold on the port side of the Red Jackal](red-jackal-galley.png)
 
 ## Verification
+
+- Run `-solo -anchorTest` to compare the distance and time to stop from half sail by anchoring or furling. The drill also checks quarter sail, coasting, interrupted braking, a full-sail refusal and handing off the anchored ship. See `Builds/AtAnchor.png` in the pilot’s working folder. For co-op, start a fresh server and two `-connect 127.0.0.1 -anchorTest` clients. Look for **Pilot disconnect at anchor** on one and **Anchor test passed** on the other.
 
 - Run `-solo -sprintTest` to check the stairs, jumping, speed changes, opening the pack and carrying a crate. Join a fresh `-server` with two `-connect 127.0.0.1 -sprintTest` clients. Both measure movement on the server clock and check that movement stops when input packets stop. Use matching sprint builds throughout. Run `-solo -crewTest` for the rush to a leak and `-solo -grappleTest` for the defenders.
 

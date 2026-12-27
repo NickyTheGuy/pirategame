@@ -12,7 +12,7 @@ namespace PirateGame
             int speaker,voiceId;
             float wheel,nextWheel,nextTimber,nextRope,nextCall,nextFlood,nextLaugh;
             int setting,caller,spokenCarriers;
-            bool wet,storm,hauling;
+            bool wet,storm,hauling,anchored;
             Dictionary<int,Stowage> loads=new(),current=new();
 
             void ResetShip()
@@ -58,6 +58,7 @@ namespace PirateGame
                     sail.Play();
                     wheel=state.Wheel;
                     setting=state.Setting;
+                    anchored=state.Anchored;
                     nextTimber=now+2.4f;
                     nextRope=now+6.8f;
                     nextLaugh=now+28;
@@ -78,6 +79,11 @@ namespace PirateGame
                     nextWheel=now+.79f;
                 }
                 wheel=state.Wheel;
+                if(anchored!=state.Anchored)
+                {
+                    anchored=state.Anchored;
+                    Play("Anchor",new Vector3(0,1,7),.24f,anchored ? .86f : 1.16f,d.Piloting,26);
+                }
                 if(setting!=state.Setting)
                 {
                     Play("Taut",new Vector3(0,2.5f,0),.135f,state.Setting>setting ? 1.07f : .9f,false,23);

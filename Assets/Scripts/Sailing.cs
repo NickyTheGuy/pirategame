@@ -7,6 +7,7 @@ namespace PirateGame
     {
         internal const float FullSpeed = 9f, WheelSeconds = 1.55f, SetSailSeconds = 3f;
         const float Acceleration = 1.2f, Drag = .85f, TurnResponse = 1.1f;
+        const float AnchorBrake = 3f; // m/s²
         internal struct State : Unity.Netcode.INetworkSerializeByMemcpy
         {
             public Vector2 Position, Slide; // mooring contact correction in m/s
@@ -16,9 +17,10 @@ namespace PirateGame
             public int Setting;
             public ulong Pilot;
             public uint Turn;
+            public bool Anchored;
         }
 
-        internal enum Order : byte { Take, Release, Steer, Raise, Lower }
+        internal enum Order : byte { Take, Release, Steer, Raise, Lower, Anchor }
         internal struct Request : Unity.Netcode.INetworkSerializeByMemcpy
         {
             public uint Turn;
@@ -58,6 +60,12 @@ namespace PirateGame
                 case Order.Release: Release(id); break;
                 case Order.Raise: Ship.Setting = Mathf.Min(3, Ship.Setting + 1); break;
                 case Order.Lower: Ship.Setting = Mathf.Max(0, Ship.Setting - 1); break;
+                case Order.Anchor:
+                    // Check both the ordered setting and the actual canvas. A drop
+                    // rejected while furling must never fire later on its own.
+                    if (!Ship.Anchored && (Ship.Setting == 3 || Ship.Canvas > .5f)) return false;
+                    Ship.Anchored = !Ship.Anchored;
+                    break;
                 case Order.Steer:
                     if (request.Direction < -1 || request.Direction > 2) return false;
                     direction = request.Direction;
@@ -76,8 +84,9 @@ namespace PirateGame
             float target = Ship.Setting == 3 ? 1 : Ship.Setting * .25f;
             Ship.Canvas = Mathf.MoveTowards(Ship.Canvas, target, dt / SetSailSeconds);
             float handling = Ocean.Handling(flooding);
-            float speed = FullSpeed * Ship.Canvas * Fitted * handling;
-            Ship.Speed = Mathf.MoveTowards(Ship.Speed, speed, dt * (speed > Ship.Speed ? Acceleration : Drag));
+            float speed = Ship.Anchored ? 0 : FullSpeed * Ship.Canvas * Fitted * handling;
+            float rate = Ship.Anchored ? AnchorBrake : speed > Ship.Speed ? Acceleration : Drag;
+            Ship.Speed = Mathf.MoveTowards(Ship.Speed, speed, dt * rate);
 
             // Half sail yields the smallest turning circle. Rudder authority falls away at rest.
             float fraction = Mathf.Min(1, Ship.Speed / (FullSpeed * handling));

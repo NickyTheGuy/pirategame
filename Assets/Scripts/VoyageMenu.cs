@@ -27,7 +27,8 @@ namespace PirateGame
             ("Pistol aim / reload", "Right click / R"), ("Spyglass", "Hold right click"),
             ("Musket thrust / reload", "Left click / R"), ("Aim musket to fire", "Hold right + left click"),
             ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
-            ("Set sails", "W / S"), ("Center wheel", "Hold Space"), ("Menu", "Esc"), ("Fullscreen", "F11")
+            ("Set sails", "W / S"), ("Drop / raise anchor", "0"), ("Center wheel", "Hold Space"),
+            ("Menu", "Esc"), ("Fullscreen", "F11")
         };
         float lastEscape = -1, lastFullscreen = -1;
 
@@ -117,14 +118,15 @@ namespace PirateGame
             if (Deck.Playing && (!Deck.InMenu || Deck.InventoryOpen)) return;
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
             var previous = GUI.matrix;
-            float scale = Mathf.Min(Screen.width / 880f, Screen.height / 720f);
+            const float firstRow = 113, rowHeight = 16;
+            float footer = firstRow + Bindings.Length * rowHeight + 5;
+            float menuHeight = settings ? footer + 112 : 510;
+            float scale = Mathf.Min(Screen.width / 880f, Screen.height / Mathf.Max(720, menuHeight + 24));
             float x = Mathf.Min(Screen.width * .085f, 140 * scale);
             // Keep the gold bindings legible over the moving rigging.
             float shadeWidth = x + (settings ? 1040 : 780) * scale;
             GUI.DrawTexture(new Rect(0, 0, Mathf.Min(Screen.width, shadeWidth), Screen.height), shade);
-            const float firstRow = 113, rowHeight = 16;
-            float footer = firstRow + Bindings.Length * rowHeight + 5;
-            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - (settings ? footer + 112 : 510) * scale) / 2, 0),
+            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - menuHeight * scale) / 2, 0),
                 Quaternion.identity, Vector3.one * scale);
 
             Compass();
