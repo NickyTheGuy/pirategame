@@ -160,7 +160,13 @@ namespace PirateGame
             actor.Rig.Dress(0,4);
             yield return frame;
             Shot(actor.Rig,"EmptyStrap",new Vector3(.38f,1.51f,1.16f),new Vector3(0,1.22f,0));
+            // Keep the full stride in view, clear of the sea chest.
+            actor.Root.position=new Vector3(0,0,-5.15f);
+            actor.Root.rotation=Quaternion.Euler(0,175,0);
             actor.Rig.Dress(15,outfits[4]);
+            actor.Rig.MovePlayer(Vector3.zero,false,lowered:DeckLayout.CrouchDrop);
+            yield return frame;
+            Shot(actor.Rig,"StrapAtRest",new Vector3(.5f,.9f,2.24f),new Vector3(0,.62f,0));
             for(int i=0;i<12;i++)
             {
                 actor.Rig.MovePlayer(Vector3.forward*.04f,false,lowered:DeckLayout.CrouchDrop);
@@ -171,7 +177,7 @@ namespace PirateGame
             {
                 actor.Rig.MovePlayer(Vector3.forward*.036f,false,lowered:DeckLayout.CrouchDrop);
                 yield return frame;
-                if(i%4==0) Shot(actor.Rig,"Knees"+i,new Vector3(.16f,.64f,1.86f),new Vector3(0,.60f,0));
+                if(i%4==0) Shot(actor.Rig,"Knees"+i,new Vector3(.16f,.82f,2.24f),new Vector3(0,.62f,0));
             }
             actor.Rig.Dress(0,0);
             Destroy(actor.Root.gameObject);
