@@ -37,6 +37,13 @@ namespace PirateGame.Shipwright
         public Duty Order { get; internal set; } = Duty.Auto;
         public double Trust { get; internal set; }
         internal int Id;
+        internal readonly Inventory Bag=Inventory.Hire();
+        internal ulong Owner;
+        internal bool PrivateBag;
+        internal byte PublicOutfit;
+        internal bool PublicItems;
+        internal byte Outfit => PrivateBag ? PublicOutfit : Bag.Outfit;
+        internal bool HasItems => PrivateBag ? PublicItems : Bag.Used(0,Bag.Capacity)>0;
         public bool IsMate { get; internal set; }
         public bool Eligible => Trust + 1e-8 >= MateTrust;
         public int Level(Duty role) => levels[(int)role];
@@ -154,7 +161,7 @@ namespace PirateGame.Shipwright
 
         public bool Dismiss(Hand hand)
         {
-            if (!roster.Remove(hand)) return false;
+            if (hand==null || hand.HasItems || !roster.Remove(hand)) return false;
             Revision++;
             if (Mate == hand) SetMate(null);
             return true;

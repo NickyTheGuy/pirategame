@@ -14,6 +14,9 @@ namespace PirateGame
         Inventory remoteBag;
         internal Inventory Bag => solo ? (crew.TryGetValue(LocalId,out var me) ? me.Bag : null) : remoteBag;
         internal bool InventoryOpen { get; private set; }
+        internal bool ManagingCrew { get; private set; }
+        internal Hand ManagedHire { get; private set; }
+        internal bool Owns(Hand hire) => hire!=null && (solo || hire.Owner==LocalId);
         internal bool ChestOpen { get; private set; }
         internal int Equipped { get; private set; } = -1;
         internal Item InHand => Equipped<0 || Bag==null ? Item.Empty : Bag[Equipped].Kind;
@@ -71,23 +74,47 @@ namespace PirateGame
             inventoryPanel?.Hide();
         }
 
-        internal bool OpenInventory(bool ship)
+        internal bool OpenInventory(bool ship,bool manage=false)
         {
+            if(manage && (ship || !CrewReady || LocalHealth.Disabled || Hull.Lost)) return false;
             if(!Playing || Carrying || InMenu || StationLocked || (Shipyard && Shipyard.IsOpen) || Bag==null ||
                (ship && (!InReachOfChest(LocalFeet) || (!solo && !receivedChest)))) return false;
             command.Move=Vector2.zero;
             command.Buttons=0;
             InventoryOpen=true;
             ChestOpen=ship;
-            inventoryPanel?.Show();
+            ManagingCrew=manage;
+            if(manage) SyncManagedHire();
+            else inventoryPanel?.Show();
             RefreshCursor();
             return true;
+        }
+
+        void SyncManagedHire()
+        {
+            var selected=ManagedHire==null ? null : Hands.Find(ManagedHire.Id);
+            if(!Owns(selected))
+            {
+                selected=null;
+                foreach(var hand in Hands.Roster)
+                    if(Owns(hand)) { selected=hand; break; }
+            }
+            ManagedHire=selected;
+            inventoryPanel?.Show();
+        }
+
+        internal void SelectHire(Hand hire)
+        {
+            if(!ManagingCrew || !Owns(hire) || Hands.Find(hire.Id)!=hire || waitingMove) return;
+            ManagedHire=hire;
+            inventoryPanel?.Show();
         }
 
         internal void CloseInventory()
         {
             if(!InventoryOpen) return;
-            ChestOpen=InventoryOpen=false;
+            ManagingCrew=ChestOpen=InventoryOpen=false;
+            ManagedHire=null;
             inspecting=0;
             inventoryPanel?.Hide();
             RefreshCursor();
@@ -115,13 +142,19 @@ namespace PirateGame
 
         void InventoryInput()
         {
-            if(InventoryOpen && (Carrying || StationLocked || (ChestOpen && !InReachOfChest(LocalFeet)) ||
+            if(InventoryOpen && (Carrying || StationLocked || ManagingCrew && (LocalHealth.Disabled || Hull.Lost) || (ChestOpen && !InReachOfChest(LocalFeet)) ||
                 inspecting!=0 && (!PrizeCargo.ByRack(LocalFeet) || OpenCargo?.Data.Place!=Stowage.Rack))) CloseInventory();
             var keys=Keyboard.current;
             var mouse=Mouse.current;
             if(keys!=null && Application.isFocused && !paused && !StationLocked && !Shipyard.IsOpen)
             {
-                if(keys.iKey.wasPressedThisFrame || inspecting!=0 && keys.eKey.wasPressedThisFrame)
+                if(keys.digit9Key.wasPressedThisFrame)
+                {
+                    bool closing=ManagingCrew;
+                    CloseInventory();
+                    if(!closing) OpenInventory(false,true);
+                }
+                else if(keys.iKey.wasPressedThisFrame || inspecting!=0 && keys.eKey.wasPressedThisFrame)
                 {
                     if(InventoryOpen) CloseInventory();
                     else OpenInventory(false);
@@ -129,7 +162,7 @@ namespace PirateGame
                 else if(!InventoryOpen && (keys.eKey.wasPressedThisFrame || (!WeaponDrawn && mouse?.leftButton.wasPressedThisFrame==true))
                     && UnityEngine.Cursor.lockState==CursorLockMode.Locked && !FocusedRevive && !UseCargo() && FocusedChest)
                     OpenInventory(true);
-                int keyCount=Bag?.KeyCount ?? 0;
+                int keyCount=(ManagingCrew ? ManagedHire?.Bag : Bag)?.KeyCount ?? 0;
                 for(int i=0;i<keyCount;i++)
                     if(keys[Key.Digit1+i].wasPressedThisFrame)
                     {
@@ -150,12 +183,12 @@ namespace PirateGame
         }
 
         // Ordinary moves use pack and sea chest IDs. Parcel requests withdraw goods or salvage an empty container.
-        // No request can name another sailor or a British ship.
+        // In crew management the second inventory is an owned hire, never a remote player.
         struct MoveRequest : INetworkSerializeByMemcpy
         {
-            public int From, To, PersonalRevision, ChestRevision, ParcelId, ParcelRevision;
+            public int From, To, PersonalRevision, ChestRevision, ParcelId, ParcelRevision, Recruit, HireRevision;
             public bool Single,Salvage;
-            public bool UsesChest => From>=Inventory.Personal || To>=Inventory.Personal;
+            public bool UsesChest => Recruit==0 && (From>=Inventory.Personal || To>=Inventory.Personal);
         }
 
         bool ApplyMove(ulong id,MoveRequest request)
@@ -163,6 +196,14 @@ namespace PirateGame
             if(cargo.Load(id)!=null || !crew.TryGetValue(id,out var sailor) || sailor.Health.Disabled || Hull.Lost || sailing.Ship.Pilot==id ||
                Battery.Held(id)>=0 || request.PersonalRevision!=sailor.Bag.Revision ||
                request.From<0 || request.To<0) return false;
+            var other=Chest;
+            if(request.Recruit!=0)
+            {
+                var hire=Hands.Find(request.Recruit);
+                if(hire==null || (!solo && hire.Owner!=id) || request.HireRevision!=hire.Bag.Revision ||
+                   request.Salvage || request.ParcelId!=0) return false;
+                other=hire.Bag;
+            }
             if(request.Salvage)
                 return request.ParcelId>0 && request.From==0 && request.To==0 && !request.Single &&
                     cargo.BreakDown(request.ParcelId,request.ParcelRevision,sailor.Bag,Chest,sailor.Pose.Feet);
@@ -172,8 +213,8 @@ namespace PirateGame
             if(request.UsesChest && (request.ChestRevision!=Chest.Revision ||
                !InReachOfChest(sailor.Pose.Feet))) return false;
             bool src=request.From>=Inventory.Personal, dst=request.To>=Inventory.Personal;
-            if(!Inventory.Move(src ? Chest : sailor.Bag,src ? request.From-Inventory.Personal : request.From,
-                dst ? Chest : sailor.Bag,dst ? request.To-Inventory.Personal : request.To,request.Single)) return false;
+            if(!Inventory.Move(src ? other : sailor.Bag,src ? request.From-Inventory.Personal : request.From,
+                dst ? other : sailor.Bag,dst ? request.To-Inventory.Personal : request.To,request.Single)) return false;
             if(sailor.Key==request.From || sailor.Key==request.To)
                 SelectFirearm(sailor,Stack.Drawn(sailor.Bag[sailor.Key].Kind) ? sailor.Key : -1);
             return true;
@@ -184,6 +225,12 @@ namespace PirateGame
             if(inspecting!=0 || !InventoryOpen || waitingMove || Bag==null) return false;
             var request=new MoveRequest {From=from,To=to,Single=single,
                 PersonalRevision=Bag.Revision,ChestRevision=Chest.Revision};
+            if(ManagingCrew)
+            {
+                if(ManagedHire==null) return false;
+                request.Recruit=ManagedHire.Id;
+                request.HireRevision=ManagedHire.Bag.Revision;
+            }
             if(request.UsesChest && !ChestOpen) return false;
             return SubmitMove(request);
         }
@@ -217,7 +264,7 @@ namespace PirateGame
                 return true;
             }
             if(!network.IsConnectedClient) return false;
-            using var data=new FastBufferWriter(32,Allocator.Temp);
+            using var data=new FastBufferWriter(FastBufferWriter.GetWriteSize<MoveRequest>(),Allocator.Temp);
             data.WriteValueSafe(request);
             waitingMove=true;
             network.CustomMessagingManager.SendNamedMessage(MoveMessage,NetworkManager.ServerClientId,data,
@@ -232,6 +279,7 @@ namespace PirateGame
             reader.ReadValueSafe(out MoveRequest request);
             bool success=ApplyMove(id,request);
             if(request.ParcelId!=0) SendCargo();
+            if(request.Recruit!=0) SendRoster();
             SendBag(id,sailor,success ? (byte)1 : (byte)2);
         }
 

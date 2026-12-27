@@ -32,6 +32,7 @@ namespace PirateGame
             _ => IsMusket(Kind) ? Storage.Rifle : IsFirearm(Kind) ? Storage.Pistol :
                 IsCutlass(Kind) ? Storage.Melee : Storage.Pack
         };
+        internal bool Garment => Kind is Item.Hat or Item.Shirt or Item.Pants or Item.Shoes;
         internal bool Gear => Equippable && Kind!=Item.RumBottle;
         internal static bool Drawn(Item kind) => kind==Item.RumBottle || IsWeapon(kind);
         internal bool Equippable => Fit!=Storage.Pack;
@@ -58,7 +59,8 @@ namespace PirateGame
         internal const int Pistol=2, Rifle=3, Melee=4, BaseKeys=5, HolsterKeys=2;
         internal const int PackStart=BaseKeys+HolsterKeys, Pack=10, Clothing=PackStart+Pack;
         internal const int Accessories=Clothing+4, AccessoryCount=5, Personal=Accessories+AccessoryCount;
-        internal const int BaseLoot=5;
+        internal const int BaseLoot=50; // Jackal playtest capacity, independent of prize hulls.
+        internal const int HoldBonus=8;
         internal const int JackalArms=9, JackalBalls=2;
         internal const int PlankSlot=JackalArms+JackalBalls, LinenSlot=PlankSlot+1;
         internal readonly int Armory, Cannonballs, LootStart;
@@ -90,6 +92,17 @@ namespace PirateGame
         internal int Holster => IsSailor ? System.Array.FindIndex(slots,Accessories,AccessoryCount,
             s=>s.Kind==Item.PistolHolster) : -1;
         internal int KeyCount => Holster<0 ? BaseKeys : BaseKeys+HolsterKeys;
+        // The four fitted slots alone determine the test look. Never expose a player's pack.
+        internal byte Outfit
+        {
+            get
+            {
+                byte worn=0;
+                for(int i=0;i<Accessories-Clothing;i++)
+                    if(!slots[Clothing+i].Empty) worn|=(byte)(1<<i);
+                return worn;
+            }
+        }
         internal bool HasSidearms => Used(BaseKeys,HolsterKeys)>0;
 
         // The Jackal keeps a dedicated stack of each material ahead of general loot.
@@ -167,6 +180,8 @@ namespace PirateGame
             return moved;
         }
 
+        internal static Inventory Hire() => new(0,0,Personal);
+
         internal static Inventory Sailor()
         {
             var bag=new Inventory(0,0,Personal);
@@ -186,7 +201,7 @@ namespace PirateGame
         // Zero is the Jackal. Each mooring and each patrol slot owns a distinct hold.
         internal static Inventory Ship(int tier)
         {
-            int arms=tier==0 ? JackalArms : 3+tier, balls=tier==0 ? JackalBalls : 2+tier, loot=BaseLoot+2*tier;
+            int arms=tier==0 ? JackalArms : 3+tier, balls=tier==0 ? JackalBalls : 2+tier, loot=tier==0 ? BaseLoot : 5+2*tier;
             int supplies=tier==0 ? 2 : 0;
             var hold=new Inventory(arms,balls,arms+balls+supplies+loot,supplies);
             hold.slots[0]=new Stack(Item.Cutlass);
@@ -233,11 +248,11 @@ namespace PirateGame
             var group=Group(slot);
             return group switch {
                 Storage.Pack => true,
-                Storage.Armory => stack.Gear,
+                Storage.Armory => stack.Gear && !stack.Garment,
                 Storage.Cannonballs => stack.Kind==Item.Cannonball,
                 Storage.Planks => stack.Kind==Item.Planks,
                 Storage.Linen => stack.Kind==Item.Linen,
-                Storage.Loot => !stack.Gear && stack.Kind!=Item.Cannonball,
+                Storage.Loot => (!stack.Gear || stack.Garment) && stack.Kind!=Item.Cannonball,
                 _ => group==stack.Fit
             };
         }

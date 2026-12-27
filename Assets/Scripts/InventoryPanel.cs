@@ -70,14 +70,22 @@ namespace PirateGame
         bool quick, split;
         Vector2 pointer;
         string error;
-        const int ChestX=786, AccessoryX=354;
-        int Width => quick ? 14+78*(deck.Bag?.KeyCount ?? Inventory.BaseKeys) : deck.OpenCargo!=null ? 988 : deck.ChestOpen ? ChestX+522 : 756;
-        const int ExtraRow=(Inventory.JackalArms/3-2)*Pitch;
-        bool Expanded => deck.ChestOpen && deck.Chest.Loot>Inventory.BaseLoot;
-        int Height => quick ? 122 : deck.OpenCargo!=null ? 594 : !deck.ChestOpen ? 650 : 626+ExtraRow+(Expanded ? 44 : 0);
-        int Count => deck.OpenCargo!=null ? Inventory.Clothing : Inventory.Personal+(deck.ChestOpen ? deck.Chest.Capacity : 0);
+        const int FirstX=300, SecondX=948, Portrait=-8, HireTab=-10;
+        readonly OutfitPreview portrait=new();
+        readonly Image pirate=Picture();
+        bool NoHire => deck.ManagingCrew && deck.ManagedHire==null;
+        Inventory Other => deck.ManagingCrew ? deck.ManagedHire?.Bag : deck.Chest;
+        int Width => quick ? 14+78*(deck.Bag?.KeyCount ?? Inventory.BaseKeys) :
+            deck.OpenCargo!=null ? 988 : deck.ChestOpen || deck.ManagingCrew && !NoHire ? SecondX+636 : FirstX+636;
+        int Height => quick ? 122 : deck.OpenCargo!=null ? 594 : deck.ChestOpen ? 836 : 696;
+        Rect Figure => new(25,108,254,Height-222);
+        int Count => deck.OpenCargo!=null ? Inventory.Clothing : NoHire ? 0 :
+            Inventory.Personal+(deck.ChestOpen || deck.ManagingCrew ? Other.Capacity : 0);
         int DetailSlot => selected>=0 ? selected : hover;
-        Stack At(int id) => deck.OpenCargo!=null && id<Inventory.ParcelSlots ? deck.OpenCargo.Contents[id] : id<Inventory.Personal ? deck.Bag[id] : deck.Chest[id-Inventory.Personal];
+        Inventory Owner(int id) => id<Inventory.Personal ? deck.Bag : Other;
+        static int SlotId(int id) => id<Inventory.Personal ? id : id-Inventory.Personal;
+        Stack At(int id) => deck.OpenCargo!=null && id<Inventory.ParcelSlots ?
+            deck.OpenCargo.Contents[id] : Owner(id)[SlotId(id)];
 
         internal InventoryPanel(DeckSession session)
         {
@@ -88,14 +96,16 @@ namespace PirateGame
             Board.style.transformOrigin=new TransformOrigin(0,0);
             Board.generateVisualContent+=ctx=>chart.Paint(Draw,ctx.painter2D);
             RegisterCallback<GeometryChangedEvent>(_=>Layout());
-            RegisterCallback<DetachFromPanelEvent>(_=>{ preview.Release(); chart.ReleaseFont(); });
+            RegisterCallback<DetachFromPanelEvent>(_=>{ preview.Release(); portrait.Release(); chart.ReleaseFont(); });
             Board.Add(displayGood);
+            Board.Add(pirate);
             Board.RegisterCallback<PointerDownEvent>(e=>{
                 pointer=e.localPosition;
                 Down(Hit(pointer),e.button,e.shiftKey);
             });
             Board.RegisterCallback<PointerMoveEvent>(e=>{
                 int id=Hit(e.localPosition);
+                if(pressed==Portrait) portrait.Turn(e.localPosition.x-pointer.x);
                 if(pressed==Turntable) preview.Turn((Vector2)e.localPosition-pointer);
                 pointer=e.localPosition;
                 if(id!=hover) { hover=id; Refresh(); }
@@ -129,6 +139,7 @@ namespace PirateGame
         internal void Show()
         {
             quick=false;
+            portrait.Reset();
             chosen=None;
             hover=pressed=selected=None;
             error=null;
@@ -142,6 +153,9 @@ namespace PirateGame
         internal void Hide()
         {
             if(style.display.value==DisplayStyle.None) return;
+            pirate.image=null;
+            pirate.style.display=DisplayStyle.None;
+            portrait.Release();
             displayGood.image=null;
             displayGood.style.display=DisplayStyle.None;
             preview.Release();
@@ -166,6 +180,18 @@ namespace PirateGame
             if(style.display.value==DisplayStyle.None || deck.Bag==null) return;
             if(quick) Layout();
             if(deck.OpenCargo!=null) SelectGood();
+            if(!quick && deck.OpenCargo==null && !NoHire)
+            {
+                var hand=deck.ManagedHire;
+                pirate.image=portrait.Show(hand==null ? PirateModel.Player : (int)hand.Specialty,
+                    hand?.Outfit ?? deck.Bag.Outfit);
+                pirate.style.left=Figure.x;
+                pirate.style.top=Figure.y;
+                pirate.style.width=Figure.width;
+                pirate.style.height=Figure.height;
+                pirate.style.display=DisplayStyle.Flex;
+            }
+            else pirate.style.display=DisplayStyle.None;
             Pictures();
             chart.UpdateLabels(Draw,Board);
             ghost.BringToFront();
@@ -181,37 +207,46 @@ namespace PirateGame
 
         bool VisibleSlot(int id) => deck.OpenCargo!=null ?
             id<Inventory.ParcelSlots || id>=Inventory.PackStart && id<Inventory.Clothing :
-            id<Inventory.BaseKeys || id>=Inventory.PackStart || id<deck.Bag.KeyCount;
+            deck.ChestOpen && id>=Inventory.Personal ||
+            SlotId(id)>=Inventory.PackStart || SlotId(id)<Owner(id).KeyCount;
 
-        int SlotSize(int id) =>
-            Expanded && id>=Inventory.Personal+deck.Chest.LootStart ? 64 :
-            id<Inventory.PackStart || id>=Inventory.Personal ? Size :
-            id<Inventory.Clothing ? 64 : 66;
-        int BarY => deck.ChestOpen ? 340 : 296;
-        int PackY => deck.ChestOpen ? 528 : 466;
+        int SlotSize(int id) => deck.ChestOpen && id>=Inventory.Personal ?
+            (SlotId(id)<Inventory.JackalArms ? 60 : 56) :
+            SlotId(id)<Inventory.PackStart ? 78 : SlotId(id)<Inventory.Clothing ? 56 : 60;
+        int BarY => deck.ChestOpen ? 357 : 309;
+        int PackY => deck.ChestOpen ? 561 : 493;
 
         internal Vector2 SlotOrigin(int id)
         {
-            if(id<Inventory.PackStart) return new Vector2(40+id*Pitch,BarY);
-            if(id<Inventory.Clothing) return new Vector2(40+(id-Inventory.PackStart)*68,PackY);
-            if(id<Inventory.Accessories) return new Vector2(40+(id-Inventory.Clothing)*74,153);
-            if(id<Inventory.Personal) return new Vector2(AccessoryX+(id-Inventory.Accessories)*74,153);
-            int cell=id-Inventory.Personal;
-            if(cell<Inventory.JackalArms) return new Vector2(ChestX+cell%3*Pitch,153+cell/3*Pitch);
-            if(cell<Inventory.PlankSlot) return new Vector2(ChestX+294+(cell-Inventory.JackalArms)*Pitch,153);
-            if(cell<=Inventory.LinenSlot) return new Vector2(ChestX+294+(cell-Inventory.PlankSlot)*Pitch,311);
-            int cargo=cell-Inventory.LinenSlot-1;
-            // Seven compact columns keep the upgraded hold and pack readable together.
-            int columns=Expanded ? 7 : 5, pitch=Expanded ? 69 : Pitch;
-            return new Vector2(ChestX+cargo%columns*pitch,409+ExtraRow+cargo/columns*pitch);
+            int cell=SlotId(id);
+            if(deck.ChestOpen && id>=Inventory.Personal)
+            {
+                if(cell<Inventory.JackalArms) return new Vector2(SecondX+cell*67,147);
+                if(cell<Inventory.PlankSlot) return new Vector2(SecondX+(cell-Inventory.JackalArms)*65,262);
+                if(cell<=Inventory.LinenSlot) return new Vector2(SecondX+238+(cell-Inventory.PlankSlot)*176,262);
+                int cargo=cell-deck.Chest.LootStart;
+                return new Vector2(SecondX+cargo%10*60,369+cargo/10*60);
+            }
+            int x=deck.ManagingCrew && id<Inventory.Personal ? SecondX : FirstX;
+            if(cell<Inventory.PackStart) return new Vector2(x+cell*86,BarY);
+            if(cell<Inventory.Clothing) return new Vector2(x+(cell-Inventory.PackStart)*60,PackY);
+            if(cell<Inventory.Accessories) return new Vector2(x+(cell-Inventory.Clothing)*65,147);
+            return new Vector2(x+276+(cell-Inventory.Accessories)*65,147);
         }
+
+        static Rect Tab(int index) => new(FirstX+index*218,20,206,49);
 
         int Hit(Vector2 point)
         {
             if(quick || !deck.InventoryOpen) return None;
             if(new Rect(Width-68,19,48,48).Contains(point)) return Close;
             if(deck.OpenCargo!=null) return PrizeHit(point);
-            if(selected>=0 && (deck.ChestOpen || At(selected).Equippable) &&
+            if(NoHire) return None;
+            if(deck.ManagingCrew)
+                for(int i=0;i<deck.Hands.Roster.Count;i++)
+                    if(deck.Owns(deck.Hands.Roster[i]) && Tab(i).Contains(point)) return HireTab-i;
+            if(Figure.Contains(point)) return Portrait;
+            if(selected>=0 && (deck.ChestOpen || deck.ManagingCrew || At(selected).Equippable) &&
                 new Rect(Width-191,Height-73,151,47).Contains(point)) return Action;
             for(int i=0;i<Count;i++)
                 if(VisibleSlot(i) && new Rect(SlotOrigin(i),Vector2.one*SlotSize(i)).Contains(point)) return i;
@@ -227,6 +262,8 @@ namespace PirateGame
             pressed=None;
             if(id==Close) { deck.CloseInventory(); return; }
             if(deck.OpenCargo!=null) { PrizeDown(id,button,one); return; }
+            if(id==Portrait && button==0) { pressed=Portrait; return; }
+            if(id<=HireTab) { deck.SelectHire(deck.Hands.Roster[HireTab-id]); return; }
             if(id==Action) { QuickMove(selected,one); return; }
             if(id<0 || id==selected && button==0) selected=None;
             else if(button==1 && !At(id).Empty) { QuickMove(id,one); return; }
@@ -238,15 +275,18 @@ namespace PirateGame
         internal void Number(int key)
         {
             if(deck.OpenCargo!=null) return;
+            if(deck.ManagingCrew)
+            {
+                if(selected>=0 && selected!=Inventory.Personal+key) Drop(Inventory.Personal+key,false);
+                return;
+            }
             if(selected>=0 && selected!=key) Drop(key,false);
             else { selected=None; deck.Equip(key); Refresh(); }
         }
 
         string MoveError(int target,bool one)
         {
-            bool fromBag=selected<Inventory.Personal,toBag=target<Inventory.Personal;
-            return Inventory.MoveError(fromBag ? deck.Bag : deck.Chest,fromBag ? selected : selected-Inventory.Personal,
-                toBag ? deck.Bag : deck.Chest,toBag ? target : target-Inventory.Personal,one);
+            return Inventory.MoveError(Owner(selected),SlotId(selected),Owner(target),SlotId(target),one);
         }
 
         void Drop(int target,bool one)
@@ -257,7 +297,7 @@ namespace PirateGame
                 if(deck.MoveItem(selected,target,one)) selected=None;
                 else error="Try again";
             }
-            else if(selected==deck.Bag.Holster) selected=None;
+            else if(SlotId(selected)==Owner(selected).Holster) selected=None;
             Refresh();
         }
 
@@ -266,7 +306,11 @@ namespace PirateGame
             if(id<0 || At(id).Empty) return;
             selected=id;
             int start=Inventory.PackStart, end=Inventory.Clothing;
-            if(id<Inventory.Personal && deck.ChestOpen) { start=Inventory.Personal; end=Count; }
+            if(deck.ManagingCrew)
+            {
+                if(id<Inventory.Personal) { start+=Inventory.Personal; end+=Inventory.Personal; }
+            }
+            else if(id<Inventory.Personal && deck.ChestOpen) { start=Inventory.Personal; end=Count; }
             else if(id>=Inventory.PackStart && id<Inventory.Clothing)
             {
                 start=0;
@@ -288,8 +332,7 @@ namespace PirateGame
             for(int i=start;i<end;i++)
             {
                 if(start==0 && i>=Inventory.PackStart && i<Inventory.Clothing) continue;
-                if(i>=Inventory.Personal && !deck.Chest.Accepts(i-Inventory.Personal,held)) continue;
-                if(i<Inventory.Personal && !deck.Bag.Accepts(i,held)) continue;
+                if(!Owner(i).Accepts(SlotId(i),held)) continue;
                 var stack=At(i);
                 if(stack.Kind==held.Kind && stack.Count<held.Limit) { Drop(i,one); return; }
                 if(empty<0 && stack.Empty) empty=i;
@@ -297,7 +340,7 @@ namespace PirateGame
             }
             if(empty>=0) Drop(empty,one);
             else if(choices==1 && !one) Drop(replace,false);
-            else { error=held.Equippable || deck.ChestOpen ? "No free slot" : "Equipment only"; Refresh(); }
+            else { error=held.Equippable || deck.ChestOpen || deck.ManagingCrew ? "No free slot" : "Equipment only"; Refresh(); }
         }
 
         void Group(Chart c,string title,int x,int y,int width,Inventory inv,int first,int n)
@@ -311,7 +354,9 @@ namespace PirateGame
             var stack=At(id);
             bool pick=id==(deck.OpenCargo==null ? selected : chosen), active=deck.OpenCargo==null && id==deck.Equipped;
             int edge=pick ? Brass : hover==id ? Paper : active ? Aqua : Rim;
-            if(selected>=0 && !pick && (hover==id || id<Inventory.Personal && deck.Bag.Group(id)!=Storage.Pack))
+            bool personal=id<Inventory.Personal || deck.ManagingCrew;
+            int cell=SlotId(id);
+            if(selected>=0 && !pick && (hover==id || personal && Owner(id).Group(cell)!=Storage.Pack))
             {
                 if(MoveError(id,split)==null) edge=Aqua;
                 else if(hover==id) edge=Red;
@@ -323,20 +368,33 @@ namespace PirateGame
             if(!stack.Empty && !ItemArt.HasIcon(stack.Kind)) ItemArt.Draw(c,stack.Kind,x+size/2,y+size/2+2);
             if(stack.Empty && !quick)
             {
-                if(id>=Inventory.Clothing && id<Inventory.Personal)
-                    ItemArt.Silhouette(c,deck.Bag.Group(id),x+size/2,y+size/2,0x395A61);
+                if(personal && cell>=Inventory.Clothing)
+                    ItemArt.Silhouette(c,Owner(id).Group(cell),x+size/2,y+size/2,0x395A61);
                 else c.Disc(x+size/2,y+size/2,2,Rim);
             }
-            if(id<Inventory.PackStart && deck.OpenCargo==null)
+            if(personal && cell<Inventory.PackStart && deck.OpenCargo==null)
             {
                 c.Box(x+3,y+3,20,20,active ? Aqua : Ink);
-                c.Text(x+13,y+13,15,(id+1).ToString(),active ? Deep : Brass,true,true);
+                c.Text(x+13,y+13,15,(cell+1).ToString(),active ? Deep : Brass,true,true);
             }
             if(stack.Count>1 || RepairSlot(id))
             {
                 c.Box(x+size-30,y+size-24,27,21,Deep);
                 c.Text(x+size-17,y+size-14,16,stack.Count.ToString(),stack.Empty ? Red : Paper,true,true);
             }
+        }
+
+        void Equipment(Chart c,int x,Inventory bag)
+        {
+            Group(c,"Clothing",x,121,255,bag,Inventory.Clothing,4);
+            Group(c,"Accessories",x+276,121,320,bag,Inventory.Accessories,Inventory.AccessoryCount);
+            Group(c,"Hotbar",x,BarY-27,422,bag,0,Inventory.BaseKeys);
+            if(bag.Holster>=0)
+            {
+                c.Text(x+430,BarY-27,19,"Holster",Brass,true);
+                c.Text(x+572,BarY-27,16,$"{bag.Used(Inventory.BaseKeys,Inventory.HolsterKeys)} / {Inventory.HolsterKeys}",Muted,false,true);
+            }
+            Group(c,"Pack",x,PackY-27,596,bag,Inventory.PackStart,Inventory.Pack);
         }
 
         void Draw(Chart c)
@@ -359,18 +417,18 @@ namespace PirateGame
             c.Box(6,6,Width-12,Height-12,Ink);
             c.Box(7,7,Width-14,80,Deep);
             c.Box(7,87,Width-14,1,0x917944);
-            c.Text(40,46,35,deck.OpenCargo?.Title ?? "Your inventory",Paper,false,false,true);
+            c.Text(32,46,33,deck.OpenCargo?.Title ?? (deck.ManagingCrew ? "Crew inventory" : "Your inventory"),Paper,false,false,true);
             if(deck.ChestOpen)
             {
-                c.Box(ChestX-35,106,1,Height-232,Rim);
-                c.Text(ChestX,46,35,"Sea chest",Paper,false,false,true);
-                c.Text(ChestX+193,50,16,"RED JACKAL",Brass,true);
-                Group(c,"Armory",ChestX,126,284,deck.Chest,0,deck.Chest.Armory);
-                Group(c,"Cannonballs",ChestX+294,126,186,deck.Chest,deck.Chest.Armory,deck.Chest.Cannonballs);
-                c.Text(ChestX+294,284,20,"Repairs",Paper,true);
-                c.Text(ChestX+338,418,16,"Planks",Muted,true,true);
-                c.Text(ChestX+436,418,16,"Linen",Muted,true,true);
-                Group(c,"Loot",ChestX,382+ExtraRow,480,deck.Chest,deck.Chest.LootStart,deck.Chest.Loot);
+                int x=SecondX;
+                c.Box(x-27,106,1,Height-232,Rim);
+                c.Text(x,46,33,"Sea chest",Paper,false,false,true);
+                Group(c,"Armory",x,121,596,deck.Chest,0,deck.Chest.Armory);
+                Group(c,"Cannonballs",x,238,190,deck.Chest,deck.Chest.Armory,deck.Chest.Cannonballs);
+                c.Text(x+238,238,20,"Repairs",Paper,true);
+                c.Text(x+305,290,18,"Planks",Muted,true);
+                c.Text(x+481,290,18,"Linen",Muted,true);
+                Group(c,"General",x,346,596,deck.Chest,deck.Chest.LootStart,deck.Chest.Loot);
             }
             int right=Width-44;
             c.Line(right-9,35,right+9,53,3,hover==Close ? Paper : Brass);
@@ -380,24 +438,48 @@ namespace PirateGame
                 DrawPrize(c,parcel);
                 return;
             }
-            var bag=deck.Bag;
-            Group(c,"Clothing",40,126,288,bag,Inventory.Clothing,4);
-            Group(c,"Accessories",AccessoryX,126,362,bag,Inventory.Accessories,Inventory.AccessoryCount);
-            Group(c,"Hotbar",40,BarY-27,480,bag,0,Inventory.BaseKeys);
-            if(bag.Holster>=0)
+            if(NoHire)
             {
-                c.Text(530,BarY-27,19,"Holster",Brass,true);
-                c.Text(692,BarY-27,16,$"{bag.Used(Inventory.BaseKeys,Inventory.HolsterKeys)} / {Inventory.HolsterKeys}",Muted,false,true);
+                c.Text(Width/2,Height/2,26,deck.Hands.Roster.Count==0 ?
+                    "No hired crew aboard" : "No hires of your own",Muted,true,true);
+                return;
             }
-            Group(c,"Pack",40,PackY-27,676,bag,Inventory.PackStart,Inventory.Pack);
+            if(deck.ManagingCrew)
+            {
+                for(int i=0;i<deck.Hands.Roster.Count;i++)
+                {
+                    var hire=deck.Hands.Roster[i];
+                    if(!deck.Owns(hire)) continue;
+                    var tab=Tab(i);
+                    bool chosen=hire==deck.ManagedHire;
+                    c.Box((int)tab.x,(int)tab.y,(int)tab.width,(int)tab.height,
+                        chosen ? Brass : hover==HireTab-i ? Rim : Slot);
+                    c.Text((int)tab.center.x,(int)tab.center.y,21,hire.Name,chosen ? Deep : Paper,true,true);
+                }
+                c.Box(SecondX-27,106,1,Height-232,Rim);
+                c.Text(SecondX,46,33,"Your inventory",Paper,false,false,true);
+                Equipment(c,SecondX,deck.Bag);
+            }
+            c.Box((int)Figure.x,(int)Figure.y,(int)Figure.width,(int)Figure.height,Deep);
+            int tint=hover==Portrait ? Brass : Muted;
+            int y=Height-130;
+            c.Line(124,y,180,y,2,tint);
+            for(int d=-1;d<=1;d+=2)
+            {
+                c.Line(152+d*28,y,152+d*20,y-5,2,tint);
+                c.Line(152+d*28,y,152+d*20,y+5,2,tint);
+            }
+            Equipment(c,FirstX,deck.ManagedHire?.Bag ?? deck.Bag);
             for(int i=0;i<Count;i++)
             {
                 if(!VisibleSlot(i)) continue;
                 var p=SlotOrigin(i);
                 int size=SlotSize(i);
                 Cell(c,i,(int)p.x,(int)p.y,size);
-                if(i<Inventory.PackStart || i>=Inventory.Clothing && i<Inventory.Accessories)
-                    c.Text((int)p.x+size/2,(int)p.y+size+16,16,bag.Group(i).ToString(),Muted,true,true);
+                int cell=SlotId(i);
+                if((i<Inventory.Personal || deck.ManagingCrew) &&
+                    (cell<Inventory.PackStart || cell>=Inventory.Clothing && cell<Inventory.Accessories))
+                    c.Text((int)p.x+size/2,(int)p.y+size+17,18,Owner(i).Group(cell).ToString(),Muted,true,true);
             }
             c.Box(7,Height-96,Width-14,89,Deep);
             c.Box(7,Height-97,Width-14,1,Rim);
@@ -418,18 +500,19 @@ namespace PirateGame
                 c.Text(40,Height-49,18,deck.InHand==Item.Empty ? "Hands free" : "In hand",Muted);
                 if(deck.InHand!=Item.Empty) c.Text(128,Height-49,21,new Stack(deck.InHand).Name,Brass,true);
             }
-            if(selected>=0 && (deck.ChestOpen || At(selected).Equippable))
+            if(selected>=0 && (deck.ChestOpen || deck.ManagingCrew || At(selected).Equippable))
             {
-                string action=deck.ChestOpen ? (selected>=Inventory.Personal ? "Take" : "Stow") :
+                string action=deck.ManagingCrew ? (selected>=Inventory.Personal ? "Take" : "Give") :
+                    deck.ChestOpen ? (selected>=Inventory.Personal ? "Take" : "Stow") :
                     selected>=Inventory.PackStart && selected<Inventory.Clothing ? "Equip" : "Unequip";
                 c.Box(Width-191,Height-73,151,47,hover==Action ? Paper : Brass);
                 c.Text(Width-116,Height-50,19,action,Deep,true,true);
             }
             if(pressed>=0 && pressed==selected && hover!=pressed)
             {
-                int x=(int)pointer.x,y=(int)pointer.y;
-                c.Disc(x,y,34,Deep);
-                if(!ItemArt.HasIcon(At(pressed).Kind)) ItemArt.Draw(c,At(pressed).Kind,x,y);
+                int px=(int)pointer.x,py=(int)pointer.y;
+                c.Disc(px,py,34,Deep);
+                if(!ItemArt.HasIcon(At(pressed).Kind)) ItemArt.Draw(c,At(pressed).Kind,px,py);
             }
         }
     }

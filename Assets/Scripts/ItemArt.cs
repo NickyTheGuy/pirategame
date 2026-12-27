@@ -75,7 +75,12 @@ namespace PirateGame
             switch(item)
             {
                 case Item.Hat: case Item.Shirt: case Item.Pants: case Item.Shoes:
-                    Silhouette(c,new Stack(item).Fit,x,y,Steel);
+                    Silhouette(c,new Stack(item).Fit,x,y,item switch {
+                        Item.Hat=>0xF66854, Item.Shirt=>0x53E2C8, Item.Pants=>0xFFCB65, _=>0x86AFFF });
+                    if(item==Item.Shirt) { Bar(-6,-17,0,-10,3,Light); Bar(6,-17,0,-10,3,Light); }
+                    if(item==Item.Hat) Bar(-12,-5,12,-5,3,Gold);
+                    if(item==Item.Pants) Box(-3,-18,6,5,Wood);
+                    if(item==Item.Shoes) for(int i=-1;i<=1;i+=2) Box(9*i-6,-6,8,4,Gold);
                     break;
                 case Item.PistolHolster:
                     // Two stitched leather sockets on a brass-buckled belt.

@@ -44,7 +44,7 @@ namespace PirateGame.Shipwright
             { Part.Infirmary, new Fitting(Group.Room, "Infirmary", "Faster treatment planned") },
             { Part.Galley, new Fitting(Group.Room, "Galley", "Raise crew stamina by 25%", stamina:25) },
             { Part.Magazine, new Fitting(Group.Room, "Powder room", "Cut cannon reload time by 20%", reload:20) },
-            { Part.Hold, new Fitting(Group.Room, "Cargo hold", "Add 8 loot slots to the sea chest", cargo:8) }
+            { Part.Hold, new Fitting(Group.Room, "Cargo hold", "Add 8 loot slots to the sea chest", cargo:Inventory.HoldBonus) }
         };
 
         public static Fitting Info(Part part) => Parts[part];

@@ -7,7 +7,7 @@ namespace PirateGame.Shipwright
     // Crew geometry for the roster and the ship inspection overlay.
     public sealed class ShipModel
     {
-        public readonly List<(Duty role,V feet,V forward)> Figures=new();
+        public readonly List<(Duty role,V feet,V forward,byte outfit)> Figures=new();
         static readonly V X=V.UnitX, Z=V.UnitZ;
         static V P(float x,float y,float z) => new(x,y,z);
         readonly Part[] fitted=new Part[7];
@@ -23,12 +23,12 @@ namespace PirateGame.Shipwright
             if (menu.ManagingCrew)
             {
                 var hand=menu.Focus;
-                if (showingHand && hand==subject && mate==hand.IsMate) return;
+                if (showingHand && hand==subject && mate==hand.IsMate && Figures[0].outfit==hand.Outfit) return;
                 showingHand=true;
                 subject=hand;
                 mate=hand.IsMate;
                 Figures.Clear();
-                Figures.Add((hand.Specialty,V.Zero,Z));
+                Figures.Add((hand.Specialty,V.Zero,Z,hand.Outfit));
                 Version++;
                 return;
             }
@@ -49,7 +49,7 @@ namespace PirateGame.Shipwright
                 if (!inside && i<crew.Count)
                 {
                     Hand h=crew[i];
-                    key=1+h.Appearance*16+(int)Post(h)+(h.IsMate ? 8 : 0);
+                    key=1+h.Outfit*512+h.Appearance*16+(int)Post(h)+(h.IsMate ? 8 : 0);
                 }
                 dirty |= onDeck[i]!=key;
                 onDeck[i]=key;
@@ -100,7 +100,7 @@ namespace PirateGame.Shipwright
                     forward=idle%2==0 ? Z : -Z;
                     idle++;
                 }
-                Figures.Add((h.Specialty,feet,forward));
+                Figures.Add((h.Specialty,feet,forward,h.Outfit));
             }
         }
 

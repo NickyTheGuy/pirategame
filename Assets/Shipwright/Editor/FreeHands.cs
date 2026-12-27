@@ -6,7 +6,7 @@ namespace PirateGame.Shipwright
     // Import the sculpted poses for every skinned crew member.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 18;
+        public override uint GetVersion() => 19;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -16,8 +16,42 @@ namespace PirateGame.Shipwright
             var body=root.GetComponentInChildren<SkinnedMeshRenderer>();
             if(!body) return; // Separate mallet and pail.
             SortMaterials(body.sharedMesh);
+            if(!assetPath.StartsWith(path+"British") && assetPath!=path+"Captain.fbx")
+                MarkTrialCloth(body);
             bool rum=assetPath==path+"Player.fbx" || assetPath==path+"Physician.fbx";
             SculptedPoses(body,rum ? root.transform : null);
+        }
+
+        // The original five pirates have clothes sewn into a single mesh.
+        // Mark only their existing fabric in the bind pose, before any animation.
+        static void MarkTrialCloth(SkinnedMeshRenderer body)
+        {
+            var mesh=body.sharedMesh;
+            var weights=mesh.boneWeights;
+            var bones=body.bones;
+            var uv=mesh.uv;
+            var mask=new Vector4[mesh.vertexCount];
+            bool gunner=mesh.subMeshCount==3;
+            foreach(int part in gunner ? new[]{0} : new[]{0,2})
+            {
+                foreach(int v in mesh.GetTriangles(part))
+                {
+                    var bone=bones[weights[v].boneIndex0].name;
+                    int tile=(int)(uv[v].x*4)+4*(int)((1-uv[v].y)*4);
+                    if(tile==14) continue;
+                    if(bone is "ShinL" or "ShinR" or "ShoeL" or "ShoeR") mask[v].w=1;
+                    else if(bone is "LegL" or "LegR" || part==0 && tile==12 && bone=="Hips") mask[v].z=1;
+                    else if(bone=="Brim" || bone=="Neck" &&
+                        (part==2 && tile is 4 or 5 or 7 or 13 || part==0 && tile==11)) mask[v].x=1;
+                    else if(bone is "Chest" or "ArmL" or "ArmR" or "ForeR" or "ForeL" or "Drape" or
+                        "Hips" or "HemL" or "HemR" or "VentL" or "VentR")
+                    {
+                        if(part==2 && tile is not (8 or 9 or 10 or 11) ||
+                           part==0 && (tile==10 || gunner && tile==15)) mask[v].y=1;
+                    }
+                }
+            }
+            mesh.SetUVs(3,mask);
         }
 
         // FBX lists the first material encountered first. Read the map number

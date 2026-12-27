@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    // One skinned mesh per sailor. Purely visual.
+    // One animation rig per sailor. Purely visual.
     internal sealed partial class PirateModel
     {
         static readonly string[] Names={"Sailor","Gunner","Shipwright","Physician","BritishGunner","Captain","BritishShipwright","BritishRifleman","Player"};
@@ -141,6 +141,11 @@ namespace PirateGame.Shipwright
             neck=Get("Neck"); chest=Get("Chest");
             if(!armsOnly)
             {
+                if(Jackal(type))
+                {
+                    kit=Kit(type);
+                    if(kit!=null) layers=kit.Bind(body);
+                }
                 var left=Cloth("LockL").bone;
                 var right=Cloth("LockR").bone;
                 var chin=Cloth("Beard").bone;
@@ -152,7 +157,7 @@ namespace PirateGame.Shipwright
                         Marine or JackalShipwright=>.42f, JackalSailor or PatrolGunner=>.65f,
                         Captain=>.78f, _=>1 };
                     float give=type switch { Physician=>12, JackalSailor=>10, Marine=>2, _=>5 };
-                    Root.gameObject.AddComponent<CrewMotion>().Bind(body,Root,neck.bone,left,right,chin,length,
+                    Root.gameObject.AddComponent<CrewMotion>().Bind(layers==null ? body : System.Array.Find(layers,l=>l.name.StartsWith("Body")),Root,neck.bone,left,right,chin,length,
                         Cloth("Brim").bone,Cloth("Drape").bone,gear,give);
                 }
             }
@@ -1004,6 +1009,8 @@ namespace PirateGame.Shipwright
                     if(h==null) continue;
                     bodies[i]=m=new PirateModel((int)h.Specialty,parent,h.Id);
                 }
+                var hand=hands.Find(pose.Recruit);
+                if(hand!=null) m.Dress(hand.Outfit);
                 int gun=battery.Held(CrewWatch.Id(i));
                 if(lost || (pose.Action==TaskAtSea.Gun && gun<0)) pose.Action=TaskAtSea.Ready;
                 var loading=pose.Action==TaskAtSea.Gun ? GunLoading.Jackal(battery,gun) : default;

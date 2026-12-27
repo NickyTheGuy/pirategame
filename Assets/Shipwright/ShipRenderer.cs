@@ -135,14 +135,9 @@ namespace PirateGame.Shipwright
             props.SetVector("_Paint",Color.white);
             foreach(var figure in model.Figures)
             {
-                var skin=PirateModel.Template((int)figure.role).GetComponentInChildren<SkinnedMeshRenderer>();
                 var matrix=Matrix4x4.TRS(Vec(figure.feet),Quaternion.LookRotation(Vec(figure.forward)),
                     inspect ? new Vector3(-1,1,1)*1.065f : Vector3.one*.92f);
-                for(int part=0;part<skin.sharedMesh.subMeshCount;part++)
-                {
-                    props.SetTexture("_MainTex",PirateModel.Clothing((int)figure.role,part));
-                    commands.DrawMesh(skin.sharedMesh,matrix*skin.transform.localToWorldMatrix,hull,part,0,props);
-                }
+                PirateModel.DrawOutfit((int)figure.role,figure.outfit,matrix,commands,hull,props);
             }
         }
 
