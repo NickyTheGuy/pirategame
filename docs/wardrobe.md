@@ -9,7 +9,9 @@ Start a Windows client with `-solo -clothingDrill`. Try dressing one hire, givin
 
 Each hire starts with an empty pack and equipment slots. Their working weapons and jobs stay the same throughout this test. Clothing changes the visible outfit on deck, in the inventory and in the Shipwright. On the original characters, test dyes mark the four garment areas. The bareheaded gunner borrows the player’s brim. Taking gear off restores the original appearance.
 
-Use protocol 43 throughout. In co-op the server records the hiring player. Only that player receives the hire’s inventory and can move items. Others see the outfit and can still issue orders. A hire stays on duty after the owner disconnects. Their items remain locked until the voyage ends, even if that player rejoins. Each voyage starts fresh.
+Try the four [pistol straps](pistol-straps.md) in `-solo -strapDrill`. The same torso joint carries the accessories over the original or modular clothes.
+
+Use protocol 44 throughout. In co-op the server records the hiring player. Only that player receives the hire’s inventory and can move items. Others see the outfit and can still issue orders. A hire stays on duty after the owner disconnects. Their items remain locked until the voyage ends, even if that player rejoins. Each voyage starts fresh.
 
 ## Bring in a modular character
 

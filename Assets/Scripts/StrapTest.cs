@@ -167,6 +167,12 @@ namespace PirateGame
                 yield return frame;
             }
             Shot(actor.Rig,"StrapCrouch",new Vector3(-.79f,1.0f,1.34f),new Vector3(0,.78f,0));
+            for(int i=0;i<24;i++)
+            {
+                actor.Rig.MovePlayer(Vector3.forward*.036f,false,lowered:DeckLayout.CrouchDrop);
+                yield return frame;
+                if(i%4==0) Shot(actor.Rig,"Knees"+i,new Vector3(.16f,.64f,1.86f),new Vector3(0,.60f,0));
+            }
             actor.Rig.Dress(0,0);
             Destroy(actor.Root.gameObject);
             for(int i=0;i<4;i++)

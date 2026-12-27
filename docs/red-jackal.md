@@ -28,7 +28,8 @@ Press **I** on foot. Each sailor has ten pack spaces, four clothing spaces and f
 | 3 | Pistol | Service pistol |
 | 4 | Rifle | Service musket |
 | 5 | Melee weapon | Service cutlass |
-| 6, 7 | Pistols while wearing a holster | Fine pistol, officer’s pistol |
+| 6, 7 | Pistols in the starting double sling | Fine pistol, officer’s pistol |
+| 8, 0 | Third and fourth slots on larger [pistol straps](pistol-straps.md) | Available in the strap drill |
 
 Select an item and press a matching number to assign it. On deck, press the number to draw or stow. To take off the holster, move both extra pistols to the pack or armory first. Right-click the holster in personal inventory to stow it. The last two keys disappear. Put it in any accessory space to bring back both empty keys. One holster can be worn at a time. Each [pistol](flintlocks.md) keeps its own loaded state, even when moved.
 
@@ -234,7 +235,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 43 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 44 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 

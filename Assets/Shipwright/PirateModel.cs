@@ -648,7 +648,8 @@ namespace PirateGame.Shipwright
         // Estimate pace over several snapshots, so rendering between packets
         // doesn't alternate between a walk and a sprint. Only the rig uses it.
         const float Stride=1.52f;
-        float StrideLength => Stride*(1+.4f*run);
+        float StrapCrouch => WornStrap==0 ? 0 : Lowered/DeckLayout.CrouchDrop;
+        float StrideLength => Mathf.Lerp(Stride*(1+.4f*run),.94f,StrapCrouch);
         void AdvanceStride(float metres,float dt,bool moving)
         {
             if(dt<=0) return;
@@ -684,6 +685,20 @@ namespace PirateGame.Shipwright
             thigh.Turn(Quaternion.Euler(0,0,roll)*Quaternion.Euler(hip,0,0));
             shin.Turn(knee);
             shoe.Turn(-hip-knee+(56-80*u)*arc,0,-roll);
+
+            // A high knee would pass through the barrels. Open the knee
+            // around the actual hip-to-ankle line, preserving the boot target.
+            // The four-pistol cut has two cases hanging below the others.
+            if(StrapCrouch>0)
+            {
+                float side=thigh.bone==legL.bone ? 1 : -1;
+                float spread=(WornStrap&7)==4 ? 54 : 22;
+                float swivel=spread+.85f*Mathf.Atan2(forward,down)*Mathf.Rad2Deg;
+                var foot=shoe.bone.rotation;
+                var axis=shoe.bone.position-thigh.bone.position;
+                thigh.bone.rotation=Quaternion.AngleAxis(side*StrapCrouch*Mathf.Clamp(swivel,0,97),axis)*thigh.bone.rotation;
+                shoe.bone.rotation=Quaternion.AngleAxis(side*StrapCrouch*spread*.4f,Root.up)*foot;
+            }
         }
 
         internal void Pose(TaskAtSea action,float time,float dt=0,CrewReaction alert=default,GunLoading load=default,
@@ -883,7 +898,7 @@ namespace PirateGame.Shipwright
             // can still walk. Keep the feet on deck as the hips move aft.
             float crouch=lowered/DeckLayout.CrouchDrop;
             drop=Mathf.Max(drop,lowered/Root.localScale.x);
-            back=Mathf.Lerp(back,.15f,crouch);
+            back=Mathf.Lerp(back,WornStrap==0 ? .15f : .035f,crouch);
             stance+=.065f*crouch;
             hips.position=Root.TransformPoint(hipRest+new Vector3(shift,-drop,-back));
             float moving=Mathf.Max(walk,Mathf.Max(stride,sideStep));
@@ -895,12 +910,12 @@ namespace PirateGame.Shipwright
             float lean=1.8f+wave+walk*4+sprint*11+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
                 25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+7*heave+33*duck+stun*(29+4*wave);
             lean=Mathf.Lerp(lean,30+7*load.Drive+14*duck,handling)-9*pickup;
-            lean=Mathf.Lerp(lean,Mathf.Max(16,lean),crouch);
-            float twist=Mathf.Lerp(4*sway+11*swing+repair*(10-14*strike)-43*fetch+12*seat+
+            lean=Mathf.Lerp(lean,WornStrap==0 ? Mathf.Max(16,lean) : 9,crouch);
+            float twist=Mathf.Lerp(4*sway+(11-7*StrapCrouch)*swing+repair*(10-14*strike)-43*fetch+12*seat+
                 glance*.27f+9*scan+19*kick,load.Side*(10-23*load.Drive),handling);
             twist=Mathf.Lerp(twist,(24-39*upright)*TriggerSide,workingStock);
             chest.Turn(Mathf.Lerp(lean,6-7*recoil,shoulder)+8*shrug+5*workingStock+6*tamp,Mathf.Lerp(twist,49*TriggerSide,shoulder)-13*hitSide*shrug,
-                -7*rock+7*bail+6*fetch+5*stun*sway+(timber ? -.18f : .14f)*glance-9*kick+16*hitSide*shrug+(4*shoulder+3*upright)*-TriggerSide);
+                (5*StrapCrouch-7)*rock+7*bail+6*fetch+5*stun*sway+(timber ? -.18f : .14f)*glance-9*kick+16*hitSide*shrug+(4*shoulder+3*upright)*-TriggerSide);
             neck.Turn(-wave-3*bounce-6*repair+8*bail-14*gun-8*aim+48*kick+21*fetch+
                 (close ? 13 : 23)*duck+22*stun+19*handling+(close ? 5 : 16)*splinterRecoil+
                 workingStock*21-upright*23+7*bite-elevation*shoulder,
