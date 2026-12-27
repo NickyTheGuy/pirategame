@@ -138,7 +138,8 @@ namespace PirateGame
                 bool local=shot.Shooter==d.LocalId;
                 if(!shot.Melee)
                 {
-                    if(!local && Stack.IsMusket(shot.Kind) && PassedEar(shot.Origin,shot.Point,d.LocalFeet,out var at))
+                    if(!local && Stack.IsMusket(shot.Kind) && d.crew.TryGetValue(d.LocalId,out var listener) &&
+                        PassedEar(shot.Origin,shot.Point,listener.Pose.Feet,out var at,listener.Pose.Lowered))
                         Whiz(at);
                     return;
                 }

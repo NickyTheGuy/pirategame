@@ -23,7 +23,7 @@ namespace PirateGame.Shipwright
 
         // Listen at the closest point on the actual flight segment. A shot
         // stopped by the mast cannot whistle past someone beyond it.
-        internal void Hear(Vector3 feet, Vector3 from, Vector3 to, Sound cause)
+        internal void Hear(Vector3 feet, Vector3 from, Vector3 to, Sound cause, bool friendly=false)
         {
             if(Active && Cause==Sound.Wounded) return;
             if(cause==Sound.Splinters)
@@ -45,7 +45,7 @@ namespace PirateGame.Shipwright
             float along=Mathf.Clamp01(Vector3.Dot(head-from,line)/Mathf.Max(.0001f,line.sqrMagnitude));
             var close=from+along*line-head;
             float radius=cause==Sound.Cannon ? 10 : cause==Sound.Incoming ? 4.5f : 2.25f;
-            if (cause==Sound.SmallArm && close.sqrMagnitude<1) cause=Sound.Incoming;
+            if (!friendly && cause==Sound.SmallArm && close.sqrMagnitude<1) cause=Sound.Incoming;
             if (close.sqrMagnitude>radius*radius && !(cause==Sound.SmallArm && (from-head).sqrMagnitude<25)) return;
             // Don't keep restarting a duck for successive ticks of one ball.
             if (Active && (cause<Cause || (cause==Cause && Remaining>Duration*.3f))) return;

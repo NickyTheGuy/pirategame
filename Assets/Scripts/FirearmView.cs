@@ -222,6 +222,7 @@ namespace PirateGame
                 root.localPosition=new Vector3(.31f,1.29f,0)+root.localRotation*Vector3.forward*(.54f-.03f*kick);
             }
 
+            if(!firstPerson) root.localPosition-=Vector3.up*sailor.Lowered;
             float cycle=ReloadProgress(remaining);
             Reload(cycle,longArm,settle);
             sound.Draw(kind,cycle);

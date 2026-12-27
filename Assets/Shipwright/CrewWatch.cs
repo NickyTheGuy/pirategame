@@ -9,7 +9,7 @@ namespace PirateGame.Shipwright
     internal struct WatchPose : Unity.Netcode.INetworkSerializeByMemcpy
     {
         internal Vector3 Feet;
-        internal float Facing;
+        internal float Facing, Lowered;
         internal TaskAtSea Action;
         internal int Recruit;
         internal CharacterHealth Health;
@@ -83,7 +83,7 @@ namespace PirateGame.Shipwright
             {
                 ref var p=ref Poses[i];
                 if(p.Recruit!=0 && !p.Health.Disabled && Id(i)!=operatorId)
-                    p.Reaction.Hear(BodyAt(i),from,to,cause);
+                    p.Reaction.Hear(BodyAt(i),from,to,cause, friendly:operatorId!=0);
             }
         }
 
@@ -223,6 +223,15 @@ namespace PirateGame.Shipwright
         // reserves a workstation. A new job takes over on the next tick.
         void Lookout(Worker w,ref WatchPose pose,int empty,float dt)
         {
+            // Free hands stay low on the way to their safer lookout. The next
+            // job can interrupt cover without delaying a repair or a broadside.
+            var alert=pose.Reaction;
+            bool cover=pose.Feet.y==0 && alert.Active && (alert.Timber || alert.Cause==CrewReaction.Sound.Incoming);
+            if(cover)
+            {
+                float edge=Mathf.Min(alert.Remaining,alert.Duration-alert.Remaining);
+                pose.Lowered=DeckLayout.CrouchDrop*Mathf.Clamp01(edge/DeckLayout.CrouchSeconds);
+            }
             if(deck && pose.Feet.y==0 && deck.GiveWay(w.home-1,ref pose,dt))
             {
                 w.step=NearestStop(pose.Feet);
@@ -230,7 +239,6 @@ namespace PirateGame.Shipwright
             }
             int bow=w.home==1 ? 22 : 6;
             int side=w.home==1 ? -1 : 1;
-            var alert=pose.Reaction;
             if(alert.Active && alert.Cause==CrewReaction.Sound.SmallArm && pose.Feet.y==0)
             {
                 pose.Facing=alert.Bearing;
@@ -263,7 +271,8 @@ namespace PirateGame.Shipwright
                 }
             }
             var before=pose.Feet;
-            if(Walk(w,ref pose,w.lookout,empty,dt,alert.Active || pose.Feet.y<0 ? WalkSpeed : 1.55f))
+            float speed=cover ? WalkSpeed*DeckLayout.CrouchFactor : alert.Active || pose.Feet.y<0 ? WalkSpeed : 1.55f;
+            if(Walk(w,ref pose,w.lookout,empty,dt,speed))
             {
                 // Give up a crowded lookout instead of circling a player.
                 bool progressing=(Stops[w.step]-before).sqrMagnitude>(Stops[w.step]-pose.Feet).sqrMagnitude;
@@ -304,6 +313,7 @@ namespace PirateGame.Shipwright
                 var w=team[i];
                 var other=team[1-i];
                 pose.Reaction.Step(dt);
+                pose.Lowered=0;
                 pose.Action=TaskAtSea.Ready;
                 if (pose.Health.Disabled)
                 {

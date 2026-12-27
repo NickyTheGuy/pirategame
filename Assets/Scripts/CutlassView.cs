@@ -56,7 +56,7 @@ namespace PirateGame
             else
             {
                 var look=Quaternion.Euler(Mathf.Clamp(pitch,-55,60),0,0);
-                var hand=new Vector3(.14f,1.38f,0)+look*new Vector3(point.x-.12f,point.y+.05f,point.z);
+                var hand=new Vector3(.14f,1.38f-sailor.Lowered,0)+look*new Vector3(point.x-.12f,point.y+.05f,point.z);
                 hand.z=Mathf.Max(.32f,hand.z);
                 root.localPosition=hand;
                 root.localRotation=look*turn;

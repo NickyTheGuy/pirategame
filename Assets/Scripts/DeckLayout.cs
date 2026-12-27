@@ -7,9 +7,10 @@ namespace PirateGame
     {
         public const float Stern = -10.5f, Bow = 8.5f, Hold = -2.32f;
         public const float Speed = 4.5f;
-        internal const float SprintFactor = 1.4f;
+        internal const float SprintFactor = 1.4f, CrouchFactor = .5f;
+        internal const float CrouchDrop = .48f, CrouchSeconds = .18f; // metres, seconds to duck or rise
         const float Gravity = 20f;
-        public const byte Jump = 1, Sprint = 2;
+        public const byte Jump = 1, Sprint = 2, Crouch = 128;
 
         public static float WidthAt(float z)
         {
@@ -135,7 +136,8 @@ namespace PirateGame
                 bool riding=Crossing.Away(feet);
                 bool grounded = feet.y <= Surface(feet) || riding && vertical==0;
                 bool stairs = Opening(feet.x,feet.z);
-                float speed = (buttons & Sprint) != 0 ? Speed * SprintFactor : Speed;
+                bool crouching = (buttons & Crouch) != 0;
+                float speed = Speed * (crouching ? CrouchFactor : (buttons & Sprint) != 0 ? SprintFactor : 1);
                 Vector3 delta = direction * (speed * dt)+impulse;
                 if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
                 if (delta.x != 0 && CanMove(feet,feet.x+delta.x,feet.z,empty) &&
@@ -148,7 +150,7 @@ namespace PirateGame
                     Blocked?.Invoke(feet,candidate+Vector3.forward*delta.z) != true)
                     feet = candidate+Vector3.forward*delta.z;
                 float floor = Surface(feet);
-                if (grounded && (down & Jump) != 0 && feet.y >= 0 &&
+                if (grounded && !crouching && (down & Jump) != 0 && feet.y >= 0 &&
                     !(riding && Crossing.Won && Crossing.There(feet).y<-.05f)) vertical = 5.2f;
                 else if (grounded && (stairs || riding || floor >= feet.y - .23f)) feet.y = floor;
                 vertical -= Gravity * dt;

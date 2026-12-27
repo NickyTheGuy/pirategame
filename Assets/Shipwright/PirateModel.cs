@@ -214,13 +214,15 @@ namespace PirateGame.Shipwright
             (right ? handL : handR).bone.localScale=Vector3.one;
         }
 
-        internal void MovePlayer(Vector3 stride,bool disabled,Vector3 flinch=default)
+        internal float Lowered { get; private set; }
+
+        internal void MovePlayer(Vector3 stride,bool disabled,Vector3 flinch=default,float lowered=0)
         {
             Stand();
             float metres=Vector3.ProjectOnPlane(stride,Vector3.up).magnitude;
             AdvanceStride(metres,Time.deltaTime,!disabled);
             var action=disabled ? TaskAtSea.Stunned : metres>.24f*Time.deltaTime ? TaskAtSea.Walk : TaskAtSea.Ready;
-            Pose(action,Time.time,Time.deltaTime,meleeFlinch:flinch);
+            Pose(action,Time.time,Time.deltaTime,meleeFlinch:flinch,lowered:lowered);
         }
 
         void Tool(ref Transform tool,string name,bool active,float angle)
@@ -332,7 +334,7 @@ namespace PirateGame.Shipwright
                 stepDirection=Quaternion.Inverse(forward)*delta.normalized;
             Root.localRotation=working ? Quaternion.Slerp(forward,load.Facing,load.Step*(1-approach)) : forward;
             var flinch=react ? Quaternion.Inverse(Root.localRotation)*target.Health.Flinch : default;
-            Pose(target.Action,time,dt,target.Reaction,load,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch);
+            Pose(target.Action,time,dt,target.Reaction,load,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch,target.Lowered);
         }
 
         // Rig-space point inside the curled fingers authored in JackalGunner.py.
@@ -662,7 +664,8 @@ namespace PirateGame.Shipwright
             lateral+=reach*cross;
             reach*=direction;
             float forward=reach*(1-.6f*Mathf.Abs(stairs))+back;
-            float down=.715f-drop-(.17f+.09f*run)*arc-.62f*reach*stairs;
+            float lift=Mathf.Lerp(.17f+.09f*run,.065f,Lowered/DeckLayout.CrouchDrop);
+            float down=.715f-drop-lift*arc-.62f*reach*stairs;
             // Counter the hip shift to keep the boots planted during the drive.
             float roll=Mathf.Atan2(lateral,down)*Mathf.Rad2Deg;
             if(lateral!=0) down=Mathf.Sqrt(down*down+lateral*lateral);
@@ -679,8 +682,10 @@ namespace PirateGame.Shipwright
         }
 
         internal void Pose(TaskAtSea action,float time,float dt=0,CrewReaction alert=default,GunLoading load=default,
-            Item weapon=Item.Empty,float firedAt=0,float elevation=0,float actionStart=0,float bladeSpace=0,Vector3 meleeFlinch=default)
+            Item weapon=Item.Empty,float firedAt=0,float elevation=0,float actionStart=0,float bladeSpace=0,
+            Vector3 meleeFlinch=default,float lowered=0)
         {
+            Lowered=lowered;
             if(gettingUp>0) pelvis.Turn(0);
             if(bottle!=null)
             {
@@ -869,6 +874,12 @@ namespace PirateGame.Shipwright
                 back+=.055f*stagger.z;
                 lead+=.064f*stagger.z;
             }
+            // Bend both knees instead of planting one, so a crouched sailor
+            // can still walk. Keep the feet on deck as the hips move aft.
+            float crouch=lowered/DeckLayout.CrouchDrop;
+            drop=Mathf.Max(drop,lowered/Root.localScale.x);
+            back=Mathf.Lerp(back,.15f,crouch);
+            stance+=.065f*crouch;
             hips.position=Root.TransformPoint(hipRest+new Vector3(shift,-drop,-back));
             float moving=Mathf.Max(walk,Mathf.Max(stride,sideStep));
             Step(legL,kneeL,shoeL,phase,drop,back-lead,moving,(.047f-shift)*handling+stance,direction,cross);
@@ -879,6 +890,7 @@ namespace PirateGame.Shipwright
             float lean=1.8f+wave+walk*4+sprint*11+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
                 25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+7*heave+33*duck+stun*(29+4*wave);
             lean=Mathf.Lerp(lean,30+7*load.Drive+14*duck,handling)-9*pickup;
+            lean=Mathf.Lerp(lean,Mathf.Max(16,lean),crouch);
             float twist=Mathf.Lerp(4*sway+11*swing+repair*(10-14*strike)-43*fetch+12*seat+
                 glance*.27f+9*scan+19*kick,load.Side*(10-23*load.Drive),handling);
             twist=Mathf.Lerp(twist,(24-39*upright)*TriggerSide,workingStock);

@@ -7,7 +7,7 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         readonly bool sprintTest=HasFlag("-sprintTest");
-        Command sprintInput;
+        Command movementInput;
 
         static void CheckSprintSteps()
         {
@@ -35,17 +35,17 @@ namespace PirateGame
 
         // Both clients use the ordinary input packet. Measure between snapshots
         // on the voyage clock, excluding the time it takes the order to arrive.
-        IEnumerator CheckPace(float direction,bool shift,float expected)
+        IEnumerator CheckPace(float direction,bool shift,float expected,byte extra=0)
         {
             float deadline=Time.realtimeSinceStartup+5;
             float origin=LocalFeet.z;
-            sprintInput.Move=Vector2.up*direction;
-            sprintInput.Buttons=shift ? DeckLayout.Sprint : (byte)0;
+            movementInput.Move=Vector2.up*direction;
+            movementInput.Buttons=(byte)(extra | (shift ? DeckLayout.Sprint : 0));
             while((LocalFeet.z-origin)*direction<.55f && Time.realtimeSinceStartup<deadline) yield return null;
             float start=sailing.Ship.Seconds, z=LocalFeet.z;
             while(sailing.Ship.Seconds-start<.24f && Time.realtimeSinceStartup<deadline) yield return null;
             float speed=(LocalFeet.z-z)*direction/(sailing.Ship.Seconds-start);
-            Debug.Log($"Sprint check: Shift {shift}, carrying {Carrying}, {speed:F2} m/s");
+            Debug.Log($"Pace check: buttons {movementInput.Buttons}, carrying {Carrying}, {speed:F2} m/s");
             Verify(Time.realtimeSinceStartup<deadline && Mathf.Abs(speed-expected)<.02f,"on-foot speed");
         }
 
@@ -65,7 +65,7 @@ namespace PirateGame
             var stopped=LocalFeet;
             yield return new WaitForSeconds(.3f);
             Verify(LocalFeet==stopped,"no movement with pack open");
-            sprintInput=default;
+            movementInput=default;
             CloseInventory();
             if(solo)
             {
@@ -86,7 +86,7 @@ namespace PirateGame
                 yield return new WaitForSeconds(.22f);
                 Verify(LocalFeet==stopped,"stale sprint expired");
             }
-            sprintInput=default;
+            movementInput=default;
             Debug.Log("Sprint test passed");
             Application.Quit();
         }

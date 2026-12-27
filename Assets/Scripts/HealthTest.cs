@@ -155,7 +155,10 @@ namespace PirateGame
                 Verify(Battery.InRange(2,first.Pose.Feet),"within reach of the opposite gun");
                 ApplyGun(1,new GunBattery.Request { Index=2,Kind=GunBattery.Action.Take,Turn=Battery.Guns[2].Turn });
                 Verify(Battery.Held(1)<0,"no re-entry during stun");
-                Enemy.TestShot(1,AuthorityFrame,Watch.Poses[0].Feet,Vector3.right);
+                // The first shot sends the hire ducking. Aim down over the
+                // rail at the lowered torso so this remains a direct-hit drill.
+                ref var hire=ref Watch.Poses[0];
+                Enemy.TestShot(1,AuthorityFrame,hire.Feet-Vector3.up*hire.Lowered,new Vector3(1,-.32f,0));
                 stage++;
             }
             if (stage==3 && drillTime>=3.4f)
