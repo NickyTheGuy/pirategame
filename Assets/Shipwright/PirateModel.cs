@@ -246,6 +246,8 @@ namespace PirateGame.Shipwright
             AdvanceStride(metres,Time.deltaTime,!disabled);
             var action=disabled ? TaskAtSea.Stunned : metres>.24f*Time.deltaTime ? TaskAtSea.Walk : TaskAtSea.Ready;
             Pose(action,Time.time,Time.deltaTime,meleeFlinch:flinch,lowered:lowered);
+            if(pirate && !disabled && flinch==Vector3.zero && gettingUp<=0)
+                pirate.Gait.Sample(Root.InverseTransformDirection(stride),Time.deltaTime,pace,walk,lowered,WornStrap);
         }
 
         void Tool(ref Transform tool,string name,bool active,float angle)
@@ -358,6 +360,9 @@ namespace PirateGame.Shipwright
             Root.localRotation=working ? Quaternion.Slerp(forward,load.Facing,load.Step*(1-approach)) : forward;
             var flinch=react ? Quaternion.Inverse(Root.localRotation)*target.Health.Flinch : default;
             Pose(target.Action,time,dt,target.Reaction,load,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch,target.Lowered);
+            if(pirate && target.Action is TaskAtSea.Walk or TaskAtSea.Ready && !target.Reaction.Active &&
+                weapon==Item.Empty && flinch==Vector3.zero && gettingUp<=0 && Mathf.Abs(stairs)<.08f)
+                pirate.Gait.Sample(Quaternion.Inverse(forward)*delta,dt,pace,walk,target.Lowered,WornStrap);
         }
 
         // Rig-space point inside the curled fingers authored in JackalGunner.py.

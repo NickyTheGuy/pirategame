@@ -21,6 +21,7 @@ namespace PirateGame.Shipwright
         }
         readonly List<(Transform from,Transform to,Quaternion offset)> joints=new();
         Transform hips,driverHips;
+        internal DeckGait Gait { get; private set; }
 
         // The weapon models carry their own gripping fingers. Aim the actual 02U
         // forearm at that seam and fold its open hand inside the cuff. A cutlass
@@ -140,6 +141,7 @@ namespace PirateGame.Shipwright
         {
             var src=old.bones.ToDictionary(t=>t.name);
             var dst=clothes.Surface.bones.ToDictionary(t=>t.name);
+            Gait=new DeckGait(transform.parent,dst,src);
             void Track(string a,string b,string childA=null,string childB=null)
             {
                 var from=src[a];var to=dst[b];
@@ -181,6 +183,7 @@ namespace PirateGame.Shipwright
             hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
             foreach(var link in joints)
                 link.to.rotation=link.from.rotation*link.offset;
+            Gait.Apply(!sleeves[0].active && !sleeves[1].active);
             foreach(var sleeve in sleeves) sleeve.Join();
         }
 
