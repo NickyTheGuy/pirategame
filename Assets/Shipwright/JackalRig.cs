@@ -1,0 +1,172 @@
+using System.Collections.Generic;
+using System.Linq;
+using PG.CrewBases1710;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PirateGame.Shipwright
+{
+    // Deck movement, tools and gun IK finish first. The twelve 02U helpers run at 10000.
+    [DefaultExecutionOrder(9900)]
+    internal sealed class JackalRig : MonoBehaviour
+    {
+        static GameObject source;
+        CrewWardrobe clothes;
+        readonly List<(Transform from,Transform to,Quaternion offset)> joints=new();
+        Transform hips,driverHips;
+        Vector3 hipOffset;
+        internal ulong Attire { get; private set; }
+        internal int Face { get; private set; }=-1;
+        internal CrewWardrobe Clothes => clothes;
+        internal Dictionary<string,SkinnedMeshRenderer> Parts {get;private set;}
+        Dictionary<string,CrewWardrobe.Piece> items;
+        Dictionary<string,CrewWardrobe.Look> looks;
+        readonly List<string> worn=new();
+
+        static JackalRig Spawn()
+        {
+            if(!source) source=Resources.Load<GameObject>("Wardrobe/CrewBases1710");
+            var go=Instantiate(source);
+            var rig=go.AddComponent<JackalRig>();
+            var w=rig.clothes=go.GetComponent<CrewWardrobe>();
+            rig.Parts=go.GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(r=>r.name);
+            rig.items=w.Library.items.ToDictionary(x=>x.id);
+            rig.looks=w.Library.looks.ToDictionary(x=>x.id);
+            return rig;
+        }
+
+        internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent)
+        {
+            var rig=Spawn();
+            rig.transform.SetParent(parent,false);
+            rig.Bind(driver);
+            return rig;
+        }
+
+        internal void Wear(ulong suit,int face)
+        {
+            if(Attire==suit && Face==face) return;
+            if(face!=Face) clothes.SelectIdentity(clothes.Library.identities[face].id);
+            Face=face;
+            Attire=suit;
+            worn.Clear();
+            for(int i=0;i<4;i++)
+            {
+                int style=(int)(suit>>(4*i))&15;
+                if(style==0) continue;
+                var look=looks[WardrobeItems.Looks[style]];
+                foreach(string id in look.items)
+                    if(items[id].bundle==17+i) worn.Add(id);
+            }
+            for(int i=0;i<Inventory.AccessoryCount;i++)
+            {
+                string item=WardrobeItems.Piece((Item)(byte)(suit>>(16+8*i)));
+                if(item!=null) worn.Add(item);
+            }
+            clothes.Replace(worn,clothes.Character.female?1:0);
+        }
+
+        void Bind(SkinnedMeshRenderer old)
+        {
+            var src=old.bones.ToDictionary(t=>t.name);
+            var dst=clothes.Surface.bones.ToDictionary(t=>t.name);
+            void Track(string a,string b,string childA=null,string childB=null)
+            {
+                var from=src[a];var to=dst[b];
+                var align=childA==null ? Quaternion.identity :
+                    Quaternion.FromToRotation(dst[childB].position-to.position,src[childA].position-from.position);
+                joints.Add((from,to,Quaternion.Inverse(from.rotation)*align*to.rotation));
+            }
+            hips=dst["Hips"];driverHips=src["Hips"];
+            hipOffset=hips.localPosition-hips.parent.InverseTransformPoint(driverHips.position);
+            Track("Hips","Hips");
+            Track("Chest","Spine");
+            Track("Neck","Neck");
+            // Determine sides spatially. The reference FBX and 02U label their arms differently.
+            foreach(var arm in new[]{"L","R"})
+            {
+                string side=Vector3.Dot(src["Arm"+arm].position-driverHips.position,
+                    dst["LeftUpperArm"].position-dst["RightUpperArm"].position)>0 ? "Left" : "Right";
+                Track("Arm"+arm,side+"UpperArm","Fore"+arm,side+"LowerArm");
+                Track("Fore"+arm,side+"LowerArm","Hand"+arm,side+"Hand");
+                // Keep the hand's longitudinal axis in line with the forearm.
+                var hand=dst[side+"Hand"];
+                var align=Quaternion.FromToRotation(hand.position-dst[side+"LowerArm"].position,
+                    src["Hand"+arm].position-src["Fore"+arm].position);
+                var wrist=src["Hand"+arm];
+                joints.Add((wrist,hand,Quaternion.Inverse(wrist.rotation)*align*hand.rotation));
+                Track("Leg"+arm,side+"UpperLeg","Shin"+arm,side+"LowerLeg");
+                Track("Shin"+arm,side+"LowerLeg","Shoe"+arm,side+"Foot");
+                Track("Shoe"+arm,side+"Foot");
+            }
+        }
+
+        void LateUpdate()
+        {
+            if(!driverHips) return;
+            hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
+            foreach(var link in joints)
+                link.to.rotation=link.from.rotation*link.offset;
+        }
+
+        // Keep separate baked meshes for simultaneous ship inspection draws.
+        // A second figure can be rendered in the same command buffer as the first.
+        static JackalRig mannequin;
+        static readonly Dictionary<int,JackalPortrait> portraits=new();
+        sealed class JackalPortrait
+        {
+            internal ulong Attire=ulong.MaxValue;
+            internal readonly List<(Mesh mesh,Texture texture)> parts=new();
+        }
+
+        internal static void Inspect(ulong attire,int face,Matrix4x4 model,CommandBuffer draw,
+            Material shader,MaterialPropertyBlock props)
+        {
+            if(!mannequin)
+            {
+                mannequin=Spawn();
+                mannequin.gameObject.name="Wardrobe inspection";
+                var bones=mannequin.clothes.Surface.bones.ToDictionary(b=>b.name);
+                foreach(string side in new[]{"Left","Right"})
+                {
+                    var arm=bones[side+"UpperArm"];
+                    var fore=bones[side+"LowerArm"];
+                    float sign=Mathf.Sign(arm.position.x);
+                    arm.rotation=Quaternion.FromToRotation(fore.position-arm.position,
+                        new Vector3(.29f*sign,-1,0))*arm.rotation;
+                    fore.rotation=Quaternion.AngleAxis(-9,Vector3.right)*fore.rotation;
+                }
+                mannequin.gameObject.SetActive(false);
+            }
+            if(!portraits.TryGetValue(face,out var portrait)) portraits.Add(face,portrait=new JackalPortrait());
+            if(portrait.Attire!=attire)
+            {
+                foreach(var part in portrait.parts) Destroy(part.mesh);
+                portrait.parts.Clear();
+                mannequin.Wear(attire,face);
+                foreach(var r in mannequin.Parts.Values)
+                {
+                    if(!r.enabled) continue;
+                    var mesh=new Mesh {name="Wardrobe preview "+r.name,hideFlags=HideFlags.DontSave};
+                    r.BakeMesh(mesh,true);
+                    var matrix=Matrix4x4.TRS(r.transform.position,r.transform.rotation,Vector3.one);
+                    var points=mesh.vertices;var normals=mesh.normals;
+                    for(int i=0;i<points.Length;i++)
+                    {
+                        points[i]=matrix.MultiplyPoint3x4(points[i]);
+                        normals[i]=matrix.MultiplyVector(normals[i]);
+                    }
+                    mesh.vertices=points;mesh.normals=normals;
+                    portrait.parts.Add((mesh,r.sharedMaterial.GetTexture("_BaseMap")));
+                }
+                portrait.Attire=attire;
+            }
+            props.SetVector("_Paint",Color.white);
+            foreach(var piece in portrait.parts)
+            {
+                props.SetTexture("_MainTex",piece.texture);
+                draw.DrawMesh(piece.mesh,model,shader,0,0,props);
+            }
+        }
+    }
+}

@@ -10,12 +10,13 @@ namespace PirateGame.Shipwright
         Material finish;
         readonly MaterialPropertyBlock props=new();
         int role=-1;
-        byte worn;
+        ulong worn;
+        int face;
         ushort strap;
         float yaw;
 
         internal void Reset() { role=-1; yaw=164; }
-        internal Texture Show(int type,byte outfit,ushort carrier)
+        internal Texture Show(int type,ulong outfit,ushort carrier,int identity)
         {
             if(!target)
             {
@@ -23,8 +24,9 @@ namespace PirateGame.Shipwright
                     name="Outfit inspection",antiAliasing=2 };
                 finish=new Material(Resources.Load<Shader>("JackalInspection"));
             }
-            if(role!=type || worn!=outfit || strap!=carrier || !target.IsCreated())
+            if(face!=identity || role!=type || worn!=outfit || strap!=carrier || !target.IsCreated())
             {
+                face=identity;
                 role=type;
                 worn=outfit;
                 strap=carrier;
@@ -50,7 +52,7 @@ namespace PirateGame.Shipwright
             using var draw=new CommandBuffer {name="Inspect outfit"};
             draw.SetRenderTarget(target);
             draw.ClearRenderTarget(true,true,Color.clear);
-            PirateModel.DrawOutfit(role,worn,Matrix4x4.Rotate(Quaternion.Euler(0,yaw,0)),draw,finish,props,strap);
+            PirateModel.DrawOutfit(role,worn,face,Matrix4x4.Rotate(Quaternion.Euler(0,yaw,0)),draw,finish,props,strap);
             Graphics.ExecuteCommandBuffer(draw);
         }
 

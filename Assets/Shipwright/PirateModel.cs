@@ -141,23 +141,18 @@ namespace PirateGame.Shipwright
             neck=Get("Neck"); chest=Get("Chest");
             if(!armsOnly)
             {
-                if(Jackal(type))
-                {
-                    kit=Kit(type);
-                    if(kit!=null) layers=kit.Bind(body);
-                }
                 var left=Cloth("LockL").bone;
                 var right=Cloth("LockR").bone;
                 var chin=Cloth("Beard").bone;
                 var gear=Cloth("Gear").bone;
                 if(type==Marine) cartridgeBox=gear;
-                if(left || right || chin)
+                if(!Jackal(type) && (left || right || chin))
                 {
                     float length=type switch {
                         Marine or JackalShipwright=>.42f, JackalSailor or PatrolGunner=>.65f,
                         Captain=>.78f, _=>1 };
                     float give=type switch { Physician=>12, JackalSailor=>10, Marine=>2, _=>5 };
-                    Root.gameObject.AddComponent<CrewMotion>().Bind(layers==null ? body : System.Array.Find(layers,l=>l.name.StartsWith("Body")),Root,neck.bone,left,right,chin,length,
+                    Root.gameObject.AddComponent<CrewMotion>().Bind(body,Root,neck.bone,left,right,chin,length,
                         Cloth("Brim").bone,Cloth("Drape").bone,gear,give);
                 }
             }
@@ -166,6 +161,12 @@ namespace PirateGame.Shipwright
             restHandL=handL.bone.localPosition;
             restHandR=handR.bone.localPosition;
             legL=Get("LegL"); legR=Get("LegR"); kneeL=Get("ShinL"); kneeR=Get("ShinR");
+            if(!armsOnly && Jackal(type))
+            {
+                body.enabled=false;
+                body.forceRenderingOff=true;
+                pirate=JackalRig.Create(body,Root);
+            }
         }
 
         // Blender mirrors X on export. HandL is on the player's right.
@@ -1028,7 +1029,7 @@ namespace PirateGame.Shipwright
                     bodies[i]=m=new PirateModel((int)h.Specialty,parent,h.Id);
                 }
                 var hand=hands.Find(pose.Recruit);
-                if(hand!=null) m.Dress(hand.Outfit,hand.Strap);
+                if(hand!=null) m.Dress(hand.Outfit,hand.Strap,hand.Attire,hand.Face);
                 int gun=battery.Held(CrewWatch.Id(i));
                 if(lost || (pose.Action==TaskAtSea.Gun && gun<0)) pose.Action=TaskAtSea.Ready;
                 var loading=pose.Action==TaskAtSea.Gun ? GunLoading.Jackal(battery,gun) : default;

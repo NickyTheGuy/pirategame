@@ -23,12 +23,13 @@ namespace PirateGame
             Give(bag,FreePack+2,Item.TripleStrap);
             Give(bag,7,Item.Flintlock);
             Give(bag,8,Item.FineFlintlock);
-            for(int i=0;i<4;i++) Give(bag,Inventory.Clothing+i,Garments[i]);
+            // Clothes now arrive with the initial loadout.
             if(Hands.Roster.Count!=0) return;
             for(int i=0;i<2;i++)
             {
                 Hands.Apply(CrewAction.Hire,Hands.Offers[i].Id,id);
                 var other=Hands.Roster[i].Bag;
+                EmptyTrialClothes(other);
                 Give(other,belt,i==0 ? Item.TripleStrap : Item.SingleStrap);
                 Give(other,5,Item.OfficerFlintlock);
                 if(i==0) Give(other,7,Item.Flintlock);

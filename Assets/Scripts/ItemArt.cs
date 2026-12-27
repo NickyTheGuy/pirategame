@@ -74,6 +74,27 @@ namespace PirateGame
                 for(int i=0;i<points.Length;i+=2) { points[i]=x+Fit(points[i]); points[i+1]=y+Fit(points[i+1]); }
                 c.Shape(color,points);
             }
+            if(new Stack(item).Ornament)
+            {
+                if(item==Item.ReadingSpectacles)
+                {
+                    for(int j=-1;j<=1;j+=2){ Dot(j*12,0,11,Gold); Dot(j*12,0,8,Teal); }
+                    Bar(-3,-2,3,-2,3,Gold);
+                }
+                else if(item is Item.HoopLeft or Item.HoopRight or Item.EmeraldSignet or Item.TwistedCuff)
+                {
+                    Dot(0,1,17,Gold); Dot(0,1,13,Shadow); Dot(0,-14,6,item==Item.EmeraldSignet ? Teal : Light);
+                }
+                else if(item is Item.SurgeonsBag or Item.PowderBox or Item.SatchelStrap or Item.BroadCrossbelt or Item.CaptainsBaldric)
+                {
+                    Bar(-18,10,14,-20,7,Wood);Box(-22,1,36,18,Wood);Box(-23,-1,38,8,Rust);Box(-8,3,7,7,Gold);
+                }
+                else
+                {
+                    Bar(-14,-16,0,12,3,Wood);Bar(14,-16,0,12,3,Wood);Dot(0,10,10,Gold);Dot(0,10,7,Teal);
+                }
+                return;
+            }
             switch(item)
             {
                 case Item.Hat: case Item.Shirt: case Item.Pants: case Item.Shoes:

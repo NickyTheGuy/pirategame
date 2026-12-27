@@ -184,7 +184,7 @@ namespace PirateGame
             {
                 var hand=deck.ManagedHire;
                 pirate.image=portrait.Show(hand==null ? PirateModel.Player : (int)hand.Specialty,
-                    hand?.Outfit ?? deck.Bag.Outfit,hand?.Strap ?? deck.Bag.Stowed(deck.Equipped));
+                    hand?.Attire ?? deck.Bag.Attire,hand?.Strap ?? deck.Bag.Stowed(deck.Equipped),hand?.Face ?? deck.LocalFace);
                 pirate.style.left=Figure.x;
                 pirate.style.top=Figure.y;
                 pirate.style.width=Figure.width;

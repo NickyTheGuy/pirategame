@@ -2,7 +2,8 @@ namespace PirateGame
 {
     internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket, FineCutlass, OfficerCutlass,
         Cocoa, Tobacco, Sugar, RumBottle, MusketAmmo, PistolAmmo, Planks, Linen, Ruby, Emerald, Sapphire,
-        Hat, Shirt, Pants, Shoes, PistolHolster, SingleStrap, TripleStrap, FourStrap }
+        Hat, Shirt, Pants, Shoes, PistolHolster, SingleStrap, TripleStrap, FourStrap,
+        ReadingSpectacles, SilverRosette, GuineaFob, LeatherEyepatch, HoopLeft, HoopRight, GuineaPendant, WatchChain, EmeraldSignet, TwistedCuff, CaptainsBaldric, BroadCrossbelt, SatchelStrap, CoiledLine, BlockTackle, SurgeonsBag, LinenRolls, PowderBox, FuseLine, LoopChisels, BibChisels, OakMallet, AdzeLoop, BrassRule, PistolFrog, SwordFrog, Farshore }
     internal enum Storage { Pack, Armory, Cannonballs, Planks, Linen, Loot,
         Tool, Pistol, Rifle, Melee, Hat, Shirt, Pants, Shoes, Accessory }
 
@@ -12,10 +13,12 @@ namespace PirateGame
         internal readonly Item Kind;
         internal readonly int Count;
         internal readonly bool Spent;
-        internal Stack(Item kind, int count=1, bool spent=false)
+        internal readonly byte Style;
+        internal Stack(Item kind, int count=1, bool spent=false, byte style=0)
         {
             Kind = count==0 ? Item.Empty : kind;
             Count = count;
+            Style = count>0 && kind is >=Item.Hat and <=Item.Shoes ? style : (byte)0;
             Spent = spent && IsFirearm(Kind);
         }
         internal bool Empty => Count==0;
@@ -28,13 +31,14 @@ namespace PirateGame
             Item.Spyglass or Item.Lantern or Item.Compass or Item.RumBottle => Storage.Tool,
             Item.Hat => Storage.Hat, Item.Shirt => Storage.Shirt,
             Item.Pants => Storage.Pants, Item.Shoes => Storage.Shoes,
-            _ when PistolSlots>0 => Storage.Accessory,
+            _ when Ornament || PistolSlots>0 => Storage.Accessory,
             _ => IsMusket(Kind) ? Storage.Rifle : IsFirearm(Kind) ? Storage.Pistol :
                 IsCutlass(Kind) ? Storage.Melee : Storage.Pack
         };
         internal int PistolSlots => Kind switch {
             Item.SingleStrap => 1, Item.PistolHolster => 2, Item.TripleStrap => 3, Item.FourStrap => 4, _ => 0
         };
+        internal bool Ornament => Kind is >=Item.ReadingSpectacles and <=Item.Farshore;
         internal bool Garment => Kind is Item.Hat or Item.Shirt or Item.Pants or Item.Shoes;
         internal bool Gear => Equippable && Kind!=Item.RumBottle;
         internal static bool Drawn(Item kind) => kind==Item.RumBottle || IsWeapon(kind);
@@ -53,11 +57,13 @@ namespace PirateGame
             Item.Cannonball => "Cannonballs", Item.Coins => "Gold coins", Item.Empty => "",
             Item.RumBottle => "Rum bottle", Item.MusketAmmo => "Musket ammo", Item.PistolAmmo => "Pistol ammo",
             Item.Ruby => "Ruby", Item.Emerald => "Emerald", Item.Sapphire => "Sapphire",
+            _ when Ornament => WardrobeItems.Piece(Kind).Replace('-',' '),
+            _ when Garment && Style>0 => WardrobeItems.Label(Style)+" "+Kind,
             _ => Kind.ToString()
         };
     }
 
-    internal sealed class Inventory
+    internal sealed partial class Inventory
     {
         // Slot IDs stay fixed when an accessory comes off. Only active keys can be drawn.
         internal const int Pistol=2, Rifle=3, Melee=4, BaseKeys=5, HolsterKeys=4;
@@ -276,11 +282,11 @@ namespace PirateGame
             var group=Group(slot);
             return group switch {
                 Storage.Pack => true,
-                Storage.Armory => stack.Gear && !stack.Garment,
+                Storage.Armory => stack.Gear && !stack.Garment && !stack.Ornament,
                 Storage.Cannonballs => stack.Kind==Item.Cannonball,
                 Storage.Planks => stack.Kind==Item.Planks,
                 Storage.Linen => stack.Kind==Item.Linen,
-                Storage.Loot => (!stack.Gear || stack.Garment) && stack.Kind!=Item.Cannonball,
+                Storage.Loot => (!stack.Gear || stack.Garment || stack.Ornament) && stack.Kind!=Item.Cannonball,
                 _ => group==stack.Fit
             };
         }
@@ -291,6 +297,10 @@ namespace PirateGame
         {
             if(!IsSailor || slot<Accessories || other==this && otherSlot>=Accessories) return null;
             int old=slots[slot].PistolSlots, next=incoming.PistolSlots;
+            if(incoming.Ornament)
+                for(int i=Accessories;i<Personal;i++)
+                    if(i!=slot && slots[i].Ornament && WardrobeItems.Anchor(slots[i].Kind)==WardrobeItems.Anchor(incoming.Kind))
+                        return "Already wearing "+slots[i].Name;
             if(next>0 && old==0 && Holster>=0) return "Already wearing a pistol strap";
             for(int i=old-1;i>=next;i--)
                 if(!slots[BaseKeys+i].Empty) return "Empty pistol slot "+KeyLabel(BaseKeys+i)+" first";
@@ -332,7 +342,7 @@ namespace PirateGame
             var held=src[from];
             var other=dst[to];
             if(held.Empty || !dst.Accepts(to,held)) return invalid;
-            if(!other.Empty && (held.Kind==other.Kind && held.Spent==other.Spent
+            if(!other.Empty && (held.Kind==other.Kind && held.Spent==other.Spent && held.Style==other.Style
                 ? other.Count>=held.Limit : single || !src.Accepts(from,other))) return invalid;
             return src.AccessoryError(from,other,dst,to) ?? dst.AccessoryError(to,held,src,from);
         }
@@ -342,11 +352,11 @@ namespace PirateGame
             if(MoveError(src,from,dst,to,single)!=null) return false;
             var held=src[from];
             var other=dst[to];
-            if(other.Empty || held.Kind==other.Kind && held.Spent==other.Spent)
+            if(other.Empty || held.Kind==other.Kind && held.Spent==other.Spent && held.Style==other.Style)
             {
                 int take=System.Math.Min(single ? 1 : held.Count,held.Limit-other.Count);
-                src.slots[from]=new Stack(held.Kind,held.Count-take,held.Spent);
-                dst.slots[to]=new Stack(held.Kind,other.Count+take,held.Spent);
+                src.slots[from]=new Stack(held.Kind,held.Count-take,held.Spent,held.Style);
+                dst.slots[to]=new Stack(held.Kind,other.Count+take,held.Spent,held.Style);
             }
             else
             {
@@ -391,7 +401,8 @@ namespace PirateGame
                 reader.ReadValueSafe(out byte type);
                 reader.ReadValueSafe(out byte count);
                 reader.ReadValueSafe(out bool spent);
-                slots[i]=new Stack((Item)type,count,spent);
+                slots[i]=type<128 ? new Stack((Item)type,count,spent) :
+                    new Stack((Item)((int)Item.Hat+(type&3)),count,false,(byte)((type-128)>>2));
             }
         }
 
@@ -400,7 +411,9 @@ namespace PirateGame
             writer.WriteValueSafe(Revision);
             foreach(var stack in slots)
             {
-                writer.WriteValueSafe((byte)stack.Kind);
+                // The upper half of the item byte encodes a garment set and one of four slots.
+                writer.WriteValueSafe(stack.Style==0 ? (byte)stack.Kind :
+                    (byte)(128+(stack.Style<<2)+(stack.Kind-Item.Hat)));
                 writer.WriteValueSafe((byte)stack.Count);
                 writer.WriteValueSafe(stack.Spent);
             }

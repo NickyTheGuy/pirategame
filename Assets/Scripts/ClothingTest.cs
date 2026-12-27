@@ -13,6 +13,7 @@ namespace PirateGame
         void StageClothing(ulong id)
         {
             var sailor=crew[id];
+            if(HasFlag("-clothingTest")) EmptyTrialClothes(sailor.Bag);
             sailor.Pose.Feet=ChestTestPosition;
             if(solo)
             {
@@ -26,62 +27,48 @@ namespace PirateGame
             for(int i=0;i<Crew.Capacity;i++)
             {
                 Hands.Apply(CrewAction.Hire,Hands.Offers[i].Id,id);
+                if(HasFlag("-clothingTest")) Hands.Roster[i].Bag=Inventory.Hire();
                 for(int j=0;j<Garments.Length;j++)
                     Inventory.Move(Inventory.Parcel(new Stack(Garments[j])),0,Chest,Chest.LootStart+3+i*Garments.Length+j);
             }
             Watch.Sync(Hands,Battery,Hull);
         }
 
-        // Construct an in-memory skin set from our own rig. No placeholder art
-        // enters Resources. This exercises the same binding as a future export.
+        // The original four-slot drag drill deliberately begins with empty clothing cells.
+        static void EmptyTrialClothes(Inventory bag)
+        {
+            for(int i=Inventory.Clothing;i<Inventory.Personal;i++)
+                if(!bag[i].Empty && bag[i].PistolSlots==0)
+                    Verify(Inventory.Move(bag,i,Inventory.Hire(),Inventory.PackStart),"stage sample outfit");
+        }
+
         static void CheckModularBinding()
         {
-            var reference=PirateModel.Template(PirateModel.Player);
-            var source=Instantiate(reference);
-            var target=Instantiate(reference);
-            source.SetActive(false);
-            target.SetActive(false);
+            var test=new GameObject("PG-Test wardrobe");
             try
             {
-                var skin=source.GetComponentInChildren<SkinnedMeshRenderer>(true);
-                skin.name="Body";
-                var paint=Resources.Load<Material>("DeckPaint");
-                var mats=new Material[skin.sharedMesh.subMeshCount];
-                System.Array.Fill(mats,paint);
-                skin.sharedMaterials=mats;
-                foreach(string label in new[]{"BaseHat","Hat","Shirt","Pants","Shoes_L","Shoes_R"})
+                var model=new PirateModel(PirateModel.Player,test.transform);
+                var kit=model.Wardrobe;
+                for(int f=0;f<8;f++)
                 {
-                    var copy=new GameObject(label).AddComponent<SkinnedMeshRenderer>();
-                    copy.transform.SetParent(source.transform,false);
-                    copy.sharedMesh=skin.sharedMesh;
-                    copy.sharedMaterials=mats;
-                    copy.bones=skin.bones;
+                    var bag=Inventory.Recruit((byte)(f+2));
+                    kit.Wear(bag.Attire,f);
+                    Verify(!kit.Parts["Underlayer"].enabled && !kit.Parts["BaseTop"].enabled,"issued outfit");
+                    kit.Wear(0,f);
+                    VerifyBase(kit,f);
                 }
-                var kit=ModularOutfit.Read(source,reference);
-                var driver=target.GetComponentInChildren<SkinnedMeshRenderer>(true);
-                var skins=kit.Bind(driver);
-                Verify(!driver.enabled && skins.Length==7,"bind separate clothing pieces");
-                for(int i=0;i<skins.Length;i++)
-                {
-                    var layer=skins[i];
-                    Verify(layer.bones[0]==driver.bones[0] && layer.bones[0]!=skin.bones[0],"bind to live rig");
-                    for(byte mask=0;mask<16;mask++)
-                    {
-                        bool visible=layer.name switch {
-                            "Body"=>true,"BaseHat"=>(mask&1)==0,"Hat"=>(mask&1)!=0,
-                            "Shirt"=>(mask&2)!=0,"Pants"=>(mask&4)!=0,_=>(mask&8)!=0
-                        };
-                        Verify(kit.Parts[i].Visible(mask)==visible,"base layers and both shoes");
-                    }
-                }
-                skin.bones[0].name="Wrong rig";
-                bool refused=false;
-                try { ModularOutfit.Read(source,reference); }
-                catch(System.ArgumentException) { refused=true; }
-                Verify(refused,"reject unknown rig before hiding the original");
-                Debug.Log("Modular binding passed for 16 outfits and incompatible joint");
+                Debug.Log("Modular binding passed on all eight identities");
             }
-            finally { Destroy(source); Destroy(target); }
+            finally { Destroy(test); }
+        }
+
+        static void VerifyBase(JackalRig rig,int face)
+        {
+            var id=rig.Clothes.Library.identities[face];
+            Verify(rig.Clothes.Character==id && rig.Parts[id.hair].enabled &&
+                (string.IsNullOrEmpty(id.beard) || rig.Parts[id.beard].enabled) &&
+                rig.Parts["Underlayer"].enabled && rig.Parts["BaseTop"].enabled==id.female &&
+                !rig.Clothes.Worn.ContainsKey("Hat") && !rig.Clothes.Worn.ContainsKey("Shirt"),"hair, beard and linen "+id.id);
         }
 
         IEnumerator ClothingTest()
@@ -174,7 +161,7 @@ namespace PirateGame
             Verify(Hands.Roster.Count==1 && Hands.Roster[0].Outfit==3,"retained hire after list shifts");
             GiveOrder(CrewAction.Hire,Hands.Offers[3].Id);
             Verify(Hands.Roster.Count==2 && Hands.Roster[1].Owner==LocalId &&
-                !Hands.Roster[1].HasItems,"replacement starts empty under hiring player");
+                Hands.Roster[1].Bag[Inventory.Melee].Kind==Item.Cutlass && Hands.Roster[1].Bag[Inventory.Pistol].Kind==Item.Flintlock,"replacement hired with sidearms");
             Leave();
             Verify(!ManagingCrew && ManagedHire==null && Hands.Roster.Count==0,"clear wardrobe on leave");
             Debug.Log("Clothing test passed");

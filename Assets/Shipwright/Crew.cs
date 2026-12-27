@@ -37,7 +37,10 @@ namespace PirateGame.Shipwright
         public Duty Order { get; internal set; } = Duty.Auto;
         public double Trust { get; internal set; }
         internal int Id;
-        internal readonly Inventory Bag=Inventory.Hire();
+        internal Inventory Bag=Inventory.Hire();
+        internal ulong PublicAttire;
+        internal ulong Attire => PrivateBag ? PublicAttire : Bag.Attire;
+        internal int Face => WardrobeItems.HireFace((int)Specialty,Appearance);
         internal ulong Owner;
         internal bool PrivateBag;
         internal byte PublicOutfit;
@@ -58,6 +61,7 @@ namespace PirateGame.Shipwright
             Name = name;
             Appearance = appearance;
             Specialty = specialty;
+            Bag=Inventory.Recruit(WardrobeItems.HireStyle((int)specialty,appearance));
             Trait = trait;
             for (int i = 0; i < 4; i++)
                 levels[i] = i == (int)specialty ? random.Next(4, 6) : random.Next(1, 4);
@@ -99,7 +103,7 @@ namespace PirateGame.Shipwright
         readonly List<Hand> roster = new List<Hand>();
         readonly Hand[] offers = new Hand[4];
         readonly string[] names = { "Miles Pike", "Jonas Reed", "Abe Flint", "Kit Lowry",
-            "Silas Bell", "Ned Crow", "Tomas Vale", "Ike West", "Bram Salt", "Piers Quinn",
+            "Silas Bell", "Ned Crow", "Tomas Vale", "Nell West", "Bram Salt", "Piers Quinn",
             "Davy Fox", "Oscar Grey", "Luca Moss", "Finn Shaw", "Jude Wren", "Rory Rook" };
         readonly Trait[] traits = {
             new Trait("Wind reader", "+18% sailing speed", Duty.Sailor, 1.18),
@@ -139,6 +143,7 @@ namespace PirateGame.Shipwright
             foreach (var hand in roster) Exclude(hand);
             foreach (var hand in offers) Exclude(hand);
             // Show distinct silhouettes side by side whenever there is a choice.
+            if(slot!=(int)Duty.Surgeon) faces.Remove(7);
             var preferred = faces.FindAll(id => id%4==slot);
             if (preferred.Count > 0) faces = preferred;
             int face = faces[random.Next(faces.Count)];

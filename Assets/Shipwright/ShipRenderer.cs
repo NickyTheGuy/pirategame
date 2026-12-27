@@ -137,7 +137,7 @@ namespace PirateGame.Shipwright
             {
                 var matrix=Matrix4x4.TRS(Vec(figure.feet),Quaternion.LookRotation(Vec(figure.forward)),
                     inspect ? new Vector3(-1,1,1)*1.065f : Vector3.one*.92f);
-                PirateModel.DrawOutfit((int)figure.role,figure.outfit,matrix,commands,hull,props,figure.strap);
+                PirateModel.DrawOutfit((int)figure.role,figure.outfit,figure.face,matrix,commands,hull,props,figure.strap);
             }
         }
 
