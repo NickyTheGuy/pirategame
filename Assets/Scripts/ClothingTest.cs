@@ -32,6 +32,58 @@ namespace PirateGame
             Watch.Sync(Hands,Battery,Hull);
         }
 
+        // Construct an in-memory skin set from our own rig. No placeholder art
+        // enters Resources. This exercises the same binding as a future export.
+        static void CheckModularBinding()
+        {
+            var reference=PirateModel.Template(PirateModel.Player);
+            var source=Instantiate(reference);
+            var target=Instantiate(reference);
+            source.SetActive(false);
+            target.SetActive(false);
+            try
+            {
+                var skin=source.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                skin.name="Body";
+                var paint=Resources.Load<Material>("DeckPaint");
+                var mats=new Material[skin.sharedMesh.subMeshCount];
+                System.Array.Fill(mats,paint);
+                skin.sharedMaterials=mats;
+                foreach(string label in new[]{"BaseHat","Hat","Shirt","Pants","Shoes_L","Shoes_R"})
+                {
+                    var copy=new GameObject(label).AddComponent<SkinnedMeshRenderer>();
+                    copy.transform.SetParent(source.transform,false);
+                    copy.sharedMesh=skin.sharedMesh;
+                    copy.sharedMaterials=mats;
+                    copy.bones=skin.bones;
+                }
+                var kit=ModularOutfit.Read(source,reference);
+                var driver=target.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                var skins=kit.Bind(driver);
+                Verify(!driver.enabled && skins.Length==7,"bind separate clothing pieces");
+                for(int i=0;i<skins.Length;i++)
+                {
+                    var layer=skins[i];
+                    Verify(layer.bones[0]==driver.bones[0] && layer.bones[0]!=skin.bones[0],"bind to live rig");
+                    for(byte mask=0;mask<16;mask++)
+                    {
+                        bool visible=layer.name switch {
+                            "Body"=>true,"BaseHat"=>(mask&1)==0,"Hat"=>(mask&1)!=0,
+                            "Shirt"=>(mask&2)!=0,"Pants"=>(mask&4)!=0,_=>(mask&8)!=0
+                        };
+                        Verify(kit.Parts[i].Visible(mask)==visible,"base layers and both shoes");
+                    }
+                }
+                skin.bones[0].name="Wrong rig";
+                bool refused=false;
+                try { ModularOutfit.Read(source,reference); }
+                catch(System.ArgumentException) { refused=true; }
+                Verify(refused,"reject unknown rig before hiding the original");
+                Debug.Log("Modular binding passed for 16 outfits and incompatible joint");
+            }
+            finally { Destroy(source); Destroy(target); }
+        }
+
         IEnumerator ClothingTest()
         {
             helmTest=true;
@@ -45,6 +97,7 @@ namespace PirateGame
                 yield return SharedClothing();
                 yield break;
             }
+            CheckModularBinding();
             Verify(FocusedChest && OpenInventory(true),"clothing drill starts at sea chest");
             var target=new RenderTexture(1920,1080,24);
             target.Create();
@@ -57,6 +110,8 @@ namespace PirateGame
                 Verify(board.panel.Pick(p)==board,"clothing panel picks "+start);
                 using var down=PointerDownEvent.GetPooled(new Event{type=EventType.MouseDown,mousePosition=p,button=0});
                 down.target=board; board.SendEvent(down);
+                using var move=PointerMoveEvent.GetPooled(new Event{type=EventType.MouseDrag,mousePosition=board.LocalToWorld(end),button=0});
+                move.target=board; board.SendEvent(move);
                 using var up=PointerUpEvent.GetPooled(new Event{type=EventType.MouseUp,mousePosition=board.LocalToWorld(end),button=0});
                 up.target=board; board.SendEvent(up);
             }
@@ -69,15 +124,17 @@ namespace PirateGame
             CloseInventory();
             Verify(OpenInventory(false),"inspect equipped player");
             yield return RefitPlaytest.Capture(target,"Dressed");
-            CloseInventory();
-            Verify(OpenInventory(false,true),"crew management");
+            Drag(new Vector2(37,268),new Vector2(253,268));
+            yield return RefitPlaytest.Capture(target,"Turned");
+            ToggleCrewInventory();
+            Verify(ManagingCrew && ManagedHire==Hands.Roster[0],"crew management");
             yield return RefitPlaytest.Capture(target,"CrewBefore");
             var first=ManagedHire;
             Move(FreePack,hire+1);
             Verify(first.Bag.Outfit==0,"refuse a hat on shirt slot");
+            Move(FreePack,FreePack); // Clear the rejected selection.
             for(int i=0;i<4;i++)
             {
-                if(i==0) Move(FreePack,FreePack);
                 Move(FreePack+i,hire+i);
                 Verify(first.Bag.Outfit==(1<<(i+1))-1,"dress hire "+i);
             }
@@ -86,6 +143,9 @@ namespace PirateGame
             Verify(first.Bag[FreePack].Count==4 && Bag[Inventory.PackStart+1].Empty,"give coins");
             yield return RefitPlaytest.Capture(target,"CrewDressed");
             Move(Inventory.Personal+FreePack,Inventory.PackStart+1);
+            Move(Inventory.Rifle,Inventory.Personal+Inventory.Rifle);
+            Verify(Bag[Inventory.Rifle].Empty && first.Bag[Inventory.Rifle].Kind==Item.Musket,"give fitted musket");
+            Move(Inventory.Personal+Inventory.Rifle,Inventory.Rifle);
             Move(hire,FreePack);
             Move(hire+1,FreePack+1);
             Drag(new Vector2(565,38),new Vector2(565,38));
@@ -97,7 +157,8 @@ namespace PirateGame
             small.Create();
             inventorySettings.targetTexture=small;
             yield return RefitPlaytest.Capture(small,"CrewSmall");
-            CloseInventory();
+            ToggleCrewInventory();
+            Verify(!InventoryOpen && !ManagingCrew,"close crew inventory");
             inventorySettings.targetTexture=null;
             small.Release(); Destroy(small);
             target.Release(); Destroy(target);
@@ -107,7 +168,13 @@ namespace PirateGame
             var centre=model.Root.position+Vector3.up*.89f;
             CrewPlaytest.Picture(view,"CrewOnDeck",centre+model.Root.forward*2.25f+Vector3.up*.18f,centre,1920);
             Verify(OpenInventory(false,true) && ManagedHire==first && ManagedHire.Outfit==12,"reopen with saved clothes");
+            for(int i=2;i<4;i++) Verify(MoveItem(hire+i,FreePack+i),"empty hire before dismissal");
             CloseInventory();
+            GiveOrder(CrewAction.Release,first.Id);
+            Verify(Hands.Roster.Count==1 && Hands.Roster[0].Outfit==3,"retained hire after list shifts");
+            GiveOrder(CrewAction.Hire,Hands.Offers[3].Id);
+            Verify(Hands.Roster.Count==2 && Hands.Roster[1].Owner==LocalId &&
+                !Hands.Roster[1].HasItems,"replacement starts empty under hiring player");
             Leave();
             Verify(!ManagingCrew && ManagedHire==null && Hands.Roster.Count==0,"clear wardrobe on leave");
             Debug.Log("Clothing test passed");
@@ -144,6 +211,7 @@ namespace PirateGame
                 if(view) Verify(crew[hire.Owner].Figure.Rig.Worn==2,"remote player wears shirt");
             }
             if(view) Verify(displayHands.Body(0).Worn==1,"hired model wears hat");
+            if(owner) yield return new WaitForSeconds(.7f);
             Debug.Log("Network clothing passed, owner "+owner);
             if(!owner)
             {

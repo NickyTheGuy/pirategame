@@ -346,7 +346,7 @@ namespace PirateGame
         void Group(Chart c,string title,int x,int y,int width,Inventory inv,int first,int n)
         {
             c.Text(x,y,20,title,Paper,true);
-            c.Text(x+width-24,y,16,$"{inv.Used(first,n)} / {n}",Muted,false,true);
+            c.Text(x+width-24,y,17,$"{inv.Used(first,n)} / {n}",Muted,false,true);
         }
 
         void Cell(Chart c,int id,int x,int y,int size)
@@ -365,7 +365,7 @@ namespace PirateGame
             c.Box(x,y,size,size,edge);
             c.Box(x+border,y+border,size-border*2,size-border*2,
                 pick ? 0x55482F : active ? 0x1B5C57 : hover==id ? 0x2B515A : stack.Empty ? Deep : Slot);
-            if(!stack.Empty && !ItemArt.HasIcon(stack.Kind)) ItemArt.Draw(c,stack.Kind,x+size/2,y+size/2+2);
+            if(!stack.Empty && !ItemArt.HasIcon(stack.Kind)) ItemArt.Draw(c,stack.Kind,x+size/2,y+size/2+1,size);
             if(stack.Empty && !quick)
             {
                 if(personal && cell>=Inventory.Clothing)
@@ -375,7 +375,7 @@ namespace PirateGame
             if(personal && cell<Inventory.PackStart && deck.OpenCargo==null)
             {
                 c.Box(x+3,y+3,20,20,active ? Aqua : Ink);
-                c.Text(x+13,y+13,15,(cell+1).ToString(),active ? Deep : Brass,true,true);
+                c.Text(x+13,y+13,16,(cell+1).ToString(),active ? Deep : Brass,true,true);
             }
             if(stack.Count>1 || RepairSlot(id))
             {
@@ -388,11 +388,11 @@ namespace PirateGame
         {
             Group(c,"Clothing",x,121,255,bag,Inventory.Clothing,4);
             Group(c,"Accessories",x+276,121,320,bag,Inventory.Accessories,Inventory.AccessoryCount);
-            Group(c,"Hotbar",x,BarY-27,422,bag,0,Inventory.BaseKeys);
+            Group(c,"Hotbar",x,BarY-27,409,bag,0,Inventory.BaseKeys);
             if(bag.Holster>=0)
             {
                 c.Text(x+430,BarY-27,19,"Holster",Brass,true);
-                c.Text(x+572,BarY-27,16,$"{bag.Used(Inventory.BaseKeys,Inventory.HolsterKeys)} / {Inventory.HolsterKeys}",Muted,false,true);
+                c.Text(x+572,BarY-27,17,$"{bag.Used(Inventory.BaseKeys,Inventory.HolsterKeys)} / {Inventory.HolsterKeys}",Muted,false,true);
             }
             Group(c,"Pack",x,PackY-27,596,bag,Inventory.PackStart,Inventory.Pack);
         }

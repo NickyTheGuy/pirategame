@@ -140,6 +140,13 @@ namespace PirateGame
             eyes.fieldOfView=75;
         }
 
+        void ToggleCrewInventory()
+        {
+            bool closing=ManagingCrew;
+            CloseInventory();
+            if(!closing) OpenInventory(false,true);
+        }
+
         void InventoryInput()
         {
             if(InventoryOpen && (Carrying || StationLocked || ManagingCrew && (LocalHealth.Disabled || Hull.Lost) || (ChestOpen && !InReachOfChest(LocalFeet)) ||
@@ -148,12 +155,7 @@ namespace PirateGame
             var mouse=Mouse.current;
             if(keys!=null && Application.isFocused && !paused && !StationLocked && !Shipyard.IsOpen)
             {
-                if(keys.digit9Key.wasPressedThisFrame)
-                {
-                    bool closing=ManagingCrew;
-                    CloseInventory();
-                    if(!closing) OpenInventory(false,true);
-                }
+                if(keys.digit9Key.wasPressedThisFrame) ToggleCrewInventory();
                 else if(keys.iKey.wasPressedThisFrame || inspecting!=0 && keys.eKey.wasPressedThisFrame)
                 {
                     if(InventoryOpen) CloseInventory();

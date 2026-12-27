@@ -20,7 +20,7 @@ Free hired hands duck and move low toward their safer lookout when a shot passes
 
 ## Inventory
 
-Press **I** on foot. Each sailor has ten pack spaces, four clothing spaces and five accessory spaces. Clothing is reserved for hats, shirts, pants and shoes. The first wearable is a multi-pistol holster. Garments and visible changes to the character model are still to come.
+Press **I** on foot. Each sailor has ten pack spaces, four clothing spaces and five accessory spaces. Drag the pirate to turn the view. Try a hat, shirt, pants and shoes in the [clothing drill](wardrobe.md). Press **9** to manage pirates you hired. Their slots follow the same rules as yours. The crew still use their usual combat gear on duty.
 
 | Key | Accepts | Starting item |
 | --- | --- | --- |
@@ -40,16 +40,16 @@ The shared sea chest sits on the starboard side just forward of the stairs. Look
 
 ![Planks and linen under Cannonballs in the Jackal’s sea chest](equipment-chest.png)
 
-| Ship | Armory | Cannonballs | Repairs | Loot |
+| Ship | Armory | Cannonballs | Repairs | General |
 | --- | ---: | ---: | ---: | ---: |
-| Red Jackal | 9 | 2 | 2 | 5 |
+| Red Jackal | 9 | 2 | 2 | 50 |
 | British patrol brig | 4 | 3 | 0 | 7 |
 | British heavy brig | 5 | 4 | 0 | 9 |
 | British brigantine | 6 | 5 | 0 | 11 |
 
-A fresh Jackal carries **20 planks**, **20 linen** and **8 bottles of rum** in its stores. The two **Repairs** slots each accept only the pictured material. Right-click a stack in your pack to stow it in the matching slot first. If that slot is full, use **Loot** for spares. The director chose to show each stack’s count in the chest and the combined totals on **Tab**.
+A fresh Jackal carries **20 planks**, **20 linen** and **8 bottles of rum** in its stores. The two **Repairs** slots each accept only the pictured material. Right-click a stack in your pack to stow it in the matching slot first. If that slot is full, use **General** for spares. The director chose to show each stack’s count in the chest and the combined totals on **Tab**.
 
-The Jackal’s optional cargo hold adds eight loot slots. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. Break down an empty crate for two planks or a small chest for one. Planks go into the pack first, then the sea chest. Hires bring deck cargo down to open berths. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
+The Jackal’s 50 general spaces are a test value. The optional cargo hold adds eight more. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. Break down an empty crate for two planks or a small chest for one. Planks go into the pack first, then the sea chest. Hires bring deck cargo down to open berths. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
 
 Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for clothing fit, holster removal, storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass. Both sailors test removing a loaded holster, emptying it, restoring the keys and trying a locked key. They then try to patch two holes with one plank in Loot. Check that only one closes until one sailor puts the rest of the planks back.
 
@@ -234,7 +234,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 42 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 43 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 

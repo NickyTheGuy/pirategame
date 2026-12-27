@@ -62,14 +62,16 @@ namespace PirateGame
             }
         }
 
-        internal static void Draw(Chart c,Item item,int x,int y)
+        internal static void Draw(Chart c,Item item,int x,int y,int size=64)
         {
-            void Dot(int u,int v,int r,int color) => c.Disc(x+u,y+v,r,color);
-            void Bar(int u,int v,int a,int b,int w,int color) => c.Line(x+u,y+v,x+a,y+b,w,color);
-            void Box(int u,int v,int w,int h,int color) => c.Box(x+u,y+v,w,h,color);
+            if(new Stack(item).Garment) size=64;
+            int Fit(int n) => size>=64 ? n : Mathf.RoundToInt(n*(size-6)/64f);
+            void Dot(int u,int v,int r,int color) => c.Disc(x+Fit(u),y+Fit(v),Fit(r),color);
+            void Bar(int u,int v,int a,int b,int w,int color) => c.Line(x+Fit(u),y+Fit(v),x+Fit(a),y+Fit(b),Fit(w),color);
+            void Box(int u,int v,int w,int h,int color) => c.Box(x+Fit(u),y+Fit(v),Fit(w),Fit(h),color);
             void Shape(int color,params int[] points)
             {
-                for(int i=0;i<points.Length;i+=2) { points[i]+=x; points[i+1]+=y; }
+                for(int i=0;i<points.Length;i+=2) { points[i]=x+Fit(points[i]); points[i+1]=y+Fit(points[i+1]); }
                 c.Shape(color,points);
             }
             switch(item)

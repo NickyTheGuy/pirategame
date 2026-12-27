@@ -344,7 +344,11 @@ namespace PirateGame
                 small.Create();
                 inventorySettings.targetTexture=small;
                 yield return RefitPlaytest.Capture(small,"CargoSmall");
-                for(int i=0;i<8;i++) Verify(MoveItem(last-i,coin+2),"merge overflow");
+            }
+            for(int i=0;i<8;i++) Verify(MoveItem(last-i,coin+2),"merge overflow");
+            if(view)
+            {
+                var small=inventorySettings.targetTexture;
                 int wood=Inventory.Personal+Inventory.PlankSlot;
                 Verify(MoveItem(wood,FreePack) && MoveItem(FreePack,last,true) && MoveItem(wood+1,FreePack+1),"empty supply slots");
                 yield return RefitPlaytest.Capture(small,"Restock");
@@ -356,7 +360,6 @@ namespace PirateGame
                 small.Release(); Destroy(small);
                 target.Release(); Destroy(target);
             }
-            if(!view) for(int i=0;i<8;i++) Verify(MoveItem(last-i,coin+2),"merge overflow");
             Verify(MoveItem(coin,last,true),"use last slot");
             CloseInventory();
             plan.Revert();

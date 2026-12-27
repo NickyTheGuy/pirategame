@@ -33,6 +33,8 @@ namespace PirateGame.Shipwright
             {
                 if(!ok) throw new System.ArgumentException(asset.name+" wardrobe — "+why);
             }
+            Require(asset.GetComponentsInChildren<MeshRenderer>(true).Length==0,
+                "rigid meshes must be skinned to the reference joints");
             foreach(var part in asset.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 // Suffixes allow separate left and right shoes or multiple shirt layers.
@@ -97,6 +99,25 @@ namespace PirateGame.Shipwright
     {
         static readonly Dictionary<int,ModularOutfit> kits=new();
         internal static string KitPath(int role) => "Wardrobe/"+Names[role];
+
+#if UNITY_EDITOR
+        [UnityEditor.MenuItem("Pirate Game/Checks/Modular outfits")]
+        static void CheckKits()
+        {
+            int count=0;
+            kits.Clear();
+            for(int i=0;i<Names.Length;i++)
+            {
+                if(!Jackal(i)) continue;
+                var asset=Resources.Load<GameObject>(KitPath(i));
+                if(!asset) { Debug.Log(KitPath(i)+" uses the original pirate."); continue; }
+                var outfit=ModularOutfit.Read(asset,Template(i));
+                Debug.Log(KitPath(i)+" has "+outfit.Parts.Count+" compatible parts.",asset);
+                count++;
+            }
+            Debug.Log("Modular outfits checked. "+count+" imported roles.");
+        }
+#endif
         static ModularOutfit Kit(int role)
         {
             if(kits.TryGetValue(role,out var kit)) return kit;
@@ -156,7 +177,7 @@ namespace PirateGame.Shipwright
             var verts=new List<Vector3>();
             var indices=new Dictionary<int,int>();
             var head=Head(JackalGunner);
-            var toHead=head.worldToLocalMatrix*Matrix4x4.TRS(head.position+Vector3.up*.034f,
+            var toHead=head.worldToLocalMatrix*Matrix4x4.TRS(head.position+Vector3.up*.017f,
                 Quaternion.identity,Vector3.one*1.12f)*Matrix4x4.Translate(-Head(Player).position)*src.localToWorldMatrix;
             var faces=mesh.GetTriangles(2);
             for(int i=0;i<faces.Length;i+=3)
@@ -178,7 +199,7 @@ namespace PirateGame.Shipwright
             hat.SetTriangles(tri,0);
             hat.RecalculateNormals();
             hatMaterial=new Material(Resources.Load<Material>("DeckPaint")) {
-                color=new Color(.78f,.14f,.09f),mainTexture=Texture2D.whiteTexture,hideFlags=HideFlags.HideAndDontSave };
+                color=new Color(.66f,.17f,.11f),mainTexture=Texture2D.whiteTexture,hideFlags=HideFlags.HideAndDontSave };
             return hat;
         }
 

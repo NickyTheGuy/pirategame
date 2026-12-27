@@ -41,8 +41,8 @@ namespace PirateGame.Shipwright
 
         void Draw()
         {
-            var eye=Matrix4x4.Scale(new Vector3(1,1,-1))*Matrix4x4.Translate(new Vector3(0,-.87f,3));
-            var projection=Matrix4x4.Ortho(-.58f,.58f,-1.045f,1.045f,.03f,6);
+            var eye=Matrix4x4.Scale(new Vector3(1,1,-1))*Matrix4x4.Translate(new Vector3(0,-.937f,3));
+            var projection=Matrix4x4.Ortho(-.615f,.615f,-1.11f,1.11f,.03f,6);
             finish.SetMatrix("_ShipVP",GL.GetGPUProjectionMatrix(projection,true)*eye);
             finish.SetVector("_LightDir",new Vector3(-.38f,.61f,-.72f).normalized);
             using var draw=new CommandBuffer {name="Inspect outfit"};

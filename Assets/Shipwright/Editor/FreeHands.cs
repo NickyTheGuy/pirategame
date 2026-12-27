@@ -6,7 +6,7 @@ namespace PirateGame.Shipwright
     // Import the sculpted poses for every skinned crew member.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 19;
+        public override uint GetVersion() => 20;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -47,7 +47,7 @@ namespace PirateGame.Shipwright
                         "Hips" or "HemL" or "HemR" or "VentL" or "VentR")
                     {
                         if(part==2 && tile is not (8 or 9 or 10 or 11) ||
-                           part==0 && (tile==10 || gunner && tile==15)) mask[v].y=1;
+                           part==0 && (tile==10 || gunner && tile is 2 or 3 or 6 or 7)) mask[v].y=1;
                     }
                 }
             }

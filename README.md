@@ -35,11 +35,13 @@ Open `Builds/Client/PirateGame.exe` on Windows, [launch the macOS player](#macos
 
 ### Inventory
 
+Try `-solo -clothingDrill` to start at the sea chest with two hires and three sets of [test clothes](docs/wardrobe.md). Press **9** to select a pirate you hired and exchange items with them. **B** still handles hiring and orders.
+
 Press **I** on foot. The top row has a hat, shirt, pants, shoes and five accessory spaces. Use **1–2** for tools or rum, **3** for a pistol, **4** for a musket and **5** for a melee weapon. You start wearing a multi-pistol holster. Move the extra pistols on **6–7** into your pack before removing it.
 
 To share items, go below deck and walk forward along the starboard side of the stairs. Face the sea chest beside the barrels and press **E** or left-click. Drag an item between slots or click the item and then its destination. Right-click to transfer quickly. Hold **Shift** when dropping to move one. See [equipment, capacity and co-op rules](docs/red-jackal.md#inventory).
 
-The sea chest starts with 20 planks, 20 linen and 8 bottles of rum. Each completed patch costs one plank. Mending a sail at the mast costs one linen. The crew uses the Repairs slots first, then spare stacks in Loot. When a material runs out, stow more in the sea chest to resume that repair.
+The sea chest starts with 20 planks, 20 linen and 8 bottles of rum. Each completed patch costs one plank. Mending a sail at the mast costs one linen. The crew uses the Repairs slots first, then spare stacks in the 50 general slots. When a material runs out, stow more in the sea chest to resume that repair.
 
 ## macOS playtest on Apple Silicon
 

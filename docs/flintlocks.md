@@ -12,7 +12,7 @@ On foot, draw a pistol with **3**, **6** or **7**. The same key puts it away. Le
 
 Every player starts with one pistol slot and a [holster](red-jackal.md#inventory) that adds two more. The director chose **50 damage** per pistol shot against British sailors. Muskets deal **75** per shot. Neither weapon harms the Jackal’s players or hired crew. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. The 100 m sight line and right-click pose are tuning choices.
 
-The server owns the selected slot, loaded state, reload and hit. Use matching protocol 42 builds on the server and all clients.
+The server owns the selected slot, loaded state, reload and hit. Use matching protocol 43 builds on the server and all clients.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.
