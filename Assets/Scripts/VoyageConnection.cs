@@ -26,8 +26,8 @@ namespace PirateGame
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
-            // Watch snapshots include each defender's three compact blade marks.
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 39, EnableSceneManagement = false };
+            // This build combines anchor state and orders with replicated blade wounds.
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 40, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }

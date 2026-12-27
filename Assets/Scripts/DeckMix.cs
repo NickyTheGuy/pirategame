@@ -36,6 +36,7 @@ namespace PirateGame
             {
                 d=session;
                 foreach(var clip in Resources.LoadAll<AudioClip>("DeckAudio")) clips.Add(clip.name,clip);
+                clips.Add("Anchor", Resources.Load<AudioClip>("Boarding/Chain"));
             }
 
             internal void Clear()

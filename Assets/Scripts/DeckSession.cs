@@ -309,7 +309,7 @@ namespace PirateGame
             freeTestCursor = frameTest || (solo && (HasFlag("-flagTest") || HasFlag("-meleeTest")));
             bool broadside = HasFlag("-broadsideTest");
             bool patrolTest = broadside || HasFlag("-patrolTest");
-            helmTest = frameTest || patrolTest || HasFlag("-helmTest");
+            helmTest = frameTest || patrolTest || HasFlag("-helmTest") || HasFlag("-anchorTest");
             if (frameTest) StartCoroutine(FrameTest());
             else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());

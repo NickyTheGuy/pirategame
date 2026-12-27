@@ -57,7 +57,7 @@ namespace PirateGame.Shipwright
         }
 
         // Forged oval with a six-sided wire cross-section, shared by all links.
-        static Mesh Link()
+        internal static Mesh Link()
         {
             const int ring=14,sides=6;
             var vertices=new Vector3[ring*sides];

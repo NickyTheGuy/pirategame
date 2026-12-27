@@ -27,7 +27,8 @@ namespace PirateGame
             ("Pistol aim / reload", "Right click / R"), ("Spyglass", "Hold right click"),
             ("Musket thrust / reload", "Left click / R"), ("Musket aim / empty guard", "Hold right click"),
             ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
-            ("Set sails", "W / S"), ("Center wheel", "Hold Space"), ("Menu", "Esc"), ("Fullscreen", "F11")
+            ("Set sails", "W / S"), ("Drop / raise anchor", "0"), ("Center wheel", "Hold Space"),
+            ("Menu", "Esc"), ("Fullscreen", "F11")
         };
         float lastEscape = -1, lastFullscreen = -1;
 
@@ -117,16 +118,18 @@ namespace PirateGame
             if (Deck.Playing && (!Deck.InMenu || Deck.InventoryOpen)) return;
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
             var previous = GUI.matrix;
-            float scale = Mathf.Min(Screen.width / 880f, Screen.height / (settings ? 780f : 720f));
+            const float firstRow = 113, rowHeight = 16;
+            float footer = firstRow + Bindings.Length * rowHeight + 5;
+            float menuHeight = settings ? footer + 112 : 510;
+            float scale = Mathf.Min(Screen.width / 880f, Screen.height / Mathf.Max(720, menuHeight + 24));
             float x = Mathf.Min(Screen.width * .085f, 140 * scale);
+            // Keep the gold bindings legible over the moving rigging.
             // Keep the gold bindings legible over the moving rigging.
             float shadeWidth = x + (settings ? 1140 : 780) * scale;
             if(settings) Fill(new Rect(0,0,x+780*scale,Screen.height),Ink);
             float edge=settings ? x+780*scale : 0;
             GUI.DrawTexture(new Rect(edge,0,shadeWidth-edge,Screen.height),shade);
-            const float firstRow = 113, rowHeight = 16;
-            float footer = firstRow + Bindings.Length * rowHeight + 5;
-            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - (settings ? footer + 112 : 510) * scale) / 2, 0),
+            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - menuHeight * scale) / 2, 0),
                 Quaternion.identity, Vector3.one * scale);
 
             Compass();

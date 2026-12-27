@@ -28,6 +28,7 @@ namespace PirateGame.Gunnery
         {
             internal Transform ship;
             internal Rudder rudder;
+            internal BowerAnchors anchors;
             internal PirateModel[] hands;
             internal RifleReport[] reports;
             internal PatrolFlag ensign, pennant;
@@ -232,6 +233,12 @@ namespace PirateGame.Gunnery
                 bool gun = ShipFinish.IsGun(mesh.name);
                 for (int i = 0; i < paints.Length; i++) paints[i] = view.ShipPaint(paints[i],gun);
                 mesh.sharedMaterials = paints;
+                if (mesh.name.StartsWith("Bower anchors") && session.Range.Moored(index))
+                {
+                    var gear = mesh.GetComponent<MeshFilter>();
+                    if (index == 0) view.Anchors = BowerAnchors.Jackal(gear, view.Ship);
+                    target.anchors = new BowerAnchors(gear, index / 2);
+                }
                 if (mesh.name.StartsWith("Ensign") && mesh.name.EndsWith("1707"))
                     target.ensign = new PatrolFlag(mesh.GetComponent<MeshFilter>(),target.ship,index,false);
                 if (mesh.name.StartsWith("Pennant"))
@@ -281,6 +288,7 @@ namespace PirateGame.Gunnery
                 if (!visible) continue;
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
                 b.rudder.Set(state.Helm);
+                b.anchors?.Moored(pose.rotation);
                 bool near=pos.sqrMagnitude<105*105;
                 if (b.near!=near)
                 {
@@ -769,6 +777,7 @@ namespace PirateGame.Gunnery
                 if (brig != null)
                 {
                     brig.ensign?.Close();
+                    brig.anchors?.Close();
                     brig.pennant?.Close();
 
                     brig.planks?.Close();
