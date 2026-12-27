@@ -44,10 +44,21 @@ namespace PirateGame
         {
             if(handPivot && usingRight==longArm) return;
             usingRight=longArm;
+            if(!firstPerson)
+            {
+                handPivot=new GameObject("Loading hand").transform;
+                handPivot.SetParent(grip,false);
+                if(longArm)
+                {
+                    support=new GameObject("Fore-end grip").transform;
+                    support.SetParent(grip,false);
+                }
+                return;
+            }
             triggerHand=grip.Find("Body").GetComponent<MeshRenderer>();
             // The right hand leaves the wrist of the musket. On the pistol,
             // keep that grip and bring the crew's left hand in from below.
-            var hands=longArm ? grip : Mount(firstPerson ? "Muskets/Grip" : "Muskets/GripFar");
+            var hands=longArm ? grip : Mount("Muskets/Grip");
             if(!longArm)
             {
                 hands.SetParent(grip,true);
@@ -291,10 +302,10 @@ namespace PirateGame
             if(paper) paper.gameObject.SetActive(carrying);
             if(!active)
             {
-                if(loadingHand.HasPropertyBlock()) loadingHand.SetPropertyBlock(null);
+                if(firstPerson && loadingHand.HasPropertyBlock()) loadingHand.SetPropertyBlock(null);
                 if(support)
                 {
-                    if(supportingHand.HasPropertyBlock()) supportingHand.SetPropertyBlock(null);
+                    if(firstPerson && supportingHand.HasPropertyBlock()) supportingHand.SetPropertyBlock(null);
                     support.SetPositionAndRotation(root.position,root.rotation);
                 }
                 handPivot.SetPositionAndRotation(root.position,root.rotation);
@@ -417,7 +428,13 @@ namespace PirateGame
             }
             else rammer.SetPositionAndRotation(root.TransformPoint(rodTip),root.rotation);
             handPivot.SetPositionAndRotation(root.parent.TransformPoint(hand-pose*palm),root.parent.rotation*pose);
-            Grip(pinch,wrap,reach,longArm,closed,slide,elbowLift);
+            if(firstPerson) Grip(pinch,wrap,reach,longArm,closed,slide,elbowLift);
+            else
+            {
+                toolCentre=palm;
+                reachTool=reach;
+                releaseTool=.52f*(1-pinch-wrap)+.14f*pinch+.18f*slide;
+            }
         }
 
         // Sample the rendered hand and rod independently in the gameplay drill.

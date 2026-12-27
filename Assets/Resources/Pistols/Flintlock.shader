@@ -4,6 +4,7 @@ Shader "PirateGame/Flintlock"
     {
         _Grain("Stock",2D)="white"{}
         _Hands("Hands",2D)="white"{}
+        _HandSkin("Player skin",2D)="white"{}
         _Weave("Sleeves",2D)="white"{}
         _InHand("First person",Float)=0
     }
@@ -17,6 +18,7 @@ Shader "PirateGame/Flintlock"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "../../Shipwright/HandSkin.hlsl"
             TEXTURE2D(_Grain);
             SAMPLER(sampler_Grain);
             TEXTURE2D(_Hands);
@@ -26,7 +28,7 @@ Shader "PirateGame/Flintlock"
             CBUFFER_START(UnityPerMaterial)
             float _InHand;
             float3 _Pivot;
-            float4 _Pull, _Join;
+            float4 _Pull;
             float4 _PanLight, _MuzzleLight;
             float4 _Wrist, _Forearm, _Elbow, _CuffRotation;
             float4 _SkinAxis, _SkinRotation;
@@ -77,14 +79,7 @@ Shader "PirateGame/Flintlock"
                 }
                 // The sleeve follows the elbow. Only the wrist rings blend
                 // this rotation into the hand. Knuckles stay on the tool.
-                if(_Join.w>0)
-                {
-                    // Remote players have full skinned sleeves. Stop the close
-                    // camera mesh inside their cuffs, retaining only the hand.
-                    float end=color.a>.14 && color.a<.2 ? smoothstep(.84,.99,weight.y) : 1;
-                    p=lerp(p,_Join.xyz,end);
-                }
-                else if(_Wrist.w>0 && weight.y>0)
+                if(_Wrist.w>0 && weight.y>0)
                 {
                     float3 d=p-_Wrist.xyz;
                     // Both the wool and its metal buttons belong to the cuff.
@@ -157,7 +152,7 @@ Shader "PirateGame/Flintlock"
                 if(i.color.a>.14 && i.color.a<.2)
                 {
                     half3 skin=SAMPLE_TEXTURE2D(_Hands,sampler_Hands,i.uv).rgb;
-                    paint=skin*clamp(paint.r/.58,.34,1.1)*1.42;
+                    paint=HandAlbedo(skin)*clamp(paint.r/.58,.55,1.05);
                 }
                 else if(i.color.a>.06 && i.color.a<.10)
                 {

@@ -316,7 +316,7 @@ namespace PirateGame
             if(state.Kind!=Item.Empty && player.Display==null)
             {
                 if(!local && !player.Model) return;
-                player.Display=new FirearmView(eyes,local ? null : player.Figure,transform);
+                player.Display=new FirearmView(eyes,local ? null : player.Figure,transform,WardrobeItems.PlayerFace(id));
             }
             if(player.Display==null) return;
             player.Display.Impact=Melee.Hitstop ? player.Impact : default;

@@ -196,10 +196,10 @@ namespace PirateGame.Shipwright
 
         internal Vector3 WeaponWrist(bool right) => (right ? handL : handR).bone.position;
 
-        internal void WeaponArm(bool right,Vector3 target,bool sword=false)
+        internal void WeaponArm(bool right,Vector3 target,bool sword=false,HandHold hold=default)
         {
             FreeArm(right);
-            if(pirate) pirate.JoinWeapon(right,target,sword);
+            if(pirate) pirate.JoinWeapon(right,target,sword,hold);
             var upper=(right ? armL : armR).bone;
             var lower=(right ? foreL : foreR).bone;
             var digit=right ? handL : handR;

@@ -7,6 +7,7 @@ namespace PirateGame.Shipwright
     internal sealed partial class PirateModel
     {
         readonly JackalRig pirate;
+        int sleeveFace=-1;
         internal byte Worn { get; private set; }
         internal JackalRig Wardrobe => pirate;
 
@@ -28,6 +29,14 @@ namespace PirateGame.Shipwright
                 var props=new MaterialPropertyBlock();
                 props.SetVector("_Worn",new Vector4(worn&1,(worn>>1)&1,(worn>>2)&1,(worn>>3)&1));
                 body.SetPropertyBlock(props);
+                if(face>=0 && face!=sleeveFace)
+                {
+                    sleeveFace=face;
+                    props.Clear();
+                    props.SetTexture("_HandSkin",JackalRig.HandSkin(face));
+                    props.SetFloat("_MatchHands",1);
+                    body.SetPropertyBlock(props,1);
+                }
             }
             FitStrap(strap);
         }

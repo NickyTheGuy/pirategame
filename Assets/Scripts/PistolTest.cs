@@ -17,6 +17,11 @@ namespace PirateGame
                   Time.realtimeSinceStartup<limit) yield return null;
             Verify(Bag!=null && (solo || crew.Count>=2),"pistol crew joined");
             var me=crew[LocalId];
+            if(solo && view && HasFlag("-handFit"))
+            {
+                yield return HandFit();
+                yield break;
+            }
             if(solo && view && HasFlag("-crewStudy"))
             {
                 yield return CrewStudy();
@@ -172,6 +177,86 @@ namespace PirateGame
                 yield return new WaitForSeconds(1.4f);
             }
             Debug.Log("Pistol test passed");
+            Application.Quit();
+        }
+
+        // Check the actual rendered skeleton after LateUpdate, including a
+        // reload interrupted by holstering, independently of the pose driver.
+        IEnumerator HandFit()
+        {
+            yield return new WaitForSeconds(.65f);
+            GetComponent<GunView>().HideSightForCapture();
+            var frame=new WaitForEndOfFrame();
+            var actor=view.MakeSailor(1,new Vector3(.55f,0,-1.46f));
+            actor.Root.rotation=Quaternion.Euler(0,196,0);
+            var gun=new FirearmView(eyes,actor,transform);
+            var rig=actor.Rig.Wardrobe;
+            var body=rig.Clothes.Surface;
+            var mesh=body.sharedMesh;
+            var bones=body.bones;
+            Transform Joint(string name)=>System.Array.Find(bones,b=>b.name==name);
+            var right=Joint("RightHand");
+            var left=Joint("LeftHand");
+            var index=Joint("RightIndexDistal");
+            var middle=Joint("RightMiddleIntermediate");
+            var muzzle=actor.Root.Find("Firearm grip");
+            void CloseUp(string name,Vector3 focus,Vector3 offset) =>
+                CrewPlaytest.Picture(view,name,focus+actor.Root.rotation*offset,focus,1280);
+            void Pose(Item kind,float remaining=0)
+            {
+                actor.Rig.MovePlayer(Vector3.zero,false);
+                gun.Draw(kind,remaining>0,remaining,0,0,Sea,false);
+            }
+            for(int face=0;face<rig.Clothes.portraits.Length;face++)
+            {
+                rig.Wear(0,face);
+                Pose(Item.Empty);
+                yield return frame;
+                var rest=middle.localRotation;
+                var skin=body.sharedMaterial;
+                bool photo=face==3 || face==5;
+                if(photo) CloseUp("Rest"+face,right.position+right.up*.087f,new(.37f,.024f,.11f));
+                foreach(var kind in new[]{Item.Flintlock,Item.Musket})
+                {
+                    bool longArm=Stack.IsMusket(kind);
+                    float until=Time.time+.25f;
+                    do { Pose(kind); yield return frame; } while(Time.time<until);
+                    void Check(bool both)
+                    {
+                        Verify(body.enabled && body.sharedMesh==mesh && body.sharedMaterial==skin &&
+                            skin==rig.Clothes.portraits[face],"same 02U body and skin through draw");
+                        Verify(rig.Joined(true) && rig.Joined(false)==both && right.localScale==Vector3.one &&
+                            left.localScale==Vector3.one && right.IsChildOf(rig.transform),"full size wrists");
+                    }
+                    Check(longArm);
+                    Verify(Quaternion.Angle(middle.localRotation,rest)>15,"fingers closed");
+                    var tip=muzzle.InverseTransformPoint(index.position+index.up*.016f);
+                    Debug.Log($"PG-Test hand {face} {kind} index {tip.ToString("F4")} wrist {muzzle.InverseTransformPoint(right.position).ToString("F4")}");
+                    if(photo)
+                    {
+                        var focus=muzzle.TransformPoint(.01f,longArm ? -.022f : 0,0);
+                        CloseUp(kind+"Grip"+face,focus,new(.39f,-.116f,.086f));
+                        CloseUp(kind+"Palm"+face,focus,new(-.38f,.104f,.06f));
+                        if(longArm) CloseUp("Support"+face,muzzle.TransformPoint(0,.02f,.393f),new(-.32f,.04f,.17f));
+                    }
+                    foreach(float phase in new[]{.25f,.7f})
+                    {
+                        Pose(kind,ReloadTime(kind)*(1-phase));
+                        yield return frame;
+                        Check(true);
+                        if(photo) CloseUp(kind+"Load"+face+"-"+(int)(phase*100),
+                            (longArm ? right : left).position+(longArm ? right : left).up*.08f,
+                            new(longArm ? .36f : -.36f,.08f,.24f));
+                    }
+                    Pose(Item.Empty);
+                    yield return frame;
+                    Verify(!rig.Joined(true) && !rig.Joined(false) && Quaternion.Angle(middle.localRotation,rest)<.1f,
+                        "release on interrupted reload");
+                }
+            }
+            gun.Dispose();
+            Destroy(actor.Root.gameObject);
+            Debug.Log("PG-Test hand fit passed");
             Application.Quit();
         }
 

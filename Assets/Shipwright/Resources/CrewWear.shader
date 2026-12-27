@@ -4,6 +4,8 @@ Shader "PirateGame/CrewWear"
     {
         [HideInInspector] _Worn("Trial garments",Vector)=(0,0,0,0)
         [HideInInspector] _Lids("Closed eyelids",Range(0,1))=0
+        [HideInInspector] _HandSkin("Player skin",2D)="white"{}
+        [HideInInspector] _MatchHands("Use player skin",Float)=0
         [MainTexture] _BaseMap("Fabric",2D)="white"{}
         [MainColor] _BaseColor("Colour",Color)=(1,1,1,1)
         _Smoothness("Smoothness",Range(0,1))=.22
@@ -39,6 +41,7 @@ Shader "PirateGame/CrewWear"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
 
             #include "TrialCloth.hlsl"
+            #include "../HandSkin.hlsl"
             // Keep the same URP surface, lights and shadowing. The contact
             // term comes with the skinned vertices, with no extra texture.
             void CrewVertex(Attributes vertex, half4 shade : COLOR, half4 region : TEXCOORD3,
@@ -50,6 +53,7 @@ Shader "PirateGame/CrewWear"
             }
 
             float _Lids;
+            float _MatchHands;
             void CrewFragment(Varyings data, half contact : TEXCOORD8, half4 cloth : TEXCOORD9, out half4 colour : SV_Target0)
             {
                 // The nine portraits share the same eye line on the 3x3
@@ -68,6 +72,11 @@ Shader "PirateGame/CrewWear"
                     contact*=1-.78*seam*_Lids;
                 }
                 LitPassFragment(data,colour);
+                if(_MatchHands>0)
+                {
+                    half3 detail=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,data.uv).rgb;
+                    colour.rgb*=HandAlbedo(detail)/max(.015h,detail*_BaseColor.rgb);
+                }
                 colour.rgb=TrialColour(colour.rgb,cloth)*contact;
             }
             ENDHLSL
