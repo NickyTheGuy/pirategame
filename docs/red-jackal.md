@@ -43,6 +43,8 @@ Look at the wheel from the raised stern deck. Take it with E or left click, then
 
 Press **0** at the wheel to drop anchor at half sail, quarter sail or with sails furled. From full sail, tap **S** and wait for the canvas to reach half before pressing **0**. An early press is ignored. Listen for the chain and look for the anchor beside the rudder dial. The ship brakes, then holds position and heading as the waves roll under it. You can leave the helm or disconnect. The next pilot can press **0** again to raise the anchor. The sails stay where the crew set them, so the ship gets underway if canvas is up. The number row and keypad both work.
 
+Swing the camera around to the bow. Both anchors drop together, leaving chains running into the water. The crew can watch from the rail. Press **0** during a drop to haul them straight back up. The British practice ships have their anchors down and the moving patrol carries theirs at the bow.
+
 Only the pilot sees the small dial at bottom right. Hold A for [port](helm-port.png) (red, left) or D for [starboard](helm-starboard.png) (green, right). The needle shows the rudder setting, even when the ship is stopped. Look forward from [behind the stern](rudder-port.png) to see the trailing edge swing the same way. Hold Space to bring the blade and needle back to centre. Everyone can see the blades move. The British patrol steers with its turns and the anchored brig stays centred.
 
 Compare a full-lock turn at half sail with one at full sail using the striped channel markers. They are temporary, fixed, non-solid reference points. The bow rises and falls over travelling swells. Turn broadside to feel the roll. The chase view follows the horizon, walking compensates for part of the tilt and gun sights stay aligned with the moving barrels. Wind and regional sea states are outside this test.
@@ -234,7 +236,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 ## Verification
 
-- Run `-solo -anchorTest` to compare the distance and time to stop from half sail by anchoring or furling. The drill also checks quarter sail, coasting, interrupted braking, a full-sail refusal and handing off the anchored ship. See `Builds/AtAnchor.png` in the pilot’s working folder. For co-op, start a fresh server and two `-connect 127.0.0.1 -anchorTest` clients. Look for **Pilot disconnect at anchor** on one and **Anchor test passed** on the other.
+- Run `-solo -anchorTest` to compare stopping from half sail by anchoring or furling. The drill also checks quarter sail, coasting, reversing a partial drop, a full-sail refusal and handing off the anchored ship. Compare `Builds/AnchorsStowed.png` and `Builds/AtAnchor.png` in the pilot’s working folder. For co-op, start a fresh server and two `-connect 127.0.0.1 -anchorTest` clients. Look for **Pilot disconnect at anchor** on one and **Anchor test passed** on the other.
 
 - Run `-solo -sprintTest` to check the stairs, jumping, speed changes, opening the pack and carrying a crate. Join a fresh `-server` with two `-connect 127.0.0.1 -sprintTest` clients. Both measure movement on the server clock and check that movement stops when input packets stop. Use matching sprint builds throughout. Run `-solo -crewTest` for the rush to a leak and `-solo -grappleTest` for the defenders.
 

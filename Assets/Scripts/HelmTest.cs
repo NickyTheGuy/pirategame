@@ -100,6 +100,15 @@ namespace PirateGame
         IEnumerator AnchorTest()
         {
             CheckAnchorRules();
+            if (view)
+            {
+                Verify(view.Anchors.Travel == 0, "anchors stowed on departure");
+                int moorings = 0;
+                foreach (var part in GetComponentsInChildren<MeshFilter>(true))
+                    if (part.sharedMesh && part.sharedMesh.name == "Bower cable" &&
+                        part.transform.parent.localPosition.y < -5) moorings++;
+                Verify(moorings == (Range.Moored(1) ? 12 : 6), "two cables on each moored brig");
+            }
             if (Piloting)
             {
                 for (int i = 0; i < 3; i++) OrderHelm(Order.Raise);
@@ -107,12 +116,17 @@ namespace PirateGame
                 OrderHelm(Order.Anchor);
                 yield return new WaitForSeconds(.5f);
                 Verify(!sailing.Ship.Anchored && sailing.Ship.Speed > 8, "reject full sail underway");
+                if (view) Verify(view.Anchors.Travel == 0, "rejected drop leaves irons stowed");
+                orbit = 132;
+                elevation = 9;
                 OrderHelm(Order.Lower);
                 yield return new WaitForSeconds(6);
                 Verify(sailing.Ship.Canvas == .5f && sailing.Ship.Speed > 4, "settled at half sail");
+                if (view) view.Capture("AnchorsStowed", Screen.width);
                 OrderHelm(Order.Anchor);
                 yield return new WaitForSeconds(.4f);
                 Verify(sailing.Ship.Anchored && sailing.Ship.Speed > 0 && sailing.Ship.Speed < 4.5f, "braking");
+                if (view) Verify(view.Anchors.Travel > 0 && view.Anchors.Travel < 5, "anchors falling");
                 yield return new WaitForSeconds(2);
                 Verify(sailing.Ship.Speed == 0 && sailing.Ship.Anchored, "anchor set");
                 if (view) view.Capture("AtAnchor", Screen.width);
@@ -133,6 +147,7 @@ namespace PirateGame
                 while (sailing.Ship.Pilot != 0 && Time.time < deadline) yield return null;
             }
             var held = sailing.Ship;
+            if (view) Verify(view.Anchors.Travel > 5, "anchors below the surface");
             yield return new WaitForSeconds(.6f);
             Verify(held.Pilot == 0 && held.Anchored && held.Speed == 0 &&
                 sailing.Ship.Position == held.Position && sailing.Ship.Heading == held.Heading, "unattended anchor");
@@ -143,6 +158,18 @@ namespace PirateGame
             yield return new WaitForSeconds(1);
             Verify(!sailing.Ship.Anchored && sailing.Ship.Setting == 2 && sailing.Ship.Speed > 0 &&
                 sailing.Ship.Position != held.Position, "resume half sail");
+            if (view)
+            {
+                Verify(view.Anchors.Travel > 0 && view.Anchors.Travel < 5, "weighing anchor");
+                yield return new WaitForSeconds(1);
+                Verify(view.Anchors.Travel == 0, "anchors back at the rail");
+                OrderHelm(Order.Anchor);
+                yield return new WaitForSeconds(.5f);
+                Verify(view.Anchors.Travel > 0 && view.Anchors.Travel < 5, "second drop");
+                OrderHelm(Order.Anchor);
+                yield return new WaitForSeconds(1.2f);
+                Verify(view.Anchors.Travel == 0 && !sailing.Ship.Anchored, "reverse a partial drop");
+            }
             Debug.Log("Anchor test passed");
             Application.Quit();
         }

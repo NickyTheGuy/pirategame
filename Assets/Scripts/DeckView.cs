@@ -24,6 +24,7 @@ namespace PirateGame
         Transform viewer;
         Transform parent;
         public Transform Ship { get; private set; }
+        internal BowerAnchors Anchors { get; set; }
         Transform kit;
         internal ShipFinish Finish { get; private set; }
         MaterialPropertyBlock canvas;
@@ -336,6 +337,7 @@ namespace PirateGame
         {
             wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
             rudder.Set(state.Wheel);
+            Anchors.Draw(this, state, sea);
             swallowtail.Wave(sea.Time,sea.Rotation,state.Speed);
             dial.Show(piloting, state.Wheel, state.Anchored);
             foreach (var fold in folds)
@@ -531,6 +533,7 @@ namespace PirateGame
 
         void OnDestroy()
         {
+            Anchors?.Close();
             RenderPipelineManager.beginCameraRendering -= BlurPlayer;
             if (injury)
             {
