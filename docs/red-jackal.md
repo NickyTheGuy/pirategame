@@ -16,6 +16,8 @@ Hold **Left Ctrl** on foot to duck 48 cm and move at half walking speed (2.25 m/
 
 Free hired hands duck and move low toward their safer lookout when a shot passes close or wood splinters nearby. They rise when the danger passes. Repairs, gun orders and boarding take priority.
 
+![A crouched player sights a pistol behind the aft cannon as a hired sailor ducks by the rail](player-crouch.png)
+
 ## Inventory
 
 Each sailor has ten private pack slots and five separate equipment slots. Press **I** while walking. Select gear and press **1–5** to place it in a numbered slot. While walking, use the same keys to ready an item or put it away. The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. The cutlass can be equipped. Each sailor starts with three [flintlocks](flintlocks.md) on **3–5**. Hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
