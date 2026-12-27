@@ -199,6 +199,7 @@ namespace PirateGame.Shipwright
         internal void WeaponArm(bool right,Vector3 target,bool sword=false)
         {
             FreeArm(right);
+            if(pirate) pirate.JoinWeapon(right,target,sword);
             var upper=(right ? armL : armR).bone;
             var lower=(right ? foreL : foreR).bone;
             var digit=right ? handL : handR;
@@ -230,6 +231,7 @@ namespace PirateGame.Shipwright
 
         internal void FreeArm(bool right)
         {
+            if(pirate) pirate.FreeArm(right);
             (right ? armL : armR).bone.localScale=Vector3.one;
             (right ? foreL : foreR).bone.localScale=Vector3.one;
             (right ? handL : handR).bone.localScale=Vector3.one;

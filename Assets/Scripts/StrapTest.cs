@@ -100,12 +100,21 @@ namespace PirateGame
                         mate.Display!=null && mate.Display.Visible),"one of two matching pistols drawn");
                     if(view)
                     {
+                        Verify(mate.Figure.Rig.Wardrobe.Joined(true),"new wrist meets the drawn pistol grip");
                         var root=mate.Figure.Rig.Root;
                         CrewPlaytest.Picture(view,"DrawnFromHarness",root.TransformPoint(-.84f,1.44f,1.48f),
                             root.TransformPoint(0,1.22f,.15f),1920);
                     }
                     while(mate.Strap!=Bag.Stowed() && Time.realtimeSinceStartup<until) yield return null;
                     Verify(mate.Strap==Bag.Stowed(),"replicated return");
+                    if(view)
+                    {
+                        yield return new WaitForSeconds(.2f);
+                        Verify(!mate.Figure.Rig.Wardrobe.Joined(true),"release the wrist on stow");
+                        var root=mate.Figure.Rig.Root;
+                        CrewPlaytest.Picture(view,"BackInHarness",root.TransformPoint(-.84f,1.44f,1.48f),
+                            root.TransformPoint(0,1.22f,.15f),1920);
+                    }
                 }
                 Debug.Log("Network straps passed, owner "+owner);
                 Application.Quit();

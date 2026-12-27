@@ -1,6 +1,6 @@
 # Pistol straps
 
-Start with `-solo -strapDrill`. Your pirate wears the four-pistol harness and all four test garments. Two hired hands wear different slings. Normal voyages keep the original two extra pistols and double sling. The other carriers are available in the drill pending a decision about where players should find them.
+Start with `-solo -strapDrill`. Your pirate wears the four-pistol harness and the captain’s outfit. Two hired hands wear different slings over linen. Normal voyages keep the original two extra pistols and double sling. The other carriers are available in the drill pending a decision about where players should find them.
 
 | Accessory | Extra keys on foot | Cut |
 | --- | --- | --- |
@@ -30,6 +30,6 @@ blender --background --factory-startup --python-exit-code 1 --python Tools/Check
 
 The [intersection check](../Tools/CheckPistolStraps.py) uses the imported rest meshes and all three pistol grades. The carrier may meet the clothing. The check rejects contact between a pistol and the body, the carrier or another pistol. It cannot certify moving limbs. The crouch animation shortens the stride and opens the knees around the planted boots to clear the barrels, especially on the four-pistol harness. The collision and cover rules are unchanged.
 
-Run `-solo -strapTest` for slot rules, drawing, inventory and gameplay captures. Use a fresh `-server -strapTest` and two graphical clients with `-connect 127.0.0.1 -strapTest` on protocol 44. Check another player drawing and replacing one of two matching pistols. The server sends the worn capacity and visible finishes without sharing private bag contents. Recheck `-clothingTest`, `-inventoryTest` and `-pistolTest` after changes.
+Run `-solo -strapTest` for slot rules, drawing, inventory and gameplay captures. Use a fresh `-server -strapTest` and two graphical clients with `-connect 127.0.0.1 -strapTest` on protocol 45. Check another player drawing and replacing one of two matching pistols. The server sends the worn capacity and visible finishes without sharing private bag contents. Recheck `-clothingTest`, `-inventoryTest` and `-pistolTest` after changes.
 
 Codex authored the accessory meshes, vertex colors and tooling for Pirate Game using the project’s own reference art. No outside models, textures or reference images are included. No Tripo content or separate third-party license applies. Keep the original project terms for the rigs and weapons.

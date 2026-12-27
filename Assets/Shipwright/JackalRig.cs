@@ -14,6 +14,69 @@ namespace PirateGame.Shipwright
         CrewWardrobe clothes;
         readonly List<(Transform from,Transform to,Quaternion offset)> joints=new();
         Transform hips,driverHips;
+
+        // The weapon models carry their own gripping fingers. Aim the actual 02U
+        // forearm at that seam and fold its open hand inside the cuff. A cutlass
+        // supplies the entire forearm so its seam is at the elbow.
+        sealed class Sleeve
+        {
+            internal Transform upper,fore,hand;
+            internal Vector3 target,restFore,restHand;
+            internal bool active,blade;
+            internal void Restore()
+            {
+                fore.localPosition=restFore;
+                hand.localPosition=restHand;
+                upper.localScale=fore.localScale=hand.localScale=Vector3.one;
+            }
+            internal void Join()
+            {
+                if(!active) return;
+                var start=upper.position;
+                var reach=target-start;
+                float d=reach.magnitude;
+                if(d<.001f) return;
+                float a=Vector3.Distance(start,fore.position);
+                float b=Vector3.Distance(fore.position,hand.position);
+                if(blade)
+                {
+                    upper.rotation=Quaternion.FromToRotation(fore.position-start,reach)*upper.rotation;
+                    upper.localScale=new Vector3(1,d/a,1);
+                    fore.position=target;
+                    fore.localScale=Vector3.one*.0001f;
+                    return;
+                }
+                // Use the animated elbow as the bend plane, including during reloads.
+                Vector3 axis=reach/d;
+                var pole=Vector3.ProjectOnPlane(fore.position-start,axis).normalized;
+                if(pole.sqrMagnitude<.5f) pole=Vector3.ProjectOnPlane(-upper.root.up,axis).normalized;
+                float scale=Mathf.Max(1,d/(a+b));
+                a*=scale;b*=scale;
+                float along=Mathf.Clamp((a*a-b*b+d*d)/(2*d),-a,a);
+                var elbow=start+along*axis+Mathf.Sqrt(Mathf.Max(0,a*a-along*along))*pole;
+                upper.rotation=Quaternion.FromToRotation(fore.position-start,elbow-start)*upper.rotation;
+                fore.position=elbow;
+                fore.rotation=Quaternion.FromToRotation(hand.position-elbow,target-elbow)*fore.rotation;
+                fore.localScale=new Vector3(1,scale,1);
+                hand.position=target;
+                hand.localScale=Vector3.one*.0001f;
+            }
+        }
+        readonly Sleeve[] sleeves=new Sleeve[2];
+        internal void JoinWeapon(bool right,Vector3 target,bool sword)
+        {
+            var sleeve=sleeves[right ? 0 : 1];
+            sleeve.target=target;
+            sleeve.active=true;
+            sleeve.blade=sword;
+        }
+        internal void FreeArm(bool right) => sleeves[right ? 0 : 1].active=false;
+        internal bool Joined(bool right)
+        {
+            var s=sleeves[right ? 0 : 1];
+            return s.active && (s.blade ? s.fore : s.hand).localScale.y<.001f &&
+                Vector3.Distance((s.blade ? s.fore : s.hand).position,s.target)<.002f;
+        }
         Vector3 hipOffset;
         internal ulong Attire { get; private set; }
         internal int Face { get; private set; }=-1;
@@ -93,6 +156,9 @@ namespace PirateGame.Shipwright
                 var hand=dst[side+"Hand"];
                 var align=Quaternion.FromToRotation(hand.position-dst[side+"LowerArm"].position,
                     src["Hand"+arm].position-src["Fore"+arm].position);
+                var fore=dst[side+"LowerArm"];
+                sleeves[arm=="L" ? 0 : 1]=new Sleeve {upper=dst[side+"UpperArm"],fore=fore,hand=hand,
+                    restFore=fore.localPosition,restHand=hand.localPosition};
                 var wrist=src["Hand"+arm];
                 joints.Add((wrist,hand,Quaternion.Inverse(wrist.rotation)*align*hand.rotation));
                 Track("Leg"+arm,side+"UpperLeg","Shin"+arm,side+"LowerLeg");
@@ -104,9 +170,11 @@ namespace PirateGame.Shipwright
         void LateUpdate()
         {
             if(!driverHips) return;
+            foreach(var sleeve in sleeves) sleeve.Restore();
             hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
             foreach(var link in joints)
                 link.to.rotation=link.from.rotation*link.offset;
+            foreach(var sleeve in sleeves) sleeve.Join();
         }
 
         // Keep separate baked meshes for simultaneous ship inspection draws.
