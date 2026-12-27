@@ -44,17 +44,18 @@ namespace PirateGame
         {
             if(handPivot && usingRight==longArm) return;
             usingRight=longArm;
-            if(!firstPerson)
+            Transform Target(string name)
             {
-                handPivot=new GameObject("Loading hand").transform;
-                handPivot.SetParent(grip,false);
-                if(longArm)
-                {
-                    support=new GameObject("Fore-end grip").transform;
-                    support.SetParent(grip,false);
-                }
-                return;
+                var target=new GameObject(name).transform;
+                target.SetParent(grip,false);
+                target.SetPositionAndRotation(root.position,root.rotation);
+                return target;
             }
+            // The deck player only needs the targets. The close camera also
+            // carries the sculpted grip and sleeve surfaces on those targets.
+            handPivot=Target("Loading hand");
+            support=longArm ? Target("Fore-end grip") : null;
+            if(!firstPerson) return;
             triggerHand=grip.Find("Body").GetComponent<MeshRenderer>();
             // The right hand leaves the wrist of the musket. On the pistol,
             // keep that grip and bring the crew's left hand in from below.
@@ -66,15 +67,9 @@ namespace PirateGame
             }
             var hand=hands.Find(longArm ? "Body" : "Support");
             loadingHand=hand.GetComponent<MeshRenderer>();
-            handPivot=new GameObject("Loading hand").transform;
-            handPivot.SetParent(grip,false);
-            handPivot.SetPositionAndRotation(root.position,root.rotation);
             hand.SetParent(handPivot,true);
-            support=longArm ? new GameObject("Fore-end grip").transform : null;
             if(support)
             {
-                support.SetParent(grip,false);
-                support.SetPositionAndRotation(root.position,root.rotation);
                 var other=grip.Find("Support");
                 other.SetParent(support,true);
                 supportingHand=other.GetComponent<MeshRenderer>();

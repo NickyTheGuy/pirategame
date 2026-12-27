@@ -199,7 +199,7 @@ namespace PirateGame
             var left=Joint("LeftHand");
             var index=Joint("RightIndexDistal");
             var middle=Joint("RightMiddleIntermediate");
-            var muzzle=actor.Root.Find("Firearm grip");
+            var grip=actor.Root.Find("Firearm grip");
             void CloseUp(string name,Vector3 focus,Vector3 offset) =>
                 CrewPlaytest.Picture(view,name,focus+actor.Root.rotation*offset,focus,1280);
             void Pose(Item kind,float remaining=0)
@@ -219,8 +219,8 @@ namespace PirateGame
                 foreach(var kind in new[]{Item.Flintlock,Item.Musket})
                 {
                     bool longArm=Stack.IsMusket(kind);
-                    float until=Time.time+.25f;
-                    do { Pose(kind); yield return frame; } while(Time.time<until);
+                    float age=0;
+                    do { Pose(kind); age+=Time.deltaTime; yield return frame; } while(age<.25f);
                     void Check(bool both)
                     {
                         Verify(body.enabled && body.sharedMesh==mesh && body.sharedMaterial==skin &&
@@ -230,27 +230,30 @@ namespace PirateGame
                     }
                     Check(longArm);
                     Verify(Quaternion.Angle(middle.localRotation,rest)>15,"fingers closed");
-                    var tip=muzzle.InverseTransformPoint(index.position+index.up*.016f);
-                    Debug.Log($"PG-Test hand {face} {kind} index {tip.ToString("F4")} wrist {muzzle.InverseTransformPoint(right.position).ToString("F4")}");
+                    var tip=grip.InverseTransformPoint(index.position+index.up*.016f);
+                    var trigger=longArm ? new Vector3(0,-.027f,.080f) : new Vector3(0,.016f,.071f);
+                    Verify(Vector3.Distance(tip,trigger)<.012f,"index pad at trigger");
+                    Debug.Log($"PG-Test hand {face} {kind} index {tip.ToString("F4")} wrist {grip.InverseTransformPoint(right.position).ToString("F4")}");
                     if(photo)
                     {
-                        var focus=muzzle.TransformPoint(.01f,longArm ? -.022f : 0,0);
+                        var focus=grip.TransformPoint(.01f,longArm ? -.022f : 0,0);
                         CloseUp(kind+"Grip"+face,focus,new(.39f,-.116f,.086f));
                         CloseUp(kind+"Palm"+face,focus,new(-.38f,.104f,.06f));
-                        if(longArm) CloseUp("Support"+face,muzzle.TransformPoint(0,.02f,.393f),new(-.32f,.04f,.17f));
+                        if(longArm) CloseUp("Support"+face,grip.TransformPoint(0,.02f,.393f),new(-.32f,.04f,.17f));
                     }
-                    foreach(float phase in new[]{.25f,.7f})
+                    foreach(float phase in new[]{.25f,.62f,.7f,.85f})
                     {
                         Pose(kind,ReloadTime(kind)*(1-phase));
                         yield return frame;
                         Check(true);
-                        if(photo) CloseUp(kind+"Load"+face+"-"+(int)(phase*100),
+                        if(photo) CloseUp(kind+"Load"+face+"-"+Mathf.RoundToInt(phase*100),
                             (longArm ? right : left).position+(longArm ? right : left).up*.08f,
                             new(longArm ? .36f : -.36f,.08f,.24f));
                     }
                     Pose(Item.Empty);
                     yield return frame;
-                    Verify(!rig.Joined(true) && !rig.Joined(false) && Quaternion.Angle(middle.localRotation,rest)<.1f,
+                    Verify(!rig.Joined(true) && !rig.Joined(false) && Quaternion.Angle(middle.localRotation,rest)<.1f &&
+                        body.sharedMesh==mesh && body.sharedMaterial==skin && right.localScale==Vector3.one,
                         "release on interrupted reload");
                 }
             }

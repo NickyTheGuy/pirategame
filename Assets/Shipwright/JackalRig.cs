@@ -65,10 +65,18 @@ namespace PirateGame.Shipwright
                 float along=Mathf.Clamp((a*a-b*b+d*d)/(2*d),-a,a);
                 var elbow=start+along*axis+Mathf.Sqrt(Mathf.Max(0,a*a-along*along))*pole;
                 upper.rotation=Quaternion.FromToRotation(fore.position-start,elbow-start)*upper.rotation;
-                fore.position=elbow;
-                // Follow the palm's roll to avoid twisting the wrist shut. Move
-                // the joints for overreach so the fingers never inherit stretch.
-                fore.rotation=Quaternion.FromToRotation(hold.turn*Vector3.up,target-elbow)*hold.turn*foreInHand;
+                // Share pronation over the arm. Applying the whole turn at
+                // the elbow can collapse the skin when the palm faces up.
+                var lower=target-elbow;
+                var neutral=Quaternion.FromToRotation(hand.position-fore.position,lower)*fore.rotation;
+                var aligned=Quaternion.FromToRotation(hold.turn*Vector3.up,lower)*hold.turn*foreInHand;
+                var twist=Vector3.SignedAngle(neutral*Vector3.forward,aligned*Vector3.forward,lower);
+                // Fade the shared turn near a full inversion so crossing the
+                // signed-angle boundary cannot snap the sleeve by 115 degrees.
+                twist*=Mathf.SmoothStep(1,0,Mathf.InverseLerp(125,180,Mathf.Abs(twist)));
+                upper.rotation=Quaternion.AngleAxis(.32f*twist,elbow-start)*upper.rotation;
+                // Slide the joints for overreach. Never stretch gripping fingers.
+                fore.SetPositionAndRotation(elbow,Quaternion.AngleAxis(-.27f*twist,lower)*aligned);
                 hand.SetPositionAndRotation(target,hold.turn);
                 fingers.Close(hold);
             }
