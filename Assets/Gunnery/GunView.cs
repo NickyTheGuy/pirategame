@@ -295,6 +295,7 @@ namespace PirateGame.Gunnery
                     if (model.Root.gameObject.activeSelf!=near) model.Root.gameObject.SetActive(near);
                     if (!near) continue;
                     if(returning) model.Stand();
+                    model.ShowCuts(hand.Wounds,session.Melee.Blood);
                     if(hand.Health.Dead && model.Settled)
                     {
                         // Finish any cloud already drifting off this watchman's muzzle.

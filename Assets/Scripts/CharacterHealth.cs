@@ -13,6 +13,16 @@ namespace PirateGame
         internal Vector3 Outward => Quaternion.Euler(0,bearing*(360f/256),0)*Vector3.forward;
         internal Vector3 Centre => Vector3.up*(height/128f) +
             Vector3.Cross(Vector3.up,Outward)*((across-128)/400f);
+        // Approximate the surface from the centre line. The flinch follows
+        // the hurt side in body space, independently of the push along travel.
+        internal Vector3 Stagger(float weight)
+        {
+            if(!Present || weight==0) return default;
+            var point=Centre+Outward*.16f;
+            float low=Mathf.InverseLerp(1.6f,.75f,point.y);
+            return new Vector3(Mathf.Clamp(point.x/.165f,-1,1),low,
+                Mathf.Clamp(point.z/.16f,-1,1))*weight;
+        }
 
         internal BulletMark(Vector3 entry,Vector3 travel)
         {

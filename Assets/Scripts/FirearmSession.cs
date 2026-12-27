@@ -176,7 +176,8 @@ namespace PirateGame
         void ResolveAttack(ulong id,Sailor player,Vector3 dir,bool melee)
         {
             var origin=player.Pose.Feet+Vector3.up*EyeHeight;
-            var hit=Range.FirearmHit(origin,dir,AuthorityFrame,Battery,player.Weapon.Kind,melee,player.Weapon.Backhand);
+            var hit=Range.FirearmHit(origin,dir,AuthorityFrame,Battery,player.Weapon.Kind,melee,
+                player.Weapon.Backhand,player.Weapon.SecondPair);
             if(!melee)
             {
                 Watch.Hear(origin,hit.Point,CrewReaction.Sound.SmallArm);
@@ -279,7 +280,11 @@ namespace PirateGame
             {
                 if(Melee.Sparks) steel.Clash(shot.Point-shot.Direction*.08f,false,eyes.transform.rotation);
             }
-            else if(shot.Melee) player.Display?.Strike(shot.Surface,shot.Point,shot.Normal);
+            else if(shot.Melee)
+            {
+                if(Melee.Blood || shot.Surface!=PistolSurface.Character)
+                    player.Display?.Strike(shot.Surface,shot.Point,shot.Normal);
+            }
             else player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,shot.Surface,shot.Point,shot.Normal,Sea);
         }
 

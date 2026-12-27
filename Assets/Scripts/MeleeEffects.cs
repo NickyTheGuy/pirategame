@@ -8,7 +8,7 @@ namespace PirateGame
     {
         internal const float BufferSeconds=.15f, HitSeconds=.075f, BladeSeconds=.055f;
         internal bool Hitstop=true, Camera=true, Reactions=true, Knockback=true, Buffer=true;
-        internal bool Sparks=true, Trails=true, Flesh=true, Blade=true, Miss=true;
+        internal bool Sparks=true, Trails=true, Blood=true, Flesh=true, Blade=true, Miss=true;
     }
 
     // A confirmed hit holds the attacking pose, then smoothly rejoins its

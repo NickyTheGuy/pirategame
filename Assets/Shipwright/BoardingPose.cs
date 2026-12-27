@@ -247,13 +247,20 @@ namespace PirateGame.Shipwright
 
         // Rotate the posed upper body about the chest joint. The rig's weapons
         // are siblings of the skeleton, so take them with the closed fingers.
-        void Reel(Vector3 local)
+        void Reel(Vector3 local,Vector3 stagger)
         {
             var pivot=chest.bone.position;
             var frame=Root.rotation;
-            var turn=frame*Quaternion.Euler(15*local.z,13*local.x,-18*local.x)*Quaternion.Inverse(frame);
+            var bend=new Vector3(15*local.z,13*local.x,-18*local.x);
+            var tuck=new Vector3(-6*local.z,5*local.x,7*local.x);
+            if(stagger!=Vector3.zero)
+            {
+                bend=new Vector3(21*stagger.z+11*stagger.y,16*stagger.x,-24*stagger.x);
+                tuck=new Vector3(12*local.magnitude+6*stagger.y,8*stagger.x,-7*stagger.x);
+            }
+            var turn=frame*Quaternion.Euler(bend)*Quaternion.Inverse(frame);
             chest.bone.rotation=turn*chest.bone.rotation;
-            neck.bone.rotation=frame*Quaternion.Euler(-6*local.z,5*local.x,7*local.x)*
+            neck.bone.rotation=frame*Quaternion.Euler(tuck)*
                 Quaternion.Inverse(frame)*neck.bone.rotation;
             void Carry(Transform prop)
             {

@@ -180,7 +180,7 @@ namespace PirateGame
         void MeleeSettings(float top)
         {
             var m=Deck.Melee;
-            GUI.BeginGroup(new Rect(460,top,320,554));
+            GUI.BeginGroup(new Rect(460,top,320,596));
             Text(new Rect(0,0,320,36),"Melee",29,Gold,serif:true);
             if(Checkbox(42,"Hitstop",m.Hitstop)) m.Hitstop=!m.Hitstop;
             if(Checkbox(86,"Camera kick",m.Camera)) m.Camera=!m.Camera;
@@ -191,10 +191,11 @@ namespace PirateGame
             if(Checkbox(218,"Input buffer (0.15 s)",m.Buffer)) m.Buffer=!m.Buffer;
             if(Checkbox(262,"Block and parry sparks",m.Sparks)) m.Sparks=!m.Sparks;
             if(Checkbox(306,"Blade trails",m.Trails)) m.Trails=!m.Trails;
-            Text(new Rect(0,370,320,36),"Melee sounds",29,Gold,serif:true);
-            if(Checkbox(412,"Flesh hit",m.Flesh)) m.Flesh=!m.Flesh;
-            if(Checkbox(456,"Blade clash",m.Blade)) m.Blade=!m.Blade;
-            if(Checkbox(500,"Miss",m.Miss)) m.Miss=!m.Miss;
+            if(Checkbox(350,"Blood and cuts",m.Blood)) m.Blood=!m.Blood;
+            Text(new Rect(0,414,320,36),"Melee sounds",29,Gold,serif:true);
+            if(Checkbox(456,"Flesh hit",m.Flesh)) m.Flesh=!m.Flesh;
+            if(Checkbox(500,"Blade clash",m.Blade)) m.Blade=!m.Blade;
+            if(Checkbox(544,"Miss",m.Miss)) m.Miss=!m.Miss;
             GUI.EndGroup();
         }
 

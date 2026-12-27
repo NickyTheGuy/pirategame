@@ -299,9 +299,17 @@ namespace PirateGame
                 int full=PatrolRange.CutDamage(Item.Cutlass);
                 int damage=CharacterHealth.MeleeDamage(full,Blocking(guard.Action),guard.Facing,offset);
                 float across=pirate.Action==TaskAtSea.Chop ? 0 : pirate.Action==TaskAtSea.Backcut ? .55f : -.55f;
-                guard.Health.MeleeHit(damage,offset,across);
-                var at=guard.Feet+Vector3.up;
-                if(damage<full) at+=Vector3.up*.32f-offset.normalized*.38f;
+                // Hires aim their committed cut at the torso. Express the
+                // contact in the defender's facing, like the player trace.
+                var stroke=damage<full ? PatrolRange.Stroke.Block : pirate.Action==TaskAtSea.Chop ?
+                    PatrolRange.Stroke.Chop : pirate.Action==TaskAtSea.Backcut ? PatrolRange.Stroke.Return : PatrolRange.Stroke.Cut;
+                var axis=Vector3.ProjectOnPlane(offset,Vector3.up).normalized;
+                var entry=Vector3.up*(across==0 ? 1.46f : 1.25f)-axis*.26f+
+                    Vector3.Cross(Vector3.up,axis)*(.16f*across);
+                var local=Quaternion.Euler(0,-guard.Facing,0);
+                guard.TakeBlade(damage,offset,across,stroke,new BulletMark(local*entry,local*axis));
+                var at=guard.Feet+entry;
+                if(damage<full) at=guard.Feet+Vector3.up*1.32f-offset.normalized*.38f;
                 CombatSound(damage<full ? CombatCue.BlockedCut : CombatCue.Cut,crossing.Here(at),attacker:slot);
                 if(guard.Health.Dead) guard.Reaction=default;
                 var hand=Hands.Find(pirate.Recruit);

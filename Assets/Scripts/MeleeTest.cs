@@ -1,5 +1,6 @@
 using System.Collections;
 using PirateGame.Gunnery;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace PirateGame
@@ -13,6 +14,16 @@ namespace PirateGame
             var me=crew[LocalId];
             var partner=Range.Practice;
             var start=partner[0].Feet;
+            int largest=0;
+            foreach(var watch in Range.Watch)
+                largest=Mathf.Max(largest,4+FastBufferWriter.GetWriteSize<Shipwright.PatrolBrig>()+
+                    watch.Length*FastBufferWriter.GetWriteSize<PatrolRange.Watchman>());
+            Debug.Log($"Largest hull and watch snapshot {largest} bytes");
+            Verify(largest<=1300 && FastBufferWriter.GetWriteSize<PatrolRange.BladeWounds>()==12,
+                "compact wound history fits one watch packet");
+            var left=new BulletMark(new Vector3(-.18f,1.48f,.22f),Vector3.back).Stagger(1);
+            var right=new BulletMark(new Vector3(.18f,.86f,.22f),Vector3.back).Stagger(1);
+            Verify(left.x<0 && right.x>0 && right.y>left.y && right.z>0,"bend toward the struck side and height");
             var check=new CharacterHealth();
             check.MeleeHit(35,Vector3.right);
             var foot=new Vector3(.89f,0,-4.65f);
@@ -85,6 +96,8 @@ namespace PirateGame
             yield return new WaitForEndOfFrame();
             Verify(flesh==1 && miss==0 && blade==0 && partner[0].Health.HP==65,"one flesh cue");
             Verify(steel.Clashes==0,"no sparks on flesh");
+            Verify(partner[0].Wounds.First.Stroke==PatrolRange.Stroke.Cut && practiceModel.VisibleCuts==1,
+                "cut attaches to the struck sailor");
             Verify(me.Display.Impact.PoseAge(.28f,CutContact)==CutContact &&
                 Quaternion.Angle(cameraKick,Quaternion.identity)>.2f,"contact pose and camera");
             view.Capture("PG-Test-Contact",1920);
@@ -108,9 +121,18 @@ namespace PirateGame
             Verify(me.Display.Impact.PoseAge(.33f,CutContact)==.33f && cameraKick==Quaternion.identity &&
                 pushed==partner[0].Feet && flesh==1,"individual toggles preserve damage and flinch");
             Verify(steel.TrailSegments==0,"trail toggle");
+            Verify(partner[0].Wounds.Second.Stroke==PatrolRange.Stroke.Return && practiceModel.VisibleCuts==2,
+                "two separate blade marks");
             Melee.Reactions=false;
             yield return new WaitForSeconds(.5f);
             Verify(me.Thrusts==2 && !me.Buffered.HasValue,"no third cut");
+            view.Capture("PG-Test-Cuts",1920);
+            Melee.Blood=false;
+            yield return new WaitForSeconds(.06f);
+            Verify(practiceModel.VisibleCuts==0 && partner[0].Health.HP==30,"hiding cuts does not heal");
+            Melee.Blood=true;
+            yield return new WaitForSeconds(.06f);
+            Verify(practiceModel.VisibleCuts==2 && partner[0].Health.HP==30,"bleeding is cosmetic");
             partner[0].Health=default;
             partner[0].Feet=start;
             partner[0].Action=Shipwright.TaskAtSea.Block;
@@ -119,6 +141,7 @@ namespace PirateGame
             yield return new WaitForSeconds(.26f);
             yield return new WaitForEndOfFrame();
             Verify(steel.Clashes==1 && steel.TrailSegments==0,"one burst with trails and hitstop off");
+            Verify(practiceModel.VisibleCuts==0 && !partner[0].Wounds.Latest.Present,"clean guard after reset");
             view.Capture("PG-Test-Block",1920);
             yield return new WaitForSeconds(.42f);
             Verify(partner[0].Health.HP==74 && me.LastHit==PistolSurface.Blade &&
@@ -162,6 +185,17 @@ namespace PirateGame
             Equip(2);
             yield return new WaitForSeconds(.2f);
             Verify(steel.TrailSegments==0,"no trail across swaps");
+            partner[0].Action=Shipwright.TaskAtSea.Ready;
+            partner[0].Health=default;
+            command.Yaw=0;
+            pitch=21;
+            Equip(3);
+            yield return new WaitForSeconds(.5f);
+            RequestFirearm(FirearmAction.Fire);
+            yield return new WaitForSeconds(1.8f);
+            Verify(partner[0].Wounds.First.Stroke==PatrolRange.Stroke.Jab && practiceModel.VisibleCuts==1 &&
+                partner[0].Health.HP==65 && !partner[0].Health.Bullet.Present,"puncture bleeds without extra damage");
+            view.Capture("PG-Test-Puncture",1920);
             Melee.Camera=Melee.Hitstop=Melee.Flesh=Melee.Miss=true;
             InMenu=true;
             GetComponent<VoyageMenu>().OpenSettings();

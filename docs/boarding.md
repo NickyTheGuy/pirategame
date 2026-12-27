@@ -28,6 +28,10 @@ Run `-solo -boardingDrill -guardDrill`. Press **G** to board. Draw the cutlass w
 
 The moving tip leaves a silver trail for 110 ms during cuts and bayonet thrusts, including misses. A confirmed block throws gold sparks for 170 ms. A timed parry gives a stronger 230 ms burst. Simply holding a guard produces no sparks. Both effects follow the crew and their opponents, and work independently of hitstop and sound.
 
+**Blood and cuts** controls the melee spray and the wounds on enemy sailors. Cutlasses open angled cuts and bayonets leave smaller punctures. Blood runs down the cloth, then darkens. A guarded blow makes no new wound. Bleeding is cosmetic and does no extra damage. **Directional reactions** makes the defender bend toward the side you hit, with a deeper stagger for low blows. Knockback moves their feet independently.
+
+Use matching protocol 39 builds for co-op. The server sends three four-byte blade marks per enemy in the watch snapshot. Run `-boardingTest -meleeTest` on a server and two clients to check that the cuts remain on fallen defenders on both screens.
+
 The director requested 50–100 ms of hitstop and a 150 ms buffer. First tuning holds the weapon at contact for 75 ms on flesh or 55 ms on steel. The sailing clock, aim, damage and attack timings keep running. A surviving target can move up to 24 cm over 140 ms, limited by obstacles. The last valid cut, thrust or parry pressed during the final 150 ms of recovery starts when ready. Changing weapons or opening a menu clears the queue. Aimed shots and reloads never queue.
 
 Try an early second click while stepping after the first cut. Judge whether the pause makes contact easier to see and whether there is enough room to follow up. Compare with hitstop and knockback off one at a time.

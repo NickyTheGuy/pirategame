@@ -452,6 +452,14 @@ namespace PirateGame
                     {
                         if(!won && fight.Clock>1.45f)
                         {
+                            if(view && HasFlag("-meleeTest"))
+                            {
+                                int wounds=0;
+                                for(int i=0;i<Range.Watch[0].Length;i++)
+                                    wounds+=GetComponent<GunView>().WatchModel(0,i).VisibleCuts;
+                                Verify(wounds>0,"boarding cuts remain on fallen defenders");
+                                Debug.Log($"Visible boarding cuts {wounds}");
+                            }
                             CrewPlaytest.Picture(view,"Victory",new Vector3(3,2.66f,3.88f),new Vector3(6.8f,1.04f,Boarding.Lane));
                             won=true;
                         }

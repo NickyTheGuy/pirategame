@@ -859,6 +859,16 @@ namespace PirateGame.Shipwright
                     shift=0;
                 }
             }
+            // Fold toward the injury and catch the weight on bent knees.
+            // The authority still moves the feet away from the incoming blow.
+            var stagger=struck.Stagger(meleeFlinch.magnitude);
+            if(stagger!=Vector3.zero)
+            {
+                drop=Mathf.Min(.4f,drop+.083f*meleeFlinch.magnitude+.082f*stagger.y);
+                shift+=.061f*stagger.x;
+                back+=.055f*stagger.z;
+                lead+=.064f*stagger.z;
+            }
             hips.position=Root.TransformPoint(hipRest+new Vector3(shift,-drop,-back));
             float moving=Mathf.Max(walk,Mathf.Max(stride,sideStep));
             Step(legL,kneeL,shoeL,phase,drop,back-lead,moving,(.047f-shift)*handling+stance,direction,cross);
@@ -946,7 +956,7 @@ namespace PirateGame.Shipwright
             Tool(ref mallet,"Mallet",action==TaskAtSea.Repair,-12+88*strike-7*Mathf.Cos(t*10));
             Tool(ref pail,"Pail",action==TaskAtSea.Bail,94*Mathf.Pow(1-scoop,3));
             BoardingPose(action,time-actionStart,t,armed,bladeSpace,dt);
-            if(meleeFlinch!=Vector3.zero) Reel(meleeFlinch);
+            if(meleeFlinch!=Vector3.zero) Reel(meleeFlinch,stagger);
             Rise(dt);
             Drape(dt);
         }

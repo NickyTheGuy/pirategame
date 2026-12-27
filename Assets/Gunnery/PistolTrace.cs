@@ -19,7 +19,8 @@ namespace PirateGame.Gunnery
         // The trace first stops at solid cover or the sea. Compare all living British
         // sailors in their own deck frames before applying damage to the closest one.
         internal (PistolSurface Surface, Vector3 Point, Vector3 Normal) FirearmHit(
-            Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, Item weapon, bool thrust, bool backhand=false)
+            Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, Item weapon, bool thrust, bool backhand=false,
+            bool secondPair=false)
         {
             if(!Stack.IsCutlass(weapon))
                 return StrikeAlong(eye,aim,sea,battery,weapon,thrust,thrust ? 1.95f : 100f);
@@ -28,7 +29,8 @@ namespace PirateGame.Gunnery
             // break ties in swing order and stop at the first exposed sailor.
             // Each sample checks hulls, cloth and guns in the same deck frame.
             float across=backhand ? .55f : -.55f;
-            var centre=StrikeAlong(eye,aim,sea,battery,weapon,true,CutReach,across);
+            var stroke=secondPair ? (backhand ? Stroke.Level : Stroke.Chop) : (backhand ? Stroke.Return : Stroke.Cut);
+            var centre=StrikeAlong(eye,aim,sea,battery,weapon,true,CutReach,across,stroke);
             if(centre.Surface is PistolSurface.Character or PistolSurface.Blade) return centre;
             float step=backhand ? -8 : 8;
             for(int i=1;i<=3;i++)
@@ -36,7 +38,7 @@ namespace PirateGame.Gunnery
                 for(int side=1;side>=-1;side-=2)
                 {
                     var direction=Quaternion.AngleAxis(step*i*side,Vector3.up)*aim;
-                    var contact=StrikeAlong(eye,direction,sea,battery,weapon,true,CutReach,across);
+                    var contact=StrikeAlong(eye,direction,sea,battery,weapon,true,CutReach,across,stroke);
                     if(contact.Surface is PistolSurface.Character or PistolSurface.Blade) return contact;
                 }
             }
@@ -44,7 +46,8 @@ namespace PirateGame.Gunnery
         }
 
         (PistolSurface Surface, Vector3 Point, Vector3 Normal) StrikeAlong(
-            Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,Item weapon,bool thrust,float range,float across=0)
+            Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,Item weapon,bool thrust,float range,float across=0,
+            Stroke stroke=Stroke.Jab)
         {
             var hit=TraceFirearm(eye,aim,sea,battery,range);
             float reach=(hit.Point-eye).magnitude;
@@ -73,21 +76,23 @@ namespace PirateGame.Gunnery
             }
             if(target==null) return hit;
             ref var sailor=ref target[post];
-            var facing=FacingAt(sailor);
-            if(!thrust)
-            {
-                var local=Quaternion.Inverse(facing);
-                sailor.Health.Bullet=new BulletMark(local*(strike.Mark.Point-BodyAt(sailor)),local*strike.Travel);
-            }
+            var local=Quaternion.Inverse(FacingAt(sailor));
+            var entry=local*(strike.Mark.Point-BodyAt(sailor));
+            if(thrust) entry.y+=Boarding.KneeDrop*sailor.Crouch(sea.Time);
+            var line=new BulletMark(entry,local*strike.Travel);
             int damage=Stack.IsCutlass(weapon) ? CutDamage(weapon) :
                 thrust ? BayonetDamage : Stack.IsMusket(weapon) ? MusketDamage : PistolDamage;
             if(thrust)
             {
                 int dealt=CharacterHealth.MeleeDamage(damage,DeckSession.Blocking(sailor.Action),sailor.Facing,strike.Travel);
                 if(dealt<damage) hit.Surface=PistolSurface.Blade;
-                sailor.Health.MeleeHit(dealt,strike.Travel,across);
+                sailor.TakeBlade(dealt,strike.Travel,across,dealt<damage ? Stroke.Block : stroke,line);
             }
-            else sailor.Health.Damage(damage,strike.Travel);
+            else
+            {
+                sailor.Health.Bullet=line;
+                sailor.Health.Damage(damage,strike.Travel);
+            }
             if(sailor.Health.Dead) LeaveStation(ref sailor);
             else if(!thrust && !sailor.Health.Disabled)
                 sailor.Reaction=new Shipwright.CrewReaction { Cause=Shipwright.CrewReaction.Sound.Wounded,
