@@ -130,8 +130,19 @@ namespace PirateGame
             Verify(fight.OpenDeck(guard.Feet) && (guard.Feet-away).magnitude>.7f &&
                 FinishCut(1,here,now+.27f) && guard.Health.HP==hp,"sidestep actually evades cut");
             Verify(!FinishCut(1,here,now+.29f),"cut cannot hit twice");
+            // Alongside the aft gun the far side of the carriage is open,
+            // but cutting through its near corner leaves a dodge stuck.
+            var start=new Vector3(-1.04f,0,-2.18f);
+            guard.Feet=start;
+            hand.Feet=crossing.Here(new Vector3(-1.65f,0,-1.03f));
+            d.Feet=default;
+            Verify(PlanStep(ref d.Feet,start,crossing.There(hand.Feet),now,j,true,j),"escape down the gun lane");
+            for(int n=0;n<13;n++)
+                TakeStep(ref d.Feet,ref guard.Feet,ref guard.Action,j,now+.02f*n,.02f,true);
+            Verify((guard.Feet-start).magnitude>.7f && fight.OpenDeck(guard.Feet),"finish the step past the gun");
             // A hire with a spent guard can beat a thrust by getting out of range.
             guard.Feet=away;
+            hand.Feet=crossing.Here(here);
             braceAgain[1]=now+2;
             stabs[j]=new Strike {Target=CrewWatch.Id(1),Direction=hand.Feet-crossing.Here(away),Contact=now+.33f};
             for(int n=0;n<17;n++)

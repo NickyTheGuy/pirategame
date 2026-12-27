@@ -47,13 +47,20 @@ namespace PirateGame
             away.Normalize();
             var side=Vector3.Cross(Vector3.up,away)*((slot+foot.Blows)%2==0 ? 1 : -1);
             var passage=new Passage(this,guard<0 ? CrewWatch.Id(slot) : 0,guard);
-            for(int n=0;n<(evade ? 10 : 5);n++)
+            for(int n=0;n<(evade ? 12 : 6);n++)
             {
-                float back=n%5==4 ? 1 : n%5>=2 ? .81f : evade ? .32f : .08f;
+                int option=n%6;
+                float back=option==4 ? 1 : option>=2 ? .81f : evade ? .32f : .08f;
                 var offset=away*back+side*((n%2==0 ? 1 : -1)*Mathf.Sqrt(1-back*back));
-                var goal=here+offset*(n>=5 ? .55f : evade ? .89f : .59f);
-                if(Mathf.Abs(goal.x)>fight.Beam-.32f || !fight.OpenDeck(goal) ||
-                    !fight.OpenDeck(Vector3.Lerp(here,goal,.5f))) continue;
+                // In the narrow gap between a stairwell and a cannon, the
+                // only way out can be straight down the fore-and-aft lane.
+                if(option==5) offset=Vector3.forward*Mathf.Sign(away.z);
+                var goal=here+offset*(n>=6 ? .55f : evade ? .89f : .59f);
+                if(Mathf.Abs(goal.x)>fight.Beam-.32f || !fight.OpenDeck(goal)) continue;
+                bool open=true;
+                for(int probe=1;probe<12 && open;probe++)
+                    open=fight.OpenDeck(Vector3.Lerp(here,goal,probe/12f));
+                if(!open) continue;
                 if(guard<0 && InFiringLine(crossing.Here(goal))) continue;
                 if(!passage.Clear(guard<0 ? crossing.Here(here) : here,guard<0 ? crossing.Here(goal) : goal,false)) continue;
                 foot.Goal=goal;
