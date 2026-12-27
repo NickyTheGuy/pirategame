@@ -147,6 +147,12 @@ namespace PirateGame
 
         public void Begin(NetworkManager manager)
         {
+            // Keep the audio sources and mixing in the test, silence only this player.
+            if (HasFlag("-mute"))
+            {
+                AudioListener.volume = 0;
+                Debug.Log($"Muted player. Listener volume={AudioListener.volume}");
+            }
             Range = new PatrolRange(healthDrill || splinterDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
                 HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest"));
             Range.JackalHull.CheckCrew = CheckCrew;
@@ -275,11 +281,17 @@ namespace PirateGame
             {
                 crew[LocalId] = JoinDeck(LocalId);
                 Debug.Log("Solo voyage started");
+                if (view && HasFlag("-floodDrill"))
+                {
+                    FaceHold();
+                    Hull.ReadWater(60);
+                }
                 if (HasFlag("-repairPreview")) Drill(crew[LocalId].Pose.Feet);
                 if (System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-jackalTest"))
                     route = new JackalWalkTest();
             }
             bool frameTest = solo && view && HasFlag("-frameTest");
+            freeTestCursor = frameTest || (solo && HasFlag("-flagTest"));
             bool broadside = HasFlag("-broadsideTest");
             bool patrolTest = broadside || HasFlag("-patrolTest");
             helmTest = frameTest || patrolTest || HasFlag("-helmTest");
@@ -972,10 +984,12 @@ namespace PirateGame
             SetMouseLook(Application.isFocused);
         }
 
+        // Automated camera tests drive their own view and should not trap the mouse.
+        bool freeTestCursor;
         void SetMouseLook(bool focused)
         {
             if (!eyes) return;
-            bool capture = focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
+            bool capture = !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;
         }

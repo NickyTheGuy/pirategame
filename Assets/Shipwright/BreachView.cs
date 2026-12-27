@@ -148,7 +148,7 @@ namespace PirateGame.Shipwright
             knocks.minDistance = 2;
         }
 
-        public void Show(HullDamage.Hole cut, float progress, float time, bool paused, float level)
+        public void Show(HullDamage.Hole cut, float progress, float time, bool paused, HoldWater water, Plane[] frustum)
         {
             boards.gameObject.SetActive(cut.Patched);
             bool leaking = cut.Open && cut.Fill > 0;
@@ -159,14 +159,14 @@ namespace PirateGame.Shipwright
                 struck = time;
                 knocks.PlayOneShot(kit.Hit,1);
             }
-            chips.InsideStrike(time<struck ? 1 : time-struck,level);
+            chips.InsideStrike(time<struck ? 1 : time-struck,water.Level);
             if (cut.Patched && !patched && previousHits != 0) knocks.PlayOneShot(kit.Knock,1);
             int next = (int)(progress * 5);
             if (next > beat) knocks.PlayOneShot(kit.Knock,.75f);
             beat = next;
             previousHits = cut.Hits;
             patched = cut.Patched;
-            if (leaking) jet.Draw(time,severity,level,cut.Fill,cut.Radius);
+            if (leaking) jet.Draw(time,severity,water,cut.Fill,cut.Radius,frustum);
             if (!leaking || paused)
             {
                 if (rush.isPlaying) rush.Stop();

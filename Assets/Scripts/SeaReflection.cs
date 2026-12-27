@@ -35,13 +35,13 @@ namespace PirateGame
             ocean.SetTexture("_Mirror", image);
         }
 
-        internal void Align(Ocean.Frame frame)
+        internal void Align(Ocean.Frame frame, bool visible)
         {
             Vector3 up = Quaternion.Inverse(frame.Rotation) * Vector3.up;
             float level = Ocean.Level - frame.Origin.y;
             Transform view = eye.transform;
             float altitude = Vector3.Dot(view.position, up) - level;
-            mirror.enabled = altitude > .08f;
+            mirror.enabled = visible && altitude > .08f;
             ocean.SetFloat("_Reflect", mirror.enabled ? 1 : 0);
             if (!mirror.enabled) return;
             mirror.transform.SetPositionAndRotation(view.position - 2 * altitude * up,

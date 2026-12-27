@@ -15,6 +15,7 @@ namespace PirateGame
         Mesh water;
         Texture2D holdWidths;
         Transform surface, skyBox;
+        MeshRenderer seaSurface;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
         SurfaceWaves waves;
         SeaReflection reflection;
@@ -218,6 +219,7 @@ namespace PirateGame
             surface = new GameObject("Ocean surface").transform;
             surface.gameObject.AddComponent<MeshFilter>().sharedMesh = water;
             var renderer = surface.gameObject.AddComponent<MeshRenderer>();
+            seaSurface = renderer;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ocean.renderQueue = sky.renderQueue - 1;
             ocean.EnableKeyword("JACKAL_WATER");
@@ -490,9 +492,23 @@ namespace PirateGame
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
         }
 
+        bool InsideClosedHold()
+        {
+            // An intact hold has no sightline down to the ocean. Wait until the
+            // camera itself has followed the sailor below the hatch. Keep the sky,
+            // bilge and wave simulation live, including while the sea is hidden.
+            var eye = viewer.position;
+            return eye.y < -.35f && eye.y > DeckLayout.Hold &&
+                session.Playing && !session.Surveying && !session.Hull.Lost &&
+                session.LocalFeet.y == DeckLayout.Hold && session.Hull.Leaks == 0 &&
+                DeckLayout.Clear(eye.x, eye.z, true, 0);
+        }
+
         void LateUpdate()
         {
-            reflection?.Align(session.Sea);
+            bool showSea = !InsideClosedHold();
+            if (seaSurface.enabled != showSea) seaSurface.enabled = showSea;
+            reflection.Align(session.Sea, showSea);
             var health = session.LocalHealth;
             bool active = health.Disabled && !session.Hull.Lost;
             if (!active && !injury) return;

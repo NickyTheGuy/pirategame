@@ -58,6 +58,8 @@ With the game closed, run `./Tools/Mac.command play -solo -frameTest` to measure
 
 The first command builds both Windows executables. For a custom install, supply `-Editor` with the full path to Unity.exe. The smoke test checks offline play, then starts a multiplayer client before the server on UDP 17777. It verifies reconnect attempts, movement, jumping, a second player and replacement after a disconnect. It stops its processes on exit. Find build and test logs under `Builds/`.
 
+On Windows the batch editor and its shader workers run at below-normal priority so the player can keep drawing during a build. A busy machine may take longer to build. For a [muted frame test](docs/red-jackal.md#flooding-and-frame-pacing), build the client and run `./Tools/FrameTest.ps1 Dry`, `Flood` or `Deck`. Add `-Visible` to show the test window.
+
 ## Updating an existing checkout
 
 Close Unity and save your work on your feature branch before bringing in the latest `main`. Use the exact editor in [ProjectVersion.txt](ProjectSettings/ProjectVersion.txt), even if you already have 6000.7.0f1 installed. If your branch has accidental editor upgrade changes, have your agent separate those from your feature work before merging. Keep a backup of any uncommitted work.

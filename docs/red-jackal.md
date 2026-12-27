@@ -108,6 +108,38 @@ Each side has aft, middle and forward sections worth 100 health each. Hits that 
 
 ![Bailing after the patch has stopped the water](red-jackal-bail.png)
 
+### Flooding and frame pacing
+
+Add `-mute` to a test launch to silence that player for the session. Audio sources still run. The next normal launch uses the usual volume.
+
+For a repeatable check on Windows, run `./Tools/Build.ps1 Client` first. Then run one of these from the repository root. Each starts the muted player at 1920×1080 with display sync off and saves a new folder under `Builds/Frames/`.
+
+| Command | What to check |
+| --- | --- |
+| `./Tools/FrameTest.ps1 Dry` | Trace 24 seconds below deck with zero water. Check the longest frames in `Builds/DryTrace.csv` and the camera in `Builds/DryHold.png` inside the run folder. |
+| `./Tools/FrameTest.ps1 Flood` | Compare five views from dry to bailing with visible jets. |
+| `./Tools/FrameTest.ps1 Deck` | Check the open deck and the cannon sight. |
+
+For a visible run, use `./Tools/FrameTest.ps1 Dry -Visible` or add `-Visible` to either other command. The player stays muted. The camera drives itself and leaves the mouse free. Keep the game focused and menus closed for comparable timings. The launcher warns about focus changes and pauses. It rejects a visible run if any draw fell back to a texture.
+
+In the intact hold the hull blocks the ocean. The exterior surface and reflection stop drawing once the camera is inside. Waves keep moving. Opening a hole, climbing back out or sinking restores the ocean. In `player.log`, `multiCamera` counts frames with an extra camera. Expect zero in the dry hold. The reflection also switches off near or below the waterline.
+
+If Windows skips a hidden window's draw, the test renders the active cameras to textures. `offscreen` counts these frames. Compare like runs and check a visible, focused player separately for display pacing. Each sample requires one completed gameplay camera draw. The test leaves screenshots and file writes until after sampling.
+
+In the dry trace, `focused` and `paused` record the state at the end of each sample. `endOfFrameMs` is the elapsed time when Unity resumes the end-of-frame coroutine. In a hidden run the fallback camera draw happens after that point. The time before the camera can therefore include different work in visible and hidden runs.
+
+To trace manually, use `-mute -solo -frameTest -dryTrace -uncapped`. The CSV divides each frame into time before, inside and after the camera callbacks, through the next update. These are elapsed times on the main thread. A rise in `collections` marks a garbage collection. On Windows compare UTC timestamps against the launcher's `Compilers.csv`. It samples the number of players and cumulative CPU seconds for editors and shader workers. Totals can drop when processes exit. For a quiet baseline, repeat after overlapping builds and other players finish.
+
+Start with `-solo -floodDrill` to stand below deck with 60 litres and no leaks. Hold **Q** through a few scoops, release partway through one and start again. Look toward the barrels and along the ribs as the water drops. Press **H** to open a leak beside you. Turn toward starboard to watch the jet meet the ripples. Patch with **E** and bail until the planks are dry. The test setup is solo only.
+
+![Water spraying through the starboard planks as the player bails](red-jackal-flood-drill.png)
+
+Each completed stroke still removes its full volume immediately. The surface settles over about a fifth of a second for a standard bucket. Waves follow the hull in the vertex shader. Spray stops drawing when the opening is below the water inside or outside the camera view. Inflow, audio, buoyancy and sinking still follow the simulation.
+
+Run a standalone player with `-solo -frameTest -flood -uncapped`. Keep the game focused. Each view warms up for three seconds and records eight seconds at the same camera angle. The log compares the dry hold, 55 litres, continuous bailing from 85 litres, then bailing with six low holes in deep and shallow water. The shallow run exposes the jets. Compare the same resolution and render scale. Lower p95 and p99 frame times mean fewer long frames. `over60Hz` counts frames longer than 16.67 ms. `damageUs` measures average main-thread microseconds in the damage effects update, excluding GPU work and the HUD.
+
+For a separate 13-second capture, run `-solo -frameTest -flood -floodFilm` from a fresh working folder. The player writes 390 gameplay-camera PNGs to `Builds/` at 30 frames per simulated second. This mode skips timing.
+
 ### Crew drill
 
 Start a local server from the project folder, then join from two copies of the same client using Multiplayer. The first arrival starts a leak. Anyone on foot can press **H** on a drill server, subject to a shared three-second cooldown. Normal servers ignore practice hit requests.
