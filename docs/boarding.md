@@ -64,7 +64,7 @@ The director approved the quicker two-sailor carry for either pair. Both chains 
 
 ## Repeatable checks
 
-Use `-solo -meleeTest -mute -deckSounds` in a graphical player to check the buffer boundary, interruption, directional strikes, guard contact, knockback, sound routing, sparks, trails and recovery. Run `-cutlassTest -meleeTest` on a server and two clients for a buffered return cut, shared guard checks and trails on both players' screens.
+Use `-solo -meleeTest -mute -deckSounds` in a graphical player to check the buffer boundary, interruption, directional strikes, guard contact, knockback, sound routing, sparks, trails and recovery. Run `-cutlassTest -meleeTest` on a server and two clients for a buffered return cut, shared guard checks and trails on both players' screens. Repeat with `-musketTest -meleeTest` for the spent musket guard and bayonet trail.
 
 Living crew give each other room when approaching the racks, carrying the plank, fighting and delivering cargo. The two porters keep opposite lanes on the bridge and stairs. Sailors look ahead and steer around occupied routes. Idle hires step aside for an approaching player. Hires can change sides on the plank and keep that offset if called back midway. Leave a gap if you block the whole width. The server checks body positions and movement between ticks. A musket, hand or coat can still touch another character during an animation.
 
