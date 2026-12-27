@@ -75,6 +75,7 @@ namespace PirateGame.Shipwright
         internal void Stand()
         {
             if(!falling) return;
+            BeginRise();
             falling=Settled=placed=false;
             pelvis.Turn(0);
         }
@@ -104,6 +105,8 @@ namespace PirateGame.Shipwright
             if(!falling)
             {
                 falling=true;
+                gettingUp=0;
+                ShutEyes(1);
                 joints??=new[] { pelvis,chest,neck,legL,legR,kneeL,kneeR,shoeL,shoeR,
                     armL,armR,foreL,foreR,handL,handR };
                 startPose??=new Quaternion[joints.Length];

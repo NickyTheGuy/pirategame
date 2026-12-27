@@ -126,7 +126,7 @@ namespace PirateGame
             Verify(Inventory.Move(stores,Inventory.LinenSlot,bag,7),"withdraw remaining linen mid-mend");
             target.Repair(stores,true,4.1f);
             Verify(target.Progress==0 && target.Drive==0 && stores.SupplyCount(Item.Planks)==20,"no linen in ship");
-            Verify(Inventory.Move(bag,7,stores,stores.LootStart+2,true),"stow a spare linen");
+            Verify(Inventory.Move(bag,7,stores,stores.LootStart+3,true),"stow a spare linen");
             target.Repair(stores,true,4.1f);
             Verify(target.Drive==.5f && target.Damaged && stores.SupplyCount(Item.Linen)==0,"one repair at a time");
             target.Repair(stores,true,4.1f);

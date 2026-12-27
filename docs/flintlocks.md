@@ -12,7 +12,7 @@ On foot, draw a pistol with **3**, **4** or **5**. The same key puts it away. Le
 
 Every player starts with three pistols on the quick keys. The director chose **50 damage** per pistol shot against British sailors. Muskets deal **75** per shot. Neither weapon harms the Jackal’s players or hired crew. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. The 100 m sight line and right-click pose are tuning choices.
 
-The server owns the selected slot, loaded state, reload and hit. Use matching protocol 35 builds on the server and all clients.
+The server owns the selected slot, loaded state, reload and hit. Use matching protocol 37 builds on the server and all clients.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.
@@ -89,7 +89,7 @@ The voice and wooden impact clips were created for the game with OpenAI Sound, t
 
 Run `-solo -fallTest -soundMix` with graphics to record the listener output in `Sailors-<sample rate>-<channels>.f32` as interleaved floats. Add `-allFrames` for the gameplay frames. Add `-soundRange` to record three isolated reactions in `Distance-<sample rate>-<channels>.f32`. Listen straight ahead, to the right farther along the deck and to the left across the water. Keep playback gain fixed between all three hits.
 
-Run `-solo -healthTest -soundMix` to hear the local player and a hire take cannon hits in `Pirates-<sample rate>-<channels>.f32`. Use `-hitTest` and `-healthTest` separately on a local server and two graphical clients for shared hits, falls and respawns.
+Run `-solo -healthTest -soundMix` to hear the local player and a hire take cannon hits in `Pirates-<sample rate>-<channels>.f32`. Use `-hitTest` and `-healthTest` separately on a local server and two graphical clients for shared hits and falls. The practice target respawns. Players and hired pirates stay down until [revived with rum](red-jackal.md#rum-revival).
 
 ## Art
 

@@ -56,6 +56,13 @@ namespace PirateGame
             }
         }
 
+        internal void Revive()
+        {
+            if(!Dead) return;
+            this=default;
+            wounds=Maximum-50;
+        }
+
         internal void CannonHit(Vector3 localTravel)
         {
             Damage(CannonDamage,localTravel);

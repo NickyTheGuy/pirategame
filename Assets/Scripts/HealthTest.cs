@@ -185,7 +185,7 @@ namespace PirateGame
         }
 
         // The solo cannon drill hits both a player and a hired pirate.
-        // Capture independently of the photos and the later respawn checks.
+        // Capture independently of the photos and the later casualty checks.
         IEnumerator PirateMix()
         {
             Time.captureFramerate=30;
@@ -242,7 +242,7 @@ namespace PirateGame
                 }
                 if (hp.Dead && !killed && view && LocalId==1) yield return HealthPhoto("Returning");
                 if (hp.Dead) killed=true;
-                if (!killed || hp.Dead) continue;
+                if (!killed || !hp.Dead || hp.Remaining>0) continue;
                 if(view)
                 {
                     yield return null;
@@ -250,12 +250,12 @@ namespace PirateGame
                     Reactions.OnPlay=null;
                     Verify(hurtSounds==2 && cries==2 && landings==2 && weights==2,
                         $"player and hire sounds {hurtSounds}/{cries}/{landings}/{weights}");
-                    Verify(displayHands.Body(0)?.Settled==false && (LocalId==1 || !player.Figure.Down),
-                        "respawn clears the fall");
+                    Verify(displayHands.Body(0)?.Settled==true && (LocalId==1 || player.Figure.Down),
+                        "both casualties stay down");
                 }
                 Verify(hurt && recovered && hireHurt && hireKilled,"all hit states received");
-                Verify(hp.HP==100 && player.Pose.Feet==DeckLayout.Spawn(1) && hand.Health.HP==100 &&
-                    hand.Recruit!=0 && !Range.Manned(0) && !Range.Manned(4) && !Range.Manned(10),"respawn isolation");
+                Verify(hp.Dead && hand.Health.Dead &&
+                    hand.Recruit!=0 && !Range.Manned(0) && !Range.Manned(4) && !Range.Manned(10),"no automatic recovery");
                 Verify(Hull.Integrity==100 && (solo || LocalId==1 || LocalHealth.HP==100),"no collateral damage");
                 for (int i=0;i<4;i++) Verify(Enemy.Guns[i].Impact==GunCycle.Impact.Character,"terminal shot "+i);
                 if (solo)
@@ -266,7 +266,7 @@ namespace PirateGame
                     yield return null;
                     if(view) Verify(!GetComponent<GunView>().Fallen(1,2),"replacement gunner is upright");
                 }
-                Debug.Log("Health test passed: stun, release, death, respawn and gun pairs");
+                Debug.Log("Health test passed: stun, release, persistent casualties and gun pairs");
                 yield return new WaitForSeconds(.4f);
                 Application.Quit();
                 yield break;

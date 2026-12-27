@@ -70,7 +70,8 @@ namespace PirateGame
             for(int n=0;n<3;n++) RifleStrike(AuthorityFrame,eye,Vector3.left);
             Verify(player.Health.Dead,"four hits");
             Recover(LocalId,player,CharacterHealth.RespawnSeconds);
-            Verify(player.Health.HP==100,"respawn after musket fire");
+            Verify(player.Health.Dead,"musket casualty waits for rum");
+            Respawn(LocalId,player);
             var ship=new Sailing.State { Position=new Vector2(0,200), Seconds=1 };
             Range.Step(ref ship,dt,Enemy);
             Verify(Range.Engaged,"spotted at close range");

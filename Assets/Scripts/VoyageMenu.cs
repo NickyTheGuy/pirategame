@@ -22,6 +22,7 @@ namespace PirateGame
             ("Patch hull", "Hold E / R / LMB"), ("Mend sail at mast", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull / sails", "Tab"), ("Chart (solo)", "Hold M"),
             ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Grapple / cast off", "G"), ("Orbit / pan", "Drag / right drag"),
             ("Inventory / equipment", "I / 1 – 5"), ("Sea chest", "E / Left click"),
+            ("Revive with rum", "Hold E / LMB"),
             ("Quick move / move one", "Right click / Shift"),
             ("Pistol aim / reload", "Right click / R"), ("Spyglass", "Hold right click"),
             ("Musket thrust / reload", "Left click / R"), ("Aim musket to fire", "Hold right + left click"),

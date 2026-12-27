@@ -190,11 +190,7 @@ namespace PirateGame
         {
             var delta = sailor.Health.Step(dt);
             sailor.Input = default;
-            if (sailor.Health.Dead)
-            {
-                if (sailor.Health.Remaining <= 0 && !AwaitingResult) Respawn(id,sailor);
-                return;
-            }
+            if (sailor.Health.Dead) return;
             sailor.Motion.Step(ref sailor.Pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);
         }
     }

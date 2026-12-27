@@ -2,6 +2,7 @@ Shader "PirateGame/CrewWear"
 {
     Properties
     {
+        [HideInInspector] _Lids("Closed eyelids",Range(0,1))=0
         [MainTexture] _BaseMap("Fabric",2D)="white"{}
         [MainColor] _BaseColor("Colour",Color)=(1,1,1,1)
         _Smoothness("Smoothness",Range(0,1))=.22
@@ -45,8 +46,24 @@ Shader "PirateGame/CrewWear"
                 contact=lerp(shade.r,1.0h,saturate((data.positionCS.w-12.0h)*.08h));
             }
 
+            float _Lids;
             void CrewFragment(Varyings data, half contact : TEXCOORD8, out half4 colour : SV_Target0)
             {
+                // The nine portraits share the same eye line on the 3x3
+                // skin atlas. Fold the skin above each eye down to a curved
+                // lash line, leaving brows, sockets and spectacles in place.
+                if (_Lids>0)
+                {
+                    float2 pixel=(frac(data.uv*3)-float2(.5,.706))*682.67;
+                    float x=(abs(pixel.x)-91)/52;
+                    float lid=-11+7*x*x;
+                    float edge=lerp(21,lid,_Lids);
+                    float mask=(1-smoothstep(.8,1.08,abs(x))) *
+                        (1-smoothstep(14,24,pixel.y)) * smoothstep(edge-4,edge+2,pixel.y);
+                    data.uv.y+=mask*(23-pixel.y)*.00041;
+                    float seam=(1-smoothstep(1,4,abs(pixel.y-edge)))*(1-smoothstep(.72,1,abs(x)));
+                    contact*=1-.78*seam*_Lids;
+                }
                 LitPassFragment(data,colour);
                 colour.rgb*=contact;
             }

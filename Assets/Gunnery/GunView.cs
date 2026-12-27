@@ -456,7 +456,7 @@ namespace PirateGame.Gunnery
 
         int FocusedGun()
         {
-            if (session.StationLocked || session.BoardingActive || session.Carrying || session.CargoUsed || session.FocusedCargo) return -1;
+            if (session.StationLocked || session.BoardingActive || session.Carrying || session.CargoUsed || session.FocusedRevive || session.FocusedCargo) return -1;
             var ray = new Ray(eyes.transform.position,eyes.transform.forward);
             for (int i=0; i<mounts.Length; i++)
             {
@@ -535,7 +535,7 @@ namespace PirateGame.Gunnery
             DrawTargets();
             bool active = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
-            reticle.enabled = active && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
+            reticle.enabled = active && !session.FramingRevive && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
             ShowConfirmation(reticle.enabled && selected<0);
             if (reticle.enabled && selected >= 0)
             {
@@ -548,7 +548,7 @@ namespace PirateGame.Gunnery
             else if (reticle.enabled)
             {
                 bool interact = selected < 0 && !session.SightingFirearm &&
-                    (session.FocusedCargo || !session.Carrying && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm || session.FocusedChest));
+                    (session.FocusedRevive || session.FocusedCargo || !session.Carrying && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm || session.FocusedChest));
                 image.texture = interact ? hand : dot;
                 float size = Mathf.Clamp(2*Mathf.Round(Screen.height/270f),6,14);
                 dotRect.sizeDelta = (interact ? new Vector2(8,4) : Vector2.one) * size;

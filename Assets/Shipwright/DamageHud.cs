@@ -61,9 +61,8 @@ namespace PirateGame.Shipwright
             {
                 float y=Screen.height/scale-73;
                 Block(22,y,166,50,Ink);
-                Label(34,y+3,142,health.Dead ? "RETURNING" : "HEALTH   "+health.HP+" / "+CharacterHealth.Maximum,Paper,14);
-                Bar(34,y+31,142,health.Dead ? 1-health.Remaining/CharacterHealth.RespawnSeconds :
-                    (float)health.HP/CharacterHealth.Maximum,health.Dead ? Brass : (health.HP<50 ? Copper : Teal));
+                Label(34,y+3,142,health.Dead ? "DOWN" : "HEALTH   "+health.HP+" / "+CharacterHealth.Maximum,Paper,14);
+                Bar(34,y+31,142,(float)health.HP/CharacterHealth.Maximum,health.HP<50 ? Copper : Teal);
             }
             if (!hull.Lost && (inspect || sails.Progress>0))
             {

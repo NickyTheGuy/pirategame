@@ -192,7 +192,7 @@ namespace PirateGame
             if(quick || !deck.InventoryOpen) return None;
             if(new Rect(Width-68,19,48,48).Contains(point)) return Close;
             if(deck.OpenCargo!=null) return PrizeHit(point);
-            if(selected>=0 && (deck.ChestOpen || At(selected).Gear) &&
+            if(selected>=0 && (deck.ChestOpen || At(selected).Equippable) &&
                 new Rect(Width-191,Height-73,151,47).Contains(point)) return Action;
             for(int i=0;i<Count;i++) if(new Rect(SlotOrigin(i),new Vector2(Size,Size)).Contains(point)) return i;
             return None;
@@ -256,7 +256,7 @@ namespace PirateGame
                 if(empty<0 && stack.Empty) empty=i;
             }
             if(empty>=0) Drop(empty,one);
-            else { error=held.Gear || deck.ChestOpen ? "No free slot" : "Equipment only"; Refresh(); }
+            else { error=held.Equippable || deck.ChestOpen ? "No free slot" : "Equipment only"; Refresh(); }
         }
 
         void Group(Chart c,string title,int x,int y,int width,Inventory inv,int first,int n)
@@ -350,7 +350,7 @@ namespace PirateGame
                 c.Text(40,Height-49,Stack.IsWeapon(stack.Kind)?21:25,stack.Name,Paper,true);
                 string type=Stack.IsCutlass(stack.Kind) ? $"Melee   {Gunnery.PatrolRange.CutDamage(stack.Kind)} damage" :
                     Stack.IsFirearm(stack.Kind) ? (stack.Spent ? "Unloaded" : "Loaded") :
-                    stack.Gear ? "Equipment" : stack.Kind is Item.Planks or Item.Linen ? "Repairs" :
+                    stack.Kind==Item.RumBottle ? "Revive" : stack.Gear ? "Equipment" : stack.Kind is Item.Planks or Item.Linen ? "Repairs" :
                     stack.Kind is Item.Cannonball or Item.MusketAmmo or Item.PistolAmmo ? "Ammunition" : "Loot";
                 c.Text(244,Height-48,16,stack.Gear ? type : $"{type}   {stack.Count}/{stack.Limit}",Muted);
             }
@@ -359,7 +359,7 @@ namespace PirateGame
                 c.Text(40,Height-49,18,deck.InHand==Item.Empty ? "Hands free" : "In hand",Muted);
                 if(deck.InHand!=Item.Empty) c.Text(128,Height-49,21,new Stack(deck.InHand).Name,Brass,true);
             }
-            if(selected>=0 && (deck.ChestOpen || At(selected).Gear))
+            if(selected>=0 && (deck.ChestOpen || At(selected).Equippable))
             {
                 string action=deck.ChestOpen ? (selected>=Inventory.Personal ? "Take" : "Stow") :
                     selected<Inventory.Keys ? "Unequip" : "Equip";

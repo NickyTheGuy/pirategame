@@ -45,11 +45,11 @@ namespace PirateGame.Shipwright
         readonly Transform hips,cartridgeBox;
         readonly SkinnedMeshRenderer body;
         readonly int freeHands, fingersL, fingersR;
-        readonly int handleL,handleR,shotL,shotR;
+        readonly int handleL,handleR,shotL,shotR,bottleGrip,slapGrip;
         readonly Joint rollL,rollR;
         readonly int smallGrip, triggerGrip, supportGrip, cockGrip, paperGrip, rodGrip, portGrip, cradleGrip;
         float port, cradle;
-        readonly Vector3 hipRest;
+        readonly Vector3 hipRest,restHandL,restHandR;
         readonly Joint pelvis,shoeL,shoeR;
         Vector3 velocity,post;
         float heading,turnSpeed,cycle,stairs,walk,pace,run,gun,repair,bail,stun,glance,hitSide,shoulder;
@@ -86,6 +86,8 @@ namespace PirateGame.Shipwright
             fingersR=body.sharedMesh.GetBlendShapeIndex("RammerR");
             handleL=body.sharedMesh.GetBlendShapeIndex("HandleL");
             handleR=body.sharedMesh.GetBlendShapeIndex("HandleR");
+            bottleGrip=body.sharedMesh.GetBlendShapeIndex("BottleR");
+            slapGrip=body.sharedMesh.GetBlendShapeIndex("SlapL");
             shotL=body.sharedMesh.GetBlendShapeIndex("ShotL");
             shotR=body.sharedMesh.GetBlendShapeIndex("ShotR");
             smallGrip=body.sharedMesh.GetBlendShapeIndex("Small");
@@ -156,6 +158,8 @@ namespace PirateGame.Shipwright
             }
             armL=Get("ArmL"); armR=Get("ArmR");
             foreL=Get("ForeL"); foreR=Get("ForeR"); handL=Get("HandL"); handR=Get("HandR");
+            restHandL=handL.bone.localPosition;
+            restHandR=handR.bone.localPosition;
             legL=Get("LegL"); legR=Get("LegR"); kneeL=Get("ShinL"); kneeR=Get("ShinR");
         }
 
@@ -674,6 +678,12 @@ namespace PirateGame.Shipwright
         internal void Pose(TaskAtSea action,float time,float dt=0,CrewReaction alert=default,GunLoading load=default,
             Item weapon=Item.Empty,float firedAt=0,float elevation=0,float actionStart=0)
         {
+            if(gettingUp>0) pelvis.Turn(0);
+            if(bottle!=null)
+            {
+                handL.bone.localPosition=restHandL;
+                handR.bone.localPosition=restHandR;
+            }
             bool armed=weapon==Item.Musket && action!=TaskAtSea.Cheer;
             bool working=action==TaskAtSea.Gun && load.Side!=0;
             float reload=working ? load.Time : GunCycle.Reload;
@@ -915,6 +925,7 @@ namespace PirateGame.Shipwright
             Tool(ref mallet,"Mallet",action==TaskAtSea.Repair,-12+88*strike-7*Mathf.Cos(t*10));
             Tool(ref pail,"Pail",action==TaskAtSea.Bail,94*Mathf.Pow(1-scoop,3));
             BoardingPose(action,time-actionStart,t);
+            Rise(dt);
             Drape(dt);
         }
     }

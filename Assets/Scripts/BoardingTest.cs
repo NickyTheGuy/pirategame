@@ -111,13 +111,14 @@ namespace PirateGame
             if(trialStep==3 && !fight.Active)
             {
                 Verify(!Range.Brigs[0].Boarded,"cast off");
-                // A casualty in the first rush can still be waiting to respawn.
-                // The second order is from the deck, so it needs both hires.
-                if(AvailableHands()!=3)
-                {
-                    Verify(trialClock<CharacterHealth.RespawnSeconds+1,"hires return after victory");
-                    return;
-                }
+                // Stage a fresh pair for the independent port-side defeat drill.
+                for(int i=0;i<2;i++)
+                    if(Watch.Poses[i].Health.Dead)
+                    {
+                        var feet=Watch.Poses[i].Feet;
+                        Verify(Mathf.Abs(feet.x)<DeckLayout.WidthAt(feet.z),"casualty returned on recall");
+                        Watch.Poses[i].Health=default;
+                    }
                 Range.Brigs[2].Position=sailing.Ship.Position+new Vector2(-13,1);
                 Range.Brigs[2].Heading=180;
                 Verify(Boarding.Find(sailing.Ship,Range,out var other) && other.Side==-1 && other.Ahead==-1,"opposing port approach");
@@ -135,7 +136,7 @@ namespace PirateGame
             }
             if(trialStep==5 && trialClock>11 && fight.Bridged)
             {
-                foreach(var sailor in crew.Values) Verify(sailor.Health.Dead,"respawn held");
+                foreach(var sailor in crew.Values) Verify(sailor.Health.Dead,"players remain down");
                 for(int i=0;i<2;i++) Watch.Poses[i].Health.Damage(100);
                 trialStep++;
             }
@@ -464,13 +465,13 @@ namespace PirateGame
                     var span=new BoardingDeck(fight,AuthorityFrame,Range.Brigs[fight.Ship]);
                     CrewPlaytest.Picture(view,"Defeat",span.Here(new Vector3(-6.5f,3.3f,2.1f)),span.Here(new Vector3(0,1,2.1f)));
                 }
-                if(lost && !fight.Active && !LocalHealth.Dead)
+                if(lost && !fight.Active && LocalHealth.Dead)
                 {
                     Verify(won && cast && haul && lifted && lay && storm && (!view || port),"full sequence");
                     Debug.Log($"Boarding perimeter {ready}, musket fire {volley}, rose {stood}, charged {rush}");
                     Verify(ready && volley && stood && rush,"kneeling fire and charge");
                     Verify(worstGap<.04f,"crew's hands on the plank");
-                    Debug.Log("Boarding test passed, both hooks, tow, crossing, victory, release, port reversal, defeat and recovery");
+                    Debug.Log("Boarding test passed, both hooks, tow, crossing, victory, release, port reversal, defeat and persistent casualties");
                     Application.Quit();
                     yield break;
                 }

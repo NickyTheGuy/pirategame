@@ -71,7 +71,9 @@ namespace PirateGame.Shipwright
                 var toWrist=wrist-shoulder;
                 var elbowBias=eye.TransformDirection(side*.62f,-1,0);
                 var bend=Vector3.ProjectOnPlane(elbowBias,toWrist).normalized;
-                var forearm=wrist-fore.bone.position;
+                // A camera-space rum grip places the wrist directly.
+                // Use the original sleeve length even when the wrist moves.
+                var forearm=fore.bone.TransformVector(side>0 ? restHandL : restHandR);
                 float amount=Mathf.Lerp(.76f,.26f,Mathf.InverseLerp(.25f,.57f,toWrist.magnitude));
                 var elbow=wrist-(toWrist.normalized-bend*amount).normalized*forearm.magnitude;
                 var sleeve=fore.bone.position-arm.bone.position;
@@ -80,7 +82,9 @@ namespace PirateGame.Shipwright
                 upper.localScale=new Vector3(1,(elbow-shoulder).magnitude/sleeve.magnitude,1)*scale;
                 lower.localScale=Vector3.one*scale;
                 lower.SetPositionAndRotation(elbow,Quaternion.FromToRotation(forearm,wrist-elbow)*fore.bone.rotation);
-                Roll(side>0 ? rollL : rollR,hand,elbow);
+                var roll=side>0 ? rollL : rollR;
+                roll.bone.position=wrist;
+                Roll(roll,hand,elbow);
             }
             Fit(1,upperL,lowerL,armL,foreL,handL);
             Fit(-1,upperR,lowerR,armR,foreR,handR);
