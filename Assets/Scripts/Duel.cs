@@ -22,7 +22,7 @@ namespace PirateGame
             internal float Yaw, Pitch;
             internal Vector2 Walk;
             internal Press Edge;
-            internal bool Attack, Guard, Duck, Sprint, Start, Reset, Clear;
+            internal bool Attack, Guard, Duck, Sprint, Start, Reset, Clear, NoBuffer;
         }
 
         internal struct Fighter : INetworkSerializeByMemcpy
@@ -30,7 +30,8 @@ namespace PirateGame
             internal Vector3 Feet, Step, Push;
             internal float Yaw, Pitch, Lowered, Line, Aim, Age, Duration, Active, End;
             internal float StepAge, StepTime, Rest, Pressure, Energy, Posture, Counter, Grace, Penalty;
-            internal float GuardWindow, GuardHeight, Pause, Delay;
+            internal float GuardWindow, GuardHeight, Pause, Delay, Rebound, BraceCooldown;
+            internal bool Retreat;
             internal bool British, Heavy, Charged, Quick, Backhand, Lean, Used, Braced, EmergencyGuard;
             internal Action Phase;
             internal Move Technique;
@@ -60,7 +61,7 @@ namespace PirateGame
             {
                 Begin(broken ? Action.Broken : Action.Flinch,duration);
                 StepTime=Counter=0;
-                Grace=duration+.28f;
+                Grace=duration+.52f;
             }
         }
 
@@ -86,6 +87,8 @@ namespace PirateGame
         internal Snapshot State;
         internal System.Action<Contact> Report;
         internal int EmptyGuns;
+        internal bool Knockback=true;
+        internal float ParrySeconds=Parry;
         Input held, queued;
         int serial;
         float queuedAge, silence;
@@ -127,8 +130,14 @@ namespace PirateGame
             f.Yaw=key.Yaw;
             f.Pitch=key.Pitch;
             if(key.Start || key.Edge!=Press.None || key.Walk!=Vector2.zero) State.Started=true;
-            if(key.Edge==Press.None) return;
-            if(f.Phase==Action.Recover && f.Duration-f.Age<=Buffer+.00001f)
+            if(key.Edge==Press.None)
+            {
+                // Classify the release now. Advancing another tick would turn a 240 ms tap into a heavy.
+                if(f.Phase==Action.Prepare && !key.Attack) Commit(ref f);
+                return;
+            }
+            if(key.NoBuffer) queued=default;
+            if(!key.NoBuffer && f.Phase==Action.Recover && f.Duration-f.Age<=Buffer+.00001f)
             {
                 queued=key;
                 queuedAge=0;
@@ -156,7 +165,7 @@ namespace PirateGame
                 f.EmergencyGuard=cancel;
                 if(cancel) f.Spend(10);
                 f.Begin(Action.Guard);
-                f.GuardWindow=Mathf.Max(0,(cancel ? Emergency : Parry)-buffered);
+                f.GuardWindow=Mathf.Max(0,(cancel ? Emergency : ParrySeconds)-buffered);
                 f.GuardHeight=State.Regular.Technique==Move.Low ? .96f : 1.33f;
                 f.Braced=false;
                 queued=default;
@@ -179,8 +188,8 @@ namespace PirateGame
 
         static void Commit(ref Fighter f)
         {
-            f.Heavy=f.Age>=Charge && f.Energy>=22;
-            f.Charged=f.Heavy && f.Age>=Full && f.Energy>=28;
+            f.Heavy=f.Age+.00001f>=Charge && f.Energy>=22;
+            f.Charged=f.Heavy && f.Age+.00001f>=Full && f.Energy>=28;
             if(f.Heavy && f.Pitch<6) f.Technique=Move.Chop;
             bool tired=f.Energy<10;
             f.Spend(f.Charged ? 28 : f.Heavy ? 22 : 10);
@@ -200,6 +209,8 @@ namespace PirateGame
             f.Counter=Mathf.Max(0,f.Counter-dt);
             f.Grace=Mathf.Max(0,f.Grace-dt);
             f.Penalty=Mathf.Max(0,f.Penalty-dt);
+            f.Rebound=Mathf.Max(0,f.Rebound-dt);
+            f.BraceCooldown=Mathf.Max(0,f.BraceCooldown-dt);
             if(f.Penalty==0) f.Failures=0;
             if(f.Health.Dead) { f.Health.Step(dt); return; }
             f.Health.StepMelee(dt,false);
@@ -216,13 +227,18 @@ namespace PirateGame
 
         void Player(ref Fighter f,float dt)
         {
+            if(f.Phase==Action.Guard && f.Rebound<=0)
+            {
+                float h=State.Regular.Technique==Move.Low ? .96f : 1.33f;
+                f.GuardHeight=Mathf.MoveTowards(f.GuardHeight,h,dt*3);
+            }
             if(queued.Edge!=Press.None)
             {
                 queuedAge+=dt;
                 if(f.Phase==Action.Ready && queuedAge<=Buffer+dt) Act(ref f,queued,queuedAge);
                 if(f.Phase!=Action.Recover || queuedAge>Buffer+dt) queued=default;
             }
-            if(f.Phase==Action.Guard && f.Age>=f.GuardWindow && !f.Braced)
+            if(f.Phase==Action.Guard && f.Age>f.GuardWindow && !f.Braced)
             {
                 if(!f.Used && !f.EmergencyGuard)
                 {
@@ -231,7 +247,7 @@ namespace PirateGame
                 }
                 f.Braced=true;
             }
-            if(f.Phase==Action.Guard && !held.Guard && (f.Braced || f.Used))
+            if(f.Phase==Action.Guard && !held.Guard && (f.Braced || f.Used) && f.Rebound<=.08f)
             {
                 if(f.Used || f.Age>.32f) f.Begin(Action.Ready);
                 else Recoil(ref f,Pose(f),.16f);
@@ -239,7 +255,12 @@ namespace PirateGame
             if(f.Phase==Action.Prepare)
             {
                 if(!held.Attack || f.Age>=Charge && f.Energy<22) Commit(ref f);
-                else if(f.Age>Full) f.Spend(dt*5);
+                else if(f.Age>Full)
+                {
+                    float reserve=f.Energy>=28 ? 28 : 22;
+                    f.Spend(Mathf.Min(dt*5,f.Energy-reserve));
+                    if(f.Energy<=reserve) Commit(ref f);
+                }
             }
             if(f.Phase==Action.Strike && f.Age<f.Active)
                 f.Line=Mathf.MoveTowardsAngle(f.Line,f.Yaw,dt*(f.Heavy ? 40 : 85));
@@ -275,7 +296,21 @@ namespace PirateGame
             var to=State.Player.Feet-f.Feet;
             float gap=to.magnitude;
             Vector3 delta=default;
-            if(f.Open)
+            if(f.Phase==Action.Ready && f.Retreat)
+            {
+                f.Retreat=false;
+                f.GuardWindow=0;
+                f.GuardHeight=1.38f;
+                f.Begin(Action.Guard,1.06f);
+            }
+            if(f.Phase==Action.Guard)
+            {
+                // Brace across the chest and take a short step back after a wound.
+                // A low sweep or a change of angle can still reach the regular.
+                if(f.Age<.28f) delta=-to.normalized*(1.4f*dt);
+                if(f.Age>=f.Duration) f.Begin(Action.Ready);
+            }
+            else if(f.Open)
             {
                 float angle=Mathf.Atan2(to.x,to.z)*Mathf.Rad2Deg;
                 f.Yaw=Mathf.MoveTowardsAngle(f.Yaw,angle,220*dt);

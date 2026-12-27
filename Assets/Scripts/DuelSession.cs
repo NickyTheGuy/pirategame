@@ -37,8 +37,16 @@ namespace PirateGame
         {
             freeTestCursor=TestingDuel;
             RefreshCursor();
+            // A single local tuning variable for the timing comparison. Keep peers on the shared revision.
+            if(solo && !TestingDuel)
+            {
+                var args=System.Environment.GetCommandLineArgs();
+                int option=System.Array.IndexOf(args,"-duelParryMs");
+                if(option>=0 && option+1<args.Length && int.TryParse(args[option+1],out int ms))
+                    duel.ParrySeconds=Mathf.Clamp(ms,100,300)*.001f;
+            }
             if(solo) ResetDuel(LocalId);
-            if(TestingDuel) StartCoroutine(DuelTrial());
+            if(TestingDuel) StartCoroutine(HasFlag("-duelReconnect") ? DuelReconnect() : DuelTrial());
         }
 
         void EndDuel()
@@ -120,6 +128,7 @@ namespace PirateGame
         {
             if(!AtSword || duel.State.Round==0) return;
             key.Round=duel.State.Round;
+            key.NoBuffer=!Melee.Buffer;
             key.Sequence=++duelSequence;
             bool changed=key.Edge!=Duel.Press.None || key.Reset || key.Start || key.Clear!=previousInput.Clear ||
                 key.Attack!=previousInput.Attack || key.Guard!=previousInput.Guard;
@@ -139,6 +148,7 @@ namespace PirateGame
             if(solo && InMenu) return;
             float dt=Time.fixedDeltaTime;
             sailing.Step(dt,0);
+            duel.Knockback=Melee.Knockback;
             duel.Tick(dt);
             SyncDuelCrew();
             if(!solo && Time.fixedTime>=nextSend)
@@ -152,10 +162,8 @@ namespace PirateGame
         {
             var state=duel.State;
             if(!crew.TryGetValue(state.Captain,out var captain))
-            {
                 captain=crew[state.Captain]=new Sailor();
-                if(view && !AtSword) captain.Figure=view.MakeSailor(state.Captain,state.Player.Feet);
-            }
+            if(view && !AtSword && !captain.Model) captain.Figure=view.MakeSailor(state.Captain,state.Player.Feet);
             captain.Pose=new Pose { Feet=state.Player.Feet, Yaw=state.Player.Yaw,
                 Lowered=state.Player.Lowered+state.Player.LeanDrop };
             captain.Health=state.Player.Health;
@@ -186,10 +194,10 @@ namespace PirateGame
             duel.State=next;
             if(last.Round!=next.Round)
             {
-                if(last.Captain!=next.Captain && crew.TryGetValue(last.Captain,out var old) && old.Model)
+                if(last.Captain!=next.Captain && last.Captain!=LocalId && crew.Remove(last.Captain,out var old))
                 {
-                    Destroy(old.Model.gameObject);
-                    old.Figure=null;
+                    old.Display?.Dispose();
+                    if(old.Model) Destroy(old.Model.gameObject);
                 }
                 ResetDuelView();
             }
@@ -275,7 +283,7 @@ namespace PirateGame
                 Start=keys.fKey.wasPressedThisFrame, Reset=keys.rKey.wasPressedThisFrame });
         }
 
-        void OnGUI()
+        internal void DuelHud()
         {
             if(!DuelMode || !Playing || !view || InMenu || duel.State.Round==0 || TestingDuel) return;
             var state=duel.State;
@@ -284,7 +292,7 @@ namespace PirateGame
             var old=GUI.matrix;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             float width=Screen.width/scale, height=Screen.height/scale;
-            if(AtSword && f.Energy<99.99f && !state.Over)
+            if(AtSword && (f.Energy<99.99f || f.Posture<=40) && !state.Over)
             {
                 float y=height-101;
                 var tint=GUI.color;
@@ -319,7 +327,7 @@ namespace PirateGame
             else
             {
                 captain.Display??=new FirearmView(eyes,AtSword ? null : captain.Figure,transform);
-                captain.Display.DuelSword(Duel.Pose(a),a.Live,a.Phase==Duel.Action.Guard);
+                captain.Display.DuelSword(Duel.Pose(a,Melee.Hitstop),a.Live,a.Phase==Duel.Action.Guard);
                 if(Melee.Trails && !InMenu) captain.Display.TraceEdge(steel);
             }
             regular??=new PirateModel(PirateModel.British(PatrolRange.WatchRole.Gunner),transform);
@@ -337,7 +345,7 @@ namespace PirateGame
                     _ => TaskAtSea.Ready };
                 regular.Pose(action,Sea.Time,Time.deltaTime,weapon:Item.Musket,actionStart:Sea.Time-b.Age,
                     meleeFlinch:Melee.Reactions ? Quaternion.Inverse(b.Facing)*b.Health.Flinch : default);
-                regular.DuelGrip(Duel.Pose(b));
+                regular.DuelGrip(Duel.Pose(b,Melee.Hitstop));
                 if(b.Live && Melee.Trails && !InMenu && b.Technique!=Duel.Move.Stock)
                     steel.Trace(regular.Musket,Item.Musket);
             }

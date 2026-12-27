@@ -121,7 +121,11 @@ namespace PirateGame
             if (!voyage) return;
             if (Event.current.type == EventType.KeyDown && Application.isFocused)
                 Shortcut(Event.current.keyCode);
-            if (Deck.Playing && (!Deck.InMenu || Deck.InventoryOpen)) return;
+            if (Deck.Playing && (!Deck.InMenu || Deck.InventoryOpen))
+            {
+                if(DeckSession.DuelMode) Deck.DuelHud();
+                return;
+            }
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
             var previous = GUI.matrix;
             const float firstRow = 113, rowHeight = 16;

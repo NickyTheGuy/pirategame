@@ -85,6 +85,49 @@ namespace PirateGame
             Key(Duel.Press.Step,false,false,Vector2.right);
             Wait(16);
             Verify(d.State.Player.Feet.x<=.91f,"Duel cannon clips movement");
+            Reset(1.1f);
+            d.State.Player.Health.Damage(97);
+            Wait(55);
+            Verify(contact.Outcome==Duel.Result.Butt && d.State.Player.Health.HP==1 &&
+                d.State.Player.Feet.z< -5.78f,"Duel nonlethal stock creates space");
+            Reset();
+            for(int i=0;i<47;i++) { Key(); Wait(1); }
+            d.State.Player.Energy=0;
+            d.State.Player.Rest=0;
+            Key(Duel.Press.Defend);
+            Wait(12);
+            Verify(contact.Outcome==Duel.Result.Parried && d.State.Player.Energy==0,"Duel last reserve parry");
+            Reset();
+            d.State.Player.Posture=10;
+            for(int i=0;i<58;i++) { Key(i==3 ? Duel.Press.Defend : Duel.Press.None,false,true); Wait(1); }
+            Verify(d.State.Player.Phase==Duel.Action.Broken,"Duel posture break");
+            Wait(40);
+            Verify(d.State.Player.Posture>=55 && d.State.Player.Phase==Duel.Action.Ready,"Duel break recovers");
+            Reset();
+            Duel.Recoil(ref d.State.Player,Duel.Pose(d.State.Player),.14f);
+            Key(Duel.Press.Attack);
+            Key(Duel.Press.Defend,false,true);
+            Wait(8);
+            Verify(d.State.Player.Phase==Duel.Action.Guard && d.State.Player.GuardWindow<.06f,
+                "Duel guard replaces buffered attack without banking the window");
+            Reset();
+            Key(Duel.Press.Attack,true);
+            d.Submit(new Duel.Input { Round=d.State.Round, Sequence=++seq, Clear=true });
+            Wait(16);
+            Verify(hits==0 && d.State.Player.Phase==Duel.Action.Ready,"Duel menu clears charge");
+            Reset(1.22f);
+            d.State.Regular.Delay=3;
+            for(int i=0;i<30;i++) { Key(i==0 ? Duel.Press.Attack : Duel.Press.None,true); Wait(1); }
+            Key();
+            Wait(23);
+            Verify(hits==1 && contact.Damage>=30 && d.State.Player.Energy==72,
+                $"Duel charged hit pays once, {hits} contacts, {contact.Damage} damage, {d.State.Player.Energy} remaining");
+            Reset();
+            d.State.Regular.Feet=new Vector3(0,0,.41f);
+            d.State.Player.Feet=new Vector3(0,0,-.80f);
+            Key(Duel.Press.Attack);
+            Wait(20);
+            Verify(contact.Outcome==Duel.Result.Wood && d.State.Regular.Health.HP==100,"Duel mast stops the blade");
             Reset();
             Key(Duel.Press.Attack,true);
             Wait(21);
@@ -97,6 +140,45 @@ namespace PirateGame
                     d.State.Regular.Health.HP==100 && d.State.Player.Energy==100,"Duel clean retry");
             }
             Debug.Log("PG-Test Duel rules passed");
+        }
+
+            // The first captain leaves with a charged weapon. The observer inherits a fresh
+        // round and a replacement client joins while a thrust is already coming in.
+        IEnumerator DuelReconnect()
+        {
+            float deadline=Time.realtimeSinceStartup+28;
+            bool pressed=false;
+            int clear=0;
+            while(Time.realtimeSinceStartup<deadline)
+            {
+                yield return null;
+                var s=duel.State;
+                if(s.Round==0) continue;
+                if(s.Round==1 && s.Viewers==2 && AtSword)
+                {
+                    if(clear++<3) { OrderDuel(default); continue; }
+                    OrderDuel(new Duel.Input { Edge=pressed ? Duel.Press.None : Duel.Press.Attack, Attack=true, Pitch=12 });
+                    pressed=true;
+                    if(s.Player.Phase==Duel.Action.Prepare && s.Player.Age>.60f)
+                    {
+                        Debug.Log("PG-Test Duel leaving on charge");
+                        Application.Quit(0);
+                        yield break;
+                    }
+                }
+                if(s.Round!=2) continue;
+                if(!s.Started)
+                    Verify(s.Player.Phase==Duel.Action.Ready && s.Player.Energy==100 &&
+                        s.Player.Health.HP==100 && s.Regular.Health.HP==100,"Duel clean succession");
+                if(AtSword) OrderDuel(new Duel.Input { Start=clear++>3, Pitch=12 });
+                if(s.Viewers==2 && s.Time>1.3f && s.Player.Health.HP<100)
+                {
+                    Debug.Log($"PG-Test Duel rejoin passed {LocalId} captain {s.Captain} HP {s.Player.Health.HP}");
+                    Application.Quit(0);
+                    yield break;
+                }
+            }
+            Verify(false,"Duel replacement timeout");
         }
 
         IEnumerator DuelTrial()
@@ -134,7 +216,9 @@ namespace PirateGame
                     mix.Render(record);
                     if(record) view.Capture($"Film/Frame{frame++:0000}",1920);
                 }
-                if(view && !captured && t>.75f)
+                // Synchronous camera readback can stall a sending client past a whole parry window.
+                // In co-op record from the spectator while the other client controls the sword.
+                if(view && (solo || !AtSword) && !captured && t>.75f)
                 {
                     view.Capture($"PG-Test-Opening-{round}",1920);
                     captured=true;
@@ -142,7 +226,7 @@ namespace PirateGame
                 if(lastResult>last)
                 {
                     last=lastResult;
-                    if(view) view.Capture($"PG-Test-Duel-{round}-{last}-{lastContact.Outcome}",1920);
+                    if(view && (solo || !AtSword)) view.Capture($"PG-Test-Duel-{round}-{last}-{lastContact.Outcome}",1920);
                     Debug.Log($"PG-Test Duel seen {round}/{last} {lastContact.Outcome} by {LocalId}");
                 }
                 if(age<.65f) { OrderDuel(new Duel.Input { Pitch=12 }); continue; }
@@ -160,7 +244,7 @@ namespace PirateGame
                 }
                 else if(round==2)
                 {
-                    if(t>=.94f && !defended) { key.Edge=Duel.Press.Defend; defended=true; }
+                    if(t>=.98f && !defended) { key.Edge=Duel.Press.Defend; defended=true; }
                     if(t>=1.35f && !ready)
                     {
                         Verify(lastContact.Outcome==Duel.Result.Parried && s.Player.Health.HP==100,

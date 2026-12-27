@@ -436,7 +436,12 @@ namespace PirateGame
                 sentRevision = 0; // Include the complete plank history for a new sailor.
                 nextRoster=0;
                 crew[e.ClientId] = JoinDeck(e.ClientId);
-                if(DuelMode) { if(crew.Count==1) ResetDuel(e.ClientId); return; }
+                if(DuelMode)
+                {
+                    if(crew.Count==1) ResetDuel(e.ClientId);
+                    else crew[e.ClientId].Pose=Observer();
+                    return;
+                }
                 if (HasFlag("-inventoryTest")) StageRepairTest(e.ClientId);
                 if (HasFlag("-musketTest") || HasFlag("-cutlassTest")) crew[e.ClientId].Pose.Feet=new Vector3(1,DeckLayout.Hold,
                     crew.Count==1 ? 1.41f : 2.83f);
