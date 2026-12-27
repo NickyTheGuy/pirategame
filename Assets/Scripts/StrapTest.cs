@@ -100,37 +100,57 @@ namespace PirateGame
                 bool owner=Owns(hire);
                 // Two seats carry the same grade. Verify the exact vacated case, not just a count.
                 if(owner) yield return new WaitForSecondsRealtime(2);
-                foreach(int key in new[]{8,5,6,7})
+                IEnumerator MoveForTest(int from,int to)
                 {
-                    if(owner)
+                    int revision=Bag.Revision;
+                    Verify(MoveItem(from,to),"requested live harness change");
+                    while(waitingMove && Time.realtimeSinceStartup<until) yield return null;
+                    Verify(!waitingMove && Bag.Revision>revision,"accepted live harness change");
+                }
+                for(int capacity=4;capacity>=1;capacity--)
+                {
+                    if(owner && capacity<4)
                     {
-                        Equip(key);
-                        yield return new WaitForSecondsRealtime(1.65f);
-                        Equip(key);
-                        yield return new WaitForSecondsRealtime(1.35f);
-                        continue;
+                        Verify(OpenInventory(false),"open harness pack");
+                        yield return MoveForTest(Inventory.BaseKeys+capacity,FreePack+2+capacity);
+                        yield return MoveForTest(FreePack+capacity-1,Inventory.Accessories);
+                        Verify(Bag.KeyCount==Inventory.BaseKeys+capacity,"equipped smaller sling");
+                        CloseInventory();
+                        yield return new WaitForSecondsRealtime(.75f);
                     }
-                    var mate=crew[hire.Owner];
-                    Verify(hire.Bag.Used(0,Inventory.Personal)==0,"public loadout only");
-                    foreach(bool drawn in new[]{true,false})
+                    for(int key=Inventory.BaseKeys+capacity-1;key>=Inventory.BaseKeys;key--)
                     {
-                        ushort expected=drawn ? Bag.Stowed(key) : Bag.Stowed();
-                        while(mate.Strap!=expected && Time.realtimeSinceStartup<until) yield return null;
-                        yield return new WaitForSecondsRealtime(.24f);
-                        Verify(mate.Strap==expected,"replicated seat "+key+" drawn "+drawn);
-                        if(view)
+                        if(owner)
                         {
-                            var rig=mate.Figure.Rig;
-                            Verify(rig.WornStrap==expected && (mate.Display!=null && mate.Display.Visible)==drawn,
-                                "remote hand and sling "+key);
-                            Verify(rig.Wardrobe.Joined(true)==drawn,"grip and 02U wrist "+key);
-                            CheckVisibleStrap(rig,expected);
-                            var root=rig.Root;
-                            string label=(drawn?"DrawnFromHarness":"BackInHarness")+(key==8?"":Inventory.KeyLabel(key));
-                            CrewPlaytest.Picture(view,label,root.TransformPoint(-.69f,1.44f,1.65f),
-                                root.TransformPoint(0,1.24f,.15f),1920);
+                            Equip(key);
+                            yield return new WaitForSecondsRealtime(1.65f);
+                            Equip(key);
+                            yield return new WaitForSecondsRealtime(1.35f);
+                            continue;
                         }
-                        Debug.Log("PG-Test peer slot "+Inventory.KeyLabel(key)+(drawn?" drawn":" holstered"));
+                        var mate=crew[hire.Owner];
+                        Verify(hire.Bag.Used(0,Inventory.Personal)==0,"public loadout only");
+                        foreach(bool drawn in new[]{true,false})
+                        {
+                            int mask=(1<<(3+2*capacity))-8;
+                            ushort expected=(ushort)((Bag.Stowed(drawn ? key : -1)&mask)|capacity);
+                            while(mate.Strap!=expected && Time.realtimeSinceStartup<until) yield return null;
+                            yield return new WaitForSecondsRealtime(.24f);
+                            Verify(mate.Strap==expected,"replicated seat "+key+" drawn "+drawn);
+                            if(view)
+                            {
+                                var rig=mate.Figure.Rig;
+                                Verify(rig.WornStrap==expected && (mate.Display!=null && mate.Display.Visible)==drawn,
+                                    "remote hand and sling "+key);
+                                Verify(rig.Wardrobe.Joined(true)==drawn,"grip and 02U wrist "+key);
+                                CheckVisibleStrap(rig,expected);
+                                var root=rig.Root;
+                                string label=(drawn?"DrawnFromHarness":"BackInHarness")+(key==8?"":capacity+"-Key"+Inventory.KeyLabel(key));
+                                CrewPlaytest.Picture(view,label,root.TransformPoint(-.69f,1.44f,1.65f),
+                                    root.TransformPoint(0,1.24f,.15f),1920);
+                            }
+                            Debug.Log("PG-Test sling "+capacity+" peer slot "+Inventory.KeyLabel(key)+(drawn?" drawn":" holstered"));
+                        }
                     }
                 }
                 Debug.Log("Network straps passed, owner "+owner);
