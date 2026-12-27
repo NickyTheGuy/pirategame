@@ -222,9 +222,9 @@ namespace PirateGame.Shipwright
         }
 
         static bool Walking(TaskAtSea task) => task is TaskAtSea.Walk or TaskAtSea.Charge or TaskAtSea.Rush
-            or TaskAtSea.Circle or TaskAtSea.Dodge;
+            or TaskAtSea.Circle or TaskAtSea.Dodge or TaskAtSea.GuardStep;
 
-        static bool Fighting(TaskAtSea task) => DeckSession.Cutting(task) || DeckSession.Stabbing(task) ||
+        static bool Fighting(TaskAtSea task) => DeckSession.Blocking(task) || DeckSession.Cutting(task) || DeckSession.Stabbing(task) ||
             task is TaskAtSea.Fence or TaskAtSea.Circle or TaskAtSea.Dodge or TaskAtSea.Guard
             or TaskAtSea.Charge or TaskAtSea.Rush or TaskAtSea.Recoil;
 
@@ -235,8 +235,12 @@ namespace PirateGame.Shipwright
             return Ease(age,hit-.21f,hit)-Ease(age,hit+.04f,hit+.29f);
         }
 
-        void BoardingPose(TaskAtSea task,float age,float t,bool armed)
+        static float ThrustRoom(float gap) => gap>0 ? Ease(gap,1.28f,1.52f) : 1;
+
+        float blockWeight, shortGrip;
+        void BoardingPose(TaskAtSea task,float age,float t,bool armed,float bladeSpace,float dt)
         {
+            blockWeight=Mathf.MoveTowards(blockWeight,DeckSession.Blocking(task) ? 1 : 0,dt*8);
             bool fencing=Fighting(task) && !armed;
             float breath=Mathf.Sin(t*4.7f);
             float bob=.025f*breath-.042f*walk*Mathf.Cos(cycle*4*Mathf.PI);
@@ -264,19 +268,43 @@ namespace PirateGame.Shipwright
                 float recoil=task==TaskAtSea.Recoil ? 1-Ease(age,.28f,.8f) : 0;
                 if(!DeckSession.Stabbing(task)) age=-1;
                 float contact=DeckSession.ContactTime(task);
-                float push=Drive(task,age);
-                float wind=Ease(age,0,contact-.21f)-Ease(age,contact-.21f,contact);
+                float roomToThrust=ThrustRoom(bladeSpace);
+                float push=Drive(task,age)*roomToThrust;
+                float wind=(Ease(age,0,contact-.21f)-Ease(age,contact-.21f,contact))*roomToThrust;
                 float low=task==TaskAtSea.LowThrust ? push+wind : 0;
-                float twist=(27+20*wind-15*push+27*recoil)*TriggerSide;
-                chest.Turn(9+6*walk+14*push-12*wind-32*recoil+8*low,twist,lean);
+                float extended=bladeSpace>0 ? Ease(bladeSpace,1.35f,1.87f) : 1;
+                float twist=(27+20*wind-15*push*extended+27*recoil)*TriggerSide;
+                chest.Turn(9+6*walk+14*push*extended-12*wind-32*recoil+8*low*extended,twist,lean);
                 neck.Turn(-4-10*push,-.78f*twist,-lean*.42f);
-                var point=Root.TransformPoint(.16f*TriggerSide,1.15f+bob-.19f*low,.08f+.33f*push-.15f*wind);
+                // Middle guard. Right fist near the waist, support hand ahead
+                // of it. Withdraw the whole stock when the target closes.
+                float pitch=Mathf.Lerp(3*breath-7,-16,blockWeight);
+                pitch=Mathf.Lerp(pitch,-4,push)-25*recoil-5*low;
+                float yaw=30*recoil+(6*wind-5.6f)*TriggerSide;
+                float z=.08f+.33f*push-.15f*wind;
+                if(bladeSpace>0)
+                {
+                    const float length=1.591f;
+                    float room=bladeSpace-Mathf.Lerp(.29f,.065f,push);
+                    // Inside the point, turn the stock across the chest
+                    // and slide the supporting palm farther up the wood.
+                    shortGrip=1-Ease(bladeSpace,1.03f,1.64f);
+                    float across=1-Ease(bladeSpace,1.13f,1.87f);
+                    yaw=Mathf.Lerp(yaw,-85,Mathf.Lerp(across,shortGrip,push));
+                    float reach=length*Mathf.Cos(pitch*Mathf.Deg2Rad)*Mathf.Cos(yaw*Mathf.Deg2Rad);
+                    z=Mathf.Clamp((room-reach)/Root.localScale.x,-.155f,z-.08f*shortGrip*push);
+                    // As the gun turns broadside, carry it clear of the ribs
+                    // so the forward wrist can stay straight under the wood.
+                    z=Mathf.Lerp(z,.234f+.066f*push,1-Ease(bladeSpace,1.29f,1.47f));
+                }
+                var point=Root.TransformPoint(.16f*TriggerSide,1.15f+bob-.16f*low-.04f*blockWeight,z);
                 point+=Root.rotation*new Vector3(recoil*.17f,recoil*.16f,0);
                 musket.SetPositionAndRotation(point,Root.rotation*Quaternion.Euler(
-                    -25*recoil-8*low+(3*breath-7)*(1-push),30*recoil+8*wind*TriggerSide,lean*.4f));
+                    pitch,yaw,lean*.4f+21*blockWeight));
                 if(ServiceGrip)
                 {
-                    Reach(armL.bone,foreL.bone,handL,1,point,musket.rotation*SmallRotation,1);
+                    var elbow=Root.rotation*new Vector3(1.30f,1.4f,1.45f)*(1-extended);
+                    Reach(armL.bone,foreL.bone,handL,1,point,musket.rotation*SmallRotation,1,0,elbow);
                     BraceStock(musket.TransformPoint(SupportGrip),musket.rotation*SupportRotation);
                 }
                 else Hands(Root.InverseTransformPoint(musket.TransformPoint(SupportGrip)),Root.InverseTransformPoint(point));
@@ -317,8 +345,12 @@ namespace PirateGame.Shipwright
                     (chop ? 23 : 57)*across,reverse ? -23 : 36);
                 var angle=guard ? Quaternion.Euler(-22,67,48) :
                     Quaternion.Slerp(Quaternion.Euler(-47+5*breath,12,25),edge,draw);
+                // Mirror first guard for the hire's sword hand. Bend the
+                // elbow slightly and keep the balancing hand off the edge.
+                point=Vector3.Lerp(point,new Vector3(-.225f,1.355f+bob*.5f,.535f),blockWeight);
+                angle=Quaternion.Slerp(angle,Quaternion.Euler(-15,21,33),blockWeight);
                 Hold(-1,point*Root.localScale.x,angle,1,1,.86f+.14f*drive);
-                Hold(1,new(.34f+.08f*drive,1.19f+bob+.05f*draw,.374f-.13f*drive),
+                Hold(1,new(.34f+.08f*drive,1.19f+bob+.05f*draw-.12f*blockWeight,.374f-.13f*drive-.24f*blockWeight),
                     Quaternion.Euler(-94,-22,4),.16f+.12f*draw);
                 blade.SetPositionAndRotation(ThrowHand,HandFrame(-1));
             }

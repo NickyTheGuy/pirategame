@@ -46,6 +46,20 @@ namespace PirateGame
             Range.FirearmHit(centre-Vector3.forward*1.15f,Quaternion.Euler(0,27,0)*Vector3.forward,sea,Battery,Item.Cutlass,true);
             Verify(target[0].Health.HP==65,"edge of the arc only hits once");
             target[0].Health=default;
+            var prior=target[0];
+            target[0].Facing=180;
+            target[0].Action=Shipwright.TaskAtSea.Block;
+            Range.FirearmHit(centre-Vector3.forward*1.05f,Vector3.forward,sea,Battery,Item.FineCutlass,true);
+            Verify(target[0].Health.HP==70,"guarding watchman takes three quarters of a frontal cut");
+            target[0].Facing=90;
+            Range.FirearmHit(centre-Vector3.forward*1.05f,Vector3.forward,sea,Battery,Item.FineCutlass,true);
+            Verify(target[0].Health.HP==30,"flanking the guard deals full damage");
+            target[0]=prior;
+            target[0].Action=Shipwright.TaskAtSea.GuardStep;
+            target[0].Facing=180;
+            Range.FirearmHit(centre-Vector3.forward*1.05f,Vector3.forward,sea,Battery,Item.Musket,false);
+            Verify(target[0].Health.HP==25,"a ball passes the guard");
+            target[0]=prior;
             var second=target[0];
             second.Feet+=Vector3.right*.49f;
             Range.Practice=new[]{target[0],second};
@@ -80,9 +94,17 @@ namespace PirateGame
                         "one frontal parry only");
                     yield return new WaitForSeconds(.16f);
                     Verify(ApplyFirearm(LocalId,parry),"early recovery on a successful guard");
+                    testGuard=true;
                     yield return new WaitForSeconds(.48f);
                     Verify(!Parry(me,Vector3.back) && !ApplyFirearm(LocalId,parry),"missed guard leaves an opening");
+                    Verify(me.Weapon.Guarding && ThrustDamage(LocalId,Vector3.back)==26 &&
+                        ThrustDamage(LocalId,Vector3.right)==35,"held guard after parry, open flank");
+                    if(view) view.Capture("CutlassGuard");
                     yield return new WaitForSeconds(.4f);
+                    Verify(me.Weapon.Guarding && !Parry(me,Vector3.back),"hold cannot rearm parry");
+                    testGuard=false;
+                    yield return new WaitForSeconds(.08f);
+                    Verify(!me.Weapon.Guarding,"release lowers guard");
                 }
                 var cut=new FirearmInput{Slot=i+2,Direction=Quaternion.Euler(11,0,0)*Vector3.forward,
                     Action=FirearmAction.Fire,Revision=Bag.Revision,Aiming=true};
@@ -178,6 +200,7 @@ namespace PirateGame
             {
                 while(other.Weapon.Kind!=Item.Flintlock && Time.realtimeSinceStartup<limit) yield return null;
                 Verify(other.Weapon.Kind==Item.Flintlock,"observer ready for parry");
+                testGuard=true;
                 RequestFirearm(FirearmAction.Parry);
             }
             float wait=Time.realtimeSinceStartup+2;
@@ -185,6 +208,11 @@ namespace PirateGame
             Verify(owner.Weapon.Remaining>0 && owner.Weapon.Thrust==0,"both clients see the parry");
             if(!won) Equip(2);
             yield return new WaitForSeconds(.84f);
+            Verify(owner.Weapon.Guarding && owner.Weapon.Remaining==0,"both clients see held guard after parry");
+            if(view && !won) view.Capture("CrewGuard");
+            testGuard=false;
+            yield return new WaitForSeconds(.32f);
+            Verify(!owner.Weapon.Guarding,"both clients see guard lowered");
             for(int i=1;i<=4;i++)
             {
                 if(won)

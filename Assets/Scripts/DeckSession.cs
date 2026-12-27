@@ -20,7 +20,7 @@ namespace PirateGame
         const string GunMessage = "deck.cannon";
         const float EyeHeight = 1.65f;
         // Held inputs survive multiple physics ticks and are sampled again each frame.
-        const byte HeldMask = HullDamage.Repair | HullDamage.Bail | DeckLayout.Sprint | ReviveButton;
+        const byte HeldMask = HullDamage.Repair | HullDamage.Bail | DeckLayout.Sprint | ReviveButton | GuardButton;
 
         struct Command
         {
@@ -876,6 +876,7 @@ namespace PirateGame
                 if (t > .3f && t < .55f) command.Buttons = DeckLayout.Jump;
             }
             else if (!helmTest && route == null && eyes) ReadControls();
+            if(helmTest && testGuard) command.Buttons|=GuardButton;
 
             if (!solo && network.IsConnectedClient && Time.time >= nextSend)
             {

@@ -80,7 +80,7 @@ namespace PirateGame
             Verify(ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Parry,Slot=2,
                 Revision=player.Bag.Revision}),"raise blade");
             int j=opponent[1];
-            guards[j].Feet=fight.Entry+Vector3.right;
+            guards[j].Feet=fight.Entry+Vector3.right*BayonetMeasure;
             var incoming=player.Pose.Feet-crossing.Here(guards[j].Feet);
             player.Pose.Yaw=Bearing(-incoming);
             float now=AuthorityFrame.Time;
@@ -96,6 +96,22 @@ namespace PirateGame
             Verify(player.Health.HP==100,"sidestep evades a committed thrust");
             Thrust(incoming);
             Verify(player.Health.HP==65,"unguarded thrust lands");
+            Verify(!ThrustConnects(Vector3.forward,Vector3.forward*1.1f) &&
+                !ThrustConnects(Vector3.forward,new(.56f,0,1.78f)) &&
+                ThrustConnects(Vector3.forward,Vector3.forward*BayonetMeasure),"inside, off-line and at measure");
+            player.Input.Buttons=GuardButton;
+            player.LastInput=Time.time;
+            StepFirearm(LocalId,player,.18f);
+            Thrust(incoming);
+            Verify(player.Health.HP==39 && player.Weapon.Guarding,"held guard reduces 35 to 26");
+            player.Pose.Yaw+=180;
+            Thrust(incoming);
+            Verify(player.Health.HP==4,"held guard cannot stop a rear attack");
+            player.LastInput=Time.time-.3f;
+            StepFirearm(LocalId,player,.02f);
+            Verify(!player.Weapon.Guarding,"stale input drops guard");
+            player.Input.Buttons=0;
+            player.Health=default;
             CheckDuel(j,now);
             Drill(new Vector3(.7f,0,-4.65f));
             UpdateCrossing();
@@ -130,6 +146,15 @@ namespace PirateGame
             Verify(fight.OpenDeck(guard.Feet) && (guard.Feet-away).magnitude>.7f &&
                 FinishCut(1,here,now+.27f) && guard.Health.HP==hp,"sidestep actually evades cut");
             Verify(!FinishCut(1,here,now+.29f),"cut cannot hit twice");
+            guard.Feet=away;
+            guard.Facing=(short)Bearing(here-away);
+            guard.Action=TaskAtSea.Block;
+            cuts[1]=new Strike { Target=(ulong)(j+1), Direction=away-here, Contact=now };
+            Verify(FinishCut(1,here,now) && guard.Health.HP==hp-26,"bayonet guard receives a reduced cut");
+            guard.Health=default;
+            hand.Action=TaskAtSea.GuardStep;
+            hand.Facing=Bearing(crossing.Here(away)-hand.Feet);
+            Verify(ThrustDamage(CrewWatch.Id(1),hand.Feet-crossing.Here(away))==26,"hire guards during a step");
             // Alongside the aft gun the far side of the carriage is open,
             // but cutting through its near corner leaves a dodge stuck.
             var start=new Vector3(-1.04f,0,-2.18f);
@@ -141,6 +166,7 @@ namespace PirateGame
                 TakeStep(ref d.Feet,ref guard.Feet,ref guard.Action,j,now+.02f*n,.02f,true);
             Verify((guard.Feet-start).magnitude>.7f && fight.OpenDeck(guard.Feet),"finish the step past the gun");
             // A hire with a spent guard can beat a thrust by getting out of range.
+            away=here+Vector3.right*BayonetMeasure;
             guard.Feet=away;
             hand.Feet=crossing.Here(here);
             braceAgain[1]=now+2;

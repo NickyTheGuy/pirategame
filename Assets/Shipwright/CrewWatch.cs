@@ -5,7 +5,7 @@ namespace PirateGame.Shipwright
 {
     internal enum TaskAtSea : byte { Ready, Walk, Repair, Bail, Gun, Stunned, Aim,
         Cast, Haul, Plank, Charge, Slash, Thrust, Cheer, Kneel, Rise, Rush, Guard, Recoil,
-        Fence, Circle, Dodge, Backcut, Chop, LowThrust, LoadMusket }
+        Fence, Circle, Dodge, Backcut, Chop, LowThrust, LoadMusket, Block, GuardStep }
     internal struct WatchPose : Unity.Netcode.INetworkSerializeByMemcpy
     {
         internal Vector3 Feet;

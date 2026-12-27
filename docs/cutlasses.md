@@ -4,7 +4,7 @@
 
 Go below deck on the Red Jackal. The sea chest is on the starboard side just forward of the stairs. Look at it and press **E**. Select a cutlass in the top armory row. Press **3**, **4** or **5** to exchange it for a pistol. Close with **I** or **Esc** and press the same number to draw. Press it again to stow.
 
-Left click once per swing. Tap right click facing a bayonet to parry just before impact. A successful guard knocks the weapon aside and gives you time to counter with left click. Holding the button does not repeat a parry. Successive cuts alternate sides. Aim the centre dot at the sailor’s upper body and step close. Use **E** for stations, the chest and aimed repairs while armed. Try a [boarding fight](boarding.md) or launch with `-solo -bayonetDrill` and return to the upper deck after taking a sword. The British practice sailor is just aft of the mast.
+Left click once per swing. Tap right click facing a bayonet to parry just before impact. A successful parry knocks the weapon aside and gives you time to counter with left click. Hold right click to stay in guard and take 25% less damage from frontal melee hits. Holding the button does not repeat the parry. Successive cuts alternate sides. Aim the centre dot at the sailor’s upper body and step close. Use **E** for stations, the chest and aimed repairs while armed. Try a [boarding fight](boarding.md) or launch with `-solo -bayonetDrill` and return to the upper deck after taking a sword. The British practice sailor is just aft of the mast.
 
 [Sea chest](cutlass-chest.png) · [Player view](cutlass-ready.png) · [Swing](cutlass-strike.png)
 

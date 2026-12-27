@@ -284,7 +284,7 @@ namespace PirateGame.Shipwright
 
         // Stride advances by deck distance, independent of swell and render rate.
         internal void Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false,
-            PatrolRange range=null,int ship=-1,Item weapon=Item.Empty,float firedAt=0,float elevation=0)
+            PatrolRange range=null,int ship=-1,Item weapon=Item.Empty,float firedAt=0,float elevation=0,float bladeSpace=0)
         {
             if(target.Health.Dead)
             {
@@ -331,7 +331,7 @@ namespace PirateGame.Shipwright
             if(Walking(target.Action) && delta.sqrMagnitude>.000001f)
                 stepDirection=Quaternion.Inverse(forward)*delta.normalized;
             Root.localRotation=working ? Quaternion.Slerp(forward,load.Facing,load.Step*(1-approach)) : forward;
-            Pose(target.Action,time,dt,target.Reaction,load,weapon,firedAt,elevation,target.ActionStart);
+            Pose(target.Action,time,dt,target.Reaction,load,weapon,firedAt,elevation,target.ActionStart,bladeSpace);
         }
 
         // Rig-space point inside the curled fingers authored in JackalGunner.py.
@@ -558,7 +558,7 @@ namespace PirateGame.Shipwright
 
         // Carry the stock across the chest. Both grips travel with the rib cage
         // through the stride, a duck and a wounded stagger.
-        Vector3 SupportGrip => new(0,.016f,ServiceGrip ? Mathf.Lerp(.292f,.35f,shoulder) : Mathf.Lerp(.393f,.326f,shoulder));
+        Vector3 SupportGrip => new(0,.016f,ServiceGrip ? Mathf.Lerp(.292f,.35f,shoulder)+shortGrip*.095f : Mathf.Lerp(.393f,.326f,shoulder));
 
         // Inverse of stock_pose in JackalGunner.py. The wrists sit aft of the
         // knuckles. Keep the thumb opposed as the left palm slides forward.
@@ -678,7 +678,7 @@ namespace PirateGame.Shipwright
         }
 
         internal void Pose(TaskAtSea action,float time,float dt=0,CrewReaction alert=default,GunLoading load=default,
-            Item weapon=Item.Empty,float firedAt=0,float elevation=0,float actionStart=0)
+            Item weapon=Item.Empty,float firedAt=0,float elevation=0,float actionStart=0,float bladeSpace=0)
         {
             if(gettingUp>0) pelvis.Turn(0);
             if(bottle!=null)
@@ -687,6 +687,7 @@ namespace PirateGame.Shipwright
                 handR.bone.localPosition=restHandR;
             }
             bool armed=weapon==Item.Musket && action!=TaskAtSea.Cheer;
+            shortGrip=0;
             bool working=action==TaskAtSea.Gun && load.Side!=0;
             float reload=working ? load.Time : GunCycle.Reload;
             bool resting=!armed && (action==TaskAtSea.Ready || action==TaskAtSea.Walk) &&
@@ -809,11 +810,12 @@ namespace PirateGame.Shipwright
             if(Fighting(action))
             {
                 bool evade=action==TaskAtSea.Dodge;
-                float drive=Drive(action,workAge);
+                float drive=Drive(action,workAge)*(armed ? ThrustRoom(bladeSpace) : 1);
                 // Keep the knees soft. Plant a lead foot and push the hips
                 // across it, then take the weight back during the recovery.
                 stance=.07f*(1-walk);
-                lead=(.126f+.096f*drive)*(1-walk);
+                // The support foot leads a bayonet, the sword foot a cutlass.
+                lead=(armed ? 1 : -1)*(.126f+.096f*drive)*(1-walk);
                 drop+=.058f+.012f*wave+.052f*drive+(evade ? .07f : 0);
                 back+=.026f-.092f*drive;
                 shift+=.036f*drive;
@@ -942,7 +944,7 @@ namespace PirateGame.Shipwright
             }
             Tool(ref mallet,"Mallet",action==TaskAtSea.Repair,-12+88*strike-7*Mathf.Cos(t*10));
             Tool(ref pail,"Pail",action==TaskAtSea.Bail,94*Mathf.Pow(1-scoop,3));
-            BoardingPose(action,time-actionStart,t,armed);
+            BoardingPose(action,time-actionStart,t,armed,bladeSpace,dt);
             Rise(dt);
             Drape(dt);
         }

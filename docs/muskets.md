@@ -4,7 +4,7 @@
 
 1. On the Red Jackal, go below deck and walk forward on the starboard side of the stairs. Face the sea chest by the barrels and press **E**.
 2. Select any musket in the second armory row. Press **3**, **4** or **5** to exchange it for a pistol. Close the chest and press that number again to draw. Right-clicking a chest item takes it into your pack instead.
-3. **Left click** for a bayonet thrust. **Hold right click** to sight along the barrel and **left click** once to shoot. Tap **R** once for a free 12-second reload. An empty musket still has its bayonet. A thrust cancels a reload. Tap **R** again after recovering to start over.
+3. **Left click** for a bayonet thrust. With a loaded musket, **hold right click** to sight along the barrel and **left click** once to shoot. With an empty musket, **hold right click** to guard against frontal melee hits for 25% less damage. Tap **R** once to lower the guard and start a free 12-second reload. A thrust cancels a reload. Tap **R** again after recovering to start over.
 4. Open **I** and select a weapon to see its load state. Use **E** for ship interactions and aimed repairs while armed. Return scarce pieces to the chest before disconnecting. As with other gear, leaving the voyage discards your personal inventory.
 
 A fresh voyage stocks one service, one fine and one officer’s musket. The director chose 75 damage per shot and 35 per thrust against British sailors only. All three have the same handling. Firearms leave hulls, sails, hires and players unharmed. A thrust never spends a shot. Swapping, stowing, taking a station or being stunned interrupts a reload. After re-equipping, start a fresh reload if needed.

@@ -156,7 +156,9 @@ namespace PirateGame
             me.Pose.Feet=DeckLayout.Spawn(LocalId);
             pitch=5;
             testSight=true;
+            testGuard=true;
             yield return new WaitForSeconds(.4f);
+            Verify(SightingFirearm && !me.Weapon.Guarding,"loaded musket aims instead of guarding");
             if(view) { view.Capture("MusketAim"); yield return new WaitForSeconds(.15f); }
             RequestFirearm(FirearmAction.Fire);
             RequestFirearm(FirearmAction.Fire);
@@ -171,9 +173,13 @@ namespace PirateGame
                 yield return new WaitForSeconds(.17f);
                 view.Capture("MusketSmoke");
             }
-            testSight=false;
+            yield return new WaitForSeconds(.35f);
+            Verify(!SightingFirearm && me.Weapon.Guarding && ThrustDamage(LocalId,Vector3.back)==26 &&
+                !Parry(me,Vector3.back),"spent musket guards without aiming or parrying");
+            if(view) view.Capture("MusketGuard");
+            testSight=testGuard=false;
             RequestFirearm(FirearmAction.Reload);
-            Verify(me.Weapon.Remaining==12,"twelve second reload");
+            Verify(me.Weapon.Remaining==12 && !me.Weapon.Guarding,"twelve second reload drops guard");
             me.Pose.Feet=here-Vector3.forward*1.63f;
             pitch=10;
             yield return new WaitForSeconds(.96f);
@@ -256,9 +262,17 @@ namespace PirateGame
             while((weapon.Shots==0 || !weapon.Weapon.Spent || (won && !Bag[4].Spent)) &&
                 Time.realtimeSinceStartup<limit) yield return null;
             Verify(weapon.Shots==1 && weapon.Weapon.Spent,"one replicated shot");
+            if(won) testGuard=true;
+            yield return new WaitForSeconds(.64f);
+            Verify(weapon.Weapon.Guarding && (!won || !SightingFirearm),"shared empty musket guard");
+            if(view && !won)
+            {
+                Verify(weapon.Display.WristGap<.006f,"both wrists seated on guarding musket");
+                view.Capture("CrewMusketGuard");
+            }
             if(won)
             {
-                testSight=false;
+                testSight=testGuard=false;
                 RequestFirearm(FirearmAction.Fire);
                 RequestFirearm(FirearmAction.Fire);
             }

@@ -27,6 +27,8 @@ namespace PirateGame.Gunnery
             internal WatchRole Role;
             internal Item Weapon;
             internal sbyte Elevation;
+            // Space to withdraw the stock in close quarters, in centimetres.
+            internal byte BladeSpace;
             internal float FiredAt, ActionStart;
             internal float Crouch(float now) => Boarding.Crouch(Action,now-ActionStart);
             internal Item InHand(bool boarded) => Role==WatchRole.Rifleman || boarded ? Weapon : Item.Empty;

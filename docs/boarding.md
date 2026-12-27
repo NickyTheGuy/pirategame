@@ -22,6 +22,8 @@ Come alongside in either direction. Hold a roughly parallel course and bring the
 
 ## Tactical boarding
 
+For a guard practice run use `-solo -boardingDrill -guardDrill`. The service musket replaces the second pistol on **5** in this drill only. Hold right click to aim, fire once with left click and keep holding right click to guard with the empty musket. **R** lowers the guard to reload. Draw the cutlass with **3** and hold right click to stay in guard after a single parry attempt.
+
 With two hires, follow the first wave. While you stay aboard, the hires guard the entry and engage threats nearby. When any player reaches the far deck, they advance with that player. They favour different opponents, help a threatened ally, and try to leave a lane in front of a drawn, loaded firearm. At 35 health or less a hire looks for a position behind a nearby ally, but can still strike when cornered. A successful cut trains the existing Sailor skill, which shortens the wait between guards. No new orders are needed.
 
 A drawn cutlass can deflect one frontal thrust. The first timing allows 0.06 seconds to raise the blade and 0.32 seconds of protection. A miss takes 0.78 seconds to recover from the start of the move. A successful parry lets you swing again after 0.1 seconds, while the defender recoils. You can also sidestep after the thrust begins. A parry cannot stop a musket ball.
@@ -29,6 +31,12 @@ A drawn cutlass can deflect one frontal thrust. The first timing allows 0.06 sec
 Watch a hire and a defender trade blows. Hires mix a diagonal cut, a rising backhand and an overhead chop. Defenders use a high thrust or a quicker low jab. Both sides can step off the attack line, face the opponent while circling and step back in after a miss. A sailor penned against a cannon may have no room to dodge. A step only saves them if the weapon actually misses.
 
 After the first volley some defenders charge with fixed bayonets while others break away to load. A defender needs 12 seconds clear to finish a cartridge. Close in before the rammer goes home to make them switch back to melee. If you hang back, watch for the musket coming up again. A crewmate in the line of fire makes the shooter hold the shot.
+
+The director chose 25% less damage from frontal melee hits during held guard, with full damage from flanks, behind and gunfire. The same rule covers hires and watchmen. The first tuning uses the parry's 60° half-angle and rounds to whole HP. A 35-point thrust deals 26. Guard drops during attacks, reloads and station work. A loaded musket can aim. An empty one can guard.
+
+Fighters try different arcs around a protected opponent. Bayonets aim to keep about 1.83 m between sailors, give ground when crowded and check the thrust if someone steps inside the point. A sidestep can clear a committed thrust. Watch for a defender bringing the stock across the body when backed against a gun.
+
+The cutlass posture adapts the [Royal Navy training manual's first guard, p. 304](https://mail.whalesite.org/anthology/1870_Boys_Manual_Pages.htm#:~:text=the%20cutting%20practice). The stock and hands draw on the [1764 British manual exercise, p. 9](https://cdn.muzzleloadingforum.com/attach/299/299589-DrillManualOf1764-2167044R.pdf#page=9) and [McClellan's middle guard, plate V](https://49thohio.com/wp-content/uploads/2014/07/McClellanBayonetExercise.pdf#page=22). These later drills are references for the animation. The shorter steps, mirrored sword hand on the hires and clearance around guns are adaptations for this deck.
 
 ## Handoff
 

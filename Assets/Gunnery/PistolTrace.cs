@@ -80,6 +80,7 @@ namespace PirateGame.Gunnery
             }
             int damage=Stack.IsCutlass(weapon) ? CutDamage(weapon) :
                 thrust ? BayonetDamage : Stack.IsMusket(weapon) ? MusketDamage : PistolDamage;
+            if(thrust) damage=CharacterHealth.MeleeDamage(damage,DeckSession.Blocking(sailor.Action),sailor.Facing,strike.Travel);
             sailor.Health.Damage(damage,strike.Travel);
             if(sailor.Health.Dead) LeaveStation(ref sailor);
             else if(!thrust && !sailor.Health.Disabled)

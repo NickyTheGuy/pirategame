@@ -309,6 +309,7 @@ namespace PirateGame
                 {
                     SetBoardingDrill();
                     Inventory.Move(Chest,0,crew[LocalId].Bag,2);
+                    if(HasFlag("-guardDrill")) Inventory.Move(Chest,3,crew[LocalId].Bag,4);
                 }
                 command.Yaw=26;
                 pitch=13;
@@ -424,11 +425,11 @@ namespace PirateGame
                         var span=new BoardingDeck(fight,AuthorityFrame,Range.Brigs[0]);
                         var guards=Range.Watch[0];
                         foreach(var h in Watch.Poses)
-                            footwork|=h.Action is TaskAtSea.Circle or TaskAtSea.Dodge;
+                            footwork|=h.Action is TaskAtSea.Circle or TaskAtSea.Dodge or TaskAtSea.GuardStep;
                         for(int j=0;j<guards.Length;j++)
                         {
                             var g=guards[j];
-                            footwork|=g.Action is TaskAtSea.Circle or TaskAtSea.Dodge;
+                            footwork|=g.Action is TaskAtSea.Circle or TaskAtSea.Dodge or TaskAtSea.GuardStep;
                             loading|=g.Action==TaskAtSea.LoadMusket;
                             if(g.Action==TaskAtSea.Kneel && g.Crouch(AuthorityFrame.Time)>.95f &&
                                 (g.Feet-Perimeter(j)).sqrMagnitude<.03f) kneeling++;

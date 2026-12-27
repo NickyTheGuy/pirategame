@@ -152,8 +152,9 @@ namespace PirateGame
         static float Ease(float t,float begin,float end)
             => Mathf.SmoothStep(0,1,Mathf.InverseLerp(begin,end,t));
 
+        float guardWeight;
         internal void Draw(Item kind,bool spent,float remaining,float thrust,float pitch,Ocean.Frame sea,bool sight,
-            bool backhand=false,bool secondPair=false)
+            bool backhand=false,bool secondPair=false,bool guarding=false)
         {
             if(kind==Item.Empty)
             {
@@ -164,12 +165,12 @@ namespace PirateGame
                     reloadPose=0;
                     root.gameObject.SetActive(false);
                     RestoreArms();
-                    draw=raised=0;
+                    draw=raised=guardWeight=0;
                     lastShot=-10;
                 }
                 return;
             }
-            if(kind!=shown) Swap(kind);
+            if(kind!=shown) { guardWeight=0; Swap(kind); }
             if(!Visible) root.gameObject.SetActive(true);
             bool longArm=Stack.IsMusket(kind);
             float age=Time.time-lastShot;
@@ -178,7 +179,8 @@ namespace PirateGame
             float settle=.003f*Mathf.Sin(sea.Time*2.1f);
             draw=Mathf.MoveTowards(draw,1,Time.deltaTime*5);
             float lift=Mathf.SmoothStep(1,0,draw);
-            raised=Mathf.MoveTowards(raised,sight && remaining==0 && thrust==0 ? 1 : 0,Time.deltaTime*6);
+            raised=Mathf.MoveTowards(raised,sight && !(longArm && spent) && remaining==0 && thrust==0 ? 1 : 0,Time.deltaTime*6);
+            guardWeight=Mathf.MoveTowards(guardWeight,guarding ? 1 : 0,Time.deltaTime*(thrust>0 ? 12 : 7));
             if(Stack.IsCutlass(kind))
             {
                 CutlassPose(pitch,settle,lift,thrust,backhand,secondPair,remaining);
@@ -255,6 +257,10 @@ namespace PirateGame
                 var sight=new Vector3(.003f,-.131f,.242f);
                 var gripPoint=Vector3.Lerp(rest,sight,raised);
                 var angles=Vector3.Lerp(new Vector3(-4,-26*offset,22),new Vector3(-2.12f,0,0),raised);
+                // Middle guard. Keep both grips on the stock as the butt
+                // lowers beside the ribs and the point comes up to the chin.
+                gripPoint=Vector3.Lerp(gripPoint,new Vector3(.156f*offset,-.276f,.203f),guardWeight);
+                angles=Vector3.Lerp(angles,new Vector3(-13,-8*offset,27),guardWeight);
                 gripPoint=Vector3.Lerp(gripPoint,new Vector3(.138f,-.133f,.433f),jab);
                 angles=Vector3.Lerp(angles,new Vector3(-3.7f,-6.75f,-6),jab);
                 root.localPosition=gripPoint+new Vector3(0,settle-.19f*lift+.022f*kick,-.061f*kick);
@@ -266,6 +272,8 @@ namespace PirateGame
                 root.localRotation=rotation*Quaternion.Euler(lift*37-kick*12,-8+4*jab,10);
                 root.localPosition=new Vector3(.178f,1.27f,0)+rotation*
                     new Vector3(-.06f*jab,.07f*jab,.31f-.045f*kick+.247f*jab);
+                root.localRotation=Quaternion.Slerp(root.localRotation,rotation*Quaternion.Euler(-15,-7,26),guardWeight);
+                root.localPosition=Vector3.Lerp(root.localPosition,new Vector3(.16f,1.07f,0)+rotation*Vector3.forward*.19f,guardWeight);
             }
         }
 

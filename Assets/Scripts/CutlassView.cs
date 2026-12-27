@@ -37,6 +37,10 @@ namespace PirateGame
             var point=Vector3.Lerp(rest,slash,active)+new Vector3(0,settle-.22f*lift,-.06f*lift);
             var turn=Quaternion.Slerp(Quaternion.Euler(-52,-5*width,-35),
                 Quaternion.Euler(-6+tilt*u,-14+across*(span*200),roll),active);
+            // First guard. Cover the elbow with the hilt and present the
+            // point just off the sight line. The higher parry passes over it.
+            point=Vector3.Lerp(point,new Vector3(.212f*width,-.133f+settle,.535f),guardWeight);
+            turn=Quaternion.Slerp(turn,Quaternion.Euler(-16,-22*width,-48),guardWeight);
             float brace=Ease(DeckSession.ParrySeconds-parry,0,.06f)*Ease(parry,0,.075f);
             point=Vector3.Lerp(point,new Vector3(.21f*width,-.12f,.48f),brace);
             turn=Quaternion.Slerp(turn,Quaternion.Euler(-26,-63,-68),brace);

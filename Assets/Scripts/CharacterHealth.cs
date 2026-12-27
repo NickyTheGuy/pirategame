@@ -44,6 +44,15 @@ namespace PirateGame
         internal float FallenFor => Dead ? RespawnSeconds-Remaining : 0;
         internal Vector3 Travel => new(direction.x,0,direction.y);
 
+        // Travel points into the victim, in the same deck frame as facing.
+        internal static int MeleeDamage(int points,bool guarding,float facing,Vector3 travel)
+        {
+            travel.y=0;
+            if(!guarding || Vector3.Dot(Quaternion.Euler(0,facing,0)*Vector3.forward,-travel.normalized)<.5f)
+                return points;
+            return Mathf.RoundToInt(points*.75f);
+        }
+
         internal void Damage(int points,Vector3 travel=default)
         {
             if (Dead || points <= 0) return;
@@ -92,18 +101,18 @@ namespace PirateGame
         // the projectile hit radius separate from walking clearance.
         internal const float Spacing=.64f;
 
-        internal static bool Blocks(Vector3 from, Vector3 to, Vector3 feet)
+        internal static bool Blocks(Vector3 from, Vector3 to, Vector3 feet,float clearance=Spacing)
         {
             if(Mathf.Min(from.y,to.y)>=feet.y+Height || Mathf.Max(from.y,to.y)<=feet.y-Height) return false;
             var offset=new Vector2(from.x-feet.x,from.z-feet.z);
             var step=new Vector2(to.x-from.x,to.z-from.z);
-            if(step.sqrMagnitude<1e-10f) return offset.sqrMagnitude<Spacing*Spacing;
+            if(step.sqrMagnitude<1e-10f) return offset.sqrMagnitude<clearance*clearance;
             // Sweep the whole step, including throws. An overlapping spawn
             // may move out, but never through the other sailor to get out.
             float approach=-Vector2.Dot(offset,step);
             if(approach<=0) return false;
             var nearest=offset+step*Mathf.Min(1,approach/step.sqrMagnitude);
-            return nearest.sqrMagnitude<Spacing*Spacing;
+            return nearest.sqrMagnitude<clearance*clearance;
         }
     }
 }

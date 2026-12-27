@@ -14,7 +14,12 @@ namespace PirateGame
         internal static float ReloadTime(Item kind) => Stack.IsMusket(kind) ? MusketReload : ReloadSeconds;
         internal const float CutSeconds=.60f, CutContact=.23f;
         internal bool WeaponDrawn => Stack.IsWeapon(InHand);
-        internal bool SightingFirearm => Stack.IsFirearm(InHand) && (testSight || Mouse.current?.rightButton.isPressed==true);
+        const byte GuardButton=64;
+        bool testGuard;
+        bool RightHeld => testSight || Mouse.current?.rightButton.isPressed==true;
+        internal bool SightingFirearm => Stack.IsFirearm(InHand) && RightHeld &&
+            (!Stack.IsMusket(InHand) || !Bag[Equipped].Spent);
+        static bool CanGuard(Item kind,bool spent) => Stack.IsCutlass(kind) || Stack.IsMusket(kind) && spent;
         internal const float ParrySeconds=.38f;
         const float ParryRecovery=.78f;
         enum FirearmAction : byte { Select, Fire, Reload, Parry }
@@ -33,7 +38,10 @@ namespace PirateGame
             public Item Kind;
             // Fourth byte before Remaining. The second pair of strokes takes a
             // different path to the same hit, including on the observer's rig.
-            public bool Spent, Backhand, SecondPair;
+            public bool Spent, Backhand;
+            byte pose;
+            public bool SecondPair { get=>(pose&1)!=0; set=>pose=(byte)((pose&~1)|(value ? 1 : 0)); }
+            public bool Guarding { get=>(pose&2)!=0; set=>pose=(byte)((pose&~2)|(value ? 2 : 0)); }
             public float Remaining, Pitch, Thrust;
         }
 
@@ -49,6 +57,10 @@ namespace PirateGame
         void RequestFirearm(FirearmAction action)
         {
             if(Bag==null || !Playing) return;
+            // A duplicate click on discharge or a held trigger during reloading
+            // must not turn an attempted shot into an unintended bayonet jab.
+            if(action==FirearmAction.Fire && Stack.IsMusket(InHand) && RightHeld &&
+                Bag[Equipped].Spent && !crew[LocalId].Weapon.Guarding) return;
             var input=new FirearmInput {
                 Slot=Stack.Drawn(InHand) ? Equipped : -1, Action=action, Revision=Bag.Revision, Aiming=SightingFirearm,
                 Direction=eyes ? eyes.transform.forward : Quaternion.Euler(pitch,command.Yaw,0)*Vector3.forward
@@ -103,6 +115,7 @@ namespace PirateGame
             {
                 if(!Stack.IsFirearm(player.Weapon.Kind) || !player.Bag[k].Spent || player.Weapon.Remaining>0) return false;
                 player.Weapon.Remaining=ReloadTime(player.Weapon.Kind);
+                player.Weapon.Guarding=false;
                 return true;
             }
             if(input.Action!=FirearmAction.Fire || !(Mathf.Abs(input.Direction.sqrMagnitude-1)<.002f)) return false;
@@ -110,6 +123,7 @@ namespace PirateGame
             if(cutting || Stack.IsMusket(player.Weapon.Kind) && !input.Aiming)
             {
                 player.Weapon.Remaining=0;
+                player.Weapon.Guarding=false;
                 player.Weapon.Thrust=player.MeleeCooldown=cutting ? CutSeconds : ThrustSeconds;
                 if(cutting)
                 {
@@ -174,7 +188,9 @@ namespace PirateGame
             if(player.Key<0) return;
             ref var state=ref player.Weapon;
             state.Pitch=player.Input.Pitch;
-            if(id==sailing.Ship.Pilot || Battery.Held(id)>=0 || player.Health.Disabled || WorkingCaptain(id))
+            state.Guarding=false;
+            if(id==sailing.Ship.Pilot || Battery.Held(id)>=0 || player.Health.Disabled || WorkingCaptain(id) ||
+                cargo.Load(id)!=null || player.Aid.Target!=0)
             {
                 state.Remaining=state.Thrust=0;
                 return;
@@ -187,16 +203,26 @@ namespace PirateGame
                 if(previous>contact && state.Thrust<=contact)
                     ResolveAttack(id,player,player.ThrustAim,true);
             }
-            if(state.Remaining<=0) return;
-            state.Remaining=state.Remaining<=dt+.0001f ? 0 : state.Remaining-dt;
-            if(state.Remaining>0 || Stack.IsCutlass(state.Kind)) return;
-            player.Bag.SetSpent(player.Key,false);
-            state.Spent=false;
+            if(state.Remaining>0)
+            {
+                state.Remaining=state.Remaining<=dt+.0001f ? 0 : state.Remaining-dt;
+                if(state.Remaining==0 && !Stack.IsCutlass(state.Kind))
+                {
+                    player.Bag.SetSpent(player.Key,false);
+                    state.Spent=false;
+                }
+            }
+            // Parry is a single press. Holding after the timed window gives
+            // ordinary protection without restarting either clock.
+            state.Guarding=(player.Input.Buttons&GuardButton)!=0 && Time.time-player.LastInput<=.25f &&
+                state.Thrust==0 && CanGuard(state.Kind,state.Spent) &&
+                (state.Remaining==0 || Stack.IsCutlass(state.Kind) && state.Remaining<=ParrySeconds-.06f);
         }
 
         void FirearmControls(Keyboard keys,Mouse mouse)
         {
             if(!WeaponDrawn || waitingMove || Shipyard.IsOpen || keys.eKey.isPressed || keys.qKey.isPressed) return;
+            if(mouse.rightButton.isPressed && CanGuard(InHand,Bag[Equipped].Spent)) command.Buttons|=GuardButton;
             if(Stack.IsCutlass(InHand) && mouse.rightButton.wasPressedThisFrame) RequestFirearm(FirearmAction.Parry);
             else if(Stack.IsFirearm(InHand) && keys.rKey.wasPressedThisFrame) RequestFirearm(FirearmAction.Reload);
             else if(mouse.leftButton.wasPressedThisFrame) RequestFirearm(FirearmAction.Fire);
@@ -231,7 +257,7 @@ namespace PirateGame
             var state=player.Weapon;
             if(local)
             {
-                if(state.Kind!=InHand) state.Remaining=state.Thrust=0;
+                if(state.Kind!=InHand) { state.Remaining=state.Thrust=0; state.Guarding=false; }
                 state.Kind=WeaponDrawn ? InHand : Item.Empty;
                 if(WeaponDrawn) state.Spent=Bag[Equipped].Spent;
             }
@@ -244,7 +270,7 @@ namespace PirateGame
                 player.Display=new FirearmView(eyes,local ? null : player.Figure,transform);
             }
             player.Display?.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
-                local && SightingFirearm,state.Backhand,state.SecondPair);
+                local && SightingFirearm,state.Backhand,state.SecondPair,state.Guarding);
         }
     }
 }
