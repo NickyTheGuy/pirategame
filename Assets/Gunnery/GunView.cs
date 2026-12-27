@@ -303,6 +303,7 @@ namespace PirateGame.Gunnery
                     if (model.Root.gameObject.activeSelf!=near) model.Root.gameObject.SetActive(near);
                     if (!near) continue;
                     if(returning) model.Stand();
+                    model.ShowCuts(hand.Wounds,session.Melee.Blood);
                     if(hand.Health.Dead && model.Settled)
                     {
                         // Finish any cloud already drifting off this watchman's muzzle.
@@ -316,7 +317,7 @@ namespace PirateGame.Gunnery
                         ? GunLoading.British(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
                     model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
-                        hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f);
+                        hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions);
                     if(hand.FiredAt>0 && model.Musket && !returning && sea.Time-hand.FiredAt<.5f)
                         b.reports[j]??=new RifleReport(transform,model.Musket);
                     b.reports[j]?.Draw(eyes.transform,sea,model.Musket,hand.FiredAt,returning,

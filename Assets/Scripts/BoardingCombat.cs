@@ -329,15 +329,27 @@ namespace PirateGame
             var offset=guard.Feet-here;
             if(!guard.Health.Dead && Connects(cut.Direction,offset,PatrolRange.CutReach+.1f))
             {
-                int damage=CharacterHealth.MeleeDamage(PatrolRange.CutDamage(Item.Cutlass),
-                    Blocking(guard.Action),guard.Facing,offset);
-                guard.Health.Damage(damage,offset);
-                CombatSound(CombatCue.Cut,crossing.Here(guard.Feet+Vector3.up));
+                int full=PatrolRange.CutDamage(Item.Cutlass);
+                int damage=CharacterHealth.MeleeDamage(full,Blocking(guard.Action),guard.Facing,offset);
+                float across=pirate.Action==TaskAtSea.Chop ? 0 : pirate.Action==TaskAtSea.Backcut ? .55f : -.55f;
+                // Hires aim their committed cut at the torso. Express the
+                // contact in the defender's facing, like the player trace.
+                var stroke=damage<full ? PatrolRange.Stroke.Block : pirate.Action==TaskAtSea.Chop ?
+                    PatrolRange.Stroke.Chop : pirate.Action==TaskAtSea.Backcut ? PatrolRange.Stroke.Return : PatrolRange.Stroke.Cut;
+                var axis=Vector3.ProjectOnPlane(offset,Vector3.up).normalized;
+                var entry=Vector3.up*(across==0 ? 1.46f : 1.25f)-axis*.26f+
+                    Vector3.Cross(Vector3.up,axis)*(.16f*across);
+                var local=Quaternion.Euler(0,-guard.Facing,0);
+                guard.TakeBlade(damage,offset,across,stroke,new BulletMark(local*entry,local*axis));
+                var at=guard.Feet+entry;
+                if(damage<full) at=guard.Feet+Vector3.up*1.32f-offset.normalized*.38f;
+                CombatSound(damage<full ? CombatCue.BlockedCut : CombatCue.Cut,crossing.Here(at),attacker:slot);
                 if(guard.Health.Dead) guard.Reaction=default;
                 var hand=Hands.Find(pirate.Recruit);
                 hand.RecordWork(Duty.Sailor,SlashInterval);
                 hand.RecordService(SlashInterval);
             }
+            else CombatSound(CombatCue.MissedCut,pirate.Feet+Vector3.up);
             cut=default;
             return true;
         }
@@ -496,11 +508,12 @@ namespace PirateGame
             return found!=0;
         }
 
-        void WoundBoarder(ulong id,int damage,Vector3 d)
+        void WoundBoarder(ulong id,int damage,Vector3 d,bool melee=false)
         {
             if(crew.TryGetValue(id,out var sailor))
             {
-                sailor.Health.Damage(damage,d);
+                if(melee) sailor.Health.MeleeHit(damage,d);
+                else sailor.Health.Damage(damage,d);
                 if(sailor.Health.Dead) ReleaseSailor(id,sailor);
                 return;
             }
@@ -508,7 +521,8 @@ namespace PirateGame
             {
                 if(id!=CrewWatch.Id(i)) continue;
                 ref var p=ref Watch.Poses[i];
-                p.Health.Damage(damage,d);
+                if(melee) p.Health.MeleeHit(damage,d);
+                else p.Health.Damage(damage,d);
                 if(p.Health.Dead) Hull.Release(id);
             }
         }
@@ -625,12 +639,16 @@ namespace PirateGame
             var offset=feet-crossing.Here(guard.Feet);
             if(alive) guard.BladeSpace=Measure(offset.magnitude);
             if(now<strike.Contact) return true;
+            var cue=CombatCue.MissedThrust;
+            var at=crossing.Here(guard.Feet)+Vector3.up;
             if(alive)
             {
                 if(MusketConnects(guard.Action,strike.Direction,offset))
                 {
+                    at=feet+Vector3.up;
                     if(Deflected(strike.Target,offset,now))
                     {
+                        cue=CombatCue.Parry;
                         guard.Action=TaskAtSea.Recoil;
                         guard.ActionStart=now;
                         thrust[i]=now+ThrustInterval;
@@ -639,15 +657,19 @@ namespace PirateGame
                     {
                         StrikeBoarder(strike.Target,offset);
                         defence[i].Kick=new Backstep(crossing.Direction(offset));
-                        CombatSound(CombatCue.Stock,feet+Vector3.up);
+                        cue=CombatCue.Stock;
                     }
                     else
                     {
-                        WoundBoarder(strike.Target,ThrustDamage(strike.Target,offset),offset);
-                        CombatSound(CombatCue.Stab,feet+Vector3.up);
+                        int damage=ThrustDamage(strike.Target,offset);
+                        WoundBoarder(strike.Target,damage,offset,true);
+                        cue=damage<PatrolRange.BayonetDamage ? CombatCue.BlockedThrust : CombatCue.Stab;
                     }
                 }
             }
+            if(cue is CombatCue.Parry or CombatCue.BlockedThrust)
+                at+=Vector3.up*.38f-offset.normalized*.58f;
+            CombatSound(cue,at,attacker:i,defender:strike.Target);
             strike=default;
             return true;
         }

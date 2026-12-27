@@ -26,8 +26,8 @@ namespace PirateGame
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
-            // The helm accepts anchor orders and the crew snapshot carries the anchor state.
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 38, EnableSceneManagement = false };
+            // This build combines anchor state and orders with replicated blade wounds.
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 40, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }

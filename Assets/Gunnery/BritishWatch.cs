@@ -8,6 +8,32 @@ namespace PirateGame.Gunnery
     {
         internal enum WatchRole : byte { Captain, Shipwright, Gunner, Rifleman }
 
+        // Four bytes per cut. Angles are measured across the surface facing
+        // the attacker. A blocked hit flinches without opening a new cut.
+        internal enum Stroke : sbyte { None, Block, Cut=-30, Return=28, Chop=-64, Level=6, Jab=90 }
+
+        internal struct BladeMark
+        {
+            internal BulletMark Line;
+            internal Stroke Stroke;
+        }
+
+        // At 35+ damage per clean hit a watchman can take at most three.
+        // Keep all three in the watch snapshot, including the finishing blow.
+        internal struct BladeWounds
+        {
+            internal BladeMark First,Second,Third;
+            internal BulletMark Latest=>Third.Stroke!=Stroke.None ? Third.Line :
+                Second.Stroke!=Stroke.None ? Second.Line : First.Line;
+
+            internal void Add(BladeMark mark)
+            {
+                if(!First.Line.Present) First=mark;
+                else if(!Second.Line.Present) Second=mark;
+                else Third=mark;
+            }
+        }
+
         // Between gun ports, mirrored to the threatened broadside. Metres in each hull.
         static readonly Vector3[][] RiflePosts = {
             new Vector3[] { new(1.94f,0,.75f) },
@@ -20,6 +46,7 @@ namespace PirateGame.Gunnery
         {
             internal Vector3 Feet;
             internal CharacterHealth Health;
+            internal BladeWounds Wounds;
             internal CrewReaction Reaction;
             internal short Facing;
             internal TaskAtSea Action;
@@ -32,6 +59,14 @@ namespace PirateGame.Gunnery
             internal float FiredAt, ActionStart;
             internal float Crouch(float now) => Boarding.Crouch(Action,now-ActionStart);
             internal Item InHand(bool boarded) => Role==WatchRole.Rifleman || boarded ? Weapon : Item.Empty;
+
+            internal void TakeBlade(int damage,Vector3 travel,float across,Stroke stroke,BulletMark line)
+            {
+                if(Health.Dead) return;
+                if(Health.HP==CharacterHealth.Maximum) Wounds=default;
+                Wounds.Add(new BladeMark { Stroke=stroke, Line=stroke==Stroke.Block ? default : line });
+                Health.MeleeHit(damage,travel,across);
+            }
         }
         internal readonly Watchman[][] Watch = new Watchman[PatrolBrig.Count][];
         internal readonly RifleLine[] Lines = new RifleLine[PatrolBrig.Count];
@@ -273,6 +308,8 @@ namespace PirateGame.Gunnery
                 }
 
                 if(brig.Boarded) continue; // Boarding combat owns movement and aim.
+                // A cast-off can happen while the last reaction is still fading.
+                sailor.Health.StepMelee(dt,false);
                 bool gunner=sailor.Role==WatchRole.Gunner;
                 bool rifle=sailor.Role==WatchRole.Rifleman;
                 if(gunner) home.x=Mathf.Sign(feet.x)*Mathf.Abs(home.x);

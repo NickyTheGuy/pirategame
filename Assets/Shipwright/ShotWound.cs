@@ -1,13 +1,43 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using PirateGame.Gunnery;
 
 namespace PirateGame.Shipwright
 {
     internal sealed partial class PirateModel
     {
         ShotWound stain;
+        ShotWound cutA,cutB,cutC;
+        BulletMark struck;
         internal bool Wounded => stain && stain.gameObject.activeSelf && stain.Ready;
+        internal int VisibleCuts => (cutA && cutA.Visible ? 1 : 0)+(cutB && cutB.Visible ? 1 : 0)+
+            (cutC && cutC.Visible ? 1 : 0);
+
+        internal void ShowCuts(in PatrolRange.BladeWounds cuts,bool show)
+        {
+            struck=cuts.Latest;
+            Cut(ref cutA,cuts.First,show);
+            Cut(ref cutB,cuts.Second,show);
+            Cut(ref cutC,cuts.Third,show);
+        }
+
+        void Cut(ref ShotWound patch,PatrolRange.BladeMark mark,bool show)
+        {
+            if(!mark.Line.Present)
+            {
+                if(patch && patch.gameObject.activeSelf) patch.gameObject.SetActive(false);
+                return;
+            }
+            if(!patch)
+            {
+                var node=new GameObject("Blade wound");
+                node.transform.SetParent(body.transform,false);
+                patch=node.AddComponent<ShotWound>();
+            }
+            patch.Show(body,Root,mark.Line,mark.Stroke);
+            patch.Visible=show;
+        }
 
         internal void ShowWound(BulletMark mark)
         {
@@ -33,6 +63,12 @@ namespace PirateGame.Shipwright
     {
         Mesh patch;
         Material blood;
+        SkinnedMeshRenderer coat;
+        internal bool Visible
+        {
+            get=>gameObject.activeSelf && coat.enabled && Ready;
+            set { if(coat.enabled!=value) coat.enabled=value; }
+        }
         int key;
         internal BulletMark Mark { get; private set; }
         internal bool Ready => patch && patch.vertexCount>0 && blood && blood.shader.isSupported;
@@ -66,23 +102,26 @@ namespace PirateGame.Shipwright
 
         static float Miss(Vector3 p) => p.x*p.x+p.y*p.y;
 
-        internal void Show(SkinnedMeshRenderer source,Transform root,BulletMark mark)
+        internal void Show(SkinnedMeshRenderer source,Transform root,BulletMark mark,
+            PatrolRange.Stroke stroke=PatrolRange.Stroke.None)
         {
-            if(gameObject.activeSelf && key==mark.Key) return;
+            bool cut=stroke!=PatrolRange.Stroke.None;
+            int identity=mark.Key | ((int)stroke<<24);
+            if(gameObject.activeSelf && key==identity) return;
             gameObject.SetActive(true);
-            var hitAt=Time.time+Gunnery.GunEffects.FlashAt;
+            var hitAt=Time.time+(cut ? 0 : GunEffects.FlashAt);
             Mark=mark;
-            if(key==mark.Key)
+            if(key==identity)
             {
                 blood.SetFloat("_HitAt",hitAt);
                 return;
             }
-            key=mark.Key;
+            key=identity;
             var mesh=source.sharedMesh;
             if(!patch)
             {
                 patch=new Mesh { name="Wound on "+mesh.name };
-                var coat=gameObject.AddComponent<SkinnedMeshRenderer>();
+                coat=gameObject.AddComponent<SkinnedMeshRenderer>();
                 coat.bones=source.bones;
                 coat.rootBone=source.rootBone;
                 coat.shadowCastingMode=ShadowCastingMode.Off;
@@ -124,7 +163,8 @@ namespace PirateGame.Shipwright
             var uv=new List<Vector3>();
             var indices=new List<int>();
             var remap=new int[points.Length];
-            var region=new Bounds(centre-Vector3.up*.045f,new Vector3(.26f,.36f,.28f));
+            var region=new Bounds(centre-Vector3.up*.045f,cut ? new Vector3(.45f,.54f,.28f) :
+                new Vector3(.26f,.36f,.28f));
             for(int i=0;i<faces.Length;i+=3)
             {
                 var a=points[faces[i]];
@@ -154,6 +194,7 @@ namespace PirateGame.Shipwright
             patch.boneWeights=skin.ToArray();
             patch.SetTriangles(indices,0);
             blood.SetFloat("_Seed",mark.Key%137);
+            blood.SetFloat("_Stroke",(int)stroke);
             blood.SetFloat("_HitAt",hitAt);
         }
     }

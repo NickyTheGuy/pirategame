@@ -152,8 +152,9 @@ namespace PirateGame
             if(view) view.Capture("MusketStock");
             Verify(target[0].Health.HP==85 && target[0].Health.Staggered && !Bag[4].Spent,"loaded stock deals 15");
             yield return new WaitForSeconds(.52f);
-            Verify(me.Pose.Feet.z<stockStart-.15f && target[0].Feet.z>here.z+.27f &&
-                !target[0].Health.Disabled && !me.Weapon.Stock,"separate and recover after stock");
+            Verify(me.Pose.Feet.z<stockStart-.15f && target[0].Feet.z>here.z+.27f && target[0].Feet.z<=here.z+.35f &&
+                !target[0].Health.Disabled && !me.Weapon.Stock && target[0].Health.Travel==Vector3.zero &&
+                !target[0].Wounds.Latest.Present,"one stock shove, no blade wound or lingering impulse");
             target[0].Feet=here;
             me.Pose.Feet=here-Vector3.forward*1.22f;
             yield return new WaitForSeconds(.22f);
@@ -178,6 +179,7 @@ namespace PirateGame
                 !Bag[4].Spent,"one loaded thrust deals 35 without a bullet hole");
             yield return new WaitForSeconds(.48f);
             target[0].Health=default;
+            target[0].Feet=here;
             me.Pose.Feet=DeckLayout.Spawn(LocalId);
             pitch=5;
             testSight=true;
@@ -307,13 +309,24 @@ namespace PirateGame
                 Verify(weapon.Display.WristGap<.006f,"both wrists seated on guarding musket");
                 view.Capture("CrewMusketGuard");
             }
+            // The observer's captures can take longer than the owner's wait.
+            // Signal readiness with a replicated draw, as in SharedCutlass.
+            if(!won) Equip(2);
             if(won)
             {
+                while(other.Weapon.Kind!=Item.Flintlock && Time.realtimeSinceStartup<limit) yield return null;
+                Verify(other.Weapon.Kind==Item.Flintlock,"observer saw the empty musket guard");
                 testSight=testGuard=false;
                 RequestFirearm(FirearmAction.Fire);
                 RequestFirearm(FirearmAction.Fire);
             }
-            while(weapon.Thrusts==0 && Time.realtimeSinceStartup<limit) yield return null;
+            bool sawTrail=false;
+            while(weapon.Thrusts==0 && Time.realtimeSinceStartup<limit)
+            {
+                yield return null;
+                if(view && steel.TrailSegments>0) sawTrail=true;
+            }
+            if(view && HasFlag("-meleeTest")) Verify(sawTrail,"both players see the bayonet trail");
             Verify(weapon.Thrusts==1 && me.Health.HP==100 && other.Health.HP==100,"one thrust, friendly crew safe");
             yield return new WaitForSeconds(.78f);
             if(won) RequestFirearm(FirearmAction.Reload);

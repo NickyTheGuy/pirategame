@@ -127,7 +127,8 @@ namespace PirateGame
                 return p.y < 0 ? Hold : Mathf.Max(Floor(p.z),Crossing.Fight.Footing(p.x,p.z));
             }
 
-            public void Step(ref Vector3 feet, Vector3 direction, byte buttons, float dt, int empty = 0)
+            public void Step(ref Vector3 feet, Vector3 direction, byte buttons, float dt, int empty = 0,
+                Vector3 impulse=default)
             {
                 int down = buttons & ~pressed;
                 pressed = buttons;
@@ -135,7 +136,7 @@ namespace PirateGame
                 bool grounded = feet.y <= Surface(feet) || riding && vertical==0;
                 bool stairs = Opening(feet.x,feet.z);
                 float speed = (buttons & Sprint) != 0 ? Speed * SprintFactor : Speed;
-                Vector3 delta = direction * (speed * dt);
+                Vector3 delta = direction * (speed * dt)+impulse;
                 if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
                 if (delta.x != 0 && CanMove(feet,feet.x+delta.x,feet.z,empty) &&
                     Blocked?.Invoke(feet,feet+Vector3.right*delta.x) != true) feet.x += delta.x;

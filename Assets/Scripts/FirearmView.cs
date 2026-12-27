@@ -23,6 +23,23 @@ namespace PirateGame
         internal bool Visible=>root.gameObject.activeSelf;
         internal bool HandlingSound=>sound.Handling;
         internal Item Shown=>shown;
+        internal MeleeImpact Impact;
+        bool sweeping;
+
+        internal void TraceEdge(GunEffects steel)
+        {
+            if(sweeping && Visible) steel.Trace(root,shown);
+        }
+
+        internal Vector3 GuardPoint(bool parry) =>
+            root.TransformPoint(0,0,Stack.IsMusket(shown) ? .73f : parry ? .26f : .46f);
+
+        internal void Flinch(Vector3 local)
+        {
+            if(local==Vector3.zero) return;
+            root.localPosition+=new Vector3(.047f*local.x,-.037f*local.magnitude,.057f*local.z);
+            root.localRotation=Quaternion.Euler(-7*local.z,5*local.x,-8*local.x)*root.localRotation;
+        }
 
         public FirearmView(Camera camera,DeckView.Shipmate player,Transform parent)
         {
@@ -156,6 +173,7 @@ namespace PirateGame
         internal void Draw(Item kind,bool spent,float remaining,float thrust,float pitch,Ocean.Frame sea,bool sight,
             bool backhand=false,bool secondPair=false,bool guarding=false,bool stock=false)
         {
+            sweeping=false;
             if(kind==Item.Empty)
             {
                 effects.DrawPistol(eyes.transform,sea);
@@ -261,6 +279,9 @@ namespace PirateGame
         void LongArm(float pitch,float settle,float lift,float kick,float thrust,bool stock)
         {
             float age=DeckSession.ThrustSeconds-thrust;
+            if(thrust>0 && !Impact.Parried) age=Impact.PoseAge(age,DeckSession.ContactDelay);
+            sweeping=!stock && thrust>0 && age<=DeckSession.ContactDelay;
+            thrust=DeckSession.ThrustSeconds-age;
             float jab=Mathf.SmoothStep(0,1,age/DeckSession.ContactDelay)*Mathf.SmoothStep(0,1,thrust/.41f);
             // Turn the barrel out before punching the heel of the stock
             // forward. Both wrists travel with the same rigid musket.

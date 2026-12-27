@@ -13,6 +13,16 @@ namespace PirateGame
         internal Vector3 Outward => Quaternion.Euler(0,bearing*(360f/256),0)*Vector3.forward;
         internal Vector3 Centre => Vector3.up*(height/128f) +
             Vector3.Cross(Vector3.up,Outward)*((across-128)/400f);
+        // Approximate the surface from the centre line. The flinch follows
+        // the hurt side in body space, independently of the push along travel.
+        internal Vector3 Stagger(float weight)
+        {
+            if(!Present || weight==0) return default;
+            var point=Centre+Outward*.16f;
+            float low=Mathf.InverseLerp(1.6f,.75f,point.y);
+            return new Vector3(Mathf.Clamp(point.x/.165f,-1,1),low,
+                Mathf.Clamp(point.z/.16f,-1,1))*weight;
+        }
 
         internal BulletMark(Vector3 entry,Vector3 travel)
         {
@@ -56,6 +66,41 @@ namespace PirateGame
             if(!guarding || Vector3.Dot(Quaternion.Euler(0,facing,0)*Vector3.forward,-travel.normalized)<.5f)
                 return points;
             return Mathf.RoundToInt(points*.75f);
+        }
+
+        // While standing, the otherwise idle cannon/fall vector carries the
+        // direction and seconds left in a melee reaction. No stun or extra bytes.
+        const float FlinchSeconds=.32f, PushSeconds=.14f, PushMetres=.24f;
+        internal void MeleeHit(int points,Vector3 travel,float across=0)
+        {
+            Damage(points,travel);
+            if(Disabled || points<=0) return;
+            var line=new Vector2(travel.x,travel.z);
+            direction=(line+new Vector2(line.y,-line.x)*across).normalized*FlinchSeconds;
+        }
+
+        internal Vector3 Flinch
+        {
+            get
+            {
+                if(Disabled || direction==Vector2.zero) return default;
+                float age=FlinchSeconds-direction.magnitude;
+                float weight=Mathf.SmoothStep(0,1,age/.08f)*Mathf.SmoothStep(1,0,(age-.08f)/.24f);
+                return Travel.normalized*weight;
+            }
+        }
+
+        internal Vector3 StepMelee(float dt,bool knockback)
+        {
+            if(Disabled || direction==Vector2.zero) return default;
+            float before=direction.magnitude;
+            float after=Mathf.Max(0,before-dt);
+            var line=Travel/before;
+            direction*=after/before;
+            if(!knockback) return default;
+            float Left(float t) => Mathf.Clamp01((t-FlinchSeconds+PushSeconds)/PushSeconds);
+            float a=Left(before), b=Left(after);
+            return line*(PushMetres*(a*a-b*b));
         }
 
         internal void Damage(int points,Vector3 travel=default)
@@ -109,12 +154,20 @@ namespace PirateGame
             if (Dead || before == 0) return default;
             if(Staggered)
             {
-                if(Remaining==0) wounds&=DamageMask;
-                return Travel*(ShoveMetres*(before*before-Remaining*Remaining)/(StaggerSeconds*StaggerSeconds));
+                var shove=Travel*(ShoveMetres*(before*before-Remaining*Remaining)/(StaggerSeconds*StaggerSeconds));
+                // The blade reaction reuses this field once the stagger ends.
+                if(Remaining==0)
+                {
+                    wounds&=DamageMask;
+                    direction=default;
+                }
+                return shove;
             }
             float Left(float clock) => Mathf.Clamp01(1 - (StunSeconds - clock) / ThrowSeconds);
             float a = Left(before), b = Left(Remaining);
-            return new Vector3(direction.x,0,direction.y) * (ThrowMetres * (a*a - b*b));
+            var delta=Travel*(ThrowMetres*(a*a-b*b));
+            if(Remaining==0) direction=default;
+            return delta;
         }
     }
 
