@@ -28,7 +28,7 @@ namespace PirateGame.Gunnery
         }
 
         // Distances from the mounted grip to the tips of the six weapon meshes.
-        static Vector3 Tip(Item kind) => kind switch {
+        internal static Vector3 Tip(Item kind) => kind switch {
             Item.Cutlass=>new(0,.0371f,.676f),
             Item.FineCutlass=>new(0,.0641f,.710f),
             Item.OfficerCutlass=>new(0,.0774f,.724f),

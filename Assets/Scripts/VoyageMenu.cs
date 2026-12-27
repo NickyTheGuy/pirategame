@@ -35,6 +35,12 @@ namespace PirateGame
         public void Initialize(VoyageConnection connection)
         {
             voyage = connection;
+            if(DeckSession.DuelMode)
+            {
+                Bindings[3]=("Evade","Left Alt + direction");
+                Bindings[4]=("Start / retry duel","F / R");
+                Bindings[7]=("Cut / charge","Tap / hold left click");
+            }
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
             // macOS can remember a window's render size even after entering fullscreen.
             if (Screen.fullScreen && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-screen-width") < 0)

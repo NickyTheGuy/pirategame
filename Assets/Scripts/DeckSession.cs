@@ -123,7 +123,7 @@ namespace PirateGame
         public int NearbyGun => Playing && !BoardingActive && !StationLocked && crew.TryGetValue(LocalId, out var me)
             && me.Pose.Feet.y == 0 ? Battery.Nearest(me.Pose.Feet) : -1;
         internal bool Surveying => solo && windward && windward.Flying;
-        public bool StationLocked => Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled || WorkingCaptain(LocalId);
+        public bool StationLocked => DuelMode || Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled || WorkingCaptain(LocalId);
         public bool IsSolo => solo;
 
         public Shipwright.ShipwrightPreview Shipyard { get; private set; }
@@ -193,6 +193,7 @@ namespace PirateGame
 
         public void RegisterMessages()
         {
+            if(DuelMode) { RegisterDuel(); return; }
             network.CustomMessagingManager.RegisterNamedMessageHandler(network.IsServer ? PrizeAction : PrizeState,
                 network.IsServer ? ReceiveCargoAction : ReceiveCargo);
             network.CustomMessagingManager.RegisterNamedMessageHandler(network.IsServer ? MoveMessage : BagMessage,
@@ -220,6 +221,7 @@ namespace PirateGame
 
         public void Leave()
         {
+            if(DuelMode) EndDuel();
             cameraKick=Quaternion.identity;
             meleeSuspended=false;
             if(steel) steel.ClearMelee();
@@ -307,6 +309,7 @@ namespace PirateGame
                 if (System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-jackalTest"))
                     route = new JackalWalkTest();
             }
+            if(DuelMode) { BeginDuel(); return; }
             bool frameTest = solo && view && HasFlag("-frameTest");
             freeTestCursor = frameTest || crouchTest || (solo && (HasFlag("-flagTest") || HasFlag("-meleeTest")));
             bool broadside = HasFlag("-broadsideTest");
@@ -433,6 +436,7 @@ namespace PirateGame
                 sentRevision = 0; // Include the complete plank history for a new sailor.
                 nextRoster=0;
                 crew[e.ClientId] = JoinDeck(e.ClientId);
+                if(DuelMode) { if(crew.Count==1) ResetDuel(e.ClientId); return; }
                 if (HasFlag("-inventoryTest")) StageRepairTest(e.ClientId);
                 if (HasFlag("-musketTest") || HasFlag("-cutlassTest")) crew[e.ClientId].Pose.Feet=new Vector3(1,DeckLayout.Hold,
                     crew.Count==1 ? 1.41f : 2.83f);
@@ -453,6 +457,8 @@ namespace PirateGame
                     if(sender.IsServer) SetDown(cargo.Load(e.ClientId),sailor.Pose.Feet,sailor.Pose.Yaw);
                     sailor.Display?.Dispose();
                     if(sailor.Model) Destroy(sailor.Model.gameObject);
+                    if(DuelMode && sender.IsServer && e.ClientId==duel.State.Captain)
+                        foreach(var next in crew.Keys) { ResetDuel(next); break; }
                 }
             }
         }
@@ -512,6 +518,7 @@ namespace PirateGame
 
         void FixedUpdate()
         {
+            if(DuelMode) { FixedDuel(); return; }
             if (solo)
             {
                 if (Surveying) return;
@@ -851,6 +858,7 @@ namespace PirateGame
         void Update()
         {
             if (!Playing) return;
+            if(DuelMode) { UpdateDuel(); return; }
             bool suspended=InMenu || Surveying || (Shipyard && Shipyard.IsOpen) || !Melee.Buffer ||
                 (!helmTest && !Application.isFocused);
             if(suspended && !meleeSuspended) RequestFirearm(FirearmAction.CancelBuffer);
@@ -977,6 +985,7 @@ namespace PirateGame
             {
                 Reactions.Pause(solo && (InMenu || Shipyard.IsOpen || Surveying));
                 deckMix.Update(solo && (InMenu || Shipyard.IsOpen || Surveying));
+                if(DuelMode) { DrawDuel(); return; }
                 float blend=1-Mathf.Exp(-24*Time.deltaTime);
                 foreach(var pair in crew)
                 {
