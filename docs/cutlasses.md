@@ -6,7 +6,7 @@ Press **5** to draw your service cutlass. For another grade, go below deck on th
 
 Left click once per swing. Tap right click facing a bayonet to parry just before impact. A successful parry knocks the weapon aside and gives you time to counter with left click. Hold right click to stay in guard and take 25% less damage from frontal melee hits. Holding the button does not repeat the parry. Successive cuts alternate sides. Aim the centre dot at the sailor’s upper body and step close. Use **E** for stations, the chest and aimed repairs while armed. Try a [boarding fight](boarding.md) or launch with `-solo -bayonetDrill` and return to the upper deck after taking a sword. The British practice sailor is just aft of the mast.
 
-[Sea chest](cutlass-chest.png) · [Player view](cutlass-ready.png) · [Swing](cutlass-strike.png)
+[Sea chest](equipment-chest.png) · [Player view](cutlass-ready.png) · [Swing](cutlass-strike.png)
 
 Four successive clicks give a diagonal cut, a rising return, a steep chop and a level backhand. Each has the same reach, contact time and recovery. The other players see the same sequence.
 

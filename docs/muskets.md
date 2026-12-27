@@ -11,7 +11,7 @@ The shared armory stocks one service, one fine and one officer’s musket. The d
 
 **Practice at close range.** Launch with `-solo -bayonetDrill` for a British sparring partner on the Jackal’s upper deck, just aft of the mast on the port side. Collect a musket from the usual place. Aim at the chest, step close and click. The butt deals 15 damage, always leaves at least 1 HP and briefly staggers your opponent. Both fighters move apart. Try a thrust from the resulting distance. Neither attack spends a shot. The partner returns ten seconds after death once the spot is clear. During [boarding](boarding.md#tactical-boarding), watch for the same counter from defenders.
 
-[Sea chest](musket-chest.png) · [Firing from the shoulder](musket-shot.png) · [Bayonet thrust](musket-thrust.png)
+[Sea chest](equipment-chest.png) · [Firing from the shoulder](musket-shot.png) · [Bayonet thrust](musket-thrust.png)
 
 The deeper report and iron rod distinguish the musket from the pistol. See [firearm sound](flintlocks.md#firearm-sound) for the timing, source credits and listening checks.
 

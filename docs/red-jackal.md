@@ -32,11 +32,13 @@ Press **I** on foot. Each sailor has ten pack spaces, four clothing spaces and f
 
 Select an item and press a matching number to assign it. On deck, press the number to draw or stow. To take off the holster, move both extra pistols to the pack or armory first. Right-click the holster in personal inventory to stow it. The last two keys disappear. Put it in any accessory space to bring back both empty keys. One holster can be worn at a time. Each [pistol](flintlocks.md) keeps its own loaded state, even when moved.
 
+[Starting equipment](equipment.png) · [Holster and spare pistols in the pack](holster-off.png) · [Hotbar on deck](equipment-bar.png)
+
 The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. With a pistol drawn, hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
 
 The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
 
-![Planks and linen under Cannonballs in the Jackal’s sea chest](repair-supplies.png)
+![Planks and linen under Cannonballs in the Jackal’s sea chest](equipment-chest.png)
 
 | Ship | Armory | Cannonballs | Repairs | Loot |
 | --- | ---: | ---: | ---: | ---: |
