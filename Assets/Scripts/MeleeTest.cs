@@ -191,7 +191,20 @@ namespace PirateGame
             pitch=21;
             Equip(3);
             yield return new WaitForSeconds(.5f);
+            // The cutlass setup is inside the bayonet point. Check the blunt
+            // attack there, then step out to test the blade on the same target.
             RequestFirearm(FirearmAction.Fire);
+            yield return new WaitForSeconds(.12f);
+            yield return new WaitForEndOfFrame();
+            Verify(me.Weapon.Stock && steel.TrailSegments==0,"no blade trail during a stock blow");
+            yield return new WaitForSeconds(.62f);
+            Verify(partner[0].Health.HP==85 && practiceModel.VisibleCuts==0 &&
+                !partner[0].Wounds.Latest.Present,"stock hit leaves no puncture");
+            partner[0].Health=default;
+            partner[0].Feet=start;
+            me.Pose.Feet=start-Vector3.forward*1.63f;
+            RequestFirearm(FirearmAction.Fire);
+            Verify(!me.Weapon.Stock,"step back into bayonet reach");
             yield return new WaitForSeconds(1.8f);
             Verify(partner[0].Wounds.First.Stroke==PatrolRange.Stroke.Jab && practiceModel.VisibleCuts==1 &&
                 partner[0].Health.HP==65 && !partner[0].Health.Bullet.Present,"puncture bleeds without extra damage");
