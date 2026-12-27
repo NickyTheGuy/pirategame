@@ -144,7 +144,7 @@ namespace PirateGame
                 if(shot.Surface==PistolSurface.Air && d.Melee.Miss)
                     Swing(shot.Kind,shot.Origin,player.Weapon.Backhand,local);
                 else if(shot.Surface==PistolSurface.Character && d.Melee.Flesh)
-                    Play("Strike",shot.Point,.21f,Stack.IsCutlass(shot.Kind) ? 1 : .87f);
+                    Play(shot.Stock ? "Drop" : "Strike",shot.Point,.21f,Stack.IsCutlass(shot.Kind) ? 1 : .87f);
                 else if(shot.Surface==PistolSurface.Wood) Play("Drop",shot.Point,.115f,1.42f);
                 else if(d.Melee.Blade && shot.Surface is PistolSurface.Metal or PistolSurface.Blade)
                     Play("Parry",shot.Point,.17f,1.15f);

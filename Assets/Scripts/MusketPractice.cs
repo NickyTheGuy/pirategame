@@ -31,6 +31,11 @@ namespace PirateGame
                     && !Blocked(0,target.Feet,next)) target.Feet=next;
             }
             target.Reaction.Step(dt);
+            if(target.Health.Staggered)
+            {
+                var push=new DeckLayout.Motion();
+                push.Step(ref target.Feet,target.Health.Step(dt)/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);
+            }
             if(target.Health.Dead)
             {
                 target.Health.Step(dt);
@@ -61,7 +66,8 @@ namespace PirateGame
             practiceModel.ShowWound(target.Health.Bullet);
             practiceModel.ShowCuts(target.Wounds,Melee.Blood);
             var flinch=Melee.Reactions ? Quaternion.Inverse(root.localRotation)*target.Health.Flinch : default;
-            practiceModel.Pose(TaskAtSea.Ready,Sea.Time,dt,target.Reaction,weapon:target.InHand(false),meleeFlinch:flinch);
+            practiceModel.Pose(target.Health.Staggered ? TaskAtSea.Stunned : TaskAtSea.Ready,
+                Sea.Time,dt,target.Reaction,weapon:target.InHand(false),meleeFlinch:flinch);
         }
 
         void EndPractice()

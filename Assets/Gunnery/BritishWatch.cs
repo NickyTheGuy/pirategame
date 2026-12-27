@@ -301,6 +301,8 @@ namespace PirateGame.Gunnery
                 {
                     sailor.Reaction=default;
                     sailor.Action=TaskAtSea.Stunned;
+                    // The boarding passage also checks pirates on this deck.
+                    if(brig.Boarded && sailor.Health.Staggered) continue;
                     Move(index,i,feet+sailor.Health.Step(dt));
                     continue;
                 }

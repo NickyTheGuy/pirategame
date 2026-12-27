@@ -9,7 +9,7 @@ namespace PirateGame
         // Only the authority knows where the round stopped or the blade landed.
         // Flybys are optional. Send confirmed melee outcomes once to all viewers.
         const string SoundMessage="deck.sound";
-        enum CombatCue : byte { Pass, Cut, Stab, Parry, MissedCut, MissedThrust, BlockedCut, BlockedThrust }
+        enum CombatCue : byte { Pass, Cut, Stab, Parry, MissedCut, MissedThrust, BlockedCut, BlockedThrust, Stock }
 
         static bool PassedEar(Vector3 start,Vector3 end,Vector3 feet,out Vector3 at)
         {
@@ -100,6 +100,7 @@ namespace PirateGame
             internal void Combat(CombatCue cue,Vector3 at)
             {
                 if(cue==CombatCue.Pass) Whiz(at);
+                if(d.Melee.Flesh && cue==CombatCue.Stock) Play("Drop",at,.19f,.87f);
                 if(d.Melee.Flesh && cue is CombatCue.Cut or CombatCue.Stab)
                     Play("Strike",at,.16f,cue==CombatCue.Cut ? 1 : .87f);
                 if(d.Melee.Blade && cue is CombatCue.Parry or CombatCue.BlockedThrust or CombatCue.BlockedCut)

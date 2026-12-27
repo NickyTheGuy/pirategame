@@ -379,6 +379,14 @@ namespace PirateGame
         void StepBoarding(float dt)
         {
             var guards=Range.Watch[fight.Ship];
+            // Resolve the last shove even if the boarders just lost.
+            for(int i=0;i<guards.Length;i++)
+            {
+                ref var guard=ref guards[i];
+                if(!guard.Health.Staggered) continue;
+                guard.Action=TaskAtSea.Stunned;
+                ShoveGuard(i,guard.Health.Step(dt));
+            }
             if(!fight.Finished)
             {
                 Defend(dt);
