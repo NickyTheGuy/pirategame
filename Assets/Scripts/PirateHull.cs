@@ -13,7 +13,8 @@ namespace PirateGame
         internal static PirateHull At(int tier) =>
             (all ??= JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Dock/Roster").text).ships)[tier-1];
 
-        public int tier, guns;
+        public int tier, guns, hires, sectionHP, cargo;
+        public string[] defaults;
         public string title, kind;
         public float length, beam, speed, acceleration, halfTurn, fullTurn;
         public Vector3 spawn, helm, chest;
@@ -50,12 +51,14 @@ namespace PirateGame
     {
         const float Hold=-2.49f;
         readonly PirateHull hull;
+        readonly Shipwright.FleetFit fit;
         readonly float q, hatch, foot, command;
         float floor, vertical;
         byte pressed;
-        internal PirateWalk(PirateHull ship,float? landing=null)
+        internal PirateWalk(PirateHull ship,float? landing=null,Shipwright.FleetFit fittings=null)
         {
             hull=ship;
+            fit=fittings;
             floor=landing ?? ship.spawn.y;
             q=ship.QuarterHeight;
             hatch=ship.tier==2 ? -4.788f : ship.tier<6 ? -1.435f : .029f*ship.length;
@@ -82,21 +85,29 @@ namespace PirateGame
             return floor>q*.5f && (z<=hull.quarter || z>=hull.forecastle) ? q : 0;
         }
 
-        bool Clear(float x,float z,float y)
+        internal bool Clear(float x,float z,float y)
         {
             if (Mathf.Abs(y-floor)>.34f || z<-.5f*hull.length+.38f || z>.46f*hull.length ||
                 Mathf.Abs(x)>hull.HalfWidth(z,y)-(y<0 ? 1.04f : .48f)) return false;
             if (y<0)
             {
                 if (z<-(hull.tier==6 ? .334f : .357f)*hull.length+.48f || z>hull.length*.355f-.48f) return false;
-                foreach(var room in hull.rooms)
+                for(int i=0;i<hull.rooms.Length;i++)
+                {
+                    if(fit?.Room(i)==Shipwright.Part.Empty) continue;
+                    var room=hull.rooms[i];
                     if (Mathf.Abs(z-room.z)<1.39f && x*Mathf.Sign(room.x)>Mathf.Abs(room.x)-.92f) return false;
+                }
             }
             if (Mathf.Abs(x)<.33f+hull.beam*.032f)
                 foreach(float mast in hull.masts) if(Mathf.Abs(z-mast)<.29f+hull.beam*.032f) return false;
-            foreach(var cannon in hull.cannons)
+            for(int i=0;i<hull.cannons.Length;i++)
+            {
+                if(fit?.Gun(i)==Shipwright.Part.Empty) continue;
+                var cannon=hull.cannons[i];
                 if (Mathf.Abs(y-cannon.y)<.41f && Mathf.Abs(z-cannon.z)<.66f &&
                     x*Mathf.Sign(cannon.x)>Mathf.Abs(cannon.x)-.75f) return false;
+            }
             return Mathf.Abs(y-hull.helm.y)>.1f || Mathf.Abs(x)>.72f || Mathf.Abs(z-hull.Wheel.z)>.39f;
         }
 

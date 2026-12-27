@@ -28,7 +28,7 @@ namespace PirateGame.Shipwright
             c.Box(0,94,Width,Height-94,Paper);
             c.Text(28,129,32,"Pirate ships",Ink,true,false,true);
             c.Text(268,131,18,"Choose a ship to board it here, on your current heading.",Muted);
-            c.Text(942,131,16,"Crew and refits stay with Red Jackal.",Gold,true);
+            c.Text(942,131,16,"Hires travel with you. Extras stay in reserve.",Gold,true);
             for(int i=0;i<9;i++)
             {
                 var ship=PirateHull.At(i+1);
@@ -38,7 +38,7 @@ namespace PirateGame.Shipwright
                     aboard ? Mint : hot ? Gold : Edge,aboard || hot ? 3 : 2);
                 c.Box(left,y+18,44,25,aboard ? Mint : Ink);
                 c.Text(left+22,y+30,16,"T"+ship.tier,Paper,true,true);
-                c.Text(left+56,y+31,16,ship.guns+" guns",Gold,true);
+                c.Text(left+53,y+31,15,ship.guns+" guns   /   "+ship.hires+" hires",Gold,true);
                 c.Text(left,y+69,25,ship.title,Ink,true,false,true);
                 c.Text(left,y+96,16,ship.kind,Muted);
                 c.Line(left,y+115,x+407,y+115,1,Edge);

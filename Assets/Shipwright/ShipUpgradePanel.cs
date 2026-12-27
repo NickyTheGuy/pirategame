@@ -123,7 +123,7 @@ namespace PirateGame.Shipwright
         void RefreshView()
         {
             if (panel==null) return;
-            ship.style.display=pins.style.display=menu.ManagingShips ? DisplayStyle.None : DisplayStyle.Flex;
+            ship.style.display=pins.style.display=menu.ManagingShips || menu.Outfitting ? DisplayStyle.None : DisplayStyle.Flex;
             for(int i=0;i<portraits.Length;i++)
             {
                 if(menu.ManagingShips && portraits[i]==null)
@@ -139,7 +139,7 @@ namespace PirateGame.Shipwright
                 }
                 if(portraits[i]!=null) portraits[i].style.display=menu.ManagingShips ? DisplayStyle.Flex : DisplayStyle.None;
             }
-            if(menu.ManagingShips) return;
+            if(menu.ManagingShips || menu.Outfitting) return;
             var view=menu.Camera;
             ship.style.left=view.Left;
             ship.style.top=view.Top;

@@ -14,6 +14,8 @@ Shader "PirateGame/CarvedFleet"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float _Distant;
+            float4 _MainCloth, _ForeCloth;
+            float4 _MainCuts[4], _ForeCuts[4];
         CBUFFER_END
         struct Vertex { float3 p : POSITION; half4 tint : COLOR; float2 uv : TEXCOORD0; };
         struct Frag {
@@ -31,6 +33,20 @@ Shader "PirateGame/CarvedFleet"
             f.uv = float3(v.uv, round(v.tint.a * 255) - 1);
             f.tint = v.tint.rgb;
             return f;
+        }
+        half4 Cloth(Frag f)
+        {
+            if(f.uv.z<63) return 1;
+            bool fore=f.uv.z>=127;
+            half4 tint=fore ? _ForeCloth : _MainCloth;
+            clip(tint.a-.5);
+            [unroll] for(int i=0;i<4;i++)
+            {
+                float4 cut=fore ? _ForeCuts[i] : _MainCuts[i];
+                float3 d=f.world-cut.xyz;
+                clip(dot(d,d)-cut.w);
+            }
+            return tint;
         }
         ENDHLSL
         Pass
@@ -52,7 +68,8 @@ Shader "PirateGame/CarvedFleet"
                 #ifndef UNITY_COLORSPACE_GAMMA
                 pigment = SRGBToLinear(pigment);
                 #endif
-                half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Cloth,sampler_Cloth,f.uv.xy,max(f.uv.z,0)).rgb;
+                half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Cloth,sampler_Cloth,f.uv.xy,max(fmod(f.uv.z+1,64)-1,0)).rgb;
+                pigment *= Cloth(f).rgb;
                 if (f.uv.z >= 0) pigment *= grain;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(f.world));
                 half3 sky = half3(.35,.39,.44) * (.87 + .32 * n.y);
@@ -71,7 +88,7 @@ Shader "PirateGame/CarvedFleet"
             HLSLPROGRAM
             #pragma vertex Transform
             #pragma fragment Depth
-            half4 Depth(Frag f) : SV_Target { return 0; }
+            half4 Depth(Frag f) : SV_Target { return Cloth(f); }
             ENDHLSL
         }
     }

@@ -7,6 +7,12 @@
    "guns": 4,
    "length": 19,
    "beam": 5.7,
+   "hires": 2,
+   "sectionHP": 100,
+   "cargo": 6,
+   "defaults": [
+    "Workshop"
+   ],
    "speed": 9.0,
    "acceleration": 1.2,
    "halfTurn": 14.0,
@@ -70,6 +76,13 @@
    "guns": 8,
    "length": 21,
    "beam": 6.06,
+   "hires": 5,
+   "sectionHP": 120,
+   "cargo": 6,
+   "defaults": [
+    "Workshop",
+    "Pumps"
+   ],
    "speed": 10.8,
    "acceleration": 1.1,
    "halfTurn": 12.5,
@@ -158,6 +171,13 @@
    "guns": 12,
    "length": 24.75,
    "beam": 6.52,
+   "hires": 8,
+   "sectionHP": 140,
+   "cargo": 12,
+   "defaults": [
+    "Hold",
+    "Galley"
+   ],
    "speed": 9.8,
    "acceleration": 1.0,
    "halfTurn": 13.0,
@@ -267,6 +287,14 @@
    "guns": 18,
    "length": 28.7,
    "beam": 7.47,
+   "hires": 11,
+   "sectionHP": 180,
+   "cargo": 12,
+   "defaults": [
+    "Infirmary",
+    "Workshop",
+    "Magazine"
+   ],
    "speed": 8.8,
    "acceleration": 0.88,
    "halfTurn": 11.0,
@@ -411,6 +439,14 @@
    "guns": 24,
    "length": 30.9,
    "beam": 8.53,
+   "hires": 15,
+   "sectionHP": 240,
+   "cargo": 18,
+   "defaults": [
+    "Pumps",
+    "Magazine",
+    "Workshop"
+   ],
    "speed": 8.0,
    "acceleration": 0.75,
    "halfTurn": 9.0,
@@ -585,6 +621,15 @@
    "guns": 30,
    "length": 34.8,
    "beam": 10.24,
+   "hires": 19,
+   "sectionHP": 280,
+   "cargo": 42,
+   "defaults": [
+    "Hold",
+    "Galley",
+    "Workshop",
+    "Pumps"
+   ],
    "speed": 7.0,
    "acceleration": 0.5,
    "halfTurn": 6.7,
@@ -795,6 +840,15 @@
    "guns": 38,
    "length": 39.2,
    "beam": 9.79,
+   "hires": 22,
+   "sectionHP": 320,
+   "cargo": 18,
+   "defaults": [
+    "Workshop",
+    "Infirmary",
+    "Pumps",
+    "Magazine"
+   ],
    "speed": 8.5,
    "acceleration": 0.68,
    "halfTurn": 8.2,
@@ -1045,6 +1099,16 @@
    "guns": 50,
    "length": 44.8,
    "beam": 10.74,
+   "hires": 30,
+   "sectionHP": 400,
+   "cargo": 24,
+   "defaults": [
+    "Galley",
+    "Workshop",
+    "Magazine",
+    "Pumps",
+    "Infirmary"
+   ],
    "speed": 7.5,
    "acceleration": 0.5,
    "halfTurn": 6.0,
@@ -1360,6 +1424,17 @@
    "guns": 64,
    "length": 52.4,
    "beam": 13.04,
+   "hires": 38,
+   "sectionHP": 500,
+   "cargo": 36,
+   "defaults": [
+    "Workshop",
+    "Pumps",
+    "Hold",
+    "Galley",
+    "Infirmary",
+    "Magazine"
+   ],
    "speed": 6.5,
    "acceleration": 0.35,
    "halfTurn": 4.5,

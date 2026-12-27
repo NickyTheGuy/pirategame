@@ -186,7 +186,7 @@ namespace PirateGame
         void Respawn(ulong id, Sailor sailor)
         {
             sailor.Pose = new Pose { Feet = sailing.Hull?.spawn ?? FreeSpawn(id,DeckLayout.Spawn(id)) };
-            if(!OnJackal) deckWalk=new PirateWalk(sailing.Hull);
+            if(!OnJackal) deckWalk=new PirateWalk(sailing.Hull,null,Outfit);
             sailor.Motion = new DeckLayout.Motion { Blocked = (from,to) => Blocked(id,from,to) };
             sailor.Health = default;
             sailor.Kick = default;
@@ -198,6 +198,11 @@ namespace PirateGame
             var delta = sailor.Health.Step(dt);
             sailor.Input = new() { Yaw=sailor.Pose.Yaw };
             if (sailor.Health.Dead) return;
+            if(!OnJackal)
+            {
+                deckWalk.Step(ref sailor.Pose.Feet,Vector3.zero,0,dt,delta);
+                return;
+            }
             sailor.Motion.Step(ref sailor.Pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);
         }
     }

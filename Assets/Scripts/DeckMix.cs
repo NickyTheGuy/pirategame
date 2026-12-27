@@ -26,7 +26,7 @@ namespace PirateGame
             readonly DeckSession d;
             readonly Dictionary<string,AudioClip> clips=new();
             readonly AudioSource[] voices=new AudioSource[24];
-            readonly StepTrack[] hands=new StepTrack[Crew.Capacity];
+            StepTrack[] hands=new StepTrack[Crew.Capacity];
             StepTrack[] guards;
             BoardingDeck deck,previous;
             bool paused,ready,boarding;
@@ -198,6 +198,14 @@ namespace PirateGame
                 previous=deck;
                 // Feet are in simulation space, independent of camera smoothing.
                 deck=f.Bridged ? new BoardingDeck(f,d.AuthorityFrame,d.Range.Brigs[f.Ship]) : default;
+                if(hands.Length!=d.Watch.Poses.Length)
+                {
+                    // A smaller crew can leave the last speaker in reserve.
+                    if(speech) speech.Stop();
+                    speech=null;
+                    caller=0;
+                    hands=new StepTrack[d.Watch.Poses.Length];
+                }
                 FollowSpeaker();
                 foreach(var entry in d.crew) Human(entry.Key,entry.Value);
                 ShipSounds();

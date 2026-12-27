@@ -1,0 +1,225 @@
+using System.Collections;
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        IEnumerator FleetServiceTest()
+        {
+            Debug.Log("PG-Test combat and crew");
+            yield return new WaitForSecondsRealtime(1);
+            int[] limits={2,5,8,11,15,19,22,30,38};
+            int[] counts={4,8,12,18,24,30,38,50,64};
+            void Pick(float x,float y)
+            {
+                var board=Shipyard.Panel[0];
+                Vector2 p=board.LocalToWorld(new Vector2(x,y));
+                var widget=board.panel.Pick(p);
+                Verify(widget!=null,"menu click "+p);
+                using var click=PointerDownEvent.GetPooled(new Event{type=EventType.MouseDown,mousePosition=p,button=0});
+                click.target=widget;
+                widget.SendEvent(click);
+            }
+            IEnumerator CaptureMenu(string label,int w=1360,int h=820)
+            {
+                var target=new RenderTexture(w,h,24,RenderTextureFormat.ARGB32);
+                target.Create();
+                Shipyard.Settings.targetTexture=target;
+                yield return RefitPlaytest.Capture(target,"PG-Test-"+label);
+                Shipyard.Settings.targetTexture=null;
+                target.Release();
+                Destroy(target);
+                yield return null;
+                yield return null;
+            }
+            IEnumerator Board(int n)
+            {
+                Shipyard.Toggle();
+                yield return null;
+                yield return null;
+                Verify(Shipyard.IsOpen,"open B before T"+n);
+                Pick(302,41);
+                Pick(UpgradeMenu.CardLeft(n-1)+125,UpgradeMenu.CardTop(n-1)+50);
+                Verify(PirateTier==n && !Shipyard.IsOpen,"board T"+n);
+                Verify(Hands.Limit==limits[n-1] && Battery.Guns.Length==counts[n-1],"capacities T"+n);
+                yield return null;
+            }
+            for(int n=2;n<=9;n++)
+            {
+                yield return Board(n);
+                var spec=Vessel;
+                int last=spec.guns-1;
+                var routes=new DeckRoutes(Outfit);
+                var path=new System.Collections.Generic.List<Vector3>();
+                var gunView=GetComponent<GunView>();
+                var me=crew[LocalId];
+                yield return null;
+                for(int g=0;g<=last;g++)
+                {
+                    var feet=routes.posts[g];
+                    routes.Route(path,spec.spawn,feet);
+                    Verify(path.Count>0,$"crew route T{n} gun {g+1}, {feet}");
+                    me.Pose.Feet=feet;
+                    var eye=feet+Vector3.up*EyeHeight;
+                    eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(Battery.Centre(g)-eye));
+                    Verify(gunView.FocusedGun()==g,$"sight T{n} gun {g+1}, {feet}");
+                    Verify(Battery.InRange(g,feet) && Battery.Installed(g),"reach "+g);
+                    Verify(Battery.Apply(LocalId,feet,new GunBattery.Request {Index=g,Kind=GunBattery.Action.Take,
+                        Turn=Battery.Guns[g].Turn}),"claim "+g);
+                    Battery.Release(LocalId);
+                }
+                me.Pose.Feet=spec.spawn;
+                // Pick an actual gun above slot 31 as well as the first one.
+                Shipyard.Toggle();
+                yield return null;
+                yield return null;
+                Pick(450,42);
+                Verify(Shipyard.Menu.Outfitting,"ship upgrades");
+                Pick(279,258);
+                Pick(1134,405);
+                Pick(1220,44);
+                Verify(Outfit.Gun(0)==Shipwright.Part.Heavy && Outfit.Gun(1)==Shipwright.Part.Long,"individual refit");
+                if(n==9)
+                {
+                    Pick(639,543);
+                    Pick(1134,265);
+                    Pick(1220,44);
+                    Verify(Outfit.Gun(last)==Shipwright.Part.Light && Outfit.Gun(last-1)==Shipwright.Part.Long,"64th gun");
+                    yield return CaptureMenu("Guns");
+                    yield return CaptureMenu("GunsSmall",960,600);
+                }
+                Pick(166,642);
+                Pick(1100,329);
+                Pick(1218,40);
+                Verify(Outfit.Sail(0)==Shipwright.Part.Racing && Outfit.Drive>1,"racing canvas");
+                Pick(93,739);
+                Pick(1090,540);
+                Pick(1218,40);
+                Verify(Outfit.Room(0)==Shipwright.Part.Magazine && Battery.ReloadTime<GunCycle.Reload,"magazine");
+                if(n==2) yield return CaptureMenu("Bays");
+                Shipyard.Toggle();
+                me.Pose.Feet=routes.posts[last];
+                GunCommand(last,GunBattery.Action.Take);
+                Verify(LocalGun==last,"take last gun");
+                GunCommand(last,GunBattery.Action.Fire,0,6);
+                Verify(Battery.Guns[last].Flying && Battery.Guns[last].Shot==1,"fire last gun");
+                yield return null;
+                GunCommand(last,GunBattery.Action.Fire);
+                Verify(Battery.Guns[last].Shot==1,"reload gate");
+                GunCommand(last,GunBattery.Action.Leave);
+                me.Pose.Feet=spec.spawn;
+                yield return null;
+                Verify(LocalGun<0,"exit gun");
+                if(n==2 || n==9) view.Capture("PG-Test-Battery"+n,1440);
+                var a=new Vector3(0,-.6f,0);
+                var b=new Vector3(12,-.6f,0);
+                var frame=AuthorityFrame;
+                Range.JackalHull.Move(frame,frame,1);
+                Verify(Range.JackalHull.Sweep(frame.ToWorld(b),frame.ToWorld(a),frame.Time,frame.Time,out var contact)
+                    && contact.Kind==GunCycle.Impact.Wood,"shot against fitted hull T"+n);
+                Verify(HitHull(9337,contact.Mark.Point,25,1,-.1f,contact.Mark.Normal) && Hull.Leaks>0,"incoming hit");
+                var cut=Hull.Cuts[0];
+                for(int j=0;j<55;j++)
+                    Hull.Work(Chest,LocalId,cut.X-1,-2.49f,cut.Z,HullDamage.Repair,.1f,1);
+                Verify(Hull.Leaks==0,"repair");
+                float baseline=Outfit.Drive;
+                int linen=Chest.SupplyCount(Item.Linen);
+                Range.JackalHull.Tear(new PatrolRange.Contact {Panel=0,Kind=GunCycle.Impact.Canvas,
+                    Mark=new PatrolBrig.Mark {Point=new Vector3(0,7,0)}});
+                Verify(Outfit.Drive<baseline && Range.JackalHull.Damaged,"torn sail T"+n);
+                Range.JackalHull.Repair(Chest,true,4.1f);
+                Verify(Mathf.Approximately(Outfit.Drive,baseline) && Chest.SupplyCount(Item.Linen)==linen-1,
+                    "mend sail T"+n);
+                Debug.Log($"PG-Test T{n} {last+1} working stations, {Hands.Limit} berths, gun, sails, room, return fire, repair");
+            }
+
+            Shipyard.Toggle();
+            yield return null;
+            yield return null;
+            Pick(648,40);
+            Pick(235,204);
+            Pick(145,397);
+            for(int i=0;i<38;i++)
+            {
+                if(i==26) Pick(150,496);
+                if(i==32) Pick(150,269);
+                if(i==36) Pick(150,606);
+                Pick(1102,730);
+                Verify(Hands.Roster.Count==i+1,"hire "+(i+1));
+            }
+            Verify(!Hands.Hire(Hands.Offers[0]),"full roster");
+            Verify(Hands.Roster[25].Specialty==Duty.Gunner && Hands.Roster[26].Specialty==Duty.Shipwright,"specialties");
+            var veteran=Hands.Roster[37];
+            var first=Hands.Roster[0];
+            yield return CaptureMenu("Roster");
+            Pick(78,657);
+            Pick(277,655);
+            Pick(139,427);
+            Verify(Shipyard.Menu.Focus==veteran,"last page");
+            Pick(1150,424);
+            Verify(veteran.Order==Duty.Shipwright,"order last hire");
+            Pick(1150,573);
+            Shipyard.Toggle();
+            int patient=34;
+            int rum=Chest.RumInHold();
+            Verify(rum>=0,"physician stores");
+            int bottles=Chest[rum].Count;
+            Watch.Poses[patient].Health.Damage(100,Vector3.back);
+            int planks=Chest.SupplyCount(Item.Planks);
+            Drill(new Vector3(1,0,0));
+            var breach=Hull.Cuts[Hull.Cuts.Count-1];
+            Verify(breach.Open && planks>0,"drill for hired shipwright");
+            yield return new WaitForSeconds(1);
+            view.Capture("PG-Test-Watch",1440);
+            int Fired()
+            {
+                int shots=0;
+                foreach(var gun in Battery.Guns) shots+=(int)gun.Shot;
+                return shots;
+            }
+            float end=Time.time+22;
+            while((Fired()<5 || breach.Open || Watch.Poses[patient].Health.Dead) && Time.time<end)
+                yield return null;
+            Verify(Watch.Poses[patient].Health.HP==50 && Chest[rum].Count<bottles,"hired physician");
+            Debug.Log("PG-Test physician treated a fallen sailor in berth 35");
+            Verify(!breach.Open && Chest.SupplyCount(Item.Planks)<planks,"hired shipwright repair");
+            Debug.Log("PG-Test hired shipwright reached the hold and patched the leak");
+            Debug.Log($"PG-Test AI shots {Fired()-1}");
+            Verify(Fired()>=2,"hired gunner fire");
+            Verify(System.Array.Exists(Range.Brigs,b=>b.Health<100),"damage to target ship");
+            Debug.Log("PG-Test confirmed damage to a live target");
+            for(int n=8;n>=1;n--)
+            {
+                yield return Board(n);
+                Verify(Hands.Roster.Count==limits[n-1] && Hands.Reserve==38-limits[n-1] &&
+                    !Hands.Hire(Hands.Offers[0]) && Hands.Roster[0]==first,"reserve T"+n);
+                if(n==2)
+                {
+                    Shipyard.Toggle();
+                    yield return null;
+                    yield return null;
+                    Pick(648,40);
+                    Pick(90,204);
+                    yield return CaptureMenu("Reserve");
+                    Shipyard.Toggle();
+                }
+            }
+            Verify(Hands.Roster.Count==2 && Hands.Reserve==36 && Hands.Roster[0]==first,"reserve on Jackal");
+            yield return Board(2);
+            Verify(Hands.Roster.Count==5 && Hands.Reserve==33 && !Hands.Hire(Hands.Offers[1]),"smaller hull");
+            Verify(Outfit.Gun(0)==Shipwright.Part.Heavy && Outfit.Has(Shipwright.Part.Magazine),"persisted refit");
+            yield return Board(9);
+            Verify(Hands.Roster[37]==veteran && Hands.Reserve==0 && Hands.Roster.Count==38,"return reserve");
+            Verify(Outfit.Gun(63)==Shipwright.Part.Light,"persistent last gun");
+            Verify(Watch.Poses[patient].Health.HP==50,"reserve health");
+            Debug.Log("PG-Test hire caps T9 through T1 and return, preserved gear, crew and health");
+            yield return null;
+            Debug.Log("PG-Test fleet service passed");
+            Application.Quit();
+        }
+    }
+}

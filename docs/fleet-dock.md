@@ -6,14 +6,36 @@ The requested layout has British T1–T9 to port and Spanish T1–T9 to starboar
 
 Open B on foot, choose **Ships**, then choose a different hull. The menu closes and you face the bow at a checked berth near the stern. The director chose to keep Ships selected when B reopens for quick comparisons. Your sea position, heading, sail order, anchor and inventory carry over. B closes the menu without changing ships. Use E at the wheel, W/S for sail, A/D to steer, 0 for the anchor and E to step away.
 
-T2–T9 are walkable sailing models. Each has its own deck profile, wheel position, speed, acceleration and turn rates. The four-gun combat simulation, crew stations, boarding and room refits belong to Red Jackal. Switch back to T1 to resume those systems. Multiplayer ship authority and saved formats are unchanged.
+## Arm and crew your ship
+
+| Tier | Ship | Cannons | Hire limit |
+| --- | --- | ---: | ---: |
+| T1 | Red Jackal | 4 | 2 |
+| T2 | Black Kite | 8 | 5 |
+| T3 | Needlefish | 12 | 8 |
+| T4 | Red Scorpion | 18 | 11 |
+| T5 | Storm Petrel | 24 | 15 |
+| T6 | Gilded Boar | 30 | 19 |
+| T7 | Razorfin | 38 | 22 |
+| T8 | Sea Viper | 50 | 30 |
+| T9 | Widow’s Crown | 64 | 38 |
+
+The director chose individual gun upgrades and a travelling crew with excess hands in reserve. B → Crew → Hire crew recruits one hand at a time. Specialists can be hired repeatedly within the total limit. On T2–T9 new gunners start on Fire and shipwrights on Damage control. Physicians tend fallen crew. Open Aboard to page through the roster and change orders. The earliest hires get berths first. When the ship fills up, the remaining hires wait in order and return automatically when space opens. A hand keeps their orders, skills, trust and condition for this voyage.
+
+In B → Ship upgrades, choose a deck and a numbered port. Numbers run from stern to bow on each side. Compare the selected gun and both broadside totals, then apply or revert. Guns, the two groups of sails, hold bays, reloads and damage stay with their hull. Each different room effect applies once. The game keeps the shared sea chest contents when changing ships, even if the next hold is smaller.
+
+Stand behind an unoccupied gun, look at it and press E. Aim with the mouse or arrows, left-click to fire and press E to leave. Gunners engage live British targets. Below deck, hold R in the damaged section to patch it with a plank and Q to bail. By a mast, hold R to mend sails with linen. H starts a practice leak in solo.
+
+These changes run in the current solo voyage. Grappling, boarding and carrying prizes still use Red Jackal. Multiplayer ship authority and saved formats are unchanged.
 
 ## Check the result
 
 Run the Windows player with `-solo -dockTest` from the repository root. The test sends clicks through UI Toolkit, takes screenshots in Builds, checks the two rows, swaps at a nonzero position and heading, takes each new wheel, tries a blocked selection and returns to the original menus. The local test is labelled PG-Test.
 
+Use `-solo -fleetService` for the T2–T9 battery, hire and equipment checks. It opens the real menu, switches ships, checks the stations, changes a single gun, tests the last port, fits sails and rooms, and exercises damage and repairs. T9 hires 26 gunners, six shipwrights, four sailors and two physicians, giving an example of a full crew. The test follows the hires down through the smaller ships and back to T9. The existing `-crewTest` and `-refitTest` cover Red Jackal.
+
 ## Art and regeneration
 
 Source art comes from the project's existing AdmiraltyFleet, ArmadaFleet and Freebooters Blender collections. The portraits come from Freebooters/T1-Sail.png through T9-Sail.png. Existing project asset permissions apply. The editable sources remain in the local art workspace, outside the public repository. No third-party art was downloaded for this change.
 
-Run Blender 5.3 in background mode with `-P Tools/BakeDock.py -- <art-root>`, then `-P Tools/CheckBerths.py -- <art-root>`. The root contains the three source directories. The second step reads the source ship manifests and balance CSV, checks all eight new standing positions and wheel stances against the exported triangles and regenerates the roster. Keep the generated Unity metadata stable.
+Run Blender 5.3 in background mode with `-P Tools/BakeDock.py -- <art-root>`, then `-P Tools/CheckBerths.py -- <art-root>`. The root contains the three source directories. The second step reads the source ship manifests and balance CSV, checks all eight new standing positions and wheel stances against the exported triangles and regenerates the roster. The pirate hull files include separate shot collision meshes for wood, fittings and the two groups of canvas. Guns and hold equipment are fitted at runtime. Regenerate the eight hull files and roster together. Keep the generated Unity metadata stable.

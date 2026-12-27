@@ -976,10 +976,10 @@ namespace PirateGame.Shipwright
 
     internal sealed class CrewDisplay
     {
-        readonly PirateModel[] bodies=new PirateModel[Crew.Capacity];
+        PirateModel[] bodies=new PirateModel[Crew.Capacity];
         readonly Transform parent;
         internal CrewDisplay(Transform root) => parent=root;
-        internal PirateModel Body(int slot) => bodies[slot];
+        internal PirateModel Body(int slot) => (uint)slot<bodies.Length ? bodies[slot] : null;
         internal void Clear()
         {
             for(int i=0;i<bodies.Length;i++) Remove(i);
@@ -992,6 +992,11 @@ namespace PirateGame.Shipwright
 
         internal void Show(Crew hands,CrewWatch watch,GunBattery battery,float time,bool lost,Boarding fight,bool react=true)
         {
+            if (bodies.Length!=watch.Poses.Length)
+            {
+                Clear();
+                bodies=new PirateModel[watch.Poses.Length];
+            }
             for(int i=0;i<bodies.Length;i++)
             {
                 var pose=watch.Poses[i];

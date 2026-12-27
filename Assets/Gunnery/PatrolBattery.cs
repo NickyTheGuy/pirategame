@@ -165,8 +165,11 @@ namespace PirateGame.Gunnery
                     var p = cycle.Contact.Mark.Point;
                     deck.Watch.Hear(p,p,Shipwright.CrewReaction.Sound.Splinters);
                     // Map overhanging planks onto the nearest repair section.
-                    p.x = Mathf.Clamp(p.x,-3,3);
-                    p.z = Mathf.Clamp(p.z,-10.5f,8.5f);
+                    if(deck.OnJackal)
+                    {
+                        p.x=Mathf.Clamp(p.x,-3,3);
+                        p.z=Mathf.Clamp(p.z,-10.5f,8.5f);
+                    }
                     deck.HitHull((1UL<<63) + ++impactId,p,Strength,cycle.NormalPower,
                         cycle.Contact.AboveSea,cycle.Contact.Mark.Normal);
                 }

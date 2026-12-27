@@ -1,0 +1,275 @@
+using System.Collections.Generic;
+using PirateGame.Gunnery;
+using UnityEngine;
+
+namespace PirateGame.Shipwright
+{
+    // A walk graph in deck coordinates. Separate overlapping floors are joined
+    // only at the actual companionways. Paths are rebuilt when fittings change.
+    internal sealed class DeckRoutes
+    {
+        readonly List<Vector3> nodes=new();
+        readonly List<List<int>> edges=new();
+        readonly int[] via,queue;
+        const float Grid=.36f;
+        internal readonly Vector3[] posts;
+        int Node(Vector3 p)
+        {
+            nodes.Add(p);
+            edges.Add(new List<int>(6));
+            return nodes.Count-1;
+        }
+        void Link(int a,int b)
+        {
+            edges[a].Add(b);
+            edges[b].Add(a);
+        }
+        int Closest(Vector3 p)
+        {
+            float best=float.PositiveInfinity;
+            int nearest=0;
+            for(int i=0;i<nodes.Count;i++)
+            {
+                var v=nodes[i]-p;
+                float score=v.sqrMagnitude+v.y*v.y*20;
+                if(score>=best) continue;
+                nearest=i;
+                best=score;
+            }
+            return nearest;
+        }
+        void Stairs(Vector3 a,Vector3 b)
+        {
+            int start=Closest(a),end=Closest(b);
+            for(int i=0;i<=10;i++)
+            {
+                int step=Node(Vector3.Lerp(a,b,i*.1f));
+                Link(start,step);
+                start=step;
+            }
+            Link(start,end);
+        }
+
+        internal DeckRoutes(FleetFit fit)
+        {
+            var h=fit.Hull;
+            float q=h.QuarterHeight;
+            float head=h.tier==2 ? -4.788f : h.tier<6 ? -1.435f : .029f*h.length;
+            float foot=head+(h.tier==2 ? 3.277f : h.tier<6 ? 3.28f : 3.328f);
+            void Level(float y,float low,float high)
+            {
+                var mask=new PirateWalk(h,y,fit);
+                var layer=new Dictionary<(int,int),int>();
+                for(int z=Mathf.CeilToInt(low/Grid);z<=Mathf.FloorToInt(high/Grid);z++)
+                for(int x=-18;x<=18;x++)
+                {
+                    var p=new Vector3(x*Grid,y,z*Grid);
+                    if(!mask.Clear(p.x,p.z,y)) continue;
+                    if(y==0 && Mathf.Abs(p.x)<.78f && p.z>head && p.z<foot) continue;
+                    int point=Node(p);
+                    layer[(x,z)]=point;
+                    if(layer.TryGetValue((x,z-1),out int back)) Link(point,back);
+                    if(layer.TryGetValue((x-1,z),out int left)) Link(point,left);
+                }
+            }
+            Level(0,h.tier<5 ? h.quarter : -.5f*h.length,.5f*h.length);
+            Level(-2.49f,-.36f*h.length,.36f*h.length);
+            Level(q,-.5f*h.length,h.quarter);
+            if(h.tier>=8) Level(q,h.forecastle,.5f*h.length);
+            if(h.tier==9) Level(2*q,-.5f*h.length,-.338f*h.length);
+            Stairs(new(0,0,head),new(0,-2.49f,foot));
+            if(h.tier<5) Stairs(new(0,q,h.quarter),new(0,0,h.quarter+1.075f));
+            else Stairs(new(-1.336f,q,h.quarter),new(-1.336f,0,h.quarter+2.967f));
+            if(h.tier>=8) Stairs(new(1.34f,0,h.forecastle-2.967f),new(1.34f,q,h.forecastle));
+            if(h.tier==9) Stairs(new(-1.371f,2*q,-.338f*h.length),new(-1.371f,q,-.338f*h.length+3.177f));
+            via=new int[nodes.Count];
+            queue=new int[nodes.Count];
+            posts=new Vector3[h.guns];
+            for(int i=0;i<posts.Length;i++)
+            {
+                var gun=h.cannons[i];
+                posts[i]=nodes[Closest(gun-Vector3.right*Mathf.Sign(gun.x)*1.06f)];
+            }
+        }
+
+        internal void Route(List<Vector3> path,Vector3 from,Vector3 to)
+        {
+            path.Clear();
+            int a=Closest(from),b=Closest(to);
+            System.Array.Fill(via,-1);
+            int start=0,end=0;
+            queue[end++]=a;
+            via[a]=a;
+            while(start<end && via[b]<0)
+            {
+                int next=queue[start++];
+                foreach(int j in edges[next])
+                {
+                    if(via[j]>=0) continue;
+                    via[j]=next;
+                    queue[end++]=j;
+                }
+            }
+            if(via[b]<0) return;
+            for(int j=b;j!=a;j=via[j]) path.Add(nodes[j]);
+            path.Add(nodes[a]);
+        }
+    }
+
+    internal sealed partial class CrewWatch
+    {
+        DeckRoutes routes;
+        float planAt;
+        bool[] available;
+        int[] claimed;
+        internal void Stations(FleetFit fit)
+        {
+            routes=new DeckRoutes(fit);
+            available=new bool[fit.Hull.guns];
+            claimed=new int[fit.Hull.guns];
+            planAt=0;
+            foreach(var worker in team) worker.routed=false;
+        }
+
+        Vector3 FleetHome(int i)
+        {
+            var points=routes.posts;
+            // Spread new hires down both rails rather than piling them onto the hatch.
+            return points[i*points.Length/team.Length];
+        }
+
+        internal bool Travel(int i,Vector3 destination,float dt)
+        {
+            var w=team[i];
+            ref var p=ref Poses[i];
+            if(!w.routed || (destination-w.destination).sqrMagnitude>.09f)
+            {
+                w.routed=true;
+                w.destination=destination;
+                routes.Route(w.waypoints,p.Feet,destination);
+            }
+            var path=w.waypoints;
+            float travel=dt*SprintSpeed*(deck.Outfit.Has(Part.Galley) ? 1.25f : 1);
+            while(path.Count>0 && travel>0)
+            {
+                var target=path[path.Count-1];
+                var v=target-p.Feet;
+                float d=v.magnitude;
+                if(d>.001f) p.Facing=Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg;
+                p.Feet=Vector3.MoveTowards(p.Feet,target,travel);
+                travel-=d;
+                if(travel>=0) path.RemoveAt(path.Count-1);
+            }
+            if(path.Count==0) return false;
+            p.Action=TaskAtSea.Walk;
+            return true;
+        }
+
+        void AssignGuns(GunBattery battery,PatrolRange range,Ocean.Frame frame)
+        {
+            var active=false;
+            foreach(var w in team) active|=w.order==Duty.Gunner && Poses[w.home-1].Recruit!=0;
+            if(!active) return;
+            // One survey per gun for the whole crew, then one reservation per worker.
+            System.Array.Fill(claimed,-1);
+            for(int g=0;g<available.Length;g++)
+                available[g]=battery.Installed(g) && CrewAim.Find(battery,range,frame,g,.35f,out _);
+            for(int i=0;i<team.Length;i++)
+            {
+                var w=team[i];
+                if(w.gun<0) continue;
+                ref var state=ref battery.Guns[w.gun];
+                if((state.Owner!=0 && state.Owner!=w.Id) || (!available[w.gun] && state.Ready))
+                    Release(w,battery,deck.Hull);
+                else claimed[w.gun]=i;
+            }
+            for(int i=0;i<team.Length;i++)
+            {
+                var w=team[i];
+                var p=Poses[i];
+                if(p.Recruit==0 || p.Health.Disabled || p.Aid.Target!=0 || w.order!=Duty.Gunner || w.gun>=0) continue;
+                float best=float.PositiveInfinity;
+                for(int g=0;g<available.Length;g++)
+                {
+                    if(!available[g] || claimed[g]>=0 || battery.Guns[g].Owner!=0) continue;
+                    Vector3 delta=routes.posts[g]-p.Feet;
+                    float cost=delta.sqrMagnitude+16*delta.y*delta.y;
+                    if(cost>=best) continue;
+                    best=cost;
+                    w.gun=g;
+                }
+                if(w.gun>=0) claimed[w.gun]=i;
+            }
+        }
+
+        void FleetStep(Crew crew,HullDamage hull,Inventory stores,GunBattery battery,PatrolRange range,Ocean.Frame frame,float dt)
+        {
+            if(frame.Time>=planAt)
+            {
+                planAt=frame.Time+.48f;
+                AssignGuns(battery,range,frame);
+            }
+            for(int i=0;i<team.Length;i++)
+            {
+                ref var p=ref Poses[i];
+                if(p.Recruit==0) continue;
+                var hand=crew.Find(p.Recruit);
+                var w=team[i];
+                p.Reaction.Step(dt);
+                p.Action=TaskAtSea.Ready;
+                if(p.Health.Disabled)
+                {
+                    p.Health.Step(dt);
+                    p.Action=TaskAtSea.Stunned;
+                    p.Aid=default;
+                    continue;
+                }
+                if(hand.Specialty==Duty.Surgeon && deck.TendCrew(i,dt)) continue;
+                if(w.order==Duty.Gunner && w.gun>=0)
+                {
+                    int gun=w.gun;
+                    if(Travel(i,routes.posts[gun],dt)) continue;
+                    w.check-=dt;
+                    WorkGun(hand,w,ref p,battery,range,frame,gun,dt);
+                    continue;
+                }
+                if(w.order==Duty.Shipwright && (hull.Leaks>0 || hull.Water>0))
+                {
+                    FleetRepair(i,hand,hull,stores,dt);
+                    continue;
+                }
+                hull.Release(w.Id);
+                w.section=-1;
+                if(!Travel(i,FleetHome(i),dt))
+                    p.Facing=p.Feet.x<0 ? 90 : -90;
+            }
+        }
+
+        void FleetRepair(int i,Hand hand,HullDamage hull,Inventory stores,float dt)
+        {
+            var w=team[i];
+            ref var p=ref Poses[i];
+            if(w.section>=0 && !hull.Sections[w.section].CanPatch) w.section=-1;
+            if(w.section<0 && stores.SupplyCount(Item.Planks)>0)
+                for(int s=0;s<HullDamage.Count;s++)
+                {
+                    if(!hull.Sections[s].CanPatch || hull.Sections[s].Worker!=0) continue;
+                    bool busy=false;
+                    foreach(var other in team) if(other.section==s) busy=true;
+                    if(!busy) { w.section=s; break; }
+                }
+            if(stores.SupplyCount(Item.Planks)==0) w.section=-1;
+            bool patch=w.section>=0;
+            var h=deck.Vessel;
+            float z=patch ? (w.section%3-1)*h.length*.24f : ((i%5)-2)*1.18f;
+            float x=patch ? HullDamage.Side(w.section)*(h.HalfWidth(z)-1.5f) : (i%2==0 ? -.85f : .85f);
+            if(Travel(i,new Vector3(x,-2.49f,z),dt)) return;
+            if(Mathf.Abs(p.Feet.y+2.49f)>.1f) return;
+            p.Action=patch ? TaskAtSea.Repair : TaskAtSea.Bail;
+            p.Facing=x<0 ? -90 : 90;
+            hull.Work(stores,w.Id,patch ? x : p.Feet.x,p.Feet.y,patch ? z : p.Feet.z,
+                patch ? HullDamage.Repair : HullDamage.Bail,dt*(float)hand.Rate(Duty.Shipwright));
+            if(patch || hull.Water>0) Earn(hand,Duty.Shipwright,dt);
+        }
+    }
+}

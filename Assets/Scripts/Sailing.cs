@@ -31,7 +31,7 @@ namespace PirateGame
         internal State Ship;
         internal PirateHull Hull;
         internal bool AtWheel(Vector3 feet) => Hull?.Near(feet) ?? Near(feet);
-        internal float Fitted = 1, Heel;
+        internal float Fitted = 1, Heel, TurnScale=1;
         int direction;
         float remaining;
 
@@ -87,7 +87,7 @@ namespace PirateGame
             Ship.Canvas = Mathf.MoveTowards(Ship.Canvas, target, dt / SetSailSeconds);
             float handling = Ocean.Handling(flooding);
             float maximum=Hull?.speed ?? FullSpeed;
-            float speed = Ship.Anchored ? 0 : maximum * Ship.Canvas * (Hull==null ? Fitted : 1) * handling;
+            float speed = Ship.Anchored ? 0 : maximum * Ship.Canvas * Fitted * handling;
             float rate = Ship.Anchored ? AnchorBrake : speed > Ship.Speed ? (Hull?.acceleration ?? Acceleration) : Drag;
             Ship.Speed = Mathf.MoveTowards(Ship.Speed, speed, dt * rate);
 
@@ -96,7 +96,7 @@ namespace PirateGame
             float half=Hull?.halfTurn ?? 14;
             float degreesPerSecond = fraction < .5f ? half * Mathf.Pow(2 * fraction, 1.45f)
                 : Mathf.Lerp(half, Hull?.fullTurn ?? 8, 2 * fraction - 1);
-            Ship.TurnRate = Mathf.Lerp(Ship.TurnRate, Ship.Wheel * degreesPerSecond * handling, 1 - Mathf.Exp(-dt / TurnResponse));
+            Ship.TurnRate = Mathf.Lerp(Ship.TurnRate, Ship.Wheel * degreesPerSecond * handling * TurnScale, 1 - Mathf.Exp(-dt / TurnResponse));
             if (Ship.Speed == 0) Ship.TurnRate = 0;
             Ship.Heading = Mathf.Repeat(Ship.Heading + Ship.TurnRate * dt, 360);
             float radians = Ship.Heading * Mathf.Deg2Rad;

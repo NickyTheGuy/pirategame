@@ -342,6 +342,7 @@ namespace PirateGame
         internal void ShowVoyage(Sailing.State state, Ocean.Frame sea, bool piloting = false)
         {
             ShowDisplays(sea);
+            DressCanvas();
             wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
             rudder.Set(state.Wheel);
             Anchors.Draw(this, state, sea);

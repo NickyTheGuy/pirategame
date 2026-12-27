@@ -49,10 +49,15 @@ def build(key):
     res=512 if player else 256
     palette,slices={},{}
     parts=[];near=[];far=[];offset=0
+    surfaces=[[],[],[],[]]
+    removed=0
     for inst in bpy.context.evaluated_depsgraph_get().object_instances:
         ob=inst.object
         if ob.type!='MESH' or not inst.show_self or ob.hide_render:continue
         if ob.name.startswith('Flax |'):continue
+        if player and ob.name.startswith(('Gun |','Bay |')):
+            removed+=1
+            continue
         if not player:
             if ob.parent and ob.parent.type=='ARMATURE' or any(m.type=='ARMATURE' for m in ob.modifiers):continue
             if ob.active_material and ob.active_material.name.startswith(('GunnerHide','I | ')):continue
@@ -86,6 +91,16 @@ def build(key):
             which=np.rint(points['f0']*4).astype(np.int32)
             _,back=np.unique(np.ascontiguousarray(which).view('V12').ravel(),return_inverse=True)
             far.append(tri[(np.diff(np.sort(back.ravel()[tri],axis=1),axis=1)>0).all(axis=1)]+offset)
+        if player:
+            if ob.name.startswith(('Rising garboards','Waterline |','Gunports |')):
+                surfaces[0].append(tri+offset)
+            if ob.name.startswith(('Decking |','Stair |','Mast |','Capstan','Deck |','Hatch coaming')):
+                surfaces[1].append(tri+offset)
+            if ob.name.startswith('Canvas |'):
+                fore=ob.name.split('| ')[1].startswith(('Jib','Fore','Sprit','Driver 2'))
+                surfaces[2+fore].append(tri+offset)
+                assert len(slices)<64
+                points['f1'][:,3]+=128 if fore else 64
         near.append(tri+offset)
         parts.append(points)
         offset+=len(points)
@@ -99,6 +114,15 @@ def build(key):
         file.write(faces.tobytes())
         file.write(distant.tobytes())
         for data in slices.values():file.write(data)
+        if player:
+            assert removed==scene['Guns']*3+scene['Bays'],(removed,scene['Guns'],scene['Bays'])
+            for section in surfaces:
+                idx=np.concatenate(section)
+                base,indices=np.unique(idx,return_inverse=True)
+                xyz=verts['f0'][base].astype('<f4')
+                file.write(struct.pack('<2i',len(base),indices.size))
+                file.write(xyz.tobytes())
+                file.write(indices.astype('<u4').tobytes())
 
 for key in (args[1:] or [f'{f}{i}' for f in folders for i in range(1,10) if (f,i)!=('P',1)]):
     build(key)

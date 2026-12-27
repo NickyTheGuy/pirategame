@@ -151,15 +151,15 @@ namespace PirateGame.Gunnery
                 normal=own.normal;
             }
             // The four moving barrels aren't part of the stationary hull colliders.
-            for(int i=0;i<GunBattery.Count;i++)
+            for(int i=0;i<battery.Guns.Length;i++)
             {
                 if(!battery.Installed(i)) continue;
                 var gun=battery.Guns[i];
-                var bore=GunBattery.Bore(i,gun.Traverse,gun.Elevation);
+                var bore=battery.Axis(i,gun.Traverse,gun.Elevation);
                 var reverse=Quaternion.Inverse(bore);
                 float length=battery.Length(i);
                 var barrel=new Bounds(Vector3.forward*(length*.5f-.22f),new Vector3(.36f,.36f,length+.44f));
-                var ray=new Ray(reverse*(eye-GunBattery.Pivot(i)),reverse*aim);
+                var ray=new Ray(reverse*(eye-battery.Centre(i)),reverse*aim);
                 if(!barrel.IntersectRay(ray,out float distance) || distance>=reach) continue;
                 reach=distance;
                 kind=PistolSurface.Metal;

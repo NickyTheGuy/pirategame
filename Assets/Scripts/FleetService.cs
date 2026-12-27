@@ -1,0 +1,133 @@
+using System;
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
+using UnityEngine;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        // Ship condition belongs to the hull. People, stores and the voyage travel together.
+        readonly FleetFit[] plans=new FleetFit[10];
+        readonly HullDamage[] hullsByTier=new HullDamage[10];
+        readonly GunBattery[] gunsByTier=new GunBattery[10];
+        int homeLoot;
+        internal FleetFit Outfit => plans[PirateTier];
+        internal PirateHull Vessel => sailing.Hull;
+
+        void ClearShips()
+        {
+            Array.Clear(plans,0,plans.Length);
+            Array.Clear(hullsByTier,0,hullsByTier.Length);
+            Array.Clear(gunsByTier,0,gunsByTier.Length);
+        }
+
+        void Transfer(PirateHull next)
+        {
+            int previous=PirateTier;
+            if(OnJackal) homeLoot=Chest.Loot;
+            hullsByTier[previous]=Hull;
+            gunsByTier[previous]=Battery;
+            Watch.Stop(Battery,Hull);
+            Hull.Release(LocalId);
+            foreach(var p in Watch.Poses)
+                if(Hands.Find(p.Recruit) is Hand hand) hand.TransferHealth=p.Health;
+            sailing.Hull=next;
+            int tier=PirateTier;
+            if(next!=null) plans[tier]??=new FleetFit(next);
+            Hull=hullsByTier[tier]??=new HullDamage { Ship=next };
+            Battery=gunsByTier[tier]??=new GunBattery(Range,next);
+            Hands.Embark(next?.hires ?? Crew.Capacity);
+            Watch=new CrewWatch(this,Hands.Limit);
+            view.FitHull(next);
+            Range.JackalHull.Change(Outfit,view.TargetSurfaces);
+            if(next!=null) ApplyFleet();
+            else
+            {
+                Chest.ResizeLoot(Math.Max(homeLoot,Chest.Used(Chest.LootStart,Chest.Loot)));
+                sailing.TurnScale=1;
+            }
+            sailing.Fitted=Range.JackalHull.Drive;
+            GetComponent<GunView>().SwitchBattery();
+            Watch.Sync(Hands,Battery,Hull);
+        }
+
+        internal string InstallFleet(Part[] choices)
+        {
+            if(OnJackal || !solo || !Shipyard.IsOpen || BoardingActive || LocalGun>=0 || Piloting ||
+                Carrying || Hull.Lost || LocalHealth.Disabled || choices.Length!=Outfit.Parts.Length)
+                return "Finish your current task first.";
+            for(int i=0;i<choices.Length;i++)
+            {
+                var part=choices[i];
+                if(part==Part.Empty) continue;
+                bool gun=i<Outfit.Main, bay=i>=Outfit.FirstRoom;
+                if(Refit.Info(part).Group!=(gun ? Group.Battery : bay ? Group.Room : Group.Sail))
+                    return "That fitting needs another socket.";
+                if(Outfit.Parts[i]!=Part.Empty || !(gun || bay)) continue;
+                var pos=gun ? Vessel.cannons[i] : Vessel.rooms[i-Outfit.FirstRoom];
+                if(Mathf.Abs(pos.y-LocalFeet.y)<.36f && Mathf.Abs(pos.z-LocalFeet.z)<(gun ? .72f : 1.4f)
+                    && LocalFeet.x*Mathf.Sign(pos.x)>Mathf.Abs(pos.x)-.93f) return "Step clear of the fitting.";
+            }
+            int space=Vessel.cargo+(Array.IndexOf(choices,Part.Hold)>=0 ? 8 : 0);
+            if(!Chest.ResizeLoot(space)) return "Move excess loot out first.";
+            Watch.Stop(Battery,Hull);
+            Array.Copy(choices,Outfit.Parts,choices.Length);
+            ApplyFleet();
+            sailing.Fitted=Range.JackalHull.Drive;
+            return "Refit applied";
+        }
+
+        void ApplyFleet()
+        {
+            Battery.Equip(Outfit);
+            Watch.Stations(Outfit);
+            Hull.FitFleet(Outfit);
+            Range.JackalHull.UpdateCanvas();
+            sailing.TurnScale=Outfit.Handling;
+            int space=Vessel.cargo+(Outfit.Has(Part.Hold) ? 8 : 0);
+            Chest.ResizeLoot(Math.Max(space,Chest.Used(Chest.LootStart,Chest.Loot)));
+            view.ApplyFleet(Outfit);
+        }
+    }
+
+    public sealed partial class DeckView
+    {
+        internal Mesh[] TargetSurfaces => fitted?.Probes;
+        Transform rooms;
+        int sailHits;
+        internal void ApplyFleet(FleetFit fit)
+        {
+            if(rooms) { rooms.gameObject.SetActive(false); Destroy(rooms.gameObject); }
+            rooms=new GameObject("Room fittings").transform;
+            rooms.SetParent(fitted.Root,false);
+            for(int i=0;i<fit.Hull.rooms.Length;i++)
+            {
+                var type=fit.Room(i);
+                if(type==Shipwright.Part.Empty) continue;
+                var original=type==Shipwright.Part.Workshop ? Ship.Find(ShipFittings.Workshop) : kit.Find(type.ToString());
+                var socket=type==Shipwright.Part.Workshop ? Ship.Find(ShipFittings.Socket) : kit.Find(ShipFittings.Socket);
+                Vector3 p=fit.Hull.rooms[i];
+                var mount=new GameObject("Bay "+(i+1)).transform;
+                mount.SetParent(rooms,false);
+                var copy=Instantiate(original,original.parent,false);
+                copy.SetParent(mount,true);
+                copy.position-=socket.position;
+                copy.gameObject.SetActive(true);
+                mount.SetLocalPositionAndRotation(p,Quaternion.Euler(0,p.x<0 ? 0 : 180,0));
+            }
+            sailHits=-1;
+            DressCanvas();
+        }
+
+        void DressCanvas()
+        {
+            if(fitted==null) return;
+            var fit=session.Outfit;
+            int hits=fit.Damage[0].Hits+10*fit.Damage[1].Hits;
+            if(sailHits==hits) return;
+            sailHits=hits;
+            fitted.Cloth(fit);
+        }
+    }
+}

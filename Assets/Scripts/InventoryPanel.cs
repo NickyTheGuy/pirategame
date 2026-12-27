@@ -69,7 +69,7 @@ namespace PirateGame
         string error;
         int Width => quick ? 404 : deck.OpenCargo!=null ? 988 : deck.ChestOpen ? 1112 : 562;
         const int ExtraRow=(Inventory.JackalArms/3-2)*Pitch;
-        int Height => quick ? 122 : deck.OpenCargo!=null ? 594 : !deck.ChestOpen ? 626 : 626+ExtraRow+(deck.Chest.Loot>5 ? 2*Pitch : 0);
+        int Height => quick ? 122 : deck.OpenCargo!=null ? 594 : !deck.ChestOpen ? 626 : 626+ExtraRow+((deck.Chest.Loot+4)/5-1)*Pitch;
         int Count => Inventory.Personal+(deck.ChestOpen ? deck.Chest.Capacity : 0);
         int DetailSlot => selected>=0 ? selected : hover;
         Stack At(int id) => deck.OpenCargo!=null && id<Inventory.ParcelSlots ? deck.OpenCargo.Contents[id] : id<Inventory.Personal ? deck.Bag[id] : deck.Chest[id-Inventory.Personal];

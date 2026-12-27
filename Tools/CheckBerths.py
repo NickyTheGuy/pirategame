@@ -46,6 +46,8 @@ for i,row in enumerate(list(csv.reader((root/'Balance.csv').open(encoding='utf-8
     guns=[unity(m['point']) for m in d['mounts'] if m['asset'].startswith('Gun |')]
     if i>1:assert len(guns)==int(row[2])
     rows.append(dict(tier=i,title=row[1],kind=d['kind'],guns=int(row[2]),length=L,beam=d['B'],
+        hires=pick(2,5,8,11,15,19,22,30,38), sectionHP=int(row[11]), cargo=int(row[12]),
+        defaults=[m['asset'].split(' | ')[1].replace('Cargo','Hold') for m in d['mounts'] if m['asset'].startswith('Bay |')],
         speed=float(row[3]),acceleration=float(row[4]),halfTurn=float(row[6]),fullTurn=float(row[7]),
         chest=unity(next(m['point'] for m in d['mounts'] if m['anchor']=='Socket_Chest')) if i>1 else point(.529,-2.32,4.14),
         spawn=point(*berths[i-1]),helm=point(*stance),masts=d['masts'],cannons=guns,

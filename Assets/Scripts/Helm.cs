@@ -21,7 +21,15 @@ namespace PirateGame
         bool chase;
         Sailing.State display;
         internal Ocean.Frame Sea { get; private set; } = new(new Sailing.State());
-        internal Ocean.Frame AuthorityFrame => new(sailing.Ship);
+        internal Ocean.Frame AuthorityFrame
+        {
+            get
+            {
+                var ship=sailing.Ship;
+                if(!OnJackal && view) ship.Motion.x+=view.WaterlineOffset;
+                return new Ocean.Frame(ship);
+            }
+        }
         internal Sailing.State SailingSnapshot => sailing.Ship;
         bool aligned;
 

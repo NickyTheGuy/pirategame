@@ -23,23 +23,23 @@ namespace PirateGame.Gunnery
             float delay, out Solution best, GunCycle forecast = null)
         {
             best = new Solution { Cost = float.MaxValue };
-            var pivot = GunBattery.Pivot(gun);
+            var pivot = battery.Centre(gun);
             var rotation = Quaternion.Euler(0, sea.Spin.y * Mathf.Rad2Deg * delay, 0) * sea.Rotation;
             var origin = sea.Origin + sea.Velocity * delay + rotation * pivot;
             var inverse = Quaternion.Inverse(rotation);
             float start = sea.Time + delay;
-            int side = GunBattery.Side(gun);
+            int side = battery.Facing(gun);
             ref var state = ref battery.Guns[gun];
             for (int i = 0; i < range.Brigs.Length; i++)
             {
                 ref var brig = ref range.Brigs[i];
                 var delta = brig.Centre(start) - origin;
                 float distance = delta.magnitude;
-                if (distance > MaxRange || !brig.Afloat(start)) continue;
+                if (distance > (battery.Guns.Length==4 ? MaxRange : Mathf.Min(160,battery.Speed(gun)*battery.Speed(gun)/12)) || !brig.Afloat(start)) continue;
                 var local = inverse * delta;
                 if (side * local.x <= 0 || Mathf.Abs(local.z) > distance * .85f + 10) continue;
 
-                float flight = distance / GunCycle.Speed;
+                float flight = distance / battery.Speed(gun);
                 var pose = brig.At(start + flight);
                 var observer = Quaternion.Inverse(pose.rotation) * (origin - pose.position);
                 foreach (int index in Sections)
@@ -89,7 +89,7 @@ namespace PirateGame.Gunnery
             Quaternion inverse, Vector3 origin, Vector3 point, float time, out Vector2 angles)
         {
             angles = default;
-            var pivot = GunBattery.Pivot(gun);
+            var pivot = battery.Centre(gun);
             float length = battery.Length(gun);
             var velocity = sea.AtMuzzle(pivot);
             Vector3 direction = default;
@@ -99,14 +99,14 @@ namespace PirateGame.Gunnery
                 var future = brig.At(start + time);
                 var aim = future.position + future.rotation * point - origin +
                     Vector3.up * GunCycle.Drop(time) - velocity * GunCycle.Travel(time);
-                time = GunCycle.Duration(Mathf.Max(.1f, aim.magnitude - length), GunCycle.Speed);
+                time = GunCycle.Duration(Mathf.Max(.1f, aim.magnitude - length), battery.Speed(gun));
                 if (!(time < 4)) return false;
                 direction = inverse * aim.normalized;
                 velocity = sea.AtMuzzle(pivot + direction * length);
             }
             if (!brig.Afloat(start + time)) return false;
             float yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
-            yaw = Mathf.DeltaAngle(GunBattery.Side(gun) * 90, yaw);
+            yaw = Mathf.DeltaAngle(battery.Facing(gun) * 90, yaw);
             float pitch = Mathf.Asin(Mathf.Clamp(direction.y, -1, 1)) * Mathf.Rad2Deg;
             // Near a stop the bore can still intersect adjacent timber.
             if (Mathf.Abs(yaw) > GunCycle.MaxTraverse + 2 || pitch < -2 || pitch > GunCycle.MaxElevation + 2) return false;

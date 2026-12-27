@@ -57,7 +57,7 @@ namespace PirateGame
         {
             foreach(var p in crew)
                 if(p.Key!=helper && p.Value.Aid.Target==target && p.Value.Aid.Seconds>0) return true;
-            for(int i=0;i<Crew.Capacity;i++)
+            for(int i=0;i<Watch.Poses.Length;i++)
                 if(CrewWatch.Id(i)!=helper && Watch.Poses[i].Aid.Target==target && Watch.Poses[i].Aid.Seconds>0)
                     return true;
             return false;
@@ -87,7 +87,7 @@ namespace PirateGame
                 var p=pair.Value;
                 Consider(pair.Key,p.Pose.Feet,p.Pose.Yaw,p.Health);
             }
-            for(int i=0;i<Crew.Capacity;i++)
+            for(int i=0;i<Watch.Poses.Length;i++)
             {
                 ref var p=ref Watch.Poses[i];
                 if(p.Recruit!=0) Consider(CrewWatch.Id(i),p.Feet,p.Facing,p.Health);
@@ -102,7 +102,7 @@ namespace PirateGame
         {
             if(target!=aid.Target) aid=new Treatment {Target=target};
             if(target==0) return;
-            aid.Seconds+=dt;
+            aid.Seconds+=dt*(Outfit?.Has(Shipwright.Part.Infirmary)==true ? 1.25f : 1);
             if(aid.Seconds+.0001f<Treatment.Duration) return;
             aid=default;
             // Recheck both ends before a single atomic spend and recovery.
@@ -115,7 +115,7 @@ namespace PirateGame
                 }
                 return;
             }
-            for(int i=0;i<Crew.Capacity;i++)
+            for(int i=0;i<Watch.Poses.Length;i++)
             {
                 ref var p=ref Watch.Poses[i];
                 if(target!=CrewWatch.Id(i) || p.Recruit==0 || !p.Health.Dead || !source.SpendRum(slot)) continue;
@@ -166,8 +166,11 @@ namespace PirateGame
                 if(down.Id!=0)
                 {
                     Watch.LeaveStation(i);
-                    cuts[i]=default;
-                    trips[i].Pickup=0;
+                    if(OnJackal)
+                    {
+                        cuts[i]=default;
+                        trips[i].Pickup=0;
+                    }
                 }
             }
             if(down.Id==0) return false;
@@ -181,6 +184,11 @@ namespace PirateGame
             }
             p.Aid.Seconds=0;
             var shoulder=Vector3.Lerp(down.Feet,down.Head,.55f);
+            if(!OnJackal)
+            {
+                Watch.Travel(i,shoulder,dt);
+                return true;
+            }
             bool across=crossing.Away(down.Feet);
             if(across && advance[i]<1)
             {

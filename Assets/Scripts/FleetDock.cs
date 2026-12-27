@@ -19,10 +19,8 @@ namespace PirateGame
                 !crew.TryGetValue(LocalId,out var sailor)) return false;
 
             var next=tier==1 ? null : PirateHull.At(tier);
-            view.FitHull(next);
-            sailing.Hull=next;
-            deckWalk=next==null ? null : new PirateWalk(next);
-            Hull.Release(LocalId);
+            Transfer(next);
+            deckWalk=next==null ? null : new PirateWalk(next,null,Outfit);
             HideCargo();
             displayHands.Clear();
             command=default;

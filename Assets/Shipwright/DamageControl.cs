@@ -12,21 +12,31 @@ namespace PirateGame.Shipwright
         internal int Planks => deck.ShipPlanks;
         internal int Linen => deck.ShipLinen;
         internal bool AimingAtHole => deck.AimedCut!=0;
-        internal bool AtRigging => Gunnery.JackalTarget.Near(deck.LocalFeet);
+        internal bool AtRigging => Canvas.NearMast(deck.LocalFeet);
         internal int Nearby
         {
             get
             {
                 var p = deck.LocalFeet;
-                return HullDamage.WithinReach(p.x,p.y,p.z);
+                return Hull.AtStation(p.x,p.y,p.z);
             }
         }
 
         internal bool AtMast(Ray ray)
         {
-            if (!Canvas.Damaged || !Gunnery.JackalTarget.Near(deck.LocalFeet)) return false;
+            if (!Canvas.Damaged || !Canvas.NearMast(deck.LocalFeet)) return false;
             var aim=new Vector2(ray.direction.x,ray.direction.z);
             var origin=new Vector2(ray.origin.x,ray.origin.z);
+            if(!deck.OnJackal)
+            {
+                foreach(float z in deck.Vessel.masts)
+                {
+                    var offset=origin-Vector2.up*z;
+                    float along=-Vector2.Dot(offset,aim)/Mathf.Max(.001f,aim.sqrMagnitude);
+                    if(along>0 && along<3.5f && (offset+aim*along).sqrMagnitude<.25f) return true;
+                }
+                return false;
+            }
             float t=-Vector2.Dot(origin,aim)/Mathf.Max(.001f,aim.sqrMagnitude);
             var p=ray.GetPoint(t);
             return t>0 && t<3.5f && p.y>0 && p.x*p.x+p.z*p.z<.12f;
@@ -40,7 +50,7 @@ namespace PirateGame.Shipwright
             int target = 0;
             foreach (var cut in Hull.Cuts)
             {
-                if (cut.Index >= breaches.Count || !HullDamage.CanReach(cut,feet.x,feet.y,feet.z)) continue;
+                if (cut.Index >= breaches.Count || !Hull.Reach(cut,feet.x,feet.y,feet.z)) continue;
                 var section = Hull.Sections[cut.Section];
                 if (section.Worker != 0 && !deck.Working(cut.Section)) continue;
                 var breach = breaches[cut.Index].transform;
@@ -94,9 +104,6 @@ namespace PirateGame.Shipwright
         internal long SampleTicks;
         void LateUpdate()
         {
-            if(hold && hold.gameObject.activeSelf!=(deck.Playing && deck.OnJackal))
-                hold.gameObject.SetActive(deck.Playing && deck.OnJackal);
-            if(!deck.OnJackal) return;
             if (!Measure)
             {
                 ShowDamage();
@@ -109,7 +116,7 @@ namespace PirateGame.Shipwright
 
         void ShowDamage()
         {
-            planks.Sync(Hull);
+            if(deck.OnJackal) planks.Sync(Hull);
             if (voyage != Hull)
             {
                 foreach (var breach in breaches)
@@ -142,6 +149,9 @@ namespace PirateGame.Shipwright
             if (!quiet) clock += Time.deltaTime;
             if (Hull.Water < previousWater && !quiet) bucket.PlayOneShot(kit.Splash,.8f);
             previousWater = Hull.Water;
+            water.transform.localScale=deck.OnJackal ? Vector3.one :
+                new Vector3(deck.Vessel.beam/6.3f,1,deck.Vessel.length/22);
+            water.transform.localPosition=deck.OnJackal ? Vector3.zero : Vector3.down*.17f;
             water.Show(Hull.Water / HullDamage.Capacity,clock);
             if (Hull.Leaks > 0) GeometryUtility.CalculateFrustumPlanes(eyes,frustum);
             float patch = 0;

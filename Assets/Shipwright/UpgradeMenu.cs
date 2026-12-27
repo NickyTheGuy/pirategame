@@ -61,10 +61,11 @@ namespace PirateGame.Shipwright
         int Hit(float x, float y)
         {
             if (CanChoose && Inside(x,y,246,20,118,54)) return FleetTab;
-            if (!Shared && !Away && Inside(x,y,370,20,192,54)) return ShipTab;
-            if (!Away && Inside(x,y,568,20,180,54)) return CrewTab;
+            if (!Shared && Inside(x,y,370,20,192,54)) return ShipTab;
+            if (Inside(x,y,568,20,180,54)) return CrewTab;
             if (ManagingShips) return FleetHit(x,y);
             if (ManagingCrew) return CrewHit(x,y);
+            if (Outfitting) return OutfitPanel(null,x,y);
             if(Inside(x,y,32,105,145,42)) return Outside;
             if(Inside(x,y,182,105,172,42)) return InsideHull;
             if(Inside(x,y,398,105,152,42)) return Markers;
@@ -123,7 +124,7 @@ namespace PirateGame.Shipwright
             }
             else if (ManagingShips && id>=FirstCard && id<FirstCard+9)
             {
-                session.BoardPirate(id-FirstCard+1);
+                if(session.BoardPirate(id-FirstCard+1)) ChangeShip();
                 hover=-1;
                 return;
             }
@@ -132,6 +133,7 @@ namespace PirateGame.Shipwright
                 ManagingShips=false;
                 CrewClick(id);
             }
+            else if (Outfitting) FitClick(id);
             else if (id == Undo) { Plan.Revert(); message = "Changes reverted"; }
             else if (id == Commit)
             {
@@ -189,9 +191,10 @@ namespace PirateGame.Shipwright
             SloopArt.Wheel(c,61,45);
             c.Text(97,44,CanChoose ? 24 : 36,"Shipwright",Ink,true,false,true);
             if(CanChoose) ButtonFace(c,FleetTab,246,20,118,50,"Ships",true,ManagingShips);
-            ButtonFace(c,ShipTab,370,20,192,50,"Ship upgrades",!Shared && !Away,!ManagingCrew && !ManagingShips);
-            ButtonFace(c,CrewTab,568,20,180,50,"Crew  "+Hands.Roster.Count+" / "+Crew.Capacity,!Away,ManagingCrew);
+            ButtonFace(c,ShipTab,370,20,192,50,"Ship upgrades",!Shared,!ManagingCrew && !ManagingShips);
+            ButtonFace(c,CrewTab,568,20,180,50,"Crew  "+Hands.Roster.Count+" / "+Hands.Limit,true,ManagingCrew);
             if (ManagingShips) { DrawFleet(c); return; }
+            if (Outfitting) { OutfitPanel(c); return; }
             if (ManagingCrew) { DrawCrew(c); return; }
 
             int count = Plan.Changes;
@@ -223,7 +226,7 @@ namespace PirateGame.Shipwright
 
         public void DrawMarkers(Chart c)
         {
-            if (ManagingShips || ManagingCrew || View.Interior) return;
+            if (ManagingShips || Outfitting || ManagingCrew || View.Interior) return;
             for(int i=First;i<Last;i++)
             {
                 if(!Pin(i,out int x,out int y)) continue;

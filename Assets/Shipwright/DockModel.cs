@@ -13,6 +13,24 @@ namespace PirateGame.Shipwright
         internal readonly Transform Root;
         internal readonly float Waterline;
         readonly Mesh mesh;
+        internal readonly Mesh[] Probes;
+        internal void Cloth(FleetFit outfit)
+        {
+            for(int i=0;i<2;i++)
+            {
+                var tint=ShipFittings.Canvas(outfit.Sail(i));
+                tint.a=outfit.Sail(i)!=Part.Empty && outfit.Damage[i].Health>0 ? 1 : 0;
+                string key=i==0 ? "_Main" : "_Fore";
+                paint.SetColor(key+"Cloth",tint);
+                var holes=new Vector4[4];
+                for(int j=0;j<outfit.Damage[i].Hits;j++)
+                {
+                    holes[j]=outfit.Tears[i,j];
+                    holes[j].w=1.4f;
+                }
+                paint.SetVectorArray(key+"Cuts",holes);
+            }
+        }
         readonly Material paint;
         readonly Texture2DArray timber;
         readonly int full, reduced;
@@ -75,7 +93,22 @@ namespace PirateGame.Shipwright
             Root.SetParent(parent,false);
             Root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
             Root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paint;
-            if (reduced==0) mesh.UploadMeshData(true);
+            if(reduced!=0) return;
+            mesh.UploadMeshData(true);
+            stream.BaseStream.Position=start;
+            Probes=new Mesh[4];
+            for(int i=0;i<Probes.Length;i++)
+            {
+                int n=stream.ReadInt32(),indices=stream.ReadInt32();
+                var probe=Probes[i]=new Mesh {name=name+" target "+i};
+                probe.SetVertexBufferParams(n,new VertexAttributeDescriptor(VertexAttribute.Position));
+                probe.SetVertexBufferData(stream.ReadBytes(n*12),0,0,n*12);
+                probe.SetIndexBufferParams(indices,IndexFormat.UInt32);
+                probe.SetIndexBufferData(stream.ReadBytes(indices*4),0,0,indices*4);
+                probe.subMeshCount=1;
+                probe.SetSubMesh(0,new SubMeshDescriptor(0,indices));
+                probe.RecalculateBounds();
+            }
         }
 
         internal void Detail(float range)
@@ -92,6 +125,7 @@ namespace PirateGame.Shipwright
             Root.gameObject.SetActive(false);
             Object.Destroy(Root.gameObject);
             Object.Destroy(mesh);
+            if(Probes!=null) foreach(var probe in Probes) Object.Destroy(probe);
             Object.Destroy(paint);
             Object.Destroy(timber);
         }

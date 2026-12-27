@@ -37,6 +37,7 @@ namespace PirateGame.Shipwright
         public Duty Order { get; internal set; } = Duty.Auto;
         public double Trust { get; internal set; }
         internal int Id;
+        internal CharacterHealth TransferHealth;
         public bool IsMate { get; internal set; }
         public bool Eligible => Trust + 1e-8 >= MateTrust;
         public int Level(Duty role) => levels[(int)role];
@@ -83,7 +84,25 @@ namespace PirateGame.Shipwright
     // Roster and progression only. Movement and work are owned by the voyage.
     public sealed partial class Crew
     {
-        public const int Capacity = 2;
+        public const int Capacity = 2; // Red Jackal and the shared wire format
+        public int Limit { get; private set; }=Capacity;
+        readonly List<Hand> reserve=new();
+        internal int Reserve => reserve.Count;
+        internal void Embark(int limit)
+        {
+            Limit=limit;
+            while(roster.Count>limit)
+            {
+                reserve.Insert(0,roster[roster.Count-1]);
+                roster.RemoveAt(roster.Count-1);
+            }
+            while(roster.Count<limit && reserve.Count>0)
+            {
+                roster.Add(reserve[0]);
+                reserve.RemoveAt(0);
+            }
+            Revision++;
+        }
         internal int Revision { get; private set; }
         int sequence;
         readonly Random random;
@@ -91,7 +110,11 @@ namespace PirateGame.Shipwright
         readonly Hand[] offers = new Hand[4];
         readonly string[] names = { "Miles Pike", "Jonas Reed", "Abe Flint", "Kit Lowry",
             "Silas Bell", "Ned Crow", "Tomas Vale", "Ike West", "Bram Salt", "Piers Quinn",
-            "Davy Fox", "Oscar Grey", "Luca Moss", "Finn Shaw", "Jude Wren", "Rory Rook" };
+            "Davy Fox", "Oscar Grey", "Luca Moss", "Finn Shaw", "Jude Wren", "Rory Rook",
+            "Arlo Hill","Ivo Nash","Jem Gale","Cato Grant","Saul Banks","Walt Lake","Otis Dunn","Cal Stone",
+            "Ben Moss","Nico Ruiz","Aris York","Nils Lane","Hugh Cole","Paz Silva","Dom Ford","Tom Hale",
+            "Basil Long","Rafe Hunt","Leo Webb","Moses Ray","Joel Sands","Ari Knox","Louis Clay","Emil Roth",
+            "Malik Day","Ezra Lowe","Gus Crowe","Will Frost","Paco León","Theo Carr","Eli Hyde","Jack Ward" };
         readonly Trait[] traits = {
             new Trait("Wind reader", "+18% sailing speed", Duty.Sailor, 1.18),
             new Trait("Powder hound", "+18% gun speed", Duty.Gunner, 1.18),
@@ -128,6 +151,8 @@ namespace PirateGame.Shipwright
                 faces.Remove(hand.Appearance);
             }
             foreach (var hand in roster) Exclude(hand);
+            foreach (var hand in reserve) Exclude(hand);
+            if(available.Count<=offers.Length) available=new List<Trait>(traits);
             foreach (var hand in offers) Exclude(hand);
             // Show distinct silhouettes side by side whenever there is a choice.
             var preferred = faces.FindAll(id => id%4==slot);
@@ -145,8 +170,9 @@ namespace PirateGame.Shipwright
         public bool Hire(Hand hand)
         {
             int i = Array.IndexOf(offers, hand);
-            if (i < 0 || roster.Count >= Capacity) return false;
+            if (i < 0 || roster.Count >= Limit) return false;
             Revision++;
+            if(Limit>Capacity && hand.Specialty is Duty.Gunner or Duty.Shipwright) hand.Order=hand.Specialty;
             roster.Add(hand);
             offers[i] = Recruit(i);
             return true;
@@ -157,6 +183,7 @@ namespace PirateGame.Shipwright
             if (!roster.Remove(hand)) return false;
             Revision++;
             if (Mate == hand) SetMate(null);
+            if(reserve.Count>0) Embark(Limit);
             return true;
         }
 
