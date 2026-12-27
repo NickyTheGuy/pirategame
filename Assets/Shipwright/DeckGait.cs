@@ -10,21 +10,25 @@ namespace PirateGame.Shipwright
         readonly struct Bone
         {
             internal readonly Transform joint;
-            readonly Quaternion bind;
+            readonly Quaternion bind,local;
             internal Bone(Transform root,Transform joint)
             {
                 this.joint=joint;
                 bind=Quaternion.Inverse(root.rotation)*joint.rotation;
+                local=joint.localRotation;
             }
             internal void Set(Quaternion frame) => joint.rotation=frame*bind;
+            internal void Restore() => joint.localRotation=local;
         }
 
         sealed class Side
         {
             internal readonly int sign;
-            internal readonly Bone thigh,shin,boot,arm,elbow,wrist;
+            internal readonly Bone thigh,shin,boot,collar,arm,elbow,wrist;
             internal readonly Vector3 upper,lower;
-            readonly List<(Transform bone,Quaternion rest,Quaternion flex)> fingers=new();
+            internal Quaternion upperSwing,lowerSwing,handSwing;
+            readonly Transform[] fingers=new Transform[15];
+            readonly Quaternion[] open=new Quaternion[15];
 
             internal Side(int sign,Transform root,Dictionary<string,Transform> bones)
             {
@@ -32,46 +36,67 @@ namespace PirateGame.Shipwright
                 string side=sign>0 ? "Right" : "Left";
                 Bone Part(string name) => new(root,bones[side+name]);
                 thigh=Part("UpperLeg"); shin=Part("LowerLeg"); boot=Part("Foot");
-                arm=Part("UpperArm"); elbow=Part("LowerArm"); wrist=Part("Hand");
+                collar=Part("Shoulder"); arm=Part("UpperArm"); elbow=Part("LowerArm"); wrist=Part("Hand");
                 Vector3 Local(Bone b) => root.InverseTransformPoint(b.joint.position);
                 upper=Local(shin)-Local(thigh);
                 lower=Local(boot)-Local(shin);
-                // Soften the open bind pose. The outside fingers close a little more.
                 int i=0;
-                foreach(string digit in new[]{"Index","Middle","Ring","Little"})
+                foreach(string digit in new[]{"Index","Middle","Ring","Little","Thumb"})
+                foreach(string link in new[]{"Proximal","Intermediate","Distal"})
                 {
-                    foreach(string link in new[]{"Proximal","Intermediate","Distal"})
-                    {
-                        var finger=bones[side+digit+link];
-                        float angle=(link=="Intermediate" ? 55 : 30)+i*4;
-                        var axis=finger.parent.InverseTransformDirection(-sign*root.forward);
-                        fingers.Add((finger,finger.localRotation,Quaternion.AngleAxis(angle,axis)*finger.localRotation));
-                    }
+                    fingers[i]=bones[side+digit+link];
+                    open[i]=fingers[i].localRotation;
                     ++i;
                 }
             }
 
-            internal void Curl(float amount)
+            internal void Release()
             {
-                foreach(var f in fingers) f.bone.localRotation=Quaternion.Slerp(f.rest,f.flex,amount);
+                for(int i=0;i<fingers.Length;i++) fingers[i].localRotation=open[i];
             }
+
+            internal void Curl(float grip,float trail,float motion,float breath)
+            {
+                // Each finger starts unfolding a little after its neighbour.
+                // Keep the index loose and bring the thumb across as the fist closes.
+                for(int i=0;i<4;i++)
+                {
+                    float close=Mathf.Clamp01(grip+.094f*(i-1.5f)+motion*Mathf.Sin(trail-.23f*i)+breath);
+                    float fan=sign*(1.5f-i)*3.5f*close;
+                    Pose(i*3,10+43*close,fan);
+                    Pose(i*3+1,13+56*close);
+                    Pose(i*3+2,6+30*close);
+                }
+                // Swing the base of the thumb in the palm's frame. It has a
+                // different hinge axis from the four knuckles.
+                float thumb=Mathf.Clamp01(grip+.6f*motion*Mathf.Sin(trail-.64f)+breath);
+                fingers[12].localRotation=Quaternion.Euler(-12-23*thumb,0,sign*(18+13*thumb))*open[12];
+                Pose(13,5+9*thumb,sign*(4+11*thumb));
+                Pose(14,4+11*thumb,sign*(6+15*thumb));
+            }
+
+            void Pose(int i,float bend,float spread=0) =>
+                fingers[i].localRotation=open[i]*Quaternion.Euler(-bend,0,spread);
         }
 
         readonly Transform root,driverLeft,driverRight;
         readonly Side right,left;
-        readonly Bone pelvis,spine,neck;
+        readonly Bone pelvis,spine,chest,ribs,neck,head;
         readonly Vector3 rest;
         Quaternion armsL,armsR;
         Vector3 travel=Vector3.forward;
-        float phase,stride,run,move,low,contact;
-        bool sampled,curled,wide;
+        float phase,stride,run,move,low,contact,seconds;
+        bool sampled,posed,wide;
 
         internal DeckGait(Transform root,Dictionary<string,Transform> bones,Dictionary<string,Transform> driver)
         {
             this.root=root;
             pelvis=new Bone(root,bones["Hips"]);
             spine=new Bone(root,bones["Spine"]);
+            chest=new Bone(root,bones["Chest"]);
+            ribs=new Bone(root,bones["UpperChest"]);
             neck=new Bone(root,bones["Neck"]);
+            head=new Bone(root,bones["Head"]);
             rest=root.InverseTransformPoint(pelvis.joint.position);
             right=new Side(1,root,bones);
             left=new Side(-1,root,bones);
@@ -88,6 +113,7 @@ namespace PirateGame.Shipwright
             if(distance>.0001f)
                 travel=Vector3.Lerp(travel,delta/distance,1-Mathf.Exp(-24*dt));
             move=walk;
+            seconds=dt;
             low=Ramp(0,DeckLayout.CrouchDrop,lowered);
             wide=(strap&7)==4;
             run=Ramp(1.85f,4.6f,speed)*(1-low);
@@ -101,59 +127,127 @@ namespace PirateGame.Shipwright
             sampled=true;
         }
 
-        internal void Apply(bool free)
+        // These extra joints aren't written by the old pose skeleton. Reset
+        // them before its child rotations are copied, including on interruptions.
+        internal void RestoreTorso()
+        {
+            if(!posed) return;
+            chest.Restore();
+            ribs.Restore();
+            head.Restore();
+            right.collar.Restore();
+            left.collar.Restore();
+        }
+
+        internal void Apply(bool free,int face)
         {
             // Later cargo, weapon, revive and work poses own their own grips.
             bool active=sampled && free && driverLeft.localRotation==armsL && driverRight.localRotation==armsR;
             sampled=false;
             if(!active)
             {
-                if(curled) { left.Curl(0); right.Curl(0); curled=false; }
+                if(posed) { left.Release(); right.Release(); posed=false; }
                 return;
             }
-            curled=true;
             const float tau=2*Mathf.PI;
             float beat=phase*tau;
+            float time=Time.time+face*2.37f;
+            float breath=Mathf.Sin(time*1.86f);
+            float easy=(1-.77f*run)*(1-.74f*low);
+            float idle=1-move;
+            float settle=idle*(.6f*Mathf.Sin(time*1.19f)+.4f*Mathf.Sin(time*.79f));
             float weight=Mathf.Cos(beat-tau*contact*.5f)*move;
             float forward=Mathf.Cos(beat+.15f)*move*travel.z;
             float impact=(.5f+.5f*Mathf.Cos(2*beat-tau*Mathf.Lerp(.095f,contact,run)))*move;
             float load=Mathf.Lerp(.048f,.093f,run)*impact;
             // At full crouch the forward fold accounts for part of the eye drop.
             float drop=Mathf.Lerp(.027f+load,DeckLayout.CrouchDrop/root.localScale.x-.086f+.024f*impact,low);
-            float shift=weight*Mathf.Lerp(.044f,.019f,run)*(1+.48f*low);
+            float shift=weight*Mathf.Lerp(.052f,.019f,run)*(1+.48f*low)+.03f*settle;
             float back=.016f+.164f*low+.027f*run*move;
             var frame=root.rotation;
             pelvis.joint.position=root.TransformPoint(rest+new Vector3(shift,-drop,-back));
-            pelvis.Set(frame*Quaternion.Euler(3*low,-(7-4*low)*forward,-3*weight));
+            pelvis.Set(frame*Quaternion.Euler(3*low,-(10-6*low)*forward+3*settle,-4*weight-2*settle));
             Leg(right,phase);
             Leg(left,Mathf.Repeat(phase+.5f,1));
 
-            // Hips lead, the ribs turn against them. Keep the gaze steadier than
-            // the shoulders. Hands trail the elbows across the change of direction.
-            float lift=Mathf.Sin(Time.time*2.1f)*(1-move);
-            float lean=3+move*(3+10*run)*travel.z+low*29+impact*(1.7f+2*run)+lift;
-            float twist=(7+6*run-3*low)*Mathf.Cos(beat-.12f)*move*travel.z;
-            spine.Set(frame*Quaternion.Euler(lean,twist,-1.7f*weight));
-            neck.Set(frame*Quaternion.Euler(2+low*4+move*run*3+impact,twist*.18f,-weight*.6f));
-            float swing=Mathf.Cos(beat-.27f)*move*travel.z;
-            Arm(right,swing,lean,twist);
-            Arm(left,-swing,lean,twist);
+            // The waist takes the landing. The ribcage continues through the
+            // next beat, with the right shoulder held a little lower and back.
+            float roll=move*Mathf.Sin(beat-.47f);
+            float lean=2+move*(2+13*run)*travel.z+low*29+impact*(2+2*run)+breath*easy*1.4f;
+            float twist=(12+6*run-4*low)*Mathf.Cos(beat-.3f)*move*travel.z+easy*(4-5*settle);
+            float bank=-(2.6f*easy+roll*(5.4f-run)+2*settle);
+            spine.Set(frame*Quaternion.Euler(lean*.63f,.18f*twist,.9f*weight));
+            chest.Set(frame*Quaternion.Euler(lean*.93f,.68f*twist,bank*.6f));
+            ribs.Set(frame*Quaternion.Euler(lean-1.7f*easy,twist,bank));
+
+            // Brief looks across the deck carry through the walk. The chin
+            // stays up between steps and the gaze settles ahead at speed.
+            float scan=easy*(17*Ramp(.43f,.97f,Mathf.Sin(.94f*time))-
+                12*Ramp(.49f,.98f,Mathf.Sin(.71f*time-2.3f)));
+            float nod=move*Mathf.Sin(2*beat-.82f);
+            float pitch=low*7+move*run*5+2*nod-2*easy;
+            neck.Set(frame*Quaternion.Euler(pitch+.2f*lean,.55f*scan+.34f*twist,bank*.47f));
+            head.Set(frame*Quaternion.Euler(pitch,scan+.16f*twist,-1.8f*easy-1.65f*roll));
+
+            Arm(right,beat,lean,twist,bank,easy,time);
+            Arm(left,beat+Mathf.PI,lean,twist,bank,easy,time);
+            posed=true;
         }
 
-        void Arm(Side side,float swing,float lean,float twist)
+        void Arm(Side side,float beat,float lean,float twist,float bank,float easy,float time)
         {
             int s=side.sign;
             float pump=run*move;
-            float shoulder=7+lean*.48f+(21+16*pump-12*low)*swing-18*low;
-            float bend=19+9*move+42*pump+50*low-(7+8*pump)*swing;
-            float follow=5*move*s*Mathf.Sin(phase*2*Mathf.PI-.4f);
-            var yaw=root.rotation*Quaternion.Euler(0,twist*.65f,0);
+            float sway=Mathf.Sin(beat-.21f)*move;
+            float swing=Mathf.Cos(beat+.12f*s*easy)*move*travel.z;
+            float lazy=easy*Mathf.Sin(1.62f*time+s);
+            var collar=Quaternion.Euler(lean-1.7f*easy,twist+4*s*swing,
+                bank+s*(2.4f*sway+1.3f*Mathf.Sin(time*1.86f)));
+            side.collar.Set(root.rotation*collar);
+
+            // One easy, longer swing and one tucked elbow. Both arms drive
+            // harder when running and separate for balance when crouched.
+            float arc=27+11*pump-14*low+5*s*easy;
+            float shoulder=9+lean*.42f+arc*swing-17*low+3*lazy-5*s*low;
+            float bend=22+6*move+42*pump+48*low-7*s*easy-(10+6*pump)*swing+
+                6*sway+3*lazy+7*s*low;
+            float away=15+4*pump+12*low+3.8f*sway+lazy;
+            var yaw=Quaternion.Euler(0,twist*.64f,0);
+            var upper=yaw*Quaternion.Euler(shoulder,0,s*away);
+            var fore=yaw*Quaternion.Euler(shoulder-bend,-s*(5+7*pump+4*low-5*sway),s*(4-6*pump+4*sway));
+            var hand=Quaternion.Euler(-3+13*sway+5*lazy,s*(8+19*swing-8*sway),s*(7*swing-4*lazy));
+            // Follow through in body coordinates, so a turn never leaves a
+            // wrist behind in world space. Reset cleanly after an action.
+            Quaternion Follow(Quaternion last,Quaternion goal,float rate) =>
+                posed ? Quaternion.Slerp(last,goal,1-Mathf.Exp(-rate*seconds)) : goal;
+            side.upperSwing=Follow(side.upperSwing,upper,39);
+            side.lowerSwing=Follow(side.lowerSwing,fore,22);
+            side.handSwing=Follow(side.handSwing,hand,15);
             var down=Quaternion.AngleAxis(-s*90,Vector3.forward);
-            side.arm.Set(yaw*Quaternion.Euler(shoulder,0,s*(15+5*pump+12*low))*down);
-            var fore=yaw*Quaternion.Euler(shoulder-bend,-s*(4+7*pump+4*low),s*(4-6*pump));
-            side.elbow.Set(fore*down);
-            side.wrist.Set(fore*Quaternion.Euler(-3+follow,s*4,0)*down);
-            side.Curl(.44f+.4f*pump+.05f*swing);
+            side.arm.Set(root.rotation*side.upperSwing*down);
+            side.elbow.Set(root.rotation*side.lowerSwing*down);
+            ClearBelt(side);
+            side.wrist.Set(root.rotation*side.lowerSwing*side.handSwing*down);
+            side.Curl(.55f+.28f*pump-.055f*s*easy-.05f*low,beat-.5f,
+                move*(.21f-.1f*pump),lazy*.065f);
+        }
+
+        // Sweep around the moving hip and holsters. Turn the whole arm at
+        // the shoulder to preserve the elbow bend and ease out past the belt.
+        void ClearBelt(Side side)
+        {
+            Vector3 wrist=root.InverseTransformPoint(side.wrist.joint.position);
+            Vector3 offset=wrist-root.InverseTransformPoint(pelvis.joint.position);
+            float near=1-Ramp(.14f,.43f,Mathf.Abs(offset.z));
+            float gap=.204f+(.148f+.024f*low)*near-side.sign*offset.x;
+            float outwards=.5f*(gap+Mathf.Sqrt(gap*gap+.0004f));
+            var line=wrist-root.InverseTransformPoint(side.arm.joint.position);
+            float limit=.78f*line.magnitude;
+            float x=Mathf.Clamp(line.x+side.sign*outwards,-limit,limit);
+            var aim=new Vector3(0,line.y,line.z).normalized*Mathf.Sqrt(line.sqrMagnitude-x*x);
+            aim.x=x;
+            var turn=root.rotation*Quaternion.FromToRotation(line,aim)*Quaternion.Inverse(root.rotation);
+            side.arm.joint.rotation=turn*side.arm.joint.rotation;
         }
 
         void Leg(Side side,float p)

@@ -180,10 +180,11 @@ namespace PirateGame.Shipwright
         {
             if(!driverHips) return;
             foreach(var sleeve in sleeves) sleeve.Restore();
+            Gait.RestoreTorso();
             hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
             foreach(var link in joints)
                 link.to.rotation=link.from.rotation*link.offset;
-            Gait.Apply(!sleeves[0].active && !sleeves[1].active);
+            Gait.Apply(!sleeves[0].active && !sleeves[1].active,Face);
             foreach(var sleeve in sleeves) sleeve.Join();
         }
 
