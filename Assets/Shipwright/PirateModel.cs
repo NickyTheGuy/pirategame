@@ -1010,7 +1010,7 @@ namespace PirateGame.Shipwright
                     bodies[i]=m=new PirateModel((int)h.Specialty,parent,h.Id);
                 }
                 var hand=hands.Find(pose.Recruit);
-                if(hand!=null) m.Dress(hand.Outfit);
+                if(hand!=null) m.Dress(hand.Outfit,hand.Strap);
                 int gun=battery.Held(CrewWatch.Id(i));
                 if(lost || (pose.Action==TaskAtSea.Gun && gun<0)) pose.Action=TaskAtSea.Ready;
                 var loading=pose.Action==TaskAtSea.Gun ? GunLoading.Jackal(battery,gun) : default;

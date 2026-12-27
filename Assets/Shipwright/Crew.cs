@@ -41,6 +41,8 @@ namespace PirateGame.Shipwright
         internal ulong Owner;
         internal bool PrivateBag;
         internal byte PublicOutfit;
+        internal ushort PublicStrap;
+        internal ushort Strap => PrivateBag ? PublicStrap : Bag.Stowed();
         internal bool PublicItems;
         internal byte Outfit => PrivateBag ? PublicOutfit : Bag.Outfit;
         internal bool HasItems => PrivateBag ? PublicItems : Bag.Used(0,Bag.Capacity)>0;

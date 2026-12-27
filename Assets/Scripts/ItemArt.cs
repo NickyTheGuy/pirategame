@@ -84,6 +84,24 @@ namespace PirateGame
                     if(item==Item.Pants) Box(-3,-18,6,5,Wood);
                     if(item==Item.Shoes) for(int i=-1;i<=1;i+=2) Box(9*i-6,-6,8,4,Gold);
                     break;
+                case Item.SingleStrap: case Item.TripleStrap: case Item.FourStrap:
+                    int seats=new Stack(item).PistolSlots;
+                    int lining=seats==1 ? Wood : seats==3 ? Teal : 0xD34749;
+                    Bar(-20,6,14,-21,8,Shadow);
+                    Bar(-20,4,14,-23,6,lining);
+                    if(seats==4) Bar(20,4,-14,-23,6,lining);
+                    Box(-26,-5,52,12,Shadow);
+                    Box(-26,-6,52,8,Rust);
+                    for(int j=0;j<seats;j++)
+                    {
+                        int centre=(2*j-seats+1)*7;
+                        int w=seats==1 ? 10 : 6;
+                        Shape(Shadow,centre-w,-6,centre+w,-6,centre+w-2,20,centre,23,centre-w+2,20);
+                        Box(centre-w+2,-4,w*2-4,22,lining);
+                        Box(centre-w,-5,2*w,4,Sun);
+                        Dot(centre,5,2,Gold);
+                    }
+                    break;
                 case Item.PistolHolster:
                     // Two stitched leather sockets on a brass-buckled belt.
                     Box(-27,-15,54,13,Shadow);

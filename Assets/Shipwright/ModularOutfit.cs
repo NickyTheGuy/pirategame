@@ -137,8 +137,9 @@ namespace PirateGame.Shipwright
         internal byte Worn { get; private set; }
 
         static Vector4 Colours(int worn) => new(worn&1,(worn>>1)&1,(worn>>2)&1,(worn>>3)&1);
-        internal void Dress(byte worn)
+        internal void Dress(byte worn,ushort strap=0)
         {
+            FitStrap(strap);
             if(Worn==worn) return;
             Worn=worn;
             if(kit!=null)
@@ -204,7 +205,7 @@ namespace PirateGame.Shipwright
         }
 
         internal static void DrawOutfit(int role,byte worn,Matrix4x4 model,CommandBuffer draw,
-            Material shader,MaterialPropertyBlock props)
+            Material shader,MaterialPropertyBlock props,ushort strap=0)
         {
             void Part(Mesh mesh,Matrix4x4 basis,int sub,Texture texture,Color tint)
             {
@@ -235,6 +236,7 @@ namespace PirateGame.Shipwright
             }
             props.SetVector("_Worn",Vector4.zero);
             props.SetVector("_Paint",Color.white);
+            DrawStrap(role,strap,model,draw,shader,props);
         }
     }
 }

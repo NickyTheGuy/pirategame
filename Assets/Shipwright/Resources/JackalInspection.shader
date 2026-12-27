@@ -14,7 +14,7 @@ Shader "Hidden/Shipwright/Jackal"
             float4x4 _ShipVP;
             float3 _LightDir;
             float4 _Paint;
-            float _Cut;
+            float _Cut, _Saddlery;
             sampler2D _MainTex;
             struct Output
             {
@@ -23,8 +23,9 @@ Shader "Hidden/Shipwright/Jackal"
                 float3 normal : TEXCOORD1;
                 float3 world : TEXCOORD2;
                 half4 cloth : TEXCOORD3;
+                half4 finish : COLOR;
             };
-            Output Vert(appdata_base v,half4 cloth : TEXCOORD3)
+            Output Vert(appdata_base v,half4 cloth : TEXCOORD3,half4 finish : COLOR)
             {
                 Output o;
                 float4 p = mul(unity_ObjectToWorld,v.vertex);
@@ -32,6 +33,7 @@ Shader "Hidden/Shipwright/Jackal"
                 o.world = p.xyz;
                 o.uv = v.texcoord.xy;
                 o.cloth=cloth;
+                o.finish=finish;
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 return o;
             }
@@ -49,6 +51,13 @@ Shader "Hidden/Shipwright/Jackal"
                 float rim=saturate(dot(n,normalize(float3(.4,.55,-.8))));
                 float3 col=tex2D(_MainTex,i.uv).rgb*_Paint.rgb;
                 float3 light=float3(.48,.51,.56)+float3(.84,.79,.67)*key+.22*rim+.08*n.y;
+                if(_Saddlery>.5)
+                {
+                    float metal=step(.78,i.finish.a);
+                    float wood=step(.25,i.finish.a)-metal;
+                    float3 paint=i.finish.rgb*lerp(1,col,wood);
+                    return float4(paint*(light+metal*(.35+.7*pow(key,8))),1);
+                }
                 return float4(TrialColour(col,i.cloth)*light,1);
             }
             ENDHLSL

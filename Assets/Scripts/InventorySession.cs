@@ -166,7 +166,7 @@ namespace PirateGame
                     OpenInventory(true);
                 int keyCount=(ManagingCrew ? ManagedHire?.Bag : Bag)?.KeyCount ?? 0;
                 for(int i=0;i<keyCount;i++)
-                    if(keys[Key.Digit1+i].wasPressedThisFrame)
+                    if((i==8 ? keys.digit0Key : keys[Key.Digit1+i]).wasPressedThisFrame)
                     {
                         if(InventoryOpen) inventoryPanel.Number(i);
                         else Equip(i);

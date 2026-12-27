@@ -184,7 +184,7 @@ namespace PirateGame
             {
                 var hand=deck.ManagedHire;
                 pirate.image=portrait.Show(hand==null ? PirateModel.Player : (int)hand.Specialty,
-                    hand?.Outfit ?? deck.Bag.Outfit);
+                    hand?.Outfit ?? deck.Bag.Outfit,hand?.Strap ?? deck.Bag.Stowed(deck.Equipped));
                 pirate.style.left=Figure.x;
                 pirate.style.top=Figure.y;
                 pirate.style.width=Figure.width;
@@ -210,9 +210,10 @@ namespace PirateGame
             deck.ChestOpen && id>=Inventory.Personal ||
             SlotId(id)>=Inventory.PackStart || SlotId(id)<Owner(id).KeyCount;
 
+        static int KeyPitch(Inventory bag) => Mathf.Min(86,600/bag.KeyCount);
         int SlotSize(int id) => deck.ChestOpen && id>=Inventory.Personal ?
             (SlotId(id)<Inventory.JackalArms ? 60 : 56) :
-            SlotId(id)<Inventory.PackStart ? 78 : SlotId(id)<Inventory.Clothing ? 56 : 60;
+            SlotId(id)<Inventory.PackStart ? KeyPitch(Owner(id))-8 : SlotId(id)<Inventory.Clothing ? 56 : 60;
         int BarY => deck.ChestOpen ? 357 : 309;
         int PackY => deck.ChestOpen ? 561 : 493;
 
@@ -228,7 +229,7 @@ namespace PirateGame
                 return new Vector2(SecondX+cargo%10*60,369+cargo/10*60);
             }
             int x=deck.ManagingCrew && id<Inventory.Personal ? SecondX : FirstX;
-            if(cell<Inventory.PackStart) return new Vector2(x+cell*86,BarY);
+            if(cell<Inventory.PackStart) return new Vector2(x+cell*KeyPitch(Owner(id)),BarY);
             if(cell<Inventory.Clothing) return new Vector2(x+(cell-Inventory.PackStart)*60,PackY);
             if(cell<Inventory.Accessories) return new Vector2(x+(cell-Inventory.Clothing)*65,147);
             return new Vector2(x+276+(cell-Inventory.Accessories)*65,147);
@@ -326,6 +327,11 @@ namespace PirateGame
                     return;
                 }
             }
+            if(start==0 && held.PistolSlots>0 && deck.Bag.Holster>=0 && !one)
+            {
+                Drop(deck.Bag.Holster,false);
+                return;
+            }
             // A fitted slot can exchange its item with the pack in one step.
             // With several possible replacements the player chooses the target.
             int empty=None,replace=None,choices=0;
@@ -375,7 +381,7 @@ namespace PirateGame
             if(personal && cell<Inventory.PackStart && deck.OpenCargo==null)
             {
                 c.Box(x+3,y+3,20,20,active ? Aqua : Ink);
-                c.Text(x+13,y+13,16,(cell+1).ToString(),active ? Deep : Brass,true,true);
+                c.Text(x+13,y+13,16,Inventory.KeyLabel(cell),active ? Deep : Brass,true,true);
             }
             if(stack.Count>1 || RepairSlot(id))
             {
@@ -388,11 +394,12 @@ namespace PirateGame
         {
             Group(c,"Clothing",x,121,255,bag,Inventory.Clothing,4);
             Group(c,"Accessories",x+276,121,320,bag,Inventory.Accessories,Inventory.AccessoryCount);
-            Group(c,"Hotbar",x,BarY-27,409,bag,0,Inventory.BaseKeys);
+            int spare=Inventory.BaseKeys*KeyPitch(bag);
+            Group(c,"Hotbar",x,BarY-27,spare-21,bag,0,Inventory.BaseKeys);
             if(bag.Holster>=0)
             {
-                c.Text(x+430,BarY-27,19,"Holster",Brass,true);
-                c.Text(x+572,BarY-27,17,$"{bag.Used(Inventory.BaseKeys,Inventory.HolsterKeys)} / {Inventory.HolsterKeys}",Muted,false,true);
+                c.Text(x+spare,BarY-27,19,"Pistols",Brass,true);
+                c.Text(x+572,BarY-27,17,$"{bag.Used(Inventory.BaseKeys,Inventory.HolsterKeys)} / {bag.KeyCount-Inventory.BaseKeys}",Muted,false,true);
             }
             Group(c,"Pack",x,PackY-27,596,bag,Inventory.PackStart,Inventory.Pack);
         }
@@ -488,7 +495,7 @@ namespace PirateGame
             {
                 var stack=At(DetailSlot);
                 c.Text(40,Height-49,stack.Gear ? 21 : 23,stack.Name,Paper,true);
-                string type=stack.Kind==Item.PistolHolster ? "+2 pistol slots" :
+                string type=stack.PistolSlots>0 ? (stack.PistolSlots==1 ? "+1 pistol slot" : $"+{stack.PistolSlots} pistol slots") :
                     Stack.IsCutlass(stack.Kind) ? $"Melee   {Gunnery.PatrolRange.CutDamage(stack.Kind)} damage" :
                     Stack.IsFirearm(stack.Kind) ? (stack.Spent ? "Unloaded" : "Loaded") :
                     stack.Kind==Item.RumBottle ? "Revive" : stack.Gear ? stack.Fit.ToString() : stack.Kind is Item.Planks or Item.Linen ? "Repairs" :

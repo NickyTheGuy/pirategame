@@ -2,7 +2,7 @@ namespace PirateGame
 {
     internal enum Item : byte { Empty, Spyglass, Lantern, Compass, Cutlass, Flintlock, Cannonball, Coins, Silk, Pearls, FineFlintlock, OfficerFlintlock, Musket, FineMusket, OfficerMusket, FineCutlass, OfficerCutlass,
         Cocoa, Tobacco, Sugar, RumBottle, MusketAmmo, PistolAmmo, Planks, Linen, Ruby, Emerald, Sapphire,
-        Hat, Shirt, Pants, Shoes, PistolHolster }
+        Hat, Shirt, Pants, Shoes, PistolHolster, SingleStrap, TripleStrap, FourStrap }
     internal enum Storage { Pack, Armory, Cannonballs, Planks, Linen, Loot,
         Tool, Pistol, Rifle, Melee, Hat, Shirt, Pants, Shoes, Accessory }
 
@@ -28,9 +28,12 @@ namespace PirateGame
             Item.Spyglass or Item.Lantern or Item.Compass or Item.RumBottle => Storage.Tool,
             Item.Hat => Storage.Hat, Item.Shirt => Storage.Shirt,
             Item.Pants => Storage.Pants, Item.Shoes => Storage.Shoes,
-            Item.PistolHolster => Storage.Accessory,
+            _ when PistolSlots>0 => Storage.Accessory,
             _ => IsMusket(Kind) ? Storage.Rifle : IsFirearm(Kind) ? Storage.Pistol :
                 IsCutlass(Kind) ? Storage.Melee : Storage.Pack
+        };
+        internal int PistolSlots => Kind switch {
+            Item.SingleStrap => 1, Item.PistolHolster => 2, Item.TripleStrap => 3, Item.FourStrap => 4, _ => 0
         };
         internal bool Garment => Kind is Item.Hat or Item.Shirt or Item.Pants or Item.Shoes;
         internal bool Gear => Equippable && Kind!=Item.RumBottle;
@@ -45,7 +48,8 @@ namespace PirateGame
             Item.OfficerFlintlock => "Officer’s pistol",
             Item.Musket => "Service musket", Item.FineMusket => "Fine musket",
             Item.OfficerMusket => "Officer’s musket",
-            Item.PistolHolster => "Multi-pistol holster",
+            Item.SingleStrap => "Single sling", Item.PistolHolster => "Double sling",
+            Item.TripleStrap => "Triple bandolier", Item.FourStrap => "Four-pistol harness",
             Item.Cannonball => "Cannonballs", Item.Coins => "Gold coins", Item.Empty => "",
             Item.RumBottle => "Rum bottle", Item.MusketAmmo => "Musket ammo", Item.PistolAmmo => "Pistol ammo",
             Item.Ruby => "Ruby", Item.Emerald => "Emerald", Item.Sapphire => "Sapphire",
@@ -56,7 +60,7 @@ namespace PirateGame
     internal sealed class Inventory
     {
         // Slot IDs stay fixed when an accessory comes off. Only active keys can be drawn.
-        internal const int Pistol=2, Rifle=3, Melee=4, BaseKeys=5, HolsterKeys=2;
+        internal const int Pistol=2, Rifle=3, Melee=4, BaseKeys=5, HolsterKeys=4;
         internal const int PackStart=BaseKeys+HolsterKeys, Pack=10, Clothing=PackStart+Pack;
         internal const int Accessories=Clothing+4, AccessoryCount=5, Personal=Accessories+AccessoryCount;
         internal const int BaseLoot=50; // Jackal playtest capacity, independent of prize hulls.
@@ -90,8 +94,33 @@ namespace PirateGame
         int GoodsStart => IsSailor ? PackStart : Armory+Cannonballs;
         int GoodsEnd => IsSailor ? Clothing : Capacity;
         internal int Holster => IsSailor ? System.Array.FindIndex(slots,Accessories,AccessoryCount,
-            s=>s.Kind==Item.PistolHolster) : -1;
-        internal int KeyCount => Holster<0 ? BaseKeys : BaseKeys+HolsterKeys;
+            s=>s.PistolSlots>0) : -1;
+        internal int KeyCount
+        {
+            get { int i=Holster; return BaseKeys+(i<0 ? 0 : slots[i].PistolSlots); }
+        }
+        internal static string KeyLabel(int index) => index==8 ? "0" : (index+1).ToString();
+
+        // Public appearance only. Three capacity bits, then two per seat for the finish.
+        // Keep gaps and duplicate pistols. A drawn gun leaves its own seat empty.
+        internal ushort Stowed(int drawn=-1)
+        {
+            int count=KeyCount-BaseKeys, visible=count;
+            for(int i=0;i<count;i++)
+            {
+                int slot=BaseKeys+i;
+                if(slot==drawn) continue;
+                int finish=slots[slot].Kind switch {
+                    Item.Flintlock=>1, Item.FineFlintlock=>2, Item.OfficerFlintlock=>3, _=>0
+                };
+                visible|=finish<<(3+2*i);
+            }
+            return (ushort)visible;
+        }
+
+        internal static Item Seated(ushort visible,int i) => ((visible>>(3+2*i))&3) switch {
+            1=>Item.Flintlock, 2=>Item.FineFlintlock, 3=>Item.OfficerFlintlock, _=>Item.Empty
+        };
         // The four fitted slots alone determine the test look. Never expose a player's pack.
         internal byte Outfit
         {
@@ -103,7 +132,6 @@ namespace PirateGame
                 return worn;
             }
         }
-        internal bool HasSidearms => Used(BaseKeys,HolsterKeys)>0;
 
         // The Jackal keeps a dedicated stack of each material ahead of general loot.
         internal int SupplySlot(Item kind)
@@ -262,8 +290,10 @@ namespace PirateGame
         string AccessoryError(int slot,Stack incoming,Inventory other,int otherSlot)
         {
             if(!IsSailor || slot<Accessories || other==this && otherSlot>=Accessories) return null;
-            if(incoming.Kind==Item.PistolHolster && Holster>=0) return "Already wearing a holster";
-            if(slots[slot].Kind==Item.PistolHolster && HasSidearms) return "Empty slots 6 and 7 first";
+            int old=slots[slot].PistolSlots, next=incoming.PistolSlots;
+            if(next>0 && old==0 && Holster>=0) return "Already wearing a pistol strap";
+            for(int i=old-1;i>=next;i--)
+                if(!slots[BaseKeys+i].Empty) return "Empty pistol slot "+KeyLabel(BaseKeys+i)+" first";
             return null;
         }
 

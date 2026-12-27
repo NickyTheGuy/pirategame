@@ -42,6 +42,7 @@ namespace PirateGame
         {
             public readonly Inventory Bag = Inventory.Sailor();
             public byte Outfit;
+            public ushort Strap;
             public int SentBag = -1, SentChest = -1, SentCargo = -1;
             public bool SentShelves;
             public byte SentPlankSpace;
@@ -298,7 +299,8 @@ namespace PirateGame
             if (solo)
             {
                 crew[LocalId] = JoinDeck(LocalId);
-                if(ClothingTrial) StageClothing(LocalId);
+                if(StrapTrial) StageStraps(LocalId);
+                else if(ClothingTrial) StageClothing(LocalId);
                 Debug.Log("Solo voyage started");
                 if (view && HasFlag("-floodDrill"))
                 {
@@ -336,6 +338,7 @@ namespace PirateGame
             if (splinterDrill) StartCoroutine(SplinterTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
             if (HasFlag("-clothingTest")) StartCoroutine(ClothingTest());
+            if (HasFlag("-strapTest")) StartCoroutine(StrapTest());
             if (HasFlag("-pistolTest")) StartCoroutine(PistolTest());
             if (solo && (HasFlag("-meleeTest") || HasFlag("-bayonetDrill") || HasFlag("-cutlassTest") || HasFlag("-musketTest") || HasFlag("-hitTest") ||
                 HasFlag("-fallTest") || HasFlag("-riflemanDrill")))
@@ -435,7 +438,8 @@ namespace PirateGame
                 nextRoster=0;
                 crew[e.ClientId] = JoinDeck(e.ClientId);
                 if (HasFlag("-inventoryTest")) StageRepairTest(e.ClientId);
-                if (ClothingTrial) StageClothing(e.ClientId);
+                if (StrapTrial) StageStraps(e.ClientId);
+                else if (ClothingTrial) StageClothing(e.ClientId);
                 if (HasFlag("-musketTest") || HasFlag("-cutlassTest")) crew[e.ClientId].Pose.Feet=new Vector3(1,DeckLayout.Hold,
                     crew.Count==1 ? 1.41f : 2.83f);
                 if (HasFlag("-musketTest") && crew.Count==2) StageStockTarget();
@@ -722,7 +726,7 @@ namespace PirateGame
             if(Time.fixedTime>=nextRoster && (nextRoster==0 || Hands.Roster.Count>0)) SendRoster();
             nextSend = Time.fixedTime + .039f;
             const int hullBytes = 5 + 2*sizeof(ushort) + HullDamage.Count * 19;
-            int sailorBytes = 33 + FastBufferWriter.GetWriteSize<Treatment>() + FastBufferWriter.GetWriteSize<CharacterHealth>() + FastBufferWriter.GetWriteSize<FirearmState>();
+            int sailorBytes = 35 + FastBufferWriter.GetWriteSize<Treatment>() + FastBufferWriter.GetWriteSize<CharacterHealth>() + FastBufferWriter.GetWriteSize<FirearmState>();
             using var packet = new FastBufferWriter(4 + FastBufferWriter.GetWriteSize<Boarding>() + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * sailorBytes + hullBytes +
                 2 * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>() + 4 +
                 GunBattery.Count * FastBufferWriter.GetWriteSize<GunBattery.State>(), Allocator.Temp);
@@ -740,6 +744,7 @@ namespace PirateGame
                 packet.WriteValueSafe(pair.Value.Weapon);
                 packet.WriteValueSafe(pair.Value.Aid);
                 packet.WriteValueSafe(pair.Value.Bag.Outfit);
+                packet.WriteValueSafe(pair.Value.Bag.Stowed(pair.Value.Key));
             }
             foreach (var pose in Watch.Poses) packet.WriteValueSafe(pose);
             foreach (var gun in Battery.Guns) packet.WriteValueSafe(gun);
@@ -825,6 +830,7 @@ namespace PirateGame
                 reader.ReadValueSafe(out sailor.Weapon);
                 reader.ReadValueSafe(out sailor.Aid);
                 reader.ReadValueSafe(out sailor.Outfit);
+                reader.ReadValueSafe(out sailor.Strap);
             }
             for(int i=0;i<Crew.Capacity;i++) reader.ReadValueSafe(out Watch.Poses[i]);
             for (int i = 0; i < GunBattery.Count; i++)
@@ -993,7 +999,7 @@ namespace PirateGame
                     if(pair.Key!=LocalId && player.Model)
                     {
                         var feet=pair.Key==sailing.Ship.Pilot ? HelmStance : player.Pose.Feet;
-                        player.Figure.Rig.Dress(player.Outfit);
+                        player.Figure.Rig.Dress(player.Outfit,player.Strap);
                         player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
                             player.Pose.Lowered);
                     }
