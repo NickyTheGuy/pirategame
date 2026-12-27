@@ -6,8 +6,8 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
-        // Only the authority knows where a scattered British round actually
-        // stopped. Send an optional sound at that instant, never on late join.
+        // Only the authority knows where the round stopped or the blade landed.
+        // Flybys are optional. Send confirmed melee outcomes once to all viewers.
         const string SoundMessage="deck.sound";
         enum CombatCue : byte { Pass, Cut, Stab, Parry, MissedCut, MissedThrust, BlockedCut, BlockedThrust }
 

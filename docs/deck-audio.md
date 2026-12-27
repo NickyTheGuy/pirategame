@@ -15,7 +15,7 @@ Run the Windows client with `-solo -audioDrill`. The drill starts with two hires
 
 Footfalls follow distance travelled relative to the deck. The crew, other players and combat sounds use short-range positional sources. Ocean wash follows speed. Sail flutter follows deployed canvas. The water and cloth beds soften below deck. Personal equipment uses the local mix. Crew calls share a cooldown. The game keeps the existing victory cheer, reactions, repairs, cannon and flintlock sounds.
 
-The server still resolves every multiplayer strike. A small optional unreliable message carries a sound type and deck position for confirmed non-player attacks and British near misses. Only the listener a ball actually passes receives the flyby. Human weapon reports, watch poses and cargo snapshots already describe the other actions. Playback has no effect on hit tests or AI hearing. Use matching builds to hear all cues.
+The server resolves every multiplayer strike. It sends each non-player melee outcome with its position and participants. Human swings use the existing weapon report. A flesh hit plays Strike, a block or parry plays Parry and a miss plays Cut or Thrust. Each [melee sound](boarding.md#melee-feedback) can be switched off independently. Only the listener a ball actually passes receives the optional flyby. Playback has no effect on hit tests or AI hearing. Use matching builds to hear all cues.
 
 ## Checks
 

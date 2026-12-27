@@ -13,6 +13,17 @@ namespace PirateGame
             var me=crew[LocalId];
             var partner=Range.Practice;
             var start=partner[0].Feet;
+            var check=new CharacterHealth();
+            check.MeleeHit(35,Vector3.right);
+            var foot=new Vector3(.89f,0,-4.65f);
+            var motion=new DeckLayout.Motion();
+            for(int tick=0;tick<20;tick++)
+                motion.Step(ref foot,default,0,.02f,0,check.StepMelee(.02f,true));
+            Verify(foot.x<=.91f && check.Flinch==Vector3.zero && !check.Disabled,"gun blocks the push without a stun");
+            check=default;
+            check.CannonHit(Vector3.right);
+            check.Step(CharacterHealth.StunSeconds);
+            Verify(check.StepMelee(.02f,true)==Vector3.zero,"no melee push after a cannon stun");
             me.Pose.Feet=start-Vector3.forward*1.19f;
             Inventory.Move(Chest,0,Bag,2);
             Inventory.Move(Chest,3,Bag,3);
@@ -32,7 +43,8 @@ namespace PirateGame
             Verify(me.Weapon.Remaining==0 && me.Buffered.HasValue,"no early action");
             StepFirearm(LocalId,me,.01f);
             Verify(me.Weapon.Remaining==ParrySeconds && !me.Buffered.HasValue,"one parry");
-            Verify(ParryAfterRaise(),"parry shortens recovery");
+            StepFirearm(LocalId,me,.1f);
+            Verify(Parry(me,Vector3.back),"parry shortens recovery");
             RequestFirearm(FirearmAction.Fire);
             Equip(3);
             Verify(!me.Buffered.HasValue,"switch discards buffered counter");
@@ -42,11 +54,16 @@ namespace PirateGame
             testSight=false;
             RequestFirearm(FirearmAction.Fire);
             Verify(me.Buffered.HasValue,"bayonet queues");
+            StepFirearm(LocalId,me,.1f);
+            Verify(me.Weapon.Thrust==ThrustSeconds && !me.Buffered.HasValue,"one buffered bayonet");
+            Equip(2);
+            StepFirearm(LocalId,me,ThrustSeconds-.1f);
+            RequestFirearm(FirearmAction.Fire);
+            Verify(me.Buffered.HasValue,"queue before interruption");
             Verify(OpenInventory(false),"open inventory");
             yield return null;
             Verify(!me.Buffered.HasValue,"opening inventory clears queue");
             CloseInventory();
-            Equip(2);
             Melee.Buffer=false;
             RequestFirearm(FirearmAction.Fire);
             Verify(!me.Buffered.HasValue,"disabled buffer");
@@ -87,7 +104,14 @@ namespace PirateGame
             Melee.Reactions=false;
             yield return new WaitForSeconds(.5f);
             Verify(me.Thrusts==2 && !me.Buffered.HasValue,"no third cut");
-            deckMix.Combat(CombatCue.Parry,LocalFeet);
+            partner[0].Health=default;
+            partner[0].Feet=start;
+            partner[0].Action=Shipwright.TaskAtSea.Block;
+            Melee.Flesh=true;
+            RequestFirearm(FirearmAction.Fire);
+            yield return new WaitForSeconds(.68f);
+            Verify(partner[0].Health.HP==74 && me.LastHit==PistolSurface.Blade &&
+                blade==1 && flesh==1 && miss==0,"held guard rings once and takes 26");
             Melee.Blade=false;
             deckMix.Combat(CombatCue.Parry,LocalFeet);
             command.Yaw=180;
@@ -104,19 +128,16 @@ namespace PirateGame
             GetComponent<VoyageMenu>().OpenSettings();
             yield return null;
             yield return new WaitForEndOfFrame();
-            var image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
-            image.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
-            System.IO.File.WriteAllBytes("Builds/PG-Test-Settings.png",image.EncodeToPNG());
-            Destroy(image);
+            if(Application.isFocused)
+            {
+                var image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+                image.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
+                System.IO.File.WriteAllBytes("Builds/PG-Test-Settings.png",image.EncodeToPNG());
+                Destroy(image);
+            }
             Leave();
             Debug.Log("Melee feedback passed");
             Application.Quit();
-
-            bool ParryAfterRaise()
-            {
-                StepFirearm(LocalId,me,.1f);
-                return Parry(me,Vector3.back);
-            }
         }
     }
 }

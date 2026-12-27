@@ -20,6 +20,16 @@ Come alongside in either direction. Hold a roughly parallel course and bring the
 - After victory, carry crates and chests below deck to the Jackal’s [prize rack](cargo.md). Hires start after cheering. The captain who ordered the grapple can press **G** to call everyone home. If the captain disconnects, another player can give that order.
 - Fallen players and hires can be [revived with rum](red-jackal.md#rum-revival) during the fight. The surviving side cheers. On recall, hires turn back immediately with what they are carrying. New trips stop. Walk back if you are still across. If the captain is down another player can call the recall. The plank stays down until the last standing player and hire is clear of the steps. The lines then release automatically. A defeat releases the ships after the cheer. Casualties return to the Jackal still down. Sinking breaks the grapple.
 
+## Melee feedback
+
+Run `-solo -boardingDrill -guardDrill`. Press **G** to board. Draw the cutlass with **3** or the musket with **5**. Left click to cut or thrust. Try a cut just out of reach, then step in. Tap right click with the cutlass to parry or keep holding to guard. Listen for the sweep through air, the ring against a guard and the thud on an exposed side.
+
+**Esc → Settings → Melee** has separate switches for hitstop, camera kick, directional reactions, knockback and input buffering. **Melee sounds** controls flesh, blade and miss separately. All start on each launch. In co-op, start the server with `-noMeleeKnockback` to disable movement from hits for everyone. Other switches are personal. Use matching builds.
+
+The director requested 50–100 ms of hitstop and a 150 ms buffer. First tuning holds the weapon at contact for 75 ms on flesh or 55 ms on steel. The sailing clock, aim, damage and attack timings keep running. A surviving target can move up to 24 cm over 140 ms, limited by obstacles. The last valid cut, thrust or parry pressed during the final 150 ms of recovery starts when ready. Changing weapons or opening a menu clears the queue. Aimed shots and reloads never queue.
+
+Try an early second click while stepping after the first cut. Judge whether the pause makes contact easier to see and whether there is enough room to follow up. Compare with hitstop and knockback off one at a time.
+
 ## Tactical boarding
 
 For a guard practice run use `-solo -boardingDrill -guardDrill`. The service musket replaces the second pistol on **5** in this drill only. Hold right click to aim, fire once with left click and keep holding right click to guard with the empty musket. **R** lowers the guard to reload. Draw the cutlass with **3** and hold right click to stay in guard after a single parry attempt.
@@ -51,6 +61,8 @@ The first deck view put the plank behind the shrouds. Moving the racks forward c
 The director approved the quicker two-sailor carry for either pair. Both chains fly in a single 2.08-second cast. The lift, carry and push take 2.96 seconds. The single 2.53 m plank lies across the deck, tilts 52° to pass the mast and follows the slope to the enemy deck on landing. The steps at both rails are permanent. The narrower stairs lead down to the hold.
 
 ## Repeatable checks
+
+Use `-solo -meleeTest -mute -deckSounds` in a graphical player to check the buffer boundary, interruption, directional strikes, guard contact, knockback, sound routing and recovery. Run `-cutlassTest -meleeTest` on a server and two clients for a buffered return cut and shared guard checks.
 
 Living crew give each other room when approaching the racks, carrying the plank, fighting and delivering cargo. The two porters keep opposite lanes on the bridge and stairs. Sailors look ahead and steer around occupied routes. Idle hires step aside for an approaching player. Hires can change sides on the plank and keep that offset if called back midway. Leave a gap if you block the whole width. The server checks body positions and movement between ticks. A musket, hand or coat can still touch another character during an animation.
 
