@@ -10,6 +10,79 @@ namespace PirateGame
         // Ease back to the normal closing pace before reaching blade range.
         const float CloseQuarters=2.4f;
         internal const float BayonetWindup=.78f;
+        internal static bool Cutting(TaskAtSea action) => action is TaskAtSea.Slash or TaskAtSea.Backcut or TaskAtSea.Chop;
+        internal static bool Stabbing(TaskAtSea action) => action is TaskAtSea.Thrust or TaskAtSea.LowThrust;
+        internal static float ContactTime(TaskAtSea action) => action switch {
+            TaskAtSea.Slash=>.38f, TaskAtSea.Backcut=>.32f, TaskAtSea.Chop=>.51f,
+            TaskAtSea.LowThrust=>.62f, _=>BayonetWindup };
+
+        // Keep decisions on the authority. Peers only need the existing action,
+        // start time, facing and actual feet, including when a step is blocked.
+        struct Footwork
+        {
+            internal Vector3 Goal;
+            internal float Until, DodgeAgain, Recover;
+            internal bool Evading;
+            internal int Blows;
+            internal TaskAtSea Blow;
+        }
+        struct Defender
+        {
+            internal Footwork Feet;
+            internal bool Empty, Withdrawing;
+            internal Vector3 Shelter;
+            internal float BreakUntil, SeekAgain, Sighted;
+            internal ulong Sight;
+        }
+        readonly Footwork[] swords=new Footwork[Crew.Capacity];
+        Defender[] defence;
+
+        // Plan one short step, never a new random heading every frame. Try the
+        // off shoulder, the other shoulder, then straight back in a gun lane.
+        bool PlanStep(ref Footwork foot,Vector3 here,Vector3 threat,float now,int slot,bool evade,int guard=-1)
+        {
+            var away=here-threat;
+            away.y=0;
+            if(away.sqrMagnitude<.01f) return false;
+            away.Normalize();
+            var side=Vector3.Cross(Vector3.up,away)*((slot+foot.Blows)%2==0 ? 1 : -1);
+            var passage=new Passage(this,guard<0 ? CrewWatch.Id(slot) : 0,guard);
+            for(int n=0;n<(evade ? 10 : 5);n++)
+            {
+                float back=n%5==4 ? 1 : n%5>=2 ? .81f : evade ? .32f : .08f;
+                var offset=away*back+side*((n%2==0 ? 1 : -1)*Mathf.Sqrt(1-back*back));
+                var goal=here+offset*(n>=5 ? .55f : evade ? .89f : .59f);
+                if(Mathf.Abs(goal.x)>fight.Beam-.32f || !fight.OpenDeck(goal) ||
+                    !fight.OpenDeck(Vector3.Lerp(here,goal,.5f))) continue;
+                if(guard<0 && InFiringLine(crossing.Here(goal))) continue;
+                if(!passage.Clear(guard<0 ? crossing.Here(here) : here,guard<0 ? crossing.Here(goal) : goal,false)) continue;
+                foot.Goal=goal;
+                foot.Evading=evade;
+                foot.Until=now+(evade ? .29f : .39f);
+                if(evade) foot.DodgeAgain=now+2.65f+.23f*(slot%3);
+                return true;
+            }
+            return false;
+        }
+
+        bool TakeStep(ref Footwork foot,ref Vector3 feet,ref TaskAtSea action,int slot,float now,float dt,bool british)
+        {
+            if(now>=foot.Until) return false;
+            var here=british ? feet : crossing.There(feet);
+            here.y=0;
+            var next=Vector3.MoveTowards(here,foot.Goal,dt*(foot.Evading ? 4.1f : 1.75f));
+            var point=british ? next : crossing.Here(next);
+            var passage=new Passage(this,british ? 0 : CrewWatch.Id(slot),british ? slot : -1);
+            if(!fight.OpenDeck(next) || !passage.Clear(feet,point,false))
+            {
+                foot.Until=0;
+                return false;
+            }
+            feet=point;
+            action=foot.Evading ? TaskAtSea.Dodge : TaskAtSea.Circle;
+            if(next==foot.Goal) foot.Until=0;
+            return true;
+        }
 
         // March along the outboard planking and cross the centreline only
         // between the two open stairwells. All goals are in British coordinates.
@@ -158,7 +231,7 @@ namespace PirateGame
             ref var cut=ref cuts[slot];
             if(cut.Target==0) return false;
             ref var pirate=ref Watch.Poses[slot];
-            pirate.Action=TaskAtSea.Slash;
+            pirate.Action=swords[slot].Blow;
             if(now<cut.Contact) return true;
             ref var guard=ref Range.Watch[fight.Ship][(int)cut.Target-1];
             var offset=guard.Feet-here;
@@ -175,18 +248,30 @@ namespace PirateGame
             return true;
         }
 
-        bool GuardHire(int slot,float now)
+        bool GuardHire(int slot,Vector3 here,float now,float dt)
         {
-            if(now<braceAgain[slot]) return false;
             ref var hand=ref Watch.Poses[slot];
+            ref var foot=ref swords[slot];
             for(int j=0;j<stabs.Length;j++)
             {
                 ref var thrusting=ref stabs[j];
-                if(thrusting.Target!=CrewWatch.Id(slot) || thrusting.Contact-now>.24f ||
-                    Range.Watch[fight.Ship][j].Health.Disabled) continue;
+                var guard=Range.Watch[fight.Ship][j];
+                float left=thrusting.Contact-now;
+                if(thrusting.Target!=CrewWatch.Id(slot) || left>.34f || guard.Health.Disabled) continue;
+                hand.Facing=Bearing(crossing.Here(guard.Feet)-hand.Feet);
+                if(foot.Evading && TakeStep(ref foot,ref hand.Feet,ref hand.Action,slot,now,dt,false)) return true;
+                if(!Connects(thrusting.Direction,hand.Feet-crossing.Here(guard.Feet),1.55f)) continue;
+                if(left>.14f && now>=foot.DodgeAgain && (now<braceAgain[slot] || (foot.Blows+slot)%2==1) &&
+                    PlanStep(ref foot,here,guard.Feet,now,slot,true))
+                {
+                    nextCut[slot]=Mathf.Max(nextCut[slot],thrusting.Contact+.08f);
+                    return TakeStep(ref foot,ref hand.Feet,ref hand.Action,slot,now,dt,false);
+                }
+                if(now<braceAgain[slot]) continue;
+                foot.Until=0;
+                if(left>.24f) { hand.Action=TaskAtSea.Fence; return true; }
                 hand.ActionStart=thrusting.Contact-.24f;
                 hand.Action=TaskAtSea.Guard;
-                hand.Facing=Bearing(crossing.Here(Range.Watch[fight.Ship][j].Feet)-hand.Feet);
                 return true;
             }
             return false;
@@ -200,7 +285,10 @@ namespace PirateGame
             here.y=0;
             pirate.Feet=crossing.Here(here);
             float now=AuthorityFrame.Time;
-            if(FinishCut(slot,here,now) || GuardHire(slot,now)) return;
+            ref var foot=ref swords[slot];
+            if(FinishCut(slot,here,now)) return;
+            if(now<foot.Recover) { pirate.Action=foot.Blow; return; }
+            if(GuardHire(slot,here,now,dt)) return;
             int foe=opponent[slot]=PickOpponent(slot,here);
             if(foe<0)
             {
@@ -212,32 +300,51 @@ namespace PirateGame
                 }
                 if((here-post).sqrMagnitude>.1f) WalkTo(slot,crossing.Here(OnDeck(here,post)),dt,sprint:(here-post).sqrMagnitude>CloseQuarters*CloseQuarters);
                 else pirate.Facing=Bearing(crossing.Here(new Vector3(0,0,fight.Gate))-pirate.Feet);
-                pirate.Action=pirate.Action==TaskAtSea.Walk ? TaskAtSea.Charge : TaskAtSea.Slash;
+                pirate.Action=pirate.Action==TaskAtSea.Walk ? TaskAtSea.Charge : TaskAtSea.Fence;
                 return;
             }
             ref var guard=ref guards[foe];
             Vector3 toward=crossing.Here(guard.Feet)-pirate.Feet;
             pirate.Facing=Bearing(toward);
-            pirate.Action=TaskAtSea.Slash;
+            pirate.Action=TaskAtSea.Fence;
             bool inReach=toward.sqrMagnitude<=PatrolRange.CutReach*PatrolRange.CutReach;
             if((!inReach || now<nextCut[slot]-.4f) && FallBack(slot,here,guard.Feet,out var cover))
             {
                 if((cover-here).sqrMagnitude>.12f) WalkTo(slot,crossing.Here(OnDeck(here,cover)),dt,sprint:toward.sqrMagnitude>CloseQuarters*CloseQuarters);
-                pirate.Action=pirate.Action==TaskAtSea.Walk ? TaskAtSea.Charge : TaskAtSea.Slash;
+                pirate.Action=pirate.Action==TaskAtSea.Walk ? TaskAtSea.Charge : TaskAtSea.Fence;
                 return;
             }
+            // Shift weight off the last cut and open a different line for the next.
+            if(foot.Recover>0)
+            {
+                foot.Recover=0;
+                if(inReach && now+.24f<nextCut[slot] && !foot.Evading)
+                    PlanStep(ref foot,here,guard.Feet,now,slot,false);
+            }
+            if(TakeStep(ref foot,ref pirate.Feet,ref pirate.Action,slot,now,dt,false)) return;
             if(!inReach)
             {
                 var spot=FightingSpot(here,guard.Feet,-1,CrewWatch.Id(slot));
                 var goal=crossing.Here(OnDeck(here,spot));
                 WalkTo(slot,goal,dt,sprint:toward.sqrMagnitude>CloseQuarters*CloseQuarters);
-                pirate.Action=pirate.Action==TaskAtSea.Walk ? TaskAtSea.Charge : TaskAtSea.Slash;
+                pirate.Action=pirate.Action==TaskAtSea.Walk ? TaskAtSea.Charge : TaskAtSea.Fence;
+                if(toward.sqrMagnitude<CloseQuarters*CloseQuarters && pirate.Action==TaskAtSea.Charge)
+                {
+                    pirate.Action=TaskAtSea.Circle;
+                    pirate.Facing=Bearing(toward);
+                }
                 return;
             }
             if(now<nextCut[slot]) return;
             pirate.ActionStart=now;
-            nextCut[slot]=now+SlashInterval;
-            cuts[slot]=new Strike { Target=(ulong)(foe+1), Contact=now+CutContact, Direction=guard.Feet-here };
+            foot.Evading=false;
+            pirate.Action=foot.Blow=((foot.Blows+slot)%3) switch {
+                0=>TaskAtSea.Slash, 1=>TaskAtSea.Backcut, _=>TaskAtSea.Chop };
+            foot.Blows++;
+            float contact=now+ContactTime(foot.Blow);
+            foot.Recover=contact+.29f;
+            nextCut[slot]=contact+SlashInterval-.22f;
+            cuts[slot]=new Strike { Target=(ulong)(foe+1), Contact=contact, Direction=guard.Feet-here };
         }
 
         bool ChooseBoarder(int slot,bool engaged,Vector3 feet,out ulong target,out Vector3 position)
@@ -249,7 +356,8 @@ namespace PirateGame
             {
                 if(p.y<0 && !crossing.Away(p)) return;
                 float d=Vector3.Distance(feet,p);
-                if(engaged)
+                if(engaged && d<=1.65f) d-=2;
+                else if(engaged)
                 {
                     if(!crossing.Away(p)) d+=12;
                     if(attackers[slot]==id) d-=.85f;
@@ -346,7 +454,7 @@ namespace PirateGame
             ref var strike=ref stabs[i];
             if(strike.Target==0) return false;
             ref var guard=ref Range.Watch[fight.Ship][i];
-            guard.Action=TaskAtSea.Thrust;
+            if(!Stabbing(guard.Action)) guard.Action=TaskAtSea.Thrust;
             if(now<strike.Contact) return true;
             if(BoarderPosition(strike.Target,out var feet))
             {
@@ -384,7 +492,7 @@ namespace PirateGame
             {
                 if(guards[j].Health.Disabled) continue;
                 alive++;
-                if(i==j || target==0 || attackers[j]!=target) continue;
+                if(i==j || target==0 || attackers[j]!=target || defence[j].Withdrawing) continue;
                 float other=(crossing.Here(guards[j].Feet)-mark).sqrMagnitude;
                 if(other<gap || other==gap && j<i) closer++;
             }
@@ -415,6 +523,135 @@ namespace PirateGame
             return true;
         }
 
+        bool AvoidBlade(int i,Vector3 feet,float now)
+        {
+            ref var foot=ref defence[i].Feet;
+            if(now<foot.DodgeAgain) return false;
+            var here=Range.Watch[fight.Ship][i].Feet;
+            for(int h=0;h<cuts.Length;h++)
+            {
+                var cut=cuts[h];
+                if(cut.Target!=(ulong)(i+1) || cut.Contact-now>.28f || cut.Contact-now<.12f) continue;
+                var from=crossing.There(Watch.Poses[h].Feet);
+                if(Connects(cut.Direction,here-from,PatrolRange.CutReach+.1f) &&
+                    PlanStep(ref foot,here,from,now,i,true,i)) return true;
+            }
+            foreach(var p in crew.Values)
+            {
+                bool sword=Stack.IsCutlass(p.Weapon.Kind);
+                float left=p.Weapon.Thrust-(sword ? CutSeconds-CutContact : ThrustSeconds-ContactDelay);
+                if(p.Health.Disabled || left<.11f || !Connects(p.ThrustAim,feet-p.Pose.Feet,1.85f)) continue;
+                if(PlanStep(ref foot,here,crossing.There(p.Pose.Feet),now,i,true,i)) return true;
+            }
+            return false;
+        }
+
+        // A file can only spare a loader if somebody stays in the fight.
+        // Prefer the riflemen and fighters who have already made a pass.
+        bool BreakAway(int i,Defence duty,Vector3 danger,float now,bool ashore)
+        {
+            ref var d=ref defence[i];
+            if(!d.Empty || now<d.SeekAgain) return false;
+            var guards=Range.Watch[fight.Ship];
+            var guard=guards[i];
+            if(ashore && (duty is Defence.Front or Defence.Flank) &&
+                (d.Feet.Blows==0 || guard.Role!=PatrolRange.WatchRole.Rifleman && i%2==0)) return false;
+            int able=0,loading=0;
+            for(int j=0;j<guards.Length;j++)
+            {
+                if(guards[j].Health.Disabled) continue;
+                able++;
+                if(defence[j].Withdrawing) loading++;
+            }
+            if(ashore && (able<2 || loading>=Mathf.Max(1,able/3))) return false;
+            d.SeekAgain=now+.55f;
+            // Run along the current gun lane, away from the nearest threat.
+            float lane=fight.Tier==0 ? 1.06f : 1.43f;
+            float sign=guard.Feet.z>danger.z ? 1 : -1;
+            var space=new Passage(this,0,i);
+            for(int n=0;n<4;n++)
+            {
+                float z=fight.Gate+(n%2==0 ? sign : -sign)*(n<2 ? 3.35f : 2.53f);
+                var end=new Vector3(Mathf.Sign(guard.Feet.x)*lane,0,z);
+                if((end-danger).sqrMagnitude<2.6f*2.6f || !fight.OpenDeck(end) || !space.Clear(end,end,false)) continue;
+                bool reserved=false;
+                foreach(var other in defence)
+                    if(other.Withdrawing && (other.Shelter-end).sqrMagnitude<1) reserved=true;
+                if(reserved) continue;
+                if((guard.Feet-danger).sqrMagnitude<4 && Vector3.Dot(end-guard.Feet,guard.Feet-danger)<0) continue;
+                d.Shelter=end;
+                d.BreakUntil=now+1.55f;
+                d.Withdrawing=true;
+                d.Feet.Until=0;
+                return true;
+            }
+            return false;
+        }
+
+        bool LoadBehindLine(int i,Vector3 feet,float now,float dt)
+        {
+            ref var guard=ref Range.Watch[fight.Ship][i];
+            ref var d=ref defence[i];
+            bool moving=(guard.Feet-d.Shelter).sqrMagnitude>.06f && now<d.BreakUntil;
+            if(moving)
+            {
+                MoveGuard(i,d.Shelter,dt,false);
+                return true;
+            }
+            bool pressed=false;
+            foreach(var p in crew.Values)
+                pressed|=!p.Health.Disabled && (p.Pose.Feet-feet).sqrMagnitude<1.9f*1.9f;
+            foreach(var p in Watch.Poses)
+                pressed|=p.Recruit!=0 && !p.Health.Disabled && (p.Feet-feet).sqrMagnitude<1.9f*1.9f;
+            if(!pressed)
+            {
+                if(guard.Action!=TaskAtSea.LoadMusket)
+                {
+                    guard.Action=TaskAtSea.LoadMusket;
+                    guard.ActionStart=now;
+                }
+                if(now-guard.ActionStart<MusketReload) return true;
+                d.Empty=false;
+            }
+            // Pressing a loader makes him abandon the cartridge for his bayonet.
+            d.Withdrawing=false;
+            d.SeekAgain=now+ThrustInterval;
+            guard.Action=TaskAtSea.Fence;
+            return false;
+        }
+
+        bool CoverShot(int i,ulong target,Vector3 eye,Vector3 ray,float now)
+        {
+            ref var d=ref defence[i];
+            ref var guard=ref Range.Watch[fight.Ship][i];
+            if(d.Empty || (guard.FiredAt>0 && now-guard.FiredAt<MusketReload) ||
+                ray.sqrMagnitude<2.1f*2.1f || !ClearBarrel(i,eye,ray,ray.magnitude))
+            {
+                d.Sight=0;
+                return false;
+            }
+            if(d.Sight!=target || guard.Action!=TaskAtSea.Aim)
+            {
+                d.Sight=target;
+                d.Sighted=now;
+                volleyAim[i]=Vector3.zero;
+            }
+            guard.Action=TaskAtSea.Aim;
+            if(now-d.Sighted<.37f) return true;
+            if(volleyAim[i]==Vector3.zero) volleyAim[i]=ray.normalized;
+            var line=crossing.Direction(volleyAim[i]);
+            guard.Facing=(short)Mathf.RoundToInt(Bearing(line));
+            guard.Elevation=(sbyte)Mathf.RoundToInt(Mathf.Asin(line.y)*Mathf.Rad2Deg);
+            if(now-d.Sighted>=.59f)
+            {
+                d.Sight=0;
+                if(!ClearBarrel(i,eye,volleyAim[i],ray.magnitude)) return false;
+                FireAtBoarder(ref guard,eye,volleyAim[i]);
+                d.Empty=true;
+            }
+            return true;
+        }
+
         // The shot, the step up from one knee and the rush share the authority's
         // clock. Delay the charge until a pirate actually reaches the plank.
         float invasion;
@@ -433,10 +670,20 @@ namespace PirateGame
             for(int i=0;i<guards.Length;i++)
             {
                 ref var guard=ref guards[i];
-                if(guard.Health.Disabled) { stabs[i]=default; attackers[i]=0; continue; }
+                ref var d=ref defence[i];
+                ref var foot=ref d.Feet;
+                if(guard.Health.Disabled)
+                {
+                    stabs[i]=default;
+                    attackers[i]=0;
+                    d.Withdrawing=false;
+                    d.Sight=0;
+                    foot=default;
+                    continue;
+                }
                 if(guard.Action==TaskAtSea.Recoil && now-guard.ActionStart<.83f) continue;
                 if(FinishThrust(i,now)) continue;
-                if(guard.Action==TaskAtSea.Thrust && now-guard.ActionStart<BayonetWindup+.31f) continue;
+                if(Stabbing(guard.Action) && now<foot.Recover) continue;
                 var feet=crossing.Here(guard.Feet);
                 var post=Perimeter(i);
                 bool inPlace=(post-guard.Feet).sqrMagnitude<.025f;
@@ -492,43 +739,52 @@ namespace PirateGame
                     {
                         fire[i]=now+.15f;
                         FireAtBoarder(ref guard,eye,ray);
+                        d.Empty=true;
                     }
                     continue;
                 }
                 if(guard.Action==TaskAtSea.Rise && now-guard.ActionStart<Boarding.RiseSeconds) continue;
+                if(!contact) { guard.Action=TaskAtSea.Fence; continue; }
+                var local=crossing.There(mark);
+                float gap=(mark-feet).sqrMagnitude;
+                bool ashore=local.x*fight.Bank<fight.Beam-.32f;
                 var duty=Assignment(i,target,mark,now-invasion);
-                if(duty==Defence.Reserve)
+                if(d.Withdrawing && LoadBehindLine(i,feet,now,dt)) continue;
+                if(AvoidBlade(i,feet,now)) thrust[i]=Mathf.Max(thrust[i],now+.45f);
+                if(TakeStep(ref foot,ref guard.Feet,ref guard.Action,i,now,dt,true)) continue;
+                if(guard.FiredAt>0 && now-guard.FiredAt<.4f) continue;
+                if(BreakAway(i,duty,local,now,ashore) && LoadBehindLine(i,feet,now,dt)) continue;
+                if((!ashore || duty is Defence.Cover or Defence.Reserve || gap>CloseQuarters*CloseQuarters) &&
+                    CoverShot(i,target,eye,ray,now)) continue;
+                if(!ashore || duty==Defence.Reserve)
                 {
                     if(!inPlace) MoveGuard(i,post,dt,false);
-                    else guard.Action=TaskAtSea.Ready;
+                    else guard.Action=TaskAtSea.Fence;
                     continue;
                 }
-                if(contact && (mark-feet).sqrMagnitude<1.46f*1.46f)
+                if(foot.Recover>0)
+                {
+                    foot.Recover=0;
+                    if(gap<1.65f*1.65f && PlanStep(ref foot,guard.Feet,local,now,i,false,i) &&
+                        TakeStep(ref foot,ref guard.Feet,ref guard.Action,i,now,dt,true)) continue;
+                }
+                if(gap<1.46f*1.46f)
                 {
                     if(now>=thrust[i])
                     {
-                        guard.Action=TaskAtSea.Thrust;
+                        bool low=(foot.Blows+i)%2==1;
+                        foot.Blows++;
+                        guard.Action=low ? TaskAtSea.LowThrust : TaskAtSea.Thrust;
                         guard.ActionStart=now;
-                        stabs[i]=new Strike { Target=target, Contact=now+BayonetWindup, Direction=mark-feet };
-                        thrust[i]=now+ThrustInterval;
+                        float hit=now+ContactTime(guard.Action);
+                        stabs[i]=new Strike { Target=target, Contact=hit, Direction=mark-feet };
+                        foot.Recover=hit+.31f;
+                        thrust[i]=now+ThrustInterval+(low ? -.18f : .08f);
                     }
-                    else guard.Action=TaskAtSea.Ready;
+                    else guard.Action=TaskAtSea.Fence;
                     continue;
                 }
-                var local=crossing.There(mark);
-                if(contact && local.x*fight.Bank<fight.Beam-.32f && duty!=Defence.Cover)
-                    MoveGuard(i,FightingSpot(guard.Feet,local,i,flank:duty==Defence.Flank),dt,true,(mark-feet).sqrMagnitude);
-                else
-                {
-                    // Hold the entry if the attackers have gone back for repairs.
-                    guard.Action=TaskAtSea.Aim;
-                    if(contact && now>=fire[i] && (guard.FiredAt==0 || now-guard.FiredAt>=MusketReload) &&
-                        ClearBarrel(i,eye,ray,ray.magnitude))
-                    {
-                        fire[i]=now+.25f;
-                        FireAtBoarder(ref guard,eye,ray);
-                    }
-                }
+                MoveGuard(i,FightingSpot(guard.Feet,local,i,flank:duty==Defence.Flank),dt,true,gap);
             }
         }
 
@@ -552,7 +808,8 @@ namespace PirateGame
             float stern=fight.Tier==0 ? -7.12f : fight.Tier==1 ? -8.82f : -10.2f;
             float high=fight.Tier==0 ? .45f : fight.Tier==1 ? .9f : 1.1f;
             step.y=high*Mathf.InverseLerp(stern+1,stern,step.z);
-            guard.Facing=(short)Mathf.RoundToInt(Bearing(step-guard.Feet));
+            if(!charge || distanceSquared>CloseQuarters*CloseQuarters)
+                guard.Facing=(short)Mathf.RoundToInt(Bearing(step-guard.Feet));
             guard.Feet=step;
             guard.Action=charge ? TaskAtSea.Rush : TaskAtSea.Walk;
         }

@@ -54,7 +54,7 @@ namespace PirateGame
             public DeckView.Shipmate Figure;
             public Transform Model => Figure?.Root;
             public int Key=-1, Shots, Thrusts;
-            public bool NextBackhand;
+            public int NextStroke;
             public float MeleeCooldown;
             public Vector3 ThrustAim;
             public PistolSurface LastHit;

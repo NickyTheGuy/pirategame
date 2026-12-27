@@ -31,7 +31,9 @@ namespace PirateGame
         struct FirearmState : INetworkSerializeByMemcpy
         {
             public Item Kind;
-            public bool Spent, Backhand;
+            // Fourth byte before Remaining. The second pair of strokes takes a
+            // different path to the same hit, including on the observer's rig.
+            public bool Spent, Backhand, SecondPair;
             public float Remaining, Pitch, Thrust;
         }
 
@@ -111,8 +113,9 @@ namespace PirateGame
                 player.Weapon.Thrust=player.MeleeCooldown=cutting ? CutSeconds : ThrustSeconds;
                 if(cutting)
                 {
-                    player.Weapon.Backhand=player.NextBackhand;
-                    player.NextBackhand=!player.NextBackhand;
+                    player.Weapon.Backhand=(player.NextStroke&1)!=0;
+                    player.Weapon.SecondPair=player.NextStroke>=2;
+                    player.NextStroke=(player.NextStroke+1)%4;
                 }
                 player.ThrustAim=input.Direction.normalized;
                 return true;
@@ -241,7 +244,7 @@ namespace PirateGame
                 player.Display=new FirearmView(eyes,local ? null : player.Figure,transform);
             }
             player.Display?.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
-                local && SightingFirearm,state.Backhand);
+                local && SightingFirearm,state.Backhand,state.SecondPair);
         }
     }
 }

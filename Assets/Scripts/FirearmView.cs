@@ -152,7 +152,8 @@ namespace PirateGame
         static float Ease(float t,float begin,float end)
             => Mathf.SmoothStep(0,1,Mathf.InverseLerp(begin,end,t));
 
-        internal void Draw(Item kind,bool spent,float remaining,float thrust,float pitch,Ocean.Frame sea,bool sight,bool backhand=false)
+        internal void Draw(Item kind,bool spent,float remaining,float thrust,float pitch,Ocean.Frame sea,bool sight,
+            bool backhand=false,bool secondPair=false)
         {
             if(kind==Item.Empty)
             {
@@ -180,7 +181,7 @@ namespace PirateGame
             raised=Mathf.MoveTowards(raised,sight && remaining==0 && thrust==0 ? 1 : 0,Time.deltaTime*6);
             if(Stack.IsCutlass(kind))
             {
-                CutlassPose(pitch,settle,lift,thrust,backhand,remaining);
+                CutlassPose(pitch,settle,lift,thrust,backhand,secondPair,remaining);
                 effects.DrawPistol(eyes.transform,sea);
                 return;
             }

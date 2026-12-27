@@ -26,6 +26,10 @@ With two hires, follow the first wave. While you stay aboard, the hires guard th
 
 A drawn cutlass can deflect one frontal thrust. The first timing allows 0.06 seconds to raise the blade and 0.32 seconds of protection. A miss takes 0.78 seconds to recover from the start of the move. A successful parry lets you swing again after 0.1 seconds, while the defender recoils. You can also sidestep after the thrust begins. A parry cannot stop a musket ball.
 
+Watch a hire and a defender trade blows. Hires mix a diagonal cut, a rising backhand and an overhead chop. Defenders use a high thrust or a quicker low jab. Both sides can step off the attack line, face the opponent while circling and step back in after a miss. A sailor penned against a cannon may have no room to dodge. A step only saves them if the weapon actually misses.
+
+After the first volley some defenders charge with fixed bayonets while others break away to load. A defender needs 12 seconds clear to finish a cartridge. Close in before the rammer goes home to make them switch back to melee. If you hang back, watch for the musket coming up again. A crewmate in the line of fire makes the shooter hold the shot.
+
 ## Handoff
 
 The director chose a tactical landing, a wounded hire withdrawing behind an ally, one hand for a minor leak, both for serious flooding and a timed right-click cutlass parry. The 35 HP retreat threshold, flooding thresholds, guard timing and engagement distances are first-pass tuning. The crossing needs a clear lane. A player standing across the entire passage can still stop traffic. Try stopping on one edge of the plank, stepping onto the far deck, then dodging or parrying the first bayonet. Judge whether the crew leaves you enough room to join the fight.
@@ -43,6 +47,8 @@ The director approved the quicker two-sailor carry for either pair. Both chains 
 Living crew give each other room when approaching the racks, carrying the plank, fighting and delivering cargo. The two porters keep opposite lanes on the bridge and stairs. Sailors look ahead and steer around occupied routes. Idle hires step aside for an approaching player. Hires can change sides on the plank and keep that offset if called back midway. Leave a gap if you block the whole width. The server checks body positions and movement between ticks. A musket, hand or coat can still touch another character during an animation.
 
 Run `-solo -trafficTest -spacingTest` to check a stationary player in the way, an approaching captain, a guard passing a crewmate and a blocked plank in both directions. It also checks split targets, the landing, retreat, a parried thrust, a dodge, an unguarded hit and both levels of flooding response.
+
+The same check exercises a dodge by each side, breaking off a reload, restarting it, a blocked barrel and firing one round. Run `-solo -wardrobeStudy -handStudy` to check the wrists through each attack and the handoff from loading to a bayonet charge.
 
 Run `-solo -tacticsTest -spacingTest` for a fight without staged kills. Add `-heavy` or `-brigantine` for the two larger crews. The automated captain follows the hires, closes and cuts without parrying. Both victory and defeat count as completed fights. Check the outcome and remaining health in the player log.
 

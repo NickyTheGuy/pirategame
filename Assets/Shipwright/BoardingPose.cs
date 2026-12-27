@@ -221,9 +221,26 @@ namespace PirateGame.Shipwright
             Turn(shoeR,-26,10);
         }
 
-        void BoardingPose(TaskAtSea task,float age,float t)
+        static bool Walking(TaskAtSea task) => task is TaskAtSea.Walk or TaskAtSea.Charge or TaskAtSea.Rush
+            or TaskAtSea.Circle or TaskAtSea.Dodge;
+
+        static bool Fighting(TaskAtSea task) => DeckSession.Cutting(task) || DeckSession.Stabbing(task) ||
+            task is TaskAtSea.Fence or TaskAtSea.Circle or TaskAtSea.Dodge or TaskAtSea.Guard
+            or TaskAtSea.Charge or TaskAtSea.Rush or TaskAtSea.Recoil;
+
+        static float Drive(TaskAtSea task,float age)
         {
-            bool fencing=task==TaskAtSea.Charge || task==TaskAtSea.Slash || task==TaskAtSea.Guard;
+            if(!DeckSession.Cutting(task) && !DeckSession.Stabbing(task)) return 0;
+            float hit=DeckSession.ContactTime(task);
+            return Ease(age,hit-.21f,hit)-Ease(age,hit+.04f,hit+.29f);
+        }
+
+        void BoardingPose(TaskAtSea task,float age,float t,bool armed)
+        {
+            bool fencing=Fighting(task) && !armed;
+            float breath=Mathf.Sin(t*4.7f);
+            float bob=.025f*breath-.042f*walk*Mathf.Cos(cycle*4*Mathf.PI);
+            float lean=task==TaskAtSea.Dodge ? -18*stepDirection.x : -5*walk*stepDirection.x;
             if(blade && !fencing) blade.gameObject.SetActive(false);
             if(task<TaskAtSea.Cast) return;
             void Hands(Vector3 left,Vector3 right)
@@ -242,17 +259,21 @@ namespace PirateGame.Shipwright
             else if(task==TaskAtSea.Haul) HeaveChain(age);
             else if(task==TaskAtSea.Plank) CarryPlank(age);
             else if(task==TaskAtSea.Cast) CastHook(age);
-            else if((task==TaskAtSea.Thrust || task==TaskAtSea.Rush || task==TaskAtSea.Recoil) && musket)
+            else if(Fighting(task) && armed && musket)
             {
                 float recoil=task==TaskAtSea.Recoil ? 1-Ease(age,.28f,.8f) : 0;
-                if(task!=TaskAtSea.Thrust) age=-1;
-                float contact=DeckSession.BayonetWindup;
-                float push=Ease(age,contact-.21f,contact)-Ease(age,contact+.12f,contact+.46f);
-                float wind=Ease(age,0,.51f)-Ease(age,contact-.21f,contact);
-                chest.Turn(10+14*push-18*wind-32*recoil,(32+19*wind+27*recoil)*TriggerSide);
-                var point=Root.TransformPoint(.16f*TriggerSide,1.16f,.05f+.36f*push-.16f*wind);
+                if(!DeckSession.Stabbing(task)) age=-1;
+                float contact=DeckSession.ContactTime(task);
+                float push=Drive(task,age);
+                float wind=Ease(age,0,contact-.21f)-Ease(age,contact-.21f,contact);
+                float low=task==TaskAtSea.LowThrust ? push+wind : 0;
+                float twist=(27+20*wind-15*push+27*recoil)*TriggerSide;
+                chest.Turn(9+6*walk+14*push-12*wind-32*recoil+8*low,twist,lean);
+                neck.Turn(-4-10*push,-.78f*twist,-lean*.42f);
+                var point=Root.TransformPoint(.16f*TriggerSide,1.15f+bob-.19f*low,.08f+.33f*push-.15f*wind);
                 point+=Root.rotation*new Vector3(recoil*.17f,recoil*.16f,0);
-                musket.SetPositionAndRotation(point,Root.rotation*Quaternion.Euler(-25*recoil,30*recoil,0));
+                musket.SetPositionAndRotation(point,Root.rotation*Quaternion.Euler(
+                    -25*recoil-8*low+(3*breath-7)*(1-push),30*recoil+8*wind*TriggerSide,lean*.4f));
                 if(ServiceGrip)
                 {
                     Reach(armL.bone,foreL.bone,handL,1,point,musket.rotation*SmallRotation,1);
@@ -277,18 +298,28 @@ namespace PirateGame.Shipwright
                 }
                 blade.gameObject.SetActive(true);
                 bool guard=task==TaskAtSea.Guard;
-                float swing=task==TaskAtSea.Slash ? Ease(age,0,.34f)-Ease(age,.4f,.83f) : 0;
-                if(guard) chest.Turn(-8,20);
-                else if(task==TaskAtSea.Slash) chest.Turn(12,32-65*swing);
+                bool cut=DeckSession.Cutting(task),reverse=task==TaskAtSea.Backcut,chop=task==TaskAtSea.Chop;
+                float hit=DeckSession.ContactTime(task);
+                float draw=cut ? Ease(age,0,hit-.15f)-Ease(age,hit+.08f,hit+.29f) : 0;
+                float sweep=Ease(age,hit-.15f,hit+.15f);
+                float across=(reverse ? 1-sweep : sweep)*2-1;
+                float drive=Drive(task,age);
+                float turn=guard ? 20 : Mathf.Lerp(14+5*breath,-(chop ? 16 : 31)*across,draw);
+                chest.Turn(guard ? -8 : 8+4*walk+drive*(chop ? 19 : 11),turn,lean-6*draw*across);
+                neck.Turn(-3-7*drive,-.82f*turn,-.4f*lean);
                 // The guard, blade and thumb always share the hilt axis.
                 // Bring the open balancing hand back as the cut comes across.
-                var point=guard ? new Vector3(-.19f,1.46f,.47f) :
-                    new Vector3(-.37f+.62f*swing,1.35f-.24f*swing,.48f+.065f*4*swing*(1-swing));
+                var ready=new Vector3(-.29f,1.18f+bob,.38f);
+                var arc=new Vector3(-.07f+(chop ? .16f : .34f)*across,
+                    chop ? 1.71f-.68f*sweep : reverse ? 1.07f+.33f*sweep : 1.39f-.29f*sweep,.39f+.19f*drive);
+                var point=guard ? new Vector3(-.19f,1.46f,.47f) : Vector3.Lerp(ready,arc,draw);
+                var edge=Quaternion.Euler(chop ? -78+109*sweep : reverse ? 17-56*sweep : -42+57*sweep,
+                    (chop ? 23 : 57)*across,reverse ? -23 : 36);
                 var angle=guard ? Quaternion.Euler(-22,67,48) :
-                    Quaternion.Euler(-42+57*swing,-41+99*swing,32+13*swing);
-                Hold(-1,point*Root.localScale.x,angle,1,1,guard ? 1 : .82f+.18f*swing);
-                Hold(1,new(.34f,1.18f+.065f*swing,.33f-.07f*swing),
-                    Quaternion.Euler(-94,-22,4),.16f+.12f*swing);
+                    Quaternion.Slerp(Quaternion.Euler(-47+5*breath,12,25),edge,draw);
+                Hold(-1,point*Root.localScale.x,angle,1,1,.86f+.14f*drive);
+                Hold(1,new(.34f+.08f*drive,1.19f+bob+.05f*draw,.374f-.13f*drive),
+                    Quaternion.Euler(-94,-22,4),.16f+.12f*draw);
                 blade.SetPositionAndRotation(ThrowHand,HandFrame(-1));
             }
         }

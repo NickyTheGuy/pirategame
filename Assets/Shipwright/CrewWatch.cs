@@ -4,7 +4,8 @@ using UnityEngine;
 namespace PirateGame.Shipwright
 {
     internal enum TaskAtSea : byte { Ready, Walk, Repair, Bail, Gun, Stunned, Aim,
-        Cast, Haul, Plank, Charge, Slash, Thrust, Cheer, Kneel, Rise, Rush, Guard, Recoil }
+        Cast, Haul, Plank, Charge, Slash, Thrust, Cheer, Kneel, Rise, Rush, Guard, Recoil,
+        Fence, Circle, Dodge, Backcut, Chop, LowThrust, LoadMusket }
     internal struct WatchPose : Unity.Netcode.INetworkSerializeByMemcpy
     {
         internal Vector3 Feet;

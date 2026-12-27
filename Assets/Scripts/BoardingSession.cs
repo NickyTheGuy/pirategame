@@ -153,6 +153,8 @@ namespace PirateGame
             var guards=Range.Watch[fight.Ship];
             opponent[0]=opponent[1]=-1;
             attackers=new ulong[guards.Length];
+            defence=new Defender[guards.Length];
+            System.Array.Clear(swords,0,swords.Length);
             guardPaths=new CrewPath[guards.Length];
             captainPath=default;
             System.Array.Clear(hirePaths,0,hirePaths.Length);
@@ -213,7 +215,11 @@ namespace PirateGame
                 if(((next^repairTeam)&(1<<i))!=0 && advance[i]==0) Watch.Rejoin(i);
             repairTeam=next;
             for(int i=0;i<Crew.Capacity;i++)
-                if(OnRepairs(i) || Watch.Poses[i].Health.Disabled) cuts[i]=default;
+                if(OnRepairs(i) || Watch.Poses[i].Health.Disabled || Watch.Poses[i].Aid.Target!=0)
+                {
+                    cuts[i]=default;
+                    swords[i]=default;
+                }
         }
 
         // The moving plank and the steps must be clear before the board comes

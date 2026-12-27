@@ -8,6 +8,8 @@ Left click once per swing. Tap right click facing a bayonet to parry just before
 
 [Sea chest](cutlass-chest.png) · [Player view](cutlass-ready.png) · [Swing](cutlass-strike.png)
 
+Four successive clicks give a diagonal cut, a rising return, a steep chop and a level backhand. Each has the same reach, contact time and recovery. The other players see the same sequence.
+
 | Shared armory | Damage | Hits to defeat a sailor with 100 HP |
 | --- | ---: | ---: |
 | Service cutlass | 35 | 3 |
@@ -21,7 +23,7 @@ The director chose one of each grade per boat, a single alternating cut per clic
 The solo game and dedicated server share the same hit checks. The server uses the selected item, inventory revision and player cooldown. Switching weapons cancels pending contact without clearing recovery. All players and the server need protocol 37 for the expanded chest and replicated swing direction.
 
 - Run `-solo -cutlassTest` to check the chest, cover, reach, alternating cuts, grade damage, defeat, interruption, hand poses, weapon changes and a fresh voyage. A graphical player saves captures under Builds. Add `-gripStudy` to record both officer cuts at 30 fps as `Grip00.png` through `Grip43.png`.
-- Run `-cutlassTest` on a local server and two clients with matching versions. The test starts both sailors by the chest, contests the same officer’s cutlass, checks the shared parry pose, both cuts and friendly safety, then returns the blade. Use `-connect 127.0.0.1` for the clients.
+- Run `-cutlassTest` on a local server and two clients with matching versions. The test starts both sailors by the chest, contests the same officer’s cutlass, checks the shared parry pose, all four cuts and friendly safety, then returns the blade. Use `-connect 127.0.0.1` for the clients.
 - Use `-inventoryTest`, `-musketTest` and `-pistolTest` separately to check the original equipment and storage paths.
 
 ## Art

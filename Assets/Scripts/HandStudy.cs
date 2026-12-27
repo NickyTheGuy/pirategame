@@ -42,11 +42,12 @@ namespace PirateGame
                 yield return end;
                 Shot($"Rest{role}",model.CastingHand,new(.26f,.10f,.26f));
                 foreach(var task in new[]{TaskAtSea.Walk,TaskAtSea.Repair,TaskAtSea.Bail,TaskAtSea.Cast,TaskAtSea.Haul,
-                    TaskAtSea.Plank,TaskAtSea.Charge,TaskAtSea.Slash,TaskAtSea.Guard,TaskAtSea.Cheer,
-                    TaskAtSea.Rush,TaskAtSea.Thrust,TaskAtSea.Recoil,TaskAtSea.Kneel,TaskAtSea.Rise,
+                    TaskAtSea.Plank,TaskAtSea.Charge,TaskAtSea.Slash,TaskAtSea.Backcut,TaskAtSea.Chop,
+                    TaskAtSea.Fence,TaskAtSea.Dodge,TaskAtSea.Circle,TaskAtSea.Guard,TaskAtSea.Cheer,
+                    TaskAtSea.Rush,TaskAtSea.Thrust,TaskAtSea.LowThrust,TaskAtSea.Recoil,TaskAtSea.Kneel,TaskAtSea.Rise,
                     TaskAtSea.Aim,TaskAtSea.Gun,TaskAtSea.Stunned,TaskAtSea.Ready})
                 {
-                    bool rifle=task is TaskAtSea.Thrust or TaskAtSea.Recoil or TaskAtSea.Aim or
+                    bool rifle=Stabbing(task) || task is TaskAtSea.Recoil or TaskAtSea.Aim or
                         TaskAtSea.Rush or TaskAtSea.Kneel or TaskAtSea.Rise;
                     if(rifle && role is not (>=4 and <=7)) continue;
                     int length=Mathf.RoundToInt(fps*(task switch {
@@ -89,7 +90,7 @@ namespace PirateGame
                             last[i]=hand.rotation;
                             samples++;
                         }
-                        if(task is TaskAtSea.Guard or TaskAtSea.Charge or TaskAtSea.Slash)
+                        if(Cutting(task) || task is TaskAtSea.Guard or TaskAtSea.Charge)
                             Verify(body.GetBlendShapeWeight(mesh.GetBlendShapeIndex("HandleR"))>75,"cutlass grip");
                         if(task==TaskAtSea.Ready) Verify(!model.MusketDrawn,"release after interruption");
                         bool selected=role==2 && !rifle || role==7 && rifle;
@@ -118,6 +119,10 @@ namespace PirateGame
                 }
                 if(role is >=4 and <=7)
                 {
+                    model.Pose(TaskAtSea.LoadMusket,12+.24f*MusketReload,.25f,weapon:Item.Musket,firedAt:2,actionStart:12);
+                    Verify(model.HasPacket,"boarding reload starts after retreat");
+                    model.Pose(TaskAtSea.Rush,12+.25f*MusketReload,1f/fps,weapon:Item.Musket,firedAt:2);
+                    Verify(!model.HasPacket && model.MusketDrawn,"drop cartridge when pressed");
                     model.Pose(TaskAtSea.Aim,2+.24f*MusketReload,.25f,weapon:Item.Musket,firedAt:2);
                     Verify(model.HasPacket,"cartridge in hand");
                     model.Pose(TaskAtSea.Stunned,2+.25f*MusketReload,1f/fps);

@@ -91,7 +91,7 @@ namespace PirateGame
                 cut.Revision++;
                 Verify(ApplyFirearm(LocalId,cut) && !ApplyFirearm(LocalId,cut) && target[0].Health.HP==100,
                     "one swing, delayed hit, no duplicate or aimed gunshot");
-                Verify(me.Weapon.Backhand==(i==1),"alternating cuts");
+                Verify(me.Weapon.Backhand==(i==1) && me.Weapon.SecondPair==(i==2),"alternate edge and change swing");
                 if(study && i==2) yield return CaptureGrip(0,8);
                 else yield return new WaitForSeconds(.27f);
                 Verify(target[0].Health.HP==100-damage[i] && !target[0].Health.Bullet.Present &&
@@ -102,6 +102,7 @@ namespace PirateGame
                 if(i<2) target[0].Health=default;
             }
             RequestFirearm(FirearmAction.Fire);
+            Verify(me.Weapon.Backhand && me.Weapon.SecondPair,"level return after the chop");
             if(study) yield return CaptureGrip(20,44);
             else yield return new WaitForSeconds(.66f);
             Verify(target[0].Health.Dead && me.Thrusts==4,"two officer cuts defeat a British target");
@@ -184,7 +185,7 @@ namespace PirateGame
             Verify(owner.Weapon.Remaining>0 && owner.Weapon.Thrust==0,"both clients see the parry");
             if(!won) Equip(2);
             yield return new WaitForSeconds(.84f);
-            for(int i=1;i<=2;i++)
+            for(int i=1;i<=4;i++)
             {
                 if(won)
                 {
@@ -192,7 +193,7 @@ namespace PirateGame
                     RequestFirearm(FirearmAction.Fire);
                 }
                 while(owner.Thrusts<i && Time.realtimeSinceStartup<limit) yield return null;
-                Verify(owner.Thrusts==i && owner.Shots==0 && owner.Weapon.Backhand==(i==2) &&
+                Verify(owner.Thrusts==i && owner.Shots==0 && owner.Weapon.Backhand==(i%2==0) && owner.Weapon.SecondPair==(i>2) &&
                     me.Health.HP==100 && other.Health.HP==100,"one cut on both clients, friendly crew safe");
                 if(view && !won) view.Capture("CrewCut"+i);
                 yield return new WaitForSeconds(.55f);

@@ -96,6 +96,7 @@ namespace PirateGame
             Verify(player.Health.HP==100,"sidestep evades a committed thrust");
             Thrust(incoming);
             Verify(player.Health.HP==65,"unguarded thrust lands");
+            CheckDuel(j,now);
             Drill(new Vector3(.7f,0,-4.65f));
             UpdateCrossing();
             Verify(repairTeam==1 || repairTeam==2,"one hand for a single leak");
@@ -104,6 +105,65 @@ namespace PirateGame
             Verify(repairTeam==3,"two hands for high water");
             Debug.Log("Traffic checks passed");
             Application.Quit();
+        }
+
+        void CheckDuel(int j,float now)
+        {
+            var guards=Range.Watch[fight.Ship];
+            ref var guard=ref guards[j];
+            ref var hand=ref Watch.Poses[1];
+            ref var d=ref defence[j];
+            var here=fight.Entry;
+            var away=here+Vector3.right*1.18f;
+            for(int i=0;i<guards.Length;i++) guards[i].Feet=Perimeter(i);
+            crew[LocalId].Pose.Feet=new Vector3(.46f,0,-3.35f);
+            Watch.Poses[0].Feet=new Vector3(1.4f,0,2.6f);
+            hand.Feet=crossing.Here(here);
+            guard.Feet=away;
+            // Let the cut commit before stepping. Resolve it once against the new position.
+            swords[1].Blow=TaskAtSea.Backcut;
+            cuts[1]=new Strike { Target=(ulong)(j+1), Direction=away-here, Contact=now+.26f };
+            Verify(AvoidBlade(j,crossing.Here(away),now),"bayonet sees a committed cut");
+            for(int n=0;n<13;n++)
+                TakeStep(ref d.Feet,ref guard.Feet,ref guard.Action,j,now+.02f*n,.02f,true);
+            int hp=guard.Health.HP;
+            Verify(fight.OpenDeck(guard.Feet) && (guard.Feet-away).magnitude>.7f &&
+                FinishCut(1,here,now+.27f) && guard.Health.HP==hp,"sidestep actually evades cut");
+            Verify(!FinishCut(1,here,now+.29f),"cut cannot hit twice");
+            // A hire with a spent guard can beat a thrust by getting out of range.
+            guard.Feet=away;
+            braceAgain[1]=now+2;
+            stabs[j]=new Strike {Target=CrewWatch.Id(1),Direction=hand.Feet-crossing.Here(away),Contact=now+.33f};
+            for(int n=0;n<17;n++)
+                GuardHire(1,crossing.There(hand.Feet),now+.02f*n,.02f);
+            hp=hand.Health.HP;
+            Verify((hand.Feet-crossing.Here(here)).magnitude>.7f &&
+                FinishThrust(j,now+.34f) && hand.Health.HP==hp,"hire evades rather than parries");
+            hand.Feet=crossing.Here(here);
+            guard.Feet=new Vector3(1.06f,0,fight.Gate+2.53f);
+            var feet=crossing.Here(guard.Feet);
+            d=new Defender { Empty=true, Withdrawing=true, Shelter=guard.Feet };
+            Verify(LoadBehindLine(j,feet,now,.02f) && guard.Action==TaskAtSea.LoadMusket,"safe reload");
+            hand.Feet=crossing.Here(guard.Feet-Vector3.forward);
+            Verify(!LoadBehindLine(j,feet,now+1,.02f) && d.Empty && !d.Withdrawing,"abandon cartridge under pressure");
+            guard.Action=TaskAtSea.Fence;
+            hand.Feet=crossing.Here(here);
+            d.Withdrawing=true;
+            Verify(LoadBehindLine(j,feet,now+4,.02f) && LoadBehindLine(j,feet,now+MusketReload+3,.02f) &&
+                d.Empty && !LoadBehindLine(j,feet,now+MusketReload+4,.02f) && !d.Empty,"full reload after interruption");
+            var eye=feet+Vector3.up*1.43f;
+            var ray=hand.Feet+Vector3.up*1.24f-eye;
+            float sight=now+MusketReload+4;
+            int screen=(j+1)%guards.Length;
+            guards[screen].Health=default;
+            guards[screen].Feet=Vector3.Lerp(guard.Feet,here,.5f);
+            Verify(!CoverShot(j,CrewWatch.Id(1),eye,ray,sight),"crewmate masks the shot");
+            for(int i=0;i<guards.Length;i++) if(i!=j) guards[i].Feet=Perimeter(i);
+            guard.FiredAt=0;
+            Verify(CoverShot(j,CrewWatch.Id(1),eye,ray,sight) && guard.FiredAt==0 &&
+                CoverShot(j,CrewWatch.Id(1),eye,ray,sight+.4f) && guard.FiredAt==0 &&
+                CoverShot(j,CrewWatch.Id(1),eye,ray,sight+.6f) && guard.FiredAt>0 && d.Empty &&
+                !CoverShot(j,CrewWatch.Id(1),eye,ray,sight+1),"settle, fire and expend one cartridge");
         }
 
         void CheckSpacing()
