@@ -186,13 +186,14 @@ namespace PirateGame
             sailor.Pose = new Pose { Feet = FreeSpawn(id,DeckLayout.Spawn(id)) };
             sailor.Motion = new DeckLayout.Motion { Blocked = (from,to) => Blocked(id,from,to) };
             sailor.Health = default;
+            sailor.Kick = default;
             sailor.Input = default;
         }
 
         void Recover(ulong id, Sailor sailor, float dt)
         {
             var delta = sailor.Health.Step(dt);
-            sailor.Input = default;
+            sailor.Input = new() { Yaw=sailor.Pose.Yaw };
             if (sailor.Health.Dead) return;
             sailor.Motion.Step(ref sailor.Pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);
         }

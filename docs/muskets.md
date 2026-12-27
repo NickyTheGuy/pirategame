@@ -4,12 +4,12 @@
 
 1. On the Red Jackal, go below deck and walk forward on the starboard side of the stairs. Face the sea chest by the barrels and press **E**.
 2. Select any musket in the second armory row. Press **3**, **4** or **5** to exchange it for a pistol. Close the chest and press that number again to draw. Right-clicking a chest item takes it into your pack instead.
-3. **Left click** for a bayonet thrust. With a loaded musket, **hold right click** to sight along the barrel and **left click** once to shoot. With an empty musket, **hold right click** to guard against frontal melee hits for 25% less damage. Tap **R** once to lower the guard and start a free 12-second reload. A thrust cancels a reload. Tap **R** again after recovering to start over.
+3. **Left click** for a bayonet thrust. Inside 1.42 m the same click strikes with the butt. With a loaded musket, **hold right click** to sight along the barrel and **left click** once to shoot. With an empty musket, **hold right click** to guard against frontal melee hits for 25% less damage. Tap **R** once to lower the guard and start a free 12-second reload. Either melee attack cancels a reload. Tap **R** again after recovering to start over.
 4. Open **I** and select a weapon to see its load state. Use **E** for ship interactions and aimed repairs while armed. Return scarce pieces to the chest before disconnecting. As with other gear, leaving the voyage discards your personal inventory.
 
 A fresh voyage stocks one service, one fine and one officer’s musket. The director chose 75 damage per shot and 35 per thrust against British sailors only. All three have the same handling. Firearms leave hulls, sails, hires and players unharmed. A thrust never spends a shot. Swapping, stowing, taking a station or being stunned interrupts a reload. After re-equipping, start a fresh reload if needed.
 
-**Practice at close range.** Launch with `-solo -bayonetDrill` for an optional British sparring partner on the Jackal’s upper deck, just aft of the mast on the port side. Collect a musket from the usual place. Try a shot followed by a thrust or three thrusts. The partner stands still, takes pistol, musket and bayonet damage and returns after ten seconds once the spot is clear. This partner only appears in the drill. British sailors defend their own deck during boarding. Look for an exposed sailor on the quiet brig to port for ranged practice.
+**Practice at close range.** Launch with `-solo -bayonetDrill` for a British sparring partner on the Jackal’s upper deck, just aft of the mast on the port side. Collect a musket from the usual place. Aim at the chest, step close and click. The butt deals 15 damage, always leaves at least 1 HP and briefly staggers your opponent. Both fighters move apart. Try a thrust from the resulting distance. Neither attack spends a shot. The partner returns ten seconds after death once the spot is clear. During [boarding](boarding.md#tactical-boarding), watch for the same counter from defenders.
 
 [Sea chest](musket-chest.png) · [Firing from the shoulder](musket-shot.png) · [Bayonet thrust](musket-thrust.png)
 
@@ -68,7 +68,7 @@ Use matching protocol 37 clients and server. Muskets share their inventory and f
 - Run `-solo -riflemanTest` for the six rosters, a near miss, stun, death and replacement. The drill toggles the boarding flag to check drawn weapons. A graphical run checks both hands and saves views under Builds. Use `-fleetTest` on a private server and two clients to check the last rifleman on every ship.
 - Run `-solo -fallTest -riflemanDrill -poseStudy` with graphics to check the wounded rifleman's grip, the fall and the armed replacement. The pose study checks both fall directions on all nine rigs.
 - Run `-solo -musketTest` for the chest, grade swaps, a moored gunner, cover, damage, interrupted actions, holstering, reloads and a fresh voyage. A graphical run writes captures in Builds.
-- On a fresh server, pass `-musketTest` to the server and both clients. The two players compete for the same officer’s musket. Both check the shot, thrust, reload, safe friendly crew and the return. Use `-connect 127.0.0.1` on clients for local play.
+- On a fresh server, pass `-musketTest` to the server and both clients. The two players compete for the same officer’s musket. Both check the shot, thrust, reload, close strike against a server-side practice target, recoil, safe friendly crew and the return. Use `-connect 127.0.0.1` on clients for local play.
 - Run the inventory, pistol, health and cannon drills separately. The optional solo sparring flag is independent of the automated tests.
 
 ## Art

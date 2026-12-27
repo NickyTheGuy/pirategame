@@ -42,6 +42,7 @@ namespace PirateGame
             byte pose;
             public bool SecondPair { get=>(pose&1)!=0; set=>pose=(byte)((pose&~1)|(value ? 1 : 0)); }
             public bool Guarding { get=>(pose&2)!=0; set=>pose=(byte)((pose&~2)|(value ? 2 : 0)); }
+            public bool Stock { get=>(pose&4)!=0; set=>pose=(byte)((pose&~4)|(value ? 4 : 0)); }
             public float Remaining, Pitch, Thrust;
         }
 
@@ -51,6 +52,7 @@ namespace PirateGame
             public bool Melee;
             public Item Kind;
             public PistolSurface Surface;
+            public bool Stock;
             public Vector3 Origin, Direction, Point, Normal;
         }
 
@@ -132,6 +134,8 @@ namespace PirateGame
                     player.NextStroke=(player.NextStroke+1)%4;
                 }
                 player.ThrustAim=input.Direction.normalized;
+                player.Weapon.Stock=!cutting && Range.InsideBayonet(player.Pose.Feet+Vector3.up*EyeHeight,
+                    player.ThrustAim,AuthorityFrame,Battery);
                 return true;
             }
             if(player.Bag[k].Spent || player.Weapon.Remaining>0) return false;
@@ -156,7 +160,9 @@ namespace PirateGame
         void ResolveAttack(ulong id,Sailor player,Vector3 dir,bool melee)
         {
             var origin=player.Pose.Feet+Vector3.up*EyeHeight;
-            var hit=Range.FirearmHit(origin,dir,AuthorityFrame,Battery,player.Weapon.Kind,melee,player.Weapon.Backhand);
+            bool stock=melee && player.Weapon.Stock;
+            var hit=Range.FirearmHit(origin,dir,AuthorityFrame,Battery,player.Weapon.Kind,melee,player.Weapon.Backhand,stock);
+            if(stock && hit.Surface==PistolSurface.Character) player.Kick=new Backstep(dir);
             if(!melee)
             {
                 Watch.Hear(origin,hit.Point,CrewReaction.Sound.SmallArm);
@@ -164,7 +170,7 @@ namespace PirateGame
                     AuthorityFrame.Time,CrewReaction.Sound.SmallArm);
             }
             var shot=new Discharge { Shooter=id, Melee=melee, Kind=player.Weapon.Kind, Origin=origin, Direction=dir,
-                Point=hit.Point, Normal=hit.Normal, Surface=hit.Surface };
+                Point=hit.Point, Normal=hit.Normal, Surface=hit.Surface, Stock=stock };
             if(solo) ShowShot(shot);
             else
             {
@@ -192,6 +198,7 @@ namespace PirateGame
             if(id==sailing.Ship.Pilot || Battery.Held(id)>=0 || player.Health.Disabled || WorkingCaptain(id) ||
                 cargo.Load(id)!=null || player.Aid.Target!=0)
             {
+                state.Stock=false;
                 state.Remaining=state.Thrust=0;
                 return;
             }
@@ -202,6 +209,7 @@ namespace PirateGame
                 state.Thrust=player.MeleeCooldown;
                 if(previous>contact && state.Thrust<=contact)
                     ResolveAttack(id,player,player.ThrustAim,true);
+                if(state.Thrust==0) state.Stock=false;
             }
             if(state.Remaining>0)
             {
@@ -247,7 +255,10 @@ namespace PirateGame
             if(!shot.Melee && shot.Shooter!=LocalId && player.Weapon.Kind!=shot.Kind)
                 player.Weapon=new FirearmState{ Kind=shot.Kind, Spent=true };
             DrawFirearm(shot.Shooter,player);
-            if(shot.Melee) player.Display?.Strike(shot.Surface,shot.Point,shot.Normal);
+            if(shot.Melee)
+            {
+                if(!shot.Stock) player.Display?.Strike(shot.Surface,shot.Point,shot.Normal);
+            }
             else player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,shot.Surface,shot.Point,shot.Normal,Sea);
         }
 
@@ -261,8 +272,8 @@ namespace PirateGame
                 state.Kind=WeaponDrawn ? InHand : Item.Empty;
                 if(WeaponDrawn) state.Spent=Bag[Equipped].Spent;
             }
-            if(Hull.Lost || player.Health.Disabled || WorkingCaptain(id) || sailing.Ship.Pilot==id || Battery.Held(id)>=0 ||
-               (local && (InMenu || StationLocked || Shipyard.IsOpen))) state.Kind=Item.Empty;
+            if(Hull.Lost || player.Health.Disabled && !player.Health.Staggered || WorkingCaptain(id) || sailing.Ship.Pilot==id || Battery.Held(id)>=0 ||
+               (local && (InMenu || StationLocked && !player.Health.Staggered || Shipyard.IsOpen))) state.Kind=Item.Empty;
             if(state.Kind==Item.RumBottle) state.Kind=Item.Empty;
             if(state.Kind!=Item.Empty && player.Display==null)
             {
@@ -270,7 +281,7 @@ namespace PirateGame
                 player.Display=new FirearmView(eyes,local ? null : player.Figure,transform);
             }
             player.Display?.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
-                local && SightingFirearm,state.Backhand,state.SecondPair,state.Guarding);
+                local && SightingFirearm && !player.Health.Disabled,state.Backhand,state.SecondPair,state.Guarding,state.Stock);
         }
     }
 }

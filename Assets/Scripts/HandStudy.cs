@@ -44,7 +44,7 @@ namespace PirateGame
                 foreach(var task in new[]{TaskAtSea.Walk,TaskAtSea.Repair,TaskAtSea.Bail,TaskAtSea.Cast,TaskAtSea.Haul,
                     TaskAtSea.Plank,TaskAtSea.Charge,TaskAtSea.Slash,TaskAtSea.Backcut,TaskAtSea.Chop,
                     TaskAtSea.Fence,TaskAtSea.Dodge,TaskAtSea.Circle,TaskAtSea.Guard,TaskAtSea.Block,TaskAtSea.GuardStep,TaskAtSea.Cheer,
-                    TaskAtSea.Rush,TaskAtSea.Thrust,TaskAtSea.LowThrust,TaskAtSea.Recoil,TaskAtSea.Kneel,TaskAtSea.Rise,
+                    TaskAtSea.Rush,TaskAtSea.Thrust,TaskAtSea.LowThrust,TaskAtSea.ButtStrike,TaskAtSea.Recoil,TaskAtSea.Kneel,TaskAtSea.Rise,
                     TaskAtSea.Aim,TaskAtSea.Gun,TaskAtSea.Stunned,TaskAtSea.Ready})
                 {
                     bool rifle=Stabbing(task) || (Blocking(task) && role is >=4 and <=7) || task is TaskAtSea.Recoil or TaskAtSea.Aim or
@@ -109,7 +109,9 @@ namespace PirateGame
                             TaskAtSea.Plank or TaskAtSea.Haul=>new(.42f,.45f,.48f),
                             TaskAtSea.Cast or TaskAtSea.Cheer=>new(.38f,.14f,.32f),
                             _=>new(-.42f,.15f,.32f) };
-                        if(Blocking(task))
+                        if(task==TaskAtSea.ButtStrike)
+                            Shot($"ButtStrike{k:D3}",stage.TransformPoint(home+Vector3.up*1.12f),new(1.38f,.28f,2.32f));
+                        else if(Blocking(task))
                         {
                             string name=rifle ? "Musket" : "Cutlass";
                             Shot($"{name}{task}{k:D3}",stage.TransformPoint(home+Vector3.up*.97f),new(1.38f,.28f,2.32f));
@@ -126,9 +128,10 @@ namespace PirateGame
                 {
                     // Close to minimum body spacing and open out again while
                     // guarding and thrusting. Both palms must follow the stock.
-                    foreach(var move in new[]{TaskAtSea.Block,TaskAtSea.Thrust,TaskAtSea.LowThrust})
+                    foreach(var move in new[]{TaskAtSea.Block,TaskAtSea.Thrust,TaskAtSea.LowThrust,TaskAtSea.ButtStrike})
                     {
                         float worst=0,bend=0,step=0;
+                        int wrist=0,frame=0;
                         for(int k=0;k<=120;k++)
                         {
                             float gap=Mathf.Lerp(.64f,2.1f,.5f+.5f*Mathf.Cos(k*Mathf.PI/60));
@@ -137,13 +140,14 @@ namespace PirateGame
                             for(int i=0;i<2;i++)
                             {
                                 var rot=hands[i].rotation;
-                                bend=Mathf.Max(bend,Quaternion.Angle(rot,rolls[i].rotation));
+                                float angle=Quaternion.Angle(rot,rolls[i].rotation);
+                                if(angle>bend) { bend=angle; wrist=i; frame=k; }
                                 if(k>0) step=Mathf.Max(step,Quaternion.Angle(last[i],rot));
                                 last[i]=rot;
                                 samples++;
                             }
                         }
-                        Debug.Log($"Close guard {role} {move} gap {worst:F4} bend {bend:F1} step {step:F1}");
+                        Debug.Log($"Close guard {role} {move} gap {worst:F4} bend {bend:F1} wrist {wrist} frame {frame} step {step:F1}");
                         Verify(worst<.015f && bend<90 && step<30,$"close bayonet grip {role} {move}");
                     }
                     model.Pose(TaskAtSea.LoadMusket,12+.24f*MusketReload,.25f,weapon:Item.Musket,firedAt:2,actionStart:12);

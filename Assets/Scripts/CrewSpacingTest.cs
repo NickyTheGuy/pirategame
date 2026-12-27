@@ -111,6 +111,44 @@ namespace PirateGame
             StepFirearm(LocalId,player,.02f);
             Verify(!player.Weapon.Guarding,"stale input drops guard");
             player.Input.Buttons=0;
+            // Close the distance without changing the line of attack.
+            guards[j].Feet=fight.Entry+Vector3.right*1.16f;
+            incoming=player.Pose.Feet-crossing.Here(guards[j].Feet);
+            guards[j].Action=TaskAtSea.ButtStrike;
+            Thrust(incoming);
+            Verify(player.Health.HP==1 && player.Health.Staggered && defence[j].Kick.Active,"stock leaves 1 HP");
+            Verify(!ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Fire,Slot=2,
+                Revision=player.Bag.Revision,Direction=Vector3.forward}),"no swing during stagger");
+            var shove=player.Health.Step(.3f);
+            var kick=defence[j].Kick.Step(.3f);
+            Verify(!player.Health.Disabled && Mathf.Abs(shove.magnitude-.34f)<.001f &&
+                Mathf.Abs(kick.magnitude-.19f)<.001f && Vector3.Dot(crossing.Direction(shove),kick)<0,
+                "stock opens space in opposite directions");
+            Thrust(incoming);
+            Verify(player.Health.HP==1 && !player.Health.Dead,"repeated stock cannot kill");
+            player.Health=default;
+            player.Pose.Yaw=Bearing(-incoming);
+            player.Weapon.Guarding=true;
+            Thrust(incoming);
+            Verify(player.Health.HP==89 && player.Health.Remaining<.2f &&
+                player.Health.Step(.2f).magnitude<shove.magnitude && !player.Health.Disabled,"brace softens stock");
+            player.Weapon.Guarding=true;
+            player.Pose.Yaw+=180;
+            Thrust(incoming);
+            Verify(player.Health.HP==74 && player.Health.Remaining>.25f,"rear stock bypasses guard");
+            player.Health=default;
+            player.Health.Damage(85);
+            Thrust(incoming);
+            Verify(player.Health.HP==1,"exact 15 HP survives stock");
+            player.Health.Damage(1);
+            Verify(player.Health.Dead && !player.Health.Staggered,"other damage can still kill");
+            player.Health=default;
+            player.Pose.Yaw=Bearing(-incoming);
+            player.Weapon.Remaining=.2f;
+            defence[j].Kick=default;
+            Thrust(incoming);
+            Verify(guards[j].Action==TaskAtSea.Recoil && !defence[j].Kick.Active && player.Health.HP==100 &&
+                !player.Health.Disabled,"parry stops stock damage, shove and stun");
             player.Health=default;
             CheckDuel(j,now);
             Drill(new Vector3(.7f,0,-4.65f));
@@ -155,6 +193,12 @@ namespace PirateGame
             hand.Action=TaskAtSea.GuardStep;
             hand.Facing=Bearing(crossing.Here(away)-hand.Feet);
             Verify(ThrustDamage(CrewWatch.Id(1),hand.Feet-crossing.Here(away))==26,"hire guards during a step");
+            var saved=hand;
+            cuts[1]=new Strike { Target=(ulong)(j+1), Direction=away-here, Contact=now+.2f };
+            StrikeBoarder(CrewWatch.Id(1),hand.Feet-crossing.Here(away));
+            Verify(hand.Health.HP==saved.Health.HP-11 && hand.Health.Staggered &&
+                !FinishCut(1,here,now+.21f),"stock staggers a guarding hire and interrupts the next cut");
+            hand=saved;
             // Alongside the aft gun the far side of the carriage is open,
             // but cutting through its near corner leaves a dodge stuck.
             var start=new Vector3(-1.04f,0,-2.18f);

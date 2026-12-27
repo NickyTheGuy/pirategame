@@ -269,12 +269,17 @@ namespace PirateGame.Shipwright
                 if(!DeckSession.Stabbing(task)) age=-1;
                 float contact=DeckSession.ContactTime(task);
                 float roomToThrust=ThrustRoom(bladeSpace);
+                bool stock=task==TaskAtSea.ButtStrike;
+                float turn=stock ? Ease(age,0,contact-.12f)-Ease(age,contact+.08f,contact+.31f) : 0;
+                float drive=stock ? Drive(task,age) : 0;
+                if(stock) roomToThrust=0;
                 float push=Drive(task,age)*roomToThrust;
                 float wind=(Ease(age,0,contact-.21f)-Ease(age,contact-.21f,contact))*roomToThrust;
                 float low=task==TaskAtSea.LowThrust ? push+wind : 0;
                 float extended=bladeSpace>0 ? Ease(bladeSpace,1.35f,1.87f) : 1;
                 float twist=(27+20*wind-15*push*extended+27*recoil)*TriggerSide;
-                chest.Turn(9+6*walk+14*push*extended-12*wind-32*recoil+8*low*extended,twist,lean);
+                twist+=11*turn-47*drive;
+                chest.Turn(9+6*walk+14*push*extended-12*wind-32*recoil+8*low*extended+13*drive,twist,lean);
                 neck.Turn(-4-10*push,-.78f*twist,-lean*.42f);
                 // Middle guard. Right fist near the waist, support hand ahead
                 // of it. Withdraw the whole stock when the target closes.
@@ -297,13 +302,20 @@ namespace PirateGame.Shipwright
                     // so the forward wrist can stay straight under the wood.
                     z=Mathf.Lerp(z,.234f+.066f*push,1-Ease(bladeSpace,1.29f,1.47f));
                 }
-                var point=Root.TransformPoint(.16f*TriggerSide,1.15f+bob-.16f*low-.04f*blockWeight,z);
+                // Wind across the ribs, then unwind the right shoulder to
+                // drive the butt forward while the left hand draws back.
+                shortGrip=Mathf.Lerp(shortGrip,1,turn);
+                yaw=Mathf.Lerp(yaw,-87-27*drive,turn);
+                pitch=Mathf.Lerp(pitch,5+9*drive,turn);
+                z=Mathf.Lerp(z,.275f+.285f*drive,turn);
+                var point=Root.TransformPoint(.16f*TriggerSide-.205f*drive,
+                    1.15f+bob-.16f*low-.04f*blockWeight+.13f*drive,z);
                 point+=Root.rotation*new Vector3(recoil*.17f,recoil*.16f,0);
                 musket.SetPositionAndRotation(point,Root.rotation*Quaternion.Euler(
                     pitch,yaw,lean*.4f+21*blockWeight));
                 if(ServiceGrip)
                 {
-                    var elbow=Root.rotation*new Vector3(1.30f,1.4f,1.45f)*(1-extended);
+                    var elbow=Root.rotation*new Vector3(1.30f,1.4f,1.45f)*Mathf.Max(1-extended,turn);
                     Reach(armL.bone,foreL.bone,handL,1,point,musket.rotation*SmallRotation,1,0,elbow);
                     BraceStock(musket.TransformPoint(SupportGrip),musket.rotation*SupportRotation);
                 }

@@ -145,7 +145,7 @@ namespace PirateGame
                 if(!player.Steps.Swing)
                     Swing(shot.Kind,shot.Origin,player.Weapon.Backhand,local);
                 if(shot.Surface==PistolSurface.Character)
-                    Play("Strike",shot.Point,.21f,Stack.IsCutlass(shot.Kind) ? 1 : .87f);
+                    Play(shot.Stock ? "Drop" : "Strike",shot.Point,.21f,Stack.IsCutlass(shot.Kind) ? 1 : .87f);
                 else if(shot.Surface==PistolSurface.Wood) Play("Drop",shot.Point,.115f,1.42f);
                 else if(shot.Surface==PistolSurface.Metal) Play("Sheathe",shot.Point,.11f,1.25f);
             }
