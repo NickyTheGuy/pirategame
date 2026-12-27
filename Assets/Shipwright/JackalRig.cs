@@ -12,6 +12,13 @@ namespace PirateGame.Shipwright
     {
         static GameObject source;
         CrewWardrobe clothes;
+        PistolSling sling;
+
+        internal void ShowStrap(ushort visible)
+        {
+            if (!sling && (visible&7)!=0) sling=PistolSling.Attach(clothes);
+            if (sling) sling.Apply(visible);
+        }
         readonly List<(Transform from,Transform to,Quaternion offset)> joints=new();
         Transform hips,driverHips;
 
@@ -184,11 +191,12 @@ namespace PirateGame.Shipwright
         sealed class JackalPortrait
         {
             internal ulong Attire=ulong.MaxValue;
-            internal readonly List<(Mesh mesh,Texture texture)> parts=new();
+            internal int Capacity=-1;
+            internal readonly List<(Mesh mesh,Texture texture,Color tint)> parts=new();
         }
 
         internal static void Inspect(ulong attire,int face,Matrix4x4 model,CommandBuffer draw,
-            Material shader,MaterialPropertyBlock props)
+            Material shader,MaterialPropertyBlock props,ushort strap=0)
         {
             if(!mannequin)
             {
@@ -207,15 +215,19 @@ namespace PirateGame.Shipwright
                 mannequin.gameObject.SetActive(false);
             }
             if(!portraits.TryGetValue(face,out var portrait)) portraits.Add(face,portrait=new JackalPortrait());
-            if(portrait.Attire!=attire)
+            // Cache the clothes and leather by cut. The weapons are drawn separately
+            // so drawing or changing a pistol doesn't rebake every garment.
+            int count=strap&7;
+            mannequin.gameObject.SetActive(true);
+            mannequin.Wear(attire,face);
+            mannequin.ShowStrap(strap);
+            if(portrait.Attire!=attire || portrait.Capacity!=count)
             {
                 foreach(var part in portrait.parts) Destroy(part.mesh);
                 portrait.parts.Clear();
-                mannequin.gameObject.SetActive(true);
-                mannequin.Wear(attire,face);
-                foreach(var r in mannequin.Parts.Values)
+                void Bake(SkinnedMeshRenderer r)
                 {
-                    if(!r.enabled) continue;
+                    if(!r.enabled || r.forceRenderingOff) return;
                     var mesh=new Mesh {name="Wardrobe preview "+r.name,hideFlags=HideFlags.DontSave};
                     r.BakeMesh(mesh,false);
                     // BakeMesh(false) yields metres. These FBX renderers have a 100x unit conversion.
@@ -230,17 +242,36 @@ namespace PirateGame.Shipwright
                     mesh.RecalculateBounds();
                     if(r==mannequin.clothes.Surface && (mesh.bounds.size.y<1.4f || mesh.bounds.size.y>2.1f))
                         Debug.LogError("Wardrobe portrait outside inspection scale "+mesh.bounds);
-                    portrait.parts.Add((mesh,r.sharedMaterial.GetTexture("_BaseMap")));
+                    portrait.parts.Add((mesh,r.sharedMaterial.GetTexture("_BaseMap"),
+                        r==mannequin.sling?.Leather ? r.sharedMaterial.GetColor("_BaseColor") : Color.white));
                 }
-                mannequin.gameObject.SetActive(false);
+                foreach(var r in mannequin.Parts.Values) Bake(r);
+                if(count>0) Bake(mannequin.sling.Leather);
                 portrait.Attire=attire;
+                portrait.Capacity=count;
             }
-            props.SetVector("_Paint",Color.white);
             foreach(var piece in portrait.parts)
             {
+                props.SetVector("_Paint",piece.tint);
                 props.SetTexture("_MainTex",piece.texture);
                 draw.DrawMesh(piece.mesh,model,shader,0,0,props);
             }
+            props.SetVector("_Paint",Color.white);
+            props.SetFloat("_Saddlery",1);
+            for(int i=0;i<count;i++)
+            {
+                var seat=mannequin.sling.Seat(i);
+                if(Inventory.Seated(strap,i)==Item.Empty) continue;
+                foreach(var piece in seat.GetComponentsInChildren<MeshFilter>())
+                {
+                    var paint=piece.GetComponent<MeshRenderer>().sharedMaterial;
+                    props.SetTexture("_MainTex",paint.GetTexture("_Grain"));
+                    draw.DrawMesh(piece.sharedMesh,model*piece.transform.localToWorldMatrix,shader,0,0,props);
+                }
+            }
+            props.SetFloat("_Saddlery",0);
+            props.SetTexture("_MainTex",Texture2D.whiteTexture);
+            mannequin.gameObject.SetActive(false);
         }
     }
 }
