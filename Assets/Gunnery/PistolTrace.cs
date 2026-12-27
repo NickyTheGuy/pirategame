@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace PirateGame.Gunnery
 {
-    internal enum PistolSurface : byte { Air, Wood, Metal, Water, Cloth, Character }
+    internal enum PistolSurface : byte { Air, Wood, Metal, Water, Cloth, Character, Blade }
 
     internal sealed partial class PatrolRange
     {
@@ -27,23 +27,24 @@ namespace PirateGame.Gunnery
             // Sample a single cut across the reticle. Prefer the aimed target,
             // break ties in swing order and stop at the first exposed sailor.
             // Each sample checks hulls, cloth and guns in the same deck frame.
-            var centre=StrikeAlong(eye,aim,sea,battery,weapon,true,CutReach);
-            if(centre.Surface==PistolSurface.Character) return centre;
+            float across=backhand ? .55f : -.55f;
+            var centre=StrikeAlong(eye,aim,sea,battery,weapon,true,CutReach,across);
+            if(centre.Surface is PistolSurface.Character or PistolSurface.Blade) return centre;
             float step=backhand ? -8 : 8;
             for(int i=1;i<=3;i++)
             {
                 for(int side=1;side>=-1;side-=2)
                 {
                     var direction=Quaternion.AngleAxis(step*i*side,Vector3.up)*aim;
-                    var contact=StrikeAlong(eye,direction,sea,battery,weapon,true,CutReach);
-                    if(contact.Surface==PistolSurface.Character) return contact;
+                    var contact=StrikeAlong(eye,direction,sea,battery,weapon,true,CutReach,across);
+                    if(contact.Surface is PistolSurface.Character or PistolSurface.Blade) return contact;
                 }
             }
             return centre;
         }
 
         (PistolSurface Surface, Vector3 Point, Vector3 Normal) StrikeAlong(
-            Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,Item weapon,bool thrust,float range)
+            Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,Item weapon,bool thrust,float range,float across=0)
         {
             var hit=TraceFirearm(eye,aim,sea,battery,range);
             float reach=(hit.Point-eye).magnitude;
@@ -80,14 +81,17 @@ namespace PirateGame.Gunnery
             }
             int damage=Stack.IsCutlass(weapon) ? CutDamage(weapon) :
                 thrust ? BayonetDamage : Stack.IsMusket(weapon) ? MusketDamage : PistolDamage;
-            if(thrust) damage=CharacterHealth.MeleeDamage(damage,DeckSession.Blocking(sailor.Action),sailor.Facing,strike.Travel);
-            sailor.Health.Damage(damage,strike.Travel);
+            if(thrust)
+            {
+                int dealt=CharacterHealth.MeleeDamage(damage,DeckSession.Blocking(sailor.Action),sailor.Facing,strike.Travel);
+                if(dealt<damage) hit.Surface=PistolSurface.Blade;
+                sailor.Health.MeleeHit(dealt,strike.Travel,across);
+            }
+            else sailor.Health.Damage(damage,strike.Travel);
             if(sailor.Health.Dead) LeaveStation(ref sailor);
             else if(!thrust && !sailor.Health.Disabled)
                 sailor.Reaction=new Shipwright.CrewReaction { Cause=Shipwright.CrewReaction.Sound.Wounded,
                     Bearing=sailor.Facing, Remaining=Shipwright.CrewReaction.Recovery };
-            else if(target==Practice)
-                sailor.Reaction.Hear(sailor.Feet,eye,hit.Point,Shipwright.CrewReaction.Sound.SmallArm);
             return hit;
         }
 

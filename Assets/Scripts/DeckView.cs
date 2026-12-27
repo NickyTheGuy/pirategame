@@ -453,7 +453,7 @@ namespace PirateGame
             internal Transform body => Rig.Torso;
             internal bool Down { get; private set; }
 
-            internal void Show(Vector3 feet,float yaw,CharacterHealth health,float blend)
+            internal void Show(Vector3 feet,float yaw,CharacterHealth health,float blend,Vector3 flinch=default)
             {
                 var previous=Root.position;
                 Root.SetPositionAndRotation(health.Dead ? feet : Vector3.Lerp(previous,feet,blend),
@@ -468,7 +468,7 @@ namespace PirateGame
                 else
                 {
                     Rig.Root.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
-                    Rig.MovePlayer(Root.position-previous,health.Disabled);
+                    Rig.MovePlayer(Root.position-previous,health.Disabled,flinch);
                 }
             }
         }

@@ -23,6 +23,14 @@ namespace PirateGame
         internal bool Visible=>root.gameObject.activeSelf;
         internal bool HandlingSound=>sound.Handling;
         internal Item Shown=>shown;
+        internal MeleeImpact Impact;
+
+        internal void Flinch(Vector3 local)
+        {
+            if(local==Vector3.zero) return;
+            root.localPosition+=new Vector3(.047f*local.x,-.037f*local.magnitude,.057f*local.z);
+            root.localRotation=Quaternion.Euler(-7*local.z,5*local.x,-8*local.x)*root.localRotation;
+        }
 
         public FirearmView(Camera camera,DeckView.Shipmate player,Transform parent)
         {
@@ -249,6 +257,8 @@ namespace PirateGame
         void LongArm(float pitch,float settle,float lift,float kick,float thrust)
         {
             float age=DeckSession.ThrustSeconds-thrust;
+            if(thrust>0 && !Impact.Parried) age=Impact.PoseAge(age,DeckSession.ContactDelay);
+            thrust=DeckSession.ThrustSeconds-age;
             float jab=Mathf.SmoothStep(0,1,age/DeckSession.ContactDelay)*Mathf.SmoothStep(0,1,thrust/.41f);
             if(firstPerson)
             {

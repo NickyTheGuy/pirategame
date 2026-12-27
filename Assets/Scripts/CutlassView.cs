@@ -17,10 +17,11 @@ namespace PirateGame
             cutTime=Time.time;
             lastCutSample=sample;
 
+            float age=remaining>0 && !Impact.Parried ? Impact.PoseAge(cutAge,DeckSession.CutContact) : cutAge;
             float side=backhand ? -1 : 1;
-            float chamber=Ease(cutAge,0,backhand ? .145f : .105f);
-            float sweep=Ease(cutAge,.105f,DeckSession.CutContact*2-.105f);
-            float returnToGuard=Ease(cutAge,.36f,DeckSession.CutSeconds);
+            float chamber=Ease(age,0,backhand ? .145f : .105f);
+            float sweep=Ease(age,.105f,DeckSession.CutContact*2-.105f);
+            float returnToGuard=Ease(age,.36f,DeckSession.CutSeconds);
             float active=chamber*(1-returnToGuard);
             float extension=4*sweep*(1-sweep);
             float across=side*(1-2*sweep);
@@ -42,6 +43,7 @@ namespace PirateGame
             point=Vector3.Lerp(point,new Vector3(.212f*width,-.133f+settle,.535f),guardWeight);
             turn=Quaternion.Slerp(turn,Quaternion.Euler(-16,-22*width,-48),guardWeight);
             float brace=Ease(DeckSession.ParrySeconds-parry,0,.06f)*Ease(parry,0,.075f);
+            if(Impact.Parried && remaining<=0) brace=Mathf.Max(brace,1-Impact.PoseAge(1,0));
             point=Vector3.Lerp(point,new Vector3(.21f*width,-.12f,.48f),brace);
             turn=Quaternion.Slerp(turn,Quaternion.Euler(-26,-63,-68),brace);
             turn=Quaternion.Euler(42*lift,0,0)*turn;

@@ -53,6 +53,41 @@ namespace PirateGame
             return Mathf.RoundToInt(points*.75f);
         }
 
+        // While standing, the otherwise idle cannon/fall vector carries the
+        // direction and seconds left in a melee reaction. No stun or extra bytes.
+        const float FlinchSeconds=.32f, PushSeconds=.14f, PushMetres=.24f;
+        internal void MeleeHit(int points,Vector3 travel,float across=0)
+        {
+            Damage(points,travel);
+            if(Disabled || points<=0) return;
+            var line=new Vector2(travel.x,travel.z);
+            direction=(line+new Vector2(line.y,-line.x)*across).normalized*FlinchSeconds;
+        }
+
+        internal Vector3 Flinch
+        {
+            get
+            {
+                if(Disabled || direction==Vector2.zero) return default;
+                float age=FlinchSeconds-direction.magnitude;
+                float weight=Mathf.SmoothStep(0,1,age/.08f)*Mathf.SmoothStep(1,0,(age-.08f)/.24f);
+                return Travel.normalized*weight;
+            }
+        }
+
+        internal Vector3 StepMelee(float dt,bool knockback)
+        {
+            if(Disabled || direction==Vector2.zero) return default;
+            float before=direction.magnitude;
+            float after=Mathf.Max(0,before-dt);
+            var line=Travel/before;
+            direction*=after/before;
+            if(!knockback) return default;
+            float Left(float t) => Mathf.Clamp01((t-FlinchSeconds+PushSeconds)/PushSeconds);
+            float a=Left(before), b=Left(after);
+            return line*(PushMetres*(a*a-b*b));
+        }
+
         internal void Damage(int points,Vector3 travel=default)
         {
             if (Dead || points <= 0) return;
@@ -89,7 +124,9 @@ namespace PirateGame
             if (Dead || before == 0) return default;
             float Left(float clock) => Mathf.Clamp01(1 - (StunSeconds - clock) / ThrowSeconds);
             float a = Left(before), b = Left(Remaining);
-            return new Vector3(direction.x,0,direction.y) * (ThrowMetres * (a*a - b*b));
+            var delta=Travel*(ThrowMetres*(a*a-b*b));
+            if(Remaining==0) direction=default;
+            return delta;
         }
     }
 

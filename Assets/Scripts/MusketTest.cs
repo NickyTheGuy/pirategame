@@ -153,6 +153,7 @@ namespace PirateGame
                 !Bag[4].Spent,"one loaded thrust deals 35 without a bullet hole");
             yield return new WaitForSeconds(.48f);
             target[0].Health=default;
+            target[0].Feet=here;
             me.Pose.Feet=DeckLayout.Spawn(LocalId);
             pitch=5;
             testSight=true;

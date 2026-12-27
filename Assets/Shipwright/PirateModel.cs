@@ -214,13 +214,13 @@ namespace PirateGame.Shipwright
             (right ? handL : handR).bone.localScale=Vector3.one;
         }
 
-        internal void MovePlayer(Vector3 stride,bool disabled)
+        internal void MovePlayer(Vector3 stride,bool disabled,Vector3 flinch=default)
         {
             Stand();
             float metres=Vector3.ProjectOnPlane(stride,Vector3.up).magnitude;
             AdvanceStride(metres,Time.deltaTime,!disabled);
             var action=disabled ? TaskAtSea.Stunned : metres>.24f*Time.deltaTime ? TaskAtSea.Walk : TaskAtSea.Ready;
-            Pose(action,Time.time,Time.deltaTime);
+            Pose(action,Time.time,Time.deltaTime,meleeFlinch:flinch);
         }
 
         void Tool(ref Transform tool,string name,bool active,float angle)
@@ -284,7 +284,7 @@ namespace PirateGame.Shipwright
 
         // Stride advances by deck distance, independent of swell and render rate.
         internal void Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false,
-            PatrolRange range=null,int ship=-1,Item weapon=Item.Empty,float firedAt=0,float elevation=0,float bladeSpace=0)
+            PatrolRange range=null,int ship=-1,Item weapon=Item.Empty,float firedAt=0,float elevation=0,float bladeSpace=0,bool react=true)
         {
             if(target.Health.Dead)
             {
@@ -331,7 +331,8 @@ namespace PirateGame.Shipwright
             if(Walking(target.Action) && delta.sqrMagnitude>.000001f)
                 stepDirection=Quaternion.Inverse(forward)*delta.normalized;
             Root.localRotation=working ? Quaternion.Slerp(forward,load.Facing,load.Step*(1-approach)) : forward;
-            Pose(target.Action,time,dt,target.Reaction,load,weapon,firedAt,elevation,target.ActionStart,bladeSpace);
+            var flinch=react ? Quaternion.Inverse(Root.localRotation)*target.Health.Flinch : default;
+            Pose(target.Action,time,dt,target.Reaction,load,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch);
         }
 
         // Rig-space point inside the curled fingers authored in JackalGunner.py.
@@ -678,7 +679,7 @@ namespace PirateGame.Shipwright
         }
 
         internal void Pose(TaskAtSea action,float time,float dt=0,CrewReaction alert=default,GunLoading load=default,
-            Item weapon=Item.Empty,float firedAt=0,float elevation=0,float actionStart=0,float bladeSpace=0)
+            Item weapon=Item.Empty,float firedAt=0,float elevation=0,float actionStart=0,float bladeSpace=0,Vector3 meleeFlinch=default)
         {
             if(gettingUp>0) pelvis.Turn(0);
             if(bottle!=null)
@@ -945,6 +946,7 @@ namespace PirateGame.Shipwright
             Tool(ref mallet,"Mallet",action==TaskAtSea.Repair,-12+88*strike-7*Mathf.Cos(t*10));
             Tool(ref pail,"Pail",action==TaskAtSea.Bail,94*Mathf.Pow(1-scoop,3));
             BoardingPose(action,time-actionStart,t,armed,bladeSpace,dt);
+            if(meleeFlinch!=Vector3.zero) Reel(meleeFlinch);
             Rise(dt);
             Drape(dt);
         }
@@ -966,7 +968,7 @@ namespace PirateGame.Shipwright
             bodies[i]=null;
         }
 
-        internal void Show(Crew hands,CrewWatch watch,GunBattery battery,float time,bool lost,Boarding fight)
+        internal void Show(Crew hands,CrewWatch watch,GunBattery battery,float time,bool lost,Boarding fight,bool react=true)
         {
             for(int i=0;i<bodies.Length;i++)
             {
@@ -985,7 +987,7 @@ namespace PirateGame.Shipwright
                 var loading=pose.Action==TaskAtSea.Gun ? GunLoading.Jackal(battery,gun) : default;
                 if(pose.Action is TaskAtSea.Cast or TaskAtSea.Haul or TaskAtSea.Plank)
                     pose.ActionStart=time-fight.Clock;
-                m.Follow(pose,time,Time.deltaTime,loading);
+                m.Follow(pose,time,Time.deltaTime,loading,react:react);
             }
         }
     }

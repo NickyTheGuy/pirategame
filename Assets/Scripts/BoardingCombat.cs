@@ -296,15 +296,18 @@ namespace PirateGame
             var offset=guard.Feet-here;
             if(!guard.Health.Dead && Connects(cut.Direction,offset,PatrolRange.CutReach+.1f))
             {
-                int damage=CharacterHealth.MeleeDamage(PatrolRange.CutDamage(Item.Cutlass),
-                    Blocking(guard.Action),guard.Facing,offset);
-                guard.Health.Damage(damage,offset);
-                CombatSound(CombatCue.Cut,crossing.Here(guard.Feet+Vector3.up));
+                int full=PatrolRange.CutDamage(Item.Cutlass);
+                int damage=CharacterHealth.MeleeDamage(full,Blocking(guard.Action),guard.Facing,offset);
+                float across=pirate.Action==TaskAtSea.Chop ? 0 : pirate.Action==TaskAtSea.Backcut ? .55f : -.55f;
+                guard.Health.MeleeHit(damage,offset,across);
+                CombatSound(damage<full ? CombatCue.BlockedCut : CombatCue.Cut,
+                    crossing.Here(guard.Feet+Vector3.up),attacker:slot);
                 if(guard.Health.Dead) guard.Reaction=default;
                 var hand=Hands.Find(pirate.Recruit);
                 hand.RecordWork(Duty.Sailor,SlashInterval);
                 hand.RecordService(SlashInterval);
             }
+            else CombatSound(CombatCue.MissedCut,pirate.Feet+Vector3.up);
             cut=default;
             return true;
         }
@@ -462,11 +465,12 @@ namespace PirateGame
             return found!=0;
         }
 
-        void WoundBoarder(ulong id,int damage,Vector3 d)
+        void WoundBoarder(ulong id,int damage,Vector3 d,bool melee=false)
         {
             if(crew.TryGetValue(id,out var sailor))
             {
-                sailor.Health.Damage(damage,d);
+                if(melee) sailor.Health.MeleeHit(damage,d);
+                else sailor.Health.Damage(damage,d);
                 if(sailor.Health.Dead) ReleaseSailor(id,sailor);
                 return;
             }
@@ -474,7 +478,8 @@ namespace PirateGame
             {
                 if(id!=CrewWatch.Id(i)) continue;
                 ref var p=ref Watch.Poses[i];
-                p.Health.Damage(damage,d);
+                if(melee) p.Health.MeleeHit(damage,d);
+                else p.Health.Damage(damage,d);
                 if(p.Health.Dead) Hull.Release(id);
             }
         }
@@ -554,23 +559,29 @@ namespace PirateGame
             var offset=feet-crossing.Here(guard.Feet);
             if(alive) guard.BladeSpace=Measure(offset.magnitude);
             if(now<strike.Contact) return true;
+            var cue=CombatCue.MissedThrust;
+            var at=crossing.Here(guard.Feet)+Vector3.up;
             if(alive)
             {
                 if(ThrustConnects(strike.Direction,offset))
                 {
+                    at=feet+Vector3.up;
                     if(Deflected(strike.Target,offset,now))
                     {
+                        cue=CombatCue.Parry;
                         guard.Action=TaskAtSea.Recoil;
                         guard.ActionStart=now;
                         thrust[i]=now+ThrustInterval;
                     }
                     else
                     {
-                        WoundBoarder(strike.Target,ThrustDamage(strike.Target,offset),offset);
-                        CombatSound(CombatCue.Stab,feet+Vector3.up);
+                        int damage=ThrustDamage(strike.Target,offset);
+                        WoundBoarder(strike.Target,damage,offset,true);
+                        cue=damage<PatrolRange.BayonetDamage ? CombatCue.BlockedThrust : CombatCue.Stab;
                     }
                 }
             }
+            CombatSound(cue,at,attacker:i,defender:strike.Target);
             strike=default;
             return true;
         }

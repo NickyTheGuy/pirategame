@@ -38,6 +38,7 @@ namespace PirateGame
 
         void ReleaseSailor(ulong id,Sailor sailor)
         {
+            sailor.Buffered=null;
             sailor.Input = default;
             sailing.Release(id);
             Battery.Release(id);

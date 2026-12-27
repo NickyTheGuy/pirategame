@@ -271,6 +271,8 @@ namespace PirateGame.Gunnery
                 }
 
                 if(brig.Boarded) continue; // Boarding combat owns movement and aim.
+                // A cast-off can happen while the last reaction is still fading.
+                sailor.Health.StepMelee(dt,false);
                 bool gunner=sailor.Role==WatchRole.Gunner;
                 bool rifle=sailor.Role==WatchRole.Rifleman;
                 if(gunner) home.x=Mathf.Sign(feet.x)*Mathf.Abs(home.x);

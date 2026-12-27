@@ -22,13 +22,13 @@ namespace PirateGame
         static bool CanGuard(Item kind,bool spent) => Stack.IsCutlass(kind) || Stack.IsMusket(kind) && spent;
         internal const float ParrySeconds=.38f;
         const float ParryRecovery=.78f;
-        enum FirearmAction : byte { Select, Fire, Reload, Parry }
+        enum FirearmAction : byte { Select, Fire, Reload, Parry, CancelBuffer }
 
         struct FirearmInput : INetworkSerializeByMemcpy
         {
             public int Slot, Revision;
             public FirearmAction Action;
-            public bool Aiming;
+            public bool Aiming, Buffer;
             public Vector3 Direction;
         }
 
@@ -63,7 +63,9 @@ namespace PirateGame
                 Bag[Equipped].Spent && !crew[LocalId].Weapon.Guarding) return;
             var input=new FirearmInput {
                 Slot=Stack.Drawn(InHand) ? Equipped : -1, Action=action, Revision=Bag.Revision, Aiming=SightingFirearm,
-                Direction=eyes ? eyes.transform.forward : Quaternion.Euler(pitch,command.Yaw,0)*Vector3.forward
+                Buffer=Melee.Buffer,
+                Direction=eyes ? eyes.transform.rotation*(Quaternion.Inverse(cameraKick)*Vector3.forward)
+                    : Quaternion.Euler(pitch,command.Yaw,0)*Vector3.forward
             };
             if(solo) ApplyFirearm(LocalId,input);
             else if(network.IsConnectedClient)
@@ -83,6 +85,7 @@ namespace PirateGame
 
         static void SelectFirearm(Sailor player,int key)
         {
+            player.Buffered=null;
             player.Aid=default;
             player.Key=key;
             player.Weapon=key<0 ? default : new FirearmState {
@@ -91,8 +94,13 @@ namespace PirateGame
 
         bool ApplyFirearm(ulong id,FirearmInput input)
         {
-            if(!crew.TryGetValue(id,out var player) || player.Health.Disabled || Hull.Lost ||
-                WorkingCaptain(id) || cargo.Load(id)!=null) return false;
+            if(!crew.TryGetValue(id,out var player)) return false;
+            if(input.Action==FirearmAction.CancelBuffer)
+            {
+                player.Buffered=null;
+                return true;
+            }
+            if(player.Health.Disabled || Hull.Lost || WorkingCaptain(id) || cargo.Load(id)!=null) return false;
             int k=input.Slot;
             if(input.Action==FirearmAction.Select)
             {
@@ -101,8 +109,21 @@ namespace PirateGame
                 return true;
             }
             if((uint)k>=Inventory.Keys || player.Key!=k || player.Bag.Revision!=input.Revision ||
-                sailing.Ship.Pilot==id || Battery.Held(id)>=0 || player.MeleeCooldown>0 ||
+                sailing.Ship.Pilot==id || Battery.Held(id)>=0 || player.Aid.Target!=0 ||
                 !Stack.IsWeapon(player.Bag[k].Kind)) return false;
+            bool cutting=Stack.IsCutlass(player.Weapon.Kind);
+            bool melee=cutting || Stack.IsMusket(player.Weapon.Kind) && !input.Aiming;
+            if(input.Action==FirearmAction.Fire && !(Mathf.Abs(input.Direction.sqrMagnitude-1)<.002f)) return false;
+            if(player.MeleeCooldown>0)
+            {
+                // The most recent valid press wins. Never queue gunfire, reloads
+                // or a second action behind a buffered press.
+                if(!input.Buffer || player.MeleeCooldown>MeleeEffects.BufferSeconds+.0001f ||
+                    !(input.Action==FirearmAction.Fire && melee || input.Action==FirearmAction.Parry && cutting))
+                    return false;
+                player.Buffered=input;
+                return true;
+            }
             if(input.Action==FirearmAction.Parry)
             {
                 if(!Stack.IsCutlass(player.Weapon.Kind)) return false;
@@ -118,9 +139,8 @@ namespace PirateGame
                 player.Weapon.Guarding=false;
                 return true;
             }
-            if(input.Action!=FirearmAction.Fire || !(Mathf.Abs(input.Direction.sqrMagnitude-1)<.002f)) return false;
-            bool cutting=Stack.IsCutlass(player.Weapon.Kind);
-            if(cutting || Stack.IsMusket(player.Weapon.Kind) && !input.Aiming)
+            if(input.Action!=FirearmAction.Fire) return false;
+            if(melee)
             {
                 player.Weapon.Remaining=0;
                 player.Weapon.Guarding=false;
@@ -184,14 +204,15 @@ namespace PirateGame
 
         void StepFirearm(ulong id,Sailor player,float dt)
         {
-            player.MeleeCooldown=Mathf.Max(0,player.MeleeCooldown-dt);
-            if(player.Key<0) return;
+            player.MeleeCooldown=player.MeleeCooldown<=dt+.0001f ? 0 : player.MeleeCooldown-dt;
+            if(player.Key<0) { player.Buffered=null; return; }
             ref var state=ref player.Weapon;
             state.Pitch=player.Input.Pitch;
             state.Guarding=false;
             if(id==sailing.Ship.Pilot || Battery.Held(id)>=0 || player.Health.Disabled || WorkingCaptain(id) ||
                 cargo.Load(id)!=null || player.Aid.Target!=0)
             {
+                player.Buffered=null;
                 state.Remaining=state.Thrust=0;
                 return;
             }
@@ -202,6 +223,11 @@ namespace PirateGame
                 state.Thrust=player.MeleeCooldown;
                 if(previous>contact && state.Thrust<=contact)
                     ResolveAttack(id,player,player.ThrustAim,true);
+            }
+            if(player.Buffered is FirearmInput pending && player.MeleeCooldown==0)
+            {
+                player.Buffered=null;
+                if(ApplyFirearm(id,pending)) return;
             }
             if(state.Remaining>0)
             {
@@ -235,6 +261,8 @@ namespace PirateGame
             else player.Shots++;
             player.LastHit=shot.Surface;
             if(!view) return;
+            if(shot.Melee && shot.Surface is PistolSurface.Character or PistolSurface.Blade or PistolSurface.Metal)
+                player.Impact=new MeleeImpact(shot.Surface!=PistolSurface.Character,player.Weapon.Backhand ? 1 : -1);
             deckMix.Contact(player,shot);
             if((!shot.Melee || Stack.IsCutlass(shot.Kind)) && shot.Surface==PistolSurface.Character && shot.Shooter==LocalId)
                 GetComponent<GunView>().ConfirmHit();
@@ -247,7 +275,8 @@ namespace PirateGame
             if(!shot.Melee && shot.Shooter!=LocalId && player.Weapon.Kind!=shot.Kind)
                 player.Weapon=new FirearmState{ Kind=shot.Kind, Spent=true };
             DrawFirearm(shot.Shooter,player);
-            if(shot.Melee) player.Display?.Strike(shot.Surface,shot.Point,shot.Normal);
+            if(shot.Melee) player.Display?.Strike(shot.Surface==PistolSurface.Blade ? PistolSurface.Metal : shot.Surface,
+                shot.Point,shot.Normal);
             else player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,shot.Surface,shot.Point,shot.Normal,Sea);
         }
 
@@ -269,8 +298,11 @@ namespace PirateGame
                 if(!local && !player.Model) return;
                 player.Display=new FirearmView(eyes,local ? null : player.Figure,transform);
             }
-            player.Display?.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
+            if(player.Display==null) return;
+            player.Display.Impact=Melee.Hitstop ? player.Impact : default;
+            player.Display.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
                 local && SightingFirearm,state.Backhand,state.SecondPair,state.Guarding);
+            if(local && Melee.Reactions && state.Kind!=Item.Empty) player.Display.Flinch(LocalFlinch(player));
         }
     }
 }

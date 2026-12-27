@@ -56,6 +56,8 @@ namespace PirateGame
             public int Key=-1, Shots, Thrusts;
             public int NextStroke;
             public float MeleeCooldown;
+            public FirearmInput? Buffered;
+            public MeleeImpact Impact;
             public Vector3 ThrustAim;
             public PistolSurface LastHit;
             public FirearmState Weapon;
@@ -149,6 +151,7 @@ namespace PirateGame
 
         public void Begin(NetworkManager manager)
         {
+            Melee.Knockback=!HasFlag("-noMeleeKnockback");
             // Keep the audio sources and mixing in the test, silence only this player.
             if (HasFlag("-mute"))
             {
@@ -212,6 +215,8 @@ namespace PirateGame
 
         public void Leave()
         {
+            cameraKick=Quaternion.identity;
+            meleeSuspended=false;
             ResetInventory();
             ResetRumView();
             if(firstPerson!=null) firstPerson.Root.gameObject.SetActive(false);
@@ -297,7 +302,7 @@ namespace PirateGame
                     route = new JackalWalkTest();
             }
             bool frameTest = solo && view && HasFlag("-frameTest");
-            freeTestCursor = frameTest || (solo && HasFlag("-flagTest"));
+            freeTestCursor = frameTest || (solo && (HasFlag("-flagTest") || HasFlag("-meleeTest")));
             bool broadside = HasFlag("-broadsideTest");
             bool patrolTest = broadside || HasFlag("-patrolTest");
             helmTest = frameTest || patrolTest || HasFlag("-helmTest");
@@ -322,7 +327,7 @@ namespace PirateGame
             if (splinterDrill) StartCoroutine(SplinterTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
             if (HasFlag("-pistolTest")) StartCoroutine(PistolTest());
-            if (solo && (HasFlag("-bayonetDrill") || HasFlag("-cutlassTest") || HasFlag("-musketTest") || HasFlag("-hitTest") ||
+            if (solo && (HasFlag("-meleeTest") || HasFlag("-bayonetDrill") || HasFlag("-cutlassTest") || HasFlag("-musketTest") || HasFlag("-hitTest") ||
                 HasFlag("-fallTest") || HasFlag("-riflemanDrill")))
                 PracticeOnDeck(HasFlag("-riflemanDrill"));
             if (solo && HasFlag("-fallTest")) StartCoroutine(FallTest());
@@ -331,6 +336,7 @@ namespace PirateGame
             if (solo && view && HasFlag("-cargoStudy")) StartCoroutine(CargoStudy());
             if (solo && HasFlag("-riflemanTest")) StartCoroutine(RiflemanTest());
             if (HasFlag("-cutlassTest")) StartCoroutine(CutlassTest());
+            if (solo && view && HasFlag("-meleeTest")) StartCoroutine(MeleeTest());
             if(solo && view && HasFlag("-deckAudioTest")) StartCoroutine(CheckDeckSounds());
             if(solo && HasFlag("-audioDrill"))
             {
@@ -557,6 +563,7 @@ namespace PirateGame
             Battery.Step(dt);
             if (!rifleTest) Enemy.Step(this,before,AuthorityFrame,sailing.Ship.Canvas,dt);
             if (Hull.Lost) return;
+            StepMeleeCrew(dt);
             if(Range.Practice!=null) StepPractice(dt);
             bool mending=false;
             foreach (var entry in crew)
@@ -591,7 +598,8 @@ namespace PirateGame
                 ref var pose = ref sailor.Pose;
                 pose.Yaw = input.Yaw;
                 var direction = Quaternion.Euler(0, input.Yaw, 0) * new Vector3(input.Move.x, 0, input.Move.y);
-                sailor.Motion.Step(ref pose.Feet, direction, input.Buttons, dt, Battery.EmptyMask);
+                sailor.Motion.Step(ref pose.Feet, direction, input.Buttons, dt, Battery.EmptyMask,
+                    sailor.Health.StepMelee(dt,Melee.Knockback));
                 if(crossing.Away(pose.Feet))
                 {
                     Hull.Release(entry.Key);
@@ -819,6 +827,10 @@ namespace PirateGame
         void Update()
         {
             if (!Playing) return;
+            bool suspended=InMenu || Surveying || (Shipyard && Shipyard.IsOpen) || !Melee.Buffer ||
+                (!helmTest && !Application.isFocused);
+            if(suspended && !meleeSuspended) RequestFirearm(FirearmAction.CancelBuffer);
+            meleeSuspended=suspended;
             if ((LocalHealth.Disabled || BoardingActive) && Shipyard && Shipyard.IsOpen) Shipyard.Toggle();
             if (solo && windward && eyes)
             {
@@ -893,8 +905,9 @@ namespace PirateGame
             }
             if (!eyes) return;
             HelmView();
-            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,fight);
+            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,fight,Melee.Reactions);
             float blend = 1 - Mathf.Exp(-24 * Time.deltaTime);
+            cameraKick=Quaternion.identity;
             if(!Piloting && !atStation && LocalGun<0 && !Hull.Lost && crew.TryGetValue(LocalId,out var localPlayer))
             {
                 float height=Mathf.SmoothStep(EyeHeight,.42f,(localPlayer.Health.FallenFor-.13f)/.76f);
@@ -902,7 +915,9 @@ namespace PirateGame
                 if(WorkingCaptain(LocalId) && !localPlayer.Health.Disabled) offset=CaptainView(localPlayer.Pose.Feet);
                 eyes.transform.position=Vector3.Lerp(eyes.transform.position,localPlayer.Pose.Feet+offset,blend);
                 var level=Quaternion.Inverse(Sea.Rotation)*Quaternion.Euler(0,display.Heading,0);
-                eyes.transform.rotation=Quaternion.Slerp(Quaternion.identity,level,.42f)*Quaternion.Euler(pitch,command.Yaw,0);
+                if(Melee.Camera && !localPlayer.Health.Disabled && !InMenu && !WorkingCaptain(LocalId))
+                    cameraKick=localPlayer.Impact.Kick(LocalFlinch(localPlayer));
+                eyes.transform.rotation=Quaternion.Slerp(Quaternion.identity,level,.42f)*Quaternion.Euler(pitch,command.Yaw,0)*cameraKick;
             }
         }
 
@@ -947,7 +962,7 @@ namespace PirateGame
                     if(pair.Key!=LocalId && player.Model)
                     {
                         var feet=pair.Key==sailing.Ship.Pilot ? HelmStance : player.Pose.Feet;
-                        player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend);
+                        player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default);
                     }
                     DrawFirearm(pair.Key,player);
                     ShowCaptain(pair.Key,player);

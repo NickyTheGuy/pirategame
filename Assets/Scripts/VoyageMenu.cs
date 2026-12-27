@@ -117,11 +117,13 @@ namespace PirateGame
             if (Deck.Playing && (!Deck.InMenu || Deck.InventoryOpen)) return;
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
             var previous = GUI.matrix;
-            float scale = Mathf.Min(Screen.width / 880f, Screen.height / 720f);
+            float scale = Mathf.Min(Screen.width / 880f, Screen.height / (settings ? 780f : 720f));
             float x = Mathf.Min(Screen.width * .085f, 140 * scale);
             // Keep the gold bindings legible over the moving rigging.
-            float shadeWidth = x + (settings ? 1040 : 780) * scale;
-            GUI.DrawTexture(new Rect(0, 0, Mathf.Min(Screen.width, shadeWidth), Screen.height), shade);
+            float shadeWidth = x + (settings ? 1140 : 780) * scale;
+            if(settings) Fill(new Rect(0,0,x+780*scale,Screen.height),Ink);
+            float edge=settings ? x+780*scale : 0;
+            GUI.DrawTexture(new Rect(edge,0,shadeWidth-edge,Screen.height),shade);
             const float firstRow = 113, rowHeight = 16;
             float footer = firstRow + Bindings.Length * rowHeight + 5;
             GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - (settings ? footer + 112 : 510) * scale) / 2, 0),
@@ -139,6 +141,7 @@ namespace PirateGame
                 }
                 if (Checkbox(footer,"Cannon guide (debug)",Deck.DebugShotGuide))
                     Deck.DebugShotGuide = !Deck.DebugShotGuide;
+                MeleeSettings(firstRow);
                 if (Button(footer+48,"Back",false)) settings = false;
                 GUI.matrix = previous;
                 return;
@@ -161,7 +164,7 @@ namespace PirateGame
                 if (Button(258, "Multiplayer", false)) voyage.Join();
             }
 
-            if (!voyage.Waiting && Button(338,"Settings",false)) settings = true;
+            if (!voyage.Waiting && Button(338,"Settings",false)) OpenSettings();
             if (!Application.isEditor)
             {
                 if (Checkbox(420,"Fullscreen",Screen.fullScreen)) ToggleFullscreen();
@@ -170,6 +173,27 @@ namespace PirateGame
                 if (GUI.Button(quit, GUIContent.none, GUIStyle.none)) Application.Quit();
             }
             GUI.matrix = previous;
+        }
+
+        internal void OpenSettings() => settings=true;
+
+        void MeleeSettings(float top)
+        {
+            var m=Deck.Melee;
+            GUI.BeginGroup(new Rect(460,top,320,510));
+            Text(new Rect(0,0,320,36),"Melee",29,Gold,serif:true);
+            if(Checkbox(42,"Hitstop",m.Hitstop)) m.Hitstop=!m.Hitstop;
+            if(Checkbox(86,"Camera kick",m.Camera)) m.Camera=!m.Camera;
+            if(Checkbox(130,"Directional reactions",m.Reactions)) m.Reactions=!m.Reactions;
+            if(Deck.Playing && !Deck.IsSolo)
+                Text(new Rect(0,174,320,44),"Knockback · Server controlled",19,Paper);
+            else if(Checkbox(174,"Knockback (solo)",m.Knockback)) m.Knockback=!m.Knockback;
+            if(Checkbox(218,"Input buffer (0.15 s)",m.Buffer)) m.Buffer=!m.Buffer;
+            Text(new Rect(0,286,320,36),"Melee sounds",29,Gold,serif:true);
+            if(Checkbox(328,"Flesh hit",m.Flesh)) m.Flesh=!m.Flesh;
+            if(Checkbox(372,"Blade clash",m.Blade)) m.Blade=!m.Blade;
+            if(Checkbox(416,"Miss",m.Miss)) m.Miss=!m.Miss;
+            GUI.EndGroup();
         }
 
         bool Checkbox(float top, string caption, bool value)

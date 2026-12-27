@@ -11,11 +11,10 @@ namespace PirateGame
 
         struct StepTrack
         {
-            internal bool Ready, Air, Swing;
+            internal bool Ready, Air;
             internal Vector3 Last;
-            internal float Distance, LastMove, Thrust, Attack;
+            internal float Distance, LastMove;
             internal int Count, Recruit;
-            internal TaskAtSea Task;
             internal Item Held;
             internal Duty Order;
             internal bool KnowsOrder;
@@ -142,12 +141,13 @@ namespace PirateGame
                         Whiz(at);
                     return;
                 }
-                if(!player.Steps.Swing)
+                if(shot.Surface==PistolSurface.Air && d.Melee.Miss)
                     Swing(shot.Kind,shot.Origin,player.Weapon.Backhand,local);
-                if(shot.Surface==PistolSurface.Character)
+                else if(shot.Surface==PistolSurface.Character && d.Melee.Flesh)
                     Play("Strike",shot.Point,.21f,Stack.IsCutlass(shot.Kind) ? 1 : .87f);
                 else if(shot.Surface==PistolSurface.Wood) Play("Drop",shot.Point,.115f,1.42f);
-                else if(shot.Surface==PistolSurface.Metal) Play("Sheathe",shot.Point,.11f,1.25f);
+                else if(d.Melee.Blade && shot.Surface is PistolSurface.Metal or PistolSurface.Blade)
+                    Play("Parry",shot.Point,.17f,1.15f);
             }
 
             void Swing(Item kind,Vector3 at,bool backhand,bool local)
@@ -177,35 +177,6 @@ namespace PirateGame
                     Play(sound,feet+Vector3.up,.115f,Stack.IsMusket(drawing ? item : t.Held) ? .85f : 1,local);
                 }
                 t.Held=item;
-                if(w.Thrust<=0) t.Swing=false;
-                if(t.Ready && !stopped && w.Thrust>t.Thrust && w.Thrust>.38f)
-                {
-                    Swing(w.Kind,feet+Vector3.up,w.Backhand,local);
-                    t.Swing=true;
-                }
-                t.Thrust=w.Thrust;
-                t.Ready=true;
-            }
-
-            void Fighter(ref StepTrack t,TaskAtSea task,float actionStart,Vector3 feet,bool disabled)
-            {
-                if(t.Ready && !disabled)
-                {
-                    float age=d.Sea.Time-actionStart;
-                    float toContact=ContactTime(task)-age;
-                    if((Cutting(task) || Stabbing(task)) && (!t.Swing || t.Attack!=actionStart) &&
-                       toContact<=ContactDelay && toContact>-.08f)
-                    {
-                        if(Cutting(task)) Swing(Item.Cutlass,feet+Vector3.up,task==TaskAtSea.Backcut,false);
-                        else Play("Thrust",feet+Vector3.up,.17f,.96f);
-                        t.Swing=true;
-                    }
-                    if(task==TaskAtSea.Recoil && t.Task!=task && age<.3f)
-                        Play("Parry",feet+Vector3.up,.22f);
-                }
-                if(!Stabbing(task) && !Cutting(task)) t.Swing=false;
-                t.Task=task;
-                t.Attack=actionStart;
                 t.Ready=true;
             }
 
@@ -235,7 +206,7 @@ namespace PirateGame
                     ref var p=ref d.Watch.Poses[i];
                     if(p.Recruit==0) continue;
                     Walk(ref t,p.Feet,false,false,p.Health.Disabled);
-                    Fighter(ref t,p.Action,p.ActionStart,p.Feet,p.Health.Disabled);
+                    t.Ready=true;
                 }
                 ready=true;
                 boarding=f.Active;
@@ -250,7 +221,7 @@ namespace PirateGame
                 {
                     ref var h=ref watch[i];
                     Walk(ref guards[i],deck.Here(h.Feet),false,false,h.Health.Disabled);
-                    Fighter(ref guards[i],h.Action,h.ActionStart,deck.Here(h.Feet),h.Health.Disabled);
+                    guards[i].Ready=true;
                 }
             }
         }

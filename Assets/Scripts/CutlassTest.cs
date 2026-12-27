@@ -49,11 +49,11 @@ namespace PirateGame
             var prior=target[0];
             target[0].Facing=180;
             target[0].Action=Shipwright.TaskAtSea.Block;
-            Range.FirearmHit(centre-Vector3.forward*1.05f,Vector3.forward,sea,Battery,Item.FineCutlass,true);
-            Verify(target[0].Health.HP==70,"guarding watchman takes three quarters of a frontal cut");
+            var front=Range.FirearmHit(centre-Vector3.forward*1.05f,Vector3.forward,sea,Battery,Item.FineCutlass,true);
+            Verify(target[0].Health.HP==70 && front.Surface==PistolSurface.Blade,"front guard stops one cut on steel");
             target[0].Facing=90;
-            Range.FirearmHit(centre-Vector3.forward*1.05f,Vector3.forward,sea,Battery,Item.FineCutlass,true);
-            Verify(target[0].Health.HP==30,"flanking the guard deals full damage");
+            var flank=Range.FirearmHit(centre-Vector3.forward*1.05f,Vector3.forward,sea,Battery,Item.FineCutlass,true);
+            Verify(target[0].Health.HP==30 && flank.Surface==PistolSurface.Character,"flanking the guard deals full damage");
             target[0]=prior;
             target[0].Action=Shipwright.TaskAtSea.GuardStep;
             target[0].Facing=180;
@@ -121,7 +121,8 @@ namespace PirateGame
                 if(view) view.Capture("CutlassStrike"+(i+1));
                 if(study && i==2) yield return CaptureGrip(8,20);
                 else yield return new WaitForSeconds(.4f);
-                if(i<2) target[0].Health=default;
+                // Reset the partner's distance as well as HP between grades.
+                if(i<2) { target[0].Health=default; target[0].Feet=here; }
             }
             RequestFirearm(FirearmAction.Fire);
             Verify(me.Weapon.Backhand && me.Weapon.SecondPair,"level return after the chop");
@@ -213,9 +214,10 @@ namespace PirateGame
             testGuard=false;
             yield return new WaitForSeconds(.32f);
             Verify(!owner.Weapon.Guarding,"both clients see guard lowered");
+            bool buffered=HasFlag("-meleeTest");
             for(int i=1;i<=4;i++)
             {
-                if(won)
+                if(won && (!buffered || i!=2))
                 {
                     RequestFirearm(FirearmAction.Fire);
                     RequestFirearm(FirearmAction.Fire);
@@ -223,6 +225,18 @@ namespace PirateGame
                 while(owner.Thrusts<i && Time.realtimeSinceStartup<limit) yield return null;
                 Verify(owner.Thrusts==i && owner.Shots==0 && owner.Weapon.Backhand==(i%2==0) && owner.Weapon.SecondPair==(i>2) &&
                     me.Health.HP==100 && other.Health.HP==100,"one cut on both clients, friendly crew safe");
+                if(buffered && i==1)
+                {
+                    if(won)
+                    {
+                        // Send during the final 150 ms and let the server start
+                        // the second swing. The observer must see exactly two.
+                        while(owner.Weapon.Thrust>.14f && Time.realtimeSinceStartup<limit) yield return null;
+                        Verify(owner.Weapon.Thrust>0,"press before recovery");
+                        RequestFirearm(FirearmAction.Fire);
+                    }
+                    continue;
+                }
                 if(view && !won) view.Capture("CrewCut"+i);
                 yield return new WaitForSeconds(.55f);
             }

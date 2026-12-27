@@ -22,6 +22,13 @@ namespace PirateGame
         void StepPractice(float dt)
         {
             ref var target=ref Range.Practice[0];
+            var delta=target.Health.StepMelee(dt,Melee.Knockback);
+            if(delta!=Vector3.zero)
+            {
+                var next=target.Feet+delta;
+                if(DeckLayout.Clear(next.x,next.z,false,Battery.EmptyMask) && !DeckLayout.Opening(next.x,next.z)
+                    && !Blocked(0,target.Feet,next)) target.Feet=next;
+            }
             target.Reaction.Step(dt);
             if(target.Health.Dead)
             {
@@ -46,7 +53,8 @@ namespace PirateGame
             root.localPosition=target.Feet;
             if(gaze.sqrMagnitude>.01f) root.localRotation=Quaternion.LookRotation(gaze);
             practiceModel.ShowWound(target.Health.Bullet);
-            practiceModel.Pose(TaskAtSea.Ready,Sea.Time,dt,target.Reaction,weapon:target.InHand(false));
+            var flinch=Melee.Reactions ? Quaternion.Inverse(root.localRotation)*target.Health.Flinch : default;
+            practiceModel.Pose(TaskAtSea.Ready,Sea.Time,dt,target.Reaction,weapon:target.InHand(false),meleeFlinch:flinch);
         }
 
         void EndPractice()

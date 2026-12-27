@@ -235,12 +235,35 @@ namespace PirateGame.Shipwright
             return Ease(age,hit-.21f,hit)-Ease(age,hit+.04f,hit+.29f);
         }
 
+        internal MeleeImpact Impact;
+
+        // Rotate the posed upper body about the chest joint. The rig's weapons
+        // are siblings of the skeleton, so take them with the closed fingers.
+        void Reel(Vector3 local)
+        {
+            var pivot=chest.bone.position;
+            var frame=Root.rotation;
+            var turn=frame*Quaternion.Euler(15*local.z,13*local.x,-18*local.x)*Quaternion.Inverse(frame);
+            chest.bone.rotation=turn*chest.bone.rotation;
+            neck.bone.rotation=frame*Quaternion.Euler(-6*local.z,5*local.x,7*local.x)*
+                Quaternion.Inverse(frame)*neck.bone.rotation;
+            void Carry(Transform prop)
+            {
+                if(prop && prop.gameObject.activeSelf)
+                    prop.SetPositionAndRotation(pivot+turn*(prop.position-pivot),turn*prop.rotation);
+            }
+            Carry(musket);
+            Carry(blade);
+        }
+
         static float ThrustRoom(float gap) => gap>0 ? Ease(gap,1.28f,1.52f) : 1;
 
         float blockWeight, shortGrip;
         void BoardingPose(TaskAtSea task,float age,float t,bool armed,float bladeSpace,float dt)
         {
             blockWeight=Mathf.MoveTowards(blockWeight,DeckSession.Blocking(task) ? 1 : 0,dt*8);
+            if(DeckSession.Cutting(task) || DeckSession.Stabbing(task))
+                age=Impact.PoseAge(age,DeckSession.ContactTime(task));
             bool fencing=Fighting(task) && !armed;
             float breath=Mathf.Sin(t*4.7f);
             float bob=.025f*breath-.042f*walk*Mathf.Cos(cycle*4*Mathf.PI);
