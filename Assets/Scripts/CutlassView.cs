@@ -21,6 +21,7 @@ namespace PirateGame
             float side=backhand ? -1 : 1;
             float chamber=Ease(age,0,backhand ? .145f : .105f);
             float sweep=Ease(age,.105f,DeckSession.CutContact*2-.105f);
+            sweeping=remaining>0 && sweep>0 && sweep<1;
             float returnToGuard=Ease(age,.36f,DeckSession.CutSeconds);
             float active=chamber*(1-returnToGuard);
             float extension=4*sweep*(1-sweep);

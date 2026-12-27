@@ -275,8 +275,11 @@ namespace PirateGame
             if(!shot.Melee && shot.Shooter!=LocalId && player.Weapon.Kind!=shot.Kind)
                 player.Weapon=new FirearmState{ Kind=shot.Kind, Spent=true };
             DrawFirearm(shot.Shooter,player);
-            if(shot.Melee) player.Display?.Strike(shot.Surface==PistolSurface.Blade ? PistolSurface.Metal : shot.Surface,
-                shot.Point,shot.Normal);
+            if(shot.Melee && shot.Surface==PistolSurface.Blade)
+            {
+                if(Melee.Sparks) steel.Clash(shot.Point-shot.Direction*.08f,false,eyes.transform.rotation);
+            }
+            else if(shot.Melee) player.Display?.Strike(shot.Surface,shot.Point,shot.Normal);
             else player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,shot.Surface,shot.Point,shot.Normal,Sea);
         }
 

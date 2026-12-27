@@ -176,6 +176,8 @@ namespace PirateGame
             view = gameObject.AddComponent<DeckView>();
             view.Create(eyes);
             gameObject.AddComponent<GunView>().Initialize(this, view, eyes);
+            steel=new GameObject("Melee effects").AddComponent<GunEffects>();
+            steel.transform.SetParent(transform,false);
             damage = gameObject.AddComponent<DamageControl>();
             damage.Initialize(this);
             Shipyard=gameObject.AddComponent<Shipwright.ShipwrightPreview>();
@@ -217,6 +219,7 @@ namespace PirateGame
         {
             cameraKick=Quaternion.identity;
             meleeSuspended=false;
+            if(steel) steel.ClearMelee();
             ResetInventory();
             ResetRumView();
             if(firstPerson!=null) firstPerson.Root.gameObject.SetActive(false);
@@ -968,6 +971,7 @@ namespace PirateGame
                     ShowCaptain(pair.Key,player);
                     Reactions.Player(ref player.Sounds,player.Health,player.Figure?.body,(int)pair.Key,pair.Key==LocalId);
                 }
+                DrawSteel();
                 ShowRevives();
                 DrawCargo();
                 if(practiceModel!=null) Reactions.Observe(practiceModel,Range.Practice[0].Health,true);

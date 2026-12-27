@@ -236,6 +236,14 @@ namespace PirateGame.Shipwright
         }
 
         internal MeleeImpact Impact;
+        bool sweeping;
+
+        internal void TraceEdge(Gunnery.GunEffects steel)
+        {
+            if(!sweeping) return;
+            if(blade && blade.gameObject.activeInHierarchy) steel.Trace(blade,Item.Cutlass);
+            else if(MusketDrawn) steel.Trace(musket,Item.Musket);
+        }
 
         // Rotate the posed upper body about the chest joint. The rig's weapons
         // are siblings of the skeleton, so take them with the closed fingers.
@@ -262,8 +270,13 @@ namespace PirateGame.Shipwright
         void BoardingPose(TaskAtSea task,float age,float t,bool armed,float bladeSpace,float dt)
         {
             blockWeight=Mathf.MoveTowards(blockWeight,DeckSession.Blocking(task) ? 1 : 0,dt*8);
+            sweeping=false;
             if(DeckSession.Cutting(task) || DeckSession.Stabbing(task))
-                age=Impact.PoseAge(age,DeckSession.ContactTime(task));
+            {
+                float hit=DeckSession.ContactTime(task);
+                age=Impact.PoseAge(age,hit);
+                sweeping=armed ? age>=hit-.21f && age<=hit : Mathf.Abs(age-hit)<.15f;
+            }
             bool fencing=Fighting(task) && !armed;
             float breath=Mathf.Sin(t*4.7f);
             float bob=.025f*breath-.042f*walk*Mathf.Cos(cycle*4*Mathf.PI);

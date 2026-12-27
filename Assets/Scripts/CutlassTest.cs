@@ -215,6 +215,7 @@ namespace PirateGame
             yield return new WaitForSeconds(.32f);
             Verify(!owner.Weapon.Guarding,"both clients see guard lowered");
             bool buffered=HasFlag("-meleeTest");
+            bool sawTrail=false;
             for(int i=1;i<=4;i++)
             {
                 if(won && (!buffered || i!=2))
@@ -222,7 +223,11 @@ namespace PirateGame
                     RequestFirearm(FirearmAction.Fire);
                     RequestFirearm(FirearmAction.Fire);
                 }
-                while(owner.Thrusts<i && Time.realtimeSinceStartup<limit) yield return null;
+                while(owner.Thrusts<i && Time.realtimeSinceStartup<limit)
+                {
+                    yield return null;
+                    if(view && steel.TrailSegments>0) sawTrail=true;
+                }
                 Verify(owner.Thrusts==i && owner.Shots==0 && owner.Weapon.Backhand==(i%2==0) && owner.Weapon.SecondPair==(i>2) &&
                     me.Health.HP==100 && other.Health.HP==100,"one cut on both clients, friendly crew safe");
                 if(buffered && i==1)
@@ -240,6 +245,7 @@ namespace PirateGame
                 if(view && !won) view.Capture("CrewCut"+i);
                 yield return new WaitForSeconds(.55f);
             }
+            if(view && buffered) Verify(sawTrail,"both players see the owner's cutlass trail");
             Verify(OpenInventory(true),"return to chest");
             if(won) Verify(MoveItem(4,slot),"return sword");
             while((waitingMove || Chest[2].Kind!=Item.OfficerCutlass) && Time.realtimeSinceStartup<limit) yield return null;

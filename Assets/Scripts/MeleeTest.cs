@@ -77,9 +77,14 @@ namespace PirateGame
                 if(clip=="Cut" || clip=="Thrust") miss++;
             };
             RequestFirearm(FirearmAction.Fire);
-            yield return new WaitForSeconds(.28f);
+            yield return new WaitForSeconds(.19f);
+            yield return new WaitForEndOfFrame();
+            Verify(steel.TrailSegments>0 && steel.Clashes==0,"sweep before contact");
+            view.Capture("PG-Test-Slash",1920);
+            yield return new WaitForSeconds(.06f);
             yield return new WaitForEndOfFrame();
             Verify(flesh==1 && miss==0 && blade==0 && partner[0].Health.HP==65,"one flesh cue");
+            Verify(steel.Clashes==0,"no sparks on flesh");
             Verify(me.Display.Impact.PoseAge(.28f,CutContact)==CutContact &&
                 Quaternion.Angle(cameraKick,Quaternion.identity)>.2f,"contact pose and camera");
             view.Capture("PG-Test-Contact",1920);
@@ -92,6 +97,7 @@ namespace PirateGame
             Verify(Mathf.Abs(Vector3.Distance(start,partner[0].Feet)-.24f)<.001f,"travel in metres");
             var pushed=partner[0].Feet;
             Melee.Knockback=Melee.Camera=Melee.Hitstop=Melee.Flesh=false;
+            Melee.Trails=false;
             RequestFirearm(FirearmAction.Fire);
             RequestFirearm(FirearmAction.Fire);
             Verify(me.Buffered.HasValue,"repeat click fills one slot");
@@ -101,6 +107,7 @@ namespace PirateGame
                 "buffered return cut hits once from the other side");
             Verify(me.Display.Impact.PoseAge(.33f,CutContact)==.33f && cameraKick==Quaternion.identity &&
                 pushed==partner[0].Feet && flesh==1,"individual toggles preserve damage and flinch");
+            Verify(steel.TrailSegments==0,"trail toggle");
             Melee.Reactions=false;
             yield return new WaitForSeconds(.5f);
             Verify(me.Thrusts==2 && !me.Buffered.HasValue,"no third cut");
@@ -109,20 +116,52 @@ namespace PirateGame
             partner[0].Action=Shipwright.TaskAtSea.Block;
             Melee.Flesh=true;
             RequestFirearm(FirearmAction.Fire);
-            yield return new WaitForSeconds(.68f);
+            yield return new WaitForSeconds(.26f);
+            yield return new WaitForEndOfFrame();
+            Verify(steel.Clashes==1 && steel.TrailSegments==0,"one burst with trails and hitstop off");
+            view.Capture("PG-Test-Block",1920);
+            yield return new WaitForSeconds(.42f);
             Verify(partner[0].Health.HP==74 && me.LastHit==PistolSurface.Blade &&
                 blade==1 && flesh==1 && miss==0,"held guard rings once and takes 26");
+            Verify(steel.Clashes==0,"block sparks expire");
             Melee.Blade=false;
-            deckMix.Combat(CombatCue.Parry,LocalFeet);
+            Melee.Hitstop=true;
+            RequestFirearm(FirearmAction.Parry);
+            yield return new WaitForSeconds(.1f);
+            Verify(steel.Clashes==0 && Deflected(LocalId,Vector3.back,AuthorityFrame.Time),
+                "lifting the sword alone produces no sparks");
+            ShowCombat(CombatCue.Parry,LocalFeet,-1,LocalId);
+            yield return new WaitForSeconds(.04f);
+            yield return new WaitForEndOfFrame();
+            Verify(steel.Clashes==1 && blade==1,"parry sparks with sound off");
+            view.Capture("PG-Test-Parry",1920);
+            Melee.Sparks=false;
+            Melee.Trails=true;
             command.Yaw=180;
             yield return new WaitForSeconds(.1f);
+            ShowCombat(CombatCue.BlockedThrust,LocalFeet,-1,LocalId);
+            Verify(steel.Clashes==0,"spark switch clears and suppresses clashes");
             RequestFirearm(FirearmAction.Fire);
-            yield return new WaitForSeconds(.68f);
+            yield return new WaitForSeconds(.24f);
+            yield return new WaitForEndOfFrame();
+            Verify(steel.TrailSegments>0 && steel.Clashes==0,"miss draws a trail");
+            yield return new WaitForSeconds(.44f);
+            Verify(steel.TrailSegments==0,"recovery leaves no trail");
             Melee.Miss=false;
             RequestFirearm(FirearmAction.Fire);
             yield return new WaitForSeconds(.68f);
             Verify(miss==1 && blade==1 && flesh==1 && me.LastHit==PistolSurface.Air,"blade and miss switches");
             deckMix.Heard=null;
+            Equip(3);
+            yield return new WaitForSeconds(.4f);
+            RequestFirearm(FirearmAction.Fire);
+            yield return new WaitForSeconds(.12f);
+            yield return new WaitForEndOfFrame();
+            Verify(steel.TrailSegments>0 && steel.Clashes==0,"thrust draws a trail");
+            view.Capture("PG-Test-Jab",1920);
+            Equip(2);
+            yield return new WaitForSeconds(.2f);
+            Verify(steel.TrailSegments==0,"no trail across swaps");
             Melee.Camera=Melee.Hitstop=Melee.Flesh=Melee.Miss=true;
             InMenu=true;
             GetComponent<VoyageMenu>().OpenSettings();

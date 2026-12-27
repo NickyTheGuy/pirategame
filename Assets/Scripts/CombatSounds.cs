@@ -70,6 +70,14 @@ namespace PirateGame
             deckMix.Combat(cue,at);
             if(cue==CombatCue.Parry && crew.TryGetValue(defender,out var player))
                 player.Impact=new MeleeImpact(true,1,true);
+            if(Melee.Sparks && cue is CombatCue.BlockedCut or CombatCue.BlockedThrust or CombatCue.Parry)
+            {
+                bool parry=cue==CombatCue.Parry;
+                if(cue!=CombatCue.BlockedCut && crew.TryGetValue(defender,out var target) &&
+                    target.Display is { Visible:true } weapon)
+                    at=weapon.GuardPoint(parry);
+                steel.Clash(at,parry,eyes.transform.rotation);
+            }
             if(!Melee.Hitstop || !fight.Active) return;
             if(cue is CombatCue.Cut or CombatCue.BlockedCut && (uint)attacker<Shipwright.Crew.Capacity)
             {

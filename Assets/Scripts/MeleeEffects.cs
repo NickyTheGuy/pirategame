@@ -8,7 +8,7 @@ namespace PirateGame
     {
         internal const float BufferSeconds=.15f, HitSeconds=.075f, BladeSeconds=.055f;
         internal bool Hitstop=true, Camera=true, Reactions=true, Knockback=true, Buffer=true;
-        internal bool Flesh=true, Blade=true, Miss=true;
+        internal bool Sparks=true, Trails=true, Flesh=true, Blade=true, Miss=true;
     }
 
     // A confirmed hit holds the attacking pose, then smoothly rejoins its
@@ -49,11 +49,34 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         internal readonly MeleeEffects Melee=new();
+        GunEffects steel;
         Quaternion cameraKick=Quaternion.identity;
         bool meleeSuspended;
 
         static Vector3 LocalFlinch(Sailor player) =>
             Quaternion.Euler(0,-player.Pose.Yaw,0)*player.Health.Flinch;
+
+        // Sample the actual posed blades once, after the watch, hires and
+        // players have all moved. Audio and hitstop switches are independent.
+        void DrawSteel()
+        {
+            if(Melee.Trails && !InMenu && !Surveying)
+            {
+                foreach(var pair in crew) pair.Value.Display?.TraceEdge(steel);
+                if(fight.Active)
+                {
+                    for(int i=0;i<Crew.Capacity;i++)
+                        if(Cutting(Watch.Poses[i].Action) && !Watch.Poses[i].Health.Disabled)
+                            displayHands.Body(i)?.TraceEdge(steel);
+                    var guards=Range.Watch[fight.Ship];
+                    var guns=GetComponent<GunView>();
+                    for(int i=0;i<guards.Length;i++)
+                        if(Stabbing(guards[i].Action) && !guards[i].Health.Disabled)
+                            guns.WatchModel(fight.Ship,i)?.TraceEdge(steel);
+                }
+            }
+            steel.DrawMelee(eyes.transform,Melee.Sparks,Melee.Trails);
+        }
 
         // Move in each ship's own coordinates. Check the same deck geometry
         // and crew sweeps as a voluntary step, including the other ship's crew.

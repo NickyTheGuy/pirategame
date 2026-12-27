@@ -300,8 +300,9 @@ namespace PirateGame
                 int damage=CharacterHealth.MeleeDamage(full,Blocking(guard.Action),guard.Facing,offset);
                 float across=pirate.Action==TaskAtSea.Chop ? 0 : pirate.Action==TaskAtSea.Backcut ? .55f : -.55f;
                 guard.Health.MeleeHit(damage,offset,across);
-                CombatSound(damage<full ? CombatCue.BlockedCut : CombatCue.Cut,
-                    crossing.Here(guard.Feet+Vector3.up),attacker:slot);
+                var at=guard.Feet+Vector3.up;
+                if(damage<full) at+=Vector3.up*.32f-offset.normalized*.38f;
+                CombatSound(damage<full ? CombatCue.BlockedCut : CombatCue.Cut,crossing.Here(at),attacker:slot);
                 if(guard.Health.Dead) guard.Reaction=default;
                 var hand=Hands.Find(pirate.Recruit);
                 hand.RecordWork(Duty.Sailor,SlashInterval);
@@ -581,6 +582,8 @@ namespace PirateGame
                     }
                 }
             }
+            if(cue is CombatCue.Parry or CombatCue.BlockedThrust)
+                at+=Vector3.up*.38f-offset.normalized*.58f;
             CombatSound(cue,at,attacker:i,defender:strike.Target);
             strike=default;
             return true;

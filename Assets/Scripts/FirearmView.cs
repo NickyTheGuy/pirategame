@@ -24,6 +24,15 @@ namespace PirateGame
         internal bool HandlingSound=>sound.Handling;
         internal Item Shown=>shown;
         internal MeleeImpact Impact;
+        bool sweeping;
+
+        internal void TraceEdge(GunEffects steel)
+        {
+            if(sweeping && Visible) steel.Trace(root,shown);
+        }
+
+        internal Vector3 GuardPoint(bool parry) =>
+            root.TransformPoint(0,0,Stack.IsMusket(shown) ? .73f : parry ? .26f : .46f);
 
         internal void Flinch(Vector3 local)
         {
@@ -164,6 +173,7 @@ namespace PirateGame
         internal void Draw(Item kind,bool spent,float remaining,float thrust,float pitch,Ocean.Frame sea,bool sight,
             bool backhand=false,bool secondPair=false,bool guarding=false)
         {
+            sweeping=false;
             if(kind==Item.Empty)
             {
                 effects.DrawPistol(eyes.transform,sea);
@@ -258,6 +268,7 @@ namespace PirateGame
         {
             float age=DeckSession.ThrustSeconds-thrust;
             if(thrust>0 && !Impact.Parried) age=Impact.PoseAge(age,DeckSession.ContactDelay);
+            sweeping=thrust>0 && age<=DeckSession.ContactDelay;
             thrust=DeckSession.ThrustSeconds-age;
             float jab=Mathf.SmoothStep(0,1,age/DeckSession.ContactDelay)*Mathf.SmoothStep(0,1,thrust/.41f);
             if(firstPerson)
