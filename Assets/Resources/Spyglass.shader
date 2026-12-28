@@ -164,14 +164,12 @@ Shader "PirateGame/Spyglass"
                     scene.b=SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,ray-fringe,0).b;
                     scene=Coating(scene,dir,r,curve);
                 }
-                // First shade the periphery, keeping the moving eyepiece
-                // legible. Ease the remaining light out as the cup seals.
-                float pupil=1-_Fade*lerp(.19,1,smoothstep(.10,.77,distancePx/min(size.x,size.y)));
-                float light=pupil*pupil;
-                if(cover<=0) return float4(scene*light,1);
-                float3 inside=scene*lerp(light,1,cover);
+                // Fade the whole frame evenly. Only the lens and rim emerge from black.
+                float3 faded=scene*(1-_Fade);
+                if(cover<=0) return float4(faded,1);
+                float3 inside=lerp(faded,scene,cover);
                 if(edge<=-.5) return float4(inside,1);
-                float3 outside=scene*light*(1-cover)*(1-cover);
+                float3 outside=faded;
                 if(edge<width+.5)
                     outside+=Brass(dir,saturate(edge/width))*cover*saturate(width+.5-edge);
                 scene=lerp(inside,outside,saturate(edge+.5));
