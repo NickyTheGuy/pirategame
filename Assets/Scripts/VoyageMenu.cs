@@ -15,6 +15,18 @@ namespace PirateGame
         PauseDrawing drawing;
         int departure = -1;
         float lastEscape = -1, lastFullscreen = -1;
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern void PGDisplaySize(int fullscreen, out int pixelWidth, out int pixelHeight);
+        bool frameAvailable;
+
+        void SizeMacWindow(bool fullscreen)
+        {
+            PGDisplaySize(fullscreen ? 1 : 0, out int w, out int h);
+            if (w > 0 && h > 0 && (Screen.fullScreen != fullscreen || Screen.width != w || Screen.height != h))
+                Screen.SetResolution(w, h, fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
+        }
+#endif
 
         public void Initialize(VoyageConnection connection)
         {
@@ -22,9 +34,11 @@ namespace PirateGame
             sheet = new MenuSheet(Deck, ToggleFullscreen);
             drawing = new PauseDrawing(Deck, sheet);
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
-            // macOS can remember a window's render size even after entering fullscreen.
-            if (Screen.fullScreen && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-screen-width") < 0)
-                UseDesktopResolution();
+            frameAvailable = !Application.isBatchMode && System.IO.File.Exists(
+                System.IO.Path.Combine(Application.dataPath, "Resources/WindowPaper.png"));
+            var args = System.Environment.GetCommandLineArgs();
+            if (frameAvailable && System.Array.IndexOf(args, "-screen-width") < 0 && System.Array.IndexOf(args, "-screen-height") < 0)
+                SizeMacWindow(Screen.fullScreen);
 #endif
         }
 
@@ -155,8 +169,15 @@ namespace PirateGame
             {
                 width = Screen.width;
                 height = Screen.height;
-                UseDesktopResolution();
             }
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+            if (frameAvailable)
+            {
+                SizeMacWindow(!Screen.fullScreen);
+                return;
+            }
+#endif
+            if (!Screen.fullScreen) UseDesktopResolution();
             else
             {
                 var desktop = Screen.currentResolution;

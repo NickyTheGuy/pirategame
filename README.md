@@ -51,6 +51,8 @@ The sea chest starts with 20 planks, 20 linen and 8 bottles of rum. Each complet
 
 Open `Tools/Mac.command` to launch in fullscreen. The first run builds the player if needed. Choose **Single Player** for offline play, or run `./Tools/Mac.command play -solo` to start on deck. The pointer hides during play and returns for **Esc** and **B** menus. Once built, `Builds/Mac/Pirate Game.app` runs without the editor or Hub.
 
+Fullscreen uses the display’s logical point size. Switch with **F11** or **Settings**. A new window defaults to 70% of the screen in each direction, including the title bar. Resize the window and toggle fullscreen twice to return to your chosen size. Explicit launch dimensions take precedence. Hover any window circle to bring colour into all three.
+
 To rebuild after source changes, run `./Tools/Mac.command build`. The script expects a licensed Unity editor at `/Applications/Unity/Hub/Editor/6000.7.1f1/Unity.app` and the Apple command line tools. Set `UNITY_EDITOR` to the path of your `Unity.app` if the same editor version is elsewhere.
 
 The script stages assets, packages and settings under `~/ChatGPT/Pirate Game/run.*` and prints the run folder for logs. It accepts checked-out Git LFS files or verified objects already present in this checkout's `.git/lfs/objects`. Run `./Tools/Mac.command prepare` to check the copy without opening Unity. The corresponding editor menu item is **Pirate Game → Build → macOS Client**.

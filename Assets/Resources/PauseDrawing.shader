@@ -941,6 +941,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
         }
         Pass
         {
+            Name "TitlePage"
             CGPROGRAM
             #pragma target 3.5
             #pragma vertex FullScreen
