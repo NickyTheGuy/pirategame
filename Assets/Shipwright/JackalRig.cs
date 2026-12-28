@@ -75,7 +75,29 @@ namespace PirateGame.Shipwright
                 float scale=Mathf.Max(1,d/(a+b));
                 a*=scale;b*=scale;
                 float along=Mathf.Clamp((a*a-b*b+d*d)/(2*d),-a,a);
-                var elbow=start+along*axis+Mathf.Sqrt(Mathf.Max(0,a*a-along*along))*pole;
+                var pivot=start+along*axis;
+                float radius=Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
+                if(hold.action.form!=Grasp.None && radius>.001f)
+                {
+                    // Keep the elbow on its bend circle while clearing the
+                    // temple. The hand stays seated even in a cross guard.
+                    var head=hold.action.face-pivot;
+                    var toward=Vector3.ProjectOnPlane(head,axis);
+                    float span=toward.magnitude;
+                    if(span>.001f)
+                    {
+                        toward/=span;
+                        float limit=(head.sqrMagnitude+radius*radius-.17f*.17f)/(2*radius*span);
+                        if(Vector3.Dot(pole,toward)>limit)
+                        {
+                            var tangent=Vector3.Cross(axis,toward);
+                            float side=Mathf.Sign(Vector3.Dot(tangent,pole));
+                            limit=Mathf.Max(-1,limit);
+                            pole=toward*limit+tangent*(side*Mathf.Sqrt(1-limit*limit));
+                        }
+                    }
+                }
+                var elbow=pivot+radius*pole;
                 upper.rotation=Quaternion.FromToRotation(fore.position-start,elbow-start)*upper.rotation;
                 // Share pronation over the arm. Applying the whole turn at
                 // the elbow can collapse the skin when the palm faces up.

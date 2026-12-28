@@ -9,6 +9,7 @@ namespace PirateGame.Shipwright
     internal struct HandAction
     {
         internal Grasp form;
+        internal Vector3 face;
         internal float pressure, spread, hook, brace, pinch;
     }
 

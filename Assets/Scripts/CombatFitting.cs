@@ -33,6 +33,14 @@ namespace PirateGame
             readonly int[,] prev=new int[Steps+1,Rolls];
             bool needed;
 
+            static float Intrusion(Vector3 point,Vector3 a,Vector3 b,float radius)
+            {
+                var span=b-a;
+                float t=Clamp01(Vector3.Dot(point-a,span)/Max(.00001f,span.sqrMagnitude));
+                float amount=Max(0,radius-(point-a-t*span).magnitude);
+                return amount*amount;
+            }
+
             public void Step(int j,CombatActor actor,in CombatMotion.Pose p)
             {
                 if(p.Tool is Weapon.Empty or Weapon.Pistol or Weapon.Musket or Weapon.Bottle)
@@ -57,6 +65,8 @@ namespace PirateGame
                 }
                 var toGrip=Quaternion.Inverse(frame)*(center-actor.Shoulder.position);
                 var bias=Quaternion.Inverse(frame)*p.Facing*p.Elbow.normalized;
+                var face=Quaternion.Inverse(frame)*(actor.Head.position+.05f*Vector3.up-actor.Shoulder.position);
+                var chest=Quaternion.Inverse(frame)*(actor.Chest.position-actor.Shoulder.position);
                 float upper=(actor.Shoulder.position-actor.Elbow.position).magnitude;
                 float lower=actor.Span-upper;
                 for(int i=0;i<Rolls;i++)
@@ -75,7 +85,11 @@ namespace PirateGame
                     float reach=Max(0,wrist.magnitude-actor.Span)*1500;
                     float guard=Max(0,Abs(roll+12)-66);
                     float fold=Max(0,angle-54);
-                    float local=angle*angle+6*fold*fold+reach*reach+.069f*roll*roll+
+                    var elbow=wrist-lower*fore;
+                    var pad=wrist+.115f*palm;
+                    float contact=Intrusion(face,elbow,wrist,.158f)+Intrusion(face,wrist,pad,.15f)
+                        +Intrusion(chest,elbow,wrist,.166f)+Intrusion(chest,wrist,pad,.16f);
+                    float local=2000000*contact+angle*angle+6*fold*fold+reach*reach+.069f*roll*roll+
                         (p.Tool is Weapon.Pike or Weapon.Axe ? 0 : .9f*guard*guard+6*Pow(Max(0,guard-36),2))+
                         190*(1-Vector3.Dot(pole,bend));
                     float best=float.MaxValue;

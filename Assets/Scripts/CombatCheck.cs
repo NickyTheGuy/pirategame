@@ -108,6 +108,13 @@ namespace PirateGame
                         if(p.Air==0 && p.Release==0 && (p.Tool==Weapon.Cutlass || p.Tool>=Weapon.Rapier))
                             CheckPad(actor.Pad,0);
                         if(p.Tool==Weapon.Pike) CheckPad(actor.OffPad,.496f);
+                        if(row==0 && m.Action is Kind.Elbow or Kind.Throw or Kind.Shield)
+                        {
+                            var face=(m.Action==Kind.Elbow ? actor : s.Partner).Head.position+.05f*Vector3.up;
+                            float gapToFace=Mathf.Min(Clearance(face,actor.OffElbow.position,free),
+                                Clearance(face,free,free+.115f*rig.PalmAxis(false)));
+                            if(!(gapToFace>.14f)) throw new System.Exception($"PG-Test arm across face {m.Name} {gapToFace}");
+                        }
                         void Min(int n,float value)=>data[row,n]=Mathf.Min(data[row,n],value);
                         data[row,0]=Mathf.Max(data[row,0],(wrist-actor.Shoulder.position).magnitude/actor.Span);
                         data[row,1]=Mathf.Max(data[row,1],(free-actor.OffShoulder.position).magnitude/actor.OffSpan);

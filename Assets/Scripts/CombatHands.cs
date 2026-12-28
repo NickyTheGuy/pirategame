@@ -114,6 +114,7 @@ namespace PirateGame
             if((upper.position-h.wrist).sqrMagnitude>span*span)
                 LeadShoulder(right ? collar : offCollar,upper,h.wrist,span);
             h.wrist+=Limit(upper.position,h.wrist,span);
+            h.action.face=Head.position+.05f*Vector3.up;
             Rig.JoinWeapon(right,h);
         }
 
@@ -183,11 +184,19 @@ namespace PirateGame
                 var draw=Quaternion.Slerp(blade,Grip.rotation*HandShape.Pistol.turn,.5f);
                 right.turn=Quaternion.Slerp(right.turn,draw,p.Release);
             }
+            if(m.Action==Kind.Disarm && m.Line==1)
+                right.open=1-Ramp(.479f,.551f,t);
             right.action.pressure=.24f+.76f*force;
             right.action.spread=m.Action==Kind.Swap ? .12f : m.Action==Kind.Toss ? .38f+.62f*Beat(t,.5f) : .84f;
             if(left.action.form==Grasp.None)
             {
                 left.action=Gesture(p,m,t,lead,force);
+                // Fold the off hand under the jaw on the elbow strike.
+                // Keep the arm outside the other sailor as the hold turns.
+                if(lead && m.Action==Kind.Elbow)
+                    left.wrist+=p.Facing*new Vector3(-.19f,-.145f,.024f)*(1-p.Open);
+                if(lead && m.Action is Kind.Throw or Kind.Shield)
+                    left.wrist+=p.Facing*new Vector3(-.119f,-.173f,-.074f)*Beat(t,.604f,.111f);
                 var direction=(Rig.PalmAt(false)-OffElbow.position).normalized;
                 var facing=p.Facing*Quaternion.Euler(32,-9,0);
                 var carry=Quaternion.FromToRotation(facing*Vector3.forward,direction)*facing;
