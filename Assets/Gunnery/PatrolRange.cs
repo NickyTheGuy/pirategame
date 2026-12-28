@@ -16,7 +16,13 @@ namespace PirateGame.Gunnery
         internal readonly Inventory[] Stores = new Inventory[PatrolBrig.Count];
         readonly HullDamage[] hulls = new HullDamage[PatrolBrig.Count];
         ulong impactId;
-        readonly bool mooredDrill;
+        bool mooredDrill;
+        // Set before Reset so the new session spawns the correct berths.
+        internal void SetMooredDrill(bool value)
+        {
+            mooredDrill = value;
+            deployed = false;
+        }
         internal bool Moored(int index) => mooredDrill || index % 2 == 0;
         readonly Scene scene;
         readonly PhysicsScene geometry;

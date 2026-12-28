@@ -10,11 +10,12 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         // Isolate the drill at session creation. Never register voyage action handlers here.
-        internal static readonly bool DuelMode=HasFlag("-duelDrill") || HasFlag("-duelTest");
+        internal static readonly bool DuelLaunch=HasFlag("-duelDrill") || HasFlag("-duelTest");
+        internal bool DuelMode => sessionScene == DeveloperScene.Duel;
         static readonly bool TestingDuel=HasFlag("-duelTest");
         const string DuelOrder="duel.order", DuelState="duel.state", DuelHit="duel.result";
         const float CueDelayThresholdMs=75;
-        readonly Duel duel=DuelMode ? new Duel() : null;
+        Duel duel=DuelLaunch ? new Duel() : null;
         PirateModel regular;
         int duelSequence, lastResult;
         float nextOrder;
@@ -36,6 +37,7 @@ namespace PirateGame
 
         void BeginDuel()
         {
+            duel ??= new Duel();
             freeTestCursor=TestingDuel;
             RefreshCursor();
             // A single local tuning variable for the timing comparison. Keep peers on the shared revision.
@@ -274,14 +276,14 @@ namespace PirateGame
         {
             var mouse=Mouse.current;
             var keys=Keyboard.current;
-            if(InMenu || !Application.isFocused || mouse==null || keys==null || Cursor.lockState!=CursorLockMode.Locked)
+            if(UsingDeveloperPanel || InMenu || !Application.isFocused || mouse==null || keys==null || Cursor.lockState!=CursorLockMode.Locked)
             {
                 waitForRelease=true;
                 OrderDuel(new Duel.Input { Clear=true });
                 if(!InMenu && mouse!=null && mouse.leftButton.wasPressedThisFrame) RefreshCursor();
                 return;
             }
-            var delta=mouse.delta.ReadValue()*.11f;
+            var delta=Options.Mouse(mouse.delta.ReadValue())*.11f;
             command.Yaw=Mathf.Repeat(command.Yaw+delta.x,360);
             pitch=Mathf.Clamp(pitch-delta.y,-85,85);
             if(!AtSword) return;

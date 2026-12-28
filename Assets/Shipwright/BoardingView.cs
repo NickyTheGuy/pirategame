@@ -23,7 +23,7 @@ namespace PirateGame.Shipwright
         Material iron,brass,oak,edge,glint;
         readonly MeshRenderer[] collars=new MeshRenderer[4];
         Mesh link;
-        AudioSource sound;
+        AudioSource sound, voices;
         AudioClip chain,land,cheer;
         Phase previous;
         bool released;
@@ -162,7 +162,14 @@ namespace PirateGame.Shipwright
                 rig.gameObject.SetActive(false);
             }
             sound=rig.gameObject.AddComponent<AudioSource>();
+            sound.outputAudioMixerGroup=VoyageMix.World;
             sound.playOnAwake=false;
+            if(lane<=0)
+            {
+                voices=rig.gameObject.AddComponent<AudioSource>();
+                voices.outputAudioMixerGroup=VoyageMix.Crew;
+                voices.playOnAwake=false;
+            }
             chain=Resources.Load<AudioClip>("Boarding/Chain");
             land=Resources.Load<AudioClip>("Boarding/Plank");
             cheer=Resources.Load<AudioClip>("Boarding/Cheer");
@@ -338,7 +345,7 @@ namespace PirateGame.Shipwright
             if(f.Stage!=previous)
             {
                 released=false;
-                if(lane<=0 && f.Finished && f.Clock<.6f) sound.PlayOneShot(cheer,.84f);
+                if(lane<=0 && f.Finished && f.Clock<.6f) voices.PlayOneShot(cheer,.84f);
                 if(lane<=0 && f.Stage==Phase.Storm && f.Clock<.6f) sound.PlayOneShot(land,.75f);
                 previous=f.Stage;
             }

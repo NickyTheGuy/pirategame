@@ -4,6 +4,26 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Background menu checks · 28 December 2026
+
+The director requested [background checks](settings.md#background-checks-on-mac) that can run in parallel. The Mac runner passed both Settings sizes and relaunches, Developer Options with virtual input, all seven Scene destinations and deck audio routing. The title bar is 28 points tall with six points of space around each 16-point icon. The Scene menu shows F6 beside its current destination.
+
+In a 900 × 432 window before the final icon repositioning, the physical pointer returned one pixel left and two pixels high after clicking Close. The final geometry and virtual pointer passed. The panel maintainer can check the new spacing and physical pointer in the next windowed playtest.
+
+## Player settings · 28 December 2026
+
+Open [Settings](player-settings.png) from the title screen or pause menu. Lower World, leave Crew up, then resume. The director chose Crew for voices and vocal reactions only. World covers the other sounds. Personal settings persist on this computer. VSync takes priority over the frame limit.
+
+After the first playtest, the director requested shorter tracks and a shared indent for every field label, with headings flush to the checkbox column. Each slider has a distinct handwritten diamond. Hover or drag to see the value replace the label. The [Mac checks](red-jackal.md#player-settings) passed at 1280 × 720 and 900 × 540, including interrupted drags and relaunch. Mixer routing and levels passed with playback muted. Listening and Windows visuals still need review.
+
+## Developer Options · 28 December 2026
+
+Press **Shift+D** at the helm. Turn on simulated damage and Show FPS, close the panel and press **H**. Reopen it and reset. The director chose a full repair and dry hold when resetting active practice damage. With practice damage off, reset leaves combat damage and water alone. The counter defaults off. The director chose 8-point panel corners and asked for the pointer to return to its previous position on reopen. Player preferences stay in Settings. [Controls, defaults and checks](wind-and-sea.md) include the [gameplay capture](wind-helm.png).
+
+The director chose a checked Scene menu with Game first, three reversible views, then a second divider before the three drills. Each drill change starts a fresh solo session. Scene is disabled for connected crews. The panel stays open when switching views. The highlighted row uses translucent white over the blurred backdrop. Center the options as a group by matching the space before the widest label to the space after the Scene field.
+
+The Mac panel test passed at 1280 × 720 and 900 × 432, including scrolling in the short window. Keep the test player focused for its keyboard checks. A local server and two clients passed the shared wind and reset checks. Windows visuals still need review. No new dependencies.
+
 ## Spyglass · 28 December 2026
 
 On `codex/spyglass`, choose **1**, turn left toward the anchored ships and hold **right click**. Release halfway and raise again. Try **I** or switch to **2** during the lift. The hand, field of view and reticle should return to normal. This is a local first-person effect. It makes no changes to spotting, crew messages or enemy reactions.

@@ -1,5 +1,7 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace PirateGame
 {
@@ -133,90 +135,284 @@ namespace PirateGame
             Debug.Log("Practice damage passed on all nine hulls");
         }
 
+        void CheckDeveloperSettings()
+        {
+            var options = DeveloperOptions.ForVoyage(this);
+            var m = Melee;
+            bool serverValue = ServerKnockback;
+            // A reset must not reach across into player Settings.
+            m.Camera = m.Trails = m.Blood = false;
+            int divisions = 0;
+            foreach (var row in options.Rows)
+            {
+                if (row.Type == DeveloperOptions.Kind.Separator) ++divisions;
+                if (row.Type == DeveloperOptions.Kind.Checkbox)
+                {
+                    bool before = row.Checked();
+                    row.Toggle();
+                    Verify(row.Checked() == (row.Editable() ? !before : before), "toggle " + row.Label);
+                }
+            }
+            Verify(divisions == 5 && DebugShotGuide && !m.Hitstop && !m.Reactions && !m.Sparks &&
+                !m.Flesh && !m.Blade && !m.Miss && !m.Buffer && ShowFps, "combat, sound and performance controls");
+            Verify(solo ? Hull.PracticeHits == 1 : Hull.PracticeHits == 0 && ServerKnockback == serverValue,
+                "server settings remain protected");
+            options.Reset();
+            Verify(!DebugShotGuide && m.Hitstop && m.Reactions && m.Sparks && m.Flesh && m.Blade && m.Miss &&
+                m.Buffer && !ShowFps && (!solo || m.Knockback) && Hull.PracticeHits == 0, "developer defaults");
+            Verify(!m.Camera && !m.Trails && !m.Blood, "keep personal options");
+            m.Camera = m.Trails = m.Blood = true;
+        }
+
+        static IEnumerator CaptureDeveloper(string name)
+        {
+            yield return new WaitForEndOfFrame();
+            // The windowless player still checks the live panel and its input,
+            // but there is no IMGUI back buffer to read in batch mode.
+            if (Application.isBatchMode) yield break;
+            var pixels = new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+            pixels.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
+            System.IO.Directory.CreateDirectory("Builds");
+            System.IO.File.WriteAllBytes($"Builds/{name}.png",pixels.EncodeToPNG());
+            Destroy(pixels);
+            yield return null;
+        }
+
+        IEnumerator CheckSceneMenu()
+        {
+            var panel = GetComponent<VoyageMenu>().DeveloperControls;
+            var sceneRow = DeveloperOptions.ForVoyage(this).Rows[0];
+            void CheckShortcut(DeveloperScene? destination)
+            {
+                foreach (var item in sceneRow.Menu)
+                    Verify(sceneRow.Shortcut(item.Scene) == (item.Scene == destination ? "F6" : null),
+                        $"Scene shortcut for {item.Name} from {CurrentScene}");
+            }
+            yield return new WaitForSeconds(1);
+            panel.Toggle();
+            yield return new WaitForEndOfFrame();
+            const float field = 52, x = 212;
+            void Click(Vector2 p) => panel.Handle(p,p,true,true);
+            // Pixel positions at the supported test sizes, including both dividers.
+            float[] centres = {15,46,68,90,121,143,165};
+            Vector2 ItemPoint(DeveloperScene item)
+            {
+                float scale = Mathf.Clamp(Screen.height/880f,1,2);
+                var p = panel.ScreenPoint(x,field);
+                p.y = Mathf.Min(Screen.height-4*scale,p.y+centres[(int)CurrentScene]*scale)
+                    - centres[(int)item]*scale;
+                return p;
+            }
+            IEnumerator Visit(DeveloperScene item)
+            {
+                Click(panel.ScreenPoint(x,field));
+                Click(ItemPoint(item));
+                yield return new WaitForSeconds(.35f);
+                Verify(DeveloperOpen && CurrentScene == item, $"Scene menu selected {item} from {CurrentScene}");
+                yield return CaptureDeveloper("Scene"+item);
+            }
+            Click(panel.ScreenPoint(x,field));
+            panel.Handle(ItemPoint(DeveloperScene.IslandView),null,false,true);
+            CheckShortcut(DeveloperScene.IslandView);
+            yield return CaptureDeveloper("SceneMenu");
+            Click(panel.ScreenPoint(panel.Start,264));
+            Verify(WindStrength==SeaWind.Default.Strength && CurrentScene == DeveloperScene.Game,
+                "outside click dismisses the menu without changing wind or scene");
+            SetPracticeHits(2);
+            var original = Hull;
+            yield return Visit(DeveloperScene.IslandView);
+            float time = sailing.Ship.Seconds;
+            Click(panel.ScreenPoint(x,field));
+            panel.Handle(ItemPoint(DeveloperScene.FleetDock),null,false,true);
+            CheckShortcut(DeveloperScene.Game);
+            yield return CaptureDeveloper("SceneChecked");
+            Verify(panel.DismissMenu(), "cancel scene popup");
+            yield return Visit(DeveloperScene.FleetDock);
+            CheckShortcut(DeveloperScene.Game);
+            yield return Visit(DeveloperScene.OpenOcean);
+            CheckShortcut(DeveloperScene.Game);
+            Verify(sailing.Ship.Seconds == time && Surveying, "camera visits pause the voyage");
+            yield return Visit(DeveloperScene.Game);
+            Verify(!Surveying && sailing.Ship.Seconds > time && Hull == original && Hull.PracticeHits==2,
+                "return to the original voyage");
+            yield return Visit(DeveloperScene.GunneryRange);
+            Verify(Range.Moored(1) && Hull != original && Hull.PracticeHits==0, "fresh moored range");
+            yield return Visit(DeveloperScene.BoardingDrill);
+            Verify(!Range.Moored(1) && Hands.Roster.Count==2, "board with two hires");
+            yield return Visit(DeveloperScene.Duel);
+            CheckShortcut(null);
+            Verify(DuelMode && duel.State.Round>0, "duel ready");
+            yield return Visit(DeveloperScene.Game);
+            Verify(!DuelMode && Hands.Roster.Count==0 && !Range.Moored(1), "fresh game after drill");
+            panel.Toggle();
+            Debug.Log("Scene menu test passed");
+            Application.Quit();
+        }
+
         IEnumerator CheckDeveloperPanel()
         {
             helmTest = false;
             var panel = GetComponent<VoyageMenu>().DeveloperControls;
-            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            Verify(DeveloperPanel.TitleIcon(true) == new Rect(6,6,16,16) &&
+                DeveloperPanel.TitleIcon(false) == new Rect(DeveloperPanel.Width-22,6,16,16),
+                "six point insets on both title buttons");
+            if (Application.isBatchMode)
+            {
+                InputSystem.AddDevice<Keyboard>();
+                InputSystem.AddDevice<Mouse>();
+                Debug.Log("Testing panel with virtual input. Native cursor lock and window captures require a window.");
+            }
+            var keyboard = Keyboard.current;
             IEnumerator WaitForFocus()
             {
                 float deadline = Time.realtimeSinceStartup + 15;
                 while (!Application.isFocused && Time.realtimeSinceStartup < deadline) yield return null;
                 Verify(Application.isFocused, "focus player for developer panel test");
             }
-            IEnumerator Press(params UnityEngine.InputSystem.Key[] keys)
+            IEnumerator Press(params Key[] keys)
             {
                 yield return WaitForFocus();
-                UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
-                    new UnityEngine.InputSystem.LowLevel.KeyboardState(keys));
+                InputSystem.QueueStateEvent(keyboard,
+                    new KeyboardState(keys));
                 yield return new WaitForSeconds(.07f);
-                UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
-                    new UnityEngine.InputSystem.LowLevel.KeyboardState());
+                InputSystem.QueueStateEvent(keyboard,
+                    new KeyboardState());
                 yield return new WaitForSeconds(.05f);
             }
-            IEnumerator Capture(string name)
+            IEnumerator Capture(string name) => CaptureDeveloper(name);
+            IEnumerator Shortcut() => Press(Key.LeftShift,Key.D);
+            var mouse = Mouse.current;
+            void CheckPointer(Vector2 expected)
             {
-                yield return new WaitForEndOfFrame();
-                var pixels = new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
-                pixels.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
-                System.IO.File.WriteAllBytes($"Builds/{name}.png",pixels.EncodeToPNG());
-                Destroy(pixels);
-                yield return null;
+                var actual = mouse.position.ReadValue();
+                Verify(Vector2.Distance(actual,expected) <= 2, $"developer cursor at {expected}, got {actual}");
             }
-            IEnumerator Shortcut() => Press(UnityEngine.InputSystem.Key.LeftShift,UnityEngine.InputSystem.Key.D);
             yield return Shortcut();
             Verify(Piloting && DeveloperOpen && Cursor.visible && Cursor.lockState == CursorLockMode.None,
                 "open developer options at helm");
-            float scale = Mathf.Clamp(Screen.height / 880f,1,2);
-            Vector2 Point(float x,float y) => new(Screen.width-(DeveloperPanel.Width+16-x)*scale,Screen.height-(16+y)*scale);
+            yield return Press(Key.F6);
+            Verify(DeveloperOpen && CurrentScene==DeveloperScene.IslandView, "F6 keeps Developer Options open");
+            yield return Shortcut();
+            Verify(!DeveloperOpen && Surveying, "close the panel to fly");
+            yield return Shortcut();
+            Verify(DeveloperOpen && Surveying, "reopen Developer Options in Island View");
+            yield return Press(Key.F6);
+            Verify(DeveloperOpen && Piloting && !Surveying, "F6 returns to helm with panel open");
+            Vector2 Point(float x,float y) => panel.ScreenPoint(x,y);
             void Click(float x,float y) => panel.Handle(Point(x,y),Point(x,y),true,true);
-            const float start = DeveloperPanel.Start, end = start+DeveloperPanel.Track;
-            Click(start,DeveloperPanel.PowerY);
+            float start = panel.Start, end = start+DeveloperPanel.Track;
+            // Click the expected visual positions independently of the layout code.
+            const float power = 98, bearing = 127, check = 173, damage = 202, inset = 14, reset = DeveloperPanel.Width-inset;
+            SetPracticeHits(0);
+            Click(start,power);
             Verify(WindStrength==0, "minimum wind");
-            Click(end,DeveloperPanel.PowerY);
-            Click(start,DeveloperPanel.BearingY);
+            Click(end,power);
+            Click(end,bearing);
+            Verify(WindBearing==359, "wind direction at the right end");
+            yield return Capture("DeveloperDirection");
+            Click(start,bearing);
             Verify(WindStrength==1 && WindBearing==0, "downwind sliders");
             yield return new WaitForSeconds(3);
             Verify(Piloting && sailing.Ship.Speed>10 && sailing.Ship.Wheel==0, "tailwind without steering");
             yield return Capture("DeveloperOff");
-            Click(start,DeveloperPanel.DamageY);
+            Click(start+38,219);
+            Verify(DebugShotGuide, "click cannon guide label with damage off");
+            Click(start,damage);
             Verify(Hull.PracticeHits==0, "hidden damage track ignores input");
-            Click(start,DeveloperPanel.CheckY);
+            Click(start,check);
             Verify(Hull.PracticeHits==1 && Hull.Leaks==1, "first hit");
-            Click(start+DeveloperPanel.Track*.47f,DeveloperPanel.DamageY);
+            Click(start+DeveloperPanel.Track*.47f,damage);
             Verify(Hull.PracticeHits==6 && Hull.Leaks==6, "snap to six");
-            yield return Press(UnityEngine.InputSystem.Key.H);
+            yield return Press(Key.H);
             Verify(Hull.PracticeHits==7 && Hull.Cuts[0].Hits==2, "H widens an opening with panel open");
-            Click(DeveloperPanel.Width-19,17);
-            Verify(WindStrength==.5f && WindBearing==90 && Hull.PracticeHits==7, "wind reset keeps hits");
+            Click(start,277);
+            Click(start+38,410);
+            Verify(!Melee.Hitstop && !Melee.Flesh, "combat and sound rows move with damage slider");
+            // A short window must be able to reach the last row and still
+            // reset a control that has scrolled out of sight.
+            float bottom = Mathf.Min(543, Screen.height-12-23);
+            var over = Point(start,120);
+            if (bottom < 543)
+                for (int i=0; i<8; ++i) panel.Handle(over,null,false,true,-120);
+            Click(start+48,bottom);
+            Click(start,bottom-29);
+            Verify(ShowFps && !Melee.Buffer, "performance controls at the bottom of the panel");
+            yield return new WaitForSeconds(.6f);
+            if (bottom < 543)
+            {
+                yield return Capture("DeveloperScrolled");
+                for (int i=0; i<8; ++i) panel.Handle(over,null,false,true,120);
+            }
+            panel.Handle(Point(reset,inset), Point(reset,inset), false, true);
+            panel.Handle(Point(start,check), null, true, true);
+            panel.Handle(Point(reset,inset), Point(reset,inset), false, true);
+            panel.Handle(Point(reset,inset), null, false, false);
+            panel.Handle(Point(reset,inset), null, true, true);
+            Verify(WindStrength==1 && Hull.PracticeHits==7, "dragging off or losing focus cancels reset");
             yield return Capture("DeveloperPanel");
-            Click(end,DeveloperPanel.DamageY);
+            Hull.Hit(19,-2,2,55);
+            Hull.ReadWater(20);
+            Click(reset,inset);
+            Verify(WindStrength==SeaWind.Default.Strength && WindBearing==SeaWind.Default.Bearing &&
+                Hull.PracticeHits==0 && Hull.Cuts.Count==0 && Hull.Water==0 && Hull.Integrity==100 &&
+                !DebugShotGuide && Melee.Hitstop && Melee.Flesh && Melee.Buffer && !ShowFps && DeveloperOpen && Piloting,
+                "reset all options including mixed practice and combat damage");
+            var dry = Hull;
+            Hull.ReadWater(5);
+            Click(reset,inset);
+            Click(end,damage);
+            Verify(Hull==dry && Hull.Water==5 && Hull.PracticeHits==0,
+                "reset without simulated damage leaves real water alone and hides the slider");
+            yield return Capture("DeveloperReset");
+            Click(start+45,check); // Check the label as well as the box.
+            Verify(Hull.PracticeHits==1, "checkbox label re-enables practice");
+
+            Click(end,damage);
             Verify(Hull.PracticeHits==12 && Hull.Leaks==6, "maximum damage");
-            yield return Press(UnityEngine.InputSystem.Key.H);
+            yield return Press(Key.H);
             Verify(Hull.PracticeHits==1 && Hull.Leaks==1 && Hull.Water>0, "H wraps to one and keeps water");
-            Click(start,DeveloperPanel.CheckY);
+            Click(start,check);
             Verify(Hull.Integrity==100 && Hull.Water==0 && Hull.PracticeHits==0, "uncheck restores and drains");
-            Click(19,17);
+            if (bottom < 543)
+                for (int i=0; i<8; ++i) panel.Handle(over,null,false,true,-120);
+            Click(start,Mathf.Min(514,bottom));
+            Verify(ShowFps, "show FPS with damage off");
+            for (int i=0; i<8; ++i) panel.Handle(over,null,false,true,120);
+            Click(inset,inset);
             Verify(!DeveloperOpen && Piloting, "close developer options");
+            yield return new WaitForSeconds(.6f);
+            yield return Capture("DeveloperFPS");
             yield return WaitForFocus();
-            Verify(Cursor.lockState==CursorLockMode.Locked, "restore helm control");
-            yield return Press(UnityEngine.InputSystem.Key.H);
-            Verify(Hull.PracticeHits==1 && !DeveloperOpen, "H enables damage without opening panel");
+            if (!Application.isBatchMode) Verify(Cursor.lockState==CursorLockMode.Locked, "restore helm control");
+            yield return Press(Key.H);
+            Verify(Hull.PracticeHits==1 && ShowFps && !DeveloperOpen, "H enables damage without opening panel");
+            yield return Capture("DeveloperDamageFPS");
             yield return Shortcut();
             Verify(DeveloperOpen && Hull.PracticeHits==1, "reopen with current hit count");
+            CheckPointer(Point(inset,inset));
+            var sliderPoint = Point(start+36,bearing);
+            if (Application.isBatchMode) InputSystem.QueueDeltaStateEvent(mouse.position,sliderPoint);
+            else mouse.WarpCursorPosition(sliderPoint);
+            yield return new WaitForSeconds(.08f);
+            CheckPointer(sliderPoint);
             yield return Shortcut();
             Verify(!DeveloperOpen && Hull.PracticeHits==1 && sailing.Ship.Wheel==0, "shortcut preserves hits and cannot steer");
             yield return Shortcut();
-            Click(end,DeveloperPanel.DamageY);
+            CheckPointer(sliderPoint);
+            Click(end,damage);
             Hull.ReadWater(Shipwright.HullDamage.Capacity-.1f);
             yield return new WaitForSeconds(1);
             Verify(Hull.Lost && !Piloting && sailing.Ship.Foundering>0, "full hold releases the wheel");
-            Click(start,DeveloperPanel.CheckY);
+            Click(reset,inset);
             yield return new WaitForSeconds(.2f);
             Verify(!Hull.Lost && Hull.Water==0 && Hull.Cuts.Count==0 && sailing.Ship.Foundering==0 &&
-                !chase && eyes.fieldOfView==75, "uncheck leaves the wreck camera on a dry deck");
-            yield return Press(UnityEngine.InputSystem.Key.Escape);
+                !chase && eyes.fieldOfView==Options.Fov, "reset leaves the wreck camera on a dry deck");
+            yield return Press(Key.Escape);
             Verify(!DeveloperOpen && !InMenu, "escape returns to play");
+            yield return Shortcut();
+            CheckPointer(sliderPoint);
+            yield return Shortcut();
+            Verify(!DeveloperOpen, "return to play after restoring the cursor");
             helmTest = true;
             Debug.Log("Developer panel test passed");
         }
@@ -240,6 +436,8 @@ namespace PirateGame
                 }
                 else
                 {
+                    CheckDeveloperSettings();
+                    var options = DeveloperOptions.ForVoyage(this);
                     Verify(!SetWind(.7f, 13), "client cannot change wind");
                     SetPracticeHits(12);
                     Verify(Hull.PracticeHits == 0, "client cannot stage solo damage");
@@ -250,6 +448,9 @@ namespace PirateGame
                             Verify(Time.realtimeSinceStartup < deadline, "wind replication " + expected);
                             yield return null;
                         }
+                        options.Reset();
+                        Verify(WindStrength==expected.x && WindBearing==expected.y && Hull.PracticeHits==0,
+                            "client reset respects server values");
                         Debug.Log($"Received wind {WindStrength} to {WindBearing}");
                     }
                 }
@@ -259,6 +460,7 @@ namespace PirateGame
             }
 
             CheckPracticeDamage();
+            CheckDeveloperSettings();
             Verify(!SetWind(float.NaN, 90) && !SetWind(.75f, float.PositiveInfinity), "finite wind");
             Verify(SetWind(1.5f, -90) && WindStrength == 1 && WindBearing == 270, "wind bounds");
             foreach (float bearing in new[] {0f, 90f, 210f, 358f})

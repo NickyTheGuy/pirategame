@@ -12,6 +12,9 @@ namespace PirateGame.Shipwright
             Track = new Color32(219,202,161,255);
         GUIStyle text;
         Texture2D planks, linen;
+        HandwrittenFps fps;
+
+        internal void Dispose() => fps?.Dispose();
 
         void Supply(float x,float y,bool wood,int count)
         {
@@ -42,17 +45,18 @@ namespace PirateGame.Shipwright
             Block(x,y,w*Mathf.Clamp01(fraction),6,color);
         }
 
-        public void Draw(DamageControl control, bool locked, CharacterHealth health)
+        public void Draw(DamageControl control, bool locked, CharacterHealth health, bool showFps)
         {
             if (Event.current.type != EventType.Repaint) return;
             bool inspect = Keyboard.current?.tabKey.isPressed == true;
             bool shipDamage = control.Hull.Leaks != 0 || control.Hull.Water != 0;
             bool shortLinen = !locked && control.Canvas.Damaged && control.AtRigging && control.Linen==0;
-            if (!inspect && !shortLinen && health.HP==CharacterHealth.Maximum && control.Canvas.Progress==0 && !shipDamage && !control.Hull.Lost) return;
+            if (!showFps && !inspect && !shortLinen && health.HP==CharacterHealth.Maximum && control.Canvas.Progress==0 && !shipDamage && !control.Hull.Lost) return;
             text ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, padding = new RectOffset() };
             var matrix = GUI.matrix;
             var tint = GUI.color;
             float scale = Mathf.Clamp(Mathf.Min(Screen.width/1100f,Screen.height/690f),.7f,1.4f);
+            float fpsTop = 24;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale,scale,1));
             float mid = Screen.width / (2*scale);
             var hull = control.Hull;
@@ -116,6 +120,7 @@ namespace PirateGame.Shipwright
                     Label(169,144,96,"STARBOARD",Ink,12,true);
                     Supply(18,176,true,control.Planks);
                     Supply(96,176,false,control.Linen);
+                    fpsTop = 222;
                 }
                 else if (shipDamage)
                 {
@@ -130,12 +135,18 @@ namespace PirateGame.Shipwright
                             section.Leaking ? Copper : section.Health < 100 ? Brass : Teal);
                     }
                     Bar(29,89,42,hull.Water/HullDamage.Capacity,Ocean);
+                    fpsTop = 108;
                     if (!locked && control.Planks==0 && (nearby>=0 && hull.Sections[nearby].CanPatch || control.AimingAtHole))
+                    {
                         Supply(24,104,true,0);
+                        fpsTop = 150;
+                    }
                 }
                 if (!inspect && shortLinen) Supply(Screen.width/scale-96,18,false,0);
             }
             GUI.matrix = matrix;
+            if (showFps)
+                (fps ??= new HandwrittenFps()).Draw(Mathf.RoundToInt(24*scale), Mathf.RoundToInt(fpsTop*scale), scale);
             GUI.color = tint;
         }
     }

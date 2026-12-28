@@ -61,6 +61,7 @@ namespace PirateGame
         static AudioSource Source(Transform parent, bool local, float near, float far)
         {
             var source=parent.gameObject.AddComponent<AudioSource>();
+            source.outputAudioMixerGroup=VoyageMix.World;
             source.playOnAwake=false;
             source.dopplerLevel=0;
             source.spatialBlend=local ? 0 : 1;

@@ -35,7 +35,7 @@ Run `./Tools/Smoke.ps1` after building both Windows targets. It checks solo play
 
 ## App artwork
 
-The director supplied the [Icon Composer package](../Pirate%20Game.icon) and [ICNS](../Tools/PlayerIcon.icns) based on the Blender render of the [Red Jackal deck rose](../Assets/Shipwright/Editor/ShipInlays.cs). With Xcode 26 or later selected, the Unity Mac build runs `actool` to compile the layered icon before signing. No Xcode project is needed. Older systems and builds with only the command line tools use the ICNS. Windows builds use the director’s separate [transparent compass PNG](../Assets/CompassRose.png), supplied as `Frame.png` at 962 × 962 pixels.
+The director supplied the [Icon Composer package](../Assets/Mac%20Icon.icon) and [ICNS](../Tools/PlayerIcon.icns) based on the Blender render of the [Red Jackal deck rose](../Assets/Shipwright/Editor/ShipInlays.cs). With Xcode 26 or later selected, the Unity Mac build runs `actool` to compile the layered icon before signing. No Xcode project is needed. Older systems and builds with only the command line tools use the ICNS. Windows builds use the director’s separate [transparent compass PNG](../Assets/Windows%20Icon.png), supplied as `Frame.png` at 962 × 962 pixels.
 
 ## Art test
 

@@ -32,7 +32,7 @@ namespace PirateGame
             sailor.Kick=default;
             sailor.Motion=new DeckLayout.Motion { Blocked=(from,to)=>Blocked(LocalId,from,to) };
             aligned=chase=false;
-            eyes.fieldOfView=75;
+            eyes.fieldOfView = Options.Fov;
             eyes.transform.SetPositionAndRotation(sailor.Pose.Feet+Vector3.up*EyeHeight,Quaternion.Euler(pitch,0,0));
             Shipyard.Toggle();
             HelmView();

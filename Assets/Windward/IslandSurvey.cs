@@ -6,6 +6,7 @@ namespace PirateGame
     internal sealed partial class WindwardMap
     {
         internal bool Flying { get; private set; }
+        internal DeveloperScene View { get; private set; }
         Vector3 observer, oldPosition;
         Quaternion oldRotation;
         float oldFar, oldFov, yaw, pitch, speed;
@@ -29,21 +30,32 @@ namespace PirateGame
             view.SurveyWater(sea,centre,true);
         }
 
-        internal void BeginSurvey(Camera camera, DeckView view)
+        internal void BeginSurvey(Camera camera, DeckView view, DeveloperScene destination = DeveloperScene.IslandView)
         {
-            if (Flying) return;
-            eye = camera;
-            scene = view;
-            oldPosition = eye.transform.position;
-            oldRotation = eye.transform.rotation;
-            oldFov = eye.fieldOfView;
-            oldFar = eye.farClipPlane;
-            eye.farClipPlane = 42000;
-            coast.SetFloat("_Survey", 1);
-            eye.fieldOfView = 65;
-            Flying = true;
+            if (!Flying)
+            {
+                eye = camera;
+                scene = view;
+                oldPosition = eye.transform.position;
+                oldRotation = eye.transform.rotation;
+                oldFov = eye.fieldOfView;
+                oldFar = eye.farClipPlane;
+                eye.farClipPlane = 42000;
+                coast.SetFloat("_Survey", 1);
+                eye.fieldOfView = 65;
+                Flying = true;
+            }
+            View = destination;
             hideHelp = false;
-            Visit(1);
+            if (destination == DeveloperScene.FleetDock)
+            {
+                // Look down the channel between the two exhibition lines.
+                var start = Locate(new Vector2(0,-110));
+                InspectAt(new Vector3(start.x,142,start.y), Bearing, 24);
+            }
+            else if (destination == DeveloperScene.OpenOcean)
+                InspectAt(new Vector3(43800,6,25400),90,6);
+            else Visit(1);
         }
 
         internal void Visit(int index)
@@ -67,6 +79,7 @@ namespace PirateGame
         {
             if (!Flying) return;
             Flying = false;
+            View = DeveloperScene.Game;
             eye.transform.SetPositionAndRotation(oldPosition, oldRotation);
             eye.fieldOfView = oldFov;
             eye.farClipPlane = oldFar;
@@ -78,14 +91,17 @@ namespace PirateGame
         {
             var keys = Keyboard.current;
             var mouse = Mouse.current;
-            if (!deck.InMenu && Application.isFocused && keys != null)
+            if (!deck.InMenu && !deck.UsingDeveloperPanel && Application.isFocused && keys != null)
             {
-                if (keys.f7Key.wasPressedThisFrame) Visit(stop - 1);
-                if (keys.f8Key.wasPressedThisFrame) Visit(stop + 1);
+                if (View == DeveloperScene.IslandView)
+                {
+                    if (keys.f7Key.wasPressedThisFrame) Visit(stop - 1);
+                    if (keys.f8Key.wasPressedThisFrame) Visit(stop + 1);
+                }
                 if (keys.f9Key.wasPressedThisFrame) hideHelp = !hideHelp;
                 if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
                 {
-                    var delta = mouse.delta.ReadValue() * .11f;
+                    var delta = deck.Options.Mouse(mouse.delta.ReadValue()) * .11f;
                     yaw = Mathf.Repeat(yaw + delta.x, 360);
                     pitch = Mathf.Clamp(pitch - delta.y, -89, 89);
                 }
@@ -108,7 +124,7 @@ namespace PirateGame
 
         void SurveyHelp()
         {
-            if (hideHelp) return;
+            if (hideHelp || deck.DeveloperOpen || View != DeveloperScene.IslandView) return;
             var target = Stops[stop];
             float distance = Vector2.Distance(new Vector2(observer.x,observer.z),new Vector2(target.east,target.north));
             GUI.Box(new Rect((Screen.width-640)/2,14,640,62),

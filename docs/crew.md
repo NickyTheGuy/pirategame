@@ -25,6 +25,8 @@ Help me set up https://github.com/NickyTheGuy/pirategame on this computer. Check
 
 ### When giving feedback
 
+Open **Settings** for player preferences. Press **Shift+D** during play for **Developer Options** and its **Scene** menu. The [settings guide](settings.md) lists the controls and explains when to add one.
+
 Try “I lost sight of where the ball landed. Keep the boom, but clear the smoke sooner.” Or “I found the leak too easily with the marker. Let me try following the sound alone.” Ask for two choices if you're unsure. No code vocabulary required.
 
 ### Ready for the lead to try it?

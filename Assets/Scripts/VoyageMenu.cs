@@ -5,7 +5,7 @@ namespace PirateGame
 {
     // Set InMenu before the station controls and the helm instruments read it.
     [DefaultExecutionOrder(-110)]
-    public sealed class VoyageMenu : MonoBehaviour
+    public sealed partial class VoyageMenu : MonoBehaviour
     {
         TitleDrawing front;
         MenuSheet sheet;
@@ -62,8 +62,13 @@ namespace PirateGame
 
         internal void FinishOpening()
         {
+            bool testing = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-settingsTest") >= 0;
+            if (testing) Deck.Options.Load(Deck.Melee, TestStorage);
+            else Deck.Options.Load(Deck.Melee);
+            Deck.SetWalkFov(Deck.Options.Fov);
             drawing = new PauseDrawing(Deck, sheet);
             enabled = true;
+            if (testing) StartCoroutine(CheckSettings());
         }
 
         void Update()
@@ -97,21 +102,26 @@ namespace PirateGame
                 if (keys.f11Key.wasPressedThisFrame) Shortcut(KeyCode.F11);
                 if (keys.escapeKey.wasPressedThisFrame) Shortcut(KeyCode.Escape);
             }
-            if (Deck.Playing && !DeckSession.DuelMode && !Deck.MenuVisible && !Deck.Surveying &&
+            if (Deck.Playing && (!Deck.DuelMode || Deck.IsSolo) && !Deck.MenuVisible &&
                 !Deck.Shipyard.IsOpen && keys != null && Application.isFocused)
             {
                 if (keys.shiftKey.isPressed && keys.dKey.wasPressedThisFrame &&
                     !keys.wKey.isPressed && !keys.sKey.isPressed && !keys.aKey.isPressed)
+                {
                     developer.Toggle();
-                if (Deck.IsSolo && keys.hKey.wasPressedThisFrame)
+                    // The mouse sample above still belongs to the old cursor mode.
+                    return;
+                }
+                if (Deck.IsSolo && !Deck.Surveying && !Deck.DuelMode && keys.hKey.wasPressedThisFrame)
                     Deck.SetPracticeHits(Deck.Hull.PracticeHits % Shipwright.HullDamage.MaxPracticeHits + 1);
             }
             if (Deck.DeveloperOpen)
             {
-                developer.Handle(point, press, released, Application.isFocused);
+                developer.Handle(point, press, released, pointerActive, mouse?.scroll.ReadValue().y ?? 0);
                 return;
             }
             pointer = new MenuPointer(point, press, released);
+            if (testPointer.HasValue) { pointer = testPointer.Value; pointerActive = true; }
             if (sheet.Visible) sheet.Pointer(pointer, pointerActive);
             if (Deck.Playing) return;
             front ??= new TitleDrawing(sheet, voyage.Address);
@@ -145,7 +155,7 @@ namespace PirateGame
             }
             if (key != KeyCode.Escape || Time.unscaledTime - lastEscape < .15f) return;
             lastEscape = Time.unscaledTime;
-            if (Deck.DeveloperOpen) { developer.Toggle(); return; }
+            if (Deck.DeveloperOpen) { if (!developer.DismissMenu()) developer.Toggle(); return; }
             if (Deck.InventoryOpen) { Deck.CloseInventory(); return; }
             if (sheet.Open) { sheet.Back(); return; }
             if (Deck.Shipyard && Deck.Shipyard.IsOpen) { Deck.Shipyard.Toggle(); return; }
@@ -170,6 +180,7 @@ namespace PirateGame
 
         void LateUpdate()
         {
+            Deck.Options.RenderScale(Deck.Playing && !Deck.DrawingVisible && !Deck.Arriving);
             if (!Deck.Playing)
             {
                 if (voyage.Waiting) sheet.Reset();
@@ -194,7 +205,7 @@ namespace PirateGame
                 int clicked = drawing.Pointer(pointer, pointerActive && !Deck.Resuming && !sheet.Visible);
                 if (clicked == PauseLettering.Resume) Deck.Resuming = true;
                 if (clicked == PauseLettering.Keys) sheet.Show(options: false);
-                if (clicked == PauseLettering.Adjust) OpenSettings();
+                if (clicked == PauseLettering.Settings) OpenSettings();
                 if (clicked == PauseLettering.Abandon) Application.Quit();
                 bool visible = drawing.Show(Deck.Resuming);
                 if (Deck.Resuming && Deck.InMenu && (!visible || drawing.ReadyToPlay))
@@ -250,7 +261,7 @@ namespace PirateGame
             if (Event.current.type == EventType.KeyDown && Application.isFocused)
                 Shortcut(Event.current.keyCode);
             developer?.Draw();
-            if (DeckSession.DuelMode && Deck.Playing && !Deck.MenuVisible) Deck.DuelHud();
+            if (Deck.DuelMode && Deck.Playing && !Deck.MenuVisible) Deck.DuelHud();
         }
 
         internal void OpenSettings() => sheet.Show(options: true);
@@ -259,7 +270,11 @@ namespace PirateGame
         void OnDisable()
         {
             departure = -1;
-            if (voyage && Deck) Deck.Arriving = false;
+            if (voyage && Deck)
+            {
+                Deck.Arriving = false;
+                Deck.Options.RenderScale(false);
+            }
             sheet?.Reset();
             front?.Close();
             drawing?.Close();

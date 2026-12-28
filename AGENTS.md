@@ -2,6 +2,8 @@
 
 Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [architecture decisions](docs/tooling.md) before changing gameplay. Use the pinned Unity version in ProjectSettings/ProjectVersion.txt.
 
+**Read [docs/settings.md](docs/settings.md) before any work on developer keyboard shortcuts, developer settings, debug options, user settings or test scenes.** This includes adding, changing or removing them.
+
 ## Scope and decisions
 
 - For team feature work, read the [crew guide](docs/crew.md), relevant role briefs and [handoff notes](docs/handoffs.md). Roles are starting points. Anyone can work across them without special permission. Check for overlap first. Coordinate if edits would collide or design choices conflict.
@@ -44,9 +46,17 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 ## UI commandment — show it
 
 - Communicate with the world, animation, sound, camera, and clear symbols. If a hint seems necessary, improve the presentation first. Keep the play view quiet.
-- Never add routine key prompts, tooltips, tutorial banners, or text that repeats visible feedback (aim angles, reload timers, hits, splashes). Keep controls in Settings. Use **E** consistently for interaction. On foot, left click can also interact. The centre dot becomes a hand only over a usable target. A single **E** beside the hand is a symbol and is welcome. Keep instructional sentences out of the reticle.
+- Never add routine key prompts, tooltips, tutorial banners, or text that repeats visible feedback (aim angles, reload timers, hits, splashes). Keep player preferences in Settings. Use **E** consistently for interaction. On foot, left click can also interact. The centre dot becomes a hand only over a usable target. A single **E** beside the hand is a symbol and is welcome. Keep instructional sentences out of the reticle.
 - Keep menu labels concise. Reserve explanatory text for essential errors or decisions. Put diagnostics in logs or opt-in developer tools. Review gameplay captures for clutter before handoff.
 - Prefer layout and familiar symbols whenever they convey the meaning as clearly as words. Group related values, show shared labels and units once, and align numbers for comparison. For example, put **+3**, **−5** and **+10** under one **Speed** heading. Keep a short label wherever removing it would make the player guess.
+
+### Settings, developer shortcuts and test scenes
+
+- Generally add settings only when the human asks. Keep fixed tuning values, one-off experiments and undecided features out of the menus. If a request conflicts with these guidelines, explain why, recommend an alternative and ask the human to decide before implementing it.
+- Reserve **Settings** for player preferences. Add every new developer setting or debug option to **Developer Options** (**Shift+D**) with its reset default. Only expose controls with a clear reason to change or test them during play.
+- Add every new playable test scene, inspection view or practice drill to **Developer Options → Scene** in the same change. Keep keyboard shortcuts and launch flags as additional ways to reach settings and scenes through the same underlying actions.
+
+Keep the [settings guide](docs/settings.md) current. Verify developer controls through **Shift+D** during play. Check Reset for settings and the return to Game for scenes.
 
 ### Design menus around the player's next decision
 
@@ -68,6 +78,7 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 
 ## Verification and review
 
+- Run independent checks in parallel in the background when possible. On Mac, use the [background menu checks](docs/settings.md#background-checks-on-mac) for Settings and Developer Options. Avoid taking focus or moving the user's pointer.
 - Run relevant documented tests. Cover rule changes with repeatable tests when a runner exists. For multiplayer changes, check a dedicated server and two clients, including the affected failure case.
 - For visual changes, include a capture from the gameplay camera. For documentation, check links and consistency. Report what ran, what passed and what remains unverified.
 - Review the diff and untracked files before handoff. Update setup instructions when commands change. Use a focused pull request for shared changes and flag decisions for human review. Never publish or merge without authorization.

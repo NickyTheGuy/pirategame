@@ -117,6 +117,7 @@ namespace PirateGame
         internal bool ViewReady => DuelMode ? duel.State.Round > 0 : CrewReady;
         internal bool MenuVisible => InMenu || Resuming || Arriving;
         internal bool DebugShotGuide { get; set; } // Local display only, reset on application exit.
+        internal bool ShowFps { get; set; }
         bool atStation;
         internal PatrolRange Range { get; private set; }
         public GunBattery Battery { get; private set; }
@@ -325,7 +326,7 @@ namespace PirateGame
             crew.Clear();
             if (!eyes) return;
             RefreshCursor();
-            eyes.fieldOfView = 75;
+            eyes.fieldOfView = Options.Fov;
             eyes.transform.SetPositionAndRotation(new Vector3(-1.55f, 1.85f, -5.8f), Quaternion.Euler(6, -3, 0));
         }
 
@@ -371,16 +372,23 @@ namespace PirateGame
             titleView = false;
             view.EndSurvey();
             windward.ShowTitleShore(false);
-            eyes.fieldOfView = 75;
+            eyes.fieldOfView = Options.Fov;
             eyes.transform.SetPositionAndRotation(new Vector3(-1.55f, 1.85f, -5.8f), Quaternion.Euler(6, -3, 0));
             view.ShowVoyage(default, Sea);
         }
 
-        public void Play(bool offline)
+        public void Play(bool offline) => Play(offline, false);
+
+        void Play(bool offline, bool restart)
         {
             EndTitleView();
             solo = offline;
-            if(solo && UseWarships) Range.Deploy(PatrolChoice,PatrolBoard);
+            if (restart)
+            {
+                if (sessionScene == DeveloperScene.Game || sessionScene == DeveloperScene.BoardingDrill)
+                    Range.Deploy();
+            }
+            else if(solo && UseWarships) Range.Deploy(PatrolChoice,PatrolBoard);
             if (solo && view) ShowIslands();
             else if (windward)
             {
@@ -397,10 +405,26 @@ namespace PirateGame
             if (solo)
             {
                 crew[LocalId] = JoinDeck(LocalId);
+                // Restarts from Developer Options must not replay startup flags
+                // or recursively launch an automated test.
+                if (restart)
+                {
+                    helmTest = freeTestCursor = false;
+                    if (DuelMode) BeginDuel();
+                    else
+                    {
+                        if (sessionScene == DeveloperScene.BoardingDrill) StageBoardingPractice();
+                        eyes.transform.SetPositionAndRotation(crew[LocalId].Pose.Feet + Vector3.up * EyeHeight,
+                            Quaternion.Euler(pitch,command.Yaw,0));
+                        RefreshCursor();
+                    }
+                    return;
+                }
                 if(HasFlag("-wardrobeTest")) StageWardrobe(LocalId);
                 else if(StrapTrial) StageStraps(LocalId);
                 else if(ClothingTrial) StageClothing(LocalId);
                 Debug.Log("Solo voyage started");
+                if (view && HasFlag("-sceneMenuTest")) StartCoroutine(CheckSceneMenu());
                 if(view && HasFlag("-dockTest")) StartCoroutine(DockTest());
                 if(view && HasFlag("-fleetBoard")) StartCoroutine(FleetBoardTest());
                 if(view && HasFlag("-fleetService")) StartCoroutine(FleetServiceTest());
@@ -1078,9 +1102,9 @@ namespace PirateGame
         void Update()
         {
             if (!Playing) return;
+            if (releasePanelKey && Keyboard.current?.dKey.isPressed != true) releasePanelKey = false;
             if(DuelMode) { UpdateDuel(); return; }
             if(inspectingWatch) return;
-            if (releasePanelKey && Keyboard.current?.dKey.isPressed != true) releasePanelKey = false;
             bool suspended=UsingDeveloperPanel || InMenu || Surveying || (Shipyard && Shipyard.IsOpen) || !Melee.Buffer ||
                 (!helmTest && !Application.isFocused);
             if(suspended && !meleeSuspended) RequestFirearm(FirearmAction.CancelBuffer);
@@ -1088,9 +1112,8 @@ namespace PirateGame
             if ((LocalHealth.Disabled || BoardingActive) && Shipyard && Shipyard.IsOpen) Shipyard.Toggle();
             if (solo && windward && eyes)
             {
-                if (!UsingDeveloperPanel && !Carrying && !WorkingCaptain(LocalId) && !InMenu && !Shipyard.IsOpen &&
-                    !Hull.Lost && !LocalHealth.Disabled && LocalGun < 0 && !atStation &&
-                    Application.isFocused && Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame)
+                if (Application.isFocused && Keyboard.current != null && Keyboard.current[SurveyKey].wasPressedThisFrame &&
+                    SurveyShortcutTarget.HasValue)
                 {
                     if (Surveying) windward.EndSurvey();
                     else
@@ -1263,7 +1286,7 @@ namespace PirateGame
                 OrderHelm(Sailing.Order.Take);
                 return;
             }
-            var delta = mouse.delta.ReadValue() * .11f;
+            var delta = Options.Mouse(mouse.delta.ReadValue(), SightingFirearm || UsingSpyglass) * .11f;
             command.Yaw = Mathf.Repeat(command.Yaw + delta.x, 360);
             pitch = Mathf.Clamp(pitch - delta.y, -85, 85);
             command.Move = new Vector2(keys.dKey.ReadValue() - keys.aKey.ReadValue(),
@@ -1299,6 +1322,7 @@ namespace PirateGame
         {
             if (!eyes) return;
             if (!focused || InMenu || StationLocked) LowerSpyglass();
+            if (Application.isBatchMode) return;
             bool capture = !developerOpen && !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;

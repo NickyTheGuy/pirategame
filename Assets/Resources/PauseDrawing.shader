@@ -25,11 +25,14 @@ Shader "Hidden/PirateGame/PauseDrawing"
         sampler2D _Keys;
         float4 _Sheet; // texel size, rows per column, total entries
         float4 _KeyColumns; // left and right column origins, shared extent
-        float4 _KeySample[104]; // left edge, baseline, ink width, scale
+        float4 _KeySample[128]; // left edge, baseline, ink width, scale
 
         float4 _OptionLayout, _PairLayout; // top, pitch, group gap, section break
         float _OptionRows;
-        float4 _OptionState[18]; // label index, check progress, hover, signed scale (negative disables)
+        float4 _Thumb[18]; // diamond centres in the pen atlas
+        float4 _OptionState[18]; // thumb index, check progress, hover, signed scale (negative disables)
+        float2 _Track; // thumb centres at the two stops
+        float4 _SliderState[18]; // position (-1 for other rows), settling edge, reading, units
 
         // Inverse depth varies linearly on a plane. Its second differences
         // pick out the direction of maximum bend on a curved surface.
@@ -255,6 +258,21 @@ Shader "Hidden/PirateGame/PauseDrawing"
         float sheetLift() { return smoothstep(0,.74,_BackgroundTurn); }
         float sheetOpacity() { return 1-smoothstep(.10,.88,_BackgroundTurn); }
 
+        // Plus darker in display space. Remove the pigment's channel deficits
+        // from the actual stock. Cap the subtraction at the fully inked colour
+        // so fading an existing brown mark never crushes its darkest channel.
+        float3 paperInk(float3 stock, float3 pigment, float amount)
+        {
+            return max(min(stock,pigment), stock - (1-pigment)*saturate(amount));
+        }
+
+        float3 penInk(float3 background, float3 pigment, float amount)
+        {
+            if (amount <= 0) return background;
+            float3 stock = LinearToGammaSpace(background);
+            return GammaToLinearSpace(paperInk(stock,stock*pigment,amount));
+        }
+
         float4 Develop(v2f_img i) : SV_Target
         {
             float2 uv = i.uv;
@@ -297,7 +315,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
                 if (wash == 0 && ink == 0) return float4(scene,1);
                 paper = lerp(LinearToGammaSpace(scene),paper,wash);
             }
-            return float4(GammaToLinearSpace(lerp(paper,float3(.123,.087,.069),saturate(ink))),1);
+            return float4(GammaToLinearSpace(paperInk(paper,float3(.123,.087,.069),ink)),1);
         }
 
         v2f_img FullScreen(uint id : SV_VertexID)
@@ -353,7 +371,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
         }
 
         float3 rowInk(float3 paper, float2 p, float2 stepX, float2 stepY, float2 uv,
-                      float2 scale, float2 timing, float wet, bool strong)
+                      float2 scale, float2 timing, float wet, bool strong, float opacity)
         {
             float2 dx = stepX*scale, dy = stepY*scale;
             float3 core = keyDeposit(uv,dx,dy,timing);
@@ -383,7 +401,64 @@ Shader "Hidden/PirateGame/PauseDrawing"
             if (load < .001) return paper;
             float3 ink = !strong ? float3(.235,.15,.09) : float3(.15,.09,.048);
             ink *= .78 + .25*pulp + .19*fibre;
-            return paper * GammaToLinearSpace(lerp(float3(1,1,1),ink,saturate(load)));
+            return penInk(paper,ink,saturate(load)*opacity);
+        }
+
+        // Draw the moving nib at its true position. The region between it
+        // and the previous wet edge gains weight as ink soaks into the page.
+        float3 sliderInk(float3 paper, float2 p, float2 stepX, float2 stepY, float2 at,
+                         float4 slider, int thumb, float start, float wet, float opacity)
+        {
+            float span = _Track.y-_Track.x;
+            float u = (at.x-_Track.x)/span;
+            float dx = (u-slider.x)*span;
+            float y = at.y;
+            if (abs(y) > 18) return paper;
+            float age = _ListProgress - start - .11*saturate(u);
+            float written = smoothstep(0,.09,age);
+            float settled = smoothstep(.02,.36,age);
+            float fresh = saturate(abs(slider.x-slider.y)*span/14);
+            float tail = abs((u-slider.y)*span);
+            float wake = fresh * (1-smoothstep(0,12,abs(dx)+tail-abs(slider.x-slider.y)*span));
+            float pulp = noise(p*.48+8);
+            float grain = noise(p*float2(.82,2.4));
+            // A slightly uneven pass, tapering at the free ends. Keep the
+            // thick shoulder continuous right up to the diamond's left point.
+            bool filled = dx < 0;
+            float a = filled ? _Track.x : _Track.x+span*slider.x+24;
+            float b = filled ? _Track.x+span*slider.x-14 : _Track.y;
+            if (b > a && at.x >= a-2 && at.x <= b+2 && abs(y)<6)
+            {
+                float drift = (noise(float2(.035*p.x,at.y-p.y))-.5)*.92 + .38*(pulp-.5);
+                float taper = smoothstep(0,16,filled ? at.x-a : b-at.x);
+                float width = filled ? (1.14+.48*settled+.22*wet) : .64;
+                width *= (.66+.34*taper)*(.86+.26*grain);
+                float d = length(float2(max(max(a-at.x,at.x-b),0),y+drift));
+                float aa = max(.38,.52*length(float2(stepX.y,stepY.y)));
+                float ink = 1-smoothstep(width-aa,width+aa,d);
+                float wick = 1-smoothstep(width,width+1.25+pulp,d);
+                float density = ink*(.84+.13*grain-.37*wake) + wick*settled*(.17+.22*wet);
+                float strength = saturate(density)*written*(filled ? .94 : .46);
+                paper = penInk(paper,float3(.19,.12,.065),strength*opacity);
+            }
+            if (dx < -20 || dx > 17) return paper;
+            float2 scale = _Sheet.xy*float2(3.5,-3.5);
+            float2 uv = _Thumb[thumb].xy*_Sheet.xy + float2(dx,y)*scale;
+            return rowInk(paper,p,stepX,stepY,uv,scale,float2(start+.11*slider.x,1-.38*fresh),wet,true,opacity);
+        }
+
+        // Reuse the handwritten digits in the pen atlas. Give suffixes
+        // their own cell, including the single-word unlimited setting.
+        int reading(float4 slider, float x, inout float left)
+        {
+            uint number = uint(slider.z);
+            if (slider.w == 2 && number == 0) return 13;
+            int digits = number >= 100 ? 3 : number >= 10 ? 2 : 1;
+            int place = clamp(int(floor((x-left+2)/21)),0,digits);
+            left += place*21;
+            if (place == digits) return 10+int(slider.w);
+            uint divisor = digits-place == 3 ? 100u : digits-place == 2 ? 10u : 1u;
+            return int((number/divisor)%10u);
         }
 
         float3 sheetList(float3 paper, float2 p, float2 stepX, float2 stepY)
@@ -403,7 +478,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
 
             float4 sampleBox = 0;
             float left = 0, sy = 1, sx = 1, baseline = 0;
-            float wet = 0, opacity = 1;
+            float wet = 0, opacity = 1, localTime = 1;
             bool strong = false;
             if (_Settings > .5)
             {
@@ -412,7 +487,8 @@ Shader "Hidden/PirateGame/PauseDrawing"
                 float gap = y >= _OptionLayout.w*pitch ? _OptionLayout.z : 0;
                 int row = int(floor((y-gap)/pitch));
                 if (row < 0 || row >= _OptionRows || (gap > 0 && row < _OptionLayout.w)) return paper;
-                float4 state = _OptionState[row + column*int(_OptionRows)];
+                int index = row + column*int(_OptionRows);
+                float4 state = _OptionState[index];
                 if (state.w == 0) return paper;
                 opacity = state.w < 0 ? .30 : 1;
                 state.w = abs(state.w);
@@ -420,26 +496,49 @@ Shader "Hidden/PirateGame/PauseDrawing"
                 float centre = _OptionLayout.x + (row+.5)*pitch + gap;
                 wet = state.z;
                 strong = state.w > 1;
+                int symbols = first+int(2*_OptionRows);
+                float4 slider = _SliderState[index];
+                if (slider.x >= 0 && x >= _Track.x-21)
+                {
+                    return sliderInk(paper,p,stepX,stepY,float2(x,p.y-centre),slider,int(state.x),start,wet,opacity);
+                }
                 if (x < _LabelInset-3 && state.y >= 0)
                 {
-                    float2 local = float2(x+4, p.y-centre+21);
+                    // Seat the outline on the caption's baseline. Ascenders
+                    // and descenders don't move the box or its check.
+                    float2 local = float2(x+4, p.y-(centre+9)+35);
                     if (any(local < 0) || any(local >= 40)) return paper;
                     float2 scale = _Sheet.xy * float2(3.2,-3.2);
-                    float2 uv = (_KeySample[first+int(2*_OptionRows)].xy+float2(0,128))*_Sheet.xy + local*scale;
-                    float3 box = rowInk(paper,p,stepX,stepY,uv,scale,float2(start,1),wet,false);
-                    // Lighten only the outline, in the same perceptual space as the pen.
-                    box = GammaToLinearSpace(lerp(LinearToGammaSpace(paper),LinearToGammaSpace(box),.70));
+                    float2 uv = (_KeySample[symbols].xy+float2(0,128))*_Sheet.xy + local*scale;
+                    float3 box = rowInk(paper,p,stepX,stepY,uv,scale,float2(start,1),wet,false,.70*opacity);
                     if (state.y > 0)
                     {
                         uv.x += 128*_Sheet.x;
-                        box = rowInk(box,p,stepX,stepY,uv,scale,float2(start+.075,state.y),wet,true);
+                        box = rowInk(box,p,stepX,stepY,uv,scale,float2(start+.075,state.y),wet,true,opacity);
                     }
-                    return lerp(paper,box,opacity);
+                    return box;
                 }
-                sampleBox = _KeySample[first+int(state.x)];
-                left = state.y >= 0 ? _LabelInset : 0;
+                sampleBox = _KeySample[first+index];
+                // Headings start at the box edge. Every field, including a
+                // reading that replaces a caption, reserves the same gutter.
+                left = strong ? 0 : _LabelInset;
+                float room = extent - left - 4;
+                if (slider.x >= 0)
+                {
+                    // A single pen owns the caption. Lift the name before
+                    // depositing its reading, then reverse on pointer exit.
+                    localTime = abs(2*wet-1);
+                    if (wet > .5)
+                    {
+                        int glyph = reading(slider,x,left);
+                        sampleBox = _KeySample[symbols+1+glyph];
+                        strong = true;
+                    }
+                    else room = _Track.x-left-30;
+                    wet = 0;
+                }
                 sy = sampleBox.w*state.w;
-                sx = min(sy,(extent-left-4)/sampleBox.z);
+                sx = min(sy,room/sampleBox.z);
                 baseline = centre + 9*state.w;
             }
             else
@@ -460,8 +559,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
             if (local.x < -3 || local.x > sampleBox.z*sx+3 || local.y < -70*sy || local.y > 54*sy) return paper;
             float2 scale = _Sheet.xy/float2(sx,-sy);
             float2 uv = _Sheet.xy * sampleBox.xy + local*scale;
-            float3 writing = rowInk(paper,p,stepX,stepY,uv,scale,float2(start,1),wet,strong);
-            return lerp(paper,writing,opacity);
+            return rowInk(paper,p,stepX,stepY,uv,scale,float2(start,localTime),wet,strong,opacity);
         }
 
         float3 writeLabel(float3 background, float2 p, float2 stepX, float2 stepY, int row, int mark,
@@ -519,8 +617,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float3 ink = float3(.174,.094,.044) * (.71 + .46*pulp + .42*tooth) * (1-.23*bloom);
             // Ink absorbs light directly from the current frame, even before
             // the paper appears. Neither the nib nor its edges can brighten it.
-            float3 transmission = lerp(float3(1,1,1),ink,strength*opacity);
-            return background * GammaToLinearSpace(transmission);
+            return penInk(background,ink,strength*opacity);
         }
 
         // The title and pause views both write the same page over their
@@ -547,11 +644,13 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float clock = _Timing.x - _Quill.z;
             if (heading) clock = min(_Quill.w,clock + _Timing.y);
             float retreat = _Retreat;
-            if (retreat <= 0 || clock <= 0 || p.x > _InkRect[0].x + _InkRect[0].z + 8) return background;
+            if (retreat <= 0 || clock <= 0) return background;
             float menu = smoothstep(0,.75,retreat);
+            if (title) menu *= 1-_TitleFade.y;
             clock = min(clock,gestureClock(retreat));
             int row = p.y < _InkRect[1].y-(title ? 3 : 8) ? 0 : p.y < _InkRect[2].y-6 ? 1 :
                       p.y < _InkRect[3].y-(title ? 3 : 6) ? 2 : 3;
+            if (p.x > _InkRect[row].x + _InkRect[row].z + 8) return background;
             float wet = heading ? 0 : _Hover[row];
             int mark = heading ? 7 : p.x < _InkRect[row].x-5 ? 4 : row;
             if (mark == 4) clock = min(clock,gestureClock(smoothstep(0,1,wet)));
@@ -576,7 +675,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
         float3 titleInk(float3 page, float2 p, float2 stepX, float2 stepY)
         {
             if (_TitleFade.y < 1)
-                page = lerp(menuInk(page,p,stepX,stepY,true),page,_TitleFade.y);
+                page = menuInk(page,p,stepX,stepY,true);
             if (_Waiting.x > 0)
             {
                 int row = p.y < 220 ? 7 : p.y < _InkRect[9].y-3 ? 8 : p.y < 680 ? 9 : 10;
@@ -642,8 +741,8 @@ Shader "Hidden/PirateGame/PauseDrawing"
             // Let the drawing run out before the text without boxing the margin.
             float margin = smoothstep(224,600,p.x + 95*cloud + 42*drift.x);
             ink *= lerp(.055,1,margin);
-            float3 background = GammaToLinearSpace(lerp(paper,float3(.123,.087,.069),saturate(ink)*opacity));
-            float3 page = lerp(background,GammaToLinearSpace(paper),_TitleFade.x);
+            float3 page = GammaToLinearSpace(paperInk(paper,float3(.123,.087,.069),
+                saturate(ink)*opacity*(1-_TitleFade.x)));
             page = sheetInk(page,p,stepX,stepY);
             return float4(titleInk(page,p,stepX,stepY),1);
         }
@@ -744,7 +843,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float wet = smoothstep(.29,.86,elapsed - .31*delay + .15*puddle);
             float3 surface = watercolour(i.uv,unit,wet,drift,shake,grain,puddle,sqrt(GammaToLinearSpace(paper)));
             float stain = saturate(ink)*(1-.34*smoothstep(.58,1.05,elapsed));
-            surface = lerp(surface,min(surface,float3(.117,.084,.067)),stain);
+            surface = paperInk(surface,float3(.117,.084,.067),stain);
 
             surface = lerp(surface,tone(_BlitTexture,i.uv),_Arrival.y);
             return float4(titleInk(surface*surface,p,ddx(p),ddy(p)),1);

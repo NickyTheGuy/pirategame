@@ -59,7 +59,7 @@ namespace PirateGame
             Vector3 SourcePosition(Vector3 at) => d.Piloting ?
                 d.eyes.transform.position+at-(d.PilotStance+Vector3.up*EyeHeight) : at;
 
-            AudioSource Play(string name,Vector3 at,float gain,float pitch=1,bool local=false,float range=16)
+            AudioSource Play(string name,Vector3 at,float gain,float pitch=1,bool local=false,float range=16,bool vocal=false)
             {
                 if(paused) return null;
                 at=SourcePosition(at);
@@ -78,6 +78,7 @@ namespace PirateGame
                     }
                     if(v.isPlaying) continue;
                     if(v==speech) speech=null;
+                    v.outputAudioMixerGroup=vocal ? VoyageMix.Crew : VoyageMix.World;
                     v.transform.position=at;
                     v.spatialBlend=local ? 0 : 1;
                     v.maxDistance=range;

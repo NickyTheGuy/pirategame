@@ -100,12 +100,21 @@ namespace PirateGame
         };
 
         internal const float LabelInset = 41;
+        // The value takes the caption's place, keeping both stops stationary.
+        internal static Vector2 Track(float extent)
+        {
+            float start = Mathf.Min(260, extent*.44f);
+            return new Vector2(start, Mathf.Lerp(start, extent - 19, .8f));
+        }
         const float OptionPitch = 77 * .8f;
         internal static readonly MenuLayout Pairs = new(127, 731);
         // Centre both columns together between the title and the foot of the sheet.
-        const float GroupSpan = 10 * OptionPitch; // Nine rows and one section break.
-        internal static readonly MenuLayout Groups = new((HeaderY + HeaderHeight + Height - GroupSpan) / 2,
-                                                         GroupSpan, 4, OptionPitch);
+        internal static MenuLayout Groups(int rows, int breakAfter)
+        {
+            const float gap = 46;
+            float span = rows * OptionPitch + gap;
+            return new MenuLayout((HeaderY + HeaderHeight + Height - span) / 2, span, breakAfter, gap);
+        }
         internal static readonly MenuText Settings = new("Settings", MenuRole.Heading);
         internal static readonly MenuText Keys = new("Keys", MenuRole.Heading);
 

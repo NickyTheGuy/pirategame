@@ -29,7 +29,7 @@ namespace PirateGame
             var manager = root.AddComponent<NetworkManager>();
             // The duel has its own snapshots. Voyages include equipment and commissioned patrols.
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport,
-                ProtocolVersion = DeckSession.DuelMode ? Duel.Revision : (ushort)47, EnableSceneManagement = false };
+                ProtocolVersion = DeckSession.DuelLaunch ? Duel.Revision : (ushort)47, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }
@@ -67,7 +67,9 @@ namespace PirateGame
             }
 
             bool solo = Array.IndexOf(args, "-solo") >= 0;
-            bool connect = Array.IndexOf(args, "-connect") >= 0 || Application.isBatchMode;
+            // The settings test starts on the title page even in a windowless player.
+            bool connect = Array.IndexOf(args, "-connect") >= 0 ||
+                (Application.isBatchMode && Array.IndexOf(args, "-settingsTest") < 0);
             bool graphical = !server && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
             bool opening = graphical && !solo && !connect && !Application.isEditor;
             VoyageMenu menu = null;

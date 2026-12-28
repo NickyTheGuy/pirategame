@@ -11,6 +11,8 @@ Run the Windows client with `-solo -audioDrill`. The drill starts with two hires
 - Hire hands under **B** and change an order. Wait a few seconds, then stage a solo leak with **H**. Check whether you can locate the speaker and still hear the leak. Stand by in quiet water for occasional laughter.
 - Try `-solo -lootDrill -lootCrew` after a victory. Use **E** to lift, drop and rack cargo. Compare a wooden crate with a treasure chest. The [cargo guide](cargo.md) shows the route.
 
+In **Settings**, turn down **World** to isolate voices, including orders, laughter, pain and the victory cheer. Turn down **Crew** to hear the ship, footsteps, equipment, repairs and weapons alone. **Master** affects both groups. The [player settings](red-jackal.md#player-settings) apply locally.
+
 ## How it works
 
 Footfalls follow distance travelled relative to the deck. The crew, other players and combat sounds use short-range positional sources. Ocean wash follows speed. Sail flutter follows deployed canvas. The water and cloth beds soften below deck. Personal equipment uses the local mix. Crew calls share a cooldown. The game keeps the existing victory cheer, reactions, repairs, cannon and flintlock sounds.

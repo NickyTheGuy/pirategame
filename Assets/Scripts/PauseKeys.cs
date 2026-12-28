@@ -11,10 +11,10 @@ namespace PirateGame
         static readonly (string action, string key)[] Bindings =
         {
             ("Move / sprint", "W A S D / Hold Shift"), ("Crouch", "Hold Left Ctrl"), ("Look", "Mouse"),
-            DeckSession.DuelMode ? ("Evade", "Left Alt + direction") : ("Jump", "Space"),
-            DeckSession.DuelMode ? ("Start / retry duel", "F / R") : ("Interact", "E / Left click"),
+            ("Jump", "Space"),
+            ("Interact", "E / Left click"),
             ("Leave station", "E"), ("Aim", "Mouse / arrows"),
-            DeckSession.DuelMode ? ("Cut / charge", "Tap / hold left click") : ("Fire / swing cutlass", "Left click"),
+            ("Fire / swing cutlass", "Left click"),
             ("Cutlass parry / guard", "Tap / hold right click"),
             ("Patch hull", "Hold E / R / LMB"), ("Mend sail at mast", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull / sails", "Tab"), ("Chart (solo)", "Hold M"),
             ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Grapple / cast off", "G"), ("Orbit / pan", "Drag / right drag"),
@@ -26,20 +26,29 @@ namespace PirateGame
             ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
             ("Set sails", "W / S"), ("Drop / raise anchor", "0"), ("Center wheel", "Hold Space"),
             ("Pause / resume", "Esc"), ("Fullscreen", "F11"),
-            ("Island view", "F6"),
+            ("Island view", DeckSession.SurveyKey.ToString()),
             ("Previous / next island", "F7 / F8"),
             ("Fly up / down", "Space / Ctrl"),
             ("Fly fast / slow", "Shift / Alt"),
             ("Survey help", "F9"), ("Developer options", "Shift + D")
         };
+        static readonly (int row, string action, string key)[] DuelKeys = {
+            (3, "Evade", "Left Alt + direction"),
+            (4, "Start / retry duel", "F / R"),
+            (7, "Cut / charge", "Tap / hold left click")
+        };
 
         const int Width = 704, Height = 128, SheetWidth = 4 * Width;
+        const int ValueCells = 14; // 0–9, %, degrees, fps, Off
+        const int ThumbsPerCell = 4;
         readonly int sheetHeight;
+        readonly Vector4[] thumbs;
 
         Texture2D sheet;
         Task<byte[]> strokes;
         internal bool Ready => strokes == null || strokes.IsCompleted;
         readonly Vector4[] samples;
+        Vector4[] duelSamples;
         readonly int rows = (Bindings.Length + 1) / 2;
 
         internal float OptionWidth(int index)
@@ -48,15 +57,18 @@ namespace PirateGame
             return sample.z * sample.w;
         }
 
-        internal PauseKeys(MenuText[] settings, bool background)
+        internal PauseKeys(MenuText[] settings, int sliderCount, bool background)
         {
-            // Four cells per line. Follow the shortcut pairs with the settings
-            // labels and one final cell for separate box and check strokes.
+            // Follow the shortcut pairs with captions, the checkbox, readings
+            // and a distinct pen path per slider. Four diamonds share a cell.
+            thumbs = new Vector4[sliderCount];
             int firstOption = 4 * rows;
             int symbols = firstOption + 2*((settings.Length + 1)/2);
-            sheetHeight = Height * (symbols / 4 + 1);
-            samples = new Vector4[symbols + 1];
-            Debug.Assert(samples.Length <= 104);
+            int cells = symbols + 1 + ValueCells + DuelKeys.Length*2;
+            cells += (sliderCount + ThumbsPerCell - 1) / ThumbsPerCell;
+            sheetHeight = Height * ((cells+3)/4);
+            samples = new Vector4[cells];
+            Debug.Assert(samples.Length <= 128);
             if (background) strokes = Task.Run(() => Trace(settings, firstOption, symbols));
             else Upload(Trace(settings, firstOption, symbols));
         }
@@ -149,10 +161,58 @@ namespace PirateGame
             nib.Curve(new(179,29), new(200,66), new(221,97), new(249,119), false,1.16f);
             Store(symbols, nib.Distance);
             samples[symbols] = new Vector4(symbols % 4 * Width, symbols / 4 * Height, 0, 0);
+            // Compose changing readings from pre-written glyphs. No font
+            // rasterization, string formatting or texture upload while dragging.
+            int extra = symbols + 1;
+            foreach (char digit in "0123456789%°")
+                Write(extra++, new MenuText(digit.ToString(), MenuRole.Value));
+            Write(extra++, new MenuText("fps", MenuRole.Value));
+            Write(extra++, new MenuText("Off", MenuRole.Value));
+            // Stroke times start over for each diamond. Leave the left
+            // shoulder fixed so even the most oblique nib joins the track.
+            for (int i = 0; i < thumbs.Length; i++)
+            {
+                int cell = extra + i / ThumbsPerCell;
+                var centre = new Vector2((i % ThumbsPerCell + .5f)*Width/ThumbsPerCell, Height*.5f);
+                thumbs[i] = new Vector4(cell%4*Width+centre.x,cell/4*Height+centre.y,0,0);
+                nib = new QuillInk(pixels, Width, Height, 4, hand, arrival) { Flow = 1 };
+                DrawThumb(nib, centre, i);
+                Store(cell, nib.Distance);
+            }
+            extra += (thumbs.Length + ThumbsPerCell - 1) / ThumbsPerCell;
+            // Keep both sets of shortcuts in one texture for instant solo drill switches.
+            duelSamples = (Vector4[])samples.Clone();
+            foreach (var entry in DuelKeys)
+            {
+                int cell = 4 * (entry.row % rows) + 2 * (entry.row / rows);
+                Write(extra, new MenuText(entry.action));
+                Write(extra+1, new MenuText(entry.key, MenuRole.Value));
+                duelSamples[cell] = samples[extra];
+                duelSamples[cell+1] = samples[extra+1];
+                extra += 2;
+            }
             return data;
         }
 
-        internal void Bind(Material pen)
+        static void DrawThumb(QuillInk nib, Vector2 origin, int index)
+        {
+            var random = new System.Random(8491 + 437*index);
+            float Vary(float range) => (2*(float)random.NextDouble()-1)*range;
+            float tilt = Vary(.15f), tall = 1+Vary(.09f), wide = 1+Vary(.09f);
+            Vector2 P(float x, float y) => origin + new Vector2((x > 0 ? x*wide : x)+y*tilt, y*tall);
+            var shoulder = P(-64,0);
+            var top = P(2+Vary(3),44);
+            var tip = P(53,Vary(3));
+            var bottom = P(-2+Vary(3),-44);
+            nib.Curve(shoulder, P(-39,0), P(-21,8+Vary(5)), top, false,2.15f+Vary(.32f));
+            nib.Curve(top, P(12,24), P(25+Vary(5),8), tip, false,1.28f+Vary(.26f));
+            nib.Curve(tip, P(30,-5), P(13+Vary(5),-17), bottom, false,2.14f+Vary(.35f));
+            nib.Curve(bottom, P(-16,-19+Vary(4)), P(-38,1), shoulder, false,1.48f+Vary(.31f));
+            nib.Curve(P(-39,1), P(-14,1+Vary(3)), P(-10,15), P(1,31), false,2.04f+Vary(.35f));
+            nib.Curve(P(0,-31), P(12,-9), P(23,-3+Vary(4)), P(39,0), false,1.78f+Vary(.3f));
+        }
+
+        internal void Bind(Material pen, bool duel)
         {
             if (strokes != null)
             {
@@ -161,7 +221,8 @@ namespace PirateGame
             }
             pen.SetVector("_PairLayout", MenuLayout.Pairs.Metrics(rows));
             pen.SetTexture("_Keys", sheet);
-            pen.SetVectorArray("_KeySample", samples);
+            pen.SetVectorArray("_Thumb", thumbs);
+            pen.SetVectorArray("_KeySample", duel ? duelSamples : samples);
             pen.SetVector("_Sheet", new Vector4(1f / sheet.width, 1f / sheet.height, rows, Bindings.Length));
         }
 
