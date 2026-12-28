@@ -284,7 +284,7 @@ namespace PirateGame
             if(gangways!=null)
             {
                 pose.Yaw=fight.CaptainFacing;
-                pose.Feet=Vector3.MoveTowards(pose.Feet,work,dt*3.35f);
+                pose.Feet=Vector3.MoveTowards(pose.Feet,ApproachPlank(pose.Feet,work),dt*3.35f);
                 sailor.Input=default;
                 return pose.Feet==work;
             }
@@ -376,6 +376,7 @@ namespace PirateGame
             }
             var model=local ? CaptainArms() : sailor.Figure?.Rig;
             if(model==null) return;
+            model.FleetRack=FleetRack(fight.CaptainPost);
             var feet=sailor.Pose.Feet;
             bool moving=(feet-CaptainAt).sqrMagnitude>.025f;
             var facing=Quaternion.Euler(0,moving && local ? command.Yaw : fight.CaptainFacing,0);
@@ -620,7 +621,7 @@ namespace PirateGame
 
         Vector3 CrossingPoint(int i,float t,float lateral)
         {
-            if(gangways!=null) return FleetPoint(i,t,lateral);
+            if(gangways!=null) return FleetPoint(i,t,lateral,0,out _);
             float lane=LaneOffset(i);
             float edge=Mathf.Sign(lane);
             var start=new Vector3(1.45f*fight.Side,0,Boarding.Lane+edge*.9f);

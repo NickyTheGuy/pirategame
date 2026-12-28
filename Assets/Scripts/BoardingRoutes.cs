@@ -9,24 +9,33 @@ namespace PirateGame
         internal readonly struct Path
         {
             internal readonly float z, rail, height;
-            internal Path(PirateHull hull,float lane,bool gate)
+            readonly float station,stow;
+            internal Path(PirateHull hull,int gap,bool gate)
             {
-                z=lane;
+                var aft=hull.cannons[gap-1];
+                var fore=hull.cannons[gap];
+                z=(aft.z+fore.z)*.5f;
                 rail=hull.HalfWidth(z)-.09f;
                 height=gate ? Boarding.Thickness : hull.tier<=3 ? 1.23f : 1.46f;
+                // Work between the guns at the rail, then back up far enough
+                // to spread out around the handles behind both carriages.
+                station=Mathf.Min(.78f,z-aft.z-.70f);
+                float inside=Mathf.Min(Mathf.Abs(aft.x),Mathf.Abs(fore.x))-.83f;
+                stow=z-aft.z<Boarding.Handle+.34f+.70f ?
+                    Mathf.Min(rail-1.83f,inside-.41f) : rail-1.83f;
             }
 
             internal Vector3 Chain(int side,int end) =>
-                new(side*(rail-.26f),.97f,z+Boarding.CarrierEdge(end)*.78f);
+                new(side*(rail-.26f),.97f,z+Boarding.CarrierEdge(end)*Mathf.Max(station,.68f));
             internal Vector3 Near(int side) => new(side*rail,height,z);
             internal Vector3 Base(int side) => new(side*(rail-1.64f),0,z);
             internal Vector3 Station(int side,int end) =>
-                new(side*(rail-1.75f),0,z+Boarding.CarrierEdge(end)*.88f);
+                new(side*(rail-.88f),0,z+Boarding.CarrierEdge(end)*station);
             internal Vector3 Carry(int side,Boarding.Lift lift) =>
-                new(side*(rail-1.83f+lift.Shift*.32f-.06f*lift.Dip+.30f*lift.Push),
+                new(side*(stow+lift.Shift*.32f-.06f*lift.Dip+.30f*lift.Push),
                     lift.Position(side).y,z);
             internal Vector3 Carrier(int side,int end,Boarding.Lift lift) =>
-                new(side*(rail-1.83f+lift.Shift*.32f+.09f*lift.Push),0,
+                new(side*(stow+lift.Shift*.32f+.09f*lift.Push),0,
                     z+Boarding.CarrierEdge(end)*(Boarding.Handle+lift.Reach));
         }
         internal readonly Path[] Paths;
@@ -55,7 +64,7 @@ namespace PirateGame
             for(int j=0;j<Paths.Length;j++)
             {
                 int at=gap+j-Paths.Length/2;
-                Paths[j]=new Path(hull,(guns[at-1].z+guns[at].z)*.5f,at==gap);
+                Paths[j]=new Path(hull,at,at==gap);
             }
         }
 
@@ -86,8 +95,11 @@ namespace PirateGame
             float y=Mathf.Abs(z-f.Gate)<.1f ? .11f : 1.43f;
             return new Vector3(f.Bank*((f.Plan?.waist.Rail(z) ?? f.Beam)-.18f),y,z);
         }
-        internal Vector3 Hook(Boarding f,int lane,int end) =>
-            new(f.Bank*(f.Beam-.08f),1.17f,Target(f,lane)+Boarding.CarrierEdge(end)*f.Ahead*.62f);
+        internal Vector3 Hook(Boarding f,int lane,int end)
+        {
+            float z=Target(f,lane)+Boarding.CarrierEdge(end)*f.Ahead*.62f;
+            return new Vector3(f.Bank*((f.Plan?.waist.Rail(z) ?? f.Beam)-.08f),1.17f,z);
+        }
         // On the smallest patrol the forward gun narrows the aisle to x = .86 .. .985.
         internal Vector3 Aisle(Boarding f) => f.Plan!=null ? f.Entry : new(f.Bank*(f.Tier==0 ? .93f : 1.42f),0,f.Gate);
         internal Vector3 Entry(Boarding f,int lane) => new(Aisle(f).x,0,Target(f,lane));

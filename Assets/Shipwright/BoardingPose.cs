@@ -9,6 +9,7 @@ namespace PirateGame.Shipwright
         internal Vector3 ThrowHand => GripPoint(handR,-1);
         internal Vector3 CastingHand => GripPoint(handL,1);
         internal Quaternion CastingAngle => HandFrame(1);
+        internal Vector3? FleetRack;
         Transform upperL,lowerL,upperR,lowerR;
 
         // Keep the player's actual sleeves, wrist skinning and finger shapes.
@@ -152,6 +153,12 @@ namespace PirateGame.Shipwright
             chest.Turn(27*grab-42*draw+36*drive-18*recover,19*grab+16*draw-61*drive+26*recover);
             neck.Turn(12*grab-2*draw-30*drive+20*recover,-30*(draw-drive)+18*(drive-recover));
             var hand=new Vector3(0,1.19f-Root.position.y,.455f);
+            if(FleetRack is Vector3 rack)
+            {
+                // The tighter batteries require a reach to the side of the body.
+                hand=Quaternion.Inverse(Root.rotation)*(rack-Root.position)+
+                    new Vector3(0,.30f,-.10f)-HookAngle(0)*Vector3.forward*.087f;
+            }
             hand=Vector3.Lerp(hand,new Vector3(.41f,1.62f,-.26f),draw);
             hand.x+=.20f*4*draw*(1-draw);
             hand.z+=.15f*4*draw*(1-draw);

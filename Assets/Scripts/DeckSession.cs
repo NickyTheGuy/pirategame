@@ -1051,7 +1051,7 @@ namespace PirateGame
             }
             if (!eyes) return;
             HelmView();
-            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,fight,Melee.Reactions);
+            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,this,Melee.Reactions);
             float blend = 1 - Mathf.Exp(-24 * Time.deltaTime);
             cameraKick=Quaternion.identity;
             if(!Piloting && !atStation && LocalGun<0 && !Hull.Lost && crew.TryGetValue(LocalId,out var localPlayer))

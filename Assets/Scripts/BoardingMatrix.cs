@@ -16,6 +16,7 @@ namespace PirateGame
         {
             yield return new WaitForSecondsRealtime(1);
             steppingMatrix=helmTest=true;
+            Time.captureFramerate=5;
             var me=crew[LocalId];
             int trials=0,blocked=0,issues=0,lanes=0;
             bool pictures=HasFlag("-matrixPictures");
@@ -33,6 +34,7 @@ namespace PirateGame
                     Shipyard.Menu.ChangeShip();
                 }
                 int count=gangways?.Hands ?? 2;
+                var deckMask=OnJackal ? null : new PirateWalk(Vessel,0,Outfit);
                 for(int nation=0;nation<2;nation++)
                 for(int enemy=1;enemy<=9;enemy++)
                 {
@@ -62,6 +64,7 @@ namespace PirateGame
                         while(Hands.Roster.Count>hires) Hands.Dismiss(Hands.Roster[0]);
                         while(Hands.Roster.Count<hires) Verify(Hands.Hire(Hands.Offers[0]),"matrix hire");
                         Watch=new CrewWatch(this,Hands.Limit);
+                        if(!OnJackal) Watch.Stations(Outfit);
                         Watch.Sync(Hands,Battery,Hull);
                         var order=new Boarding {Side=side,Ahead=ahead,Ship=slot,Commission=(byte)code};
                         order.Alongside(Range.Brigs[slot],out var at,out float yaw,gangways);
@@ -86,12 +89,18 @@ namespace PirateGame
                         Check(accepted && fight.Ship==slot && fight.Side==side && fight.Ahead==ahead &&
                             fight.Paired==paired,"order");
                         int samples=0;
-                        float grip=0;
+                        float grip=0,pickup=0;
                         for(int tick=0;tick<1500 && fight.Active && !fight.Bridged;tick++)
                         {
                             Simulate(.02f);
+                            if(fight.Stage==Phase.Cast && fight.Clock==0)
+                            {
+                                aligned=false;
+                                yield return null;
+                                yield return frame;
+                            }
                             bool sample=samples switch {
-                                0=>fight.Stage==Phase.Cast && fight.Clock>=.52f,
+                                0=>fight.Stage==Phase.Cast && fight.Clock>=Boarding.Pickup,
                                 1=>fight.Stage==Phase.Cast && fight.Clock>=1.46f,
                                 2=>fight.Stage==Phase.Haul && fight.Progress>=.5f,
                                 3=>fight.Stage==Phase.Lay && fight.Clock>=.66f,
@@ -106,10 +115,24 @@ namespace PirateGame
                             for(int p=0;p<count;p++)
                             {
                                 if(samples==0 || samples==2) Check(Caster(p)!=null,"caster"+p);
+                                if(samples==0 && !OnJackal && Caster(p) is PirateModel caster)
+                                {
+                                    var feet=Station(p);
+                                    Check(deckMask.Clear(feet.x,feet.z,0),"rack clearance"+p);
+                                    var rack=gangways.Paths[p/2].Chain(side,p%2);
+                                    var hook=rack+new Vector3(-side*.10f,.30f,0);
+                                    var hold=caster.CastingHand+caster.CastingAngle*Vector3.forward*.087f;
+                                    pickup=Mathf.Max(pickup,Vector3.Distance(hold,hook));
+                                }
                                 if(samples<3 || samples>5) continue;
                                 var plank=MatrixBoard(p/2);
                                 int hire=OnJackal ? (paired ? 0 : p) : berthAt[p];
                                 var body=p==fight.CaptainPost ? firstPerson : displayHands.Body(hire);
+                                if(!OnJackal)
+                                {
+                                    var feet=WorkAt(p);
+                                    Check(deckMask.Clear(feet.x,feet.z,0),"lift clearance"+p);
+                                }
                                 if(!plank || !plank.gameObject.activeInHierarchy || body==null)
                                     Check(false,"missing carrier or board "+p);
                                 else grip=Mathf.Max(grip,GripError(body,plank,Boarding.CarrierEdge(p)));
@@ -120,6 +143,7 @@ namespace PirateGame
                         }
                         Check(samples==7 && fight.Bridged,$"stopped {fight.Stage} {fight.Clock:F2} samples={samples}");
                         Check(grip<.04f,"grip");
+                        Check(pickup<.1f,"pickup");
                         if(fight.Bridged)
                         {
                             Simulate(.02f);
@@ -142,13 +166,22 @@ namespace PirateGame
                                 Vector3 end=board.TransformPoint(Vector3.forward*(side*.5f));
                                 Check(Vector3.Distance(end,crossing.Far(j))<.23f,"tip"+j);
                             }
-                            for(int t=0;t<120;t++) Simulate(.02f);
+                            // The last runner waits for the lead, then has to cross
+                            // up to eight metres of plank plus both sets of steps.
+                            bool Landed(int i) => !Carrier(i) || advance[i]>=1 || Watch.Poses[i].Health.Disabled;
+                            for(int t=0;t<250;t++)
+                            {
+                                int i=0;
+                                while(i<Watch.Poses.Length && Landed(i)) i++;
+                                if(i==Watch.Poses.Length) break;
+                                Simulate(.02f);
+                            }
                             for(int i=0;i<Watch.Poses.Length;i++) if(Carrier(i))
-                                Check(advance[i]>=.95f || Watch.Poses[i].Health.Disabled,$"advance{i}={advance[i]:F2}");
+                                Check(Landed(i),$"advance{i}={advance[i]:F2}");
                         }
                         if(fight.Active) CastOff();
                         if(fault!="") issues++;
-                        Debug.Log($"PG-Test matrix {label} lanes={count/2} grip={grip:F4}"+(fault=="" ? " OK" : " ERROR"+fault));
+                        Debug.Log($"PG-Test matrix {label} lanes={count/2} grip={grip:F4} pickup={pickup:F4}"+(fault=="" ? " OK" : " ERROR"+fault));
                         yield return null;
                     }
                 }
@@ -165,7 +198,9 @@ namespace PirateGame
         void MatrixPicture(string name,int count)
         {
             var mid=(crossing.Near(0)+crossing.Far(count-1))*.5f;
-            CrewPlaytest.Picture(view,"PG-Test-"+name,mid+new Vector3(-1.8f,7+count,0),mid,1920);
+            float run=Mathf.Abs(crossing.Far(0).x-crossing.Near(0).x);
+            var aim=mid+Vector3.left*.8f;
+            CrewPlaytest.Picture(view,"PG-Test-"+name,aim+new Vector3(-1.6f,Mathf.Max(7+count,run+6.8f),0),aim,1920);
         }
 
         bool MatrixWalk(int lane,out string stop)
