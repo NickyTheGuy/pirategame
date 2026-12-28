@@ -21,6 +21,9 @@ prepare() {
     for folder in Assets Packages ProjectSettings; do
         ditto "$root/$folder" "$work/project/$folder"
     done
+    mkdir -p "$work/project/Tools"
+    cp "$root/Tools/PaperWindow.mm" "$root/Tools/PlayerIcon.icns" "$work/project/Tools/"
+    ditto "$root/Pirate Game.icon" "$work/project/Pirate Game.icon"
     # A checkout without git-lfs may contain pointers. Resolve those in the build copy.
     local store
     store=$(git rev-parse --git-path lfs/objects 2>/dev/null || echo .git/lfs/objects)

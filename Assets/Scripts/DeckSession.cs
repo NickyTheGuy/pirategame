@@ -87,7 +87,8 @@ namespace PirateGame
         internal int ShipPlanks => solo || network.IsServer ? Chest.SupplyCount(Item.Planks) : remotePlanks;
         internal int ShipLinen => solo || network.IsServer ? Chest.SupplyCount(Item.Linen) : remoteLinen;
         Command command;
-        float pitch = 9;
+        const float StartPitch = 9;
+        float pitch = StartPitch;
         float nextSend;
         bool walkTest;
         JackalWalkTest route;
@@ -108,6 +109,13 @@ namespace PirateGame
         public bool Playing { get; private set; }
         bool paused;
         public bool InMenu { get => paused || InventoryOpen; set => paused=value; }
+        // The local player can move again while the last of the ink is lifting.
+        internal bool Resuming { get; set; }
+        internal bool DrawingVisible => (paused || Resuming) && !InventoryOpen;
+        internal bool Arriving { get; set; }
+        // Duel clients receive a round snapshot instead of a voyage roster.
+        internal bool ViewReady => DuelMode ? duel.State.Round > 0 : CrewReady;
+        internal bool MenuVisible => InMenu || Resuming || Arriving;
         internal bool DebugShotGuide { get; set; } // Local display only, reset on application exit.
         bool atStation;
         internal PatrolRange Range { get; private set; }
@@ -157,8 +165,11 @@ namespace PirateGame
         internal int LocalFace => WardrobeItems.PlayerFace(LocalId);
         ulong LocalId => solo ? 1UL : network.LocalClientId;
 
-        public void Begin(NetworkManager manager)
+        internal IEnumerable<object> Begin(NetworkManager manager, bool opening)
         {
+            network = manager;
+            var banks = opening ? WindwardMap.Prepare() : null;
+            var watch = opening ? Resources.LoadAsync<GameObject>("EnemyCrew") : null;
             Melee.Knockback=!HasFlag("-noMeleeKnockback");
             // Keep the audio sources and mixing in the test, silence only this player.
             if (HasFlag("-mute"))
@@ -168,23 +179,28 @@ namespace PirateGame
             }
             Range = new PatrolRange(healthDrill || splinterDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
                 HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest") || HasFlag("-fleetBoard"));
+            foreach (var step in Range.Build(opening)) yield return step;
             Range.JackalHull.CheckCrew = CheckCrew;
             Battery = new GunBattery(Range);
             Watch = new CrewWatch(this);
             Enemy = new PatrolBattery();
-            network = manager;
             if(manager.IsServer && UseWarships) Range.Deploy(PatrolChoice);
             network.OnConnectionEvent += Connection;
             repairPreview = network.IsServer && HasFlag("-repairPreview");
-            if (network.IsServer) return;
+            if (network.IsServer) yield break;
             walkTest = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-walkTest");
-            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) yield break;
+            yield return null;
             eyes = Camera.main;
             Reactions=new SailorAudio(eyes.transform);
             deckMix=new DeckMix(this);
+            yield return null;
             view = gameObject.AddComponent<DeckView>();
             view.Create(eyes);
-            gameObject.AddComponent<GunView>().Initialize(this, view, eyes);
+            yield return null;
+            if (watch != null && !watch.isDone) yield return watch;
+            var guns = gameObject.AddComponent<GunView>();
+            foreach (var step in guns.Initialize(this, view, eyes)) yield return step;
             steel=new GameObject("Melee effects").AddComponent<GunEffects>();
             steel.transform.SetParent(transform,false);
             damage = gameObject.AddComponent<DamageControl>();
@@ -192,9 +208,17 @@ namespace PirateGame
             Shipyard=gameObject.AddComponent<Shipwright.ShipwrightPreview>();
             Shipyard.Initialize(this);
             InitInventory();
+            yield return null;
             displayHands=new CrewDisplay(transform);
             gameObject.AddComponent<BoardingView>().Initialize(this,view.Ship);
             Leave();
+            guns.enabled = true;
+            if (opening)
+            {
+                if (!banks.IsCompleted) yield return new WaitUntil(() => banks.IsCompleted);
+                ShowIslands(banks.GetAwaiter().GetResult());
+                yield return null;
+            }
         }
 
         public void RegisterMessages()
@@ -243,9 +267,10 @@ namespace PirateGame
             HideCargo();
             fight=default;
             crossing=default;
+            EndTitleView();
             if (windward) { windward.EndSurvey(); windward.gameObject.SetActive(false); }
             if (view) view.SetArchipelago(null);
-            Playing = solo = InMenu = atStation = false;
+            Playing = solo = InMenu = Resuming = Arriving = atStation = false;
             Hull = new HullDamage();
             damageTest = null;
             remoteStroke = nextDrill = 0;
@@ -286,26 +311,68 @@ namespace PirateGame
         }
 
         WindwardMap windward;
+        bool titleView;
+        // Also true for the initial render under opaque paper, before play starts.
+        internal bool ShowingDeck => !titleView;
+
+        void ShowIslands(WindwardMap.Banks banks = null)
+        {
+            if (!windward)
+            {
+                windward = new GameObject("Windward chart").AddComponent<WindwardMap>();
+                windward.Load(this, banks);
+            }
+            windward.gameObject.SetActive(true);
+            view.SetArchipelago(windward);
+        }
+
+        internal void FrameTitle(float seconds, bool prepareDeck)
+        {
+            if (!titleView)
+            {
+                ShowIslands();
+                windward.Follow(Sea);
+                if (prepareDeck)
+                {
+                    // Warm the same materials and view as a new voyage without
+                    // spawning a sailor or starting the simulation.
+                    eyes.transform.SetPositionAndRotation(Spawn(1).Feet + Vector3.up * EyeHeight,
+                        Quaternion.Euler(StartPitch, 0, 0));
+                    return;
+                }
+                windward.ShowTitleShore(true);
+                titleView = true;
+            }
+            windward.LookToShore(eyes, view, seconds);
+        }
+
+        void EndTitleView()
+        {
+            if (!titleView) return;
+            titleView = false;
+            view.EndSurvey();
+            windward.ShowTitleShore(false);
+            eyes.fieldOfView = 75;
+            eyes.transform.SetPositionAndRotation(new Vector3(-1.55f, 1.85f, -5.8f), Quaternion.Euler(6, -3, 0));
+            view.ShowVoyage(default, Sea);
+        }
 
         public void Play(bool offline)
         {
+            EndTitleView();
             solo = offline;
             if(solo && UseWarships) Range.Deploy(PatrolChoice,PatrolBoard);
-            if (solo && view)
+            if (solo && view) ShowIslands();
+            else if (windward)
             {
-                if (!windward)
-                {
-                    windward = new GameObject("Windward chart").AddComponent<WindwardMap>();
-                    windward.Load(this);
-                }
-                windward.gameObject.SetActive(true);
-                view.SetArchipelago(windward);
+                windward.gameObject.SetActive(false);
+                view.SetArchipelago(null);
             }
             if (solo) CrewReady=true;
             Playing = true;
             command = default;
             route = null;
-            pitch = 9;
+            pitch = StartPitch;
             joinedAt = nextSend = Time.time;
             sawJump = sawWalk = false;
             if (solo)

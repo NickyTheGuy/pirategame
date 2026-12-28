@@ -181,7 +181,7 @@ namespace PirateGame
             else if(LocalGun<0 && !Piloting) LowerSpyglass();
             else if(Piloting) zoomed=false;
             if(InventoryOpen) return;
-            if(free && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
+            if(free && !Resuming && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
                 inventoryPanel.Quick(Mathf.RoundToInt(Mathf.Repeat(display.Heading+command.Yaw,360))%360);
             else inventoryPanel.Hide();
         }

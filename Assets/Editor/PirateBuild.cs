@@ -20,6 +20,38 @@ public static class PirateBuild
 
     static void Build(BuildTarget target, bool server, string path)
     {
+        if (target != BuildTarget.StandaloneWindows64)
+        {
+            BuildPlayer(target, server, path);
+            return;
+        }
+
+        // Unity shares the Standalone icon slots across desktop platforms.
+        // Override them only while producing a Windows executable.
+        var platform = NamedBuildTarget.Standalone;
+        var previous = PlayerSettings.GetIcons(platform, IconKind.Application);
+        try
+        {
+            SetWindowsIcon();
+            BuildPlayer(target, server, path);
+        }
+        finally
+        {
+            PlayerSettings.SetIcons(platform, previous, IconKind.Application);
+        }
+    }
+
+    static void SetWindowsIcon()
+    {
+        var compass = AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>("Assets/CompassRose.png");
+        if (!compass) throw new BuildFailedException("Missing Windows compass icon.");
+        var platform = NamedBuildTarget.Standalone;
+        var sizes = PlayerSettings.GetIconSizes(platform, IconKind.Application);
+        PlayerSettings.SetIcons(platform, System.Array.ConvertAll(sizes, _ => compass), IconKind.Application);
+    }
+
+    static void BuildPlayer(BuildTarget target, bool server, string path)
+    {
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = EditorBuildSettingsScene.GetActiveSceneList(EditorBuildSettings.scenes),

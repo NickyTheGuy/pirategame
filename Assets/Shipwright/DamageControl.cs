@@ -175,7 +175,7 @@ namespace PirateGame.Shipwright
 
         void OnGUI()
         {
-            if (!deck.Playing || deck.InMenu || deck.Shipyard.IsOpen) return;
+            if (!deck.Playing || deck.MenuVisible || deck.Shipyard.IsOpen) return;
             hud.Draw(this, deck.StationLocked, deck.LocalHealth);
         }
 

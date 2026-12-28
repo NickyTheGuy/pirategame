@@ -64,7 +64,7 @@ namespace PirateGame
                 bool visible=(local ? InHand : player.Weapon.Kind)==Item.RumBottle && !Hull.Lost &&
                     !player.Health.Disabled && !WorkingCaptain(pair.Key) && cargo.Load(pair.Key)==null &&
                     sailing.Ship.Pilot!=pair.Key && Battery.Held(pair.Key)<0 &&
-                    (!local || !StationLocked && !InMenu && !Shipyard.IsOpen);
+                    (!local || !StationLocked && !InventoryOpen && !Shipyard.IsOpen);
                 var model=local ? firstPerson : player.Figure?.Rig;
                 Reactions.Revive(ref player.Sounds,player.Aid,model?.Throat,captain:true,local:local);
                 float time=visible ? player.Aid.Seconds : 0;

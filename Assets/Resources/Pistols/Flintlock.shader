@@ -7,6 +7,7 @@ Shader "PirateGame/Flintlock"
         _HandSkin("Player skin",2D)="white"{}
         _Weave("Sleeves",2D)="white"{}
         _InHand("First person",Float)=0
+        [HideInInspector] _HandDepthBias("First person depth bias",Float)=0
     }
     SubShader
     {
@@ -26,7 +27,7 @@ Shader "PirateGame/Flintlock"
             TEXTURE2D(_Weave);
             SAMPLER(sampler_Weave);
             CBUFFER_START(UnityPerMaterial)
-            float _InHand;
+            float _InHand, _HandDepthBias;
             float3 _Pivot;
             float4 _Pull;
             float4 _PanLight, _MuzzleLight;
@@ -136,9 +137,9 @@ Shader "PirateGame/Flintlock"
                 o.clip=TransformWorldToHClip(p);
                 // Reserve a shallow depth range for the player's own hand near walls.
                 #if UNITY_REVERSED_Z
-                o.clip.z=lerp(o.clip.z,o.clip.w,.59*_InHand);
+                o.clip.z=lerp(o.clip.z,o.clip.w,_HandDepthBias);
                 #else
-                o.clip.z=lerp(o.clip.z,UNITY_NEAR_CLIP_VALUE*o.clip.w,.59*_InHand);
+                o.clip.z=lerp(o.clip.z,UNITY_NEAR_CLIP_VALUE*o.clip.w,_HandDepthBias);
                 #endif
                 return o;
             }

@@ -212,8 +212,9 @@ namespace PirateGame
             view.Capture("PG-Test-Puncture",1920);
             Melee.Camera=Melee.Hitstop=Melee.Flesh=Melee.Miss=true;
             InMenu=true;
-            GetComponent<VoyageMenu>().OpenSettings();
-            yield return null;
+            var menu=GetComponent<VoyageMenu>();
+            menu.OpenSettings();
+            yield return new WaitUntil(() => menu.SettingsWritten);
             yield return new WaitForEndOfFrame();
             if(Application.isFocused)
             {

@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Compression;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -21,12 +22,23 @@ namespace PirateGame
         Transform land;
         readonly System.Collections.Generic.List<Mesh> meshes = new();
 
-        internal void Load(DeckSession session)
+        internal sealed class Banks
         {
-            deck=session;
-            chart=Resources.Load<Texture2D>("WindwardChart");
+            internal readonly short[] Bottom = new short[Width*Height];
+            internal readonly byte[] Depths = new byte[Width*Height];
+            internal readonly System.Collections.Generic.List<(int x, int z, Vector3[] vertices, Vector3[] normals, int[] faces)> Patches = new();
+        }
+
+        internal static Task<Banks> Prepare()
+        {
+            var source = Resources.Load<TextAsset>("WindwardBottom").bytes;
+            return Task.Run(() => Decode(source));
+        }
+
+        static Banks Decode(byte[] source)
+        {
             var bytes = new byte[Width*Height*2];
-            using(var stream = new GZipStream(new MemoryStream(Resources.Load<TextAsset>("WindwardBottom").bytes),CompressionMode.Decompress))
+            using(var stream = new GZipStream(new MemoryStream(source),CompressionMode.Decompress))
             {
                 int offset=0;
                 while(offset<bytes.Length)
@@ -36,26 +48,37 @@ namespace PirateGame
                     offset+=n;
                 }
             }
-            bottom=new short[Width*Height];
-            System.Buffer.BlockCopy(bytes,0,bottom,0,bytes.Length);
-            var depths=new byte[bottom.Length];
-            for(int i=0;i<bottom.Length;i++)depths[i]=(byte)Mathf.Clamp(-bottom[i]/2,0,255);
+            var banks = new Banks();
+            System.Buffer.BlockCopy(bytes,0,banks.Bottom,0,bytes.Length);
+            for(int i=0;i<banks.Bottom.Length;i++) banks.Depths[i]=(byte)Mathf.Clamp(-banks.Bottom[i]/2,0,255);
+            for(int z=0;z<Height-1;z+=Patch)
+            for(int x=0;x<Width-1;x+=Patch) BuildPatch(banks,x,z);
+            return banks;
+        }
+
+        internal void Load(DeckSession session, Banks banks = null)
+        {
+            deck=session;
+            chart=Resources.Load<Texture2D>("WindwardChart");
+            banks ??= Decode(Resources.Load<TextAsset>("WindwardBottom").bytes);
+            bottom=banks.Bottom;
             sounding=new Texture2D(Width,Height,TextureFormat.R8,true,true){wrapMode=TextureWrapMode.Clamp};
-            sounding.SetPixelData(depths,0);
+            sounding.SetPixelData(banks.Depths,0);
             sounding.Apply(true,true);
             coast=new Material(Resources.Load<Shader>("WindwardLand"));
             foreach(string layer in new[]{"Sand","Grass","Rock","Dirt"})
                 coast.SetTexture("_"+layer,Resources.Load<Texture2D>("Windward"+layer));
             land=new GameObject("Windward Banks VII").transform;
             land.SetParent(transform,false);
-            for(int z=0;z<Height-1;z+=Patch)
-            for(int x=0;x<Width-1;x+=Patch) BuildPatch(x,z);
+            foreach (var patch in banks.Patches)
+                InstallPatch(patch.x,patch.z,patch.vertices,patch.normals,patch.faces);
             Debug.Log($"Windward ready: {meshes.Count} coastal patches, starting depth {-Floor(Start):F1} m");
         }
 
-        float HeightAt(int x,int z) => bottom[(Height-1-z)*Width+x]*.1f;
-        void BuildPatch(int x,int z)
+        static float HeightAt(short[] depths,int x,int z) => depths[(Height-1-z)*Width+x]*.1f;
+        static void BuildPatch(Banks banks,int x,int z)
         {
+            float HeightAt(int u,int v) => WindwardMap.HeightAt(banks.Bottom,u,v);
             int w=Mathf.Min(Patch+1,Width-x),h=Mathf.Min(Patch+1,Height-z);
             bool visible=false;
             for(int j=0;j<h&&!visible;j++)for(int i=0;i<w;i++)
@@ -78,6 +101,11 @@ namespace PirateGame
                 faces[f++]=v-w-1;faces[f++]=v-1;faces[f++]=v;
                 faces[f++]=v-w-1;faces[f++]=v;faces[f++]=v-w;
             }
+            banks.Patches.Add((x,z,vertices,normals,faces));
+        }
+
+        void InstallPatch(int x,int z,Vector3[] vertices,Vector3[] normals,int[] faces)
+        {
             var mesh=new Mesh{name=$"Bank {x},{z}",vertices=vertices,triangles=faces};
             mesh.normals=normals;
             mesh.UploadMeshData(true);
@@ -103,6 +131,7 @@ namespace PirateGame
         }
         float Floor(Vector2 p)
         {
+            float HeightAt(int x,int z) => WindwardMap.HeightAt(bottom,x,z);
             if(p.x<1||p.y<1||p.x>=East-1||p.y>=North-1)return 1;
             float u=p.x*(Width-1)/East,v=p.y*(Height-1)/North;
             int i=(int)u,j=(int)v;
@@ -126,7 +155,7 @@ namespace PirateGame
         }
         void OnGUI()
         {
-            if(!deck || !deck.IsSolo || !deck.Playing || deck.InMenu || deck.Shipyard.IsOpen ||
+            if(!deck || !deck.IsSolo || !deck.Playing || deck.MenuVisible || deck.Shipyard.IsOpen ||
                Keyboard.current==null)return;
             if(!Keyboard.current.mKey.isPressed)
             {
@@ -150,6 +179,7 @@ namespace PirateGame
         void OnDestroy()
         {
             foreach(var mesh in meshes)Destroy(mesh);
+            if (groveInk) Destroy(groveInk);
             Destroy(sounding);
             Destroy(coast);
         }
