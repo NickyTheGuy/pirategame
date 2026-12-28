@@ -18,20 +18,26 @@ namespace PirateGame
             SetBoardingDrill();
             if(HasFlag("-soundCheck"))
             {
-                // Capture the listener only. Leave the first ten seconds to
-                // the sea, then let the hires fight through the regular rules.
+                // Give the sea ten seconds. Stage the last casualties as in
+                // the boarding drill so the recording always includes a cheer.
                 Time.captureFramerate=30;
                 command.Yaw=60;
                 var end=new WaitForEndOfFrame();
                 using var mix=new CannonPlaytest.Mix("Boarding");
-                for(int frame=0;frame<2700;frame++)
+                for(int frame=0;frame<1500;frame++)
                 {
                     if(frame==300) Verify(ApplyGrapple(LocalId,false),"start recorded boarding");
+                    if(fight.Stage==Boarding.Phase.Storm && fight.Clock>=7)
+                    {
+                        var guards=Range.Watch[fight.Ship];
+                        for(int i=0;i<guards.Length;i++) guards[i].Health.Damage(100);
+                    }
                     yield return end;
                     mix.Render();
                     if(fight.Finished && fight.Clock>3.5f) break;
                 }
-                Verify(fight.Finished && Count("BoardingDrums")==1,"one beat through boarding");
+                Verify(fight.Finished && Count("BoardingDrums")==1 &&
+                    !transform.Find("BoardingDrums").GetComponent<AudioSource>().isPlaying,"one beat through boarding");
                 Debug.Log($"Deck audio recording passed, {fight.Stage}");
                 Application.Quit(0);
                 yield break;
@@ -73,6 +79,10 @@ namespace PirateGame
             Verify(Count("Aye")+Count("Aye2")==1,"order acknowledged once");
             yield return new WaitForSeconds(2.9f);
             SetPracticeHits(1);
+            // A wave trough can leave the opening dry at first.
+            float deadline=Time.time+6;
+            while(Hull.Water<=.01f && Time.time<deadline) yield return null;
+            Verify(Hull.Water>.01f,"practice leak takes water");
             yield return new WaitForSeconds(1.1f);
             Verify(Count("Flood")+Count("Flood2")==1,"water warning once");
             SetPracticeHits(0);

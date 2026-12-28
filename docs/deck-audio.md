@@ -25,7 +25,7 @@ The server resolves every multiplayer strike. It sends each non-player melee out
 
 ## Checks
 
-The deck audio test also checks water, a bird call, interruption, pause, resume, a repeat grapple and leaving mid-beat. Run `-solo -boardingTest -mute -deckSounds` to follow both results in the log. Use `-solo -deckAudioTest -classicPatrol -soundCheck` for an offline listener recording, with ten seconds before the grapple. It writes `Boarding-<rate>-<channels>.f32` in the working directory as interleaved float samples.
+The deck audio test also checks water, a bird call, interruption, pause, resume, a repeat grapple and leaving mid-beat. Run `-solo -boardingTest -mute -deckSounds` to follow both results in the log. Use `-solo -deckAudioTest -classicPatrol -soundCheck` for an offline listener recording. This gives the sea ten seconds before the grapple and stages the final casualties to include the cheer. It writes `Boarding-<rate>-<channels>.f32` in the working directory as interleaved float samples.
 
 Use `-solo -deckAudioTest -mute -deckSounds` in a graphical player to check movement, equipment, distinct attacks, flybys, orders, flooding and leaving the voyage. `-deckSounds` logs emitted cues and distance for other drills too. `-mute` silences this player without changing system settings. Run the [boarding](boarding.md), [cutlass](cutlasses.md), [musket](muskets.md) and [cargo](cargo.md) drills separately. Use a loopback server and two graphical clients for shared combat.
 
