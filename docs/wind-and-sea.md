@@ -6,7 +6,7 @@ The director chose one wind setting per voyage, the existing ocean at 50%, a muc
 
 ## Try it
 
-Press **Shift+D** during play with the movement keys released. Drag **Developer Options** by its title. The voyage keeps running. Reopening the panel with **Shift+D** restores the last pointer position relative to the panel for this session. **Esc**, the top-left close button or **Shift+D** returns control to the game and keeps the settings.
+Press **Shift+D** during play with the movement keys released. Drag **Developer Options** by its 28-point glossy title bar. A narrow shadow falls into the six points of extra space above **Scene**. Check the top highlight and the continuous two-pixel rim over sky and water, including when the damage row appears. The voyage keeps running. Reopening the panel with **Shift+D** restores the last pointer position relative to the panel for this session. **Esc**, the top-left close button or **Shift+D** returns control to the game and keeps the settings.
 
 - **Scene** is available in singleplayer. **Game** returns from **Island View**, **Fleet Dock** or **Open Ocean** to the same ship. These three pause the voyage while you inspect the world. Close the panel to fly, then press **Shift+D** to reopen it. **F6** also enters and leaves Island View.
 - **Entering or leaving a drill starts a fresh session and discards the current ship, crew and cargo.** Below the second divider, **Gunnery Range** sets out stationary targets, **Boarding Drill** puts two hires beside a brig, and **Duel** stages a cutlass bout. Selecting the current scene leaves it intact. Reset restores developer settings within the current scene.

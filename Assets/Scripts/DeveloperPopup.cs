@@ -36,7 +36,7 @@ namespace PirateGame
             foreach (var item in row.Menu)
                 if (item.Scene == row.Current())
                     Text(Control+9,y,FieldWidth-32,item.Name,TextAnchor.MiddleLeft);
-            GUI.DrawTexture(Box(r.xMax-21,y-7,14,14), menuArrows);
+            GUI.DrawTexture(Box(r.xMax-19,y-7,14,14), menuArrows);
         }
 
         // Anchor the checked item over the field unless the menu would run

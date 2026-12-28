@@ -10,7 +10,7 @@ namespace PirateGame
         // Reserve a shared slot after the rail for an optional direction
         // indicator. The knob can reach either end without covering it.
         internal const float Width = 348, Track = 110;
-        const float Header = 34, RowHeight = 29, DividerHeight = 17;
+        const float Header = 28, ContentTop = Header + 6, RowHeight = 29, DividerHeight = 17;
         const float FieldWidth = 180, LabelGap = 16;
         float measuredScale;
         float Control { get; set; } = 136;
@@ -18,7 +18,7 @@ namespace PirateGame
         internal float Start => Control + 5;
         // Nonnegative targets index the original rows, even if some are hidden.
         const int None = -1, Title = -2, Reset = -3, Close = -4, Scrollbar = -5;
-        static readonly Color Backdrop = new(0,0,0,.84f);
+        Material frame;
         static readonly Color Line = new(1,1,1,.25f);
         static readonly Color Divider = new(1,1,1,Line.a * .75f);
         static readonly Color Hover = new(1,1,1,.14f);
@@ -69,7 +69,7 @@ namespace PirateGame
         // separators so empty or hidden groups leave no stray lines.
         void Layout()
         {
-            float y = Header + 3.5f;
+            float y = ContentTop + 3.5f;
             int divider = None;
             bool any = false;
             for (int i=0; i<centers.Length; ++i)
@@ -98,7 +98,7 @@ namespace PirateGame
             height = Mathf.Min(content, Screen.height / scale - 12);
             overflow = content - height;
             scroll = Mathf.Clamp(scroll, 0, overflow);
-            thumbHeight = Mathf.Max(18, ScrollTrack * (height - Header) / (content - Header));
+            thumbHeight = Mathf.Max(18, ScrollTrack * (height - ContentTop) / (content - ContentTop));
             if (!placed) at = new Vector2(Screen.width / scale - Width - 16, 16);
             at.x = Mathf.Clamp(at.x, 6, Screen.width / scale - Width - 6);
             at.y = Mathf.Clamp(at.y, 6, Screen.height / scale - height - 6);
@@ -122,8 +122,8 @@ namespace PirateGame
             measuredScale = scale;
         }
 
-        float ScrollTrack => height - Header - 8;
-        float ThumbTop => Header + 4 + (ScrollTrack - thumbHeight)*scroll/overflow;
+        float ScrollTrack => height - ContentTop - 8;
+        float ThumbTop => ContentTop + 4 + (ScrollTrack - thumbHeight)*scroll/overflow;
         Vector2 Local(Vector2 screen) => new Vector2(screen.x, Screen.height - screen.y) / scale - at;
 
         internal Vector2 ScreenPoint(float x, float y)
@@ -141,6 +141,7 @@ namespace PirateGame
                 if (p.x > Width-36) return Reset;
                 return Title;
             }
+            if (p.y < ContentTop) return None;
             if (overflow > 0 && p.x >= Width-11) return Scrollbar;
             for (int i=0; i<centers.Length; ++i)
             {
@@ -188,7 +189,7 @@ namespace PirateGame
                 pointer = Local(point);
             }
             else if (drag == Scrollbar && overflow > 0)
-                scroll = overflow * Mathf.Clamp01((pointer.y-Header-4-thumbOffset)/(ScrollTrack-thumbHeight));
+                scroll = overflow * Mathf.Clamp01((pointer.y-ContentTop-4-thumbOffset)/(ScrollTrack-thumbHeight));
             else if (drag >= 0)
             {
                 var row = options.Rows[drag];
@@ -248,8 +249,8 @@ namespace PirateGame
 
         void Button(int id,float x,Texture2D icon)
         {
-            if (Hit(pointer) == id) Fill(x-12,5,24,24,Hover,12);
-            GUI.DrawTexture(Box(x-8,9,16,16),icon);
+            if (Hit(pointer) == id) Fill(x-12,Header/2-12,24,24,Hover,12);
+            GUI.DrawTexture(Box(x-8,Header/2-8,16,16),icon);
         }
 
         internal void Draw()
@@ -263,20 +264,25 @@ namespace PirateGame
             GUI.depth = -30000;
             GUI.color = Color.white;
             origin = at;
-            Fill(0,0,Width,height,Backdrop,8);
-            Text(38,17,Width-76,"Developer Options",TextAnchor.MiddleCenter,14,true);
+            var bounds = Box(0,0,Width,height);
+            float padding = Mathf.Ceil(14*scale);
+            frame.SetVector("_Frame",new Vector4(bounds.width,bounds.height,Mathf.Round(Header*scale),scale));
+            frame.SetFloat("_Padding",padding);
+            Graphics.DrawTexture(new Rect(bounds.x-padding,bounds.y-padding,
+                bounds.width+2*padding,bounds.height+2*padding),Texture2D.whiteTexture,frame);
+            Text(38,Header/2,Width-76,"Developer Options",TextAnchor.MiddleCenter,14,true);
             Button(Close,19,closeIcon);
             Button(Reset,Width-19,resetIcon);
             int hover = Hit(pointer);
             if (overflow > 0)
                 Fill(Width-7,ThumbTop,3,thumbHeight,hover == Scrollbar || drag == Scrollbar ? Color.white : Line,1.5f);
 
-            GUI.BeginGroup(Box(0,Header,Width,height-Header));
+            GUI.BeginGroup(Box(0,ContentTop,Width,height-ContentTop));
             origin = Vector2.zero;
             for (int i=0; i<centers.Length; ++i)
             {
-                float y = centers[i] - scroll - Header;
-                if (y < -RowHeight/2 || y > height-Header+RowHeight/2) continue;
+                float y = centers[i] - scroll - ContentTop;
+                if (y < -RowHeight/2 || y > height-ContentTop+RowHeight/2) continue;
                 var row = options.Rows[i];
                 GUI.color = row.Editable?.Invoke() == false ? new Color(1,1,1,.30f) : Color.white;
                 switch (row.Type)
@@ -343,6 +349,7 @@ namespace PirateGame
 
         void Prepare()
         {
+            frame = new Material(Resources.Load<Shader>("DeveloperFrame"));
             label = new GUIStyle(GUI.skin.label) { padding=new RectOffset(), wordWrap=false };
             label.normal.textColor = Color.white;
             emptyBox = Icon(p=>Checkbox(p,false));
@@ -363,6 +370,7 @@ namespace PirateGame
 
         internal void Dispose()
         {
+            Object.Destroy(frame);
             Object.Destroy(resetIcon);
             Object.Destroy(closeIcon);
             Object.Destroy(direction);
