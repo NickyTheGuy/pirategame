@@ -350,7 +350,10 @@ namespace PirateGame.Shipwright
             float cup=lead ? 1-Ramp(2.32f,2.84f) : 0;
             float weight=lead ? Ramp(1.04f,1.51f) : Ramp(2.15f,2.98f);
             weight*=1-Ramp(GunLoading.SetDown,6.74f);
-            float guard=lead ? 0 : Ramp(.76f,1.35f)-Ramp(2.13f,2.49f);
+            // Lift the reaching wrist over the near fall before scooping
+            // the ball. The free hand clears it later, on the way to the staff.
+            float guard=lead ? Ramp(.95f,1.24f)-Ramp(1.26f,1.51f)
+                : Ramp(.76f,1.35f)-Ramp(2.13f,2.49f);
             if(weight<=0 && loading.Push<=0 && guard<=0) return;
             var axis=workDeck.rotation*loading.Axis;
             var along=axis*Vector3.forward*(-sign*loading.Side);
