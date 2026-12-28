@@ -35,7 +35,7 @@ namespace PirateGame
             if(p==Stowage.Enemy)
             {
                 var local=span.There(feet);
-                var hold=new PrizeHold(span.Fight.Tier);
+                var hold=span.Fight.Hold;
                 return hold.OnStairs(local) && local.y<hold.Floor+.27f;
             }
             var d=Location(box,span)-feet;

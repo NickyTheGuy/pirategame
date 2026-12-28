@@ -44,7 +44,7 @@ namespace PirateGame
                     lamp.range=5;
                 }
                 tilt=fight.Relative(Sea,Range.Brigs[fight.Ship]).rotation;
-                enemyShelf.SetPositionAndRotation(span.Here(new PrizeHold(fight.Tier).Station),tilt);
+                enemyShelf.SetPositionAndRotation(span.Here(fight.Hold.Station),tilt);
             }
             if(enemyShelf) enemyShelf.gameObject.SetActive(span.Won);
             if(sleeves!=null) sleeves.Root.gameObject.SetActive(Carrying && !Surveying);

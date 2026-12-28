@@ -172,6 +172,7 @@ namespace PirateGame
             Battery = new GunBattery(Range);
             Enemy = new PatrolBattery();
             network = manager;
+            if(manager.IsServer && UseWarships) Range.Deploy(PatrolChoice);
             network.OnConnectionEvent += Connection;
             repairPreview = network.IsServer && HasFlag("-repairPreview");
             if (network.IsServer) return;
@@ -281,6 +282,7 @@ namespace PirateGame
         public void Play(bool offline)
         {
             solo = offline;
+            if(solo && UseWarships) Range.Deploy(PatrolChoice,PatrolBoard);
             if (solo && view)
             {
                 if (!windward)
@@ -330,6 +332,14 @@ namespace PirateGame
                 HasFlag("-salvageTest") || HasFlag("-salvageDrill"))) StartCoroutine(GoodsTrial());
             if(lootDrill && solo) command.Yaw=90;
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
+            if(solo && PatrolBoard)
+            {
+                PrepareRaid();
+                command.Yaw=67;
+                pitch=-4;
+                if(HasFlag("-raidTest")) StartCoroutine(RaidTest());
+            }
+            if(HasFlag("-warshipTest")) StartCoroutine(WarshipTest());
             if (HasFlag("-boardingTest") || HasFlag("-boardingDrill")) StartCoroutine(BoardingTrial());
             if (pairedBoardingTest || solo && (HasFlag("-pairedBoardingDrill") || HasFlag("-soloBoardingDrill")))
                 StartCoroutine(PairedBoardingTrial());
@@ -773,16 +783,25 @@ namespace PirateGame
             }
             network.CustomMessagingManager.SendNamedMessageToAll(StateMessage, packet, NetworkDelivery.UnreliableSequenced);
 
-            // Send a hull and its whole watch together. Two large crews no
-            // longer fit in one unfragmented datagram.
+            // Repeat the commission on every bounded watch slice. A dropped
+            // snapshot cannot leave the next slice using another hull's posts.
             for (int i=0;i<PatrolBrig.Count;i++)
             {
-                int watchBytes = Range.Watch[i].Length * FastBufferWriter.GetWriteSize<PatrolRange.Watchman>();
-                using var ship=new FastBufferWriter(4+FastBufferWriter.GetWriteSize<PatrolBrig>()+watchBytes,Allocator.Temp);
-                ship.WriteValueSafe(i);
-                ship.WriteValueSafe(Range.Brigs[i]);
-                foreach (var hand in Range.Watch[i]) ship.WriteValueSafe(hand);
-                network.CustomMessagingManager.SendNamedMessageToAll(FleetMessage,ship,NetworkDelivery.UnreliableSequenced);
+                var line=Range.Watch[i];
+                int header=12+FastBufferWriter.GetWriteSize<PatrolBrig>();
+                int size=FastBufferWriter.GetWriteSize<PatrolRange.Watchman>();
+                int capacity=(1200-header)/size;
+                for(int start=0;start<line.Length;start+=capacity)
+                {
+                    int n=Mathf.Min(capacity,line.Length-start);
+                    using var ship=new FastBufferWriter(header+n*size,Allocator.Temp);
+                    ship.WriteValueSafe(i);
+                    ship.WriteValueSafe(Range.Brigs[i]);
+                    ship.WriteValueSafe(start);
+                    ship.WriteValueSafe(n);
+                    for(int j=start;j<start+n;j++) ship.WriteValueSafe(line[j]);
+                    network.CustomMessagingManager.SendNamedMessageToAll(FleetMessage,ship,NetworkDelivery.UnreliableSequenced);
+                }
             }
             for(int start=0;start<Enemy.Guns.Length;start+=8)
             {
@@ -798,8 +817,13 @@ namespace PirateGame
             if (!Playing || solo || sender!=NetworkManager.ServerClientId) return;
             reader.ReadValueSafe(out int i);
             if ((uint)i>=PatrolBrig.Count) return;
+            int previous=Range.Brigs[i].Code,life=Range.Brigs[i].Generation;
             reader.ReadValueSafe(out Range.Brigs[i]);
-            for (int j=0; j<Range.Watch[i].Length; j++) reader.ReadValueSafe(out Range.Watch[i][j]);
+            if(Range.Brigs[i].Code!=previous || life!=Range.Brigs[i].Generation) Range.Muster(i);
+            reader.ReadValueSafe(out int start);
+            reader.ReadValueSafe(out int n);
+            if(start<0 || n<1 || start>Range.Watch[i].Length-n) return;
+            for (int j=start; j<start+n; j++) reader.ReadValueSafe(out Range.Watch[i][j]);
             receivedWatch|=1<<i;
             Range.Sync(i);
         }

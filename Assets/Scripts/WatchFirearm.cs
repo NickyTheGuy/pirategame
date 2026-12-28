@@ -23,7 +23,8 @@ namespace PirateGame
             sailor=owner;
             grip=new GameObject("Watch hand targets").transform;
             grip.SetParent(root,false);
-            shown=rifle ? Item.Musket : Item.Flintlock;
+            shown=Gunnery.PatrolRange.Firearm(rifle,firearm.combatGrade=="Officer" ? 3 :
+                firearm.combatGrade=="Fine" ? 2 : 1);
             issue=firearm;
             var asset=firearm.transform;
             muzzle=asset.Find("Muzzle").localPosition;

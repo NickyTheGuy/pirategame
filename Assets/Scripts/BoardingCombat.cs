@@ -161,6 +161,7 @@ namespace PirateGame
         // between the two open stairwells. All goals are in British coordinates.
         Vector3 OnDeck(Vector3 feet,Vector3 goal)
         {
+            if(fight.Plan!=null) return new Vector3(goal.x,feet.y,goal.z);
             float lane=fight.Tier==0 ? 1.06f : 1.43f;
             float side=feet.x<0 ? -1 : 1;
             if(Mathf.Abs(feet.z-fight.Gate)>.48f && Mathf.Abs(feet.x)<lane-.08f)
@@ -279,6 +280,7 @@ namespace PirateGame
             {
                 ref var guard=ref guards[j];
                 if(guard.Health.Dead) continue;
+                if(fight.Plan!=null && Mathf.Abs(guard.Feet.y-here.y)>1.3f) continue;
                 float score=Vector3.Distance(guard.Feet,here);
                 if(hold && (guard.Feet-fight.Entry).sqrMagnitude>2.55f*2.55f && score>1.45f) continue;
                 if(!hold && alive && (guard.Feet-lead).sqrMagnitude>4.5f*4.5f && score>1.6f) continue;
@@ -481,6 +483,7 @@ namespace PirateGame
             void Consider(ulong id,Vector3 p)
             {
                 if(p.y<0 && !crossing.Away(p)) return;
+                if(fight.Plan!=null && engaged && Mathf.Abs(crossing.There(p).y-crossing.There(feet).y)>1.32f) return;
                 float d=Vector3.Distance(feet,p);
                 if(engaged && d<=1.65f) d-=2;
                 else if(engaged)
@@ -583,8 +586,40 @@ namespace PirateGame
 
         // Two flanks along the gun lanes, with a second line looking across
         // the gap between stairwells. Wider ships have room for deeper files.
+        int[] landingOrder;
+        void AssignLanding(PatrolRange.Watchman[] guards)
+        {
+            if(fight.Plan==null) return;
+            landingOrder=new int[guards.Length];
+            System.Array.Fill(landingOrder,-1);
+            // The nearest two files defend the plank. Other stations
+            // fight boarders when they arrive on their own deck.
+            for(int n=0;n<Mathf.Min(6,guards.Length);n++)
+            {
+                float best=float.PositiveInfinity;
+                int chosen=-1;
+                var at=LandingGuard(n);
+                for(int i=0;i<guards.Length;i++)
+                {
+                    if(landingOrder[i]>=0 || guards[i].Health.Disabled || Mathf.Abs(guards[i].Feet.y)>.3f) continue;
+                    float d=(guards[i].Feet-at).sqrMagnitude;
+                    if(d<best){best=d;chosen=i;}
+                }
+                if(chosen>=0) landingOrder[chosen]=n;
+            }
+        }
+        Vector3 LandingGuard(int n)
+        {
+            float lane=Mathf.Max(.82f,fight.Beam-2.73f);
+            float x=n>=4 ? -lane : n>=2 ? lane*.56f : lane;
+            var at=new Vector3(x*fight.Bank,0,fight.Gate+(n%2==0 ? -1 : 1)*(n>=2 && n<4 ? 2.65f : 1.45f));
+            if(!fight.OpenDeck(at)) at.z=fight.Gate+(n%2==0?-1:1)*.85f;
+            return at;
+        }
         Vector3 Perimeter(int slot)
         {
+            if(fight.Plan!=null) return landingOrder[slot]>=0 ? LandingGuard(landingOrder[slot]) :
+                fight.Plan.posts[slot].at;
             int pair=slot/2;
             float lane=fight.Tier==0 ? 1.04f : 1.42f;
             float side=(pair%2==0 ? 1 : -1)*fight.Bank;
@@ -710,6 +745,7 @@ namespace PirateGame
         {
             var guards=Range.Watch[fight.Ship];
             var dir=ray.normalized;
+            if(fight.Plan!=null && !Range.ClearDeckShot(fight.Ship,crossing.There(eye),crossing.Direction(dir),distance)) return false;
             for(int j=0;j<guards.Length;j++)
             {
                 if(slot==j || guards[j].Health.Dead) continue;
@@ -900,6 +936,15 @@ namespace PirateGame
                 var post=Perimeter(i);
                 bool inPlace=(post-guard.Feet).sqrMagnitude<.025f;
                 bool engaged=invasion>0 && now-invasion>StandDelay+i%4*.12f;
+                if(fight.Plan!=null && landingOrder[i]<0)
+                {
+                    if(!engaged || !ChooseBoarder(i,true,feet,out _,out var enemy) || (feet-enemy).sqrMagnitude>8*8)
+                    {
+                        guard.Action=TaskAtSea.Ready;
+                        attackers[i]=0;
+                        continue;
+                    }
+                }
                 if(!engaged && !inPlace)
                 {
                     MoveGuard(i,post,dt,false);
@@ -967,7 +1012,8 @@ namespace PirateGame
                 float gap=(mark-feet).sqrMagnitude;
                 guard.BladeSpace=Measure(Mathf.Sqrt(gap));
                 bool ashore=local.x*fight.Bank<fight.Beam-.32f;
-                var duty=Assignment(i,target,mark,now-invasion);
+                var duty=fight.Plan==null ? Assignment(i,target,mark,now-invasion) :
+                    gap<2.2f*2.2f || landingOrder[i]>=0 && landingOrder[i]<2 ? Defence.Front : Defence.Flank;
                 if(d.Withdrawing && LoadBehindLine(i,feet,now,dt,ashore)) continue;
                 if(!d.Empty) foot.BlockUntil=0;
                 if(AvoidBlade(i,feet,now)) thrust[i]=Mathf.Max(thrust[i],now+.45f);
@@ -979,7 +1025,7 @@ namespace PirateGame
                 }
                 if(guard.FiredAt>0 && now-guard.FiredAt<.4f) continue;
                 bool pressed=gap<InsidePoint*InsidePoint;
-                if(!pressed && BreakAway(i,duty,local,now,ashore) && LoadBehindLine(i,feet,now,dt,ashore)) continue;
+                if(!pressed && (fight.Plan==null || guard.Feet.y==0) && BreakAway(i,duty,local,now,ashore) && LoadBehindLine(i,feet,now,dt,ashore)) continue;
                 if((!ashore || duty is Defence.Cover or Defence.Reserve || gap>CloseQuarters*CloseQuarters) &&
                     CoverShot(i,target,eye,ray,now)) continue;
                 if(!ashore || duty==Defence.Reserve)
@@ -1029,7 +1075,7 @@ namespace PirateGame
             ref var guard=ref Range.Watch[fight.Ship][i];
             // The raised stern is clear behind the aft hatch. Choose the
             // correct lane here before the gunner occupies its narrow end.
-            var next=guard.Role==PatrolRange.WatchRole.Captain && guard.Feet.y>.25f &&
+            var next=fight.Plan==null && guard.Role==PatrolRange.WatchRole.Captain && guard.Feet.y>.25f &&
                 guard.Feet.x*Mathf.Sign(goal.x)<.9f
                 ? new Vector3(Mathf.Sign(goal.x)*(fight.Tier==0 ? 1.06f : 1.43f),guard.Feet.y,guard.Feet.z)
                 : OnDeck(guard.Feet,goal);
@@ -1043,7 +1089,12 @@ namespace PirateGame
             }
             float stern=fight.Tier==0 ? -7.12f : fight.Tier==1 ? -8.82f : -10.2f;
             float high=fight.Tier==0 ? .45f : fight.Tier==1 ? .9f : 1.1f;
-            step.y=high*Mathf.InverseLerp(stern+1,stern,step.z);
+            if(fight.Plan!=null)
+            {
+                if(!fight.Plan.Floor(step,out float y) || Mathf.Abs(y-guard.Feet.y)>.32f) return;
+                step.y=y;
+            }
+            else step.y=high*Mathf.InverseLerp(stern+1,stern,step.z);
             if(!charge || distanceSquared>CloseQuarters*CloseQuarters)
                 guard.Facing=(short)Mathf.RoundToInt(Bearing(step-guard.Feet));
             guard.Feet=step;

@@ -153,6 +153,7 @@ namespace PirateGame
             var guards=Range.Watch[fight.Ship];
             opponent[0]=opponent[1]=-1;
             attackers=new ulong[guards.Length];
+            AssignLanding(guards);
             defence=new Defender[guards.Length];
             System.Array.Clear(swords,0,swords.Length);
             guardPaths=new CrewPath[guards.Length];
@@ -615,7 +616,8 @@ namespace PirateGame
             var prev=p.Feet;
             if(advance[i]==0 && WalkTo(i,CrossingPoint(i,0,0),dt,sprint)) return;
             var id=CrewWatch.Id(i);
-            float t=Mathf.Clamp01(advance[i]+dt*(sprint ? DeckLayout.SprintFactor : 1)/2.15f);
+            float duration=2.15f+Mathf.Max(0,(crossing.End-fight.Near).magnitude-Boarding.Length)/3.3f;
+            float t=Mathf.Clamp01(advance[i]+dt*(sprint ? DeckLayout.SprintFactor : 1)/duration);
             float lane=LaneOffset(i);
             float ahead=Mathf.Clamp01(t+Mathf.Sign(dt)*.18f);
             float offset=passing[i];

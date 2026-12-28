@@ -173,7 +173,7 @@ namespace PirateGame.Gunnery
                 if(!brig.Visible(sea.Time) || (brig.Centre(sea.Time)-world).sqrMagnitude>(reach+35)*(reach+35)) continue;
                 var pose=brig.At(sea.Time);
                 var local=Local(pose,world);
-                int layers=1<<ShipLayer(i) | 1<<SparLayer(i/2);
+                int layers=TargetLayers(i);
                 if(!geometry.Raycast(local,Quaternion.Inverse(pose.rotation)*direction,out var hit,reach,
                     layers,QueryTriggerInteraction.Ignore)) continue;
                 string name=hit.collider.name;

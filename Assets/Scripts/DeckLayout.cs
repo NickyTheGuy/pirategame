@@ -104,9 +104,9 @@ namespace PirateGame
                     int side=Crossing.Fight.Side;
                     if(Crossing.Fight.Recalling && from.x*side<=Boarding.Rail && x*side>Boarding.Rail)
                         return false;
-                    if(Crossing.Floor(new Vector3(x,0,z),out float landing))
+                    if(Crossing.Floor(new Vector3(x,from.y,z),out float landing))
                     {
-                        if(Crossing.Won && from.x*Crossing.Fight.Side>Crossing.End.x*Crossing.Fight.Side &&
+                        if((Crossing.Won || Crossing.Fight.Plan!=null) && from.x*Crossing.Fight.Side>Crossing.End.x*Crossing.Fight.Side &&
                            Mathf.Abs(landing-Surface(from))>.34f) return false;
                         return true;
                     }
@@ -151,7 +151,7 @@ namespace PirateGame
                     feet = candidate+Vector3.forward*delta.z;
                 float floor = Surface(feet);
                 if (grounded && !crouching && (down & Jump) != 0 && feet.y >= 0 &&
-                    !(riding && Crossing.Won && Crossing.There(feet).y<-.05f)) vertical = 5.2f;
+                    !(riding && (Crossing.Fight.Plan!=null || Crossing.Won && Crossing.There(feet).y<-.05f))) vertical = 5.2f;
                 else if (grounded && (stairs || riding || floor >= feet.y - .23f)) feet.y = floor;
                 vertical -= Gravity * dt;
                 feet.y = Mathf.Max(floor, feet.y + vertical * dt);

@@ -8526,7 +8526,7 @@ MonoBehaviour:
     - id: EC-BG2
       fleet: British
       role: Gunner
-      gun: Pistol-Service-FineTrim
+      gun: Pistol-Fine
       melee: Cutlass-Fine
       finish: Fine
       tier: 2
@@ -8540,7 +8540,7 @@ MonoBehaviour:
     - id: EC-BW2
       fleet: British
       role: Shipwright
-      gun: Pistol-Service-FineTrim
+      gun: Pistol-Fine
       melee: Axe-Fine
       finish: Fine
       tier: 2
@@ -8554,7 +8554,7 @@ MonoBehaviour:
     - id: EC-BR2
       fleet: British
       role: Rifleman
-      gun: Musket-Service-FineTrim
+      gun: Musket-Fine
       melee: 
       finish: Fine
       tier: 2
@@ -8582,7 +8582,7 @@ MonoBehaviour:
     - id: EC-BG3
       fleet: British
       role: Gunner
-      gun: Pistol-Fine-OfficerTrim
+      gun: Pistol-Officer
       melee: Cutlass-Officer
       finish: Officer
       tier: 3
@@ -8596,7 +8596,7 @@ MonoBehaviour:
     - id: EC-BW3
       fleet: British
       role: Shipwright
-      gun: Pistol-Fine-OfficerTrim
+      gun: Pistol-Officer
       melee: Axe-Officer
       finish: Officer
       tier: 3
@@ -8610,7 +8610,7 @@ MonoBehaviour:
     - id: EC-BR3
       fleet: British
       role: Rifleman
-      gun: Musket-Fine-OfficerTrim
+      gun: Musket-Officer
       melee: 
       finish: Officer
       tier: 3
@@ -8694,7 +8694,7 @@ MonoBehaviour:
     - id: EC-SG2
       fleet: Spanish
       role: Gunner
-      gun: Pistol-Service-FineTrim
+      gun: Pistol-Fine
       melee: Cutlass-Fine
       finish: Fine
       tier: 2
@@ -8708,7 +8708,7 @@ MonoBehaviour:
     - id: EC-SW2
       fleet: Spanish
       role: Shipwright
-      gun: Pistol-Service-FineTrim
+      gun: Pistol-Fine
       melee: Axe-Fine
       finish: Fine
       tier: 2
@@ -8722,7 +8722,7 @@ MonoBehaviour:
     - id: EC-SR2
       fleet: Spanish
       role: Rifleman
-      gun: Musket-Service-FineTrim
+      gun: Musket-Fine
       melee: 
       finish: Fine
       tier: 2
@@ -8750,7 +8750,7 @@ MonoBehaviour:
     - id: EC-SG3
       fleet: Spanish
       role: Gunner
-      gun: Pistol-Fine-OfficerTrim
+      gun: Pistol-Officer
       melee: Cutlass-Officer
       finish: Officer
       tier: 3
@@ -8764,7 +8764,7 @@ MonoBehaviour:
     - id: EC-SW3
       fleet: Spanish
       role: Shipwright
-      gun: Pistol-Fine-OfficerTrim
+      gun: Pistol-Officer
       melee: Axe-Officer
       finish: Officer
       tier: 3
@@ -8778,7 +8778,7 @@ MonoBehaviour:
     - id: EC-SR3
       fleet: Spanish
       role: Rifleman
-      gun: Musket-Fine-OfficerTrim
+      gun: Musket-Officer
       melee: 
       finish: Officer
       tier: 3

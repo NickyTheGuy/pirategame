@@ -22,7 +22,7 @@ namespace PirateGame.Shipwright
         internal float TriggerGap => Vector3.Distance(pirate.PalmAt(true),
             uniform.Held.transform.Find("Wrist_R").position);
 
-        void FitWatch(PatrolRange.WatchRole duty,int shipTier)
+        void FitWatch(PatrolRange.WatchRole duty,int shipTier,string fleet)
         {
             uniform=pirate.GetComponent<EnemyOutfit>();
             postRole=duty;
@@ -39,7 +39,7 @@ namespace PirateGame.Shipwright
             stock=Pivot("Watch firearm");
             if(duty==PatrolRange.WatchRole.Rifleman) musket=stock;
             else blade=Pivot("Watch blade");
-            Issue("British",shipTier);
+            Issue(fleet,shipTier);
         }
 
         internal void Issue(string fleet,int shipTier)

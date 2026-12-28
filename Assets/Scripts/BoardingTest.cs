@@ -50,6 +50,11 @@ namespace PirateGame
         void SetBoardingDrill()
         {
             Range.Brigs[0].Position=new Vector2(13.4f,-1);
+            PrepareRaid();
+        }
+
+        void PrepareRaid()
+        {
             Hands.Hire(Hands.Offers[0]);
             Hands.Hire(Hands.Offers[1]);
             Watch.Sync(Hands,Battery,Hull);

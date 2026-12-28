@@ -52,8 +52,10 @@ namespace PirateGame.Gunnery
             return new Vector3(Side(gun)*point.x,.79f,point.y);
         }
 
-        static Vector3 Muzzle(Pose pose, int gun, Vector3 bore) =>
-            pose.position + pose.rotation * (Pivot(gun) + bore * GunBattery.Reach);
+        readonly Vector3[] ports=new Vector3[Count];
+        readonly float[] bearings=new float[Count];
+        Vector3 Muzzle(Pose pose, int gun, Vector3 bore) =>
+            pose.position + pose.rotation * (ports[gun] + bore * GunBattery.Reach);
 
         static void StandDown(ref GunBattery.State gun, float dt)
         {
@@ -66,9 +68,19 @@ namespace PirateGame.Gunnery
         float Track(ref GunBattery.State gun, int index, Pose pose, Pose prior,
             Ocean.Frame jackal, PatrolRange range, float dt)
         {
-            var origin = pose.position + pose.rotation * Pivot(index);
+            var plan=range.Brigs[2*Tier(index)+1].Plan;
+            ports[index]=Pivot(index);
+            bearings[index]=Side(index)*90;
+            if(plan!=null)
+            {
+                if(!gun.Ready || !range.NavalPort(index,out int port,gun.Shot)) return 0;
+                gun.Turn=(uint)port;
+                ports[index]=plan.guns[port].at;
+                if(plan.guns[port].bow) bearings[index]=0;
+            }
+            var origin = pose.position + pose.rotation * ports[index];
             var offset = jackal.Origin - origin;
-            var axis = GunBattery.Bore(Facing(index),gun.Traverse,gun.Elevation)*Vector3.forward;
+            var axis = Quaternion.Euler(-gun.Elevation,bearings[index]+gun.Traverse,0)*Vector3.forward;
             var motion = (Muzzle(pose,index,axis)-Muzzle(prior,index,axis))/dt;
             var velocity = jackal.Velocity;
             velocity.y = 0;
@@ -94,7 +106,7 @@ namespace PirateGame.Gunnery
                 else low = mid;
             }
             var local = Quaternion.Inverse(pose.rotation)*Aim(high).normalized;
-            float yaw = Mathf.DeltaAngle(Side(index)*90, Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg);
+            float yaw = Mathf.DeltaAngle(bearings[index], Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg);
             // A friendly hull can block a bow or stern gun even with a clear view amidships.
             int shooter = Tier(index)*2+1;
             var lead = jackal.Origin + velocity*high;
@@ -106,10 +118,11 @@ namespace PirateGame.Gunnery
             }
             float pitch = Mathf.Asin(Mathf.Clamp(local.y,-1,1))*Mathf.Rad2Deg;
             float turn = Mathf.Clamp(yaw+estimate[index].x,-GunCycle.MaxTraverse,GunCycle.MaxTraverse);
-            float lift = Mathf.Clamp(pitch+estimate[index].y,0,GunCycle.MaxElevation);
+            float minimum=plan==null ? 0 : -12;
+            float lift = Mathf.Clamp(pitch+estimate[index].y,minimum,GunCycle.MaxElevation);
             gun.Traverse = Mathf.MoveTowards(gun.Traverse, turn, GunCycle.TraverseRate*dt);
             gun.Elevation = Mathf.MoveTowards(gun.Elevation, lift, GunCycle.ElevationRate*dt);
-            return Mathf.Abs(yaw)<=GunCycle.MaxTraverse && pitch>=0 && pitch<=GunCycle.MaxElevation &&
+            return Mathf.Abs(yaw)<=GunCycle.MaxTraverse && pitch>=minimum && pitch<=GunCycle.MaxElevation &&
                 Mathf.Abs(turn-gun.Traverse)<3 && Mathf.Abs(lift-gun.Elevation)<3 ? high : 0;
         }
 
@@ -118,7 +131,7 @@ namespace PirateGame.Gunnery
             ref var state = ref Guns[index];
             var cycle = cycles[index];
             if (intercept[index]<=0 || !cycle.Ready) return false;
-            var bore = GunBattery.Bore(Facing(index),state.Traverse,state.Elevation);
+            var bore = Quaternion.Euler(-state.Elevation,bearings[index]+state.Traverse,0);
             var axis = bore*Vector3.forward;
             var muzzle = Muzzle(pose,index,axis);
             var motion = (muzzle-Muzzle(prior,index,axis))/dt;
@@ -211,7 +224,7 @@ namespace PirateGame.Gunnery
                 {
                     if (!TryFire(gun,pose,prior,now.Time,dt,range))
                     {
-                        if (tier==0) break; // The lead brig always opens with the bow gun.
+                        if (tier==0 && brig.Plan==null) break;
                         continue;
                     }
                     next[queue]=gun-1;

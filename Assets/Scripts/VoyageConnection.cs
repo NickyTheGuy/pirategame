@@ -27,7 +27,7 @@ namespace PirateGame
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
             // Garment styles and visible accessories travel in player and roster snapshots.
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 45, EnableSceneManagement = false };
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 46, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }

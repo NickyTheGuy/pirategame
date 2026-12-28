@@ -68,7 +68,9 @@ namespace PirateGame.Gunnery
                 if(!boarded) return Item.Empty;
                 return Action is TaskAtSea.Fence or TaskAtSea.Block or TaskAtSea.Guard or TaskAtSea.GuardStep
                     or TaskAtSea.Slash or TaskAtSea.Backcut or TaskAtSea.Chop or TaskAtSea.Rush or TaskAtSea.Dodge
-                    or TaskAtSea.Recoil or TaskAtSea.Circle or TaskAtSea.Charge ? Item.Cutlass : Weapon;
+                    or TaskAtSea.Recoil or TaskAtSea.Circle or TaskAtSea.Charge ?
+                    Weapon==Item.OfficerFlintlock ? Item.OfficerCutlass :
+                    Weapon==Item.FineFlintlock ? Item.FineCutlass : Item.Cutlass : Weapon;
             }
 
             internal void TakeBlade(int damage,Vector3 travel,float across,Stroke stroke,BulletMark line)
@@ -183,15 +185,18 @@ namespace PirateGame.Gunnery
             {
                 ref var sailor=ref Watch[index][i];
                 if(sailor.Health.Dead) continue;
-                sailor.Feet=Post(index/2,i);
+                sailor.Feet=Brigs[index].Plan?.posts[i].at ?? Post(index/2,i);
                 sailor.Action=TaskAtSea.Ready;
                 sailor.Elevation=0;
             }
         }
 
-        void Muster(int index)
+        internal void Muster(int index)
         {
             int tier = index/2;
+            Bind(index);
+            Stores[index]=Inventory.Ship(Brigs[index].ShipTier);
+            if(Brigs[index].Plan is WarshipPlan plan){MusterShip(index,plan);return;}
             int first=FirstRifleman(tier);
             var watch = Watch[index] = new Watchman[first+RiflePosts[tier].Length];
             patrolPaths[index]=new CrewPath[watch.Length];
@@ -211,11 +216,13 @@ namespace PirateGame.Gunnery
         internal bool Manned(int gun)
         {
             int tier = PatrolBattery.Tier(gun);
+            if(Brigs[2*tier+1].Plan!=null) return NavalPort(gun,out _);
             return !Watch[2*tier+1][Gunner(gun)].Health.Disabled;
         }
 
         internal bool AtGun(int gun)
         {
+            if(Brigs[2*PatrolBattery.Tier(gun)+1].Plan!=null) return Manned(gun);
             ref var sailor=ref Watch[2*PatrolBattery.Tier(gun)+1][Gunner(gun)];
             return sailor.Gun==gun && sailor.Action==TaskAtSea.Gun && !sailor.Health.Disabled;
         }
@@ -289,6 +296,7 @@ namespace PirateGame.Gunnery
             var delta=ship.Position-brig.Position;
             var bow=PatrolBrig.Forward(brig.Heading);
             float across=bow.y*delta.x-bow.x*delta.y;
+            if(brig.Plan!=null){SailWatch(index,brig.Plan,delta,across,ship.Seconds,dt);return;}
             bool afloat=brig.Afloat(ship.Seconds);
             bool fighting=index%2==1 && Engaged && !mooredDrill && battery!=null;
             var line=Lines[index];
@@ -390,7 +398,7 @@ namespace PirateGame.Gunnery
         {
             int tier=ship/2;
             return !geometry.SphereCast(feet+Vector3.up*.31f,.23f,direction,out _,1.32f,
-                (1 << SparLayer(tier)) | (1 << ShipLayer(ship)),QueryTriggerInteraction.Ignore);
+                TargetLayers(ship),QueryTriggerInteraction.Ignore);
         }
 
         bool Move(int index,int slot,Vector3 dest,bool ducking=false)
@@ -408,6 +416,8 @@ namespace PirateGame.Gunnery
 
         bool Fits(int index,int slot,Vector3 feet,Vector3 dest,bool ducking)
         {
+            if(Brigs[index].Plan is WarshipPlan p)
+                return p.Floor(dest,out float y) && Mathf.Abs(dest.y-y)<.42f;
             int tier=index/2;
             // Keep the captain on the raised stern. Test the actual gun,
             // rail and spar geometry for both walking and knockback.

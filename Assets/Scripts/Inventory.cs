@@ -238,8 +238,8 @@ namespace PirateGame
             int arms=tier==0 ? JackalArms : 3+tier, balls=tier==0 ? JackalBalls : 2+tier, loot=tier==0 ? BaseLoot : 5+2*tier;
             int supplies=tier==0 ? 2 : 0;
             var hold=new Inventory(arms,balls,arms+balls+supplies+loot,supplies);
-            hold.slots[0]=new Stack(Item.Cutlass);
-            hold.slots[tier==0 ? 6 : 1]=new Stack(Item.Flintlock);
+            hold.slots[0]=new Stack(tier>=7 ? Item.OfficerCutlass : tier>=4 ? Item.FineCutlass : Item.Cutlass);
+            hold.slots[tier==0 ? 6 : 1]=new Stack(tier>=7 ? Item.OfficerFlintlock : tier>=4 ? Item.FineFlintlock : Item.Flintlock);
             if(tier==0)
             {
                 hold.slots[1]=new Stack(Item.FineCutlass);
