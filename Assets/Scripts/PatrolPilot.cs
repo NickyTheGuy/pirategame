@@ -87,7 +87,7 @@ namespace PirateGame
                 speed = Mathf.Lerp(speed, Cruise, lost / SearchSeconds);
             }
 
-            brig.Speed = Mathf.MoveTowards(brig.Speed, speed * pace, dt * 1.1f);
+            brig.Speed = Mathf.MoveTowards(brig.Speed, speed * pace * SeaWind.Current.Drive(brig.Heading), dt * 1.1f);
             float limit = Mathf.Min(TurnLimit(brig.Speed/handling)*handling,brig.Speed/34*Mathf.Rad2Deg);
             float turn = Mathf.Clamp(Mathf.DeltaAngle(brig.Heading, course) * 1.4f, -limit, limit);
             brig.TurnRate = Mathf.MoveTowards(brig.TurnRate, turn, dt * 18);

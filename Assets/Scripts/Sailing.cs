@@ -87,7 +87,7 @@ namespace PirateGame
             Ship.Canvas = Mathf.MoveTowards(Ship.Canvas, target, dt / SetSailSeconds);
             float handling = Ocean.Handling(flooding);
             float maximum=Hull?.speed ?? FullSpeed;
-            float speed = Ship.Anchored ? 0 : maximum * Ship.Canvas * Fitted * handling;
+            float speed = Ship.Anchored ? 0 : maximum * Ship.Canvas * Fitted * handling * SeaWind.Current.Drive(Ship.Heading);
             float rate = Ship.Anchored ? AnchorBrake : speed > Ship.Speed ? (Hull?.acceleration ?? Acceleration) : Drag;
             Ship.Speed = Mathf.MoveTowards(Ship.Speed, speed, dt * rate);
 

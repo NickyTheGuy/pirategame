@@ -150,6 +150,13 @@ namespace PirateGame.Shipwright
 
         public void Show(HullDamage.Hole cut, float progress, float time, bool paused, HoldWater water, Plane[] frustum)
         {
+            if (cut.Hits == 0)
+            {
+                if (gameObject.activeSelf) gameObject.SetActive(false);
+                previousHits = 0;
+                return;
+            }
+            if (previousHits == 0 && !gameObject.activeSelf) gameObject.SetActive(true);
             boards.gameObject.SetActive(cut.Patched);
             bool leaking = cut.Open && cut.Fill > 0;
             stream.gameObject.SetActive(leaking);

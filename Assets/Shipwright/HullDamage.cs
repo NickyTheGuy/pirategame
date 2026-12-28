@@ -127,6 +127,67 @@ namespace PirateGame.Shipwright
             PatchSeconds=fit.Has(Part.Workshop) ? 3 : 4;
             StrokeVolume=fit.Has(Part.Pumps) ? 14 : 10;
         }
+
+        // Keep one reversible cut per practice station. The slider only changes
+        // these cuts. Real shot IDs, patches elsewhere and bilge water stay put.
+        internal const int MaxPracticeHits = 2 * Count;
+        internal int PracticeHits { get; private set; }
+        Hole[] practice;
+
+        internal HullDamage Restored() => new HullDamage
+        {
+            Ship = Ship, PatchSeconds = PatchSeconds, StrokeVolume = StrokeVolume
+        };
+
+        void UpdateHealth(int i)
+        {
+            int capacity = Ship?.sectionHP ?? MaxHealth;
+            int total = injury[i] + (practice?[i]?.Hits ?? 0) * DrillDamage;
+            Sections[i].Health = (byte)(100 - 100 * Math.Min(capacity, total) / capacity);
+        }
+
+        internal void SetPracticeHits(int hits, float waterlineOffset)
+        {
+            if (hits < 1 || hits > MaxPracticeHits || hits == PracticeHits) return;
+            practice ??= new Hole[Count];
+            for (int step = 0; step < Count; ++step)
+            {
+                int i = (4 + step) % Count; // Starboard midships first, as in the repair drill.
+                int count = hits > step + Count ? 2 : hits > step ? 1 : 0;
+                var cut = practice[i];
+                if (count == (cut?.Hits ?? 0)) continue;
+                if (cut == null)
+                {
+                    float z = Station(i) * ((Ship?.length ?? 19f) / 19f);
+                    float x = Ship == null ? 2 : Ship.HalfWidth(z) - .16f;
+                    practice[i] = cut = new Hole { Index = Cuts.Count, Section = i,
+                        X = Side(i)*x, Y = Waterline-waterlineOffset-.19f, Z = z,
+                        Nx = Ship == null ? 0 : Side(i), Depth = .19f };
+                    Cuts.Add(cut);
+                }
+                ref var section = ref Sections[i];
+                if (section.RepairIndex == cut.Index) Stop(ref section);
+                if (count == 0)
+                {
+                    Openings[i].Remove(cut);
+                    if (cut.Patched) section.Patched = false;
+                    cut.Open = cut.Patched = false;
+                    cut.Fill = 0;
+                }
+                else if (count > cut.Hits && !cut.Open)
+                {
+                    Openings[i].Add(cut);
+                    cut.Open = true;
+                    cut.Patched = section.Patched = false;
+                }
+                cut.Hits = count;
+                cut.Changed = ++Revision;
+                UpdateHealth(i);
+                Measure(i);
+            }
+            PracticeHits = hits;
+        }
+
         internal int AtStation(float x,float y,float z)
         {
             if(Ship==null) return WithinReach(x,y,z);
@@ -180,18 +241,15 @@ namespace PirateGame.Shipwright
             if (Lost || strength <= 0 || !impacts.Add(id)) return false;
             ref var s = ref Sections[index];
             Stop(ref s);
-            if(Ship==null) s.Health=(byte)Math.Max(0,s.Health-strength);
-            else
-            {
-                injury[index]=Math.Min(Ship.sectionHP,injury[index]+strength);
-                s.Health=(byte)(100-(100*injury[index]/Ship.sectionHP));
-            }
+            int capacity = Ship?.sectionHP ?? MaxHealth;
+            injury[index] = Math.Min(capacity, injury[index] + strength);
+            UpdateHealth(index);
             // Match the existing plank grouping tolerances, preserving the first strike's centre.
             Hole cut = null;
             float best = 1;
             foreach (var candidate in Cuts)
             {
-                if (candidate.Section != index) continue;
+                if (candidate.Section != index || candidate == practice?[index]) continue;
                 float dx = candidate.X - x, dy = candidate.Y - y, dz = candidate.Z - z;
                 float distance = (dx*dx + dz*dz)/.16f + dy*dy/.0784f;
                 if (distance >= best) continue;

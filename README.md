@@ -34,6 +34,7 @@ Choose **Single Player**. Look left for practice targets or sail straight ahead 
 
 - Move with **WASD**. Press **E** to take or leave a station.
 - At the wheel, adjust sail with **W/S** and steer with **A/D**.
+- Press **Shift+D** for [Developer Options](docs/wind-and-sea.md). Adjust wind or cycle practice damage with **H** in solo play. In co-op the panel shows the server’s wind.
 - Aim cannons with the mouse and left-click to fire.
 - Below deck, hold **E** to patch a leak or **Q** to bail.
 - Press **Esc** → **Keys** for more controls.
