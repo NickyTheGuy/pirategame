@@ -12,15 +12,24 @@ namespace PirateGame
         Sailing sailing = new();
         internal bool Piloting => Playing && sailing.Ship.Pilot != 0 && sailing.Ship.Pilot == LocalId;
         internal bool FocusedHelm => Playing && !Carrying && !CargoUsed && !BoardingActive && !StationLocked && sailing.Ship.Pilot == 0 &&
-            Sailing.Near(LocalFeet) && view.WheelInSight(eyes.transform);
+            sailing.AtWheel(LocalFeet) && (sailing.Hull?.LookingAtWheel(eyes.transform) ?? view.WheelInSight(eyes.transform));
 
-        static readonly Vector3 HelmStance = new(0, .45f, -9.565f);
+        static readonly Vector3 HelmStance=new(0,.45f,-9.565f);
+        Vector3 PilotStance => sailing.Hull?.helm ?? HelmStance;
         float orbit, elevation, heartbeat;
         int lastDirection;
         bool chase;
         Sailing.State display;
         internal Ocean.Frame Sea { get; private set; } = new(new Sailing.State());
-        internal Ocean.Frame AuthorityFrame => new(sailing.Ship);
+        internal Ocean.Frame AuthorityFrame
+        {
+            get
+            {
+                var ship=sailing.Ship;
+                if(!OnJackal && view) ship.Motion.x+=view.WaterlineOffset;
+                return new Ocean.Frame(ship);
+            }
+        }
         internal Sailing.State SailingSnapshot => sailing.Ship;
         bool aligned;
 
@@ -47,15 +56,15 @@ namespace PirateGame
         void ApplyHelm(ulong id, Sailing.Request request)
         {
             if (cargo.Load(id)!=null || BoardingActive || Hull.Lost || !crew.TryGetValue(id, out var sailor) || sailor.Health.Disabled || Battery.Held(id) >= 0 ||
-                (request.Order == Order.Take && Blocked(id,HelmStance,HelmStance)) ||
+                (request.Order == Order.Take && OnJackal && Blocked(id,PilotStance,PilotStance)) ||
                 !sailing.Apply(id, sailor.Pose.Feet, request)) return;
             if (request.Order != Order.Take && request.Order != Order.Release) return;
             if (request.Order == Order.Take)
             {
                 sailor.BeforeHelm = sailor.Pose.Feet;
-                sailor.Pose.Feet = HelmStance;
+                sailor.Pose.Feet = PilotStance;
             }
-            else if (!Blocked(id,sailor.BeforeHelm,sailor.BeforeHelm)) sailor.Pose.Feet = sailor.BeforeHelm;
+            else if (!OnJackal || !Blocked(id,sailor.BeforeHelm,sailor.BeforeHelm)) sailor.Pose.Feet = sailor.BeforeHelm;
             Hull.Release(id);
             sailor.Input.Move = Vector2.zero;
             sailor.Input.Buttons = 0;
@@ -104,7 +113,9 @@ namespace PirateGame
             display.Heading = Mathf.LerpAngle(display.Heading, ship.Heading, blend);
             display.Motion = Vector3.Lerp(display.Motion, ship.Motion, blend);
             display.Seconds = Mathf.Lerp(display.Seconds, ship.Seconds, blend);
-            Sea = new Ocean.Frame(display);
+            var frame=display;
+            frame.Motion.x+=view.WaterlineOffset;
+            Sea = new Ocean.Frame(frame);
             view.ShowVoyage(ship, Sea, Piloting && !MenuVisible && !Hull.Lost);
             if (solo && windward) windward.Follow(Sea);
             if (!crew.TryGetValue(LocalId, out var me)) return;
@@ -133,15 +144,16 @@ namespace PirateGame
                 elevation = 19;
                 if (!me.Model) me.Figure = view.MakeSailor(LocalId, me.Pose.Feet);
                 me.Model.gameObject.SetActive(true);
-                me.Model.SetPositionAndRotation(HelmStance, Quaternion.identity);
+                me.Model.SetPositionAndRotation(PilotStance, Quaternion.identity);
             }
             if (!chase) return;
-            float speed = ship.Speed / Sailing.FullSpeed;
-            float distance = Mathf.Lerp(29, 37, speed);
+            float speed = ship.Speed / (sailing.Hull?.speed ?? Sailing.FullSpeed);
+            float size = (sailing.Hull?.length ?? 19f)/19f;
+            float distance = Mathf.Lerp(29,37,speed)*size*(OnJackal ? 1 : 1.14f);
             // Stabilize the chase view against the sea. The gun sight stays rigidly on its bore.
             var level = Quaternion.Inverse(Sea.Rotation) * Quaternion.Euler(0, display.Heading, 0);
             var rotation = level * Quaternion.Euler(elevation, orbit, 0);
-            var position = level * Vector3.up * (4.5f - display.Motion.x * .65f) - rotation * Vector3.forward * distance;
+            var position = level * Vector3.up * ((OnJackal ? 4.5f : 6.6f)*size - display.Motion.x * .65f) - rotation * Vector3.forward * distance;
             float follow = 1 - Mathf.Exp(-10 * Time.deltaTime);
             eyes.fieldOfView = Mathf.Lerp(eyes.fieldOfView, 54, follow);
             eyes.transform.SetPositionAndRotation(Vector3.Lerp(eyes.transform.position, position, follow),

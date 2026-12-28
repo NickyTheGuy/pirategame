@@ -48,6 +48,24 @@ namespace PirateGame.Shipwright
             p.x>=-.34f && p.x<1 && Mathf.Abs(p.z-Rack.z)<1.64f;
 
         internal readonly List<Parcel> Items=new();
+        PirateHull hull;
+        internal Vector3 Shelf => hull?.Shelf ?? Rack;
+        internal Vector3 Berth(int slot) => hull==null ? Stowed(slot) : slot<Shelves ?
+            Shelf+Facing*PrizeHold.Berth(slot) : new Vector3(slot==Shelves ? -1 : 1,0,
+                hull.tier==2 ? -5.74f : hull.tier<5 ? -6.39f : -1.05f);
+        internal bool NearShelf(Vector3 feet) => hull==null ? ByRack(feet) :
+            Mathf.Abs(feet.y-Shelf.y)<.06f && Mathf.Abs(feet.z-Shelf.z)<1.66f &&
+            feet.x<Shelf.x && feet.x>Shelf.x-1.86f;
+
+        internal void Fit(PirateHull nextHull)
+        {
+            hull=nextHull;
+            // Only secured prizes travel. Preserve the same parcel, stock,
+            // reservation and source history, even when the rack moves.
+            foreach(var box in Items)
+                if(box.Home && box.Data.Slot>=0) Stow(box);
+        }
+
         readonly int[] generation=new int[PatrolBrig.Count], taken=new int[PatrolBrig.Count];
         internal int Revision { get; private set; }
         int next;
@@ -78,7 +96,7 @@ namespace PirateGame.Shipwright
         {
             var box=Find(id);
             if(box==null || box.Data.Place!=Stowage.Rack || box.Data.Revision!=revision ||
-                !ByRack(feet) || !bag.TakeFrom(box.Contents,slot,single)) return false;
+                !NearShelf(feet) || !bag.TakeFrom(box.Contents,slot,single)) return false;
             box.Data.Revision=++Revision;
             return true;
         }
@@ -87,7 +105,7 @@ namespace PirateGame.Shipwright
         {
             var box=Find(id);
             if(box==null || box.Data.Place!=Stowage.Rack || box.Data.Revision!=revision ||
-                !ByRack(feet) || !box.Empty || !Inventory.RecoverPlanks(box.PlankYield,bag,chest)) return false;
+                !NearShelf(feet) || !box.Empty || !Inventory.RecoverPlanks(box.PlankYield,bag,chest)) return false;
             Items.Remove(box);
             foreach(var other in Items) other.Deferred=false;
             Revision++;
@@ -124,7 +142,7 @@ namespace PirateGame.Shipwright
                 if(i==Shelves && best>=0) break;
                 if((used&(1<<i))!=0) continue;
                 if(!near.HasValue) return i;
-                var offset=Stowed(i)-near.Value;
+                var offset=Berth(i)-near.Value;
                 // Both tiers of a column are accessible from the same stance.
                 float d=offset.x*offset.x+offset.z*offset.z;
                 if(d>=distance) continue;
@@ -227,7 +245,7 @@ namespace PirateGame.Shipwright
             PutDown(box);
             ref var b=ref box.Data;
             b.Place=b.Slot<Shelves ? Stowage.Rack : Stowage.Deck;
-            b.Feet=Stowed(b.Slot);
+            b.Feet=Berth(b.Slot);
             b.Yaw=b.Slot<Shelves ? -90 : 180;
         }
         internal void Drop(Parcel box,Vector3 point,float yaw,bool aboard,bool plank=false)

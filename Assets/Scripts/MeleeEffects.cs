@@ -65,7 +65,7 @@ namespace PirateGame
                 foreach(var pair in crew) pair.Value.Display?.TraceEdge(steel);
                 if(fight.Active)
                 {
-                    for(int i=0;i<Crew.Capacity;i++)
+                    for(int i=0;i<Watch.Poses.Length;i++)
                         if(Cutting(Watch.Poses[i].Action) && !Watch.Poses[i].Health.Disabled)
                             displayHands.Body(i)?.TraceEdge(steel);
                     var guards=Range.Watch[fight.Ship];
@@ -82,7 +82,7 @@ namespace PirateGame
         // and crew sweeps as a voluntary step, including the other ship's crew.
         void StepMeleeCrew(float dt)
         {
-            for(int i=0;i<Crew.Capacity;i++)
+            for(int i=0;i<Watch.Poses.Length;i++)
             {
                 ref var hire=ref Watch.Poses[i];
                 if(hire.Recruit==0) continue;

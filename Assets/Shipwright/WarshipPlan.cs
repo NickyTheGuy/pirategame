@@ -45,6 +45,32 @@ namespace PirateGame.Shipwright
         internal Deck waist;
         internal int firstRifle;
         internal float Rail => waist.Rail(gate);
+        internal float Aisle => Mathf.Max(1.08f,Rail-2.62f);
+        // The ship's berth only identifies the formation slot. Its actual
+        // gun positions determine where the extra planks can land.
+        float[] crossings;
+        internal float Crossing(int index) => crossings[index];
+        void PlaceCrossings()
+        {
+            crossings=new float[4];
+            for(int i=0;i<crossings.Length;i++)
+            {
+                float centre=gate+(i-2)*2.95f;
+                crossings[i]=centre;
+                for(int j=0;j<35;j++)
+                {
+                    float z=centre+j*.05f*(j%2==0 ? -1 : 1);
+                    if(waist.Rail(z)<Aisle+.35f) continue;
+                    bool blocked=false;
+                    foreach(var box in waist.boxes)
+                        if(Mathf.Abs(box.x)+box.w*.5f+.06f>Aisle && Mathf.Abs(box.z-z)<box.l*.5f+.19f)
+                        { blocked=true; break; }
+                    if(blocked) continue;
+                    crossings[i]=z;
+                    break;
+                }
+            }
+        }
         internal float Rise => Ocean.Level-water;
         internal float Span => Mathf.Max(2.2f,(Rise-Boarding.RailHeight)*1.65f+.65f);
         static WarshipPlan[] library;
@@ -58,6 +84,7 @@ namespace PirateGame.Shipwright
                 {
                     library[p.code]=p;
                     p.waist=Array.Find(p.decks,d=>d.id==1);
+                    p.PlaceCrossings();
                     p.firstRifle=Array.FindIndex(p.posts,h=>h.role==PatrolRange.WatchRole.Rifleman);
                     p.sections=new Vector2[8];
                     for(int i=0;i<8;i++){

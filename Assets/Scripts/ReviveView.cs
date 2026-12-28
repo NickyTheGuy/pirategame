@@ -27,7 +27,7 @@ namespace PirateGame
                     return new RumTarget(face,Quaternion.Euler(-90,player.Pose.Yaw,0),helper);
                 }
             }
-            else for(int i=0;i<Crew.Capacity;i++)
+            else for(int i=0;i<Watch.Poses.Length;i++)
                 if(aid.Target==CrewWatch.Id(i)) patient=displayHands.Body(i);
             if(patient==null) return new RumTarget(helper,Quaternion.identity,helper);
             return patient.TurnForRum(aid.Seconds,helper);
@@ -86,7 +86,7 @@ namespace PirateGame
                 }
                 model?.OfferRum(time,target,local ? eyes.transform : null);
             }
-            for(int i=0;i<Crew.Capacity;i++)
+            for(int i=0;i<Watch.Poses.Length;i++)
             {
                 var model=displayHands.Body(i);
                 if(model==null) continue;

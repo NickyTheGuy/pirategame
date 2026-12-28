@@ -75,7 +75,7 @@ namespace PirateGame
             return false;
         }
 
-        readonly CrewPath[] hirePaths=new CrewPath[Crew.Capacity];
+        CrewPath[] hirePaths=new CrewPath[Crew.Capacity];
         CrewPath captainPath;
         CrewPath[] guardPaths;
 
@@ -110,6 +110,10 @@ namespace PirateGame
                     {
                         if(!crossing.Floor(to,out to.y) || Mathf.Abs(to.y-from.y)>.24f) return false;
                     }
+                    else if(!session.OnJackal)
+                    {
+                        if(!session.deckWalk.Clear(to.x,to.z,from.y)) return false;
+                    }
                     else if(DeckLayout.Opening(to.x,to.z) ||
                         !DeckLayout.Clear(to.x,to.z,from.y<0,session.Battery.EmptyMask)) return false;
                 }
@@ -122,7 +126,7 @@ namespace PirateGame
             var passage=new Passage(this,id,guard);
             if(guard>=0) return guardPaths[guard].Step(passage,from,goal,distance);
             if(id==fight.Captain) return captainPath.Step(passage,from,goal,distance);
-            int slot=id==CrewWatch.Id(0) ? 0 : 1;
+            int slot=CrewWatch.Berth(id);
             return hirePaths[slot].Step(passage,from,goal,distance);
         }
 
@@ -186,7 +190,8 @@ namespace PirateGame
 
         void Respawn(ulong id, Sailor sailor)
         {
-            sailor.Pose = new Pose { Feet = FreeSpawn(id,DeckLayout.Spawn(id)) };
+            sailor.Pose = new Pose { Feet = sailing.Hull?.spawn ?? FreeSpawn(id,DeckLayout.Spawn(id)) };
+            if(!OnJackal) deckWalk=new PirateWalk(sailing.Hull,null,Outfit);
             sailor.Motion = new DeckLayout.Motion { Blocked = (from,to) => Blocked(id,from,to) };
             sailor.Health = default;
             sailor.Kick = default;
@@ -198,6 +203,12 @@ namespace PirateGame
             var delta = sailor.Health.Step(dt);
             sailor.Input = new() { Yaw=sailor.Pose.Yaw };
             if (sailor.Health.Dead) return;
+            if(!OnJackal)
+            {
+                deckWalk.Crossing=crossing;
+                deckWalk.Step(ref sailor.Pose.Feet,Vector3.zero,0,dt,delta);
+                return;
+            }
             sailor.Motion.Step(ref sailor.Pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);
         }
     }

@@ -120,6 +120,26 @@ namespace PirateGame.Shipwright
             Fit(new Refit());
         }
 
+        internal PirateHull Ship;
+        readonly int[] injury=new int[Count];
+        internal void FitFleet(FleetFit fit)
+        {
+            PatchSeconds=fit.Has(Part.Workshop) ? 3 : 4;
+            StrokeVolume=fit.Has(Part.Pumps) ? 14 : 10;
+        }
+        internal int AtStation(float x,float y,float z)
+        {
+            if(Ship==null) return WithinReach(x,y,z);
+            if(Math.Abs(y+2.49f)>.02f) return -1;
+            return Zone(x,z*19/Ship.length);
+        }
+        internal bool Reach(Hole cut,float x,float y,float z)
+        {
+            if(Ship==null) return CanReach(cut,x,y,z);
+            if(!cut.Open || Math.Abs(y+2.49f)>.02f) return false;
+            return Math.Abs(x-cut.X)<3 && Math.Abs(z-cut.Z)<2.5f;
+        }
+
         public void Fit(Refit plan)
         {
             var stats = plan.Totals();
@@ -144,6 +164,11 @@ namespace PirateGame.Shipwright
         public bool Hit(ulong id, float x, float z, int strength, float y = -1.59f,
             float normalPower = 0, float aboveSea = 0, float nx = 0, float ny = 0, float nz = 0)
         {
+            if(Ship!=null)
+            {
+                if(Math.Abs(x)>Ship.beam*.6f || Math.Abs(z)>Ship.length*.55f) return false;
+                return Strike(id,Zone(x,z*19/Ship.length),x,z,strength,y,normalPower,aboveSea,nx,ny,nz);
+            }
             if (!(Math.Abs(x) <= 3 && z >= -10.5f && z <= 8.5f)) return false;
             return Strike(id,Zone(x,z),x,z,strength,y,normalPower,aboveSea,nx,ny,nz);
         }
@@ -155,7 +180,12 @@ namespace PirateGame.Shipwright
             if (Lost || strength <= 0 || !impacts.Add(id)) return false;
             ref var s = ref Sections[index];
             Stop(ref s);
-            s.Health = (byte)Math.Max(0, s.Health - strength);
+            if(Ship==null) s.Health=(byte)Math.Max(0,s.Health-strength);
+            else
+            {
+                injury[index]=Math.Min(Ship.sectionHP,injury[index]+strength);
+                s.Health=(byte)(100-(100*injury[index]/Ship.sectionHP));
+            }
             // Match the existing plank grouping tolerances, preserving the first strike's centre.
             Hole cut = null;
             float best = 1;
@@ -245,7 +275,7 @@ namespace PirateGame.Shipwright
             {
                 if (aimed == 0)
                 {
-                    target = WithinReach(x, y, z);
+                    target = AtStation(x,y,z);
                     if (target >= 0)
                         foreach (var hole in Openings[target])
                             if (chosen == null || hole.Y < chosen.Y) chosen = hole;
@@ -253,7 +283,7 @@ namespace PirateGame.Shipwright
                 else if (aimed > 0 && aimed <= Cuts.Count)
                 {
                     var hole = Cuts[aimed - 1];
-                    if (CanReach(hole, x, y, z))
+                    if (Reach(hole, x, y, z))
                     {
                         chosen = hole;
                         target = hole.Section;
@@ -287,7 +317,7 @@ namespace PirateGame.Shipwright
                 return false;
             }
 
-            if ((input & Bail) == 0 || (input & Repair) != 0 || Math.Abs(y - Floor) > .01f || Water <= 0)
+            if ((input & Bail) == 0 || (input & Repair) != 0 || Math.Abs(y - (Ship==null ? Floor : -2.49f)) > .01f || Water <= 0)
             {
                 strokes.Remove(sailor);
                 return false;

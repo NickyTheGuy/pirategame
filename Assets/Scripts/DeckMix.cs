@@ -26,7 +26,7 @@ namespace PirateGame
             readonly DeckSession d;
             readonly Dictionary<string,AudioClip> clips=new();
             readonly AudioSource[] voices=new AudioSource[24];
-            readonly StepTrack[] hands=new StepTrack[Crew.Capacity];
+            StepTrack[] hands=new StepTrack[Crew.Capacity];
             StepTrack[] guards;
             BoardingDeck deck,previous;
             bool paused,ready,boarding;
@@ -57,7 +57,7 @@ namespace PirateGame
             // At the helm the camera pulls 29–37 metres behind the ship. Keep
             // positions relative to the pilot, preserving the current view's pan.
             Vector3 SourcePosition(Vector3 at) => d.Piloting ?
-                d.eyes.transform.position+at-(HelmStance+Vector3.up*EyeHeight) : at;
+                d.eyes.transform.position+at-(d.PilotStance+Vector3.up*EyeHeight) : at;
 
             AudioSource Play(string name,Vector3 at,float gain,float pitch=1,bool local=false,float range=16)
             {
@@ -128,7 +128,7 @@ namespace PirateGame
                 track.Distance-=stride;
                 float pitch=1+((++track.Count*3)%7-3)*.019f;
                 float across=feet.x*deck.Fight.Side;
-                bool plank=deck.Fight.Bridged && across>Boarding.Rail && across<deck.End.x*deck.Fight.Side;
+                bool plank=deck.Fight.Bridged && !deck.Home(feet) && across<deck.Far(deck.PathAt(feet)).x*deck.Fight.Side;
                 bool below=(deck.Away(feet) && !plank ? deck.There(feet).y : feet.y)<-.8f;
                 string step=plank ? "Plank" : below ? "Hollow" : (track.Count%4) switch
                 {
@@ -201,7 +201,15 @@ namespace PirateGame
                 var f=d.fight;
                 previous=deck;
                 // Feet are in simulation space, independent of camera smoothing.
-                deck=f.Bridged ? new BoardingDeck(f,d.AuthorityFrame,d.Range.Brigs[f.Ship]) : default;
+                deck=f.Bridged ? new BoardingDeck(f,d.AuthorityFrame,d.Range.Brigs[f.Ship],d.gangways) : default;
+                if(hands.Length!=d.Watch.Poses.Length)
+                {
+                    // A smaller crew can leave the last speaker in reserve.
+                    if(speech) speech.Stop();
+                    speech=null;
+                    caller=0;
+                    hands=new StepTrack[d.Watch.Poses.Length];
+                }
                 FollowSpeaker();
                 foreach(var entry in d.crew) Human(entry.Key,entry.Value);
                 ShipSounds();

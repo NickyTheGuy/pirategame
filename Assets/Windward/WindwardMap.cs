@@ -109,7 +109,7 @@ namespace PirateGame
             return Mathf.Lerp(Mathf.Lerp(HeightAt(i,j),HeightAt(i+1,j),u-i),
                 Mathf.Lerp(HeightAt(i,j+1),HeightAt(i+1,j+1),u-i),v-j);
         }
-        internal void CheckShore(Vector2 previous,ref Sailing.State ship)
+        internal void CheckShore(Vector2 previous,ref Sailing.State ship,PirateHull hull=null)
         {
             var centre=Locate(ship.Position);
             float a=(ship.Heading+Bearing)*Mathf.Deg2Rad;
@@ -117,7 +117,8 @@ namespace PirateGame
             var side=new Vector2(forward.y,-forward.x);
             for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)
             {
-                if(Floor(centre+forward*(10*i)+side*(3*j)) < -2.5f)continue;
+                float bow=hull?.length*.48f ?? 10f, beam=hull?.beam*.5f ?? 3f;
+                if(Floor(centre+forward*(bow*i)+side*(beam*j)) < -2.5f)continue;
                 // Leave the wheel, canvas and turn rate alone so the crew can turn off a shoal.
                 ship.Position=previous;
                 return;

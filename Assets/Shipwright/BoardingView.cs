@@ -11,9 +11,15 @@ namespace PirateGame.Shipwright
         DeckSession deck;
         Transform rig;
         Transform board;
+        int lane;
+        readonly Transform[] racks=new Transform[4];
+        BoardingRoutes profile;
+        Transform head,tail;
+        BoardingRoutes.Path Route => profile.Paths[lane];
         float liftTime;
         int workingSide;
         Vector3 landing;
+        bool fixedPlank;
         Material iron,brass,oak,edge,glint;
         readonly MeshRenderer[] collars=new MeshRenderer[4];
         Mesh link;
@@ -90,7 +96,7 @@ namespace PirateGame.Shipwright
 
         void Rack(int index,int side,int slot)
         {
-            var rack=Child(rig,"Grapple rack",Boarding.Chain(side,slot));
+            var rack=racks[index]=Child(rig,"Grapple rack",Boarding.Chain(side,slot));
             Bar(rack,new Vector3(-side*.12f,-.06f,0),new Vector3(.43f,.12f,.59f),oak);
             for(int j=-1;j<=1;j+=2)
             {
@@ -123,12 +129,13 @@ namespace PirateGame.Shipwright
             chains[index]=new Transform[86];
         }
 
-        internal void Initialize(DeckSession session,Transform ship)
+        internal void Initialize(DeckSession session,Transform ship,int path=-1)
         {
             deck=session;
+            lane=path;
             rig=Child(transform,"Boarding gear");
             // Preserve the Jackal deck axes even on a mirrored hull import.
-            rig.SetParent(ship,true);
+            if(lane<0) rig.SetParent(ship,true);
             iron=Paint("Blackened iron",new Color32(62,73,88,255),.62f);
             brass=Paint("Brass binding",new Color32(243,163,53,255),.55f);
             glint=Paint("Ready grapple",Color.white,.66f);
@@ -141,8 +148,19 @@ namespace PirateGame.Shipwright
             link=Link();
             for(int i=0;i<4;i++) Rack(i,i<2 ? -1 : 1,i%2);
             FitPlank();
-            FitSteps(-1);
-            FitSteps(1);
+            if(lane<0)
+            {
+                FitSteps(-1);
+                FitSteps(1);
+                for(int j=0;j<4;j++) gameObject.AddComponent<BoardingView>().Initialize(session,ship,j);
+            }
+            else
+            {
+                rig.name="Boarding lane "+(lane+1);
+                head=Ramp();
+                tail=Ramp();
+                rig.gameObject.SetActive(false);
+            }
             sound=rig.gameObject.AddComponent<AudioSource>();
             sound.playOnAwake=false;
             chain=Resources.Load<AudioClip>("Boarding/Chain");
@@ -212,13 +230,36 @@ namespace PirateGame.Shipwright
             }
         }
 
+        Transform Ramp()
+        {
+            var root=Child(rig,"Boarding steps");
+            Bar(root,new Vector3(0,-.08f,.5f),new Vector3(1.045f,.108f,1),oak);
+            for(int j=0;j<7;j++)
+            {
+                float t=(j+.5f)/7;
+                Bar(root,new Vector3(0,-.014f,t),new Vector3(1.04f,.046f,.066f),edge);
+                for(int side=-1;side<=1;side+=2)
+                    Bar(root,new Vector3(side*.425f,.014f,t),new Vector3(.044f,.012f,.026f),brass);
+            }
+            return root;
+        }
+        static void Span(Transform ramp,Vector3 a,Vector3 b)
+        {
+            ramp.localPosition=a;
+            ramp.localRotation=Quaternion.LookRotation(b-a);
+            ramp.localScale=new Vector3(1,1,(b-a).magnitude+.04f);
+        }
+
         void Plank(in Boarding f,in BoardingDeck span)
         {
             if(f.Stage==Phase.Lay || f.Bridged)
             {
                 workingSide=f.Side;
                 liftTime=f.Bridged ? Boarding.PlankSeconds : f.Clock;
-                landing=span.End-f.Near;
+                // Keep the original Jackal plank rigid on the practice brigs.
+                // Remember which board is returning after the order clears.
+                fixedPlank=lane<0 && f.Plan==null;
+                landing=lane<0 ? span.End-f.Near : span.Far(lane)-span.Near(lane);
             }
             else if(liftTime>0)
             {
@@ -230,10 +271,17 @@ namespace PirateGame.Shipwright
             var lift=new Boarding.Lift(liftTime);
             // The same end always points to starboard, even on the return trip.
             int side=workingSide;
-            var carried=lift.Position(side);
-            float length=Mathf.Max(Boarding.Length,landing.magnitude+.22f);
+            var carried=lane<0 ? lift.Position(side) : Route.Carry(side,lift);
+            var near=lane<0 ? new Vector3(side*Boarding.Rail,Boarding.RailHeight,Boarding.Lane) : Route.Near(side);
+            var rest=near+(fixedPlank ? landing.normalized*Boarding.Length : landing)*.5f;
+            float length=fixedPlank ? Boarding.Length :
+                lane<0 ? Mathf.Max(Boarding.Length,landing.magnitude+.22f) : landing.magnitude+.10f;
             board.localScale=new Vector3(1,1,Mathf.Lerp(Boarding.Length,length,lift.Throw));
-            var rest=new Vector3(side*Boarding.Rail,Boarding.RailHeight,Boarding.Lane)+landing*.5f;
+            if(lane>=0 && f.Bridged)
+            {
+                Span(head,Route.Base(side),span.Near(lane));
+                Span(tail,span.Far(lane),span.Entry(lane));
+            }
             float arc=4*lift.Throw*(1-lift.Throw);
             board.localRotation=Quaternion.Slerp(lift.Rotation(side),Quaternion.LookRotation(landing*side),
                 Mathf.SmoothStep(0,1,lift.Throw));
@@ -267,19 +315,36 @@ namespace PirateGame.Shipwright
         {
             if(!deck) return;
             var f=deck.ActionAboard;
+            if(lane<0 && !deck.OnJackal) return;
+            if(lane>=0)
+            {
+                bool show=deck.Playing && deck.gangways!=null && lane<deck.gangways.Paths.Length;
+                if(show!=rig.gameObject.activeSelf) rig.gameObject.SetActive(show);
+                if(!show) return;
+                if(profile!=deck.gangways)
+                {
+                    profile=deck.gangways;
+                    liftTime=0;
+                    previous=Phase.Free;
+                    for(int i=0;i<4;i++) racks[i].localPosition=Route.Chain(i<2 ? -1 : 1,i%2);
+                }
+                board.gameObject.SetActive(f.Stage==Phase.Lay || f.Bridged || liftTime>0);
+                head.gameObject.SetActive(f.Bridged);
+                tail.gameObject.SetActive(f.Bridged);
+            }
             int sideInReach=deck.InRangeSide;
             if(sideInReach!=0) glint.SetColor("_EmissionColor",new Color(1,.55f,.09f)*(1.6f+Mathf.Sin(deck.Sea.Time*4)));
-            var span=f.Active ? new BoardingDeck(f,deck.Sea,deck.Range.Brigs[f.Ship]) : default;
+            var span=f.Active ? new BoardingDeck(f,deck.Sea,deck.Range.Brigs[f.Ship],deck.gangways) : default;
             if(f.Stage!=previous)
             {
                 released=false;
-                if(f.Finished && f.Clock<.6f) sound.PlayOneShot(cheer,.84f);
-                if(f.Stage==Phase.Storm && f.Clock<.6f) sound.PlayOneShot(land,.75f);
+                if(lane<=0 && f.Finished && f.Clock<.6f) sound.PlayOneShot(cheer,.84f);
+                if(lane<=0 && f.Stage==Phase.Storm && f.Clock<.6f) sound.PlayOneShot(land,.75f);
                 previous=f.Stage;
             }
             if(f.Stage==Phase.Cast && !released && f.Clock>=Boarding.Windup)
             {
-                sound.PlayOneShot(chain,.93f);
+                if(lane<=0) sound.PlayOneShot(chain,.93f);
                 released=true;
             }
             for(int i=0;i<4;i++)
@@ -287,7 +352,7 @@ namespace PirateGame.Shipwright
                 int side=i<2 ? -1 : 1,slot=i%2;
                 var collar=side==sideInReach ? glint : brass;
                 if(collars[i].sharedMaterial!=collar) collars[i].sharedMaterial=collar;
-                var a=Boarding.Chain(side,slot)+Vector3.up*.14f;
+                var a=racks[i].localPosition+Vector3.up*.14f;
                 var hook=hooks[i];
                 var linkInHand=haulingLink[i];
                 linkInHand.gameObject.SetActive(false);
@@ -303,9 +368,9 @@ namespace PirateGame.Shipwright
                     DrawChain(i,a,a,0);
                     continue;
                 }
-                var end=span.Here(f.Hook(slot));
+                var end=span.Here(lane<0 ? f.Hook(slot) : profile.Hook(f,lane,slot));
                 float travel=caught ? 1 : Mathf.Clamp01((f.Clock-Boarding.Windup)/Boarding.Flight);
-                var worker=deck.Caster(slot);
+                var worker=deck.Caster(lane<0 ? slot : 2*lane+slot);
                 if(!caught && f.Clock<=Boarding.Windup)
                 {
                     hook.localRotation=facing*PirateModel.HookAngle(f.Clock);
@@ -326,7 +391,7 @@ namespace PirateGame.Shipwright
                 else
                 {
                     // A late join can start mid-flight without a sampled wrist.
-                    var start=held[i] ? releasePoint[i] : f.Station(slot)+new Vector3(side*.72f,1.64f,-side*.21f);
+                    var start=held[i] ? releasePoint[i] : (lane<0 ? f.Station(slot) : Route.Station(side,slot))+new Vector3(side*.72f,1.64f,-side*.21f);
                     hook.localPosition=Vector3.Lerp(start,end,travel)+Vector3.up*(6.3f*travel*(1-travel));
                     hook.localRotation=Quaternion.Slerp(held[i] ? releaseTurn[i] : facing*PirateModel.HookAngle(Boarding.Windup),
                         Quaternion.LookRotation(end-a),travel)*Quaternion.Euler(360*travel,0,60*travel);
