@@ -844,7 +844,7 @@ namespace PirateGame.Gunnery
             if(staffed || state.Owner!=0 || state.Remaining<=0) gun.crewReload=staffed;
             if(t<GunCycle.Reload && (gun.crewReload || british))
             {
-                var pose=new GunLoading(gun.bed.localPosition,state,reload,reach);
+                var pose=new GunLoading(gun.bed.localPosition,state,reload,reach,pirate:!british);
                 yaw=pose.Traverse;
                 travel=pose.Recoil;
                 gun.bed.localRotation=british ? GunBattery.Bore(index,yaw,0) : session.Battery.Axis(index,yaw,0);

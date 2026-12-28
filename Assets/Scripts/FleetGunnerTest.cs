@@ -147,7 +147,8 @@ namespace PirateGame
             yield return new WaitForSeconds(.8f);
             gunCrewStudy=true;
             bool ropes=HasFlag("-ropeStudy");
-            bool film=HasFlag("-gunCrewFrames") || ropes;
+            bool footwork=HasFlag("-crewClearance");
+            bool film=HasFlag("-gunCrewFrames") || ropes || footwork;
             Time.captureFramerate=24;
             var end=new WaitForEndOfFrame();
             var guns=GetComponent<GunView>();
@@ -196,9 +197,9 @@ namespace PirateGame
                 for(int k=-16;k<=198;k++)
                 {
                     float t=k/24f;
-                    bool save=(ropes && k==-1) || k==6 || k==53 || k==105 || k==150 || k==168 || k==178 || k==191;
+                    bool save=((ropes || footwork) && k==-1) || k==6 || k==53 || k==105 || k==150 || k==168 || k==178 || k==191;
                     bool record=film && (code==19 || code==(ropes ? 11 : 0));
-                    if(!record && k>=0 && !save && k%5!=0) continue;
+                    if(!footwork && !record && k>=0 && !save && k%5!=0) continue;
                     state.Remaining=k<0 ? 0 : Mathf.Max(0,GunCycle.Reload-t);
                     state.Shot=k<0 ? 0u : 1u;
                     if(pirate) Battery.Guns[index]=state;
@@ -216,7 +217,7 @@ namespace PirateGame
                     {
                         pushed=true;
                         foreach(int sign in new[]{1,-1})
-                            press=Mathf.Max(press,Vector3.Distance(model.Wardrobe.ShaftContact(sign>0),
+                            press=Mathf.Max(press,Vector3.Distance(model.Wardrobe.PalmContact(sign>0),
                                 model.Root.parent.TransformPoint(load.Cheek(sign))));
                     }
                     if(save || record)
@@ -233,12 +234,72 @@ namespace PirateGame
                                 : new Vector3(-side*2.23f,.84f,-1.47f));
                             aim=pivot+bed*new Vector3(g.bow ? .24f : -side*.25f,-.24f,-.57f);
                         }
+                        if(footwork)
+                        {
+                            if(!pirate) eye=pivot+bed*new Vector3(-side*1.43f,2.44f,-2.89f);
+                            aim=pivot+bed*new Vector3(side*.56f,-.16f,-1.09f);
+                            if(k>=156)
+                            {
+                                eye=pivot+bed*new Vector3(side*1.32f,1.09f,.17f-load.Recoil);
+                                aim=pivot+bed*new Vector3(side*.37f,-.20f,-.72f-load.Recoil);
+                            }
+                            if(g.bow) eye+=bed*Vector3.up;
+                        }
                         if(save) CrewPlaytest.Picture(view,$"PG-Test-Gun{code}-{k}",Here(eye),Here(aim),1600);
                         if(record) CrewPlaytest.Picture(view,$"Drill/Deck{frame++:0000}",Here(eye),Here(aim));
                     }
                 }
                 Debug.Log($"PG-Test gun study {code} staff {gap*1000:F2} mm across {samples} samples, push {press*1000:F2} mm");
                 Verify(gap<.015f && press<.015f && samples>0 && pushed,"hands at both tools "+code);
+                if(footwork && (pirate || code==19))
+                {
+                    // Reproduce a sustained turn at the safe early handoff.
+                    // The old gun stays fully run in. The pose on the wire
+                    // starts from the firing post, away from the visual feet.
+                    int side=pirate ? GunLoading.Jackal(Battery,0).Side : Range.Loading(Enemy,index).Side;
+                    float min=float.MaxValue;
+                    for(int k=-12;k<48;k++)
+                    {
+                        state.Remaining=GunCycle.Reload-2.65f;
+                        var step=Vector3.right*Mathf.Min(pirate ? .94f : 4.2f,Mathf.Max(k,0)*CrewWatch.SprintSpeed/24);
+                        if(pirate)
+                        {
+                            state.Owner=k<0 ? CrewWatch.Id(0) : 0;
+                            Battery.Guns[index]=state;
+                            if(k>=0)
+                            {
+                                Watch.Poses[0].Action=k<8 ? TaskAtSea.Walk : TaskAtSea.Ready;
+                                Watch.Poses[0].Feet=home+step;
+                                Watch.Poses[0].Facing=90;
+                            }
+                        }
+                        else
+                        {
+                            Enemy.Guns[index]=state;
+                            if(k>=0)
+                            {
+                                Range.Watch[slot][worker].Action=TaskAtSea.Walk;
+                                Range.Watch[slot][worker].Gun=-1;
+                                Range.Watch[slot][worker].Facing=90;
+                                Range.Watch[slot][worker].Feet=home+step;
+                            }
+                        }
+                        yield return end;
+                        var m=pirate ? displayHands.Body(0) : guns.WatchModel(slot,worker);
+                        var p=m.Root.localPosition-pivot;
+                        float travel=pirate ? GunLoading.Jackal(Battery,0).Recoil : Range.Loading(Enemy,index).Recoil;
+                        float rear=travel+(pirate ? 1.04f : .76f*g.scale);
+                        // The working lane opens into the aisle past the rear wheel.
+                        if(k>=0) min=Mathf.Min(min,Mathf.Max(Mathf.Abs(p.z)-.86f,p.x-rear-.25f));
+                        var eye=pivot+(pirate ? new Vector3(1.48f,1.44f,side*3.26f) : new Vector3(2.12f,3.78f,side*1.55f));
+                        var at=pivot+new Vector3(1.75f,-.33f,side*.24f);
+                        if(k==0 || k==8 || k==14 || k==25 || k==36)
+                            CrewPlaytest.Picture(view,$"PG-Test-Turn{code}-{k}",Here(eye),Here(at),1600);
+                        CrewPlaytest.Picture(view,$"Drill/Deck{frame++:0000}",Here(eye),Here(at));
+                    }
+                    Debug.Log($"PG-Test {code} clear of working side or aft of gun by {min:F3} m");
+                    Verify(min>0,"detour round the paused carriage "+code);
+                }
                 if(pirate)
                 {
                     Battery.Guns[0]=default;

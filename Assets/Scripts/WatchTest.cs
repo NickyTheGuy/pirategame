@@ -22,16 +22,17 @@ namespace PirateGame
                 var left=System.Array.Find(bones,b=>b.name=="LeftLowerArm");
                 var right=System.Array.Find(bones,b=>b.name=="RightLowerArm");
                 float clearance=float.PositiveInfinity;
+                float palmError=0;
                 float peak=0;
                 float when=0;
                 foreach(var part in new[]{ Part.Light,Part.Long,Part.Heavy })
                 for(int station=0;station<4;station++)
-                for(int tick=140;tick<=360;tick+=2)
+                for(int tick=140;tick<=398;tick+=2)
                 {
                     float duration=station%2==0 ? GunCycle.Reload : 6.4f;
                     state.Remaining=duration*(1-tick*.02f/GunCycle.Reload);
                     var load=new GunLoading(GunBattery.Pivot(station),state,duration,
-                        GunBattery.Reach*ShipFittings.BarrelScale(part).x);
+                        GunBattery.Reach*ShipFittings.BarrelScale(part).x,pirate:role!=4);
                     var post=GunBattery.Pivot(station);
                     post.y=0;
                     post.x-=GunBattery.Side(station)*1.48f;
@@ -45,6 +46,10 @@ namespace PirateGame
                     }
                     model.Follow(pose,0,.02f,load);
                     model.Wardrobe.Resolve();
+                    if(load.Push>.999f)
+                        for(int sign=-1;sign<=1;sign+=2)
+                            palmError=Mathf.Max(palmError,Vector3.Distance(model.Wardrobe.PalmContact(sign>0),
+                                transform.TransformPoint(load.Cheek(sign))));
                     if(tick==150 || tick==344) Verify(model.HandsAt(GunLoading.OpenHand),"hands open beside shaft");
                     if(load.Time<GunLoading.Lift || load.Time>GunLoading.SetDown) continue;
                     Verify(model.HandsAt(100),"all digits wrapped through both tamps");
@@ -62,7 +67,8 @@ namespace PirateGame
                     if(gap>peak) { peak=gap; when=load.Time; }
                 }
                 Debug.Log($"Grip check {model.Root.name}, worst {peak*1000:F1} mm at {when:F2} s");
-                Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm");
+                Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm, worst palm gap {palmError*1000:F2} mm");
+                Verify(palmError<.015f,"both palms on the carriage during runout");
                 Verify(clearance>0,"leading cuff clear of the muzzle");
                 worst=Mathf.Max(worst,peak);
                 Destroy(model.Root.gameObject);

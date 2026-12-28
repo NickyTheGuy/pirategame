@@ -317,6 +317,51 @@ namespace PirateGame.Shipwright
             }
         }
 
+        struct GunTransfer
+        {
+            Vector3 corner,aisle;
+            bool rounding;
+            internal bool Active { get; private set; }
+            internal void Start(in GunLoading gun,bool leaving)
+            {
+                corner=gun.AftCorner;
+                aisle=leaving ? gun.PushForward : default;
+                rounding=Active=true;
+            }
+            internal void LeaveAisle()=>aisle=default;
+            internal Vector3 Step(Vector3 from,Vector3 goal,float dt)
+            {
+                // On the little hulls the opposite firing post may actually
+                // be inside the parked gun. Stay beside its heel until clear.
+                if(aisle!=default)
+                {
+                    float along=Vector3.Dot(goal-corner,aisle);
+                    var away=Vector3.Cross(Vector3.up,aisle);
+                    float offset=Vector3.Dot(goal-corner,away);
+                    if(along<-.12f || Mathf.Abs(offset)>2.45f || Mathf.Abs(goal.y-corner.y)>.6f)
+                        aisle=default;
+                    else if(along>0)
+                        goal-=aisle*along;
+                }
+                if(!Active) return goal;
+                float budget=dt*CrewWatch.SprintSpeed*1.35f;
+                if(rounding)
+                {
+                    float distance=Vector3.Distance(from,corner);
+                    if(distance>budget) return Vector3.MoveTowards(from,corner,budget);
+                    budget-=distance;
+                    from=corner;
+                    rounding=false;
+                }
+                var p=Vector3.MoveTowards(from,goal,budget);
+                Active=p!=goal;
+                return p;
+            }
+        }
+        GunTransfer transfer;
+        bool onStation;
+        GunLoading previousLoad;
+
         // Stride advances by deck distance, independent of swell and render rate.
         internal void Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false,
             PatrolRange range=null,int ship=-1,Item weapon=Item.Empty,float firedAt=0,float elevation=0,float bladeSpace=0,bool react=true)
@@ -332,6 +377,8 @@ namespace PirateGame.Shipwright
             var from=Root.localPosition;
             if(!placed || reset || (post-target.Feet).sqrMagnitude>9)
             {
+                transfer=default;
+                onStation=working;
                 from=post=target.Feet;
                 heading=target.Facing;
                 velocity=default;
@@ -343,15 +390,35 @@ namespace PirateGame.Shipwright
             else if(dt>0)
             {
                 // An order or a hit may interrupt the stroke beside the muzzle.
-                if(!working) post=from;
+                if(!working && !onStation && !transfer.Active) post=from;
                 post=Vector3.SmoothDamp(post,target.Feet,ref velocity,.068f,Mathf.Infinity,dt);
                 stairs=Mathf.Clamp(velocity.y/2.1f,-1,1);
                 heading=Mathf.SmoothDampAngle(heading,target.Facing,ref turnSpeed,.105f,Mathf.Infinity,dt);
             }
-            // A gunner can finish crossing the deck partway through a volley.
-            // Blend out the last stride before taking the loading stance.
-            float approach=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.02f,.88f,walk));
-            Root.localPosition=working ? Vector3.Lerp(load.Feet(post),post,approach) : post;
+            // The replicated post is behind the gun even when a worker is
+            // standing by the muzzle. Never smooth straight through the barrel.
+            var goal=working ? load.Feet(post) : post;
+            if(working!=onStation)
+            {
+                if(working && load.Step>.2f && walk>.01f)
+                    transfer.Start(load,false);
+                else if(!working && previousLoad.Step>.02f)
+                    transfer.Start(previousLoad,true);
+            }
+            if(working && load.Step>.01f) transfer.LeaveAisle();
+            onStation=working;
+            previousLoad=load;
+            if(target.Action is not (TaskAtSea.Gun or TaskAtSea.Ready or TaskAtSea.Walk))
+                transfer=default;
+            Root.localPosition=transfer.Step(from,goal,dt);
+            if(transfer.Active)
+            {
+                working=false;
+                target.Action=TaskAtSea.Walk;
+                var dir=Root.localPosition-from;
+                if(dir.sqrMagnitude>.00001f)
+                    heading=Mathf.MoveTowardsAngle(heading,Mathf.Atan2(dir.x,dir.z)*Mathf.Rad2Deg,dt*540);
+            }
             if(target.Action==TaskAtSea.Plank && time-target.ActionStart>.16f)
             {
                 // Both carriers move with the same rigid timber. Smoothing
@@ -366,9 +433,9 @@ namespace PirateGame.Shipwright
             AdvanceStride(delta.magnitude,dt,Walking(target.Action));
             if(Walking(target.Action) && delta.sqrMagnitude>.000001f)
                 stepDirection=Quaternion.Inverse(forward)*delta.normalized;
-            Root.localRotation=working ? Quaternion.Slerp(forward,load.Facing,load.Step*(1-approach)) : forward;
+            Root.localRotation=working ? Quaternion.Slerp(forward,load.Facing,load.Step) : forward;
             var flinch=react ? Quaternion.Inverse(Root.localRotation)*target.Health.Flinch : default;
-            Pose(target.Action,time,dt,target.Reaction,load,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch,target.Lowered);
+            Pose(target.Action,time,dt,target.Reaction,working ? load : default,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch,target.Lowered);
             if(pirate && !uniform && target.Action is TaskAtSea.Walk or TaskAtSea.Ready && !target.Reaction.Active &&
                 weapon==Item.Empty && flinch==Vector3.zero && gettingUp<=0 && Mathf.Abs(stairs)<.08f)
                 pirate.Gait.Sample(Quaternion.Inverse(forward)*delta,dt,pace,walk,target.Lowered,WornStrap);
@@ -693,7 +760,7 @@ namespace PirateGame.Shipwright
 
         // A faster stride spends less time planted. The boot travels aft at
         // deck speed in contact, then returns with a higher heel.
-        void Step(Joint thigh,Joint shin,Joint shoe,float phase,float drop,float back,float moving,float lateral,float direction=1,float cross=0)
+        void Step(Joint thigh,Joint shin,Joint shoe,float phase,float drop,float back,float moving,float lateral,float direction=1,float cross=0,float brace=0)
         {
             float contact=.4f-.1f*run;
             float u=Mathf.Clamp01((phase-contact)/(1-contact));
@@ -721,15 +788,17 @@ namespace PirateGame.Shipwright
             // A high knee would pass through the barrels. Open the knee
             // around the actual hip-to-ankle line, preserving the boot target.
             // The four-pistol cut has two cases hanging below the others.
-            if(StrapCrouch>0)
+            if(StrapCrouch>0 || brace>0)
             {
                 float side=thigh.bone==legL.bone ? 1 : -1;
                 float spread=(WornStrap&7)==4 ? 54 : 22;
                 float swivel=spread+.85f*Mathf.Atan2(forward,down)*Mathf.Rad2Deg;
                 var foot=shoe.bone.rotation;
                 var axis=thigh.bone.position-shoe.bone.position;
-                thigh.bone.rotation=Quaternion.AngleAxis(side*StrapCrouch*Mathf.Clamp(swivel,0,97),axis)*thigh.bone.rotation;
-                shoe.bone.rotation=Quaternion.AngleAxis(side*StrapCrouch*spread*.4f,Root.up)*foot;
+                // Open the knees along the gun while leaning over the lines.
+                float angle=Mathf.Max(StrapCrouch*Mathf.Clamp(swivel,0,97),brace*78);
+                thigh.bone.rotation=Quaternion.AngleAxis(side*angle,axis)*thigh.bone.rotation;
+                shoe.bone.rotation=Quaternion.AngleAxis(side*Mathf.Max(StrapCrouch*spread*.4f,brace*22),Root.up)*foot;
             }
         }
 
@@ -858,9 +927,9 @@ namespace PirateGame.Shipwright
             // of the rammer. Short steps flank the carriage on the way in/out.
             float handling=Mathf.Max(load.Grip,load.Seat);
             float stride=4*load.Step*(1-load.Step);
-            drop=Mathf.Lerp(drop,.089f+.043f*load.Drive+.036f*braceIn+.11f*duck,handling)+.04f*stride*bounce;
+            drop=Mathf.Lerp(drop,.128f+.023f*load.Drive+.036f*braceIn+.11f*duck,handling)+.04f*stride*bounce;
             shift=Mathf.Lerp(shift,load.Shift-.043f*braceIn*load.Side,handling);
-            back=Mathf.Lerp(back,.015f,handling);
+            back=Mathf.Lerp(back,-.215f,handling);
             // Allow room for the gunner's bandolier while picking up the shaft.
             float pickup=working
                 ? Ramp(1.84f,2.27f)-Ramp(3.48f,3.96f)+Ramp(6.08f,6.5f)-Ramp(7.14f,7.47f) : 0;
@@ -868,9 +937,9 @@ namespace PirateGame.Shipwright
             drop+=.025f*pickup;
             if(working)
             {
-                shift+=.102f*load.Drive*load.Side;
-                drop=Mathf.Lerp(drop,.169f+.065f*heave,load.Push);
-                back=Mathf.Lerp(back,.085f-.075f*heave,load.Push);
+                shift+=.247f*load.Drive*load.Side;
+                drop=Mathf.Lerp(drop,.23f+.023f*heave,load.Push);
+                back=Mathf.Lerp(back,(load.Pirate ? -.093f : -.04f)-.04f*heave,load.Push);
                 // Steps are tied to travel, including the faster magazine refit.
                 stride=Mathf.Max(stride,load.Return*(1-.46f*heave));
             }
@@ -878,7 +947,7 @@ namespace PirateGame.Shipwright
             float sideStep=4*load.Across*(1-load.Across);
             float phase=cycle,direction=1,cross=0;
             float workAge=time-actionStart;
-            float stance=.056f*load.Push,lead=-load.Side*.124f*load.Push;
+            float stance=.057f*load.Push,lead=-load.Side*.045f*load.Push;
             if(load.Return>0)
             {
                 phase=Mathf.Lerp(phase,Mathf.Repeat(1.36f*load.Recoil+.25f,1),load.Return);
@@ -953,15 +1022,16 @@ namespace PirateGame.Shipwright
             stance+=.065f*crouch;
             hips.position=Root.TransformPoint(hipRest+new Vector3(shift,-drop,-back));
             float moving=Mathf.Max(walk,Mathf.Max(stride,sideStep));
-            Step(legL,kneeL,shoeL,phase,drop,back-lead,moving,(.047f-shift)*handling+stance,direction,cross);
-            Step(legR,kneeR,shoeR,Mathf.Repeat(phase+.5f,1),drop,back+lead,moving,(-.047f-shift)*handling-stance,direction,cross);
+            if(working) moving*=1-.54f*Ramp(7.74f,7.88f);
+            Step(legL,kneeL,shoeL,phase,drop,back-lead,moving,(.047f-shift)*handling+stance,direction,cross,Mathf.Max(handling,.55f*load.Push));
+            Step(legR,kneeR,shoeR,Mathf.Repeat(phase+.5f,1),drop,back+lead,moving,(-.047f-shift)*handling-stance,direction,cross,Mathf.Max(handling,.55f*load.Push));
             if(kneel>0) KneelingStance(kneel);
 
             float sprint=run*walk;
             float lean=1.8f+wave+walk*4+sprint*11+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
                 25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+7*heave+33*duck+stun*(29+4*wave);
-            lean=Mathf.Lerp(lean,27+7*load.Drive+6*braceIn+14*duck,handling)-9*pickup;
-            lean=Mathf.Lerp(lean,31+12*heave,load.Push);
+            lean=Mathf.Lerp(lean,59+5*load.Drive+4*braceIn+8*duck,handling)-5*pickup;
+            lean=Mathf.Lerp(lean,43+8*heave,load.Push);
             lean=Mathf.Lerp(lean,WornStrap==0 ? Mathf.Max(16,lean) : 9,crouch);
             float twist=Mathf.Lerp(4*sway+(11-7*StrapCrouch)*swing+repair*(10-14*strike)-43*fetch+12*seat+
                 glance*.27f+9*scan+19*kick,load.Side*(14-22*load.Drive-9*braceIn),handling);

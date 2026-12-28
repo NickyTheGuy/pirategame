@@ -12,7 +12,7 @@ namespace PirateGame.Shipwright
 #pragma warning disable 0649
         [Serializable] class Book { public WarshipPlan[] plans; }
         [Serializable] internal struct Post { public Vector3 at; public int deck; public PatrolRange.WatchRole role; }
-        [Serializable] internal struct Gun { public Vector3 at; public int hand,side; public bool bow; public float scale; }
+        [Serializable] internal struct Gun { public Vector3 at; public int hand,side; public bool bow; public float scale; [NonSerialized] public int lane; }
         [Serializable] internal struct Stair
         {
             public float x,start,end,top,bottom;
@@ -55,6 +55,30 @@ namespace PirateGame.Shipwright
             for(int i=0;i<guns.Length;i++)
             {
                 var g=guns[i];
+                // Prefer the open side of the tackle. A musketeer often
+                // stands in just one of the two gaps beside a weather gun.
+                if(!g.bow)
+                {
+                    float Space(int side)
+                    {
+                        float gap=.85f;
+                        var point=g.at-Vector3.forward*(g.side*side*1.18f);
+                        point.y-=.79f*g.scale;
+                        foreach(var man in posts)
+                        {
+                            if(man.role==PatrolRange.WatchRole.Gunner || Mathf.Abs(man.at.y-point.y)>.5f) continue;
+                            gap=Mathf.Min(gap,Vector3.Distance(point,man.at));
+                        }
+                        foreach(var gun in guns)
+                        {
+                            if(gun.at==g.at || gun.side!=g.side || Mathf.Abs(gun.at.y-g.at.y)>.5f) continue;
+                            gap=Mathf.Min(gap,Mathf.Abs(point.z-gun.at.z)-.92f);
+                        }
+                        return gap;
+                    }
+                    int side=g.at.z>0 ? g.side : -g.side;
+                    guns[i].lane=Space(-side)>Space(side)+.12f ? -side : side;
+                }
                 var home=posts[g.hand].at;
                 home.x=g.side*Mathf.Abs(home.x);
                 if(g.bow) home=new Vector3(g.at.x,0,g.at.z-1.87f);
