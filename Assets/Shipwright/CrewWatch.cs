@@ -153,12 +153,18 @@ namespace PirateGame.Shipwright
         {
             foreach(var w in team)
             {
-                if(keepRepairs && w.order==Duty.Shipwright && hull.NeedsBailing) continue;
+                if(keepRepairs && w.order==Duty.Shipwright && (hull.NeedsBailing || w.section>=0)) continue;
                 Release(w,battery,hull);
             }
         }
 
         internal bool AssignedToRepairs(int i) => team[i].order==Duty.Shipwright;
+
+        internal bool FinishingPatch(int i,HullDamage hull)
+        {
+            int section=team[i].section;
+            return section>=0 && hull.Sections[section].CanPatch;
+        }
 
         static void Release(Worker w, GunBattery battery, HullDamage hull)
         {
@@ -397,6 +403,18 @@ namespace PirateGame.Shipwright
         internal bool WalkLane(int i,Vector3 target,float dt) =>
             Walk(team[i],ref Poses[i],NearestStop(target),deck.Battery.EmptyMask,dt);
 
+        // Both bucket stops are also turns on the way to the planks. Keep
+        // the repairer's aisle open, including the port route to both aft holes.
+        static int BailPost(Worker w,Worker other)
+        {
+            const int foot=10,port=11,starboard=12;
+            int busy=other.section>=0 ? Next(foot,Repairs[other.section]) : other.step;
+            if(busy==port) return starboard;
+            if(busy==starboard) return port;
+            if(w.step==port || w.step==starboard) return w.step;
+            return foot+w.home;
+        }
+
         void Control(Hand hand,Worker w,Worker other,ref WatchPose pose,HullDamage hull,Inventory stores,int empty,float dt)
         {
             // Reserve a job en route without locking a human out of the actual patch.
@@ -415,7 +433,7 @@ namespace PirateGame.Shipwright
             if(hull.Water>85 && (target<0 || hull.Sections[target].Worker==0)) target=-1;
             w.section=target;
             if(target>=0) dest=Repairs[target];
-            else if(hull.Water>0) dest=10+w.home;
+            else if(hull.Water>0) dest=BailPost(w,other);
             byte input=0;
             if(dest==w.home) Lookout(w,ref pose,empty,dt);
             else if(!Walk(w,ref pose,dest,empty,dt,SprintSpeed))

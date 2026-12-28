@@ -104,6 +104,11 @@ namespace PirateGame
             }
             if(trialStep==2 && fight.Stage==Phase.Storm && fight.Clock>=5.25f)
             {
+                if(HasFlag("-repairPreview"))
+                {
+                    Verify(Hull.Sections[4].Patched && Hull.Water==0 && Hull.Leaks==0,"crew sealed the practice leak and pumped dry");
+                    Debug.Log("PG-Test patched starboard midships, pumped dry and resumed boarding");
+                }
                 Debug.Log($"Boarding rush {advance[0]} / {advance[1]} HP {Watch.Poses[0].Health.HP} / {Watch.Poses[1].Health.HP}");
                 Verify(advance[0]>=1 && advance[1]>=1,"both hires crossed");
                 bool struck=false;

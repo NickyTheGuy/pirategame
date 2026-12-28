@@ -53,13 +53,17 @@ namespace PirateGame
         internal bool SaveShip => repairTeam!=0;
         internal bool OnRepairs(int slot) => gangways==null
             ? (repairTeam & (1<<slot))!=0
-            : Watch.AssignedToRepairs(slot) && Hull.NeedsBailing;
+            : Watch.AssignedToRepairs(slot) && (Hull.NeedsBailing || FinishingPatch(slot));
+
+        bool FinishingPatch(int slot) => Watch.FinishingPatch(slot,Hull) && ShipPlanks>0;
 
         // Keep the same repairer for the entire trip. A second breach or a
         // rising bilge calls both hands back until the emergency is over.
         int RepairTeam(int available)
         {
-            if(!Hull.NeedsBailing) return 0;
+            // An empty bucket and a trough can coincide mid-patch. Let the
+            // repairer seal the opening before releasing the crew to board.
+            if(!Hull.NeedsBailing && !(SaveShip && (FinishingPatch(0) || FinishingPatch(1)))) return 0;
             if(!fight.Bridged || fight.Finished || available!=3 || Hull.Leaks>=2 ||
                 Hull.Water>=HullDamage.Capacity*.4f || repairTeam==3) return available;
             if((available & repairTeam)!=0) return repairTeam;
