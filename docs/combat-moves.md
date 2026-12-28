@@ -15,18 +15,21 @@ The director chose a replayable comparison with the existing Tripo crews. Outfit
 | Change the person being edited | Click Lead, Partner or Third in a group scene |
 | Change outfit or face | C or F. Shift reverses the direction |
 | Change service, fine or officer weapon | G |
-| Change strike height on cuts, thrusts and counters | 1, 2, 3 |
+| Change strike height in the three cuts groups | 1, 2, 3 |
+| Change footwork on the same attack | M or Shift M to cycle standing and eight directions. N toggles step and sprint |
 | First person or full body, orbit, zoom | V, A / D, scroll |
 | Follow the selected actor’s right hand, left hand or full body | J or Hands. Orbit with A / D and tilt up or down with W / S |
 | Hide controls, open menu | H, Esc |
 
 ## Coverage and assets
 
-The book includes light, heavy and charged cuts along eight lines, attacks into and out of steps, links and cancels, eight normal and eight sprint evasions, duck, leans and twists. Five guards lead into directional parries, held blocks, emergency catches, failures, two attackers, chains, light and heavy ripostes, clashes and binds. The remaining studies include stock and bayonet work, close fighting, thrown objects, environmental shoves, wounds, posture breaks, interruptions, finishes, stances, weapon changes, crew reactions and surrender.
+The book includes light, heavy and charged cuts along eight lines, links and cancels, eight normal and eight sprint evasions, duck, leans and twists. Five guards lead into directional parries, held blocks, emergency catches, failures, two attackers, chains, light and heavy ripostes, clashes and binds. The remaining studies include stock and bayonet work, close fighting, thrown objects, environmental shoves, wounds, posture breaks, interruptions, finishes, stances, weapon changes, crew reactions and surrender.
+
+Pause on a cut and change the footwork. Every step and a purely sideways sprint keep the same swing. A forward or backward sprint, including diagonals, previews a thrust at the chosen height and weight. Return to a step to see the selected cut again at the same time. The [playable duel](melee-duel.md) reads the sprint direction when you press attack.
 
 The [crew wardrobe](wardrobe.md) and [two navies](enemy-watch.md) supply ten pirate looks, 24 naval uniforms and eight identities. The regular weapon fittings use the game's existing art. The rum bottle stands in for a throwable bottle. The wardrobe and issued equipment are unchanged on exit.
 
-A stock player has 226 entries. To include all 246, convert the owner's fifteen local light weapon studies with Node, from the workspace above the repository.
+A stock player has 205 entries. To include all 225, convert the owner's fifteen local light weapon studies with Node, from the workspace above the repository.
 
 ```powershell
 node .\pirategame\Tools\BakeCombatStudies.cjs .\Melee1710\Models .\PG-Test\CombatStudies
@@ -54,7 +57,7 @@ Compare the captain’s signet with the fleet cuffs. The lining gathers as the w
 
 ## Elbow and signet review
 
-Watch **050** from the sword side, then orbit behind the free arm. The elbow stays out from the head as the torso leans. In **113** follow the second sailor through the first windup. In **114** watch the third sailor draw back from the crossing. Press **T** twice for quarter speed. Pause and step in either direction with comma and period to compare the same pose.
+Watch **047** from the sword side, then orbit behind the free arm. The elbow stays out from the head as the torso leans. In **092 Chained parries** follow the partner's sword arm. The first catch carries into the second without a return to the opening guard. In **093 Two blades** watch the third sailor draw back from the crossing. Press **T** twice for quarter speed. Pause and step in either direction with comma and period to compare the same pose.
 
 On a captain wearing the signet, press **J** during the pistol whip and the musket return. The index finger carries the ring as the wrist turns clear of the wood. Inspect the inner edge of the band from below.
 
@@ -65,6 +68,7 @@ Use separate writable working directories. Run a graphics player at 16:9 with th
 - The detailed pass samples each action at intervals of at most 1/60 s and checks each visible actor. Strike height has three samples where supported. The roster pass repeats 15 instants per entry and height on every lead outfit, rotating faces and grades. For all 816 combinations of outfit, face and weapon grade, use `-motionCheck -motionMatrix`. Partners change with the lead. Each test uses the same grade on both sides.
 - `PG-Test-fit.csv` records right and left reach fractions and minimum distances in metres from weapon centre lines to the head joint, chest joint, free hand and deck, plus ankle height. The free-hand distance excludes intentional two-handed grips. `PG-Test-crossings.csv` samples the centre lines at the intended meeting times. `PG-Test-lane.csv` records encroachment on walking clearances. Only the partner pushed against the mast or cannon may enter those margins.
 - Add `-motionArms` to the detailed pass for a separate sweep at 360 Hz or finer. It samples both arms on each visible sailor at each supported height and all three weapon grades. `PG-Test-elbows.csv` uses the browser's one-based move numbers. It records the largest elbow step relative to the sailor, the largest change in that step vector and the phase of peak travel. The check flags a step of 30 mm or a change of 22 mm in one interval.
-- The checks also exercise selecting a move, seeking, changing rigs and cameras while paused and running, replay and exit. Review the pictures under `Builds` at large and small sizes. These checks cannot prove cloth, scenery, hands or curved edges clear each other between every pair of samples.
+- The arm pass checks for two distinct blade contacts in Chained parries and limits wrist bend and forearm proximity to the head. It compares 25 instants of every moving attack at each height and grade against the standing swing, checking the sprint thrust exception and deck clearance.
+- The checks also exercise selecting a move, seeking, changing footwork, rigs and cameras while paused and running, replay and exit. Review the pictures under `Builds` at large and small sizes. These checks cannot prove cloth, scenery, hands or curved edges clear each other between every pair of samples.
 - The log reports wrist deflection and distance from a middle finger joint to the grip axis on held blades and shafts. This catches detached hands and badly misplaced grips. The check uses bone landmarks and does not resolve individual triangles or cloth.
 - The director still owns the feel review, dirty-fighting input, eligibility and interruption rules for finishers, and the consequences of going overboard. Actors reset at the end of a take. No voyage outcome follows.

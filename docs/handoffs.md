@@ -4,6 +4,10 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Footwork and chained parries · 28 December 2026
+
+The director kept aimed cuts and independent movement. In the [duel](melee-duel.md) press attack during a forward or backward sprint for a thrust. Diagonals with a forward or backward component count. Try walking forward or sprinting sideways for the same cut. In the [rehearsal](combat-moves.md) use M and N on the same cut, then compare both arms through the two catches in **092 Chained parries**. This replaces 21 separate movement attacks with footwork controls. Previous 050, 113 and 114 are now 047, 092 and 093. Normal boarding is unchanged. The director owns the feel review.
+
 ## Combat elbows and signet · 28 December 2026
 
 The director flagged the pistol and musket signet, the supporting sailors in both multi-blade parries and the back-right sprint. The local rehearsal now adjusts the firearm grips around the ring, eases the shoulder through long reaches and keeps the high-left windup on one rotation arc. Compare **050**, **113** and **114** at quarter speed. Use the [arm sweep](combat-moves.md#repeatable-checks) for both elbows across the roster of moves. The director owns the final feel review. The shared duel and its rules are unchanged.

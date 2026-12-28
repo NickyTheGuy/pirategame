@@ -18,10 +18,9 @@ namespace PirateGame
             float strike=move.Power==0 ? .345f : .56f;
             return move.Action switch {
                 Kind.Cut or Kind.Short=>Beat(t,strike),
-                Kind.Thrust or Kind.Lunge=>Beat(t,.35f),
-                Kind.StepCut=>Beat(t,move.Power==0 ? .395f : .59f),
+                Kind.Thrust=>Beat(t,.35f),
                 Kind.Link=>Max(Beat(t,.21f,.105f),Beat(t,.565f,.12f)),
-                Kind.Chain=>Max(Beat(t,.21f),Beat(t,.71f)),
+                Kind.Chain=>Max(Beat(t,.23f),Beat(t,.73f)),
                 Kind.Riposte=>Max(Beat(t,.27f),Beat(t,move.Power==0 ? .59f : .71f)),
                 Kind.Lock=>Ramp(.17f,.3f,t)*(1-Ramp(.66f,.86f,t)),
                 Kind.Style when move.Line==1=>Max(Beat(t,.21f),Beat(t,.64f)),
@@ -239,6 +238,8 @@ namespace PirateGame
             // throughout the windup instead of changing sides at the temple.
             if(!lead && m.Line==3 && m.Action is Kind.Parry or Kind.Emergency)
                 right.action.elbowOffset=p.Facing*new Vector3(0,-.4f,-.4f);
+            if(m.Action==Kind.Chain)
+                right.action.elbowOffset=p.Facing*ChainOffset;
             right.action.pressure=.24f+.76f*force;
             right.action.spread=m.Action==Kind.Swap ? .12f : m.Action==Kind.Toss ? .38f+.62f*Beat(t,.5f) : .84f;
             if(left.action.form==Grasp.None)

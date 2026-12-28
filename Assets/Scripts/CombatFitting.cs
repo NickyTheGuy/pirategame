@@ -13,7 +13,7 @@ namespace PirateGame
     internal sealed partial class CombatStage
     {
         const int Steps=48, Rolls=33;
-        readonly Dictionary<(int move,float height,int finish),float[,]> fittings=new();
+        readonly Dictionary<(int move,Kind action,float height,int finish),float[,]> fittings=new();
 
         static float ReadRoll(float[,] fit,int actor,float beat)
         {
@@ -43,7 +43,7 @@ namespace PirateGame
                 return amount*amount;
             }
 
-            public void Step(int j,CombatActor actor,in CombatMotion.Pose p,bool across,bool evade=false)
+            public void Step(int j,CombatActor actor,in CombatMotion.Pose p,bool across,Kind action=Kind.Cut)
             {
                 if(p.Tool is Weapon.Empty or Weapon.Pistol or Weapon.Bottle || p.Tool==Weapon.Musket && !across)
                 {
@@ -73,6 +73,7 @@ namespace PirateGame
                 }
                 var toGrip=Quaternion.Inverse(frame)*(center-actor.Shoulder.position);
                 var bias=Quaternion.Inverse(frame)*p.Facing*p.Elbow.normalized;
+                var offset=Quaternion.Inverse(frame)*p.Facing*ChainOffset;
                 var face=Quaternion.Inverse(frame)*(actor.Head.position+.05f*Vector3.up-actor.Shoulder.position);
                 var chest=Quaternion.Inverse(frame)*(actor.Chest.position-actor.Shoulder.position);
                 float upper=(actor.Shoulder.position-actor.Elbow.position).magnitude;
@@ -87,6 +88,7 @@ namespace PirateGame
                     var axis=reachLine.normalized;
                     var pole=Vector3.ProjectOnPlane(bias,axis).normalized;
                     var biasPlane=.4f*pole-Vector3.ProjectOnPlane(palm,axis);
+                    if(action==Kind.Chain) biasPlane+=Vector3.ProjectOnPlane(offset,axis);
                     var bend=biasPlane.normalized;
                     float d=Clamp(reachLine.magnitude,.05f,actor.Span*.996f);
                     float along=Clamp((d*d+lower*lower-upper*upper)/(2*d*lower),-1,1);
@@ -118,7 +120,8 @@ namespace PirateGame
                     // In a dodge the weapon stays at guard while the torso
                     // leans away. Prefer a low carry over lifting the upper
                     // arm vertically alongside the head to follow the wrist.
-                    if(evade) local+=10000*Pow(Max(0,(frame*elbow).y+.08f),2);
+                    if(action==Kind.Step) local+=10000*Pow(Max(0,(frame*elbow).y+.08f),2);
+                    if(action==Kind.Chain) local+=50000*Pow(Max(0,(frame*elbow).y+.02f),2);
                     float best=float.MaxValue;
                     for(int k=Max(0,i-3);k<=Min(Rolls-1,i+3);k++)
                     {
@@ -143,7 +146,7 @@ namespace PirateGame
 
         float[,] FitHands()
         {
-            var key=(Index,Height,Lead.Grade+3*Partner.Grade+9*Third.Grade);
+            var key=(Index,Current.Action,Height,Lead.Grade+3*Partner.Grade+9*Third.Grade);
             if(fittings.TryGetValue(key,out var fit)) return fit;
             var lead=new Fitting();
             var partner=new Fitting();
@@ -153,8 +156,8 @@ namespace PirateGame
             {
                 Time=.12f+Current.Seconds*j/Steps;
                 Bodies();
-                lead.Step(j,Lead,A,A.Tool==Weapon.Musket && CombatActor.Broadside(Current,true),Current.Action==Kind.Step);
-                partner.Step(j,Partner,B,B.Tool==Weapon.Musket && CombatActor.Broadside(Current,false));
+                lead.Step(j,Lead,A,A.Tool==Weapon.Musket && CombatActor.Broadside(Current,true),Current.Action);
+                partner.Step(j,Partner,B,B.Tool==Weapon.Musket && CombatActor.Broadside(Current,false),Current.Action);
                 third.Step(j,Third,C,C.Tool==Weapon.Musket && CombatActor.Broadside(Current,false));
             }
             Time=time;

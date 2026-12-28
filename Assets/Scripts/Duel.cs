@@ -155,6 +155,12 @@ namespace PirateGame
             else Act(ref f,key,0);
         }
 
+        static bool Sprinting(in Fighter f,in Input input) =>
+            input.Sprint && input.Walk!=Vector2.zero && !input.Duck && f.Energy>0 && f.Phase==Action.Ready;
+
+        internal static bool SprintThrust(Vector2 walk,bool sprinting) =>
+            sprinting && Mathf.Abs(walk.y)>.5f;
+
         void Act(ref Fighter f,Input key,float buffered)
         {
             bool cancel=f.Phase==Action.Prepare;
@@ -165,8 +171,10 @@ namespace PirateGame
                 f.Quick=f.Counter>0;
                 f.Counter=0;
                 f.Heavy=f.Charged=f.Used=false;
-                f.Technique=key.Walk.y>.5f ? Move.Stab :
-                    key.Walk.x>.4f || (key.Walk.x>=-.4f && f.Backhand) ? Move.Return : Move.Cut;
+                // Choose once on the press. A change of footing during
+                // preparation cannot swap the blade to the opposite side.
+                f.Technique=SprintThrust(key.Walk,Sprinting(f,key)) ? Move.Stab :
+                    f.Backhand ? Move.Return : Move.Cut;
                 f.Begin(Action.Prepare);
             }
             else if(key.Edge==Press.Defend)
@@ -202,7 +210,7 @@ namespace PirateGame
         {
             f.Heavy=f.Age+.00001f>=Charge && f.Energy>=22;
             f.Charged=f.Heavy && f.Age+.00001f>=Full && f.Energy>=28;
-            if(f.Heavy && f.Pitch<6) f.Technique=Move.Chop;
+            if(f.Heavy && f.Pitch<6 && f.Technique!=Move.Stab) f.Technique=Move.Chop;
             bool tired=f.Energy<10;
             f.Spend(f.Charged ? 28 : f.Heavy ? 22 : 10);
             f.Line=f.Yaw;
@@ -274,7 +282,7 @@ namespace PirateGame
                 f.Line=Mathf.MoveTowardsAngle(f.Line,f.Yaw,dt*(f.Heavy ? 40 : 85));
             f.Lowered=Mathf.MoveTowards(f.Lowered,held.Duck ? DeckLayout.CrouchDrop : 0,
                 dt*DeckLayout.CrouchDrop/DeckLayout.CrouchSeconds);
-            bool sprint=held.Sprint && held.Walk!=Vector2.zero && !held.Duck && f.Energy>0 && f.Phase==Action.Ready;
+            bool sprint=Sprinting(f,held);
             if(sprint) f.Spend(6*dt);
             float speed=held.Duck ? DeckLayout.CrouchFactor : sprint ? DeckLayout.SprintFactor : 1;
             if(f.Phase is Action.Flinch or Action.Broken) speed=0;

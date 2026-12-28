@@ -50,6 +50,11 @@ namespace PirateGame
         void Viewpoint() { HandView=0; First=!First; browsing=false; }
         void InspectHand() { First=browsing=false; HandView=(HandView+1)%3; }
         void Restart() { Time=0; Paused=false; }
+        void CycleStep(int d)
+        {
+            int count=Directions.Length+1;
+            Footwork=(Footwork+1+d+count)%count-1;
+        }
         void Rate()=>Speed=Speed==1 ? .5f : Speed==.5f ? .25f : 1;
         internal void Controls(Keyboard k,float dt)
         {
@@ -64,6 +69,8 @@ namespace PirateGame
             if(k.vKey.wasPressedThisFrame) Viewpoint();
             if(k.jKey.wasPressedThisFrame) InspectHand();
             if(k.tKey.wasPressedThisFrame) Rate();
+            if(Current.CanMove && k.mKey.wasPressedThisFrame) CycleStep(k.shiftKey.isPressed ? -1 : 1);
+            if(Current.CanMove && k.nKey.wasPressedThisFrame) Sprint=!Sprint;
             if(k.cKey.wasPressedThisFrame) Suit(k.shiftKey.isPressed ? -1 : 1);
             if(k.fKey.wasPressedThisFrame) Identity(k.shiftKey.isPressed ? -1 : 1);
             if(k.gKey.wasPressedThisFrame) Selected.Grade=(Selected.Grade+1)%3;
@@ -190,7 +197,7 @@ namespace PirateGame
             if(Button(x+348,17,42,"<",false,23)) Choose(Index-1);
             if(Button(x+393,17,323,Current.Name,false,17)) Restart();
             if(Button(x+717,17,42,">",false,23)) Choose(Index+1);
-            if(Current.Action is Kind.Cut or Kind.Thrust or Kind.Lunge or Kind.Short or Kind.StepCut)
+            if(Current.CanMove)
             {
                 if(Button(x+772,17,58,"Low",Height<0)) Height=-1;
                 if(Button(x+830,17,67,"Level",Height==0)) Height=0;
@@ -219,6 +226,14 @@ namespace PirateGame
             if(Button(x+906,y+6,36,">",false,21)) Suit(1);
             if(Button(x+946,y+6,68,"Face")) Identity(1);
             if(Button(x+1016,y+6,96,Selected.GradeName,true)) Selected.Grade=(Selected.Grade+1)%3;
+            if(Current.CanMove && !browsing)
+            {
+                Fill(new Rect(x+602,60,355,42),Ink);
+                if(Button(x+605,64,42,"<",false,20)) CycleStep(-1);
+                if(Button(x+647,64,165,Footwork<0 ? "Standing" : StepNames[Footwork],Moving)) CycleStep(1);
+                if(Button(x+812,64,42,">",false,20)) CycleStep(1);
+                if(Button(x+854,64,100,Sprint ? "Sprint" : "Step",Sprint)) Sprint=!Sprint;
+            }
             if(browsing) IndexPanel(x,h);
             else if(Button(x+970,64,144,HandView==1 ? "Right hand   J" : HandView==2 ? "Left hand   J" : "Hands   J",HandView!=0))
                 InspectHand();

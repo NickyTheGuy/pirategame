@@ -7,7 +7,7 @@ namespace PirateGame
     {
         internal enum Kind
         {
-            Cut, Thrust, Lunge, Short, Link, Cancel, Step, StepCut, Duck, Slip, Twist, Blocked,
+            Cut, Thrust, Short, Link, Cancel, Step, Duck, Slip, Twist, Blocked,
             Guard, Parry, Brace, Emergency, Miss, Late, Chain, Double, Riposte, Clash, Lock,
             Point, Stock, PointParry, Swap, Kick, Hilt, Elbow, Pommel, Shoulder, BackElbow,
             Seize, Shove, Grapple, Disarm, Pull, Throw, Rail, Mast, Cannon, Tackle, Shield,
@@ -25,12 +25,14 @@ namespace PirateGame
             {
                 Group=group; Name=name; Action=action; Seconds=seconds; Line=line; Power=power; Tool=tool;
             }
+            internal bool CanMove=>Action is Kind.Cut or Kind.Thrust or Kind.Short;
             internal Vector2 Direction => Directions[Line%8];
         }
 
         // Clockwise from the top. Cut names refer to the direction of travel.
-        static readonly Vector2[] Directions={ Vector2.up, new Vector2(1,1).normalized, Vector2.right,
+        internal static readonly Vector2[] Directions={ Vector2.up, new Vector2(1,1).normalized, Vector2.right,
             new Vector2(1,-1).normalized, Vector2.down, new Vector2(-1,-1).normalized, Vector2.left, new Vector2(-1,1).normalized };
+        internal static readonly string[] StepNames={"Forward","Forward right","Right","Back right","Back","Back left","Left","Forward left"};
         internal static readonly string[] Tools={"Unarmed","Cutlass","Musket","Pistol","Bottle","Rapier","Boarding axe","Dagger","Sabre","Boarding pike"};
         internal static List<Move> Book(bool studies)
         {
@@ -39,7 +41,6 @@ namespace PirateGame
             void Add(string name,Kind kind,float duration=1.35f,int line=0,int power=0,Weapon weapon=Weapon.Cutlass) =>
                 list.Add(new Move(group,name,kind,duration,line,power,weapon));
             string[] paths={"Rising","Up right","Right","Down right","Overhead","Down left","Left","Up left"};
-            string[] steps={"Forward","Forward right","Right","Back right","Back","Back left","Left","Forward left"};
             string[] lines={"High","High right","Outside","Low right","Low","Low left","Inside","High left"};
             string[] weights={"Light","Heavy","Charged"};
             for(int weight=0;weight<3;weight++)
@@ -47,7 +48,6 @@ namespace PirateGame
                 group=weights[weight]+" cuts";
                 for(int i=0;i<8;i++) Add(paths[(5+i)%8],Kind.Cut,1.06f+.30f*weight,(5+i)%8,weight);
                 Add("Straight thrust",Kind.Thrust,1.14f+.25f*weight,0,weight);
-                Add("Sprint lunge",Kind.Lunge,1.28f+.25f*weight,0,weight);
                 Add("Short grip",Kind.Short,1.08f+.22f*weight,6,weight);
             }
             group="Combinations";
@@ -59,7 +59,7 @@ namespace PirateGame
             for(int j=0;j<2;j++)
             {
                 group=j==0 ? "Steps" : "Sprint evasion";
-                for(int i=0;i<8;i++) Add(steps[i],Kind.Step,j==0 ? .85f : 1.08f,i,j);
+                for(int i=0;i<8;i++) Add(StepNames[i],Kind.Step,j==0 ? .85f : 1.08f,i,j);
             }
             group="Close evasion";
             Add("Duck",Kind.Duck,.77f);
@@ -69,13 +69,6 @@ namespace PirateGame
             Add("Twist right",Kind.Twist,.85f,2);
             Add("Late slip",Kind.Slip,1.24f,2,1);
             Add("Cannon stop",Kind.Blocked,.93f,2);
-            string[] quick={"Quick stab","Slipping backhand","Returning cut","Rising backhand","Defensive slash","Rising forehand","Crossing slash","Slipping cross","Rising cut"};
-            string[] strong={"Lunging strike","High diagonal","Diagonal chop","Retreating chop","Retreating thrust","Falling cross","Wide backhand","High cross","Upward slash"};
-            for(int j=0;j<2;j++)
-            {
-                group=weights[j]+" counters";
-                for(int i=0;i<9;i++) Add((i==8 ? "Duck" : steps[i])+" / "+(j==0 ? quick : strong)[i],Kind.StepCut,1.23f+.32f*j,i,j);
-            }
             group="Guards";
             int n=0;
             foreach(string name in new[]{"Outside","Inside","Medium","St George","Hanging"})

@@ -68,7 +68,7 @@ namespace PirateGame
             return a;
         }
 
-        static void Stride(ref Pose p,Vector3 delta,float u,float lift=.112f)
+        static void Stride(ref Pose p,Vector3 delta,float u,float lift=.112f,bool feetOnly=false)
         {
             // Plant the trailing sole until the leading leg has taken the weight.
             // The middle of a sprint has a brief flight phase.
@@ -79,21 +79,24 @@ namespace PirateGame
             p.Right+=Foot(right ? lead : follow);
             p.Left+=Foot(right ? follow : lead);
             p.Root+=delta*travel;
+            if(feetOnly) return;
             float load=Sin(PI*Clamp01(u));
             p.Hips+=new Vector3(.04f*delta.x,-.09f,.04f*delta.z)*load;
             p.Turn+=new Vector3(13*delta.z,-15*delta.x,-18*delta.x)*load;
         }
 
-        static void Evade(ref Pose p,int line,bool sprint,float seconds,bool blocked=false)
+        static void Travel(ref Pose p,int line,bool sprint,float seconds,bool blocked,bool feetOnly)
         {
             bool back=line is 3 or 4 or 5,forward=line is 0 or 1 or 7;
             float distance=sprint ? 1.25f : back ? .95f : forward ? .65f : .8f;
             float time=sprint ? .40f : back ? .32f : forward ? .25f : .28f;
             float u=Clamp01((seconds-.13f)/time);
-            float load=Pulse(seconds,0,.16f,.13f+time,.34f+time);
+
             var d=Directions[line];
             var delta=new Vector3(d.x,0,d.y)*(blocked ? .24f : distance);
-            Stride(ref p,delta,u,sprint ? .215f : .12f);
+            Stride(ref p,delta,u,sprint ? .215f : .12f,feetOnly);
+            if(feetOnly) return;
+            float load=Pulse(seconds,0,.16f,.13f+time,.34f+time);
             p.Turn+=new Vector3(forward ? 23 : back ? -14 : 6,-d.x*17,-d.x*12)*load;
             p.Hips.y-=load*(forward ? .14f : .072f);
             p.Palm+=new Vector3(.028f,.056f,-.11f)*load;
@@ -103,6 +106,19 @@ namespace PirateGame
                 float check=Pulse(seconds,.26f,.39f,.43f,.77f);
                 p.Turn.z+=27*check; p.Hips.x-=.11f*check;
             }
+        }
+
+        static void Evade(ref Pose p,int line,bool sprint,float seconds,bool blocked=false) =>
+            Travel(ref p,line,sprint,seconds,blocked,false);
+
+        // The stride replaces the planted feet of a thrust. Keep the aimed
+        // weapon, torso and hands on the same clock in every direction.
+        internal static void MoveFeet(ref Pose p,int line,bool sprint,float seconds)
+        {
+            p.Root=Vector3.zero;
+            p.Right=Pose.Ready.Right;
+            p.Left=Pose.Ready.Left;
+            Travel(ref p,line,sprint,seconds,false,true);
         }
 
         static void Lower(ref Pose p,float amount)
@@ -166,9 +182,9 @@ namespace PirateGame
                 t=t<.46f ? .43f*S(0,.40f,t) : .43f+.57f*InverseLerp(.46f,1,t);
                 p.Hips.y-=.07f*load; p.Look.x-=4*load;
             }
-            if(move.Action is Kind.Thrust or Kind.Lunge)
+            if(move.Action==Kind.Thrust)
             {
-                Thrust(ref p,t,height,move.Action==Kind.Lunge);
+                Thrust(ref p,t,height,false);
                 return;
             }
             Cut(ref p,t,move.Direction,height,move.Power>0,move.Action==Kind.Short ? .48f : 1);
@@ -200,32 +216,6 @@ namespace PirateGame
                 Cut(ref b,second,Directions[m.Line==1 ? 0 : 1],0,false);
             }
             p=Blend(p,b,S(.32f,.53f,u));
-        }
-
-        static void MovingCut(ref Pose p,Move move,float seconds,float height)
-        {
-            bool heavy=move.Power>0;
-            var attack=p;
-            float t=Clamp01((seconds-.14f)/(move.Seconds-.14f));
-            if(move.Line==0 || move.Line==4 && heavy)
-                Thrust(ref attack,t,height,move.Line==0 && heavy);
-            else
-            {
-                int line=move.Line switch {
-                    1=>heavy ? 5 : 2, 2=>heavy ? 5 : 2, 3=>heavy ? 3 : 1,
-                    4=>7, 5=>heavy ? 5 : 7, 6=>heavy ? 2 : 6, 7=>heavy ? 3 : 6, _=>0 };
-                Cut(ref attack,t,Directions[line],height,heavy);
-            }
-            if(move.Line!=8) Evade(ref p,move.Line,false,seconds);
-            else Lower(ref p,Pulse(seconds,.07f,.17f,.26f,.58f));
-            float swing=S(0,.24f,t);
-            p.Steel=Blade.Blend(p.Steel,attack.Steel,swing);
-            p.Palm=Vector3.Lerp(p.Palm,attack.Palm,swing);
-            p.Turn+=attack.Turn-Pose.Ready.Turn;
-            p.Hips+=attack.Hips-Pose.Ready.Hips;
-            p.Right+=attack.Right-Pose.Ready.Right;
-            p.Left+=attack.Left-Pose.Ready.Left;
-            p.Root+=attack.Root;
         }
     }
 }

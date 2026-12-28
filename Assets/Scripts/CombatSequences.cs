@@ -238,12 +238,11 @@ namespace PirateGame
             var k=move.Action;
             switch(k)
             {
-                case Kind.Cut: case Kind.Thrust: case Kind.Lunge: case Kind.Short:
+                case Kind.Cut: case Kind.Thrust: case Kind.Short:
                     Strike(ref a,move,t,height); break;
                 case Kind.Link: case Kind.Cancel: Linked(ref a,move,t); break;
                 case Kind.Step: case Kind.Blocked:
                     Evade(ref a,n,move.Power==1,seconds,k==Kind.Blocked); break;
-                case Kind.StepCut: MovingCut(ref a,move,seconds,height); break;
                 case Kind.Duck: Lower(ref a,Pulse(seconds,.1f,.20f,.20f,.30f)); break;
                 case Kind.Slip when move.Power==0: case Kind.Twist:
                     float sway=Pulse(seconds,.1f,.2f,.21f,.31f)*move.Direction.x;

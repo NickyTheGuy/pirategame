@@ -13,7 +13,18 @@ namespace PirateGame
         internal int Index;
         internal float Time,Height,Azimuth=72,Elevation=14,Zoom=1,Speed=1;
         internal bool First,Paused,Hide;
-        internal Move Current=>Moves[Index];
+        internal int Footwork=-1;
+        internal bool Sprint;
+        bool Moving=>Footwork>=0 && Moves[Index].CanMove;
+        internal Move Current
+        {
+            get
+            {
+                var m=Moves[Index];
+                return Moving && Duel.SprintThrust(Directions[Footwork],Sprint) ?
+                    new Move(m.Group,"Sprint thrust",Kind.Thrust,m.Seconds,0,m.Power,m.Tool) : m;
+            }
+        }
         internal float Duration=>Current.Seconds+.35f;
         internal float Seconds=>Mathf.Clamp(Time-.12f,0,Current.Seconds);
         internal Pose A,B,C;
@@ -74,9 +85,12 @@ namespace PirateGame
 
         Vector3 anchor;
         float yaw;
-        void Bodies()
+        void Bodies(bool playback=false)
         {
             Sample(Current,Seconds,Height,out A,out B,out C);
+            // Solve the grip once on the standing attack. Deck translation
+            // must not change the wrist roll selected by the fitter.
+            if(playback && Moving) MoveFeet(ref A,Footwork,Sprint,Seconds);
             anchor=new Vector3(0,0,-3.135f);
             yaw=180;
             switch(Current.Action)
@@ -92,11 +106,13 @@ namespace PirateGame
                 case Kind.Stance when Current.Line==4: anchor.z=-3.45f; break;
                 case Kind.Throw: anchor.x=.39f; anchor.z=-2.99f; break;
                 case Kind.Double: anchor.x=-.24f; break;
-                case Kind.Step: case Kind.StepCut:
-                    anchor.z=-3.06f;
-                    if(Current.Direction.y<0) anchor.x=1.09f*Mathf.Sign(Current.Direction.x);
-                    if(Current.Direction.y>0 && Current.Direction.x!=0) anchor.x=.32f*Mathf.Sign(Current.Direction.x);
-                    break;
+            }
+            if(Current.Action==Kind.Step || playback && Moving)
+            {
+                var direction=Moving ? Directions[Footwork] : Current.Direction;
+                anchor.z=-3.06f;
+                if(direction.y<0) anchor.x=1.09f*Mathf.Sign(direction.x);
+                if(direction.y>0 && direction.x!=0) anchor.x=.32f*Mathf.Sign(direction.x);
             }
             Place(ref A,anchor,yaw); Place(ref B,anchor,yaw); Place(ref C,anchor,yaw);
             Lead.Sample(A);
@@ -109,12 +125,8 @@ namespace PirateGame
             // so the hint cannot affect the meeting point.
             var inside=new Vector3(-1,0,1);
             if(Current.Action==Kind.Cut && Current.Line==0 && Height>0 ||
-                Current.Action==Kind.StepCut && Current.Power==0 &&
-                    (Current.Line==3 && Height<0 || Current.Line==8 && Height==0) ||
                 Current.Action==Kind.Style && A.Tool==Weapon.Axe && Current.Line==1)
                 A.Elbow=inside;
-            if(Current.Action==Kind.StepCut && Current.Power==0 && Current.Line==3 && Height==0)
-                A.Elbow=Vector3.up;
             if(Current.Action==Kind.Riposte && Current.Power==0) A.Elbow=Vector3.left;
             if(Current.Action==Kind.Whip) A.Elbow=new Vector3(-1,1,1);
             if(Current.Action is Kind.Parry or Kind.Brace or Kind.Emergency)
@@ -122,9 +134,7 @@ namespace PirateGame
                 if(Current.Line==7) B.Elbow=Vector3.one;
                 if(Current.Line==3 && Current.Action!=Kind.Brace) B.Elbow=inside;
             }
-            // The second beat in the chain is also an outside parry.
-            if(Current.Action==Kind.Chain ||
-                Current.Line==2 && (Current.Action is Kind.Parry or Kind.Brace or Kind.Emergency))
+            if(Current.Line==2 && (Current.Action is Kind.Parry or Kind.Brace or Kind.Emergency))
                 B.Elbow=new Vector3(-1,1,0);
             if(Current.Action==Kind.Double) C.Elbow=inside;
             if(A.Cant!=0)
@@ -139,7 +149,7 @@ namespace PirateGame
         internal void Draw(bool aim=true)
         {
             var fit=FitHands();
-            Bodies();
+            Bodies(true);
             float beat=Seconds/Current.Seconds;
             Lead.Hands(A,Current,beat,true,ReadRoll(fit,0,beat));
             Partner.Hands(B,Current,beat,false,ReadRoll(fit,1,beat));

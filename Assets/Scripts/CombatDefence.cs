@@ -113,6 +113,42 @@ namespace PirateGame
             }
         }
 
+        internal static readonly Vector3 ChainOffset=new(.15f,-.30f,0);
+
+        // The first deflection carries both swords into the next attack.
+        // Keep the hilts ahead of the shoulders throughout the change of line.
+        static void Chain(ref Pose a,ref Pose b,float u)
+        {
+            b.Root.z=1.27f;
+            float high=Pulse(u,.084f,.235f,.29f,.528f);
+            float low=Pulse(u,.47f,.73f,.794f,.992f);
+            float carry=Pulse(u,.23f,.51f,.51f,.745f);
+            float press=Pulse(u,.088f,.234f,.8f,1);
+            float spring=Pulse(u,.245f,.315f,.327f,.48f)-Pulse(u,.745f,.81f,.824f,.96f);
+            var highGuard=Grip(.247f,1.311f,.475f,-33,-55,-42);
+            var lowGuard=Grip(.347f,1.175f,.453f,8,-61,-52);
+            var middle=Grip(.365f,1.235f,.37f,-17,-75,-42);
+            a.Steel=Blade.Blend(Blade.Blend(Blade.Blend(Guard,middle,carry),highGuard,high),lowGuard,low);
+            a.Steel.Grip+=new Vector3(-.056f,.034f,-.033f)*spring;
+            a.Turn+=new Vector3(-4,-11,4)*high+new Vector3(9,19,-6)*low;
+            a.Hips+=new Vector3(0,-.04f,-.052f)*press;
+            a.Palm.z-=.14f*press;
+            var chamber=Grip(.39f,1.378f,.307f,-57,18,-38);
+            var returnCut=Grip(.405f,1.194f,.316f,-30,22,-55);
+            var wind=Blade.Blend(Guard,chamber,Pulse(u,0,.115f,.155f,.24f));
+            wind=Blade.Blend(wind,returnCut,Pulse(u,.255f,.54f,.54f,.75f));
+            float attack=Max(Pulse(u,.108f,.232f,.276f,.421f),Pulse(u,.551f,.728f,.78f,.959f));
+            var grip=Vector3.Lerp(new Vector3(.285f,1.322f,.408f),new Vector3(.235f,1.182f,.427f),S(.31f,.64f,u));
+            var point=a.Steel.Point(new Vector3(0,.012f,.255f));
+            var aim=Quaternion.Inverse(b.Facing)*(point-b.Root)-grip+new Vector3(.245f,.055f*S(.33f,.53f,u),0);
+            var edge=Quaternion.LookRotation(aim)*Quaternion.Euler(0,0,-38);
+            b.Steel=Blade.Blend(wind,new Blade(grip,edge),attack);
+            b.Turn+=new Vector3(6,14,-5)*attack+new Vector3(-3,12,2)*carry;
+            b.Hips+=new Vector3(0,-.046f,.085f)*press;
+            b.Palm.z-=.15f*press;
+            b.Right.z+=.12f*press;
+        }
+
         static void Defence(ref Pose a,ref Pose b,ref Pose c,Move m,float u)
         {
             if(m.Action==Kind.Measure) { Measure(ref a,ref b,m,u); return; }
@@ -163,7 +199,8 @@ namespace PirateGame
                 c.Turn.x+=17*meet;
                 return;
             }
-            if(m.Action==Kind.Chain || m.Action==Kind.Miss && m.Line==1)
+            if(m.Action==Kind.Chain) { Chain(ref a,ref b,u); return; }
+            if(m.Action==Kind.Miss && m.Line==1)
             {
                 bool first=u<.5f;
                 Engage(ref a,ref b,first ? 7 : 2,first ? 2*u : 2*u-1,m.Action);

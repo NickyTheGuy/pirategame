@@ -21,9 +21,8 @@ namespace PirateGame
             switch(m.Action)
             {
                 case Kind.Cut: case Kind.Short: At(m.Power==0 ? .335f : .55f,CombatCue.MissedCut); break;
-                case Kind.Thrust: case Kind.Lunge: At(.34f,CombatCue.MissedThrust); break;
+                case Kind.Thrust: At(.34f,CombatCue.MissedThrust); break;
                 case Kind.Link: At(.22f,CombatCue.MissedCut); At(.57f,CombatCue.MissedCut); break;
-                case Kind.StepCut: At(m.Power==0 ? .394f : .575f,CombatCue.MissedCut); break;
                 case Kind.Brace: At(.46f,CombatCue.BlockedCut); break;
                 case Kind.Measure:
                     At(.466f,m.Line switch {0=>CombatCue.BlockedThrust,1=>CombatCue.Parry,2 or 8=>CombatCue.Stab,_=>CombatCue.MissedThrust});

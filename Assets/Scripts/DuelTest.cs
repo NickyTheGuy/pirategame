@@ -43,6 +43,37 @@ namespace PirateGame
                 }
                 Verify(contact.Outcome==expected && hits==1,$"Duel opening {edge} tick {tick} expected {expected}, got {contact.Outcome} x{hits}");
             }
+            // Exercise the input edge, including a change of direction
+            // between press and release. A sprint alone never attacks.
+            foreach(var walk in new[]{Vector2.zero,Vector2.left,Vector2.right,Vector2.up,Vector2.down,
+                new Vector2(1,1).normalized,new Vector2(-1,1).normalized,
+                new Vector2(1,-1).normalized,new Vector2(-1,-1).normalized})
+            foreach(bool sprint in new[]{false,true})
+            foreach(bool backhand in new[]{false,true})
+            {
+                Reset();
+                d.State.Player.Backhand=backhand;
+                var key=new Duel.Input { Round=d.State.Round, Sequence=++seq, Walk=walk, Sprint=sprint, Pitch=12 };
+                d.Submit(key);
+                Verify(d.State.Player.Phase==Duel.Action.Ready,"Duel movement without attack");
+                key.Sequence=++seq; key.Edge=Duel.Press.Attack; key.Attack=true;
+                d.Submit(key);
+                var expected=sprint && walk.y!=0 ? Duel.Move.Stab : backhand ? Duel.Move.Return : Duel.Move.Cut;
+                Verify(d.State.Player.Technique==expected,"Duel attack selection");
+                Key(walk:-walk);
+                Verify(d.State.Player.Technique==expected && d.State.Player.Phase==Duel.Action.Strike,
+                    "Duel technique changed on release");
+            }
+            foreach(bool duck in new[]{false,true})
+            {
+                Reset();
+                d.Submit(new Duel.Input { Round=d.State.Round, Sequence=++seq, Edge=Duel.Press.Attack,
+                    Attack=true, Walk=Vector2.down, Sprint=true, Duck=duck });
+                d.State.Player.Age=Duel.Full;
+                d.Submit(new Duel.Input { Round=d.State.Round, Sequence=++seq });
+                Verify(d.State.Player.Charged && d.State.Player.Technique==(duck ? Duel.Move.Chop : Duel.Move.Stab),
+                    "Duel high charged strike");
+            }
             Opening(49,Duel.Press.Defend,false,Duel.Result.Parried);
             Verify(d.State.Player.Energy==97 && d.State.Player.Counter>0,"Duel parry cost and counter");
             Opening(10,Duel.Press.Defend,true,Duel.Result.Block);
