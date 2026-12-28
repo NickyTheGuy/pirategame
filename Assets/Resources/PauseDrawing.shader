@@ -533,9 +533,12 @@ Shader "Hidden/PirateGame/PauseDrawing"
         float3 menuInk(float3 background, float2 p, float2 stepX, float2 stepY, bool title)
         {
             float clock = _Timing.x - _Quill.z;
-            if (_Retreat <= 0 || clock <= 0 || p.x > _InkRect[0].x + _InkRect[0].z + 8) return background;
-            float menu = smoothstep(0,.75,_Retreat);
-            clock = min(clock,gestureClock(_Retreat));
+            // The play choices share the last part of the left column to
+            // clear. Let the shore return just ahead of the lettering.
+            float retreat = title ? min(_Retreat,saturate(1-_ListProgress/.31)) : _Retreat;
+            if (retreat <= 0 || clock <= 0 || p.x > _InkRect[0].x + _InkRect[0].z + 8) return background;
+            float menu = smoothstep(0,.75,retreat);
+            clock = min(clock,gestureClock(retreat));
             bool heading = title && p.y < 220;
             int row = p.y < _InkRect[1].y-(title ? 3 : 8) ? 0 : p.y < _InkRect[2].y-6 ? 1 :
                       p.y < _InkRect[3].y-(title ? 3 : 6) ? 2 : 3;
@@ -592,7 +595,16 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float2 unit = 1/_Paper.xy;
             float2 nib = i.uv + unit*(drift*1.5 + .4*fleck + .2*tooth);
             float3 c = shoreTone(nib);
-            float2 dx = float2(unit.x,0), dy = float2(0,unit.y);
+            // Settings lifts ink everywhere at once. The outer fibres empty
+            // first, so reversing the same turn brings back a fine line that
+            // continues to spread after it reaches full opacity.
+            // On return the heading clears first. Keep the shore off the
+            // paper until the rows are halfway through their retreat.
+            float turn = max(_Turn,2*_ListProgress);
+            float lifted = smoothstep(0,.74,turn);
+            float opacity = 1-smoothstep(.10,.88,turn);
+            float radius = 1-lifted*(.48+.16*fleck+.11*tooth);
+            float2 dx = float2(unit.x*radius,0), dy = float2(0,unit.y*radius);
             float3 l = shoreTone(nib-dx), r = shoreTone(nib+dx);
             float3 b = shoreTone(nib-dy), t = shoreTone(nib+dy);
             float3 weight = float3(.28,.57,.15);
@@ -612,24 +624,47 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float dark = 1-smoothstep(.27,.7,wash);
             // Broken, tapered strokes shade only the steep, darker faces.
             float hatch = p.x*.74 + p.y*.81 + 11*noise(p*.011) + 3*drift.y + .38*tooth;
-            float hatchInk = 1-smoothstep(.06,.24,abs(frac(hatch*.19)-.5));
+            float hatchInk = 1-smoothstep(.06*radius,.24*radius,abs(frac(hatch*.19)-.5));
             landInk += dark*(.08+.16*accent+.42*accent*hatchInk);
             float cloudEdge = 1-smoothstep(.002,.017,abs(c.r-.745));
             landInk += cloudEdge*(.2+accent*.48)*smoothstep(.72,.83,c.b)*smoothstep(.001,.008,contrast);
             // Lift the broad wash, retaining dark tips where the crests turn.
             float pigment = 1-c.g*c.g;
-            float seaInk = .08*pigment + smoothstep(.34,.96,pigment)*(.84+.37*accent);
+            float seaInk = .08*pigment + smoothstep(.34+.32*lifted,.96,pigment)*(.84+.37*accent);
             float beach = saturate((max(l.r,r.r)+max(t.r,b.r)-.16)*1.3);
             float ink = lerp(max(.92*shore,landInk),max(seaInk,.82*beach),water)*toothMark;
             // Let the drawing run out before the text without boxing the margin.
             float margin = smoothstep(224,600,p.x + 95*cloud + 42*drift.x);
             ink *= lerp(.055,1,margin);
-            float stop = lerp(1.09,-.09,smoothstep(0,.68,_Turn));
-            ink *= smoothstep(-.08,.08,stop-strokeOrder(pos));
-            float3 background = GammaToLinearSpace(lerp(paper,float3(.123,.087,.069),saturate(ink)));
+            float3 background = GammaToLinearSpace(lerp(paper,float3(.123,.087,.069),saturate(ink)*opacity));
             float3 page = lerp(background,GammaToLinearSpace(paper),_TitleFade.x);
             page = sheetInk(page,p,stepX,stepY);
             return float4(titleInk(page,p,stepX,stepY),1);
+        }
+
+        // Pick up colour on both sides of a wet edge. The fibres pull a little
+        // of it past the outline, independently of the sharp ink on top.
+        float3 watercolour(float2 uv, float2 unit, float wet, float2 drift, float2 shake,
+                           float grain, float puddle, float3 paper)
+        {
+            float2 at = uv + unit*(3.9*drift + 1.2*shake)*wet;
+            float2 radius = unit*(1.2 + 3.5*wet)*(1 + .36*drift);
+            float2 a = radius*float2(.84,.26), b = radius*float2(-.27,.72);
+            float3 centre = tone(_BlitTexture,at);
+            float3 inner = .25*(tone(_BlitTexture,at-a)+tone(_BlitTexture,at+a)
+                              + tone(_BlitTexture,at-b)+tone(_BlitTexture,at+b));
+            float3 outer = .25*(tone(_BlitTexture,at+a+b)+tone(_BlitTexture,at+a-b)
+                              + tone(_BlitTexture,at-a+b)+tone(_BlitTexture,at-a-b));
+            float3 pigment = .24*centre + .47*inner + .29*outer;
+            float light = dot(pigment,float3(.28,.57,.15));
+            pigment = saturate(lerp(light.xxx,pigment,1.25));
+
+            // Transparent washes concentrate at the darker bank of a boundary
+            // and leave fine gaps where the paper is raised.
+            float bank = saturate(3*dot(outer-centre,float3(.28,.57,.15)));
+            float load = wet*(.96 + .29*bank + .34*puddle + .24*grain);
+            float3 ground = paper*lerp(float3(1,1,1),float3(1,1.06,1.16),wet);
+            return ground * pow(lerp(float3(1,1,1),pigment,.83),load);
         }
 
         // Re-evaluate the two nib widths against the current camera every
@@ -685,27 +720,26 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float pressureAtTip = smoothstep(.31,.79,noise(float2(.025*along,lane+47)));
             float path = across-5.7*lane-1.1-3.5*hash(float2(lane,12))-.32*tooth;
             float flick = (1-smoothstep(0,.39+.56*pressureAtTip,abs(path)))*pressureAtTip;
-            // The nib crosses the page faster than the wash. Finish even the
-            // far corner before any of the outlines start to lift.
+            // Only the opening strokes favour the upper left. The directional
+            // delay disappears before the middle of the wash.
             float travel = lerp(strokeOrder(pos),dot(pos,float2(.46,.54)),.44);
-            float nibAge = _Arrival - .285*travel + .108 + .035*drift.y + .017*fleck;
+            float delay = (travel-.5)*(1-smoothstep(.09,.415,_Arrival));
+            float nibAge = _Arrival - .035 - .215*delay + .035*drift.y + .017*fleck;
             float draw = smoothstep(0,.108,nibAge) * smoothstep(0,.10,_Arrival);
             float spread = smoothstep(.03,.164,nibAge) * draw;
             ink *= draw*(.79+.21*spread);
             ink += spread*(shadow*(.083+.076*fleck+.041*speck+.27*retrace) + .54*crease*flick);
 
-            // Pool pigment in shadows and along paper fibres. Leave the
-            // contours on top until the underlying colour is established.
-            float3 pigment = tone(_BlitTexture,i.uv);
-            float light = dot(pigment,weight);
-            float age = _Arrival - .55*travel;
-            float pool = .098*cloud + .034*drift.x + .012*tooth + .074*(.5-light);
-            float wet = age + pool*smoothstep(.025,.18,age)*(1-smoothstep(.29,.45,age));
-            float wash = smoothstep(.055,.445,wet);
-            float colour = smoothstep(.075,.34,wet);
-            float3 surface = lerp(sqrt(GammaToLinearSpace(paper)),lerp(light.xxx,pigment,colour),wash);
-            float stain = saturate(ink)*(1-smoothstep(.38,.68,_Arrival-.32*travel));
+            float puddle = cloud + .51*drift.x + .19*(accent-.5);
+            float grain = tooth + .54*fleck + .35*fibres;
+            float wet = smoothstep(.15,.63,_Arrival - .16*delay + .08*puddle);
+            float3 surface = watercolour(i.uv,unit,wet,drift,shake,grain,puddle,sqrt(GammaToLinearSpace(paper)));
+            float stain = saturate(ink)*(1-.34*smoothstep(.38,.68,_Arrival));
             surface = lerp(surface,min(surface,float3(.117,.084,.067)),stain);
+
+            // Let the sharp moving scene replace the painted one everywhere
+            // together, keeping the complete ink drawing over the first colour.
+            surface = lerp(surface,tone(_BlitTexture,i.uv),smoothstep(.54,1,_Arrival));
             return float4(titleInk(surface*surface,p,ddx(p),ddy(p)),1);
         }
 
