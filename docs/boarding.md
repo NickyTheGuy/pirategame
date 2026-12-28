@@ -26,9 +26,11 @@ Run `-solo -boardingDrill`. Press **G** to board. Draw the cutlass with **5** or
 
 Open **Settings** before sailing or while paused for camera kick, blade trails and blood. During a voyage, **Shift+D** opens [Developer Options](wind-and-sea.md). **Combat** controls the cannon guide, hitstop, knockback, directional reactions and sparks. **Sound** controls flesh hits, blade clashes and misses separately. **Performance** toggles the 150 ms melee buffer and the local FPS counter. The guide and counter start off. Feedback and input buffering start on. In co-op, start the server with `-noMeleeKnockback` to disable movement from hits for everyone. Other combat, sound and input switches are personal. Use matching builds.
 
-The moving tip leaves a silver trail for 110 ms during cuts and bayonet thrusts, including misses. A confirmed block throws gold sparks for 170 ms. A timed parry gives a stronger 230 ms burst. Simply holding a guard produces no sparks. Both effects follow the crew and their opponents, and work independently of hitstop and sound.
+Players, hires and the opposing watch use the [rehearsal](combat-moves.md) cuts, catches and two-handed motions on the boarding clock. The server chooses among three takes for the wind-up and return. Running or strafing keeps the same cut. The four player strokes, contact times, reach and damage are unchanged. The rehearsal's other moves remain in the browser.
 
-**Blood and cuts** controls the melee spray and the wounds on enemy sailors. Cutlasses open angled cuts and bayonets leave smaller punctures. Blood runs down the cloth, then darkens. A guarded blow makes no new wound. Bleeding is cosmetic and does no extra damage. **Directional reactions** makes the defender bend toward the side you hit, with a deeper stagger for low blows. Knockback moves their feet independently.
+The moving edge leaves a silver trail for 155 ms during cuts and bayonet thrusts, including misses. A confirmed block throws gold sparks for 170 ms. A timed parry gives a stronger 230 ms burst. Simply holding a guard produces no sparks. Both effects follow the crew and their opponents and work independently of hitstop and sound.
+
+**Blood and cuts** controls the melee spray and visible wounds. Cutlasses open angled cuts and bayonets leave smaller punctures. A guarded blow or stock strike makes no new wound. Bleeding is cosmetic. Marks on hires and fellow players start with the confirmed hit and clear on return to full health. Late joiners see earlier wounds on the watch only. **Directional reactions** varies the lean toward the struck side. Knockback moves the feet independently.
 
 Use matching protocol 46 builds for co-op. The server shares anchor state and three four-byte blade marks per enemy. A stock blow has its own stagger and shove. It leaves no cut and triggers no blade trail. Run `-boardingTest -meleeTest` on a server and two clients to check that the cuts remain on fallen defenders on both screens.
 
@@ -73,6 +75,8 @@ The first deck view put the plank behind the shrouds. Moving the racks forward c
 The director approved the quicker two-sailor carry for either pair. Both chains fly in a single 2.08-second cast. The lift, carry and push take 2.96 seconds. The single 2.53 m plank lies across the deck, tilts 52° to pass the mast and follows the slope to the enemy deck on landing. The steps at both rails are permanent. The narrower stairs lead down to the hold.
 
 ## Repeatable checks
+
+Run `-solo -boardingTest -bladeTest` in a graphical player or use `-boardingTest -bladeTest` on a server and two graphical clients. After the plank lands the test stages exchanges in the gun lanes. It checks the three player takes, crew and watch damage, the distance between each posed edge and the contact, sparks on steel, wound counts and a blunt stock strike. Add `-boardingClip` in solo for a 30 fps recording. Run plain `-boardingTest` separately for autonomous opponents, victory, retreat and defeat.
 
 Use `-solo -meleeTest -mute -deckSounds` in a graphical player to check the buffer boundary, interruption, directional strikes, guard contact, knockback, sound routing, sparks, trails and recovery. Run `-cutlassTest -meleeTest` on a server and two clients for a buffered return cut, shared guard checks and trails on both players' screens. Repeat with `-musketTest -meleeTest` for the spent musket guard and bayonet trail.
 

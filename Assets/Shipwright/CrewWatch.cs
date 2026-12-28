@@ -11,6 +11,7 @@ namespace PirateGame.Shipwright
         internal Vector3 Feet;
         internal float Facing, Lowered;
         internal TaskAtSea Action;
+        internal byte Take; // in the padding before Recruit
         internal int Recruit;
         internal CharacterHealth Health;
         internal CrewReaction Reaction;

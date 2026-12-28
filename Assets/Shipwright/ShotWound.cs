@@ -15,6 +15,29 @@ namespace PirateGame.Shipwright
         internal int VisibleCuts => (cutA && cutA.Visible ? 1 : 0)+(cutB && cutB.Visible ? 1 : 0)+
             (cutC && cutC.Visible ? 1 : 0);
 
+        // Boarder marks are cosmetic, reconstructed from the reliable contact.
+        // A report can arrive before the first damaged health snapshot.
+        PatrolRange.BladeWounds boardingCuts;
+        bool woundedBoarder;
+        internal void MarkBoarder(Vector3 at,Vector3 incoming,PatrolRange.Stroke stroke)
+        {
+            var local=Quaternion.Inverse(Root.rotation);
+            boardingCuts.Add(new PatrolRange.BladeMark { Stroke=stroke,
+                Line=new BulletMark(local*(at-Root.position),local*incoming.normalized) });
+        }
+
+        internal void ShowBoarderCuts(in CharacterHealth health,bool show)
+        {
+            if(!boardingCuts.First.Line.Present) return;
+            if(health.HP<CharacterHealth.Maximum) woundedBoarder=true;
+            else if(woundedBoarder)
+            {
+                woundedBoarder=false;
+                boardingCuts=default;
+            }
+            ShowCuts(boardingCuts,show);
+        }
+
         internal void ShowCuts(in PatrolRange.BladeWounds cuts,bool show)
         {
             struck=cuts.Latest;

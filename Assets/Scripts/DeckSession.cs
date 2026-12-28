@@ -60,7 +60,8 @@ namespace PirateGame
             public DeckView.Shipmate Figure;
             public Transform Model => Figure?.Root;
             public int Key=-1, Shots, Thrusts;
-            public int NextStroke;
+            public int NextStroke, NextTake, NextGuard;
+            public BladeContact Contact;
             public float MeleeCooldown;
             public FirearmInput? Buffered;
             public MeleeImpact Impact;
@@ -438,6 +439,11 @@ namespace PirateGame
                     route = new JackalWalkTest();
             }
             if(DuelMode) { BeginDuel(); return; }
+            if(solo && view && HasFlag("-combatMoves"))
+            {
+                StartCoroutine(CombatRehearsal());
+                return;
+            }
             bool frameTest = solo && view && HasFlag("-frameTest");
             freeTestCursor = frameTest || crouchTest || (solo && (HasFlag("-flagTest") || HasFlag("-meleeTest")));
             bool broadside = HasFlag("-broadsideTest");
@@ -1186,7 +1192,7 @@ namespace PirateGame
             }
             if (!eyes) return;
             HelmView();
-            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,fight,Melee.Reactions);
+            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,fight,Melee.Reactions,Melee.Blood);
             float blend = 1 - Mathf.Exp(-24 * Time.deltaTime);
             cameraKick=Quaternion.identity;
             if(!Piloting && !atStation && LocalGun<0 && !Hull.Lost && crew.TryGetValue(LocalId,out var localPlayer))
@@ -1234,6 +1240,7 @@ namespace PirateGame
             {
                 Reactions.Pause(solo && (InMenu || Shipyard.IsOpen || Surveying));
                 deckMix.Update(solo && (InMenu || Shipyard.IsOpen || Surveying));
+                if(RehearsingCombat) return;
                 if(DuelMode) { DrawDuel(); return; }
                 float blend=1-Mathf.Exp(-24*Time.deltaTime);
                 foreach(var pair in crew)
@@ -1245,7 +1252,8 @@ namespace PirateGame
                     {
                         var feet=pair.Key==sailing.Ship.Pilot ? HelmStance : player.Pose.Feet;
                         player.Figure.Rig.Dress(player.Outfit,player.Strap,player.Look,WardrobeItems.PlayerFace(pair.Key));
-                        player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
+                        player.Figure.Rig.ShowBoarderCuts(player.Health,Melee.Blood);
+                    player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
                             player.Pose.Lowered);
                     }
                     DrawFirearm(pair.Key,player);

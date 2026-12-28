@@ -15,7 +15,7 @@ namespace PirateGame
         readonly bool firstPerson;
         readonly Transform root;
         readonly Shipwright.PirateModel sailor;
-        Transform grip;
+        Transform grip,edgeTip,edgeBase;
         readonly Material finish;
         readonly GunEffects effects;
         readonly FirearmSound sound;
@@ -31,13 +31,27 @@ namespace PirateGame
         internal bool HandlingSound=>sound.Handling;
         internal Item Shown=>shown;
         internal MeleeImpact Impact;
+        internal BladeContact Contact;
+        internal int Take;
         bool sweeping;
 
         internal void StopHandlingSound() => sound.Cancel();
+        void MeetContact(bool stock)
+        {
+            if(Contact.Weight==0) return;
+            var tip=edgeTip ? edgeTip.localPosition : GunEffects.Tip(shown);
+            if(stock)
+            {
+                var heel=root.InverseTransformPoint(butt.position);
+                Contact.Fit(root,heel,heel);
+            }
+            else if(Contact.Defending && Stack.IsMusket(shown)) Contact.Fit(root,tip,Vector3.zero);
+            else Contact.Fit(root,tip,edgeBase ? edgeBase.localPosition : tip*.14f);
+        }
 
         internal void TraceEdge(GunEffects steel)
         {
-            if(sweeping && Visible) steel.Trace(root,shown);
+            if(sweeping && Visible) steel.Trace(root,shown,edgeTip);
         }
 
         internal Vector3 GuardPoint(bool parry) =>
@@ -46,6 +60,7 @@ namespace PirateGame
         internal void Flinch(Vector3 local)
         {
             if(local==Vector3.zero) return;
+            local*=1-Contact.Weight;
             root.localPosition+=new Vector3(.047f*local.x,-.037f*local.magnitude,.057f*local.z);
             root.localRotation=Quaternion.Euler(-7*local.z,5*local.x,-8*local.x)*root.localRotation;
         }
@@ -125,6 +140,8 @@ namespace PirateGame
             }
             var weapon=WeaponKit.Mount(kind,root,!firstPerson);
             model=weapon.transform;
+            edgeTip=model.Find("EdgeTip");
+            edgeBase=model.Find("EdgeBase");
             finish.SetTexture("_Grain",weapon.parts[0].GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_Grain"));
             foreach(var part in weapon.parts)
             {
@@ -306,6 +323,7 @@ namespace PirateGame
                 root.position=Vector3.Lerp(root.position,start.position,port);
                 root.rotation=Quaternion.Slerp(root.rotation,start.rotation,port);
             }
+            if(longArm && (thrust>0 || Contact.Defending)) MeetContact(stock);
             float cycle=ReloadProgress(remaining);
             Reload(cycle,longArm,settle);
             sound.Draw(kind,cycle);
@@ -375,6 +393,7 @@ namespace PirateGame
             float age=DeckSession.ThrustSeconds-thrust;
             if(thrust>0 && !Impact.Parried) age=Impact.PoseAge(age,DeckSession.ContactDelay);
             sweeping=!stock && thrust>0 && age<=DeckSession.ContactDelay;
+            bool striking=thrust>0;
             thrust=DeckSession.ThrustSeconds-age;
             float jab=Mathf.SmoothStep(0,1,age/DeckSession.ContactDelay)*Mathf.SmoothStep(0,1,thrust/.41f);
             // Turn the barrel out before punching the heel of the stock
@@ -413,6 +432,19 @@ namespace PirateGame
                 root.localRotation=Quaternion.Slerp(root.localRotation,rotation*Quaternion.Euler(8+8*drive,-87-28*drive,6),turn);
                 root.localPosition=Vector3.Lerp(root.localPosition,new Vector3(.15f-.22f*drive,1.22f,0)+
                     rotation*new Vector3(0,.09f*drive,.30f+.21f*drive),turn);
+            }
+            if(striking)
+            {
+                // Keep the sight and stock calibrations for these models.
+                // Carry the drill's two-handed chamber and shoulder through them.
+                var pose=CombatMotion.BoardingGun(age,DeckSession.ContactDelay,
+                    DeckSession.ThrustSeconds-DeckSession.ContactDelay,stock,false,Take);
+                float weight=.56f*Ease(age,0,.06f)*Ease(thrust,0,.23f)*(1-drive)*(1-jab);
+                var grip=pose.Steel.Grip;
+                if(firstPerson) grip+=new Vector3(-.12f,-1.39f,.12f);
+                root.localPosition=Vector3.Lerp(root.localPosition,grip,weight);
+                root.localRotation=Quaternion.Slerp(root.localRotation,pose.Steel.Turn,weight);
+                if(!firstPerson) sailor.Swing(pose.Turn-new Vector3(6,22,0));
             }
         }
 

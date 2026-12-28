@@ -105,25 +105,31 @@ namespace PirateGame.Shipwright
                 bool cut=DeckSession.Cutting(task);
                 float hit=DeckSession.ContactTime(task);
                 float clock=Impact.PoseAge(age,hit);
-                float wind=cut ? Ease(clock,0,hit-.14f)-Ease(clock,hit+.10f,hit+.31f) : 0;
-                float swipe=Ease(clock,hit-.15f,hit+.15f);
-                bool chop=task==TaskAtSea.Chop;
-                float across=(task==TaskAtSea.Backcut ? swipe : 1-swipe)*2-1;
-                float extend=Drive(task,clock);
                 float lift=blockWeight;
-                float twist=wind*across*30-13;
-                chest.Turn(5+11*extend,twist,4*wind);
-                neck.Turn(-4,-twist*.85f);
-                var ready=new Vector3(.294f,1.12f+.22f*lift,.365f+.099f*lift);
-                var arc=new Vector3(.107f+(chop ? .083f : .315f)*across,
-                    chop ? 1.594f-.465f*swipe : 1.29f-.196f*swipe,.391f+.211f*extend);
-                var cutAngle=Quaternion.Euler(chop ? -76+105*swipe : -31+52*swipe,
-                    (chop ? 13 : 58)*across,30*across);
-                var angle=Quaternion.Slerp(Quaternion.Euler(-39,-12-38*lift,-17-26*lift),cutAngle,wind);
+                float wind=cut ? Ease(clock,0,.14f)*(1-Ease(clock,hit+.13f,hit+.29f)) : 0;
+                var point=new Vector3(.294f,1.12f+.22f*lift,.365f-.054f*lift);
+                var angle=Quaternion.Euler(-39+20*lift,-12-52*lift,-17-26*lift);
+                var turn=new Vector3(5,-13,0);
+                if(cut)
+                {
+                    var pose=SwingPose(task,clock);
+                    point=Vector3.Lerp(point,pose.Steel.Grip,wind);
+                    angle=Quaternion.Slerp(angle,pose.Steel.Turn,wind);
+                    turn=Vector3.Lerp(turn,pose.Turn,wind);
+                }
+                if(task==TaskAtSea.Recoil)
+                {
+                    float check=1-Ease(age,.17f,.73f);
+                    point+=new Vector3(.10f,.23f,-.07f)*check;
+                    angle=Quaternion.Euler(-24*check,31*check,0)*angle;
+                    turn+=new Vector3(-14,18,0)*check;
+                }
+                chest.Turn(turn.x,turn.y,turn.z);
+                neck.Turn(-4,-turn.y*.85f);
                 // Start the hilt at the same anatomical wrist as the returned pistol.
                 var down=low*HandShape.Pistol.turn*Quaternion.Inverse(HandShape.Load.turn);
                 var meet=belt+low*HandShape.Pistol.wrist-down*HandShape.Load.wrist;
-                blade.SetLocalPositionAndRotation(Vector3.Lerp(meet,Vector3.Lerp(ready,arc,wind),raise),
+                blade.SetLocalPositionAndRotation(Vector3.Lerp(meet,point,raise),
                     Quaternion.Slerp(down*Quaternion.Euler(-90,0,0),angle,raise));
                 pirate.FreeArm(false);
                 return;
@@ -152,9 +158,9 @@ namespace PirateGame.Shipwright
                 firearm.HoldWatch(ReloadPhase,shortGrip*.095f);
                 return;
             }
-            var grip=new HandHold(HandShape.Pistol,blade);
-            grip.LoadAt(blade.position,blade.rotation*Quaternion.Euler(90,0,0),true,1,0);
-            pirate.JoinWeapon(true,grip);
+            var form=uniform.Held.family switch {
+                "Axe"=>Grasp.Haft, "Sabre" or "CupHilt"=>Grasp.Point, _=>Grasp.Edge };
+            pirate.JoinWeapon(true,pirate.BladeHold(blade,true,form,gripForce));
         }
     }
 }
