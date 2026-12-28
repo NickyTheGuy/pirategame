@@ -4,12 +4,12 @@ namespace PirateGame.Shipwright
 {
     // A rehearsal hand can change pressure and release independently of its
     // wrist. Zero is reserved for the existing deck, gun and tool poses.
-    internal enum Grasp { None, Edge, Point, Haft, Neck, Lock, Stock, ForeEnd, Free }
+    internal enum Grasp { None, Edge, Point, Haft, Wide, Neck, Lock, Stock, ForeEnd, Free }
 
     internal struct HandAction
     {
         internal Grasp form;
-        internal Vector3 face;
+        internal Vector3 face,stock;
         internal float pressure, spread, hook, brace, pinch;
     }
 
@@ -21,29 +21,39 @@ namespace PirateGame.Shipwright
         static HandShape Wrap(float inclination,float height,float radius,params Vector3[] fingers)
         {
             var palm=Quaternion.Euler(-inclination,0,0)*Vector3.forward;
-            return new HandShape(new Vector3(30,height,radius)-100*palm,palm,Vector3.up,fingers);
+            palm=Vector3.Normalize(palm-Vector3.right*.115f);
+            return new HandShape(new Vector3(32,height,radius)-100*palm,palm,Vector3.up,fingers);
         }
 
-        internal static readonly HandShape Edge=Wrap(27,-4,27,
-            new(-39,2,19),new(-18,-1,-18),new(1,-2,-20),
-            new(-46,1,2),new(-11,-1,-25),new(10,-1,-19),
-            new(-41,-1,-6),new(-14,0,-21),new(6,1,-19),
+        internal static readonly HandShape Edge=Wrap(26,-1,27,
+            new(-38,2,23),new(-20,-1,-16),new(1,-2,-20),
+            new(-45,1,3),new(-11,-1,-25),new(10,-1,-19),
+            new(-41,-1,-4),new(-14,0,-21),new(6,1,-19),
             new(-34,-1,-8),new(-15,0,-15),new(-1,2,-16),
-            new(-26,19,30),new(-18,7,3),new(-15,-2,7));
+            new(-31,19,24),new(-18,7,3),new(-15,-2,7));
 
-        internal static readonly HandShape Point=Wrap(34,-2,28,
-            new(-34,6,24),new(-23,0,-10),new(-6,-4,-19),
+        internal static readonly HandShape Point=Wrap(32,1,27,
+            new(-35,4,23),new(-23,0,-10),new(-6,-4,-19),
             new(-46,1,6),new(-14,0,-24),new(6,-2,-20),
             new(-42,-1,-8),new(-17,-1,-19),new(-2,1,-20),
             new(-34,0,-12),new(-17,0,-12),new(-5,1,-14),
-            new(-25,21,28),new(-17,8,4),new(-15,1,7));
+            new(-30,21,22),new(-17,8,4),new(-15,1,7));
 
         internal static readonly HandShape Haft=Wrap(19,-4,25,
-            new(-40,2,13),new(-17,0,-20),new(4,-1,-20),
+            new(-39,2,17),new(-17,0,-20),new(4,-1,-20),
             new(-46,0,0),new(-12,0,-25),new(8,-1,-19),
             new(-42,0,-5),new(-16,-1,-20),new(3,1,-20),
             new(-34,1,-7),new(-17,0,-13),new(-4,1,-15),
-            new(-30,14,27),new(-17,5,5),new(-16,-3,8));
+            new(-33,14,23),new(-17,5,5),new(-16,-3,8));
+
+        // The stock is broader than the pike shaft. Open the middle
+        // joints and leave room under the thumb for the comb.
+        internal static readonly HandShape Wide=Wrap(13,-2,36,
+            new(-41,1,14),new(-22,-1,-12),new(-6,-1,-19),
+            new(-46,1,6),new(-17,-1,-21),new(-1,-1,-21),
+            new(-42,-1,-1),new(-19,0,-17),new(-4,1,-18),
+            new(-34,0,-5),new(-17,0,-12),new(-9,1,-13),
+            new(-32,14,21),new(-18,6,3),new(-14,2,8));
 
         // A flintlock used as a club or being passed to a sling. The index
         // runs outside the bow. The musket support retains its own stock fit.
@@ -55,7 +65,7 @@ namespace PirateGame.Shipwright
             new(-31,0,29),new(-11,-5,15),new(-4,-8,18));
 
         static readonly HandShape LongArm=new(new(55,-2,-56),new(-20,-57,80),new(8,37,100),
-            new(-3,15,39),new(-2,6,24),new(-3,0,17),
+            new(-1,15,39),new(-2,6,24),new(-3,0,17),
             new(-36,12,-25),new(-24,14,-8),new(-8,23,1),
             new(-34,15,-24),new(-21,14,-12),new(-9,20,1),
             new(-26,14,-19),new(-18,11,-6),new(-8,17,0),
@@ -84,7 +94,7 @@ namespace PirateGame.Shipwright
         static readonly HandShape Catch=Palm(43,60,29,4,3,new(38,18,2),new(8,11,-12),new(-5,7,-12));
         static readonly HandShape Pad=Palm(30,56,29,3,4,new(33,26,-2),new(13,8,-8),new(8,3,-12));
 
-        Quaternion[] edge,point,haft,sidearm,stock,fan,cup,fist,hook,pad;
+        Quaternion[] edge,point,haft,wide,sidearm,stock,fan,cup,fist,hook,pad;
         void FitCombat(bool right)
         {
             if(right)
@@ -92,7 +102,7 @@ namespace PirateGame.Shipwright
                 edge=Fit(Edge,false); point=Fit(Point,false);
                 sidearm=Fit(Sidearm,false); stock=Fit(LongArm,false);
             }
-            haft=Fit(Haft,!right);
+            haft=Fit(Haft,!right); wide=Fit(Wide,!right);
             fan=Fit(Fan,!right); cup=Fit(Cup,!right); fist=Fit(Fist,!right);
             hook=Fit(Catch,!right); pad=Fit(Pad,!right);
         }
@@ -101,7 +111,7 @@ namespace PirateGame.Shipwright
         {
             var a=hold.action;
             var grip=a.form switch {
-                Grasp.Edge=>edge, Grasp.Point=>point, Grasp.Haft=>haft, Grasp.Neck=>load,
+                Grasp.Edge=>edge, Grasp.Point=>point, Grasp.Haft=>haft, Grasp.Wide=>wide, Grasp.Neck=>load,
                 Grasp.Stock=>stock, Grasp.Lock=>sidearm, Grasp.ForeEnd=>musket, _=>null
             };
             for(int i=0;i<bones.Length;i++)

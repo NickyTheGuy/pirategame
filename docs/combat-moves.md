@@ -17,7 +17,7 @@ The director chose a replayable comparison with the existing Tripo crews. Outfit
 | Change service, fine or officer weapon | G |
 | Change strike height on cuts, thrusts and counters | 1, 2, 3 |
 | First person or full body, orbit, zoom | V, A / D, scroll |
-| Follow the selected actor’s right hand, left hand or full body | J or Hands. Use A / D to see around a cuff or nearby fighter |
+| Follow the selected actor’s right hand, left hand or full body | J or Hands. Orbit with A / D and tilt up or down with W / S |
 | Hide controls, open menu | H, Esc |
 
 ## Coverage and assets
@@ -45,6 +45,12 @@ Try the opening cut at quarter speed. Pause at the guard and switch outfits and 
 The original blade contacts drive a second arm solve. For a blade or haft, the rehearsal evaluates the elbow, wrist and handle together at 25 points in the move. It chooses a continuous sequence of grip angles and interpolates it on the playback clock. Grip pressure rises before impact. The thumb and outer fingers separate at different times during a release. The off hand can brace, pinch, cup, seize or spread. All of this runs on the existing crew bones.
 
 The pose studies in [Hand Posing Pirates](https://github.com/MephestoKhaan/HandPosing_Demo), [Godot XR Tools](https://github.com/GodotVR/godot-xr-tools) and [FPS Mode Godot](https://github.com/michel-adelino/fps-mode-godot) informed relative finger motion. [Godot OpenVR FPS](https://github.com/GodotVR/godot_openvr_fps) and [Veloren](https://github.com/veloren/veloren) provided whole-hand attachment and attack timing references. The game uses original grip positions and joint directions fitted to the crew. No external animation files or runtime dependencies are required.
+
+## Cuffs and guards
+
+Use **J** on Hanging, St George, Retreat and Protect casualty. Stop on the raised wrist and tilt below the hand. The bow turns around the line between hilt and point in these poses. The elbow and collar follow the grip. The cutlass, rapier and sabre have separate limits for rolling the hand inside the guard.
+
+Compare the captain’s signet with the fleet cuffs. The lining gathers as the wrist bends, with additional room beside the musket butt. The rear hand opens wider for a cross guard. Follow both hip swaps and Recover weapon at quarter speed to see the fingers clear the bow. The camera may pass behind a sleeve, a partner or the deck. Orbit to expose the other side.
 
 ## Repeatable checks
 

@@ -26,6 +26,7 @@ namespace PirateGame
         internal float Span,OffSpan;
         Transform collar,offCollar;
         Quaternion upperRest,offUpperRest,lowerRest,offLowerRest;
+        readonly Vector3[] shoulderRest=new Vector3[2];
         readonly Quaternion[][] rest=new Quaternion[2][];
         internal const int Looks=34;
         Transform shown;
@@ -82,6 +83,7 @@ namespace PirateGame
             Shoulder=Bone("RightUpperArm"); OffShoulder=Bone("LeftUpperArm");
             Elbow=Bone("RightLowerArm"); OffElbow=Bone("LeftLowerArm");
             collar=Bone("RightShoulder"); offCollar=Bone("LeftShoulder");
+            if(rest[slot]==null) shoulderRest[slot]=Shoulder.localPosition;
             var neutral=rest[slot]??=new[]{Shoulder.localRotation,OffShoulder.localRotation,Elbow.localRotation,OffElbow.localRotation};
             upperRest=neutral[0]; offUpperRest=neutral[1];
             lowerRest=neutral[2]; offLowerRest=neutral[3];
@@ -181,6 +183,7 @@ namespace PirateGame
             var frame=pose.Facing;
             Model.Root.SetPositionAndRotation(pose.Root,frame);
             Rig.BeginRehearsal(pose);
+            Shoulder.localPosition=shoulderRest[Suit>=10 ? 1 : 0];
             Shoulder.localRotation=upperRest; OffShoulder.localRotation=offUpperRest;
             Elbow.localRotation=lowerRest; OffElbow.localRotation=offLowerRest;
             hand.SetPositionAndRotation(pose.At(pose.Steel.Grip),frame*pose.Steel.Turn);

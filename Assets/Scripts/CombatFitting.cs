@@ -41,9 +41,9 @@ namespace PirateGame
                 return amount*amount;
             }
 
-            public void Step(int j,CombatActor actor,in CombatMotion.Pose p)
+            public void Step(int j,CombatActor actor,in CombatMotion.Pose p,bool across)
             {
-                if(p.Tool is Weapon.Empty or Weapon.Pistol or Weapon.Musket or Weapon.Bottle)
+                if(p.Tool is Weapon.Empty or Weapon.Pistol or Weapon.Bottle || p.Tool==Weapon.Musket && !across)
                 {
                     // Preserve continuity through an open hand during a swap.
                     for(int i=0;i<Rolls;i++)
@@ -54,10 +54,15 @@ namespace PirateGame
                     return;
                 }
                 needed=true;
-                var shape=CombatActor.HandProfile(p.Tool);
+                var shape=across ? PlayerHand.Wide : CombatActor.HandProfile(p.Tool);
                 var grip=actor.Grip;
                 var frame=grip.rotation*Quaternion.Euler(90,0,0);
                 var center=grip.position;
+                if(across)
+                {
+                    center=actor.StockCentre;
+                    frame*=Quaternion.Euler(0,80,0);
+                }
                 if(p.Air>0)
                 {
                     frame=p.Facing*p.Steel.Turn*Quaternion.Euler(90,0,0);
@@ -83,14 +88,21 @@ namespace PirateGame
                     var fore=along*axis-Sqrt(Max(0,1-along*along))*bend;
                     float angle=Vector3.Angle(fore,palm);
                     float reach=Max(0,wrist.magnitude-actor.Span)*1500;
-                    float guard=Max(0,Abs(roll+12)-66);
+                    // The bow runs farther round the outside of the fist
+                    // on the cutlass. Keep the whole curve in the opening.
+                    float guard=p.Tool switch {
+                        Weapon.Cutlass=>Max(0,Abs(roll-45)-80),
+                        Weapon.Rapier=>Max(0,-roll-55),
+                        Weapon.Sabre=>Max(0,-roll-20),
+                        _=>0
+                    };
                     float fold=Max(0,angle-54);
                     var elbow=wrist-lower*fore;
                     var pad=wrist+.115f*palm;
                     float contact=Intrusion(face,elbow,wrist,.158f)+Intrusion(face,wrist,pad,.15f)
                         +Intrusion(chest,elbow,wrist,.166f)+Intrusion(chest,wrist,pad,.16f);
                     float local=2000000*contact+angle*angle+6*fold*fold+reach*reach+.069f*roll*roll+
-                        (p.Tool is Weapon.Pike or Weapon.Axe ? 0 : .9f*guard*guard+6*Pow(Max(0,guard-36),2))+
+                        430*guard*guard+
                         190*(1-Vector3.Dot(pole,bend));
                     float best=float.MaxValue;
                     for(int k=Max(0,i-3);k<=Min(Rolls-1,i+3);k++)
@@ -124,9 +136,9 @@ namespace PirateGame
             {
                 Time=.12f+Current.Seconds*j/Steps;
                 Bodies();
-                lead.Step(j,Lead,A);
-                partner.Step(j,Partner,B);
-                third.Step(j,Third,C);
+                lead.Step(j,Lead,A,A.Tool==Weapon.Musket && CombatActor.Broadside(Current,true));
+                partner.Step(j,Partner,B,B.Tool==Weapon.Musket && CombatActor.Broadside(Current,false));
+                third.Step(j,Third,C,C.Tool==Weapon.Musket && CombatActor.Broadside(Current,false));
             }
             Time=time;
             fit=new float[3,Steps+1];

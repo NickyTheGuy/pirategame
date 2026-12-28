@@ -221,6 +221,15 @@ namespace PirateGame
             if(Vector3.Distance(s.Lead.Grip.position,point)>.001f) throw new System.Exception("PG-Test scrub drift");
             Click(1046,80);
             if(s.HandView!=1 || !s.Paused || s.Time!=frozen) throw new System.Exception("PG-Test grip camera");
+            var wrist=s.Lead.Rig.PalmAt(true);
+            float elevation=s.Elevation;
+            foreach(float tilt in new[]{-85f,85f,elevation})
+            {
+                s.Elevation=tilt;
+                s.Draw();
+                if(!s.Paused || s.Time!=frozen || Vector3.Distance(wrist,s.Lead.Rig.PalmAt(true))>.0001f)
+                    throw new System.Exception("PG-Test hand camera tilt moved the wrist");
+            }
             yield return end; view.Capture("PG-Test-RightHand",Screen.width);
             yield return null;
             Click(1046,80);

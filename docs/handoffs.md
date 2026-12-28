@@ -4,6 +4,10 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Combat cuffs and guards · 28 December 2026
+
+The director asked for a close pass on the existing Tripo crew across all 246 entries. The rehearsal now fits fingers, the signet and sleeves around the weapons. St George, Hanging, Retreat and Protect casualty turn the bow around the hilt-to-point line. Use **J**, **A / D** and **W / S** to inspect a wrist while switching outfits. Review the musket thrust, both swaps and the disarm from below. The director owns the visual review. Mesh sampling covers discrete instants and cannot certify every cloth fold between them. See [combat moves](combat-moves.md) for controls and repeatable roster checks. Live duel rules and private art stay unchanged.
+
 ## Combat rehearsal · 27 December 2026
 
 The director liked the sword motion and finger curl and flagged the wrist and heel of the palm. The hand pass preserves the blade paths, shares the turn with the elbow and follows either hand with **J**. Use **T** twice and orbit with **A / D** to review the cutlass, stock blow and hip swaps. The director still owns the feel review. Monitor the knuckle guard, cuffs and close contact with another crew member. Private weapons and study projects stay local.

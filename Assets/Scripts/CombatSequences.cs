@@ -125,6 +125,7 @@ namespace PirateGame
                         p.Palm=Vector3.Lerp(p.Palm,new(-.25f,1.42f,.56f),w); p.Look.y=22*breath; break;
                     case 2: case 7:
                         p.Steel=Blade.Blend(Guard,n==7 ? low : GuardAt(4),w);
+                        if(n==2) p.Cant=Hanging(w);
                         Stride(ref p,new Vector3(n==7 ? .64f : -.22f,0,-.76f),S(.1f,.89f,t));
                         p.Look.y=54*w; break;
                     case 3: case 8:
@@ -140,6 +141,7 @@ namespace PirateGame
                         Flinch(ref b,n==6 ? 6 : 5,1);
                         Stride(ref p,n==5 ? new(.66f,0,.5f) : new(-.43f,0,.51f),S(.02f,.57f,t));
                         p.Steel=Blade.Blend(Guard,GuardAt(n==6 ? 4 : 0),S(.31f,.6f,t));
+                        if(n==6) p.Cant=Hanging(S(.31f,.6f,t));
                         p.Yaw-=(n==5 ? 46 : 13)*S(.28f,.91f,t); break;
                     case 9:
                         LongArm(ref p,t,0);

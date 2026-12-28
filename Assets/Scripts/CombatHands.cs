@@ -81,6 +81,12 @@ namespace PirateGame
             return a;
         }
 
+        internal static bool Broadside(Move m,bool lead)=>
+            m.Action is Kind.Stock or Kind.WeaponGuard || m.Action==Kind.Point && m.Line==3 ||
+            m.Action==Kind.Style && m.Line==1 || !lead && m.Action==Kind.PointParry && m.Line==2;
+
+        internal Vector3 StockCentre=>Grip.position-Grip.forward*.026f-Grip.up*.01f;
+
         internal static HandShape HandProfile(Weapon w)=>w switch {
             Weapon.Axe or Weapon.Pike=>PlayerHand.Haft,
             Weapon.Rapier or Weapon.Sabre=>PlayerHand.Point,
@@ -89,7 +95,7 @@ namespace PirateGame
 
         HandHold Hilt(HandHold old,Grasp form,bool right,Vector3 centre,Quaternion frame,float force,float? fitted=null)
         {
-            var shape=form==Grasp.Point ? PlayerHand.Point : form==Grasp.Haft ? PlayerHand.Haft : PlayerHand.Edge;
+            var shape=form==Grasp.Wide ? PlayerHand.Wide : form==Grasp.Point ? PlayerHand.Point : form==Grasp.Haft ? PlayerHand.Haft : PlayerHand.Edge;
             var offset=shape.wrist;
             var turn=shape.turn;
             if(!right) { offset.x=-offset.x; turn.y=-turn.y; turn.z=-turn.z; }
@@ -111,6 +117,15 @@ namespace PirateGame
         {
             var upper=right ? Shoulder : OffShoulder;
             var span=right ? Span : OffSpan;
+            // Ease a folded grip forward at the collar before the elbow solve.
+            if(right && h.action.form!=Grasp.Free)
+            {
+                var aim=h.turn*Vector3.up;
+                var toHand=h.wrist-upper.position;
+                float fold=Ramp(65,116,Vector3.Angle(toHand,aim));
+                var toElbow=toHand-.19f*aim;
+                upper.position+=toElbow.normalized*(fold*.055f);
+            }
             if((upper.position-h.wrist).sqrMagnitude>span*span)
                 LeadShoulder(right ? collar : offCollar,upper,h.wrist,span);
             h.wrist+=Limit(upper.position,h.wrist,span);
@@ -127,18 +142,21 @@ namespace PirateGame
             var right=originalRight;
             var left=originalLeft;
             var frame=Grip.rotation*Quaternion.Euler(90,0,0);
-            bool broadside=m.Action is Kind.Stock or Kind.WeaponGuard || m.Action==Kind.Point && m.Line==3 ||
-                m.Action==Kind.Style && m.Line==1 || !lead && m.Action==Kind.PointParry && m.Line==2;
             switch(p.Tool)
             {
-                case Weapon.Musket when broadside:
+                case Weapon.Musket when Broadside(m,lead):
                     var across=frame*Quaternion.Euler(0,80,0);
-                    right=Hilt(right,Grasp.Haft,true,Grip.position-Grip.forward*.035f,across,force);
-                    left=Hilt(left,Grasp.Haft,false,Grip.position+Grip.forward*(p.Support+.032f),across,force);
+                    right=Hilt(right,Grasp.Wide,true,StockCentre,across,force,roll);
+                    left=Hilt(left,Grasp.Haft,false,Grip.position+Grip.up*.022f+Grip.forward*(p.Support+.032f),across,force);
                     left.action.pressure=.16f+.84f*force;
                     break;
                 case Weapon.Musket:
                     right.action.form=Grasp.Stock;
+                    right.action.stock=Grip.up+.91f*Grip.right;
+                    var pitch=Quaternion.AngleAxis(-12,Grip.up);
+                    right.wrist=Grip.position+pitch*(right.wrist-Grip.position)+.003f*Grip.right;
+                    right.turn=pitch*right.turn;
+                    left.wrist+=Grip.up*.007f;
                     left.action=new HandAction {form=Grasp.ForeEnd,pressure=.24f+.76f*force};
                     break;
                 case Weapon.Pistol:
@@ -147,7 +165,7 @@ namespace PirateGame
                     {
                         // Roll around the angled pistol butt as the barrel
                         // turns broadside. Keep the index out of the bow.
-                        var pivot=Quaternion.AngleAxis(-24*force,Grip.up-.32f*Grip.forward);
+                        var pivot=Quaternion.AngleAxis(-5*force,Grip.up-.32f*Grip.forward);
                         right.turn=pivot*right.turn;
                         right.wrist=Grip.position+pivot*(right.wrist-Grip.position);
                     }
@@ -179,13 +197,23 @@ namespace PirateGame
             {
                 // Both holster poses pass through the same open palm. The
                 // prop change happens inside the fully released interval.
-                right.wrist=Vector3.Lerp(right.wrist,p.At(new Vector3(.33f,.94f,.093f)),p.Release);
+                float drawTime=p.Tool==Weapon.Cutlass ? Ramp(.1f,1,p.Release) : p.Release;
+                right.wrist=Vector3.Lerp(right.wrist,p.At(new Vector3(.48f,.98f,.12f)),drawTime);
                 var blade=frame*Quaternion.Euler(0,roll,0)*PlayerHand.Edge.turn;
                 var draw=Quaternion.Slerp(blade,Grip.rotation*HandShape.Pistol.turn,.5f);
-                right.turn=Quaternion.Slerp(right.turn,draw,p.Release);
+                right.turn=Quaternion.Slerp(right.turn,draw,drawTime);
             }
-            if(m.Action==Kind.Disarm && m.Line==1)
-                right.open=1-Ramp(.479f,.551f,t);
+            if(p.Tool==Weapon.Cutlass && p.Release>0)
+            {
+                // Withdraw on the open side before the knuckles unfold.
+                var pull=frame*Quaternion.Euler(0,roll,0);
+                float lift=Ramp(0,.26f,p.Release);
+                right.open=Ramp(0,1,p.Release);
+                if(m.Action==Kind.Swap) lift*=1-Ramp(.44f,1,p.Release);
+                right.wrist+=pull*new Vector3(.128f,0,-.054f)*lift;
+                if(m.Action==Kind.Disarm && !lead)
+                    right.wrist-=p.Facing*Vector3.forward*(.11f*Ramp(.32f,.98f,p.Release));
+            }
             right.action.pressure=.24f+.76f*force;
             right.action.spread=m.Action==Kind.Swap ? .12f : m.Action==Kind.Toss ? .38f+.62f*Beat(t,.5f) : .84f;
             if(left.action.form==Grasp.None)
@@ -197,6 +225,8 @@ namespace PirateGame
                     left.wrist+=p.Facing*new Vector3(-.19f,-.145f,.024f)*(1-p.Open);
                 if(lead && m.Action is Kind.Throw or Kind.Shield)
                     left.wrist+=p.Facing*new Vector3(-.119f,-.173f,-.074f)*Beat(t,.604f,.111f);
+                if(lead && m.Action==Kind.Stance && m.Line==9)
+                    left.wrist+=.028f*Grip.up;
                 var direction=(Rig.PalmAt(false)-OffElbow.position).normalized;
                 var facing=p.Facing*Quaternion.Euler(32,-9,0);
                 var carry=Quaternion.FromToRotation(facing*Vector3.forward,direction)*facing;
@@ -208,6 +238,7 @@ namespace PirateGame
             Elbow.localRotation=lowerRest; OffElbow.localRotation=offLowerRest;
             Reseat(ref right,true); Reseat(ref left,false);
             Rig.EndRehearsal(p.Elbow);
+            DressCuffs(p.Tool==Weapon.Musket);
         }
     }
 }

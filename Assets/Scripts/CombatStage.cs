@@ -11,7 +11,7 @@ namespace PirateGame
         internal readonly List<Move> Moves;
         readonly Camera camera;
         internal int Index;
-        internal float Time,Height,Azimuth=72,Zoom=1,Speed=1;
+        internal float Time,Height,Azimuth=72,Elevation=14,Zoom=1,Speed=1;
         internal bool First,Paused,Hide;
         internal Move Current=>Moves[Index];
         internal float Duration=>Current.Seconds+.35f;
@@ -104,6 +104,13 @@ namespace PirateGame
             Partner.Sample(B);
             Third.Sample(C);
             CrossWeapons();
+            if(A.Cant!=0)
+            {
+                // Turn the bow out of the forearm about the chord from
+                // grip to point. Keep both ends fixed in the raised guards.
+                var chord=Lead.Edge(.7f)-Lead.Grip.position;
+                Lead.Grip.rotation=Quaternion.AngleAxis(A.Cant,chord)*Lead.Grip.rotation;
+            }
         }
 
         internal void Draw(bool aim=true)
@@ -124,7 +131,7 @@ namespace PirateGame
                 var wrist=actor.Rig.PalmAt(right);
                 var center=wrist+.079f*actor.Rig.PalmAxis(right);
                 float yawOffset=(right ? Azimuth : -Azimuth);
-                var offset=actor.Model.Root.rotation*Quaternion.Euler(0,yawOffset,0)*new Vector3(0,.112f,.45f)*Zoom;
+                var offset=actor.Model.Root.rotation*Quaternion.Euler(-Elevation,yawOffset,0)*Vector3.forward*(.464f*Zoom);
                 camera.transform.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset));
                 camera.fieldOfView=43;
                 camera.nearClipPlane=.012f;

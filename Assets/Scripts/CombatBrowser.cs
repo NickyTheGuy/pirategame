@@ -72,6 +72,11 @@ namespace PirateGame
             if(k.digit3Key.wasPressedThisFrame) Height=1;
             if(k.aKey.isPressed) Azimuth-=dt*79;
             if(k.dKey.isPressed) Azimuth+=dt*79;
+            if(HandView!=0)
+            {
+                float tilt=(k.wKey.isPressed ? 1 : 0)-(k.sKey.isPressed ? 1 : 0);
+                Elevation=Mathf.Clamp(Elevation+tilt*dt*72,-85,85);
+            }
             if(!browsing)
             {
                 float scroll=Mouse.current?.scroll.ReadValue().y ?? 0;

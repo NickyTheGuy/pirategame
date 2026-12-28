@@ -15,6 +15,8 @@ namespace PirateGame
             3=>Grip(.28f,1.80f,.43f,-6,-81,-54),
             _=>Grip(.32f,1.71f,.45f,39,-66,-78) };
 
+        static float Hanging(float lift)=>-62*lift*(2-lift);
+
         static void Engage(ref Pose a,ref Pose b,int line,float u,Kind kind)
         {
             bool block=kind==Kind.Brace,early=kind==Kind.Miss,late=kind==Kind.Late;
@@ -115,6 +117,7 @@ namespace PirateGame
             {
                 float raise=Pulse(u,0,.29f,.72f,1);
                 a.Steel=Blade.Blend(Guard,GuardAt(m.Line),raise);
+                a.Cant=m.Line==4 ? Hanging(raise) : m.Line==3 ? 33*raise : 0;
                 a.Turn.y+=m.Line==1 ? -14*raise : 11*raise;
                 a.Hips.y-=.04f*raise;
                 return;
