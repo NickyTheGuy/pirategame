@@ -89,6 +89,12 @@ namespace PirateGame.Gunnery
         }
 
         readonly GunCycle[] cycles;
+        readonly bool[] leftToCross;
+        // Suspend only a tactical handoff. Flight and human reloads remain independent.
+        internal void CrossDeck(int gun)
+        {
+            leftToCross[gun]=Guns[gun].Remaining>0;
+        }
         public readonly State[] Guns;
 
         readonly PatrolRange range;
@@ -98,6 +104,7 @@ namespace PirateGame.Gunnery
             hull=ship;
             int n=ship?.guns ?? Count;
             cycles=new GunCycle[n];
+            leftToCross=new bool[n];
             Guns=new State[n];
             Scale=new Vector3[n];
             parts=new Shipwright.Part[n];
@@ -167,6 +174,7 @@ namespace PirateGame.Gunnery
             {
                 if (state.Owner != 0 || Held(player) >= 0 || !InRange(i,feet)) return false;
                 state.Owner = player;
+                leftToCross[i]=false;
                 state.Turn++;
                 return true;
             }
@@ -206,6 +214,7 @@ namespace PirateGame.Gunnery
                 return true;
             }
             var frame = sea.Value;
+            if(!FleetSupport.Clear(frame.ToWorld(muzzle),frame.Time))return false;
             if (!cycle.Fire(frame.ToWorld(muzzle), frame.Rotation * bore, dispersion)) return false;
             cycle.Velocity*=Speed(i)/GunCycle.Speed;
             cycle.LaunchTime = frame.Time;
@@ -221,7 +230,7 @@ namespace PirateGame.Gunnery
                 if (cycle.Ready) continue;
                 var from = cycle.Position;
                 bool flying = cycle.Flying;
-                var impact = cycle.Step(dt, range);
+                var impact = cycle.StepLive(dt, range, leftToCross[i]);
                 if (flying && cycle.LaunchTime.HasValue)
                     range.PassShot(from,cycle.Position,cycle.LaunchTime.Value+cycle.FlightSeconds,
                         Shipwright.CrewReaction.Sound.Incoming);

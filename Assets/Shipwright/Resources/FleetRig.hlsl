@@ -1,0 +1,81 @@
+// Kept in one constant buffer for the full ship. The original gunnery and
+// flag simulations supply the transforms. Colour and fabric UVs stay intact.
+CBUFFER_START(UnityPerMaterial)
+    float _Distant, _Hoist;
+    float4 _MainCloth, _ForeCloth;
+    float4 _MainCuts[4], _ForeCuts[4];
+    float4 _Streamers[585];
+    float4 _Ports[100], _Angles[100];
+    float _Foot[16];
+CBUFFER_END
+
+float3 RigVertex(float3 p, float4 tag)
+{
+    int part = (int)round(tag.x * 255);
+    if (part == 0) return p;
+    if (part >= 200)
+    {
+        float2 uv = tag.zw * float2(12,4);
+        int2 cell = min(int2(uv),int2(11,3));
+        int i = (part-200)*65+cell.y*13+cell.x;
+        float2 f = uv-cell;
+        return p + lerp(lerp(_Streamers[i],_Streamers[i+1],f.x),
+                        lerp(_Streamers[i+13],_Streamers[i+14],f.x),f.y).xyz;
+    }
+    if (part >= 150)
+    {
+        p.y = lerp(_Foot[part-150],p.y,_Hoist);
+        return p;
+    }
+    float4 pivot = _Ports[part-1], pose = _Angles[part-1];
+    float2 forward = float2(pivot.w,1-abs(pivot.w));
+    float2 right = float2(forward.y,-forward.x);
+    float3 d = p - pivot.xyz;
+    float travel = dot(d.xz,forward);
+    // FleetRig.py assigns the same weight to all six corners of a
+    // rope section. Keep the terminal rings rigid at either end.
+    int group = (int)round(tag.y * 255);
+    float section = round(tag.z * 255);
+    if (group == 1 || group == 4)
+    {
+        float s,c;
+        sincos(pose.y,s,c);
+        float pitch = group == 1 ? 1 : section/7;
+        float height = travel*s+d.y*c;
+        travel = lerp(travel,travel*c-d.y*s,pitch);
+        d.y = lerp(d.y,height,pitch);
+    }
+    float sn,cs;
+    sincos(pose.x,sn,cs);
+    float2 along = forward*cs+right*sn;
+    float2 across = right*cs-forward*sn;
+    float side = dot(d.xz,right);
+    d.xz = along*(travel-pose.z)+across*side;
+    float3 moving = pivot.xyz+d;
+    if (group != 2 && group != 3) return moving;
+
+    float u = section/(group == 2 ? 12.0 : 7.0);
+    float3 linePos = lerp(moving,p,u);
+    if (section == 0 || u >= 1) return linePos;
+    float size = pose.w;
+    float slack = 1-smoothstep(0,.71,pose.z);
+    float arc = 4*u*(1-u);
+    if (group == 2)
+    {
+        // Lead the heavy line around both wheels, including on the
+        // inside of a hard traverse. Preserve the tube's radial offset.
+        float hand = sign(side);
+        float radius = (round(tag.w*255)-128)*.0005;
+        float x = dot(linePos.xz-pivot.xz,across)*hand;
+        float guide = lerp(.405,.654,saturate(u*5)) + radius*hand;
+        float bow = (.045+.135*slack)*arc;
+        linePos.xz += hand*across*max(bow*size,guide*size-x);
+        linePos.y -= .136*size*slack*arc;
+    }
+    else
+    {
+        // The paired lighter falls stay above the trucks.
+        linePos.y += .055*size*arc;
+    }
+    return linePos;
+}

@@ -12,22 +12,20 @@ Shader "PirateGame/Warships"
         HLSLINCLUDE
         #pragma target 3.5
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-        CBUFFER_START(UnityPerMaterial)
-            float _Distant;
-            float4 _MainCloth, _ForeCloth;
-            float4 _MainCuts[4], _ForeCuts[4];
-        CBUFFER_END
-        struct Vertex { float3 p : POSITION; half4 tint : COLOR; float2 uv : TEXCOORD0; };
+        #include "../FleetRig.hlsl"
+        struct Vertex { float3 p : POSITION; half4 tint : COLOR; float2 uv : TEXCOORD0; float4 tag : TEXCOORD1; };
         struct Frag {
             float4 p : SV_POSITION;
             float3 world : TEXCOORD0;
             float3 uv : TEXCOORD1;
             half3 tint : COLOR;
+            float3 rest : TEXCOORD3;
         };
         Frag Transform(Vertex v)
         {
             Frag f;
-            float3 local = lerp(v.p, round(v.p * 4) * .25, _Distant);
+            f.rest=v.p;
+            float3 local = RigVertex(lerp(v.p, round(v.p * 4) * .25, _Distant),v.tag);
             f.world = TransformObjectToWorld(local);
             f.p = TransformWorldToHClip(f.world);
             f.uv = float3(v.uv, round(v.tint.a * 255) - 1);
@@ -43,7 +41,7 @@ Shader "PirateGame/Warships"
             [unroll] for(int i=0;i<4;i++)
             {
                 float4 cut=fore ? _ForeCuts[i] : _MainCuts[i];
-                float3 d=TransformWorldToObject(f.world)-cut.xyz;
+                float3 d=f.rest-cut.xyz;
                 clip(dot(d,d)-cut.w);
             }
             return tint;

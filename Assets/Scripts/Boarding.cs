@@ -25,14 +25,17 @@ namespace PirateGame
         internal bool Bridged, Recalling;
         internal int Tier => Ship/2;
         internal byte Commission;
+        internal uint BrokenStores;
         internal WarshipPlan Plan=>WarshipPlan.Get(Commission);
+        internal StorePlan Stores=>StorePlan.Navy(Commission==0 ? Tier+1 : Commission);
         internal PrizeHold Hold=>new(Tier,Plan);
         internal int Bank => -Side*Ahead;
         internal float Gate => Plan?.gate ?? PatrolRange.Gate(Tier);
         internal float Beam => Plan?.Rail ?? (Tier==0 ? 3.06f : Tier==1 ? 3.84f : 4.29f);
         internal bool OpenDeck(Vector3 local)
         {
-            if(Plan!=null) return Plan.Floor(local,out _);
+            if(Plan!=null) return Plan.Floor(local,out _,broken:BrokenStores);
+            if(Stores.Blocks(local,local,BrokenStores)) return false;
             int tier=Tier;
             float across=Mathf.Abs(local.x);
             float gap=Mathf.Abs(local.z-Gate);
@@ -172,7 +175,7 @@ namespace PirateGame
                 var d=b.Position-s.Position;
                 float across=Vector2.Dot(d,right);
                 if(Mathf.Abs(across)<5 || Mathf.Abs(Vector2.Dot(d,bow))>8) continue;
-                var test=new Boarding { Ship=i,Commission=(byte)b.Code,Side=across>0 ? 1 : -1,Ahead=dot>0 ? 1 : -1 };
+                var test=new Boarding { Ship=i,Commission=(byte)b.Code,BrokenStores=b.BrokenStores,Side=across>0 ? 1 : -1,Ahead=dot>0 ? 1 : -1 };
                 var pose=test.Relative(new Ocean.Frame(s),b);
                 float span=0;
                 if(routes!=null)
@@ -290,7 +293,7 @@ namespace PirateGame
             if(Fight.Plan is WarshipPlan plan)
             {
                 var query=There(at);
-                if(!plan.Floor(query,out float deck)) return false;
+                if(!plan.Floor(query,out float deck,broken:Fight.BrokenStores)) return false;
                 height+=deck/up.y;
                 return true;
             }

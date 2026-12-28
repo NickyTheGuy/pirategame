@@ -331,6 +331,7 @@ namespace PirateGame.Shipwright
                 if(pose.Recruit==0) continue;
                 var hand=crew.Find(pose.Recruit);
                 var w=team[i];
+                w.walk.BrokenStores=range?.JackalHull.BrokenStores ?? 0;
                 var other=team[1-i];
                 pose.Reaction.Step(dt);
                 pose.Lowered=0;
@@ -455,6 +456,8 @@ namespace PirateGame.Shipwright
             // even when a second gun is already loaded.
             int best = -1;
             float score = float.MaxValue;
+            bool busy=manned && !battery.Guns[w.gun].Ready;
+            if(busy && w.tracking) return w.gun;
             if (manned && w.tracking)
             {
                 best = w.gun;
@@ -464,11 +467,14 @@ namespace PirateGame.Shipwright
             {
                 ref var state = ref battery.Guns[i];
                 if (!battery.Installed(i) || i == other.gun || state.Owner != 0) continue;
+                if(busy && battery.Facing(i)==battery.Facing(w.gun)) continue;
                 float walk = TravelSeconds(w, feet, i);
                 float delay = Mathf.Min(2.5f, Mathf.Max(walk, state.Remaining));
                 bool bears = CrewAim.Find(battery, range, sea, i, delay, out var aim);
                 // If it's a fleeting shot, prefer a station that will still bear on arrival.
-                if (!bears && !CrewAim.Find(battery, range, sea, i, 0, out aim)) continue;
+                if (!bears && (busy || !CrewAim.Find(battery, range, sea, i, 0, out aim))) continue;
+                if (busy && (walk+SettleSeconds>=battery.Guns[w.gun].Remaining ||
+                    state.Remaining+SwitchAdvantage>=battery.Guns[w.gun].Remaining)) continue;
                 float cost = Mathf.Max(walk + SettleSeconds, state.Remaining) + aim.Cost;
                 if (!bears) cost += 2;
                 if (aim.Canvas) cost += CanvasPenalty;
@@ -495,15 +501,21 @@ namespace PirateGame.Shipwright
             w.check -= dt;
             if (w.alternative != w.gun) w.gap += dt;
 
-            // A reload is time to track the target, never a reason to leave.
+            // Stay through reload unless a sustained turn has actually
+            // opened a better shot across the deck. Never race a sister gun.
             if (w.think <= 0)
             {
                 w.think = PlanSeconds;
                 int best = Choose(w, other, pose.Feet, battery, range, sea, manned);
                 if (best != w.alternative || best == w.gun) w.gap = 0;
                 w.alternative = best;
-                if (!reloading && best != w.gun && (w.gun < 0 || w.gap >= SwitchSeconds))
+                bool cross=reloading && best>=0 && best!=w.gun && !w.tracking &&
+                    GunLoading.CanCross(battery.Guns[w.gun].Remaining,battery.ReloadTime) &&
+                    !CrewAim.Find(battery,range,sea,w.gun,1,out _) &&
+                    CrewAim.Find(battery,range,sea,best,0,out _);
+                if ((!reloading || cross) && best != w.gun && (w.gun < 0 || w.gap >= SwitchSeconds))
                 {
+                    if(cross) battery.CrossDeck(w.gun);
                     battery.Release(w.Id);
                     w.gun = best;
                     ResetAim(w);

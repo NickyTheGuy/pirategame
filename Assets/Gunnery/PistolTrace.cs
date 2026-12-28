@@ -58,7 +58,7 @@ namespace PirateGame.Gunnery
             Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,bool thrust,float range,
             out Contact strike,out float gap,float lowered)
         {
-            var hit=TraceFirearm(eye,aim,sea,battery,range);
+            var hit=TraceFirearm(eye,aim,sea,battery,range,stores:!thrust);
             float reach=(hit.Point-eye).magnitude;
             var world=sea.ToWorld(eye);
             var direction=sea.Rotation*aim;
@@ -137,7 +137,7 @@ namespace PirateGame.Gunnery
 
         // An instantaneous sight line, resolved once by the authority. No cannon damage path.
         internal (PistolSurface Surface, Vector3 Point, Vector3 Normal) TraceFirearm(
-            Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, float range=100)
+            Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, float range=100,bool stores=true)
         {
             float reach=range;
             var kind=PistolSurface.Air;
@@ -149,6 +149,11 @@ namespace PirateGame.Gunnery
                 kind=own.collider.gameObject.layer==JackalTarget.Cloth ? PistolSurface.Cloth : PistolSurface.Wood;
                 reach=own.distance;
                 normal=own.normal;
+            }
+            if(stores)
+            {
+                var cover=JackalHull.Cover.Trace(JackalHull.Stores,JackalHull.BrokenStores,eye,aim,ref reach,out var face);
+                if(cover!=PistolSurface.Air) { kind=cover; normal=face; }
             }
             // The four moving barrels aren't part of the stationary hull colliders.
             for(int i=0;i<battery.Guns.Length;i++)
@@ -174,7 +179,18 @@ namespace PirateGame.Gunnery
                 var pose=brig.At(sea.Time);
                 var local=Local(pose,world);
                 int layers=TargetLayers(i);
-                if(!geometry.Raycast(local,Quaternion.Inverse(pose.rotation)*direction,out var hit,reach,
+                var line=Quaternion.Inverse(pose.rotation)*direction;
+                if(stores)
+                {
+                    var cover=JackalHull.Cover.Trace(Shipwright.StorePlan.Navy(brig.Code),brig.BrokenStores,
+                        local,line,ref reach,out var face);
+                    if(cover!=PistolSurface.Air)
+                    {
+                        kind=cover;
+                        normal=Quaternion.Inverse(sea.Rotation)*(pose.rotation*face);
+                    }
+                }
+                if(!geometry.Raycast(local,line,out var hit,reach,
                     layers,QueryTriggerInteraction.Ignore)) continue;
                 string name=hit.collider.name;
                 kind=panels.ContainsKey(hit.collider) ? PistolSurface.Cloth :

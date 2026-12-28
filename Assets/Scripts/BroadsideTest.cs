@@ -185,10 +185,12 @@ namespace PirateGame
                 // Leave the line of fire clear but remove the fore gunner.
                 // Only the other pairs on II and III can resume the volley.
                 ally.Position=ship.Ship.Position+Vector2.up*100;
-                ref var casualty=ref Range.Watch[id][PatrolRange.Gunner(fore)];
+                ref var casualty=ref Range.Watch[id][tier==0 ? 2 : PatrolRange.Gunner(fore)];
                 casualty.Health.CannonHit(Vector3.right);
                 casualty.Health.CannonHit(Vector3.right);
-                GunsOnly(300);
+                // The remaining hands may have fired just before the casualty.
+                // Allow the full reload and rolling interval before checking them.
+                GunsOnly(Mathf.CeilToInt((GunCycle.Reload+PatrolBattery.Interval+1)/dt));
                 Verify(gun.Shot==1 && (tier==0 ? Shots()==fired : Shots()>fired),"gunner loss "+label);
                 Debug.Log($"Friendly cover {label}, no follow-up shots, return to rest {Mathf.Max(lower,centre):F2}s");
             }

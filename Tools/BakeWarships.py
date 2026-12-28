@@ -7,6 +7,10 @@ import bpy, gzip, numpy as np, sys, struct
 
 
 args=sys.argv[sys.argv.index('--')+1:]
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from FleetRig import Rig
+check='--rig-only' in args
+if check:args.remove('--rig-only')
 art=Path(args[0]).resolve()
 out=Path(__file__).resolve().parents[1]/'Assets/Shipwright/Resources/Warships'
 out.mkdir(parents=True, exist_ok=True)
@@ -53,6 +57,7 @@ def build(key):
     palette,slices={},{}
     parts=[];near=[];far=[];offset=0
     surfaces=[[],[],[],[]]
+    rig=Rig(key,out)
     for inst in bpy.context.evaluated_depsgraph_get().object_instances:
         ob=inst.object
         if ob.type!='MESH' or not inst.show_self or ob.hide_render:continue
@@ -101,10 +106,13 @@ def build(key):
             fore=name.split('| ')[1].startswith(('Jib','Fore','Sprit','Driver 2','Sobrecebadera'))
             surfaces[2+fore].append(tri+offset)
             points['f1'][:,3]+=128 if fore else 64
+        rig.bind(ob,v,vi[keep],offset,points,tri)
         near.append(tri+offset)
         parts.append(points)
         offset+=len(points)
     verts=np.concatenate(parts)
+    rig.save(verts,check)
+    if check:return
     faces=np.concatenate(near).astype('<u4').ravel()
     distant=np.concatenate(far).astype('<u4').ravel() if far else np.empty(0,'<u4')
     print(key,len(verts),len(faces)//3,len(distant)//3,len(slices),list(slices)[:6],flush=True)

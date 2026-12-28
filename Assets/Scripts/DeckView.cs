@@ -146,6 +146,7 @@ namespace PirateGame
             viewer = camera.transform;
             RenderPipelineManager.beginCameraRendering += PlayerEffects;
             session = GetComponent<DeckSession>();
+            Stores = new DeckStores();
             StartCoroutine(LaunchDisplays());
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = surface.gameObject.layer = waterLayer;
@@ -357,7 +358,12 @@ namespace PirateGame
             wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
             rudder.Set(state.Wheel);
             Anchors.Draw(this, state, sea);
-            swallowtail.Wave(sea.Time,sea.Rotation,state.Speed);
+            if(fitted==null) swallowtail.Wave(sea.Time,sea.Rotation,state.Speed);
+            else
+            {
+                fitted.Rig.Wave(sea.Time,sea.Rotation,state.Speed);
+                fitted.Rig.SetSail(state.Canvas);
+            }
             dial.Show(piloting, state.Wheel, state.Anchored);
             foreach (var fold in folds)
                 fold.localScale = new Vector3(1, ShipFittings.Hoist(state.Canvas), 1);
@@ -387,10 +393,12 @@ namespace PirateGame
             ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
             ocean.SetFloat("_Foundering", state.Foundering);
             var battle=session.ActionAboard;
-            bool aboard=battle.Stage==Boarding.Phase.Victory;
-            ocean.SetFloat("_Boarded",aboard ? 1 : 0);
+            bool aboard=battle.Active && session.Range.Brigs[battle.Ship].Afloat(sea.Time);
+            var boarded=aboard ? session.Range.Ships[battle.Ship] : null;
+            ocean.SetFloat("_Boarded",!aboard ? 0 : boarded==null ? 1 : 2);
             if(aboard)
             {
+                boarded?.DryHold(ocean,session.Range.Brigs[battle.Ship].Plan);
                 var pose=battle.Relative(sea,session.Range.Brigs[battle.Ship]);
                 ocean.SetMatrix("_ToPrize",Matrix4x4.TRS(pose.position,pose.rotation,Vector3.one).inverse);
             }
@@ -423,6 +431,7 @@ namespace PirateGame
                 mesh.sharedMaterials = materials;
             }
             Finish.Install(root,kit);
+            jackalStores = Stores.Live(root, "P1", alignWorld: true);
 
             Fit(new Refit());
 

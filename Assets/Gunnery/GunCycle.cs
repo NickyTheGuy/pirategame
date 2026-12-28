@@ -7,6 +7,11 @@ namespace PirateGame.Gunnery
         bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact);
     }
 
+    internal interface ILiveShotTarget : IShotTarget
+    {
+        void BreakStores(Vector3 a, Vector3 b, float start, float end);
+    }
+
     // Shared ballistics for the offline world and the dedicated server. All lengths in metres, angles in degrees.
     public sealed class GunCycle
     {
@@ -148,11 +153,14 @@ namespace PirateGame.Gunnery
 
         public Impact Step(float dt) => Step(dt, null);
 
-        internal Impact Step(float dt, IShotTarget range)
+        internal Impact Step(float dt, IShotTarget range) => Advance(dt, range, null);
+        internal Impact StepLive(float dt, ILiveShotTarget target, bool holdLoad=false) => Advance(dt, target, target, holdLoad);
+
+        Impact Advance(float dt, IShotTarget range, ILiveShotTarget live, bool holdLoad=false)
         {
             // Repeated 20 ms float subtractions can leave a few microseconds
             // at tick 400 and delay the next shot by an entire physics step.
-            Remaining -= dt;
+            if(!holdLoad) Remaining -= dt;
             if (Remaining < .00001f) Remaining = 0;
             if (!Flying) return Impact.None;
             if (age == 0) { launch = Position; initial = Velocity; }
@@ -179,7 +187,22 @@ namespace PirateGame.Gunnery
                     }
                 }
                 // Sweep up to entry first, then continue on the slower leg across ticks.
-                if (range != null && range.Sweep(At(lo), At(hi), clock + (float)lo, clock + (float)hi, out Contact))
+                var a = At(lo);
+                var b = At(hi);
+                float startTime = clock + (float)lo, endTime = clock + (float)hi;
+                bool stopped = range != null && range.Sweep(a, b, startTime, endTime, out Contact);
+                // Only a fired ball clears cover. Clip the centre of the ball to its
+                // first solid hit, leaving its trajectory and terminal damage intact.
+                if (live != null)
+                {
+                    if (stopped)
+                    {
+                        b = Vector3.Lerp(a,b,Mathf.InverseLerp(startTime,endTime,Contact.Time));
+                        endTime = Contact.Time;
+                    }
+                    live.BreakStores(a,b,startTime,endTime);
+                }
+                if (stopped)
                 {
                     Finish(Contact.Time - clock, Contact.Kind);
                     Position = Contact.Point;

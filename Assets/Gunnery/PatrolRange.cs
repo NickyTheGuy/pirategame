@@ -9,7 +9,7 @@ namespace PirateGame.Gunnery
 {
     // Each pair shares a stationary copy of its tier's FBX in its own physics scene.
     // Move the shot into target space instead of teleporting colliders on every preview sample.
-    internal sealed partial class PatrolRange : IShotTarget
+    internal sealed partial class PatrolRange : ILiveShotTarget
     {
         internal const float Radius = .1075f;
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
@@ -263,6 +263,7 @@ namespace PirateGame.Gunnery
 
         PatrolPilot pilot;
         internal bool Engaged => pilot.Engaged;
+        internal bool Inspecting {get;private set;}
         bool underFire;
 
         // Only a committed shot counts. Aiming, debug forecasts and firing at
@@ -424,8 +425,10 @@ namespace PirateGame.Gunnery
             for(int i=0;i<rows.Length;i++)
             {
                 int side=i%2==0 ? -1 : 1;
-                var p=new Vector2(side*(57+i/2*24),69+i/2*54);
-                rows[i]=(p,-side*61,Scale(hulls[i].length/21,hulls[i].beam/6.16f));
+                // Fan out across the two flanks. Even the inshore ends leave
+                // an inspection lane outside the entire patrol's sight circle.
+                var p=new Vector2(side*(130+i/2*55),37+i/2*22);
+                rows[i]=(p,-side*24,Scale(hulls[i].length/21,hulls[i].beam/6.16f));
             }
             return rows;
         }
@@ -476,9 +479,13 @@ namespace PirateGame.Gunnery
                 lastHull=hull;
                 footprint=hull==null ? Jackal : Scale(hull.length/21,hull.beam/6.16f);
             }
+            Inspecting=false;
             if(displays)
                 foreach(var berth in Displays)
+                {
+                    if((ship.Position-berth.at).sqrMagnitude<90*90)Inspecting=true;
                     Slide(ref ship.Position,forward,footprint,berth.at,berth.heading,berth.shape);
+                }
             for (int i=0; i<Brigs.Length; i++)
             {
                 ref var brig = ref Brigs[i];
@@ -517,6 +524,18 @@ namespace PirateGame.Gunnery
         static Vector3 Local(Pose pose, Vector3 point) => Quaternion.Inverse(pose.rotation) * (point - pose.position);
 
         // Intervals are at most 20 ms. Transform BOTH ends so a rolling rail can sweep into a ball.
+        public void BreakStores(Vector3 a,Vector3 b,float start,float end)
+        {
+            for(int i=0;i<Brigs.Length;i++)
+            {
+                ref var brig=ref Brigs[i];
+                var d=a-brig.Centre(start);
+                if(d.x*d.x+d.z*d.z>52*52 || !brig.Visible(start)) continue;
+                brig.BrokenStores=JackalHull.Cover.Smash(StorePlan.Navy(brig.Code),brig.BrokenStores,
+                    Local(brig.At(start),a),Local(brig.At(end),b));
+            }
+        }
+
         public bool Sweep(Vector3 a, Vector3 b, float start, float end, out Contact contact)
         {
             contact = default;

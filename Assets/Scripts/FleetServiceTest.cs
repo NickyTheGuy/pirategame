@@ -56,6 +56,7 @@ namespace PirateGame
                 var routes=new DeckRoutes(Outfit);
                 var path=new System.Collections.Generic.List<Vector3>();
                 var gunView=GetComponent<GunView>();
+                Verify(gunView.CheckRopes(false),"pirate breeching T"+n);
                 var me=crew[LocalId];
                 yield return null;
                 for(int g=0;g<=last;g++)
@@ -63,6 +64,9 @@ namespace PirateGame
                     var feet=routes.posts[g];
                     routes.Route(path,spec.spawn,feet);
                     Verify(path.Count>0,$"crew route T{n} gun {g+1}, {feet}");
+                    for(int j=1;j<path.Count;j++)
+                        Verify(!StorePlan.Pirate(n).Blocks(path[j],path[j-1]),
+                            $"stores on route T{n} gun {g+1} at {path[j]}");
                     me.Pose.Feet=feet;
                     var eye=feet+Vector3.up*EyeHeight;
                     eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(Battery.Centre(g)-eye));
