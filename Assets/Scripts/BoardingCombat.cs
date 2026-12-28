@@ -139,7 +139,7 @@ namespace PirateGame
         {
             if(now>=foot.Until) return false;
             var here=british ? feet : crossing.There(feet);
-            here.y=0;
+            if(fight.Plan==null) here.y=0;
             float distance=Vector3.Distance(here,foot.Goal);
             var next=distance<=dt*foot.Speed ? foot.Goal : !foot.Orbit
                 ? Vector3.MoveTowards(here,foot.Goal,dt*foot.Speed)
@@ -192,7 +192,7 @@ namespace PirateGame
             {
                 int sign=n%2==1 ? preferred : -preferred;
                 var spot=target+Quaternion.Euler(0,sign*((n+1)/2)*30,0)*direction*radius;
-                spot.y=0;
+                spot.y=fight.Plan==null ? 0 : here.y;
                 if(!fight.OpenDeck(spot)) continue;
                 var check=guard<0 ? crossing.Here(spot) : spot;
                 if(!space.Clear(check,check,false)) continue;
@@ -394,7 +394,7 @@ namespace PirateGame
             ref var pirate=ref Watch.Poses[slot];
             var guards=Range.Watch[fight.Ship];
             var here=crossing.There(pirate.Feet);
-            here.y=0;
+            if(fight.Plan==null) here.y=0;
             pirate.Feet=crossing.Here(here);
             float now=AuthorityFrame.Time;
             ref var foot=ref swords[slot];

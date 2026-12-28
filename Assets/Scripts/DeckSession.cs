@@ -335,8 +335,8 @@ namespace PirateGame
             if(solo && PatrolBoard)
             {
                 PrepareRaid();
-                command.Yaw=67;
-                pitch=-4;
+                command.Yaw=36;
+                pitch=PatrolChoice%10>=8 ? -12 : PatrolChoice%10>=5 ? -2 : 6;
                 if(HasFlag("-raidTest")) StartCoroutine(RaidTest());
             }
             if(HasFlag("-warshipTest")) StartCoroutine(WarshipTest());
@@ -561,6 +561,21 @@ namespace PirateGame
             if (healthDrill && !Hull.Lost) StageHealthTest();
             if (splinterDrill && !Hull.Lost) StageSplinters();
             if (boardingTest && !Hull.Lost) StageBoarding();
+            if (networkTrial && !solo && crew.Count==2 && trialStep==0)
+            {
+                trialClock+=Time.fixedDeltaTime;
+                if(trialClock>10)
+                {
+                    Range.Deploy(7,true);
+                    PrepareRaid();
+                    foreach(var pair in crew)
+                    {
+                        Verify(ApplyGrapple(pair.Key,false) && fight.Ship==5,"network boarding order");
+                        break;
+                    }
+                    trialStep++;
+                }
+            }
             if (pairedBoardingTest && !solo && trialStep==0 && crew.Count==2)
             {
                 SetPairedDrill(crew[1]);

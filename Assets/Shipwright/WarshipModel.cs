@@ -70,33 +70,41 @@ namespace PirateGame.Shipwright
             int width=stream.ReadInt32(), layers=stream.ReadInt32();
             Waterline=stream.ReadSingle();
             int start=24;
-            mesh=new Mesh {name=name};
-            mesh.SetVertexBufferParams(count,
-                new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
-                new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float16,2));
-            mesh.SetVertexBufferData(data,start,0,count*20);
-            start+=count*20;
-            mesh.SetIndexBufferParams(full+reduced,IndexFormat.UInt32);
-            mesh.SetIndexBufferData(data,start,0,(full+reduced)*4);
-            start+=(full+reduced)*4;
-            mesh.subMeshCount=1;
-            mesh.SetSubMesh(0,new SubMeshDescriptor(0,full));
-            mesh.RecalculateBounds();
-            timber=new Texture2DArray(width,width,layers,TextureFormat.RGBA32,true,false)
-                {name=name,anisoLevel=4,wrapMode=TextureWrapMode.Repeat};
-            for(int j=0;j<layers;j++)
-            {
-                timber.SetPixelData(data,0,j,start);
-                start+=width*width*4;
-            }
-            timber.Apply(true,true);
-            paint=new Material(Resources.Load<Shader>("Warships/Woodwork"));
-            paint.SetTexture("_Cloth",timber);
             Root=new GameObject(name).transform;
             Root.SetParent(parent,false);
-            Root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
-            Root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paint;
+            if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)
+            {
+                // The server only needs the four collision surfaces.
+                start+=count*20+(full+reduced)*4+layers*width*width*4;
+            }
+            else
+            {
+                mesh=new Mesh {name=name};
+                mesh.SetVertexBufferParams(count,
+                    new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
+                    new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4),
+                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float16,2));
+                mesh.SetVertexBufferData(data,start,0,count*20);
+                start+=count*20;
+                mesh.SetIndexBufferParams(full+reduced,IndexFormat.UInt32);
+                mesh.SetIndexBufferData(data,start,0,(full+reduced)*4);
+                start+=(full+reduced)*4;
+                mesh.subMeshCount=1;
+                mesh.SetSubMesh(0,new SubMeshDescriptor(0,full));
+                mesh.RecalculateBounds();
+                timber=new Texture2DArray(width,width,layers,TextureFormat.RGBA32,true,false)
+                    {name=name,anisoLevel=4,wrapMode=TextureWrapMode.Repeat};
+                for(int j=0;j<layers;j++)
+                {
+                    timber.SetPixelData(data,0,j,start);
+                    start+=width*width*4;
+                }
+                timber.Apply(true,true);
+                paint=new Material(Resources.Load<Shader>("Warships/Woodwork"));
+                paint.SetTexture("_Cloth",timber);
+                Root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                Root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paint;
+            }
 
             stream.BaseStream.Position=start;
             Probes=new Mesh[4];
@@ -126,8 +134,11 @@ namespace PirateGame.Shipwright
 
         public void Dispose()
         {
-            Root.gameObject.SetActive(false);
-            Object.Destroy(Root.gameObject);
+            if(Root)
+            {
+                Root.gameObject.SetActive(false);
+                Object.Destroy(Root.gameObject);
+            }
             Object.Destroy(mesh);
             if(Probes!=null) foreach(var probe in Probes) Object.Destroy(probe);
             Object.Destroy(paint);

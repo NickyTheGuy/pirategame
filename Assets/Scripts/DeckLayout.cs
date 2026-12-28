@@ -139,6 +139,17 @@ namespace PirateGame
                 bool crouching = (buttons & Crouch) != 0;
                 float speed = Speed * (crouching ? CrouchFactor : (buttons & Sprint) != 0 ? SprintFactor : 1);
                 Vector3 delta = direction * (speed * dt)+impulse;
+                // A high rail sweeps fore and aft with the roll. Follow the
+                // actual plank when walking straight across, in either direction.
+                if(Crossing.Fight.Bridged && Crossing.Fight.Plan!=null && impulse==Vector3.zero &&
+                    Mathf.Abs(delta.z)<Mathf.Abs(delta.x)*.2f)
+                {
+                    var near=Crossing.Fight.Near;
+                    float along=Mathf.InverseLerp(near.x,Crossing.End.x,feet.x);
+                    float nextAlong=Mathf.InverseLerp(near.x,Crossing.End.x,feet.x+delta.x);
+                    if(along!=nextAlong && Mathf.Abs(feet.z-Crossing.Plank(along).z)<=Boarding.HalfWidth)
+                        delta.z=Crossing.Plank(nextAlong).z-Crossing.Plank(along).z;
+                }
                 if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
                 if (delta.x != 0 && CanMove(feet,feet.x+delta.x,feet.z,empty) &&
                     Blocked?.Invoke(feet,feet+Vector3.right*delta.x) != true) feet.x += delta.x;

@@ -9,6 +9,7 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         static readonly bool PatrolBoard=HasFlag("-patrolBoard");
+        static readonly bool networkTrial=HasFlag("-warshipTest");
         static int PatrolChoice
         {
             get
@@ -47,6 +48,11 @@ namespace PirateGame
                 Verify(line.Length==plan.posts.Length && Range.Ships[slot].Probes[0],"watch and timber");
                 Verify(Mathf.Abs(Range.Ships[slot].Waterline-plan.water)<.01f,"waterline "+plan.key);
                 foreach(var gun in plan.guns) Verify(line[gun.hand].Role==PatrolRange.WatchRole.Gunner,"assigned broadside");
+                var ports=new System.Collections.Generic.HashSet<int>();
+                for(int g=PatrolBattery.Start(slot/2);g<PatrolBattery.Start(slot/2+1);g++)
+                    for(uint turn=0;turn<plan.guns.Length;turn++)
+                        if(Range.NavalPort(g,out int port,turn)) ports.Add(port);
+                Verify(ports.Count==plan.guns.Length,"every gun in rotation");
                 foreach(var s in plan.stairs)
                     for(int k=0;k<=25;k++){
                         var at=Vector3.Lerp(s.Rim,s.Foot,k/25f);
@@ -54,6 +60,52 @@ namespace PirateGame
                     }
             }
             Debug.Log($"PG-Test {ship.Fleet} T{ship.ShipTier} {plan?.title} grade {grade} crew {line.Length} C/W/G/R {string.Join("/",count)}");
+        }
+
+        void TestTimber(int slot)
+        {
+            var ship=Range.Brigs[slot];
+            var plan=ship.Plan;
+            if(plan==null) return;
+            float time=AuthorityFrame.Time;
+            var pose=ship.At(time);
+            for(int side=-1;side<=1;side+=2)
+            {
+                bool wood=false;
+                for(int i=-3;i<=3 && !wood;i++)
+                {
+                    var centre=pose.position+pose.rotation*new Vector3(0,plan.water+.06f,i);
+                    var from=centre+pose.rotation*Vector3.right*(side*(plan.beam/2+2));
+                    wood=Range.Sweep(from,centre,time,time,out var hit) && hit.Index==slot && hit.Kind==GunCycle.Impact.Wood;
+                }
+                Verify(wood,"ball on timber "+plan.key+" side "+side);
+            }
+        }
+
+        void TestWarshipFire(int code)
+        {
+            int slot=PatrolRange.Berth(code);
+            var ship=new Sailing();
+            ship.Ship.Position=new Vector2(0,210);
+            Range.Reset();
+            Range.Deploy(code);
+            Enemy=new PatrolBattery();
+            Hull=new HullDamage();
+            ref var brig=ref Range.Brigs[1];
+            brig.Position=ship.Ship.Position+new Vector2(38,58*(slot/2));
+            brig.Heading=0;
+            Range.LineUp();
+            int shots=0;
+            for(int i=0;i<450 && shots==0;i++)
+            {
+                var before=new Ocean.Frame(ship.Ship);
+                ship.Step(.02f,0);
+                Range.Step(ref ship.Ship,.02f,Enemy);
+                Enemy.Step(this,before,new Ocean.Frame(ship.Ship),ship.Ship.Canvas,.02f);
+                for(int g=PatrolBattery.Start(slot/2);g<PatrolBattery.Start(slot/2+1);g++) shots+=(int)Enemy.Guns[g].Shot;
+            }
+            Verify(shots>0,"live broadside "+code);
+            Debug.Log("PG-Test live broadside "+Range.Brigs[slot].Plan.key);
         }
 
         IEnumerator WarshipTest()
@@ -69,6 +121,24 @@ namespace PirateGame
                 yield return new WaitForSeconds(4);
                 for(int slot=1;slot<6;slot+=2) CheckCommission(slot);
                 Verify(Vector2.Distance(start,Range.Brigs[5].Position)>1,"moving fleet");
+                command.Yaw=36;
+                bool volley=false,blade=false;
+                until=Time.realtimeSinceStartup+100;
+                while(Time.realtimeSinceStartup<until && !(volley && blade))
+                {
+                    yield return new WaitForEndOfFrame();
+                    if(!fight.Bridged || fight.Ship!=5) continue;
+                    for(int j=0;j<Range.Watch[5].Length;j++)
+                    {
+                        var h=Range.Watch[5][j];
+                        var actor=GetComponent<GunView>().WatchModel(5,j);
+                        if(actor==null) continue;
+                        volley|=h.FiredAt>0;
+                        blade|=actor.BladeDrawn && actor.Kit.Held && actor.Kit.Held.combatGrade=="Officer";
+                    }
+                }
+                Verify(volley && blade,"live volley and Officer melee");
+                view.Capture("PG-Test-Convoy",1280);
                 Debug.Log("PG-Test network warships passed on "+LocalId);
             }
             else
@@ -78,6 +148,7 @@ namespace PirateGame
                     int id=10*f+tier,slot=PatrolRange.Berth(id);
                     Range.Deploy(id,true);
                     CheckCommission(slot);
+                    TestTimber(slot);
                     Verify(Boarding.Find(sailing.Ship,Range,out var test) && test.Ship==slot,"hooks "+id);
                     test.Alongside(Range.Brigs[slot],out var centre,out var heading);
                     var state=sailing.Ship;
@@ -89,6 +160,14 @@ namespace PirateGame
                         Verify(span.Floor(point,out float y) && Mathf.Abs(y-point.y)<.29f,"bridge "+id+" "+point);
                     }
                     Verify(test.OpenDeck(test.Entry),"entry "+id);
+                    var motion=new DeckLayout.Motion {Crossing=span};
+                    var feet=new Vector3(1.3f,0,Boarding.Lane);
+                    for(int step=0;step<220 && feet.x<span.End.x+.62f;step++)
+                        motion.Step(ref feet,Vector3.right,0,.02f);
+                    Verify(feet.x>span.End.x+.35f,"walk the plank "+id+" at "+feet+" end "+span.End);
+                    for(int step=0;step<220 && feet.x>1.4f;step++)
+                        motion.Step(ref feet,Vector3.left,0,.02f);
+                    Verify(feet.x<1.6f,"return crossing "+id+" at "+feet);
                     yield return new WaitForEndOfFrame();
                     var guns=GetComponent<GunView>();
                     for(int j=0;j<Range.Watch[slot].Length;j++)
@@ -102,6 +181,9 @@ namespace PirateGame
                             kit.Weapon(false).combatGrade==grade && kit.Weapon(true).combatGrade==grade,"visible grade");
                     }
                 }
+                TestWarshipFire(14);
+                TestWarshipFire(7);
+                TestWarshipFire(19);
                 Debug.Log("PG-Test warships passed on both fleets T1–9");
             }
             Application.Quit();
@@ -143,6 +225,12 @@ namespace PirateGame
             Debug.Log($"PG-Test advance {advance[0]} {advance[1]} shots {shots} melee {cut}");
             Verify(landed && shots,"board and engage");
             view.Capture("PG-Test-Fight",1600);
+            var pos=eyes.transform.position;
+            var look=eyes.transform.rotation;
+            eyes.transform.position=crossing.Plank(.9f)+Vector3.up*1.6f;
+            eyes.transform.rotation=Quaternion.LookRotation(crossing.Here(fight.Entry+Vector3.up*1.18f)-eyes.transform.position);
+            view.Capture("PG-Test-Deck",1600);
+            eyes.transform.SetPositionAndRotation(pos,look);
             Debug.Log("PG-Test patrol boarding passed");
             Application.Quit();
         }

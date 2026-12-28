@@ -124,18 +124,12 @@ namespace PirateGame
                             t<20.72f ? rifle ? TaskAtSea.Thrust : i==2 ? TaskAtSea.Chop :
                             i==1 ? TaskAtSea.Backcut : TaskAtSea.Slash : TaskAtSea.Fence;
                     }
-                    var watch=new PatrolRange.Watchman{Role=roles[i],Weapon=rifle ? Item.Musket : Item.Flintlock,Action=task};
+                    var watch=new PatrolRange.Watchman{Role=roles[i],Weapon=PatrolRange.Firearm(rifle,tier+1),Action=task};
                     m.Pose(task,100+t,dt,weapon:watch.InHand(true),firedAt:age>=0 ? 100+fire : 0,
                         actionStart:100+started,bladeSpace:1.92f);
-                    var kind=m.Kit.Weapon(false).combatGrade switch
-                    {
-                        "Fine"=>rifle ? Item.FineMusket : Item.FineFlintlock,
-                        "Officer"=>rifle ? Item.OfficerMusket : Item.OfficerFlintlock,
-                        _=>watch.Weapon
-                    };
                     bool visible=focus<0 || focus==i;
                     if(!audit) reports[i].Draw(eyes.transform,stageFrame,visible && m.GunDrawn ? m.DeckGun : null,
-                        age>=0 ? 100+fire : 0,false,visible ? m.ReloadPhase : 0,kind);
+                        age>=0 ? 100+fire : 0,false,visible ? m.ReloadPhase : 0,watch.Weapon);
                 }
                 if(focus>=0 && (t>=17.74f && t<18.2f || t>=21.78f && t<22.2f)) lastFocus=-2;
                 CameraAt(focus,orbit,zoom);

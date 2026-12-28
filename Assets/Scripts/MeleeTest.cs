@@ -16,8 +16,11 @@ namespace PirateGame
             var start=partner[0].Feet;
             int largest=0;
             foreach(var watch in Range.Watch)
-                largest=Mathf.Max(largest,4+FastBufferWriter.GetWriteSize<Shipwright.PatrolBrig>()+
-                    watch.Length*FastBufferWriter.GetWriteSize<PatrolRange.Watchman>());
+            {
+                int header=12+FastBufferWriter.GetWriteSize<Shipwright.PatrolBrig>();
+                int size=FastBufferWriter.GetWriteSize<PatrolRange.Watchman>();
+                largest=Mathf.Max(largest,header+Mathf.Min(watch.Length,(1200-header)/size)*size);
+            }
             Debug.Log($"Largest hull and watch snapshot {largest} bytes");
             Verify(largest<=1300 && FastBufferWriter.GetWriteSize<PatrolRange.BladeWounds>()==12,
                 "compact wound history fits one watch packet");

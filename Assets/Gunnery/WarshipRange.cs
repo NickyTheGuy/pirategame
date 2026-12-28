@@ -147,8 +147,16 @@ namespace PirateGame.Gunnery
             for(int j=0;j<crew.Length;j++)
             {
                 ref var h=ref crew[j];
-                if(h.Health.Dead){if(h.Health.Remaining>0) h.Health.Step(dt);continue;}
-                if(ship.Boarded || !h.Rifle) continue;
+                h.Reaction.Step(dt);
+                if(h.Health.Disabled)
+                {
+                    if(!ship.Boarded || !h.Health.Staggered)
+                        Move(index,j,h.Feet+h.Health.Step(dt));
+                    continue;
+                }
+                if(ship.Boarded) continue;
+                h.Health.StepMelee(dt,false);
+                if(!h.Rifle){h.Action=TaskAtSea.Ready;continue;}
                 bool loading=h.FiredAt>0 && now-h.FiredAt<h.ReloadSeconds;
                 bool ready=close && h.Feet.y>=0 && h.Feet.x*line.Side>0;
                 var action=loading ? TaskAtSea.LoadMusket : ready ? TaskAtSea.Aim : TaskAtSea.Ready;

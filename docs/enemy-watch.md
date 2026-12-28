@@ -1,5 +1,13 @@
 # The enemy watch
 
+**Board a patrol.** `-solo -patrolBoard S4` starts the Jackal abeam of San Sebastián with two hires. Press G to grapple, then draw your cutlass with 5. Walk up the steps between the chains and follow the plank. Stay clear of the opening volley. Work through the gun decks and the raised ends. After victory G recalls the party. Use B1–B9 or S1–S9 to choose a ship. With `-solo -patrolVoyage S9` the flagship sails in formation and you have to catch it. The alongside start waits for the grapple, a shot or separation. Damage, cargo and casualties follow the voyage rules.
+
+| Ship tier | Watch | Weapons | British crew | Spanish crew |
+|---|---|---|---|---|
+| 1–3 | Green | Service | 4 / 8 / 15 | 4 / 12 / 15 |
+| 4–6 | Seasoned | Fine | 38 / 50 / 64 | 29 / 48 / 62 |
+| 7–9 | Veteran | Officer | 76 / 94 / 118 | 76 / 94 / 118 |
+
 **Try a boarding.** Launch with `-solo -boardingDrill`. Press G for the two hires to rig the crossing. Draw your cutlass with 5. Watch the kneeling fire, rush and guards falling back to reload. An enemy pressed while loading can abandon the cartridge and return to melee. Try `-solo -rifleFireDrill` for a moving pass.
 
 **Inspect the art.** Launch with `-solo -watchDrill`. The four roles cycle from kneeling to aimed fire, loading, a melee exchange and a second draw. The drill uses the deck actors with scripted timestamps on the Jackal. It does no damage. Each pass advances one grade and the next fleet follows Officer.
@@ -16,14 +24,19 @@
 
 ## Integration
 
-The existing six vessels are British tiers 1–3. All use the Green watch and Service finish. The 02U roster maps ships 4–6 to Seasoned and Fine, 7–9 to Veteran and Officer. Spanish uniforms and higher grades are available in the drill. There are no new hulls or patrol spawns. The crew use the existing male portraits.
+The moving column opens with the British T1, Spanish T4 and British T7. Each moving berth cycles through its own replacement list on sinking. The existing three British practice ships remain at anchor. The patrol uses one formation and the same target. All four roles receive the full weapon grade of their ship, including non-captains. Grade changes the issued model and finish. Existing enemy damage, reload timing and player equipment are unchanged. The crew use the existing male portraits.
 
-The rifleman keeps one musket with its fixed bayonet. British captains carry hangers, Spanish captains cup-hilt swords, gunners cutlasses and shipwrights axes. Each has a flintlock pistol. The existing firearm and single-handed cut states select the visual prefab for the role. The opening shot and existing 35-point unblocked defender hit retain their tuning. Blades use the existing cutlass measure. The rifleman keeps the longer bayonet reach and stock attack. Reload durations follow the player's 12-second musket and 15-second pistol. The server still owns hits and actions. Use matching builds on protocol 45. Player inventory and friendly loadouts are unchanged.
+The server sends the ship commission with each slice of its roster on protocol 46. The two or three dozen guns of a frigate and the flagship's 100 guns share the existing broadside cadence. The simulation rotates through the gun ports and checks their assigned gunners. Muzzle flashes and rounds leave those positions. Carriages on the new hulls are part of the baked mesh and do not individually recoil. The nearest hands secure the entry. Other defenders hold their decks until approached. The high freeboards need a longer plank. Its length follows the span during the throw. The prize rack sits below the first aft staircase or on deck on the galliot.
+
+The 15 new combat hulls come from the project's local AdmiraltyFleet and ArmadaFleet Blender masters and the BritishFleet47 and ArmadaFleet station plans. The game uses full walking decks, crew-free hull meshes, separate collision meshes and a distant index set. [BakeWarships.py](../Tools/BakeWarships.py) and [WarshipPlans.cjs](../Tools/WarshipPlans.cjs) rebuild them. The renderer and baker extend the project's Fleet Dock work. Keep Warships/*.bytes in LFS. Retain source and licensing records with the local art. No redistribution rights are implied.
+
+The rifleman keeps one musket with its fixed bayonet. British captains carry hangers, Spanish captains cup-hilt swords, gunners cutlasses and shipwrights axes. Each has a flintlock pistol. The existing firearm and single-handed cut states select the visual prefab for the role. The opening shot and existing 35-point unblocked defender hit retain their tuning. Blades use the existing cutlass measure. The rifleman keeps the longer bayonet reach and stock attack. Reload durations follow the player's 12-second musket and 15-second pistol. The server still owns hits and actions. Use matching builds on protocol 46. Player inventory and friendly loadouts are unchanged.
 
 [The roster](../Assets/PG_Enemy1710/Uniforms.json) and [prefab](../Assets/PG_Enemy1710/Resources/EnemyCrew.prefab) use the [shared wardrobe](wardrobe.md). The 24 uniforms have close and distant meshes. [FleetWatch](../Assets/Shipwright/FleetWatch.cs) seats hand targets after the deck actions. [WatchFirearm](../Assets/Scripts/WatchFirearm.cs) uses the existing third-person reload path, a cartridge and the gun's actual pivot and ramrod. Independent action clips animate the lock. The blade meets the pistol wrist at the belt. This is a handoff with one visible weapon. There are no persistent scabbards or holster items. Inactive legacy meshes and the original pose skeletons remain available for existing tools and comparisons.
 
 ## PG-Test checks
 
+- `-solo -warshipTest` checks the two fleets across all tiers. Add `-raidTest` to an alongside start to drive the crossing. Use `-warshipTest` on two connected clients and their dedicated server to check the moving formation. Use `-classicPatrol` for old diagnostics dependent on fixed brig geometry.
 - `-solo -watchFit` checks both fleets and all grades and captures movement frames in Builds. It verifies the firing wrist against each weapon marker, barrel handling, hammer travel, ramrod alignment and exchanges in both directions.
 - `-solo -rifleFireTest -reloadStudy` follows a live rifleman through a full reload. `-solo -boardingTest` drives a boarding and a reversal.
 - Run the dedicated server and two graphical clients with `-rifleFireTest`, then a fresh session with `-boardingTest`. Check the first visible frame when the patrol approaches, reload behind cover, switching after a shot, both outcomes and recovery. Use the [project instructions](../README.md) for startup.
