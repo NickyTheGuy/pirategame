@@ -8,7 +8,24 @@ namespace PirateGame
     {
         sealed partial class DeckMix
         {
-            AudioSource wash,sail,speech;
+            AudioSource wash,water,sail,drums,speech;
+            readonly VoiceTakes aye=new("DeckAudio/Aye",4), arms=new("DeckAudio/Arms",4);
+            readonly VoiceTakes charge=new("DeckAudio/Charge",5), heave=new("DeckAudio/Heave",4);
+            readonly VoiceTakes flood=new("DeckAudio/Flood",4), laughter=new("DeckAudio/Laugh",4);
+            readonly VoiceTakes prize=new("DeckAudio/Prize",3), repel=new("DeckAudio/Repel",4);
+            readonly VoiceTakes brace=new("DeckAudio/Brace",4), rally=new("DeckAudio/Rally",7);
+            readonly VoiceTakes cheer=new("Boarding/Cheer",4), hurrah=new("Boarding/Hurrah",3);
+            readonly VoiceTakes yieldCalls=new("DeckAudio/Yield",3), rendicion=new("DeckAudio/Rendicion",3);
+            readonly VoiceTakes alerta=new("DeckAudio/Alerta",2), defensa=new("DeckAudio/Defensa",2);
+            readonly VoiceTakes animo=new("DeckAudio/Animo",4), victoria=new("Boarding/Victoria",3);
+            float cheerAt=-1;
+            AudioSource guardCall;
+            Boarding.Phase lastStage;
+            int nextGuard;
+            float nextRally;
+            readonly System.Random birds=new();
+            float birdDelay;
+            int lastBird;
             int speaker,voiceId;
             float wheel,nextWheel,nextTimber,nextRope,nextCall,nextFlood,nextLaugh;
             int setting,caller,spokenCarriers;
@@ -18,20 +35,25 @@ namespace PirateGame
             void ResetShip()
             {
                 if(wash) wash.Stop();
+                if(water) water.Stop();
                 if(sail) sail.Stop();
+                if(drums) drums.Stop();
                 speech=null;
                 loads.Clear();
                 current.Clear();
                 nextCall=nextFlood=nextWheel=nextPass=0;
                 spokenCarriers=0;
+                lastStage=Boarding.Phase.Free;
+                cheerAt=-1;
+                guardCall=null;
                 caller=0;
             }
 
             void PauseShip(bool stop)
             {
                 if(!wash) return;
-                if(stop) { wash.Pause(); sail.Pause(); }
-                else { wash.UnPause(); sail.UnPause(); }
+                if(stop) { wash.Pause(); water.Pause(); sail.Pause(); drums.Pause(); }
+                else { wash.UnPause(); water.UnPause(); sail.UnPause(); drums.UnPause(); }
             }
 
             AudioSource Loop(string name)
@@ -47,16 +69,62 @@ namespace PirateGame
                 return v;
             }
 
+            void Seabirds(float open)
+            {
+                // Count only unpaused time. Keep the sky quiet through the
+                // fight and leave space after the final cheer or a crew call.
+                if(open<.8f || d.fight.Active || d.Hull.Lost || d.Range.Engaged) return;
+                birdDelay-=Time.deltaTime;
+                if(birdDelay>0 || speech) return;
+                lastBird=(lastBird+birds.Next(1,4))%4;
+                float angle=(float)birds.NextDouble()*2*Mathf.PI;
+                var overhead=new Vector3(7*Mathf.Sin(angle),5,7*Mathf.Cos(angle));
+                var feet=d.Piloting ? d.PilotStance : d.LocalFeet;
+                Play("Gull"+(lastBird+1),feet+overhead,.104f,.86f+.14f*(float)birds.NextDouble(),false,25);
+                birdDelay=birds.Next(15,33);
+            }
+
+            void BoardingBeat(bool fighting)
+            {
+                // Victory can leave the ships tied together for looting.
+                // Fade through the first cheer, even if the lines stay fast.
+                const float level=.106f;
+                if(drums.volume==0)
+                {
+                    if(!fighting) return;
+                    drums.volume=.036f;
+                    drums.Play();
+                    Heard?.Invoke("BoardingDrums");
+                    if(trace) Debug.Log($"Deck sound BoardingDrums at {d.Sea.Time:F2}s");
+                }
+                drums.volume=Mathf.MoveTowards(drums.volume,fighting ? level : 0,
+                    level*Time.deltaTime/(fighting ? .38f : .56f));
+                if(drums.volume==0)
+                {
+                    drums.Stop();
+                    if(trace) Debug.Log($"Deck sound BoardingDrums stopped at {d.Sea.Time:F2}s");
+                }
+            }
+
             void ShipSounds()
             {
                 float now=Time.time;
                 var state=d.sailing.Ship;
                 if(!ready)
                 {
-                    if(!wash) { wash=Loop("Wash"); sail=Loop("Sail"); }
-                    wash.volume=sail.volume=0;
+                    if(!wash)
+                    {
+                        wash=Loop("Wash");
+                        water=Loop("HullWater");
+                        sail=Loop("Sail");
+                        drums=Loop("BoardingDrums");
+                    }
+                    wash.volume=water.volume=sail.volume=drums.volume=0;
                     wash.Play();
+                    water.Play();
                     sail.Play();
+                    birdDelay=4;
+                    lastBird=birds.Next(4);
                     wheel=state.Wheel;
                     setting=state.Setting;
                     anchored=state.Anchored;
@@ -70,7 +138,13 @@ namespace PirateGame
                 float open=Mathf.InverseLerp(-2.2f,0,height);
                 float speed=Mathf.Clamp01(state.Speed/Sailing.FullSpeed);
                 float blend=1-Mathf.Exp(-3*Time.deltaTime);
-                wash.volume=Mathf.Lerp(wash.volume,(.018f+.026f*speed)*(.31f+.69f*open),blend);
+                bool fighting=d.fight.Active && !d.fight.Finished && !d.Hull.Lost;
+                BoardingBeat(fighting);
+                Seabirds(open);
+                // Close laps give way to the faster wash under sail.
+                float sea=(.24f+.76f*open)*(fighting ? .55f : 1);
+                water.volume=Mathf.Lerp(water.volume,(.082f-.026f*speed)*sea,blend);
+                wash.volume=Mathf.Lerp(wash.volume,(.032f+.042f*speed)*sea,blend);
                 sail.volume=Mathf.Lerp(sail.volume,state.Canvas*.035f*open*(away ? .23f : 1),blend);
                 sail.pitch=.82f+speed*.25f;
                 float turn=Mathf.Abs(state.Wheel-wheel);
@@ -124,7 +198,7 @@ namespace PirateGame
                             at=d.Watch.Poses[i].Feet;
                             if((spokenCarriers & (1<<i))==0 && !d.Watch.Poses[i].Health.Disabled && Time.time>=nextCall)
                             {
-                                Call(i,i==1 && box.Small ? "Prize" : "Heave");
+                                Call(i,i==1 && box.Small ? prize : heave);
                                 spokenCarriers|=1<<i;
                             }
                         }
@@ -148,16 +222,88 @@ namespace PirateGame
                 else speech.transform.position=SourcePosition(p.Feet+Vector3.up*1.51f);
             }
 
-            void Call(int i,string line)
+            void Call(int i,VoiceTakes lines)
             {
-                bool laugh=line=="Laugh";
-                if(i==1 && line!="Prize") line+="2";
+                var line=lines.Next();
                 var p=d.Watch.Poses[i];
                 speaker=i;
                 voiceId=p.Recruit;
-                speech=Play(line,p.Feet+Vector3.up*1.51f,laugh ? .105f : .24f,1,false,27,vocal:true);
-                nextCall=Time.time+Mathf.Max(2.7f,clips[line].length+1);
+                speech=Play(line,p.Feet+Vector3.up*1.51f,lines==laughter ? .105f : .24f,1,false,27);
+                nextCall=Time.time+Mathf.Max(2.7f,line.length+1);
                 caller=(i+1)%hands.Length;
+            }
+
+            // A victory with no survivors goes straight to the cheer. Give
+            // one nearby disarmed survivor room to speak before the response.
+            float SurrenderCall(Boarding f,bool spanish)
+            {
+                if(!f.Bridged || !d.WatchReady(f.Ship)) return 0;
+                float closest=float.PositiveInfinity;
+                Vector3 speakerAt=default;
+                foreach(var guard in d.Range.Watch[f.Ship])
+                {
+                    if(guard.Health.Disabled || guard.InHand(true)!=Item.Empty) continue;
+                    var at=deck.Here(guard.Feet+Vector3.up*1.2f);
+                    float distance=(d.LocalFeet-at).sqrMagnitude;
+                    if(distance>=closest) continue;
+                    closest=distance;
+                    speakerAt=at;
+                }
+                if(float.IsInfinity(closest)) return 0;
+                var plea=(spanish ? rendicion : yieldCalls).Next();
+                guardCall=Play(plea,speakerAt,.57f,range:48);
+                return guardCall ? plea.length : 0;
+            }
+
+            void BoardingCalls(Boarding f)
+            {
+                bool changed=lastStage!=f.Stage;
+                lastStage=f.Stage;
+                if(changed) cheerAt=-1;
+                if(!ready || !f.Active) return;
+                bool spanish=d.Range.Brigs[f.Ship].Spanish;
+                if(f.Finished)
+                {
+                    bool won=f.Stage==Boarding.Phase.Victory;
+                    if(changed && f.Clock<.6f)
+                    {
+                        if(guardCall) guardCall.Stop();
+                        float wait=won ? SurrenderCall(f,spanish) : 0;
+                        cheerAt=f.Clock+wait;
+                        nextCall=Time.time+wait;
+                    }
+                    if(cheerAt<0 || f.Clock<cheerAt) return;
+                    cheerAt=-1;
+                    var winners=won ? cheer : spanish ? victoria : hurrah;
+                    var clip=winners.Next();
+                    Play(clip,default,.35f,local:true);
+                    nextCall=Time.time+clip.length;
+                    return;
+                }
+                // Answer from a living defender on the moving brig. Leave
+                // space for the pirates at muster, haul and the first charge.
+                if(d.Hull.Lost || !d.WatchReady(f.Ship)) return;
+                VoiceTakes orders;
+                if(f.Stage==Boarding.Phase.Storm)
+                {
+                    if(changed) nextRally=f.Clock+3;
+                    if(f.Clock<nextRally || speech) return;
+                    nextRally=f.Clock+6+nextGuard%3;
+                    orders=spanish ? animo : rally;
+                }
+                else if(changed && f.Stage==Boarding.Phase.Cast) orders=spanish ? alerta : repel;
+                else if(changed && f.Stage==Boarding.Phase.Lay) orders=spanish ? defensa : brace;
+                else return;
+                var watch=d.Range.Watch[f.Ship];
+                for(int n=0;n<watch.Length;n++)
+                {
+                    int i=(nextGuard+n)%watch.Length;
+                    if(watch[i].Health.Disabled) continue;
+                    nextGuard=(i+1)%watch.Length;
+                    var span=f.Bridged ? deck : new BoardingDeck(f,d.AuthorityFrame,d.Range.Brigs[f.Ship],d.gangways);
+                    guardCall=Play(orders.Next(),span.Here(watch[i].Feet+Vector3.up*1.51f),.43f,range:42);
+                    break;
+                }
             }
 
             void CrewCalls()
@@ -181,6 +327,7 @@ namespace PirateGame
                 }
 
                 var f=d.fight;
+                BoardingCalls(f);
                 bool flooding=d.Hull.Water>.01f;
                 bool rushing=f.Stage==Boarding.Phase.Storm;
                 bool pull=f.Stage==Boarding.Phase.Haul;
@@ -189,17 +336,17 @@ namespace PirateGame
                 {
                     if(flooding && !wet && now>=nextFlood)
                     {
-                        Call(available,"Flood");
+                        Call(available,flood);
                         nextFlood=now+30;
                     }
-                    else if(f.Active && !boarding) Call(available,"Arms");
-                    else if(rushing && !storm) Call(available,"Charge");
-                    else if(pull && !hauling) Call(available,"Heave");
-                    else if(reply>=0 && !f.Active) Call(reply,"Aye");
+                    else if(f.Active && !boarding) Call(available,arms);
+                    else if(rushing && !storm) Call(available,charge);
+                    else if(pull && !hauling) Call(available,heave);
+                    else if(reply>=0 && !f.Active) Call(reply,aye);
                     else if(now>=nextLaugh && !f.Active && d.Hull.Leaks==0 && !d.Range.Engaged &&
                         d.Watch.Poses[available].Action is TaskAtSea.Walk or TaskAtSea.Ready)
                     {
-                        Call(available,"Laugh");
+                        Call(available,laughter);
                         nextLaugh=now+58+12*Mathf.Sin(now);
                     }
                 }

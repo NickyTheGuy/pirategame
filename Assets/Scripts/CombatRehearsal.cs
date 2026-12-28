@@ -54,7 +54,7 @@ namespace PirateGame
             RehearsingCombat=inspectingWatch=freeTestCursor=true;
             RefreshCursor();
             yield return new WaitForSeconds(.35f);
-            if(!Playing) { RehearsingCombat=inspectingWatch=freeTestCursor=false; yield break; }
+            if(!Playing || sessionScene != DeveloperScene.CombatMoves) { RehearsingCombat=inspectingWatch=freeTestCursor=false; yield break; }
             var gun=GetComponent<GunView>();
             gun.HideSightForCapture();
             var root=new GameObject("PG-Test combat rehearsal");
@@ -69,12 +69,12 @@ namespace PirateGame
                 yield return MotionCheck(combatStage);
                 Leave();
             }
-            while(Playing)
+            while(Playing && sessionScene == DeveloperScene.CombatMoves)
             {
-                combatStage.Panel(InMenu);
-                bool tick=!InMenu && !combatStage.Paused;
+                combatStage.Panel(InMenu || DeveloperOpen);
+                bool tick=!InMenu && !DeveloperOpen && !combatStage.Paused;
                 float before=combatStage.Seconds;
-                if(!InMenu)
+                if(!InMenu && !DeveloperOpen)
                 {
                     float dt=Mathf.Min(.05f,Time.unscaledDeltaTime);
                     if(Application.isFocused && Keyboard.current!=null) combatStage.Controls(Keyboard.current,dt);

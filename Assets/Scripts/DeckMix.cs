@@ -37,10 +37,11 @@ namespace PirateGame
                 d=session;
                 foreach(var clip in Resources.LoadAll<AudioClip>("DeckAudio")) clips.Add(clip.name,clip);
                 clips.Add("Anchor", Resources.Load<AudioClip>("Boarding/Chain"));
-                // Both loops start on the first deck frame. Decode them with
-                // the other startup resources so playback never blocks the pen.
+                // Decode the long loops before the first deck frame or grapple.
                 clips["Wash"].LoadAudioData();
                 clips["Sail"].LoadAudioData();
+                clips["HullWater"].LoadAudioData();
+                clips["BoardingDrums"].LoadAudioData();
             }
 
             internal void Clear()
@@ -59,7 +60,10 @@ namespace PirateGame
             Vector3 SourcePosition(Vector3 at) => d.Piloting ?
                 d.eyes.transform.position+at-(d.PilotStance+Vector3.up*EyeHeight) : at;
 
-            AudioSource Play(string name,Vector3 at,float gain,float pitch=1,bool local=false,float range=16,bool vocal=false)
+            AudioSource Play(string name,Vector3 at,float gain,float pitch=1,bool local=false,float range=16) =>
+                Play(clips[name],at,gain,pitch,local,range,vocal:false);
+
+            AudioSource Play(AudioClip clip,Vector3 at,float gain,float pitch=1,bool local=false,float range=16,bool vocal=true)
             {
                 if(paused) return null;
                 at=SourcePosition(at);
@@ -79,16 +83,17 @@ namespace PirateGame
                     if(v.isPlaying) continue;
                     if(v==speech) speech=null;
                     v.outputAudioMixerGroup=vocal ? VoyageMix.Crew : VoyageMix.World;
+                    if(v==guardCall) guardCall=null;
                     v.transform.position=at;
                     v.spatialBlend=local ? 0 : 1;
                     v.maxDistance=range;
                     v.volume=gain*Mathf.InverseLerp(range,range*.54f,distance);
                     v.pitch=pitch;
                     v.priority=local ? 72 : 115;
-                    v.clip=clips[name];
+                    v.clip=clip;
                     v.Play();
-                    Heard?.Invoke(name);
-                    if(trace) Debug.Log($"Deck sound {name} at {d.Sea.Time:F2}s, {distance:F1}m");
+                    Heard?.Invoke(clip.name);
+                    if(trace) Debug.Log($"Deck sound {clip.name} at {d.Sea.Time:F2}s, {distance:F1}m");
                     return v;
                 }
                 return null;

@@ -30,7 +30,8 @@ namespace PirateGame
                     new Item("Open Ocean", DeveloperScene.OpenOcean),
                     new Item("Gunnery Range", DeveloperScene.GunneryRange, true),
                     new Item("Boarding Drill", DeveloperScene.BoardingDrill),
-                    new Item("Duel", DeveloperScene.Duel)
+                    new Item("Duel", DeveloperScene.Duel),
+                    new Item("Combat Moves", DeveloperScene.CombatMoves)
                 },
                 Current = () => deck.CurrentScene,
                 Shortcut = scene => deck.SurveyShortcutTarget == scene ? surveyKey : null,

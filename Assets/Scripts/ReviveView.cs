@@ -55,6 +55,20 @@ namespace PirateGame
                     Quaternion.Slerp(cam.rotation,nearLook,treatmentView));
         }
 
+        // A stopped treatment can mean an interruption. Only speak if the
+        // patient actually got back up. Physicians address players alone.
+        SailorAudio.Cue RecoveryLine(Treatment before,Treatment now,bool physician)
+        {
+            if(before.Seconds<PirateModel.SlapAt || before.Target==now.Target) return SailorAudio.Cue.None;
+            if(crew.TryGetValue(before.Target,out var player) && !player.Health.Dead)
+                return physician ? SailorAudio.Cue.GotYouCap : SailorAudio.Cue.UpFool;
+            if(!physician)
+                for(int i=0;i<Watch.Poses.Length;i++)
+                    if(before.Target==CrewWatch.Id(i) && Watch.Poses[i].Recruit!=0 && !Watch.Poses[i].Health.Dead)
+                        return SailorAudio.Cue.UpFool;
+            return SailorAudio.Cue.None;
+        }
+
         void ShowRevives()
         {
             foreach(var pair in crew)
@@ -66,7 +80,8 @@ namespace PirateGame
                     sailing.Ship.Pilot!=pair.Key && Battery.Held(pair.Key)<0 &&
                     (!local || !StationLocked && !InventoryOpen && !Shipyard.IsOpen);
                 var model=local ? firstPerson : player.Figure?.Rig;
-                Reactions.Revive(ref player.Sounds,player.Aid,model?.Throat,captain:true,local:local);
+                var line=RecoveryLine(player.Sounds.lastAid,player.Aid,physician:false);
+                Reactions.Revive(ref player.Sounds,player.Aid,model?.Throat,line,local);
                 float time=visible ? player.Aid.Seconds : 0;
                 var feet=player.Pose.Feet;
                 var target=time>0 ? Attend(player.Aid,feet) : default;
@@ -91,7 +106,8 @@ namespace PirateGame
                 var model=displayHands.Body(i);
                 if(model==null) continue;
                 var p=Watch.Poses[i];
-                Reactions.Revive(ref model.Sounds,p.Aid,model.Throat,captain:false);
+                var line=RecoveryLine(model.Sounds.lastAid,p.Aid,physician:true);
+                Reactions.Revive(ref model.Sounds,p.Aid,model.Throat,line);
                 if(!Hull.Lost && !p.Health.Disabled && p.Aid.Seconds>0)
                     model.OfferRum(p.Aid.Seconds,Attend(p.Aid,p.Feet),null);
                 else model.HideRum();

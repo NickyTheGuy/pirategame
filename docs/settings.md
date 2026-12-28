@@ -77,7 +77,7 @@ Use the [Scene menu](scene-menu.png) at the top of Developer Options as the shar
 | --- | --- | --- |
 | First item | Game | Return to ordinary play. |
 | Between the dividers | Island View, Fleet Dock, Open Ocean | Pause the voyage. Returning to Game restores the same ship, crew and cargo. |
-| Below the final divider | Gunnery Range, Boarding Drill, Duel | **Changing into or out of a drill starts a fresh session and discards the current voyage.** |
+| Below the final divider | Gunnery Range, Boarding Drill, Duel, [Combat Moves](combat-moves.md) | **Changing into or out of a drill starts a fresh session and discards the current voyage.** |
 
 Add the entry in [DeveloperOptions](../Assets/Scripts/DeveloperOptions.cs) and handle entering and leaving it in [DeveloperScenes](../Assets/Scripts/DeveloperScenes.cs). Mark the selected item with a checkmark and right-align any active shortcut beside its current destination. For example, **F6** opens Island View from Game and returns to Game from a camera view.
 

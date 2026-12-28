@@ -412,6 +412,7 @@ namespace PirateGame
                 {
                     helmTest = freeTestCursor = false;
                     if (DuelMode) BeginDuel();
+                    else if (sessionScene == DeveloperScene.CombatMoves) StartCoroutine(CombatRehearsal());
                     else
                     {
                         if (sessionScene == DeveloperScene.BoardingDrill) StageBoardingPractice();
@@ -439,7 +440,7 @@ namespace PirateGame
                     route = new JackalWalkTest();
             }
             if(DuelMode) { BeginDuel(); return; }
-            if(solo && view && HasFlag("-combatMoves"))
+            if(solo && view && sessionScene == DeveloperScene.CombatMoves)
             {
                 StartCoroutine(CombatRehearsal());
                 return;

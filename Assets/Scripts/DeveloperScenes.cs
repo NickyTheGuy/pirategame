@@ -3,13 +3,14 @@ using UnityEngine.InputSystem;
 
 namespace PirateGame
 {
-    internal enum DeveloperScene { Game, IslandView, FleetDock, OpenOcean, GunneryRange, BoardingDrill, Duel }
+    internal enum DeveloperScene { Game, IslandView, FleetDock, OpenOcean, GunneryRange, BoardingDrill, Duel, CombatMoves }
 
     public sealed partial class DeckSession
     {
-        // Camera visits borrow the current voyage. The three practice setups
+        // Camera visits borrow the current voyage. The practice setups
         // own their crew, collision targets and combat state for a whole session.
         DeveloperScene sessionScene = DuelLaunch ? DeveloperScene.Duel :
+            HasFlag("-combatMoves") ? DeveloperScene.CombatMoves :
             HasFlag("-boardingDrill") ? DeveloperScene.BoardingDrill :
             HasFlag("-mooredDrill") ? DeveloperScene.GunneryRange : DeveloperScene.Game;
 
@@ -21,7 +22,7 @@ namespace PirateGame
         {
             get
             {
-                if (!solo || DuelMode || !windward || !eyes || InMenu || Shipyard.IsOpen || Carrying ||
+                if (!solo || DuelMode || RehearsingCombat || !windward || !eyes || InMenu || Shipyard.IsOpen || Carrying ||
                     WorkingCaptain(LocalId) || Hull.Lost || LocalHealth.Disabled || LocalGun >= 0 || atStation)
                     return null;
                 return Surveying ? sessionScene : DeveloperScene.IslandView;
