@@ -35,7 +35,7 @@ Select an item and press a matching number to assign it. On deck, press the numb
 
 [Starting equipment](equipment.png) · [Holster and spare pistols in the pack](holster-off.png) · [Hotbar on deck](equipment-bar.png)
 
-Select the spyglass with **1**. Hold **right click** to raise it from below the screen and scan through the lens. Release to lower it. The lantern lights the deck and the compass gives your bearing.
+Select the spyglass with **1**. Hold **right click** to [raise it from below the screen](spyglass-raise.png). The gold eyepiece expands into the rim of the [magnified view](spyglass-look.png). Release to lower it. The lantern lights the deck and the compass gives your bearing.
 
 With a pistol drawn, hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
 
