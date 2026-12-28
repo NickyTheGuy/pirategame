@@ -473,7 +473,7 @@ namespace PirateGame.Shipwright
         {
             float Gap(Joint hand,int sign)
             {
-                var p=GripPoint(hand,sign);
+                var p=pirate ? pirate.ShaftContact(sign>0) : GripPoint(hand,sign);
                 return Vector3.Distance(p,shaft.TransformPoint(0,0,GunLoading.GripPoint(side,sign)));
             }
             return HandsAt(100) ? Mathf.Max(Gap(handL,1),Gap(handR,-1)) : float.PositiveInfinity;
@@ -806,6 +806,9 @@ namespace PirateGame.Shipwright
             // carriage gathers speed, then straighten as it reaches the port.
             float heave=gun*(Ramp(6.68f,7.02f)-.34f*Ramp(7.02f,7.19f)
                 +.34f*Ramp(7.19f,7.48f)-Ramp(7.63f,7.97f));
+            // Set the feet and start the hips just ahead of each blow.
+            float braceIn=working ? Ramp(3.98f,4.53f)-Ramp(4.74f,5.04f)
+                +Ramp(5.05f,5.32f)-Ramp(5.45f,5.77f) : 0;
             float push=load.Drive+heave;
             float aim=gun*load.Elevation/34;
             float age=alert.Duration-alert.Remaining;
@@ -855,8 +858,8 @@ namespace PirateGame.Shipwright
             // of the rammer. Short steps flank the carriage on the way in/out.
             float handling=Mathf.Max(load.Grip,load.Seat);
             float stride=4*load.Step*(1-load.Step);
-            drop=Mathf.Lerp(drop,.105f+.047f*load.Drive+.11f*duck,handling)+.04f*stride*bounce;
-            shift=Mathf.Lerp(shift,load.Shift,handling);
+            drop=Mathf.Lerp(drop,.089f+.043f*load.Drive+.036f*braceIn+.11f*duck,handling)+.04f*stride*bounce;
+            shift=Mathf.Lerp(shift,load.Shift-.043f*braceIn*load.Side,handling);
             back=Mathf.Lerp(back,.015f,handling);
             // Allow room for the gunner's bandolier while picking up the shaft.
             float pickup=working
@@ -945,10 +948,10 @@ namespace PirateGame.Shipwright
             float sprint=run*walk;
             float lean=1.8f+wave+walk*4+sprint*11+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
                 25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+7*heave+33*duck+stun*(29+4*wave);
-            lean=Mathf.Lerp(lean,30+7*load.Drive+14*duck,handling)-9*pickup;
+            lean=Mathf.Lerp(lean,27+7*load.Drive+6*braceIn+14*duck,handling)-9*pickup;
             lean=Mathf.Lerp(lean,WornStrap==0 ? Mathf.Max(16,lean) : 9,crouch);
             float twist=Mathf.Lerp(4*sway+(11-7*StrapCrouch)*swing+repair*(10-14*strike)-43*fetch+12*seat+
-                glance*.27f+9*scan+19*kick,load.Side*(10-23*load.Drive),handling);
+                glance*.27f+9*scan+19*kick,load.Side*(14-22*load.Drive-9*braceIn),handling);
             twist=Mathf.Lerp(twist,(24-39*upright)*TriggerSide,workingStock);
             // A one-handed shot leads with the firing shoulder. The musket
             // instead needs the support shoulder forward under the stock.
@@ -959,7 +962,7 @@ namespace PirateGame.Shipwright
                 (close ? 13 : 23)*duck+22*stun+19*handling+(close ? 5 : 16)*splinterRecoil+
                 workingStock*21-upright*23+7*bite-elevation*shoulder,
                 Mathf.Lerp(18*sway*idle-8*swing+glance*.7f+12*fetch+21*kick-
-                25*load.Side*handling,-shootingTurn,shoulder)+(upright*46-workingStock*(16-16*sway))*TriggerSide,
+                (22-11*braceIn)*load.Side*handling,-shootingTurn,shoulder)+(upright*46-workingStock*(16-16*sway))*TriggerSide,
                 sway*3+5*rock-shoulder*12*TriggerSide);
             // Bend the elbows to leave room above the outside of each knee.
             float brace=StrapCrouch*(idle+walk);
@@ -1033,6 +1036,7 @@ namespace PirateGame.Shipwright
             if(uniform) WatchPose(weapon,action,time-actionStart,since,elevation,kneel,recoil,dt);
             if(meleeFlinch!=Vector3.zero) Reel(meleeFlinch,stagger);
             if(uniform) SeatWatchHands();
+            if(working && pirate) pirate.AtGun(Root.parent,load);
             Rise(dt);
             Drape(dt);
         }

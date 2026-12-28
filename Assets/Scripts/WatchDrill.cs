@@ -10,6 +10,105 @@ namespace PirateGame
     {
         bool inspectingWatch;
 
+        // Solo rehearsal only. Keep a hired sailor and the opposing watch
+        // in the same light, using the actual grips, kit and firing clocks.
+        IEnumerator ReloadDrill()
+        {
+            inspectingWatch=freeTestCursor=true;
+            RefreshCursor();
+            GetComponent<GunView>().HideSightForCapture();
+            bool audit=HasFlag("-reloadFit"), film=audit && HasFlag("-allFrames");
+            if(audit) Time.captureFramerate=30;
+            yield return new WaitForSeconds(.45f);
+            var stage=new Vector3(.1f,0,-2.48f);
+            var face=Quaternion.Euler(0,90,0);
+            var frame=new WaitForEndOfFrame();
+            var mount=new GameObject("PG-Test hired shipwright").transform;
+            mount.SetPositionAndRotation(stage-face*Vector3.right*.64f,face);
+            var mate=new PirateModel(2,mount,3);
+            var friend=new FirearmView(eyes,new DeckView.Shipmate { Rig=mate,Root=mount },transform);
+            var kit=Inventory.Recruit(6);
+            Verify(Inventory.Move(Inventory.Parcel(new Stack(Item.FineMusket)),0,kit,Inventory.Rifle),"drill musket");
+            var roles=new[]{PatrolRange.WatchRole.Rifleman,PatrolRange.WatchRole.Captain};
+            var patrol=new PirateModel[2];
+            var sounds=new GunView.RifleReport[2];
+            for(int i=0;i<2;i++)
+            {
+                var role=roles[i];
+                var actor=patrol[i]=new PirateModel(PirateModel.British(role),transform,i,duty:role);
+                actor.Root.SetPositionAndRotation(stage+face*Vector3.right*.64f,face);
+                if(i==1) actor.Issue("Spanish",4);
+                sounds[i]=new GunView.RifleReport(transform,actor.DeckGun);
+            }
+            int frames=0;
+            float worst=0;
+            using var mix=film && HasFlag("-soundCheck") ? new CannonPlaytest.Mix("Deck") : null;
+            for(int take=0;!audit || take<2;take++)
+            {
+                bool rifle=take%2==1;
+                int key=rifle ? Inventory.Rifle : Inventory.Pistol;
+                var held=kit[key].Kind;
+                var opponent=rifle ? Item.FineFlintlock : Item.Musket;
+                var enemy=patrol[take%2];
+                patrol[1-take%2].Root.gameObject.SetActive(false);
+                enemy.Root.gameObject.SetActive(true);
+                mate.Dress(kit.Outfit,kit.Stowed(key),kit.Look(key),WardrobeItems.HireFace(2,1));
+                int tick=0;
+                float t=0;
+                bool fired=false;
+                while(audit ? tick<540 : t<18)
+                {
+                    if(!audit && Keyboard.current?.escapeKey.wasPressedThisFrame==true)
+                    {
+                        Application.Quit();
+                        yield break;
+                    }
+                    var sea=new Ocean.Frame(new Sailing.State{Seconds=100+t});
+                    float dt=audit ? 1f/30 : Time.deltaTime;
+                    float start=1.9f;
+                    float phase=t-start;
+                    float remaining=phase>0 ? Mathf.Max(0,ReloadTime(held)-phase) : 0;
+                    mate.MovePlayer(Vector3.zero,false);
+                    friend.Draw(held,t>=1.16f && phase<ReloadTime(held),remaining,0,2,sea,false);
+                    if(!fired && t>=1.16f)
+                    {
+                        friend.Fire(held,mount.position,face*Vector3.forward,PistolSurface.Air,default,default,sea);
+                        fired=true;
+                    }
+                    float shot=t>=1.64f ? 101.64f : 0;
+                    bool loading=phase>=0 && phase<ReloadTime(opponent);
+                    enemy.Pose(loading ? TaskAtSea.LoadMusket : TaskAtSea.Aim,100+t,dt,weapon:opponent,
+                        firedAt:shot,actionStart:100+start);
+                    sounds[take%2].Draw(eyes.transform,sea,enemy.DeckGun,shot,false,enemy.ReloadPhase,opponent);
+                    float Pan(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+                    float zoom=Pan(2,3.5f)-Pan(14.8f,17.4f);
+                    float angle=8-21*Pan(0,6)+29*Pan(6,14)-9*Pan(14,18);
+                    var aim=stage+face*new Vector3(0,1.18f+.072f*zoom,.208f);
+                    var eye=aim+face*Quaternion.Euler(0,angle,0)*new Vector3(0,.26f,2.28f-.38f*zoom);
+                    eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye));
+                    eyes.fieldOfView=44;
+                    yield return frame;
+                    if(audit)
+                    {
+                        Verify(mate.Wardrobe.Joined(true) && enemy.Wardrobe.Joined(true),"both weapon hands");
+                        Verify(remaining<=0 || mate.Wardrobe.Joined(false),"hire has both wrists");
+                        if(friend.CheckGrip(out float distance,out _,out _)) worst=Mathf.Max(worst,distance);
+                        if(enemy.ReloadPhase>=ReloadBeat.Draw && enemy.ReloadPhase<=ReloadBeat.Stowed)
+                            worst=Mathf.Max(worst,enemy.RodGap);
+                        mix?.Render();
+                        if(film || tick%45==0) view.Capture($"Take{frames:0000}",1600);
+                    }
+                    frames++;
+                    tick++;
+                    t=audit ? tick/30f : t+dt;
+                }
+                friend.Draw(Item.Empty,false,0,0,0,Sea,false);
+            }
+            Verify(worst<.003f,"crew rod contact");
+            Debug.Log($"PG-Test crew reload passed {frames} frames, rod {worst*1000:F2} mm");
+            Application.Quit();
+        }
+
         // Solo rehearsal. The same render path as the patrol, sampled from
         // known action timestamps. No damage, inventory or network inputs.
         IEnumerator WatchDrill()

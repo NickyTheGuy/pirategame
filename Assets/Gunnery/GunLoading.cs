@@ -86,19 +86,27 @@ namespace PirateGame.Gunnery
             // Take the rammer from beside the port, swing the head in line,
             // seat the load, draw back 24 cm for a second tamp, then withdraw.
             float lift=Ease(Lift,Align)-Ease(Clear,SetDown);
-            Drive=.94f*Ease(Align,4.74f)-.46f*Ease(4.88f,5.16f)
-                +.52f*Ease(5.16f,5.4f)-Ease(Withdraw,Clear);
+            // Take up the slack slowly. Let the head rebound a little after
+            // impact, leaving a distinct pause before the shorter second push.
+            Drive=.18f*Ease(Align,4.42f)+.78f*Ease(4.29f,4.72f)
+                -.027f*Ease(4.72f,4.8f)-.48f*Ease(4.86f,5.15f)
+                +.547f*Ease(5.16f,5.39f)-Ease(Withdraw,Clear);
             Grip=Ease(2.34f,3.02f)-Ease(6.87f,7.19f);
             Seat=Ease(1.11f,1.7f)-Ease(2.34f,2.86f);
             // Bring the head clear of the lip before swinging across the bore.
             float align=Ease(3.78f,Align)-Ease(Clear,6.28f);
             float clear=Ease(Lift,3.84f)-Ease(6.24f,SetDown);
-            Axis=bore*Quaternion.Euler(-10*(1-lift),0,0);
-            Rod=Muzzle+bore*new Vector3(Side*.277f*(1-align),.065f*Mathf.Sin(lift*Mathf.PI)-.158f*(1-lift),
+            float swing=4*lift*(1-lift);
+            Axis=bore*Quaternion.Euler(-13*(1-lift)+4*swing,Side*12*(1-align),0);
+            Rod=Muzzle+bore*new Vector3(Side*.277f*(1-align),.093f*swing-.178f*(1-lift),
                 .055f-.52f*Drive-.38f*(1-clear))+Axis*Vector3.forward*(RodLength*.5f);
-            float offer=Ease(1.58f,2.34f);
-            Ball=Muzzle+bore*new Vector3(.23f*Side*(1-offer),.28f*(1-offer),
-                -.34f*(1-offer)+.12f-.32f*Ease(2.32f,2.88f));
+            // Carry the ball around the rim. Clear the muzzle plane before
+            // crossing the bore so the ball never has to pass through iron.
+            float raise=Ease(1.43f,1.99f);
+            float offer=Ease(1.83f,2.25f);
+            Ball=Muzzle+bore*new Vector3(Side*(.264f-.264f*offer),
+                (.215f*raise-.11f*(1-raise))*(1-offer),
+                .138f-.34f*(1-raise)-.35f*Ease(2.28f,2.8f));
             Facing=bed*Quaternion.Euler(0,-Side*90,0);
             Stance=new Vector3(pivot.x+rail*.14f,0,pivot.z-rail*Side*.63f);
             Shift=Side*(.018f+.194f*clear-.353f*Drive);

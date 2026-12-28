@@ -16,10 +16,11 @@ namespace PirateGame
             float worst=0;
             for(int role=0;role<=4;role++)
             {
-                var model=new PirateModel(role,transform);
-                var bones=model.Root.GetComponentInChildren<SkinnedMeshRenderer>().bones;
-                var left=System.Array.Find(bones,b=>b.name=="ForeL");
-                var right=System.Array.Find(bones,b=>b.name=="ForeR");
+                var model=role==4 ? new PirateModel(role,transform,duty:PatrolRange.WatchRole.Gunner)
+                    : new PirateModel(role,transform);
+                var bones=model.Wardrobe.Clothes.Surface.bones;
+                var left=System.Array.Find(bones,b=>b.name=="LeftLowerArm");
+                var right=System.Array.Find(bones,b=>b.name=="RightLowerArm");
                 float clearance=float.PositiveInfinity;
                 float peak=0;
                 float when=0;
@@ -43,6 +44,7 @@ namespace PirateGame
                         pose.Reaction.Step((tick<283 ? tick-208 : tick-283)*.02f);
                     }
                     model.Follow(pose,0,.02f,load);
+                    model.Wardrobe.Resolve();
                     if(tick==150 || tick==344) Verify(model.HandsAt(GunLoading.OpenHand),"hands open beside shaft");
                     if(load.Time<GunLoading.Lift || load.Time>GunLoading.SetDown) continue;
                     Verify(model.HandsAt(100),"all digits wrapped through both tamps");

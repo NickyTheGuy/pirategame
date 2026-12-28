@@ -719,15 +719,25 @@ namespace PirateGame.Gunnery
                 gun.charge.gameObject.SetActive(state.Owner!=0 && t>1.43f && t<2.88f);
                 // Approach below the sight line. The shot and the rammer
                 // should both clear the lip before coming in along the bore.
-                float offer=Blend(1.43f,2.32f);
-                gun.charge.localPosition=Vector3.forward*(reach+.17f-.47f*Blend(2.32f,2.88f))
-                    +new Vector3(.27f,-.34f,0)*(1-offer);
-                gun.rammer.gameObject.SetActive(state.Owner!=0 && t>GunLoading.Lift && t<GunLoading.SetDown);
-                gun.rammer.localRotation=Quaternion.identity;
-                float drive=gun.rammer.gameObject.activeSelf
-                    ? new GunLoading(gun.bed.localPosition,state,reload,reach).Drive : 0;
-                gun.rammer.localPosition=Vector3.forward*(reach+.71f-.72f*drive)
-                    +new Vector3(.29f,-.28f,0)*(1-Blend(GunLoading.Lift,GunLoading.Align)+Blend(GunLoading.Clear,GunLoading.SetDown));
+                float lift=Blend(1.43f,1.95f);
+                float offer=Blend(1.86f,2.25f);
+                float side=GunBattery.Side(index);
+                // Bring the shot up beside the barrel, pause at the lip,
+                // then let it roll down out of view. Keep the reticle clear.
+                gun.charge.localPosition=new Vector3(side*.34f*(1-offer),
+                    -.46f+.52f*lift-.06f*offer,reach+.17f-.4f*Blend(2.28f,2.8f));
+                gun.rammer.gameObject.SetActive(state.Owner!=0 && t>3.08f && t<6.83f);
+                if(gun.rammer.gameObject.activeSelf)
+                {
+                    float align=Blend(3.47f,GunLoading.Align)-Blend(GunLoading.Clear,GunLoading.SetDown);
+                    float rise=Blend(3.08f,3.81f)-Blend(6.25f,6.83f);
+                    float drive=new GunLoading(gun.bed.localPosition,state,reload,reach).Drive;
+                    var axis=Quaternion.Euler(-21*(1-rise),side*27*(1-align),0);
+                    var head=new Vector3(side*.31f*(1-align),-.56f*(1-rise),
+                        reach+.093f+.08f*(1-align)-.62f*drive);
+                    gun.rammer.localRotation=axis;
+                    gun.rammer.localPosition=head+axis*Vector3.forward*(GunLoading.RodLength*.5f);
+                }
             }
             if(!british) gun.tackle.Move(travel,yaw);
             else if(gun.bed.gameObject.activeInHierarchy && (gun.bed.position-eyes.transform.position).sqrMagnitude<45*45)

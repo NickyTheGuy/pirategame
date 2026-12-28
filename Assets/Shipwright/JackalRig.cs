@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using PG.CrewBases1710;
+using PirateGame.Gunnery;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -282,6 +283,12 @@ namespace PirateGame.Shipwright
                 JoinWeapon(false,HandHold.Sword(Gear.Blade,false));
             bool working=Mallet && Mallet.gameObject.activeSelf;
             if(working) JoinWeapon(false,HandHold.Wrapped(Mallet.position,Mallet.rotation,false));
+            if(workDeck)
+            {
+                WorkGun(1);
+                WorkGun(-1);
+                workDeck=null;
+            }
             // Keep the resting elbows tucked even at the peak of a running arm swing.
             float bias=Gear.Reaching ? 1 : seated;
             sleeves[0].Join(Gear.Reaching ? transform.TransformDirection(1.21f,-1,-1.13f) :
@@ -291,6 +298,65 @@ namespace PirateGame.Shipwright
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching) FreeArm(true);
             if(Gear.Reaching || Gear.DrawingBlade || working) FreeArm(false);
+        }
+
+        // The 02U skeleton has a different wrist origin from the movement rig.
+        // Reach the actual shaft in deck space after the pose has been copied.
+        GunLoading loading;
+        Transform workDeck;
+        internal void AtGun(Transform deck,in GunLoading pose)
+        {
+            workDeck=deck;
+            loading=pose;
+        }
+
+        internal Vector3 ShaftContact(bool right)
+        {
+            var arm=sleeves[right ? 0 : 1];
+            var offset=HandShape.Load.wrist;
+            var basis=HandShape.Load.turn;
+            if(!right) { offset.x=-offset.x; basis.y=-basis.y; basis.z=-basis.z; }
+            return arm.hand.position-arm.hand.rotation*Quaternion.Inverse(basis)*offset;
+        }
+
+        void WorkGun(int sign)
+        {
+            bool right=sign>0;
+            var arm=sleeves[right ? 0 : 1];
+            bool lead=sign==-loading.Side;
+            float t=loading.Time;
+            float Ramp(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+            float cup=lead ? 1-Ramp(2.32f,2.84f) : 0;
+            float weight=lead ? Ramp(1.04f,1.51f) : Ramp(2.15f,2.98f);
+            weight*=1-Ramp(6.86f,7.26f);
+            if(weight<=0) return;
+            var axis=workDeck.rotation*loading.Axis;
+            var along=axis*Vector3.forward*(-sign*loading.Side);
+            var forward=workDeck.rotation*loading.Facing*Vector3.forward;
+            var down=workDeck.up;
+            // Approach from above with an open palm, roll both thumbs inward
+            // and let the leading fingers stay under the shot until it seats.
+            var facing=Quaternion.LookRotation(forward-down*(.38f+.16f*loading.Drive),along);
+            var point=workDeck.TransformPoint(loading.Handle(sign));
+            float open=1-Mathf.InverseLerp(GunLoading.OpenHand,100,loading.Fingers(sign));
+            point+=down*(.055f*open+.085f*(1-weight));
+            var grip=HandHold.Wrapped(point,facing,right);
+            grip.open=.82f*open;
+            if(cup>0)
+            {
+                var ball=workDeck.TransformPoint(loading.Ball);
+                var under=Quaternion.LookRotation(forward+down*.48f,-along);
+                var lift=HandHold.Wrapped(ball-down*.05f-forward*.035f,under,right);
+                grip.wrist=Vector3.Lerp(grip.wrist,lift.wrist,cup)+down*(.115f*4*cup*(1-cup));
+                grip.turn=Quaternion.Slerp(grip.turn,lift.turn,cup);
+                grip.open=Mathf.Lerp(grip.open,.64f,cup);
+            }
+            grip.wrist=Vector3.Lerp(arm.hand.position,grip.wrist,weight);
+            grip.turn=Quaternion.Slerp(arm.hand.rotation,grip.turn,weight);
+            grip.open=Mathf.Lerp(1,grip.open,weight);
+            JoinWeapon(right,grip);
+            arm.Join(forward*-.79f-down*.53f+transform.right*(sign*.67f));
+            FreeArm(right);
         }
 
         internal float ContactError(bool right)
