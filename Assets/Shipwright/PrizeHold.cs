@@ -7,8 +7,16 @@ namespace PirateGame.Shipwright
     internal readonly struct PrizeHold
     {
         internal readonly float Floor, Rim, Foot, Rack;
-        internal PrizeHold(int tier)
+        internal PrizeHold(int tier,WarshipPlan ship=null)
         {
+            if(ship!=null)
+            {
+                foreach(var s in ship.stairs)
+                    if(s.top==0 && s.start<0 && s.x==0)
+                    { Floor=s.bottom;Rim=s.start;Foot=s.end;Rack=Foot-1.5f;return; }
+                Floor=0;Rim=ship.gate;Foot=Rim-1;Rack=Foot-1.5f;
+                return;
+            }
             (Floor,Rim,Foot,Rack)=tier switch {
                 0 => (-2.32f, .015f,-2.07f,-3.34f),
                 1 => (-2.39f, 1.25f,-1.03f,-2.43f),

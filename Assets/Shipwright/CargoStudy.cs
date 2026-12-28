@@ -50,9 +50,9 @@ namespace PirateGame
                 view.Capture("CargoSmall",960);
                 var plan=new Refit();
                 plan.Fit(Berth.LowerDeck,Part.Hold);
-                Verify(TryRefit(plan) && !display.activeInHierarchy && Chest.Loot==13,"refit over cargo study");
+                Verify(TryRefit(plan) && !display.activeInHierarchy && Chest.Loot==Inventory.BaseLoot+Inventory.HoldBonus,"refit over cargo study");
                 plan.Revert();
-                Verify(TryRefit(plan) && display.activeInHierarchy && Chest.Loot==5,"return to cargo study");
+                Verify(TryRefit(plan) && display.activeInHierarchy && Chest.Loot==Inventory.BaseLoot,"return to cargo study");
                 Leave();
             }
             while (Playing && solo) yield return null;

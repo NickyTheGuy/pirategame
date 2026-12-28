@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c20381ada62f1ff42aec6026abe71f55, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PG.Enemy1710.EnemyArmoury
+  models:
+  - {fileID: 120498347520891321, guid: 5af3c3d2c717ddd4ebd4a85bfa018a26, type: 3}
+  - {fileID: 8967953239795672634, guid: 36aaa2a30e1335f46b44b528677a06d7, type: 3}
+  - {fileID: 8318133708645704848, guid: ea5273451d8e52f45a78611d2a7372f1, type: 3}
+  - {fileID: 5727041941860071956, guid: 4152cec51f3d2384ab35d0fd2d90792e, type: 3}
+  - {fileID: 2809572473515307686, guid: d072ba0e21fc9a34998edea10fddc5d8, type: 3}
+  - {fileID: 406719252453825673, guid: 06e17abc583f29443a565bd13e235aa6, type: 3}
+  - {fileID: 2681504112139383916, guid: 9dcb6124a23ebf14daed89fb16397713, type: 3}
+  - {fileID: 1293756313952344159, guid: 02526571acc13bd40bad809cf71f49b2, type: 3}
+  - {fileID: 3169205010479298983, guid: 4b9988bff1c57544bb180eb11d96c7a7, type: 3}

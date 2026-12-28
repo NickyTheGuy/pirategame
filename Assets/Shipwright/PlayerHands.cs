@@ -1,0 +1,177 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PirateGame.Shipwright
+{
+    // A pose describes the wrist in the weapon's frame, and three segment
+    // directions per digit. Aim the real joints without changing finger lengths.
+    internal sealed class HandShape
+    {
+        internal readonly Vector3 wrist;
+        internal readonly Quaternion turn;
+        internal readonly Vector3[] directions;
+
+        HandShape(Vector3 millimetres,Vector3 palm,Vector3 thumbEdge,params Vector3[] segments)
+        {
+            wrist=millimetres*.001f;
+            turn=Quaternion.LookRotation(Vector3.ProjectOnPlane(thumbEdge,palm),palm);
+            directions=segments;
+        }
+
+        // Index on the trigger, middle through little below the guard, thumb opposite.
+        internal static readonly HandShape Pistol=new(new(22,14,-89),new(11,-24,96),new(6,100,0),
+            new(-2,-3,42),new(-15,-1,20),new(-21,0,5),
+            new(-35,-9,26),new(-22,0,-19),new(-4,1,-24),
+            new(-38,-7,13),new(-21,1,-15),new(-4,2,-21),
+            new(-34,-5,6),new(-19,0,-9),new(-6,2,-17),
+            new(-31,0,29),new(-11,-5,15),new(-4,-8,18));
+
+        internal static readonly HandShape Musket=new(new(55,-2,-56),new(-20,-57,80),new(8,37,100),
+            new(-5,5,42),new(-24,1,7),new(-20,1,-3),
+            new(-36,12,-25),new(-24,14,-8),new(-8,23,1),
+            new(-34,15,-24),new(-21,14,-12),new(-9,20,1),
+            new(-26,14,-19),new(-18,11,-6),new(-8,17,0),
+            new(-36,19,-12),new(-18,-3,-4),new(-18,-10,2));
+
+        // Rest the right palm over the stock, with the thumb behind it
+        // and the index curled just clear of the guard.
+        internal static readonly HandShape Carry=new(new(-65,26,-97),new(94,-12,30),new(4,16,99),
+            new(12,-37,13),new(-15,-20,0),new(-18,-1,-1),
+            new(3,-46,4),new(-21,-16,0),new(-20,4,-2),
+            new(-4,-42,2),new(-17,-18,1),new(-19,0,0),
+            new(-4,-34,0),new(-11,-18,1),new(-16,-5,1),
+            new(17,-32,24),new(4,-20,8),new(4,-6,17));
+
+        // Left palm cups the fore-end, with enough space for the rod below the barrel.
+        internal static readonly HandShape Support=new(new(-68,-24,349),new(89,15,43),new(4,0,100),
+            new(23,34,7),new(-9,23,1),new(-19,5,-3),
+            new(10,45,5),new(-14,23,2),new(-23,-3,-2),
+            new(0,42,0),new(-14,21,2),new(-22,2,2),
+            new(-6,35,-2),new(-9,18,1),new(-18,10,4),
+            new(25,36,-3),new(10,17,-4),new(10,15,9));
+
+        // The loading tool is upright in this frame. Reflect it for the left hand.
+        internal static readonly HandShape Load=new(new(61,-8,-78),new(-30,0,95),Vector3.up,
+            new(-40,0,4),new(-7,1,-23),new(18,0,-13),
+            new(-42,0,-3),new(-2,0,-26),new(20,0,-10),
+            new(-40,0,-4),new(-3,0,-23),new(18,1,-12),
+            new(-33,2,-3),new(-9,2,-18),new(12,1,-11),
+            new(-40,0,16),new(-19,-3,6),new(-11,-5,16));
+    }
+
+    internal struct HandHold
+    {
+        internal HandShape shape;
+        internal Quaternion turn;
+        internal Vector3 wrist;
+        internal float pull,load,open,pinch,cradle;
+
+        internal HandHold(HandShape shape,Transform frame,float pull=0) : this()
+        {
+            this.shape=shape;
+            this.pull=pull;
+            wrist=frame.TransformPoint(shape.wrist);
+            turn=frame.rotation*shape.turn;
+        }
+
+        // The hilt runs along the blade axis. Roll the closed palm so that
+        // the thumb sits at the guard and the heel follows the pommel.
+        internal static HandHold Sword(Transform grip,bool right)
+            => Wrapped(grip.position,grip.rotation*Quaternion.Euler(90,0,0),right);
+
+        internal static HandHold Wrapped(Vector3 point,Quaternion upright,bool right)
+        {
+            var hold=new HandHold {shape=HandShape.Load};
+            hold.LoadAt(point,upright,right,1,0);
+            return hold;
+        }
+
+        internal void LoadAt(Vector3 centre,Quaternion upright,bool right,float amount,float release)
+        {
+            var offset=HandShape.Load.wrist;
+            var rotation=HandShape.Load.turn;
+            if(!right) { offset.x=-offset.x; rotation.y=-rotation.y; rotation.z=-rotation.z; }
+            wrist=Vector3.Lerp(wrist,centre+upright*offset,amount);
+            turn=Quaternion.Slerp(turn,upright*rotation,amount);
+            load=amount;
+            open=release;
+        }
+    }
+
+    internal sealed class PlayerHand
+    {
+        static readonly string[] Digits={"Index","Middle","Ring","Little","Thumb"};
+        static readonly string[] Segments={"Proximal","Intermediate","Distal"};
+        readonly Transform[] bones=new Transform[15];
+        readonly Quaternion[] relaxed=new Quaternion[15];
+        readonly Quaternion[] pistol,musket,carry,load;
+        bool atRest;
+
+        internal PlayerHand(Dictionary<string,Transform> rig,string side)
+        {
+            bool right=side=="Right";
+            for(int i=0;i<bones.Length;i++)
+            {
+                int digit=i/3;
+                bones[i]=rig[side+Digits[digit]+Segments[i%3]];
+                float curl=digit==4 ? (i%3==0 ? 24 : 9) : (i%3==1 ? 18 : 10)+digit*4;
+                relaxed[i]=bones[i].localRotation*Quaternion.AngleAxis(-curl,Vector3.right);
+            }
+            if(right) pistol=Fit(HandShape.Pistol,false);
+            if(right) carry=Fit(HandShape.Carry,false);
+            musket=Fit(right ? HandShape.Musket : HandShape.Support,false);
+            load=Fit(HandShape.Load,!right);
+            Relax();
+        }
+
+        // Solve in bind order. Carry each knuckle's roll into the next joint.
+        Quaternion[] Fit(HandShape shape,bool mirror)
+        {
+            var result=new Quaternion[bones.Length];
+            var wrist=shape.turn;
+            if(mirror) { wrist.y=-wrist.y; wrist.z=-wrist.z; }
+            var parent=wrist;
+            for(int i=0;i<bones.Length;i++)
+            {
+                if(i%3==0) parent=wrist;
+                var basis=parent*bones[i].localRotation;
+                var direction=shape.directions[i];
+                if(mirror) direction.x=-direction.x;
+                var turn=Quaternion.FromToRotation(basis*Vector3.up,direction)*basis;
+                result[i]=Quaternion.Inverse(parent)*turn;
+                parent=turn;
+            }
+            return result;
+        }
+
+        internal void Relax()
+        {
+            if(atRest) return;
+            for(int i=0;i<bones.Length;i++) bones[i].localRotation=relaxed[i];
+            atRest=true;
+        }
+
+        internal void Close(HandHold hold)
+        {
+            var grip=hold.shape==HandShape.Pistol ? pistol : hold.shape==HandShape.Carry ? carry : musket;
+            for(int i=0;i<bones.Length;i++)
+            {
+                var turn=grip[i];
+                if(hold.cradle>0) turn=Quaternion.Slerp(turn,carry[i],hold.cradle);
+                if(i==0 && hold.pull>0) turn*=Quaternion.AngleAxis(-6*hold.pull,Vector3.right);
+                if(hold.load>0)
+                {
+                    // The index and thumb retain the paper while the outer
+                    // fingers trail the reach. Reclose the little finger last.
+                    int digit=i/3;
+                    float loosen=hold.open*(digit==4 ? .65f : .8f+.14f*digit);
+                    if(digit>0 && digit<4) loosen+=hold.pinch*(.27f+digit*.095f);
+                    var work=Quaternion.Slerp(load[i],relaxed[i],loosen);
+                    turn=Quaternion.Slerp(turn,work,hold.load);
+                }
+                bones[i].localRotation=turn;
+            }
+            atRest=false;
+        }
+    }
+}

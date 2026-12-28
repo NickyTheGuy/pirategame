@@ -15,14 +15,15 @@ namespace PirateGame.Shipwright
             return null;
         }
 
-        internal bool Apply(CrewAction action,int id)
+        internal bool Apply(CrewAction action,int id,ulong sender=0)
         {
             var hand=Find(id);
             switch(action)
             {
                 case CrewAction.Refresh: Refresh(); return true;
                 case CrewAction.Hire:
-                    foreach(var h in offers) if(h.Id==id) return Hire(h);
+                    foreach(var h in offers)
+                        if(h.Id==id && Hire(h)) { h.Owner=sender; return true; }
                     return false;
                 case CrewAction.Release: return hand!=null && Dismiss(hand);
                 case CrewAction.Promote: return hand!=null && SetMate(hand.IsMate ? null : hand);
@@ -34,7 +35,7 @@ namespace PirateGame.Shipwright
         }
 
         // The slow roster travels reliably, separately from the moving deck snapshots.
-        internal void Write(FastBufferWriter w)
+        internal void Write(FastBufferWriter w,ulong recipient)
         {
             w.WriteValueSafe(Revision);
             w.WriteValueSafe(roster.Count);
@@ -48,6 +49,12 @@ namespace PirateGame.Shipwright
                 w.WriteValueSafe((byte)h.Order);
                 w.WriteValueSafe(h.IsMate);
                 w.WriteValueSafe((float)h.Trust);
+                if(i>=offers.Length)
+                {
+                    w.WriteValueSafe(h.Owner);
+                    if(h.Owner==recipient) h.Bag.Write(w);
+                    else { w.WriteValueSafe(h.Outfit); w.WriteValueSafe(h.Look); w.WriteValueSafe(h.Strap); w.WriteValueSafe(h.NeedsUnloading); }
+                }
                 for(int j=0;j<4;j++)
                 {
                     w.WriteValueSafe((byte)h.levels[j]);
@@ -56,7 +63,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Read(FastBufferReader r)
+        internal void Read(FastBufferReader r,ulong recipient)
         {
             r.ReadValueSafe(out int revision);
             r.ReadValueSafe(out int n);
@@ -83,6 +90,14 @@ namespace PirateGame.Shipwright
                 h.IsMate=mate;
                 if(mate) Mate=h;
                 h.Trust=trust;
+                if(berth>=0)
+                {
+                    r.ReadValueSafe(out h.Owner);
+                    if(!h.PrivateBag && h.Owner!=recipient) h.Bag=Inventory.Hire();
+                    h.PrivateBag=h.Owner!=recipient;
+                    if(!h.PrivateBag) h.Bag.Read(r);
+                    else { r.ReadValueSafe(out h.PublicOutfit); r.ReadValueSafe(out h.PublicLook); r.ReadValueSafe(out h.PublicStrap); r.ReadValueSafe(out h.PublicUnload); }
+                }
                 for(int j=0;j<4;j++)
                 {
                     r.ReadValueSafe(out byte level);
@@ -130,7 +145,7 @@ namespace PirateGame
             if(!Playing || !CrewReady || BoardingActive || Hull.Lost || LocalHealth.Disabled) return;
             if(solo)
             {
-                if(Hands.Apply(action,id)) Watch.Sync(Hands,Battery,Hull);
+                if(Hands.Apply(action,id,LocalId)) Watch.Sync(Hands,Battery,Hull);
                 return;
             }
             if(!network.IsConnectedClient) return;
@@ -150,18 +165,21 @@ namespace PirateGame
             bool job=request.Action==CrewAction.StandBy || request.Action==CrewAction.Repair || request.Action==CrewAction.Fire;
             if(request.Revision!=Hands.Revision &&
                 (!job || Hands.Find(request.Recruit)?.Order!=request.Previous)) return;
-            if(!Hands.Apply(request.Action,request.Recruit)) return;
+            if(!Hands.Apply(request.Action,request.Recruit,sender)) return;
             Watch.Sync(Hands,Battery,Hull);
             SendRoster();
         }
 
         void SendRoster()
         {
-            using var w=new FastBufferWriter(320,Allocator.Temp);
-            Hands.Write(w);
-            // Optional trailing field. Older clients finish reading after the roster.
-            w.WriteValueSafe(Melee.Knockback);
-            network.CustomMessagingManager.SendNamedMessageToAll(Manifest,w,NetworkDelivery.ReliableSequenced);
+            foreach(var id in crew.Keys)
+            {
+                using var w=new FastBufferWriter(321+Crew.Capacity*(12+3*Inventory.Personal),Allocator.Temp);
+                Hands.Write(w,id);
+                // Optional trailing field for the read-only Knockback setting.
+                w.WriteValueSafe(Melee.Knockback);
+                network.CustomMessagingManager.SendNamedMessage(Manifest,id,w,NetworkDelivery.ReliableSequenced);
+            }
             nextRoster=Time.fixedTime+1;
         }
 
@@ -169,12 +187,13 @@ namespace PirateGame
         {
             if(solo || sender!=NetworkManager.ServerClientId) return;
             int old=Hands.Revision;
-            Hands.Read(reader);
+            Hands.Read(reader,LocalId);
             if(reader.Position < reader.Length)
             {
                 reader.ReadValueSafe(out bool knockback);
                 ServerKnockback=knockback;
             }
+            if(ManagingCrew && old!=Hands.Revision) SyncManagedHire();
             CrewReady=true;
             if(Shipyard) Shipyard.SyncRoster(old!=Hands.Revision);
         }

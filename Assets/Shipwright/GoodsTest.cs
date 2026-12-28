@@ -40,12 +40,12 @@ namespace PirateGame
             }
             var stuffed=Inventory.Sailor();
             var money=Inventory.Parcel(new Stack(Item.Coins,20));
-            Verify(stuffed.TakeFrom(money,0,false) && stuffed[6].Count==20 && stuffed[7].Count==4,
+            Verify(stuffed.TakeFrom(money,0,false) && stuffed[Inventory.PackStart+1].Count==20 && stuffed[FreePack].Count==4,
                 "merge first, then fill an empty space");
-            for(int i=8;i<Inventory.Personal;i++)
+            for(int i=FreePack+1;i<Inventory.Clothing;i++)
                 Verify(stuffed.TakeFrom(Inventory.Parcel(new Stack(Item.Linen,20)),0,false),"fill pack");
             money=Inventory.Parcel(new Stack(Item.Coins,20));
-            Verify(stuffed.TakeFrom(money,0,false) && stuffed[7].Count==20 && money[0].Count==4 &&
+            Verify(stuffed.TakeFrom(money,0,false) && stuffed[FreePack].Count==20 && money[0].Count==4 &&
                 !stuffed.TakeFrom(money,0,true) && money[0].Count==4,"partial and full pack");
         }
 
@@ -122,7 +122,7 @@ namespace PirateGame
                 int revision=box.Data.Revision;
                 Verify(!cargo.Withdraw(box.Data.Id,revision,0,Bag,Vector3.zero,false) &&
                     !cargo.Withdraw(box.Data.Id,revision,16,Bag,LocalFeet,false) &&
-                    !MoveItem(6,0),"out of reach, invalid slot and no returns");
+                    !MoveItem(Inventory.PackStart+1,0),"out of reach, invalid slot and no returns");
                 for(int j=0;j<Inventory.ParcelSlots;j++)
                 {
                     var stack=box.Contents[j];
@@ -138,10 +138,10 @@ namespace PirateGame
                     yield return RefitPlaytest.Capture(target,"GoodsTurn");
                     int bottles=box.Contents[0].Count;
                     Click(new Vector2(666,536));
-                    Verify(Bag[7].Kind==Item.RumBottle && Bag[7].Count==1 && box.Contents[0].Count==bottles-1 &&
+                    Verify(Bag[FreePack].Kind==Item.RumBottle && Bag[FreePack].Count==1 && box.Contents[0].Count==bottles-1 &&
                         !cargo.Withdraw(box.Data.Id,revision,0,Bag,LocalFeet,false),"take one and reject stale revision");
                     Click(new Vector2(854,536));
-                    Verify(box.Contents[0].Empty && Bag[7].Count==bottles,"take remaining bottles");
+                    Verify(box.Contents[0].Empty && Bag[FreePack].Count==bottles,"take remaining bottles");
                     CloseInventory();
                     LookAtCargo(box);
                     Verify(UseCargo() && OpenCargo==box && box.Contents[0].Empty,"empty on reopen");
@@ -157,17 +157,17 @@ namespace PirateGame
                     var small=new RenderTexture(960,540,24);
                     small.Create();
                     inventorySettings.targetTexture=small;
-                    Verify(TakeGood(0) && Bag[6].Count>4,"merge chest coins");
+                    Verify(TakeGood(0) && Bag[Inventory.PackStart+1].Count>4,"merge chest coins");
                     Verify(!TakeGood(1) && !box.Contents[1].Empty,"no room for ruby");
                     yield return RefitPlaytest.Capture(small,"GoodsFull");
                     CloseInventory();
                     crew[LocalId].Pose.Feet=ChestTestPosition;
-                    Verify(OpenInventory(true) && MoveItem(7,Inventory.Personal+Chest.Capacity-1) &&
+                    Verify(OpenInventory(true) && MoveItem(FreePack,Inventory.Personal+Chest.Capacity-1) &&
                         Chest[Chest.Capacity-1].Kind==Item.RumBottle,"free a space at the sea chest");
                     CloseInventory();
                     crew[LocalId].Pose.Feet=new Vector3(-.28f,DeckLayout.Hold,box.Data.Feet.z);
                     LookAtCargo(box);
-                    Verify(UseCargo() && OpenCargo==box && TakeGood(1) && Bag[7].Kind==Item.Ruby &&
+                    Verify(UseCargo() && OpenCargo==box && TakeGood(1) && Bag[FreePack].Kind==Item.Ruby &&
                         box.Contents[1].Empty && box.Contents[0].Empty,"return and take rubies");
                     inventorySettings.targetTexture=null;
                     Destroy(small);

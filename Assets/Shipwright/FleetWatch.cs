@@ -1,0 +1,160 @@
+using PG.Enemy1710;
+using PirateGame.Gunnery;
+using UnityEngine;
+
+namespace PirateGame.Shipwright
+{
+    internal sealed partial class PirateModel
+    {
+        EnemyOutfit uniform;
+        Transform stock;
+        FirearmView firearm;
+        bool edge;
+        float drawAmount;
+        PatrolRange.WatchRole postRole;
+        static readonly string[] northern={"Ralph","Edmund","Jonas","Kit"};
+        static readonly string[] western={"Kit","Jonas","Ralph","Edmund"};
+        internal EnemyOutfit Kit => uniform;
+        internal Transform DeckGun => uniform ? stock : musket;
+        internal bool BladeDrawn => blade && blade.gameObject.activeInHierarchy;
+        internal bool GunDrawn => DeckGun && DeckGun.gameObject.activeInHierarchy;
+        internal float WatchGap => Mathf.Max(pirate.ContactError(true),pirate.ContactError(false));
+        internal float TriggerGap => Vector3.Distance(pirate.PalmAt(true),
+            uniform.Held.transform.Find("Wrist_R").position);
+
+        void FitWatch(PatrolRange.WatchRole duty,int shipTier,string fleet)
+        {
+            uniform=pirate.GetComponent<EnemyOutfit>();
+            postRole=duty;
+            var basis=new GameObject("Watch weapon frame").transform;
+            basis.SetParent(Root,false);
+            basis.localScale=Vector3.one/Root.localScale.x;
+            Transform Pivot(string label)
+            {
+                var pivot=new GameObject(label).transform;
+                pivot.SetParent(basis,false);
+                pivot.gameObject.SetActive(false);
+                return pivot;
+            }
+            stock=Pivot("Watch firearm");
+            if(duty==PatrolRange.WatchRole.Rifleman) musket=stock;
+            else blade=Pivot("Watch blade");
+            Issue(fleet,shipTier);
+        }
+
+        internal void Issue(string fleet,int shipTier)
+        {
+            StandDown();
+            firearm?.DetachWatch();
+            firearm=null;
+            int portrait=(Recruit+Recruit/16)%4;
+            string face=(fleet=="British" ? northern : western)[portrait];
+            if(!uniform.Assign(fleet,postRole.ToString(),shipTier,face))
+                throw new System.ArgumentException("Missing watch outfit "+fleet+" "+postRole+" "+shipTier);
+        }
+
+        void StandDown()
+        {
+            uniform.Stow();
+            if(stock.gameObject.activeSelf) stock.gameObject.SetActive(false);
+            if(blade && blade.gameObject.activeSelf) blade.gameObject.SetActive(false);
+            pirate.FreeArm(false);
+            pirate.FreeArm(true);
+            drawAmount=0;
+            edge=false;
+        }
+
+        void BeginWatchPose(Item item)
+        {
+            if(item==Item.Empty) { StandDown(); return; }
+            if(musket) stock.gameObject.SetActive(true);
+        }
+
+        void WatchPose(Item item,TaskAtSea task,float age,float since,float elevation,float kneel,float kick,float dt)
+        {
+            if(item==Item.Empty) return;
+            bool wantBlade=blade && Stack.IsCutlass(item);
+            bool changing=uniform.Held && edge!=wantBlade;
+            // Bring the occupied hand to the belt before exchanging the models.
+            // An interrupted draw reverses along the same arc.
+            if(changing)
+            {
+                drawAmount=Mathf.MoveTowards(drawAmount,0,dt*8);
+                if(drawAmount<=0) changing=false;
+            }
+            bool swap=!changing && uniform.Held && edge!=wantBlade;
+            if(!changing)
+            {
+                edge=wantBlade;
+                if(!swap) drawAmount=Mathf.MoveTowards(drawAmount,1,dt*6);
+            }
+            var holder=edge ? blade : stock;
+            if(!uniform.Held || uniform.Held.transform.parent!=holder)
+            {
+                stock.gameObject.SetActive(!edge);
+                if(blade) blade.gameObject.SetActive(edge);
+                var prop=uniform.ShowWeapon(holder,edge);
+                if(!edge && firearm==null) firearm=new FirearmView(this,stock,prop,musket);
+            }
+            float raise=Mathf.SmoothStep(0,1,drawAmount);
+            var belt=new Vector3(.332f,.924f,.215f);
+            var low=Quaternion.Euler(48,4,12);
+            if(edge)
+            {
+                ReloadPhase=0;
+                bool cut=DeckSession.Cutting(task);
+                float hit=DeckSession.ContactTime(task);
+                float clock=Impact.PoseAge(age,hit);
+                float wind=cut ? Ease(clock,0,hit-.14f)-Ease(clock,hit+.10f,hit+.31f) : 0;
+                float swipe=Ease(clock,hit-.15f,hit+.15f);
+                bool chop=task==TaskAtSea.Chop;
+                float across=(task==TaskAtSea.Backcut ? swipe : 1-swipe)*2-1;
+                float extend=Drive(task,clock);
+                float lift=blockWeight;
+                float twist=wind*across*30-13;
+                chest.Turn(5+11*extend,twist,4*wind);
+                neck.Turn(-4,-twist*.85f);
+                var ready=new Vector3(.294f,1.12f+.22f*lift,.365f+.099f*lift);
+                var arc=new Vector3(.107f+(chop ? .083f : .315f)*across,
+                    chop ? 1.594f-.465f*swipe : 1.29f-.196f*swipe,.391f+.211f*extend);
+                var cutAngle=Quaternion.Euler(chop ? -76+105*swipe : -31+52*swipe,
+                    (chop ? 13 : 58)*across,30*across);
+                var angle=Quaternion.Slerp(Quaternion.Euler(-39,-12-38*lift,-17-26*lift),cutAngle,wind);
+                // Start the hilt at the same anatomical wrist as the returned pistol.
+                var down=low*HandShape.Pistol.turn*Quaternion.Inverse(HandShape.Load.turn);
+                var meet=belt+low*HandShape.Pistol.wrist-down*HandShape.Load.wrist;
+                blade.SetLocalPositionAndRotation(Vector3.Lerp(meet,Vector3.Lerp(ready,arc,wind),raise),
+                    Quaternion.Slerp(down*Quaternion.Euler(-90,0,0),angle,raise));
+                pirate.FreeArm(false);
+                return;
+            }
+            if(!musket)
+            {
+                float aim=task is TaskAtSea.Aim or TaskAtSea.Kneel or TaskAtSea.Rise ? shoulder : 0;
+                float drop=kneel*Boarding.KneeDrop;
+                var angle=Quaternion.Euler(Mathf.Lerp(21,-elevation,aim)-kick*16,Mathf.Lerp(-11,0,aim),kick*6);
+                var point=new Vector3(.206f,1.213f+aim*.136f-drop,0)+angle*Vector3.forward*(.363f+.135f*aim-.062f*kick);
+                stock.SetLocalPositionAndRotation(Vector3.Lerp(belt-Vector3.up*drop,point,raise),
+                    Quaternion.Slerp(low,angle,raise));
+                if(changing) ReloadPhase=0;
+                else ReloadPhase*=raise;
+            }
+            firearm.PresentWatch(ReloadPhase,since);
+        }
+
+        // Sample the final frame after body recoil. Keep fingers and sleeves on
+        // the same rig for swords, axes and guns, including the handover frame.
+        void SeatWatchHands()
+        {
+            if(!uniform.Held) return;
+            if(!edge)
+            {
+                firearm.HoldWatch(ReloadPhase,shortGrip*.095f);
+                return;
+            }
+            var grip=new HandHold(HandShape.Pistol,blade);
+            grip.LoadAt(blade.position,blade.rotation*Quaternion.Euler(90,0,0),true,1,0);
+            pirate.JoinWeapon(true,grip);
+        }
+    }
+}

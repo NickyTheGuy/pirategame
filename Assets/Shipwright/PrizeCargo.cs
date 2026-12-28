@@ -59,10 +59,10 @@ namespace PirateGame.Shipwright
             Revision++;
         }
 
-        internal void Board(int ship,int life)
+        internal void Board(int ship,int life,WarshipPlan plan=null)
         {
             if(generation[ship]!=life) { generation[ship]=life; taken[ship]=0; }
-            var hold=new PrizeHold(ship/2);
+            var hold=new PrizeHold(ship/2,plan);
             for(int i=0;i<Shelves;i++)
             {
                 if((taken[ship]&(1<<i))!=0) continue;

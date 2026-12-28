@@ -104,9 +104,9 @@ namespace PirateGame
                     int side=Crossing.Fight.Side;
                     if(Crossing.Fight.Recalling && from.x*side<=Boarding.Rail && x*side>Boarding.Rail)
                         return false;
-                    if(Crossing.Floor(new Vector3(x,0,z),out float landing))
+                    if(Crossing.Floor(new Vector3(x,from.y,z),out float landing))
                     {
-                        if(Crossing.Won && from.x*Crossing.Fight.Side>Crossing.End.x*Crossing.Fight.Side &&
+                        if((Crossing.Won || Crossing.Fight.Plan!=null) && from.x*Crossing.Fight.Side>Crossing.End.x*Crossing.Fight.Side &&
                            Mathf.Abs(landing-Surface(from))>.34f) return false;
                         return true;
                     }
@@ -139,6 +139,17 @@ namespace PirateGame
                 bool crouching = (buttons & Crouch) != 0;
                 float speed = Speed * (crouching ? CrouchFactor : (buttons & Sprint) != 0 ? SprintFactor : 1);
                 Vector3 delta = direction * (speed * dt)+impulse;
+                // A high rail sweeps fore and aft with the roll. Follow the
+                // actual plank when walking straight across, in either direction.
+                if(Crossing.Fight.Bridged && Crossing.Fight.Plan!=null && impulse==Vector3.zero &&
+                    Mathf.Abs(delta.z)<Mathf.Abs(delta.x)*.2f)
+                {
+                    var near=Crossing.Fight.Near;
+                    float along=Mathf.InverseLerp(near.x,Crossing.End.x,feet.x);
+                    float nextAlong=Mathf.InverseLerp(near.x,Crossing.End.x,feet.x+delta.x);
+                    if(along!=nextAlong && Mathf.Abs(feet.z-Crossing.Plank(along).z)<=Boarding.HalfWidth)
+                        delta.z=Crossing.Plank(nextAlong).z-Crossing.Plank(along).z;
+                }
                 if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
                 if (delta.x != 0 && CanMove(feet,feet.x+delta.x,feet.z,empty) &&
                     Blocked?.Invoke(feet,feet+Vector3.right*delta.x) != true) feet.x += delta.x;
@@ -151,7 +162,7 @@ namespace PirateGame
                     feet = candidate+Vector3.forward*delta.z;
                 float floor = Surface(feet);
                 if (grounded && !crouching && (down & Jump) != 0 && feet.y >= 0 &&
-                    !(riding && Crossing.Won && Crossing.There(feet).y<-.05f)) vertical = 5.2f;
+                    !(riding && (Crossing.Fight.Plan!=null || Crossing.Won && Crossing.There(feet).y<-.05f))) vertical = 5.2f;
                 else if (grounded && (stairs || riding || floor >= feet.y - .23f)) feet.y = floor;
                 vertical -= Gravity * dt;
                 feet.y = Mathf.Max(floor, feet.y + vertical * dt);

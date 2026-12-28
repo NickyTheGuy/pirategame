@@ -136,6 +136,7 @@ namespace PirateGame.Gunnery
 
         internal void Close()
         {
+            for(int i=0;i<Brigs.Length;i++) Retire(i);
             foreach (var panel in planks) panel.Close();
             foreach (var mesh in solids) Object.Destroy(mesh);
             JackalHull.Close();
@@ -146,8 +147,7 @@ namespace PirateGame.Gunnery
         PatrolBrig Spawn(int index, int generation)
         {
             var brig = PatrolBrig.Fresh(generation);
-            brig.Tier = index/2;
-            Stores[index] = Inventory.Ship(brig.Tier+1);
+            brig.Commission(index,Orders(index,generation));
             brig.Position = new Vector2(PatrolBrig.Anchor(index).x, 0);
             if (!Moored(index)) formation.Place(ref brig);
             return brig;
@@ -158,12 +158,13 @@ namespace PirateGame.Gunnery
             JackalHull.Reset();
             pilot = new PatrolPilot();
             formation.Reset();
+            waitingForHook=-1;
             underFire = false;
             for (int i = 0; i < Brigs.Length; i++)
             {
-                Muster(i);
                 hulls[i] = new HullDamage();
                 Brigs[i] = Spawn(i, 0);
+                Muster(i);
                 Sync(i);
             }
         }
@@ -180,6 +181,7 @@ namespace PirateGame.Gunnery
 
         internal void Sync(int index)
         {
+            if(Brigs[index].Plan!=null) return;
             planks[index].Sync(Brigs[index]);
             for (int panel = 0; panel < 6; panel++)
             {
@@ -257,7 +259,7 @@ namespace PirateGame.Gunnery
             var line = b - a;
             float lengthSquared = line.sqrMagnitude;
             var axis = PatrolBrig.Forward(heading ?? cover.Heading);
-            foreach (var section in Waterline(cover.Tier))
+            foreach (var section in Sections(cover))
             {
                 var offset = cover.Position + axis * section.x - a;
                 float t = lengthSquared>0 ? Vector2.Dot(offset,line)/lengthSquared : 0;
@@ -291,16 +293,22 @@ namespace PirateGame.Gunnery
                 var damage = hulls[hit.Index];
                 // Scale the section lookup only. Measure wave contact at the
                 // actual hole, including the long bow and stern on II and III.
-                float length = brig.Tier == 0 ? 21 : brig.Tier == 1 ? 26 : 30;
+                float length = brig.Plan?.length ?? (brig.HullIndex == 0 ? 21 : brig.HullIndex == 1 ? 26 : 30);
                 int section = HullDamage.Zone(point.x,point.z*19/length);
                 var n = hit.Mark.Normal;
                 damage.Strike(++impactId,section,point.x,point.z,PatrolBattery.Strength,
                     point.y,normalPower,hit.AboveSea,n.x,n.y,n.z);
                 brig.SampleHull(damage, hit.Time);
                 brig.Scar(hit.Mark, hit.Time);
-                planks[hit.Index].Sync(brig);
+                if(brig.Plan==null) planks[hit.Index].Sync(brig);
             }
             if (hit.Kind != GunCycle.Impact.Canvas || !brig.Afloat(hit.Time)) return;
+            if(brig.Plan!=null)
+            {
+                var at=hit.Mark.Point;
+                brig.Tear(hit.Panel,new Vector2((at.y+12)/127.5f,(at.z+64)/127.5f),hit.Time);
+                return;
+            }
 
             // Sphere casts don't supply reliable texture coordinates. Find the
             // closest point on the cloth lattice only for a confirmed impact.
@@ -335,10 +343,10 @@ namespace PirateGame.Gunnery
 
         static void Slide(ref Vector2 position, Vector2 forward, Vector2[] sections, in PatrolBrig obstacle, float time)
         {
-            if (time >= obstacle.FounderedAt + 3 || (position - obstacle.Position).sqrMagnitude >= 32 * 32) return;
+            if (time >= obstacle.FounderedAt + 3 || (position - obstacle.Position).sqrMagnitude >= 66 * 66) return;
             var axis = PatrolBrig.Forward(obstacle.Heading);
             foreach (var section in sections)
-            foreach (var other in Waterline(obstacle.Tier))
+            foreach (var other in Sections(obstacle))
             {
                 var d = position + forward * section.x - obstacle.Position - axis * other.x;
                 float min = section.y + other.y;
@@ -358,7 +366,10 @@ namespace PirateGame.Gunnery
                 Ocean.Flood(hulls[i], Brigs[i].At(ship.Seconds), ship.Seconds, dt);
                 Brigs[i].SampleHull(hulls[i], ship.Seconds);
             }
-            if (!mooredDrill) formation.Advance(this,pilot,ship,underFire,dt);
+            if(waitingForHook>=0 && (Brigs[waitingForHook].Boarded || underFire ||
+                !Brigs[waitingForHook].Afloat(ship.Seconds) || (ship.Position-Brigs[waitingForHook].Position).sqrMagnitude>26*26))
+                waitingForHook=-1;
+            if (!mooredDrill && waitingForHook<0) formation.Advance(this,pilot,ship,underFire,dt);
             underFire = false;
             var before = ship.Position;
             var forward = PatrolBrig.Forward(ship.Heading);
@@ -374,9 +385,9 @@ namespace PirateGame.Gunnery
                             Vector2.Distance(Brigs[j].Position,fresh.Position)<34) clear=false;
                     if (!clear) continue;
                     fresh.SampleTime=ship.Seconds;
-                    Muster(i);
                     hulls[i] = new HullDamage();
                     brig=fresh;
+                    Muster(i);
                     Sync(i);
                 }
                 if(!brig.Boarded) Slide(ref ship.Position, forward, Jackal, brig, ship.Seconds);
@@ -407,19 +418,19 @@ namespace PirateGame.Gunnery
             {
                 ref var brig = ref Brigs[i];
                 Vector3 d = a - brig.Centre(start);
-                if (d.x*d.x + d.z*d.z > 29*29 || !brig.Visible(start)) continue;
+                if (d.x*d.x + d.z*d.z > (brig.Plan!=null ? 52*52 : 29*29) || !brig.Visible(start)) continue;
                 var from = Local(brig.At(start), a);
                 var delta = Local(brig.At(end), b) - from;
                 float distance = delta.magnitude;
                 if (distance < .00001f) continue;
                 var direction = delta / distance;
                 bool found = geometry.SphereCast(from, Radius, direction, out var hit, distance,
-                    1 << SparLayer(i/2) | 1 << ShipLayer(i), QueryTriggerInteraction.Ignore);
+                    TargetLayers(i), QueryTriggerInteraction.Ignore);
                 // Both brigs share a stationary collision model. Transform the
                 // sweep near the stern into this vessel's blade frame only.
                 var bearing = RudderBearing(i);
                 bool blade = false;
-                if ((from - bearing).sqrMagnitude < 16)
+                if (brig.Plan==null && (from - bearing).sqrMagnitude < 16)
                 {
                     var rotation = Rudder.Deflection(brig.Helm,true);
                     var inverse = Quaternion.Inverse(rotation);
@@ -432,8 +443,8 @@ namespace PirateGame.Gunnery
                         blade = true;
                     }
                 }
-                if (brig.Afloat(start) && from.y+Mathf.Max(0,delta.y) > -Radius &&
-                    from.y+Mathf.Min(0,delta.y) < 1.1f+CharacterBody.Height+Radius)
+                if (brig.Afloat(start) && (brig.Plan!=null || from.y+Mathf.Max(0,delta.y) > -Radius &&
+                    from.y+Mathf.Min(0,delta.y) < 1.1f+CharacterBody.Height+Radius))
                 {
                     var shot = new CharacterSweep(from,delta,found || blade ? hit.distance : float.PositiveInfinity);
                     var watch = Watch[i];

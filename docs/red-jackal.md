@@ -20,24 +20,39 @@ Free hired hands duck and move low toward their safer lookout when a shot passes
 
 ## Inventory
 
-Each sailor has ten private pack slots and five separate equipment slots. Press **I** while walking. Select gear and press **1–5** to place it in a numbered slot. While walking, use the same keys to ready an item or put it away. The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. The cutlass can be equipped. Each sailor starts with three [flintlocks](flintlocks.md) on **3–5**. Hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
+Press **I** on foot. Each sailor has ten pack spaces, four clothing spaces and five accessory spaces. Drag the pirate to turn the view. The [wardrobe](wardrobe.md) uses the same clothes here and on deck. Press **9** to manage pirates you hired. Their slots follow the same rules as yours. Hires bring a service cutlass, a loaded service pistol and clothing for their specialty. Their boarding routines remain unchanged.
+
+| Key | Accepts | Starting item |
+| --- | --- | --- |
+| 1, 2 | Tool or rum | Spyglass, lantern |
+| 3 | Pistol | Service pistol |
+| 4 | Rifle | Service musket |
+| 5 | Melee weapon | Service cutlass |
+| 6, 7 | Pistols in the starting double sling | Fine pistol, officer’s pistol |
+| 8, 0 | Third and fourth slots on larger [pistol straps](pistol-straps.md) | Available in the strap drill |
+
+Select an item and press a matching number to assign it. On deck, press the number to draw or stow. To take off the holster, move both extra pistols to the pack or armory first. Right-click the holster in personal inventory to stow it. The last two keys disappear. Put it in any accessory space to bring back both empty keys. One holster can be worn at a time. Each [pistol](flintlocks.md) keeps its own loaded state, even when moved.
+
+[Starting equipment](equipment.png) · [Holster and spare pistols in the pack](holster-off.png) · [Hotbar on deck](equipment-bar.png)
+
+The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. With a pistol drawn, hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
 
 The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
 
-![Planks and linen under Cannonballs in the Jackal’s sea chest](repair-supplies.png)
+![Planks and linen under Cannonballs in the Jackal’s sea chest](equipment-chest.png)
 
-| Ship | Armory | Cannonballs | Repairs | Loot |
+| Ship | Armory | Cannonballs | Repairs | General |
 | --- | ---: | ---: | ---: | ---: |
-| Red Jackal | 9 | 2 | 2 | 5 |
+| Red Jackal | 9 | 2 | 2 | 50 |
 | British patrol brig | 4 | 3 | 0 | 7 |
 | British heavy brig | 5 | 4 | 0 | 9 |
 | British brigantine | 6 | 5 | 0 | 11 |
 
-A fresh Jackal carries **20 planks**, **20 linen** and **8 bottles of rum** in its stores. The two **Repairs** slots each accept only the pictured material. Right-click a stack in your pack to stow it in the matching slot first. If that slot is full, use **Loot** for spares. The director chose to show each stack’s count in the chest and the combined totals on **Tab**.
+A fresh Jackal carries **20 planks**, **20 linen** and **8 bottles of rum** in its stores. The two **Repairs** slots each accept only the pictured material. Right-click a stack in your pack to stow it in the matching slot first. If that slot is full, use **General** for spares. The director chose to show each stack’s count in the chest and the combined totals on **Tab**.
 
-The Jackal’s optional cargo hold adds eight loot slots. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. Break down an empty crate for two planks or a small chest for one. Planks go into the pack first, then the sea chest. Hires bring deck cargo down to open berths. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
+The Jackal’s 50 general spaces are a test value. The optional cargo hold adds eight more. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. Break down an empty crate for two planks or a small chest for one. Planks go into the pack first, then the sea chest. Hires bring deck cargo down to open berths. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
 
-Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass. Both sailors then try to patch two holes with one plank in Loot. Check that only one closes until one sailor puts the rest of the planks back.
+Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for clothing fit, holster removal, storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass. Both sailors test removing a loaded holster, emptying it, restoring the keys and trying a locked key. They then try to patch two holes with one plank in Loot. Check that only one closes until one sailor puts the rest of the planks back.
 
 ## Coordinates and gameplay
 
@@ -104,7 +119,7 @@ Try the port aft gun at spawn. Aim just above the near rail at the gunner aft of
 
 ### Rum revival
 
-Open the sea chest just forward of the stairs below deck. Move rum from **Loot** into your pack. Hold **Shift** on drop to take a single bottle. Select it in the pack and press a number from **1–5** to swap it into that hotbar slot. Close the chest, then press the same number again to draw it. Replenish the supply from [rum crates](cargo.md).
+Open the sea chest just forward of the stairs below deck. Move rum from **Loot** into your pack. Hold **Shift** on drop to take a single bottle. Select it in the pack and press **1** or **2** to swap it into that hotbar slot. Close the chest, then press the same number again to draw it. Replenish the supply from [rum crates](cargo.md).
 
 Stand near the head of a fallen player or hired pirate, aim at them and hold **E** or **left click**. Keep still through the pour and slap. The sailor opens their eyes at five seconds and recovers **50 of 100 health** in place. One bottle leaves the drawn stack. Releasing early, looking away, moving or putting the bottle away cancels the attempt without spending rum. British sailors and stunned survivors cannot be treated.
 
@@ -112,7 +127,7 @@ A standing **physician** automatically approaches a fallen friendly, including t
 
 Listen for the bottle glug as the stream starts and a single smack when the palm meets the cheek. The player giving aid shouts **“Up Fool!”** in the captain’s voice a beat after the slap. Hired physicians use the same bottle and slap sounds without the line. Nearby shipmates hear the sounds from the rescuer. Looking away mid-pour cuts the stream short.
 
-Try `-solo -reviveDrill` for a fallen hire and two bottles already transferred to your pack. Press **I**, select the rum, press **3**, close with **I** and press **3** to draw. Run `-solo -reviveTest` for the hotbar, interruption, repeat and last bottle checks. Add `-filmRevive` to save frames under Builds and verify the slap starts on the contact frame with its peak in the first 3 ms. Run `-solo -physicianTest` for ship supplies, hired and human casualties and an incapacitated physician. Run `-reviveTest` on a fresh local server and both clients for a contested rescue followed by a player revival. Each graphical client checks for one slap and one call per player rescue.
+Try `-solo -reviveDrill` for a fallen hire and two bottles already transferred to your pack. Press **I**, select the rum, press **2**, close with **I** and press **2** to draw. Run `-solo -reviveTest` for the hotbar, interruption, repeat and last bottle checks. Add `-filmRevive` to save frames under Builds and verify the slap starts on the contact frame with its peak in the first 3 ms. Run `-solo -physicianTest` for ship supplies, hired and human casualties and an incapacitated physician. Run `-reviveTest` on a fresh local server and both clients for a contested rescue followed by a player revival. Each graphical client checks for one slap and one call per player rescue.
 
 Codex created the [revival sounds](../Assets/Resources/ReviveAudio) for Pirate Game with OpenAI Sound. The pour and slap layer pitch-shifted copies of original effects. Trimming the slap’s lead-in puts the loudest part about 1.4 ms after the palm lands. The captain’s call starts 0.4 seconds later. “Up, fool!” uses a single VoiceCaster take at its original pitch. The edit shortens the gap between words and adjusts the level of the quieter sounds so the order carries over the deck noise.
 
@@ -188,7 +203,7 @@ The camera looks down the barrel. The hollow ring represents the gun's spread. I
 
 Watch the [flash at the muzzle](cannon-recoil.png), then follow the ball through the thinning smoke. The sight kicks briefly and settles within a quarter of a second. The jolt has no effect on the shot. From the deck, watch the wheels roll back and the breeching rope pull tight. After the second tamp the crew takes up the slack and runs the gun back out in two heaves. The carriage settles before the next shot.
 
-The movement draws on the USS Constitution Museum’s accounts of [breeching during gun drill](https://ussconstitutionmuseum.org/wp-content/uploads/2018/09/Sailors-Stories-Wentworth-Exercising-the-Guns.pdf#page=2) and [running the guns in and out](https://ussconstitutionmuseum.org/2014/03/07/a-gun-by-any-other-name/). The game compresses a crew’s work into one gunner and the existing reload time.
+The separate shot lift and rammer stroke adapt the [USS Constitution Museum gun drill](https://ussconstitutionmuseum.org/wp-content/uploads/dlm_uploads/2018/09/Activity-Book-All-Hands-on-Deck.pdf#page=41). The movement draws on the USS Constitution Museum’s accounts of [breeching during gun drill](https://ussconstitutionmuseum.org/wp-content/uploads/2018/09/Sailors-Stories-Wentworth-Exercising-the-Guns.pdf#page=2) and [running the guns in and out](https://ussconstitutionmuseum.org/2014/03/07/a-gun-by-any-other-name/). The game compresses a crew’s work into one gunner and the existing reload time.
 
 At a nearby gun, listen for the sharp crack, rolling boom and creak as the rope checks the carriage. The ball goes in, the rammer scrapes and knocks twice, then the wheels rumble back to the port. The sounds follow each gun’s reload, including the powder room bonus. Leaving the gun or ordering **Stand by** silences the tools while the boom and carriage can finish. Across the water the boom reaches you after the flash and the small handling sounds drop away.
 
@@ -220,7 +235,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 41 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 46 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Patrol ships send crew slices with their commission, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -285,6 +300,7 @@ Mac playtests covered closing the inventory with Esc, reversing the fade, walkin
 - Run `-solo -crouchTest` or use a fresh `-server -crouchTest` with two `-connect 127.0.0.1 -crouchTest` clients. Check ducking under fire, firing from cover, half speed, jump and sprint priority, standing back up and dropped inputs.
 - Run `-solo -sprintTest` to check the stairs, jumping, speed changes, opening the pack and carrying a crate. Join a fresh `-server` with two `-connect 127.0.0.1 -sprintTest` clients. Both measure movement on the server clock and check that movement stops when input packets stop. Use matching sprint builds throughout. Run `-solo -crewTest` for the rush to a leak and `-solo -grappleTest` for the defenders.
 
+- Use `-solo -cannonTest -reloadClip -soundCheck` to watch the second shot return to ready through the sights. Use `-solo -watchTest -watchClip -soundCheck` for both crews. The 24 fps frames are in `Builds/Reload` and `Builds/Watch`, with `Sight` and `Cannons` audio respectively. The crew check measures both wrists on the visible skeleton and the leading cuff at the muzzle.
 - Add `-recoilClip` to `-solo -watchTest` for a fixed view of the Jackal’s full cycle and the British broadside. Add it to `-solo -cannonTest` to check the flash, sight recovery and visibility of the first hit. The graphical player writes 24 fps frames to `Builds/Watch` or `Builds/Sight`. Use separate working directories to keep earlier captures.
 - With stereo audio, add `-soundCheck` to either clip command to check the peak and save the listener mix as interleaved 32-bit float PCM in `Cannons-<rate>-<channels>.f32`. The watch drill checks that **Stand by** cuts off an active rammer stroke. For multiplayer, run two graphical clients with `-cannonTest -soundCheck` in separate working directories against a fresh `-server -mooredDrill`. Each client checks for the other gun’s blast, reload and impact.
 - Run `-solo -cannonTest -impactClip -soundCheck` in a fresh working directory for two 24 fps sight captures. The player writes frames under `Builds/Timber` and `Builds/Water`, records matching PCM files prefixed with `Timber` and `Water`, and logs the frame of each contact. Run `-solo -skipTest -soundCheck` with graphics to check the order and playback of the skip and the final splash or hull strike.

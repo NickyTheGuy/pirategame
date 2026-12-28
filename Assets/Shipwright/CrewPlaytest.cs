@@ -23,11 +23,23 @@ namespace PirateGame.Shipwright
             var eye=camera.transform;
             var save=new Pose(eye.position,eye.rotation);
             float angle=camera.fieldOfView;
-            eye.SetPositionAndRotation(from,Quaternion.LookRotation(at-from));
-            camera.fieldOfView=57;
-            view.Capture(name,width);
-            camera.fieldOfView=angle;
-            eye.SetPositionAndRotation(save.position,save.rotation);
+            // This is an external shot. A resting first-person musket belongs
+            // only in the player's own camera, not across the subject's hands.
+            var grip=eye.Find("Firearm grip");
+            bool visible=grip && grip.gameObject.activeSelf;
+            try
+            {
+                if(visible) grip.gameObject.SetActive(false);
+                eye.SetPositionAndRotation(from,Quaternion.LookRotation(at-from));
+                camera.fieldOfView=57;
+                view.Capture(name,width);
+            }
+            finally
+            {
+                camera.fieldOfView=angle;
+                eye.SetPositionAndRotation(save.position,save.rotation);
+                if(visible) grip.gameObject.SetActive(true);
+            }
         }
 
         static void Routes()
@@ -70,7 +82,7 @@ namespace PirateGame.Shipwright
             Check(hull.Sections[4].Worker==0 && hull.Sections[4].Progress==0,"abandoned patch");
             Check(stores.SupplyCount(Item.Planks)==14 && stores.SupplyCount(Item.Linen)==20,"six completed patches");
             var bag=Inventory.Sailor();
-            Check(Inventory.Move(stores,Inventory.PlankSlot,bag,7),"take remaining planks");
+            Check(Inventory.Move(stores,Inventory.PlankSlot,bag,DeckSession.FreePack),"take remaining planks");
             crew.Assign(h,Duty.Shipwright);
             watch.Sync(crew,battery,hull);
             bool bailed=false;
@@ -81,7 +93,7 @@ namespace PirateGame.Shipwright
                 bailed|=watch.Poses[0].Action==TaskAtSea.Bail;
                 Check(hull.Sections[4].Worker==0 && hull.Leaks==1,"hire cannot patch without planks");
             }
-            Check(bailed && Inventory.Move(bag,7,stores,Inventory.PlankSlot,true),"bail until restocked");
+            Check(bailed && Inventory.Move(bag,DeckSession.FreePack,stores,Inventory.PlankSlot,true),"bail until restocked");
             for(int t=0;t<700 && hull.Leaks>0;t++)
                 watch.Step(crew,hull,stores,battery,null,default,.02f);
             Check(hull.Leaks==0 && stores.SupplyCount(Item.Planks)==0,"resume on final plank");

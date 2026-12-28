@@ -102,7 +102,7 @@ namespace PirateGame.Shipwright
                 Check(menu.Plan[Berth.LowerDeck]==part,"choose "+part);
                 Check(menu.Plan.Totals().ReloadTenths==Mathf.RoundToInt(deck.Battery.ReloadTime*10),
                     "displayed reload matches the battery");
-                Check(deck.Chest.Loot==(part==Part.Hold ? 13 : 5),"live loot capacity "+part);
+                Check(deck.Chest.Loot==Inventory.BaseLoot+(part==Part.Hold ? Inventory.HoldBonus : 0),"live loot capacity "+part);
                 Check(deck.Hull.PatchSeconds == (part == Part.Workshop ? 3f : 4f) &&
                     deck.Hull.StrokeVolume == (part == Part.Pumps ? 14 : 10),"live hull effects " + part);
                 yield return Capture(target,"Fit"+part);

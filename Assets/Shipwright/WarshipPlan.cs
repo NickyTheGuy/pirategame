@@ -1,0 +1,108 @@
+using System;
+using UnityEngine;
+using PirateGame.Gunnery;
+
+namespace PirateGame.Shipwright
+{
+    // Blender plans in metres. The open waist is always y=0. Both the
+    // authority and clients use the same station order for a commission.
+    [Serializable]
+    internal sealed class WarshipPlan
+    {
+#pragma warning disable 0649
+        [Serializable] class Book { public WarshipPlan[] plans; }
+        [Serializable] internal struct Post { public Vector3 at; public int deck; public PatrolRange.WatchRole role; }
+        [Serializable] internal struct Gun { public Vector3 at; public int hand,side; public bool bow; public float scale; }
+        [Serializable] internal struct Stair
+        {
+            public float x,start,end,top,bottom;
+            internal Vector3 Rim => new(x,top,start);
+            internal Vector3 Foot => new(x,bottom,end);
+            internal float Height(float z) => Mathf.Lerp(top,bottom,Mathf.InverseLerp(start,end,z));
+        }
+        [Serializable] internal struct Box { public float x,z,w,l; }
+        [Serializable] internal class Deck
+        {
+            public int id;
+            public float y,start,end,first,step;
+            public float[] width;
+            public Box[] boxes;
+            internal float Rail(float z)
+            {
+                float f=Mathf.Clamp((z-first)/step,0,width.Length-1.001f);
+                return Mathf.Lerp(width[(int)f],width[(int)f+1],f-(int)f);
+            }
+        }
+        public int code;
+        public string key,title;
+        public float gate,length,beam,water;
+        public Deck[] decks;
+        public Stair[] stairs;
+        public Post[] posts;
+        public Gun[] guns;
+#pragma warning restore 0649
+        internal Vector2[] sections;
+        internal Deck waist;
+        internal int firstRifle;
+        internal float Rail => waist.Rail(gate);
+        internal float Rise => Ocean.Level-water;
+        internal float Span => Mathf.Max(2.2f,(Rise-Boarding.RailHeight)*1.65f+.65f);
+        static WarshipPlan[] library;
+        internal static WarshipPlan Get(int id)
+        {
+            if(id<4) return null;
+            if(library==null)
+            {
+                library=new WarshipPlan[20];
+                foreach(var p in JsonUtility.FromJson<Book>(Resources.Load<TextAsset>("Warships/Plans").text).plans)
+                {
+                    library[p.code]=p;
+                    p.waist=Array.Find(p.decks,d=>d.id==1);
+                    p.firstRifle=Array.FindIndex(p.posts,h=>h.role==PatrolRange.WatchRole.Rifleman);
+                    p.sections=new Vector2[8];
+                    for(int i=0;i<8;i++){
+                        float z=p.length*(i-3.5f)/8;
+                        p.sections[i]=new Vector2(z,Mathf.Min(p.beam*.5f,p.waist.Rail(z)+.22f));
+                    }
+                }
+            }
+            return library[id];
+        }
+
+        // Follow the nearest continuous floor. Repeated flights go down at
+        // the same longitudinal position, so never choose by x/z alone.
+        internal bool Floor(Vector3 at,out float y,bool avoid=true)
+        {
+            float gap=1.14f;
+            y=0;
+            if(Mathf.Abs(at.z-gate)<.58f && Mathf.Abs(at.y)<.68f &&
+                Mathf.Abs(at.x)<Rail+.36f && Mathf.Abs(at.x)>Rail-1.4f) return true;
+            foreach(var s in stairs)
+            {
+                if(Mathf.Abs(at.x-s.x)>.66f || (at.z-s.start)*(at.z-s.end)>0) continue;
+                float level=s.Height(at.z);
+                float delta=Mathf.Abs(at.y-level);
+                if(delta<.44f){y=level;return true;}
+            }
+            bool found=false;
+            foreach(var d in decks)
+            {
+                float dist=Mathf.Abs(at.y-d.y);
+                if(dist>=gap || at.z<d.start+.14f || at.z>d.end-.14f || Mathf.Abs(at.x)>d.Rail(at.z)-.29f) continue;
+                bool blocked=false;
+                if(avoid) foreach(var box in d.boxes)
+                    if(Mathf.Abs(at.x-box.x)<box.w*.5f+.06f && Mathf.Abs(at.z-box.z)<box.l*.5f+.06f)
+                    {blocked=true;break;}
+                if(blocked) continue;
+                foreach(var s in stairs)
+                    if(Mathf.Abs(at.x-s.x)<.65f && d.y==s.top && (at.z-s.start)*(at.z-s.end)<0)
+                        blocked=true;
+                if(blocked) continue;
+                y=d.y;
+                gap=dist;
+                found=true;
+            }
+            return found;
+        }
+    }
+}

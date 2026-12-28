@@ -1,6 +1,6 @@
 # Hands on deck
 
-Start a Windows player with `-solo -pairedBoardingDrill`. Press **G** at the rack. Watch the fingers open after the throw, curl around the chain, and rise together under the tilted plank. After it lands, draw the cutlass with **3**. Alternate single left clicks and tap right click to parry. See [boarding](boarding.md) and [cutlasses](cutlasses.md) for the drills.
+Start a Windows player with `-solo -pairedBoardingDrill`. Press **G** at the rack. Watch the fingers open after the throw, curl around the chain, and rise together under the tilted plank. After it lands, draw the cutlass with **5**. Alternate single left clicks and tap right click to parry. See [boarding](boarding.md) and [cutlasses](cutlasses.md) for the drills.
 
 ## Movement references
 

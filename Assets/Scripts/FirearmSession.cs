@@ -106,11 +106,11 @@ namespace PirateGame
             int k=input.Slot;
             if(input.Action==FirearmAction.Select)
             {
-                if(k!=-1 && ((uint)k>=Inventory.Keys || !Stack.Drawn(player.Bag[k].Kind))) return false;
+                if(k!=-1 && ((uint)k>=player.Bag.KeyCount || !Stack.Drawn(player.Bag[k].Kind))) return false;
                 if(player.Key!=k) SelectFirearm(player,k);
                 return true;
             }
-            if((uint)k>=Inventory.Keys || player.Key!=k || player.Bag.Revision!=input.Revision ||
+            if((uint)k>=player.Bag.KeyCount || player.Key!=k || player.Bag.Revision!=input.Revision ||
                 sailing.Ship.Pilot==id || Battery.Held(id)>=0 || player.Aid.Target!=0 ||
                 !Stack.IsWeapon(player.Bag[k].Kind)) return false;
             bool cutting=Stack.IsCutlass(player.Weapon.Kind);
@@ -296,6 +296,10 @@ namespace PirateGame
             else player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,shot.Surface,shot.Point,shot.Normal,Sea);
         }
 
+        bool HandsBusy(ulong id,Sailor player) =>
+            Hull.Lost || player.Health.Disabled && !player.Health.Staggered || WorkingCaptain(id) ||
+            sailing.Ship.Pilot==id || Battery.Held(id)>=0 || player.Aid.Target!=0 || cargo.Load(id)!=null;
+
         void DrawFirearm(ulong id,Sailor player)
         {
             bool local=id==LocalId;
@@ -306,18 +310,25 @@ namespace PirateGame
                 state.Kind=WeaponDrawn ? InHand : Item.Empty;
                 if(WeaponDrawn) state.Spent=Bag[Equipped].Spent;
             }
-            if(Hull.Lost || player.Health.Disabled && !player.Health.Staggered || WorkingCaptain(id) || sailing.Ship.Pilot==id || Battery.Held(id)>=0 ||
-               (local && (InMenu || StationLocked && !player.Health.Staggered || Shipyard.IsOpen))) state.Kind=Item.Empty;
+            bool unavailable=HandsBusy(id,player) ||
+                local && (InMenu || StationLocked && !player.Health.Staggered || Shipyard.IsOpen);
+            bool rest=local && !unavailable && InHand==Item.Empty && Bag!=null &&
+                Stack.IsMusket(Bag[Inventory.Rifle].Kind) && !player.Health.Disabled &&
+                (command.Buttons&(HullDamage.Repair|HullDamage.Bail|ReviveButton))==0;
+            if(rest)
+                state=new FirearmState { Kind=Bag[Inventory.Rifle].Kind,Spent=Bag[Inventory.Rifle].Spent };
+            if(unavailable) state.Kind=Item.Empty;
             if(state.Kind==Item.RumBottle) state.Kind=Item.Empty;
             if(state.Kind!=Item.Empty && player.Display==null)
             {
                 if(!local && !player.Model) return;
-                player.Display=new FirearmView(eyes,local ? null : player.Figure,transform);
+                player.Display=new FirearmView(eyes,local ? null : player.Figure,transform,WardrobeItems.PlayerFace(id));
             }
             if(player.Display==null) return;
             player.Display.Impact=Melee.Hitstop ? player.Impact : default;
             player.Display.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
-                local && SightingFirearm && !player.Health.Disabled,state.Backhand,state.SecondPair,state.Guarding,state.Stock);
+                local && SightingFirearm && !player.Health.Disabled,state.Backhand,state.SecondPair,state.Guarding,state.Stock,
+                rest,command.Move.magnitude);
             if(local && Melee.Reactions && state.Kind!=Item.Empty) player.Display.Flinch(LocalFlinch(player));
         }
     }

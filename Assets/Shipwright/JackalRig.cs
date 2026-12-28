@@ -1,0 +1,467 @@
+using System.Collections.Generic;
+using System.Linq;
+using PG.CrewBases1710;
+using PirateGame.Gunnery;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PirateGame.Shipwright
+{
+    // Deck movement, tools and gun IK finish first. The twelve 02U helpers run at 10000.
+    [DefaultExecutionOrder(9900)]
+    internal sealed class JackalRig : MonoBehaviour
+    {
+        static GameObject source;
+        CrewWardrobe clothes;
+        PistolSling sling;
+        internal FriendlyCarry Gear { get; private set; }
+        internal Transform Mallet;
+
+        internal void ShowStrap(ushort visible)
+        {
+            if (!sling && (visible&7)!=0) sling=PistolSling.Attach(clothes);
+            if (sling) sling.Apply(visible);
+        }
+        readonly List<(Transform from,Transform to,Quaternion offset)> joints=new();
+        Transform hips,driverHips;
+        internal DeckGait Gait { get; private set; }
+
+        // Every third-person weapon uses the wearer's skinned arm and fingers.
+        sealed class Sleeve
+        {
+            internal Transform upper,fore,hand;
+            internal Transform watchFrame;
+            internal float side;
+            internal PlayerHand fingers;
+            internal HandHold hold;
+            internal Quaternion foreInHand;
+            internal Vector3 target,restFore,restHand;
+            internal bool active;
+            internal void Restore()
+            {
+                fore.localPosition=restFore;
+                hand.localPosition=restHand;
+                upper.localScale=fore.localScale=hand.localScale=Vector3.one;
+            }
+            internal void Join(Vector3 elbowBias,float weight=1)
+            {
+                if(!active) return;
+                var start=upper.position;
+                var reach=target-start;
+                float d=reach.magnitude;
+                if(d<.001f) return;
+                float a=Vector3.Distance(start,fore.position);
+                float b=Vector3.Distance(fore.position,hand.position);
+                // Use the animated elbow as the bend plane, including during reloads.
+                Vector3 axis=reach/d;
+                var bend=Vector3.Lerp((fore.position-start).normalized,elbowBias.normalized,weight);
+                var pole=Vector3.ProjectOnPlane(bend,axis).normalized;
+                if(watchFrame && weight==0)
+                {
+                    // The original deck motion can still be at port arms when
+                    // the ramrod crosses the face. Keep the elbow outside the coat.
+                    var outboard=watchFrame.right*side-.88f*watchFrame.up-.48f*watchFrame.forward;
+                    var open=Vector3.ProjectOnPlane(outboard,axis);
+                    if(open.sqrMagnitude>.02f) pole=open.normalized;
+                }
+                if(pole.sqrMagnitude<.5f) pole=Vector3.ProjectOnPlane(-upper.root.up,axis).normalized;
+                float scale=Mathf.Max(1,d/(a+b));
+                a*=scale;b*=scale;
+                float along=Mathf.Clamp((a*a-b*b+d*d)/(2*d),-a,a);
+                var elbow=start+along*axis+Mathf.Sqrt(Mathf.Max(0,a*a-along*along))*pole;
+                upper.rotation=Quaternion.FromToRotation(fore.position-start,elbow-start)*upper.rotation;
+                // Share pronation over the arm. Applying the whole turn at
+                // the elbow can collapse the skin when the palm faces up.
+                var lower=target-elbow;
+                var neutral=Quaternion.FromToRotation(hand.position-fore.position,lower)*fore.rotation;
+                var aligned=Quaternion.FromToRotation(hold.turn*Vector3.up,lower)*hold.turn*foreInHand;
+                var twist=Vector3.SignedAngle(neutral*Vector3.forward,aligned*Vector3.forward,lower);
+                // Fade the shared turn near a full inversion so crossing the
+                // signed-angle boundary cannot snap the sleeve by 115 degrees.
+                twist*=Mathf.SmoothStep(1,0,Mathf.InverseLerp(125,180,Mathf.Abs(twist)));
+                upper.rotation=Quaternion.AngleAxis(.32f*twist,elbow-start)*upper.rotation;
+                // Slide the joints for overreach. Never stretch gripping fingers.
+                // Keep the lining on the forearm when the palm turns over.
+                // Limit cloth twist without limiting the wrist or its fingers.
+                var roll=watchFrame ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
+                    Quaternion.AngleAxis(-.27f*twist,lower)*aligned;
+                fore.SetPositionAndRotation(elbow,roll);
+                hand.SetPositionAndRotation(target,hold.turn);
+                fingers.Close(hold);
+            }
+        }
+        readonly Sleeve[] sleeves=new Sleeve[2];
+        internal void JoinWeapon(bool right,HandHold hold)
+        {
+            var sleeve=sleeves[right ? 0 : 1];
+            sleeve.target=hold.wrist;
+            sleeve.hold=hold;
+            sleeve.active=true;
+        }
+        Transform gun;
+        float seated;
+        Vector3 gripAtDraw,pocketAtDraw;
+
+        internal void SeatMusket(Transform grip,float amount)
+        {
+            gun=grip;
+            gripAtDraw=grip.position;
+            pocketAtDraw=ShoulderPocket;
+            seated=amount;
+        }
+        internal void FreeArm(bool right)
+        {
+            sleeves[right ? 0 : 1].active=false;
+            seated=0;
+        }
+
+        // Solve after the hips, chest and collars but before either arm. The
+        // shoulder pocket moves with the wearer even on a step into a crouch.
+        internal Vector3 ShoulderPocket => Vector3.Lerp(sleeves[0].upper.position,sleeves[1].upper.position,.24f)+
+            transform.TransformDirection(0,.049f,.018f);
+
+        void FitStock()
+        {
+            Vector3 shift=(ShoulderPocket-pocketAtDraw)*seated;
+            gun.position=gripAtDraw+shift;
+            foreach(var arm in sleeves) arm.target=arm.hold.wrist+shift;
+            // Slide the supporting palm along the wood instead of lengthening
+            // the forearm to meet a fixed marker at the far end of its reach.
+            var left=sleeves[1];
+            var start=left.upper.position;
+            float span=.96f*(Vector3.Distance(start,left.fore.position)+Vector3.Distance(left.fore.position,left.hand.position));
+            var reach=left.target-start;
+            float along=Vector3.Dot(reach,gun.forward);
+            var lateral=reach-gun.forward*along;
+            float room=Mathf.Sqrt(Mathf.Max(0,span*span-lateral.sqrMagnitude));
+            left.target-=gun.forward*(seated*Mathf.Clamp(along-room,0,.184f));
+        }
+        internal bool Joined(bool right)
+        {
+            var s=sleeves[right ? 0 : 1];
+            return s.active && s.hand.localScale==Vector3.one && Vector3.Distance(s.hand.position,s.target)<.002f;
+        }
+        Vector3 hipOffset;
+        internal ulong Attire { get; private set; }
+        internal int Face { get; private set; }=-1;
+        internal CrewWardrobe Clothes => clothes;
+        internal Dictionary<string,SkinnedMeshRenderer> Parts {get;private set;}
+        Dictionary<string,CrewWardrobe.Piece> items;
+        Dictionary<string,CrewWardrobe.Look> looks;
+        readonly List<string> worn=new();
+
+        static GameObject Template => source ? source : source=Resources.Load<GameObject>("Wardrobe/CrewBases1710");
+        internal static Texture HandSkin(int face) =>
+            Template.GetComponent<CrewWardrobe>().portraits[face].GetTexture("_BaseMap");
+
+        static GameObject fleetTemplate;
+        static JackalRig Spawn(bool patrol=false)
+        {
+            if(patrol && !fleetTemplate) fleetTemplate=Resources.Load<GameObject>("EnemyCrew");
+            var go=Instantiate(patrol ? fleetTemplate : Template);
+            var rig=go.AddComponent<JackalRig>();
+            var w=rig.clothes=go.GetComponent<CrewWardrobe>();
+            rig.Parts=go.GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(r=>r.name);
+            rig.items=w.Library.items.ToDictionary(x=>x.id);
+            rig.looks=w.Library.looks.ToDictionary(x=>x.id);
+            return rig;
+        }
+
+        internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent,bool patrol=false)
+        {
+            var rig=Spawn(patrol);
+            rig.transform.SetParent(parent,false);
+            rig.Bind(driver);
+            if(patrol)
+                for(int i=0;i<rig.sleeves.Length;i++)
+                {
+                    rig.sleeves[i].watchFrame=parent;
+                    rig.sleeves[i].side=i==0 ? 1 : -1;
+                }
+            return rig;
+        }
+
+        internal void Wear(ulong suit,int face)
+        {
+            Gear.Equip(new WeaponKit(suit));
+            suit&=WeaponKit.Clothes;
+            if(Attire==suit && Face==face) return;
+            if(face!=Face) clothes.SelectIdentity(clothes.Library.identities[face].id);
+            Face=face;
+            Attire=suit;
+            worn.Clear();
+            for(int i=0;i<4;i++)
+            {
+                int style=(int)(suit>>(4*i))&15;
+                if(style==0) continue;
+                var look=looks[WardrobeItems.Looks[style]];
+                foreach(string id in look.items)
+                    if(items[id].bundle==17+i) worn.Add(id);
+            }
+            for(int i=0;i<Inventory.AccessoryCount;i++)
+            {
+                string item=WardrobeItems.Piece((Item)(byte)(suit>>(16+8*i)));
+                if(item!=null) worn.Add(item);
+            }
+            clothes.Replace(worn,clothes.Character.female?1:0);
+        }
+
+        void Bind(SkinnedMeshRenderer old)
+        {
+            var src=old.bones.ToDictionary(t=>t.name);
+            var dst=clothes.Surface.bones.ToDictionary(t=>t.name);
+            Gait=new DeckGait(transform.parent,dst,src);
+            void Track(string a,string b,string childA=null,string childB=null)
+            {
+                var from=src[a];var to=dst[b];
+                var align=childA==null ? Quaternion.identity :
+                    Quaternion.FromToRotation(dst[childB].position-to.position,src[childA].position-from.position);
+                joints.Add((from,to,Quaternion.Inverse(from.rotation)*align*to.rotation));
+            }
+            hips=dst["Hips"];driverHips=src["Hips"];
+            Gear=new FriendlyCarry(transform,hips,dst["UpperChest"]);
+            hipOffset=hips.localPosition-hips.parent.InverseTransformPoint(driverHips.position);
+            Track("Hips","Hips");
+            Track("Chest","Spine");
+            Track("Neck","Neck");
+            // Determine sides spatially. The reference FBX and 02U label their arms differently.
+            foreach(var arm in new[]{"L","R"})
+            {
+                string side=Vector3.Dot(src["Arm"+arm].position-driverHips.position,
+                    dst["LeftUpperArm"].position-dst["RightUpperArm"].position)>0 ? "Left" : "Right";
+                Track("Arm"+arm,side+"UpperArm","Fore"+arm,side+"LowerArm");
+                Track("Fore"+arm,side+"LowerArm","Hand"+arm,side+"Hand");
+                // Keep the hand's longitudinal axis in line with the forearm.
+                var hand=dst[side+"Hand"];
+                var align=Quaternion.FromToRotation(hand.position-dst[side+"LowerArm"].position,
+                    src["Hand"+arm].position-src["Fore"+arm].position);
+                var fore=dst[side+"LowerArm"];
+                sleeves[arm=="L" ? 0 : 1]=new Sleeve {upper=dst[side+"UpperArm"],fore=fore,hand=hand,
+                    fingers=new PlayerHand(dst,side),foreInHand=Quaternion.Inverse(hand.rotation)*fore.rotation,
+                    restFore=fore.localPosition,restHand=hand.localPosition};
+                var wrist=src["Hand"+arm];
+                joints.Add((wrist,hand,Quaternion.Inverse(wrist.rotation)*align*hand.rotation));
+                Track("Leg"+arm,side+"UpperLeg","Shin"+arm,side+"LowerLeg");
+                Track("Shin"+arm,side+"LowerLeg","Shoe"+arm,side+"Foot");
+                Track("Shoe"+arm,side+"Foot");
+            }
+        }
+
+        int resolvedFrame=-1;
+        void LateUpdate()
+        {
+            if(resolvedFrame!=Time.frameCount) Resolve();
+        }
+
+        // A watch reactivated in GunView.LateUpdate can miss Unity's current
+        // callback list. Apply its complete pose before the first camera draw.
+        internal void Resolve()
+        {
+            if(!driverHips) return;
+            resolvedFrame=Time.frameCount;
+            // Release a previous grip before the free gait animates each digit.
+            // Doing it afterwards overwrites the first free frame with a stiff hand.
+            foreach(var sleeve in sleeves)
+            {
+                sleeve.Restore();
+                if(!sleeve.active) sleeve.fingers.Relax();
+            }
+            Gait.RestoreTorso();
+            hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
+            foreach(var link in joints)
+                link.to.rotation=link.from.rotation*link.offset;
+            bool free=!sleeves[0].active && !sleeves[1].active;
+            Gait.Apply(free,Face);
+            if(seated>0 && gun) FitStock();
+            Gear.Pose(free && Gait.Active,clothes.Worn.ContainsKey("Coat"),Gait.Crouch,sling && sling.Capacity>0);
+            if(Gear.Reaching)
+            {
+                JoinWeapon(true,Gear.Hold(true));
+                JoinWeapon(false,Gear.Hold(false));
+            }
+            else if(Gear.DrawingBlade && Gear.Blade)
+                JoinWeapon(false,HandHold.Sword(Gear.Blade,false));
+            bool working=Mallet && Mallet.gameObject.activeSelf;
+            if(working) JoinWeapon(false,HandHold.Wrapped(Mallet.position,Mallet.rotation,false));
+            if(workDeck)
+            {
+                WorkGun(1);
+                WorkGun(-1);
+                workDeck=null;
+            }
+            // Keep the resting elbows tucked even at the peak of a running arm swing.
+            float bias=Gear.Reaching ? 1 : seated;
+            sleeves[0].Join(Gear.Reaching ? transform.TransformDirection(1.21f,-1,-1.13f) :
+                transform.TransformDirection(1,-.85f,-.35f),bias);
+            sleeves[1].Join(Gear.Reaching ? transform.TransformDirection(-.36f,-1,-.93f) :
+                transform.TransformDirection(-.18f,-1,-.23f),bias);
+            // These grips are solved after locomotion and last for this frame only.
+            if(Gear.Reaching) FreeArm(true);
+            if(Gear.Reaching || Gear.DrawingBlade || working) FreeArm(false);
+        }
+
+        // The 02U skeleton has a different wrist origin from the movement rig.
+        // Reach the actual shaft in deck space after the pose has been copied.
+        GunLoading loading;
+        Transform workDeck;
+        internal void AtGun(Transform deck,in GunLoading pose)
+        {
+            workDeck=deck;
+            loading=pose;
+        }
+
+        internal Vector3 ShaftContact(bool right)
+        {
+            var arm=sleeves[right ? 0 : 1];
+            var offset=HandShape.Load.wrist;
+            var basis=HandShape.Load.turn;
+            if(!right) { offset.x=-offset.x; basis.y=-basis.y; basis.z=-basis.z; }
+            return arm.hand.position-arm.hand.rotation*Quaternion.Inverse(basis)*offset;
+        }
+
+        void WorkGun(int sign)
+        {
+            bool right=sign>0;
+            var arm=sleeves[right ? 0 : 1];
+            bool lead=sign==-loading.Side;
+            float t=loading.Time;
+            float Ramp(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+            float cup=lead ? 1-Ramp(2.32f,2.84f) : 0;
+            float weight=lead ? Ramp(1.04f,1.51f) : Ramp(2.15f,2.98f);
+            weight*=1-Ramp(6.86f,7.26f);
+            if(weight<=0) return;
+            var axis=workDeck.rotation*loading.Axis;
+            var along=axis*Vector3.forward*(-sign*loading.Side);
+            var forward=workDeck.rotation*loading.Facing*Vector3.forward;
+            var down=workDeck.up;
+            // Approach from above with an open palm, roll both thumbs inward
+            // and let the leading fingers stay under the shot until it seats.
+            var facing=Quaternion.LookRotation(forward-down*(.38f+.16f*loading.Drive),along);
+            var point=workDeck.TransformPoint(loading.Handle(sign));
+            float open=1-Mathf.InverseLerp(GunLoading.OpenHand,100,loading.Fingers(sign));
+            point+=down*(.055f*open+.085f*(1-weight));
+            var grip=HandHold.Wrapped(point,facing,right);
+            grip.open=Mathf.Lerp(.093f,.82f,open);
+            if(cup>0)
+            {
+                var ball=workDeck.TransformPoint(loading.Ball);
+                var under=Quaternion.LookRotation(forward+down*.06f,-along);
+                var lift=HandHold.Wrapped(ball-down*.081f-forward*.012f,under,right);
+                grip.wrist=Vector3.Lerp(grip.wrist,lift.wrist,cup)+down*(.115f*4*cup*(1-cup));
+                grip.turn=Quaternion.Slerp(grip.turn,lift.turn,cup);
+                grip.open=Mathf.Lerp(grip.open,.68f,cup);
+            }
+            grip.wrist=Vector3.Lerp(arm.hand.position,grip.wrist,weight);
+            grip.turn=Quaternion.Slerp(arm.hand.rotation,grip.turn,weight);
+            grip.open=Mathf.Lerp(1,grip.open,weight);
+            JoinWeapon(right,grip);
+            // Fold the leading elbow back towards the butt as the hands
+            // cross the muzzle. Apply the bend to the visible arm after retargeting.
+            float tuck=lead ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.34f,.91f,loading.Drive)) : 0;
+            arm.Join(-forward*(.79f-.33f*tuck)-down*(.53f+.36f*tuck)
+                +transform.right*(sign*Mathf.Lerp(.67f,-.73f,tuck)));
+            FreeArm(right);
+        }
+
+        internal float ContactError(bool right)
+        {
+            var s=sleeves[right ? 0 : 1];
+            return s.active ? Vector3.Distance(s.hand.position,s.target) : 0;
+        }
+        internal Vector3 PalmAt(bool right) => sleeves[right ? 0 : 1].hand.position;
+
+        // Keep separate baked meshes for simultaneous ship inspection draws.
+        // A second figure can be rendered in the same command buffer as the first.
+        static JackalRig mannequin;
+        static readonly Dictionary<int,JackalPortrait> portraits=new();
+        sealed class JackalPortrait
+        {
+            internal ulong Attire=ulong.MaxValue;
+            internal int Capacity=-1;
+            internal readonly List<(Mesh mesh,Texture texture,Color tint)> parts=new();
+        }
+
+        internal static void Inspect(ulong attire,int face,Matrix4x4 model,CommandBuffer draw,
+            Material shader,MaterialPropertyBlock props,ushort strap=0)
+        {
+            if(!mannequin)
+            {
+                mannequin=Spawn();
+                mannequin.gameObject.name="Wardrobe inspection";
+                var bones=mannequin.clothes.Surface.bones.ToDictionary(b=>b.name);
+                mannequin.Gear=new FriendlyCarry(mannequin.transform,bones["Hips"],bones["UpperChest"]);
+                foreach(string side in new[]{"Left","Right"})
+                {
+                    var arm=bones[side+"UpperArm"];
+                    var fore=bones[side+"LowerArm"];
+                    float sign=Mathf.Sign(arm.position.x);
+                    arm.rotation=Quaternion.FromToRotation(fore.position-arm.position,
+                        new Vector3(.29f*sign,-1,0))*arm.rotation;
+                    fore.rotation=Quaternion.AngleAxis(-9,Vector3.right)*fore.rotation;
+                }
+                mannequin.gameObject.SetActive(false);
+            }
+            if(!portraits.TryGetValue(face,out var portrait)) portraits.Add(face,portrait=new JackalPortrait());
+            // Cache the clothes and leather by cut. The weapons are drawn separately
+            // so drawing or changing a pistol doesn't rebake every garment.
+            int count=strap&7;
+            mannequin.gameObject.SetActive(true);
+            mannequin.Wear(attire,face);
+            mannequin.Gear.Pose(false,mannequin.clothes.Worn.ContainsKey("Coat"),0,count>0);
+            attire&=WeaponKit.Clothes;
+            mannequin.ShowStrap(strap);
+            if(portrait.Attire!=attire || portrait.Capacity!=count)
+            {
+                foreach(var part in portrait.parts) Destroy(part.mesh);
+                portrait.parts.Clear();
+                void Bake(SkinnedMeshRenderer r)
+                {
+                    if(!r.enabled || r.forceRenderingOff) return;
+                    var mesh=new Mesh {name="Wardrobe preview "+r.name,hideFlags=HideFlags.DontSave};
+                    r.BakeMesh(mesh,false);
+                    // BakeMesh(false) yields metres. These FBX renderers have a 100x unit conversion.
+                    var matrix=Matrix4x4.TRS(r.transform.position,r.transform.rotation,Vector3.one);
+                    var points=mesh.vertices;var normals=mesh.normals;
+                    for(int i=0;i<points.Length;i++)
+                    {
+                        points[i]=matrix.MultiplyPoint3x4(points[i]);
+                        normals[i]=matrix.MultiplyVector(normals[i]);
+                    }
+                    mesh.vertices=points;mesh.normals=normals;
+                    mesh.RecalculateBounds();
+                    if(r==mannequin.clothes.Surface && (mesh.bounds.size.y<1.4f || mesh.bounds.size.y>2.1f))
+                        Debug.LogError("Wardrobe portrait outside inspection scale "+mesh.bounds);
+                    portrait.parts.Add((mesh,r.sharedMaterial.GetTexture("_BaseMap"),
+                        r==mannequin.sling?.Leather ? r.sharedMaterial.GetColor("_BaseColor") : Color.white));
+                }
+                foreach(var r in mannequin.Parts.Values) Bake(r);
+                if(count>0) Bake(mannequin.sling.Leather);
+                portrait.Attire=attire;
+                portrait.Capacity=count;
+            }
+            foreach(var piece in portrait.parts)
+            {
+                props.SetVector("_Paint",piece.tint);
+                props.SetTexture("_MainTex",piece.texture);
+                draw.DrawMesh(piece.mesh,model,shader,0,0,props);
+            }
+            props.SetVector("_Paint",Color.white);
+            props.SetFloat("_Saddlery",1);
+            foreach(var item in mannequin.GetComponentsInChildren<PG.Enemy1710.EnemyWeapon>())
+            {
+                foreach(var piece in item.parts)
+                {
+                    var paint=piece.GetComponent<MeshRenderer>().sharedMaterial;
+                    var grain=paint.GetTexture("_Grain");
+                    props.SetTexture("_MainTex",grain ? grain : Texture2D.whiteTexture);
+                    draw.DrawMesh(piece.sharedMesh,model*piece.transform.localToWorldMatrix,shader,0,0,props);
+                }
+            }
+            props.SetFloat("_Saddlery",0);
+            mannequin.Gear.Inspect(model,draw,shader,props);
+            props.SetVector("_Paint",Color.white);
+            props.SetTexture("_MainTex",Texture2D.whiteTexture);
+            mannequin.gameObject.SetActive(false);
+        }
+    }
+}

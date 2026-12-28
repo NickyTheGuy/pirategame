@@ -1,0 +1,1313 @@
+{
+    "identities": [
+        {
+            "id": "Edmund",
+            "hair": "Wheat-Sweep",
+            "beard": "",
+            "female": false
+        },
+        {
+            "id": "Jonas",
+            "hair": "Chestnut-Crop",
+            "beard": "Anchor-Beard",
+            "female": false
+        },
+        {
+            "id": "Ralph",
+            "hair": "Pewter-Queue",
+            "beard": "Sea-Foam",
+            "female": false
+        },
+        {
+            "id": "Kit",
+            "hair": "Raven-Waves",
+            "beard": "Waxed-Tips",
+            "female": false
+        },
+        {
+            "id": "Nell",
+            "hair": "Copper-Knot",
+            "beard": "",
+            "female": true
+        },
+        {
+            "id": "Bridget",
+            "hair": "Chestnut-Coils",
+            "beard": "",
+            "female": true
+        },
+        {
+            "id": "Alice",
+            "hair": "Flax-Braid",
+            "beard": "",
+            "female": true
+        },
+        {
+            "id": "Joan",
+            "hair": "Silver-Chignon",
+            "beard": "",
+            "female": true
+        }
+    ],
+    "items": [
+        {
+            "id": "Linen-Rolled",
+            "slot": "Shirt",
+            "socket": "",
+            "mask": 3,
+            "bundle": 18,
+            "triangles": 8884,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Linen-Tied",
+            "slot": "Shirt",
+            "socket": "",
+            "mask": 3,
+            "bundle": 18,
+            "triangles": 9572,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Linen-Full",
+            "slot": "Shirt",
+            "socket": "",
+            "mask": 15,
+            "bundle": 18,
+            "triangles": 10324,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Linen-Cropped",
+            "slot": "Shirt",
+            "socket": "",
+            "mask": 3,
+            "bundle": 18,
+            "triangles": 9524,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Olive-Workshirt",
+            "slot": "Shirt",
+            "socket": "",
+            "mask": 3,
+            "bundle": 18,
+            "triangles": 8964,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Captains-Brocade",
+            "slot": "Waistcoat",
+            "socket": "",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 7936,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Captains-Coat",
+            "slot": "Coat",
+            "socket": "",
+            "mask": 12,
+            "bundle": 18,
+            "triangles": 11928,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Tar-Jacket",
+            "slot": "Coat",
+            "socket": "",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 9216,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Gunners-Jerkin",
+            "slot": "Waistcoat",
+            "socket": "",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 6796,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Buff-Waistcoat",
+            "slot": "Waistcoat",
+            "socket": "",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 7444,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Carpenters-Vest",
+            "slot": "Waistcoat",
+            "socket": "",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 6468,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Surgery-Waistcoat",
+            "slot": "Waistcoat",
+            "socket": "",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 7444,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Physicians-Coat",
+            "slot": "Coat",
+            "socket": "",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 9652,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Captains-Breeches",
+            "slot": "Breeches",
+            "socket": "",
+            "mask": 48,
+            "bundle": 19,
+            "triangles": 5504,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Striped-Slops",
+            "slot": "Breeches",
+            "socket": "",
+            "mask": 48,
+            "bundle": 19,
+            "triangles": 6244,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Ochre-Slops",
+            "slot": "Breeches",
+            "socket": "",
+            "mask": 16,
+            "bundle": 19,
+            "triangles": 5712,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Coal-Breeches",
+            "slot": "Breeches",
+            "socket": "",
+            "mask": 16,
+            "bundle": 19,
+            "triangles": 5428,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Moss-Breeches",
+            "slot": "Breeches",
+            "socket": "",
+            "mask": 16,
+            "bundle": 19,
+            "triangles": 5428,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Walnut-Breeches",
+            "slot": "Breeches",
+            "socket": "",
+            "mask": 16,
+            "bundle": 19,
+            "triangles": 5144,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Canvas-Slops",
+            "slot": "Breeches",
+            "socket": "",
+            "mask": 48,
+            "bundle": 19,
+            "triangles": 5960,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Linen-Hose",
+            "slot": "Hose",
+            "socket": "",
+            "mask": 64,
+            "bundle": 20,
+            "triangles": 2660,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Oat-Hose",
+            "slot": "Hose",
+            "socket": "",
+            "mask": 64,
+            "bundle": 20,
+            "triangles": 2660,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Dark-Hose",
+            "slot": "Hose",
+            "socket": "",
+            "mask": 64,
+            "bundle": 20,
+            "triangles": 2660,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Sea-Boots",
+            "slot": "Footwear",
+            "socket": "",
+            "mask": 192,
+            "bundle": 20,
+            "triangles": 5488,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Buckle-Shoes",
+            "slot": "Footwear",
+            "socket": "",
+            "mask": 128,
+            "bundle": 20,
+            "triangles": 2696,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Work-Shoes",
+            "slot": "Footwear",
+            "socket": "",
+            "mask": 128,
+            "bundle": 20,
+            "triangles": 2312,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Ivory-Cravat",
+            "slot": "Neckwear",
+            "socket": "Socket_Neck",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 2108,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Silk-Neckerchief",
+            "slot": "Neckwear",
+            "socket": "Socket_Neck",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 1852,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Spotted-Kerchief",
+            "slot": "Neckwear",
+            "socket": "Socket_Neck",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 1852,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Gold-Sash",
+            "slot": "Sash",
+            "socket": "Socket_WaistFront",
+            "mask": 0,
+            "bundle": 19,
+            "triangles": 3940,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Olive-Sash",
+            "slot": "Sash",
+            "socket": "Socket_WaistFront",
+            "mask": 0,
+            "bundle": 19,
+            "triangles": 3940,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Black-Sash",
+            "slot": "Sash",
+            "socket": "Socket_WaistFront",
+            "mask": 0,
+            "bundle": 19,
+            "triangles": 3940,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Damask-Knot",
+            "slot": "Sash",
+            "socket": "Socket_WaistFront",
+            "mask": 0,
+            "bundle": 19,
+            "triangles": 3940,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Broad-Belt",
+            "slot": "Belt",
+            "socket": "Socket_WaistFront",
+            "mask": 0,
+            "bundle": 19,
+            "triangles": 1104,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Green-Headcloth",
+            "slot": "Hat",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 17,
+            "triangles": 2676,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Yellow-Headcloth",
+            "slot": "Hat",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 17,
+            "triangles": 2676,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Gold-Hatband",
+            "slot": "HatBand",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 17,
+            "triangles": 720,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Cocked-Felt",
+            "slot": "Hat",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 17,
+            "triangles": 5072,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Surgeons-Tricorn",
+            "slot": "Hat",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 17,
+            "triangles": 5072,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Round-Felt",
+            "slot": "Hat",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 17,
+            "triangles": 5072,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Reading-Spectacles",
+            "slot": "Face",
+            "socket": "Socket_Face",
+            "mask": 0,
+            "bundle": 24,
+            "triangles": 860,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Silver-Rosette",
+            "slot": "Brooch",
+            "socket": "Socket_Chest",
+            "mask": 0,
+            "bundle": 25,
+            "triangles": 906,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Guinea-Fob",
+            "slot": "Watch",
+            "socket": "Socket_WaistFront",
+            "mask": 0,
+            "bundle": 25,
+            "triangles": 344,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Monmouth-Cap",
+            "slot": "Hat",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 17,
+            "triangles": 2084,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Ivory-Plume",
+            "slot": "HatPin",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 17,
+            "triangles": 1844,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Leather-Eyepatch",
+            "slot": "Face",
+            "socket": "Socket_Face",
+            "mask": 0,
+            "bundle": 24,
+            "triangles": 296,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Hoop-Left",
+            "slot": "EarLeft",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 24,
+            "triangles": 468,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Hoop-Right",
+            "slot": "EarRight",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 24,
+            "triangles": 468,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Guinea-Pendant",
+            "slot": "Necklace",
+            "socket": "Socket_Chest",
+            "mask": 0,
+            "bundle": 25,
+            "triangles": 1168,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Watch-Chain",
+            "slot": "Watch",
+            "socket": "Socket_Chest",
+            "mask": 0,
+            "bundle": 25,
+            "triangles": 3256,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Emerald-Signet",
+            "slot": "Finger",
+            "socket": "Socket_RightHand",
+            "mask": 0,
+            "bundle": 24,
+            "triangles": 444,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Twisted-Cuff",
+            "slot": "Wrist",
+            "socket": "Socket_LeftForearm",
+            "mask": 0,
+            "bundle": 24,
+            "triangles": 1344,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Silver-Hat-Coin",
+            "slot": "HatCoin",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 17,
+            "triangles": 176,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Dark-Waves",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 6044,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Fair-Curls",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 6044,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Short-Curls",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 5774,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Powder-Grey",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 5774,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Tied-Locks",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 6218,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Auburn-Locks",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 6044,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Silver-Queue",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 6218,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Pitch-Apron",
+            "slot": "Apron",
+            "socket": "",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 3792,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Half-Apron",
+            "slot": "Apron",
+            "socket": "",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 2012,
+            "materials": [
+                "Crew_Cloth_1710"
+            ]
+        },
+        {
+            "id": "Captains-Baldric",
+            "slot": "Crossbelt",
+            "socket": "Socket_Chest",
+            "mask": 0,
+            "bundle": 22,
+            "triangles": 1012,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Broad-Crossbelt",
+            "slot": "Crossbelt",
+            "socket": "Socket_Chest",
+            "mask": 0,
+            "bundle": 22,
+            "triangles": 1012,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Satchel-Strap",
+            "slot": "Crossbelt",
+            "socket": "Socket_Chest",
+            "mask": 0,
+            "bundle": 22,
+            "triangles": 1012,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Coiled-Line",
+            "slot": "Rope",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 23,
+            "triangles": 3536,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Block-Tackle",
+            "slot": "Rope",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 23,
+            "triangles": 3984,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Surgeons-Bag",
+            "slot": "Bag",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 22,
+            "triangles": 1584,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Linen-Rolls",
+            "slot": "Consumable",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 22,
+            "triangles": 992,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Powder-Box",
+            "slot": "Bag",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 22,
+            "triangles": 1456,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Fuse-Line",
+            "slot": "Rope",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 23,
+            "triangles": 1704,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Loop-Chisels",
+            "slot": "Tool",
+            "socket": "Socket_LeftHip",
+            "mask": 0,
+            "bundle": 23,
+            "triangles": 1552,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Bib-Chisels",
+            "slot": "Tool",
+            "socket": "Socket_Chest",
+            "mask": 0,
+            "bundle": 23,
+            "triangles": 304,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Oak-Mallet",
+            "slot": "ToolRight",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 23,
+            "triangles": 704,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Adze-Loop",
+            "slot": "ToolRight",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 23,
+            "triangles": 932,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Brass-Rule",
+            "slot": "ToolRight",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 23,
+            "triangles": 780,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Pistol-Frog",
+            "slot": "Holster",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 21,
+            "triangles": 1532,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Sword-Frog",
+            "slot": "Scabbard",
+            "socket": "Socket_LeftHip",
+            "mask": 0,
+            "bundle": 23,
+            "triangles": 1532,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Forked-Goatee",
+            "slot": "FacialHair",
+            "socket": "Socket_Face",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 2104,
+            "materials": [
+                "Captain_1710"
+            ]
+        },
+        {
+            "id": "Salt-Beard",
+            "slot": "FacialHair",
+            "socket": "Socket_Face",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 3984,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Short-Beard",
+            "slot": "FacialHair",
+            "socket": "Socket_Face",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 3984,
+            "materials": [
+                "Crew_Kit_1710"
+            ]
+        },
+        {
+            "id": "Wheat-Sweep",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 5644,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Chestnut-Crop",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 5174,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Pewter-Queue",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 5618,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Raven-Waves",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 5844,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Copper-Knot",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 5554,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Chestnut-Coils",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 6224,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Flax-Braid",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 6140,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Silver-Chignon",
+            "slot": "Hair",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 5554,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Anchor-Beard",
+            "slot": "FacialHair",
+            "socket": "Socket_Face",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 2688,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Sea-Foam",
+            "slot": "FacialHair",
+            "socket": "Socket_Face",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 2688,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Waxed-Tips",
+            "slot": "FacialHair",
+            "socket": "Socket_Face",
+            "mask": 0,
+            "bundle": -1,
+            "triangles": 504,
+            "materials": [
+                "Strands"
+            ]
+        },
+        {
+            "id": "Rook",
+            "slot": "Hat",
+            "socket": "Socket_Head",
+            "mask": 0,
+            "bundle": 17,
+            "triangles": 5088,
+            "materials": [
+                "Rook_1710"
+            ]
+        },
+        {
+            "id": "Farshore",
+            "slot": "ToolRight",
+            "socket": "Socket_RightHip",
+            "mask": 0,
+            "bundle": 23,
+            "triangles": 2546,
+            "materials": [
+                "Farshore_1710"
+            ]
+        },
+        {
+            "id": "Verdant",
+            "slot": "Waistcoat",
+            "socket": "",
+            "mask": 0,
+            "bundle": 18,
+            "triangles": 7444,
+            "materials": [
+                "Verdant_1710"
+            ]
+        },
+        {
+            "id": "FleetUniform",
+            "slot": "Hat",
+            "socket": "",
+            "mask": 255,
+            "bundle": -1,
+            "triangles": 0,
+            "materials": [
+                "Fleet"
+            ]
+        }
+    ],
+    "looks": [
+        {
+            "id": "Player",
+            "female": false,
+            "study": false,
+            "items": [
+                "Dark-Waves",
+                "Forked-Goatee",
+                "Cocked-Felt",
+                "Gold-Hatband",
+                "Ivory-Plume",
+                "Silver-Rosette",
+                "Linen-Full",
+                "Captains-Brocade",
+                "Captains-Coat",
+                "Captains-Breeches",
+                "Sea-Boots",
+                "Gold-Sash",
+                "Captains-Baldric",
+                "Pistol-Frog",
+                "Sword-Frog",
+                "Emerald-Signet",
+                "Hoop-Left"
+            ]
+        },
+        {
+            "id": "SailorA",
+            "female": false,
+            "study": false,
+            "items": [
+                "Fair-Curls",
+                "Green-Headcloth",
+                "Linen-Rolled",
+                "Silk-Neckerchief",
+                "Olive-Sash",
+                "Striped-Slops",
+                "Work-Shoes",
+                "Coiled-Line",
+                "Twisted-Cuff",
+                "Hoop-Left"
+            ]
+        },
+        {
+            "id": "SailorB",
+            "female": false,
+            "study": false,
+            "items": [
+                "Short-Curls",
+                "Short-Beard",
+                "Round-Felt",
+                "Silver-Hat-Coin",
+                "Linen-Full",
+                "Spotted-Kerchief",
+                "Tar-Jacket",
+                "Broad-Belt",
+                "Ochre-Slops",
+                "Oat-Hose",
+                "Buckle-Shoes",
+                "Block-Tackle",
+                "Sword-Frog"
+            ]
+        },
+        {
+            "id": "GunnerA",
+            "female": false,
+            "study": false,
+            "items": [
+                "Short-Curls",
+                "Short-Beard",
+                "Yellow-Headcloth",
+                "Leather-Eyepatch",
+                "Linen-Rolled",
+                "Gunners-Jerkin",
+                "Gold-Sash",
+                "Broad-Crossbelt",
+                "Powder-Box",
+                "Fuse-Line",
+                "Coal-Breeches",
+                "Oat-Hose",
+                "Work-Shoes",
+                "Hoop-Right"
+            ]
+        },
+        {
+            "id": "GunnerB",
+            "female": false,
+            "study": false,
+            "items": [
+                "Powder-Grey",
+                "Linen-Tied",
+                "Silk-Neckerchief",
+                "Buff-Waistcoat",
+                "Broad-Crossbelt",
+                "Powder-Box",
+                "Brass-Rule",
+                "Fuse-Line",
+                "Guinea-Fob",
+                "Moss-Breeches",
+                "Dark-Hose",
+                "Buckle-Shoes",
+                "Sword-Frog",
+                "Emerald-Signet"
+            ]
+        },
+        {
+            "id": "ShipwrightA",
+            "female": false,
+            "study": false,
+            "items": [
+                "Short-Curls",
+                "Salt-Beard",
+                "Monmouth-Cap",
+                "Olive-Workshirt",
+                "Pitch-Apron",
+                "Bib-Chisels",
+                "Broad-Belt",
+                "Oak-Mallet",
+                "Damask-Knot",
+                "Walnut-Breeches",
+                "Oat-Hose",
+                "Buckle-Shoes"
+            ]
+        },
+        {
+            "id": "ShipwrightB",
+            "female": false,
+            "study": false,
+            "items": [
+                "Auburn-Locks",
+                "Linen-Rolled",
+                "Carpenters-Vest",
+                "Guinea-Pendant",
+                "Black-Sash",
+                "Half-Apron",
+                "Adze-Loop",
+                "Loop-Chisels",
+                "Canvas-Slops",
+                "Work-Shoes"
+            ]
+        },
+        {
+            "id": "PhysicianA",
+            "female": false,
+            "study": false,
+            "items": [
+                "Tied-Locks",
+                "Linen-Cropped",
+                "Surgery-Waistcoat",
+                "Physicians-Coat",
+                "Ivory-Cravat",
+                "Watch-Chain",
+                "Satchel-Strap",
+                "Surgeons-Bag",
+                "Linen-Rolls",
+                "Walnut-Breeches",
+                "Linen-Hose",
+                "Buckle-Shoes",
+                "Sword-Frog"
+            ]
+        },
+        {
+            "id": "PhysicianB",
+            "female": true,
+            "study": false,
+            "items": [
+                "Silver-Queue",
+                "Reading-Spectacles",
+                "Surgeons-Tricorn",
+                "Silver-Hat-Coin",
+                "Linen-Rolled",
+                "Ivory-Cravat",
+                "Surgery-Waistcoat",
+                "Gold-Sash",
+                "Satchel-Strap",
+                "Surgeons-Bag",
+                "Linen-Rolls",
+                "Walnut-Breeches",
+                "Linen-Hose",
+                "Buckle-Shoes",
+                "Hoop-Right"
+            ]
+        },
+        {
+            "id": "Privateer",
+            "female": false,
+            "study": false,
+            "items": [
+                "Tied-Locks",
+                "Short-Beard",
+                "Rook",
+                "Linen-Full",
+                "Verdant",
+                "Broad-Belt",
+                "Farshore",
+                "Walnut-Breeches",
+                "Linen-Hose",
+                "Buckle-Shoes",
+                "Emerald-Signet",
+                "Hoop-Right"
+            ]
+        }
+    ],
+    "dyes": []
+}

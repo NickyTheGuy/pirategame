@@ -9,11 +9,15 @@ namespace PirateGame
     {
         static readonly (string action, string key)[] Bindings =
         {
-            ("Move / sprint", "W A S D / Hold Shift"), ("Crouch", "Hold Left Ctrl"), ("Look", "Mouse"), ("Jump", "Space"),
-            ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire / swing cutlass", "Left click"), ("Cutlass parry / guard", "Tap / hold right click"),
+            ("Move / sprint", "W A S D / Hold Shift"), ("Crouch", "Hold Left Ctrl"), ("Look", "Mouse"),
+            DeckSession.DuelMode ? ("Evade", "Left Alt + direction") : ("Jump", "Space"),
+            DeckSession.DuelMode ? ("Start / retry duel", "F / R") : ("Interact", "E / Left click"),
+            ("Leave station", "E"), ("Aim", "Mouse / arrows"),
+            DeckSession.DuelMode ? ("Cut / charge", "Tap / hold left click") : ("Fire / swing cutlass", "Left click"),
+            ("Cutlass parry / guard", "Tap / hold right click"),
             ("Patch hull", "Hold E / R / LMB"), ("Mend sail at mast", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull / sails", "Tab"), ("Chart (solo)", "Hold M"),
             ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Grapple / cast off", "G"), ("Orbit / pan", "Drag / right drag"),
-            ("Inventory / equipment", "I / 1 – 5"), ("Sea chest", "E / Left click"),
+            ("Inventory / equipment", "I / 1 – 8, 0"), ("Crew inventory", "9"), ("Sea chest", "E / Left click"),
             ("Revive with rum", "Hold E / LMB"),
             ("Quick move / move one", "Right click / Shift"),
             ("Pistol aim / reload", "Right click / R"), ("Spyglass", "Hold right click"),

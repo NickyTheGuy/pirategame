@@ -46,7 +46,7 @@ namespace PirateGame
                 }
 
                 // Commit every clear barrel together, even if the first hit is lethal.
-                if(!line.Order(watch)) continue;
+                if(!line.Order(watch,brig.Plan!=null)) continue;
                 for(int i=line.First;i<watch.Length;i++)
                 {
                     ref var sight=ref line.Sights[i];

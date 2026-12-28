@@ -71,7 +71,7 @@ namespace PirateGame
                 !practice[0].Health.Bullet.Present,"cover stops pistol without a wound");
             practice[0].Feet=feet;
             me.Pose.Feet=feet-Vector3.forward*2.22f;
-            Equip(3);
+            Equip(Inventory.BaseKeys);
             command.Yaw=0;
             pitch=10;
             yield return new WaitForSeconds(.7f);
@@ -106,7 +106,7 @@ namespace PirateGame
             RequestFirearm(FirearmAction.Fire);
             yield return new WaitForSeconds(.14f);
             Verify(me.LastHit!=PistolSurface.Character && (!view || !sight.HitVisible) && practice[0].Health.HP==50,"miss gives no marker");
-            Equip(4);
+            Equip(Inventory.BaseKeys+1);
             pitch=22;
             yield return new WaitForSeconds(.5f);
             RequestFirearm(FirearmAction.Fire);

@@ -109,7 +109,7 @@ namespace PirateGame
                 front.Show(voyage.Waiting, departure >= 0);
                 return;
             }
-            if (departure >= 0 && !Deck.InMenu && !Deck.Shipyard.IsOpen && front.RevealDeck(Deck.CrewReady))
+            if (departure >= 0 && !Deck.InMenu && !Deck.Shipyard.IsOpen && front.RevealDeck(Deck.ViewReady))
             {
                 Deck.Arriving = true;
                 return;
@@ -170,6 +170,7 @@ namespace PirateGame
             if (!voyage) return;
             if (Event.current.type == EventType.KeyDown && Application.isFocused)
                 Shortcut(Event.current.keyCode);
+            if (DeckSession.DuelMode && Deck.Playing && !Deck.MenuVisible) Deck.DuelHud();
         }
 
         internal void OpenSettings() => sheet.Show(options: true);

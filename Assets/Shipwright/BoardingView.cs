@@ -231,8 +231,9 @@ namespace PirateGame.Shipwright
             // The same end always points to starboard, even on the return trip.
             int side=workingSide;
             var carried=lift.Position(side);
-            var rest=new Vector3(side*Boarding.Rail,Boarding.RailHeight,Boarding.Lane)+
-                landing.normalized*(Boarding.Length*.5f);
+            float length=Mathf.Max(Boarding.Length,landing.magnitude+.22f);
+            board.localScale=new Vector3(1,1,Mathf.Lerp(Boarding.Length,length,lift.Throw));
+            var rest=new Vector3(side*Boarding.Rail,Boarding.RailHeight,Boarding.Lane)+landing*.5f;
             float arc=4*lift.Throw*(1-lift.Throw);
             board.localRotation=Quaternion.Slerp(lift.Rotation(side),Quaternion.LookRotation(landing*side),
                 Mathf.SmoothStep(0,1,lift.Throw));

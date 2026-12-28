@@ -37,6 +37,20 @@ namespace PirateGame.Shipwright
         public Duty Order { get; internal set; } = Duty.Auto;
         public double Trust { get; internal set; }
         internal int Id;
+        internal Inventory Bag=Inventory.Hire();
+        internal ulong PublicLook;
+        internal ulong Look => PrivateBag ? PublicLook : Bag.Look();
+        internal ulong Attire => Look&WeaponKit.Clothes;
+        internal int Face => WardrobeItems.HireFace((int)Specialty,Appearance);
+        internal ulong Owner;
+        internal bool PrivateBag;
+        internal byte PublicOutfit;
+        internal ushort PublicStrap;
+        internal ushort Strap => PrivateBag ? PublicStrap : Bag.Stowed();
+        internal bool PublicUnload;
+        internal byte Outfit => PrivateBag ? PublicOutfit : Bag.Outfit;
+        // An untouched hire can leave with the issued kit. Protect all contents after the first move.
+        internal bool NeedsUnloading => PrivateBag ? PublicUnload : Bag.Revision!=0 && Bag.Used(0,Bag.Capacity)>0;
         public bool IsMate { get; internal set; }
         public bool Eligible => Trust + 1e-8 >= MateTrust;
         public int Level(Duty role) => levels[(int)role];
@@ -49,6 +63,7 @@ namespace PirateGame.Shipwright
             Name = name;
             Appearance = appearance;
             Specialty = specialty;
+            Bag=Inventory.Recruit(WardrobeItems.HireStyle((int)specialty,appearance));
             Trait = trait;
             for (int i = 0; i < 4; i++)
                 levels[i] = i == (int)specialty ? random.Next(4, 6) : random.Next(1, 4);
@@ -90,7 +105,7 @@ namespace PirateGame.Shipwright
         readonly List<Hand> roster = new List<Hand>();
         readonly Hand[] offers = new Hand[4];
         readonly string[] names = { "Miles Pike", "Jonas Reed", "Abe Flint", "Kit Lowry",
-            "Silas Bell", "Ned Crow", "Tomas Vale", "Ike West", "Bram Salt", "Piers Quinn",
+            "Silas Bell", "Ned Crow", "Tomas Vale", "Nell West", "Bram Salt", "Piers Quinn",
             "Davy Fox", "Oscar Grey", "Luca Moss", "Finn Shaw", "Jude Wren", "Rory Rook" };
         readonly Trait[] traits = {
             new Trait("Wind reader", "+18% sailing speed", Duty.Sailor, 1.18),
@@ -130,6 +145,7 @@ namespace PirateGame.Shipwright
             foreach (var hand in roster) Exclude(hand);
             foreach (var hand in offers) Exclude(hand);
             // Show distinct silhouettes side by side whenever there is a choice.
+            if(slot!=(int)Duty.Surgeon) faces.Remove(7);
             var preferred = faces.FindAll(id => id%4==slot);
             if (preferred.Count > 0) faces = preferred;
             int face = faces[random.Next(faces.Count)];
@@ -154,7 +170,7 @@ namespace PirateGame.Shipwright
 
         public bool Dismiss(Hand hand)
         {
-            if (!roster.Remove(hand)) return false;
+            if (hand==null || hand.NeedsUnloading || !roster.Remove(hand)) return false;
             Revision++;
             if (Mate == hand) SetMate(null);
             return true;

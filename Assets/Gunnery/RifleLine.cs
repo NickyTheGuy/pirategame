@@ -34,12 +34,12 @@ namespace PirateGame.Gunnery
             System.Array.Clear(Sights,First,Sights.Length-First);
         }
 
-        internal bool Order(PatrolRange.Watchman[] watch)
+        internal bool Order(PatrolRange.Watchman[] watch,bool atPorts=false)
         {
             int living=0,ready=0;
             for(int i=First;i<watch.Length;i++)
             {
-                if(watch[i].Health.Dead) continue;
+                if(watch[i].Health.Dead || atPorts && watch[i].Action!=Shipwright.TaskAtSea.Aim) continue;
                 living++;
                 if(Sights[i].Ready) ready++;
             }

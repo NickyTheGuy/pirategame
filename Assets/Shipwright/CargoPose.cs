@@ -48,7 +48,7 @@ namespace PirateGame.Shipwright
             var side=yaw*Vector3.right*(small ? .255f : .402f);
             FreeArm(true);
             FreeArm(false);
-            if(freeHands>=0) body.SetBlendShapeWeight(freeHands,100);
+            if(freeHands>=0) SetGrip(freeHands,100);
             Shape(1,100,1);
             Shape(-1,100,1);
             Reach(armL.bone,foreL.bone,handL,1,centre+side,yaw*Quaternion.Euler(-9,0,-9),1);
