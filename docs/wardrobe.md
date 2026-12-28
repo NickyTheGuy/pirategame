@@ -9,7 +9,7 @@ On a normal voyage each player starts in the captain’s outfit with a double pi
 
 ## What other players see
 
-Use protocol 46 for the server and all clients. The server checks ownership, revisions, fit, empty pistol seats and conflicting accessories. Each player receives their own pack and the full inventories of the people they hired. Everyone receives the visible garment cuts, accessories and occupied sling seats. A hire stays aboard with their gear locked on disconnect. A new voyage resets the inventories.
+Use protocol 51 for the server and all clients. The server checks ownership, revisions, fit, empty pistol seats and conflicting accessories. Each player receives their own pack and the full inventories of the people they hired. Everyone receives the visible garment cuts, accessories and occupied sling seats. A hire stays aboard with their gear locked on disconnect. A new voyage resets the inventories.
 
 Headwear, upper layers, breeches and footwear use the four existing garment slots. A shirt change includes the coat, waistcoat and neckwear from the selected style. A hat includes its trim. Any of the five accessory slots can hold jewelry, job equipment or a pistol sling. Only one item fits each physical attachment, so glasses and an eyepatch conflict. Hair, facial hair and basic linen belong to the character and cannot be looted. Taking off a hat restores the full hairstyle.
 

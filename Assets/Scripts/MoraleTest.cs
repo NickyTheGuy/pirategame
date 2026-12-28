@@ -13,8 +13,7 @@ namespace PirateGame
 
         IEnumerator StartKiteDrill()
         {
-            // Wait until the launch frame's menu lock has cleared before
-            // using the ordinary ship selector for a boarding practice run.
+            // Let the new solo session finish spawning its ship and crew.
             yield return null;
             if(PatrolBoard) StrikeSails(PatrolRange.Berth(PatrolChoice));
             if(PatrolBoard && HasFlag("-matchBoard")) { MatchBoardingDrill(); yield break; }
@@ -22,6 +21,7 @@ namespace PirateGame
             {
                 PrepareRaid();
                 FitRaidCrew(PatrolChoice%10);
+                AlignDrill(PatrolChoice);
             }
             else PrepareKite(!PatrolBoard && !HasFlag("-boardingDrill"),!PatrolBoard);
             if(!PatrolBoard) yield break;
@@ -33,9 +33,8 @@ namespace PirateGame
         void PrepareKite(bool paired,bool moored)
         {
             if(moored) { Range.Brigs[0].Position=new Vector2(13.4f,-1); StrikeSails(0); }
-            Shipyard.Toggle();
-            Verify(BoardPirate(2),"board the Black Kite");
-            Shipyard.Menu.ChangeShip();
+            ChangeSoloShip(2,crew[LocalId]);
+            Shipyard.Menu?.ChangeShip();
             PrepareParty(LocalId,paired);
             command.Yaw=90;
             pitch=10;

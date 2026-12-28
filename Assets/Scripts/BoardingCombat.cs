@@ -799,16 +799,34 @@ namespace PirateGame
                 if(best>=0 && plan!=null)
                 {
                     // Fit beside the wheel, clear of the stair and gun boxes.
+                    Vector3? detour=null;
                     for(int n=0;n<12;n++)
                     {
                         float ahead=captainPost.y==0 && guards.Length>4 ? 2.25f : 1.15f;
                         var point=captainPost+new Vector3(side*(.92f+n%3*.46f),0,ahead+n/3*.47f);
                         if(!plan.Floor(point,out float y) || Mathf.Abs(y-point.y)>.1f) continue;
-                        if(!new Passage(this,0,best).Clear(point,point,false)) continue;
+                        var route=new Passage(this,0,best);
+                        if(!route.Clear(point,point,false)) continue;
+                        // Pick a post reachable on this deck. A clear spot on
+                        // the other side of a locker can strand the escort.
+                        detour??=point;
+                        var from=guards[best].Feet;
+                        bool clear=true;
+                        while((point-from).sqrMagnitude>.01f)
+                        {
+                            var to=Vector3.MoveTowards(from,point,.15f);
+                            if(!route.Clear(from,to,false)) { clear=false; break; }
+                            from=to;
+                        }
+                        if(!clear) continue;
                         station=point;
                         return best;
                     }
-                    station=plan.posts[best].at;
+                    // A distant rifleman needs a detour to the stern even
+                    // when none of the obvious posts have a straight path.
+                    var home=plan.posts[best].at;
+                    station=Mathf.Abs(home.z-captainPost.z)>3 || (home.x-captainPost.x)*side<=0
+                        ? detour??home : home;
                 }
                 return best;
             }
@@ -1230,9 +1248,11 @@ namespace PirateGame
                 if((Stabbing(guard.Action) || Cutting(guard.Action)) && now<foot.Recover) continue;
                 var feet=crossing.Here(guard.Feet);
                 var post=Perimeter(i);
-                bool inPlace=(post-guard.Feet).sqrMagnitude<.025f;
-                bool engaged=invasion>0 && now-invasion>StandDelay+i%4*.12f;
                 bool escort=AtStern(i);
+                // A stern rail or the captain can occupy the last few inches
+                // of an escort post. Stand guard within a quarter metre.
+                bool inPlace=(post-guard.Feet).sqrMagnitude<(escort ? .25f*.25f : .025f);
+                bool engaged=invasion>0 && now-invasion>StandDelay+i%4*.12f;
                 if(escort && (!engaged || d.Nearest==0 || i==watchCaptain &&
                     d.NearestGap>PatrolRange.CutReach*PatrolRange.CutReach))
                 {

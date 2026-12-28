@@ -39,7 +39,9 @@ namespace PirateGame
                 Verify(clip!=last && cycle.Add(clip),"fresh crew voices through each cycle");
                 last=clip;
             }
-            if(!PatrolBoard) SetBoardingDrill();
+            if(!PatrolBoard && !HasFlag("-boardingDrill") && !HasFlag("-pairedBoardingDrill") &&
+               !HasFlag("-soloBoardingDrill")) SetBoardingDrill();
+            bool StartAudioFight() => OnJackal ? FixtureGrapple(LocalId) : ApplyGrapple(LocalId,false);
             if(HasFlag("-soundCheck"))
             {
                 // Give the sea ten seconds. Stage the last casualties as in
@@ -52,7 +54,7 @@ namespace PirateGame
                 using var mix=new CannonPlaytest.Mix("Boarding");
                 for(int frame=0;frame<1500;frame++)
                 {
-                    if(frame==300) Verify(ApplyGrapple(LocalId,false),"start recorded boarding");
+                    if(frame==300) Verify(StartAudioFight(),"start recorded boarding");
                     if(!wounded && fight.Stage==Boarding.Phase.Storm && fight.Clock>=1)
                     {
                         Range.Watch[fight.Ship][0].Health.Damage(1);
@@ -157,7 +159,7 @@ namespace PirateGame
             CheckImpact(GunCycle.Impact.Wood,"HullCrack");
             Destroy(bed.gameObject);
             Verify(Count("Gull1")+Count("Gull2")+Count("Gull3")+Count("Gull4")==1,"one passing seabird");
-            Verify(Count("BoardingDrums")==0 && ApplyGrapple(LocalId,false),"grapple from quiet deck");
+            Verify(Count("BoardingDrums")==0 && StartAudioFight(),"grapple from quiet deck");
             yield return new WaitForSeconds(.45f);
             Verify(drums.loop && drums.isPlaying && drums.volume>0 && Count("BoardingDrums")==1,"one boarding beat");
             InMenu=true;
@@ -169,7 +171,7 @@ namespace PirateGame
             CastOff();
             yield return new WaitForSeconds(.8f);
             Verify(water.isPlaying && !drums.isPlaying,"interruption leaves only sea");
-            Verify(ApplyGrapple(LocalId,false),"second grapple");
+            Verify(StartAudioFight(),"second grapple");
             yield return new WaitForSeconds(.2f);
             Verify(drums.isPlaying && Count("BoardingDrums")==2,"beat returns once");
             deckMix.Heard=null;

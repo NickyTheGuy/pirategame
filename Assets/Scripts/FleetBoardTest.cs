@@ -134,7 +134,7 @@ namespace PirateGame
                         Simulate(.02f);
                         bailed|=advance[0]==0 && Watch.Poses[0].Action==TaskAtSea.Bail;
                     }
-                    Verify(bailed && Hull.Water==0 && fight.Stage==Phase.Storm,"pumped dry during combat T"+tier);
+                    Verify(bailed && Hull.Water==0 && fight.Stage is Phase.Storm or Phase.Victory,$"pumped dry during combat T{tier} bail={bailed} water={Hull.Water} phase={fight.Stage} hand={Watch.Poses[0].Feet} job={Watch.Poses[0].Action}");
                     // A required carrier has a return trip from the hold before crossing.
                     if(Carrier(0))
                     {

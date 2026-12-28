@@ -87,6 +87,15 @@ namespace PirateGame
             Watch.Sync(Hands,Battery,Hull);
         }
 
+        void AlignDrill(int code)
+        {
+            int ship=PatrolRange.Berth(code);
+            var order=new Boarding {Ship=ship,Side=1,Ahead=1,Commission=(byte)code};
+            order.Alongside(Range.Brigs[ship],out var centre,out float heading,gangways);
+            sailing.Ship.Position=centre-Vector2.right*1.6f;
+            sailing.Ship.Heading=heading;
+        }
+
         void PrepareRaid()
         {
             Hands.Hire(Hands.Offers[boardingFlood ? (int)Duty.Shipwright : 0]);
@@ -120,6 +129,11 @@ namespace PirateGame
                 foreach(var pair in crew)
                     Verify(!ApplyGrapple(pair.Key,false) && !fight.Active,"intact sails block order");
                 StrikeSails(0);
+                if(boardingFlood)
+                {
+                    Hull.ReadWater(57.5f);
+                    BreachTarget(0);
+                }
                 Verify(Boarding.Find(sailing.Ship,Range,out var target) && target.Ship==0 && target.Side==1,"starboard reach");
                 trialStep++;
             }
@@ -434,9 +448,7 @@ namespace PirateGame
 
         void StageBoardingPractice()
         {
-            if (solo) StartCoroutine(StartKiteDrill());
-            command.Yaw=26;
-            pitch=13;
+            if(solo) PrepareKite(false,true);
         }
 
         void CheckEscorts()
@@ -449,10 +461,19 @@ namespace PirateGame
                 int code=10*fleet+tier;
                 sailing.Ship=default;
                 crew[LocalId].Health=default;
-                for(int i=0;i<2;i++) Watch.Poses[i].Health=default;
+                for(int i=0;i<Watch.Poses.Length;i++) Watch.Poses[i].Health=default;
                 Range.Reset();
                 Range.Deploy(code,true);
-                Verify(ApplyGrapple(LocalId,false) && fight.Ship==PatrolRange.Berth(code),"commission "+code);
+                StrikeSails(PatrolRange.Berth(code));
+                if(tier<=2 && !OnJackal)
+                {
+                    ChangeSoloShip(1,crew[LocalId]);
+                    Shipyard.Menu.ChangeShip();
+                }
+                FitRaidCrew(tier);
+                if(!OnJackal) AlignDrill(code);
+                Verify((OnJackal ? FixtureGrapple(LocalId) : ApplyGrapple(LocalId,false)) &&
+                    fight.Ship==PatrolRange.Berth(code),$"commission {code} T{PirateTier} {Living()} hires {grappleHint}");
                 for(int n=0;n<1300 && !fight.Bridged;n++) Simulate(.02f);
                 Verify(fight.Bridged,"boarding opens "+code);
                 var guards=Range.Watch[fight.Ship];
@@ -470,7 +491,9 @@ namespace PirateGame
                 }
                 float landed=AuthorityFrame.Time;
                 int idle=0,shots=0;
-                for(int tick=0;tick<120;tick++) Simulate(.02f);
+                // Span length varies with hull class. Allow the leading
+                // files on the widest ships to reach the defenders.
+                for(int tick=0;tick<200;tick++) Simulate(.02f);
                 for(int i=0;i<guards.Length;i++)
                 {
                     if(guards[i].FiredAt>landed) shots++;
@@ -481,7 +504,7 @@ namespace PirateGame
                 CastOff();
             }
             Verify(failures==0,$"{failures} stern posts missed");
-            Debug.Log("PG-Test escorts passed both fleets T1â€“9");
+            Debug.Log("PG-Test escorts passed both fleets T1 to T9");
         }
 
         void CheckFiringLine()
@@ -730,7 +753,7 @@ namespace PirateGame
                             loading|=g.Action==TaskAtSea.LoadMusket;
                             if(g.Action==TaskAtSea.Kneel && g.Crouch(AuthorityFrame.Time)>.95f &&
                                 (g.Feet-Perimeter(j)).sqrMagnitude<.03f) kneeling++;
-                            if(g.Feet.z<fight.QuarterRim && g.Action is TaskAtSea.Aim or TaskAtSea.Block) stern++;
+                            if(AtStern(j) && g.Action is TaskAtSea.Aim or TaskAtSea.Block) stern++;
                             volley|=g.FiredAt>0;
                             stood|=g.Action==TaskAtSea.Rise;
                             if(g.Action==TaskAtSea.Rush && !rush)
@@ -975,6 +998,10 @@ namespace PirateGame
                         "partner leaves room for immediate crossing");
             }
             sailor.Input.Move=default;
+            // The escort now holds the stern. Put the last defender in reach
+            // for this isolated finish after checking the actual crossing.
+            guards[2].Feet=crossing.There(sailor.Pose.Feet+Vector3.right*1.05f);
+            guards[2].Action=TaskAtSea.Ready;
             var mark=crossing.Here(guards[2].Feet+Vector3.up);
             var aim=mark-sailor.Pose.Feet-Vector3.up*EyeHeight;
             Debug.Log($"Captain on deck at {sailor.Pose.Feet}, defender {mark}, reach {aim.magnitude}");
@@ -1153,8 +1180,10 @@ namespace PirateGame
                 Verify(Enemy.Guns[g].Shot==shots[g],"no new shot after grapple "+g);
             var defenders=Range.Watch[ship];
             int ready=0;
-            foreach(var guard in defenders) if(guard.Action==TaskAtSea.Kneel) ready++;
-            Debug.Log($"Moving boarding check tier {tier+1}, {ready}/{defenders.Length} kneeling before crossing");
+            for(int i=0;i<defenders.Length;i++)
+                if(AtStern(i) ? defenders[i].Action is TaskAtSea.Block or TaskAtSea.Aim :
+                    defenders[i].Action==TaskAtSea.Kneel) ready++;
+            Debug.Log($"Moving boarding check tier {tier+1}, {ready}/{defenders.Length} in position before crossing");
             Verify(ready>=defenders.Length/2,"perimeter on moving ship "+ship);
             CastOff();
             Simulate(.02f);

@@ -107,11 +107,7 @@ namespace PirateGame
                 Shipyard.Toggle();
                 Verify(BoardPirate(tier),"select matching pirate ship");
                 Shipyard.Menu.ChangeShip();
-                int ship=PatrolRange.Berth(PatrolChoice);
-                var order=new Boarding {Ship=ship,Side=1,Ahead=1,Commission=(byte)PatrolChoice};
-                order.Alongside(Range.Brigs[ship],out var centre,out float heading,gangways);
-                sailing.Ship.Position=centre-Vector2.right*1.6f;
-                sailing.Ship.Heading=heading;
+                AlignDrill(PatrolChoice);
                 crew[LocalId].Pose.Feet=gangways.Paths[gangways.Paths.Length/2].Base(1);
                 deckWalk=new PirateWalk(Vessel,0,Outfit);
             }
@@ -158,7 +154,7 @@ namespace PirateGame
             int repeats=option+1<args.Length && int.TryParse(args[option+1],out int n) ? Mathf.Clamp(n,1,12) : 1;
             int total=0, routesChecked=0;
             Debug.Log("PG-Test live tier,code,run,hires,defenders,result,seconds,down,dead,hp,landed,swings,damage,waistLeft,revivals,doctorHP,afterSeconds,afterHP");
-            for(int tier=1;tier<=9;tier++)
+            for(int tier=2;tier<=9;tier++)
             for(int fleet=0;fleet<2;fleet++)
             for(int run=0;run<repeats;run++)
             {
@@ -257,6 +253,13 @@ namespace PirateGame
                 }
                 string outcome=fight.Stage==Phase.Victory ? (down==guards.Length ? "Cleared" : "Surrender") :
                     fight.Stage==Phase.Defeat ? "Defeat" : start<0 ? "NoBridge" : passive ? "Hold" : "Timeout";
+                if(start<0)
+                {
+                    Debug.Log($"Stalled {fight.Stage} player {me.Pose.Feet:F2}");
+                    foreach(int hand in berthAt) if(hand>=0)
+                        Debug.Log($"Carrier {hand} {Watch.Poses[hand].Feet:F2} goal {WorkAt(postOf[hand]):F2} {Watch.Poses[hand].Action}");
+                }
+                Verify(start>=0,"boarding stalled for "+code);
                 if(outcome=="Surrender") foreach(var g in guards)
                     Verify(g.Health.Dead || g.Action==TaskAtSea.Surrender,"survivors stood down");
                 float seconds=start<0 ? tick*TrialStep : AuthorityFrame.Time-start;

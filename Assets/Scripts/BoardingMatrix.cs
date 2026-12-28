@@ -75,6 +75,12 @@ namespace PirateGame
                         float along=Mathf.Clamp(Vector2.Dot(at-target,bow),-5,5);
                         sailing.Ship.Position=target+bow*along+right*(Vector2.Dot(at-target,right)-side*2);
                         sailing.Ship.Heading=yaw+side*8;
+                        if(OnJackal)
+                        {
+                            Verify(!ApplyGrapple(LocalId,false),pair+" starting hull cannot board");
+                            blocked++;
+                            break;
+                        }
                         if(enemy>tier+1)
                         {
                             Verify(!Boarding.Find(sailing.Ship,Range,out _,gangways),pair+" tier gate");
@@ -191,7 +197,7 @@ namespace PirateGame
                 }
             }
             Debug.Log($"PG-Test matrix totals {trials} orders {lanes} lanes {blocked} rejected {issues} errors");
-            Verify(trials==424 && blocked==56 && issues==0,"boarding matrix");
+            Verify(trials==408 && blocked==60 && issues==0,"boarding matrix");
             Debug.Log("PG-Test boarding matrix passed");
             Application.Quit();
         }

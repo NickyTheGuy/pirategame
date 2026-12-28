@@ -19,7 +19,7 @@ After updates, run `./Tools/Mac.command build` in Terminal and reopen `Builds/Ma
 
 Use matching builds on a trusted local network. Replace `192.168.1.42` with the host’s local IPv4 address. Keep UDP port `7777` off the public internet.
 
-One person starts the server. Everyone joins, including the host from a second terminal window. Use matching voyage protocol 50 builds.
+One person starts the server. Everyone joins, including the host from a second terminal window. Use matching voyage protocol 51 builds.
 
 | Action | Command |
 | --- | --- |
@@ -38,6 +38,6 @@ Choose **Single Player**. Look left for practice targets or sail straight ahead 
 - At the wheel, adjust sail with **W/S** and steer with **A/D**.
 - Press **Shift+D** for [Developer Options](docs/wind-and-sea.md). Adjust wind or cycle practice damage with **H** in solo play. In co-op the panel shows the server’s wind.
 - Aim cannons with the mouse and left-click to fire.
-- Choose a hull in **B → Ships**. [Boarding](docs/boarding.md) unlocks at T2. Hire at least three crew on the Black Kite and press **G** at a glowing rack alongside a target.
+- Choose a hull in **B → Ships**. [Boarding](docs/boarding.md) unlocks at T2. Shoot down all sails on a target no more than one tier above yours. Hire at least three crew on the Black Kite and press **G** at a glowing rack alongside a target.
 - Below deck, hold **E** to patch a leak or **Q** to bail.
 - Press **Esc** → **Keys** for more controls.

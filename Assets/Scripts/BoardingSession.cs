@@ -631,7 +631,7 @@ namespace PirateGame
 
         internal bool HomeForRepair(int i,float dt)
         {
-            if(fight.Stage==Phase.Victory) return RecallPorter(i,dt);
+            if(fight.Stage==Phase.Victory && advance[i]>0) return RecallPorter(i,dt);
             if(advance[i]<=0) return true;
             ref var p=ref Watch.Poses[i];
             if(advance[i]>=1)

@@ -18,6 +18,12 @@ namespace PirateGame
                 BoardingActive || Carrying || Piloting || LocalGun>=0 || Hull.Lost || LocalHealth.Disabled ||
                 !crew.TryGetValue(LocalId,out var sailor)) return false;
 
+            ChangeSoloShip(tier,sailor);
+            return true;
+        }
+
+        void ChangeSoloShip(int tier,Sailor sailor)
+        {
             var next=tier==1 ? null : PirateHull.At(tier);
             Transfer(next);
             deckWalk=next==null ? null : new PirateWalk(next,null,Outfit);
@@ -34,9 +40,8 @@ namespace PirateGame
             aligned=chase=false;
             eyes.fieldOfView = Options.Fov;
             eyes.transform.SetPositionAndRotation(sailor.Pose.Feet+Vector3.up*EyeHeight,Quaternion.Euler(pitch,0,0));
-            Shipyard.Toggle();
+            if(Shipyard.IsOpen) Shipyard.Toggle();
             HelmView();
-            return true;
         }
     }
 

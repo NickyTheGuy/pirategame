@@ -119,7 +119,10 @@ namespace PirateGame.Shipwright
             }
             if(via[b]<0)
             {
-                if(!deck) path.Clear();
+                // Do not keep retrying an occupied waypoint. When a sailor
+                // is boxed in beside the rack use the same local collision
+                // detour as the last metre of the approach.
+                if(!deck || Mathf.Abs(from.y-to.y)<.1f && (from-to).sqrMagnitude<4.84f) path.Clear();
                 if(approach<0) return;
                 b=approach;
             }

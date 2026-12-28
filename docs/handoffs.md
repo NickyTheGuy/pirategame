@@ -68,7 +68,7 @@ On `codex/combat-motion`, use [the solo move browser](combat-moves.md) to compar
 
 The director chose all reloads, the existing Tripo crews combined locally, and a heavier pistol after the first review. Start with [the paired rehearsal and firearm checks](flintlocks.md#firing-and-reloading) and [the two cannon views](red-jackal.md#practice-gunnery). Watch the pause before the rod comes up and the leading cuff at full reach. The director owns the final feel review.
 
-On `codex/reload-choreography`, the 02U crew branches share the articulated armoury. The camera keeps its sculpted hands. Existing game art supplies the tools and ash grain. The rehearsal scripts a hire's firearm handling. Human cannon sights keep the reticle clear and show the tools, while deck gunners use both hands. The combined patrols and reloads use matching protocol 46 builds.
+On `codex/reload-choreography`, the 02U crew branches share the articulated armoury. The camera keeps its sculpted hands. Existing game art supplies the tools and ash grain. The rehearsal scripts a hire's firearm handling. Human cannon sights keep the reticle clear and show the tools, while deck gunners use both hands. The combined patrols and reloads use matching protocol 51 builds.
 
 ## Where to start
 
