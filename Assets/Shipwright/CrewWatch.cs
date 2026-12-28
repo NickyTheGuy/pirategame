@@ -20,7 +20,7 @@ namespace PirateGame.Shipwright
 
     // A tree of safe walking lanes, including both ends of the real stair slope.
     // A changed order finishes the current short edge before choosing another.
-    internal sealed class CrewWatch
+    internal sealed partial class CrewWatch
     {
         const float Hold=DeckLayout.Hold, WalkSpeed=2.8f;
         internal const float SprintSpeed=WalkSpeed*DeckLayout.SprintFactor;
@@ -57,14 +57,25 @@ namespace PirateGame.Shipwright
             internal CrewAim.Solution aim;
             internal Duty order;
             internal readonly GunCycle forecast=new();
+            internal readonly System.Collections.Generic.List<Vector3> waypoints=new();
+            internal Vector3 destination;
+            internal bool routed;
             internal ulong Id => CrewWatch.Id(home-1);
         }
         internal static ulong Id(int berth) => ulong.MaxValue-(ulong)(berth+1);
-        readonly Worker[] team={new(){home=1},new(){home=2}};
-        readonly uint[] lastShot=new uint[GunBattery.Count];
-        internal readonly WatchPose[] Poses=new WatchPose[Crew.Capacity];
+        internal static int Berth(ulong id) => (int)(Id(0)-id);
+        readonly Worker[] team;
+        readonly uint[] lastShot;
+        internal readonly WatchPose[] Poses;
         readonly DeckSession deck;
-        internal CrewWatch(DeckSession deck=null) => this.deck=deck;
+        internal CrewWatch(DeckSession deck=null,int capacity=Crew.Capacity)
+        {
+            this.deck=deck;
+            Poses=new WatchPose[capacity];
+            team=new Worker[capacity];
+            for(int i=0;i<team.Length;i++) team[i]=new Worker{home=i+1};
+            lastShot=new uint[deck ? deck.Battery.Guns.Length : GunBattery.Count];
+        }
 
         // Keep the navigation post available for orders, but test the actual
         // body beside the barrel for shots and passing sailors.
@@ -103,6 +114,7 @@ namespace PirateGame.Shipwright
 
         internal Vector3 Home(int i)
         {
+            if(deck && !deck.OnJackal) return FleetHome(i);
             var post=Stops[team[i].home];
             return deck ? deck.FreeSpawn(Id(i),post) : post;
         }
@@ -119,10 +131,11 @@ namespace PirateGame.Shipwright
             w.lookout=w.home;
             w.pause=1.1f+i*.87f;
             w.blocked=0;
+            w.routed=false;
             if(deck) deck.RejoinBoarding(i);
             var feet=Home(i);
             w.step=NearestStop(feet);
-            Poses[i]=new WatchPose { Recruit=hand.Id, Feet=feet, Facing=i==0 ? 155 : -155 };
+            Poses[i]=new WatchPose { Recruit=hand.Id, Feet=feet, Facing=i==0 ? 155 : -155, Health=hand.TransferHealth };
         }
 
         // A thrown hand can land on the other side of the mast or down the hatch.
@@ -145,6 +158,7 @@ namespace PirateGame.Shipwright
         {
             battery.Release(w.Id);
             hull.Release(w.Id);
+            w.routed=false;
             w.section=w.gun=-1;
             ResetAim(w);
         }
@@ -172,7 +186,8 @@ namespace PirateGame.Shipwright
             foreach(var hand in crew.Roster)
             {
                 if(Find(hand.Id)>=0) continue;
-                int i=Poses[0].Recruit==0 ? 0 : 1;
+                int i=System.Array.FindIndex(Poses,p=>p.Recruit==0);
+                if(i<0) throw new System.InvalidOperationException("Roster exceeds berths");
                 Spawn(i,hand);
             }
         }
@@ -302,8 +317,13 @@ namespace PirateGame.Shipwright
                 if(lastShot[gun]==state.Shot) continue;
                 lastShot[gun]=state.Shot;
                 if(state.Remaining<battery.ReloadTime-2*dt) continue;
-                var pivot=GunBattery.Pivot(gun);
+                var pivot=battery.Centre(gun);
                 Hear(pivot,pivot,CrewReaction.Sound.Cannon,state.Owner);
+            }
+            if(deck && !deck.OnJackal)
+            {
+                FleetStep(crew,hull,stores,battery,range,frame,dt);
+                return;
             }
             for(int i=0;i<team.Length;i++)
             {
@@ -352,7 +372,11 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Rejoin(int i) => team[i].step=NearestStop(Poses[i].Feet);
+        internal void Rejoin(int i)
+        {
+            team[i].routed=false;
+            team[i].step=NearestStop(Poses[i].Feet);
+        }
 
         internal void LeaveStation(int i)
         {
@@ -490,6 +514,11 @@ namespace PirateGame.Shipwright
             int gun = w.gun;
             if (gun < 0) { Lookout(w,ref pose,battery.EmptyMask,dt); return; }
             if (Walk(w, ref pose, Guns[gun], battery.EmptyMask, dt, SprintSpeed)) return;
+            WorkGun(h,w,ref pose,battery,range,sea,gun,dt);
+        }
+
+        static void WorkGun(Hand h,Worker w,ref WatchPose pose,GunBattery battery,PatrolRange range,Ocean.Frame sea,int gun,float dt)
+        {
             ref var state = ref battery.Guns[gun];
             if (state.Owner == 0)
             {
@@ -498,7 +527,7 @@ namespace PirateGame.Shipwright
                 ResetAim(w);
             }
             pose.Action = TaskAtSea.Gun;
-            pose.Facing = GunBattery.Side(gun) * 90 + state.Traverse;
+            pose.Facing = battery.Facing(gun) * 90 + state.Traverse;
             float rate = (float)h.Rate(Duty.Gunner);
             w.settle += dt * rate;
             bool update = w.check <= 0;
@@ -526,7 +555,7 @@ namespace PirateGame.Shipwright
                 w.settle = w.gap = 0;
                 w.alternative = gun;
             }
-            pose.Facing = GunBattery.Side(gun) * 90 + state.Traverse;
+            pose.Facing = battery.Facing(gun) * 90 + state.Traverse;
         }
     }
 }

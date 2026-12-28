@@ -28,12 +28,14 @@ namespace PirateGame
         float showKeysUntil;
 
         // Deck-space bounds of the existing Sea chest mesh, forward of the stair.
-        static bool InReachOfChest(Vector3 feet) =>
+        bool InReachOfChest(Vector3 feet) => !OnJackal ?
+            Mathf.Abs(feet.y-sailing.Hull.chest.y)<.03f && (feet-sailing.Hull.chest).sqrMagnitude<=2.35f*2.35f :
             Mathf.Abs(feet.y-DeckLayout.Hold)<.03f && feet.z>=1.25f &&
             (new Vector2(feet.x-.534f,feet.z-3.55f)).sqrMagnitude<=2.35f*2.35f;
 
+        Bounds ActiveChest => OnJackal ? chestBounds : new Bounds(sailing.Hull.chest+Vector3.up*.36f,chestBounds.size);
         internal bool FocusedChest => eyes && !Carrying && Playing && !StationLocked && InReachOfChest(LocalFeet) &&
-            chestBounds.IntersectRay(new Ray(eyes.transform.position,eyes.transform.forward),out float d) && d<3.2f;
+            ActiveChest.IntersectRay(new Ray(eyes.transform.position,eyes.transform.forward),out float d) && d<3.2f;
 
         void InitInventory()
         {
@@ -150,7 +152,7 @@ namespace PirateGame
         void InventoryInput()
         {
             if(InventoryOpen && (Carrying || StationLocked || ManagingCrew && (LocalHealth.Disabled || Hull.Lost) || (ChestOpen && !InReachOfChest(LocalFeet)) ||
-                inspecting!=0 && (!PrizeCargo.ByRack(LocalFeet) || OpenCargo?.Data.Place!=Stowage.Rack))) CloseInventory();
+                inspecting!=0 && (!cargo.NearShelf(LocalFeet) || OpenCargo?.Data.Place!=Stowage.Rack))) CloseInventory();
             var keys=Keyboard.current;
             var mouse=Mouse.current;
             if(keys!=null && Application.isFocused && !paused && !StationLocked && !Shipyard.IsOpen)

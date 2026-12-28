@@ -235,7 +235,25 @@ namespace PirateGame
             return new Vector2(x+276+(cell-Inventory.Accessories)*65,147);
         }
 
-        static Rect Tab(int index) => new(FirstX+index*218,20,206,49);
+        // A solo ship can carry 38 hands. Keep the two original tabs and
+        // anchor the page to the selected hire when the roster changes.
+        int FirstHire
+        {
+            get
+            {
+                var roster=deck.Hands.Roster;
+                for(int i=0;i<roster.Count;i++)
+                    if(roster[i]==deck.ManagedHire) return i-i%2;
+                return 0;
+            }
+        }
+        static Rect Tab(int index) => new(FirstX+index%2*218,20,206,49);
+        static Rect PageButton(int step) => new(step<0 ? 744 : 870,20,48,49);
+        int PageTarget(int start,int step)
+        {
+            int pages=(deck.Hands.Roster.Count+1)/2;
+            return 2*((start/2+step+pages)%pages);
+        }
 
         int Hit(Vector2 point)
         {
@@ -244,8 +262,14 @@ namespace PirateGame
             if(deck.OpenCargo!=null) return PrizeHit(point);
             if(NoHire) return None;
             if(deck.ManagingCrew)
-                for(int i=0;i<deck.Hands.Roster.Count;i++)
+            {
+                int start=FirstHire, count=deck.Hands.Roster.Count;
+                if(count>2)
+                    for(int d=-1;d<=1;d+=2)
+                        if(PageButton(d).Contains(point)) return HireTab-PageTarget(start,d);
+                for(int i=start;i<Mathf.Min(start+2,count);i++)
                     if(deck.Owns(deck.Hands.Roster[i]) && Tab(i).Contains(point)) return HireTab-i;
+            }
             if(Figure.Contains(point)) return Portrait;
             if(selected>=0 && (deck.ChestOpen || deck.ManagingCrew || At(selected).Equippable) &&
                 new Rect(Width-191,Height-73,151,47).Contains(point)) return Action;
@@ -453,7 +477,20 @@ namespace PirateGame
             }
             if(deck.ManagingCrew)
             {
-                for(int i=0;i<deck.Hands.Roster.Count;i++)
+                int start=FirstHire, count=deck.Hands.Roster.Count;
+                if(count>2)
+                {
+                    for(int d=-1;d<=1;d+=2)
+                    {
+                        var r=PageButton(d);
+                        int cx=(int)r.center.x;
+                        c.Box((int)r.x,(int)r.y,48,49,hover==HireTab-PageTarget(start,d) ? Rim : Slot);
+                        c.Line(cx-5*d,34,cx+5*d,44,3,Brass);
+                        c.Line(cx-5*d,54,cx+5*d,44,3,Brass);
+                    }
+                    c.Text(831,44,18,$"{start/2+1}/{(count+1)/2}",Paper,true,true);
+                }
+                for(int i=start;i<Mathf.Min(start+2,count);i++)
                 {
                     var hire=deck.Hands.Roster[i];
                     if(!deck.Owns(hire)) continue;

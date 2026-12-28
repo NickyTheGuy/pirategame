@@ -26,8 +26,8 @@ namespace PirateGame
             if(!homeShelf)
             {
                 homeShelf=CargoRack.Build(transform,view.Finish);
-                homeShelf.SetPositionAndRotation(PrizeCargo.Rack,PrizeCargo.Facing);
             }
+            homeShelf.SetPositionAndRotation(cargo.Shelf,PrizeCargo.Facing);
             homeShelf.gameObject.SetActive(!Hull.Lost);
             var span=VisibleSpan;
             var tilt=Quaternion.identity;
@@ -88,7 +88,7 @@ namespace PirateGame
                     model=sleeves;
                 }
                 else if(crew.TryGetValue(b.Carrier,out var sailor)) model=sailor.Figure?.Rig;
-                else for(int i=0;i<Crew.Capacity;i++)
+                else for(int i=0;i<Watch.Poses.Length;i++)
                     if(CrewWatch.Id(i)==b.Carrier) model=displayHands.Body(i);
                 item.gameObject.SetActive(model!=null);
                 model?.LiftCargo(item,box.Small);

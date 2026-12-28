@@ -125,7 +125,7 @@ namespace PirateGame
         public int LocalGun => Playing ? Battery.Held(LocalId) : -1;
         static bool BetweenDecks(Vector3 p) => p.y < 0 && p.y > DeckLayout.Hold;
         public int NearbyGun => Playing && !BoardingActive && !StationLocked && crew.TryGetValue(LocalId, out var me)
-            && me.Pose.Feet.y == 0 ? Battery.Nearest(me.Pose.Feet) : -1;
+            ? Battery.Nearest(me.Pose.Feet) : -1;
         internal bool Surveying => solo && windward && windward.Flying;
         public bool StationLocked => DuelMode || Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled || WorkingCaptain(LocalId);
         public bool IsSolo => solo;
@@ -134,7 +134,7 @@ namespace PirateGame
 
         public bool TryRefit(Shipwright.Refit plan)
         {
-            if (!Playing || !solo || Carrying || BoardingActive || Hull.Lost || LocalHealth.Disabled || Piloting || LocalGun>=0 || !crew.TryGetValue(LocalId,out var sailor)) return false;
+            if (!OnJackal || !Playing || !solo || Carrying || BoardingActive || Hull.Lost || LocalHealth.Disabled || Piloting || LocalGun>=0 || !crew.TryGetValue(LocalId,out var sailor)) return false;
             var p=sailor.Pose.Feet;
             if (BetweenDecks(p) || !DeckLayout.StationClear(p.x,p.z,p.y<0,plan.EmptyMask)) return false;
             if (!Chest.ResizeLoot(plan.Totals().Crates)) return false;
@@ -167,10 +167,10 @@ namespace PirateGame
                 Debug.Log($"Muted player. Listener volume={AudioListener.volume}");
             }
             Range = new PatrolRange(healthDrill || splinterDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
-                HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest"));
+                HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest") || HasFlag("-fleetBoard"));
             Range.JackalHull.CheckCrew = CheckCrew;
-            Watch = new CrewWatch(this);
             Battery = new GunBattery(Range);
+            Watch = new CrewWatch(this);
             Enemy = new PatrolBattery();
             network = manager;
             if(manager.IsServer && UseWarships) Range.Deploy(PatrolChoice);
@@ -231,10 +231,12 @@ namespace PirateGame
             cameraKick=Quaternion.identity;
             meleeSuspended=false;
             if(steel) steel.ClearMelee();
+            ClearShips();
             ResetInventory();
             ResetRumView();
             if(firstPerson!=null) firstPerson.Root.gameObject.SetActive(false);
             cargo.Reset();
+            ConfigureBoarding(null);
             System.Array.Clear(trips,0,trips.Length);
             prizeStep=0;
             receivedShelves=false;
@@ -264,6 +266,9 @@ namespace PirateGame
             aligned = chase = false;
             if (view)
             {
+                view.FitHull(null);
+                GetComponent<GunView>().SwitchBattery();
+                deckWalk=null;
                 view.Fit(new Shipwright.Refit());
                 Sea = new Ocean.Frame(default);
                 view.ShowVoyage(default, Sea);
@@ -310,6 +315,9 @@ namespace PirateGame
                 else if(StrapTrial) StageStraps(LocalId);
                 else if(ClothingTrial) StageClothing(LocalId);
                 Debug.Log("Solo voyage started");
+                if(view && HasFlag("-dockTest")) StartCoroutine(DockTest());
+                if(view && HasFlag("-fleetBoard")) StartCoroutine(FleetBoardTest());
+                if(view && HasFlag("-fleetService")) StartCoroutine(FleetServiceTest());
                 if (view && HasFlag("-floodDrill"))
                 {
                     FaceHold();
@@ -429,6 +437,14 @@ namespace PirateGame
         {
             if (!CanDrill || Time.time < nextDrill || Hull.Lost) return;
             nextDrill = Time.time + (solo ? .35f : 3f);
+            if(!OnJackal)
+            {
+                float z=Mathf.Clamp(feet.z,-Vessel.length*.29f,Vessel.length*.29f);
+                var side=feet.x<0 ? -1 : 1;
+                HitHull(ulong.MaxValue-drillId++,new Vector3(side*(Vessel.HalfWidth(z)-.16f),
+                    Ocean.Level-view.WaterlineOffset-.19f,z),HullDamage.DrillDamage,1,-.19f,side*Vector3.right);
+                return;
+            }
             int index = HullDamage.WithinReach(feet.x,feet.y,feet.z);
             if (index < 0) index = drillZone;
             drillZone = (index + 1) % HullDamage.Count;
@@ -497,7 +513,7 @@ namespace PirateGame
 
         public void GunCommand(int index, GunBattery.Action kind, float traverse = 0, float elevation = 0)
         {
-            if (!Playing || InMenu || atStation || LocalHealth.Disabled || index < 0 || index >= GunBattery.Count) return;
+            if (!Playing || InMenu || atStation || LocalHealth.Disabled || index < 0 || index >= Battery.Guns.Length) return;
             var request = new GunBattery.Request
             {
                 Index = index, Kind = kind, Turn = Battery.Guns[index].Turn,
@@ -621,10 +637,12 @@ namespace PirateGame
             if(BoardingActive) Tow(dt);
             else sailing.Step(dt, Hull.Water / HullDamage.Capacity);
             if (rifleTest) StageLine(dt);
-            Range.Step(ref sailing.Ship, dt, Enemy);
-            if (solo && windward) windward.CheckShore(previous, ref sailing.Ship);
+            Range.Step(ref sailing.Ship, dt, Enemy, sailing.Hull, solo);
+            if (solo && windward) windward.CheckShore(previous, ref sailing.Ship,sailing.Hull);
             if(BoardingActive) UpdateCrossing();
             Battery.Step(dt);
+            if(solo) foreach(var spare in gunsByTier)
+                if(spare!=null && spare!=Battery) spare.Step(dt);
             if (!rifleTest) Enemy.Step(this,before,AuthorityFrame,sailing.Ship.Canvas,dt);
             if (Hull.Lost) return;
             StepMeleeCrew(dt);
@@ -654,7 +672,7 @@ namespace PirateGame
                 int gun = Battery.Held(entry.Key);
                 if (gun >= 0)
                 {
-                    sailor.Pose.Yaw = GunBattery.Side(gun) * 90 + Battery.Guns[gun].Traverse;
+                    sailor.Pose.Yaw = Battery.Facing(gun) * 90 + Battery.Guns[gun].Traverse;
                     continue;
                 }
                 if (Time.time - sailor.LastInput > .25f)
@@ -674,6 +692,21 @@ namespace PirateGame
                 }
                 float drop = (input.Buttons & DeckLayout.Crouch) != 0 ? DeckLayout.CrouchDrop : 0;
                 pose.Lowered = Mathf.MoveTowards(pose.Lowered, drop, dt * DeckLayout.CrouchDrop / DeckLayout.CrouchSeconds);
+                if (!OnJackal)
+                {
+                    deckWalk.Crossing=crossing;
+                    deckWalk.Step(ref pose.Feet,direction,input.Buttons,dt,sailor.Health.StepMelee(dt,Melee.Knockback));
+                    if(crossing.Away(pose.Feet))
+                    {
+                        Hull.Release(entry.Key);
+                        continue;
+                    }
+                    if((input.Buttons & HullDamage.Drill)!=0) Drill(pose.Feet);
+                    sailor.Input.Buttons &= unchecked((byte)~HullDamage.Drill);
+                    mending |= Range.JackalHull.NearMast(pose.Feet) && (input.Buttons & HullDamage.Repair)!=0;
+                    Hull.Work(Chest,entry.Key,pose.Feet.x,pose.Feet.y,pose.Feet.z,input.Buttons,dt,input.RepairTarget);
+                    continue;
+                }
                 sailor.Motion.Step(ref pose.Feet, direction, input.Buttons, dt, Battery.EmptyMask,
                     sailor.Health.StepMelee(dt,Melee.Knockback));
                 if(crossing.Away(pose.Feet))
@@ -1078,7 +1111,7 @@ namespace PirateGame
                 ShowRevives();
                 DrawCargo();
                 if(practiceModel!=null) Reactions.Observe(practiceModel,Range.Practice[0].Health,true);
-                for(int i=0;i<Crew.Capacity;i++)
+                for(int i=0;i<Watch.Poses.Length;i++)
                 {
                     var model=displayHands.Body(i);
                     if(model!=null) Reactions.Observe(model,Watch.Poses[i].Health,false);
