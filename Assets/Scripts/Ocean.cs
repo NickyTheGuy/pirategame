@@ -82,9 +82,11 @@ namespace PirateGame
 
         static float Height(Vector3 point, float time, bool wind)
         {
+            var weather = SeaWind.Current;
             float y = 0;
             foreach (var wave in Waves)
                 y += wave.w * Mathf.Sin(wave.x * point.x + wave.y * point.z + wave.z * time);
+            y *= weather.Swell;
             if (wind)
             {
                 float x = point.x, z = point.z, h = 0;
@@ -110,7 +112,7 @@ namespace PirateGame
                     z -= .86f * layer;
                 }
                 // Steepen only the combined crest and offset the mean rise.
-                y += h + .63f * h * h - .031f;
+                y += weather.Chop * (h + .63f * h * h - .031f);
             }
             return y;
         }

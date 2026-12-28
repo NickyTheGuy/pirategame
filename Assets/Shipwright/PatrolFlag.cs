@@ -110,7 +110,8 @@ namespace PirateGame.Shipwright
             if (now-time<Step) return;
             var delta=Quaternion.Inverse(rotation)*previous;
             previous=rotation;
-            var wind=Quaternion.Inverse(rotation)*new Vector3(7,0,8)-Vector3.forward*speed;
+            var wind=Quaternion.Inverse(rotation)*SeaWind.Current.Velocity-Vector3.forward*speed;
+            float flutter = Mathf.Clamp01(wind.magnitude / 8);
             var across=Vector3.Cross(Vector3.up,wind).normalized;
             var down=Quaternion.Inverse(rotation)*Vector3.down;
             while (now-time>=Step)
@@ -126,7 +127,7 @@ namespace PirateGame.Shipwright
                     var airflow=wind-v;
                     float gust=Mathf.Sin(6*time+phase-7*u+.24f*(k/Stride));
                     var force=airflow*(.32f*airflow.magnitude)+down*9.81f+
-                        across*(19*gust+6*Mathf.Sin(13*time-15*u+phase))+Vector3.up*(7+6*gust);
+                        flutter*(across*(19*gust+6*Mathf.Sin(13*time-15*u+phase))+Vector3.up*(7+6*gust));
                     last[k]=p;
                     cloth[k]=p+v*Step+force*(Step*Step);
                     cloth[k]=origin+Vector3.ClampMagnitude(cloth[k]-origin,length*1.12f);

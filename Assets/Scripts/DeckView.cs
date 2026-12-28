@@ -81,11 +81,11 @@ namespace PirateGame
             Capture("Deck");
         }
 
-        public void Capture(string name,int width=1280)
+        public void Capture(string name,int width=1280,int height=0)
         {
             System.IO.Directory.CreateDirectory("Builds");
             var camera = Camera.main;
-            int height=width*9/16;
+            if (height == 0) height=width*9/16;
             var target = RenderTexture.GetTemporary(width, height, 24);
             var previous = RenderTexture.active;
             camera.targetTexture = target;
@@ -185,6 +185,7 @@ namespace PirateGame
             ocean.SetFloat("_Survey", 1);
             ocean.SetFloat("_TitleSea", title ? 1 : 0);
             surface.position = frame.ToDeck(centre);
+            SetWeather();
             ocean.SetVector("_Voyage", new Vector4(centre.x, centre.z, frame.Time, Ocean.Level));
             dial.Show(false, 0, false);
         }
@@ -234,8 +235,16 @@ namespace PirateGame
             ocean.EnableKeyword("JACKAL_WATER");
             ocean.SetVectorArray("_Waves", Ocean.Waves);
             ocean.SetVectorArray("_WindBands", Ocean.Wind);
+            SetWeather();
             CreateHullMask();
             renderer.sharedMaterial = ocean;
+        }
+
+        void SetWeather()
+        {
+            var weather = SeaWind.Current;
+            ocean.SetVector("_SeaState", weather.Surface);
+            ocean.SetVector("_Air", weather.Air);
         }
 
         void CreateHullMask()
@@ -372,6 +381,7 @@ namespace PirateGame
             surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
+            SetWeather();
             ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
             ocean.SetFloat("_Foundering", state.Foundering);
             var battle=session.ActionAboard;

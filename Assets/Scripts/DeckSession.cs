@@ -136,7 +136,21 @@ namespace PirateGame
         public int NearbyGun => Playing && !BoardingActive && !StationLocked && crew.TryGetValue(LocalId, out var me)
             ? Battery.Nearest(me.Pose.Feet) : -1;
         internal bool Surveying => solo && windward && windward.Flying;
-        public bool StationLocked => DuelMode || Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled || WorkingCaptain(LocalId);
+        int windClosed = -1;
+        bool windOpen, releaseWindKey;
+        internal bool WindOpen
+        {
+            get => windOpen;
+            set
+            {
+                windOpen = value;
+                if (value) return;
+                windClosed = Time.frameCount;
+                releaseWindKey = Keyboard.current?.dKey.isPressed == true;
+            }
+        }
+        internal bool AdjustingWind => windOpen || releaseWindKey || windClosed == Time.frameCount;
+        public bool StationLocked => AdjustingWind || DuelMode || Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled || WorkingCaptain(LocalId);
         public bool IsSolo => solo;
 
         public Shipwright.ShipwrightPreview Shipyard { get; private set; }
@@ -169,6 +183,7 @@ namespace PirateGame
         internal IEnumerable<object> Begin(NetworkManager manager, bool opening)
         {
             network = manager;
+            SeaWind.Apply(SeaWind.Default.Snapshot);
             var banks = opening ? WindwardMap.Prepare() : null;
             var watch = opening ? Resources.LoadAsync<GameObject>("EnemyCrew") : null;
             Melee.Knockback=!HasFlag("-noMeleeKnockback");
@@ -188,6 +203,7 @@ namespace PirateGame
             if(manager.IsServer && UseWarships) Range.Deploy(PatrolChoice);
             network.OnConnectionEvent += Connection;
             repairPreview = network.IsServer && HasFlag("-repairPreview");
+            if (network.IsServer && HasFlag("-windTest")) StartCoroutine(WindTest());
             if (network.IsServer) yield break;
             walkTest = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-walkTest");
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) yield break;
@@ -252,6 +268,7 @@ namespace PirateGame
 
         public void Leave()
         {
+            WindOpen = false;
             if(DuelMode) EndDuel();
             cameraKick=Quaternion.identity;
             meleeSuspended=false;
@@ -289,6 +306,7 @@ namespace PirateGame
             if (Shipyard) Shipyard.ResetVoyage();
             ResetHands();
             sailing = new Sailing();
+            SeaWind.Apply(SeaWind.Default.Snapshot);
             aligned = chase = false;
             if (view)
             {
@@ -401,7 +419,12 @@ namespace PirateGame
             bool broadside = HasFlag("-broadsideTest");
             bool patrolTest = broadside || HasFlag("-patrolTest");
             helmTest = frameTest || patrolTest || HasFlag("-helmTest") || HasFlag("-anchorTest");
-            if (frameTest) StartCoroutine(FrameTest());
+            if (HasFlag("-windTest"))
+            {
+                helmTest = true;
+                StartCoroutine(WindTest());
+            }
+            else if (frameTest) StartCoroutine(FrameTest());
             else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());
             if(lootTest) StartCoroutine(CargoTrial());
@@ -699,6 +722,7 @@ namespace PirateGame
 
         void Simulate(float dt)
         {
+            SeaWind.Step(dt);
             sailing.Heel = Hull.Heel;
             var before = AuthorityFrame;
             sailing.Fitted=Range.JackalHull.Drive;
@@ -874,10 +898,11 @@ namespace PirateGame
             nextSend = Time.fixedTime + .039f;
             const int hullBytes = 5 + 2*sizeof(ushort) + HullDamage.Count * 19;
             int sailorBytes = 43 + FastBufferWriter.GetWriteSize<Treatment>() + FastBufferWriter.GetWriteSize<CharacterHealth>() + FastBufferWriter.GetWriteSize<FirearmState>();
-            using var packet = new FastBufferWriter(4 + FastBufferWriter.GetWriteSize<Boarding>() + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * sailorBytes + hullBytes +
+            using var packet = new FastBufferWriter(4 + FastBufferWriter.GetWriteSize<Vector3>() + FastBufferWriter.GetWriteSize<Boarding>() + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * sailorBytes + hullBytes +
                 2 * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>() + 4 +
                 GunBattery.Count * FastBufferWriter.GetWriteSize<GunBattery.State>(), Allocator.Temp);
             packet.WriteValueSafe(sailing.Ship);
+            packet.WriteValueSafe(SeaWind.Current.Snapshot);
             packet.WriteValueSafe(fight);
             packet.WriteValueSafe(crew.Count);
             foreach (var pair in crew)
@@ -974,6 +999,8 @@ namespace PirateGame
         {
             if (!Playing || solo || sender != NetworkManager.ServerClientId) return;
             reader.ReadValueSafe(out sailing.Ship);
+            reader.ReadValueSafe(out Vector3 wind);
+            SeaWind.Apply(wind);
             reader.ReadValueSafe(out fight);
             reader.ReadValueSafe(out int count);
             for (int i = 0; i < count; ++i)
@@ -1032,14 +1059,15 @@ namespace PirateGame
             if (!Playing) return;
             if(DuelMode) { UpdateDuel(); return; }
             if(inspectingWatch) return;
-            bool suspended=InMenu || Surveying || (Shipyard && Shipyard.IsOpen) || !Melee.Buffer ||
+            if (releaseWindKey && Keyboard.current?.dKey.isPressed != true) releaseWindKey = false;
+            bool suspended=AdjustingWind || InMenu || Surveying || (Shipyard && Shipyard.IsOpen) || !Melee.Buffer ||
                 (!helmTest && !Application.isFocused);
             if(suspended && !meleeSuspended) RequestFirearm(FirearmAction.CancelBuffer);
             meleeSuspended=suspended;
             if ((LocalHealth.Disabled || BoardingActive) && Shipyard && Shipyard.IsOpen) Shipyard.Toggle();
             if (solo && windward && eyes)
             {
-                if (!Carrying && !WorkingCaptain(LocalId) && !InMenu && !Shipyard.IsOpen &&
+                if (!AdjustingWind && !Carrying && !WorkingCaptain(LocalId) && !InMenu && !Shipyard.IsOpen &&
                     !Hull.Lost && !LocalHealth.Disabled && LocalGun < 0 && !atStation &&
                     Application.isFocused && Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame)
                 {
@@ -1060,7 +1088,7 @@ namespace PirateGame
                 }
             }
             if (eyes) InventoryInput();
-            if(eyes && !InMenu && !Shipyard.IsOpen && !atStation && LocalGun<0 && !Hull.Lost &&
+            if(eyes && !AdjustingWind && !InMenu && !Shipyard.IsOpen && !atStation && LocalGun<0 && !Hull.Lost &&
                 !LocalHealth.Disabled && Application.isFocused && Keyboard.current!=null &&
                 Keyboard.current.gKey.wasPressedThisFrame) OrderGrapple();
             if (!helmTest) command.Move = Vector2.zero;
@@ -1250,7 +1278,7 @@ namespace PirateGame
         {
             if (!eyes) return;
             if (!focused || InMenu || StationLocked) LowerSpyglass();
-            bool capture = !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
+            bool capture = !windOpen && !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;
         }

@@ -76,7 +76,7 @@ namespace PirateGame
             var keys = Keyboard.current;
             var mouse = Mouse.current;
             int steer = 0;
-            if (!InMenu && Application.isFocused && keys != null && mouse != null)
+            if (!AdjustingWind && !InMenu && Application.isFocused && keys != null && mouse != null)
             {
                 if (keys.eKey.wasPressedThisFrame)
                 {

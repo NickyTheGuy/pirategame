@@ -92,10 +92,14 @@ namespace PirateGame
                 runner.Step(dt);
                 Range.Step(ref runner.Ship,dt);
                 spotted |= Range.Engaged;
-                chasing |= Range.Engaged && brig.Speed > 7.9f;
+                // The formation's full chase speed depends on the lead ship's tack.
+                float fullChase = PatrolPilot.ChaseSpeed * SeaWind.Current.Drive(brig.Heading);
+                chasing |= Range.Engaged && brig.Speed > fullChase - .1f;
                 if (spotted && !Range.Engaged) break;
             }
-            Verify(spotted && chasing && !Range.Engaged, "full sail getaway");
+            Verify(spotted, "runner sighted");
+            Verify(chasing, "full chase speed");
+            Verify(!Range.Engaged, "full sail getaway");
             Range.Reset();
             Debug.Log($"Patrol rules passed, close broadside {bearingTicks*dt:F1}s of 60s");
         }

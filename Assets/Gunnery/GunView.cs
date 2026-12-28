@@ -580,7 +580,7 @@ namespace PirateGame.Gunnery
 
         void Update()
         {
-            if (!session || !session.Playing || session.InMenu || session.Shipyard.IsOpen) return;
+            if (!session || !session.Playing || session.AdjustingWind || session.InMenu || session.Shipyard.IsOpen) return;
             int held = session.LocalGun;
             if (selected != held) ChangeView(held);
             var keys = Keyboard.current;
