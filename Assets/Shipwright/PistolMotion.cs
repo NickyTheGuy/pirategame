@@ -117,6 +117,12 @@ namespace PirateGame.Shipwright
 
         void TurnToBelt()
         {
+            // The saved pose already contains the glance. Turn the new pose
+            // before blending so the head doesn't nod twice at the handoff.
+            float glance=EaseBelt(.36f,.97f,transfer)*(1-EaseBelt(0,.78f,lift));
+            float roll=Mathf.Sin(transfer*Mathf.PI);
+            torso[1].localRotation*=Quaternion.Euler(1.8f*glance,-6*roll,2.6f*roll);
+            torso[3].localRotation*=Quaternion.Euler(13.5f*glance,13*glance,2*glance);
             if(turnTime<TurnSeconds)
             {
                 float t=EaseBelt(0,TurnSeconds,turnTime);
@@ -126,10 +132,6 @@ namespace PirateGame.Shipwright
                     joint.localRotation=Quaternion.Slerp(beltStart[i],joint.localRotation,t);
                 }
             }
-            float glance=EaseBelt(.36f,.97f,transfer)*(1-EaseBelt(0,.78f,lift));
-            float roll=Mathf.Sin(transfer*Mathf.PI);
-            torso[1].localRotation*=Quaternion.Euler(1.8f*glance,-6*roll,2.6f*roll);
-            torso[3].localRotation*=Quaternion.Euler(13.5f*glance,13*glance,2*glance);
         }
 
         bool loadingPistol,wasLoading;
