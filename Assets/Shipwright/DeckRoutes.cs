@@ -106,15 +106,17 @@ namespace PirateGame.Shipwright
                 foreach(int j in edges[next])
                 {
                     if(via[j]>=0) continue;
-                    if(deck && deck.Blocked(id,nodes[next],nodes[j])) continue;
+                    // Probe from the real feet to the exact rack. Rounding
+                    // either end to a grid cell can put it inside a neighbour.
+                    if(deck && deck.Blocked(id,next==a ? from : nodes[next],j==b ? to : nodes[j])) continue;
                     via[j]=next;
                     queue[end++]=j;
                 }
             }
             if(via[b]<0) return;
             path.Clear();
-            for(int j=b;j!=a;j=via[j]) path.Add(nodes[j]);
-            path.Add(nodes[a]);
+            for(int j=b;j!=a;j=via[j]) path.Add(deck && j==b ? to : nodes[j]);
+            if(!deck) path.Add(nodes[a]);
         }
     }
 

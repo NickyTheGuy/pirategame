@@ -112,7 +112,7 @@ namespace PirateGame
                     }
                     else if(!session.OnJackal)
                     {
-                        if(!session.deckWalk.Clear(to.x,to.z,from.y)) return false;
+                        if(!session.deckWalk.ClearOnLevel(to.x,to.z,from.y)) return false;
                     }
                     else if(DeckLayout.Opening(to.x,to.z) ||
                         !DeckLayout.Clear(to.x,to.z,from.y<0,session.Battery.EmptyMask)) return false;
