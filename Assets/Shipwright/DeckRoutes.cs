@@ -97,33 +97,33 @@ namespace PirateGame.Shipwright
         {
             int a=Closest(from),b=Closest(to);
             System.Array.Fill(via,-1);
-            int start=0,end=0;
+            int start=0,end=0,approach=-1;
             queue[end++]=a;
             via[a]=a;
             while(start<end && via[b]<0)
             {
                 int next=queue[start++];
-                // A nearby rack can block the last grid point even when the
-                // walk to the handle is clear. Use the same final stride as
-                // FleetWork, from any reachable point in the gun gap.
-                if(deck && next!=a && (nodes[next]-to).sqrMagnitude<=RackApproach*RackApproach &&
-                    !deck.Blocked(id,nodes[next],to))
-                {
-                    b=next;
-                    break;
-                }
+                // If the nearest cell is inaccessible, let StepPast finish
+                // from a reachable spot beside the rack. The last step may
+                // itself need to curve around the carrier at the other hook.
+                if(deck && approach<0 && next!=a && (nodes[next]-to).sqrMagnitude<=RackApproach*RackApproach)
+                    approach=next;
                 foreach(int j in edges[next])
                 {
                     if(via[j]>=0) continue;
-                    if(deck && deck.Blocked(id,next==a ? from : nodes[next],nodes[j])) continue;
+                    if(deck && deck.Blocked(id,next==a ? from : nodes[next],j==b ? to : nodes[j])) continue;
                     via[j]=next;
                     queue[end++]=j;
                 }
             }
-            if(deck && via[b]<0) return;
+            if(via[b]<0)
+            {
+                if(!deck) path.Clear();
+                if(approach<0) return;
+                b=approach;
+            }
             path.Clear();
-            if(via[b]<0) return;
-            for(int j=b;j!=a;j=via[j]) path.Add(nodes[j]);
+            for(int j=b;j!=a;j=via[j]) path.Add(deck && b!=approach && j==b ? to : nodes[j]);
             if(!deck) path.Add(nodes[a]);
         }
     }
@@ -175,7 +175,7 @@ namespace PirateGame.Shipwright
                     // Give way to a passing carrier. If the lane stays busy,
                     // try another route through the same deck and stair graph.
                     w.blocked+=dt;
-                    if(w.blocked>=.22f+.04f*(i%3))
+                    if(w.blocked>=.24f)
                     {
                         routes.Route(path,p.Feet,destination,deck,w.Id);
                         w.blocked=0;
