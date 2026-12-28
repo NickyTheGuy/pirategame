@@ -205,12 +205,14 @@ namespace PirateGame
             return Spin(ReloadBeat.Clear,ReloadBeat.Lip)-Spin(ReloadBeat.Lifted,ReloadBeat.Return);
         }
 
+        static float LoadingWeight(float t)=>Ease(t,0,.07f)*(1-Ease(t,.951f,1));
+
         // Lead with the wrist, then let the barrel catch up. Work about the
         // lock for the small movements and about the lip for both rod turns.
         void Present(float t,bool longArm,Vector3 offset,float settle)
         {
             float Beat(float a,float b)=>Ease(t,a,b);
-            float show=Beat(0,.07f)*(1-Beat(.951f,1));
+            float show=LoadingWeight(t);
             float turn=Beat(.303f,longArm ? .392f : .379f);
             float recover=Beat(longArm ? .899f : .909f,.958f);
             float up=turn-recover;
