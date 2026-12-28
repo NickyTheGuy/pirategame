@@ -144,7 +144,14 @@ namespace PirateGame
                 GUI.color = new Color(1,1,1,!row.Available(item.Scene) ? .30f : hot == i ? 1 : .87f);
                 if (item.Scene == row.Current())
                     GUI.DrawTexture(Box(r.x+6,top+4,14,14),menuCheck);
-                Text(r.x+25,top+ItemHeight/2,r.width-32,item.Name,TextAnchor.MiddleLeft,13,true);
+                string shortcut = row.Shortcut?.Invoke(item.Scene);
+                float y = top+ItemHeight/2;
+                Text(r.x+25,y,r.width-32-(shortcut == null ? 0 : 32),item.Name,TextAnchor.MiddleLeft,13,true);
+                if (shortcut != null)
+                {
+                    GUI.color = new Color(1,1,1,.5f);
+                    Text(r.xMax-40,y,30,shortcut,TextAnchor.MiddleRight);
+                }
                 GUI.color = Color.white;
                 top += ItemHeight;
             }

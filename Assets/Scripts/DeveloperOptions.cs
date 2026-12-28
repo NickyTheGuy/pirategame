@@ -20,6 +20,7 @@ namespace PirateGame
                 value => deck.SetWind(deck.WindStrength, value), wind.Bearing);
             var hits = options.Bind(Solo, () => deck.Hull.PracticeHits, deck.SetPracticeHits, 0);
 
+            string surveyKey = DeckSession.SurveyKey.ToString();
             options.rows.Add(new Row(Kind.Menu, "Scene:") {
                 Editable = () => deck.IsSolo,
                 Menu = new[] {
@@ -32,6 +33,7 @@ namespace PirateGame
                     new Item("Duel", DeveloperScene.Duel)
                 },
                 Current = () => deck.CurrentScene,
+                Shortcut = scene => deck.SurveyShortcutTarget == scene ? surveyKey : null,
                 Available = deck.CanVisit,
                 Select = deck.VisitScene
             });
@@ -103,6 +105,7 @@ namespace PirateGame
             internal Func<string> Display;
             internal Item[] Menu;
             internal Func<DeveloperScene> Current;
+            internal Func<DeveloperScene,string> Shortcut;
             internal Func<DeveloperScene,bool> Available;
             internal Action<DeveloperScene> Select;
 

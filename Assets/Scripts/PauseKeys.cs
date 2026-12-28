@@ -26,7 +26,7 @@ namespace PirateGame
             ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
             ("Set sails", "W / S"), ("Drop / raise anchor", "0"), ("Center wheel", "Hold Space"),
             ("Pause / resume", "Esc"), ("Fullscreen", "F11"),
-            ("Island view", "F6"),
+            ("Island view", DeckSession.SurveyKey.ToString()),
             ("Previous / next island", "F7 / F8"),
             ("Fly up / down", "Space / Ctrl"),
             ("Fly fast / slow", "Shift / Alt"),

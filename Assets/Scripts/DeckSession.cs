@@ -1112,9 +1112,8 @@ namespace PirateGame
             if ((LocalHealth.Disabled || BoardingActive) && Shipyard && Shipyard.IsOpen) Shipyard.Toggle();
             if (solo && windward && eyes)
             {
-                if (Application.isFocused && Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame &&
-                    !InMenu && !Shipyard.IsOpen && !Carrying && !WorkingCaptain(LocalId) && !Hull.Lost &&
-                    !LocalHealth.Disabled && LocalGun < 0 && !atStation)
+                if (Application.isFocused && Keyboard.current != null && Keyboard.current[SurveyKey].wasPressedThisFrame &&
+                    SurveyShortcutTarget.HasValue)
                 {
                     if (Surveying) windward.EndSurvey();
                     else

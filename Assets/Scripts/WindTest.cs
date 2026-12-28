@@ -176,6 +176,13 @@ namespace PirateGame
         IEnumerator CheckSceneMenu()
         {
             var panel = GetComponent<VoyageMenu>().DeveloperControls;
+            var sceneRow = DeveloperOptions.ForVoyage(this).Rows[0];
+            void CheckShortcut(DeveloperScene? destination)
+            {
+                foreach (var item in sceneRow.Menu)
+                    Verify(sceneRow.Shortcut(item.Scene) == (item.Scene == destination ? "F6" : null),
+                        $"Scene shortcut for {item.Name} from {CurrentScene}");
+            }
             yield return new WaitForSeconds(1);
             panel.Toggle();
             yield return new WaitForEndOfFrame();
@@ -201,6 +208,7 @@ namespace PirateGame
             }
             Click(panel.ScreenPoint(x,field));
             panel.Handle(ItemPoint(DeveloperScene.IslandView),null,false,true);
+            CheckShortcut(DeveloperScene.IslandView);
             yield return CaptureDeveloper("SceneMenu");
             Click(panel.ScreenPoint(panel.Start,264));
             Verify(WindStrength==SeaWind.Default.Strength && CurrentScene == DeveloperScene.Game,
@@ -211,10 +219,13 @@ namespace PirateGame
             float time = sailing.Ship.Seconds;
             Click(panel.ScreenPoint(x,field));
             panel.Handle(ItemPoint(DeveloperScene.FleetDock),null,false,true);
+            CheckShortcut(DeveloperScene.Game);
             yield return CaptureDeveloper("SceneChecked");
             Verify(panel.DismissMenu(), "cancel scene popup");
             yield return Visit(DeveloperScene.FleetDock);
+            CheckShortcut(DeveloperScene.Game);
             yield return Visit(DeveloperScene.OpenOcean);
+            CheckShortcut(DeveloperScene.Game);
             Verify(sailing.Ship.Seconds == time && Surveying, "camera visits pause the voyage");
             yield return Visit(DeveloperScene.Game);
             Verify(!Surveying && sailing.Ship.Seconds > time && Hull == original && Hull.PracticeHits==2,
@@ -224,6 +235,7 @@ namespace PirateGame
             yield return Visit(DeveloperScene.BoardingDrill);
             Verify(!Range.Moored(1) && Hands.Roster.Count==2, "board with two hires");
             yield return Visit(DeveloperScene.Duel);
+            CheckShortcut(null);
             Verify(DuelMode && duel.State.Round>0, "duel ready");
             yield return Visit(DeveloperScene.Game);
             Verify(!DuelMode && Hands.Roster.Count==0 && !Range.Moored(1), "fresh game after drill");

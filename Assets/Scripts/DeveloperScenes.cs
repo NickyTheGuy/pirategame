@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace PirateGame
 {
@@ -13,6 +14,20 @@ namespace PirateGame
             HasFlag("-mooredDrill") ? DeveloperScene.GunneryRange : DeveloperScene.Game;
 
         internal DeveloperScene CurrentScene => Surveying ? windward.View : sessionScene;
+        internal const Key SurveyKey = Key.F6;
+
+        // The same key returns from any camera view to its underlying session.
+        internal DeveloperScene? SurveyShortcutTarget
+        {
+            get
+            {
+                if (!solo || DuelMode || !windward || !eyes || InMenu || Shipyard.IsOpen || Carrying ||
+                    WorkingCaptain(LocalId) || Hull.Lost || LocalHealth.Disabled || LocalGun >= 0 || atStation)
+                    return null;
+                return Surveying ? sessionScene : DeveloperScene.IslandView;
+            }
+        }
+
         static bool IsView(DeveloperScene scene) => scene is DeveloperScene.IslandView or
             DeveloperScene.FleetDock or DeveloperScene.OpenOcean;
 
