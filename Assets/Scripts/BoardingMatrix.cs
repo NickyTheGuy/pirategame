@@ -21,7 +21,8 @@ namespace PirateGame
             int trials=0,blocked=0,issues=0,lanes=0;
             bool pictures=HasFlag("-matrixPictures");
             var frame=new WaitForEndOfFrame();
-            for(int tier=1;tier<=9;tier++)
+            // Exercise the densest batteries first.
+            for(int tier=9;tier>=1;tier--)
             {
                 sailing.Ship=default;
                 me.Health=default;

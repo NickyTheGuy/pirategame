@@ -92,9 +92,9 @@ namespace PirateGame.Shipwright
             }
         }
 
+        internal const float RackApproach=1.1f;
         internal void Route(List<Vector3> path,Vector3 from,Vector3 to,DeckSession deck=null,ulong id=0)
         {
-            if(!deck) path.Clear();
             int a=Closest(from),b=Closest(to);
             System.Array.Fill(via,-1);
             int start=0,end=0;
@@ -103,19 +103,27 @@ namespace PirateGame.Shipwright
             while(start<end && via[b]<0)
             {
                 int next=queue[start++];
+                // A nearby rack can block the last grid point even when the
+                // walk to the handle is clear. Use the same final stride as
+                // FleetWork, from any reachable point in the gun gap.
+                if(deck && next!=a && (nodes[next]-to).sqrMagnitude<=RackApproach*RackApproach &&
+                    !deck.Blocked(id,nodes[next],to))
+                {
+                    b=next;
+                    break;
+                }
                 foreach(int j in edges[next])
                 {
                     if(via[j]>=0) continue;
-                    // Probe from the real feet to the exact rack. Rounding
-                    // either end to a grid cell can put it inside a neighbour.
-                    if(deck && deck.Blocked(id,next==a ? from : nodes[next],j==b ? to : nodes[j])) continue;
+                    if(deck && deck.Blocked(id,next==a ? from : nodes[next],nodes[j])) continue;
                     via[j]=next;
                     queue[end++]=j;
                 }
             }
-            if(via[b]<0) return;
+            if(deck && via[b]<0) return;
             path.Clear();
-            for(int j=b;j!=a;j=via[j]) path.Add(deck && j==b ? to : nodes[j]);
+            if(via[b]<0) return;
+            for(int j=b;j!=a;j=via[j]) path.Add(nodes[j]);
             if(!deck) path.Add(nodes[a]);
         }
     }
@@ -167,7 +175,7 @@ namespace PirateGame.Shipwright
                     // Give way to a passing carrier. If the lane stays busy,
                     // try another route through the same deck and stair graph.
                     w.blocked+=dt;
-                    if(w.blocked>=.24f)
+                    if(w.blocked>=.22f+.04f*(i%3))
                     {
                         routes.Route(path,p.Feet,destination,deck,w.Id);
                         w.blocked=0;
