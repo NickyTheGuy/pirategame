@@ -1,6 +1,6 @@
 # British ships • T4–T9
 
-Shipwright design study, 27 December 2026. The director requested a clearer visual progression, an 80-gun T8 and a 100-gun T9. The six designs draw on British vessels around 1710. These are proposed art and encounter layouts. The [playable fleet](red-jackal.md#practice-gunnery) still ends at T3.
+Shipwright design study, 27 December 2026. The director requested a clearer visual progression, an 80-gun T8 and a 100-gun T9. The six designs draw on British vessels around 1710. These are proposed art and encounter layouts. See [the enemy watch](enemy-watch.md) for the playable patrols through T9.
 
 ## How to recognise the ships
 

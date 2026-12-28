@@ -17,7 +17,7 @@ The four specialties each have two outfit sets. Some have no hat. Nell is the on
 
 ## Runtime assets
 
-The [shared prefab](../Assets/Shipwright/Resources/Wardrobe/CrewBases1710.prefab) uses the 02U mesh, both body fits, eight identities, 1K maps and twelve deformation helpers. [JackalRig](../Assets/Shipwright/JackalRig.cs) follows the deck animation bones after the weapon and tool poses. It supplies the same dressed geometry to the inventory and Shipwright previews. The old third-person skinned renderers are removed at spawn. Keep the original pose skeletons and first-person grip and sleeve assets in [Hands](../Assets/Shipwright/Resources/Hands). The [enemy watch](enemy-watch.md) uses the 02U rig with separate uniform and weapon presets.
+The [shared prefab](../Assets/Shipwright/Resources/Wardrobe/CrewBases1710.prefab) uses the 02U mesh, both body fits, eight identities, 1K maps and twelve deformation helpers. [JackalRig](../Assets/Shipwright/JackalRig.cs) follows the deck animation bones after the weapon and tool poses. It supplies the same dressed geometry to the inventory and Shipwright previews. The old third-person skinned renderers are removed at spawn. Keep the original pose skeletons and first-person grip and sleeve assets in [Hands](../Assets/Shipwright/Resources/Hands). The British models are unchanged.
 
 [WardrobeItems](../Assets/Scripts/WardrobeItems.cs) assigns wearable types and style numbers. These numbers are part of the network protocol. Each worn garment contributes a four-bit style. The five ornament positions each contribute an item byte. A stored garment also carries its cut in its serialized item byte. The sling uses its existing seat data. [Wardrobe.json](../Assets/Shipwright/Wardrobe/Wardrobe.json) describes the art bundles and attachment names.
 
@@ -25,9 +25,19 @@ The project owner directed the Golden Age Crew art. Codex prepared the game mesh
 
 ## Player hands
 
-Pistols and muskets use the character’s own fingers and wrist on deck. [PlayerHands](../Assets/Shipwright/PlayerHands.cs) fits their joints to the trigger, stock, cartridge and ramrod. The close camera retains its detailed meshes and takes skin colour from the selected portrait. The cutlass still supplies its own forearm. No new inventory or network fields are involved.
+On deck, the character’s own hands close around the pistol, musket or cutlass. [PlayerHands](../Assets/Shipwright/PlayerHands.cs) fits each joint to the grip, stock, cartridge and ramrod. The close camera retains its detailed hand meshes and takes skin colour from the selected portrait.
 
-Use `-solo -pistolTest -handFit` with graphics to check all eight identities, including holstering during a reload. Inspect the wrist, trigger, supporting hand and loading poses under `Builds`. The close-up study uses exposed arms. Use `-strapTest` on two clients for the clothed view from the other player.
+Use `-solo -pistolTest -handFit` with graphics to check all eight identities, including holstering during a reload. Inspect the wrist, trigger, supporting hand and loading poses under `Builds`. Release is checked against a second unarmed rig at the same point in its breathing cycle.
+
+## Friendly weapon carry
+
+The director chose a two-handed rest for muskets, with back carry while the hands are busy. Press 3 for the belt pistol, 4 for the musket, 5 for the cutlass and 6 or 7 for the starting sling. Press the same key again to put the weapon away. The lowered musket is visible when the hands are free. Select it before aiming or attacking. Move it to the pack to clear the hands. Hires wear their own fitted kit and use their equipped cutlass in the existing boarding poses. This pass leaves combat decisions and weapon ownership unchanged.
+
+[WeaponKit](../Assets/Scripts/WeaponKit.cs) reads the service, fine and officer prefabs in `FriendlyArmoury`. The nine assets retain the fleet package paths and GUIDs. Keep a single copy when integrating the fleet. Friendly shot and reload timing comes from the existing player action. The stock, pan, muzzle, trigger and rammer follow the same grip axes in both views. All pistols use the reduced sling size on the 0.93-scale body. Long guns and swords use the authored metre scale.
+
+The high byte of the existing appearance word carries two bits per base weapon slot and two for hand use. The low 56 bits still identify clothing and accessories. Extra pistols keep the separate seat map, including gaps and duplicates. Stored items, ammunition and charges stay private. This preview adds no new item types or AI attacks.
+
+Run `-solo -strapTest` with graphics for all nine mounted and drawn models. Use `-server -strapTest` and two `-connect 127.0.0.1 -strapTest` clients to check the second hire’s musket, all ten pistol seats, and the observer’s return to rest.
 
 ## PG-Test
 

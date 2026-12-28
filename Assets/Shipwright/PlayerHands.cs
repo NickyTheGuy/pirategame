@@ -33,6 +33,15 @@ namespace PirateGame.Shipwright
             new(-26,14,-19),new(-18,11,-6),new(-8,17,0),
             new(-36,19,-12),new(-18,-3,-4),new(-18,-10,2));
 
+        // Rest the right palm over the stock, with the thumb behind it
+        // and the index curled just clear of the guard.
+        internal static readonly HandShape Carry=new(new(-65,26,-97),new(94,-12,30),new(4,16,99),
+            new(12,-37,13),new(-15,-20,0),new(-18,-1,-1),
+            new(3,-46,4),new(-21,-16,0),new(-20,4,-2),
+            new(-4,-42,2),new(-17,-18,1),new(-19,0,0),
+            new(-4,-34,0),new(-11,-18,1),new(-16,-5,1),
+            new(17,-32,24),new(4,-20,8),new(4,-6,17));
+
         // Left palm cups the fore-end, with enough space for the rod below the barrel.
         internal static readonly HandShape Support=new(new(-68,-24,349),new(89,15,43),new(4,0,100),
             new(23,34,7),new(-9,23,1),new(-19,5,-3),
@@ -55,7 +64,7 @@ namespace PirateGame.Shipwright
         internal HandShape shape;
         internal Quaternion turn;
         internal Vector3 wrist;
-        internal float pull,load,open;
+        internal float pull,load,open,pinch,cradle;
 
         internal HandHold(HandShape shape,Transform frame,float pull=0) : this()
         {
@@ -63,6 +72,18 @@ namespace PirateGame.Shipwright
             this.pull=pull;
             wrist=frame.TransformPoint(shape.wrist);
             turn=frame.rotation*shape.turn;
+        }
+
+        // The hilt runs along the blade axis. Roll the closed palm so that
+        // the thumb sits at the guard and the heel follows the pommel.
+        internal static HandHold Sword(Transform grip,bool right)
+            => Wrapped(grip.position,grip.rotation*Quaternion.Euler(90,0,0),right);
+
+        internal static HandHold Wrapped(Vector3 point,Quaternion upright,bool right)
+        {
+            var hold=new HandHold {shape=HandShape.Load};
+            hold.LoadAt(point,upright,right,1,0);
+            return hold;
         }
 
         internal void LoadAt(Vector3 centre,Quaternion upright,bool right,float amount,float release)
@@ -83,7 +104,7 @@ namespace PirateGame.Shipwright
         static readonly string[] Segments={"Proximal","Intermediate","Distal"};
         readonly Transform[] bones=new Transform[15];
         readonly Quaternion[] relaxed=new Quaternion[15];
-        readonly Quaternion[] pistol,musket,load;
+        readonly Quaternion[] pistol,musket,carry,load;
         bool atRest;
 
         internal PlayerHand(Dictionary<string,Transform> rig,string side)
@@ -97,6 +118,7 @@ namespace PirateGame.Shipwright
                 relaxed[i]=bones[i].localRotation*Quaternion.AngleAxis(-curl,Vector3.right);
             }
             if(right) pistol=Fit(HandShape.Pistol,false);
+            if(right) carry=Fit(HandShape.Carry,false);
             musket=Fit(right ? HandShape.Musket : HandShape.Support,false);
             load=Fit(HandShape.Load,!right);
             Relax();
@@ -131,14 +153,20 @@ namespace PirateGame.Shipwright
 
         internal void Close(HandHold hold)
         {
-            var grip=hold.shape==HandShape.Pistol ? pistol : musket;
+            var grip=hold.shape==HandShape.Pistol ? pistol : hold.shape==HandShape.Carry ? carry : musket;
             for(int i=0;i<bones.Length;i++)
             {
                 var turn=grip[i];
+                if(hold.cradle>0) turn=Quaternion.Slerp(turn,carry[i],hold.cradle);
                 if(i==0 && hold.pull>0) turn*=Quaternion.AngleAxis(-6*hold.pull,Vector3.right);
                 if(hold.load>0)
                 {
-                    var work=Quaternion.Slerp(load[i],relaxed[i],hold.open);
+                    // The index and thumb retain the paper while the outer
+                    // fingers trail the reach. Reclose the little finger last.
+                    int digit=i/3;
+                    float loosen=hold.open*(digit==4 ? .65f : .8f+.14f*digit);
+                    if(digit>0 && digit<4) loosen+=hold.pinch*(.27f+digit*.095f);
+                    var work=Quaternion.Slerp(load[i],relaxed[i],loosen);
                     turn=Quaternion.Slerp(turn,work,hold.load);
                 }
                 bones[i].localRotation=turn;

@@ -43,6 +43,10 @@ Run `-solo -fallTest` for two shots, recovery, the lasting wound, movement throu
 
 ## Firing and reloading
 
+Try `-solo -reloadDrill` for two 18-second passes on deck. The shipwright at right trades pistol and musket roles with the opposing watch. Esc closes the rehearsal. The shipwright demonstrates the player pose on the hired rig. Normal orders and equipment are unchanged. Use `-solo -reloadFit` to check both actors over 1,080 frames. Add `-allFrames -soundCheck` for a 30 fps sequence and the game mix.
+
+The [1764 drill](https://www.battlefields.org/learn/primary-sources/manual-exercise-ordered-his-majesty-1764) describes drawing the long rod halfway, changing grip and completing the draw before turning it. The [Delahaye pistol of 1705–10](https://www.rijksmuseum.nl/en/collection/object/Militair-vuursteenpistool--44a9554abe442a8a83b84d8b197ae13e) has a brass cap on its rod. The distinct pause, secondary tap and framing are animation choices. The original 15 and 12 second clocks still govern when the weapons can fire.
+
 [Pistol flash](flintlock-flash.png) · [Musket held between the arms](musket-lock.png) · [Turning the ramrod](musket-ramrod.png)
 
 Watch the finger and trigger, the flint striking the steel and the little flash beside the pan. The barrel flash and kick follow. The shot still resolves immediately. The smoke starts along the barrel and drifts independently of where you look. Try turning away and back, or shooting while underway. The [muskets](muskets.md) have a larger cloud. Try interrupting a reload with a thrust while the ramrod is out. The rod should return to the gun and the chamber should stay empty.
@@ -57,7 +61,7 @@ As the barrel comes up, watch the supporting palm slide along the stock. The loa
 
 Watch the thumb as the rod reverses. It travels with the cap through the half turn. The wrist stays in line with the moving elbow. During a change of grip, the outer fingers loosen while the index finger guides the shaft. On the musket, the rod should pause while the hand slides. Check both the loading and return turns from either player's view.
 
-The director approved the pistol movement. Keep it unchanged when tuning the musket. On the musket, look down the stock while priming. The guard and butt should stay clear of the left sleeve. Once the rod is stowed, watch the right hand come back around the barrel to the lock. The gameplay drill samples both forearms against each other, the opposite palm and the musket every frame. It uses rounded bounds, so also check the cuffs and fingers in the recording.
+The director asked for a heavier, more deliberate pistol after the first playback. Watch the wrist lead the lift. The muzzle dips against the closed hand, holds for about a quarter of a second and follows the draw. On the musket, look down the stock while priming. The guard and butt should stay clear of the left sleeve. Once the rod is stowed, watch the right hand come back around the barrel to the lock. The gameplay drill samples both forearms against each other, the opposite palm and the musket every frame. It uses rounded bounds, so also check the cuffs and fingers in the recording.
 
 The [Unity importer](../Assets/Editor/FirearmRig.cs) separates the original moving parts and adds the brass ferrule to the close rod mesh. It bakes [loading hand poses](../Assets/Editor/LoadingHands.bytes) and [trigger hand detail](../Assets/Editor/TriggerHand.bytes) into the project's existing meshes. The loading hand blends between an open reach, a thumb and index pinch and a closed rod grip. Wrist weights let the cuff point toward the elbow while the finger pads stay on the object.
 

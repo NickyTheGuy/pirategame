@@ -116,17 +116,13 @@ namespace PirateGame
             {
                 int slot=BaseKeys+i;
                 if(slot==drawn) continue;
-                int finish=slots[slot].Kind switch {
-                    Item.Flintlock=>1, Item.FineFlintlock=>2, Item.OfficerFlintlock=>3, _=>0
-                };
+                int finish=WeaponKit.Grade(slots[slot].Kind);
                 visible|=finish<<(3+2*i);
             }
             return (ushort)visible;
         }
 
-        internal static Item Seated(ushort visible,int i) => ((visible>>(3+2*i))&3) switch {
-            1=>Item.Flintlock, 2=>Item.FineFlintlock, 3=>Item.OfficerFlintlock, _=>Item.Empty
-        };
+        internal static Item Seated(ushort visible,int i) => WeaponKit.PistolAt((visible>>(3+2*i))&3);
         // The four fitted slots alone determine the test look. Never expose a player's pack.
         internal byte Outfit
         {

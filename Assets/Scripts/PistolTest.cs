@@ -162,7 +162,7 @@ namespace PirateGame
                 Verify(!Bag[keys[2]].Spent && Bag[FreePack].Count==1 && Chest[Chest.Armory].Count==balls-1,"ammo untouched");
                 Equip(keys[2]);
                 yield return null;
-                Verify(!view || !me.Display.Visible,"holster");
+                Verify(!view || !me.Display.Visible || me.Display.Resting && Stack.IsMusket(me.Display.Shown),"holster");
                 Leave();
                 Verify(Equipped==-1 && crew.Count==0 && !Playing,"pistol voyage reset");
             }
@@ -199,17 +199,24 @@ namespace PirateGame
             var left=Joint("LeftHand");
             var index=Joint("RightIndexDistal");
             var middle=Joint("RightMiddleIntermediate");
+            // Fingers keep moving at rest. Compare against the same unarmed
+            // pose on this frame, including the breathing phase of the hand.
+            var free=view.MakeSailor(1,actor.Root.position+Vector3.down*40);
+            var reference=System.Array.Find(free.Rig.Wardrobe.Clothes.Surface.bones,
+                b=>b.name=="RightMiddleIntermediate");
             var grip=actor.Root.Find("Firearm grip");
             void CloseUp(string name,Vector3 focus,Vector3 offset) =>
                 CrewPlaytest.Picture(view,name,focus+actor.Root.rotation*offset,focus,1280);
             void Pose(Item kind,float remaining=0)
             {
                 actor.Rig.MovePlayer(Vector3.zero,false);
+                free.Rig.MovePlayer(Vector3.zero,false);
                 gun.Draw(kind,remaining>0,remaining,0,0,Sea,false);
             }
             for(int face=0;face<rig.Clothes.portraits.Length;face++)
             {
-                rig.Wear(0,face);
+                rig.Wear(Bag.Attire,face);
+                free.Rig.Wardrobe.Wear(Bag.Attire,face);
                 Pose(Item.Empty);
                 yield return frame;
                 var rest=middle.localRotation;
@@ -252,12 +259,13 @@ namespace PirateGame
                     }
                     Pose(Item.Empty);
                     yield return frame;
-                    Verify(!rig.Joined(true) && !rig.Joined(false) && Quaternion.Angle(middle.localRotation,rest)<.1f &&
+                    Verify(!rig.Joined(true) && !rig.Joined(false) && Quaternion.Angle(middle.localRotation,reference.localRotation)<.1f &&
                         body.sharedMesh==mesh && body.sharedMaterial==skin && right.localScale==Vector3.one,
                         "release on interrupted reload");
                 }
             }
             gun.Dispose();
+            Destroy(free.Root.gameObject);
             Destroy(actor.Root.gameObject);
             Debug.Log("PG-Test hand fit passed");
             Application.Quit();

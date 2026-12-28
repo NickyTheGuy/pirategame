@@ -23,12 +23,12 @@ namespace PirateGame.Shipwright
             if (menu.ManagingCrew)
             {
                 var hand=menu.Focus;
-                if (showingHand && hand==subject && mate==hand.IsMate && Figures[0].outfit==hand.Attire && Figures[0].strap==hand.Strap) return;
+                if (showingHand && hand==subject && mate==hand.IsMate && Figures[0].outfit==hand.Look && Figures[0].strap==hand.Strap) return;
                 showingHand=true;
                 subject=hand;
                 mate=hand.IsMate;
                 Figures.Clear();
-                Figures.Add((hand.Specialty,V.Zero,Z,hand.Attire,hand.Strap,hand.Face));
+                Figures.Add((hand.Specialty,V.Zero,Z,hand.Look,hand.Strap,hand.Face));
                 Version++;
                 return;
             }
@@ -49,7 +49,7 @@ namespace PirateGame.Shipwright
                 if (!inside && i<crew.Count)
                 {
                     Hand h=crew[i];
-                    key=(1+h.Appearance*16+(int)Post(h)+(h.IsMate ? 8 : 0),h.Attire,h.Strap);
+                    key=(1+h.Appearance*16+(int)Post(h)+(h.IsMate ? 8 : 0),h.Look,h.Strap);
                 }
                 dirty |= onDeck[i]!=key;
                 onDeck[i]=key;
@@ -100,7 +100,7 @@ namespace PirateGame.Shipwright
                     forward=idle%2==0 ? Z : -Z;
                     idle++;
                 }
-                Figures.Add((h.Specialty,feet,forward,h.Attire,h.Strap,h.Face));
+                Figures.Add((h.Specialty,feet,forward,h.Look,h.Strap,h.Face));
             }
         }
 
