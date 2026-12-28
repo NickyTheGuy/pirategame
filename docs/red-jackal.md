@@ -283,6 +283,8 @@ Mac playtests covered the title at 960 × 540, 1440 × 900 and 1920 × 900, swit
 
 ![The pause drawing keeps both hands in place during a pistol reload](pause-reload.png)
 
+Compare the outlines, spacing and curved hatching with the [illustration references](illustration-references.md).
+
 Press **Esc** while walking, at a cannon or at the helm. If the pack, sea chest or Shipwright is open, **Esc** closes that panel first. The next press turns the current view into an ink drawing. Press **Esc** again to resume, or reverse the transition mid-stroke. Solo play resumes halfway through the return. A multiplayer crew keeps playing throughout.
 
 The director wanted the player's hands and weapon in the same drawing as the ship. Start with the lowered musket, then try **3** for a pistol and **4** for the musket. Pause while aiming or mid-reload. Check that the grip stays in place through **Keys** and back, and that resuming continues the action. The graphical `-solo -pistolTest` also checks the grip on the capture frame and after a quick reversal.
