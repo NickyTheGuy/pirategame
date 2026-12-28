@@ -34,7 +34,21 @@ namespace PirateGame
         // a lost packet must never let a client finish a throw on its own.
         Boarding presented;
         bool boardingMoving;
+        float boardingTransit;
         internal Boarding ActionAboard => solo || !Playing ? fight : presented;
+
+        void ReceiveBoarding(FastBufferReader reader)
+        {
+            var prior=fight;
+            reader.ReadValueSafe(out fight);
+            boardingMoving=prior.Stage==fight.Stage && prior.Ship==fight.Ship && fight.Clock>prior.Clock;
+            if(!fight.Active || fight.Bridged) return;
+            // Spend up to one update of the smoothing buffer on time already
+            // spent in transit. Never predict beyond the authoritative sample.
+            var transport=network.NetworkConfig.NetworkTransport;
+            float transit=Mathf.Min(.04f,.0005f*transport.GetCurrentRtt(NetworkManager.ServerClientId));
+            boardingTransit=prior.Active ? Mathf.Lerp(boardingTransit,transit,.15f) : transit;
+        }
 
         void PresentBoarding()
         {
@@ -42,7 +56,7 @@ namespace PirateGame
             var last=presented;
             presented=fight;
             if(!boardingMoving || fight.Stage is not (Phase.Cast or Phase.Haul or Phase.Lay)) return;
-            float lag=Mathf.Clamp(sailing.Ship.Seconds-Sea.Time,0,.08f);
+            float lag=Mathf.Clamp(sailing.Ship.Seconds-Sea.Time-boardingTransit,0,.08f);
             float floor=last.Stage==fight.Stage && last.Ship==fight.Ship ? last.Clock : 0;
             presented.Clock=Mathf.Clamp(fight.Clock-lag,Mathf.Min(floor,fight.Clock),fight.Clock);
         }

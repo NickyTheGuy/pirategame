@@ -934,9 +934,7 @@ namespace PirateGame
         {
             if (!Playing || solo || sender != NetworkManager.ServerClientId) return;
             reader.ReadValueSafe(out sailing.Ship);
-            var prior=fight;
-            reader.ReadValueSafe(out fight);
-            boardingMoving=prior.Stage==fight.Stage && prior.Ship==fight.Ship && fight.Clock>prior.Clock;
+            ReceiveBoarding(reader);
             reader.ReadValueSafe(out int count);
             for (int i = 0; i < count; ++i)
             {
