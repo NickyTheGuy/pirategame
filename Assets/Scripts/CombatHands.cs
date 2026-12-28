@@ -99,13 +99,17 @@ namespace PirateGame
             _=>PlayerHand.Edge
         };
 
-        HandHold Hilt(HandHold old,Grasp form,bool right,Vector3 centre,Quaternion frame,float force,float? fitted=null)
+        HandHold Hilt(HandHold old,Grasp form,bool right,Vector3 centre,Quaternion frame,float force,float? fitted=null) =>
+            FitHilt(old,form,right,centre,frame,force,(right ? Shoulder : OffShoulder).position,fitted);
+
+        internal static HandHold FitHilt(HandHold old,Grasp form,bool right,Vector3 centre,Quaternion frame,
+            float force,Vector3 shoulder,float? fitted=null)
         {
             var shape=form==Grasp.Wide ? PlayerHand.Wide : form==Grasp.Point ? PlayerHand.Point : form==Grasp.Haft ? PlayerHand.Haft : PlayerHand.Edge;
             var offset=shape.wrist;
             var turn=shape.turn;
             if(!right) { offset.x=-offset.x; turn.y=-turn.y; turn.z=-turn.z; }
-            var approach=centre-(right ? Shoulder : OffShoulder).position;
+            var approach=centre-shoulder;
             var local=Quaternion.Inverse(frame)*approach.normalized;
             // Bias the curve towards the open side of a knuckle bow.
             // Projecting instead of taking atan2 avoids a 360 degree jump

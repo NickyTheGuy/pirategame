@@ -198,7 +198,10 @@ namespace PirateGame
             yield return new WaitForSeconds(.12f);
             yield return new WaitForEndOfFrame();
             Verify(me.Weapon.Stock && steel.TrailSegments==0,"no blade trail during a stock blow");
-            yield return new WaitForSeconds(.62f);
+            yield return new WaitForSeconds(.04f);
+            yield return new WaitForEndOfFrame();
+            Verify(me.Contact.Fresh && me.Display.ButtGap<.065f,"stock heel at the reported impact");
+            yield return new WaitForSeconds(.58f);
             Verify(partner[0].Health.HP==85 && practiceModel.VisibleCuts==0 &&
                 !partner[0].Wounds.Latest.Present,"stock hit leaves no puncture");
             partner[0].Health=default;
@@ -206,7 +209,10 @@ namespace PirateGame
             me.Pose.Feet=start-Vector3.forward*1.63f;
             RequestFirearm(FirearmAction.Fire);
             Verify(!me.Weapon.Stock,"step back into bayonet reach");
-            yield return new WaitForSeconds(1.8f);
+            yield return new WaitForSeconds(.18f);
+            yield return new WaitForEndOfFrame();
+            Verify(me.Contact.Fresh && me.Display.EdgeGap<.065f,"bayonet edge at the reported impact");
+            yield return new WaitForSeconds(1.62f);
             Verify(partner[0].Wounds.First.Stroke==PatrolRange.Stroke.Jab && practiceModel.VisibleCuts==1 &&
                 partner[0].Health.HP==65 && !partner[0].Health.Bullet.Present,"puncture bleeds without extra damage");
             view.Capture("PG-Test-Puncture",1920);

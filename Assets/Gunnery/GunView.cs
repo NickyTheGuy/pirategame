@@ -402,7 +402,7 @@ namespace PirateGame.Gunnery
                     }
                     model.ShowWound(hand.Health.Bullet);
                     var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,Health=hand.Health,
-                        Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action,ActionStart=hand.ActionStart };
+                        Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action,ActionStart=hand.ActionStart,Take=(byte)hand.Take };
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
                         ? GunLoading.British(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;

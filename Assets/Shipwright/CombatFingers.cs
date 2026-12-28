@@ -100,9 +100,9 @@ namespace PirateGame.Shipwright
         {
             if(right)
             {
-                edge=Fit(Edge,false); point=Fit(Point,false);
                 sidearm=Fit(Sidearm,false); stock=Fit(LongArm,false);
             }
+            edge=Fit(Edge,!right); point=Fit(Point,!right);
             haft=Fit(Haft,!right); wide=Fit(Wide,!right);
             fan=Fit(Fan,!right); cup=Fit(Cup,!right); fist=Fit(Fist,!right);
             hook=Fit(Catch,!right); pad=Fit(Pad,!right);

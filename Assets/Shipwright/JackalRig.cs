@@ -144,6 +144,19 @@ namespace PirateGame.Shipwright
             sleeve.hold=hold;
             sleeve.active=true;
         }
+        internal float BladePressure;
+        internal HandHold BladeHold(Transform grip,bool right,Grasp form,float pressure)
+        {
+            var frame=grip.rotation*Quaternion.Euler(90,0,0);
+            var hold=CombatActor.FitHilt(default,form,right,grip.position,frame,pressure,
+                sleeves[right ? 0 : 1].upper.position);
+            hold.action.settle=true;
+            hold.action.face=transform.TransformPoint(0,1.65f,.05f);
+            hold.action.elbowOffset=transform.TransformDirection(right ? -.12f : .12f,-.52f,-.28f);
+            hold.action.pressure=pressure;
+            return hold;
+        }
+
         Transform gun;
         float seated;
         Vector3 gripAtDraw,pocketAtDraw;
@@ -340,7 +353,7 @@ namespace PirateGame.Shipwright
                 JoinWeapon(false,Gear.Hold(false));
             }
             else if(Gear.DrawingBlade && Gear.Blade)
-                JoinWeapon(false,HandHold.Sword(Gear.Blade,false));
+                JoinWeapon(false,BladeHold(Gear.Blade,false,Grasp.Edge,BladePressure));
             bool working=Mallet && Mallet.gameObject.activeSelf;
             if(working) JoinWeapon(false,HandHold.Wrapped(Mallet.position,Mallet.rotation,false));
             if(workDeck)

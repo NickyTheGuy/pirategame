@@ -4,6 +4,10 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Live boarding combat · 28 December 2026
+
+The director chose visible blade trails, short steel sparks and restrained reactions and wounds. After seeing the first cut they asked for the whole arc to stand out more. Try a cut, a miss and a timed parry in [boarding](boarding.md#melee-feedback). The player, other clients, hired sailors and the watch share the rehearsed motion curves on the existing boarding rules. The new [blade check](boarding.md#repeatable-checks) complements the normal boarding test. Use matching builds. Boarder marks come from live hit reports, so only watch wounds are restored for late joiners. The director owns final feel review. Internet latency remains untested.
+
 ## Elbow height and repeated hits · 28 December 2026
 
 The director wanted subtle and more pronounced variation on both sides of a hit. After seeing the first comparison, they asked to tuck the attacking arm closer to the ribs. Watch **092 Chained parries** from the attacker's side. Loop **159 Clean hit** in the [rehearsal](combat-moves.md#comparing-repeated-hits) to see all three takes. U locks the current one for comparison. The [duel](melee-duel.md#repeated-attacks) uses the existing blow counters for visual variations. Normal boarding and the duel's contact rules are unchanged. The director owns the final feel review.

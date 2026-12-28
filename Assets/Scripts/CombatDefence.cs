@@ -17,6 +17,23 @@ namespace PirateGame
 
         static float Hanging(float lift)=>-62*lift*(2-lift);
 
+        static Vector3 Catch(ref Pose a,Vector2 d,float side,float meet,float beat,bool block)
+        {
+            var centre=new Vector3(.135f*d.x,1.31f+.228f*d.y,.585f);
+            var cross=new Vector3(-.74f*Abs(d.y)-.20f,.78f*Abs(d.x)+.53f*d.y,.58f).normalized;
+
+            var lift=block ? Vector3.back*.081f : new Vector3(.068f*side,.039f,.038f);
+            centre+=beat*lift;
+            var tilt=Quaternion.AngleAxis((block ? -7 : 19)*beat*side,Vector3.forward);
+            var angle=Quaternion.LookRotation(tilt*cross,Vector3.up)*Quaternion.Euler(0,0,-49*side);
+            var catchBlade=new Blade(centre-angle*new Vector3(0,.012f,.255f),angle);
+            a.Steel=Blade.Blend(a.Steel,catchBlade,meet);
+            a.Turn+=new Vector3(-4,side*15,-8*side)*meet+new Vector3(block ? -14 : 8,-side*12,6*side)*beat;
+            a.Hips.y-=.066f*meet;
+            a.Palm.z-=.166f*meet;
+            return centre;
+        }
+
         static void Engage(ref Pose a,ref Pose b,int line,float u,Kind kind)
         {
             bool block=kind==Kind.Brace,early=kind==Kind.Miss,late=kind==Kind.Late;
@@ -32,18 +49,7 @@ namespace PirateGame
             if(emergency) Cut(ref a,Min(u,.34f),Directions[5],0,true);
             if(emergency) a=Blend(a,Pose.Ready,meet);
             float side=d.x<-.01f ? -1 : 1;
-            var centre=new Vector3(.135f*d.x,1.31f+.228f*d.y,.585f);
-            var cross=new Vector3(-.74f*Abs(d.y)-.20f,.78f*Abs(d.x)+.53f*d.y,.58f).normalized;
-
-            var lift=block ? Vector3.back*.081f : new Vector3(.068f*side,.039f,.038f);
-            centre+=beat*lift;
-            var tilt=Quaternion.AngleAxis((block ? -7 : 19)*beat*side,Vector3.forward);
-            var angle=Quaternion.LookRotation(tilt*cross,Vector3.up)*Quaternion.Euler(0,0,-49*side);
-            var catchBlade=new Blade(centre-angle*new Vector3(0,.012f,.255f),angle);
-            a.Steel=Blade.Blend(a.Steel,catchBlade,meet);
-            a.Turn+=new Vector3(-4,side*15,-8*side)*meet+new Vector3(block ? -14 : 8,-side*12,6*side)*beat;
-            a.Hips.y-=.066f*meet;
-            a.Palm.z-=.166f*meet;
+            var centre=Catch(ref a,d,side,meet,beat,block);
             b.Root.z=1.265f;
             // The high left chamber must stay on one side of the half turn
             // to contact. Otherwise shortest-arc interpolation reverses mid-cut.
