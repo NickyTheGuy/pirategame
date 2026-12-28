@@ -59,6 +59,8 @@ With the game closed, run `./Tools/Mac.command play -solo -frameTest` to measure
 
 ## Windows setup
 
+The Windows build commands use the [transparent compass](Assets/CompassRose.png) on its own. The project’s Blender render follows the Red Jackal deck rose in [ShipInlays](Assets/Shipwright/Editor/ShipInlays.cs) with a deeper walnut face and a wider gold bezel. The render uses original procedural materials and shares the project’s redistribution terms.
+
 1. Install Git LFS and run `git lfs install` before cloning. For an existing checkout run `git lfs pull` too.
 2. In Unity Hub install [**6000.7.1f1 (Unity 6.7 LTS)**](https://unity.com/releases/editor/whats-new/6000.7.1f1) with **Windows Dedicated Server Build Support**. Add the repository root as a project. Unity restores the pinned packages on first import.
 3. Close the Unity editor before batch builds. From PowerShell in the repository root run the following commands.
