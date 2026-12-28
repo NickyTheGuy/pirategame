@@ -17,6 +17,7 @@ namespace PirateGame
         ushort port;
         public bool Waiting => multiplayer && !deck.Playing;
         public string Endpoint => $"{address}:{port}";
+        internal string Address => address;
         public DeckSession Deck => deck;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

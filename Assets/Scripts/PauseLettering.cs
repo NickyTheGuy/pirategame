@@ -5,32 +5,26 @@ namespace PirateGame
 {
     // Pack the pen path once when the client loads. Replaying the drawing
     // and reversing a half-complete pause need no new glyphs or textures.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Only the fixed pause layout is static.
     static class PauseLettering
     {
         const int Width = 1024, Height = 320;
-        internal const int Resume = 0, Adjust = 1, Keys = 2, Abandon = 3, Back = 4;
-        internal const float HeaderY = 38;
-        // Optical centres from the top of each word, in Lines order. Balance
-        // the capitals and lowercase strokes without counting the y and j tails.
-        static readonly Vector4 LeafCenters = new Vector4(24, 25, 23, 31);
-        // Ink bounds on the 1440 x 900 sheet. Allow the loops under y and j
-        // to extend below the 60 point line boxes in the composition.
-        static readonly (string word, Rect ink, float delay, float duration)[] Lines =
+        internal const int Resume = 0, Adjust = 1, Keys = 2, Abandon = 3;
+        internal const float SettingsWidth = 210;
+        // Templates specify placement and pen order, never individual speeds.
+        static readonly (MenuText label, Rect ink, float delay)[] Lines =
         {
-            ("Carry On", new Rect(70, 402, 268, 68), 0, .60f),
-            ("Adjust",   new Rect(70, 622, 185, 68), .135f, .52f),
-            ("Keys",     new Rect(70, 702, 153, 68), .215f, .46f),
-            ("Abandon",  new Rect(70, 782, 244, 55), .305f, .57f)
+            (new("Carry On", MenuRole.Action), new Rect(70, 402, 268, 68), 0),
+            (new("Adjust", MenuRole.Action),   new Rect(70, 622, 185, 68), .135f),
+            (new("Keys", MenuRole.Action),     new Rect(70, 702, 153, 68), .215f),
+            (new("Abandon", MenuRole.Action),  new Rect(70, 782, 244, 55), .305f)
         };
 
         // Include the margin so the pointer can follow the flourish without
         // repeatedly crossing a growing and shrinking edge.
-        internal static int Hit(Vector2 p, bool reading, float firstColumn, float clock)
+        internal static int Hit(Vector2 p, float clock)
         {
-            if (reading) p.x -= firstColumn - Lines[Keys].ink.x;
             if (p.x < 0) return -1;
-            if (reading)
-                return p.x < Lines[Keys].ink.xMax + 14 && p.y >= HeaderY - 8 && p.y < HeaderY + 76 ? Back : -1;
             for (int i = 0; i < Lines.Length; i++)
             {
                 var row = Lines[i];
@@ -92,45 +86,13 @@ namespace PirateGame
             return pen;
         }
 
-        internal static Texture2D Checkbox(bool selected)
-        {
-            const int size = 128;
-            var pixels = new Color32[size * size];
-            var pen = MenuPen();
-            pen.Ink = new Color32(61, 34, 18, 250);
-            var nib = new QuillInk(pixels,size,size,4,pen,null) { Flow = 1 };
-            nib.Curve(new(15,91), new(42,95), new(65,92), new(97,94), false,.78f);
-            nib.Curve(new(18,97), new(19,68), new(15,39), new(16,16), false,.81f);
-            nib.Curve(new(13,18), new(28,15), new(74,17), new(94,19), false,.68f);
-            nib.Curve(new(94,15), new(93,39), new(96,78), new(94,95), false,.65f);
-            if (selected)
-            {
-                nib.Curve(new(28,62), new(42,60), new(44,41), new(53,32), false,1.66f);
-                nib.Curve(new(51,29), new(72,66), new(93,97), new(121,119), false,1.16f);
-            }
-            var image = new Texture2D(size,size,TextureFormat.RGBA32,true);
-            image.SetPixels32(pixels);
-            image.Apply(true,true);
-            return image;
-        }
-
-        // Share the pause atlas layout. The last slot holds the title in place
-        // of the back arrow, and slot four is still the hover flourish.
-        static readonly (string word, float baseline, float delay, float duration)[] StartLines =
-        {
-            // Centre the pair's ink, including the tails, on the 900-point sheet.
-            ("Single Player", 419, .09f, .68f),
-            ("Multi Player", 514, .16f, .66f),
-            ("Settings", 749, .25f, .57f),
-            ("Quit", 839, .33f, .41f),
-            (null, 0, 0, .72f),
-            ("Pirate Game", 103, 0, .65f)
-        };
-
-        internal static Texture2D Prepare(Material material, float start, float finish, Rect[] startTargets = null)
+        // Slots four and five hold the leaf and back arrow. The title
+        // template also holds the heading and three multiplayer lines.
+        internal static Texture2D Prepare(Material material, float start, float finish, Rect[] startTargets = null, string address = null)
         {
             bool front = startTargets != null;
-            int count = Lines.Length + 2;
+            var title = front ? MenuLayout.Title(address) : null;
+            int count = front ? title.Length + 3 : 7;
             var atlas = new Texture2D(Width, Height * count, TextureFormat.RGBA32, true, true)
             {
                 name = front ? "Title pen paths" : "Pause pen paths", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp
@@ -140,27 +102,35 @@ namespace PirateGame
             var rects = new Vector4[count];
             var samples = new Vector4[count];
             var pen = MenuPen();
-            if (front) pen.XHeightPixels = 44;
+            Vector4 centres = default;
+            float leafOffset = 0;
             for (int i = 0; i < count; i++)
             {
-                bool back = !front && i == Lines.Length + 1;
-                bool ornament = i == Lines.Length || back;
-                // Centre the arrow on the lettering above the descending y.
-                var (word, ink, delay, duration) = front && !ornament
-                    ? (StartLines[i].word, Rect.zero, StartLines[i].delay, StartLines[i].duration)
+                bool back = i == 5, ornament = i == 4 || back, settings = i == 6;
+                int line = i >= 7 ? i-3 : i;
+                var (label, ink, delay) = settings
+                    ? (MenuLayout.Settings, new Rect(70, MenuLayout.HeaderY, SettingsWidth, 68), 0f)
                     : ornament
-                    ? (null, back ? new Rect(10, HeaderY + 4, 49, 36) : new Rect(-1, 0, 62, 55), 0f, .72f)
+                    ? (default(MenuText), back ? new Rect(10, MenuLayout.HeaderY + 4, 49, 36) : new Rect(-1, 0, 62, 55), 0f)
+                    : front
+                    ? (title[line].label, Rect.zero, title[line].delay)
                     : Lines[i];
-                pen.Seed = 1729 + 41 * i;
-                pen.Style = !front && i == Keys ? JournalHand.Script.CompactCaption : JournalHand.Script.Caption;
-                float length = ornament ? Ornament(back, pixels, arrival, pen)
-                    : new JournalHand(word, Width, Height, pen).Trace(pixels, arrival);
+                float duration = ornament ? .72f : label.Motion.BuildIn;
+                pen.XHeightPixels = i >= 8 ? 30 : front && !settings ? 44 : 52;
+                pen.Seed = 1729 + 41 * (i == 7 ? 5 : i);
+                pen.Style = settings || (!front && i == Keys) ? JournalHand.Script.CompactCaption : JournalHand.Script.Caption;
+                var hand = ornament ? null : new JournalHand(label.Text, Width, Height, pen);
+                Debug.Assert(ornament || hand.LineCount == 1 && hand.MissingCharacters == 0, label.Text);
+                float length = ornament ? Ornament(back, pixels, arrival, pen) : hand.Trace(pixels, arrival);
+                double mass = 0, moment = 0;
                 int left = Width, right = 0, bottom = Height, top = 0;
                 for (int j = 0; j < pixels.Length; j++)
                 {
                     byte coverage = pixels[j].a;
                     if (coverage == 0) continue;
                     int x = j % Width, y = j / Width;
+                    mass += coverage;
+                    moment += (y + .5) * coverage;
                     left = Mathf.Min(left, x);
                     right = Mathf.Max(right, x);
                     bottom = Mathf.Min(bottom, y);
@@ -182,15 +152,29 @@ namespace PirateGame
                     float time = delay + duration * order;
                     pixels[j] = new Color32(coverage, (byte)Mathf.RoundToInt(time * coverage), 0, 0);
                 }
-                if (front && !ornament)
+                if (front && !ornament && !settings)
                 {
                     // One scale for the title and every option. Preserve the
                     // pen's aspect ratio and let each word take its own width.
-                    const float scale = .49f;
-                    float baseline = StartLines[i].baseline;
+                    float scale = .49f * 44 / pen.XHeightPixels * label.Scale / 2;
+                    float baseline = title[line].baseline;
                     float above = top + 1 - (Height - pen.XHeightPixels * 3.6f);
                     ink = new Rect(74, baseline - above*scale, (right + 1 - left)*scale, (top + 1 - bottom)*scale);
-                    if (i < Lines.Length) startTargets[i] = new Rect(0, baseline - 62, ink.xMax + 16, 90);
+                    if (i < Lines.Length || i == 10)
+                        startTargets[i == 10 ? TitleDrawing.Cancel : i] = new Rect(0, baseline - 62, ink.xMax + 16, 90);
+                }
+                // Balance the actual ink, not the bounding box. Tall capitals
+                // and trailing loops only contribute their share of the weight.
+                if (i <= 4 || i == 10)
+                {
+                    float centre = ink.height * (top + 1 - (float)(moment / mass)) / (top + 1 - bottom);
+                    if (i < 4) centres[i] = centre;
+                    else if (i == 4)
+                    {
+                        leafOffset = ink.height * .5f - centre;
+                        centres += Vector4.one * leafOffset;
+                    }
+                    else material.SetFloat("_CancelCenter", centre + leafOffset);
                 }
                 atlas.SetPixels32(0, i * Height, Width, Height, pixels);
                 rects[i] = new Vector4(ink.x, ink.y, ink.width, ink.height);
@@ -201,9 +185,9 @@ namespace PirateGame
             material.SetTexture("_Letters", atlas);
             material.SetVectorArray("_InkRect", rects);
             material.SetVectorArray("_InkSample", samples);
-            material.SetVector("_LeafCenters", LeafCenters);
+            material.SetVector("_LeafCenters", centres);
             material.SetVector("_Quill", new Vector4(1f / Width, 1f / atlas.height, start, finish - start));
-            material.SetFloat("_HeaderY", HeaderY);
+            material.SetFloat("_HeaderY", MenuLayout.HeaderY);
             return atlas;
         }
     }

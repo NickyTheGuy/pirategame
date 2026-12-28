@@ -244,11 +244,13 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 ## Main menu
 
-The title camera drifts along the cays west of Puerto Alondra. The wave strokes follow the ocean mesh. The palms are part of the title illustration and disappear when the voyage starts. The director chose the same lettering size for **Pirate Game** and the four actions. **Single Player** and **Multi Player** are centred vertically as a pair. **Settings** and **Quit** sit in the bottom left, aligned with the title and play choices. **Multi Player** waits for the crew server. Cancel or press **Esc** to return.
+The title camera drifts along the cays west of Puerto Alondra. The wave strokes follow the ocean mesh. The palms are part of the title illustration and disappear when the voyage starts. The director chose the same lettering size for **Pirate Game** and the four actions. **Single Player** and **Multi Player** are centred vertically as a pair. **Settings** and **Quit** sit in the bottom left, aligned with the title and play choices. **Multi Player** shows **Waiting for Server** and the server IP address. Choose **Cancel** or press **Esc** to return.
 
-The director moved **Fullscreen** to **Settings**. The checkmarks sit left of their labels. **Adjust** opens the same controls during play. Back and **Esc** return to the menu you came from. The server controls knockback in co-op.
+The director chose the same transition for both play modes. The title stays a title. The island drawing fades to bare paper, then the game draws the live view of the deck and fills in the colour. Look around during the reveal to see the lines follow the camera. Direct test launches with `-solo` or `-connect` bypass the menu.
 
-Mac playtests covered the title at 960 × 540, 1440 × 900 and 1920 × 900, switching fullscreen on and off, both routes to settings, cancelling a connection and starting solo. Two clients also joined a local dedicated server and passed the sprint test. Windows rendering still needs a playtest.
+The director moved **Fullscreen** to **Settings**. The checkmarks sit left of their labels. **Adjust** opens the same two columns during play. Hover over a box or its label to draw more ink into both. Click either to change the setting. The stroke thickens as it settles and retraces backwards when cleared. The director requested 30% lighter outlines, full-strength checkmarks and 20% tighter checkbox rows. Click the arrow or the heading, or press **Esc**, to return. In co-op, **Knockback** shows the server setting at 30% opacity. The disabled row ignores hovering and clicks. The roster carries the value for display only. Clients assume the default of on with older servers that omit it.
+
+Mac playtests covered the title at 960 × 540, 1440 × 900 and 1920 × 900, switching fullscreen on and off, both routes to settings, reversing a check, cancelling a connection and pausing during the deck reveal. Hovering a box or its label produced identical captures. Both targets toggled settings in each column. Two clients joined a local dedicated server through the waiting screen and opened **Adjust**. With knockback on and off, both clients showed the server value and ignored clicks on the dimmed row. Windows rendering still needs a playtest.
 
 ## Handwritten pause preview
 
@@ -256,7 +258,7 @@ Press **Esc** while walking, at a cannon or at the helm. If the pack, sea chest 
 
 The director chose the [journal hand](journal-hand.md) for the labels, edge flourish, back arrow and both columns of shortcuts. Hover over any label to draw the leaf from the left margin and let the strokes take up more ink. Move away and the lettering settles back to its original weight. A click takes effect when released over the same item.
 
-**Carry On** resumes play. **Abandon** quits the application immediately on release. **Adjust** opens the same settings as the start screen. **Keys** retracts the scene drawing and writes the heading again at the top of the same sheet. It pairs the Settings controls and island survey shortcuts with their actions. The list is read-only. Click the arrow or the heading, or press **Esc**, to restore the drawing. In multiplayer the page stays local and the voyage continues.
+**Carry On** resumes play. **Abandon** quits the application immediately on release. **Adjust** opens the same settings as the start screen. **Keys** retracts the scene drawing and writes the heading again at the top of the same sheet. It lists keyboard, mouse and island survey controls. Shortcuts appear only on **Keys**. The list is read-only. Click the arrow or the heading, or press **Esc**, to restore the drawing. In multiplayer the page stays local and the voyage continues.
 
 After the first hover and shortcut captures, the director chose about 40% less extra ink on hover and 10% tighter pair spacing. The print trial felt like a different writer, so the four main labels and the Keys sheet share a calligraphic hand. On review, the director asked for gentler curves and more even lettering in the smaller pairs.
 

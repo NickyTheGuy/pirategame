@@ -22,14 +22,12 @@ namespace PirateGame
         const float SettleSeconds = 2;
         const float Finish = DrawSeconds + SettleSeconds * Speed;
         const float ReturnSeconds = .62f;
-        const float KeysTurnSeconds = .74f;
-        const float KeysWriteSeconds = 1.48f, KeysBackSeconds = 1.02f;
-        const float BleedSeconds = .29f, RecedeSeconds = .38f;
-        const float PaperHeight = 900;
+        const float PaperHeight = MenuLayout.Height;
         const float StrokeSpacing = 28;
 
         readonly Material pen = new(Resources.Load<Shader>("PauseDrawing"));
-        readonly Texture2D letters, keys;
+        readonly Texture2D letters;
+        readonly MenuSheet sheet;
         readonly DeckSession deck;
         // Private randomness never consumes a roll from gameplay.
         readonly System.Random variations = new();
@@ -41,12 +39,9 @@ namespace PirateGame
         RenderTexture marks, hatches;
         Camera eyes;
         float elapsed, lift;
-        float keysTime, backHover;
-        float Turn => Mathf.Clamp01(keysTime / KeysTurnSeconds);
-        Vector4 hover, keyColumns;
+        Vector4 hover;
         int pressed = -1;
-        internal bool ReadingKeys { get; private set; }
-        bool captured, panel;
+        bool captured;
         public bool ReadyToPlay => lift >= .5f;
 
         // Blend a straight ramp with smoothstep. Keep the pen moving at the
@@ -55,41 +50,28 @@ namespace PirateGame
         static float PenClock(float time) =>
             time < DrawSeconds ? DrawSeconds * Ease(time / DrawSeconds) : time;
 
-        internal void Back()
-        {
-            ReadingKeys = false;
-            pressed = -1;
-        }
-
         internal int Pointer(Vector2 pixel, bool down, bool up, bool active)
         {
-            var p = new Vector2(pixel.x, Screen.height - pixel.y) * (PaperHeight / Screen.height);
-            bool ready = ReadingKeys ? Turn >= .8f : Turn <= .08f;
-            int target = active && ready && page != null && lift == 0 ?
-                PauseLettering.Hit(p, ReadingKeys, keyColumns.x, PenClock(elapsed) - PenClock(LetterStartSeconds * Speed)) : -1;
+            var p = MenuLayout.Point(pixel);
+            int target = active && page != null && lift == 0 ?
+                PauseLettering.Hit(p, PenClock(elapsed) - PenClock(LetterStartSeconds * Speed)) : -1;
             if (!active || down) pressed = target;
             int clicked = up && pressed == target ? target : -1;
             if (up) pressed = -1;
-            if (clicked == PauseLettering.Keys) ReadingKeys = true;
-            if (clicked == PauseLettering.Back) Back();
             // Each word has its own capillary spread so a quick change of
             // target lets one recede while the next one is still filling.
-            float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
-            float Wet(float value, bool on) =>
-                Mathf.MoveTowards(value, on ? 1 : 0, dt / (on ? BleedSeconds : RecedeSeconds));
             for (int i = 0; i < 4; i++)
-                hover[i] = Wet(hover[i], i == target);
-            backHover = Wet(backHover, target == PauseLettering.Back);
+                hover[i] = InkMotion.Hover.Advance(hover[i], i == target, InkMotion.Delta);
             pen.SetVector("_Hover", hover);
-            pen.SetFloat("_BackHover", backHover);
             return clicked;
         }
 
-        public PauseDrawing(DeckSession deck, (string action, string key)[] bindings)
+        public PauseDrawing(DeckSession deck, MenuSheet sheet)
         {
             this.deck = deck;
             letters = PauseLettering.Prepare(pen, PenClock(LetterStartSeconds * Speed), Finish);
-            keys = PauseKeys.Prepare(pen, bindings);
+            this.sheet = sheet;
+            sheet.Bind(pen);
             pen.SetVector("_PaperFade", new Vector4(PaperStartSeconds, PenClock(DrawSeconds - PaperLeadSeconds * Speed), 0, 0));
             blotAngle = (float)variations.NextDouble()*2*Mathf.PI;
             renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing;
@@ -98,7 +80,7 @@ namespace PirateGame
 
         // Freeze the exact page being shown while the live camera is revealed.
         // Reversing the lift restores that page, then continues the original strokes.
-        public bool Show(bool returning, bool settings)
+        public bool Show(bool returning)
         {
             if (returning && page == null) return false;
             if (!eyes)
@@ -116,19 +98,9 @@ namespace PirateGame
             }
             if (!captured) return true;
             float step = Mathf.Min(Time.unscaledDeltaTime, .05f);
-            // Reverse from the current stroke, even if Back interrupts the list.
-            // The last rows keep soaking after the scene and heading have stopped.
-            float lastTurn = Turn;
-            keysTime = ReadingKeys ? Mathf.Min(KeysWriteSeconds, keysTime + step)
-                : Mathf.Max(0, keysTime - step * KeysWriteSeconds / KeysBackSeconds);
-            // Ease the entire sheet on the same reversible clock. Retain a
-            // little motion at either end so Back starts drawing out ink at once.
-            float t = keysTime / KeysWriteSeconds;
-            pen.SetFloat("_ListProgress", Mathf.Lerp(t, Mathf.SmoothStep(0, 1, t), .84f));
-            if (elapsed >= Finish && lastTurn == Turn && panel == settings) return true;
-            panel = settings;
-            pen.SetFloat("_Panel", panel ? 1 : 0);
-            pen.SetFloat("_Turn", Turn);
+            float lastTurn = sheet.Turn;
+            sheet.Step(pen);
+            if (elapsed >= Finish && lastTurn == sheet.Turn) return true;
             var previous = RenderTexture.active;
             // A slow capture frame should not skip the start of the color drain.
             if (page == null) Sketch();
@@ -180,8 +152,7 @@ namespace PirateGame
             desc.colorFormat = page.rt.graphicsFormat;
             data.cameraColor = graph.CreateTexture(desc);
             float width = PaperHeight * eyes.pixelWidth / eyes.pixelHeight;
-            keyColumns = PauseKeys.Columns(width);
-            pen.SetVector("_KeyColumns", keyColumns);
+            sheet.Layout(pen, width);
             pen.SetVector("_Lift", new Vector4(scale.x, scale.y, Ease(lift), width));
             if (lift == 0)
             {
@@ -295,8 +266,8 @@ namespace PirateGame
             RenderPipelineManager.beginCameraRendering -= Enqueue;
             eyes = null;
             captured = false;
-            Back();
-            elapsed = lift = keysTime = backHover = 0;
+            pressed = -1;
+            elapsed = lift = 0;
             hover = Vector4.zero;
             ReleaseSource();
             pen.SetTexture("_Page", null);
@@ -308,7 +279,6 @@ namespace PirateGame
         {
             Close();
             Object.Destroy(letters);
-            Object.Destroy(keys);
             Object.Destroy(pen);
         }
     }

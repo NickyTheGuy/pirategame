@@ -107,7 +107,8 @@ namespace PirateGame
         // The local player can move again while the last of the ink is lifting.
         internal bool Resuming { get; set; }
         internal bool DrawingVisible => (paused || Resuming) && !InventoryOpen;
-        internal bool MenuVisible => InMenu || Resuming;
+        internal bool Arriving { get; set; }
+        internal bool MenuVisible => InMenu || Resuming || Arriving;
         internal bool DebugShotGuide { get; set; } // Local display only, reset on application exit.
         bool atStation;
         internal PatrolRange Range { get; private set; }
@@ -240,7 +241,7 @@ namespace PirateGame
             EndTitleView();
             if (windward) { windward.EndSurvey(); windward.gameObject.SetActive(false); }
             if (view) view.SetArchipelago(null);
-            Playing = solo = InMenu = Resuming = atStation = false;
+            Playing = solo = InMenu = Resuming = Arriving = atStation = false;
             Hull = new HullDamage();
             damageTest = null;
             remoteStroke = nextDrill = 0;

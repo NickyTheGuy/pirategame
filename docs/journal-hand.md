@@ -12,6 +12,14 @@ The hand uses original cubic paths and simulated pen pressure. [Muse-CGH](https:
 
 The default slant, ink weight and amount of variation describe a journal entry. The [pause menu](red-jackal.md#handwritten-pause-preview) sets `pen.Style` to `JournalHand.Script.Caption` for closely joined labels with a broad nib. The Keys heading and shortcut pairs use `JournalHand.Script.CompactCaption` for shorter strokes and open tails. Extra space between small letters keeps the settled ink legible. The journal preview retains its original hand.
 
+## Handwritten menu pages
+
+[MenuText](../Assets/Scripts/MenuText.cs) assigns each label a role. The role selects body, section or display size and an animation with separate build-in and build-out times. Edit the shared `InkMotion` values to change every instance together. The leaf and label share the hover clock. The renderer centres the leaf using the distribution of ink in both the ornament and the word.
+
+Use `MenuLayout.Title` for the start and connection screens. `MenuLayout.Pairs` lays out shortcut pairs and `MenuLayout.Groups` lays out settings. [MenuSheet](../Assets/Scripts/MenuSheet.cs) manages the shared transition, back action, checkmarks and row hit areas. Keep the settings getters tied to the live game values so a keyboard shortcut such as F11 also updates the ink.
+
+The [shader](../Assets/Resources/PauseDrawing.shader) reads the time the nib first touched each point. A shared page clock draws the sheet from the upper left. A separate clock for each check lets a second click reverse it mid-stroke without redrawing the box.
+
 ## Use in game code
 
 ```csharp

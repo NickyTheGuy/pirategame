@@ -1,0 +1,161 @@
+using System;
+using UnityEngine;
+
+namespace PirateGame
+{
+    // One reversible page turn for Keys, Settings and Adjust. The live
+    // values stay with the game, only the ink has a lifetime of its own.
+    internal sealed class MenuSheet
+    {
+        const int Rows = 9, Knockback = 7;
+        const int None = -1, BackTarget = -2;
+        readonly DeckSession deck;
+        readonly PauseKeys ink;
+        readonly (MenuText label, Func<bool> read, Action toggle)[] rows;
+        readonly Vector4[] marks = new Vector4[Rows * 2];
+        Vector4 columns;
+        int pressed = None;
+        float list, backHover, retreat = 1;
+        bool settings;
+        internal bool Open { get; private set; }
+        internal bool Visible => Open || list > 0 || Turn > 0 || retreat < 1;
+        internal bool Written => Open && list >= 1 && Turn >= 1;
+        internal float Turn { get; private set; }
+        bool Multiplayer => deck.Playing && !deck.IsSolo;
+
+        internal MenuSheet(DeckSession deck, Action fullscreen)
+        {
+            this.deck = deck;
+            var m = deck.Melee;
+            rows = new (MenuText, Func<bool>, Action)[]
+            {
+                (new MenuText("Display", MenuRole.Section), null, null),
+                (new MenuText("Fullscreen"), () => Screen.fullScreen, fullscreen),
+                (new MenuText("Cannon guide (debug)"), () => deck.DebugShotGuide, () => deck.DebugShotGuide = !deck.DebugShotGuide),
+                (new MenuText("Camera kick"), () => m.Camera, () => m.Camera = !m.Camera),
+                (new MenuText("Melee", MenuRole.Section), null, null),
+                (new MenuText("Hitstop"), () => m.Hitstop, () => m.Hitstop = !m.Hitstop),
+                (new MenuText("Directional reactions"), () => m.Reactions, () => m.Reactions = !m.Reactions),
+                (new MenuText("Knockback"), () => Multiplayer ? deck.ServerKnockback : m.Knockback,
+                    () => m.Knockback = !m.Knockback),
+                (new MenuText("Input buffer (0.15 s)"), () => m.Buffer, () => m.Buffer = !m.Buffer),
+
+                (new MenuText("Effects", MenuRole.Section), null, null),
+                (new MenuText("Block and parry sparks"), () => m.Sparks, () => m.Sparks = !m.Sparks),
+                (new MenuText("Blade trails"), () => m.Trails, () => m.Trails = !m.Trails),
+                (new MenuText("Blood and cuts"), () => m.Blood, () => m.Blood = !m.Blood),
+                (new MenuText("Melee sounds", MenuRole.Section), null, null),
+                (new MenuText("Flesh hit"), () => m.Flesh, () => m.Flesh = !m.Flesh),
+                (new MenuText("Blade clash"), () => m.Blade, () => m.Blade = !m.Blade),
+                (new MenuText("Miss"), () => m.Miss, () => m.Miss = !m.Miss)
+            };
+            ink = new PauseKeys(Array.ConvertAll(rows, row => row.label));
+        }
+
+        internal void Bind(Material pen)
+        {
+            ink.Bind(pen);
+            pen.SetVector("_OptionLayout", MenuLayout.Groups.Metrics(Rows));
+            pen.SetFloat("_OptionRows", Rows);
+            pen.SetFloat("_LabelInset", MenuLayout.LabelInset);
+        }
+
+        // Pick against the exact margins of the last rendered sheet. A
+        // camera target can have a different aspect ratio from the window.
+        internal void Layout(Material pen, float width)
+        {
+            columns = MenuLayout.Columns(width);
+            pen.SetVector("_KeyColumns", columns);
+        }
+
+        internal void Show(bool options)
+        {
+            if (Open) return;
+            settings = options;
+            Open = true;
+            pressed = None;
+            if (!settings) return;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                bool disabled = (i == Knockback && Multiplayer) || (i == 1 && Application.isEditor);
+                float check = rows[i].read == null ? -1 : rows[i].read() ? 1 : 0;
+                marks[i] = new Vector4(i, check, 0, disabled ? -1 : rows[i].label.Scale);
+            }
+        }
+
+        internal void Back()
+        {
+            Open = false;
+            pressed = None;
+        }
+
+        internal void Reset()
+        {
+            Back();
+            list = Turn = backHover = 0;
+            retreat = 1;
+        }
+
+        int Hit(Vector2 p)
+        {
+            if (!Open || Turn < .5f) return None;
+            if (p.y >= MenuLayout.HeaderY - 8 && p.y < MenuLayout.HeaderY + 76 &&
+                p.x >= columns.x - 70 && p.x < columns.x + (settings ? PauseLettering.SettingsWidth : 153) + 14)
+                return BackTarget;
+            if (!settings) return None;
+            int col = p.x >= columns.y ? 1 : 0;
+            float x = p.x - columns[col];
+            if (x < -8 || x > columns.z) return None;
+            int row = MenuLayout.Groups.RowAt(p.y, Rows);
+            if (row < 0) return None;
+            int index = col * Rows + row;
+            if (marks[index].y < 0 || marks[index].w <= 0) return None;
+            if (x > MenuLayout.LabelInset + ink.OptionWidth(index) + 14) return None;
+            // Do not toggle an invisible line while the pen is still crossing the sheet.
+            if (Progress < .17f + .22f * col + .029f * row) return None;
+            return index;
+        }
+
+        internal void Pointer(Vector2 pixel, bool down, bool up, bool active)
+        {
+            var p = MenuLayout.Point(pixel);
+            int target = active ? Hit(p) : None;
+            if (!active || down) pressed = target;
+            if (up && target == pressed)
+            {
+                if (target == BackTarget) Back();
+                else if (target >= 0) rows[target].toggle();
+            }
+            if (up) pressed = None;
+            float dt = InkMotion.Delta;
+            backHover = InkMotion.Hover.Advance(backHover, target == BackTarget, dt);
+            if (!settings) return;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (marks[i].y < 0 || marks[i].w == 0) continue;
+                bool on = rows[i].read();
+                marks[i].y = InkMotion.Check.Advance(marks[i].y, on, dt);
+                marks[i].z = InkMotion.Hover.Advance(marks[i].z, i == target, dt);
+            }
+        }
+
+        float Progress => InkMotion.Ease(list);
+        internal void Step(Material pen)
+        {
+            float dt = InkMotion.Delta;
+            var heading = settings ? MenuLayout.Settings : MenuLayout.Keys;
+            Turn = heading.Motion.Advance(Turn, Open, dt);
+            list = InkMotion.List.Advance(list, Open, dt);
+            if (Open || Turn < .48f)
+                retreat = InkMotion.Action.Advance(retreat, !Open, dt);
+            pen.SetFloat("_Retreat", retreat);
+            pen.SetFloat("_Turn", Turn);
+            pen.SetFloat("_ListProgress", Progress);
+            pen.SetFloat("_BackHover", backHover);
+            pen.SetFloat("_Settings", settings ? 1 : 0);
+            if (settings && Visible) pen.SetVectorArray("_OptionState", marks);
+        }
+
+        internal void Dispose() => ink.Dispose();
+    }
+}
