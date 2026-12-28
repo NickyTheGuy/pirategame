@@ -9,7 +9,7 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         readonly bool boardingTest=HasFlag("-boardingTest");
-        readonly bool boardingFlood=HasFlag("-boardingFlood");
+        readonly bool boardingFlood=HasFlag("-boardingTest") && HasFlag("-boardingFlood");
         readonly bool pairedBoardingTest=HasFlag("-pairedBoardingTest") || HasFlag("-soloBoardingTest");
         readonly int drillPost=HasFlag("-forwardRack") ? 1 : 0;
         readonly int drillSide=HasFlag("-portBoarding") ? -1 : 1;
@@ -94,6 +94,12 @@ namespace PirateGame
             {
                 Verify(!ApplyGrapple(fight.Captain,false),"duplicate grapple");
                 Verify(Range.Brigs[0].Boarded && sailing.Ship.Pilot==0,"stations released");
+                if(boardingFlood)
+                {
+                    Verify(Hull.Water>0 && Hull.Inflow==0,"standing water at the grapple");
+                    BreachTarget(0);
+                    BreachTarget(2);
+                }
                 trialStep++;
             }
             if(trialStep==2 && fight.Stage==Phase.Storm && fight.Clock>=5.25f)
@@ -142,6 +148,7 @@ namespace PirateGame
             if(trialStep==3 && !fight.Active)
             {
                 Verify(!Range.Brigs[0].Boarded,"cast off");
+                if(boardingFlood) Verify(Range.Brigs[2].WaterLevel>0,"another ship kept flooding");
                 // Stage a fresh pair for the independent port-side defeat drill.
                 for(int i=0;i<2;i++)
                     if(Watch.Poses[i].Health.Dead)
@@ -795,6 +802,7 @@ namespace PirateGame
             Simulate(.02f);
             int ship=2*tier+1;
             Verify(ApplyGrapple(LocalId,false) && fight.Ship==ship,"moving target "+ship);
+            var shots=System.Array.ConvertAll(Enemy.Guns,gun=>gun.Shot);
             var anchor=Range.Brigs[ship].Position;
             var start=Range.Watch[ship][1].Feet;
             Simulate(.02f);
@@ -802,7 +810,7 @@ namespace PirateGame
             for(int j=0;j<1400 && !fight.Bridged;j++) Simulate(.02f);
             Verify(fight.Bridged && Range.Brigs[ship].Position==anchor,"held alongside "+ship);
             for(int g=PatrolBattery.Start(tier);g<PatrolBattery.Start(tier+1);g++)
-                Verify(Enemy.Guns[g].Shot==0,"moving battery held "+g);
+                Verify(Enemy.Guns[g].Shot==shots[g],"no new shot after grapple "+g);
             var defenders=Range.Watch[ship];
             int ready=0;
             foreach(var guard in defenders) if(guard.Action==TaskAtSea.Kneel) ready++;

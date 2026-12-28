@@ -59,7 +59,7 @@ namespace PirateGame
         {
             ref var trip=ref trips[i];
             if(cargo.Load(CrewWatch.Id(i))!=null) return false;
-            if(trip.AfterCastOff!=0 || Hull.Lost || Hull.Inflow>0 ||
+            if(trip.AfterCastOff!=0 || Hull.Lost || Hull.Inflow>0 || Hull.Water>0 && Watch.AssignedToRepairs(i) ||
                 fight.Active && (fight.Stage!=Boarding.Phase.Victory || fight.Recalling || SaveShip ||
                     fight.Clock<Boarding.CheerSeconds || advance[i]!=0 || trip.Goal!=Stop.Board))
             {
@@ -212,7 +212,7 @@ namespace PirateGame
                 EndDelivery(i);
                 return false;
             }
-            if(Hull.Inflow>0 || trip.Goal==Stop.Board)
+            if(Hull.Inflow>0 || Hull.Water>0 && Watch.AssignedToRepairs(i) || trip.Goal==Stop.Board)
             {
                 StopDelivery(i);
                 return false;

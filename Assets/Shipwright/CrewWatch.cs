@@ -207,6 +207,10 @@ namespace PirateGame.Shipwright
         static bool Arrived(Vector3 a,Vector3 b) => (a-b).sqrMagnitude<.0025f;
         bool Walk(Worker w,ref WatchPose pose,int dest,int empty,float dt,float speed=WalkSpeed)
         {
+            // A second hand leaving the bilge can sidestep off the bottom
+            // tread. Re-enter at the foot instead of walking under the stairs.
+            if(w.step==7 && pose.Feet.y==Hold && !DeckLayout.Opening(pose.Feet.x,pose.Feet.z))
+                w.step=10;
             if(Arrived(pose.Feet,Stops[w.step]))
             {
                 if (w.step==dest) return false;

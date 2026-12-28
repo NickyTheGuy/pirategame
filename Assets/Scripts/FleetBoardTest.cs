@@ -125,6 +125,13 @@ namespace PirateGame
                         bailed|=Watch.Poses[0].Action==TaskAtSea.Bail;
                     }
                     Verify(bailed && Hull.Water==0 && fight.Stage==Phase.Storm,"pumped dry during combat T"+tier);
+                    // A required carrier has a return trip from the hold before crossing.
+                    if(Carrier(0))
+                    {
+                        for(int n=0;n<400 && advance[0]==0;n++) Simulate(.02f);
+                        Verify(advance[0]>0,"shipwright returned to the boarding party");
+                    }
+                    Debug.Log($"PG-Test T{tier} pumped dry in combat, carrier {Carrier(0)}");
                 }
                 Simulate(.02f);
                 var guards=Range.Watch[ship];
