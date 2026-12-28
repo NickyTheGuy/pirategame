@@ -59,9 +59,11 @@ The script stages assets, packages and settings under `~/ChatGPT/Pirate Game/run
 
 With the game closed, run `./Tools/Mac.command play -solo -frameTest` to measure frame pacing. Each view warms up for three seconds, then samples eight seconds on deck or at the cannon. The player writes resolution, cursor state, average FPS and frame-time percentiles to `player.log` and exits. Keep the game in focus. Add `-uncapped` to compare with display sync off.
 
-## Windows setup
+### App artwork
 
-The Windows build commands use the [transparent compass](Assets/CompassRose.png) on its own. The project’s Blender render follows the Red Jackal deck rose in [ShipInlays](Assets/Shipwright/Editor/ShipInlays.cs) with a deeper walnut face and a wider gold bezel. The render uses original procedural materials and shares the project’s redistribution terms.
+The director supplied the [Icon Composer package](Pirate%20Game.icon) and [ICNS](Tools/PlayerIcon.icns) based on the Blender render of the [Red Jackal deck rose](Assets/Shipwright/Editor/ShipInlays.cs). With Xcode 26 or later selected, the Unity Mac build runs `actool` to compile the layered icon before signing. No Xcode project is needed. Older systems and builds with only the command line tools use the ICNS. Windows builds use the [1024-pixel PNG](Assets/CompassRose.png) extracted from the same ICNS.
+
+## Windows setup
 
 1. Install Git LFS and run `git lfs install` before cloning. For an existing checkout run `git lfs pull` too.
 2. In Unity Hub install [**6000.7.1f1 (Unity 6.7 LTS)**](https://unity.com/releases/editor/whats-new/6000.7.1f1) with **Windows Dedicated Server Build Support**. Add the repository root as a project. Unity restores the pinned packages on first import.
