@@ -34,7 +34,7 @@ namespace PirateGame
             root.SetActive(true);
         }
 
-        void Start()
+        System.Collections.IEnumerator Start()
         {
             Application.runInBackground = true;
             var args = Environment.GetCommandLineArgs();
@@ -48,7 +48,7 @@ namespace PirateGame
                 !ushort.TryParse(Option(args, "-port", "7777"), out port) || port == 0)
             {
                 Fail("Expected IPv4 address and port 1-65535");
-                return;
+                yield break;
             }
 
             transport = (UnityTransport)network.NetworkConfig.NetworkTransport;
@@ -62,21 +62,49 @@ namespace PirateGame
                 if (!network.StartServer())
                 {
                     Fail("Unable to start server");
-                    return;
+                    yield break;
                 }
-                deck.Begin(network);
-                deck.RegisterMessages();
-                Debug.Log($"Voyage listening on {Endpoint}");
-                return;
             }
 
-            deck.Begin(network);
+            bool solo = Array.IndexOf(args, "-solo") >= 0;
+            bool connect = Array.IndexOf(args, "-connect") >= 0 || Application.isBatchMode;
+            bool graphical = !server && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+            bool opening = graphical && !solo && !connect && !Application.isEditor;
+            VoyageMenu menu = null;
+            if (opening)
+            {
+                menu = gameObject.AddComponent<VoyageMenu>();
+                menu.Initialize(this, true);
+            }
+
+            // Only a normal title launch yields. Direct launches and servers
+            // finish the exact same setup before their first simulation tick.
+            const double frameBudget = .007;
+            double deadline = Time.realtimeSinceStartupAsDouble + frameBudget;
+            foreach (var step in deck.Begin(network, opening))
+            {
+                if (!opening || (step == null && Time.realtimeSinceStartupAsDouble < deadline)) continue;
+                yield return step;
+                deadline = Time.realtimeSinceStartupAsDouble + frameBudget;
+            }
+            if (server)
+            {
+                deck.RegisterMessages();
+                Debug.Log($"Voyage listening on {Endpoint}");
+                yield break;
+            }
+
             transport.ConnectTimeoutMS = 500;
             transport.MaxConnectAttempts = 8;
-            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+            if (opening)
+            {
+                while (!menu.InkReady) yield return null;
+                menu.FinishOpening();
+            }
+            else if (graphical)
                 gameObject.AddComponent<VoyageMenu>().Initialize(this);
-            if (Array.IndexOf(args, "-solo") >= 0) deck.Play(true);
-            else if (Array.IndexOf(args, "-connect") >= 0 || Application.isBatchMode) Join();
+            if (solo) deck.Play(true);
+            else if (connect) Join();
         }
 
         public void Join()

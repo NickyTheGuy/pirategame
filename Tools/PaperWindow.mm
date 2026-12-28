@@ -98,7 +98,6 @@ static NSImage *Watercolour(int i, CGFloat radius) {
 }
 
 @interface PGPaper : NSView {
-    NSPoint dragAnchor;
     NSRect circles[3];
     NSRect positions[3];
     NSImage *pigments[3];
@@ -139,18 +138,11 @@ static NSImage *Watercolour(int i, CGFloat radius) {
 }
 
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (BOOL)mouseDownCanMoveWindow { return NO; }
+- (BOOL)mouseDownCanMoveWindow { return YES; }
 - (void)mouseDown:(NSEvent *)event {
     if (event.clickCount==2) [self.window zoom:self];
-    dragAnchor = event.locationInWindow;
-}
-
-- (void)mouseDragged:(NSEvent *)event {
-    NSWindow *w = self.window;
-    NSRect box = w.frame;
-    box.origin.x += event.locationInWindow.x-dragAnchor.x;
-    box.origin.y += event.locationInWindow.y-dragAnchor.y;
-    [w setFrameOrigin:[w constrainFrameRect:box toScreen:nil].origin];
+    // Fallback for a player view that cannot opt out of background dragging.
+    else if (!self.window.movableByWindowBackground) [self.window performWindowDragWithEvent:event];
 }
 
 - (void)fade:(CGFloat)value {
@@ -328,10 +320,14 @@ extern "C" int PGFullscreenArea(int *width, int *height) {
 }
 
 static BOOL CanFocus(NSWindow *, SEL) { return YES; }
+static BOOL GameCanMoveWindow(NSView *, SEL) { return NO; }
 
 static void FitPlayer(NSNotification *notification) {
     NSWindow *w = notification.object;
     static bool fitting = false;
+    // Unity first positions the window before showing it. Subsequent moves
+    // need no layout. Display and backing-scale changes have their own events.
+    if (frame.window == w && [notification.name isEqualToString:NSWindowDidMoveNotification]) return;
     if (fitting || ![w.contentView.layer isKindOfClass:CAMetalLayer.class] ||
         !w.contentView.superview || w.class == NSWindow.class) return;
     fitting = true;
@@ -362,6 +358,15 @@ static void FitPlayer(NSNotification *notification) {
         NSRect box = [w contentRectForFrameRect:w.frame];
         w.styleMask &= ~NSWindowStyleMaskTitled;
         w.movable = YES;
+        // Let AppKit register the drag region with WindowServer before the
+        // splash fades. Starting a drag needn't wait for Unity's first frame.
+        // The transparent player view inherits YES from NSView. Exclude its
+        // rectangle just like the three buttons, leaving only the title strip.
+        SEL drag = @selector(mouseDownCanMoveWindow);
+        if (w.contentView.class != NSView.class)
+            class_addMethod(w.contentView.class,drag,(IMP)GameCanMoveWindow,
+                method_getTypeEncoding(class_getInstanceMethod(NSView.class,drag)));
+        w.movableByWindowBackground = !w.contentView.mouseDownCanMoveWindow;
         w.opaque = NO;
         w.backgroundColor = NSColor.clearColor;
         [w setFrame:box display:NO];

@@ -61,7 +61,7 @@ With the game closed, run `./Tools/Mac.command play -solo -frameTest` to measure
 
 ### App artwork
 
-The director supplied the [Icon Composer package](Pirate%20Game.icon) and [ICNS](Tools/PlayerIcon.icns) based on the Blender render of the [Red Jackal deck rose](Assets/Shipwright/Editor/ShipInlays.cs). With Xcode 26 or later selected, the Unity Mac build runs `actool` to compile the layered icon before signing. No Xcode project is needed. Older systems and builds with only the command line tools use the ICNS. Windows builds use the [1024-pixel PNG](Assets/CompassRose.png) extracted from the same ICNS.
+The director supplied the [Icon Composer package](Pirate%20Game.icon) and [ICNS](Tools/PlayerIcon.icns) based on the Blender render of the [Red Jackal deck rose](Assets/Shipwright/Editor/ShipInlays.cs). With Xcode 26 or later selected, the Unity Mac build runs `actool` to compile the layered icon before signing. No Xcode project is needed. Older systems and builds with only the command line tools use the ICNS. Windows builds use the director’s separate [transparent compass PNG](Assets/CompassRose.png), supplied as `Frame.png` at 962 × 962 pixels.
 
 ## Windows setup
 

@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using PirateGame.Shipwright;
+using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -18,7 +20,7 @@ namespace PirateGame.Gunnery
         internal bool Moored(int index) => mooredDrill || index % 2 == 0;
         readonly Scene scene;
         readonly PhysicsScene geometry;
-        internal readonly JackalTarget JackalHull;
+        internal JackalTarget JackalHull { get; private set; }
 
         static int ShipLayer(int index) => 24 + index;
         static int SparLayer(int tier) => 16 + tier;
@@ -58,6 +60,27 @@ namespace PirateGame.Gunnery
             scene = SceneManager.CreateScene("Brig shot queries", new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             geometry = scene.GetPhysicsScene();
             for (int i=0; i<planks.Length; i++) planks[i] = new PlankDamage();
+        }
+
+        struct CookMeshes : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<EntityId> Meshes;
+            public void Execute(int index) => Physics.BakeMesh(Meshes[index], false);
+        }
+
+        JobHandle cooking;
+        NativeArray<EntityId> cookingMeshes;
+
+        void FinishCooking()
+        {
+            if (!cookingMeshes.IsCreated) return;
+            cooking.Complete();
+            cookingMeshes.Dispose();
+        }
+
+        internal IEnumerable<object> Build(bool opening)
+        {
+            var parts = new List<(MeshFilter part, int tier, Mesh mesh)>();
             for (int tier=0; tier<3; tier++)
             {
                 var target = Model(tier*2);
@@ -74,26 +97,61 @@ namespace PirateGame.Gunnery
                         mesh.name.Contains("gaff, boom") || mesh.name.StartsWith("Bowsprit") ||
                         mesh.name.EndsWith("barrel pitch") || mesh.name.EndsWith("carriage") ||
                         mesh.name.StartsWith("Spritsail") || mesh.name.Contains("chainplates"))
-                        Timber(mesh,tier);
+                    {
+                        var source = TimberMesh(mesh);
+                        if (source) parts.Add((mesh,tier,source));
+                    }
+                    yield return null;
                 }
             }
+            // Build the intact sail surfaces before binding any colliders.
+            // Later damage still changes only the struck ship's own mesh.
             for (int i = 0; i < Brigs.Length; i++)
             for (int p = 0; p < 6; p++)
             {
                 if (Canvas(p,i)==null) continue;
-                var cloth = new GameObject($"Brig {i} cloth {p}") { layer = ShipLayer(i) };
+                surfaces[i,p] = new Mesh { name = $"Brig {i} cloth {p}" };
+                cutter.Cut(Canvas(p,i),default,surfaces[i,p]);
+                yield return null;
+            }
+            if (opening)
+            {
+                // The two copies of a hull can share a mesh. Never bake the
+                // same mesh concurrently or attach it before cooking finishes.
+                var unique = new HashSet<EntityId>();
+                foreach (var part in parts) unique.Add(part.mesh.GetEntityId());
+                foreach (var sail in surfaces) if (sail) unique.Add(sail.GetEntityId());
+                cookingMeshes = new NativeArray<EntityId>(unique.Count, Allocator.Persistent);
+                int index = 0;
+                foreach (var id in unique) cookingMeshes[index++] = id;
+                cooking = new CookMeshes { Meshes = cookingMeshes }.Schedule(unique.Count, 1);
+                JobHandle.ScheduleBatchedJobs();
+                yield return new WaitUntil(() => cooking.IsCompleted);
+                FinishCooking();
+            }
+            foreach (var (part, tier, source) in parts)
+            {
+                Timber(part,tier,source);
+                yield return null;
+            }
+            for (int i = 0; i < Brigs.Length; i++)
+            for (int p = 0; p < 6; p++)
+            {
+                if (!surfaces[i,p]) continue;
+                var cloth = new GameObject(surfaces[i,p].name) { layer = ShipLayer(i) };
                 SceneManager.MoveGameObjectToScene(cloth, scene);
                 sails[i,p] = cloth.AddComponent<MeshCollider>();
                 panels.Add(sails[i,p],p);
-                surfaces[i,p] = new Mesh { name = cloth.name };
-                Recut(i,p,default);
+                sails[i,p].sharedMesh = surfaces[i,p];
+                yield return null;
             }
             JackalHull = new JackalTarget(scene);
+            yield return null;
             Physics.SyncTransforms();
             Reset();
         }
 
-        void Timber(MeshFilter part, int tier)
+        Mesh TimberMesh(MeshFilter part)
         {
             // Fine shrouds and ratlines share their object with the mast. Don't let
             // them intercept an entire broadside before it reaches the cloth.
@@ -105,10 +163,15 @@ namespace PirateGame.Gunnery
                 for (int i=0; i<materials.Length; i++)
                     if (materials[i].name is not ("Line" or "Cord" or "Tar" or "Seam"))
                         indices.AddRange(source.GetTriangles(i));
-                if (indices.Count == 0) return;
+                if (indices.Count == 0) return null;
                 source = new Mesh { indexFormat = source.indexFormat, vertices = source.vertices, triangles = indices.ToArray() };
                 solids.Add(source);
             }
+            return source;
+        }
+
+        void Timber(MeshFilter part, int tier, Mesh source)
+        {
             if (PlankDamage.Timber(part.name))
             {
                 for (int i=tier*2; i<tier*2+2; i++)
@@ -136,10 +199,11 @@ namespace PirateGame.Gunnery
 
         internal void Close()
         {
+            FinishCooking();
             for(int i=0;i<Brigs.Length;i++) Retire(i);
             foreach (var panel in planks) panel.Close();
             foreach (var mesh in solids) Object.Destroy(mesh);
-            JackalHull.Close();
+            JackalHull?.Close();
             foreach (var mesh in surfaces) Object.Destroy(mesh);
             if (scene.IsValid() && scene.isLoaded) SceneManager.UnloadSceneAsync(scene);
         }

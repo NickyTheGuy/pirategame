@@ -24,7 +24,7 @@ namespace PirateGame
         internal static readonly InkMotion Heading = new(.74f, .51f);
         internal static readonly InkMotion Action = new(.60f, .245f);
         internal static readonly InkMotion Hover = new(.29f, .38f);
-        internal static readonly InkMotion Check = new(.88f, .48f);
+        internal static readonly InkMotion Check = new(.88f, .48f / 1.4f);
         internal static readonly InkMotion Paper = new(.52f, .46f);
         internal static float Delta => Mathf.Min(Time.unscaledDeltaTime, .05f);
         internal static float Ease(float t) => Mathf.Lerp(t, Mathf.SmoothStep(0, 1, t), .84f);

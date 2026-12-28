@@ -30,15 +30,31 @@ namespace PirateGame
         }
 #endif
 
-        public void Initialize(VoyageConnection connection)
+        internal bool InkReady => sheet.Ready;
+
+        public void Initialize(VoyageConnection connection, bool opening = false)
         {
             voyage = connection;
-            sheet = new MenuSheet(Deck, ToggleFullscreen);
-            drawing = new PauseDrawing(Deck, sheet);
+            sheet = new MenuSheet(Deck, ToggleFullscreen, opening);
+            if (opening)
+            {
+                // Show the real sheet immediately. No half-built deck or
+                // active play buttons until the voyage is ready.
+                enabled = false;
+                front = new TitleDrawing(sheet, voyage.Address);
+                front.Cover();
+            }
+            else FinishOpening();
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
             frameAvailable = !Application.isBatchMode && System.IO.File.Exists(
                 System.IO.Path.Combine(Application.dataPath, "Resources/WindowPaper.png"));
 #endif
+        }
+
+        internal void FinishOpening()
+        {
+            drawing = new PauseDrawing(Deck, sheet);
+            enabled = true;
         }
 
         void Update()

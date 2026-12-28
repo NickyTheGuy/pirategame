@@ -98,9 +98,9 @@ namespace PirateGame
             }
             if (!captured) return true;
             float step = Mathf.Min(Time.unscaledDeltaTime, .05f);
-            float lastTurn = sheet.Turn;
+            float lastTurn = sheet.BackgroundTurn;
             sheet.Step(pen);
-            if (elapsed >= Finish && lastTurn == sheet.Turn) return true;
+            if (elapsed >= Finish && lastTurn == sheet.BackgroundTurn) return true;
             var previous = RenderTexture.active;
             // A slow capture frame should not skip the start of the color drain.
             if (page == null) Sketch();
@@ -137,7 +137,8 @@ namespace PirateGame
                 graph.AddBlitPass(data.activeDepthTexture, graph.ImportTexture(depth), Vector2.one, Vector2.zero);
                 float focalLength = PaperHeight*.5f / Mathf.Tan(eyes.fieldOfView*Mathf.Deg2Rad*.5f);
                 pen.SetVector("_Paper", new Vector4(PaperHeight*w/h, PaperHeight, focalLength, StrokeSpacing));
-                pen.SetVector("_Lens", new Vector4(eyes.nearClipPlane, eyes.farClipPlane, 0, 0));
+                float gripRange = deck.GripVisible ? 1 - FirearmView.HandDepthBias : 0;
+                pen.SetVector("_Lens", new Vector4(eyes.nearClipPlane, eyes.farClipPlane, gripRange, 0));
                 RememberBarrels();
                 captured = true;
                 return;

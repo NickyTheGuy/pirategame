@@ -19,9 +19,10 @@ namespace PirateGame
         Camera eyes;
         Vector4 hover;
         int pressed = -1;
-        float clock, paper, waitProgress, cancelHover, arrival;
+        float clock, headingLead, opening, paper, waitProgress, cancelHover, arrival;
         bool liveDeck, waiting;
-        const float ArrivalSeconds = 1.95f;
+        const float LiveStartSeconds = .55f;
+        const float ArrivalSeconds = 1.50f;
         // Let the last of the lettering lift over the first lines of the deck.
         const float ShoreClear = .56f;
         internal bool CanDepart(int choice) => paper >= (choice == Solo ? ShoreClear : 1);
@@ -30,7 +31,6 @@ namespace PirateGame
         internal TitleDrawing(MenuSheet sheet, string address)
         {
             this.sheet = sheet;
-            sheet.Bind(pen);
             letters = PauseLettering.Prepare(pen, 0, 3, targets, address);
             renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing;
             requiresIntermediateTexture = true;
@@ -64,32 +64,39 @@ namespace PirateGame
 
         void FadeTitle(bool leaving)
         {
+            opening = InkMotion.Paper.Advance(opening, false, InkMotion.Delta);
             paper = InkMotion.Paper.Advance(paper, leaving, InkMotion.Delta);
-            float shore = Mathf.SmoothStep(0, 1, paper / ShoreClear);
+            float shore = Mathf.SmoothStep(0, 1, Mathf.Max(opening, paper / ShoreClear));
             pen.SetVector("_TitleFade", new Vector4(shore, InkMotion.Ease(paper), 0, 0));
+        }
+
+        internal void Cover()
+        {
+            if (eyes) return;
+            eyes = Camera.main;
+            if (!eyes) return;
+            eyes.clearFlags = CameraClearFlags.SolidColor;
+            RenderPipelineManager.beginCameraRendering += Enqueue;
+            opening = 1;
+            pen.SetFloat("_Retreat", 1);
+            pen.SetVector("_TitleFade", new Vector4(1, 0, 0, 0));
         }
 
         internal void Show(bool connecting, bool leaving)
         {
-            if (!eyes)
-            {
-                eyes = Camera.main;
-                if (!eyes) return;
-                RenderPipelineManager.beginCameraRendering += Enqueue;
-            }
+            if (!eyes) Cover();
+            if (!eyes) return;
             liveDeck = !Prepared;
             arrival = 0;
             if (!Prepared)
             {
-                // Compile the live pass over the initial deck behind bare paper.
-                pen.SetFloat("_Arrival", 0);
-                pen.SetVector("_TitleFade", Vector4.one);
+                // Warm the live pass under the same paper and title.
+                sheet.Bind(pen);
+                pen.SetVector("_Arrival", Vector4.zero);
                 return;
             }
             Waiting(connecting);
             FadeTitle(leaving || connecting || waitProgress > 0);
-            clock = Mathf.Min(3,clock + InkMotion.Delta*1.2f);
-            pen.SetVector("_Timing", new Vector4(clock, 0, 0, 0));
             pen.SetVector("_Hover", hover);
             sheet.Step(pen);
         }
@@ -103,9 +110,10 @@ namespace PirateGame
             Waiting(!ready);
             // One clock for the live scene. Limit a single hitch without slowing
             // normal low frame rates or skipping ahead during frame capture.
-            if (ready) arrival += Mathf.Min(Time.deltaTime, .1f) / ArrivalSeconds;
-            pen.SetFloat("_Arrival", arrival);
-            return arrival < 1;
+            if (ready) arrival += Mathf.Min(Time.deltaTime, .1f);
+            float live = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(LiveStartSeconds, ArrivalSeconds, arrival));
+            pen.SetVector("_Arrival", new Vector4(arrival, live, 0, 0));
+            return arrival < ArrivalSeconds;
         }
 
         void Enqueue(ScriptableRenderContext context, Camera camera)
@@ -117,6 +125,11 @@ namespace PirateGame
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
         {
+            // Let the title write while the workers prepare the voyage. The
+            // choices keep their original timing from the first shore frame.
+            if (!Prepared) headingLead = Mathf.Min(3, headingLead + InkMotion.Delta*1.2f);
+            else if (!liveDeck) clock = Mathf.Min(3, clock + InkMotion.Delta*1.2f);
+            pen.SetVector("_Timing", new Vector4(clock, headingLead, 0, 0));
             var data = frame.Get<UniversalResourceData>();
             var live = data.activeColorTexture;
             var desc = graph.GetTextureDesc(live);
@@ -126,7 +139,7 @@ namespace PirateGame
             pen.SetVector("_Paper", new Vector4(width, Height, 0, 0));
             sheet.Layout(pen, width);
             graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(live, data.cameraColor, pen, liveDeck ? 7 : 6));
-            Prepared = true;
+            if (liveDeck) Prepared = true;
         }
 
         internal void Close()
@@ -137,7 +150,7 @@ namespace PirateGame
             hover = Vector4.zero;
             pressed = -1;
             liveDeck = waiting = false;
-            clock = paper = waitProgress = cancelHover = arrival = 0;
+            clock = headingLead = opening = paper = waitProgress = cancelHover = arrival = 0;
         }
 
         internal void Dispose()

@@ -1,4 +1,5 @@
 using PirateGame.Journal;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace PirateGame
@@ -32,9 +33,12 @@ namespace PirateGame
             ("Survey help", "F9")
         };
 
-        const int Width = 704, Height = 128;
+        const int Width = 704, Height = 128, SheetWidth = 4 * Width;
+        readonly int sheetHeight;
 
-        readonly Texture2D sheet;
+        Texture2D sheet;
+        Task<byte[]> strokes;
+        internal bool Ready => strokes == null || strokes.IsCompleted;
         readonly Vector4[] samples;
         readonly int rows = (Bindings.Length + 1) / 2;
 
@@ -44,20 +48,34 @@ namespace PirateGame
             return sample.z * sample.w;
         }
 
-        internal PauseKeys(MenuText[] settings)
+        internal PauseKeys(MenuText[] settings, bool background)
         {
             // Four cells per line. Follow the shortcut pairs with the settings
             // labels and one final cell for separate box and check strokes.
             int firstOption = 4 * rows;
             int symbols = firstOption + 2*((settings.Length + 1)/2);
+            sheetHeight = Height * (symbols / 4 + 1);
             samples = new Vector4[symbols + 1];
             Debug.Assert(samples.Length <= 104);
-            sheet = new Texture2D(Width * 4, Height * (symbols / 4 + 1), TextureFormat.RG16, true, true)
+            if (background) strokes = Task.Run(() => Trace(settings, firstOption, symbols));
+            else Upload(Trace(settings, firstOption, symbols));
+        }
+
+        void Upload(byte[] data)
+        {
+            sheet = new Texture2D(SheetWidth, sheetHeight, TextureFormat.RG16, true, true)
             {
                 name = "Menu pen paths", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp
             };
-            var data = sheet.GetPixelData<byte>(0);
-            for (int i = 0; i < data.Length; i++) data[i] = 0;
+            sheet.SetPixelData(data, 0);
+            sheet.Apply(true, true);
+        }
+
+        // Only pen math and managed arrays belong to the worker. Unity owns
+        // the texture and its mip levels on the render side of the handoff.
+        byte[] Trace(MenuText[] settings, int firstOption, int symbols)
+        {
+            var data = new byte[2 * SheetWidth * sheetHeight];
             var pixels = new Color32[Width * Height];
             var arrival = new float[pixels.Length];
             var hand = PauseLettering.MenuPen();
@@ -79,7 +97,7 @@ namespace PirateGame
                     right = Mathf.Max(right, x);
                     bottom = Mathf.Min(bottom, y);
                     top = Mathf.Max(top, y);
-                    int offset = 2 * (x0 + x + (y + y0) * sheet.width);
+                    int offset = 2 * (x0 + x + (y + y0) * SheetWidth);
                     data[offset] = alpha;
                     data[offset + 1] = (byte)Mathf.RoundToInt(alpha * (arrival[j] / length));
                 }
@@ -131,11 +149,16 @@ namespace PirateGame
             nib.Curve(new(179,29), new(200,66), new(221,97), new(249,119), false,1.16f);
             Store(symbols, nib.Distance);
             samples[symbols] = new Vector4(symbols % 4 * Width, symbols / 4 * Height, 0, 0);
-            sheet.Apply(true, true);
+            return data;
         }
 
         internal void Bind(Material pen)
         {
+            if (strokes != null)
+            {
+                Upload(strokes.GetAwaiter().GetResult());
+                strokes = null;
+            }
             pen.SetVector("_PairLayout", MenuLayout.Pairs.Metrics(rows));
             pen.SetTexture("_Keys", sheet);
             pen.SetVectorArray("_KeySample", samples);

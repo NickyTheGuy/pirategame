@@ -15,15 +15,17 @@ namespace PirateGame
         readonly Vector4[] marks = new Vector4[Rows * 2];
         Vector4 columns;
         int pressed = None;
-        float list, backHover, retreat = 1;
+        float turn, list, backHover, retreat = 1;
         bool settings;
         internal bool Open { get; private set; }
-        internal bool Visible => Open || list > 0 || Turn > 0 || retreat < 1;
-        internal bool Written => Open && list >= 1 && Turn >= 1;
-        internal float Turn { get; private set; }
+        internal bool Visible => Open || list > 0 || turn > 0 || retreat < 1;
+        internal bool Written => Open && list >= 1 && turn >= 1;
+        internal float BackgroundTurn => Mathf.Clamp01(Mathf.Max(turn, 2 * Progress));
         bool Multiplayer => deck.Playing && !deck.IsSolo;
 
-        internal MenuSheet(DeckSession deck, Action fullscreen)
+        internal bool Ready => ink.Ready;
+
+        internal MenuSheet(DeckSession deck, Action fullscreen, bool background)
         {
             this.deck = deck;
             var m = deck.Melee;
@@ -49,7 +51,7 @@ namespace PirateGame
                 (new MenuText("Blade clash"), () => m.Blade, () => m.Blade = !m.Blade),
                 (new MenuText("Miss"), () => m.Miss, () => m.Miss = !m.Miss)
             };
-            ink = new PauseKeys(Array.ConvertAll(rows, row => row.label));
+            ink = new PauseKeys(Array.ConvertAll(rows, row => row.label), background);
         }
 
         internal void Bind(Material pen)
@@ -92,13 +94,13 @@ namespace PirateGame
         internal void Reset()
         {
             Back();
-            list = Turn = backHover = 0;
+            list = turn = backHover = 0;
             retreat = 1;
         }
 
         int Hit(Vector2 p)
         {
-            if (!Open || Turn < .5f) return None;
+            if (!Open || turn < .5f) return None;
             if (p.y >= MenuLayout.HeaderY - 8 && p.y < MenuLayout.HeaderY + MenuLayout.HeaderHeight + 8 &&
                 p.x >= columns.x - 70 && p.x < columns.x + (settings ? PauseLettering.SettingsWidth : 153) + 14)
                 return BackTarget;
@@ -144,12 +146,19 @@ namespace PirateGame
         {
             float dt = InkMotion.Delta;
             var heading = settings ? MenuLayout.Settings : MenuLayout.Keys;
-            Turn = heading.Motion.Advance(Turn, Open, dt);
-            list = InkMotion.List.Advance(list, Open, dt);
-            if (Open || Turn < .48f)
-                retreat = InkMotion.Action.Advance(retreat, !Open, dt);
+            // The two pages share the left margin. Finish lifting one set
+            // of words before the other pen touches down, even on reversal.
+            if (Open) retreat = InkMotion.Action.Advance(retreat, false, dt);
+            if (retreat == 0 || !Open)
+            {
+                turn = heading.Motion.Advance(turn, Open, dt);
+                list = InkMotion.List.Advance(list, Open, dt);
+            }
+            if (!Open && turn == 0 && list == 0)
+                retreat = InkMotion.Action.Advance(retreat, true, dt);
             pen.SetFloat("_Retreat", retreat);
-            pen.SetFloat("_Turn", Turn);
+            pen.SetFloat("_Turn", turn);
+            pen.SetFloat("_BackgroundTurn", BackgroundTurn);
             pen.SetFloat("_ListProgress", Progress);
             pen.SetFloat("_BackHover", backHover);
             pen.SetFloat("_Settings", settings ? 1 : 0);

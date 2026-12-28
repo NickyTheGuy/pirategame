@@ -16,8 +16,9 @@ public static class WindowPaper
         try
         {
             pen.SetVector("_Paper", new Vector4(width, height, 0, 0));
-            pen.SetVector("_TitleFade", Vector4.one);
-            pen.SetTexture("_BlitTexture", Texture2D.whiteTexture);
+            // A private material for both native frames. Apply the gain in
+            // linear light, before the ink controls and rim are drawn.
+            pen.SetFloat("_WindowPaperGain", 1.15f);
             RenderTexture.active = rt;
             GL.sRGBWrite = true;
             if (!pen.SetPass(pen.FindPass("TitlePage"))) throw new System.InvalidOperationException("Could not render the window paper.");
