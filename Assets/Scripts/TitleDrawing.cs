@@ -36,22 +36,25 @@ namespace PirateGame
             requiresIntermediateTexture = true;
         }
 
-        internal int Pointer(Vector2 pixel, bool down, bool up, bool active)
+        int Hit(Vector2 point)
         {
-            var point = MenuLayout.Point(pixel);
-            int target = -1;
+            if (waiting) return waitProgress > .24f && targets[Cancel].Contains(point) ? Cancel : -1;
+            if (paper >= .1f) return -1;
             for (int i = 0; i < Cancel; i++)
-            {
-                bool over = active && paper < .1f && !waiting && targets[i].Contains(point);
-                if (over) target = i;
-                hover[i] = InkMotion.Hover.Advance(hover[i], over, InkMotion.Delta);
-            }
-            if (active && waiting && waitProgress > .24f && targets[Cancel].Contains(point))
-                target = Cancel;
+                if (targets[i].Contains(point)) return i;
+            return -1;
+        }
+
+        internal int Pointer(MenuPointer pointer, bool active)
+        {
+            int target = active ? Hit(pointer.Point) : -1;
+            for (int i = 0; i < Cancel; i++)
+                hover[i] = InkMotion.Hover.Advance(hover[i], target == i, InkMotion.Delta);
             cancelHover = InkMotion.Hover.Advance(cancelHover, target == Cancel, InkMotion.Delta);
-            if (!active || down) pressed = target;
-            int click = up && pressed == target ? target : -1;
-            if (up) pressed = -1;
+            if (!active) pressed = -1;
+            else if (pointer.Press is Vector2 down) pressed = Hit(down);
+            int click = pointer.Released && pressed == target ? target : -1;
+            if (pointer.Released) pressed = -1;
             return click;
         }
 

@@ -118,17 +118,17 @@ namespace PirateGame
             return index;
         }
 
-        internal void Pointer(Vector2 pixel, bool down, bool up, bool active)
+        internal void Pointer(MenuPointer pointer, bool active)
         {
-            var p = MenuLayout.Point(pixel);
-            int target = active ? Hit(p) : None;
-            if (!active || down) pressed = target;
-            if (up && target == pressed)
+            int target = active ? Hit(pointer.Point) : None;
+            if (!active) pressed = None;
+            else if (pointer.Press is Vector2 down) pressed = Hit(down);
+            if (pointer.Released && target == pressed)
             {
                 if (target == BackTarget) Back();
                 else if (target >= 0) rows[target].toggle();
             }
-            if (up) pressed = None;
+            if (pointer.Released) pressed = None;
             float dt = InkMotion.Delta;
             backHover = InkMotion.Hover.Advance(backHover, target == BackTarget, dt);
             if (!settings) return;
