@@ -45,6 +45,8 @@ namespace PirateGame
             grip.gameObject.AddComponent<MeshFilter>().sharedMesh=instrument;
             var barrel=grip.gameObject.AddComponent<MeshRenderer>();
             lens=new Material(Resources.Load<Shader>("Spyglass"));
+            lens.SetVector("_Eyepiece",new Vector4(SpyglassModel.Aperture,
+                SpyglassModel.LipRadius/SpyglassModel.Aperture-1,SpyglassModel.EyeOffset,0));
             barrel.sharedMaterials=new[] { paint,lens };
             barrel.shadowCastingMode=ShadowCastingMode.Off;
             barrel.receiveShadows=false;

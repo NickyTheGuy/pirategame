@@ -7,7 +7,7 @@ namespace PirateGame
     // The captain's glass in JackalGunner.py supplies the proportions and palette.
     internal static class SpyglassModel
     {
-        internal const float Aperture=.019f, EyeOffset=.138f;
+        internal const float Aperture=.019f, LipRadius=.026f, EyeOffset=.138f;
 
         internal static Mesh Build()
         {
@@ -21,7 +21,8 @@ namespace PirateGame
                 leather=new(.235f,.063f,.021f,.5f), seam=new(.088f,.022f,.009f,.5f),
                 glass=new(.009f,.069f,.088f);
 
-            float z= -139, radius=0;
+            float seat=-EyeOffset*1000;
+            float z=seat-3, radius=0;
             void Turn(float end,float outer,Color tint,bool fluted=false)
             {
                 int first=vertices.Count;
@@ -44,17 +45,17 @@ namespace PirateGame
                 radius=outer;
             }
 
-            // Convex eye lens, blackened seat and stepped gold eyecup.
+            // The glass edge and the whole front lip lie in one plane. Both use
+            // the lens shader so the same turned brass continues into the scan.
             for(int j=1;j<=8;j++)
             {
                 float r=j/8f;
-                Turn(-139+3*r*r,Aperture*1000*r,glass);
+                Turn(seat-3+3*r*r,Aperture*1000*r,glass);
             }
+            Turn(seat,LipRadius*1000,gold);
             var lens=indices.ToArray();
             indices.Clear();
-            Turn(-138,19,recess); Turn(-139,20,gold); Turn(-139,21,brass);
-            Turn(-138,21.5f,bronze); Turn(-139,22.5f,gold); Turn(-139,24,gold);
-            Turn(-137,26,brass); Turn(-130,26,gold,true); Turn(-128,24,brass);
+            Turn(-130,LipRadius*1000,gold,true); Turn(-128,24,brass);
             Turn(-128,20,bronze); Turn(-125,20,recess);
             Turn(-124,21,gold); Turn(-120,21,brass); Turn(-119,19,bronze);
             Turn(-114,19,recess); Turn(-113,20,gold); Turn(-110,20,brass);
