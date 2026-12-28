@@ -42,6 +42,7 @@ namespace PirateGame
 
     public sealed partial class DeckView
     {
+        internal DeckStores Stores { get; private set; }
         DockModel fitted;
         Texture2D fittedMask;
         internal float WaterlineOffset => fitted==null ? 0 : Ocean.Level-fitted.Waterline;
@@ -56,11 +57,17 @@ namespace PirateGame
             for(int i=0;i<9;i++)
             for(int side=-1;side<=1;side+=2)
             {
-                var bytes=DockModel.Source((side<0 ? "B" : "S")+(i+1));
+                string key = (side<0 ? "B" : "S")+(i+1);
+                var bytes=DockModel.Source(key);
                 var job=Task.Run(()=>DockModel.Unpack(bytes));
                 while(!job.IsCompleted) yield return null;
                 var model=new DockModel((side<0 ? "British T" : "Spanish T")+(i+1),job.Result,transform);
                 model.Root.gameObject.SetActive(false);
+                // Display meshes keep the Blender origin. Combat plans put
+                // the waist at zero. Align their waterlines before instancing.
+                var plan = WarshipPlan.Get((side < 0 ? 0 : 10) + i + 1);
+                float rise = plan == null ? 0 : model.Waterline - plan.water;
+                model.Stores = Stores.Install(model.Root, key, rise);
                 var berth=Gunnery.PatrolRange.Displays[exhibits.Count];
                 var anchor=new Vector3(berth.at.x,Ocean.Level-model.Waterline,berth.at.y);
                 exhibits.Add((model,anchor,Quaternion.Euler(0,berth.heading,0)));
@@ -88,6 +95,7 @@ namespace PirateGame
             if (ship==null && fitted==null) return;
             var next=ship==null ? null : new DockModel(ship.title,
                 DockModel.Unpack(DockModel.Source("P"+ship.tier)),transform);
+            if (next != null) Stores.Install(next.Root, "P" + ship.tier);
             fitted?.Dispose();
             fitted=next;
             Ship.gameObject.SetActive(ship==null);
@@ -118,6 +126,7 @@ namespace PirateGame
 
         void CloseDock()
         {
+            Stores?.Dispose();
             foreach(var berth in exhibits) berth.ship.Dispose();
             exhibits.Clear();
             fitted?.Dispose();

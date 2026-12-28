@@ -146,6 +146,7 @@ namespace PirateGame
             viewer = camera.transform;
             RenderPipelineManager.beginCameraRendering += BlurPlayer;
             session = GetComponent<DeckSession>();
+            Stores = new DeckStores();
             StartCoroutine(LaunchDisplays());
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = surface.gameObject.layer = waterLayer;
@@ -409,6 +410,7 @@ namespace PirateGame
                 mesh.sharedMaterials = materials;
             }
             Finish.Install(root,kit);
+            Stores.Install(root, "P1", alignWorld: true);
 
             Fit(new Refit());
 

@@ -33,6 +33,7 @@ namespace PirateGame.Gunnery
             internal Transform classic;
             internal int commission;
             internal WarshipModel fitted;
+            internal MeshRenderer stores;
             internal RifleReport[] reports;
             internal PatrolFlag ensign, pennant;
             internal readonly System.Collections.Generic.List<Renderer>[] lines = new System.Collections.Generic.List<Renderer>[6];
@@ -107,6 +108,7 @@ namespace PirateGame.Gunnery
             }
         }
         readonly BrigView[] brigs = new BrigView[PatrolBrig.Count];
+        DeckStores deckStores;
         readonly GunCycle aim = new();
         GunEffects guide;
         CannonAudio sounds;
@@ -137,6 +139,7 @@ namespace PirateGame.Gunnery
             aim.Elevation=elevation;
         }
         internal PirateModel WatchModel(int ship,int slot) => brigs[ship].hands[slot];
+        internal Transform PatrolDeck(int slot) => brigs[slot].fitted?.Root ?? brigs[slot].classic;
         internal float GripError(int gun,PirateModel hire=null)
         {
             bool british=hire==null;
@@ -168,6 +171,7 @@ namespace PirateGame.Gunnery
         public void Initialize(DeckSession deck, DeckView view, Camera camera)
         {
             session = deck;
+            deckStores = view.Stores;
             eyes = camera;
             sounds=new CannonAudio();
             paint = Resources.Load<Material>("DeckPaint");
@@ -313,6 +317,7 @@ namespace PirateGame.Gunnery
                 for (int i=PatrolBattery.Start(tier);i<PatrolBattery.Start(tier+1);i++)
                     patrol[i]=PatrolMount(target.ship,model,i);
             target.planks = new PlankDamage(target.ship, view.Finish);
+            target.details.Add(deckStores.Install(target.classic, "B" + (tier + 1)));
             target.ship=Node(transform,"Watch "+index);
             target.classic.SetParent(target.ship,false);
             target.commission=tier+1;
@@ -348,6 +353,8 @@ namespace PirateGame.Gunnery
                     b.commission=state.Code;
                     b.ship.name=state.Fleet+" T"+state.ShipTier;
                     b.classic.gameObject.SetActive(fitted==null);
+                    if (b.fitted != fitted)
+                        b.stores = fitted == null ? null : deckStores.Install(fitted.Root, state.Plan.key);
                     b.fitted=fitted;
                     if(fitted!=null)
                     {
@@ -365,6 +372,7 @@ namespace PirateGame.Gunnery
                 b.rudder.Set(state.Helm);
                 b.anchors?.Moored(pose.rotation);
                 bool near=pos.sqrMagnitude<105*105;
+                if (b.stores) b.stores.forceRenderingOff = !near;
                 if (b.near!=near)
                 {
                     foreach (var part in b.details) part.forceRenderingOff=!near;

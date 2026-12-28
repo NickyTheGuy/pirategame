@@ -13,6 +13,11 @@ namespace PirateGame
             float deadline=Time.realtimeSinceStartup+80;
             while(view.DisplayCount<18 && Time.realtimeSinceStartup<deadline) yield return null;
             Verify(view.DisplayCount==18,"two complete national lines");
+            if (HasFlag("-storesTest"))
+            {
+                yield return StoresTest();
+                yield break;
+            }
             yield return null;
             view.Capture("PG-Test-Start",1920);
             FleetPhoto("PG-Test-Roadstead",new(0,245,-140),new(0,0,246),51);

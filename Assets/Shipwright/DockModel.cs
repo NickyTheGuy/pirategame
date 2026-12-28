@@ -11,6 +11,7 @@ namespace PirateGame.Shipwright
     internal sealed class DockModel : IDisposable
     {
         internal readonly Transform Root;
+        internal MeshRenderer Stores;
         internal readonly float Waterline;
         readonly Mesh mesh;
         internal readonly Mesh[] Probes;
@@ -116,6 +117,7 @@ namespace PirateGame.Shipwright
             bool far=range>(distant ? 115 : 135);
             if (far==distant) return;
             distant=far;
+            Stores.forceRenderingOff = far;
             mesh.SetSubMesh(0,far ? new SubMeshDescriptor(full,reduced) : new SubMeshDescriptor(0,full));
             paint.SetFloat("_Distant",far ? 1 : 0);
         }
