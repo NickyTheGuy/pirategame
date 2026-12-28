@@ -158,12 +158,13 @@ namespace PirateGame.Shipwright
             }
             ref var hand=ref Poses[i];
             var start=hand.Feet;
-            if(Travel(i,goal,dt*WalkSpeed/SprintSpeed) && !deck.Blocked(Id(i),start,hand.Feet)) return;
+            bool walking=Travel(i,goal,dt*WalkSpeed/SprintSpeed);
             if(deck.Blocked(Id(i),start,hand.Feet))
             {
                 hand.Feet=start;
                 team[i].routed=false;
             }
+            else if(walking) return;
             hand.Facing=90*deck.ActionAboard.Side;
             hand.Action=TaskAtSea.Block;
         }

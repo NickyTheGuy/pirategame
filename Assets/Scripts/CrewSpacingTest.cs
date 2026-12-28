@@ -157,7 +157,9 @@ namespace PirateGame
             Verify(guards[j].Action==TaskAtSea.Recoil && !defence[j].Kick.Active && player.Health.HP==100 &&
                 !player.Health.Disabled,"parry stops stock damage, shove and stun");
             player.Health=default;
-            CheckDuel(j,now);
+            // Use the actual musket, irrespective of which swordsman the
+            // second hire chose when the formation was split above.
+            CheckDuel(System.Array.FindIndex(guards,g=>g.Rifle),now);
             Drill(new Vector3(.7f,0,-4.65f));
             UpdateCrossing();
             Verify(repairTeam==1 || repairTeam==2,"one hand for a single leak");

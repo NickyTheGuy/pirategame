@@ -169,7 +169,23 @@ namespace PirateGame
         // between the two open stairwells. All goals are in British coordinates.
         Vector3 OnDeck(Vector3 feet,Vector3 goal)
         {
-            if(fight.Plan!=null) return new Vector3(goal.x,feet.y,goal.z);
+            if(fight.Plan!=null)
+            {
+                // Pick a side before reaching a mast. On the narrowest
+                // deck two men pass it in opposite directions at muster.
+                if(Mathf.Abs(feet.y)<.1f && Mathf.Abs(feet.x)<.82f)
+                foreach(var box in fight.Plan.waist.boxes)
+                {
+                    if(Mathf.Abs(box.x)>.1f || (feet.z-box.z)*(goal.z-box.z)>=0 ||
+                        Mathf.Abs(feet.z-box.z)>2.9f) continue;
+                    float x=Mathf.Sign(goal.x)*(box.w*.5f+.36f);
+                    float sideZ=Mathf.Sign(feet.z-box.z);
+                    if(feet.x*Mathf.Sign(x)>box.w*.5f+.14f) sideZ=-sideZ;
+                    var around=new Vector3(x,0,box.z+sideZ*(box.l*.5f+.32f));
+                    if(fight.OpenDeck(around)) return around;
+                }
+                return new Vector3(goal.x,feet.y,goal.z);
+            }
             float lane=gangways==null ? (fight.Tier==0 ? 1.06f : 1.43f) : Mathf.Abs(gangways.Aisle(fight).x);
             float side=feet.x<0 ? -1 : 1;
             float foot=fight.QuarterFoot, rim=fight.QuarterRim;
@@ -436,6 +452,13 @@ namespace PirateGame
                 {
                     var beside=lead+Vector3.forward*Mathf.Sign(LaneOffset(slot));
                     post=fight.OpenDeck(beside) ? beside : Vector3.MoveTowards(lead,here,1);
+                }
+                else if(alive && (Mathf.FloorToInt(fight.Clock/2.35f)+slot)%2==0)
+                {
+                    // Check alternate flanks while waiting for a player.
+                    // Never walk up the middle of the captain's firing lane.
+                    var edge=post+Vector3.forward*(fight.Ahead*Mathf.Sign(LaneOffset(slot))*1.16f);
+                    if(fight.OpenDeck(edge) && !InFiringLine(crossing.Here(edge))) post=edge;
                 }
                 if((here-post).sqrMagnitude>.1f) WalkTo(slot,crossing.Here(OnDeck(here,post)),dt,sprint:(here-post).sqrMagnitude>CloseQuarters*CloseQuarters);
                 else
@@ -711,7 +734,8 @@ namespace PirateGame
                     // Fit beside the wheel, clear of the stair and gun boxes.
                     for(int n=0;n<12;n++)
                     {
-                        var point=captainPost+new Vector3(side*(.92f+n%3*.46f),0,1.15f+n/3*.47f);
+                        float ahead=captainPost.y==0 && guards.Length>4 ? 2.25f : 1.15f;
+                        var point=captainPost+new Vector3(side*(.92f+n%3*.46f),0,ahead+n/3*.47f);
                         if(!plan.Floor(point,out float y) || Mathf.Abs(y-point.y)>.1f) continue;
                         if(!new Passage(this,0,best).Clear(point,point,false)) continue;
                         station=point;
@@ -856,33 +880,6 @@ namespace PirateGame
             return true;
         }
 
-        enum Defence { Front, Flank, Cover, Reserve }
-
-        // Only two bayonets close on one attacker. The second takes a
-        // shoulder. Refill ranks from the surviving watch on this deck.
-        Defence Assignment(int i,ulong target,Vector3 mark,float age)
-        {
-            var guards=Range.Watch[fight.Ship];
-            var guard=guards[i];
-            int alive=0,closer=0;
-            float gap=(crossing.Here(guard.Feet)-mark).sqrMagnitude;
-            for(int j=0;j<guards.Length;j++)
-            {
-                if(guards[j].Health.Disabled || defence[j].Withdrawing) continue;
-                alive++;
-                if(i==j || target==0 || attackers[j]!=target) continue;
-                float other=(crossing.Here(guards[j].Feet)-mark).sqrMagnitude;
-                if(other<gap || other==gap && j<i) closer++;
-            }
-            if(closer>=2) return Defence.Reserve;
-            if(gap>1.6f*1.6f && alive>2)
-            {
-                if(guard.Role==PatrolRange.WatchRole.Captain && age<6) return Defence.Reserve;
-                if(guard.Role==PatrolRange.WatchRole.Rifleman && age<MusketReload+3 && gap>2.4f*2.4f)
-                    return Defence.Cover;
-            }
-            return closer==0 ? Defence.Front : Defence.Flank;
-        }
 
         bool ClearBarrel(int slot,Vector3 eye,Vector3 ray,float distance)
         {
@@ -930,13 +927,13 @@ namespace PirateGame
 
         // A file can only spare a loader if somebody stays in the fight.
         // Prefer the riflemen and fighters who have already made a pass.
-        bool BreakAway(int i,Defence duty,Vector3 danger,float now,bool ashore)
+        bool BreakAway(int i,Vector3 danger,float now,bool ashore)
         {
             ref var d=ref defence[i];
             if(!d.Empty || now<d.SeekAgain) return false;
             var guards=Range.Watch[fight.Ship];
             var guard=guards[i];
-            if(ashore && (duty is Defence.Front or Defence.Flank) &&
+            if(ashore &&
                 (d.Feet.Blows==0 || guard.Role!=PatrolRange.WatchRole.Rifleman && i%2==0)) return false;
             int able=0,loading=0;
             for(int j=0;j<guards.Length;j++)
@@ -1011,14 +1008,14 @@ namespace PirateGame
             }
             // Pressing a loader makes him abandon the cartridge for melee.
             d.Withdrawing=false;
-            d.SeekAgain=now+ThrustInterval;
+            d.SeekAgain=d.Empty ? now+ThrustInterval : now;
             guard.Action=TaskAtSea.Fence;
             return false;
         }
 
         // A safe rear file can load where it stands. British front-line
         // sailors never leave a pirate unopposed to look for a loading spot.
-        bool BritishReload(int i,float now)
+        bool ReloadUnderCover(int i,float now)
         {
             ref var d=ref defence[i];
             if(!d.Empty) return false;
@@ -1157,7 +1154,7 @@ namespace PirateGame
                     var face=d.Nearest!=0 && BoarderPosition(d.Nearest,out var p) ? crossing.There(p) : fight.Entry;
                     guard.Facing=(short)Mathf.RoundToInt(Bearing(face-guard.Feet));
                     guard.Elevation=0;
-                    if(engaged && BritishReload(i,now)) continue;
+                    if(engaged && ReloadUnderCover(i,now)) continue;
                     guard.Action=guard.Rifle && !d.Empty ? TaskAtSea.Aim : TaskAtSea.Block;
                     continue;
                 }
@@ -1167,7 +1164,7 @@ namespace PirateGame
                         !ChooseBoarder(i,true,feet,out _,out var enemy) || (feet-enemy).sqrMagnitude>8*8))
                     {
                         attackers[i]=0;
-                        if(!british || !engaged || !BritishReload(i,now)) PatrolStation(i,post,now,dt);
+                        if(!british || !engaged || !ReloadUnderCover(i,now)) PatrolStation(i,post,now,dt);
                         continue;
                     }
                 }
@@ -1237,7 +1234,7 @@ namespace PirateGame
                 if(guard.Action==TaskAtSea.Rise && now-guard.ActionStart<Boarding.RiseSeconds) continue;
                 if(!contact)
                 {
-                    if(british && BritishReload(i,now)) continue;
+                    if(british && ReloadUnderCover(i,now)) continue;
                     if(fight.Plan!=null) PatrolStation(i,post,now,dt);
                     else guard.Action=TaskAtSea.Block;
                     continue;
@@ -1246,13 +1243,12 @@ namespace PirateGame
                 float gap=(mark-feet).sqrMagnitude;
                 guard.BladeSpace=Measure(Mathf.Sqrt(gap));
                 bool ashore=local.x*fight.Bank<fight.Beam-.32f;
-                var duty=british || escort ? (d.Front!=0 || gap<=StartReload*StartReload ? Defence.Front : Defence.Cover) :
-                    fight.Plan==null ? Assignment(i,target,mark,now-invasion) :
-                    gap<2.2f*2.2f || landingOrder[i]>=0 && landingOrder[i]<2 ? Defence.Front : Defence.Flank;
-                if(british || escort)
+                bool coordinated=british || escort;
+                bool support=coordinated && d.Front==0 && gap>StartReload*StartReload;
+                if(guard.FiredAt>0 && now-guard.FiredAt<.4f) continue;
+                if(coordinated)
                 {
-                    if(guard.FiredAt>0 && now-guard.FiredAt<.4f) continue;
-                    if(BritishReload(i,now)) continue;
+                    if(ReloadUnderCover(i,now)) continue;
                 }
                 else if(d.Withdrawing && LoadBehindLine(i,feet,now,dt,ashore)) continue;
                 if(!d.Empty) foot.BlockUntil=0;
@@ -1263,18 +1259,17 @@ namespace PirateGame
                     guard.Action=TaskAtSea.Block;
                     continue;
                 }
-                if(guard.FiredAt>0 && now-guard.FiredAt<.4f) continue;
                 bool pressed=gap<InsidePoint*InsidePoint;
-                if(!british && !escort && !pressed && (fight.Plan==null || guard.Feet.y==0) && BreakAway(i,duty,local,now,ashore) && LoadBehindLine(i,feet,now,dt,ashore)) continue;
-                if((!ashore || duty is Defence.Cover or Defence.Reserve || gap>CloseQuarters*CloseQuarters) &&
-                    (!british || gap>BreakReload*BreakReload) &&
+                if(!coordinated && !pressed && guard.Feet.y==0 &&
+                    BreakAway(i,local,now,ashore) && LoadBehindLine(i,feet,now,dt,ashore)) continue;
+                if((coordinated ? gap>BreakReload*BreakReload : !ashore || gap>CloseQuarters*CloseQuarters) &&
                     CoverShot(i,target,eye,ray,now)) continue;
                 // A comrade across the muzzle is a reason to move for a
                 // clear shot. If boxed in, close with the blade instead.
-                if(british && duty==Defence.Cover && !d.Empty && now>=foot.StepAgain &&
+                if(support && !d.Empty && now>=foot.StepAgain &&
                     PlanStep(ref foot,guard.Feet,local,now,i,false,i) &&
                     TakeStep(ref foot,ref guard.Feet,ref guard.Action,i,now,dt,true)) continue;
-                if(!ashore || duty==Defence.Reserve)
+                if(!ashore)
                 {
                     if(!inPlace) MoveGuard(i,post,dt,false);
                     else guard.Action=TaskAtSea.Block;
@@ -1312,8 +1307,8 @@ namespace PirateGame
                     else guard.Action=waiting ? TaskAtSea.Block : TaskAtSea.Fence;
                     continue;
                 }
-                MoveGuard(i,FightingSpot(guard.Feet,local,i,flank:duty==Defence.Flank || duty==Defence.Cover),dt,true,gap);
-                if(guard.Action==TaskAtSea.Ready) guard.Action=TaskAtSea.Block;
+                bool flank=coordinated ? support : gap>=2.2f*2.2f && (landingOrder[i]<0 || landingOrder[i]>=2);
+                MoveGuard(i,FightingSpot(guard.Feet,local,i,flank:flank),dt,true,gap);
             }
         }
 
@@ -1326,12 +1321,16 @@ namespace PirateGame
             var step=StepPast(0,guard.Feet,next,dt*speed,i);
             if(step==guard.Feet)
             {
-                guard.Action=TaskAtSea.Ready;
+                guard.Action=TaskAtSea.Block;
                 return;
             }
             if(fight.Plan!=null)
             {
-                if(!fight.Plan.Floor(step,out float y) || Mathf.Abs(y-guard.Feet.y)>.32f) return;
+                if(!fight.Plan.Floor(step,out float y) || Mathf.Abs(y-guard.Feet.y)>.32f)
+                {
+                    guard.Action=TaskAtSea.Block;
+                    return;
+                }
                 step.y=y;
             }
             else step.y=fight.QuarterFloor(step.z);

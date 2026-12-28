@@ -97,7 +97,13 @@ namespace PirateGame
                 var crossing=session.crossing;
                 if(guard>=0)
                 {
-                    if(detour && !fight.OpenDeck(to)) return false;
+                    // Probe the direct route as well as detours. Otherwise
+                    // the navigator repeatedly walks into the same mast.
+                    if(fight.Plan!=null)
+                    {
+                        if(!fight.Plan.Floor(to,out float floor) || Mathf.Abs(floor-from.y)>.32f) return false;
+                    }
+                    else if(detour && !fight.OpenDeck(to)) return false;
                     var line=session.Range.Watch[fight.Ship];
                     for(int j=0;j<line.Length;j++)
                         if(j!=guard && !line[j].Health.Dead && CharacterBody.Blocks(from,to,line[j].Feet))

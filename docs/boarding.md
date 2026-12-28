@@ -16,7 +16,7 @@ Come alongside in either direction. Hold a roughly parallel course and bring the
 - Either pair raises the outboard end to clear the mast, levels the plank above the steps and pushes it straight across. The board returns to the center of the deck on cast-off.
 - The wheel and guns release. Both boarding ships stop firing cannons, including queued broadsides. Existing shot stays in flight. A moving patrol holds its spacing while one of its ships is tied. The other ships can still fire.
 - Hires put their usual orders aside. Active flooding takes priority. After the plank lands, one hire returns for a small leak. The better available repairer goes first. Two holes or 40% water call both back until the hold is dry. Before the plank lands and while looting, all hands still respond. If a carrier dies or the working captain disconnects before the crossing is ready, the ships disengage. Once the plank lands, normal boarding victory and defeat rules apply.
-- Defenders spread along both gun lanes as the hooks fly. They drop to one knee and cover the two chains. The first pirate stepping onto the crossing triggers a staggered volley. The defenders commit to their aim just before firing, so a moving pirate can dodge. The [enemy watch](enemy-watch.md) draws role-specific blades and axes at close range. Riflemen keep the bayonet on their muskets. The second fighter looks for a flank. Surplus defenders hold back, riflemen look for a clear line and the captain commits when the line thins or the fight reaches them. If the boarding party retreats, they hold the entry.
+- The [enemy watch](enemy-watch.md) covers the landing. The first pirate stepping onto the crossing triggers a staggered volley. Moving just before a shot can spoil the aim. The captain guards the wheel with two escorts while the rest of the watch fights at the landing or patrols its own deck.
 - After victory, carry crates and chests below deck to the Jackal’s [prize rack](cargo.md). Hires start after cheering. The captain who ordered the grapple can press **G** to call everyone home. If the captain disconnects, another player can give that order.
 - Fallen players and hires can be [revived with rum](red-jackal.md#rum-revival) during the fight. The surviving side cheers. On recall, hires turn back immediately with what they are carrying. New trips stop. Walk back if you are still across. If the captain is down another player can call the recall. The plank stays down until the last standing player and hire is clear of the steps. The lines then release automatically. A defeat releases the ships after the cheer. Casualties return to the Jackal still down. Sinking breaks the grapple.
 
@@ -38,6 +38,12 @@ Try an early second click while stepping after the first cut. Judge whether the 
 
 ## Tactical boarding
 
+Try `-solo -patrolBoard B2` for a British heavy brig. Press **G**, draw with **5** and follow your hires. Watch the farther defenders when you break through. For the smallest Spanish ship, try `-solo -patrolBoard S1`.
+
+The director chose aggressive pirate melee, British covering fire and a captain's guard in both navies. Healthy hires close to cutlass range, look for exposed loaders and cut as soon as they recover instead of finishing a circling step. They check the flanks while waiting for a player to cross. Wounded hires can still fall back. Spare hands on larger pirate ships watch the rails between treatment and repair jobs.
+
+The captain draws a blade and guards the quarterdeck, or the stern on a flat deck. Use the centre steps to climb to the wheel on the three original brigs. Two riflemen protect the captain. Each four-person watch uses its one rifleman and a swordsman, leaving the shipwright to meet the plank. The escorts intercept pirates approaching the captain and return if the threat withdraws. Casualties can leave a post empty.
+
 For a guard practice run use `-solo -boardingDrill`. Draw the service musket with **4**. Hold right click to aim, fire once with left click and keep holding right click to guard with the empty musket. **R** lowers the guard to reload. Draw the cutlass with **5** and hold right click to stay in guard after a single parry attempt.
 
 ![First-person musket-butt strike as a hired sailor attacks with a cutlass beside the rail](boarding-stock.jpg)
@@ -50,7 +56,9 @@ A drawn cutlass can deflect one frontal thrust or musket-butt strike. The first 
 
 Watch a hire and a defender trade blows. Hires mix a diagonal cut, a rising backhand and an overhead chop. Defenders use a high thrust or a quicker low jab. Both sides can step off the attack line, face the opponent while circling and step back in after a miss. A sailor penned against a cannon may have no room to dodge. A step only saves them if the weapon actually misses.
 
-After the first volley some defenders charge with fixed bayonets while others break away to load. A defender needs 12 seconds clear to finish a cartridge. Close in before the rammer goes home to make them switch back to melee. If you hang back, watch for the musket coming up again. A crewmate in the line of fire makes the shooter hold the shot.
+After the opening volley, the nearest British defenders engage each pirate. The others reload if there is room. A musket takes 12 seconds and a pistol takes 15. Charge a loader or take down the fighter covering them and the loader abandons the cartridge to fight. A clear shot lets a prepared defender fire again. A crewmate across the muzzle forces the shooter to hold fire and look for another angle. Spanish escorts use the same protection near their captain. The rest of the Spanish watch keeps its own rush and flank behavior.
+
+First tuning starts a reload beyond 3.15 m, interrupts it at 2.65 m and brings the escorts into the fight within 5.5 m of the captain's post. The director can judge whether the reload gives an opening and whether the guard leaves enough room to reach the captain.
 
 The director chose 25% less damage from frontal melee hits during held guard, with full damage from flanks, behind and gunfire. The same rule covers hires and watchmen. The first tuning uses the parry's 60° half-angle and rounds to whole HP. A 35-point thrust deals 26. Guard drops during attacks, reloads and station work. A loaded musket can aim. An empty one can guard.
 
@@ -82,7 +90,9 @@ Run `-solo -trafficTest -spacingTest` to check a stationary player in the way, a
 
 The same check exercises a dodge by each side, breaking off a reload, restarting it, a blocked barrel and firing one round. Run `-solo -wardrobeStudy -handStudy` to check the wrists through each attack and the handoff from loading to a bayonet charge.
 
-Run `-solo -tacticsTest -spacingTest` for a fight without staged kills. Add `-heavy` or `-brigantine` for the two larger crews. The automated captain follows the hires, closes and cuts without parrying. Both victory and defeat count as completed fights. Check the outcome and remaining health in the player log.
+Run `-solo -classicPatrol -tacticsTest -spacingTest` for a fight without staged kills. Add `-heavy` or `-brigantine` for the two larger crews. The automated captain follows the hires, closes and cuts without parrying. Both victory and defeat count as completed fights. Check the outcome and remaining health in the player log.
+
+Run `-solo -classicPatrol -tacticsTest -lineTest` for the wheel steps and a controlled charge, interrupted reload, full restart, follow-up shot and loss of the front fighter. Repeat with `-heavy` and `-brigantine`. Run `-solo -tacticsTest -escortTest` for the two guards, opening fire and watch activity at the crossing on all 18 ships.
 
 Add `-spacingTest` to a solo drill or the local server to check the distance between living sailors each simulation tick. Run it with `-boardingTest`, `-grappleTest`, `-lootTest` or `-salvageTest`. The check uses the gunner’s position beside the barrel while reloading. It reports the closest approaches in metres and fails if the 0.64 m spacing falls short by more than 1 cm.
 
