@@ -38,6 +38,8 @@ These changes run in the current solo voyage. Multiplayer ship authority and sav
 
 ## Check the result
 
+PG-Test on Windows at `c43fcd9` covered all 244 gun stations across T2–T9 and all 23 plank paths in both directions. Compare the [T9 crossing](fleet-crossing.png) with the [last hire at 960 × 540](fleet-last-hire.png). The selected hire sits on page 19. Both national fleets passed the T1–T9 patrol drill, including the extra landing positions on the commissioned decks. The solo drill stages the final casualties. A complete battle on every possible pairing remains untested.
+
 Run the Windows player with `-solo -dockTest` from the repository root. The test sends clicks through UI Toolkit, takes screenshots in Builds, checks the two rows, swaps at a nonzero position and heading, takes each new wheel, tries a blocked selection and returns to the original menus. The local test is labelled PG-Test.
 
 Use `-solo -fleetService` for the T2–T9 battery, hire and equipment checks. It opens the real menu, switches ships, checks the stations, changes a single gun, tests the last port, fits sails and rooms, and exercises damage and repairs. T9 hires 26 gunners, six shipwrights, four sailors and two physicians, giving an example of a full crew. The test follows the hires down through the smaller ships and back to T9, then opens the last hire’s inventory and returns to the first. Run `-solo -warshipTest` to check the additional landing points on both sides of the commissioned hulls. The existing `-crewTest` and `-refitTest` cover Red Jackal.
