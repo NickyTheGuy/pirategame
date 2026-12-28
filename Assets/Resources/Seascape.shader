@@ -25,7 +25,7 @@ Shader "PirateGame/Seascape"
             SAMPLER(sampler_Mirror);
             float4x4 _MirrorVP;
             float4x4 _ToSea;
-            float _Reflect, _Foundering, _Archipelago, _Survey;
+            float _Reflect, _Foundering, _Archipelago, _Survey, _TitleSea;
             TEXTURE2D(_Sounding);
             SAMPLER(sampler_Sounding);
             float4 _ChartBasis;
@@ -152,6 +152,34 @@ Shader "PirateGame/Seascape"
                 return sea;
             }
 
+            // At the title, trace the moving water itself before lighting adds
+            // subpixel glints. The projected gradient sets the nib width.
+            float traceWave(float height, float width)
+            {
+                float pixel = max(.0001,length(float2(ddx(height),ddy(height))));
+                return (1-smoothstep(.12,width+.58,abs(height)/pixel)) * (1-smoothstep(.09,.28,pixel));
+            }
+
+            float drawWaves(Varyings input, float dist)
+            {
+                float2 p = input.sea.xy;
+                float t = _Voyage.z;
+                float longWave = input.swell.z + .055*input.sea.z;
+                float wind = SeaBand(p + input.swirl*.24,float2(.41,.21),.28,float2(.60*t,3.1),0x9221607u).x;
+                float chop = SeaBand(p,float2(.85,.38),.32,float2(.9*t,.18*t),0x129ce53u).x;
+                float stroke = dot(input.swell.xy,float2(.83,.42)) + .15*wind;
+                float pressure = smoothstep(-.14,.20,longWave+.42*wind);
+                float lip = traceWave(stroke+.04,1.35)*(.25+.60*pressure);
+                float wash = smoothstep(-.03,.31,stroke);
+                float crest = traceWave(longWave-.15+.23*wind,1.05)*smoothstep(-.17,.13,wind);
+                float ripple = traceWave(wind+.26*longWave+.25*chop,.88);
+                float rippleEdge = traceWave(wind+.22*longWave+.17*chop-.095, .77);
+                float ink = lip + .76*crest + .60*ripple*(.41+.59*wash) + .075*wash
+                          + .35*rippleEdge*pressure;
+                float offshore = traceWave(SeaBand(p,float2(.09,.046),.23,float2(.19*t,1.5),0x681224fu).x,.84);
+                return lerp(ink, .045+.43*offshore, smoothstep(50,115,dist));
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 float3 d = normalize(mul((float3x3)_ToSea,input.ray));
@@ -196,6 +224,10 @@ Shader "PirateGame/Seascape"
                     }
                 }
                 float dist = length(input.ray);
+                // Blue identifies water to the paper pass, green carries the
+                // amount of unmarked paper between crests.
+                UNITY_BRANCH if (_TitleSea > .5)
+                    return half4(.001,1-saturate(drawWaves(input,dist)),1,1);
                 float2 p = input.sea.xy;
                 float t = _Voyage.z;
                 float farMix = _Survey * smoothstep(85,270,dist);

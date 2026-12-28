@@ -237,6 +237,7 @@ namespace PirateGame
             HideCargo();
             fight=default;
             crossing=default;
+            EndTitleView();
             if (windward) { windward.EndSurvey(); windward.gameObject.SetActive(false); }
             if (view) view.SetArchipelago(null);
             Playing = solo = InMenu = Resuming = atStation = false;
@@ -277,20 +278,50 @@ namespace PirateGame
         }
 
         WindwardMap windward;
+        bool titleView;
+
+        void ShowIslands()
+        {
+            if (!windward)
+            {
+                windward = new GameObject("Windward chart").AddComponent<WindwardMap>();
+                windward.Load(this);
+            }
+            windward.gameObject.SetActive(true);
+            view.SetArchipelago(windward);
+        }
+
+        // The title camera uses the survey ocean, independently of any crew or ship.
+        internal void LookToShore(float seconds)
+        {
+            if (!titleView)
+            {
+                ShowIslands();
+                windward.ShowTitleShore(true);
+                windward.Follow(Sea);
+                titleView = true;
+            }
+            windward.LookToShore(eyes, view, seconds);
+        }
+
+        void EndTitleView()
+        {
+            if (!titleView) return;
+            titleView = false;
+            view.EndSurvey();
+            windward.ShowTitleShore(false);
+            windward.gameObject.SetActive(false);
+            view.SetArchipelago(null);
+            eyes.fieldOfView = 75;
+            eyes.transform.SetPositionAndRotation(new Vector3(-1.55f, 1.85f, -5.8f), Quaternion.Euler(6, -3, 0));
+            view.ShowVoyage(default, Sea);
+        }
 
         public void Play(bool offline)
         {
+            EndTitleView();
             solo = offline;
-            if (solo && view)
-            {
-                if (!windward)
-                {
-                    windward = new GameObject("Windward chart").AddComponent<WindwardMap>();
-                    windward.Load(this);
-                }
-                windward.gameObject.SetActive(true);
-                view.SetArchipelago(windward);
-            }
+            if (solo && view) ShowIslands();
             if (solo) CrewReady=true;
             Playing = true;
             command = default;

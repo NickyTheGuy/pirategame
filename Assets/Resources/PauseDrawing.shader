@@ -16,7 +16,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
         float4 _InkRect[6], _InkSample[6];
         float4 _Quill; // atlas texel size, pen start and absorption time
         float4 _Hover, _LeafCenters;
-        float _HeaderY, _BackHover, _Turn, _ListProgress;
+        float _HeaderY, _BackHover, _Turn, _ListProgress, _Panel;
         sampler2D _Keys;
         float4 _Sheet; // texel size, rows per column, total entries
         float4 _KeyColumns; // left and right column origins, shared extent
@@ -150,6 +150,36 @@ Shader "Hidden/PirateGame/PauseDrawing"
             return saturate(travel + variation*smoothstep(.12,.52,travel));
         }
 
+        float sheetGrain(float2 pos, float2 p, float speck, float tooth, float fibres, float cloud, float fleck, float2 drift, float2 shake)
+        {
+            float2 rim = min(pos,1-pos)*_Paper.xy;
+            float edge = min(rim.x,rim.y) + 6*fleck + 8*drift.x;
+            float age = .064*exp(-max(0,edge)*.024) + .054*exp(-abs(edge)*.21);
+            float paper = .972 + .038*cloud + .026*fleck + .032*tooth +
+                          .036*speck + .023*fibres + .023*drift.y - age;
+            paper -= .045*smoothstep(.81,.96,noise(p*.043) + .20*tooth);
+
+            // Short rag fibres, flecks in the pulp and a few broad, uneven
+            // bands of absorbed moisture. A darker tide line dries at the edge.
+            float2 rag = p + 2.4*drift + .6*shake;
+            float grain = noise(rag*float2(.074,1.26));
+            float fibre = noise(float2(dot(rag,float2(.062,.025)),dot(rag,float2(-.39,.95))));
+            paper += .036*(grain-.5) + .032*(fibre-.5);
+            paper -= .057*smoothstep(.79,.97,grain + .21*tooth);
+            paper += .045*smoothstep(.78,.97,fibre - .26*tooth);
+            float2 stainUV = (p+24*drift+75*cloud)/322 + float2(7.25,3.86);
+            float tide = noise(stainUV) + .16*noise(stainUV*3.2) + .044*fleck + .019*tooth;
+            paper -= .049*smoothstep(.50,.89,tide) + .021*exp(-abs(tide-.72)*42);
+            paper += .019*(1-smoothstep(.23,.52,tide));
+
+            return paper;
+        }
+
+        float3 parchment(float grain)
+        {
+            return lerp(float3(.956,.898,.803),float3(.666,.462,.264),saturate((1-grain)*2.9));
+        }
+
         // Cache contour, shading, paper and stroke order separately. All texture is
         // anchored to the page, so the grain and line placement never crawl.
         float4 Study(v2f_img i) : SV_Target
@@ -193,25 +223,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float shade = 1-smoothstep(.055,.62,value);
             float shadow = shade*(.126 + .094*fleck + .058*speck + .104*cloud);
 
-            float2 rim = min(pos,1-pos)*_Paper.xy;
-            float edge = min(rim.x,rim.y) + 6*fleck + 8*drift.x;
-            float age = .064*exp(-max(0,edge)*.024) + .054*exp(-abs(edge)*.21);
-            float paper = .972 + .038*cloud + .026*fleck + .032*tooth +
-                          .036*speck + .023*fibres + .023*drift.y - age;
-            paper -= .045*smoothstep(.81,.96,noise(p*.043) + .20*tooth);
-
-            // Short rag fibres, flecks in the pulp and a few broad, uneven
-            // bands of absorbed moisture. A darker tide line dries at the edge.
-            float2 rag = p + 2.4*drift + .6*shake;
-            float grain = noise(rag*float2(.074,1.26));
-            float fibre = noise(float2(dot(rag,float2(.062,.025)),dot(rag,float2(-.39,.95))));
-            paper += .036*(grain-.5) + .032*(fibre-.5);
-            paper -= .057*smoothstep(.79,.97,grain + .21*tooth);
-            paper += .045*smoothstep(.78,.97,fibre - .26*tooth);
-            float2 stainUV = (p+24*drift+75*cloud)/322 + float2(7.25,3.86);
-            float tide = noise(stainUV) + .16*noise(stainUV*3.2) + .044*fleck + .019*tooth;
-            paper -= .049*smoothstep(.50,.89,tide) + .021*exp(-abs(tide-.72)*42);
-            paper += .019*(1-smoothstep(.23,.52,tide));
+            float paper = sheetGrain(pos,p,speck,tooth,fibres,cloud,fleck,drift,shake);
 
             // Trace the silhouettes first, with the smaller interior details behind.
             float order = .91*strokeOrder(pos) + .06 - .125*outer;
@@ -251,7 +263,8 @@ Shader "Hidden/PirateGame/PauseDrawing"
             ink *= smoothstep(0,.22,_Timing.x);
             // Lay the ink over the grayscale exposure at full strength. Only
             // the surface beneath the marks fades from the scene to the paper.
-            float3 paper = lerp(float3(.956,.898,.803),float3(.666,.462,.264),saturate((1-marks.b)*2.9));
+            float3 paper = parchment(marks.b);
+            if (_Panel > .5) return float4(GammaToLinearSpace(paper),1);
             if (wash < 1)
             {
                 float3 scene = tex2D(_MainTex,uv).rgb;
@@ -362,44 +375,9 @@ Shader "Hidden/PirateGame/PauseDrawing"
             return paper * GammaToLinearSpace(lerp(float3(1,1,1),ink,saturate(load)));
         }
 
-        float3 lettering(float3 background, float2 uv)
+        float3 writeLabel(float3 background, float2 p, float2 stepX, float2 stepY, int row, int mark,
+                          bool header, float clock, float wet, float opacity)
         {
-            float clock = _Timing.x - _Quill.z;
-            float2 p = float2(uv.x*_Lift.w, (1-uv.y)*_Paper.y);
-            float2 stepX = ddx(p), stepY = ddy(p);
-            [branch] if (_ListProgress > .038 && p.y >= 127)
-                background = keyList(background,p,stepX,stepY);
-            // Work in the original label coordinates for both the arrow
-            // and the heading, including the early bounds check on wide screens.
-            bool header = p.y < _HeaderY + 76;
-            if (header) p.x -= _KeyColumns.x - _InkRect[2].x;
-            [branch] if (clock <= 0 || p.x > _InkRect[0].x + _InkRect[0].z + 8) return background;
-            // The original line stays on its baseline until it disappears.
-            // Restart the quill from the first stroke at the top of the sheet.
-            float menu = 1-smoothstep(.12,.48,_Turn);
-            clock = min(clock,gestureClock(saturate(1-_Turn/.48)));
-            int row = p.y < _InkRect[1].y-8 ? 0 : p.y < _InkRect[2].y-6 ? 1 : p.y < _InkRect[3].y-6 ? 2 : 3;
-            if (header)
-            {
-                row = 2;
-                clock = gestureClock(smoothstep(.25,1,_Turn));
-            }
-            float wet = header ? _BackHover : _Hover[row];
-            float opacity = header ? 1 : menu;
-            int mark = row;
-            if (p.x < _InkRect[row].x - 5)
-            {
-                if (header)
-                {
-                    mark = 5;
-                    clock = gestureClock(smoothstep(.22,.85,_Turn));
-                }
-                else
-                {
-                    mark = 4;
-                    clock = min(clock,gestureClock(smoothstep(0,1,wet)));
-                }
-            }
             [branch] if (clock <= 0 || opacity <= 0) return background;
             float4 rect = _InkRect[mark];
             if (mark == 4) rect.y = _InkRect[row].y + _LeafCenters[row] - .5*rect.w;
@@ -450,6 +428,117 @@ Shader "Hidden/PirateGame/PauseDrawing"
             // the paper appears. Neither the nib nor its edges can brighten it.
             float3 transmission = lerp(float3(1,1,1),ink,strength*opacity);
             return background * GammaToLinearSpace(transmission);
+        }
+
+        float3 lettering(float3 background, float2 uv)
+        {
+            if (_Panel > .5) return background;
+            float clock = _Timing.x - _Quill.z;
+            float2 p = float2(uv.x*_Lift.w, (1-uv.y)*_Paper.y);
+            float2 stepX = ddx(p), stepY = ddy(p);
+            [branch] if (_ListProgress > .038 && p.y >= 127)
+                background = keyList(background,p,stepX,stepY);
+            // Work in the original label coordinates for both the arrow
+            // and the heading, including the early bounds check on wide screens.
+            bool header = p.y < _HeaderY + 76;
+            if (header) p.x -= _KeyColumns.x - _InkRect[2].x;
+            [branch] if (clock <= 0 || p.x > _InkRect[0].x + _InkRect[0].z + 8) return background;
+            // The original line stays on its baseline until it disappears.
+            // Restart the quill from the first stroke at the top of the sheet.
+            float menu = 1-smoothstep(.12,.48,_Turn);
+            clock = min(clock,gestureClock(saturate(1-_Turn/.48)));
+            int row = p.y < _InkRect[1].y-8 ? 0 : p.y < _InkRect[2].y-6 ? 1 : p.y < _InkRect[3].y-6 ? 2 : 3;
+            if (header)
+            {
+                row = 2;
+                clock = gestureClock(smoothstep(.25,1,_Turn));
+            }
+            float wet = header ? _BackHover : _Hover[row];
+            float opacity = header ? 1 : menu;
+            int mark = row;
+            if (p.x < _InkRect[row].x - 5)
+            {
+                if (header)
+                {
+                    mark = 5;
+                    clock = gestureClock(smoothstep(.22,.85,_Turn));
+                }
+                else
+                {
+                    mark = 4;
+                    clock = min(clock,gestureClock(smoothstep(0,1,wet)));
+                }
+            }
+            return writeLabel(background,p,stepX,stepY,row,mark,header,clock,wet,opacity);
+        }
+
+        // Render the drifting Windward view directly. Paper grain stays in
+        // screen space while the pen tracks the live water and ridgelines.
+        float3 shoreTone(float2 uv)
+        {
+            return sqrt(max(0,tex2D(_BlitTexture,uv).rgb));
+        }
+
+        float4 TitlePage(v2f_img i) : SV_Target
+        {
+            float2 pos = float2(i.uv.x,1-i.uv.y);
+            float2 p = pos*_Paper.xy;
+            float2 stepX = ddx(p), stepY = ddy(p);
+            float speck = hash(floor(i.pos.xy))-.5;
+            float tooth = noise(p*.68)-.5;
+            float fibres = noise(p*float2(.12,1.7))-.5;
+            float cloud = noise(p*.009)-.5;
+            float fleck = noise(p*.23)-.5;
+            float2 drift = float2(noise(p*.024),noise(p*.028+43))-.5;
+            float2 shake = float2(noise(p*.17),noise(p*.15+71))-.5;
+            float grain = sheetGrain(pos,p,speck,tooth,fibres,cloud,fleck,drift,shake);
+            float3 paper = parchment(grain);
+            float2 unit = 1/_Paper.xy;
+            float2 nib = i.uv + unit*(drift*1.5 + .4*fleck + .2*tooth);
+            float3 c = shoreTone(nib);
+            float2 dx = float2(unit.x,0), dy = float2(0,unit.y);
+            float3 l = shoreTone(nib-dx), r = shoreTone(nib+dx);
+            float3 b = shoreTone(nib-dy), t = shoreTone(nib+dy);
+            float3 weight = float3(.28,.57,.15);
+            float value = dot(c,weight);
+            float2 gradient = float2(dot(r-l,weight),dot(t-b,weight));
+            float contrast = length(gradient);
+            float fine = dot(.25*(l+r+t+b)-c,weight);
+            float3 broad = .25*(shoreTone(nib+dx*3)+shoreTone(nib-dx*3)
+                               +shoreTone(nib+dy*3)+shoreTone(nib-dy*3));
+            float wash = dot(broad,weight);
+            float shore = smoothstep(.18,.48,contrast+.6*length(c-broad));
+            float water = smoothstep(.42,.72,c.b-c.r)*smoothstep(.41,.46,pos.y);
+            float toothMark = .90+.31*tooth+.26*fleck+.36*drift.y;
+            float contourInk = smoothstep(.006,.07,fine+.23*contrast);
+            float accent = smoothstep(.35,.74,noise(p*float2(.022,.075)));
+            float landInk = .66*contourInk+.26*smoothstep(.01,.11,wash-value);
+            float dark = 1-smoothstep(.27,.7,wash);
+            // Broken, tapered strokes shade only the steep, darker faces.
+            float hatch = p.x*.74 + p.y*.81 + 11*noise(p*.011) + 3*drift.y + .38*tooth;
+            float hatchInk = 1-smoothstep(.06,.24,abs(frac(hatch*.19)-.5));
+            landInk += dark*(.08+.16*accent+.42*accent*hatchInk);
+            float cloudEdge = 1-smoothstep(.002,.017,abs(c.r-.745));
+            landInk += cloudEdge*(.2+accent*.48)*smoothstep(.72,.83,c.b)*smoothstep(.001,.008,contrast);
+            // Lift the broad wash, retaining dark tips where the crests turn.
+            float pigment = 1-c.g*c.g;
+            float seaInk = .08*pigment + smoothstep(.34,.96,pigment)*(.84+.37*accent);
+            float beach = saturate((max(l.r,r.r)+max(t.r,b.r)-.16)*1.3);
+            float ink = lerp(max(.92*shore,landInk),max(seaInk,.82*beach),water)*toothMark;
+            // Let the drawing run out before the text without boxing the margin.
+            float margin = smoothstep(224,600,p.x + 95*cloud + 42*drift.x);
+            ink *= lerp(.055,1,margin);
+            ink *= _Panel > .5 ? .08 : 1;
+            float3 background = GammaToLinearSpace(lerp(paper,float3(.123,.087,.069),saturate(ink)));
+            if (_Panel > .5 || p.x > 560) return float4(background,1);
+
+            int row = p.y < _InkRect[1].y-3 ? 0 : p.y < _InkRect[2].y-6 ? 1 : p.y < _InkRect[3].y-3 ? 2 : 3;
+            bool heading = p.y < 220;
+            float wet = heading ? 0 : _Hover[row];
+            int mark = heading ? 5 : p.x < _InkRect[row].x-5 ? 4 : row;
+            float clock = _Timing.x;
+            if (mark == 4) clock = min(clock,gestureClock(smoothstep(0,1,wet)));
+            return float4(writeLabel(background,p,stepX,stepY,row,mark,false,clock,wet,1),1);
         }
 
         float4 Present(v2f_img i) : SV_Target
@@ -646,6 +735,14 @@ Shader "Hidden/PirateGame/PauseDrawing"
             #pragma target 3.5
             #pragma vertex FullScreen
             #pragma fragment Present
+            ENDCG
+        }
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex FullScreen
+            #pragma fragment TitlePage
             ENDCG
         }
     }

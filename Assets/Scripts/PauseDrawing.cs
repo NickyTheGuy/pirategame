@@ -46,7 +46,7 @@ namespace PirateGame
         Vector4 hover, keyColumns;
         int pressed = -1;
         internal bool ReadingKeys { get; private set; }
-        bool captured;
+        bool captured, panel;
         public bool ReadyToPlay => lift >= .5f;
 
         // Blend a straight ramp with smoothstep. Keep the pen moving at the
@@ -98,7 +98,7 @@ namespace PirateGame
 
         // Freeze the exact page being shown while the live camera is revealed.
         // Reversing the lift restores that page, then continues the original strokes.
-        public bool Show(bool returning)
+        public bool Show(bool returning, bool settings)
         {
             if (returning && page == null) return false;
             if (!eyes)
@@ -125,7 +125,9 @@ namespace PirateGame
             // little motion at either end so Back starts drawing out ink at once.
             float t = keysTime / KeysWriteSeconds;
             pen.SetFloat("_ListProgress", Mathf.Lerp(t, Mathf.SmoothStep(0, 1, t), .84f));
-            if (elapsed >= Finish && lastTurn == Turn) return true;
+            if (elapsed >= Finish && lastTurn == Turn && panel == settings) return true;
+            panel = settings;
+            pen.SetFloat("_Panel", panel ? 1 : 0);
             pen.SetFloat("_Turn", Turn);
             var previous = RenderTexture.active;
             // A slow capture frame should not skip the start of the color drain.

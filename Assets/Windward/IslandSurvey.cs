@@ -14,6 +14,21 @@ namespace PirateGame
         Camera eye;
         DeckView scene;
 
+        internal void LookToShore(Camera camera, DeckView view, float t)
+        {
+            // Look south along the three cays west of Puerto Alondra.
+            var offset = new Vector3(5888 - Start.x + 9*Mathf.Sin(.069f*t), 0,
+                26056 - Start.y + 10*Mathf.Sin(.093f*t));
+            var centre = ChartRotationInverse * offset;
+            var sea = new Ocean.Frame(new Sailing.State { Seconds = t });
+            float rise = Ocean.Rise(centre,t);
+            float bearing = 161 + 1.5f*Mathf.Sin(.123f*t);
+            camera.fieldOfView = 35;
+            camera.transform.SetPositionAndRotation(centre + Vector3.up*(Ocean.Level + 5.8f + .44f*rise),
+                ChartRotationInverse * Quaternion.Euler(.45f + .23f*Mathf.Sin(t*.89f),bearing,.38f*Mathf.Sin(t*.68f)));
+            view.SurveyWater(sea,centre,true);
+        }
+
         internal void BeginSurvey(Camera camera, DeckView view)
         {
             if (Flying) return;

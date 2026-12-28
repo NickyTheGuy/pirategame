@@ -149,6 +149,7 @@ namespace PirateGame
         void OnDestroy()
         {
             foreach(var mesh in meshes)Destroy(mesh);
+            if (groveInk) Destroy(groveInk);
             Destroy(sounding);
             Destroy(coast);
         }

@@ -1,6 +1,6 @@
 # Red Jackal deck and cannons
 
-Use the Bootstrap scene or the Windows client, then choose Singleplayer. The player starts between the aft guns and the steps. Turn around to climb to the wheel. To go below, walk forward around the mast to either side of the hatch. Drop into the opening near the mast or walk down from the bow end. Go around the mast post to reach the workbench. Walk up the stairs toward the bow to return. Jumping is limited to the upper deck because of the overhead beams.
+Use the Bootstrap scene or the Windows client, then choose **Single Player**. The player starts between the aft guns and the steps. Turn around to climb to the wheel. To go below, walk forward around the mast to either side of the hatch. Drop into the opening near the mast or walk down from the bow end. Go around the mast post to reach the workbench. Walk up the stairs toward the bow to return. Jumping is limited to the upper deck because of the overhead beams.
 
 ## Sprinting
 
@@ -172,7 +172,7 @@ For a separate 13-second capture, run `-solo -frameTest -flood -floodFilm` from 
 
 ### Crew drill
 
-Start a local server from the project folder, then join from two copies of the same client using Multiplayer. The first arrival starts a leak. Anyone on foot can press **H** on a drill server, subject to a shared three-second cooldown. Normal servers ignore practice hit requests.
+Start a local server from the project folder, then join from two copies of the same client using **Multi Player**. The first arrival starts a leak. Anyone on foot can press **H** on a drill server, subject to a shared three-second cooldown. Normal servers ignore practice hit requests.
 
 ```powershell
 ./Builds/Client/PirateGame.exe -batchmode -nographics -server -bind 127.0.0.1 -repairPreview -logFile Builds/repair-server.log
@@ -196,7 +196,7 @@ Watch where the ball lands. A [plank hit](cannon-splinters.png) throws pale, sha
 
 The [16 mono WAV files](../Assets/Resources/CannonAudio) are original game effects edited by Codex. Four OpenAI Sound recordings supplied the cannon fire, distant report, carriage motion and loading. The edits layer in the project’s [wooden rod sounds](flintlocks.md), with cuts, fades, pitch and level changes. Two more original Sound effects supplied the splitting oak and deep splash. The three impact clips use layered cuts of those recordings, including a short, higher splash for a skip. The [National Park Service cannon demonstration](https://www.nps.gov/media/video/view.htm?id=DB7AEB35-BF0F-7EB9-6F868E162D3061DE) was a reference for the boom. The project stores the WAVs in Git LFS. No outside recordings or separate public licence are included.
 
-For testing, enable **Settings → Cannon guide (debug)** from the main menu. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
+For testing, enable **Cannon guide (debug)** under **Settings** on the main menu or **Adjust** while paused. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
 
 [Inspection line](fleet-inspection.png) · [Patrol formation](fleet-column.png) · [Torn canvas](fleet-torn.png)
 
@@ -242,13 +242,21 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 ![Galley installed in the hold on the port side of the Red Jackal](red-jackal-galley.png)
 
+## Main menu
+
+The title camera drifts along the cays west of Puerto Alondra. The wave strokes follow the ocean mesh. The palms are part of the title illustration and disappear when the voyage starts. Hover over **Single Player** and **Multi Player**. The director chose the same lettering size for **Pirate Game** and the four actions. A gap separates the play choices from **Settings** and **Quit**. **Multi Player** waits for the crew server. Cancel or press **Esc** to return.
+
+The director moved **Fullscreen** to **Settings**. The checkmarks sit left of their labels. **Adjust** opens the same controls during play. Back and **Esc** return to the menu you came from. The server controls knockback in co-op.
+
+Mac playtests covered the title at 960 × 540, 1440 × 900 and 1920 × 900, switching fullscreen on and off, both routes to settings, cancelling a connection and starting solo. Two clients also joined a local dedicated server and passed the sprint test. Windows rendering still needs a playtest.
+
 ## Handwritten pause preview
 
 Press **Esc** while walking, at a cannon or at the helm. If the pack, sea chest or Shipwright is open, **Esc** closes that panel first. The next press turns the current view into an ink drawing. Press **Esc** again to resume, or reverse the transition mid-stroke. Solo play resumes halfway through the return. A multiplayer crew keeps playing throughout.
 
 The director chose the [journal hand](journal-hand.md) for the labels, edge flourish, back arrow and both columns of shortcuts. Hover over any label to draw the leaf from the left margin and let the strokes take up more ink. Move away and the lettering settles back to its original weight. A click takes effect when released over the same item.
 
-**Carry On** resumes play. **Abandon** quits the application immediately on release. **Adjust** has hover feedback only. Use Settings on the start screen for now. **Keys** retracts the scene drawing and writes the heading again at the top of the same sheet. It pairs the Settings controls and island survey shortcuts with their actions. The list is read-only. Click the arrow or the heading, or press **Esc**, to restore the drawing. In multiplayer the page stays local and the voyage continues.
+**Carry On** resumes play. **Abandon** quits the application immediately on release. **Adjust** opens the same settings as the start screen. **Keys** retracts the scene drawing and writes the heading again at the top of the same sheet. It pairs the Settings controls and island survey shortcuts with their actions. The list is read-only. Click the arrow or the heading, or press **Esc**, to restore the drawing. In multiplayer the page stays local and the voyage continues.
 
 After the first hover and shortcut captures, the director chose about 40% less extra ink on hover and 10% tighter pair spacing. The print trial felt like a different writer, so the four main labels and the Keys sheet share a calligraphic hand. On review, the director asked for gentler curves and more even lettering in the smaller pairs.
 
@@ -262,7 +270,7 @@ Watch **Carry On** over the sea and **Adjust** over the cannon as the colour dra
 
 The director requested a 20% faster transition with a quicker middle and gentler ends. The first pen stroke starts 150 ms into the drawing. The lower entries follow at short intervals. The paper reaches full opacity at 1.15 seconds, 200 ms before the last background strokes. The ink then keeps spreading for two more seconds. The full return takes about 0.52 seconds and can start at any time. Slow frames can extend the opening.
 
-Mac playtests covered closing the inventory with Esc, reversing the fade, walking before the fade ended and keeping a second sailor moving on a dedicated server. The interactive pass covered all four hovers, leaving a row, returning from Keys by arrow and Esc, interrupting that transition, resizing to 960 × 540, resuming and quitting the player. Windows rendering remains unverified. The director will decide what Adjust opens in a later pass.
+Mac playtests covered closing the inventory with Esc, reversing the fade, walking before the fade ended and keeping a second sailor moving on a dedicated server. The interactive pass covered all four hovers, leaving a row, returning from Keys by arrow and Esc, interrupting that transition, resizing to 960 × 540, resuming and quitting the player. Windows rendering remains unverified.
 
 ## Verification
 

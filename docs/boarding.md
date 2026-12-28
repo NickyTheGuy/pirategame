@@ -24,7 +24,7 @@ Come alongside in either direction. Hold a roughly parallel course and bring the
 
 Run `-solo -boardingDrill -guardDrill`. Press **G** to board. Draw the cutlass with **3** or the musket with **5**. Left click to cut or thrust. Try a cut just out of reach, then step in. Tap right click with the cutlass to parry or keep holding to guard. Listen for the sweep through air, the ring against a guard and the thud on an exposed side.
 
-**Settings → Melee** on the main menu has separate switches for hitstop, camera kick, directional reactions, knockback, input buffering, block and parry sparks, and blade trails. **Melee sounds** controls flesh, blade and miss separately. All start on each launch. In co-op, start the server with `-noMeleeKnockback` to disable movement from hits for everyone. Other switches are personal. Use matching builds.
+The **Melee** section under **Settings** before sailing or **Adjust** while paused has separate switches for hitstop, camera kick, directional reactions, knockback, input buffering, block and parry sparks, and blade trails. **Melee sounds** controls flesh, blade and miss separately. All start on each launch. In co-op, start the server with `-noMeleeKnockback` to disable movement from hits for everyone. Other switches are personal. Use matching builds.
 
 The moving tip leaves a silver trail for 110 ms during cuts and bayonet thrusts, including misses. A confirmed block throws gold sparks for 170 ms. A timed parry gives a stronger 230 ms burst. Simply holding a guard produces no sparks. Both effects follow the crew and their opponents, and work independently of hitstop and sound.
 
