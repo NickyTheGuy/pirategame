@@ -1,0 +1,110 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace PirateGame.Shipwright
+{
+    // The renderer and the voyage authority read the same ship-local placements.
+    internal sealed class StorePlan
+    {
+        internal enum Kind { Barrel, Pail, Coil, PinRail, Canvas, Tools, Shot }
+        internal readonly struct Item
+        {
+            internal readonly Kind kind;
+            internal readonly Vector3 at;
+            internal readonly Quaternion rotation;
+            internal readonly float scale;
+
+            internal Item(BinaryReader file)
+            {
+                kind=(Kind)file.ReadInt32();
+                at=new Vector3(file.ReadSingle(),file.ReadSingle(),file.ReadSingle());
+                rotation=Quaternion.Euler(0,file.ReadSingle(),0);
+                scale=file.ReadSingle();
+            }
+        }
+
+        // A cask is round. Long fittings have a straight side with rounded ends
+        // so a sailor can slide along the bundle without catching between circles.
+        readonly struct Footprint
+        {
+            readonly Vector3 centre, axis;
+            readonly float half, radius, reach;
+
+            internal Footprint(Item item,float length,float width)
+            {
+                centre=item.at;
+                axis=item.rotation*(item.kind==Kind.Canvas ? Vector3.forward : Vector3.right);
+                half=(length-width)*.5f*item.scale;
+                radius=width*.5f*item.scale+CharacterBody.Radius;
+                reach=half+radius;
+            }
+
+            internal bool Blocks(Vector3 from,Vector3 to)
+            {
+                // Use the walking level, including short steps and jumps. Never
+                // cast a blocker down through a deck into the room below it.
+                if(Mathf.Abs(from.y-centre.y)>.9f ||
+                   Mathf.Min(from.z,to.z)>centre.z+reach || Mathf.Max(from.z,to.z)<centre.z-reach ||
+                   Mathf.Min(from.x,to.x)>centre.x+reach || Mathf.Max(from.x,to.x)<centre.x-reach) return false;
+                if(half==0) return CharacterBody.Blocks(from,to,centre,radius);
+
+                var start=from-centre;
+                var step=to-from;
+                start.y=step.y=0;
+                float along=Vector3.Dot(start,axis);
+                var nearest=start-axis*Mathf.Clamp(along,-half,half);
+                if(step.sqrMagnitude<1e-10f) return nearest.sqrMagnitude<radius*radius;
+                if(Vector3.Dot(nearest,step)>=0) return false; // allow escape following a forced pose
+
+                // The closest approach is either to an end cap or to the side.
+                var side=start-axis*along;
+                var across=step-axis*Vector3.Dot(step,axis);
+                float t=across.sqrMagnitude<1e-10f ? 0 : Mathf.Clamp01(-Vector3.Dot(side,across)/across.sqrMagnitude);
+                if(Mathf.Abs(along+t*Vector3.Dot(step,axis))<=half && (side+across*t).sqrMagnitude<radius*radius)
+                    return true;
+                return CharacterBody.Blocks(from,to,centre-axis*half,radius) ||
+                       CharacterBody.Blocks(from,to,centre+axis*half,radius);
+            }
+        }
+
+        internal readonly Item[] Items;
+        readonly Footprint[] solids;
+        StorePlan(BinaryReader file)
+        {
+            Items=new Item[file.ReadInt32()];
+            var shapes=new List<Footprint>();
+            for(int i=0;i<Items.Length;i++)
+            {
+                var item=Items[i]=new Item(file);
+                // Dimensions in metres before the individual fitting's scale.
+                switch(item.kind)
+                {
+                    case Kind.Barrel: shapes.Add(new Footprint(item,.77f,.77f)); break;
+                    case Kind.PinRail: shapes.Add(new Footprint(item,1.12f,.32f)); break;
+                    case Kind.Canvas: shapes.Add(new Footprint(item,1.56f,.56f)); break;
+                }
+            }
+            solids=shapes.ToArray();
+        }
+
+        internal bool Blocks(Vector3 from,Vector3 to)
+        {
+            foreach(var shape in solids) if(shape.Blocks(from,to)) return true;
+            return false;
+        }
+
+        // Navy numbers match PatrolBrig.Code. Pirates occupy a separate row.
+        static readonly StorePlan[] plans=new StorePlan[30];
+        static StorePlan()
+        {
+            using var file=new BinaryReader(new MemoryStream(DockModel.Source("Stowage")));
+            for(int n=file.ReadInt32();n>0;n--)
+                plans[Index(new string(file.ReadChars(2)))]=new StorePlan(file);
+        }
+        static int Index(string key) => (key[0]=='P' ? 20 : key[0]=='S' ? 10 : 0)+(key[1]-'0');
+        internal static StorePlan Get(string key) => plans[Index(key)];
+        internal static StorePlan Pirate(int tier) => plans[20+tier];
+        internal static StorePlan Navy(int code) => plans[code];
+    }
+}

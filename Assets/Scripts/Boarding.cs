@@ -26,6 +26,7 @@ namespace PirateGame
         internal int Tier => Ship/2;
         internal byte Commission;
         internal WarshipPlan Plan=>WarshipPlan.Get(Commission);
+        internal StorePlan Stores=>StorePlan.Navy(Commission==0 ? Tier+1 : Commission);
         internal PrizeHold Hold=>new(Tier,Plan);
         internal int Bank => -Side*Ahead;
         internal float Gate => Plan?.gate ?? PatrolRange.Gate(Tier);
@@ -33,6 +34,7 @@ namespace PirateGame
         internal bool OpenDeck(Vector3 local)
         {
             if(Plan!=null) return Plan.Floor(local,out _);
+            if(Stores.Blocks(local,local)) return false;
             int tier=Tier;
             float across=Mathf.Abs(local.x);
             float gap=Mathf.Abs(local.z-Gate);

@@ -4,7 +4,7 @@ The requested layout has British T1–T9 to port and Spanish T1–T9 to starboar
 
 ## Play in solo
 
-Look along the rails and around the masts for [deck stores](deck-stores.md). The tools, canvas, casks and shot racks are scenery. Keep using the sea chest for supplies.
+Look along the rails and around the masts for [deck stores](deck-stores.md). Walk around casks, rolled canvas and upright pin rails. You can step over smaller gear. Keep using the sea chest for supplies.
 
 Open B on foot, choose **Ships**, then choose a different hull. The menu closes and you face the bow at a checked berth near the stern. The director chose to keep Ships selected when B reopens for quick comparisons. Your sea position, heading, sail order, anchor and inventory carry over. B closes the menu without changing ships. Use E at the wheel, W/S for sail, A/D to steer, 0 for the anchor and E to step away.
 

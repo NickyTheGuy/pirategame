@@ -12,7 +12,6 @@ namespace PirateGame.Shipwright
     internal sealed class DeckStores : IDisposable
     {
         readonly Mesh[] pieces;
-        readonly Dictionary<string, CombineInstance[]> layouts = new();
         readonly Dictionary<string, Mesh> batches = new();
         readonly Texture2DArray grain;
         readonly Material paint;
@@ -45,28 +44,22 @@ namespace PirateGame.Shipwright
                 part.SetSubMesh(0, new SubMeshDescriptor(0, indices));
                 part.RecalculateBounds();
             }
-            for (int n = file.ReadInt32(); n > 0; n--)
-            {
-                string key = new string(file.ReadChars(2));
-                var layout = new CombineInstance[file.ReadInt32()];
-                for (int i = 0; i < layout.Length; i++)
-                {
-                    layout[i].mesh = pieces[file.ReadInt32()];
-                    var p = new Vector3(file.ReadSingle(), file.ReadSingle(), file.ReadSingle());
-                    var facing = Quaternion.Euler(0, file.ReadSingle(), 0);
-                    layout[i].transform = Matrix4x4.TRS(p, facing, Vector3.one * file.ReadSingle());
-                }
-                layouts.Add(key, layout);
-            }
         }
 
         internal MeshRenderer Install(Transform parent, string key, float rise = 0, bool alignWorld = false)
         {
             if (!batches.TryGetValue(key, out var batch))
             {
-                var parts = layouts[key];
+                var items = StorePlan.Get(key).Items;
+                var parts = new CombineInstance[items.Length];
                 int count = 0;
-                foreach (var item in parts) count += item.mesh.vertexCount;
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    var item = items[i];
+                    parts[i].mesh = pieces[(int)item.kind];
+                    parts[i].transform = Matrix4x4.TRS(item.at, item.rotation, Vector3.one * item.scale);
+                    count += parts[i].mesh.vertexCount;
+                }
                 batch = new Mesh { name = key + " deck stores",
                     indexFormat = count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
                 batch.CombineMeshes(parts);

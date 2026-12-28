@@ -102,6 +102,7 @@ namespace PirateGame.Shipwright
         {
             float gap=1.14f;
             y=0;
+            if(avoid && StorePlan.Navy(code).Blocks(at,at)) return false;
             if(Mathf.Abs(at.z-gate)<.58f && Mathf.Abs(at.y)<.68f &&
                 Mathf.Abs(at.x)<Rail+.36f && Mathf.Abs(at.x)>Rail-1.4f) return true;
             foreach(var s in stairs)

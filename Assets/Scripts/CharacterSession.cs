@@ -97,6 +97,7 @@ namespace PirateGame
                 var crossing=session.crossing;
                 if(guard>=0)
                 {
+                    if(fight.Stores.Blocks(from,to)) return false;
                     if(detour && !fight.OpenDeck(to)) return false;
                     var line=session.Range.Watch[fight.Ship];
                     for(int j=0;j<line.Length;j++)
@@ -104,6 +105,13 @@ namespace PirateGame
                             return false;
                     return !fight.Bridged || !session.CrewBlocks(0,crossing.Here(from),crossing.Here(to));
                 }
+                // Even a straight approach probes the full stride. Detours also
+                // test deck edges and stairs, which authored routes already handle.
+                if(crossing.Away(from))
+                {
+                    if(fight.Stores.Blocks(crossing.There(from),crossing.There(to))) return false;
+                }
+                else if(StorePlan.Pirate(session.PirateTier).Blocks(from,to)) return false;
                 if(detour)
                 {
                     if(crossing.Away(from))
@@ -175,7 +183,7 @@ namespace PirateGame
             {
                 var slot = new Vector3(x,0,z);
                 if (Mathf.Abs(x) <= DeckLayout.WidthAt(z)-.49f &&
-                    DeckLayout.StationClear(x,z,false,Battery.EmptyMask) && !Blocked(id,slot,slot)) return slot;
+                    DeckLayout.Clear(x,z,false,Battery.EmptyMask) && !Blocked(id,slot,slot)) return slot;
             }
             return preferred;
         }

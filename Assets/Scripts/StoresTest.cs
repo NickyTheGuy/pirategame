@@ -1,14 +1,103 @@
 using System.Collections;
 using PirateGame.Gunnery;
+using PirateGame.Shipwright;
 using UnityEngine;
 
 namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        // -sprintTest -storesTest uses ordinary input and the received feet.
+        // The first two berths face the canvas to port and cask to starboard.
+        IEnumerator StoreWalk()
+        {
+            float side=Mathf.Sign(LocalFeet.x);
+            movementInput.Move=Vector2.up;
+            movementInput.Buttons=DeckLayout.Crouch;
+            float limit=Time.realtimeSinceStartup+8;
+            while(LocalFeet.z< -2.06f && Time.realtimeSinceStartup<limit) yield return null;
+            movementInput=default;
+            yield return new WaitForSeconds(.32f);
+            Verify(Mathf.Abs(LocalFeet.z+1.95f)<.34f,"approach the stores "+LocalFeet);
+            movementInput.Yaw=side*90;
+            movementInput.Move=Vector2.up;
+            pitch=55;
+            yield return new WaitForSeconds(.8f);
+            var contact=LocalFeet;
+            yield return new WaitForSeconds(.3f);
+            Verify(LocalFeet==contact && contact.x*side>1.52f && contact.x*side<1.85f,
+                "held at the stores "+contact);
+            if(view) view.Capture(side<0 ? "PG-Test-CanvasStop" : "PG-Test-CaskStop",1600);
+            movementInput.Move=Vector2.down;
+            yield return new WaitForSeconds(.24f);
+            movementInput=default;
+            yield return new WaitForSeconds(.24f);
+            Verify((contact.x-LocalFeet.x)*side>.4f,"reverse out of contact");
+            Debug.Log($"PG-Test stores contact passed for {LocalId} at {contact:F2}, backed away to {LocalFeet:F2}");
+            Application.Quit();
+        }
+
+        static void CheckStoreFootprints()
+        {
+            int large=0,small=0;
+            foreach(char fleet in "PBS")
+            for(int tier=1;tier<=9;tier++)
+            {
+                string key=fleet.ToString()+tier;
+                var layout=StorePlan.Get(key);
+                foreach(var item in layout.Items)
+                {
+                    var p=item.at;
+                    bool solid=item.kind is StorePlan.Kind.Barrel or StorePlan.Kind.Canvas or StorePlan.Kind.PinRail;
+                    Verify(layout.Blocks(p,p)==solid,$"{key} {item.kind} at {p}");
+                    if(!solid) { small++; continue; }
+                    large++;
+                    var across=item.rotation*(item.kind==StorePlan.Kind.PinRail ? Vector3.forward : Vector3.right);
+                    Verify(layout.Blocks(p-across,p+across) && layout.Blocks(p+across,p-across),
+                        $"swept contact {key} {item.kind} at {p}");
+                    if(fleet=='P')
+                    {
+                        if(tier==1) Verify(!DeckLayout.Clear(p.x,p.z,false,0),"Jackal footprint");
+                        else Verify(!new PirateWalk(PirateHull.At(tier),p.y).Clear(p.x,p.z,p.y),"pirate footprint "+key);
+                    }
+                    else
+                    {
+                        var fight=new Boarding { Commission=(byte)(tier+(fleet=='S' ? 10 : 0)),Ship=2*(tier-1) };
+                        Verify(!fight.OpenDeck(p),"patrol footprint "+key);
+                    }
+                }
+            }
+            Debug.Log($"PG-Test all 27 layouts, {large} solid stores, {small} walkable");
+
+            // Drive real feet past the pail, stop at the barrel, then back out.
+            var motion=new DeckLayout.Motion();
+            var feet=new Vector3(1,0,-2.35f);
+            for(int n=0;n<5;n++) motion.Step(ref feet,Vector3.right,DeckLayout.Sprint,.02f);
+            Verify(feet.x>1.6f,"step through bucket");
+            feet=new Vector3(1,0,-1.95f);
+            for(int n=0;n<16;n++) motion.Step(ref feet,Vector3.right,DeckLayout.Sprint,.02f);
+            Verify(feet.x>1.52f && feet.x<1.67f,"stop at barrel "+feet);
+            motion.Step(ref feet,Vector3.left,0,.02f);
+            Verify(feet.x<1.55f,"back away from barrel");
+            feet=new Vector3(-1,0,-1.55f);
+            for(int n=0;n<14;n++) motion.Step(ref feet,Vector3.left,DeckLayout.Crouch,.02f);
+            Verify(feet.x< -1.6f,"step over tools");
+            for(int n=0;n<10;n++) motion.Step(ref feet,Vector3.left,0,.02f);
+            Verify(feet.x> -1.75f && feet.x< -1.65f,"stop at canvas "+feet);
+            var flagship=PirateHull.At(9);
+            var walk=new PirateWalk(flagship,flagship.helm.y);
+            feet=new Vector3(1.5f,flagship.helm.y,-19.2f);
+            for(int n=0;n<15;n++) walk.Step(ref feet,Vector3.right,DeckLayout.Sprint,.02f,default);
+            Verify(feet.x>2.24f && feet.x<2.39f,"flagship barrel "+feet);
+            Verify(!StorePlan.Pirate(9).Blocks(new Vector3(2,0,-19.2f),new Vector3(3.05f,0,-19.2f)),
+                "barrel does not project through lower decks");
+            Debug.Log("PG-Test walkable gear, sprint contact, backing away and overlapping decks passed");
+        }
+
         IEnumerator StoresTest()
         {
             helmTest = true;
+            CheckStoreFootprints();
             Verify(view.DisplaysStocked(), "all display ships have stores");
             void Photo(string label, Vector3 p, Vector3 focus)
             {

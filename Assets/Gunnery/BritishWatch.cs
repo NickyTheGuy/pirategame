@@ -98,6 +98,7 @@ namespace PirateGame.Gunnery
             }
             public bool Clear(Vector3 from,Vector3 to,bool detour)
             {
+                if(StorePlan.Navy(range.Brigs[ship].Code).Blocks(from,to)) return false;
                 var line=range.Watch[ship];
                 for(int i=0;i<line.Length;i++)
                     if(i!=slot && !line[i].Health.Dead && CharacterBody.Blocks(from,to,range.BodyAt(line[i])))
@@ -416,6 +417,7 @@ namespace PirateGame.Gunnery
 
         bool Fits(int index,int slot,Vector3 feet,Vector3 dest,bool ducking)
         {
+            if(StorePlan.Navy(Brigs[index].Code).Blocks(feet,dest)) return false;
             if(Brigs[index].Plan is WarshipPlan p)
                 return p.Floor(dest,out float y) && Mathf.Abs(dest.y-y)<.42f;
             int tier=index/2;

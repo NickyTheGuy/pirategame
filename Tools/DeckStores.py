@@ -223,6 +223,8 @@ def bake(layouts):
     canvas()
     tools()
     garland()
+    # Mesh indices are shared by the renderer and StorePlan.Kind.
+    assert list(kit) == ['butt', 'pail', 'coil', 'pins', 'roll', 'tools', 'shot']
     assert set(layouts) == {fleet + str(tier) for fleet in 'PBS' for tier in range(1, 10)}
     for key, items in layouts.items():
         assert {'butt', 'roll', 'coil', 'tools'} <= {item[0] for item in items}, key
@@ -236,6 +238,8 @@ def bake(layouts):
             file.write(struct.pack('<2i', len(v),len(t)))
             file.write(v.tobytes())
             file.write(t.tobytes())
+    # The authority only needs the positions, never textures or meshes.
+    with (root/'Dock/Stowage.bytes').open('wb') as file:
         file.write(struct.pack('<i',len(layouts)))
         for key, items in sorted(layouts.items()):
             file.write(struct.pack('<2si',key.encode(),len(items)))
