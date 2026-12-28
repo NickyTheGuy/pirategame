@@ -146,11 +146,13 @@ namespace PirateGame
             helmTest=true;
             yield return new WaitForSeconds(.8f);
             gunCrewStudy=true;
-            bool film=HasFlag("-gunCrewFrames");
+            bool ropes=HasFlag("-ropeStudy");
+            bool film=HasFlag("-gunCrewFrames") || ropes;
             Time.captureFramerate=24;
             var end=new WaitForEndOfFrame();
             var guns=GetComponent<GunView>();
             guns.HideSightForCapture();
+            Verify(guns.CheckRopes(true),"Jackal and original patrol tackle");
             Verify(Hands.Roster.Count>0,"start with -fullWatch");
             int frame=0;
             if(film) System.IO.Directory.CreateDirectory("Builds/Drill");
@@ -194,8 +196,8 @@ namespace PirateGame
                 for(int k=-16;k<=198;k++)
                 {
                     float t=k/24f;
-                    bool save=k==6 || k==53 || k==105 || k==150 || k==168 || k==178 || k==191;
-                    bool record=film && (code==0 || code==19);
+                    bool save=(ropes && k==-1) || k==6 || k==53 || k==105 || k==150 || k==168 || k==178 || k==191;
+                    bool record=film && (code==19 || code==(ropes ? 11 : 0));
                     if(!record && k>=0 && !save && k%5!=0) continue;
                     state.Remaining=k<0 ? 0 : Mathf.Max(0,GunCycle.Reload-t);
                     state.Shot=k<0 ? 0u : 1u;
@@ -225,6 +227,12 @@ namespace PirateGame
                         if(!pirate) eye=pivot+bed*new Vector3(-side*2.52f,1.56f,-3.05f);
                         if(!pirate && g.bow) eye=pivot+bed*new Vector3(.22f,1.94f,-3.05f);
                         var aim=pivot+bed*new Vector3(.30f*side,.10f,-.91f);
+                        if(ropes && !pirate)
+                        {
+                            eye=pivot+bed*(g.bow ? new Vector3(.62f,1.56f,-2.23f)
+                                : new Vector3(-side*2.23f,.84f,-1.47f));
+                            aim=pivot+bed*new Vector3(g.bow ? .24f : -side*.25f,-.24f,-.57f);
+                        }
                         if(save) CrewPlaytest.Picture(view,$"PG-Test-Gun{code}-{k}",Here(eye),Here(aim),1600);
                         if(record) CrewPlaytest.Picture(view,$"Drill/Deck{frame++:0000}",Here(eye),Here(aim));
                     }

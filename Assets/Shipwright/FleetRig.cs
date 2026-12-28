@@ -41,6 +41,24 @@ namespace PirateGame.Shipwright
                         int z=24+i*20+8;
                         BitConverter.TryWriteBytes(data.AsSpan(z,4),BitConverter.ToSingle(data,z)+shift);
                     }
+                if(type==101)
+                {
+                    // Sparse tackle overrides are applied after the rigid gun
+                    // spans. Zero tags are the iron bolts fixed to the hull.
+                    int edits=stream.ReadInt32();
+                    for(int j=0;j<edits;j++)
+                    {
+                        int i=start+stream.ReadUInt16();
+                        tags[i]=new Color32(stream.ReadByte(),stream.ReadByte(),stream.ReadByte(),stream.ReadByte());
+                        for(int axis=0;axis<3;axis++)
+                        {
+                            int p=24+i*20+axis*4;
+                            float value=BitConverter.ToSingle(data,p)+stream.ReadInt16()*.001f;
+                            BitConverter.TryWriteBytes(data.AsSpan(p,4),value);
+                        }
+                    }
+                    continue;
+                }
                 if(type>=200)
                 {
                     var grid=new Vector3[PatrolFlag.Count];
@@ -115,6 +133,7 @@ namespace PirateGame.Shipwright
             for(int i=0;i<plan.guns.Length;i++)
             {
                 var g=plan.guns[i];
+                poses[i].w=g.scale;
                 ports[i]=new Vector4(g.at.x,g.at.y,g.at.z,g.bow ? 0 : g.side);
             }
             paint.SetVectorArray("_Ports",ports);
@@ -139,7 +158,7 @@ namespace PirateGame.Shipwright
 
         internal void Battery(WarshipPlan plan,PatrolBattery battery,int lane)
         {
-            Array.Clear(poses,0,poses.Length);
+            for(int i=0;i<plan.guns.Length;i++) poses[i]=new Vector4(0,0,0,plan.guns[i].scale);
             for(int i=PatrolBattery.Start(lane);i<PatrolBattery.Start(lane+1);i++)
             {
                 ref var state=ref battery.Guns[i];
@@ -148,7 +167,7 @@ namespace PirateGame.Shipwright
                 if(g.side!=PatrolBattery.Side(i))continue;
                 var pose=GunLoading.Naval(g,state);
                 // The artist's bore is already elevated four degrees at rest.
-                poses[state.Turn]=new Vector4(pose.Traverse*Mathf.Deg2Rad,(pose.Elevation-4)*Mathf.Deg2Rad,pose.Recoil,0);
+                poses[state.Turn]=new Vector4(pose.Traverse*Mathf.Deg2Rad,(pose.Elevation-4)*Mathf.Deg2Rad,pose.Recoil,g.scale);
             }
             paint.SetVectorArray("_Angles",poses);
         }

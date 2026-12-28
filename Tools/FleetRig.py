@@ -12,10 +12,13 @@ class Rig:
         self.rows=[]
         self.panels={}
         self.parts={}
+        self.eyes={}
+        self.trucks=[]
         self.sails=0
         self.flags=0
         if self.war:
             self.guns=next(s['guns'] for s in json.loads((out/'Plans.json').read_text(encoding='utf-8'))['plans'] if s['key']==key)
+            self.lines=np.zeros(len(self.guns),int)
         if key.startswith('P'):
             ship=next(s for s in json.loads((out/'Roster.json').read_text(encoding='utf-8'))['ships'] if s['tier']==int(key[1]))
             self.length=ship['length']
@@ -70,6 +73,16 @@ class Rig:
             assert self.parts.setdefault(label,gun)==gun
             typ=gun+1
             aux=int(part=='barrel pitch')
+            if part=='trucks & breeching':
+                # Identify the artist's material even if the palette changes.
+                mask=np.zeros(len(v),bool)
+                for face in ob.data.polygons:
+                    if ob.data.materials[face.material_index].name.split('.')[0]=='Cord':
+                        mask[list(face.vertices)]=True
+                self.trucks.append((gun,start,points,mask[ids]))
+        elif self.war and name.endswith(' gun strakes'):
+            self.tackle(ob,v,ids,start,points)
+            return
         elif not shift:return
         if 149<=typ<200:
             # Shorten the foot of the after sail to clear the upper steering deck.
@@ -83,7 +96,104 @@ class Rig:
             extra=struct.pack('<ff',scale,offset)+extra
         self.rows.append(struct.pack('<iiBBff',start,len(points),typ,aux,value,shift)+extra)
 
+    def tackle(self,ob,v,ids,start,points):
+        # The two falls and breech strop were joined to the gun strakes in
+        # the art. Work from the original six-sided tube rings before welding,
+        # not the packed vertex order, tint or proximity to a neighbouring gun.
+        me=ob.data
+        slots=[i for i,m in enumerate(me.materials) if m.name.split('.')[0]=='Cord']
+        if not slots:return
+        faces=np.empty(len(me.polygons),'i4')
+        me.polygons.foreach_get('material_index',faces)
+        cord=np.zeros(len(v),bool)
+        for f in np.flatnonzero(np.isin(faces,slots)):
+            cord[list(me.polygons[int(f)].vertices)]=True
+        raw=np.flatnonzero(cord).reshape(-1,8,6)
+        lookup=np.full(len(v),-1,'i4')
+        lookup[ids]=np.arange(len(ids))
+        mounts=np.array([list(g['at'].values()) for g in self.guns])
+        records=[]
+        for run in raw:
+            centres=v[run].mean(axis=1)
+            a,b=centres[[0,-1]]
+            i=int(np.argmin(np.linalg.norm(mounts-a,axis=1)))
+            g=self.guns[i]
+            k,s=g['side'],g['scale']
+            j=np.sign(a[2]-mounts[i,2])
+            lug=mounts[i]+[-k*.462*s,-.344*s,j*.405*s]
+            high=a[1]-mounts[i,1]+.343*s
+            assert abs(abs(a[2]-mounts[i,2])-.423)<.002 and abs(high)<.061,(ob.name,i,a)
+            strop=abs(b[2]-mounts[i,2])<.01
+            if not strop and high<.01:
+                self.eyes[i,j]=b
+            u=np.linspace(0,1,8)[:,None]
+            end=mounts[i]+[-k*.745*s,-.05*s,0] if strop else b
+            rest=(1-u)*(lug+[0,high,0])+u*end
+            if strop:rest[:,1]-=.048*s*np.sin(np.pi*u[:,0])
+            idx=lookup[run]
+            assert (idx>=0).all()
+            records.append(self.correction(points,idx,i,4 if strop else 3,
+                np.arange(8)[:,None],rest[:,None]+v[run]-centres[:,None]))
+            self.lines[i]+=1
+        if records:self.patch(start,points,records)
+
+    def correction(self,points,idx,gun,group,t,xyz):
+        # Sparse replacements in millimetres. Keep the heavy hull, all
+        # triangle buffers and the original damage surfaces byte identical.
+        rec=np.empty(idx.shape,dtype=[('f0','<u2'),('f1','4u1'),('f2','<i2',3)])
+        rec['f0']=idx
+        tags=rec['f1']
+        tags[...,0]=0 if group==0 else gun+1
+        tags[...,1]=group
+        tags[...,2]=t
+        tags[...,3]=0
+        rec['f2']=np.rint((xyz-points['f0'][idx])*1000)
+        return rec.ravel()
+
+    def patch(self,start,points,records):
+        edits=np.concatenate(records)
+        assert len(points)<65536 and len(np.unique(edits['f0']))==len(edits)
+        self.rows.append(struct.pack('<iiBBffi',start,len(points),101,0,0.,0.,len(edits))+edits.tobytes())
+
+    def breeching(self,i,start,points,rope):
+        g=self.guns[i]
+        base=np.array(list(g['at'].values()))
+        s,k=g['scale'],g['side']
+        forward=np.array([0,0,1]) if g['bow'] else np.array([k,0,0])
+        right=np.cross([0,1,0],forward)
+        up=np.array([0,1,0])
+        v=(points['f0']-base)/s
+        x,z=v@right,v@forward
+        edits=[]
+        for sign in (-1,1):
+            # The two S1 chasers share very little space between them.
+            # Seat four separate bolts in the forecastle instead of midair.
+            if g['bow']:
+                eye=base+sign*.642*right-.748*up+.73*forward
+            else:
+                eye=self.eyes[i,-k*sign].copy()
+                eye[1]=base[1]-.598*s
+            ring=np.flatnonzero((~rope)&(x*sign>.65))
+            assert len(ring)==84,(self.key,i,len(ring))
+            centre=base+s*(sign*.757*right-.433*up+.615*forward)
+            edits.append(self.correction(points,ring,i,0,0,points['f0'][ring]+eye-centre))
+            cord=np.flatnonzero(rope&(x*sign>0))
+            idx=cord[z[cord].argsort()].reshape(13,6)
+            assert np.max(np.ptp(z[idx],axis=1))<.06
+            startpoint=base+s*(sign*.405*right-.344*up-.462*forward)
+            u=np.linspace(0,1,13)[:,None]
+            radial=points['f0'][idx]-points['f0'][idx].mean(axis=1,keepdims=True)
+            rest=startpoint*(1-u)+eye*u
+            rec=self.correction(points,idx,i,2,np.arange(13)[:,None],rest[:,None]+radial)
+            rec['f1'][:,3]=np.rint(128+2000*(radial.reshape(-1,3)@right)/s)
+            edits.append(rec)
+        self.patch(start,points,edits)
+
     def save(self,verts,check):
+        if self.war:
+            assert len(self.trucks)==len(self.guns)
+            assert np.array_equal(self.lines,[0 if g['bow'] else 6 for g in self.guns]),(self.key,self.lines)
+            for truck in self.trucks:self.breeching(*truck)
         if check:
             with gzip.open(self.out/(self.key+'.bytes'),'rb') as src:
                 n=struct.unpack('<i',src.read(4))[0]

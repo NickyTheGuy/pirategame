@@ -13,8 +13,7 @@ namespace PirateGame.Gunnery
             public Transform bed, carriage, pivot, barrel, charge, rammer, ball;
             public MeshRenderer[] parts;
             public GunTackle tackle;
-            public MeshFilter truckMesh;
-            public PatrolTrucks trucks;
+            public PatrolTrucks trucks, tackles;
             public Light flash;
             public CannonAudio.Gun sound;
             public GunEffects effects, skipSpray;
@@ -80,6 +79,16 @@ namespace PirateGame.Gunnery
         readonly Mount[] starter = new Mount[GunBattery.Count];
         readonly System.Collections.Generic.List<Mount> guns = new();
         Mount[] mounts;
+        internal bool CheckRopes(bool classic)
+        {
+            foreach(var m in mounts) if(!m.tackle.CheckEnds()) return false;
+            if(classic)
+                foreach(var m in patrol)
+                    if(!m.trucks.CheckEnds() || !m.tackles.CheckEnds()) return false;
+            Debug.Log($"PG-Test rope ends on {mounts.Length} pirate and {(classic ? patrol.Length : 0)} patrol mounts");
+            return true;
+        }
+
         internal void SwitchBattery()
         {
             foreach(var mount in mounts)
@@ -265,8 +274,14 @@ namespace PirateGame.Gunnery
             // The British barrel is modelled at four degrees above horizontal.
             gun.pivot.localRotation = Quaternion.Euler(-4,0,0);
             model.Find(label+" | carriage").SetParent(gun.carriage,true);
-            gun.truckMesh=model.Find(label+" | trucks & breeching").GetComponent<MeshFilter>();
-            gun.truckMesh.transform.SetParent(gun.carriage,true);
+            PatrolTrucks Fit(string part,bool tackle)
+            {
+                var mesh=model.Find(label+" | "+part).GetComponent<MeshFilter>();
+                mesh.transform.SetParent(gun.carriage,true);
+                return new PatrolTrucks(mesh,gun.carriage,tackle);
+            }
+            gun.trucks=Fit("trucks & breeching",false);
+            gun.tackles=Fit("side tackles",true);
             var barrel=model.Find(label+" | barrel pitch");
             if (Vector3.Distance(barrel.position,gun.bed.position)>.015f)
                 throw new System.InvalidOperationException("Misaligned "+label+" on "+model.name);
@@ -872,12 +887,11 @@ namespace PirateGame.Gunnery
                 }
             }
             if(!british) gun.tackle.Move(travel,yaw);
-            else if(gun.bed.gameObject.activeInHierarchy && (gun.bed.position-eyes.transform.position).sqrMagnitude<45*45)
+            else
             {
-                if(travel>0 || yaw!=0) gun.trucks??=new PatrolTrucks(gun.truckMesh,gun.carriage);
-                gun.trucks?.Move(travel,yaw);
+                gun.trucks.Move(travel,yaw);
+                gun.tackles.Move(travel,yaw,Mathf.DeltaAngle(gun.pivot.localEulerAngles.x,-4));
             }
-            else gun.trucks?.Move(0,0);
             bool lit=state.Shot!=0 && t<.135f && (gun.bed.position-eyes.transform.position).sqrMagnitude<32*32;
             if(lit) gun.flash.intensity=75*(1-Blend(.018f,.135f));
             if(gun.flash.enabled!=lit) gun.flash.enabled=lit;
@@ -919,7 +933,11 @@ namespace PirateGame.Gunnery
         {
             foreach(var mount in starter) mount?.tackle?.Close();
             foreach(var mount in guns) mount.tackle.Close();
-            foreach(var mount in patrol) mount?.trucks?.Close();
+            foreach(var mount in patrol)
+            {
+                mount?.trucks?.Close();
+                mount?.tackles?.Close();
+            }
             foreach (var brig in brigs)
                 if (brig != null)
                 {

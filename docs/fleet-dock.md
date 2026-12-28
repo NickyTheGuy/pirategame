@@ -69,3 +69,9 @@ The smallest British watch uses its forward shipwright to assist with the paired
 The reload clock sets the roll back, shot, two tamps and return. Hand targets on the carriage move with the same trunnion, bearing, elevation and recoil used by the model. The 02U wrists are solved after fitting the outfit.
 
 Run `-solo -fullWatch -gunCrewTest` for both sides of every commissioned gun deck and close views of four crews. The optional `-gunCrewFrames` records the two staged cycles at 24 fps. Use `-gunCrewNet` on a local server and two clients for live checks of both crews. The original ships use `-solo -classicPatrol -watchTest`, `-solo -broadsideTest` and `-solo -crewTest`.
+
+### Recoil ropes
+
+The Red Jackal is the reference for attachment and slack. The pirate rigs still use the original procedural lines. On the three early British hulls the blocks, tails, coils and breeching now share the carriage pose. On the other patrols the rig baker binds each rope ring to the gun or the ship. The two Spanish bow chasers have separate deck bolts. Every other new gun has rail eyes and a pair of falls on each side. The extra bindings use the existing ship draw and shadow pass.
+
+Use `-solo -fullWatch -gunCrewTest -ropeStudy` for close views of the Spanish flagship and bow chasers. Watch the rings at the rail during the first quarter second, the long pull in to load and the last push. The line should clear both wheels and settle without sliding at the rail. `-solo -fleetService` checks both ends on the larger pirate batteries. `-solo -warshipTest` cycles each imported port independently. After editing gun models regenerate the bindings with `Tools/BakeWarships.py` and check the close views again.
