@@ -33,13 +33,14 @@ namespace PirateGame.Shipwright
             new(-26,14,-19),new(-18,11,-6),new(-8,17,0),
             new(-36,19,-12),new(-18,-3,-4),new(-18,-10,2));
 
-        // Cradle the narrow stock behind the guard with the right palm.
-        internal static readonly HandShape Carry=new(new(-69,-41,-27),new(94,17,-28),new(4,0,-100),
-            new(23,34,-7),new(-9,23,-1),new(-19,5,3),
-            new(10,45,-5),new(-14,23,-2),new(-23,-3,2),
-            new(0,42,0),new(-14,21,2),new(-22,2,-2),
-            new(-6,35,2),new(-9,18,-1),new(-18,10,-4),
-            new(25,36,3),new(10,17,4),new(10,15,-9));
+        // Rest the right palm over the stock, with the thumb behind it
+        // and the index curled just clear of the guard.
+        internal static readonly HandShape Carry=new(new(-65,26,-97),new(94,-12,30),new(4,16,99),
+            new(12,-37,13),new(-15,-20,0),new(-18,-1,-1),
+            new(3,-46,4),new(-21,-16,0),new(-20,4,-2),
+            new(-4,-42,2),new(-17,-18,1),new(-19,0,0),
+            new(-4,-34,0),new(-11,-18,1),new(-16,-5,1),
+            new(17,-32,24),new(4,-20,8),new(4,-6,17));
 
         // Left palm cups the fore-end, with enough space for the rod below the barrel.
         internal static readonly HandShape Support=new(new(-68,-24,349),new(89,15,43),new(4,0,100),
