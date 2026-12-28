@@ -298,8 +298,9 @@ namespace PirateGame.Shipwright
                 }
                 if(deck.BoardingActive)
                 {
-                    if(deck.Carrier(i))
+                    if(deck.BoardingParty(i))
                     {
+                        if(hand.Specialty==Duty.Surgeon && deck.RescueCaptain(i,dt)) continue;
                         if(!deck.FetchDeckLoad(i,dt)) deck.BoardingDuty(i,dt);
                         continue;
                     }

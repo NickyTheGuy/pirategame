@@ -203,7 +203,7 @@ namespace PirateGame
                 Debug.Log($"Muted player. Listener volume={AudioListener.volume}");
             }
             Range = new PatrolRange(healthDrill || splinterDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
-                HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest") || HasFlag("-fleetBoard"));
+                HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest") || HasFlag("-fleetBoard") || liveBoardTest);
             foreach (var step in Range.Build(opening)) yield return step;
             Range.JackalHull.CheckCrew = CheckCrew;
             Battery = new GunBattery(Range);
@@ -444,6 +444,7 @@ namespace PirateGame
                 if(view && HasFlag("-coverTest")) StartCoroutine(CoverTest());
                 if(view && HasFlag("-dockTest")) StartCoroutine(DockTest());
                 if(view && HasFlag("-fleetRigTest")) StartCoroutine(FleetRigTest());
+                if(view && liveBoardTest) StartCoroutine(LiveBoardTest());
                 if(view && HasFlag("-fleetBoard")) StartCoroutine(FleetBoardTest());
                 if(view && HasFlag("-boardingMatrix")) StartCoroutine(BoardingMatrix());
                 if(view && HasFlag("-fleetService")) StartCoroutine(FleetServiceTest());
@@ -485,8 +486,12 @@ namespace PirateGame
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
             if(solo && PatrolBoard)
             {
-                PrepareRaid();
-                FitRaidCrew(PatrolChoice%10);
+                if(HasFlag("-matchBoard")) MatchBoardingDrill();
+                else
+                {
+                    PrepareRaid();
+                    FitRaidCrew(PatrolChoice%10);
+                }
                 StrikeSails(PatrolRange.Berth(PatrolChoice));
                 command.Yaw=36;
                 pitch=PatrolChoice%10>=8 ? -12 : PatrolChoice%10>=5 ? -2 : 6;
@@ -741,6 +746,7 @@ namespace PirateGame
         void FixedUpdate()
         {
             if(steppingMatrix) return;
+            if(solo && liveBoardTest) return;
             if(DuelMode) { FixedDuel(); return; }
             if (solo)
             {

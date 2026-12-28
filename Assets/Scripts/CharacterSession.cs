@@ -51,7 +51,7 @@ namespace PirateGame
             if(fight.Bridged)
             {
                 foreach(var guard in Range.Watch[fight.Ship])
-                    if(!guard.Health.Dead && CharacterBody.Blocks(from,to,crossing.Here(guard.Feet))) return true;
+                    if(!guard.Health.Dead && guard.Action!=TaskAtSea.Surrender && CharacterBody.Blocks(from,to,crossing.Here(guard.Feet))) return true;
             }
             return CrewBlocks(id,from,to);
         }
