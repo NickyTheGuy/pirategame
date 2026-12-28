@@ -28,9 +28,11 @@ namespace PirateGame
             for(int i=1;i<=raise;i++)
             {
                 yield return end;
-                if(i==3) Verify(UsingSpyglass && Spyglass.Fade==0,"brief clear start");
-                if(i==4) Verify(Spyglass.Fade>0 && !Spyglass.InFrame,"fade starts just before lift");
+                if(i==4) Verify(UsingSpyglass && Spyglass.Fade==0,"clear for the first four frames");
+                if(i==5) Verify(Spyglass.Fade>0 && !Spyglass.InFrame,"fade starts just before lift");
                 if(i==20) Verify(Spyglass.InFrame,"hand and barrel in motion");
+                if(i==33) Verify(Spyglass.InFrame && Spyglass.Fade<1,"still fading on the last frame before contact");
+                if(i==34) Verify(!Spyglass.InFrame && Spyglass.Fade==1,"black surround at eye contact");
                 if(i==4 || i==16 || i==21 || i==24 || i==28 || i==31 || i==34 || i==38)
                     view.Capture($"SpyglassRaise{i:D2}");
             }
@@ -86,8 +88,8 @@ namespace PirateGame
             for(int i=1;i<=lower;i++)
             {
                 yield return end;
-                if(i==lower-5) Verify(UsingSpyglass && Spyglass.Fade>0 && !Spyglass.InFrame,"short fade after drop");
-                if(i==lower-4) Verify(Spyglass.Fade==0,"fade clears before release finishes");
+                if(i==lower-6) Verify(UsingSpyglass && Spyglass.Fade>0 && !Spyglass.InFrame,"short fade after drop");
+                if(i==lower-5) Verify(Spyglass.Fade==0,"fade clears before release finishes");
             }
             Verify(Clear(),"release restores deck");
             view.Capture("SpyglassLowered");

@@ -13,7 +13,7 @@ namespace PirateGame
     {
         internal const float RaiseSeconds=.72f, LowerSeconds=.64f;
         // Fractions of the full motion, then of the hand's travel.
-        const float FadeStart=.08f, LiftStart=.12f;
+        const float FadeStart=.096f, LiftStart=.12f;
         const float Aligned=.62f, AtEye=.74f;
         const float FieldOfView=27, CentreScale=.82f;
         readonly Camera eyes;
