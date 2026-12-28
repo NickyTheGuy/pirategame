@@ -109,7 +109,7 @@ namespace PirateGame
                 bool back = i == 5, ornament = i == 4 || back, settings = i == 6;
                 int line = i >= 7 ? i-3 : i;
                 var (label, ink, delay) = settings
-                    ? (MenuLayout.Settings, new Rect(70, MenuLayout.HeaderY, SettingsWidth, 68), 0f)
+                    ? (MenuLayout.Settings, new Rect(70, MenuLayout.HeaderY, SettingsWidth, MenuLayout.HeaderHeight), 0f)
                     : ornament
                     ? (default(MenuText), back ? new Rect(10, MenuLayout.HeaderY + 4, 49, 36) : new Rect(-1, 0, 62, 55), 0f)
                     : front

@@ -99,7 +99,7 @@ namespace PirateGame
         int Hit(Vector2 p)
         {
             if (!Open || Turn < .5f) return None;
-            if (p.y >= MenuLayout.HeaderY - 8 && p.y < MenuLayout.HeaderY + 76 &&
+            if (p.y >= MenuLayout.HeaderY - 8 && p.y < MenuLayout.HeaderY + MenuLayout.HeaderHeight + 8 &&
                 p.x >= columns.x - 70 && p.x < columns.x + (settings ? PauseLettering.SettingsWidth : 153) + 14)
                 return BackTarget;
             if (!settings) return None;

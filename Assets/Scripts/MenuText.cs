@@ -69,7 +69,7 @@ namespace PirateGame
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Templates hold immutable text only.
     internal readonly struct MenuLayout
     {
-        internal const float Height = 900, HeaderY = 38;
+        internal const float Height = 900, HeaderY = 38, HeaderHeight = 68;
         // Title and connection screens share the same header, middle pair
         // and lower margin. Each line supplies only content and pen order.
         internal static (MenuText label, float baseline, float delay)[] Title(string address) => new[]
@@ -87,9 +87,10 @@ namespace PirateGame
         internal const float LabelInset = 41;
         const float OptionPitch = 77 * .8f;
         internal static readonly MenuLayout Pairs = new(127, 731);
-        // Nine rows and one blank line between groups. Keep the first
-        // heading centred 174 points from the top as the pitch changes.
-        internal static readonly MenuLayout Groups = new(174 - OptionPitch/2, 10*OptionPitch, 4, OptionPitch);
+        // Centre both columns together between the title and the foot of the sheet.
+        const float GroupSpan = 10 * OptionPitch; // Nine rows and one section break.
+        internal static readonly MenuLayout Groups = new((HeaderY + HeaderHeight + Height - GroupSpan) / 2,
+                                                         GroupSpan, 4, OptionPitch);
         internal static readonly MenuText Settings = new("Settings", MenuRole.Heading);
         internal static readonly MenuText Keys = new("Keys", MenuRole.Heading);
 
