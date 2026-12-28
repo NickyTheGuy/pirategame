@@ -50,7 +50,7 @@ namespace PirateGame
         void StrikeSails(int index)
         {
             for(int p=0;p<5;p++)
-                if(Range.Brigs[index].WorkingSail(p))
+                if(Range.WorkingSail(index,p))
                     for(int n=0;n<4;n++) Range.Tear(index,p,new Vector2(.25f+n*.15f,.5f),sailing.Ship.Seconds);
         }
 
@@ -349,7 +349,11 @@ namespace PirateGame
         {
             if(!boardingTest)
             {
-                if(solo) SetBoardingDrill();
+                if(solo)
+                {
+                    SetBoardingDrill();
+                    Range.Brigs[0].Heading=18;
+                }
                 command.Yaw=26;
                 pitch=13;
                 yield break;
@@ -382,8 +386,10 @@ namespace PirateGame
                 yield return end;
                 if(clip)
                 {
-                    bool record=fight.Active && (fight.Ship==0 || fight.Stage==Phase.Defeat) ||
-                        won && !lost && fight.Stage==Phase.Free;
+                    bool record=HasFlag("-alignmentView")
+                        ? fight.Active && fight.Ship==0 && !fight.Finished && (!fight.Bridged || fight.Clock<2.4f)
+                        : fight.Active && (fight.Ship==0 || fight.Stage==Phase.Defeat) ||
+                            won && !lost && fight.Stage==Phase.Free;
                     mix.Render(record);
                     if(record) BoardingPicture(frame++);
                 }
@@ -560,6 +566,14 @@ namespace PirateGame
 
         void BoardingPicture(int frame)
         {
+            if(HasFlag("-alignmentView"))
+            {
+                // A continuous shot from the same place shows the change in
+                // closing speed without a camera cut between cast and haul.
+                CrewPlaytest.Picture(view,$"Film/Frame{frame:0000}",
+                    new Vector3(5.4f,12.5f,-10),new Vector3(5.4f,.7f,1),1600);
+                return;
+            }
             var span=new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]);
             Vector3 OnBrig(float x,float y,float z) => span.Here(new Vector3(x,y,z));
             var from=new Vector3(1.56f,2.85f,5.65f);
@@ -668,6 +682,7 @@ namespace PirateGame
                 Verify(fitted.Footing(.64f,feet.z)==0 && fitted.Footing(-.64f,feet.z)==0,
                     "both halves leave the deck together");
             }
+            CheckApproaches();
             CheckSailWindow();
             Range.Brigs[0].Position=new Vector2(-12,0);
             StrikeSails(0);
@@ -777,6 +792,40 @@ namespace PirateGame
             Application.Quit();
         }
 
+        static void CheckApproaches()
+        {
+            foreach(int side in new[]{-1,1})
+            foreach(int ahead in new[]{-1,1})
+            foreach(int angle in new[]{-43,43})
+            foreach(bool moored in new[]{true,false})
+            {
+                var ship=new Sailing.State {Heading=359};
+                var enemy=PatrolBrig.Fresh();
+                enemy.Position=new Vector2(side*13,angle>0 ? -4 : 4);
+                enemy.Heading=ship.Heading+angle+(ahead<0 ? 180 : 0);
+                var order=new Boarding {Side=side,Ahead=ahead};
+                var approach=new BoardingApproach(order,ship,enemy,moored,null);
+                float Gap() => Mathf.Abs(Mathf.DeltaAngle(ship.Heading,enemy.Heading+(ahead<0 ? 180 : 0)));
+                order.Begin(Phase.Muster);
+                for(int i=0;i<50;i++) approach.Step(ref ship,ref enemy,order,.02f);
+                float first=43-Gap();
+                Verify(first>0 && first<2,"gentle first second across north");
+                order.Begin(Phase.Cast,Boarding.CastSeconds);
+                order.Clock=Boarding.CastSeconds;
+                approach.Step(ref ship,ref enemy,order,.02f);
+                float caught=Gap();
+                Verify(43-first-caught>first*Boarding.Flight,"faster during hook flight");
+                order.Begin(Phase.Haul,approach.HaulSeconds);
+                approach.Step(ref ship,ref enemy,order,.02f);
+                Verify(Mathf.Abs(caught-Gap())<.001f,"no jump on catch");
+                order.Clock=approach.HaulSeconds;
+                approach.Step(ref ship,ref enemy,order,.02f);
+                order.Alongside(enemy,out var centre,out _);
+                Verify(Gap()<.001f && Vector2.Distance(centre,ship.Position)<.001f,"centred on the chosen rail");
+            }
+            Debug.Log("PG-Test 16 angled approaches passed");
+        }
+
         void CheckSailWindow()
         {
             ref var brig=ref Range.Brigs[0];
@@ -791,16 +840,16 @@ namespace PirateGame
             Range.Tear(0,1,Vector2.zero,75); // A redundant hit must not reset the timer.
             Range.MendSails(0,190,150);
             Range.MendSails(0,193.75f,3.75f);
-            Verify(brig.SailsDown,"180 seconds must pass before the four seconds of work");
+            Verify(Range.SailsDown(0),"180 seconds must pass before the four seconds of work");
             brig.Boarded=true;
             Range.MendSails(0,198,4.25f);
-            Verify(brig.SailsDown,"no mending during a grapple");
+            Verify(Range.SailsDown(0),"no mending during a grapple");
             brig.Boarded=false;
             Range.MendSails(0,198.25f,.25f);
             Verify(brig.Fore.Health==100 && !Boarding.Find(sailing.Ship,Range,out _),"first mend closes boarding");
             for(int n=1;n<=4;n++) Verify(SailPlaytest.Cut(Range,1,n,199),"restored cloth can be struck");
             Range.MendSails(0,203,4);
-            Verify(brig.SailsDown,"second sail waits for its own deadline");
+            Verify(Range.SailsDown(0),"second sail waits for its own deadline");
             Range.MendSails(0,204,1);
             Verify(brig.ForeTop.Health==100 && brig.Fore.Health==0,"redestruction starts a new timer");
             Range.Reset();

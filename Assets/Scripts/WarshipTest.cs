@@ -82,6 +82,34 @@ namespace PirateGame
             }
         }
 
+        // Use a real piece of the main canvas. Check that the same shot passes
+        // through empty air after destruction, then hits the replacement sail.
+        void TestMainCanvas(int slot)
+        {
+            var mesh=Range.Ships[slot].Probes[2];
+            var vertices=mesh.vertices;
+            var triangles=mesh.triangles;
+            float now=AuthorityFrame.Time;
+            var pose=Range.Brigs[slot].At(now);
+            for(int i=0;i<triangles.Length;i+=51)
+            {
+                var a=vertices[triangles[i]];
+                var b=vertices[triangles[i+1]];
+                var c=vertices[triangles[i+2]];
+                var centre=pose.position+pose.rotation*((a+b+c)/3);
+                var normal=pose.rotation*Vector3.Cross(b-a,c-a).normalized*.45f;
+                bool Hit(out PatrolRange.Contact hit) => Range.Sweep(centre+normal,centre-normal,now,now,out hit) &&
+                    hit.Index==slot && hit.Kind==GunCycle.Impact.Canvas && hit.Panel==3;
+                if(!Hit(out var contact)) continue;
+                for(int n=0;n<4;n++) Range.Apply(contact);
+                Verify(Range.SailsDown(slot) && !Hit(out _),"no invisible main canvas");
+                Range.MendSails(slot,now+185,4);
+                Verify(!Range.SailsDown(slot) && Hit(out _),"restored main canvas");
+                return;
+            }
+            Verify(false,"find main canvas");
+        }
+
         void TestWarshipFire(int code)
         {
             int slot=PatrolRange.Berth(code);
@@ -128,7 +156,7 @@ namespace PirateGame
                 {
                     yield return new WaitForEndOfFrame();
                     if(!fight.Bridged || fight.Ship!=1 || Range.Brigs[1].Code!=12) continue;
-                    Verify(Range.Brigs[1].SailsDown,"replicated dismasted S2");
+                    Verify(Range.SailsDown(1) && Range.Brigs[1].Fore.Hits==0,"replicated S2 with main down");
                     for(int j=0;j<Range.Watch[1].Length;j++)
                     {
                         var h=Range.Watch[1][j];
@@ -150,6 +178,10 @@ namespace PirateGame
                     Range.Deploy(id,true);
                     CheckCommission(slot);
                     TestTimber(slot);
+                    int sails=0;
+                    for(int p=0;p<6;p++) if(Range.WorkingSail(slot,p)) sails++;
+                    Verify(sails==(tier>3 ? 2 : f==0 ? 4 : 1),"working sail count "+id);
+                    if(id==12) TestMainCanvas(slot);
                     StrikeSails(slot);
                     bool allowed=Boarding.Find(sailing.Ship,Range,out var test);
                     Verify(allowed==(tier<=2) && (!allowed || test.Ship==slot),"Jackal tier limit "+id);

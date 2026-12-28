@@ -1,6 +1,6 @@
 # The enemy watch
 
-**Board a patrol.** `-solo -patrolBoard S4` starts the Jackal abeam of San Sebastián with two hires. Press G to grapple, then draw your cutlass with 5. Walk up the steps between the chains and follow the plank. Stay clear of the opening volley. Work through the gun decks and the raised ends. After victory G recalls the party. Use B1–B9 or S1–S9 to choose a ship. With `-solo -patrolVoyage S9` the flagship sails in formation and you have to catch it. The alongside start waits for the grapple, a shot or separation. Damage, cargo and casualties follow the voyage rules.
+**Board a patrol.** `-solo -patrolBoard S4` starts the T3 Needlefish beside San Sebastián with four hires and the enemy sails down. Press G to grapple, then draw your cutlass with 5. Follow a plank and stay clear of the opening volley. After victory G recalls the party. Use B1–B9 or S1–S9 to choose a ship. The drill starts you on the Jackal for T1–T2, or one tier below the opponent for T3–T9. With `-solo -patrolVoyage S9` the flagship sails in formation. Take a T8 or T9 ship, hire enough hands and shoot down both groups of sails before boarding. See the [boarding rules](boarding.md#give-the-order).
 
 | Ship tier | Watch | Weapons | British crew | Spanish crew |
 |---|---|---|---|---|

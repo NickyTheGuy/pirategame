@@ -334,6 +334,23 @@ namespace PirateGame.Gunnery
             Tear(hit.Index,hit.Panel,uv[closest],hit.Time);
         }
 
+        // Count the installed cannon targets, even when their colliders are
+        // disabled. Spanish T1–T3 only have main canvas. Panel 5 is stowed.
+        internal bool WorkingSail(int index,int panel) => panel<5 && (Brigs[index].Plan==null
+            ? Canvas(panel,index)!=null : panel is 1 or 3 && warshipCloth[index,panel]!=null);
+
+        internal bool SailsDown(int index)
+        {
+            bool fitted=false;
+            for(int p=0;p<5;p++)
+            {
+                if(!WorkingSail(index,p)) continue;
+                if(Brigs[index].Cloth(p).Health>0) return false;
+                fitted=true;
+            }
+            return fitted;
+        }
+
         internal void Tear(int index,int panel,Vector2 uv,float time)
         {
             ref var ship=ref Brigs[index];
@@ -341,7 +358,7 @@ namespace PirateGame.Gunnery
             if(!ship.Afloat(time) || sail.Health==0) return;
             sail.Tear(panel,uv);
             ship.SetCloth(panel,sail);
-            if(sail.Health==0 && ship.WorkingSail(panel))
+            if(sail.Health==0 && WorkingSail(index,panel))
                 repairs[index,panel]=new SailRepair { ReadyAt=time+RepairDelaySeconds };
             Sync(index);
         }

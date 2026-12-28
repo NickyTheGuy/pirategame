@@ -33,7 +33,9 @@ namespace PirateGame.Gunnery
                 int id=i==chosen ? code : Orders(i,0);
                 if(Brigs[i].Code==id) continue;
                 Brigs[i].Commission(i,id);
+                for(int p=0;p<6;p++) Brigs[i].SetCloth(p,default);
                 Muster(i);
+                Sync(i);
             }
             if(!bridge || chosen<0) return;
             ref var b=ref Brigs[chosen];

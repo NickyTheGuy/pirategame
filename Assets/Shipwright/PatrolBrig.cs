@@ -42,19 +42,7 @@ namespace PirateGame.Shipwright
             0 => Jib, 1 => Fore, 2 => ForeTop, 3 => Aft, 4 => MainTop, 5 => Bundle,
             _ => throw new System.ArgumentOutOfRangeException(nameof(panel))
         };
-        // Commissioned ships group their canvas by mast. The classic brigantine
-        // replaces the main topsail with a jib and has a bundled spritsail.
-        internal bool WorkingSail(int panel) => panel is 1 or 3 ||
-            Plan==null && (panel==2 || panel==(HullIndex==2 ? 0 : 4));
-        internal bool SailsDown
-        {
-            get
-            {
-                for(int p=0;p<5;p++)
-                    if(WorkingSail(p) && Cloth(p).Health>0) return false;
-                return true;
-            }
-        }
+        // The bundled spritsail contributes no drive.
         internal float SpeedScale => 1 - .046875f * (Jib.Hits + Fore.Hits + ForeTop.Hits + Aft.Hits + MainTop.Hits);
         // The collision hull is zero-based. ShipTier is the 1–9 commission
         // that chooses the uniform and weapons, including on replacements.

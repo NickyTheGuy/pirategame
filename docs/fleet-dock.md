@@ -28,7 +28,7 @@ Stand behind an unoccupied gun, look at it and press E. Aim with the mouse or ar
 
 ## Boarding and prizes
 
-Sail alongside a British or Spanish combat target, parallel in either direction. Look for glowing hooks on the facing rail. Press G with two living hires per plank. With exactly one fewer, release the wheel and stand by a glowing chain rack on the weather deck to fill that position yourself. Fewer hands cannot start the order. The same pairs handle the hooks and the lift. Losing a carrier before the planks land breaks off the attempt.
+Choose a British or Spanish target at most one tier above yours. Destroy all its working sails and come alongside, parallel in either direction. Each sail has a [separate three-minute wait](boarding.md#give-the-order) before repair. Look for glowing hooks on the facing rail. Press G with two living hires per plank. With exactly one fewer, release the wheel and stand by a glowing chain rack on the weather deck to fill that position yourself. Fewer hands cannot start the order. The same pairs handle the hooks and the lift. Losing a carrier before the planks land breaks off the attempt.
 
 The director asked for multiple simultaneous paths and two people per plank, allowing the captain to replace one hire. The current scale uses two paths on T2–T4, three on T5–T7 and four on T8–T9. The adjacent planks use steps between the guns. On commissioned patrols, landing positions follow the actual battery layout. A larger crew can leave shipwrights and physicians on the home deck while the boarding party fights. Both ships suspend cannon fire during boarding. Walk across any plank and fight the defenders.
 

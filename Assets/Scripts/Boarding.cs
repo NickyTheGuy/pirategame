@@ -166,7 +166,7 @@ namespace PirateGame
             for(int i=0;i<range.Brigs.Length;i++)
             {
                 ref var b=ref range.Brigs[i];
-                if(!b.Afloat(s.Seconds) || b.Boarded || b.ShipTier>(routes?.Tier ?? 1)+1 || !b.SailsDown) continue;
+                if(!b.Afloat(s.Seconds) || b.Boarded || b.ShipTier>(routes?.Tier ?? 1)+1 || !range.SailsDown(i)) continue;
                 float dot=Vector2.Dot(bow,PatrolBrig.Forward(b.Heading));
                 if(Mathf.Abs(dot)<.72f) continue;
                 var d=b.Position-s.Position;
@@ -218,6 +218,7 @@ namespace PirateGame
     // sample the same approach, including when the hands pause to save the ship.
     internal struct BoardingApproach
     {
+        const float DriftLimit=.12f, DriftRate=.36f, PullSpeed=1.65f;
         readonly Vector2 home,away,travel;
         readonly float heading,bearing,turn,share;
         internal readonly float HaulSeconds;
@@ -235,7 +236,7 @@ namespace PirateGame
             target.Heading=bearing-turn*share;
             order.Alongside(target,out var end,out _,routes);
             travel=end-home;
-            HaulSeconds=Mathf.Clamp(travel.magnitude/1.65f,2.5f,8);
+            HaulSeconds=Mathf.Clamp(travel.magnitude/PullSpeed,2.5f,8);
             drift=0;
         }
 
@@ -245,8 +246,12 @@ namespace PirateGame
             // Accelerate from release through flight and ease to rest at the lift.
             float elapsed=order.Stage==Boarding.Phase.Haul ? Boarding.Flight+order.Clock :
                 order.Stage==Boarding.Phase.Cast ? order.Clock-Boarding.Windup : -1;
-            if(elapsed<0) drift=Mathf.Lerp(drift,.12f,1-Mathf.Exp(-.36f*dt));
-            float t=Mathf.SmoothStep(drift,1,elapsed/(Boarding.Flight+HaulSeconds));
+            if(elapsed<0) drift=Mathf.Lerp(drift,DriftLimit,1-Mathf.Exp(-DriftRate*dt));
+            float duration=Boarding.Flight+HaulSeconds;
+            float u=Mathf.Clamp01(elapsed/duration);
+            // Carry the closing speed through the release instead of briefly stopping.
+            float speed=(DriftLimit-drift)*DriftRate;
+            float t=Mathf.SmoothStep(drift,1,u)+speed*duration*u*(1-u)*(1-u);
             ship.Position=home+travel*(t*(1-share));
             ship.Heading=heading+turn*(t*(1-share));
             target.Position=away-travel*(t*share);
