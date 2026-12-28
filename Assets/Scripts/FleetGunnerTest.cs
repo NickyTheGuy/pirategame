@@ -83,6 +83,24 @@ namespace PirateGame
             Range.Step(ref ship.Ship,.02f,Enemy);
             Verify(Range.Engaged,"sight crossing target");
             var p=Range.Brigs[slot].Plan;
+            // Sample the rendered trip to the muzzle and back. Testing the
+            // firing post alone missed a rifleman on the B6 return stroke.
+            float nearest=float.MaxValue;
+            for(int port=0;port<p.guns.Length;port++)
+            {
+                for(int k=0;k<=80;k++)
+                {
+                    var shot=new GunBattery.State { Remaining=GunCycle.Reload*(1-k/80f),Elevation=4 };
+                    var feet=GunLoading.Naval(p.guns[port],shot).Feet(p.working[port]);
+                    foreach(var man in p.posts)
+                    {
+                        if(man.role!=PatrolRange.WatchRole.Rifleman) continue;
+                        nearest=Mathf.Min(nearest,Vector3.Distance(feet,man.at));
+                    }
+                }
+            }
+            Debug.Log($"PG-Test {p.key} nearest rifle post {nearest:F3} m");
+            Verify(nearest>=CharacterBody.Spacing,"reload clear of rifle line "+p.key);
             Range.Brigs[slot].Heading=Range.Brigs[slot].TurnRate=Range.Brigs[slot].Speed=0;
             int count=0;
             for(int side=-1;side<=1;side+=2)

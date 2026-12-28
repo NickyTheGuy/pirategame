@@ -46,9 +46,21 @@ namespace PirateGame.Shipwright
         internal int firstRifle;
         internal Vector3[] working;
 
-        // Mooring posts alternate between the rails. The mirrored position
-        // sometimes belongs to a rifleman or shipwright. Leave them their
-        // station and find the closest free footing beside the same breech.
+        // The same lane serves the muzzle and the return behind the axle.
+        // A clear spot at the rail alone can leave a musketeer in the heave.
+        static float LoadingGap(in Gun g,int lane,Vector3 feet)
+        {
+            float along=(g.at.x-feet.x)*g.side;
+            float across=(g.at.z-feet.z)*g.side*lane;
+            float end=(GunBattery.Reach+.72f)*g.scale+.59f;
+            float Gap(float from,float offset)
+            {
+                float x=along-Mathf.Clamp(along,from,end),z=across-offset;
+                return Mathf.Sqrt(x*x+z*z);
+            }
+            return Mathf.Min(Gap(-.1f,1.23f),Gap(end-1.4f,.65f));
+        }
+
         void PlaceGunners()
         {
             working=new Vector3[guns.Length];
@@ -62,23 +74,26 @@ namespace PirateGame.Shipwright
                     float Space(int side)
                     {
                         float gap=.85f;
-                        var point=g.at-Vector3.forward*(g.side*side*1.18f);
-                        point.y-=.79f*g.scale;
                         foreach(var man in posts)
                         {
-                            if(man.role==PatrolRange.WatchRole.Gunner || Mathf.Abs(man.at.y-point.y)>.5f) continue;
-                            gap=Mathf.Min(gap,Vector3.Distance(point,man.at));
+                            if(man.role==PatrolRange.WatchRole.Gunner || Mathf.Abs(man.at.y-g.at.y+.79f*g.scale)>.5f) continue;
+                            gap=Mathf.Min(gap,LoadingGap(g,side,man.at));
                         }
                         foreach(var gun in guns)
                         {
                             if(gun.at==g.at || gun.side!=g.side || Mathf.Abs(gun.at.y-g.at.y)>.5f) continue;
-                            gap=Mathf.Min(gap,Mathf.Abs(point.z-gun.at.z)-.92f);
+                            gap=Mathf.Min(gap,Mathf.Abs(g.at.z-g.side*side*1.23f-gun.at.z)-.92f);
                         }
                         return gap;
                     }
                     int side=g.at.z>0 ? g.side : -g.side;
                     guns[i].lane=Space(-side)>Space(side)+.12f ? -side : side;
                 }
+            }
+            SpaceRiflemen();
+            for(int i=0;i<guns.Length;i++)
+            {
+                var g=guns[i];
                 var home=posts[g.hand].at;
                 home.x=g.side*Mathf.Abs(home.x);
                 if(g.bow) home=new Vector3(g.at.x,0,g.at.z-1.87f);
@@ -97,6 +112,41 @@ namespace PirateGame.Shipwright
                     }
                     if(!clear)continue;
                     working[i]=at;
+                    break;
+                }
+            }
+        }
+
+        // Re-seat only overlapping fixed posts, on the same deck and beam.
+        // Do this once before both sides choose their mirrored gun stations.
+        void SpaceRiflemen()
+        {
+            bool Clear(Vector3 at)
+            {
+                foreach(var g in guns)
+                {
+                    if(g.bow || Mathf.Abs(at.y-g.at.y+.79f*g.scale)>.5f) continue;
+                    if(LoadingGap(g,g.lane,at)<.83f) return false;
+                    float depth=(g.at.x-at.x)*g.side;
+                    // Allow for the tackle on the unworked cheek as well.
+                    if(depth>-.4f && depth<2.66f && Mathf.Abs(g.at.z-at.z)<1.14f) return false;
+                }
+                return true;
+            }
+            for(int i=0;i<posts.Length;i++)
+            {
+                var post=posts[i];
+                if(post.role!=PatrolRange.WatchRole.Rifleman || Clear(post.at)) continue;
+                for(int k=0;k<20*32;k++)
+                {
+                    float angle=(k%32)*Mathf.PI/16;
+                    var at=post.at+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*(.17f*(1+k/32));
+                    if(at.x*post.at.x<=0 || !Clear(at) || !Floor(at,out float y) || Mathf.Abs(y-at.y)>.01f) continue;
+                    bool free=true;
+                    for(int j=0;j<posts.Length;j++)
+                        if(j!=i && CharacterBody.Blocks(at,at,posts[j].at,.83f)){free=false;break;}
+                    if(!free)continue;
+                    posts[i].at=at;
                     break;
                 }
             }
