@@ -76,10 +76,11 @@ namespace PirateGame.Gunnery
         int Installed => (Fitted(0) ? 1:0)+(Fitted(1) ? 1:0);
         internal static bool Near(Vector3 p) => Mathf.Abs(p.y)<.03f && p.sqrMagnitude<2.5f*2.5f;
 
+        internal const float RepairSeconds=4;
         internal void Repair(Inventory stores,bool working,float dt)
         {
             if (!working || !Damaged || stores.SupplyCount(Item.Linen)==0) { Progress=0; return; }
-            Progress+=dt/4f;
+            Progress+=dt/RepairSeconds;
             if (Progress<1) return;
             for (int i=0;i<2;i++)
                 if (Fitted(i) && State(i).Hits>0)

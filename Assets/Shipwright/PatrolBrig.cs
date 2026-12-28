@@ -42,7 +42,19 @@ namespace PirateGame.Shipwright
             0 => Jib, 1 => Fore, 2 => ForeTop, 3 => Aft, 4 => MainTop, 5 => Bundle,
             _ => throw new System.ArgumentOutOfRangeException(nameof(panel))
         };
-        // Four working sails per ship. A bundled spritsail contributes no drive.
+        // Commissioned ships group their canvas by mast. The classic brigantine
+        // replaces the main topsail with a jib and has a bundled spritsail.
+        internal bool WorkingSail(int panel) => panel is 1 or 3 ||
+            Plan==null && (panel==2 || panel==(HullIndex==2 ? 0 : 4));
+        internal bool SailsDown
+        {
+            get
+            {
+                for(int p=0;p<5;p++)
+                    if(WorkingSail(p) && Cloth(p).Health>0) return false;
+                return true;
+            }
+        }
         internal float SpeedScale => 1 - .046875f * (Jib.Hits + Fore.Hits + ForeTop.Hits + Aft.Hits + MainTop.Hits);
         // The collision hull is zero-based. ShipTier is the 1–9 commission
         // that chooses the uniform and weapons, including on replacements.
@@ -57,17 +69,16 @@ namespace PirateGame.Shipwright
             ShipTier=(byte)(code%10);
             Spanish=code>10;
         }
-        internal void Tear(int panel, Vector2 uv, float time)
+        internal void SetCloth(int panel,Sail cloth)
         {
-            if (!Afloat(time)) return;
             switch (panel)
             {
-                case 0: Jib.Tear(panel,uv); break;
-                case 1: Fore.Tear(panel,uv); break;
-                case 2: ForeTop.Tear(panel,uv); break;
-                case 3: Aft.Tear(panel,uv); break;
-                case 4: MainTop.Tear(panel,uv); break;
-                case 5: Bundle.Tear(panel,uv); break;
+                case 0: Jib=cloth; break;
+                case 1: Fore=cloth; break;
+                case 2: ForeTop=cloth; break;
+                case 3: Aft=cloth; break;
+                case 4: MainTop=cloth; break;
+                case 5: Bundle=cloth; break;
             }
         }
 

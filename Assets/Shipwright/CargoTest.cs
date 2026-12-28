@@ -21,6 +21,7 @@ namespace PirateGame
                 Captain=1,CaptainPost=-1,Bridged=true };
             fight.Begin(Phase.Storm);
             ref var target=ref Range.Brigs[ship];
+            StrikeSails(ship);
             target.Boarded=true;
             target.Speed=target.TurnRate=0;
             target.SampleTime=sailing.Ship.Seconds;

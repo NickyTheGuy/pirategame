@@ -127,17 +127,18 @@ namespace PirateGame
                 while(Time.realtimeSinceStartup<until && !(volley && blade))
                 {
                     yield return new WaitForEndOfFrame();
-                    if(!fight.Bridged || fight.Ship!=5) continue;
-                    for(int j=0;j<Range.Watch[5].Length;j++)
+                    if(!fight.Bridged || fight.Ship!=1 || Range.Brigs[1].Code!=12) continue;
+                    Verify(Range.Brigs[1].SailsDown,"replicated dismasted S2");
+                    for(int j=0;j<Range.Watch[1].Length;j++)
                     {
-                        var h=Range.Watch[5][j];
-                        var actor=GetComponent<GunView>().WatchModel(5,j);
+                        var h=Range.Watch[1][j];
+                        var actor=GetComponent<GunView>().WatchModel(1,j);
                         if(actor==null) continue;
                         volley|=h.FiredAt>0;
-                        blade|=actor.BladeDrawn && actor.Kit.Held && actor.Kit.Held.combatGrade=="Officer";
+                        blade|=actor.BladeDrawn && actor.Kit.Held && actor.Kit.Held.combatGrade=="Service";
                     }
                 }
-                Verify(volley && blade,"live volley and Officer melee");
+                Verify(volley && blade,"live volley and Service melee");
                 view.Capture("PG-Test-Convoy",1280);
                 Debug.Log("PG-Test network warships passed on "+LocalId);
             }
@@ -149,7 +150,15 @@ namespace PirateGame
                     Range.Deploy(id,true);
                     CheckCommission(slot);
                     TestTimber(slot);
-                    Verify(Boarding.Find(sailing.Ship,Range,out var test) && test.Ship==slot,"hooks "+id);
+                    StrikeSails(slot);
+                    bool allowed=Boarding.Find(sailing.Ship,Range,out var test);
+                    Verify(allowed==(tier<=2) && (!allowed || test.Ship==slot),"Jackal tier limit "+id);
+                    if(!allowed)
+                    {
+                        var eligible=new BoardingRoutes(PirateHull.At(tier-1));
+                        Verify(Boarding.Find(sailing.Ship,Range,out test,eligible) && test.Ship==slot,"one tier up "+id);
+                    }
+                    // Exercise the legacy single-plank geometry on every model as well.
                     test.Alongside(Range.Brigs[slot],out var centre,out var heading);
                     var state=sailing.Ship;
                     state.Position=centre; state.Heading=heading;
@@ -235,7 +244,7 @@ namespace PirateGame
                     shots|=h.FiredAt>since;
                     cut|=!h.Rifle && Stack.IsCutlass(h.InHand(true));
                 }
-                if(!landed && (advance[0]>=1 || advance[1]>=1))
+                if(!landed && Array.Exists(advance,t=>t>=1))
                 {
                     landed=true;view.Capture("PG-Test-Crossing",1600);
                 }
@@ -246,7 +255,7 @@ namespace PirateGame
             view.Capture("PG-Test-Fight",1600);
             var pos=eyes.transform.position;
             var look=eyes.transform.rotation;
-            eyes.transform.position=crossing.Plank(.9f)+Vector3.up*1.6f;
+            eyes.transform.position=crossing.Plank(.9f,0)+Vector3.up*1.6f;
             eyes.transform.rotation=Quaternion.LookRotation(crossing.Here(fight.Entry+Vector3.up*1.18f)-eyes.transform.position);
             view.Capture("PG-Test-Deck",1600);
             eyes.transform.SetPositionAndRotation(pos,look);

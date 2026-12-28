@@ -64,6 +64,7 @@ namespace PirateGame
                 int side=tier%2==0 ? -1 : 1;
                 Range.Brigs[ship].Position=new Vector2(side*14,0);
                 Range.Brigs[ship].Heading=tier%3==0 ? 180 : 0;
+                StrikeSails(ship);
                 int required=tier<=4 ? 4 : tier<=7 ? 6 : 8;
                 Verify(gangways.Hands==required,"plank count");
                 for(int i=0;i<required-2;i++) Hire();
@@ -101,6 +102,7 @@ namespace PirateGame
                     }
                 }
                 Verify(fight.Bridged && !WorkingCaptain(LocalId),$"muster T{tier} {fight.Stage} {fight.Clock}");
+                VerifyAligned();
                 Simulate(.02f);
                 var guards=Range.Watch[ship];
                 for(int j=0;j<gangways.Paths.Length;j++)

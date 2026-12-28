@@ -12,8 +12,7 @@ namespace PirateGame
         const string GrappleMessage="deck.grapple";
         Boarding fight;
         BoardingDeck crossing;
-        Vector2 startPosition;
-        float startHeading;
+        BoardingApproach approach;
         float[] advance=new float[Crew.Capacity];
         float[] nextCut=new float[Crew.Capacity];
         float[] thrust,fire;
@@ -117,7 +116,7 @@ namespace PirateGame
             if(gangways!=null && Living()<gangways.Hands-1)
                 return Hint($"{gangways.Paths.Length} planks need {gangways.Hands} carriers. Hire at least {gangways.Hands-1} and take a rack.");
             if(!Boarding.Find(sailing.Ship,Range,out var choice,gangways))
-                return gangways!=null && Hint("Come alongside a live target. Align both ships until the hooks glow.");
+                return gangways!=null && Hint($"Come alongside a ship up to T{Mathf.Min(9,PirateTier+1)} with all sails down.");
             if(gangways!=null)
             {
                 if(!Muster(ref choice,sailor,id)) return false;
@@ -147,8 +146,7 @@ namespace PirateGame
             brig.Speed=brig.TurnRate=0;
             brig.SampleTime=sailing.Ship.Seconds;
             ref var ship=ref sailing.Ship;
-            startPosition=ship.Position;
-            startHeading=ship.Heading;
+            approach=new BoardingApproach(fight,ship,brig,Range.Moored(fight.Ship),gangways);
             ship.Setting=0;
             ship.Speed=ship.Wheel=ship.TurnRate=0;
             ship.Slide=default;
@@ -194,13 +192,8 @@ namespace PirateGame
         {
             ref var ship=ref sailing.Ship;
             ship.Canvas=Mathf.MoveTowards(ship.Canvas,0,dt/Sailing.SetSailSeconds);
-            if(fight.Stage==Phase.Haul)
-            {
-                fight.Alongside(Range.Brigs[fight.Ship],out var centre,out var heading,gangways);
-                float ratio=Mathf.SmoothStep(0,1,fight.Progress);
-                ship.Position=Vector2.Lerp(startPosition,centre,ratio);
-                ship.Heading=Mathf.LerpAngle(startHeading,heading,ratio);
-            }
+            if(fight.Stage is Phase.Muster or Phase.Cast or Phase.Haul)
+                approach.Step(ref ship,ref Range.Brigs[fight.Ship],fight,SaveShip ? 0 : dt);
             Ocean.Step(ref ship,dt,Hull.Water/HullDamage.Capacity,Hull.Heel);
         }
 
@@ -249,7 +242,7 @@ namespace PirateGame
         void CastOff()
         {
             if(fight.Stage==Phase.Victory) FinishCargo();
-            Range.Brigs[fight.Ship].Boarded=false;
+            Range.ReleaseGrapple(fight.Ship);
             if(Range.Brigs[fight.Ship].Afloat(AuthorityFrame.Time)) Range.StandDownBoarders(fight.Ship);
             foreach(var entry in crew)
             {
@@ -492,8 +485,7 @@ namespace PirateGame
             }
             else if(fight.Stage==Phase.Cast && fight.Progress>=1)
             {
-                fight.Alongside(Range.Brigs[fight.Ship],out var end,out _,gangways);
-                fight.Begin(Phase.Haul,Mathf.Clamp((startPosition-end).magnitude/1.65f,2.5f,8));
+                fight.Begin(Phase.Haul,approach.HaulSeconds);
             }
             else if(fight.Stage==Phase.Haul && fight.Progress>=1)
             {

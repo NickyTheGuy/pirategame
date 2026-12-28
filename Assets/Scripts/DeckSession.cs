@@ -347,6 +347,8 @@ namespace PirateGame
             if(solo && PatrolBoard)
             {
                 PrepareRaid();
+                FitRaidCrew(PatrolChoice%10);
+                StrikeSails(PatrolRange.Berth(PatrolChoice));
                 command.Yaw=36;
                 pitch=PatrolChoice%10>=8 ? -12 : PatrolChoice%10>=5 ? -2 : 6;
                 if(HasFlag("-raidTest")) StartCoroutine(RaidTest());
@@ -598,9 +600,15 @@ namespace PirateGame
                 {
                     Range.Deploy(7,true);
                     PrepareRaid();
+                    StrikeSails(5);
                     foreach(var pair in crew)
                     {
-                        Verify(ApplyGrapple(pair.Key,false) && fight.Ship==5,"network boarding order");
+                        Verify(!ApplyGrapple(pair.Key,false) && !fight.Active,"server rejects T7 from Jackal");
+                        Range.Deploy(12,true);
+                        Verify(!ApplyGrapple(pair.Key,false) && !fight.Active,"server rejects intact T2");
+                        StrikeSails(1);
+                        Verify(ApplyGrapple(pair.Key,false) && fight.Ship==1,"network boarding order");
+                        Debug.Log("PG-Test server rejected T7 and intact S2, accepted disabled S2");
                         break;
                     }
                     trialStep++;

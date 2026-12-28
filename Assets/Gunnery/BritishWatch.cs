@@ -193,6 +193,7 @@ namespace PirateGame.Gunnery
 
         internal void Muster(int index)
         {
+            for(int p=0;p<5;p++) repairs[index,p]=default;
             int tier = index/2;
             Bind(index);
             Stores[index]=Inventory.Ship(Brigs[index].ShipTier);

@@ -13,6 +13,7 @@ namespace PirateGame.Gunnery
         };
         internal readonly WarshipModel[] Ships=new WarshipModel[PatrolBrig.Count];
         readonly GameObject[] probes=new GameObject[PatrolBrig.Count];
+        readonly MeshCollider[,] warshipCloth=new MeshCollider[PatrolBrig.Count,4];
         int waitingForHook=-1;
         bool deployed;
         internal int Orders(int slot,int generation)
@@ -63,6 +64,7 @@ namespace PirateGame.Gunnery
                 }
                 Object.Destroy(probes[i]);
                 probes[i]=null;
+                warshipCloth[i,1]=warshipCloth[i,3]=null;
             }
             Ships[i]?.Dispose();
             Ships[i]=null;
@@ -84,7 +86,12 @@ namespace PirateGame.Gunnery
                 var surface=root.AddComponent<MeshCollider>();
                 surface.sharedMesh=m.Probes[k];
                 if(k==0) hull.Add(surface);
-                if(k>=2) panels.Add(surface,k==3 ? 1 : 3);
+                if(k>=2)
+                {
+                    int panel=k==3 ? 1 : 3;
+                    panels.Add(surface,panel);
+                    warshipCloth[i,panel]=surface;
+                }
             }
         }
 

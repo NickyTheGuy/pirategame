@@ -30,12 +30,14 @@ namespace PirateGame
                     z+Boarding.CarrierEdge(end)*(Boarding.Handle+lift.Reach));
         }
         internal readonly Path[] Paths;
+        internal readonly int Tier;
         internal int Hands => Paths.Length*2;
 
         // The authored gate is the four-metre gap in the weather battery.
         // Adjacent paths use the spaces between neighbouring carriages.
         internal BoardingRoutes(PirateHull hull)
         {
+            Tier=hull.tier;
             var guns=hull.cannons;
             int gap=0;
             float error=float.PositiveInfinity;
