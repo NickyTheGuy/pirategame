@@ -1,6 +1,8 @@
 # Fleet dock
 
-The requested layout has British T1–T9 to port and Spanish T1–T9 to starboard, starting with the smaller hulls. Each row is fixed in sea coordinates. They are exhibition models. The anchored British targets and [moving patrols](enemy-watch.md) remain separate.
+From the starting heading, turn to port for the British exhibition or starboard for the Spanish. Follow each row outwards from T1 to T9. The rows begin 130 metres to either side and 37 metres ahead. Their crews hold their stations peacefully. The anchored British targets and [moving patrols](enemy-watch.md) remain separate. The central channel still leads to a fight. An alerted patrol can pursue you back towards the rows.
+
+For a staffed solo playtest, start with `-solo -fullWatch`. This fills the berths in the order set by the pirate crew guide, including on a change of hull. Widow’s Crown carries 26 gunners, six shipwrights, four sailors and two physicians. Launch without the switch for regular hiring.
 
 ## Play in solo
 
@@ -38,6 +40,8 @@ These changes run in the current solo voyage. Multiplayer ship authority and sav
 
 ## Check the result
 
+Use `-solo -fullWatch -fleetRigTest` to check both rows, the nine pirate complements, sail height against shot surfaces, wind and gun clearance. Run `-solo -warshipTest` for the active fleets, including individual recoil, return, live shots, water clearance and plank crossings. It also captures a staged loading sequence aboard the Spanish flagship.
+
 PG-Test on Windows at `c43fcd9` covered all 244 gun stations across T2–T9 and all 23 plank paths in both directions. Compare the [T9 crossing](fleet-crossing.png) with the [last hire at 960 × 540](fleet-last-hire.png). The selected hire sits on page 19. Both national fleets passed the T1–T9 patrol drill, including the extra landing positions on the commissioned decks. The solo drill stages the final casualties. A complete battle on every possible pairing remains untested.
 
 Run the Windows player with `-solo -dockTest` from the repository root. The test sends clicks through UI Toolkit, takes screenshots in Builds, checks the two rows, swaps at a nonzero position and heading, takes each new wheel, tries a blocked selection and returns to the original menus. The local test is labelled PG-Test.
@@ -47,6 +51,8 @@ Use `-solo -fleetService` for the T2–T9 battery, hire and equipment checks. It
 Use `-solo -fleetBoard` for boarding. This drill stages close targets and the final enemy casualties. It checks the carrier minimum, an interrupted lift, both captain and crew orders, crossings, hold access, dropped cargo, hired deliveries, recall and prize transfer. Red Jackal retains its existing `-grappleTest`, `-boardingTest` and `-lootTest` checks.
 
 ## Art and regeneration
+
+Both ship bakers use [FleetRig.py](../Tools/FleetRig.py) to record the parts that move. The Rig folders contain vertex ranges and flag stitching for each ship. Pass `--rig-only` after the art root to update just these files. The baker verifies the moving spans against the existing meshes. Keep the rig bindings with their matching hull when changing the models. The flags share the original pinned cloth solver. The eight larger pirate ships use the Jackal hoist curve for both visible canvas and individual hit surfaces. Exhibits and sailing enemy ships keep their authored sail settings.
 
 Source art comes from the project's existing AdmiraltyFleet, ArmadaFleet and Freebooters Blender collections. The portraits come from Freebooters/T1-Sail.png through T9-Sail.png. Existing project asset permissions apply. The editable sources remain in the local art workspace, outside the public repository. No third-party art was downloaded for this change.
 

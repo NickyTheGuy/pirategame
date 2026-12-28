@@ -37,7 +37,7 @@ namespace PirateGame.Shipwright
                 {
                     if(!skin.sharedMesh) continue;
                     mesh=new Mesh();
-                    skin.BakeMesh(mesh);
+                    skin.BakeMesh(mesh,true);
                     baked.Add(mesh);
                 }
                 else if(r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var filter)) mesh=filter.sharedMesh;
@@ -47,6 +47,12 @@ namespace PirateGame.Shipwright
                 var relative=actor.Root.worldToLocalMatrix*r.transform.localToWorldMatrix;
                 part.SetLocalPositionAndRotation(relative.GetColumn(3),relative.rotation);
                 part.localScale=relative.lossyScale;
+                if(r is SkinnedMeshRenderer && r.name=="Body")
+                {
+                    var bounds=mesh.bounds;
+                    float height=Vector3.Scale(bounds.size,part.localScale).magnitude*pose.localScale.x;
+                    if(height<1.3f || height>3) throw new System.InvalidOperationException("Display sailor scale "+height);
+                }
                 part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
                 var drawing=part.gameObject.AddComponent<MeshRenderer>();
                 drawing.sharedMaterials=r.sharedMaterials;

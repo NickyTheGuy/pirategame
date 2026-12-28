@@ -45,7 +45,7 @@ namespace PirateGame
         DockModel fitted;
         Texture2D fittedMask;
         internal float WaterlineOffset => fitted==null ? 0 : Ocean.Level-fitted.Waterline;
-        readonly List<(DockModel ship,Vector3 anchor,Quaternion heading)> exhibits=new();
+        readonly List<(DockModel ship,PatrolBrig mooring,float deckHeight)> exhibits=new();
         internal int DisplayCount => exhibits.Count;
         readonly FleetExhibition exhibition=new();
         internal int DisplayCrew=>exhibition.Total;
@@ -65,9 +65,14 @@ namespace PirateGame
                 var model=new DockModel((side<0 ? "British T" : "Spanish T")+(i+1),job.Result,transform,key);
                 model.Root.gameObject.SetActive(false);
                 var berth=Gunnery.PatrolRange.Displays[exhibits.Count];
-                var anchor=new Vector3(berth.at.x,Ocean.Level-model.Waterline,berth.at.y);
-                exhibition.Muster(model,(side<0 ? 0 : 10)+i+1,session.Range);
-                exhibits.Add((model,anchor,Quaternion.Euler(0,berth.heading,0)));
+                int code=(side<0 ? 0 : 10)+i+1;
+                var mooring=PatrolBrig.Fresh();
+                mooring.Commission(Gunnery.PatrolRange.Berth(code),code);
+                mooring.Position=berth.at;
+                mooring.Heading=berth.heading;
+                exhibition.Muster(model,code,session.Range);
+                float height=mooring.Plan==null ? 0 : model.Waterline-mooring.Plan.water;
+                exhibits.Add((model,mooring,height));
                 yield return null;
             }
         }
@@ -75,16 +80,17 @@ namespace PirateGame
         void ShowDisplays(Ocean.Frame sea)
         {
             var inverse=Quaternion.Inverse(sea.Rotation);
-            foreach (var (ship,anchor,heading) in exhibits)
+            foreach (var (ship,mooring,height) in exhibits)
             {
-                var p=sea.ToDeck(sea.Float(anchor));
+                var pose=mooring.At(sea.Time);
+                var p=sea.ToDeck(pose.position-pose.rotation*Vector3.up*height);
                 var range=Vector3.Distance(p,viewer.position);
                 bool show=session.Playing && session.IsSolo && range<1200;
                 if(ship.Root.gameObject.activeSelf!=show) ship.Root.gameObject.SetActive(show);
                 if (!show) continue;
                 ship.Detail(range);
-                if(range<165) ship.Rig.Wave(sea.Time,heading,0);
-                ship.Root.SetPositionAndRotation(p,inverse*heading);
+                if(range<165) ship.Rig.Wave(sea.Time,pose.rotation,0);
+                ship.Root.SetPositionAndRotation(p,inverse*pose.rotation);
                 exhibition.Show(ship,range);
             }
         }

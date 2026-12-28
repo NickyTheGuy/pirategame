@@ -83,6 +83,8 @@ namespace PirateGame.Gunnery
                         for(int j=start;j<start+panel.indices;j++){
                             lo=Mathf.Min(lo,indices[j]);hi=Mathf.Max(hi,indices[j]);
                         }
+                        if(panel.offset!=0)
+                            for(int j=lo;j<=hi;j++)points[j].y=points[j].y*panel.scale+panel.offset;
                         cloth.SetVertices(points,lo,hi-lo+1);
                         for(int j=start;j<start+panel.indices;j++) indices[j]-=lo;
                         cloth.SetTriangles(indices,start,panel.indices,0);

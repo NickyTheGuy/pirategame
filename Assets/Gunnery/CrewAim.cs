@@ -32,6 +32,9 @@ namespace PirateGame.Gunnery
             ref var state = ref battery.Guns[gun];
             for (int i = 0; i < range.Brigs.Length; i++)
             {
+                // Don't let an automatic long gun start a chase while sightseeing.
+                // An alerted patrol and manual gunnery retain their usual rules.
+                if(range.Inspecting && !range.Engaged && !range.Moored(i))continue;
                 ref var brig = ref range.Brigs[i];
                 var delta = brig.Centre(start) - origin;
                 float distance = delta.magnitude;

@@ -37,9 +37,8 @@ namespace PirateGame
                 {
                     int have=0;
                     foreach(var h in Hands.Roster) if(h.Specialty==Specialties[i]) have++;
-                    while(have++<Complement[n,i] && Hands.Hire(Hands.Offers[(int)Specialties[i]])) {}
+                    while(have<Complement[n,i] && Hands.Hire(Hands.Offers[(int)Specialties[i]])) have++;
                 }
-            Watch.Sync(Hands,Battery,Hull);
         }
 
         void Transfer(PirateHull next)
@@ -61,7 +60,6 @@ namespace PirateGame
             Battery=gunsByTier[tier]??=new GunBattery(Range,next);
             Hands.Embark(next?.hires ?? Crew.Capacity);
             Watch=new CrewWatch(this,Hands.Limit);
-            StaffPlaytest();
             view.FitHull(next);
             Range.JackalHull.Change(Outfit,view.FittedModel);
             if(next!=null) ApplyFleet();
@@ -72,6 +70,7 @@ namespace PirateGame
             }
             sailing.Fitted=Range.JackalHull.Drive;
             GetComponent<GunView>().SwitchBattery();
+            StaffPlaytest();
             Watch.Sync(Hands,Battery,Hull);
         }
 

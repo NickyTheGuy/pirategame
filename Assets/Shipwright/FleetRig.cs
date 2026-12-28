@@ -14,7 +14,7 @@ namespace PirateGame.Shipwright
         readonly List<PatrolFlag> flags=new();
         readonly Vector4[] wind,poses;
         readonly Material paint;
-        internal readonly List<(int group,float foot,int indices)> Sails=new();
+        internal readonly List<(int group,float foot,int indices,float scale,float offset)> Sails=new();
         internal int Flags=>flags.Count;
         internal float Hoist {get;private set;}=1;
         internal float Travel(int gun)=>poses[gun].z;
@@ -76,10 +76,22 @@ namespace PirateGame.Shipwright
                     flags.Add(new PatrolFlag(grid,row*.79f,low-.12f));
                     continue;
                 }
-                if(type>=150)
+                if(type>=149)
                 {
-                    feet[type-150]=foot;
-                    Sails.Add((group,foot,stream.ReadInt32()));
+                    float scale=stream.ReadSingle(),offset=stream.ReadSingle();
+                    if(offset!=0)
+                        for(int i=start;i<start+n;i++)
+                        {
+                            int y=24+i*20+4;
+                            BitConverter.TryWriteBytes(data.AsSpan(y,4),BitConverter.ToSingle(data,y)*scale+offset);
+                        }
+                    if(type==149) continue; // Fixed yard.
+                    if(type>=170) type-=20; // Boltrope follows its panel.
+                    else
+                    {
+                        feet[type-150]=foot=foot*scale+offset;
+                        Sails.Add((group,foot,stream.ReadInt32(),scale,offset));
+                    }
                 }
                 Array.Fill(tags,new Color32(type,group,0,0),start,n);
             }

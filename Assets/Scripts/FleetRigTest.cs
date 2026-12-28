@@ -7,6 +7,33 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        // Freeze the camera and neighbouring mounts while advancing one reload.
+        void PhotographGun(int slot)
+        {
+            var model=Range.Ships[slot];
+            var plan=Range.Brigs[slot].Plan;
+            int index=System.Array.FindIndex(plan.guns,g=>g.side<0 && g.at.y>0 && g.at.y<1.3f && g.at.z>0);
+            Verify(index>=0,"weather deck gun");
+            Vector3 p=plan.guns[index].at;
+            int lane=slot/2;
+            var battery=new PatrolBattery();
+            Vector3 World(Vector3 local)=>Sea.ToWorld(model.Root.TransformPoint(local));
+            GetComponent<GunView>().HideSightForCapture();
+            void Snap(string label,float age)
+            {
+                battery.Guns[PatrolBattery.Start(lane)]=new GunBattery.State{
+                    Shot=1,Turn=(uint)index,Remaining=GunCycle.Reload-age,Elevation=4};
+                model.Rig.Battery(plan,battery,lane);
+                FleetPhoto("PG-Test-"+label,World(p+new Vector3(3.55f,1.13f,-3.05f)),
+                    World(p+new Vector3(.5f,-.12f,.04f)),57);
+            }
+            Snap("Port",0);
+            Snap("Recoil",.24f);
+            Snap("Loading",3f);
+            Snap("Runout",GunCycle.Reload);
+            model.Rig.Battery(plan,Enemy,lane);
+        }
+
         void CheckGunMotion(int slot)
         {
             var vessel=Range.Brigs[slot];
@@ -46,6 +73,7 @@ namespace PirateGame
 
         IEnumerator FleetRigTest()
         {
+            GetComponent<GunView>().HideSightForCapture();
             yield return new WaitForSeconds(2);
             float limit=Time.realtimeSinceStartup+120;
             while(view.DisplayCount<18 && Time.realtimeSinceStartup<limit)yield return null;
@@ -74,7 +102,13 @@ namespace PirateGame
             }
             for(int tier=1;tier<=9;tier++)
             {
-                if(tier>1){Shipyard.Toggle();Verify(BoardPirate(tier),"fit trial "+tier);}
+                if(tier>1)
+                {
+                    Shipyard.Toggle();
+                    if(!Shipyard.Menu.ManagingShips) Shipyard.Menu.Click(305,42);
+                    Shipyard.Menu.Click(UpgradeMenu.CardLeft(tier-1)+130,UpgradeMenu.CardTop(tier-1)+94);
+                    Verify(PirateTier==tier,"fit trial "+tier);
+                }
                 yield return null;
                 Verify(Hands.Roster.Count==Hands.Limit,"full complement "+tier);
                 for(int i=0;i<4;i++)
@@ -87,6 +121,7 @@ namespace PirateGame
                 var model=view.FittedModel;
                 var rig=model.Rig;
                 Verify(rig.Sails.Count==Range.JackalHull.Panels && rig.Flags>0,"rig "+tier);
+                Verify(!Range.Engaged && Range.Inspecting,"no automatic pursuit T"+tier);
                 foreach(float canvas in new[]{0,.25f,.5f,1})
                 {
                     sailing.Ship.Canvas=canvas;
@@ -121,10 +156,15 @@ namespace PirateGame
                     FleetPhoto("PG-Test-Helm"+tier,Sea.ToWorld(eye),Sea.ToWorld(eye+Vector3.forward*9-Vector3.up),78);
                     FleetPhoto("PG-Test-Hold"+tier,Sea.ToWorld(new Vector3(1,-.97f,-8)),Sea.ToWorld(new Vector3(1,-1.46f,3)),76);
                     FleetPhoto("PG-Test-Flags"+tier,Sea.ToWorld(new Vector3(-19,12,-36)),Sea.ToWorld(new Vector3(0,12,-20)),67);
+                    sailing.Ship.Setting=0;
+                    sailing.Ship.Canvas=0;
+                    yield return new WaitForEndOfFrame();
+                    FleetPhoto("PG-Test-Furled"+tier,Sea.ToWorld(eye),Sea.ToWorld(eye+Vector3.forward*9-Vector3.up),78);
                 }
             }
             Shipyard.Toggle();
-            Verify(BoardPirate(1) && Hands.Roster.Count==2 && Hands.Reserve==36,"reserve");
+            Shipyard.Menu.Click(UpgradeMenu.CardLeft(0)+130,UpgradeMenu.CardTop(0)+94);
+            Verify(PirateTier==1 && Hands.Roster.Count==2 && Hands.Reserve==36,"reserve");
             Debug.Log("PG-Test fleet rigging passed");
             Application.Quit();
         }

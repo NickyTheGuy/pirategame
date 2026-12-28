@@ -312,6 +312,7 @@ namespace PirateGame
             {
                 crew[LocalId] = JoinDeck(LocalId);
                 StaffPlaytest();
+                if(HasFlag("-fullWatch"))Watch.Sync(Hands,Battery,Hull);
                 if(HasFlag("-wardrobeTest")) StageWardrobe(LocalId);
                 else if(StrapTrial) StageStraps(LocalId);
                 else if(ClothingTrial) StageClothing(LocalId);

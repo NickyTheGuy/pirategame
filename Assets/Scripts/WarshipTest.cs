@@ -189,6 +189,7 @@ namespace PirateGame
                         motion.Step(ref feet,Vector3.left,0,.02f);
                     Verify(feet.x<1.6f,"return crossing "+id+" at "+feet);
                     yield return new WaitForEndOfFrame();
+                    if(id==19) PhotographGun(slot);
                     var guns=GetComponent<GunView>();
                     for(int j=0;j<Range.Watch[slot].Length;j++)
                     {

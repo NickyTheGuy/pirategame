@@ -193,6 +193,7 @@ namespace PirateGame.Gunnery
 
         PatrolPilot pilot;
         internal bool Engaged => pilot.Engaged;
+        internal bool Inspecting {get;private set;}
         bool underFire;
 
         // Only a committed shot counts. Aiming, debug forecasts and firing at
@@ -408,9 +409,13 @@ namespace PirateGame.Gunnery
                 lastHull=hull;
                 footprint=hull==null ? Jackal : Scale(hull.length/21,hull.beam/6.16f);
             }
+            Inspecting=false;
             if(displays)
                 foreach(var berth in Displays)
+                {
+                    if((ship.Position-berth.at).sqrMagnitude<90*90)Inspecting=true;
                     Slide(ref ship.Position,forward,footprint,berth.at,berth.heading,berth.shape);
+                }
             for (int i=0; i<Brigs.Length; i++)
             {
                 ref var brig = ref Brigs[i];
