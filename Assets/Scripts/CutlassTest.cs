@@ -234,7 +234,8 @@ namespace PirateGame
                     yield return null;
                     if(view && steel.TrailSegments>0) sawTrail=true;
                 }
-                Verify(owner.Thrusts==i && owner.Shots==0 && owner.Weapon.Backhand==(i%2==0) && owner.Weapon.SecondPair==(i>2) &&
+                Verify(owner.Thrusts==i && owner.Shots==0 && owner.Weapon.Take==(i-1)%CombatMotion.TakeCount &&
+                    owner.Weapon.Backhand==(i%2==0) && owner.Weapon.SecondPair==(i>2) &&
                     me.Health.HP==100 && other.Health.HP==100,"one cut on both clients, friendly crew safe");
                 if(buffered && i==1)
                 {

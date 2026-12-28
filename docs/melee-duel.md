@@ -8,7 +8,8 @@ Launch the Windows player with `-solo -duelDrill`. Click inside the window to ca
 
 | Control | Action |
 | --- | --- |
-| Mouse and WASD | Aim and move. A forward attack extends the point. Sideways or standing attacks sweep across the body. |
+| Mouse and WASD | Aim and move. Walking in any direction or sprinting sideways preserves the cut or return. |
+| Shift + W or S + left mouse | Attack during a forward or backward sprint to thrust. Diagonals count. Sprinting alone never attacks. Changing direction after pressing attack keeps the chosen technique. |
 | Left click | Tap to cut. Hold for 0.25 seconds to prepare a heavy strike and release to swing. Full charge takes 0.60 seconds. Aim high for a chop. |
 | Right click | Tap to parry. Hold for guard. After a parry, close the gap and tap attack for a riposte. |
 | Left Alt with WASD | Step in the chosen direction. Without a direction the upper body dips. A blocked step can still take a hit. |
@@ -33,11 +34,15 @@ A parry briefly shows when to move inside cutlass range. Try an ordinary strafe 
 
 In co-op, the server adds up to 100 ms to the regular's wind-up for round trips above 75 ms. The server samples the captain's connection before committing. Both players see the same attack. Contact time never moves after the attack begins. The normal and emergency parry windows remain 180 and 100 ms.
 
+## Repeated attacks
+
+Watch the preparation and recovery on successive blows. Both fighters cycle through a regular, compact and wider motion. The target's flinch varies with the attack. The observer and the duelist use the same blow count. During the active strike, the weapon follows the original contact path. Reach, timing, damage, stamina and knockback stay the same. Resetting the duel restores the same first attack for timing practice.
+
 ## Verification
 
 | Launch options | Check |
 | --- | --- |
-| `-solo -duelTest` | Exercise timing, stale inputs, charge cost, posture, stock, obstacles and resets. Then run guard, parry and victory, sidestep and defeat. |
+| `-solo -duelTest` | Exercise cut and thrust selection, timing, stale inputs, charge cost, posture, stock, obstacles and resets. Then run guard, parry and victory, sidestep and defeat. |
 | `-solo -duelTest -duelClip` | Use a graphical player with audio. Capture the second exchange at 25 fps in Builds/Film and the listener mix in the working directory. |
 | `-duelTest` | Supply the flag on a fresh server and two clients. Check both clients report the same sequence, health and role swaps. The observer saves camera views when graphics are enabled. |
 | `-duelTest -duelReconnect` | Start two clients on a fresh server. Once the first client exits on charge, connect a third. Check both remaining clients report the same captain and health. |

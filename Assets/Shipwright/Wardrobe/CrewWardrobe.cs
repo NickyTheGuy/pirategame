@@ -130,6 +130,26 @@ public sealed class CrewWardrobe : MonoBehaviour {
         skin.sharedMaterial=portrait>=0?portraits[portrait]:Fit>=.5f?femaleSkin:maleSkin;
         Refresh();
     }
+    // Long coats normally hide the skin under the cuff. The rehearsal
+    // gathers those sleeves when a wrist bends. Keep the original skin
+    // beneath the moving hem, including the far side of a rolled wrist.
+    internal void AllowGatheredSleeves(){
+        var bones=skin.bones;
+        var bind=original.bindposes;
+        var vertices=original.vertices;
+        foreach(string side in new[]{"Left","Right"}){
+            var wrist=bind[Array.FindIndex(bones,b=>b.name==side+"Hand")].inverse.MultiplyPoint3x4(Vector3.zero);
+            var elbow=bind[Array.FindIndex(bones,b=>b.name==side+"LowerArm")].inverse.MultiplyPoint3x4(Vector3.zero);
+            float radius2=(wrist-elbow).sqrMagnitude*.44f;
+            for(int i=0;i<vertices.Length;i++){
+                if((vertices[i]-wrist).sqrMagnitude>=radius2)continue;
+                zones[i]=foundation[i]=0;
+            }
+        }
+        Mask=-1;
+        Refresh();
+    }
+
     void Refresh(){
         int mask=0;
         foreach(var p in Library.items){

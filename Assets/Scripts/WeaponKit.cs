@@ -32,6 +32,7 @@ namespace PirateGame
 
         // The same metre scale in both cameras, on the belt and in the rack.
         internal const float PistolScale=Shipwright.PirateModel.BodyScale*SlingLeather.Scale;
+        internal static readonly Vector3 PistolOffset=new Vector3(0,.016f,.071f)*(1-PistolScale);
         static EnemyArmoury rack;
         static readonly EnemyWeapon[] models=new EnemyWeapon[9];
         internal static EnemyWeapon Model(Item kind)

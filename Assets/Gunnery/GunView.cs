@@ -140,6 +140,7 @@ namespace PirateGame.Gunnery
         internal void ConfirmHit() => hitAt=Time.time+GunEffects.FlashAt;
         internal bool GuideVisible => guide.gameObject.activeSelf;
         internal void HideSightForCapture() => reticle.gameObject.SetActive(false);
+        internal void RestoreSight() => reticle.gameObject.SetActive(true);
         internal bool RammerVisible(int gun) => mounts[gun].rammer.gameObject.activeInHierarchy;
         internal bool FiringSound(int gun) => mounts[gun].sound?.Firing==true;
         internal bool HandlingSound(int gun) => mounts[gun].sound?.Working==true;
@@ -479,7 +480,7 @@ namespace PirateGame.Gunnery
                     }
                     model.ShowWound(hand.Health.Bullet);
                     var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,Health=hand.Health,
-                        Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action,ActionStart=hand.ActionStart };
+                        Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action,ActionStart=hand.ActionStart,Take=(byte)hand.Take };
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
                         ? session.Range.Loading(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;

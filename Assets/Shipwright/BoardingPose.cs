@@ -235,14 +235,75 @@ namespace PirateGame.Shipwright
             return Ease(age,hit-.21f,hit)-Ease(age,hit+.04f,hit+.29f);
         }
 
+        // The remote player's existing stride supplies the legs. Add the
+        // rehearsed shoulder turn before the wardrobe solves both arms.
+        internal void Swing(Vector3 turn)
+        {
+            var frame=Root.rotation;
+            chest.bone.rotation=frame*Quaternion.Euler(turn)*Quaternion.Inverse(frame)*chest.bone.rotation;
+            neck.bone.rotation=frame*Quaternion.Euler(-.74f*turn)*Quaternion.Inverse(frame)*neck.bone.rotation;
+        }
+
         internal MeleeImpact Impact;
+        internal BladeContact Contact;
+        Transform edgeSource,edgeTip,edgeBase,stockEnd;
+        int boardingTake;
+        float gripForce;
+        TaskAtSea lastSwing;
+
+        // Uniform weapons include axes and short hangers. Use each mounted
+        // prop's authored endpoints, including the butt of the service gun.
+        void FindEdge()
+        {
+            var source=uniform ? (uniform.Held ? uniform.Held.transform : null) : blade;
+            if(edgeSource==source) return;
+            edgeSource=source;
+            edgeTip=source ? source.Find("EdgeTip") : null;
+            edgeBase=source ? source.Find("EdgeBase") : null;
+            stockEnd=source ? source.Find("Shoulder") : null;
+        }
+
+        void MeetBlade(TaskAtSea action)
+        {
+            if(Contact.Weight==0) return;
+            FindEdge();
+            if(!edgeTip || !edgeBase) return;
+            var grip=uniform && !edge ? stock : blade;
+            if(!grip || !grip.gameObject.activeInHierarchy) return;
+            // On a parry the authority switches to recoil immediately.
+            // Carry the last committed swing into that pose through the bind.
+            if(action==TaskAtSea.Recoil && !Contact.Defending)
+            {
+                var pose=DeckSession.Cutting(lastSwing)
+                    ? SwingPose(lastSwing,DeckSession.ContactTime(lastSwing))
+                    : CombatMotion.BoardingGun(.5f,.5f,.31f,lastSwing==TaskAtSea.ButtStrike,
+                        lastSwing==TaskAtSea.LowThrust,boardingTake);
+                grip.SetPositionAndRotation(Vector3.Lerp(grip.position,Root.TransformPoint(pose.Steel.Grip),Contact.Weight),
+                    Quaternion.Slerp(grip.rotation,Root.rotation*pose.Steel.Turn,Contact.Weight));
+                action=lastSwing;
+            }
+            if(action==TaskAtSea.ButtStrike && stockEnd)
+                Contact.Fit(grip,stockEnd.localPosition,stockEnd.localPosition);
+            else if(Contact.Defending && musket==grip)
+                Contact.Fit(grip,edgeTip.localPosition,Vector3.zero);
+            else Contact.Fit(grip,edgeTip.localPosition,edgeBase.localPosition);
+        }
+
+        CombatMotion.Pose SwingPose(TaskAtSea task,float age)
+        {
+            float hit=DeckSession.ContactTime(task);
+            gripForce=.27f+.73f*Drive(task,age);
+            return CombatMotion.BoardingCut(age,hit,.29f,task==TaskAtSea.Backcut,
+                task==TaskAtSea.Chop,false,boardingTake);
+        }
         bool sweeping;
 
         internal void TraceEdge(Gunnery.GunEffects steel)
         {
             if(!sweeping) return;
-            if(blade && blade.gameObject.activeInHierarchy) steel.Trace(blade,Item.Cutlass);
-            else if(MusketDrawn) steel.Trace(musket,Item.Musket);
+            FindEdge();
+            if(blade && blade.gameObject.activeInHierarchy) steel.Trace(blade,Item.Cutlass,edgeTip);
+            else if(MusketDrawn) steel.Trace(musket,Item.Musket,edgeTip);
         }
 
         // Rotate the posed upper body about the chest joint. The rig's weapons
@@ -287,8 +348,10 @@ namespace PirateGame.Shipwright
         {
             blockWeight=Mathf.MoveTowards(blockWeight,DeckSession.Blocking(task) ? 1 : 0,dt*8);
             sweeping=false;
+            gripForce=.27f+.62f*blockWeight;
             if(DeckSession.Cutting(task) || DeckSession.Stabbing(task))
             {
+                lastSwing=task;
                 float hit=DeckSession.ContactTime(task);
                 age=Impact.PoseAge(age,hit);
                 sweeping=task!=TaskAtSea.ButtStrike && (armed ? age>=hit-.21f && age<=hit : Mathf.Abs(age-hit)<.15f);
@@ -372,8 +435,20 @@ namespace PirateGame.Shipwright
                 var point=Root.TransformPoint(.16f*TriggerSide-.205f*drive,
                     1.15f+bob-.16f*low-.04f*blockWeight+.13f*drive,z);
                 point+=Root.rotation*new Vector3(recoil*.17f,recoil*.16f,0);
-                musket.SetPositionAndRotation(point,Root.rotation*Quaternion.Euler(
-                    pitch,yaw,lean*.4f+21*blockWeight));
+                var rotation=Root.rotation*Quaternion.Euler(pitch,yaw,lean*.4f+21*blockWeight);
+                if(age>=0)
+                {
+                    // Preserve the service gun's measured clearance when the
+                    // opponent steps inside the point. Keep both hands on it.
+                    var pose=CombatMotion.BoardingGun(age,contact,.31f,stock,low>0,boardingTake);
+                    float gather=Ease(age,0,contact*.34f)*(1-Ease(age,contact*.61f,contact));
+                    float release=Ease(age,contact+.04f,contact+.17f)*(1-Ease(age,contact+.17f,contact+.31f));
+                    float mix=(stock ? .6f : .67f*extended)*(gather+release);
+                    point=Vector3.Lerp(point,Root.TransformPoint(pose.Steel.Grip),mix);
+                    rotation=Quaternion.Slerp(rotation,Root.rotation*pose.Steel.Turn,mix);
+                    Swing((pose.Turn-new Vector3(6,22,0))*(.52f*mix));
+                }
+                musket.SetPositionAndRotation(point,rotation);
                 if(ServiceGrip)
                 {
                     var elbow=Root.rotation*new Vector3(1.30f,1.4f,1.45f)*Mathf.Max(1-extended,turn);
@@ -399,33 +474,43 @@ namespace PirateGame.Shipwright
                 }
                 if(blade) blade.gameObject.SetActive(true);
                 bool guard=task==TaskAtSea.Guard;
-                bool cut=DeckSession.Cutting(task),reverse=task==TaskAtSea.Backcut,chop=task==TaskAtSea.Chop;
-                float hit=DeckSession.ContactTime(task);
-                float draw=cut ? Ease(age,0,hit-.15f)-Ease(age,hit+.08f,hit+.29f) : 0;
-                float sweep=Ease(age,hit-.15f,hit+.15f);
-                float across=(reverse ? 1-sweep : sweep)*2-1;
+                bool cut=DeckSession.Cutting(task);
                 float drive=Drive(task,age);
-                float turn=guard ? 20 : Mathf.Lerp(14+5*breath,-(chop ? 16 : 31)*across,draw);
-                chest.Turn(guard ? -8 : 8+4*walk+drive*(chop ? 19 : 11),turn,lean-6*draw*across);
+                float draw=cut ? Ease(age,0,.14f)*(1-Ease(age,DeckSession.ContactTime(task)+.11f,
+                    DeckSession.ContactTime(task)+.29f)) : 0;
+                var point=new Vector3(-.29f,1.18f+bob,.38f);
+                var angle=Quaternion.Euler(-47+5*breath,12,25);
+                float turn=14+5*breath;
+                float bend=8+4*walk;
+                if(cut || guard)
+                {
+                    if(guard) draw=Ease(age,0,.11f);
+                    var pose=guard ? CombatMotion.BoardingParry(Contact.Beat,boardingTake) : SwingPose(task,age);
+                    var hand=pose.Steel.Grip;
+                    var rotation=pose.Steel.Turn;
+                    point=Vector3.Lerp(point,new Vector3(-hand.x,hand.y,hand.z),draw);
+                    angle=Quaternion.Slerp(angle,new Quaternion(rotation.x,-rotation.y,-rotation.z,rotation.w),draw);
+                    turn=Mathf.Lerp(turn,-pose.Turn.y,draw);
+                    bend=Mathf.Lerp(bend,pose.Turn.x,draw);
+                    lean-=draw*pose.Turn.z;
+                }
+                chest.Turn(bend,turn,lean);
                 neck.Turn(-3-7*drive,-.82f*turn,-.4f*lean);
-                // The guard, blade and thumb always share the hilt axis.
-                // Bring the open balancing hand back as the cut comes across.
-                var ready=new Vector3(-.29f,1.18f+bob,.38f);
-                var arc=new Vector3(-.07f+(chop ? .16f : .34f)*across,
-                    chop ? 1.71f-.68f*sweep : reverse ? 1.07f+.33f*sweep : 1.39f-.29f*sweep,.39f+.19f*drive);
-                var point=guard ? new Vector3(-.19f,1.46f,.47f) : Vector3.Lerp(ready,arc,draw);
-                var edge=Quaternion.Euler(chop ? -78+109*sweep : reverse ? 17-56*sweep : -42+57*sweep,
-                    (chop ? 23 : 57)*across,reverse ? -23 : 36);
-                var angle=guard ? Quaternion.Euler(-22,67,48) :
-                    Quaternion.Slerp(Quaternion.Euler(-47+5*breath,12,25),edge,draw);
                 // Mirror first guard for the hire's sword hand. Bend the
                 // elbow slightly and keep the balancing hand off the edge.
-                point=Vector3.Lerp(point,new Vector3(-.225f,1.355f+bob*.5f,.535f),blockWeight);
-                angle=Quaternion.Slerp(angle,Quaternion.Euler(-15,21,33),blockWeight);
+                point=Vector3.Lerp(point,new Vector3(-.225f,1.355f+bob*.5f,.425f),blockWeight);
+                angle=Quaternion.Slerp(angle,Quaternion.Euler(-16,46,33),blockWeight);
                 Hold(-1,point*Root.localScale.x,angle,1,1,.86f+.14f*drive);
                 Hold(1,new(.34f+.08f*drive,1.19f+bob+.05f*draw-.12f*blockWeight,.374f-.13f*drive-.24f*blockWeight),
                     Quaternion.Euler(-94,-22,4),.16f+.12f*draw);
-                if(blade) blade.SetPositionAndRotation(ThrowHand,HandFrame(-1));
+                if(pirate && blade)
+                {
+                    pirate.BladePressure=guard ? 1 : gripForce;
+                    // The visible hand solves back to this grip. The driver
+                    // wrist's free-hand relaxation must not turn the edge.
+                    blade.SetPositionAndRotation(Root.TransformPoint(point),Root.rotation*angle);
+                }
+                else if(blade) blade.SetPositionAndRotation(ThrowHand,HandFrame(-1));
             }
         }
     }

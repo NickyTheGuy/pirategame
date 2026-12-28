@@ -5,7 +5,7 @@ namespace PirateGame.Shipwright
 {
     // The clothed 02U legs have longer shins than the pose driver. Work in the
     // actual model's metres, after retargeting and before the bend helpers.
-    internal sealed class DeckGait
+    internal sealed partial class DeckGait
     {
         readonly struct Bone
         {
@@ -132,9 +132,9 @@ namespace PirateGame.Shipwright
 
         // These extra joints aren't written by the old pose skeleton. Reset
         // them before its child rotations are copied, including on interruptions.
-        internal void RestoreTorso()
+        internal void RestoreTorso(bool beltTurn=false)
         {
-            if(!posed) return;
+            if(!posed && !beltTurn) return;
             chest.Restore();
             ribs.Restore();
             head.Restore();
@@ -308,19 +308,23 @@ namespace PirateGame.Shipwright
                 +walk*move*(.017f+.023f*arc);
             var ankle=new Vector3(s*width,.124f,-.03f*low)+travel*(along*move)+offset+Vector3.up*(lift*move);
             ankle.x=s*Mathf.Max(.064f,s*ankle.x);
+            PlaceFoot(side,ankle,turn*roll,6+low*(wide ? 44 : 24)+walk*6);
+        }
+
+        void PlaceFoot(Side side,Vector3 ankle,Quaternion orientation,float spread)
+        {
             var hip=root.InverseTransformPoint(side.thigh.joint.position);
             Vector3 line=ankle-hip;
             float a=side.upper.magnitude,b=side.lower.magnitude;
             float d=Mathf.Clamp(line.magnitude,Mathf.Abs(a-b)+.001f,a+b-.0003f);
             var axis=line.normalized;
             float x=(a*a-b*b+d*d)/(2*d);
-            float spread=6+low*(wide ? 44 : 24)+walk*6;
-            var outwards=Quaternion.AngleAxis(s*spread,Vector3.up);
+            var outwards=Quaternion.AngleAxis(side.sign*spread,Vector3.up);
             var pole=Vector3.ProjectOnPlane(outwards*Vector3.forward,axis).normalized;
             var knee=axis*x+pole*Mathf.Sqrt(Mathf.Max(0,a*a-x*x));
             side.thigh.Set(root.rotation*Quaternion.FromToRotation(outwards*side.upper,knee)*outwards);
             side.shin.Set(root.rotation*Quaternion.FromToRotation(outwards*side.lower,axis*d-knee)*outwards);
-            side.boot.Set(root.rotation*turn*roll);
+            side.boot.Set(root.rotation*orientation);
         }
     }
 }

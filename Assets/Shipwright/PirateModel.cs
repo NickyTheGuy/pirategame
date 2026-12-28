@@ -443,7 +443,8 @@ namespace PirateGame.Shipwright
             if(Walking(target.Action) && delta.sqrMagnitude>.000001f)
                 stepDirection=Quaternion.Inverse(forward)*delta.normalized;
             Root.localRotation=working ? Quaternion.Slerp(forward,load.Facing,load.Step) : forward;
-            var flinch=react ? Quaternion.Inverse(Root.localRotation)*target.Health.Flinch : default;
+            boardingTake=target.Take;
+            var flinch=react ? Quaternion.Inverse(Root.localRotation)*CombatMotion.BoardingFlinch(target.Health) : default;
             Pose(target.Action,time,dt,target.Reaction,working ? load : default,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch,target.Lowered);
             if(pirate && !uniform && target.Action is TaskAtSea.Walk or TaskAtSea.Ready && !target.Reaction.Active &&
                 weapon==Item.Empty && flinch==Vector3.zero && gettingUp<=0 && Mathf.Abs(stairs)<.08f)
@@ -1127,6 +1128,7 @@ namespace PirateGame.Shipwright
             BoardingPose(action,time-actionStart,t,armed,bladeSpace,dt);
             if(uniform) WatchPose(weapon,action,time-actionStart,since,elevation,kneel,recoil,dt);
             if(meleeFlinch!=Vector3.zero) Reel(meleeFlinch,stagger);
+            MeetBlade(action);
             if(uniform) SeatWatchHands();
             if(working && pirate) pirate.AtGun(Root.parent,load);
             Rise(dt);
@@ -1150,7 +1152,7 @@ namespace PirateGame.Shipwright
             bodies[i]=null;
         }
 
-        internal void Show(Crew hands,CrewWatch watch,GunBattery battery,float time,bool lost,Boarding fight,bool react=true)
+        internal void Show(Crew hands,CrewWatch watch,GunBattery battery,float time,bool lost,Boarding fight,bool react=true,bool blood=true)
         {
             if (bodies.Length!=watch.Poses.Length)
             {
@@ -1176,6 +1178,7 @@ namespace PirateGame.Shipwright
                 var loading=pose.Action==TaskAtSea.Gun ? GunLoading.Jackal(battery,gun) : default;
                 if(pose.Action is TaskAtSea.Cast or TaskAtSea.Haul or TaskAtSea.Plank)
                     pose.ActionStart=time-fight.Clock;
+                m.ShowBoarderCuts(pose.Health,blood);
                 m.Follow(pose,time,Time.deltaTime,loading,react:react);
             }
         }

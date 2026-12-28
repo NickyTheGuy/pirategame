@@ -341,15 +341,17 @@ namespace PirateGame
             if(state.Round==0 || !crew.TryGetValue(state.Captain,out var captain)) return;
             var a=state.Player;
             var b=state.Regular;
+            var reactionA=Melee.Reactions ? CombatMotion.DuelFlinch(a,b) : default;
+            var reactionB=Melee.Reactions ? CombatMotion.DuelFlinch(b,a) : default;
             if(captain.Model)
-                captain.Figure.Show(a.Feet,a.Yaw,a.Health,1,Melee.Reactions ? LocalFlinch(captain) : default,
+                captain.Figure.Show(a.Feet,a.Yaw,a.Health,1,reactionA,
                     a.Lowered+a.LeanDrop);
             if(a.Health.Dead)
                 captain.Display?.Draw(Item.Empty,false,0,0,0,Sea,false);
             else
             {
                 captain.Display??=new FirearmView(eyes,AtSword ? null : captain.Figure,transform);
-                captain.Display.DuelSword(Duel.Pose(a,Melee.Hitstop),a.Live,a.Phase==Duel.Action.Guard);
+                captain.Display.DuelSword(CombatMotion.DisplayBlade(a,Melee.Hitstop,reactionA),a.Live,a.Phase==Duel.Action.Guard);
                 if(Melee.Trails && !InMenu) captain.Display.TraceEdge(steel);
             }
             regular??=new PirateModel(PirateModel.British(PatrolRange.WatchRole.Gunner),transform);
@@ -366,8 +368,8 @@ namespace PirateGame
                     Duel.Action.Strike => TaskAtSea.Thrust,
                     _ => TaskAtSea.Ready };
                 regular.Pose(action,Sea.Time,Time.deltaTime,weapon:Item.Musket,actionStart:Sea.Time-b.Age,
-                    meleeFlinch:Melee.Reactions ? Quaternion.Inverse(b.Facing)*b.Health.Flinch : default);
-                regular.DuelGrip(Duel.Pose(b,Melee.Hitstop));
+                    meleeFlinch:reactionB);
+                regular.DuelGrip(CombatMotion.DisplayBlade(b,Melee.Hitstop,reactionB));
                 if(b.Live && Melee.Trails && !InMenu && b.Technique!=Duel.Move.Stock)
                     steel.Trace(regular.Musket,Item.Musket);
             }

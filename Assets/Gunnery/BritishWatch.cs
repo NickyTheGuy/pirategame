@@ -51,7 +51,11 @@ namespace PirateGame.Gunnery
             internal short Facing;
             internal TaskAtSea Action;
             internal sbyte Gun;
-            internal WatchRole Role;
+            // Four roles use the low two bits. Keep the attack take in
+            // the same byte, independent of lost or skipped snapshots.
+            byte post;
+            internal WatchRole Role { get=>(WatchRole)(post&3); set=>post=(byte)((post&~3)|(int)value); }
+            internal int Take { get=>(post>>2)&3; set=>post=(byte)((post&~12)|((value&3)<<2)); }
             internal Item Weapon;
             internal sbyte Elevation;
             // Space to withdraw the stock in close quarters, in centimetres.

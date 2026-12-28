@@ -83,6 +83,7 @@ namespace PirateGame
                 Verify(Range.Brigs[0].Boarded && sailing.Ship.Pilot==0,"stations released");
                 trialStep++;
             }
+            if(bladeTest && trialStep==2) return;
             if(trialStep==2 && fight.Stage==Phase.Storm && fight.Clock>=5.25f)
             {
                 Debug.Log($"Boarding rush {advance[0]} / {advance[1]} HP {Watch.Poses[0].Health.HP} / {Watch.Poses[1].Health.HP}");
@@ -334,6 +335,11 @@ namespace PirateGame
             helmTest=true;
             command.Yaw=26;
             pitch=13;
+            if(bladeTest)
+            {
+                yield return BladeTrial();
+                yield break;
+            }
             bool clip=view && solo && HasFlag("-boardingClip");
             if(clip)
             {

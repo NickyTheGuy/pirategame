@@ -83,13 +83,13 @@ The [21 mono WAV files](../Assets/Resources/FlintlockAudio) were edited for this
 
 ## Wound and landing sounds
 
-In `-solo -bayonetDrill`, press **3** and fire at the nearby practice sailor. Listen for a short involuntary grunt as he pulls back. Wait for him to recover. Press **6** and shoot again. Listen for a quick catch of breath that dies away before his shoulders land. You should hear a muted knee or hip knock and a heavier thump as he settles on the planks. Try `-riflemanDrill` for the musket-bearing sailor. In a normal voyage listen to a shot on the nearest British vessel. Voices carry farther than the wooden impacts and both fade with distance. A miss or a sailor ducking at a near miss should stay quiet.
+In `-solo -bayonetDrill`, press **3** and fire at the nearby practice sailor. Listen for a short reaction as he pulls back. Wait for him to recover. Press **6** and shoot again. Listen for a breath or a few words as he falls. You should hear a muted knee or hip knock and a heavier thump as he settles on the planks. Try `-riflemanDrill` for the musket-bearing sailor. In a normal voyage listen to a shot on the nearest British vessel. Voices carry farther than the wooden impacts and both fade with distance. A miss or a sailor ducking at a near miss should stay quiet.
 
-The director wanted short, quieter reactions that sound like they come from a sailor on deck. A survivor gives a brief grunt. A fatal hit has a little more air behind it. Pirates have a rough catch in the throat and British sailors have a rounder grunt. Each reaction starts just after the crack of the shot.
+The director wanted more varied reactions on deck. Each side has ten short hits and six longer falls, from a sharp intake of breath to a sailor calling out. Each reaction starts just after the crack of the shot.
 
 The [client](../Assets/Scripts/SailorAudio.cs) compares consecutive health states and follows the same contact times as the fall animation. It skips past events when a sailor first comes into view. A small pool plays spatial clips at the affected sailor, with the listener’s own reactions centred. This uses the existing shared snapshots and adds no messages or damage rules.
 
-The voice and wooden impact clips were created for the game with OpenAI Sound, then trimmed, layered and balanced at 48 kHz. The stereo voices include faint early reflections from the planks and rails. The landings are mono. Both lose volume and fine detail with distance. Beyond ten metres they follow the same sound travel time as the cannons. Gun reports are unchanged.
+The [crew voices](deck-audio.md#crew-voices) use ElevenLabs performances. The wooden impacts use OpenAI Sound. Both are mono 48 kHz clips and lose volume and fine detail with distance. Beyond ten metres they follow the same sound travel time as the cannons. Gun reports are unchanged.
 
 Run `-solo -fallTest -soundMix` with graphics to record the listener output in `Sailors-<sample rate>-<channels>.f32` as interleaved floats. Add `-allFrames` for the gameplay frames. Add `-soundRange` to record three isolated reactions in `Distance-<sample rate>-<channels>.f32`. Listen straight ahead, to the right farther along the deck and to the left across the water. Keep playback gain fixed between all three hits.
 

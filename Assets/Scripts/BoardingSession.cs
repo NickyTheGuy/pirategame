@@ -414,7 +414,8 @@ namespace PirateGame
             }
             if(!fight.Finished)
             {
-                Defend(dt);
+                if(bladeTest && fight.Bridged) StageBlades();
+                else Defend(dt);
                 bool pirates=Living()!=0, british=false;
                 foreach(var sailor in crew.Values) pirates|=!sailor.Health.Dead;
                 foreach(var hand in guards) british|=!hand.Health.Dead;
@@ -566,6 +567,7 @@ namespace PirateGame
             int post=PostFor(i);
             if(fight.Bridged)
             {
+                if(bladeTest) return;
                 if(advance[i]>=1) Attack(i,dt);
                 else if(post%2==0 || fight.Paired || fight.Clock>.62f) Cross(i,dt,sprint:true);
                 return;

@@ -11,7 +11,7 @@ namespace PirateGame.Shipwright
         internal readonly Quaternion turn;
         internal readonly Vector3[] directions;
 
-        HandShape(Vector3 millimetres,Vector3 palm,Vector3 thumbEdge,params Vector3[] segments)
+        internal HandShape(Vector3 millimetres,Vector3 palm,Vector3 thumbEdge,params Vector3[] segments)
         {
             wrist=millimetres*.001f;
             turn=Quaternion.LookRotation(Vector3.ProjectOnPlane(thumbEdge,palm),palm);
@@ -62,6 +62,7 @@ namespace PirateGame.Shipwright
     internal struct HandHold
     {
         internal HandShape shape;
+        internal HandAction action;
         internal Quaternion turn;
         internal Vector3 wrist;
         internal float pull,load,open,pinch,cradle;
@@ -72,6 +73,14 @@ namespace PirateGame.Shipwright
             this.pull=pull;
             wrist=frame.TransformPoint(shape.wrist);
             turn=frame.rotation*shape.turn;
+        }
+
+        internal void Cradle(Transform stock,float amount)
+        {
+            var carry=new HandHold(HandShape.Carry,stock);
+            wrist=Vector3.Lerp(wrist,carry.wrist,amount)-stock.up*(.065f*4*amount*(1-amount));
+            turn=Quaternion.Slerp(turn,carry.turn,amount);
+            cradle=amount;
         }
 
         // The hilt runs along the blade axis. Roll the closed palm so that
@@ -98,7 +107,7 @@ namespace PirateGame.Shipwright
         }
     }
 
-    internal sealed class PlayerHand
+    internal sealed partial class PlayerHand
     {
         static readonly string[] Digits={"Index","Middle","Ring","Little","Thumb"};
         static readonly string[] Segments={"Proximal","Intermediate","Distal"};
@@ -121,6 +130,7 @@ namespace PirateGame.Shipwright
             if(right) carry=Fit(HandShape.Carry,false);
             musket=Fit(right ? HandShape.Musket : HandShape.Support,false);
             load=Fit(HandShape.Load,!right);
+            FitCombat(right);
             Relax();
         }
 
@@ -153,6 +163,7 @@ namespace PirateGame.Shipwright
 
         internal void Close(HandHold hold)
         {
+            if(hold.action.form!=Grasp.None) { Articulate(hold); return; }
             var grip=hold.shape==HandShape.Pistol ? pistol : hold.shape==HandShape.Carry ? carry : musket;
             for(int i=0;i<bones.Length;i++)
             {

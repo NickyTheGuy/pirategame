@@ -465,6 +465,8 @@ namespace PirateGame
             }
             if(now<nextCut[slot]) return;
             pirate.ActionStart=now;
+            // Each hire cycles three cuts. Change the take on the next pass.
+            pirate.Take=(byte)((foot.Blows/3+slot)%CombatMotion.TakeCount);
             foot.Evading=false;
             pirate.Action=foot.Blow=((foot.Blows+slot)%3) switch {
                 0=>TaskAtSea.Slash, 1=>TaskAtSea.Backcut, _=>TaskAtSea.Chop };
@@ -682,7 +684,9 @@ namespace PirateGame
             {
                 if(GuardConnects(guard.Action,strike.Direction,offset))
                 {
-                    at=feet+Vector3.up;
+                    float height=guard.Action switch {
+                        TaskAtSea.LowThrust=>.99f, TaskAtSea.Chop=>1.46f, _=>1.25f };
+                    at=feet+Vector3.up*height-Vector3.ProjectOnPlane(offset,Vector3.up).normalized*.21f;
                     if(Deflected(strike.Target,offset,now))
                     {
                         cue=CombatCue.Parry;
@@ -707,7 +711,7 @@ namespace PirateGame
                 }
             }
             if(cue is CombatCue.Parry or CombatCue.BlockedThrust or CombatCue.BlockedCut)
-                at+=Vector3.up*.38f-offset.normalized*.58f;
+                at=feet+Vector3.up*1.45f-offset.normalized*(guard.Rifle ? .55f : .4f);
             CombatSound(cue,at,attacker:i,defender:strike.Target);
             strike=default;
             return true;
@@ -1055,6 +1059,7 @@ namespace PirateGame
                     if(now>=thrust[i])
                     {
                         bool low=(foot.Blows+i)%2==1;
+                        guard.Take=(foot.Blows+i)%CombatMotion.TakeCount;
                         foot.Blows++;
                         guard.Action=foot.Blow=guard.Rifle
                             ? (pressed ? TaskAtSea.ButtStrike : low ? TaskAtSea.LowThrust : TaskAtSea.Thrust)
