@@ -30,7 +30,7 @@ namespace PirateGame
             ("Previous / next island", "F7 / F8"),
             ("Fly up / down", "Space / Ctrl"),
             ("Fly fast / slow", "Shift / Alt"),
-            ("Survey help", "F9")
+            ("Survey help", "F9"), ("Developer options", "Shift + D")
         };
 
         const int Width = 704, Height = 128, SheetWidth = 4 * Width;

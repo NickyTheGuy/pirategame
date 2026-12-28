@@ -136,21 +136,21 @@ namespace PirateGame
         public int NearbyGun => Playing && !BoardingActive && !StationLocked && crew.TryGetValue(LocalId, out var me)
             ? Battery.Nearest(me.Pose.Feet) : -1;
         internal bool Surveying => solo && windward && windward.Flying;
-        int windClosed = -1;
-        bool windOpen, releaseWindKey;
-        internal bool WindOpen
+        int developerClosed = -1;
+        bool developerOpen, releasePanelKey;
+        internal bool DeveloperOpen
         {
-            get => windOpen;
+            get => developerOpen;
             set
             {
-                windOpen = value;
+                developerOpen = value;
                 if (value) return;
-                windClosed = Time.frameCount;
-                releaseWindKey = Keyboard.current?.dKey.isPressed == true;
+                developerClosed = Time.frameCount;
+                releasePanelKey = Keyboard.current?.dKey.isPressed == true;
             }
         }
-        internal bool AdjustingWind => windOpen || releaseWindKey || windClosed == Time.frameCount;
-        public bool StationLocked => AdjustingWind || DuelMode || Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled || WorkingCaptain(LocalId);
+        internal bool UsingDeveloperPanel => developerOpen || releasePanelKey || developerClosed == Time.frameCount;
+        public bool StationLocked => UsingDeveloperPanel || DuelMode || Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled || WorkingCaptain(LocalId);
         public bool IsSolo => solo;
 
         public Shipwright.ShipwrightPreview Shipyard { get; private set; }
@@ -268,7 +268,7 @@ namespace PirateGame
 
         public void Leave()
         {
-            WindOpen = false;
+            DeveloperOpen = false;
             if(DuelMode) EndDuel();
             cameraKick=Quaternion.identity;
             meleeSuspended=false;
@@ -523,6 +523,27 @@ namespace PirateGame
                 normal.x,normal.y,normal.z)) return false;
             if (Hull.Lost) EndStations();
             return true;
+        }
+
+        // Only the local voyage can be reset. Drill servers keep their existing
+        // authority and send individual practice impacts through crew input.
+        internal void SetPracticeHits(int hits)
+        {
+            if (!solo || !Playing || DuelMode || hits < 0 || hits == Hull.PracticeHits) return;
+            if (hits > 0)
+            {
+                Hull.SetPracticeHits(hits, view ? view.WaterlineOffset : 0);
+                return;
+            }
+            bool sunk = Hull.Lost;
+            Hull = Hull.Restored();
+            command.RepairTarget = 0;
+            if (!sunk) return;
+            sailing.Ship.Foundering = 0;
+            sailing.Ship.Motion = sailing.Ship.Response = Vector3.zero;
+            aligned = false;
+            chase = true; // Leave the wreck camera through the normal helm exit.
+            RefreshCursor();
         }
 
         void Drill(Vector3 feet)
@@ -1059,15 +1080,15 @@ namespace PirateGame
             if (!Playing) return;
             if(DuelMode) { UpdateDuel(); return; }
             if(inspectingWatch) return;
-            if (releaseWindKey && Keyboard.current?.dKey.isPressed != true) releaseWindKey = false;
-            bool suspended=AdjustingWind || InMenu || Surveying || (Shipyard && Shipyard.IsOpen) || !Melee.Buffer ||
+            if (releasePanelKey && Keyboard.current?.dKey.isPressed != true) releasePanelKey = false;
+            bool suspended=UsingDeveloperPanel || InMenu || Surveying || (Shipyard && Shipyard.IsOpen) || !Melee.Buffer ||
                 (!helmTest && !Application.isFocused);
             if(suspended && !meleeSuspended) RequestFirearm(FirearmAction.CancelBuffer);
             meleeSuspended=suspended;
             if ((LocalHealth.Disabled || BoardingActive) && Shipyard && Shipyard.IsOpen) Shipyard.Toggle();
             if (solo && windward && eyes)
             {
-                if (!AdjustingWind && !Carrying && !WorkingCaptain(LocalId) && !InMenu && !Shipyard.IsOpen &&
+                if (!UsingDeveloperPanel && !Carrying && !WorkingCaptain(LocalId) && !InMenu && !Shipyard.IsOpen &&
                     !Hull.Lost && !LocalHealth.Disabled && LocalGun < 0 && !atStation &&
                     Application.isFocused && Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame)
                 {
@@ -1088,7 +1109,7 @@ namespace PirateGame
                 }
             }
             if (eyes) InventoryInput();
-            if(eyes && !AdjustingWind && !InMenu && !Shipyard.IsOpen && !atStation && LocalGun<0 && !Hull.Lost &&
+            if(eyes && !UsingDeveloperPanel && !InMenu && !Shipyard.IsOpen && !atStation && LocalGun<0 && !Hull.Lost &&
                 !LocalHealth.Disabled && Application.isFocused && Keyboard.current!=null &&
                 Keyboard.current.gKey.wasPressedThisFrame) OrderGrapple();
             if (!helmTest) command.Move = Vector2.zero;
@@ -1252,7 +1273,7 @@ namespace PirateGame
             command.Buttons |= stance;
             if (keys.shiftKey.isPressed) command.Buttons |= DeckLayout.Sprint;
             if (keys.spaceKey.wasPressedThisFrame) command.Buttons |= DeckLayout.Jump;
-            if (CanDrill && keys.hKey.wasPressedThisFrame) command.Buttons |= HullDamage.Drill;
+            if (!solo && CanDrill && keys.hKey.wasPressedThisFrame) command.Buttons |= HullDamage.Drill;
             FirearmControls(keys,mouse);
             bool repairKey=!WeaponDrawn && keys.rKey.isPressed;
             bool aimed = !repairKey && (keys.eKey.isPressed || (!WeaponDrawn && mouse.leftButton.isPressed));
@@ -1278,7 +1299,7 @@ namespace PirateGame
         {
             if (!eyes) return;
             if (!focused || InMenu || StationLocked) LowerSpyglass();
-            bool capture = !windOpen && !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
+            bool capture = !developerOpen && !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;
         }

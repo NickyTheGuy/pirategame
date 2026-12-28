@@ -10,8 +10,8 @@ namespace PirateGame
         TitleDrawing front;
         MenuSheet sheet;
         VoyageConnection voyage;
-        internal WindPanel WindControls => wind;
-        WindPanel wind;
+        internal DeveloperPanel DeveloperControls => developer;
+        DeveloperPanel developer;
         DeckSession Deck => voyage.Deck;
         int width, height;
         PauseDrawing drawing;
@@ -43,7 +43,7 @@ namespace PirateGame
         public void Initialize(VoyageConnection connection, bool opening = false)
         {
             voyage = connection;
-            wind = new WindPanel(Deck);
+            developer = new DeveloperPanel(Deck);
             sheet = new MenuSheet(Deck, ToggleFullscreen, opening);
             if (opening)
             {
@@ -98,13 +98,17 @@ namespace PirateGame
                 if (keys.escapeKey.wasPressedThisFrame) Shortcut(KeyCode.Escape);
             }
             if (Deck.Playing && !DeckSession.DuelMode && !Deck.MenuVisible && !Deck.Surveying &&
-                !Deck.Shipyard.IsOpen && keys != null && Application.isFocused &&
-                keys.shiftKey.isPressed && keys.dKey.wasPressedThisFrame &&
-                !keys.wKey.isPressed && !keys.sKey.isPressed && !keys.aKey.isPressed)
-                wind.Toggle();
-            if (Deck.WindOpen)
+                !Deck.Shipyard.IsOpen && keys != null && Application.isFocused)
             {
-                wind.Handle(point, press, released, Application.isFocused);
+                if (keys.shiftKey.isPressed && keys.dKey.wasPressedThisFrame &&
+                    !keys.wKey.isPressed && !keys.sKey.isPressed && !keys.aKey.isPressed)
+                    developer.Toggle();
+                if (Deck.IsSolo && keys.hKey.wasPressedThisFrame)
+                    Deck.SetPracticeHits(Deck.Hull.PracticeHits % Shipwright.HullDamage.MaxPracticeHits + 1);
+            }
+            if (Deck.DeveloperOpen)
+            {
+                developer.Handle(point, press, released, Application.isFocused);
                 return;
             }
             pointer = new MenuPointer(point, press, released);
@@ -141,7 +145,7 @@ namespace PirateGame
             }
             if (key != KeyCode.Escape || Time.unscaledTime - lastEscape < .15f) return;
             lastEscape = Time.unscaledTime;
-            if (Deck.WindOpen) { wind.Toggle(); return; }
+            if (Deck.DeveloperOpen) { developer.Toggle(); return; }
             if (Deck.InventoryOpen) { Deck.CloseInventory(); return; }
             if (sheet.Open) { sheet.Back(); return; }
             if (Deck.Shipyard && Deck.Shipyard.IsOpen) { Deck.Shipyard.Toggle(); return; }
@@ -245,7 +249,7 @@ namespace PirateGame
 #endif
             if (Event.current.type == EventType.KeyDown && Application.isFocused)
                 Shortcut(Event.current.keyCode);
-            wind?.Draw();
+            developer?.Draw();
             if (DeckSession.DuelMode && Deck.Playing && !Deck.MenuVisible) Deck.DuelHud();
         }
 
@@ -265,6 +269,7 @@ namespace PirateGame
         {
             front?.Dispose();
             drawing?.Dispose();
+            developer?.Dispose();
             sheet?.Dispose();
         }
     }

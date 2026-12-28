@@ -90,67 +90,135 @@ namespace PirateGame
             OrderHelm(Sailing.Order.Steer, 0);
         }
 
-        IEnumerator CheckWindPanel()
+        static void CheckPracticeDamage()
         {
-            // Exercise normal input at the helm while the panel owns the pointer.
+            // Exercise every authored ship size, including the unmodified Jackal.
+            for (int tier=1; tier<=9; ++tier)
+            {
+                var hull = new Shipwright.HullDamage { Ship = tier == 1 ? null : PirateHull.At(tier) };
+                for (int i=1; i<=12; ++i)
+                {
+                    hull.SetPracticeHits(i,0);
+                    int revision = hull.Revision;
+                    hull.SetPracticeHits(i,0);
+                    Verify(hull.Leaks == Mathf.Min(i,6) && hull.Revision == revision, "one hit per detent");
+                    Verify(hull.Cuts[(i-1)%6].Hits == (i > 6 ? 2 : 1), "reuse each practice opening");
+                }
+                Verify(hull.Cuts[0].Section == 4 && hull.Cuts[1].Section == 5, "start starboard midships");
+                hull.Step(.5f);
+                float water = hull.Water;
+                hull.SetPracticeHits(1,0);
+                Verify(hull.Leaks == 1 && hull.Cuts[0].Hits == 1 && water > 0 && hull.Water == water,
+                    "reduce to one opening without bailing");
+                hull.SetPracticeHits(12,0);
+                Verify(hull.Leaks == 6 && hull.Cuts.Count == 6, "repeated adjustments reuse cuts");
+                var fresh = hull.Restored();
+                Verify(fresh.Ship == hull.Ship && fresh.Integrity == 100 && fresh.Cuts.Count == 0 &&
+                    fresh.Water == 0 && fresh.PracticeHits == 0, "dry fitted hull");
+            }
+            var mixed = new Shipwright.HullDamage();
+            mixed.SetPracticeHits(12,0);
+            mixed.Hit(19,-2,2,55);
+            mixed.SetPracticeHits(1,0);
+            Verify(mixed.Sections[2].Health == 45 && mixed.Leaks == 2, "retain combat damage until unchecked");
+            var patched = new Shipwright.HullDamage();
+            patched.SetPracticeHits(1,0);
+            Verify(patched.Work(1,1,Shipwright.HullDamage.Floor,.08f,Shipwright.HullDamage.Repair,patched.PatchSeconds),
+                "patch the first practice hole");
+            patched.SetPracticeHits(6,0);
+            Verify(patched.Cuts[0].Patched && patched.Leaks == 5, "leave unrelated repairs intact");
+            patched.SetPracticeHits(7,0);
+            Verify(patched.Cuts[0].Open && patched.Cuts[0].Hits == 2 && patched.Leaks == 6,
+                "a second hit reopens the patch");
+            Debug.Log("Practice damage passed on all nine hulls");
+        }
+
+        IEnumerator CheckDeveloperPanel()
+        {
             helmTest = false;
-            var panel = GetComponent<VoyageMenu>().WindControls;
+            var panel = GetComponent<VoyageMenu>().DeveloperControls;
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
-            float focusDeadline = Time.realtimeSinceStartup + 15;
-            while (!Application.isFocused && Time.realtimeSinceStartup < focusDeadline) yield return null;
-            Verify(Application.isFocused, "focus player for HUD test");
-            yield return null;
-            void Key(bool down) => UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, down
-                ? new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.LeftShift,
-                    UnityEngine.InputSystem.Key.D) : new UnityEngine.InputSystem.LowLevel.KeyboardState());
-            Key(true);
-            yield return new WaitForSeconds(.1f);
-            Key(false);
-            yield return null;
-            Verify(Application.isFocused, "HUD test needs the active window");
-            Verify(Piloting, "retain the helm while adjusting wind");
-            Verify(WindOpen, $"open wind at helm, menu={MenuVisible}, shipyard={Shipyard.IsOpen}");
-            Verify(Cursor.visible && Cursor.lockState == CursorLockMode.None, "unlock the wind pointer");
-            float scale = Mathf.Clamp(Screen.height / 880f, 1, 2);
-            Vector2 Point(float x,float y) => new(Screen.width-(326-x)*scale, Screen.height-(16+y)*scale);
+            IEnumerator WaitForFocus()
+            {
+                float deadline = Time.realtimeSinceStartup + 15;
+                while (!Application.isFocused && Time.realtimeSinceStartup < deadline) yield return null;
+                Verify(Application.isFocused, "focus player for developer panel test");
+            }
+            IEnumerator Press(params UnityEngine.InputSystem.Key[] keys)
+            {
+                yield return WaitForFocus();
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
+                    new UnityEngine.InputSystem.LowLevel.KeyboardState(keys));
+                yield return new WaitForSeconds(.07f);
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
+                    new UnityEngine.InputSystem.LowLevel.KeyboardState());
+                yield return new WaitForSeconds(.05f);
+            }
+            IEnumerator Capture(string name)
+            {
+                yield return new WaitForEndOfFrame();
+                var pixels = new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+                pixels.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
+                System.IO.File.WriteAllBytes($"Builds/{name}.png",pixels.EncodeToPNG());
+                Destroy(pixels);
+                yield return null;
+            }
+            IEnumerator Shortcut() => Press(UnityEngine.InputSystem.Key.LeftShift,UnityEngine.InputSystem.Key.D);
+            yield return Shortcut();
+            Verify(Piloting && DeveloperOpen && Cursor.visible && Cursor.lockState == CursorLockMode.None,
+                "open developer options at helm");
+            float scale = Mathf.Clamp(Screen.height / 880f,1,2);
+            Vector2 Point(float x,float y) => new(Screen.width-(DeveloperPanel.Width+16-x)*scale,Screen.height-(16+y)*scale);
             void Click(float x,float y) => panel.Handle(Point(x,y),Point(x,y),true,true);
-            Click(94,48);
+            const float start = DeveloperPanel.Start, end = start+DeveloperPanel.Track;
+            Click(start,DeveloperPanel.PowerY);
             Verify(WindStrength==0, "minimum wind");
-            Click(243,48);
-            Click(94,78);
+            Click(end,DeveloperPanel.PowerY);
+            Click(start,DeveloperPanel.BearingY);
             Verify(WindStrength==1 && WindBearing==0, "downwind sliders");
             yield return new WaitForSeconds(3);
             Verify(Piloting && sailing.Ship.Speed>10 && sailing.Ship.Wheel==0, "tailwind without steering");
-            yield return new WaitForEndOfFrame();
-            var pixels = new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
-            pixels.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
-            System.IO.File.WriteAllBytes("Builds/WindPanel.png", pixels.EncodeToPNG());
-            Destroy(pixels);
-            yield return null;
-            // Backgrounding cancels the drag. Wait for a real return to the
-            // player before sending another pointer event or checking capture.
-            focusDeadline = Time.realtimeSinceStartup + 15;
-            while (!Application.isFocused && Time.realtimeSinceStartup < focusDeadline) yield return null;
-            Verify(Application.isFocused && WindOpen, "return to the open panel before resetting");
-            Click(256,124);
-            Verify(WindStrength==.5f && WindBearing==90, "reset wind");
-            Click(13,12);
-            Verify(!WindOpen && Piloting, "close wind");
-            yield return new WaitForSeconds(.12f);
-            Verify(Application.isFocused && Cursor.lockState == CursorLockMode.Locked,
-                $"restore helm control, focus={Application.isFocused}, menu={MenuVisible}, cursor={Cursor.lockState}");
-            Key(true);
-            yield return new WaitForSeconds(.1f);
-            Key(false);
-            yield return null;
-            Verify(WindOpen, "reopen wind");
-            Key(true);
-            yield return new WaitForSeconds(.22f);
-            Key(false);
-            yield return null;
-            Verify(!WindOpen && sailing.Ship.Wheel==0, "shortcut cannot steer");
+            yield return Capture("DeveloperOff");
+            Click(start,DeveloperPanel.DamageY);
+            Verify(Hull.PracticeHits==0, "hidden damage track ignores input");
+            Click(start,DeveloperPanel.CheckY);
+            Verify(Hull.PracticeHits==1 && Hull.Leaks==1, "first hit");
+            Click(start+DeveloperPanel.Track*.47f,DeveloperPanel.DamageY);
+            Verify(Hull.PracticeHits==6 && Hull.Leaks==6, "snap to six");
+            yield return Press(UnityEngine.InputSystem.Key.H);
+            Verify(Hull.PracticeHits==7 && Hull.Cuts[0].Hits==2, "H widens an opening with panel open");
+            Click(19,17);
+            Verify(WindStrength==.5f && WindBearing==90 && Hull.PracticeHits==7, "wind reset keeps hits");
+            yield return Capture("DeveloperPanel");
+            Click(end,DeveloperPanel.DamageY);
+            Verify(Hull.PracticeHits==12 && Hull.Leaks==6, "maximum damage");
+            yield return Press(UnityEngine.InputSystem.Key.H);
+            Verify(Hull.PracticeHits==1 && Hull.Leaks==1 && Hull.Water>0, "H wraps to one and keeps water");
+            Click(start,DeveloperPanel.CheckY);
+            Verify(Hull.Integrity==100 && Hull.Water==0 && Hull.PracticeHits==0, "uncheck restores and drains");
+            Click(DeveloperPanel.Width-19,17);
+            Verify(!DeveloperOpen && Piloting, "close developer options");
+            yield return WaitForFocus();
+            Verify(Cursor.lockState==CursorLockMode.Locked, "restore helm control");
+            yield return Press(UnityEngine.InputSystem.Key.H);
+            Verify(Hull.PracticeHits==1 && !DeveloperOpen, "H enables damage without opening panel");
+            yield return Shortcut();
+            Verify(DeveloperOpen && Hull.PracticeHits==1, "reopen with current hit count");
+            yield return Shortcut();
+            Verify(!DeveloperOpen && Hull.PracticeHits==1 && sailing.Ship.Wheel==0, "shortcut preserves hits and cannot steer");
+            yield return Shortcut();
+            Click(end,DeveloperPanel.DamageY);
+            Hull.ReadWater(Shipwright.HullDamage.Capacity-.1f);
+            yield return new WaitForSeconds(1);
+            Verify(Hull.Lost && !Piloting && sailing.Ship.Foundering>0, "full hold releases the wheel");
+            Click(start,DeveloperPanel.CheckY);
+            yield return new WaitForSeconds(.2f);
+            Verify(!Hull.Lost && Hull.Water==0 && Hull.Cuts.Count==0 && sailing.Ship.Foundering==0 &&
+                !chase && eyes.fieldOfView==75, "uncheck leaves the wreck camera on a dry deck");
+            yield return Press(UnityEngine.InputSystem.Key.Escape);
+            Verify(!DeveloperOpen && !InMenu, "escape returns to play");
             helmTest = true;
-            Debug.Log("Wind HUD test passed");
+            Debug.Log("Developer panel test passed");
         }
 
         // Run with -solo -windTest, or -windTest on a server and two clients.
@@ -173,6 +241,8 @@ namespace PirateGame
                 else
                 {
                     Verify(!SetWind(.7f, 13), "client cannot change wind");
+                    SetPracticeHits(12);
+                    Verify(Hull.PracticeHits == 0, "client cannot stage solo damage");
                     foreach (var expected in new[] {new Vector2(1,270), new Vector2(0,24), new Vector2(.5f,90)})
                     {
                         while (WaterRoughness != expected.x || WindBearing != expected.y || WindStrength != expected.x)
@@ -188,6 +258,7 @@ namespace PirateGame
                 yield break;
             }
 
+            CheckPracticeDamage();
             Verify(!SetWind(float.NaN, 90) && !SetWind(.75f, float.PositiveInfinity), "finite wind");
             Verify(SetWind(1.5f, -90) && WindStrength == 1 && WindBearing == 270, "wind bounds");
             foreach (float bearing in new[] {0f, 90f, 210f, 358f})
@@ -266,7 +337,7 @@ namespace PirateGame
             }
             if (view)
             {
-                if (HasFlag("-windHudTest")) yield return CheckWindPanel();
+                if (HasFlag("-windHudTest")) yield return CheckDeveloperPanel();
                 OrderHelm(Sailing.Order.Release);
                 yield return new WaitForSeconds(.4f);
                 Verify(!Piloting, "release helm in heavy sea");

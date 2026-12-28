@@ -32,7 +32,7 @@ The lead chose flooding as the sole cause of sinking. A square waterline shot ca
 
 First tuning uses the existing 25 damage and 60 breach threshold per section. For immediate penetration, try within 35 cm above the local sea with at least 75% of muzzle speed into the plank. Each fully submerged hole admits 1.25 L/s. Full handling lasts through half a hold, then speed and turning power fall together by up to 25%. Uneven damage adds up to four degrees of list as the hold fills. Bailing reverses these effects.
 
-Try low shots on the port target, then sail straight at half sail to trade fire. In solo, press **H** on deck, go below and press **H** at the same leak. Hold **R** for one patch over the widened hole and **Q** to bail. Check **Tab** for the remaining weakness. The lead should judge whether there is time to leave the guns, save the ship and rejoin the fight.
+Try low shots on the port target, then sail straight at half sail to trade fire. In solo, press **H** on deck, go below and find the leak beside the mast. Hold **R** to patch and **Q** to bail. To try a wider hole, set **Damage** to 7 in [Developer Options](wind-and-sea.md) and watch the other five leaks. Check **Tab** for the remaining weakness. The lead should judge whether there is time to leave the guns, save the ship and rejoin the fight.
 
 ![Water rising around the repair bench during the solo drill](flooded-hold.png)
 
