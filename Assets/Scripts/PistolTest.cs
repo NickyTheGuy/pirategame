@@ -57,6 +57,15 @@ namespace PirateGame
                 Equip(key);
                 yield return new WaitForSeconds(.55f);
                 Verify(InHand==set[i] && (!view || me.Display.Visible && me.Display.Shown==InHand),"draw "+key);
+                if(view && solo && i==0)
+                {
+                    InMenu=true;
+                    yield return new WaitForEndOfFrame();
+                    Verify(GripVisible && me.Display.Shown==InHand,"grip visible in pause exposure");
+                    InMenu=false;
+                    yield return new WaitForEndOfFrame();
+                    Verify(GripVisible && me.Display.Shown==InHand,"grip visible after interrupted pause");
+                }
                 if(view && solo) view.Capture("Draw"+(key+1));
                 if(solo && view && i==2)
                 {

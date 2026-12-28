@@ -165,16 +165,35 @@ namespace PirateGame.Gunnery
         internal static bool BarrelPart(string name) => name == "Cannon" || name == "CannonRing";
         internal static Vector3 BoreScale(Vector3 size) => new(size.y,size.z,size.x);
 
-        public void Initialize(DeckSession deck, DeckView view, Camera camera)
+        internal System.Collections.Generic.IEnumerable<object> Initialize(DeckSession deck, DeckView view, Camera camera)
         {
             session = deck;
             eyes = camera;
             sounds=new CannonAudio();
             paint = Resources.Load<Material>("DeckPaint");
             mounts=starter;
+            enabled = false;
             BuildReticle();
-            for (int i = 0; i < mounts.Length; i++) mounts[i] = Rig(view.Ship, i);
-            for (int i = 0; i < brigs.Length; i++) brigs[i] = BuildTarget(view, i);
+            for (int i = 0; i < mounts.Length; i++)
+            {
+                mounts[i] = Rig(view.Ship, i);
+                yield return null;
+            }
+            for (int i = 0; i < brigs.Length; i++)
+            {
+                var target = brigs[i] = BuildTarget(view, i);
+                yield return null;
+                for (int j = 0; j < target.hands.Length; j++)
+                {
+                    var hand = session.Range.Watch[i][j];
+                    var m = target.hands[j] = new PirateModel(PirateModel.British(hand.Role),target.ship,i*16+j,
+                        duty:hand.Role,shipTier:target.commission);
+                    m.Root.localPosition = hand.Feet;
+                    m.Root.localRotation = Quaternion.Euler(0,hand.Facing,0);
+                    yield return null;
+                }
+                target.ship.gameObject.SetActive(false);
+            }
             guide = Node(transform, "Shot path").gameObject.AddComponent<GunEffects>();
         }
 
@@ -318,15 +337,6 @@ namespace PirateGame.Gunnery
             target.commission=tier+1;
             target.hands=new PirateModel[session.Range.Watch[index].Length];
             target.reports=new RifleReport[target.hands.Length];
-            for (int i=0; i<target.hands.Length; i++)
-            {
-                ref var hand=ref session.Range.Watch[index][i];
-                var m=target.hands[i]=new PirateModel(PirateModel.British(hand.Role),target.ship,index*16+i,
-                    duty:hand.Role,shipTier:tier+1);
-                m.Root.localPosition=hand.Feet;
-                m.Root.localRotation=Quaternion.Euler(0,hand.Facing,0);
-            }
-            target.ship.gameObject.SetActive(false);
             return target;
         }
 
@@ -339,7 +349,7 @@ namespace PirateGame.Gunnery
                 ref var state = ref session.Range.Brigs[i];
                 var pose = state.At(sea.Time);
                 var pos = sea.ToDeck(pose.position);
-                bool visible = session.Playing && state.Visible(sea.Time) && pos.sqrMagnitude < 400*400;
+                bool visible = session.ShowingDeck && state.Visible(sea.Time) && pos.sqrMagnitude < 400*400;
                 if (visible != b.ship.gameObject.activeSelf) b.ship.gameObject.SetActive(visible);
                 if (!visible) continue;
                 var fitted=session.Range.Ships[i];
@@ -634,7 +644,7 @@ namespace PirateGame.Gunnery
             if (!session || !eyes) return;
             if (session.LocalGun != selected) ChangeView(session.LocalGun);
             DrawTargets();
-            bool active = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
+            bool active = session.Playing && !session.MenuVisible && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
             reticle.enabled = active && !session.UsingSpyglass && !session.FramingRevive && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
             ShowConfirmation(reticle.enabled && selected<0);

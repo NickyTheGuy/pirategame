@@ -12,7 +12,7 @@ The director chose one lift from offscreen, a black surround and a heavy gold ri
 
 The original runtime mesh and shaders were made for this project by Codex. The profile follows the captain’s glass in [JackalGunner.py](../Tools/JackalGunner.py) and reuses the project’s cutlass hand and clothing. No external art or separate redistribution licence was added.
 
-[Mac playtest steps](red-jackal.md#verification) cover the lens, reversal and interruptions. The solo pistol, classic patrol inventory and local two-client smoke and inventory checks passed. The default solo inventory test also fails on unmodified main at `independent hulls`. The inventory maintainer can reconcile that check with higher-tier cutlasses separately. Windows rendering and a live multiplayer spyglass session remain unverified.
+[Mac playtest steps](red-jackal.md#verification) cover the lens, reversal and interruptions. After pulling main at `1cd7577`, the Mac build and spyglass test passed. The pistol test passed on a repeat after one failure at the final ammo check. The cause is unconfirmed. Classic patrol inventory and local two-client smoke and inventory checks passed before the pull. The default solo inventory test also fails on unmodified main at `independent hulls`. The inventory maintainer can reconcile that check with higher-tier cutlasses separately. Windows rendering and a live multiplayer spyglass session remain unverified.
 
 ## Reloads · 27 December 2026
 

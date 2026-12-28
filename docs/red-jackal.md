@@ -1,6 +1,6 @@
 # Red Jackal deck and cannons
 
-Use the Bootstrap scene or the Windows client, then choose Singleplayer. The player starts between the aft guns and the steps. Turn around to climb to the wheel. To go below, walk forward around the mast to either side of the hatch. Drop into the opening near the mast or walk down from the bow end. Go around the mast post to reach the workbench. Walk up the stairs toward the bow to return. Jumping is limited to the upper deck because of the overhead beams.
+Use the Bootstrap scene or the Windows client, then choose **Single Player**. The player starts between the aft guns and the steps. Turn around to climb to the wheel. To go below, walk forward around the mast to either side of the hatch. Drop into the opening near the mast or walk down from the bow end. Go around the mast post to reach the workbench. Walk up the stairs toward the bow to return. Jumping is limited to the upper deck because of the overhead beams.
 
 ## Sprinting
 
@@ -189,7 +189,7 @@ For a separate 13-second capture, run `-solo -frameTest -flood -floodFilm` from 
 
 ### Crew drill
 
-Start a local server from the project folder, then join from two copies of the same client using Multiplayer. The first arrival starts a leak. Anyone on foot can press **H** on a drill server, subject to a shared three-second cooldown. Normal servers ignore practice hit requests.
+Start a local server from the project folder, then join from two copies of the same client using **Multi Player**. The first arrival starts a leak. Anyone on foot can press **H** on a drill server, subject to a shared three-second cooldown. Normal servers ignore practice hit requests.
 
 ```powershell
 ./Builds/Client/PirateGame.exe -batchmode -nographics -server -bind 127.0.0.1 -repairPreview -logFile Builds/repair-server.log
@@ -213,7 +213,7 @@ Watch where the ball lands. A [plank hit](cannon-splinters.png) throws pale, sha
 
 The [16 mono WAV files](../Assets/Resources/CannonAudio) are original game effects edited by Codex. Four OpenAI Sound recordings supplied the cannon fire, distant report, carriage motion and loading. The edits layer in the project’s [wooden rod sounds](flintlocks.md), with cuts, fades, pitch and level changes. Two more original Sound effects supplied the splitting oak and deep splash. The three impact clips use layered cuts of those recordings, including a short, higher splash for a skip. The [National Park Service cannon demonstration](https://www.nps.gov/media/video/view.htm?id=DB7AEB35-BF0F-7EB9-6F868E162D3061DE) was a reference for the boom. The project stores the WAVs in Git LFS. No outside recordings or separate public licence are included.
 
-For testing, enable **Settings → Cannon guide (debug)** from the main or pause menu. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
+For testing, enable **Cannon guide (debug)** under **Settings** on the main menu or **Adjust** while paused. It replaces the ring for this player until switched off or the game exits. The dotted line follows the centre of the shot cone and the outline samples its edge. Violet predicts a sail hit, gold marks hull planking, ivory marks fittings and spars, and turquoise marks water. A split outline means some shots may miss. Movement and network delay can change the result before the server accepts a shot.
 
 [Inspection line](fleet-inspection.png) · [Patrol formation](fleet-column.png) · [Torn canvas](fleet-torn.png)
 
@@ -258,6 +258,58 @@ The Shipwright uses the Red Jackal hull and its equipped gun and sail meshes.
 The gameplay camera shows the galley in the single port bay after applying the refit.
 
 ![Galley installed in the hold on the port side of the Red Jackal](red-jackal-galley.png)
+
+## Main menu
+
+![The moving island scene and handwritten menu in the Mac paper window](paper-window.png)
+
+The director chose to centre the Settings rows in the space between the heading and the foot of the page. Check both columns from the title screen and **Adjust** during a voyage. In the Mac player, drag the paper title bar, resize the window and press **F11** twice. The same window should return with its paper rim visible immediately. Hover one circle to colour all three. The Mac build starts the paper before the first scene loads, using the pinned Unity player's native entry point. Recheck that entry point when upgrading Unity.
+
+On a windowed Mac launch, start a fresh drag on the paper strip just as the Unity logo fades. Release and drag again as **Pirate Game** writes itself. The player registers the strip with macOS before the first scene loads so the initial press can move the window while Unity is busy. Workers prepare ship collision meshes, the coastline and the shortcut lettering. The Mac build passed checks for the drag area, the three window controls and the game view at two sizes. A Mac playtester still needs to confirm the feel of a physical drag during the fade.
+
+The director requested a 15% brightness increase for the window paper on both platforms. The game pages keep their original brightness. Check the fibrous outer corners, faint outer outline and square opening with a fine brown edge and soft inward shadow. The colour should fade across each Mac circle, slightly crossing the ink. The Windows design keeps the familiar minimize, maximize or restore, and close symbols on the right. The Windows caption artwork and hit areas were checked in Unity. A Windows playtester still needs to check the new transparent compass in Explorer, drag and resize the frame, switch fullscreen and use each button at different display scales. The Mac icon remains layered on supported systems.
+
+The title camera drifts along the cays west of Puerto Alondra. The wave strokes follow the ocean mesh. The palms are part of the title illustration and disappear when the voyage starts. The director chose the same lettering size for **Pirate Game** and the four actions. **Single Player** and **Multi Player** are centred vertically as a pair. **Settings** and **Quit** sit in the bottom left, aligned with the title and play choices. **Multi Player** shows **Waiting for Server** and the server IP address. Choose **Cancel** or press **Esc** to return.
+
+When opening **Settings** from the title, the director wanted the moving shore to fade evenly. The strokes thin out across the page as the ink lifts. Returning reverses the effect, so the thin outlines and wave crests spread into the paper again. The shore starts to return as the rows clear, just ahead of the play choices so the two sets of labels stay legible. Try pressing **Esc** during the fade to reverse it partway through.
+
+Both play modes share the same transition. As the last lettering fades, the pen picks up the rigging. Shading follows the dark side of edges, with short strokes in creases and open paper on broad surfaces. The director wanted a complete drawing beneath the colour and a gentler lead from the upper left. That lead fades out during the first strokes. To keep the watercolour brief, live detail starts coming through 0.55 seconds into the deck reveal, while the wash is still spreading. The live camera takes over fully at 1.50 seconds.
+
+Start a voyage and turn the view as the ink comes in. Watch the water move and the lines follow the deck. On a fresh launch the game prepares the deck view behind the opening paper and loads the two ambient loops before play. In multiplayer the waiting text stays until the crew is ready. Direct test launches with `-solo` or `-connect` bypass the menu.
+
+The director moved **Fullscreen** to **Settings**. The checkmarks sit left of their labels. **Adjust** opens the same two columns during play. Hover over a box or its label to draw more ink into both. Click either to change the setting. The stroke still takes 880 ms to draw and settle. The director requested a 40% faster reverse stroke, so clearing a full mark takes about 343 ms. Try reversing a mark partway through. The director requested 30% lighter outlines, full-strength checkmarks and 20% tighter checkbox rows. Click the arrow or the heading, or press **Esc**, to return. In co-op, **Knockback** shows the server setting at 30% opacity. The disabled row ignores hovering and clicks. The roster carries the value for display only. Clients assume the default of on with older servers that omit it.
+
+Mac playtests covered the title at 960 × 540, 1440 × 900 and 1920 × 900, switching fullscreen on and off, both routes to settings, reversing a check, cancelling a connection and pausing during the deck reveal. The revised reveal also passed on replay and with two clients capped at 15 fps joining a local dedicated server. Hovering a box or its label produced identical captures. Both targets toggled settings in each column. With knockback on and off, both clients showed the server value in **Adjust** and ignored clicks on the dimmed row. Windows rendering still needs a playtest.
+
+## Handwritten pause preview
+
+![The pause drawing keeps both hands in place during a pistol reload](pause-reload.png)
+
+Compare the outlines, spacing and curved hatching with the [illustration references](illustration-references.md).
+
+Press **Esc** while walking, at a cannon or at the helm. If the pack, sea chest or Shipwright is open, **Esc** closes that panel first. The next press turns the current view into an ink drawing. Press **Esc** again to resume, or reverse the transition mid-stroke. Solo play resumes halfway through the return. A multiplayer crew keeps playing throughout.
+
+The director wanted the player's hands and weapon in the same drawing as the ship. Start with the lowered musket, then try **3** for a pistol and **4** for the musket. Pause while aiming or mid-reload. Check that the grip stays in place through **Keys** and back, and that resuming continues the action. The graphical `-solo -pistolTest` also checks the grip on the capture frame and after a quick reversal.
+
+The director chose the [journal hand](journal-hand.md) for the labels, edge flourish, back arrow and both columns of shortcuts. Hover over any label to draw the leaf from the left margin and let the strokes take up more ink. Move away and the lettering settles back to its original weight. A click takes effect when released over the same item.
+
+**Carry On** resumes play. **Abandon** quits the application immediately on release. **Adjust** opens the same settings as the start screen. **Keys** lists keyboard, mouse and island survey controls on a read-only page. Click the arrow or the heading, or press **Esc**, to return. In multiplayer the page stays local and the voyage continues.
+
+The director chose the same even ink lift and return for **Keys**, **Adjust** and **Settings**. Watch the mast and outer cannons return together as the shortcut list fades. The paper grain should stay fixed. The last shortcut must disappear before **Carry On** starts writing. Reverse the turn early with **Esc** and check the left margin for overlapping labels.
+
+After the first hover and shortcut captures, the director chose about 40% less extra ink on hover and 10% tighter pair spacing. The print trial felt like a different writer, so the four main labels and the Keys sheet share a calligraphic hand. On review, the director asked for gentler curves and more even lettering in the smaller pairs.
+
+The director wanted the heading aligned with the first action and about 4% more space between the two lists. The **K** redraws directly above **Move / sprint**. The back arrow centres on the body of **Keys**, above the tail of the **y**. Resize the window with the list open and check that the arrow and title both take you back.
+
+The director found the ink spread hard to see and the lettering too curly. The Keys heading and both columns now use shorter strokes and open tails. Watch **Move / sprint** start with a fine stroke, then follow the ink across the gap to **Survey help**. The pen accelerates through the middle of the sheet and slows as the ink spreads. On Back or **Esc**, the edges recede first. Try reversing halfway through a word. The list takes 1.48 seconds to settle and 1.02 seconds to clear before the menu labels return.
+
+The director wanted a finer, looser hand. The labels now start at the upper left in overlapping strokes. Each stroke fades in as the nib moves, then spreads into the nearby fibres and keeps the extra width. The director asked for another 25% less bleed. The leaf uses the same nib, ink and edge treatment as the hovered word. Its stem aligns with the body of each label so the long tails on **y** and **j** don’t pull it down.
+
+Watch **Carry On** over the sea and **Adjust** over the cannon as the colour drains. The ink should darken the scene directly, with no pale backing around the letters. Hover, move away and return before the leaf has finished drawing to check that the pen can reverse smoothly.
+
+The director requested a 20% faster transition with a quicker middle and gentler ends. The first pen stroke starts 150 ms into the drawing. The lower entries follow at short intervals. The paper reaches full opacity at 1.15 seconds, 200 ms before the last background strokes. The ink then keeps spreading for two more seconds. The full return takes about 0.52 seconds and can start at any time. Slow frames can extend the opening.
+
+Mac playtests covered closing the inventory with Esc, reversing the fade, walking before the fade ended and keeping a second sailor moving on a dedicated server. The interactive pass covered all four hovers, leaving a row, returning from Keys by arrow and Esc, interrupting that transition, resizing to 960 × 540, resuming and quitting the player. Windows rendering remains unverified.
 
 ## Verification
 

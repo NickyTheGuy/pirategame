@@ -9,6 +9,8 @@ namespace PirateGame
     // Each weapon family shares a grip across its three finishes.
     internal sealed partial class FirearmView
     {
+        // Share the near-plane offset with the pen that reads the camera depth.
+        internal const float HandDepthBias=.59f;
         readonly Camera eyes;
         readonly bool firstPerson;
         readonly Transform root;
@@ -30,6 +32,8 @@ namespace PirateGame
         internal Item Shown=>shown;
         internal MeleeImpact Impact;
         bool sweeping;
+
+        internal void StopHandlingSound() => sound.Cancel();
 
         internal void TraceEdge(GunEffects steel)
         {
@@ -66,6 +70,7 @@ namespace PirateGame
         {
             var material=new Material(Resources.Load<Shader>("Pistols/Flintlock"));
             material.SetFloat("_InHand",firstPerson?1:0);
+            material.SetFloat("_HandDepthBias",firstPerson ? HandDepthBias : 0);
             material.SetTexture("_HandSkin",JackalRig.HandSkin(face<0 ? WardrobeItems.PlayerFace(0) : face));
             material.SetTexture("_Hands",PirateModel.Clothing(PirateModel.Player,1));
             material.SetTexture("_Weave",PirateModel.Clothing(PirateModel.Player,2));

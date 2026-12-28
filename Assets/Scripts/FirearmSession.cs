@@ -14,6 +14,7 @@ namespace PirateGame
         internal static float ReloadTime(Item kind) => Stack.IsMusket(kind) ? MusketReload : ReloadSeconds;
         internal const float CutSeconds=.60f, CutContact=.23f;
         internal bool WeaponDrawn => Stack.IsWeapon(InHand);
+        internal bool GripVisible => crew.TryGetValue(LocalId,out var me) && me.Display?.Visible==true;
         const byte GuardButton=64;
         bool testGuard;
         bool RightHeld => testSight || Mouse.current?.rightButton.isPressed==true;
@@ -303,6 +304,13 @@ namespace PirateGame
         void DrawFirearm(ulong id,Sailor player)
         {
             bool local=id==LocalId;
+            // Escape captures after LateUpdate. Keep the last visible grip,
+            // including a half-raised gun or either hand partway through a reload.
+            if(local && paused && !Resuming)
+            {
+                player.Display?.StopHandlingSound();
+                return;
+            }
             var state=player.Weapon;
             if(local)
             {
@@ -311,7 +319,7 @@ namespace PirateGame
                 if(WeaponDrawn) state.Spent=Bag[Equipped].Spent;
             }
             bool unavailable=HandsBusy(id,player) ||
-                local && (InMenu || StationLocked && !player.Health.Staggered || Shipyard.IsOpen);
+                local && (InventoryOpen || StationLocked && !player.Health.Staggered || Shipyard.IsOpen);
             bool rest=local && !unavailable && InHand==Item.Empty && Bag!=null &&
                 Stack.IsMusket(Bag[Inventory.Rifle].Kind) && !player.Health.Disabled &&
                 (command.Buttons&(HullDamage.Repair|HullDamage.Bail|ReviveButton))==0;

@@ -170,6 +170,14 @@ namespace PirateGame
                 hold=Quaternion.Inverse(wrist.rotation)*bottle.rotation;
                 Verify(body.GetBlendShapeWeight(body.sharedMesh.GetBlendShapeIndex("HandleR"))>70 &&
                     body.GetBlendShapeWeight(body.sharedMesh.GetBlendShapeIndex("BottleR"))==100,"fitted bottle grip");
+                if(solo)
+                {
+                    InMenu=true;
+                    yield return new WaitForEndOfFrame();
+                    Verify(bottle.gameObject.activeInHierarchy,"bottle hand visible in pause exposure");
+                    InMenu=false;
+                    yield return new WaitForEndOfFrame();
+                }
                 view.Capture("InHand");
                 GetComponent<PirateGame.Gunnery.GunView>().HideSightForCapture();
                 var grip=firstPerson.ThrowHand;

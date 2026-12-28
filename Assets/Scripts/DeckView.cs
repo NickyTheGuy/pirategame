@@ -178,11 +178,12 @@ namespace PirateGame
             ocean.SetFloat("_Archipelago", active ? 1 : 0);
         }
 
-        internal void SurveyWater(Ocean.Frame frame, Vector3 centre)
+        internal void SurveyWater(Ocean.Frame frame, Vector3 centre, bool title = false)
         {
             skyBox.position = viewer.position;
             ShowDisplays(frame);
             ocean.SetFloat("_Survey", 1);
+            ocean.SetFloat("_TitleSea", title ? 1 : 0);
             surface.position = frame.ToDeck(centre);
             ocean.SetVector("_Voyage", new Vector4(centre.x, centre.z, frame.Time, Ocean.Level));
             dial.Show(false, 0, false);
@@ -192,6 +193,7 @@ namespace PirateGame
         {
             skyBox.position = Vector3.zero;
             ocean.SetFloat("_Survey", 0);
+            ocean.SetFloat("_TitleSea", 0);
         }
 
         // Closely spaced vertices around the hull, widening towards the horizon.

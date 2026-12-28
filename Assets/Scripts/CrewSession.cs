@@ -119,6 +119,8 @@ namespace PirateGame
         internal Crew Hands {get;private set;}=new();
         internal CrewWatch Watch {get;private set;}=new();
         internal bool CrewReady {get;private set;}
+        // Display only. Never overwrite the player's solo preference.
+        internal bool ServerKnockback {get;private set;} = true;
         float nextRoster;
         CrewDisplay displayHands;
         struct OrderRequest : INetworkSerializeByMemcpy
@@ -133,6 +135,7 @@ namespace PirateGame
             Hands=new Crew();
             Watch=new CrewWatch(this);
             CrewReady=false;
+            ServerKnockback=true;
             nextRoster=0;
             displayHands?.Clear();
         }
@@ -171,8 +174,10 @@ namespace PirateGame
         {
             foreach(var id in crew.Keys)
             {
-                using var w=new FastBufferWriter(320+Crew.Capacity*(12+3*Inventory.Personal),Allocator.Temp);
+                using var w=new FastBufferWriter(321+Crew.Capacity*(12+3*Inventory.Personal),Allocator.Temp);
                 Hands.Write(w,id);
+                // Optional trailing field for the read-only Knockback setting.
+                w.WriteValueSafe(Melee.Knockback);
                 network.CustomMessagingManager.SendNamedMessage(Manifest,id,w,NetworkDelivery.ReliableSequenced);
             }
             nextRoster=Time.fixedTime+1;
@@ -183,6 +188,11 @@ namespace PirateGame
             if(solo || sender!=NetworkManager.ServerClientId) return;
             int old=Hands.Revision;
             Hands.Read(reader,LocalId);
+            if(reader.Position < reader.Length)
+            {
+                reader.ReadValueSafe(out bool knockback);
+                ServerKnockback=knockback;
+            }
             if(ManagingCrew && old!=Hands.Revision) SyncManagedHire();
             CrewReady=true;
             if(Shipyard) Shipyard.SyncRoster(old!=Hands.Revision);

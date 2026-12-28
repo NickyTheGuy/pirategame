@@ -183,7 +183,7 @@ namespace PirateGame
             }
             else LowerSpyglass();
             if(InventoryOpen) return;
-            if(free && !UsingSpyglass && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
+            if(free && !Resuming && !UsingSpyglass && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
                 inventoryPanel.Quick(Mathf.RoundToInt(Mathf.Repeat(display.Heading+command.Yaw,360))%360);
             else inventoryPanel.Hide();
         }
