@@ -827,7 +827,7 @@ namespace PirateGame.Shipwright
             swing*=1-Mathf.Max(shield,cover);
             glance=Mathf.Lerp(glance,turn*flinch*(1-.66f*gun),blend);
             // The hired lookout shades his eyes. Keep the player's support hand clear of the lock.
-            float scan=role==Player ? 0 : idle*(1-flinch)*Mathf.SmoothStep(0,1,(Mathf.Sin(t*1.42f)-.25f)/.55f);
+            float scan=role==Player || uniform ? 0 : idle*(1-flinch)*Mathf.SmoothStep(0,1,(Mathf.Sin(t*1.42f)-.25f)/.55f);
             float hold=idle*(role switch { 3=>56, 1=>22, _=>0 });
 
             float drop=.009f+.081f*bounce+.12f*Mathf.Abs(stairs)*walk+.046f*gun+
@@ -939,13 +939,16 @@ namespace PirateGame.Shipwright
             float twist=Mathf.Lerp(4*sway+(11-7*StrapCrouch)*swing+repair*(10-14*strike)-43*fetch+12*seat+
                 glance*.27f+9*scan+19*kick,load.Side*(10-23*load.Drive),handling);
             twist=Mathf.Lerp(twist,(24-39*upright)*TriggerSide,workingStock);
-            chest.Turn(Mathf.Lerp(lean,6-7*recoil,shoulder)+8*shrug+5*workingStock+6*tamp,Mathf.Lerp(twist,49*TriggerSide,shoulder)-13*hitSide*shrug,
+            // A one-handed shot leads with the firing shoulder. The musket
+            // instead needs the support shoulder forward under the stock.
+            float shootingTurn=uniform && weapon==Item.Flintlock ? -14 : 49*TriggerSide;
+            chest.Turn(Mathf.Lerp(lean,6-7*recoil,shoulder)+8*shrug+5*workingStock+6*tamp,Mathf.Lerp(twist,shootingTurn,shoulder)-13*hitSide*shrug,
                 (5*StrapCrouch-7)*rock+7*bail+6*fetch+5*stun*sway+(timber ? -.18f : .14f)*glance-9*kick+16*hitSide*shrug+(4*shoulder+3*upright)*-TriggerSide);
             neck.Turn(-wave-3*bounce-6*repair+8*bail-14*gun-8*aim+48*kick+21*fetch+
                 (close ? 13 : 23)*duck+22*stun+19*handling+(close ? 5 : 16)*splinterRecoil+
                 workingStock*21-upright*23+7*bite-elevation*shoulder,
                 Mathf.Lerp(18*sway*idle-8*swing+glance*.7f+12*fetch+21*kick-
-                25*load.Side*handling,-49*TriggerSide,shoulder)+(upright*46-workingStock*(16-16*sway))*TriggerSide,
+                25*load.Side*handling,-shootingTurn,shoulder)+(upright*46-workingStock*(16-16*sway))*TriggerSide,
                 sway*3+5*rock-shoulder*12*TriggerSide);
             // Bend the elbows to leave room above the outside of each knee.
             float brace=StrapCrouch*(idle+walk);

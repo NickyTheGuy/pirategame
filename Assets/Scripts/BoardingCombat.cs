@@ -895,7 +895,7 @@ namespace PirateGame
                 if(d.Kick.Active) ShoveGuard(i,d.Kick.Step(dt));
                 if(guard.Action==TaskAtSea.Recoil && now-guard.ActionStart<.83f) continue;
                 if(FinishThrust(i,now)) continue;
-                if(Stabbing(guard.Action) && now<foot.Recover) continue;
+                if((Stabbing(guard.Action) || Cutting(guard.Action)) && now<foot.Recover) continue;
                 var feet=crossing.Here(guard.Feet);
                 var post=Perimeter(i);
                 bool inPlace=(post-guard.Feet).sqrMagnitude<.025f;

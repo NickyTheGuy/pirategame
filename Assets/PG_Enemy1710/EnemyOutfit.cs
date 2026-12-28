@@ -73,7 +73,8 @@ namespace PG.Enemy1710 {
             if(identity!=null)Wardrobe.SelectIdentity(identity);
             if(Current!=q)Release();
             Current=q;
-            piece.mask=q.mask;piece.slot=q.hasHat?"Hat":"Uniform";
+            // Leave a ring of skin under long, open cuffs as the wrist rolls.
+            piece.mask=q.mask&~8;piece.slot=q.hasHat?"Hat":"Uniform";
             clothing.sharedMaterial=q.cloth;
             SetDistant(Distant);
             Wardrobe.Replace(new[]{piece.id},Wardrobe.Fit);

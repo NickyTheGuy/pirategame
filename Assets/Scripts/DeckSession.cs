@@ -350,6 +350,7 @@ namespace PirateGame
             if (solo && HasFlag("-fallTest")) StartCoroutine(FallTest());
             if (HasFlag("-hitTest")) StartCoroutine(HitTest());
             if (solo && HasFlag("-wardrobeStudy")) StartCoroutine(WardrobeStudy());
+            if(solo && view && (HasFlag("-watchDrill") || HasFlag("-watchFit"))) StartCoroutine(WatchDrill());
             if (solo && view && HasFlag("-cargoStudy")) StartCoroutine(CargoStudy());
             if (solo && HasFlag("-riflemanTest")) StartCoroutine(RiflemanTest());
             if (HasFlag("-cutlassTest")) StartCoroutine(CutlassTest());
@@ -871,6 +872,7 @@ namespace PirateGame
         void Update()
         {
             if (!Playing) return;
+            if(inspectingWatch) return;
             bool suspended=InMenu || Surveying || (Shipyard && Shipyard.IsOpen) || !Melee.Buffer ||
                 (!helmTest && !Application.isFocused);
             if(suspended && !meleeSuspended) RequestFirearm(FirearmAction.CancelBuffer);

@@ -7,7 +7,13 @@ namespace PG.Enemy1710 {
         public Mesh[] closeMeshes,distantMeshes;
         public AnimationClip mechanism;
         public bool Distant {get;private set;}
-        void OnEnable(){Ready();}
+        // Standalone players need an Animator when sampling non-legacy clips.
+        // The clock belongs to the replicated shot, so no controller advances it.
+        void Awake(){
+            if(mechanism && !TryGetComponent<Animator>(out _))gameObject.AddComponent<Animator>();
+        }
+        float sampled=-1;
+        void OnEnable(){sampled=-1;Ready();}
         public void SetDistant(bool far){
             if(Distant==far)return;
             Distant=far;
@@ -15,11 +21,16 @@ namespace PG.Enemy1710 {
         }
         // The first half second contains discharge. Reload starts at 0.5 seconds.
         public void Shot(float fraction){
-            if(mechanism)mechanism.SampleAnimation(gameObject,.5f*Mathf.Clamp01(fraction));
+            Sample(.5f*Mathf.Clamp01(fraction));
         }
         public void Reload(float fraction){
-            if(mechanism)mechanism.SampleAnimation(gameObject,Mathf.Lerp(.5f,mechanism.length,Mathf.Clamp01(fraction)));
+            if(mechanism)Sample(Mathf.Lerp(.5f,mechanism.length,Mathf.Clamp01(fraction)));
         }
-        public void Ready(){if(mechanism)mechanism.SampleAnimation(gameObject,0);}
+        void Sample(float time){
+            if(!mechanism || sampled==time)return;
+            mechanism.SampleAnimation(gameObject,time);
+            sampled=time;
+        }
+        public void Ready(){Sample(0);}
     }
 }

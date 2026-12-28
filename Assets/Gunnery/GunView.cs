@@ -41,7 +41,7 @@ namespace PirateGame.Gunnery
 
         // The shot stamp persists across lost fleet packets. Only produce one
         // report for a fresh stamp, never for a late join during the reload.
-        sealed class RifleReport
+        internal sealed class RifleReport
         {
             readonly GunEffects effects;
             readonly FirearmSound sound;

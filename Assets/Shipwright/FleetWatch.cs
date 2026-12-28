@@ -80,10 +80,11 @@ namespace PirateGame.Shipwright
                 drawAmount=Mathf.MoveTowards(drawAmount,0,dt*8);
                 if(drawAmount<=0) changing=false;
             }
+            bool swap=!changing && uniform.Held && edge!=wantBlade;
             if(!changing)
             {
                 edge=wantBlade;
-                drawAmount=Mathf.MoveTowards(drawAmount,1,dt*6);
+                if(!swap) drawAmount=Mathf.MoveTowards(drawAmount,1,dt*6);
             }
             var holder=edge ? blade : stock;
             if(!uniform.Held || uniform.Held.transform.parent!=holder)
@@ -117,8 +118,11 @@ namespace PirateGame.Shipwright
                 var cutAngle=Quaternion.Euler(chop ? -76+105*swipe : -31+52*swipe,
                     (chop ? 13 : 58)*across,30*across);
                 var angle=Quaternion.Slerp(Quaternion.Euler(-39,-12-38*lift,-17-26*lift),cutAngle,wind);
-                blade.SetLocalPositionAndRotation(Vector3.Lerp(belt,Vector3.Lerp(ready,arc,wind),raise),
-                    Quaternion.Slerp(low,angle,raise));
+                // Start the hilt at the same anatomical wrist as the returned pistol.
+                var down=low*HandShape.Pistol.turn*Quaternion.Inverse(HandShape.Load.turn);
+                var meet=belt+low*HandShape.Pistol.wrist-down*HandShape.Load.wrist;
+                blade.SetLocalPositionAndRotation(Vector3.Lerp(meet,Vector3.Lerp(ready,arc,wind),raise),
+                    Quaternion.Slerp(down*Quaternion.Euler(-90,0,0),angle,raise));
                 pirate.FreeArm(false);
                 return;
             }
@@ -127,10 +131,11 @@ namespace PirateGame.Shipwright
                 float aim=task is TaskAtSea.Aim or TaskAtSea.Kneel or TaskAtSea.Rise ? shoulder : 0;
                 float drop=kneel*Boarding.KneeDrop;
                 var angle=Quaternion.Euler(Mathf.Lerp(21,-elevation,aim)-kick*16,Mathf.Lerp(-11,0,aim),kick*6);
-                var point=new Vector3(.206f,1.213f+aim*.136f-drop,0)+angle*Vector3.forward*(.39f+.145f*aim-.062f*kick);
+                var point=new Vector3(.206f,1.213f+aim*.136f-drop,0)+angle*Vector3.forward*(.363f+.135f*aim-.062f*kick);
                 stock.SetLocalPositionAndRotation(Vector3.Lerp(belt-Vector3.up*drop,point,raise),
                     Quaternion.Slerp(low,angle,raise));
                 if(changing) ReloadPhase=0;
+                else ReloadPhase*=raise;
             }
             firearm.PresentWatch(ReloadPhase,since);
         }
