@@ -341,21 +341,25 @@ namespace PirateGame.Shipwright
             float open=1-Mathf.InverseLerp(GunLoading.OpenHand,100,loading.Fingers(sign));
             point+=down*(.055f*open+.085f*(1-weight));
             var grip=HandHold.Wrapped(point,facing,right);
-            grip.open=.82f*open;
+            grip.open=Mathf.Lerp(.093f,.82f,open);
             if(cup>0)
             {
                 var ball=workDeck.TransformPoint(loading.Ball);
-                var under=Quaternion.LookRotation(forward+down*.48f,-along);
-                var lift=HandHold.Wrapped(ball-down*.05f-forward*.035f,under,right);
+                var under=Quaternion.LookRotation(forward+down*.06f,-along);
+                var lift=HandHold.Wrapped(ball-down*.081f-forward*.012f,under,right);
                 grip.wrist=Vector3.Lerp(grip.wrist,lift.wrist,cup)+down*(.115f*4*cup*(1-cup));
                 grip.turn=Quaternion.Slerp(grip.turn,lift.turn,cup);
-                grip.open=Mathf.Lerp(grip.open,.64f,cup);
+                grip.open=Mathf.Lerp(grip.open,.68f,cup);
             }
             grip.wrist=Vector3.Lerp(arm.hand.position,grip.wrist,weight);
             grip.turn=Quaternion.Slerp(arm.hand.rotation,grip.turn,weight);
             grip.open=Mathf.Lerp(1,grip.open,weight);
             JoinWeapon(right,grip);
-            arm.Join(forward*-.79f-down*.53f+transform.right*(sign*.67f));
+            // Fold the leading elbow back towards the butt as the hands
+            // cross the muzzle. Apply the bend to the visible arm after retargeting.
+            float tuck=lead ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.34f,.91f,loading.Drive)) : 0;
+            arm.Join(-forward*(.79f-.33f*tuck)-down*(.53f+.36f*tuck)
+                +transform.right*(sign*Mathf.Lerp(.67f,-.73f,tuck)));
             FreeArm(right);
         }
 

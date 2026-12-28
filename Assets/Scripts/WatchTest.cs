@@ -50,11 +50,11 @@ namespace PirateGame
                     Verify(model.HandsAt(100),"all digits wrapped through both tamps");
                     shaft.SetPositionAndRotation(transform.TransformPoint(load.Rod),transform.rotation*load.Axis);
                     float gap=model.GripError(shaft,load.Side);
-                    if(role==(int)Duty.Gunner && load.Drive>.4f)
+                    if(load.Drive>.4f)
                     {
                         // The leading elbow must remain outside the muzzle plane
                         // even at the second, deeper tamp. Include the rolled cuff.
-                        var elbow=load.Side==1 ? right : left;
+                        var elbow=load.Side==1 ? left : right;
                         var axis=load.Axis*Vector3.forward;
                         var ahead=Vector3.Dot(transform.InverseTransformPoint(elbow.position)-load.Muzzle,axis);
                         clearance=Mathf.Min(clearance,ahead-.09f);
@@ -62,7 +62,8 @@ namespace PirateGame
                     if(gap>peak) { peak=gap; when=load.Time; }
                 }
                 Debug.Log($"Grip check {model.Root.name}, worst {peak*1000:F1} mm at {when:F2} s");
-                if(role==(int)Duty.Gunner) Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm");
+                Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm");
+                Verify(clearance>0,"leading cuff clear of the muzzle");
                 worst=Mathf.Max(worst,peak);
                 Destroy(model.Root.gameObject);
             }
@@ -91,6 +92,8 @@ namespace PirateGame
             yield return new WaitForSeconds(.6f);
             bool recoil=view && HasFlag("-recoilClip");
             bool study=recoil && HasFlag("-gunnerStudy");
+            bool liveSound=view && HasFlag("-watchClip") && HasFlag("-soundCheck");
+            bool recording=!liveSound;
             bool clip=view && (recoil || HasFlag("-watchClip"));
             bool patrol=view && !clip && HasFlag("-patrolStudy");
             var gunView=GetComponent<GunView>();
@@ -108,7 +111,7 @@ namespace PirateGame
             {
                 if(!view) return;
                 if(name!=null) CrewPlaytest.Picture(view,name,from,at);
-                if(clip && !recoil) CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",from,at);
+                if(clip && !recoil && recording) CrewPlaytest.Picture(view,$"Watch/Frame{frame++:0000}",from,at);
             }
             void ReloadView(string name,GunLoading load,UnityEngine.Pose deck,Vector3 from,Vector3 at,bool british)
             {
@@ -126,6 +129,7 @@ namespace PirateGame
                 // Show pickup on the Jackal and release aboard the patrol.
                 float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,load.Time));
                 float close=british ? Ease(5.5f,6.35f)-Ease(7.06f,7.86f) : Ease(1.94f,2.9f)-Ease(3.61f,4.42f);
+                if(liveSound) close*=.69f;
                 var camera=Vector3.Lerp(from,eye,close);
                 var focus=Vector3.Lerp(at,centre,close);
                 Capture(name,camera,focus);
@@ -190,7 +194,8 @@ namespace PirateGame
             float[] times={-1,.11f,2.15f,3,3.44f,4.12f,4.75f,5.14f,5.4f,5.97f,6.88f,7.5f};
             float firstShot=-1;
             bool response=false;
-            using var mix=recoil && HasFlag("-soundCheck") ? new CannonPlaytest.Mix() : null;
+            recording=true;
+            using var mix=(liveSound || recoil && HasFlag("-soundCheck")) ? new CannonPlaytest.Mix() : null;
             bool heardWork=false;
             while(Time.time<limit)
             {

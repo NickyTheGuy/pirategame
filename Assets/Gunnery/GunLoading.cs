@@ -97,8 +97,8 @@ namespace PirateGame.Gunnery
             float align=Ease(3.78f,Align)-Ease(Clear,6.28f);
             float clear=Ease(Lift,3.84f)-Ease(6.24f,SetDown);
             float swing=4*lift*(1-lift);
-            Axis=bore*Quaternion.Euler(-13*(1-lift)+4*swing,Side*12*(1-align),0);
-            Rod=Muzzle+bore*new Vector3(Side*.277f*(1-align),.093f*swing-.178f*(1-lift),
+            Axis=bore*Quaternion.Euler(-8*(1-lift)+4*swing,-Side*6*(1-align),0);
+            Rod=Muzzle+bore*new Vector3(Side*.22f*(1-align),.093f*swing-.178f*(1-lift),
                 .055f-.52f*Drive-.38f*(1-clear))+Axis*Vector3.forward*(RodLength*.5f);
             // Carry the ball around the rim. Clear the muzzle plane before
             // crossing the bore so the ball never has to pass through iron.
@@ -128,7 +128,7 @@ namespace PirateGame.Gunnery
             return post;
         }
 
-        internal static float GripPoint(int side,int hand) => .195f+side*hand*.19f;
+        internal static float GripPoint(int side,int hand) => side==hand ? .385f : .055f;
         internal Vector3 Handle(int hand) => Rod+Axis*Vector3.forward*GripPoint(Side,hand);
     }
 }

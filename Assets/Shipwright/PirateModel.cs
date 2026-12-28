@@ -612,7 +612,7 @@ namespace PirateGame.Shipwright
             float aim=seat*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.66f,.97f,shoulder))*
                 (1-AtDrill(.012f,.03f)+AtDrill(.978f,1));
             float paper=AtDrill(.125f,.156f)-AtDrill(.46f,.485f);
-            float grip=AtDrill(.485f,ReloadBeat.Draw)-AtDrill(ReloadBeat.Stowed,.95f);
+            float grip=AtDrill(.485f,ReloadBeat.Grip)-AtDrill(ReloadBeat.Stowed,.95f);
             SetGrip(supportGrip,armed ? 100*(1-cradle) : 0);
             SetGrip(cradleGrip,armed ? 100*cradle : 0);
             SetGrip(portGrip,100*(seat-aim)*port);

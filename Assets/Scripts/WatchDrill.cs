@@ -75,10 +75,11 @@ namespace PirateGame
                         friend.Fire(held,mount.position,face*Vector3.forward,PistolSurface.Air,default,default,sea);
                         fired=true;
                     }
-                    float shot=t>=1.64f ? 101.64f : 0;
-                    bool loading=phase>=0 && phase<ReloadTime(opponent);
+                    const float report=1.64f;
+                    float shot=t>=report ? 100+report : 0;
+                    bool loading=t>=report && t<report+ReloadTime(opponent);
                     enemy.Pose(loading ? TaskAtSea.LoadMusket : TaskAtSea.Aim,100+t,dt,weapon:opponent,
-                        firedAt:shot,actionStart:100+start);
+                        firedAt:shot,actionStart:100+report);
                     sounds[take%2].Draw(eyes.transform,sea,enemy.DeckGun,shot,false,enemy.ReloadPhase,opponent);
                     float Pan(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
                     float zoom=Pan(2,3.5f)-Pan(14.8f,17.4f);

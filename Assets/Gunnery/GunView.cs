@@ -82,6 +82,7 @@ namespace PirateGame.Gunnery
         DeckSession session;
         Camera eyes;
         Material paint;
+        Mesh shaftMesh;
         Canvas reticle;
         RectTransform dotRect;
         Texture2D dot, hand, ring;
@@ -183,13 +184,29 @@ namespace PirateGame.Gunnery
             gun.charge = Part("Fresh shot", gun.pivot, Vector3.zero, Vector3.one*(.166f*.93f), "222431", true);
             gun.rammer = Node(gun.pivot,"Rammer");
             float half=GunLoading.RodLength*.5f;
-            void Turned(string name,float z,float radius,float length,string colour)
+            Transform Turned(string name,float z,float radius,float length,string colour)
             {
                 var piece=Part(name,gun.rammer,new(0,0,z),new(radius*2,length*.5f,radius*2),
                     colour,false,PrimitiveType.Cylinder);
                 piece.localRotation=Quaternion.Euler(90,0,0);
+                return piece;
             }
-            Turned("Ash shaft",0,.024f,GunLoading.RodLength,"BE854B");
+            var shaft=Turned("Ash shaft",0,.024f,GunLoading.RodLength,"FFFFFF");
+            // The ship's ash runs horizontally. Turn the UVs once for all
+            // stations so the grain follows the length of the rammer.
+            var filter=shaft.GetComponent<MeshFilter>();
+            if(!shaftMesh)
+            {
+                shaftMesh=Instantiate(filter.sharedMesh);
+                var uv=shaftMesh.uv;
+                for(int i=0;i<uv.Length;i++) uv[i]=new Vector2(uv[i].y,uv[i].x*.29f);
+                shaftMesh.uv=uv;
+                shaftMesh.RecalculateTangents();
+            }
+            filter.sharedMesh=shaftMesh;
+            var wood=new MaterialPropertyBlock();
+            wood.SetTexture("_BaseMap",Resources.Load<Texture2D>("JackalPaint/Ash"));
+            shaft.GetComponent<Renderer>().SetPropertyBlock(wood);
             Turned("Rammer head",.054f-half,.072f,.108f,"E5CAA0");
             Turned("Ferrule",.128f-half,.041f,.045f,"49342A");
             Turned("Butt cap",half-.022f,.031f,.044f,"52301C");
@@ -796,6 +813,7 @@ namespace PirateGame.Gunnery
 
                     brig.planks?.Close();
                 }
+            if (shaftMesh) Destroy(shaftMesh);
             if (dot) Destroy(dot);
             if (hitMarker) Destroy(hitMarker.texture);
             if (ring) Destroy(ring);
