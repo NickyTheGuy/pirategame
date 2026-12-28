@@ -42,7 +42,10 @@ namespace PirateGame
 
     public sealed partial class DeckView
     {
+        internal DeckStores Stores { get; private set; }
         DockModel fitted;
+        StoreBatch jackalStores, fittedStores;
+        internal StoreBatch ActiveStores => fitted==null ? jackalStores : fittedStores;
         Texture2D fittedMask;
         internal float WaterlineOffset => fitted==null ? 0 : Ocean.Level-fitted.Waterline;
         readonly List<(DockModel ship,PatrolBrig mooring,float deckHeight)> exhibits=new();
@@ -64,6 +67,11 @@ namespace PirateGame
                 while(!job.IsCompleted) yield return null;
                 var model=new DockModel((side<0 ? "British T" : "Spanish T")+(i+1),job.Result,transform,key);
                 model.Root.gameObject.SetActive(false);
+                // Display meshes keep the Blender origin. Combat plans put
+                // the waist at zero. Align their waterlines before instancing.
+                var plan = WarshipPlan.Get((side < 0 ? 0 : 10) + i + 1);
+                float rise = plan == null ? 0 : model.Waterline - plan.water;
+                model.Stores = Stores.Install(model.Root, key, rise);
                 var berth=Gunnery.PatrolRange.Displays[exhibits.Count];
                 int code=(side<0 ? 0 : 10)+i+1;
                 var mooring=PatrolBrig.Fresh();
@@ -100,6 +108,7 @@ namespace PirateGame
             if (ship==null && fitted==null) return;
             var next=ship==null ? null : new DockModel(ship.title,
                 DockModel.Unpack(DockModel.Source("P"+ship.tier)),transform,"P"+ship.tier);
+            fittedStores=next==null ? null : Stores.Live(next.Root,"P"+ship.tier);
             fitted?.Dispose();
             fitted=next;
             Ship.gameObject.SetActive(ship==null);
@@ -118,6 +127,7 @@ namespace PirateGame
 
         void CloseDock()
         {
+            Stores?.Dispose();
             foreach(var berth in exhibits) berth.ship.Dispose();
             exhibits.Clear();
             exhibition.Dispose();

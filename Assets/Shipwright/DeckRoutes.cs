@@ -53,6 +53,7 @@ namespace PirateGame.Shipwright
         internal DeckRoutes(FleetFit fit)
         {
             var h=fit.Hull;
+            var stores=StorePlan.Pirate(h.tier);
             float q=h.QuarterHeight;
             float head=h.tier==2 ? -4.788f : h.tier<6 ? -1.435f : .029f*h.length;
             float foot=head+(h.tier==2 ? 3.277f : h.tier<6 ? 3.28f : 3.328f);
@@ -68,8 +69,8 @@ namespace PirateGame.Shipwright
                     if(y==0 && Mathf.Abs(p.x)<.78f && p.z>head && p.z<foot) continue;
                     int point=Node(p);
                     layer[(x,z)]=point;
-                    if(layer.TryGetValue((x,z-1),out int back)) Link(point,back);
-                    if(layer.TryGetValue((x-1,z),out int left)) Link(point,left);
+                    if(layer.TryGetValue((x,z-1),out int back) && !stores.Blocks(p,nodes[back],fit.BrokenStores)) Link(point,back);
+                    if(layer.TryGetValue((x-1,z),out int left) && !stores.Blocks(p,nodes[left],fit.BrokenStores)) Link(point,left);
                 }
             }
             Level(0,h.tier<5 ? h.quarter : -.5f*h.length,.5f*h.length);
@@ -119,6 +120,7 @@ namespace PirateGame.Shipwright
     internal sealed partial class CrewWatch
     {
         DeckRoutes routes;
+        uint brokenStores;
         float planAt;
         bool[] available;
         float[] aimCost;
@@ -126,6 +128,7 @@ namespace PirateGame.Shipwright
         int[] claimed;
         internal void Stations(FleetFit fit)
         {
+            brokenStores=fit.BrokenStores;
             routes=new DeckRoutes(fit);
             available=new bool[fit.Hull.guns];
             aimCost=new float[fit.Hull.guns];
@@ -243,6 +246,7 @@ namespace PirateGame.Shipwright
 
         void FleetStep(Crew crew,HullDamage hull,Inventory stores,GunBattery battery,PatrolRange range,Ocean.Frame frame,float dt)
         {
+            if(brokenStores!=deck.Outfit.BrokenStores) Stations(deck.Outfit);
             if(!deck.BoardingActive && frame.Time>=planAt)
             {
                 planAt=frame.Time+SurveySeconds;

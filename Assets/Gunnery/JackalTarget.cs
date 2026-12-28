@@ -7,7 +7,7 @@ namespace PirateGame.Gunnery
 {
     // Keep the query mesh at deck origin, like the British targets. Sweep both
     // ends in their own deck frames so the hull can roll into a passing shot.
-    internal sealed class JackalTarget : IShotTarget
+    internal sealed class JackalTarget : ILiveShotTarget
     {
         const int Planks = 11, Spars = 12, Fittings = 14;
         internal const int Cloth = 13;
@@ -39,6 +39,17 @@ namespace PirateGame.Gunnery
             fittedCloth.Clear();
         }
         internal FleetFit Outfit { get; private set; }
+        uint jackalStores;
+        internal uint BrokenStores
+        {
+            get => Outfit?.BrokenStores ?? jackalStores;
+            set
+            {
+                if(Outfit==null) jackalStores=value;
+                else Outfit.BrokenStores=value;
+            }
+        }
+        internal StorePlan Stores => StorePlan.Pirate(Outfit?.Hull.tier ?? 1);
         internal bool Fitted(int i) => Outfit==null ? folds[i].gameObject.activeSelf : Outfit.Sail(i)!=Part.Empty;
 
         internal void Change(FleetFit fit,DockModel model)
@@ -170,6 +181,7 @@ namespace PirateGame.Gunnery
         {
             Progress=0;
             if(Outfit!=null) Change(null,null);
+            jackalStores=0;
             Fit(new Refit());
             Sync(0,default);
             Sync(1,default);
@@ -178,11 +190,15 @@ namespace PirateGame.Gunnery
         internal void Close()
         {
             ReleaseCloth();
+            Cover.Close();
             foreach(var mesh in surfaces) Object.Destroy(mesh);
         }
 
+        internal readonly StoreCover Cover;
+
         internal JackalTarget(Scene scene)
         {
+            Cover=new StoreCover(scene);
             geometry = scene.GetPhysicsScene();
             var root = ShipFittings.Jackal();
             jackal=root.gameObject;
@@ -250,6 +266,11 @@ namespace PirateGame.Gunnery
         }
 
         static Vector3 Local(Pose pose, Vector3 world) => Quaternion.Inverse(pose.rotation)*(world-pose.position);
+
+        public void BreakStores(Vector3 a,Vector3 b,float start,float end)
+        {
+            BrokenStores=Cover.Smash(Stores,BrokenStores,Local(At(start),a),Local(At(end),b));
+        }
 
         public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact)
         {

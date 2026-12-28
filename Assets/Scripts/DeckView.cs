@@ -146,6 +146,7 @@ namespace PirateGame
             viewer = camera.transform;
             RenderPipelineManager.beginCameraRendering += PlayerEffects;
             session = GetComponent<DeckSession>();
+            Stores = new DeckStores();
             StartCoroutine(LaunchDisplays());
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = surface.gameObject.layer = waterLayer;
@@ -430,6 +431,7 @@ namespace PirateGame
                 mesh.sharedMaterials = materials;
             }
             Finish.Install(root,kit);
+            jackalStores = Stores.Live(root, "P1", alignWorld: true);
 
             Fit(new Refit());
 

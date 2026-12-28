@@ -230,7 +230,7 @@ namespace PirateGame.Gunnery
                 if (cycle.Ready) continue;
                 var from = cycle.Position;
                 bool flying = cycle.Flying;
-                var impact = cycle.Step(dt, range, leftToCross[i]);
+                var impact = cycle.StepLive(dt, range, leftToCross[i]);
                 if (flying && cycle.LaunchTime.HasValue)
                     range.PassShot(from,cycle.Position,cycle.LaunchTime.Value+cycle.FlightSeconds,
                         Shipwright.CrewReaction.Sound.Incoming);

@@ -9,7 +9,7 @@ namespace PirateGame.Gunnery
 {
     // Each pair shares a stationary copy of its tier's FBX in its own physics scene.
     // Move the shot into target space instead of teleporting colliders on every preview sample.
-    internal sealed partial class PatrolRange : IShotTarget
+    internal sealed partial class PatrolRange : ILiveShotTarget
     {
         internal const float Radius = .1075f;
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
@@ -524,6 +524,18 @@ namespace PirateGame.Gunnery
         static Vector3 Local(Pose pose, Vector3 point) => Quaternion.Inverse(pose.rotation) * (point - pose.position);
 
         // Intervals are at most 20 ms. Transform BOTH ends so a rolling rail can sweep into a ball.
+        public void BreakStores(Vector3 a,Vector3 b,float start,float end)
+        {
+            for(int i=0;i<Brigs.Length;i++)
+            {
+                ref var brig=ref Brigs[i];
+                var d=a-brig.Centre(start);
+                if(d.x*d.x+d.z*d.z>52*52 || !brig.Visible(start)) continue;
+                brig.BrokenStores=JackalHull.Cover.Smash(StorePlan.Navy(brig.Code),brig.BrokenStores,
+                    Local(brig.At(start),a),Local(brig.At(end),b));
+            }
+        }
+
         public bool Sweep(Vector3 a, Vector3 b, float start, float end, out Contact contact)
         {
             contact = default;

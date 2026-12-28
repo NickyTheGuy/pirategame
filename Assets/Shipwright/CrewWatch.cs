@@ -331,6 +331,7 @@ namespace PirateGame.Shipwright
                 if(pose.Recruit==0) continue;
                 var hand=crew.Find(pose.Recruit);
                 var w=team[i];
+                w.walk.BrokenStores=range?.JackalHull.BrokenStores ?? 0;
                 var other=team[1-i];
                 pose.Reaction.Step(dt);
                 pose.Lowered=0;

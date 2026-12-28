@@ -22,7 +22,12 @@ namespace PirateGame
             hires[0].Feet=new Vector3(1.39f,0,-3.65f);
             hires[1].Feet=new Vector3(-1.45f,0,-3);
             var goal=new Vector3(1.39f,0,-.52f);
-            for(int tick=0;tick<160 && WalkTo(0,goal,.02f);tick++) CheckSpacing();
+            for(int tick=0;tick<160 && WalkTo(0,goal,.02f);tick++)
+            {
+                CheckSpacing();
+                var feet=hires[0].Feet;
+                Verify(!StorePlan.Pirate(1).Blocks(feet,feet),"pass captain without cutting through cask");
+            }
             Verify(hires[0].Feet==goal,"hire goes around stationary captain");
             player.Input.Move=Vector2.up;
             player.Input.Yaw=0;
@@ -228,11 +233,12 @@ namespace PirateGame
             Verify(!LoadBehindLine(j,feet,now+1,.02f,true) && d.Empty && !d.Withdrawing,"abandon cartridge under pressure");
             hand.Feet=crossing.Here(here);
             d.Withdrawing=true;
-            Verify(LoadBehindLine(j,feet,now+4,.02f,true) && LoadBehindLine(j,feet,now+MusketReload+3,.02f,true) &&
-                d.Empty && !LoadBehindLine(j,feet,now+MusketReload+4,.02f,true) && !d.Empty,"full reload after interruption");
+            // The guard picked during the traffic drill can carry a pistol or a musket.
+            float sight=now+4+guard.ReloadSeconds;
+            Verify(LoadBehindLine(j,feet,now+4,.02f,true) && LoadBehindLine(j,feet,sight-1,.02f,true) &&
+                d.Empty && !LoadBehindLine(j,feet,sight,.02f,true) && !d.Empty,"full reload after interruption");
             var eye=feet+Vector3.up*1.43f;
             var ray=hand.Feet+Vector3.up*1.24f-eye;
-            float sight=now+MusketReload+4;
             int screen=(j+1)%guards.Length;
             guards[screen].Health=default;
             guards[screen].Feet=Vector3.Lerp(guard.Feet,here,.5f);

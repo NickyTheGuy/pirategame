@@ -199,7 +199,7 @@ namespace PirateGame.Gunnery
                 // itself must still fly, hit and deal damage on the usual clock.
                 var brig=range.Brigs[2*Tier(i)+1];
                 bool unattended=brig.Afloat(now.Time) && !brig.Boarded && !range.AtGun(i,this);
-                var impact = cycle.Step(dt,hull,unattended);
+                var impact = cycle.StepLive(dt,hull,unattended);
                 if (flying)
                     deck.Watch.Hear(before.ToDeck(from),now.ToDeck(cycle.Position),
                         Shipwright.CrewReaction.Sound.Incoming);

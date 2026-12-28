@@ -294,10 +294,10 @@ Shader "PirateGame/Seascape"
                         float2 uv = float2(.5+prize.z/(_PrizeBounds.y*2),saturate(prize.y/_PrizeBounds.z));
                         uv = uv*(1-_PrizeWidths_TexelSize.xy)+.5*_PrizeWidths_TexelSize.xy;
                         float wide = SAMPLE_TEXTURE2D_LOD(_PrizeWidths,sampler_HoldWidths,uv,0).r;
-                        clip(abs(prize.x)-wide);
+                        if (abs(prize.x)<wide) { discard; return 0; }
                     }
                     else if (_Boarded < 1.5 && abs(prize.x)<1.75 && prize.z> -4.5 && prize.z<2.9 && prize.y> -2.47)
-                        clip(-1);
+                        { discard; return 0; }
                 }
                 float contact = 0;
                 // Clip the sea only inside the hold, independent of the observer.

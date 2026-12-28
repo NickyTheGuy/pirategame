@@ -32,6 +32,7 @@ namespace PirateGame.Gunnery
             internal Transform classic;
             internal int commission;
             internal WarshipModel fitted;
+            internal StoreBatch stores, classicStores;
             internal RifleReport[] reports;
             internal PatrolFlag ensign, pennant;
             internal readonly System.Collections.Generic.List<Renderer>[] lines = new System.Collections.Generic.List<Renderer>[6];
@@ -116,6 +117,10 @@ namespace PirateGame.Gunnery
             }
         }
         readonly BrigView[] brigs = new BrigView[PatrolBrig.Count];
+        DeckStores deckStores;
+        DeckView deckView;
+        readonly GunEffects[] storeHits=new GunEffects[4];
+        int nextStoreHit;
         readonly GunCycle aim = new();
         GunEffects guide;
         CannonAudio sounds;
@@ -146,6 +151,7 @@ namespace PirateGame.Gunnery
             aim.Elevation=elevation;
         }
         internal PirateModel WatchModel(int ship,int slot) => brigs[ship].hands[slot];
+        internal Transform PatrolDeck(int slot) => brigs[slot].fitted?.Root ?? brigs[slot].classic;
         internal float GripError(int gun,PirateModel hire=null)
         {
             bool british=hire==null;
@@ -180,6 +186,8 @@ namespace PirateGame.Gunnery
         internal System.Collections.Generic.IEnumerable<object> Initialize(DeckSession deck, DeckView view, Camera camera)
         {
             session = deck;
+            deckView = view;
+            deckStores = view.Stores;
             eyes = camera;
             sounds=new CannonAudio();
             paint = Resources.Load<Material>("DeckPaint");
@@ -350,12 +358,32 @@ namespace PirateGame.Gunnery
                 for (int i=PatrolBattery.Start(tier);i<PatrolBattery.Start(tier+1);i++)
                     patrol[i]=PatrolMount(target.ship,model,i);
             target.planks = new PlankDamage(target.ship, view.Finish);
+            target.classicStores=deckStores.Live(target.classic,"B"+(tier+1));
+            target.details.Add(target.classicStores.Renderer);
             target.ship=Node(transform,"Watch "+index);
             target.classic.SetParent(target.ship,false);
             target.commission=tier+1;
             target.hands=new PirateModel[session.Range.Watch[index].Length];
             target.reports=new RifleReport[target.hands.Length];
             return target;
+        }
+
+        void DrawStores(StoreBatch batch,uint broken)
+        {
+            uint lost=batch.Refresh(broken);
+            if(lost==0) return;
+            var sea=session.Sea;
+            foreach(var item in batch.Plan.Items)
+            {
+                if((item.bit&lost)==0) continue;
+                bool cloth=item.kind==StorePlan.Kind.Canvas;
+                var centre=item.at+Vector3.up*((cloth ? .21f : .48f)*item.scale);
+                var at=sea.ToWorld(batch.transform.TransformPoint(centre));
+                ref var effect=ref storeHits[nextStoreHit++%storeHits.Length];
+                if(!effect) effect=Node(transform,"Scattered stores").gameObject.AddComponent<GunEffects>();
+                effect.Impact(at,Vector3.up*GunCycle.Speed,
+                    cloth ? GunCycle.Impact.Canvas : GunCycle.Impact.Wood,Vector3.up);
+            }
         }
 
         void DrawTargets()
@@ -376,6 +404,8 @@ namespace PirateGame.Gunnery
                     b.commission=state.Code;
                     b.ship.name=state.Fleet+" T"+state.ShipTier;
                     b.classic.gameObject.SetActive(fitted==null);
+                    if (b.fitted != fitted)
+                        b.stores = fitted == null ? null : deckStores.Live(fitted.Root, state.Plan.key);
                     b.fitted=fitted;
                     // The classic mount disappears with its mesh. Its two loose
                     // tools still belong to this channel on a commissioned hull.
@@ -411,6 +441,8 @@ namespace PirateGame.Gunnery
                 b.rudder.Set(state.Helm);
                 b.anchors?.Moored(pose.rotation);
                 bool near=pos.sqrMagnitude<105*105;
+                if (b.stores) b.stores.Renderer.forceRenderingOff = !near;
+                if(near && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores);
                 if (b.near!=near)
                 {
                     foreach (var part in b.details) part.forceRenderingOff=!near;
@@ -475,6 +507,8 @@ namespace PirateGame.Gunnery
                 }
                 b.planks.Sync(state);
             }
+            if(session.Playing && session.DeckReady) DrawStores(deckView.ActiveStores,session.Range.JackalHull.BrokenStores);
+            foreach(var hit in storeHits) if(hit) hit.Draw(eyes.transform,sea);
         }
 
         Transform Part(string label,Transform parent,Vector3 pos,Vector3 size,string hex,bool round=false,
