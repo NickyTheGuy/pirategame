@@ -148,6 +148,7 @@ namespace PirateGame
                     int id=10*f+tier,slot=PatrolRange.Berth(id);
                     Range.Deploy(id,true);
                     CheckCommission(slot);
+                    CheckGunMotion(slot);
                     TestTimber(slot);
                     Verify(Boarding.Find(sailing.Ship,Range,out var test) && test.Ship==slot,"hooks "+id);
                     test.Alongside(Range.Brigs[slot],out var centre,out var heading);

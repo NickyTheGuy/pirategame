@@ -6,7 +6,8 @@ namespace PirateGame.Shipwright
     // lattice. The hoist stays pinned even when a wave rolls the mast.
     internal sealed class PatrolFlag
     {
-        const int Width=12, Height=4, Stride=Width+1, Count=Stride*(Height+1);
+        internal const int Width=12, Height=4, Stride=Width+1, Count=Stride*(Height+1);
+        readonly float clearance=float.NegativeInfinity;
         const float Step=1f/60;
         readonly Mesh mesh;
         readonly Vector3[] rest, vertices;
@@ -53,7 +54,21 @@ namespace PirateGame.Shipwright
                 last[k]=cloth[k]=pattern[k];
             }
             length=Vector3.Distance(pattern[0],pattern[Width]);
+            links=Stitch();
+        }
 
+        // The welded ships supply an identical sewing pattern in ship space.
+        internal PatrolFlag(Vector3[] grid,float phase,float clearance)
+        {
+            this.phase=phase;
+            this.clearance=clearance;
+            grid.CopyTo(pattern,0);
+            length=Vector3.Distance(pattern[0],pattern[Width]);
+            links=Stitch();
+        }
+
+        Link[] Stitch()
+        {
             // The sewing pattern and the pinned edge never change. Build the
             // links once in solver order so each pass still pulls the same points.
             var seams=new System.Collections.Generic.List<Link>();
@@ -67,7 +82,7 @@ namespace PirateGame.Shipwright
                 if (j<Height) Add(k+Stride-1,k);
                 if (i>1) Add(k-2,k);
             }
-            links=seams.ToArray();
+            return seams.ToArray();
         }
 
         readonly struct Link
@@ -98,7 +113,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Wave(float now,Quaternion rotation,float speed)
+        bool Advance(float now,Quaternion rotation,float speed)
         {
             if (time<0 || now<time || now-time>.35f)
             {
@@ -107,7 +122,7 @@ namespace PirateGame.Shipwright
                 pattern.CopyTo(cloth,0);
                 pattern.CopyTo(last,0);
             }
-            if (now-time<Step) return;
+            if (now-time<Step) return false;
             var delta=Quaternion.Inverse(rotation)*previous;
             previous=rotation;
             var wind=Quaternion.Inverse(rotation)*new Vector3(7,0,8)-Vector3.forward*speed;
@@ -133,9 +148,25 @@ namespace PirateGame.Shipwright
                 }
                 delta=Quaternion.identity;
                 Relax();
+                if(!float.IsNegativeInfinity(clearance))
+                    for(int k=0;k<Count;k++)
+                        if(k%Stride!=0) cloth[k].y=Mathf.Max(clearance,cloth[k].y);
             }
             // Each cell contributes to many mesh vertices and both sides of the cloth.
             for (int k=0;k<Count;k++) offsets[k]=cloth[k]-pattern[k];
+            return true;
+        }
+
+        internal bool Write(float now,Quaternion rotation,float speed,Vector4[] grid,int start)
+        {
+            if(!Advance(now,rotation,speed)) return false;
+            for(int i=0;i<Count;i++) grid[start+i]=offsets[i];
+            return true;
+        }
+
+        internal void Wave(float now,Quaternion rotation,float speed)
+        {
+            if(!Advance(now,rotation,speed)) return;
             for (int v=0;v<vertices.Length;v++)
             {
                 var (k,u,w)=samples[v];

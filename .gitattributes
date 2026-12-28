@@ -11,3 +11,5 @@
 *.wav filter=lfs diff=lfs merge=lfs -text
 Assets/Shipwright/Resources/Warships/*.bytes filter=lfs diff=lfs merge=lfs -text
 Assets/Shipwright/Resources/Dock/*.bytes filter=lfs diff=lfs merge=lfs -text
+Assets/Shipwright/Resources/Warships/Rig/*.bytes filter=lfs diff=lfs merge=lfs -text
+Assets/Shipwright/Resources/Dock/Rig/*.bytes filter=lfs diff=lfs merge=lfs -text

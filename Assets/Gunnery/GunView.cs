@@ -362,6 +362,11 @@ namespace PirateGame.Gunnery
                 }
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
                 fitted?.Draw(state,pos.magnitude);
+                if(fitted!=null && pos.sqrMagnitude<240*240)
+                {
+                    fitted.Rig.Wave(sea.Time,pose.rotation,state.Speed);
+                    fitted.Rig.Battery(state.Plan,session.Enemy,i/2);
+                }
                 b.rudder.Set(state.Helm);
                 b.anchors?.Moored(pose.rotation);
                 bool near=pos.sqrMagnitude<105*105;
@@ -686,7 +691,7 @@ namespace PirateGame.Gunnery
                     enemy.bed.localPosition=port.at;
                     enemy.bed.localRotation=Quaternion.Euler(0,(port.bow ? 0 : port.side*90)+incoming.Traverse,0);
                     enemy.settled=false;
-                    DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach,i,true);
+                    DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach*port.scale,i,true);
                     continue;
                 }
                 enemy.bed.localPosition=PatrolBattery.Pivot(i);

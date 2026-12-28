@@ -72,6 +72,7 @@ namespace PirateGame.Shipwright
             }
         }
         internal float Rise => Ocean.Level-water;
+        internal FleetSupport Support {get;private set;}
         internal float Span => Mathf.Max(2.2f,(Rise-Boarding.RailHeight)*1.65f+.65f);
         static WarshipPlan[] library;
         internal static WarshipPlan Get(int id)
@@ -83,6 +84,7 @@ namespace PirateGame.Shipwright
                 foreach(var p in JsonUtility.FromJson<Book>(Resources.Load<TextAsset>("Warships/Plans").text).plans)
                 {
                     library[p.code]=p;
+                    p.Support=new FleetSupport(p);
                     p.waist=Array.Find(p.decks,d=>d.id==1);
                     p.PlaceCrossings();
                     p.firstRifle=Array.FindIndex(p.posts,h=>h.role==PatrolRange.WatchRole.Rifleman);

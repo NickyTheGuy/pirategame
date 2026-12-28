@@ -130,13 +130,13 @@ namespace PirateGame
 
         // Sample the waterline across the hull. Displacement lags the surface,
         // so the bow can come clear of a crest before settling into the trough.
-        internal static void Step(ref Sailing.State ship, float dt, float flooding = 0, float heel = 0)
+        internal static void Step(ref Sailing.State ship, float dt, float flooding = 0, float heel = 0,PirateHull hull=null)
         {
             ship.Seconds += dt;
             var yaw = Quaternion.Euler(0, ship.Heading, 0);
             var centre = new Vector3(ship.Position.x, 0, ship.Position.y);
-            var fore = yaw * Vector3.forward * 7;
-            var side = yaw * Vector3.right * 2.4f;
+            var fore = yaw * Vector3.forward * (hull==null ? 7 : hull.length*.34f);
+            var side = yaw * Vector3.right * (hull==null ? 2.4f : hull.beam*.39f);
             var target = Surface(centre, fore, side, ship.Seconds);
             // Feed lost buoyancy into the same damped hull response. Bailing restores draft.
             target.x -= 1.45f * flooding + 22 * ship.Foundering * ship.Foundering;
@@ -152,8 +152,8 @@ namespace PirateGame
             float bow = Swell(centre + fore), stern = Swell(centre - fore);
             float port = Swell(centre - side), starboard = Swell(centre + side);
             float height = (bow + stern + port + starboard + Swell(centre) * 2) / 6;
-            float pitch = Mathf.Atan((stern - bow) / 14) * Mathf.Rad2Deg;
-            float roll = Mathf.Atan((starboard - port) / 4.8f) * Mathf.Rad2Deg;
+            float pitch = Mathf.Atan((stern - bow) / (2*fore.magnitude)) * Mathf.Rad2Deg;
+            float roll = Mathf.Atan((starboard - port) / (2*side.magnitude)) * Mathf.Rad2Deg;
             return new Vector3(height, pitch, roll * .76f);
         }
 

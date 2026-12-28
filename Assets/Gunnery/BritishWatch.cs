@@ -162,7 +162,7 @@ namespace PirateGame.Gunnery
         // Tier I shares one gunner. Larger ships have one per opposing pair.
         static int FirstRifleman(int tier) => 1 + Gunner(PatrolBattery.Start(tier+1)-1);
 
-        static Vector3 Post(int tier, int slot)
+        internal static Vector3 Post(int tier, int slot)
         {
             if (slot == 0) return tier switch {
                 0 => new Vector3(0,.45f,-9.545f),

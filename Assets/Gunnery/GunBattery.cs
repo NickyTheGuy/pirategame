@@ -206,6 +206,7 @@ namespace PirateGame.Gunnery
                 return true;
             }
             var frame = sea.Value;
+            if(!FleetSupport.Clear(frame.ToWorld(muzzle),frame.Time))return false;
             if (!cycle.Fire(frame.ToWorld(muzzle), frame.Rotation * bore, dispersion)) return false;
             cycle.Velocity*=Speed(i)/GunCycle.Speed;
             cycle.LaunchTime = frame.Time;

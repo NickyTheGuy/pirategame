@@ -32,6 +32,8 @@ Shader "PirateGame/Seascape"
             float4 _HoldBounds, _ProfileStep;
             float _Boarded;
             float4x4 _ToPrize;
+            float4 _PrizeBounds, _PrizeWidths_TexelSize;
+            TEXTURE2D(_PrizeWidths);
             TEXTURE2D(_HoldWidths);
             SAMPLER(sampler_HoldWidths);
             float2 Swirl(float2 p, float t)
@@ -171,12 +173,18 @@ Shader "PirateGame/Seascape"
 
                 #else
                 float3 local = _WorldSpaceCameraPos + input.ray;
-                // The boarded ship moves independently. Keep this cutout inside
-                // the narrowest hull, around its after companionway and shelves.
+                // The second hull moves independently through the entire fight.
                 if (_Boarded > .5)
                 {
                     float3 prize = mul(_ToPrize,float4(local,1)).xyz;
-                    if (abs(prize.x)<1.75 && prize.z> -4.5 && prize.z<2.9 && prize.y> -2.47)
+                    if (_Boarded > 1.5 && prize.y >= _PrizeBounds.z && abs(prize.z)<_PrizeBounds.y)
+                    {
+                        float2 uv = float2(.5+prize.z/(_PrizeBounds.y*2),saturate(prize.y/_PrizeBounds.z));
+                        uv = uv*(1-_PrizeWidths_TexelSize.xy)+.5*_PrizeWidths_TexelSize.xy;
+                        float wide = SAMPLE_TEXTURE2D_LOD(_PrizeWidths,sampler_HoldWidths,uv,0).r;
+                        clip(abs(prize.x)-wide);
+                    }
+                    else if (_Boarded < 1.5 && abs(prize.x)<1.75 && prize.z> -4.5 && prize.z<2.9 && prize.y> -2.47)
                         clip(-1);
                 }
                 float contact = 0;

@@ -311,11 +311,13 @@ namespace PirateGame
             if (solo)
             {
                 crew[LocalId] = JoinDeck(LocalId);
+                StaffPlaytest();
                 if(HasFlag("-wardrobeTest")) StageWardrobe(LocalId);
                 else if(StrapTrial) StageStraps(LocalId);
                 else if(ClothingTrial) StageClothing(LocalId);
                 Debug.Log("Solo voyage started");
                 if(view && HasFlag("-dockTest")) StartCoroutine(DockTest());
+                if(view && HasFlag("-fleetRigTest")) StartCoroutine(FleetRigTest());
                 if(view && HasFlag("-fleetBoard")) StartCoroutine(FleetBoardTest());
                 if(view && HasFlag("-fleetService")) StartCoroutine(FleetServiceTest());
                 if (view && HasFlag("-floodDrill"))
@@ -620,7 +622,7 @@ namespace PirateGame
                 wreck.Speed = wreck.TurnRate = 0;
                 wreck.Slide = Vector2.zero;
                 wreck.Foundering = Mathf.MoveTowards(wreck.Foundering, 1, Time.fixedDeltaTime / PatrolBrig.SinkSeconds);
-                Ocean.Step(ref wreck, Time.fixedDeltaTime, Hull.Water / HullDamage.Capacity, Hull.Heel);
+                Ocean.Step(ref wreck, Time.fixedDeltaTime, Hull.Water / HullDamage.Capacity, Hull.Heel,sailing.Hull);
                 Enemy.Step(this,before,AuthorityFrame,wreck.Canvas,Time.fixedDeltaTime);
             }
             if (!solo && network.IsServer && fleetDrill) FleetDrill();

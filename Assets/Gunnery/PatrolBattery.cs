@@ -54,8 +54,9 @@ namespace PirateGame.Gunnery
 
         readonly Vector3[] ports=new Vector3[Count];
         readonly float[] bearings=new float[Count];
+        readonly float[] reach=new float[Count];
         Vector3 Muzzle(Pose pose, int gun, Vector3 bore) =>
-            pose.position + pose.rotation * (ports[gun] + bore * GunBattery.Reach);
+            pose.position + pose.rotation * (ports[gun] + bore * reach[gun]);
 
         static void StandDown(ref GunBattery.State gun, float dt)
         {
@@ -70,12 +71,14 @@ namespace PirateGame.Gunnery
         {
             var plan=range.Brigs[2*Tier(index)+1].Plan;
             ports[index]=Pivot(index);
+            reach[index]=GunBattery.Reach;
             bearings[index]=Side(index)*90;
             if(plan!=null)
             {
                 if(!gun.Ready || !range.NavalPort(index,out int port,gun.Shot)) return 0;
                 gun.Turn=(uint)port;
                 ports[index]=plan.guns[port].at;
+                reach[index]*=plan.guns[port].scale;
                 if(plan.guns[port].bow) bearings[index]=0;
             }
             var origin = pose.position + pose.rotation * ports[index];
@@ -87,8 +90,8 @@ namespace PirateGame.Gunnery
             Vector3 Aim(float t) => offset + velocity*t - motion*GunCycle.Travel(t) + Vector3.up*GunCycle.Drop(t);
             bool InReach(float t)
             {
-                float reach = GunBattery.Reach + GunCycle.Speed*GunCycle.Travel(t);
-                return Aim(t).sqrMagnitude <= reach*reach;
+                float distance = reach[index] + GunCycle.Speed*GunCycle.Travel(t);
+                return Aim(t).sqrMagnitude <= distance*distance;
             }
 
             float high = .1f;
@@ -134,6 +137,7 @@ namespace PirateGame.Gunnery
             var bore = Quaternion.Euler(-state.Elevation,bearings[index]+state.Traverse,0);
             var axis = bore*Vector3.forward;
             var muzzle = Muzzle(pose,index,axis);
+            if(!FleetSupport.Clear(muzzle,time))return false;
             var motion = (muzzle-Muzzle(prior,index,axis))/dt;
             var velocity = pose.rotation*axis*GunCycle.Speed + motion;
             if (!range.ClearGunLane(Tier(index)*2+1,muzzle,velocity,time,intercept[index])) return false;

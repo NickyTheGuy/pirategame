@@ -20,6 +20,8 @@ namespace PirateGame
         public Vector3 spawn, helm, chest;
         public float[] masts;
         public Vector3[] cannons, rooms;
+        [NonSerialized] FleetSupport support;
+        internal FleetSupport Support=>support??=new FleetSupport(this);
         public float quarter, forecastle, stern, belly;
 
         // Clear of the fitted bays and the foot of the companionway.

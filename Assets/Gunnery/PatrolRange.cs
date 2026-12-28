@@ -354,8 +354,10 @@ namespace PirateGame.Gunnery
             for(int i=0;i<rows.Length;i++)
             {
                 int side=i%2==0 ? -1 : 1;
-                var p=new Vector2(side*(57+i/2*24),69+i/2*54);
-                rows[i]=(p,-side*61,Scale(hulls[i].length/21,hulls[i].beam/6.16f));
+                // Fan out across the two flanks. Even the inshore ends leave
+                // an inspection lane outside the entire patrol's sight circle.
+                var p=new Vector2(side*(130+i/2*55),37+i/2*22);
+                rows[i]=(p,-side*24,Scale(hulls[i].length/21,hulls[i].beam/6.16f));
             }
             return rows;
         }

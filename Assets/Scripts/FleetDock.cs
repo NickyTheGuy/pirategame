@@ -47,6 +47,8 @@ namespace PirateGame
         internal float WaterlineOffset => fitted==null ? 0 : Ocean.Level-fitted.Waterline;
         readonly List<(DockModel ship,Vector3 anchor,Quaternion heading)> exhibits=new();
         internal int DisplayCount => exhibits.Count;
+        readonly FleetExhibition exhibition=new();
+        internal int DisplayCrew=>exhibition.Total;
 
         // One pair at a time, decoded off the main thread. A gap straight ahead
         // leaves the live patrol and its approach lane clear of the displays.
@@ -56,13 +58,15 @@ namespace PirateGame
             for(int i=0;i<9;i++)
             for(int side=-1;side<=1;side+=2)
             {
-                var bytes=DockModel.Source((side<0 ? "B" : "S")+(i+1));
+                var key=(side<0 ? "B" : "S")+(i+1);
+                var bytes=DockModel.Source(key);
                 var job=Task.Run(()=>DockModel.Unpack(bytes));
                 while(!job.IsCompleted) yield return null;
-                var model=new DockModel((side<0 ? "British T" : "Spanish T")+(i+1),job.Result,transform);
+                var model=new DockModel((side<0 ? "British T" : "Spanish T")+(i+1),job.Result,transform,key);
                 model.Root.gameObject.SetActive(false);
                 var berth=Gunnery.PatrolRange.Displays[exhibits.Count];
                 var anchor=new Vector3(berth.at.x,Ocean.Level-model.Waterline,berth.at.y);
+                exhibition.Muster(model,(side<0 ? 0 : 10)+i+1,session.Range);
                 exhibits.Add((model,anchor,Quaternion.Euler(0,berth.heading,0)));
                 yield return null;
             }
@@ -79,7 +83,9 @@ namespace PirateGame
                 if(ship.Root.gameObject.activeSelf!=show) ship.Root.gameObject.SetActive(show);
                 if (!show) continue;
                 ship.Detail(range);
+                if(range<165) ship.Rig.Wave(sea.Time,heading,0);
                 ship.Root.SetPositionAndRotation(p,inverse*heading);
+                exhibition.Show(ship,range);
             }
         }
 
@@ -87,7 +93,7 @@ namespace PirateGame
         {
             if (ship==null && fitted==null) return;
             var next=ship==null ? null : new DockModel(ship.title,
-                DockModel.Unpack(DockModel.Source("P"+ship.tier)),transform);
+                DockModel.Unpack(DockModel.Source("P"+ship.tier)),transform,"P"+ship.tier);
             fitted?.Dispose();
             fitted=next;
             Ship.gameObject.SetActive(ship==null);
@@ -95,31 +101,20 @@ namespace PirateGame
             if (ship==null)
             {
                 ocean.SetTexture("_HoldWidths",holdWidths);
+                ocean.SetVector("_ProfileStep",new Vector4(1f/holdWidths.width,1f/holdWidths.height,0,0));
                 ocean.SetVector("_HoldBounds",new Vector4(DeckLayout.Stern,DeckLayout.Bow,DeckLayout.Hold,0));
                 return;
             }
-            const int cols=192,rows=64;
-            float half=ship.length*.5f;
-            var profile=new Vector4[cols*rows];
-            for(int j=0;j<rows;j++)
-            for(int i=0;i<cols;i++)
-            {
-                float z=Mathf.Lerp(-half,half,i/(cols-1f));
-                float width=ship.HalfWidth(z)-.09f-.30f*j/(rows-1f);
-                profile[cols*j+i]=new Vector4(width,-half+.15f,half-.15f,0);
-            }
-            fittedMask=new Texture2D(cols,rows,TextureFormat.RGBAFloat,false,true)
-                {wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
-            fittedMask.SetPixelData(profile,0);
-            fittedMask.Apply(false,true);
-            ocean.SetTexture("_HoldWidths",fittedMask);
-            ocean.SetVector("_HoldBounds",new Vector4(-half,half,-2.49f,0));
+            fittedMask=FleetWater.Shell(fitted.Probes[0],ship.length,-2.69f);
+            FleetWater.Bind(ocean,fittedMask,"_HoldWidths","_HoldBounds",ship.length,-2.69f);
+            ocean.SetVector("_ProfileStep",new Vector4(1f/fittedMask.width,1f/fittedMask.height,0,0));
         }
 
         void CloseDock()
         {
             foreach(var berth in exhibits) berth.ship.Dispose();
             exhibits.Clear();
+            exhibition.Dispose();
             fitted?.Dispose();
             if(fittedMask) Destroy(fittedMask);
         }
