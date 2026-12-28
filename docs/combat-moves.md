@@ -17,6 +17,7 @@ The director chose a replayable comparison with the existing Tripo crews. Outfit
 | Change service, fine or officer weapon | G |
 | Change strike height on cuts, thrusts and counters | 1, 2, 3 |
 | First person or full body, orbit, zoom | V, A / D, scroll |
+| Follow the selected actor’s right hand, left hand or full body | J or Hands. Use A / D to see around a cuff or nearby fighter |
 | Hide controls, open menu | H, Esc |
 
 ## Coverage and assets
@@ -37,6 +38,14 @@ Use the actual player directory for `PG-Test`. All fifteen files in `CombatStudi
 
 The five guard shapes draw on [Zachary Wylde's 1711 backsword lesson](https://collegiuminarmis.com/wp-content/uploads/2012/12/wylde-backsword.pdf#page=1). The hand precedes the lead foot during the lunge, following [L'Abbat's fencing text, chapter III](https://www.gutenberg.org/files/12135/12135-h/12135-h.htm). The [1764 drill manual, page 9](https://cdn.muzzleloadingforum.com/attach/299/299589-DrillManualOf1764-2167044R.pdf#page=9) is a later comparison for musket support. These sources inform original game choreography. Timing, reach, camera and dramatic responses are artistic choices.
 
+### Hands
+
+Try the opening cut at quarter speed. Pause at the guard and switch outfits and weapon grades. Check the heel of the palm where the thumb meets the cuff, then follow the other hand through a shove. Compare a stock blow, a dropped weapon, a wrist grab, the two hip swaps and surrender.
+
+The original blade contacts drive a second arm solve. For a blade or haft, the rehearsal evaluates the elbow, wrist and handle together at 25 points in the move. It chooses a continuous sequence of grip angles and interpolates it on the playback clock. Grip pressure rises before impact. The thumb and outer fingers separate at different times during a release. The off hand can brace, pinch, cup, seize or spread. All of this runs on the existing crew bones.
+
+The pose studies in [Hand Posing Pirates](https://github.com/MephestoKhaan/HandPosing_Demo), [Godot XR Tools](https://github.com/GodotVR/godot-xr-tools) and [FPS Mode Godot](https://github.com/michel-adelino/fps-mode-godot) informed relative finger motion. [Godot OpenVR FPS](https://github.com/GodotVR/godot_openvr_fps) and [Veloren](https://github.com/veloren/veloren) provided whole-hand attachment and attack timing references. The game uses original grip positions and joint directions fitted to the crew. No external animation files or runtime dependencies are required.
+
 ## Repeatable checks
 
 Use separate writable working directories. Run a graphics player at 16:9 with the launch flags above and add `-motionCheck`. Repeat with `-motionCheck -motionRoster`. Both exit automatically after returning to the menu.
@@ -44,4 +53,5 @@ Use separate writable working directories. Run a graphics player at 16:9 with th
 - The detailed pass samples each action at intervals of at most 1/60 s and checks each visible actor. Strike height has three samples where supported. The roster pass repeats 15 instants per entry and height on every lead outfit, rotating faces and grades. For all 816 combinations of outfit, face and weapon grade, use `-motionCheck -motionMatrix`. Partners change with the lead. Each test uses the same grade on both sides.
 - `PG-Test-fit.csv` records right and left reach fractions and minimum distances in metres from weapon centre lines to the head joint, chest joint, free hand and deck, plus ankle height. The free-hand distance excludes intentional two-handed grips. `PG-Test-crossings.csv` samples the centre lines at the intended meeting times. `PG-Test-lane.csv` records encroachment on walking clearances. Only the partner pushed against the mast or cannon may enter those margins.
 - The checks also exercise selecting a move, seeking, changing rigs and cameras while paused and running, replay and exit. Review the pictures under `Builds` at large and small sizes. These checks cannot prove cloth, scenery, hands or curved edges clear each other between every pair of samples.
+- The log reports wrist deflection and distance from a middle finger joint to the grip axis on held blades and shafts. This catches detached hands and badly misplaced grips. The check uses bone landmarks and does not resolve individual triangles or cloth.
 - The director still owns the feel review, dirty-fighting input, eligibility and interruption rules for finishers, and the consequences of going overboard. Actors reset at the end of a take. No voyage outcome follows.

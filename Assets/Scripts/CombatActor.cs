@@ -8,7 +8,7 @@ namespace PirateGame
 {
     // Dress and re-pose the existing playable skeleton. Only the visible prop is
     // exchanged. A costume or camera change must never start the move again.
-    internal sealed class CombatActor
+    internal sealed partial class CombatActor
     {
         readonly Transform parent;
         readonly PirateModel[] models=new PirateModel[2];
@@ -22,12 +22,14 @@ namespace PirateGame
         internal int Suit {get;private set;}
         internal int Grade;
         internal Transform Head,Chest,Right,Left,Shoulder,OffShoulder,Elbow,OffElbow;
+        internal Transform Pad,OffPad;
         internal float Span,OffSpan;
         Transform collar,offCollar;
         Quaternion upperRest,offUpperRest,lowerRest,offLowerRest;
         readonly Quaternion[][] rest=new Quaternion[2][];
         internal const int Looks=34;
         Transform shown;
+        HandHold originalLeft,originalRight;
         static readonly string[] Roles={"Captain","Gunner","Shipwright","Rifleman"};
         static readonly string[] Grades={"Service","Fine","Officer"};
         internal string GradeName=>Grades[Grade];
@@ -74,6 +76,7 @@ namespace PirateGame
             if(!changed) return;
             var bones=Rig.Clothes.Surface.bones;
             Transform Bone(string name)=>System.Array.Find(bones,t=>t.name==name);
+            Pad=Bone("RightMiddleDistal"); OffPad=Bone("LeftMiddleDistal");
             Head=Bone("Head"); Chest=Bone("UpperChest");
             Right=Bone("RightFoot"); Left=Bone("LeftFoot");
             Shoulder=Bone("RightUpperArm"); OffShoulder=Bone("LeftUpperArm");
@@ -224,6 +227,7 @@ namespace PirateGame
             else left.wrist+=Limit(OffShoulder.position,left.wrist,OffSpan);
             right.wrist+=move;
             if(pose.Air==0) Grip.position+=move;
+            originalRight=right; originalLeft=left;
             Rig.JoinWeapon(true,right);
             Rig.JoinWeapon(false,left);
             Rig.EndRehearsal(pose.Elbow);

@@ -1,0 +1,124 @@
+using System.Collections.Generic;
+using PirateGame.Shipwright;
+using UnityEngine;
+using static PirateGame.CombatMotion;
+using static UnityEngine.Mathf;
+
+namespace PirateGame
+{
+    // Find one continuous roll around the handle for the entire action.
+    // An instantaneous best angle can flip the palm when a cut reverses.
+    // All fittings are in actor space. Clothes and cameras share a curve.
+    internal sealed partial class CombatStage
+    {
+        const int Steps=24, Rolls=33;
+        readonly Dictionary<(int move,float height,int finish),float[,]> fittings=new();
+
+        static float ReadRoll(float[,] fit,int actor,float beat)
+        {
+            float p=Clamp01(beat)*Steps;
+            int i=Min(Steps-1,(int)p);
+            float a=fit[actor,i], b=fit[actor,i+1];
+            float left=.5f*(b-fit[actor,Max(0,i-1)]);
+            float right=.5f*(fit[actor,Min(Steps,i+2)]-a);
+            float u=p-i;
+            return SmoothStep(a,b,u)+u*(1-u)*((1-u)*left-u*right);
+        }
+
+        static float Roll(int i)=>10*(i-16);
+
+        sealed class Fitting
+        {
+            readonly float[,] cost=new float[Steps+1,Rolls];
+            readonly int[,] prev=new int[Steps+1,Rolls];
+            bool needed;
+
+            public void Step(int j,CombatActor actor,in CombatMotion.Pose p)
+            {
+                if(p.Tool is Weapon.Empty or Weapon.Pistol or Weapon.Musket or Weapon.Bottle)
+                {
+                    // Preserve continuity through an open hand during a swap.
+                    for(int i=0;i<Rolls;i++)
+                    {
+                        prev[j,i]=i;
+                        if(j>0) cost[j,i]=cost[j-1,i];
+                    }
+                    return;
+                }
+                needed=true;
+                var shape=CombatActor.HandProfile(p.Tool);
+                var grip=actor.Grip;
+                var frame=grip.rotation*Quaternion.Euler(90,0,0);
+                var center=grip.position;
+                if(p.Air>0)
+                {
+                    frame=p.Facing*p.Steel.Turn*Quaternion.Euler(90,0,0);
+                    center=actor.Rig.PalmAt(true)-frame*HandShape.Load.wrist;
+                }
+                var toGrip=Quaternion.Inverse(frame)*(center-actor.Shoulder.position);
+                var bias=Quaternion.Inverse(frame)*p.Facing*p.Elbow.normalized;
+                float upper=(actor.Shoulder.position-actor.Elbow.position).magnitude;
+                float lower=actor.Span-upper;
+                for(int i=0;i<Rolls;i++)
+                {
+                    float roll=Roll(i);
+                    var q=Quaternion.Euler(0,roll,0);
+                    var palm=q*shape.turn*Vector3.up;
+                    var wrist=toGrip+q*shape.wrist;
+                    var axis=wrist.normalized;
+                    var pole=Vector3.ProjectOnPlane(bias,axis).normalized;
+                    var bend=(.4f*pole-Vector3.ProjectOnPlane(palm,axis)).normalized;
+                    float d=Clamp(wrist.magnitude,.05f,actor.Span*.996f);
+                    float along=Clamp((d*d+lower*lower-upper*upper)/(2*d*lower),-1,1);
+                    var fore=along*axis-Sqrt(Max(0,1-along*along))*bend;
+                    float angle=Vector3.Angle(fore,palm);
+                    float reach=Max(0,wrist.magnitude-actor.Span)*1500;
+                    float guard=Max(0,Abs(roll+12)-66);
+                    float fold=Max(0,angle-54);
+                    float local=angle*angle+6*fold*fold+reach*reach+.069f*roll*roll+
+                        (p.Tool is Weapon.Pike or Weapon.Axe ? 0 : .9f*guard*guard+6*Pow(Max(0,guard-36),2))+
+                        190*(1-Vector3.Dot(pole,bend));
+                    float best=float.MaxValue;
+                    for(int k=Max(0,i-3);k<=Min(Rolls-1,i+3);k++)
+                    {
+                        float delta=roll-Roll(k);
+                        float path=j==0 ? 0 : cost[j-1,k]+1.5f*delta*delta;
+                        if(path<best) { prev[j,i]=k; best=path; }
+                    }
+                    cost[j,i]=local+best;
+                }
+            }
+
+            public void Store(float[,] fit,int row)
+            {
+                if(!needed) return;
+                int k=0;
+                for(int i=1;i<Rolls;i++) if(cost[Steps,i]<cost[Steps,k]) k=i;
+                for(int j=Steps;j>=0;j--) { fit[row,j]=Roll(k); k=prev[j,k]; }
+            }
+        }
+
+        float[,] FitHands()
+        {
+            var key=(Index,Height,Lead.Grade+3*Partner.Grade+9*Third.Grade);
+            if(fittings.TryGetValue(key,out var fit)) return fit;
+            var lead=new Fitting();
+            var partner=new Fitting();
+            var third=new Fitting();
+            float time=Time;
+            for(int j=0;j<=Steps;j++)
+            {
+                Time=.12f+Current.Seconds*j/Steps;
+                Bodies();
+                lead.Step(j,Lead,A);
+                partner.Step(j,Partner,B);
+                third.Step(j,Third,C);
+            }
+            Time=time;
+            fit=new float[3,Steps+1];
+            lead.Store(fit,0); partner.Store(fit,1); third.Store(fit,2);
+            fittings.Add(key,fit);
+            return fit;
+        }
+    }
+}

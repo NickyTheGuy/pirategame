@@ -6,6 +6,8 @@ Start follow-up work from updated `main`. Before merging, verify the pull reques
 
 ## Combat rehearsal · 27 December 2026
 
+The director liked the sword motion and finger curl and flagged the wrist and heel of the palm. The hand pass preserves the blade paths, shares the turn with the elbow and follows either hand with **J**. Use **T** twice and orbit with **A / D** to review the cutlass, stock blow and hip swaps. The director still owns the feel review. Monitor the knuckle guard, cuffs and close contact with another crew member. Private weapons and study projects stay local.
+
 On `codex/combat-motion`, use [the solo move browser](combat-moves.md) to compare a single loop across crew, weapons and camera angles. The director chose to preserve the duel rules and keep the same move playing through each change. Try **Read the point** first. The director owns the timing and contact review, including close holds and the rail. Dirty-fighting input and live finisher rules remain open.
 
 ## Reloads · 27 December 2026

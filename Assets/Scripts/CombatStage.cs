@@ -72,11 +72,13 @@ namespace PirateGame
             if(Current.Action==Kind.Double) Third.Intercept(Lead.Edge(.5f),meet,C.Elbow);
         }
 
-        internal void Draw(bool aim=true)
+        Vector3 anchor;
+        float yaw;
+        void Bodies()
         {
             Sample(Current,Seconds,Height,out A,out B,out C);
-            var anchor=new Vector3(0,0,-3.135f);
-            float yaw=180;
+            anchor=new Vector3(0,0,-3.135f);
+            yaw=180;
             switch(Current.Action)
             {
                 case Kind.Mast: anchor.z=-1.63f; yaw=0; break;
@@ -102,9 +104,32 @@ namespace PirateGame
             Partner.Sample(B);
             Third.Sample(C);
             CrossWeapons();
+        }
+
+        internal void Draw(bool aim=true)
+        {
+            var fit=FitHands();
+            Bodies();
+            float beat=Seconds/Current.Seconds;
+            Lead.Hands(A,Current,beat,true,ReadRoll(fit,0,beat));
+            Partner.Hands(B,Current,beat,false,ReadRoll(fit,1,beat));
+            Third.Hands(C,Current,beat,false,ReadRoll(fit,2,beat));
             if(!aim) return;
             bool pair=B.Tool!=Weapon.Empty;
-            if(First)
+            if(HandView!=0)
+            {
+                var actor=Selected;
+                if(!actor.Grip.gameObject.activeSelf) actor=Lead;
+                bool right=HandView==1;
+                var wrist=actor.Rig.PalmAt(right);
+                var center=wrist+.079f*actor.Rig.PalmAxis(right);
+                float yawOffset=(right ? Azimuth : -Azimuth);
+                var offset=actor.Model.Root.rotation*Quaternion.Euler(0,yawOffset,0)*new Vector3(0,.112f,.45f)*Zoom;
+                camera.transform.SetPositionAndRotation(center+offset,Quaternion.LookRotation(-offset));
+                camera.fieldOfView=43;
+                camera.nearClipPlane=.012f;
+            }
+            else if(First)
             {
                 // The eye follows the hips and head without multiplying the
                 // animated neck roll into the look direction.

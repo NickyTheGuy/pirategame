@@ -65,6 +65,13 @@ namespace PirateGame.Shipwright
                     if(open.sqrMagnitude>.02f) pole=open.normalized;
                 }
                 if(pole.sqrMagnitude<.5f) pole=Vector3.ProjectOnPlane(-upper.root.up,axis).normalized;
+                if(hold.action.form!=Grasp.None && hold.action.form!=Grasp.Free)
+                {
+                    var desired=Vector3.ProjectOnPlane(-(hold.turn*Vector3.up),axis);
+                    // Draw the elbow under the heel of the palm. Near full
+                    // extension the bend circle shrinks naturally to zero.
+                    pole=(pole*.4f+desired).normalized;
+                }
                 float scale=Mathf.Max(1,d/(a+b));
                 a*=scale;b*=scale;
                 float along=Mathf.Clamp((a*a-b*b+d*d)/(2*d),-a,a);
@@ -73,6 +80,13 @@ namespace PirateGame.Shipwright
                 // Share pronation over the arm. Applying the whole turn at
                 // the elbow can collapse the skin when the palm faces up.
                 var lower=target-elbow;
+                var action=hold.action;
+                if(action.form==Grasp.Free || hold.open>0 && action.form!=Grasp.None)
+                {
+                    var alignedHand=Quaternion.FromToRotation(hold.turn*Vector3.up,lower)*hold.turn;
+                    hold.turn=Quaternion.Slerp(hold.turn,alignedHand,
+                        action.form==Grasp.Free ? 1-action.brace : hold.open);
+                }
                 var neutral=Quaternion.FromToRotation(hand.position-fore.position,lower)*fore.rotation;
                 var aligned=Quaternion.FromToRotation(hold.turn*Vector3.up,lower)*hold.turn*foreInHand;
                 var twist=Vector3.SignedAngle(neutral*Vector3.forward,aligned*Vector3.forward,lower);
@@ -85,6 +99,7 @@ namespace PirateGame.Shipwright
                 // Limit cloth twist without limiting the wrist or its fingers.
                 var roll=watchFrame ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
                     Quaternion.AngleAxis(-.27f*twist,lower)*aligned;
+                if(action.form!=Grasp.None) roll=Quaternion.AngleAxis(-.12f*twist,lower)*aligned;
                 fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
                 fingers.Close(hold);
@@ -382,6 +397,7 @@ namespace PirateGame.Shipwright
             var s=sleeves[right ? 0 : 1];
             return s.active ? Vector3.Distance(s.hand.position,s.target) : 0;
         }
+        internal Vector3 PalmAxis(bool right) => sleeves[right ? 0 : 1].hand.up;
         internal Vector3 PalmAt(bool right) => sleeves[right ? 0 : 1].hand.position;
 
         // Keep separate baked meshes for simultaneous ship inspection draws.

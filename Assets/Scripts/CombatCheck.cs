@@ -19,7 +19,8 @@ namespace PirateGame
         {
             var end=new WaitForEndOfFrame();
             int total=0,poses=0;
-            float worst=0;
+            float worst=0,closest=1,farthest=0,bend=0,offBend=0;
+            int pads=0;
             bool matrix=HasFlag("-motionMatrix");
             bool full=matrix || HasFlag("-motionRoster");
             int looks=matrix ? CombatActor.Looks*8*3 : full ? CombatActor.Looks : 1;
@@ -90,6 +91,23 @@ namespace PirateGame
                         worst=Mathf.Max(worst,gap);
                         var wrist=rig.PalmAt(true);
                         var free=rig.PalmAt(false);
+                        bend=Mathf.Max(bend,Vector3.Angle(wrist-actor.Elbow.position,rig.PalmAxis(true)));
+                        offBend=Mathf.Max(offBend,Vector3.Angle(free-actor.OffElbow.position,rig.PalmAxis(false)));
+                        // Independent of the IK target. A seated wrist can still
+                        // leave the middle finger floating off its handle.
+                        void CheckPad(Transform pad,float along)
+                        {
+                            var q=actor.Grip.InverseTransformPoint(pad.position);
+                            float distance=Mathf.Sqrt(q.x*q.x+q.y*q.y);
+                            if(!(distance>.009f && distance<.065f && Mathf.Abs(q.z-along)<.062f))
+                                throw new System.Exception($"PG-Test finger off handle {m.Name} {i} actor {row} {q:F4}");
+                            closest=Mathf.Min(closest,distance);
+                            farthest=Mathf.Max(farthest,distance);
+                            pads++;
+                        }
+                        if(p.Air==0 && p.Release==0 && (p.Tool==Weapon.Cutlass || p.Tool>=Weapon.Rapier))
+                            CheckPad(actor.Pad,0);
+                        if(p.Tool==Weapon.Pike) CheckPad(actor.OffPad,.496f);
                         void Min(int n,float value)=>data[row,n]=Mathf.Min(data[row,n],value);
                         data[row,0]=Mathf.Max(data[row,0],(wrist-actor.Shoulder.position).magnitude/actor.Span);
                         data[row,1]=Mathf.Max(data[row,1],(free-actor.OffShoulder.position).magnitude/actor.OffSpan);
@@ -194,6 +212,16 @@ namespace PirateGame
                 throw new System.Exception("PG-Test paused comparison");
             Click(1046,34); Click(642,612);
             if(Vector3.Distance(s.Lead.Grip.position,point)>.001f) throw new System.Exception("PG-Test scrub drift");
+            Click(1046,80);
+            if(s.HandView!=1 || !s.Paused || s.Time!=frozen) throw new System.Exception("PG-Test grip camera");
+            yield return end; view.Capture("PG-Test-RightHand",Screen.width);
+            yield return null;
+            Click(1046,80);
+            if(s.HandView!=2 || s.First || s.Time!=frozen) throw new System.Exception("PG-Test off hand camera");
+            yield return end; view.Capture("PG-Test-LeftHand",Screen.width);
+            yield return null;
+            Click(1046,80);
+            if(s.HandView!=0 || s.Index!=85) throw new System.Exception("PG-Test hand camera exit");
             Click(63,612);
             s.Time+=.015f;
             Click(940,612); Click(1046,34);
@@ -202,6 +230,7 @@ namespace PirateGame
             Click(135,612);
             if(s.Time!=0 || s.Paused) throw new System.Exception("PG-Test replay");
             Debug.Log("PG-Test browse, scrub, switch rig, grade, view and replay passed");
+            Debug.Log($"PG-Test hand landmarks {pads} radii {closest*1000:F1}-{farthest*1000:F1} mm, peak wrist turn {bend:F1} / {offBend:F1}");
             Debug.Log($"PG-Test combat passed {s.Moves.Count} moves, {total} samples, {poses} actors, {looks} looks, wrist {1000*worst:F3} mm");
         }
     }

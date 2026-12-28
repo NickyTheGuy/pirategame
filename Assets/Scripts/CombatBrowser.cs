@@ -45,7 +45,10 @@ namespace PirateGame
         CombatActor Selected=>focus==1 ? Partner : focus==2 ? Third : Lead;
         void Suit(int dir)=>Selected.Dress(Selected.Suit+dir,Selected.Face);
         void Identity(int dir)=>Selected.Dress(Selected.Suit,Selected.Face+dir);
-        void Viewpoint() { First=!First; browsing=false; }
+        // Follow the selected actor's hand without seeking or stopping the loop.
+        internal int HandView;
+        void Viewpoint() { HandView=0; First=!First; browsing=false; }
+        void InspectHand() { First=browsing=false; HandView=(HandView+1)%3; }
         void Restart() { Time=0; Paused=false; }
         void Rate()=>Speed=Speed==1 ? .5f : Speed==.5f ? .25f : 1;
         internal void Controls(Keyboard k,float dt)
@@ -59,6 +62,7 @@ namespace PirateGame
             if(k.rKey.wasPressedThisFrame) Restart();
             if(k.spaceKey.wasPressedThisFrame) Paused=!Paused;
             if(k.vKey.wasPressedThisFrame) Viewpoint();
+            if(k.jKey.wasPressedThisFrame) InspectHand();
             if(k.tKey.wasPressedThisFrame) Rate();
             if(k.cKey.wasPressedThisFrame) Suit(k.shiftKey.isPressed ? -1 : 1);
             if(k.fKey.wasPressedThisFrame) Identity(k.shiftKey.isPressed ? -1 : 1);
@@ -211,6 +215,8 @@ namespace PirateGame
             if(Button(x+946,y+6,68,"Face")) Identity(1);
             if(Button(x+1016,y+6,96,Selected.GradeName,true)) Selected.Grade=(Selected.Grade+1)%3;
             if(browsing) IndexPanel(x,h);
+            else if(Button(x+970,64,144,HandView==1 ? "Right hand   J" : HandView==2 ? "Left hand   J" : "Hands   J",HandView!=0))
+                InspectHand();
             for(int i=drawn;i<widgets.Count;i++) widgets[i].enabled=false;
         }
 
