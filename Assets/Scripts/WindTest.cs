@@ -253,6 +253,9 @@ namespace PirateGame
         {
             helmTest = false;
             var panel = GetComponent<VoyageMenu>().DeveloperControls;
+            Verify(DeveloperPanel.TitleIcon(true) == new Rect(6,6,16,16) &&
+                DeveloperPanel.TitleIcon(false) == new Rect(DeveloperPanel.Width-22,6,16,16),
+                "six point insets on both title buttons");
             if (Application.isBatchMode)
             {
                 InputSystem.AddDevice<Keyboard>();
@@ -299,7 +302,7 @@ namespace PirateGame
             void Click(float x,float y) => panel.Handle(Point(x,y),Point(x,y),true,true);
             float start = panel.Start, end = start+DeveloperPanel.Track;
             // Click the expected visual positions independently of the layout code.
-            const float power = 98, bearing = 127, check = 173, damage = 202, reset = DeveloperPanel.Width-19;
+            const float power = 98, bearing = 127, check = 173, damage = 202, inset = 14, reset = DeveloperPanel.Width-inset;
             SetPracticeHits(0);
             Click(start,power);
             Verify(WindStrength==0, "minimum wind");
@@ -340,23 +343,23 @@ namespace PirateGame
                 yield return Capture("DeveloperScrolled");
                 for (int i=0; i<8; ++i) panel.Handle(over,null,false,true,120);
             }
-            panel.Handle(Point(reset,17), Point(reset,17), false, true);
+            panel.Handle(Point(reset,inset), Point(reset,inset), false, true);
             panel.Handle(Point(start,check), null, true, true);
-            panel.Handle(Point(reset,17), Point(reset,17), false, true);
-            panel.Handle(Point(reset,17), null, false, false);
-            panel.Handle(Point(reset,17), null, true, true);
+            panel.Handle(Point(reset,inset), Point(reset,inset), false, true);
+            panel.Handle(Point(reset,inset), null, false, false);
+            panel.Handle(Point(reset,inset), null, true, true);
             Verify(WindStrength==1 && Hull.PracticeHits==7, "dragging off or losing focus cancels reset");
             yield return Capture("DeveloperPanel");
             Hull.Hit(19,-2,2,55);
             Hull.ReadWater(20);
-            Click(reset,17);
+            Click(reset,inset);
             Verify(WindStrength==SeaWind.Default.Strength && WindBearing==SeaWind.Default.Bearing &&
                 Hull.PracticeHits==0 && Hull.Cuts.Count==0 && Hull.Water==0 && Hull.Integrity==100 &&
                 !DebugShotGuide && Melee.Hitstop && Melee.Flesh && Melee.Buffer && !ShowFps && DeveloperOpen && Piloting,
                 "reset all options including mixed practice and combat damage");
             var dry = Hull;
             Hull.ReadWater(5);
-            Click(reset,17);
+            Click(reset,inset);
             Click(end,damage);
             Verify(Hull==dry && Hull.Water==5 && Hull.PracticeHits==0,
                 "reset without simulated damage leaves real water alone and hides the slider");
@@ -375,7 +378,7 @@ namespace PirateGame
             Click(start,Mathf.Min(514,bottom));
             Verify(ShowFps, "show FPS with damage off");
             for (int i=0; i<8; ++i) panel.Handle(over,null,false,true,120);
-            Click(19,17);
+            Click(inset,inset);
             Verify(!DeveloperOpen && Piloting, "close developer options");
             yield return new WaitForSeconds(.6f);
             yield return Capture("DeveloperFPS");
@@ -386,7 +389,7 @@ namespace PirateGame
             yield return Capture("DeveloperDamageFPS");
             yield return Shortcut();
             Verify(DeveloperOpen && Hull.PracticeHits==1, "reopen with current hit count");
-            CheckPointer(Point(19,17));
+            CheckPointer(Point(inset,inset));
             var sliderPoint = Point(start+36,bearing);
             if (Application.isBatchMode) InputSystem.QueueDeltaStateEvent(mouse.position,sliderPoint);
             else mouse.WarpCursorPosition(sliderPoint);
@@ -400,7 +403,7 @@ namespace PirateGame
             Hull.ReadWater(Shipwright.HullDamage.Capacity-.1f);
             yield return new WaitForSeconds(1);
             Verify(Hull.Lost && !Piloting && sailing.Ship.Foundering>0, "full hold releases the wheel");
-            Click(reset,17);
+            Click(reset,inset);
             yield return new WaitForSeconds(.2f);
             Verify(!Hull.Lost && Hull.Water==0 && Hull.Cuts.Count==0 && sailing.Ship.Foundering==0 &&
                 !chase && eyes.fieldOfView==Options.Fov, "reset leaves the wreck camera on a dry deck");

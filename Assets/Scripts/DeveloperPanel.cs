@@ -138,8 +138,8 @@ namespace PirateGame
             if (p.x < 0 || p.x > Width || p.y < 0 || p.y > height) return None;
             if (p.y < Header)
             {
-                if (p.x < 36) return Close;
-                if (p.x > Width-36) return Reset;
+                if (p.x < Header) return Close;
+                if (p.x > Width-Header) return Reset;
                 return Title;
             }
             if (p.y < ContentTop) return None;
@@ -248,10 +248,17 @@ namespace PirateGame
             Fill(x-5,y-5,10,10,Color.white,5);
         }
 
-        void Button(int id,float x,Texture2D icon)
+        internal static Rect TitleIcon(bool close)
         {
-            if (Hit(pointer) == id) Fill(x-12,Header/2-12,24,24,Hover,12);
-            GUI.DrawTexture(Box(x-8,Header/2-8,16,16),icon);
+            const float size = 16, inset = (Header-size)/2;
+            return new Rect(close ? inset : Width-inset-size, inset, size, size);
+        }
+
+        void Button(int id, Texture2D icon)
+        {
+            var r = TitleIcon(id == Close);
+            if (Hit(pointer) == id) Fill(r.center.x-12,r.center.y-12,24,24,Hover,12);
+            GUI.DrawTexture(Box(r.x,r.y,r.width,r.height),icon);
         }
 
         internal void Draw()
@@ -272,8 +279,8 @@ namespace PirateGame
             Graphics.DrawTexture(new Rect(bounds.x-padding,bounds.y-padding,
                 bounds.width+2*padding,bounds.height+2*padding),Texture2D.whiteTexture,frame);
             Text(38,Header/2,Width-76,"Developer Options",TextAnchor.MiddleCenter,14,true);
-            Button(Close,19,closeIcon);
-            Button(Reset,Width-19,resetIcon);
+            Button(Close,closeIcon);
+            Button(Reset,resetIcon);
             int hover = Hit(pointer);
             if (overflow > 0)
                 Fill(Width-7,ThumbTop,3,thumbHeight,hover == Scrollbar || drag == Scrollbar ? Color.white : Line,1.5f);

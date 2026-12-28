@@ -4,6 +4,12 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Background menu checks · 28 December 2026
+
+The director requested [background checks](settings.md#background-checks-on-mac) that can run in parallel. The Mac runner passed both Settings sizes and relaunches, Developer Options with virtual input, all seven Scene destinations and deck audio routing. The title bar is 28 points tall with six points of space around each 16-point icon. The Scene menu shows F6 beside its current destination.
+
+In a 900 × 432 window before the final icon repositioning, the physical pointer returned one pixel left and two pixels high after clicking Close. The final geometry and virtual pointer passed. The panel maintainer can check the new spacing and physical pointer in the next windowed playtest.
+
 ## Player settings · 28 December 2026
 
 Open [Settings](player-settings.png) from the title screen or pause menu. Lower World, leave Crew up, then resume. The director chose Crew for voices and vocal reactions only. World covers the other sounds. Personal settings persist on this computer. VSync takes priority over the frame limit.
