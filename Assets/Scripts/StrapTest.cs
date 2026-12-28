@@ -1,0 +1,269 @@
+using System.Collections;
+using PirateGame.Shipwright;
+using UnityEngine;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        static bool StrapTrial => HasFlag("-strapTest") || HasFlag("-strapDrill");
+
+        // Test supplies only. Keep the ordinary starting pair, chest and economy intact.
+        void StageStraps(ulong id)
+        {
+            var bag=crew[id].Bag;
+            void Give(Inventory target,int slot,Item kind)
+            {
+                Verify(Inventory.Move(Inventory.Parcel(new Stack(kind)),0,target,slot),"place "+kind);
+            }
+            int belt=Inventory.Accessories;
+            Give(bag,FreePack+1,Item.FourStrap);
+            Verify(Inventory.Move(bag,FreePack+1,bag,belt),"exchange the original sling");
+            Give(bag,FreePack,Item.SingleStrap);
+            Give(bag,FreePack+2,Item.TripleStrap);
+            Give(bag,7,Item.Flintlock);
+            Give(bag,8,Item.FineFlintlock);
+            // Clothes now arrive with the initial loadout.
+            if(Hands.Roster.Count!=0) return;
+            for(int i=0;i<2;i++)
+            {
+                Hands.Apply(CrewAction.Hire,Hands.Offers[i].Id,id);
+                var other=Hands.Roster[i].Bag;
+                EmptyTrialClothes(other);
+                Give(other,belt,i==0 ? Item.TripleStrap : Item.SingleStrap);
+                Give(other,5,Item.OfficerFlintlock);
+                if(i==0) Give(other,7,Item.Flintlock);
+            }
+            Watch.Sync(Hands,Battery,Hull);
+        }
+
+        static void StrapRules()
+        {
+            var bag=Inventory.Hire();
+            var sizes=new[]{Item.SingleStrap,Item.PistolHolster,Item.TripleStrap,Item.FourStrap};
+            var pistols=new[]{Item.OfficerFlintlock,Item.FineFlintlock,Item.Flintlock};
+            const int belt=Inventory.Accessories;
+            for(int n=1;n<=4;n++)
+            {
+                var item=Inventory.Parcel(new Stack(sizes[n-1]));
+                Verify(Inventory.Move(item,0,bag,belt) && bag.KeyCount==5+n,"strap capacity");
+                for(int i=0;i<4;i++)
+                {
+                    var gun=Inventory.Parcel(new Stack(pistols[i%3],1,i==0));
+                    Verify(Inventory.Move(gun,0,bag,5+i)==(i<n),"pistol capacity");
+                }
+                for(int i=0;i<n;i++)
+                {
+                    Verify(Inventory.Seated(bag.Stowed(),i)==pistols[i%3],"finish");
+                    Verify(Inventory.Seated(bag.Stowed(5+i),i)==Item.Empty,"drawn seat");
+                }
+                var smaller=Inventory.Parcel(new Stack(Item.SingleStrap));
+                Verify(!Inventory.Move(smaller,0,bag,belt+1) && !Inventory.Move(bag,belt,item,0),"no stacking or loss");
+                if(n>1) Verify(!Inventory.Move(smaller,0,bag,belt),"unsafe downgrade");
+                for(int i=n-1;i>0;i--) Verify(Inventory.Move(bag,5+i,item,i),"unload upper slot");
+                if(n>1) Verify(Inventory.Move(smaller,0,bag,belt) && bag.KeyCount==6,"safe downgrade");
+                Verify(bag[5].Spent && Inventory.Move(bag,5,item,4) && Inventory.Move(bag,belt,item,0)
+                    && bag.KeyCount==5 && bag.Stowed()==0,"preserve spent charge and remove");
+            }
+        }
+
+        static void CheckVisibleStrap(PirateModel model,ushort word)
+        {
+            var rack=model.Wardrobe.GetComponent<PG.CrewBases1710.PistolSling>();
+            Verify(rack && rack.Appearance==word && rack.Leather && rack.Leather.enabled,"02U sling visible");
+            for(int i=0;i<rack.Capacity;i++)
+            {
+                Item item=Inventory.Seated(word,i);
+                var parts=rack.Seat(i).GetComponentsInChildren<MeshRenderer>();
+                Verify((parts.Length>0)==(item!=Item.Empty),"02U occupied case "+i);
+                foreach(var r in parts)
+                    Verify(r.enabled && r.sharedMaterial.GetTexture("_Grain").name==ItemArt.FirearmAsset(item),
+                        "02U finish "+i);
+            }
+        }
+
+        IEnumerator StrapTest()
+        {
+            float until=Time.realtimeSinceStartup+60;
+            while((Bag==null || !CrewReady || Hands.Roster.Count!=2 || (!solo && crew.Count<2)) &&
+                Time.realtimeSinceStartup<until) yield return null;
+            Verify(Bag!=null && Bag.KeyCount==9 && Hands.Roster.Count==2,"strap drill ready");
+            yield return new WaitForSeconds(.8f);
+            StrapRules();
+            var hire=Hands.Roster[0];
+            Verify((hire.Strap&7)==3 && Inventory.Seated(hire.Strap,1)==Item.Empty &&
+                Inventory.Seated(hire.Strap,2)==Item.Flintlock,"hire shows actual gaps");
+            if(view) Verify(displayHands.Body(0).WornStrap==hire.Strap,"hire wears its own strap");
+            if(view) CheckVisibleStrap(displayHands.Body(0),hire.Strap);
+            if(!solo)
+            {
+                bool owner=Owns(hire);
+                // Two seats carry the same grade. Verify the exact vacated case, not just a count.
+                if(owner) yield return new WaitForSecondsRealtime(2);
+                IEnumerator MoveForTest(int from,int to)
+                {
+                    int revision=Bag.Revision;
+                    Verify(MoveItem(from,to),"requested live harness change");
+                    while(waitingMove && Time.realtimeSinceStartup<until) yield return null;
+                    Verify(!waitingMove && Bag.Revision>revision,"accepted live harness change");
+                }
+                for(int capacity=4;capacity>=1;capacity--)
+                {
+                    if(owner && capacity<4)
+                    {
+                        Verify(OpenInventory(false),"open harness pack");
+                        yield return MoveForTest(Inventory.BaseKeys+capacity,FreePack+2+capacity);
+                        yield return MoveForTest(FreePack+capacity-1,Inventory.Accessories);
+                        Verify(Bag.KeyCount==Inventory.BaseKeys+capacity,"equipped smaller sling");
+                        CloseInventory();
+                        yield return new WaitForSecondsRealtime(.75f);
+                    }
+                    for(int key=Inventory.BaseKeys+capacity-1;key>=Inventory.BaseKeys;key--)
+                    {
+                        if(owner)
+                        {
+                            Equip(key);
+                            yield return new WaitForSecondsRealtime(1.65f);
+                            Equip(key);
+                            yield return new WaitForSecondsRealtime(1.35f);
+                            continue;
+                        }
+                        var mate=crew[hire.Owner];
+                        Verify(hire.Bag.Used(0,Inventory.Personal)==0,"public loadout only");
+                        foreach(bool drawn in new[]{true,false})
+                        {
+                            int mask=(1<<(3+2*capacity))-8;
+                            ushort expected=(ushort)((Bag.Stowed(drawn ? key : -1)&mask)|capacity);
+                            while(mate.Strap!=expected && Time.realtimeSinceStartup<until) yield return null;
+                            yield return new WaitForSecondsRealtime(.24f);
+                            Verify(mate.Strap==expected,"replicated seat "+key+" drawn "+drawn);
+                            if(view)
+                            {
+                                var rig=mate.Figure.Rig;
+                                Verify(rig.WornStrap==expected && (mate.Display!=null && mate.Display.Visible)==drawn,
+                                    "remote hand and sling "+key);
+                                Verify(rig.Wardrobe.Joined(true)==drawn,"grip and 02U wrist "+key);
+                                CheckVisibleStrap(rig,expected);
+                                var root=rig.Root;
+                                string label=(drawn?"DrawnFromHarness":"BackInHarness")+(key==8?"":capacity+"-Key"+Inventory.KeyLabel(key));
+                                CrewPlaytest.Picture(view,label,root.TransformPoint(-.69f,1.44f,1.65f),
+                                    root.TransformPoint(0,1.24f,.15f),1920);
+                            }
+                            Debug.Log("PG-Test sling "+capacity+" peer slot "+Inventory.KeyLabel(key)+(drawn?" drawn":" holstered"));
+                        }
+                    }
+                }
+                Debug.Log("Network straps passed, owner "+owner);
+                Application.Quit();
+                yield break;
+            }
+            Verify(view && OpenInventory(false),"open strap pack");
+            var target=new RenderTexture(1920,1080,24);
+            target.Create();
+            inventorySettings.targetTexture=target;
+            yield return RefitPlaytest.Capture(target,"StrapPack");
+            Verify(!MoveItem(FreePack+2,Inventory.Accessories),"refuse occupied slot 0");
+            var small=new RenderTexture(960,540,24);
+            small.Create();
+            inventorySettings.targetTexture=small;
+            yield return RefitPlaytest.Capture(small,"StrapSmall");
+            inventorySettings.targetTexture=null;
+            target.Release(); Destroy(target);
+            small.Release(); Destroy(small);
+            CloseInventory();
+            for(int i=5;i<=8;i++)
+            {
+                Equip(i);
+                yield return new WaitForSeconds(.45f);
+                Verify(Equipped==i && crew[LocalId].Key==i && crew[LocalId].Display.Visible,"draw "+i);
+                Equip(i);
+                yield return new WaitForSeconds(.15f);
+                Verify(Equipped<0 && crew[LocalId].Key<0,"return "+i);
+            }
+            var outfits=new ushort[5];
+            outfits[4]=Bag.Stowed();
+            Verify(OpenInventory(false),"swap sling");
+            for(int n=3;n>0;n--)
+            {
+                Verify(MoveItem(5+n,FreePack+2+n) && MoveItem(FreePack+n-1,Inventory.Accessories),"downsize sling");
+                outfits[n]=Bag.Stowed();
+            }
+            CloseInventory();
+            var actor=view.MakeSailor(2,new Vector3(.55f,0,-1.46f));
+            actor.Root.rotation=Quaternion.Euler(0,196,0);
+            void Shot(PirateModel rig,string name,Vector3 from,Vector3 at)
+            {
+                CrewPlaytest.Picture(view,name,rig.Root.TransformPoint(from),rig.Root.TransformPoint(at),1920);
+            }
+            var frame=new WaitForEndOfFrame();
+            for(int n=1;n<=4;n++)
+            {
+                actor.Rig.Dress(0,outfits[n]);
+                actor.Rig.MovePlayer(Vector3.zero,false);
+                yield return frame;
+                Verify(actor.Rig.WornStrap==outfits[n],"bind player strap "+n);
+                CheckVisibleStrap(actor.Rig,outfits[n]);
+                Shot(actor.Rig,"Strap"+n,new Vector3(.22f,1.38f,1.23f),new Vector3(0,1.24f,0));
+            }
+            actor.Rig.Dress(0,4);
+            yield return frame;
+            CheckVisibleStrap(actor.Rig,4);
+            Shot(actor.Rig,"EmptyStrap",new Vector3(.38f,1.51f,1.16f),new Vector3(0,1.22f,0));
+            // Keep the full stride in view, clear of the sea chest.
+            actor.Root.position=new Vector3(0,0,-5.15f);
+            actor.Root.rotation=Quaternion.Euler(0,175,0);
+            actor.Rig.Dress(15,outfits[4]);
+            actor.Rig.MovePlayer(Vector3.zero,false,lowered:DeckLayout.CrouchDrop);
+            yield return frame;
+            var joints=actor.Rig.Root.GetComponentsInChildren<Transform>();
+            Vector3 Joint(string name) => actor.Rig.Root.InverseTransformPoint(System.Array.Find(joints,t=>t.name==name).position);
+            void CheckKnees()
+            {
+                foreach(var suffix in new[]{"L","R"})
+                {
+                    var hip=Joint("Leg"+suffix);
+                    var knee=Joint("Shin"+suffix);
+                    Verify(knee.x*Mathf.Sign(hip.x)>Mathf.Abs(hip.x),"knee outside hip on "+suffix+" at "+knee);
+                }
+            }
+            CheckKnees();
+            Shot(actor.Rig,"StrapAtRest",new Vector3(.5f,.9f,2.24f),new Vector3(0,.62f,0));
+            for(int i=0;i<12;i++)
+            {
+                actor.Rig.MovePlayer(Vector3.forward*.04f,false,lowered:DeckLayout.CrouchDrop);
+                yield return frame;
+            }
+            Shot(actor.Rig,"StrapCrouch",new Vector3(-.79f,1.0f,1.34f),new Vector3(0,.78f,0));
+            for(int i=0;i<24;i++)
+            {
+                actor.Rig.MovePlayer(Vector3.forward*.036f,false,lowered:DeckLayout.CrouchDrop);
+                yield return frame;
+                CheckKnees();
+                if(i%4==0) Shot(actor.Rig,"Knees"+i,new Vector3(.16f,.82f,2.24f),new Vector3(0,.62f,0));
+            }
+            actor.Rig.Dress(0,0);
+            Destroy(actor.Root.gameObject);
+            for(int i=0;i<4;i++)
+            {
+                var model=new PirateModel(i,transform,i+1);
+                model.Root.SetPositionAndRotation(new Vector3(.55f,0,-1.46f),Quaternion.Euler(0,196,0));
+                for(int n=1;n<=4;n++)
+                {
+                    model.Dress(15,outfits[n]);
+                    model.Pose(TaskAtSea.Walk,1+n*.2f,.1f);
+                    yield return frame;
+                    Verify(model.WornStrap==outfits[n],"hire binding");
+                    CheckVisibleStrap(model,outfits[n]);
+                }
+                Shot(model,"StrapCrew"+i,new Vector3(.46f,1.41f,1.35f),new Vector3(0,1.21f,0));
+                model.Dress(0,4);
+                model.Pose(TaskAtSea.Repair,1,.2f);
+                yield return frame;
+                Shot(model,"EmptyCrew"+i,new Vector3(-.64f,1.44f,1.34f),new Vector3(0,1.15f,0));
+                Destroy(model.Root.gameObject);
+            }
+            Debug.Log("Pistol straps passed");
+            Application.Quit();
+        }
+    }
+}

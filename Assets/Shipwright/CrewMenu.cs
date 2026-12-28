@@ -67,7 +67,7 @@ namespace PirateGame.Shipwright
                 for(int i=0;i<3;i++)
                     if (Inside(x,y,954,390+78*i,350,65)) return Job+i;
                 if (Inside(x,y,954,697,350,62) && Focus.Eligible) return Promote;
-                if (Inside(x,y,43,713,269,51)) return Release;
+                if (!Focus.NeedsUnloading && Inside(x,y,43,713,269,51)) return Release;
             }
             return -1;
         }
@@ -184,7 +184,8 @@ namespace PirateGame.Shipwright
                 c.Text(177,275+List.Count*Stride,16,free+(free==1?" open berth":" open berths"),Muted,false,true);
             }
             ButtonFace(c,hiring?NewFaces:Release,43,713,269,51,
-                hiring?"Meet new recruits":confirm?"Confirm dismissal":"Dismiss "+Focus.Name,true,false,confirm,17);
+                hiring?"Meet new recruits":Focus.NeedsUnloading?"Empty inventory first":confirm?"Confirm dismissal":"Dismiss "+Focus.Name,
+                hiring || !Focus.NeedsUnloading,false,confirm,17);
             if (figure.Zoom<1.06f)
             {
                 c.Shape(0xB66B36,484,700,544,681,699,681,790,698,743,712,553,719);

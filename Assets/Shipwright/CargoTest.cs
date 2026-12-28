@@ -28,6 +28,7 @@ namespace PirateGame
             // The final combat tick clears each defeated guard's attack.
             stabs=new Strike[Range.Watch[ship].Length];
             attackers=new ulong[stabs.Length];
+            defence=new Defender[stabs.Length];
             for(int i=0;i<stabs.Length;i++) Range.Watch[ship][i].Health.Damage(100);
             System.Array.Clear(advance,0,advance.Length);
             foreach(var pair in crew)
@@ -114,7 +115,7 @@ namespace PirateGame
             if(!first.Empty) Verify(TakeGood(0),"race for the same planks");
             while((waitingMove || !OpenCargo.Contents[0].Empty) && Time.realtimeSinceStartup<until) yield return null;
             Verify(!waitingMove && OpenCargo.Contents[0].Empty && OpenCargo.Contents[1].Kind==Item.Linen &&
-                (Bag[7].Empty || Bag[7].Kind==Item.Planks && Bag[7].Count==first.Count),"shared withdrawal");
+                (Bag[FreePack].Empty || Bag[FreePack].Kind==Item.Planks && Bag[FreePack].Count==first.Count),"shared withdrawal");
             int before=CountWood(Bag);
             Debug.Log("Network cargo planks "+before);
             Verify(!BreakDownCargo(),"cannot dismantle with linen inside");

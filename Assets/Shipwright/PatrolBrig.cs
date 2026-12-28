@@ -44,7 +44,19 @@ namespace PirateGame.Shipwright
         };
         // Four working sails per ship. A bundled spritsail contributes no drive.
         internal float SpeedScale => 1 - .046875f * (Jib.Hits + Fore.Hits + ForeTop.Hits + Aft.Hits + MainTop.Hits);
-        internal int Tier;
+        // The collision hull is zero-based. ShipTier is the 1–9 commission
+        // that chooses the uniform and weapons, including on replacements.
+        internal int HullIndex;
+        internal string Fleet => Spanish ? "Spanish" : "British";
+        internal int Grade => (ShipTier-1)/3+1;
+        internal int Code=>ShipTier+(Spanish ? 10 : 0);
+        internal WarshipPlan Plan=>WarshipPlan.Get(Code);
+        internal void Commission(int slot,int code)
+        {
+            HullIndex=slot/2;
+            ShipTier=(byte)(code%10);
+            Spanish=code>10;
+        }
         internal void Tear(int panel, Vector2 uv, float time)
         {
             if (!Afloat(time)) return;
@@ -63,9 +75,11 @@ namespace PirateGame.Shipwright
         internal int Health, Generation;
         // Set from the grapple order through cast-off. Fresh ships start secure.
         internal bool Boarded;
+        internal byte ShipTier;
+        internal bool Spanish;
         internal float LastHit, Flow, WaterLevel, Heel, Trim, FounderedAt;
         internal static PatrolBrig Fresh(int generation = 0) => new()
-            { Health = 100, Generation = generation, FounderedAt = float.PositiveInfinity };
+            { Health = 100, Generation = generation, ShipTier = 1, FounderedAt = float.PositiveInfinity };
         internal static Vector3 Anchor(int index) => new((index%2 == 0 ? -1 : 1) * (38 + 52 * (index/2)), 0, 0);
         internal bool Afloat(float time) => time < FounderedAt;
         internal bool Visible(float time) => time < FounderedAt + SinkSeconds;
@@ -128,7 +142,8 @@ namespace PirateGame.Shipwright
             float list = Mathf.SmoothStep(0, 1, sink);
             var rotation = Quaternion.Euler(wave.y + Trim * water + 23 * list, heading,
                 wave.z + roll + (Heel < 0 ? -38 : 38) * list);
-            return new Pose(centre + Vector3.up * (wave.x - drop + (Tier == 2 ? .28f : Tier == 1 ? .04f : -.12f)), rotation);
+            float freeboard=Plan?.Rise ?? (HullIndex == 2 ? .28f : HullIndex == 1 ? .04f : -.12f);
+            return new Pose(centre + Vector3.up * (wave.x - drop + freeboard), rotation);
         }
     }
 }

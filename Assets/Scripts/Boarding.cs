@@ -24,11 +24,15 @@ namespace PirateGame
         internal bool Finished => Stage==Phase.Victory || Stage==Phase.Defeat;
         internal bool Bridged, Recalling;
         internal int Tier => Ship/2;
+        internal byte Commission;
+        internal WarshipPlan Plan=>WarshipPlan.Get(Commission);
+        internal PrizeHold Hold=>new(Tier,Plan);
         internal int Bank => -Side*Ahead;
-        internal float Gate => PatrolRange.Gate(Tier);
-        internal float Beam => Tier==0 ? 3.06f : Tier==1 ? 3.84f : 4.29f;
+        internal float Gate => Plan?.gate ?? PatrolRange.Gate(Tier);
+        internal float Beam => Plan?.Rail ?? (Tier==0 ? 3.06f : Tier==1 ? 3.84f : 4.29f);
         internal bool OpenDeck(Vector3 local)
         {
+            if(Plan!=null) return Plan.Floor(local,out _);
             int tier=Tier;
             float across=Mathf.Abs(local.x);
             float gap=Mathf.Abs(local.z-Gate);
@@ -144,7 +148,7 @@ namespace PirateGame
         internal Vector3 Hook(int i) => new(Bank*(Beam-.08f),1.17f,Gate+(i==0 ? -1 : 1)*Ahead*1.09f);
         internal Vector3 Near => new(Side*Rail,RailHeight,Lane);
         internal Vector3 Far => new(Bank*(Beam-.27f),.11f,Gate);
-        internal Vector3 Entry => new(Bank*(Tier==0 ? 1.12f : 1.42f),0,Gate);
+        internal Vector3 Entry => new(Bank*(Plan!=null ? Mathf.Max(1.08f,Beam-2.62f) : Tier==0 ? 1.12f : 1.42f),0,Gate);
 
         internal void Begin(Phase stage,float duration=0)
         {
@@ -168,7 +172,7 @@ namespace PirateGame
                 var d=b.Position-s.Position;
                 float across=Vector2.Dot(d,right);
                 if(Mathf.Abs(across)<5 || Mathf.Abs(Vector2.Dot(d,bow))>8) continue;
-                var test=new Boarding { Ship=i,Side=across>0 ? 1 : -1,Ahead=dot>0 ? 1 : -1 };
+                var test=new Boarding { Ship=i,Commission=(byte)b.Code,Side=across>0 ? 1 : -1,Ahead=dot>0 ? 1 : -1 };
                 var pose=test.Relative(new Ocean.Frame(s),b);
                 float span=0;
                 for(int j=0;j<2;j++)
@@ -200,7 +204,7 @@ namespace PirateGame
             heading=target.Heading+(Ahead<0 ? 180 : 0);
             var bow=PatrolBrig.Forward(heading);
             var right=new Vector2(bow.y,-bow.x);
-            centre=target.Position+bow*(Gate*Ahead-Lane)-right*(Side*(Beam+Rail+2.20f));
+            centre=target.Position+bow*(Gate*Ahead-Lane)-right*(Side*(Beam+Rail+(Plan?.Span ?? 2.20f)));
         }
     }
 
@@ -266,6 +270,13 @@ namespace PirateGame
             }
             var up=pose.rotation*Vector3.up;
             height=Vector3.Dot(pose.position-new Vector3(at.x,0,at.z),up)/up.y;
+            if(Fight.Plan is WarshipPlan plan)
+            {
+                var query=There(at);
+                if(!plan.Floor(query,out float deck)) return false;
+                height+=deck/up.y;
+                return true;
+            }
             var local=There(new Vector3(at.x,height,at.z));
             if(Won && StairFloor(local,height,ref height)) return true;
             return Fight.OpenDeck(local);

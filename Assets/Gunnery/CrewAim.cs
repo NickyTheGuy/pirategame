@@ -44,10 +44,10 @@ namespace PirateGame.Gunnery
                 var observer = Quaternion.Inverse(pose.rotation) * (origin - pose.position);
                 foreach (int index in Sections)
                 {
-                    var section = PatrolRange.Waterline(brig.Tier)[index];
+                    var section = PatrolRange.Sections(brig)[index];
                     // Aim at the facing edge of this waterline section, even end-on.
                     var edge = new Vector2(observer.x, observer.z - section.x).normalized * section.y;
-                    var point = new Vector3(edge.x, -.26f, section.x + edge.y);
+                    var point = new Vector3(edge.x, (brig.Plan?.water ?? -1.4f)+1.14f, section.x + edge.y);
                     if (!Solve(battery, gun, sea, brig, start, inverse, origin, point, flight, out var angles)) continue;
                     float turn = Mathf.Abs(angles.x - state.Traverse) / GunCycle.TraverseRate;
                     float lift = Mathf.Abs(angles.y - state.Elevation) / GunCycle.ElevationRate;

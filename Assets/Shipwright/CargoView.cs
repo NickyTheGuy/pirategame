@@ -44,7 +44,7 @@ namespace PirateGame
                     lamp.range=5;
                 }
                 tilt=fight.Relative(Sea,Range.Brigs[fight.Ship]).rotation;
-                enemyShelf.SetPositionAndRotation(span.Here(new PrizeHold(fight.Tier).Station),tilt);
+                enemyShelf.SetPositionAndRotation(span.Here(fight.Hold.Station),tilt);
             }
             if(enemyShelf) enemyShelf.gameObject.SetActive(span.Won);
             if(sleeves!=null) sleeves.Root.gameObject.SetActive(Carrying && !Surveying);
@@ -81,6 +81,7 @@ namespace PirateGame
                         sleeves=new PirateModel(PirateModel.Player,eyes.transform,armsOnly:true);
                         carryMesh=sleeves.CarrySleeves();
                     }
+                    sleeves.Dress(Bag?.Outfit ?? 0,face:LocalFace);
                     sleeves.Root.localPosition=new Vector3(0,-EyeHeight+.095f,.065f);
                     sleeves.Root.localRotation=Quaternion.identity;
                     sleeves.Pose(TaskAtSea.Ready,Time.time,Time.deltaTime);

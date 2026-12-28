@@ -20,7 +20,7 @@ namespace PirateGame.Shipwright
                 var a=lower.bone.position-upper.bone.position;
                 var b=wrist.bone.position-lower.bone.position;
                 float fold=Mathf.InverseLerp(.99f,-.32f,Vector3.Dot(a.normalized,b.normalized));
-                body.SetBlendShapeWeight(index,100*fold);
+                SetGrip(index,100*fold);
             }
             Gather(sleeveL,armL,foreL,handL);
             Gather(sleeveR,armR,foreR,handR);

@@ -11,10 +11,11 @@ namespace PirateGame.Shipwright
         static Mesh cartridge;
         Transform rod,hammer,panCover,packet;
         internal float ReloadPhase { get; private set; }
-        internal bool HasPacket=>packet && packet.gameObject.activeInHierarchy;
-        internal float RodGap=>Vector3.ProjectOnPlane(GripPoint(TriggerWrist,TriggerSide)-rod.position,rod.forward).magnitude;
-        internal float RodTravel=>Vector3.Distance(rod.position,musket.TransformPoint(Channel));
-        internal float SupportGap { get; private set; }
+        internal bool HasPacket=>uniform ? firearm?.ShowingPaper==true : packet && packet.gameObject.activeInHierarchy;
+        internal float RodGap=>uniform ? firearm.ToolGap : Vector3.ProjectOnPlane(GripPoint(TriggerWrist,TriggerSide)-rod.position,rod.forward).magnitude;
+        internal float RodTravel=>uniform ? firearm.RodDistance : Vector3.Distance(rod.position,musket.TransformPoint(Channel));
+        float gripGap;
+        internal float SupportGap=>uniform ? pirate.ContactError(false) : gripGap;
 
         void FitMusket(Transform model)
         {
@@ -82,7 +83,7 @@ namespace PirateGame.Shipwright
             var leftWrist=ServiceGrip ? axis*Quaternion.AngleAxis(-55*cast,Vector3.forward)*SupportRotation
                 : Quaternion.Slerp(axis*SupportRotation,Root.rotation*Quaternion.Euler(0,-30*mirror,223*mirror),cast);
             BraceStock(left,leftWrist);
-            SupportGap=Vector3.Distance(left,GripPoint(SupportWrist,-TriggerSide));
+            gripGap=Vector3.Distance(left,GripPoint(SupportWrist,-TriggerSide));
 
             Vector3 Arc(Vector3 a,Vector3 b,float f,Vector3 bow)=>Vector3.Lerp(a,b,f)+4*f*(1-f)*bow;
             var mouth=musket.TransformPoint(Lip);

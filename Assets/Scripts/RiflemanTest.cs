@@ -18,7 +18,8 @@ namespace PirateGame
                     bool sentry=hand.Role==PatrolRange.WatchRole.Rifleman;
                     if(sentry) rifles++;
                     if(hand.Role==PatrolRange.WatchRole.Gunner) gunners++;
-                    Verify(hand.Weapon==Item.Musket && hand.InHand(true)==Item.Musket &&
+                    Verify(hand.Weapon==(sentry ? Item.Musket : Item.Flintlock) &&
+                        (sentry ? hand.InHand(true)==Item.Musket : hand.InHand(true)!=Item.Musket) &&
                         hand.InHand(false)==(sentry ? Item.Musket : Item.Empty),"service musket loadout");
                     if(sentry) Verify(hand.Gun<0 && hand.Action!=TaskAtSea.Gun,"rifleman left the guns free");
                 }

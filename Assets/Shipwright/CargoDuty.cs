@@ -36,7 +36,7 @@ namespace PirateGame
 
         void BeginCargo()
         {
-            cargo.Board(fight.Ship,Range.Brigs[fight.Ship].Generation);
+            cargo.Board(fight.Ship,Range.Brigs[fight.Ship].Generation,fight.Plan);
             for(int i=0;i<trips.Length;i++)
             {
                 trips[i]=new Trip { Goal=advance[i]>=1 ? Stop.Gate : Stop.Board, Pause=i*.66f };
@@ -49,7 +49,7 @@ namespace PirateGame
             if(fight.Recalling || cargo.Space()<0 || cargo.DeckLoad()!=null) return null;
             foreach(var box in cargo.Items)
                 if(box.Data.Place==Stowage.Enemy || box.Data.Place==Stowage.Foreign &&
-                    Reachable(box,crossing.Here(new PrizeHold(fight.Tier).Landing),crossing)) return box;
+                    Reachable(box,crossing.Here(fight.Hold.Landing),crossing)) return box;
             return null;
         }
 
@@ -103,7 +103,7 @@ namespace PirateGame
 
         Vector3 Waypoint(int i,Stop stop,int slot,float side)
         {
-            var hold=new PrizeHold(fight.Tier);
+            var hold=fight.Hold;
             float floor=DeckLayout.Hold;
             // Keep the same side of each stair on the return journey so
             // a loaded hand can pass a second hand coming the other way.

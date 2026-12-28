@@ -53,7 +53,7 @@ namespace PirateGame.Gunnery
 
             public void Place(ref PatrolBrig hull)
             {
-                int lag=(int)(hull.Tier*Gap/Interval);
+                int lag=(int)(hull.HullIndex*Gap/Interval);
                 var a=trail[(head+lag)%trail.Length];
                 var b=lag==0 ? new Knot(guide) : trail[(head+lag-1)%trail.Length];
                 float t=lag==0 ? 1 : fraction/Interval;

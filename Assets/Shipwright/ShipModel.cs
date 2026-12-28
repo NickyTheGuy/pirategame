@@ -7,11 +7,11 @@ namespace PirateGame.Shipwright
     // Crew geometry for the roster and the ship inspection overlay.
     public sealed class ShipModel
     {
-        public readonly List<(Duty role,V feet,V forward)> Figures=new();
+        public readonly List<(Duty role,V feet,V forward,ulong outfit,ushort strap,int face)> Figures=new();
         static readonly V X=V.UnitX, Z=V.UnitZ;
         static V P(float x,float y,float z) => new(x,y,z);
         readonly Part[] fitted=new Part[7];
-        readonly int[] onDeck=new int[Crew.Capacity];
+        readonly (int,ulong,ushort)[] onDeck=new (int,ulong,ushort)[Crew.Capacity];
         bool inside,ready,showingHand;
         Hand subject;
         bool mate;
@@ -23,12 +23,12 @@ namespace PirateGame.Shipwright
             if (menu.ManagingCrew)
             {
                 var hand=menu.Focus;
-                if (showingHand && hand==subject && mate==hand.IsMate) return;
+                if (showingHand && hand==subject && mate==hand.IsMate && Figures[0].outfit==hand.Attire && Figures[0].strap==hand.Strap) return;
                 showingHand=true;
                 subject=hand;
                 mate=hand.IsMate;
                 Figures.Clear();
-                Figures.Add((hand.Specialty,V.Zero,Z));
+                Figures.Add((hand.Specialty,V.Zero,Z,hand.Attire,hand.Strap,hand.Face));
                 Version++;
                 return;
             }
@@ -45,11 +45,11 @@ namespace PirateGame.Shipwright
             var crew=menu.Hands.Roster;
             for (int i=0;i<onDeck.Length;i++)
             {
-                int key=0;
+                (int,ulong,ushort) key=default;
                 if (!inside && i<crew.Count)
                 {
                     Hand h=crew[i];
-                    key=1+h.Appearance*16+(int)Post(h)+(h.IsMate ? 8 : 0);
+                    key=(1+h.Appearance*16+(int)Post(h)+(h.IsMate ? 8 : 0),h.Attire,h.Strap);
                 }
                 dirty |= onDeck[i]!=key;
                 onDeck[i]=key;
@@ -100,7 +100,7 @@ namespace PirateGame.Shipwright
                     forward=idle%2==0 ? Z : -Z;
                     idle++;
                 }
-                Figures.Add((h.Specialty,feet,forward));
+                Figures.Add((h.Specialty,feet,forward,h.Attire,h.Strap,h.Face));
             }
         }
 

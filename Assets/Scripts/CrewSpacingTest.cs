@@ -75,9 +75,8 @@ namespace PirateGame
             hires[0].Health.Damage(70);
             Verify(FallBack(0,LandingPost(0),fight.Entry+Vector3.right,out var retreat) &&
                 retreat.x<fight.Entry.x,"wounded hire finds cover behind ally");
-            Inventory.Move(Chest,0,player.Bag,2);
-            Verify(ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Select,Slot=2}),"draw for parry");
-            Verify(ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Parry,Slot=2,
+            Verify(ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Select,Slot=Inventory.Melee}),"draw for parry");
+            Verify(ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Parry,Slot=Inventory.Melee,
                 Revision=player.Bag.Revision}),"raise blade");
             int j=opponent[1];
             guards[j].Feet=fight.Entry+Vector3.right*BayonetMeasure;
@@ -117,7 +116,7 @@ namespace PirateGame
             guards[j].Action=TaskAtSea.ButtStrike;
             Thrust(incoming);
             Verify(player.Health.HP==1 && player.Health.Staggered && defence[j].Kick.Active,"stock leaves 1 HP");
-            Verify(!ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Fire,Slot=2,
+            Verify(!ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Fire,Slot=Inventory.Melee,
                 Revision=player.Bag.Revision,Direction=Vector3.forward}),"no swing during stagger");
             var shove=player.Health.Step(.3f);
             var kick=defence[j].Kick.Step(.3f);

@@ -1,18 +1,18 @@
 # Flintlock playtest
 
-On foot, draw a pistol with **3**, **4** or **5**. The same key puts it away. Left click fires at the centre dot. Hold right click to raise the pistol. Tap **R** once to reload. When armed, use **E** for stations, the chest and aimed repairs. Open **I** to check whether each pistol is loaded.
+On foot, draw a pistol with **3**, **6** or **7**. Larger [pistol straps](pistol-straps.md) also open **8** and **0**. The same key puts it away. Left click fires at the centre dot. Hold right click to raise the pistol. Tap **R** once to reload. When armed, use **E** for stations, the chest and aimed repairs. Open **I** to check whether each pistol is loaded.
 
 | Key | Item | Finish | [Icon](../Assets/Resources/ItemIcons) |
 | --- | --- | --- | --- |
 | 3 | Service pistol | Worn iron, plain brass and oiled hardwood | [Issue](../Assets/Resources/ItemIcons/Issue.png) |
-| 4 | Fine pistol | Blued steel, brass bands and honey walnut | [Purchase](../Assets/Resources/ItemIcons/Purchase.png) |
-| 5 | Officer’s pistol | Gold ornament on midnight blue and figured walnut | [Presentation](../Assets/Resources/ItemIcons/Presentation.png) |
+| 6 | Fine pistol | Blued steel, brass bands and honey walnut | [Purchase](../Assets/Resources/ItemIcons/Purchase.png) |
+| 7 | Officer’s pistol | Gold ornament on midnight blue and figured walnut | [Presentation](../Assets/Resources/ItemIcons/Presentation.png) |
 
 ## Decisions and test
 
-Every player starts with three pistols on the quick keys. The director chose **50 damage** per pistol shot against British sailors. Muskets deal **75** per shot. Neither weapon harms the Jackal’s players or hired crew. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. The 100 m sight line and right-click pose are tuning choices.
+Every player starts with one pistol slot and a [holster](red-jackal.md#inventory) that adds two more. The director chose **50 damage** per pistol shot against British sailors. Muskets deal **75** per shot. Neither weapon harms the Jackal’s players or hired crew. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. The 100 m sight line and right-click pose are tuning choices.
 
-The server owns the selected slot, loaded state, reload and hit. Use matching protocol 41 builds on the server and all clients.
+The server owns the selected slot, loaded state, reload and hit. Use matching protocol 46 builds on the server and all clients.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.
@@ -23,7 +23,7 @@ The server owns the selected slot, loaded state, reload and hit. Use matching pr
 
 [Spray and hit marker](handgun-hit.png) · [Stain and bullet hole after the smoke clears](handgun-wound.png)
 
-Launch with `-solo -bayonetDrill`. Draw a pistol with **3** and aim at the practice sailor on the upper deck. Fire once and move closer as the smoke clears. Look for a brief spray and a small hole in a dark stain that follows the sailor as they turn. Draw a fresh pistol with **4** for the second hit. The practice sailor returns clean after ten seconds when the deck is clear. In normal play, defeated British crew stay out until their ship is replaced.
+Launch with `-solo -bayonetDrill`. Draw a pistol with **3** and aim at the practice sailor on the upper deck. Fire once and move closer as the smoke clears. Look for a brief spray and a small hole in a dark stain that follows the sailor as they turn. Draw a fresh pistol with **6** for the second hit. The practice sailor returns clean after ten seconds when the deck is clear. In normal play, defeated British crew stay out until their ship is replaced.
 
 Only the shooter sees four short strokes around the dot, timed to the flash after the server confirms a character hit. Cover, the water, an empty gun and a miss give no confirmation. A bayonet can draw blood without making a bullet hole. The director chose the brief spray and lasting stain and kept the white marker after seeing it through the smoke. The hole is a visual puncture on the skin or clothing. It does not change collision geometry.
 
@@ -35,7 +35,7 @@ Run `-solo -hitTest` to check cover, damage, a miss, the marker, a finishing sho
 
 [First hit](sailor-stagger.png) · [Knees buckling from the side](sailor-fall.png) · [Resting on deck](sailor-down.png)
 
-In `-solo -bayonetDrill`, press **3** and left-click the practice sailor. Watch for the struck shoulder to pull back, the sailor to fold toward the wound and a boot to step out for balance. After two seconds, press **4** and fire again. Follow the knees, hips and shoulders down. Move around the body. It should stay on the planks until the sailor respawns. Stand clear of the spawn point to let the new sailor appear.
+In `-solo -bayonetDrill`, press **3** and left-click the practice sailor. Watch for the struck shoulder to pull back, the sailor to fold toward the wound and a boot to step out for balance. After two seconds, press **6** and fire again. Follow the knees, hips and shoulders down. Move around the body. It should stay on the planks until the sailor respawns. Stand clear of the spawn point to let the new sailor appear.
 
 The director asked for a stronger flinch and faster knee buckle after seeing the first pass. The [animation](../Assets/Shipwright/Falling.cs) starts from the sailor’s current pose and checks the deck for space to fall. The shot direction and the existing health and reaction clocks drive the pose. The stagger is visual and keeps the same hit capsule and damage rules. Bodies move with their ship and stop animating once they settle. The fall is posed for a level deck, so a limb may overlap a fitting or a step in tight quarters.
 
@@ -79,7 +79,7 @@ The [21 mono WAV files](../Assets/Resources/FlintlockAudio) were edited for this
 
 ## Wound and landing sounds
 
-In `-solo -bayonetDrill`, press **3** and fire at the nearby practice sailor. Listen for a short involuntary grunt as he pulls back. Wait for him to recover. Press **4** and shoot again. Listen for a quick catch of breath that dies away before his shoulders land. You should hear a muted knee or hip knock and a heavier thump as he settles on the planks. Try `-riflemanDrill` for the musket-bearing sailor. In a normal voyage listen to a shot on the nearest British vessel. Voices carry farther than the wooden impacts and both fade with distance. A miss or a sailor ducking at a near miss should stay quiet.
+In `-solo -bayonetDrill`, press **3** and fire at the nearby practice sailor. Listen for a short involuntary grunt as he pulls back. Wait for him to recover. Press **6** and shoot again. Listen for a quick catch of breath that dies away before his shoulders land. You should hear a muted knee or hip knock and a heavier thump as he settles on the planks. Try `-riflemanDrill` for the musket-bearing sailor. In a normal voyage listen to a shot on the nearest British vessel. Voices carry farther than the wooden impacts and both fade with distance. A miss or a sailor ducking at a near miss should stay quiet.
 
 The director wanted short, quieter reactions that sound like they come from a sailor on deck. A survivor gives a brief grunt. A fatal hit has a little more air behind it. Pirates have a rough catch in the throat and British sailors have a rounder grunt. Each reaction starts just after the crack of the shot.
 

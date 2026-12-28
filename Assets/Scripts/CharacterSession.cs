@@ -179,6 +179,7 @@ namespace PirateGame
         Sailor JoinDeck(ulong id)
         {
             var sailor = new Sailor();
+            sailor.Bag.Issue(1);
             Respawn(id,sailor);
             return sailor;
         }
