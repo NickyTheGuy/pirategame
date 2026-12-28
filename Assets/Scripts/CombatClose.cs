@@ -15,6 +15,7 @@ namespace PirateGame
 
         static void Flinch(ref Pose p,int part,float f)
         {
+            p.Reaction=f;
             float side=part is 3 or 1 ? 1 : -1;
             p.Turn+=f*new Vector3(part==2 ? 23 : -17,side*27,side*14);
             p.Look+=f*new Vector3(part<2 ? -33 : 11,-side*25,side*15);

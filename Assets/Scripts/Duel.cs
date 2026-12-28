@@ -175,6 +175,9 @@ namespace PirateGame
                 // preparation cannot swap the blade to the opposite side.
                 f.Technique=SprintThrust(key.Walk,Sprinting(f,key)) ? Move.Stab :
                     f.Backhand ? Move.Return : Move.Cut;
+                // Share the take with the other client using the same blow
+                // counter the regular already advances for each windup.
+                f.Blows++;
                 f.Begin(Action.Prepare);
             }
             else if(key.Edge==Press.Defend)

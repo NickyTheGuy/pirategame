@@ -4,6 +4,10 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Elbow height and repeated hits · 28 December 2026
+
+The director wanted subtle and more pronounced variation on both sides of a hit. After seeing the first comparison, they asked to tuck the attacking arm closer to the ribs. Watch **092 Chained parries** from the attacker's side. Loop **159 Clean hit** in the [rehearsal](combat-moves.md#comparing-repeated-hits) to see all three takes. U locks the current one for comparison. The [duel](melee-duel.md#repeated-attacks) uses the existing blow counters for visual variations. Normal boarding and the duel's contact rules are unchanged. The director owns the final feel review.
+
 ## Footwork and chained parries · 28 December 2026
 
 The director kept aimed cuts and independent movement. In the [duel](melee-duel.md) press attack during a forward or backward sprint for a thrust. Diagonals with a forward or backward component count. Try walking forward or sprinting sideways for the same cut. In the [rehearsal](combat-moves.md) use M and N on the same cut, then compare both arms through the two catches in **092 Chained parries**. This replaces 21 separate movement attacks with footwork controls. Previous 050, 113 and 114 are now 047, 092 and 093. Normal boarding is unchanged. The director owns the feel review.

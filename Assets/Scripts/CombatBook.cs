@@ -26,6 +26,15 @@ namespace PirateGame
                 Group=group; Name=name; Action=action; Seconds=seconds; Line=line; Power=power; Tool=tool;
             }
             internal bool CanMove=>Action is Kind.Cut or Kind.Thrust or Kind.Short;
+            internal bool HasTakes => Action switch {
+                Kind.Cut or Kind.Thrust or Kind.Short or Kind.Link or Kind.Style or Kind.Stock or
+                Kind.Parry or Kind.Brace or Kind.Emergency or Kind.Riposte or Kind.Chain or Kind.Double or
+                Kind.Clash or Kind.PointParry or Kind.Wound or Kind.Recoil or Kind.Finish or
+                Kind.Kick or Kind.Hilt or Kind.Pommel or Kind.Elbow or Kind.BackElbow or Kind.Shoulder or
+                Kind.Whip or Kind.Tackle or Kind.Break => true,
+                Kind.Point => Line!=3,
+                _ => false
+            };
             internal Vector2 Direction => Directions[Line%8];
         }
 

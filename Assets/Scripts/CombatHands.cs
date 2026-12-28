@@ -7,6 +7,13 @@ namespace PirateGame
 {
     internal sealed partial class CombatActor
     {
+        // A low incoming cut passes underneath the catch. Keep its original
+        // bend plane through the release to avoid rolling over the wrist.
+        internal static bool LowerElbow(Weapon tool,Move m,bool lead) =>
+            (tool==Weapon.Cutlass || tool>=Weapon.Rapier) &&
+            m.Action is not (Kind.Measure or Kind.Brace) &&
+            (lead || m.Line!=4 || m.Action is not (Kind.Parry or Kind.Emergency));
+
         static float Ramp(float start,float end,float t)=>SmoothStep(0,1,InverseLerp(start,end,t));
         static float Beat(float t,float hit,float width=.14f)
             =>Ramp(hit-width,hit,t)*(1-Ramp(hit+.025f,hit+1.38f*width,t));
@@ -240,6 +247,7 @@ namespace PirateGame
                 right.action.elbowOffset=p.Facing*new Vector3(0,-.4f,-.4f);
             if(m.Action==Kind.Chain)
                 right.action.elbowOffset=p.Facing*ChainOffset;
+            right.action.settle=LowerElbow(p.Tool,m,lead);
             right.action.pressure=.24f+.76f*force;
             right.action.spread=m.Action==Kind.Swap ? .12f : m.Action==Kind.Toss ? .38f+.62f*Beat(t,.5f) : .84f;
             if(left.action.form==Grasp.None)

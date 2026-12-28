@@ -79,7 +79,7 @@ namespace PirateGame
                     float dt=Mathf.Min(.05f,Time.unscaledDeltaTime);
                     if(Application.isFocused && Keyboard.current!=null) combatStage.Controls(Keyboard.current,dt);
                     before=combatStage.Seconds;
-                    if(!combatStage.Paused) combatStage.Time=Mathf.Repeat(combatStage.Time+dt*combatStage.Speed,combatStage.Duration);
+                    if(!combatStage.Paused) combatStage.Advance(dt*combatStage.Speed);
                 }
                 combatStage.Draw();
                 if(tick && !combatStage.Paused) MotionCue(combatStage,before);

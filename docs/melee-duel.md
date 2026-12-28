@@ -34,6 +34,10 @@ A parry briefly shows when to move inside cutlass range. Try an ordinary strafe 
 
 In co-op, the server adds up to 100 ms to the regular's wind-up for round trips above 75 ms. The server samples the captain's connection before committing. Both players see the same attack. Contact time never moves after the attack begins. The normal and emergency parry windows remain 180 and 100 ms.
 
+## Repeated attacks
+
+Watch the preparation and recovery on successive blows. Both fighters cycle through a regular, compact and wider motion. The target's flinch varies with the attack. The observer and the duelist use the same blow count. During the active strike, the weapon follows the original contact path. Reach, timing, damage, stamina and knockback stay the same. Resetting the duel restores the same first attack for timing practice.
+
 ## Verification
 
 | Launch options | Check |

@@ -12,7 +12,7 @@ namespace PirateGame
         internal struct Pose
         {
             internal Vector3 Root, Hips, Turn, Look, Right, Left, Elbow, Palm;
-            internal float Yaw, Boot, Open, Release, Air, Support, Cant;
+            internal float Yaw, Boot, Open, Release, Air, Support, Cant, Reaction;
             internal Vector3 Thrown;
             internal Quaternion Spin;
             internal Blade Steel;

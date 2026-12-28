@@ -71,10 +71,10 @@ namespace PirateGame
             if(!Visible) root.gameObject.SetActive(true);
             sweeping=moving;
             root.SetPositionAndRotation(blade.Grip,blade.Turn);
-            FitSwordArm(1,root.localPosition.x<0,moving ? 1 : 0,guarded ? 1 : 0,.5f);
+            FitSwordArm(1,root.localPosition.x<0,moving ? 1 : 0,guarded ? 1 : 0,.5f,.055f);
         }
 
-        void FitSwordArm(float width,bool backhand,float active,float brace,float sweep)
+        void FitSwordArm(float width,bool backhand,float active,float brace,float sweep,float tuck=0)
         {
             if(!firstPerson)
             {
@@ -88,7 +88,7 @@ namespace PirateGame
             var wrist=root.TransformPoint(.031f,.068f,-.031f);
             var axis=root.TransformDirection(new Vector3(.18f,.77f,-.61f).normalized);
             float cross=backhand ? active : 0;
-            var joint=new Vector3((.446f-.14f*cross)*width,-.297f-.06f*cross,.11f);
+            var joint=new Vector3((.446f-.14f*cross-tuck)*width,-.297f-.06f*cross-tuck,.11f);
             var localWrist=root.parent.InverseTransformPoint(wrist);
             var reach=joint-localWrist;
             // Let the elbow move with the wrist at full extension. Forcing the

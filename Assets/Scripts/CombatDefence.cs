@@ -119,7 +119,7 @@ namespace PirateGame
         // Keep the hilts ahead of the shoulders throughout the change of line.
         static void Chain(ref Pose a,ref Pose b,float u)
         {
-            b.Root.z=1.27f;
+            b.Root.z=1.31f;
             float high=Pulse(u,.084f,.235f,.29f,.528f);
             float low=Pulse(u,.47f,.73f,.794f,.992f);
             float carry=Pulse(u,.23f,.51f,.51f,.745f);
@@ -133,16 +133,23 @@ namespace PirateGame
             a.Turn+=new Vector3(-4,-11,4)*high+new Vector3(9,19,-6)*low;
             a.Hips+=new Vector3(0,-.04f,-.052f)*press;
             a.Palm.z-=.14f*press;
-            var chamber=Grip(.39f,1.378f,.307f,-57,18,-38);
-            var returnCut=Grip(.405f,1.194f,.316f,-30,22,-55);
-            var wind=Blade.Blend(Guard,chamber,Pulse(u,0,.115f,.155f,.24f));
+            // Turn the pommel out on the attacking side. This lets the elbow
+            // pass alongside the ribs while the point leads the next cut.
+            var chamber=Grip(.39f,1.378f,.307f,-57,18,23);
+            var returnCut=Grip(.405f,1.194f,.316f,-30,22,6);
+            var wind=Blade.Blend(Grip(.29f,1.29f,.44f,-46,-12,15),chamber,Pulse(u,0,.115f,.155f,.24f));
             wind=Blade.Blend(wind,returnCut,Pulse(u,.255f,.54f,.54f,.75f));
             float attack=Max(Pulse(u,.108f,.232f,.276f,.421f),Pulse(u,.551f,.728f,.78f,.959f));
-            var grip=Vector3.Lerp(new Vector3(.285f,1.322f,.408f),new Vector3(.235f,1.182f,.427f),S(.31f,.64f,u));
+            var grip=Vector3.Lerp(new Vector3(.285f,1.202f,.448f),new Vector3(.235f,1.062f,.467f),S(.31f,.64f,u));
+            a.Steel.Grip.y-=.12f*press;
             var point=a.Steel.Point(new Vector3(0,.012f,.255f));
-            var aim=Quaternion.Inverse(b.Facing)*(point-b.Root)-grip+new Vector3(.245f,.055f*S(.33f,.53f,u),0);
-            var edge=Quaternion.LookRotation(aim)*Quaternion.Euler(0,0,-38);
+            // Approach outside the other blade and close the final gap
+            // with the intercept. Leave enough space between the two beats.
+            var approach=Vector3.Lerp(new Vector3(.31f,-.12f,0),new Vector3(.37f,.11f,0),S(.35f,.53f,u));
+            var aim=Quaternion.Inverse(b.Facing)*(point-b.Root)-grip+approach;
+            var edge=Quaternion.LookRotation(aim)*Quaternion.Euler(0,0,23);
             b.Steel=Blade.Blend(wind,new Blade(grip,edge),attack);
+            b.Steel.Grip.y-=.12f*(1-attack)*press;
             b.Turn+=new Vector3(6,14,-5)*attack+new Vector3(-3,12,2)*carry;
             b.Hips+=new Vector3(0,-.046f,.085f)*press;
             b.Palm.z-=.15f*press;

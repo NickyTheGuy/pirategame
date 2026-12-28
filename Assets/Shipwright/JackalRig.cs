@@ -44,6 +44,14 @@ namespace PirateGame.Shipwright
             return toward*limit+tangent*(side*Mathf.Sqrt(1-limit*limit));
         }
 
+        // Move along the elbow's bend circle, leaving the wrist and hand
+        // fixed. A projected tangent fades at either extreme without a flip.
+        internal static Vector3 Settle(Vector3 axis,Vector3 pole,Vector3 up)
+        {
+            var tangent=Vector3.Cross(axis,pole);
+            return (pole-0.315f*Vector3.Dot(up,tangent)*tangent).normalized;
+        }
+
         sealed class Sleeve
         {
             internal Transform upper,fore,hand;
@@ -89,6 +97,7 @@ namespace PirateGame.Shipwright
                     // extension the bend circle shrinks naturally to zero.
                     var offset=Vector3.ProjectOnPlane(hold.action.elbowOffset,axis);
                     pole=(pole*.4f+desired+offset).normalized;
+                    if(hold.action.settle) pole=Settle(axis,pole,Vector3.up);
                 }
                 float scale=Mathf.Max(1,d/(a+b));
                 a*=scale;b*=scale;

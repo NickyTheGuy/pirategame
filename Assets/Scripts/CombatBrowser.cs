@@ -55,6 +55,12 @@ namespace PirateGame
             int count=Directions.Length+1;
             Footwork=(Footwork+1+d+count)%count-1;
         }
+        void NextTake()
+        {
+            if(!Locked) Locked=true;
+            else if(Take<TakeCount-1) Take++;
+            else { Take=0; Locked=false; }
+        }
         void Rate()=>Speed=Speed==1 ? .5f : Speed==.5f ? .25f : 1;
         internal void Controls(Keyboard k,float dt)
         {
@@ -69,6 +75,7 @@ namespace PirateGame
             if(k.vKey.wasPressedThisFrame) Viewpoint();
             if(k.jKey.wasPressedThisFrame) InspectHand();
             if(k.tKey.wasPressedThisFrame) Rate();
+            if(Current.HasTakes && k.uKey.wasPressedThisFrame) NextTake();
             if(Current.CanMove && k.mKey.wasPressedThisFrame) CycleStep(k.shiftKey.isPressed ? -1 : 1);
             if(Current.CanMove && k.nKey.wasPressedThisFrame) Sprint=!Sprint;
             if(k.cKey.wasPressedThisFrame) Suit(k.shiftKey.isPressed ? -1 : 1);
@@ -226,6 +233,11 @@ namespace PirateGame
             if(Button(x+906,y+6,36,">",false,21)) Suit(1);
             if(Button(x+946,y+6,68,"Face")) Identity(1);
             if(Button(x+1016,y+6,96,Selected.GradeName,true)) Selected.Grade=(Selected.Grade+1)%3;
+            if(Current.HasTakes && !browsing)
+            {
+                Fill(new Rect(x+444,60,154,42),Ink);
+                if(Button(x+448,64,146,Locked ? $"Take {Take+1}" : $"Auto   {Take+1}",Locked)) NextTake();
+            }
             if(Current.CanMove && !browsing)
             {
                 Fill(new Rect(x+602,60,355,42),Ink);
@@ -235,8 +247,12 @@ namespace PirateGame
                 if(Button(x+854,64,100,Sprint ? "Sprint" : "Step",Sprint)) Sprint=!Sprint;
             }
             if(browsing) IndexPanel(x,h);
-            else if(Button(x+970,64,144,HandView==1 ? "Right hand   J" : HandView==2 ? "Left hand   J" : "Hands   J",HandView!=0))
-                InspectHand();
+            else
+            {
+                Fill(new Rect(x+966,60,152,42),Ink);
+                if(Button(x+970,64,144,HandView==1 ? "Right hand   J" : HandView==2 ? "Left hand   J" : "Hands   J",HandView!=0))
+                    InspectHand();
+            }
             for(int i=drawn;i<widgets.Count;i++) widgets[i].enabled=false;
         }
 

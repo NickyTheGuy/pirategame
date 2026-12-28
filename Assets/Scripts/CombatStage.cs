@@ -15,6 +15,17 @@ namespace PirateGame
         internal bool First,Paused,Hide;
         internal int Footwork=-1;
         internal bool Sprint;
+        // Zero is the original take. Replay keeps the current take. Only
+        // natural loop boundaries advance the automatic sequence.
+        internal int Take;
+        internal bool Locked;
+        internal void Advance(float delta)
+        {
+            Time+=delta;
+            if(Time<Duration) return;
+            Time=Mathf.Repeat(Time,Duration);
+            if(!Locked && Current.HasTakes) Take=(Take+1)%TakeCount;
+        }
         bool Moving=>Footwork>=0 && Moves[Index].CanMove;
         internal Move Current
         {
@@ -42,6 +53,7 @@ namespace PirateGame
         {
             Index=(i+Moves.Count)%Moves.Count;
             browsing=false;
+            if(!Locked) Take=0;
             Time=0;
         }
 
@@ -90,6 +102,8 @@ namespace PirateGame
             Sample(Current,Seconds,Height,out A,out B,out C);
             // Solve the grip once on the standing attack. Deck translation
             // must not change the wrist roll selected by the fitter.
+            if(playback && Current.HasTakes && Take!=0)
+                Vary(Current,Seconds/Current.Seconds,Take,ref A,ref B,ref C);
             if(playback && Moving) MoveFeet(ref A,Footwork,Sprint,Seconds);
             anchor=new Vector3(0,0,-3.135f);
             yaw=180;

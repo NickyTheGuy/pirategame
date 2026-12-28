@@ -34,6 +34,8 @@ namespace PirateGame
             return gap;
         }
 
+        static int Takes(Move move)=>move.HasTakes ? TakeCount : 1;
+
         static int Heights(Move move) => move.CanMove ? 3 : 1;
 
         static IEnumerator FootworkCheck(CombatStage s)
@@ -47,10 +49,12 @@ namespace PirateGame
                 s.Choose(i);
                 var m=s.Current;
                 if(!m.CanMove) continue;
+                for(int take=0;take<Takes(m);take++)
                 for(int level=-1;level<=1;level++)
                 for(int grade=0;grade<3;grade++)
                 for(int frame=0;frame<=24;frame++)
                 {
+                    s.Take=take;
                     s.Height=level;
                     actor.Grade=grade;
                     s.Time=.12f+m.Seconds*frame/24;
@@ -93,7 +97,7 @@ namespace PirateGame
             const int rate=360;
             var actors=new[]{s.Lead,s.Partner,s.Third};
             using var log=new StreamWriter("PG-Test-elbows.csv");
-            log.WriteLine("move,grade,height,actor,arm,intervals,peakStepMM,peakChangeMM,peakPhase");
+            log.WriteLine("move,grade,height,actor,arm,intervals,peakStepMM,peakChangeMM,peakPhase,take");
             int total=0;
             for(int grade=0;grade<3;grade++)
             {
@@ -104,8 +108,10 @@ namespace PirateGame
                     var move=s.Current;
                     int count=Mathf.CeilToInt(rate*move.Seconds);
                     int levels=Heights(move);
+                    for(int take=0;take<Takes(move);take++)
                     for(int level=0;level<levels;level++)
                     {
+                        s.Take=take;
                         s.Height=levels==1 ? 0 : level-1;
                         bool touching=false;
                         int catches=0;
@@ -131,6 +137,9 @@ namespace PirateGame
                                     var c=actors[a];
                                     var hand=c.Rig.PalmAt(true);
                                     var elbow=c.Elbow.position;
+                                    if(a==1 && (elbow.y>c.Shoulder.position.y-.035f ||
+                                        c.Model.Root.InverseTransformDirection(elbow-c.Chest.position).x>.31f))
+                                        throw new System.Exception($"PG-Test raised attacking elbow grade {grade} take {take+1} at {phase:F4}");
                                     if(Vector3.Angle(hand-elbow,c.Rig.PalmAxis(true))>60 ||
                                        Clearance(c.Head.position+.05f*Vector3.up,elbow,hand)<.20f)
                                         throw new System.Exception($"PG-Test chain arm {a} grade {grade} at {phase:F4}");
@@ -151,9 +160,9 @@ namespace PirateGame
                                 if(j!=count) continue;
                                 string arm=k%2==0 ? "right" : "left";
                                 log.WriteLine(System.FormattableString.Invariant(
-                                    $"{i+1},{grade},{s.Height},{k/2},{arm},{count},{1000*step[k]:F2},{1000*change[k]:F2},{peak[k]:F4}"));
+                                    $"{i+1},{grade},{s.Height},{k/2},{arm},{count},{1000*step[k]:F2},{1000*change[k]:F2},{peak[k]:F4},{take+1}"));
                                 if(!(step[k]<.030f && change[k]<.022f))
-                                    throw new System.Exception($"PG-Test elbow jump {i+1} {move.Name} actor {k/2} {arm} at {peak[k]:F4}");
+                                    throw new System.Exception($"PG-Test elbow jump {i+1} {move.Name} take {take+1} actor {k/2} {arm} at {peak[k]:F4}");
                                 total+=count;
                             }
                         }
@@ -178,15 +187,31 @@ namespace PirateGame
             int pads=0;
             bool matrix=HasFlag("-motionMatrix");
             bool full=matrix || HasFlag("-motionRoster");
-            int looks=matrix ? CombatActor.Looks*8*3 : full ? CombatActor.Looks : 1;
+            int perGrade=CombatActor.Looks*8;
+            int looks=matrix ? perGrade*3 : full ? CombatActor.Looks : 1;
+            int start=0;
+            // Allow a single grade to be checked in its own player, keeping
+            // the same look numbers for comparison with a full matrix.
+            if(matrix)
+            {
+                var args=System.Environment.GetCommandLineArgs();
+                int option=System.Array.IndexOf(args,"-motionGrade");
+                if(option>=0)
+                {
+                    if(option+1>=args.Length || !int.TryParse(args[option+1],out int number) || number<0 || number>2)
+                        throw new System.ArgumentException("Expected -motionGrade 0, 1 or 2");
+                    start=perGrade*number;
+                    looks=perGrade;
+                }
+            }
             Debug.Log($"PG-Test combat {s.Moves.Count} moves, {looks} fittings, {Screen.width} x {Screen.height}");
             using var lane=new StreamWriter("PG-Test-lane.csv");
             lane.WriteLine("move,action,actor,x,z");
             using var contacts=new StreamWriter("PG-Test-crossings.csv");
-            contacts.WriteLine("move,technique,phase,gap,second,look");
+            contacts.WriteLine("move,technique,phase,gap,second,look,take");
             using var log=new StreamWriter("PG-Test-fit.csv");
             log.WriteLine("look,move,action,actor,reach,offReach,head,chest,free,deck,boot");
-            for(int look=0;look<looks;look++)
+            for(int look=start;look<start+looks;look++)
             {
                 int suit=look%CombatActor.Looks;
                 int face=matrix ? look/CombatActor.Looks%8 : (look+3)%8;
@@ -262,9 +287,11 @@ namespace PirateGame
                         Min(5,Mathf.Min(a.y,b.y));
                         Min(6,Mathf.Min(actor.Left.position.y,actor.Right.position.y));
                     }
+                    for(int take=0;take<Takes(m);take++)
                     for(int l=0;l<levels;l++)
                     for(int j=0;j<=count;j++)
                     {
+                        s.Take=take;
                         s.Height=levels==1 ? 0 : l-1;
                         s.Time=.12f+m.Seconds*j/count;
                         s.Draw(false);
@@ -285,14 +312,16 @@ namespace PirateGame
                     if(m.Action==Kind.Measure && m.Line<=1 || m.Action is Kind.Parry or Kind.Brace or Kind.Emergency or Kind.Chain or Kind.Double or Kind.Riposte or Kind.Clash or Kind.Lock or Kind.PointParry)
                     {
                         float beat=m.Action switch { Kind.Chain=>.25f,Kind.Riposte=>.31f,Kind.Clash=>.475f,_=>.50f };
+                        for(int take=0;take<Takes(m);take++)
                         for(int tap=0;tap<(m.Action==Kind.Chain ? 2 : 1);tap++)
                         {
+                            s.Take=take;
                             s.Time=.12f+m.Seconds*(beat+.5f*tap);
                             s.Draw(false);
                             float gap=Gap(s,s.Partner,s.B.Tool==Weapon.Musket,m.Action==Kind.PointParry && m.Line==2);
                             float other=m.Action==Kind.Double ? Gap(s,s.Third,false,false) : 0;
                             if(!(gap<.012f && other<.012f)) throw new System.Exception($"PG-Test blade gap {m.Name} {gap} / {other}");
-                            contacts.WriteLine(System.FormattableString.Invariant($"{i},{m.Name},{beat+.5f*tap:F2},{gap:F4},{other:F4},{look}"));
+                            contacts.WriteLine(System.FormattableString.Invariant($"{i},{m.Name},{beat+.5f*tap:F2},{gap:F4},{other:F4},{look},{take+1}"));
                         }
                     }
                     for(int row=0;row<3;row++)
@@ -402,6 +431,30 @@ namespace PirateGame
             yield return end; view.Capture("PG-Test-Footwork",Screen.width);
             Click(840,80); Click(840,80);
             if(s.Footwork!=2 || s.Current.Action!=Kind.Cut || s.Time!=.43f) throw new System.Exception("PG-Test lateral cut");
+            s.Footwork=-1;
+            s.Sprint=false;
+            s.Choose(s.Moves.FindIndex(m=>m.Action==Kind.Recoil && m.Line==0));
+            s.First=false;
+            s.Time=s.Duration-.01f;
+            s.Advance(.02f);
+            if(s.Take!=1) throw new System.Exception("PG-Test take did not advance");
+            s.Time=.12f+.6f*s.Current.Seconds;
+            s.Draw();
+            var reaction=s.Partner.Head.position;
+            Click(530,80);
+            if(!s.Locked || s.Take!=1) throw new System.Exception("PG-Test lock current take");
+            Click(530,80);
+            if(s.Take!=2 || Vector3.Distance(reaction,s.Partner.Head.position)<.02f)
+                throw new System.Exception("PG-Test unchanged hit reaction");
+            yield return end; view.Capture("PG-Test-Take",Screen.width);
+            s.Time=.12f+.17f*s.Current.Seconds; s.Draw();
+            var wind=s.Lead.Grip.position;
+            s.Advance(s.Duration);
+            if(s.Take!=2) throw new System.Exception("PG-Test take lock");
+            Click(530,80);
+            if(s.Locked || s.Take!=0 || Vector3.Distance(wind,s.Lead.Grip.position)<.02f)
+                throw new System.Exception("PG-Test unchanged windup");
+            Debug.Log("PG-Test take cycle, lock, attack and response passed");
             Debug.Log("PG-Test browse, scrub, switch rig, grade, view and replay passed");
             if(!full) Debug.Log($"PG-Test largest lead elbow step {elbowStep*1000:F1} mm");
             Debug.Log($"PG-Test hand landmarks {pads} radii {closest*1000:F1}-{farthest*1000:F1} mm, peak wrist turn {bend:F1} / {offBend:F1}");

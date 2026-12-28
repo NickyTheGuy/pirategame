@@ -43,7 +43,7 @@ namespace PirateGame
                 return amount*amount;
             }
 
-            public void Step(int j,CombatActor actor,in CombatMotion.Pose p,bool across,Kind action=Kind.Cut)
+            public void Step(int j,CombatActor actor,in CombatMotion.Pose p,bool across,Move move,bool lead)
             {
                 if(p.Tool is Weapon.Empty or Weapon.Pistol or Weapon.Bottle || p.Tool==Weapon.Musket && !across)
                 {
@@ -74,6 +74,9 @@ namespace PirateGame
                 var toGrip=Quaternion.Inverse(frame)*(center-actor.Shoulder.position);
                 var bias=Quaternion.Inverse(frame)*p.Facing*p.Elbow.normalized;
                 var offset=Quaternion.Inverse(frame)*p.Facing*ChainOffset;
+                var up=Quaternion.Inverse(frame)*Vector3.up;
+                var action=move.Action;
+                bool swing=CombatActor.LowerElbow(p.Tool,move,lead);
                 var face=Quaternion.Inverse(frame)*(actor.Head.position+.05f*Vector3.up-actor.Shoulder.position);
                 var chest=Quaternion.Inverse(frame)*(actor.Chest.position-actor.Shoulder.position);
                 float upper=(actor.Shoulder.position-actor.Elbow.position).magnitude;
@@ -90,6 +93,7 @@ namespace PirateGame
                     var biasPlane=.4f*pole-Vector3.ProjectOnPlane(palm,axis);
                     if(action==Kind.Chain) biasPlane+=Vector3.ProjectOnPlane(offset,axis);
                     var bend=biasPlane.normalized;
+                    if(swing) bend=JackalRig.Settle(axis,bend,up);
                     float d=Clamp(reachLine.magnitude,.05f,actor.Span*.996f);
                     float along=Clamp((d*d+lower*lower-upper*upper)/(2*d*lower),-1,1);
                     float sine=Sqrt(Max(0,1-along*along));
@@ -117,17 +121,19 @@ namespace PirateGame
                     float local=2000000*contact+angle*angle+6*fold*fold+reach*reach+.069f*roll*roll+
                         1700*guard*guard+180000*Pow(Max(0,.33f-biasPlane.magnitude),2)+
                         190*(1-Vector3.Dot(pole,bend));
-                    // In a dodge the weapon stays at guard while the torso
-                    // leans away. Prefer a low carry over lifting the upper
-                    // arm vertically alongside the head to follow the wrist.
-                    if(action==Kind.Step) local+=10000*Pow(Max(0,(frame*elbow).y+.08f),2);
-                    if(action==Kind.Chain) local+=50000*Pow(Max(0,(frame*elbow).y+.02f),2);
+                    // Prefer a relaxed upper arm, while preserving the raised
+                    // hand placements in held blocks and range comparisons.
+                    if(swing && action!=Kind.Rally)
+                        local+=43000*Pow(Max(0,(frame*elbow).y+.055f),2);
                     float best=float.MaxValue;
                     for(int k=Max(0,i-3);k<=Min(Rolls-1,i+3);k++)
                     {
                         float delta=roll-Roll(k);
                         float travel=!connected ? 0 : (positions[j,i]-positions[j-1,k]).sqrMagnitude;
-                        float path=j==0 ? 0 : cost[j-1,k]+3*delta*delta+850000*travel;
+                        // Avoid switching bend planes to save a few degrees
+                        // of wrist turn. Travel is squared distance in metres.
+                        float steep=swing ? Max(0,travel-.08f*.08f) : 0;
+                        float path=j==0 ? 0 : cost[j-1,k]+3*delta*delta+850000*travel+220000000*steep*steep;
                         if(path<best) { prev[j,i]=k; best=path; }
                     }
                     cost[j,i]=local+best;
@@ -156,9 +162,9 @@ namespace PirateGame
             {
                 Time=.12f+Current.Seconds*j/Steps;
                 Bodies();
-                lead.Step(j,Lead,A,A.Tool==Weapon.Musket && CombatActor.Broadside(Current,true),Current.Action);
-                partner.Step(j,Partner,B,B.Tool==Weapon.Musket && CombatActor.Broadside(Current,false),Current.Action);
-                third.Step(j,Third,C,C.Tool==Weapon.Musket && CombatActor.Broadside(Current,false));
+                lead.Step(j,Lead,A,A.Tool==Weapon.Musket && CombatActor.Broadside(Current,true),Current,true);
+                partner.Step(j,Partner,B,B.Tool==Weapon.Musket && CombatActor.Broadside(Current,false),Current,false);
+                third.Step(j,Third,C,C.Tool==Weapon.Musket && CombatActor.Broadside(Current,false),Current,false);
             }
             Time=time;
             fit=new float[3,Steps+1];
