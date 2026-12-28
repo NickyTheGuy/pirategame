@@ -283,7 +283,7 @@ namespace PirateGame.Gunnery
                 ref var state = ref session.Range.Brigs[i];
                 var pose = state.At(sea.Time);
                 var pos = sea.ToDeck(pose.position);
-                bool visible = session.Playing && state.Visible(sea.Time) && pos.sqrMagnitude < 400*400;
+                bool visible = session.ShowingDeck && state.Visible(sea.Time) && pos.sqrMagnitude < 400*400;
                 if (visible != b.ship.gameObject.activeSelf) b.ship.gameObject.SetActive(visible);
                 if (!visible) continue;
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);

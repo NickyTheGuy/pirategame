@@ -16,8 +16,9 @@ Shader "Hidden/PirateGame/PauseDrawing"
         float4 _InkRect[11], _InkSample[11];
         float4 _Quill; // atlas texel size, pen start and absorption time
         float4 _Hover, _LeafCenters;
-        float _HeaderY, _Retreat, _BackHover, _Turn, _ListProgress, _PaperOnly, _Settings;
-        float2 _Arrival;
+        float _HeaderY, _Retreat, _BackHover, _Turn, _ListProgress, _Settings;
+        float2 _TitleFade; // shore and lettering
+        float _Arrival;
         float2 _Waiting;
         float _CancelCenter, _LabelInset;
         sampler2D _Keys;
@@ -32,14 +33,16 @@ Shader "Hidden/PirateGame/PauseDrawing"
         // Inverse depth varies linearly on a plane. Its second differences
         // pick out the direction of maximum bend on a curved surface.
         sampler2D _Depth, _World;
+        UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
         float4 _Paper, _Lens;
         float _Variation;
         float4 _Drops[3];
         sampler2D _Density;
         float4 _Pivot[4], _Bore[4];
 
-        float eyeDepth(float2 uv)
+        float eyeDepth(float2 uv, bool live = false)
         {
+            if (live) return LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(uv,0,0)));
             float raw = tex2Dlod(_Depth, float4(uv,0,0)).r;
             #if defined(UNITY_REVERSED_Z)
                 raw = 1 - raw;
@@ -54,11 +57,12 @@ Shader "Hidden/PirateGame/PauseDrawing"
 
         // Accentuate the nearer side of a silhouette, even for a pale sail
         // against a pale sky. Keep the sea's distant ripples in lighter ink.
-        float silhouette(float2 uv, float2 d)
+        float silhouette(float2 uv, float2 d, bool live = false)
         {
-            float z = eyeDepth(uv);
+            float z = eyeDepth(uv,live);
             float2 dx = float2(d.x,0), dy = float2(0,d.y);
-            float4 farSide = float4(eyeDepth(uv-dx),eyeDepth(uv+dx),eyeDepth(uv-dy),eyeDepth(uv+dy));
+            float4 farSide = float4(eyeDepth(uv-dx,live),eyeDepth(uv+dx,live),
+                                   eyeDepth(uv-dy,live),eyeDepth(uv+dy,live));
             float4 edge = smoothstep(.026,.18,1-z/farSide);
             return saturate(dot(edge,float4(.61,.61,.61,.61)))*(1-smoothstep(48,105,z));
         }
@@ -386,10 +390,10 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float start = .038 + .45*order;
             if (_ListProgress <= start) return paper;
 
-            float4 sampleBox;
-            float left, sy, sx, baseline;
+            float4 sampleBox = 0;
+            float left = 0, sy = 1, sx = 1, baseline = 0;
             float wet = 0, opacity = 1;
-            bool strong;
+            bool strong = false;
             if (_Settings > .5)
             {
                 float pitch = _OptionLayout.y;
@@ -510,9 +514,8 @@ Shader "Hidden/PirateGame/PauseDrawing"
 
         // The title and pause views both write the same page over their
         // own paper. Bring the heading back at its new position stroke by stroke.
-        float3 menuInk(float3 background, float2 p, float2 stepX, float2 stepY, bool title)
+        float3 sheetInk(float3 background, float2 p, float2 stepX, float2 stepY)
         {
-
             if (_ListProgress > .038 && p.y >= min(_PairLayout.x,_OptionLayout.x))
                 background = sheetList(background,p,stepX,stepY);
             if (_Turn > 0 && p.y < _HeaderY+76)
@@ -524,6 +527,11 @@ Shader "Hidden/PirateGame/PauseDrawing"
                 float draw = arrow ? smoothstep(.22,.85,_Turn) : smoothstep(.25,1,_Turn);
                 background = writeLabel(background,at,stepX,stepY,2,mark,true,gestureClock(draw),_BackHover,1);
             }
+            return background;
+        }
+
+        float3 menuInk(float3 background, float2 p, float2 stepX, float2 stepY, bool title)
+        {
             float clock = _Timing.x - _Quill.z;
             if (_Retreat <= 0 || clock <= 0 || p.x > _InkRect[0].x + _InkRect[0].z + 8) return background;
             float menu = smoothstep(0,.75,_Retreat);
@@ -540,6 +548,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
         float3 lettering(float3 background, float2 uv)
         {
             float2 p = float2(uv.x*_Lift.w, (1-uv.y)*_Paper.y);
+            background = sheetInk(background,p,ddx(p),ddy(p));
             return menuInk(background,p,ddx(p),ddy(p),false);
         }
 
@@ -548,6 +557,22 @@ Shader "Hidden/PirateGame/PauseDrawing"
         float3 shoreTone(float2 uv)
         {
             return sqrt(max(0,tex2D(_BlitTexture,uv).rgb));
+        }
+
+        // The lettering can finish lifting while the camera is already on deck.
+        float3 titleInk(float3 page, float2 p, float2 stepX, float2 stepY)
+        {
+            if (_TitleFade.y < 1)
+                page = lerp(menuInk(page,p,stepX,stepY,true),page,_TitleFade.y);
+            if (_Waiting.x > 0)
+            {
+                int row = p.y < 220 ? 7 : p.y < _InkRect[9].y-3 ? 8 : p.y < 680 ? 9 : 10;
+                float wet = row == 10 ? _Waiting.y : 0;
+                int mark = row == 10 && p.x < _InkRect[row].x-5 ? 4 : row;
+                float clock = gestureClock(mark == 4 ? min(_Waiting.x,smoothstep(0,1,wet)) : _Waiting.x);
+                page = writeLabel(page,p,stepX,stepY,row,mark,false,clock,wet,1);
+            }
+            return page;
         }
 
         float4 TitlePage(v2f_img i) : SV_Target
@@ -602,17 +627,9 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float stop = lerp(1.09,-.09,smoothstep(0,.68,_Turn));
             ink *= smoothstep(-.08,.08,stop-strokeOrder(pos));
             float3 background = GammaToLinearSpace(lerp(paper,float3(.123,.087,.069),saturate(ink)));
-            float3 painted = menuInk(background,p,stepX,stepY,true);
-            float3 page = lerp(painted,GammaToLinearSpace(paper),_PaperOnly);
-            if (_Waiting.x > 0)
-            {
-                int row = p.y < 220 ? 7 : p.y < _InkRect[9].y-3 ? 8 : p.y < 680 ? 9 : 10;
-                float wet = row == 10 ? _Waiting.y : 0;
-                int mark = row == 10 && p.x < _InkRect[row].x-5 ? 4 : row;
-                float clock = gestureClock(mark == 4 ? min(_Waiting.x,smoothstep(0,1,wet)) : _Waiting.x);
-                page = writeLabel(page,p,stepX,stepY,row,mark,false,clock,wet,1);
-            }
-            return float4(page,1);
+            float3 page = lerp(background,GammaToLinearSpace(paper),_TitleFade.x);
+            page = sheetInk(page,p,stepX,stepY);
+            return float4(titleInk(page,p,stepX,stepY),1);
         }
 
         // Re-evaluate the two nib widths against the current camera every
@@ -642,29 +659,54 @@ Shader "Hidden/PirateGame/PauseDrawing"
             // Fine, low-contrast detail in water gets few strokes.
             float water = smoothstep(.16,.43,c.g-c.r);
             ink *= lerp(1,.23+.48*accent,water);
-            float value = dot(c,float3(.28,.57,.15));
-            float shadow = 1-smoothstep(.08,.64,value);
-            // Short fans bend around a local centre. Taper the ends before
-            // changing direction so adjacent fans do not form a continuous grid.
-            float2 cell = (p + 19*drift + 30*cloud)/54;
-            float2 key = floor(cell);
-            float2 arm = frac(cell)-.5;
-            float tilt = lerp(-.7,1.25,hash(key+13));
-            float2 axis = float2(cos(tilt),sin(tilt));
-            float along = dot(arm,axis);
-            float across = dot(arm,float2(-axis.y,axis.x));
-            float taper = 1-smoothstep(.14,.50,length(arm*float2(.9,1.17)));
-            float band = across * (7+3*hash(key)) + along*along*(hash(key+7)-.5)*6;
-            float hatch = taper*(1-smoothstep(.05,.21,abs(frac(band+.16*tooth)-.5)));
-            float age = _Arrival.x*1.33 - .89*strokeOrder(pos);
-            float draw = smoothstep(0,.18,age);
-            float spread = smoothstep(.06,.38,age);
+            // Leave open planes alone. A faint second pass of the nib finds
+            // pieces of the actual contour, just inside its shadowed side.
+            float3 weight = float3(.28,.57,.15);
+            float value = dot(c,weight);
+            float shadow = (1-smoothstep(.10,.58,value))*(1-water);
+            // Retain a single fine silhouette where similarly lit surfaces meet.
+            float outline = silhouette(i.uv,.8*unit,true);
+            float rim = smoothstep(.025,.17,narrow)*smoothstep(.003,.044,fine);
+            ink = max(ink,pressure*max(.68*rim*shadow,.86*outline));
+            float2 echo = nib + unit*(float2(-2.7,2.1) + 3.1*drift.yx + .45*shake);
+            float3 edge = tone(_BlitTexture,echo);
+            float ignored;
+            float trace = contour(_BlitTexture,echo,unit,edge,ignored);
+            float retrace = smoothstep(.012,.12,trace)*smoothstep(.34,.73,noise(p*.017+22));
+
+            // Only flick out of a deep crease towards the light. Each mark
+            // lifts independently, with bare paper between runs of strokes.
+            float2 slant = float2(.78,.626);
+            float3 lightSide = tone(_BlitTexture,nib+unit*slant*17);
+            float crease = shadow*smoothstep(.055,.34,dot(lightSide-c,weight));
+            float across = dot(p,float2(.626,.78)) + 5.5*cloud + .45*drift.x;
+            float along = dot(p,float2(.78,-.626));
+            float lane = floor(across/5.7);
+            float pressureAtTip = smoothstep(.31,.79,noise(float2(.025*along,lane+47)));
+            float path = across-5.7*lane-1.1-3.5*hash(float2(lane,12))-.32*tooth;
+            float flick = (1-smoothstep(0,.39+.56*pressureAtTip,abs(path)))*pressureAtTip;
+            // The nib crosses the page faster than the wash. Finish even the
+            // far corner before any of the outlines start to lift.
+            float travel = lerp(strokeOrder(pos),dot(pos,float2(.46,.54)),.44);
+            float nibAge = _Arrival - .285*travel + .108 + .035*drift.y + .017*fleck;
+            float draw = smoothstep(0,.108,nibAge) * smoothstep(0,.10,_Arrival);
+            float spread = smoothstep(.03,.164,nibAge) * draw;
             ink *= draw*(.79+.21*spread);
-            ink += shadow*spread*(.09+.46*hatch*smoothstep(.26,.68,accent));
-            float3 study = lerp(paper,float3(.123,.087,.069),saturate(ink));
-            float3 live = tex2D(_BlitTexture,i.uv).rgb;
-            float fill = smoothstep(0,1,_Arrival.y*1.13-.13*strokeOrder(pos));
-            return float4(lerp(GammaToLinearSpace(study),live,fill),1);
+            ink += spread*(shadow*(.083+.076*fleck+.041*speck+.27*retrace) + .54*crease*flick);
+
+            // Pool pigment in shadows and along paper fibres. Leave the
+            // contours on top until the underlying colour is established.
+            float3 pigment = tone(_BlitTexture,i.uv);
+            float light = dot(pigment,weight);
+            float age = _Arrival - .55*travel;
+            float pool = .098*cloud + .034*drift.x + .012*tooth + .074*(.5-light);
+            float wet = age + pool*smoothstep(.025,.18,age)*(1-smoothstep(.29,.45,age));
+            float wash = smoothstep(.055,.445,wet);
+            float colour = smoothstep(.075,.34,wet);
+            float3 surface = lerp(sqrt(GammaToLinearSpace(paper)),lerp(light.xxx,pigment,colour),wash);
+            float stain = saturate(ink)*(1-smoothstep(.38,.68,_Arrival-.32*travel));
+            surface = lerp(surface,min(surface,float3(.117,.084,.067)),stain);
+            return float4(titleInk(surface*surface,p,ddx(p),ddy(p)),1);
         }
 
         float4 Present(v2f_img i) : SV_Target

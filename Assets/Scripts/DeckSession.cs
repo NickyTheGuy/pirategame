@@ -83,7 +83,8 @@ namespace PirateGame
         internal int ShipPlanks => solo || network.IsServer ? Chest.SupplyCount(Item.Planks) : remotePlanks;
         internal int ShipLinen => solo || network.IsServer ? Chest.SupplyCount(Item.Linen) : remoteLinen;
         Command command;
-        float pitch = 9;
+        const float StartPitch = 9;
+        float pitch = StartPitch;
         float nextSend;
         bool walkTest;
         JackalWalkTest route;
@@ -280,6 +281,8 @@ namespace PirateGame
 
         WindwardMap windward;
         bool titleView;
+        // Also true for the initial render under opaque paper, before play starts.
+        internal bool ShowingDeck => !titleView;
 
         void ShowIslands()
         {
@@ -292,14 +295,21 @@ namespace PirateGame
             view.SetArchipelago(windward);
         }
 
-        // The title camera uses the survey ocean, independently of any crew or ship.
-        internal void LookToShore(float seconds)
+        internal void FrameTitle(float seconds, bool prepareDeck)
         {
             if (!titleView)
             {
                 ShowIslands();
-                windward.ShowTitleShore(true);
                 windward.Follow(Sea);
+                if (prepareDeck)
+                {
+                    // Warm the same materials and view as a new voyage without
+                    // spawning a sailor or starting the simulation.
+                    eyes.transform.SetPositionAndRotation(Spawn(1).Feet + Vector3.up * EyeHeight,
+                        Quaternion.Euler(StartPitch, 0, 0));
+                    return;
+                }
+                windward.ShowTitleShore(true);
                 titleView = true;
             }
             windward.LookToShore(eyes, view, seconds);
@@ -311,8 +321,6 @@ namespace PirateGame
             titleView = false;
             view.EndSurvey();
             windward.ShowTitleShore(false);
-            windward.gameObject.SetActive(false);
-            view.SetArchipelago(null);
             eyes.fieldOfView = 75;
             eyes.transform.SetPositionAndRotation(new Vector3(-1.55f, 1.85f, -5.8f), Quaternion.Euler(6, -3, 0));
             view.ShowVoyage(default, Sea);
@@ -323,11 +331,16 @@ namespace PirateGame
             EndTitleView();
             solo = offline;
             if (solo && view) ShowIslands();
+            else if (windward)
+            {
+                windward.gameObject.SetActive(false);
+                view.SetArchipelago(null);
+            }
             if (solo) CrewReady=true;
             Playing = true;
             command = default;
             route = null;
-            pitch = 9;
+            pitch = StartPitch;
             joinedAt = nextSend = Time.time;
             sawJump = sawWalk = false;
             if (solo)

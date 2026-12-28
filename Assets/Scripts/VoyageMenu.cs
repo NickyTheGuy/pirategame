@@ -44,7 +44,7 @@ namespace PirateGame
             if (sheet.Visible) sheet.Pointer(point, down, up, active);
             if (Deck.Playing) return;
             front ??= new TitleDrawing(sheet, voyage.Address);
-            if (departure >= 0 && front.OnPaper && !voyage.Waiting)
+            if (departure >= 0 && front.CanDepart(departure) && !voyage.Waiting)
             {
                 if (departure == TitleDrawing.Solo) Deck.Play(true);
                 else voyage.Join();
@@ -103,7 +103,9 @@ namespace PirateGame
                 if (voyage.Waiting) sheet.Reset();
                 drawing.Close();
                 front ??= new TitleDrawing(sheet, voyage.Address);
-                Deck.LookToShore(Time.unscaledTime);
+                // Render the already assembled deck once under opaque paper.
+                // The first visible stroke on the title still sees the islands.
+                Deck.FrameTitle(Time.unscaledTime, prepareDeck: !front.Prepared);
                 front.Show(voyage.Waiting, departure >= 0);
                 return;
             }

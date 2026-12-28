@@ -37,6 +37,10 @@ namespace PirateGame
                 d=session;
                 foreach(var clip in Resources.LoadAll<AudioClip>("DeckAudio")) clips.Add(clip.name,clip);
                 clips.Add("Anchor", Resources.Load<AudioClip>("Boarding/Chain"));
+                // Both loops start on the first deck frame. Decode them with
+                // the other startup resources so playback never blocks the pen.
+                clips["Wash"].LoadAudioData();
+                clips["Sail"].LoadAudioData();
             }
 
             internal void Clear()

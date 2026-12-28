@@ -19,11 +19,13 @@ namespace PirateGame
         Camera eyes;
         Vector4 hover;
         int pressed = -1;
-        float clock, paper, waitProgress, cancelHover;
-        double deckStart = -1;
+        float clock, paper, waitProgress, cancelHover, arrival;
         bool liveDeck, waiting;
-        const float DrawDeckSeconds = 1.12f, ColourStartSeconds = 1.16f, ColourSeconds = 1.05f;
-        internal bool OnPaper => paper >= 1;
+        const float ArrivalSeconds = 1.95f;
+        // Let the last of the lettering lift over the first lines of the deck.
+        const float ShoreClear = .56f;
+        internal bool CanDepart(int choice) => paper >= (choice == Solo ? ShoreClear : 1);
+        internal bool Prepared { get; private set; }
 
         internal TitleDrawing(MenuSheet sheet, string address)
         {
@@ -60,6 +62,13 @@ namespace PirateGame
             pen.SetVector("_Waiting", new Vector4(waitProgress, cancelHover, 0, 0));
         }
 
+        void FadeTitle(bool leaving)
+        {
+            paper = InkMotion.Paper.Advance(paper, leaving, InkMotion.Delta);
+            float shore = Mathf.SmoothStep(0, 1, paper / ShoreClear);
+            pen.SetVector("_TitleFade", new Vector4(shore, InkMotion.Ease(paper), 0, 0));
+        }
+
         internal void Show(bool connecting, bool leaving)
         {
             if (!eyes)
@@ -68,14 +77,20 @@ namespace PirateGame
                 if (!eyes) return;
                 RenderPipelineManager.beginCameraRendering += Enqueue;
             }
-            liveDeck = false;
-            deckStart = -1;
+            liveDeck = !Prepared;
+            arrival = 0;
+            if (!Prepared)
+            {
+                // Compile the live pass over the initial deck behind bare paper.
+                pen.SetFloat("_Arrival", 0);
+                pen.SetVector("_TitleFade", Vector4.one);
+                return;
+            }
             Waiting(connecting);
-            paper = InkMotion.Paper.Advance(paper, leaving || connecting || waitProgress > 0, InkMotion.Delta);
+            FadeTitle(leaving || connecting || waitProgress > 0);
             clock = Mathf.Min(3,clock + InkMotion.Delta*1.2f);
             pen.SetVector("_Timing", new Vector4(clock, 0, 0, 0));
             pen.SetVector("_Hover", hover);
-            pen.SetFloat("_PaperOnly", InkMotion.Ease(paper));
             sheet.Step(pen);
         }
 
@@ -83,26 +98,21 @@ namespace PirateGame
         // have placed the local sailor when the client first connects.
         internal bool RevealDeck(bool ready)
         {
-            // Use a time stamp for the running game. A slow frame should
-            // not leave the page up while the rest of the crew moves ahead.
-            if (ready && deckStart < 0)
-                deckStart = Time.unscaledTimeAsDouble + waitProgress * InkMotion.Action.BuildOut;
-            if (waitProgress > 0)
-            {
-                Waiting(false);
-                return true;
-            }
             liveDeck = true;
-            float deckTime = deckStart < 0 ? 0 : (float)(Time.unscaledTimeAsDouble - deckStart);
-            float drawn = Mathf.Clamp01(deckTime / DrawDeckSeconds);
-            float colour = Mathf.Clamp01((deckTime - ColourStartSeconds) / ColourSeconds);
-            pen.SetVector("_Arrival", new Vector4(InkMotion.Ease(drawn), colour, 0, 0));
-            return colour < 1;
+            FadeTitle(true);
+            Waiting(!ready);
+            // One clock for the live scene. Limit a single hitch without slowing
+            // normal low frame rates or skipping ahead during frame capture.
+            if (ready) arrival += Mathf.Min(Time.deltaTime, .1f) / ArrivalSeconds;
+            pen.SetFloat("_Arrival", arrival);
+            return arrival < 1;
         }
 
         void Enqueue(ScriptableRenderContext context, Camera camera)
         {
-            if (camera == eyes) camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(this);
+            if (camera != eyes) return;
+            ConfigureInput(liveDeck ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None);
+            camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(this);
         }
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
@@ -116,6 +126,7 @@ namespace PirateGame
             pen.SetVector("_Paper", new Vector4(width, Height, 0, 0));
             sheet.Layout(pen, width);
             graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(live, data.cameraColor, pen, liveDeck ? 7 : 6));
+            Prepared = true;
         }
 
         internal void Close()
@@ -126,8 +137,7 @@ namespace PirateGame
             hover = Vector4.zero;
             pressed = -1;
             liveDeck = waiting = false;
-            clock = paper = waitProgress = cancelHover = 0;
-            deckStart = -1;
+            clock = paper = waitProgress = cancelHover = arrival = 0;
         }
 
         internal void Dispose()
