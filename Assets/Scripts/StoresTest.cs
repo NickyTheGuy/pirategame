@@ -28,11 +28,14 @@ namespace PirateGame
             Verify(LocalFeet==contact && contact.x*side>1.52f && contact.x*side<1.85f,
                 "held at the stores "+contact);
             if(view) view.Capture(side<0 ? "PG-Test-CanvasStop" : "PG-Test-CaskStop",1600);
+            // Writing a gameplay capture can occupy several network ticks.
+            // Measure the retreat on authoritative feet after sending input.
+            yield return null;
             movementInput.Move=Vector2.down;
-            yield return new WaitForSeconds(.24f);
+            limit=Time.realtimeSinceStartup+5;
+            while((contact.x-LocalFeet.x)*side<.52f && Time.realtimeSinceStartup<limit) yield return null;
             movementInput=default;
-            yield return new WaitForSeconds(.24f);
-            Verify((contact.x-LocalFeet.x)*side>.4f,"reverse out of contact");
+            Verify((contact.x-LocalFeet.x)*side>=.52f,$"reverse out of contact {contact} to {LocalFeet}");
             Debug.Log($"PG-Test stores contact passed for {LocalId} at {contact:F2}, backed away to {LocalFeet:F2}");
             Application.Quit();
         }
