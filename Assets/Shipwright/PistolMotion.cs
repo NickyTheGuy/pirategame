@@ -1,0 +1,236 @@
+using UnityEngine;
+
+namespace PirateGame.Shipwright
+{
+    internal sealed partial class JackalRig
+    {
+        // The waist holster and drawn gun are two views of the same slot.
+        // Run one clock in either direction, including a change of mind mid-draw.
+        const float SlingSeconds=56f/60, ReachSeconds=.32f, GripSeconds=.11f, RaiseSeconds=43f/60;
+        const float HandSeconds=.35f, TurnSeconds=.31f;
+        Item beltItem,carriedMusket;
+        Transform pistolGrip;
+        float travel,transfer,lift,turnTime;
+        int pistolFrame=-1;
+        bool drawing,wasLifting,turnedToBelt;
+        Pose pistolAim;
+        readonly Quaternion[] beltStart=new Quaternion[10];
+
+        internal bool MovingPistol => beltItem!=Item.Empty && (lift<1 || !drawing);
+        internal bool ReachingBelt => MovingPistol && lift<=0;
+        internal bool LoweringPistol => MovingPistol && !drawing && lift>0;
+
+        void CancelPistol()
+        {
+            beltItem=Item.Empty;
+            travel=lift=transfer=0;
+            drawing=loadingPistol=wasLoading=wasLifting=false;
+            turnTime=TurnSeconds;
+            handTime=HandSeconds;
+        }
+
+        // A shot can arrive ahead of a crew snapshot. Never wait for the
+        // cosmetic draw to finish before placing the flash or recoil.
+        internal bool FinishPistolDraw()
+        {
+            if(!MovingPistol || !drawing) return false;
+            travel=(carriedMusket==Item.Empty ? ReachSeconds : SlingSeconds)+GripSeconds+RaiseSeconds;
+            lift=transfer=1;
+            wasLifting=true;
+            return true;
+        }
+
+        internal void PistolPose(Item kind,Transform grip,bool loading,bool switched)
+        {
+            var kit=Gear.Kit;
+            bool pistol=kind is Item.Flintlock or Item.FineFlintlock or Item.OfficerFlintlock;
+            bool draw=pistol && kit.BeltDrawn;
+            bool stow=kind==Item.Empty && !kit.Busy && beltItem!=Item.Empty && kit.Pistol==beltItem;
+            if(!draw && !stow)
+            {
+                CancelPistol();
+                return;
+            }
+            if(draw && beltItem!=kind)
+            {
+                CancelPistol();
+                beltItem=kind;
+                carriedMusket=kit.Musket;
+                pistolGrip=grip;
+                drawing=true;
+                if(switched || carriedMusket!=Item.Empty && !Gear.AtRest) FinishPistolDraw();
+            }
+            if(carriedMusket!=kit.Musket)
+            {
+                if(stow) { CancelPistol(); return; }
+                carriedMusket=kit.Musket;
+                drawing=true;
+                FinishPistolDraw();
+            }
+            drawing=draw;
+            loadingPistol=draw && loading;
+            if(loadingPistol) FinishPistolDraw();
+            float reach=carriedMusket==Item.Empty ? ReachSeconds : SlingSeconds;
+            float duration=reach+GripSeconds+RaiseSeconds;
+            float dt=pistolFrame==Time.frameCount ? 0 : Time.deltaTime;
+            pistolFrame=Time.frameCount;
+            travel=Mathf.MoveTowards(travel,draw ? duration : 0,dt);
+            transfer=Mathf.Clamp01(travel/reach);
+            lift=Mathf.InverseLerp(reach+GripSeconds,duration,travel);
+            if(!draw && travel==0) CancelPistol();
+        }
+
+        static float EaseBelt(float a,float b,float u) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,u));
+
+        // Sample the actual previous pose before gait and the driver overwrite it.
+        Transform BeltBone(int i) => i<torso.Length ? torso[i] :
+            i==torso.Length ? sleeves[1].upper : i==torso.Length+1 ? sleeves[1].fore : sleeves[1].hand;
+
+        void PreparePistolPose()
+        {
+            if(beltItem==Item.Empty) return;
+            if(!pistolGrip || pistolFrame<Time.frameCount-1 || Gear.Kit.BeltDrawn!=drawing ||
+                !drawing && (Gear.Kit.Busy || Gear.Kit.Pistol!=beltItem))
+            {
+                CancelPistol();
+                return;
+            }
+            bool lifting=lift>0;
+            if(lifting!=wasLifting)
+            {
+                for(int i=0;i<beltStart.Length;i++) beltStart[i]=BeltBone(i).localRotation;
+                turnTime=0;
+            }
+            else turnTime+=Time.deltaTime;
+            wasLifting=lifting;
+            if(drawing) pistolAim=new Pose(pistolGrip.localPosition,pistolGrip.localRotation);
+            if(loadingPistol!=wasLoading)
+            {
+                var left=sleeves[1];
+                lastLeft=new Pose(transform.InverseTransformPoint(left.hand.position),
+                    Quaternion.Inverse(transform.rotation)*left.hand.rotation);
+                lastHold=left.hold;
+                handTime=0;
+                wasLoading=loadingPistol;
+            }
+        }
+
+        void TurnToBelt()
+        {
+            // The saved pose already contains the glance. Turn the new pose
+            // before blending so the head doesn't nod twice at the handoff.
+            float glance=EaseBelt(.36f,.97f,transfer)*(1-EaseBelt(0,.78f,lift));
+            float roll=Mathf.Sin(transfer*Mathf.PI);
+            torso[1].localRotation*=Quaternion.Euler(1.8f*glance,-6*roll,2.6f*roll);
+            torso[3].localRotation*=Quaternion.Euler(13.5f*glance,13*glance,2*glance);
+            if(turnTime<TurnSeconds)
+            {
+                float t=EaseBelt(0,TurnSeconds,turnTime);
+                for(int i=0;i<beltStart.Length;i++)
+                {
+                    var joint=BeltBone(i);
+                    joint.localRotation=Quaternion.Slerp(beltStart[i],joint.localRotation,t);
+                }
+            }
+        }
+
+        bool loadingPistol,wasLoading;
+        float handTime=HandSeconds;
+        Pose lastLeft;
+        HandHold lastHold;
+
+        void EaseLoadingHand()
+        {
+            if(handTime>=HandSeconds) return;
+            handTime+=Time.deltaTime;
+            float t=EaseBelt(0,HandSeconds,handTime);
+            var left=sleeves[1];
+            var point=transform.TransformPoint(lastLeft.position);
+            var turn=transform.rotation*lastLeft.rotation;
+            if(loadingPistol)
+            {
+                left.target=Vector3.Lerp(point,left.target,t);
+                left.hold.turn=Quaternion.Slerp(turn,left.hold.turn,t);
+                left.hold.load=Mathf.Lerp(1,left.hold.load,t);
+                left.hold.open=Mathf.Lerp(1,left.hold.open,t);
+            }
+            else
+            {
+                var hold=lastHold;
+                hold.wrist=Vector3.Lerp(point,left.hand.position,t);
+                hold.turn=Quaternion.Slerp(turn,left.hand.rotation,t);
+                hold.load=Mathf.Lerp(hold.load,1,t);
+                hold.open=Mathf.Lerp(hold.open,1,t);
+                JoinWeapon(false,hold);
+                left.Join(transform.TransformDirection(-.18f,-1,-.23f),0);
+                FreeArm(false);
+            }
+        }
+
+        void FitPistol()
+        {
+            var belt=Gear.Belt;
+            var basis=belt.rotation;
+            var at=belt.position-basis*WeaponKit.PistolOffset;
+            if(lift>0)
+            {
+                float advance=EaseBelt(.22f,1,lift);
+                var up=transform.TransformDirection(.069f,.181f,.077f);
+                var parent=pistolGrip.parent;
+                at=Vector3.Lerp(at+up*EaseBelt(0,.46f,lift),parent.TransformPoint(pistolAim.position),advance)
+                    +transform.TransformDirection(.031f,-.031f,.059f)*(4*advance*(1-advance));
+                basis=Quaternion.Slerp(basis,parent.rotation*pistolAim.rotation,EaseBelt(.26f,.92f,lift));
+            }
+            if(drawing) pistolGrip.SetPositionAndRotation(at,basis);
+            else Gear.BeltPistol.SetPositionAndRotation(at+basis*WeaponKit.PistolOffset,basis);
+
+            var right=new HandHold(HandShape.Pistol,belt);
+            right.wrist=at+basis*HandShape.Pistol.wrist;
+            right.turn=basis*HandShape.Pistol.turn;
+            var r=sleeves[0];
+            var l=sleeves[1];
+            float p=transfer;
+            bool sling=carriedMusket!=Item.Empty;
+            if(p<1 && !sling)
+            {
+                float reach=EaseBelt(0,1,p);
+                right.wrist=Vector3.Lerp(r.hand.position,right.wrist,reach)
+                    +transform.TransformDirection(.055f,0,.04f)*(4*reach*(1-reach));
+                right.turn=Quaternion.Slerp(r.hand.rotation,right.turn,reach);
+                right.load=right.open=1-reach;
+            }
+            else if(p<1)
+            {
+                var grip=new HandHold(HandShape.Carry,Gear.Stock);
+                float pass=EaseBelt(.44f,.99f,p);
+                grip.wrist=Vector3.Lerp(grip.wrist,right.wrist,pass)
+                    +transform.TransformDirection(.07f,.034f,.109f)*(4*pass*(1-pass));
+                var turn=Quaternion.LookRotation(transform.TransformDirection(0,.75f,.62f),
+                    transform.TransformDirection(.54f,-.56f,.66f));
+                grip.turn=Quaternion.Slerp(grip.turn,turn,EaseBelt(.43f,.785f,p));
+                grip.turn=Quaternion.Slerp(grip.turn,right.turn,EaseBelt(.58f,.99f,p));
+                if(pass>.5f) grip.shape=HandShape.Pistol;
+                grip.load=grip.open=4*pass*(1-pass);
+                right=grip;
+            }
+            JoinWeapon(true,right);
+            float drop=EaseBelt(.23f,.74f,p);
+            var pole=Vector3.Lerp(new Vector3(1.21f,-1,-1.13f),new Vector3(1.25f,-.27f,-1.42f),drop);
+            pole=Vector3.Lerp(pole,new Vector3(1.02f,-1.67f,-.67f),EaseBelt(.34f,.73f,lift));
+            r.Join(transform.TransformDirection(pole),(sling ? 1 : p)*(1-EaseBelt(.69f,1,lift)));
+            if(!drawing) FreeArm(true);
+            if(sling && p<.46f)
+            {
+                var support=Gear.Hold(false);
+                float release=EaseBelt(.012f,.46f,p);
+                support.wrist=Vector3.Lerp(support.wrist,l.hand.position,release)
+                    +transform.TransformDirection(-.056f,.026f,.079f)*(4*release*(1-release));
+                support.turn=Quaternion.Slerp(support.turn,l.hand.rotation,release);
+                support.load=support.open=release;
+                JoinWeapon(false,support);
+                l.Join(transform.TransformDirection(-.36f,-1,-.93f),1-release);
+                FreeArm(false);
+            }
+        }
+    }
+}

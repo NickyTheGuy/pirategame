@@ -132,9 +132,9 @@ namespace PirateGame.Shipwright
 
         // These extra joints aren't written by the old pose skeleton. Reset
         // them before its child rotations are copied, including on interruptions.
-        internal void RestoreTorso()
+        internal void RestoreTorso(bool beltTurn=false)
         {
-            if(!posed) return;
+            if(!posed && !beltTurn) return;
             chest.Restore();
             ribs.Restore();
             head.Restore();
