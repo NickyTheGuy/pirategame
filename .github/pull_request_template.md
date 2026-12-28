@@ -20,6 +20,7 @@ Give the launch command or preview switch, controls and expected result. Say whi
 - Tests run and results, including anything skipped
 - Dedicated server and two client observations for networked behavior
 - Gameplay capture for visual changes
+- For new developer options or test scenes, confirm how you reached them through **Shift+D** and checked Reset or the return to Game
 
 ## Review
 
