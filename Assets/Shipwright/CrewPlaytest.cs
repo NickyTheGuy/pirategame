@@ -23,11 +23,23 @@ namespace PirateGame.Shipwright
             var eye=camera.transform;
             var save=new Pose(eye.position,eye.rotation);
             float angle=camera.fieldOfView;
-            eye.SetPositionAndRotation(from,Quaternion.LookRotation(at-from));
-            camera.fieldOfView=57;
-            view.Capture(name,width);
-            camera.fieldOfView=angle;
-            eye.SetPositionAndRotation(save.position,save.rotation);
+            // This is an external shot. A resting first-person musket belongs
+            // only in the player's own camera, not across the subject's hands.
+            var grip=eye.Find("Firearm grip");
+            bool visible=grip && grip.gameObject.activeSelf;
+            try
+            {
+                if(visible) grip.gameObject.SetActive(false);
+                eye.SetPositionAndRotation(from,Quaternion.LookRotation(at-from));
+                camera.fieldOfView=57;
+                view.Capture(name,width);
+            }
+            finally
+            {
+                camera.fieldOfView=angle;
+                eye.SetPositionAndRotation(save.position,save.rotation);
+                if(visible) grip.gameObject.SetActive(true);
+            }
         }
 
         static void Routes()

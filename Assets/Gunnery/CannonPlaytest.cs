@@ -210,11 +210,37 @@ namespace PirateGame.Gunnery
             // Aim outboard of the stern even when the waves lift the barrel.
             float outboard=GunBattery.Side(i)*27;
             float pitch=impacts ? 10 : 0;
-            if(impacts) sight.AimForCapture(outboard,pitch);
+            // The first shot still tests leaving the station mid-reload.
+            // Follow the second shot all the way to ready in the live sight.
+            bool reload=view && deck.IsSolo && !impacts &&
+                System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reloadClip")>=0;
+            if(reload)
+            {
+                System.IO.Directory.CreateDirectory("Builds/Reload");
+                Time.captureFramerate=24;
+            }
+            if(impacts || reload) sight.AimForCapture(outboard,pitch);
+            var stationMix=reload && soundCheck ? new Mix("Sight") : null;
             deck.GunCommand(i, Action.Fire, outboard, pitch);
             // A grazing shot may still be on its second arc at two seconds.
             float fired = Time.time;
             if(impacts) yield return RecordStrike("Water");
+            if(reload)
+            {
+                var frame=new WaitForEndOfFrame();
+                int visible=0;
+                for(int j=0;j<Mathf.CeilToInt((deck.Battery.ReloadTime+.5f)*24);j++)
+                {
+                    yield return frame;
+                    if(sight.RammerVisible(i)) visible++;
+                    stationMix?.Render();
+                    view.Capture($"Reload/Frame{j:0000}");
+                }
+                Time.captureFramerate=0;
+                stationMix?.Dispose();
+                if(visible<48 || sight.RammerVisible(i) || !guns[i].Ready)
+                { Fail("rammer lifted and put away before ready"); yield break; }
+            }
             while (Time.time - fired < 5 && (guns[i].Shot < 2 || guns[i].Flying)) yield return null;
             var miss = guns[i];
             if (miss.Shot != 2 || miss.Flying || miss.Impact != GunCycle.Impact.Water)

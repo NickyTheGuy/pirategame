@@ -145,7 +145,7 @@ namespace PirateGame
             Verify(me.Thrusts==4 && target[0].Health.HP==100,"switch cancels contact and preserves cooldown");
             Equip(2);
             yield return null;
-            Verify(!WeaponDrawn && (!view || !me.Display.Visible),"holster");
+            Verify(!WeaponDrawn && (!view || !me.Display.Visible || me.Display.Resting && Stack.IsMusket(me.Display.Shown)),"holster");
             me.Pose.Feet=ChestTestPosition;
             yield return new WaitForSeconds(.27f);
             Verify(OpenInventory(true) && !MoveItem(Inventory.Melee,Inventory.Rifle),"typed weapon keys");

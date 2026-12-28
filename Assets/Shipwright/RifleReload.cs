@@ -155,7 +155,7 @@ namespace PirateGame.Shipwright
                 // seating stroke, second tap and return to the pipes.
                 var motion=FirearmView.RodMotion(t,true,-right,forward,musket.forward,mouth,track,Channel.z);
                 rod.SetPositionAndRotation(motion.head,motion.turn*axis);
-                float hold=AtDrill(.476f,ReloadBeat.Draw)-AtDrill(ReloadBeat.Stowed,.949f);
+                float hold=AtDrill(.476f,ReloadBeat.Grip)-AtDrill(ReloadBeat.Stowed,.949f);
                 hand=Arc(hand,motion.hold,hold,-right*.068f);
                 // The long axis of the furled fingers follows the ramrod through
                 // the half-turn. Keep the wrist on the near side of the shaft.

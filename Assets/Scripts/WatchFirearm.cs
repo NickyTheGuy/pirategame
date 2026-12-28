@@ -17,16 +17,18 @@ namespace PirateGame
         internal float ToolGap => Vector3.ProjectOnPlane(handPivot.TransformPoint(toolCentre)-movingRod.position,
             movingRod.rotation*Quaternion.Inverse(rodBasis)*Vector3.forward).magnitude;
 
+        internal static Item Issued(EnemyWeapon gun,bool rifle) =>
+            Gunnery.PatrolRange.Firearm(rifle,gun.combatGrade=="Officer" ? 3 : gun.combatGrade=="Fine" ? 2 : 1);
+
         internal FirearmView(PirateModel owner,Transform stock,EnemyWeapon firearm,bool rifle)
         {
             root=stock;
             sailor=owner;
             grip=new GameObject("Watch hand targets").transform;
             grip.SetParent(root,false);
-            shown=Gunnery.PatrolRange.Firearm(rifle,firearm.combatGrade=="Officer" ? 3 :
-                firearm.combatGrade=="Fine" ? 2 : 1);
+            shown=Issued(firearm,rifle);
             issue=firearm;
-            var asset=firearm.transform;
+            var asset=model=firearm.transform;
             muzzle=asset.Find("Muzzle").localPosition;
             pan=asset.Find("Pan").localPosition;
             movingRod=asset.Find("Rammer");
@@ -71,11 +73,12 @@ namespace PirateGame
                 ref var work=ref (usingRight ? ref right : ref left);
                 work.LoadAt(handPivot.TransformPoint(toolCentre),handPivot.rotation*Quaternion.Inverse(Upright(usingRight)),
                     usingRight,reachTool,releaseTool);
+                work.pinch=pinchTool;
             }
             else if(usingRight) left.wrist+=root.forward*shorten;
             var rig=sailor.Wardrobe;
-            rig.JoinWeapon(true,right.wrist,false,right);
-            if(usingRight || phase>0) rig.JoinWeapon(false,left.wrist,false,left);
+            rig.JoinWeapon(true,right);
+            if(usingRight || phase>0) rig.JoinWeapon(false,left);
             else rig.FreeArm(false);
         }
     }
