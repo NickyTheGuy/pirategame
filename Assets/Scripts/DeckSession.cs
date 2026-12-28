@@ -317,6 +317,7 @@ namespace PirateGame
                 Debug.Log("Solo voyage started");
                 if(view && HasFlag("-dockTest")) StartCoroutine(DockTest());
                 if(view && HasFlag("-fleetBoard")) StartCoroutine(FleetBoardTest());
+                if(view && HasFlag("-boardingMatrix")) StartCoroutine(BoardingMatrix());
                 if(view && HasFlag("-fleetService")) StartCoroutine(FleetServiceTest());
                 if (view && HasFlag("-floodDrill"))
                 {
@@ -568,6 +569,7 @@ namespace PirateGame
 
         void FixedUpdate()
         {
+            if(steppingMatrix) return;
             if(DuelMode) { FixedDuel(); return; }
             if (solo)
             {

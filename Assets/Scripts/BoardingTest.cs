@@ -33,18 +33,23 @@ namespace PirateGame
                 fight.Clock>Boarding.ReleaseAt) return;
             Verify(edge*(worker.Root.position.z-plank.position.z)>Boarding.HalfWidth &&
                 edge*worker.Root.forward.z<-.95f,"carrier faces inward from assigned edge");
+            float gap=GripError(worker,plank,edge);
+            if(gap>worstGap+.001f)
+            {
+                worstGap=gap;
+                Debug.Log($"Boarding grip gap {gap:F4}m at {fight.Clock:F2}s");
+            }
+        }
+
+        static float GripError(PirateModel worker,Transform plank,int edge)
+        {
             float Gap(Vector3 grip)
             {
                 var p=plank.InverseTransformPoint(grip);
                 return new Vector3(p.x+edge*Boarding.Handle,p.y+Boarding.HandleDepth,
                     Mathf.Abs(p.z)*Boarding.Length-Boarding.GripWidth).magnitude;
             }
-            float gap=Mathf.Max(Gap(worker.CastingHand),Gap(worker.ThrowHand));
-            if(gap>worstGap+.001f)
-            {
-                worstGap=gap;
-                Debug.Log($"Boarding grip gap {gap:F4}m at {fight.Clock:F2}s");
-            }
+            return Mathf.Max(Gap(worker.CastingHand),Gap(worker.ThrowHand));
         }
 
         void StrikeSails(int index)
