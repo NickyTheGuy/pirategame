@@ -50,6 +50,15 @@ namespace PirateGame
                 case Kind.Chain: u=Mathf.Repeat(u*2,1); break;
                 case Kind.Riposte: u/=.62f; break;
                 case Kind.Parry: case Kind.Brace: case Kind.Emergency: case Kind.Double: break;
+                case Kind.Clash:
+                case Kind.Lock:
+                    // The officer cutlass curves further from the hilt axis.
+                    // Meet on the lead edge while the blades are still bound.
+                    bool bind=Current.Action==Kind.Lock;
+                    float enter=bind ? .32f : .45f;
+                    float exit=bind ? (Current.Line==0 ? .70f : .59f) : .51f;
+                    Partner.Intercept(Lead.Edge(.375f),Ease(enter-.09f,enter)*(1-Ease(exit,exit+.08f)),B.Elbow);
+                    return;
                 case Kind.Measure when Current.Line<=1:
                 case Kind.PointParry:
                     bool butt=Current.Line==2;

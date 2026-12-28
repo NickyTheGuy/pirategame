@@ -20,9 +20,10 @@ namespace PirateGame
             var end=new WaitForEndOfFrame();
             int total=0,poses=0;
             float worst=0;
-            bool full=HasFlag("-motionRoster");
-            int looks=full ? CombatActor.Looks : 1;
-            Debug.Log($"PG-Test combat {s.Moves.Count} moves, {looks} costumes, {Screen.width} x {Screen.height}");
+            bool matrix=HasFlag("-motionMatrix");
+            bool full=matrix || HasFlag("-motionRoster");
+            int looks=matrix ? CombatActor.Looks*8*3 : full ? CombatActor.Looks : 1;
+            Debug.Log($"PG-Test combat {s.Moves.Count} moves, {looks} fittings, {Screen.width} x {Screen.height}");
             using var lane=new StreamWriter("PG-Test-lane.csv");
             lane.WriteLine("move,action,actor,x,z");
             using var contacts=new StreamWriter("PG-Test-crossings.csv");
@@ -30,13 +31,18 @@ namespace PirateGame
             float Gap(CombatActor opponent,bool musket,bool stock)
             {
                 var from=opponent.Grip;
-                var a=from.TransformPoint(musket && !stock ? new Vector3(.04f,.015f,.48f) : new Vector3(0,0,stock ? -.36f : .07f));
-                var b=from.TransformPoint(musket && !stock ? new Vector3(.049f,.014f,1.588f) : new Vector3(0,.035f,stock ? -.15f : .676f));
+                var a=from.TransformPoint(!stock ? new Vector3(.04f,.015f,.48f) : new Vector3(0,0,-.36f));
+                var b=from.TransformPoint(!stock ? new Vector3(.049f,.014f,1.588f) : new Vector3(0,.035f,-.15f));
                 float gap=10;
                 for(int i=0;i<=80;i++)
                 {
                     float z=.08f+i*(.596f+s.Lead.Grade*.025f)/80;
-                    gap=Mathf.Min(gap,Clearance(s.Lead.Edge(z),a,b));
+                    var point=s.Lead.Edge(z);
+                    if(musket) gap=Mathf.Min(gap,Clearance(point,a,b));
+                    else{
+                        float t=Mathf.Clamp(from.InverseTransformPoint(point).z,.07f,.676f+.025f*opponent.Grade);
+                        gap=Mathf.Min(gap,Vector3.Distance(point,opponent.Edge(t)));
+                    }
                 }
                 return gap;
             }
@@ -44,8 +50,16 @@ namespace PirateGame
             log.WriteLine("look,move,action,actor,reach,offReach,head,chest,free,deck,boot");
             for(int look=0;look<looks;look++)
             {
-                s.Lead.Dress(look,(look+3)%8);
-                s.Lead.Grade=look%3;
+                int suit=look%CombatActor.Looks;
+                int face=matrix ? look/CombatActor.Looks%8 : (look+3)%8;
+                int grade=matrix ? look/(CombatActor.Looks*8) : look%3;
+                s.Lead.Dress(suit,face); s.Lead.Grade=grade;
+                if(matrix)
+                {
+                    s.Partner.Dress(suit+17,face+4);
+                    s.Third.Dress(suit+25,face+7);
+                }
+                s.Partner.Grade=s.Third.Grade=grade;
                 for(int i=0;i<s.Moves.Count;i++)
                 {
                     s.Choose(i);
@@ -92,7 +106,7 @@ namespace PirateGame
                         s.Time=.12f+m.Seconds*j/count;
                         s.Draw(false);
                         Scan(s.Lead,s.A,0);
-                        if(!full) { Scan(s.Partner,s.B,1); Scan(s.Third,s.C,2); }
+                        Scan(s.Partner,s.B,1); Scan(s.Third,s.C,2);
                         total++;
                     }
                     if(m.Action==Kind.Measure && m.Line<=1 || m.Action is Kind.Parry or Kind.Brace or Kind.Emergency or Kind.Chain or Kind.Double or Kind.Riposte or Kind.Clash or Kind.Lock or Kind.PointParry)
@@ -104,7 +118,7 @@ namespace PirateGame
                             s.Draw(false);
                             float gap=Gap(s.Partner,s.B.Tool==Weapon.Musket,m.Action==Kind.PointParry && m.Line==2);
                             float other=m.Action==Kind.Double ? Gap(s.Third,false,false) : 0;
-                            if(!(gap<.022f && other<.022f)) throw new System.Exception($"PG-Test blade gap {m.Name} {gap} / {other}");
+                            if(!(gap<.012f && other<.012f)) throw new System.Exception($"PG-Test blade gap {m.Name} {gap} / {other}");
                             contacts.WriteLine(System.FormattableString.Invariant($"{i},{m.Name},{beat+.5f*tap:F2},{gap:F4},{other:F4},{look}"));
                         }
                     }
@@ -120,7 +134,7 @@ namespace PirateGame
                         for(int j=0;j<7;j++) log.Write(","+data[row,j].ToString("F4",CultureInfo.InvariantCulture));
                         log.WriteLine();
                     }
-                    if(i%10==0) { log.Flush(); yield return null; }
+                    if(i%(matrix ? 120 : 10)==0) { log.Flush(); yield return null; }
                     if(!full && (m.Action==Kind.Measure || i%7==0 || m.Action is Kind.Lock or Kind.Finish or Kind.PointParry or Kind.Rail or Kind.Mast or Kind.Cannon or Kind.Double or Kind.Kick))
                     {
                         s.Time=.12f+m.Seconds*(m.Action switch {
@@ -132,7 +146,7 @@ namespace PirateGame
                         view.Capture($"PG-Test-{i:D3}",1280); yield return null;
                     }
                 }
-                if(full)
+                if(full && (!matrix || look%50==0))
                 {
                     s.Choose((look%3)*11); s.Time=.44f; s.Draw(); yield return end;
                     view.Capture($"PG-Test-Outfit-{look:D2}",1280); yield return null;
