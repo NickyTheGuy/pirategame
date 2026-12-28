@@ -19,6 +19,7 @@ namespace PirateGame.Shipwright
         float liftTime;
         int workingSide;
         Vector3 landing;
+        bool fixedPlank;
         Material iron,brass,oak,edge,glint;
         readonly MeshRenderer[] collars=new MeshRenderer[4];
         Mesh link;
@@ -255,6 +256,9 @@ namespace PirateGame.Shipwright
             {
                 workingSide=f.Side;
                 liftTime=f.Bridged ? Boarding.PlankSeconds : f.Clock;
+                // Keep the original Jackal plank rigid on the practice brigs.
+                // Remember which board is returning after the order clears.
+                fixedPlank=lane<0 && f.Plan==null;
                 landing=lane<0 ? span.End-f.Near : span.Far(lane)-span.Near(lane);
             }
             else if(liftTime>0)
@@ -269,8 +273,9 @@ namespace PirateGame.Shipwright
             int side=workingSide;
             var carried=lane<0 ? lift.Position(side) : Route.Carry(side,lift);
             var near=lane<0 ? new Vector3(side*Boarding.Rail,Boarding.RailHeight,Boarding.Lane) : Route.Near(side);
-            var rest=near+landing*.5f;
-            float length=lane<0 ? Mathf.Max(Boarding.Length,landing.magnitude+.22f) : landing.magnitude+.10f;
+            var rest=near+(fixedPlank ? landing.normalized*Boarding.Length : landing)*.5f;
+            float length=fixedPlank ? Boarding.Length :
+                lane<0 ? Mathf.Max(Boarding.Length,landing.magnitude+.22f) : landing.magnitude+.10f;
             board.localScale=new Vector3(1,1,Mathf.Lerp(Boarding.Length,length,lift.Throw));
             if(lane>=0 && f.Bridged)
             {
