@@ -1097,6 +1097,7 @@ namespace PirateGame.Shipwright
                 if(pose.Action is TaskAtSea.Cast or TaskAtSea.Haul or TaskAtSea.Plank)
                 {
                     m.FleetRack=deck.HireRack(i);
+                    deck.PresentHire(i,ref pose);
                     pose.ActionStart=time-deck.ActionAboard.Clock;
                 }
                 m.Follow(pose,time,Time.deltaTime,loading,react:react);

@@ -25,6 +25,9 @@ namespace PirateGame
             var root = new GameObject("Voyage Connection");
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
+            // One voyage update spans many patrol packets per peer. Allow
+            // headroom for a busy frame on either end, including scene setup.
+            if(!DeckSession.DuelMode) transport.MaxPacketQueueSize=1024;
             var manager = root.AddComponent<NetworkManager>();
             // The duel has its own snapshots. Voyages include equipment and commissioned patrols.
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport,

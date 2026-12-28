@@ -29,16 +29,14 @@ namespace PirateGame
         float worstGap;
         void CheckGrip(PirateModel worker,Transform plank,int edge)
         {
-            if(worker==null || fight.Stage!=Phase.Lay || fight.Clock<Boarding.LiftAt ||
-                fight.Clock>Boarding.ReleaseAt) return;
+            var shown=ActionAboard;
+            if(worker==null || shown.Stage!=Phase.Lay || shown.Clock<Boarding.LiftAt ||
+                shown.Clock>Boarding.ReleaseAt) return;
             Verify(edge*(worker.Root.position.z-plank.position.z)>Boarding.HalfWidth &&
                 edge*worker.Root.forward.z<-.95f,"carrier faces inward from assigned edge");
             float gap=GripError(worker,plank,edge);
-            if(gap>worstGap+.001f)
-            {
-                worstGap=gap;
-                Debug.Log($"Boarding grip gap {gap:F4}m at {fight.Clock:F2}s");
-            }
+            if(gap>worstGap+.001f) Debug.Log($"Boarding grip gap {gap:F4}m at {shown.Clock:F2}s");
+            worstGap=Mathf.Max(gap,worstGap);
         }
 
         static float GripError(PirateModel worker,Transform plank,int edge)
@@ -227,6 +225,12 @@ namespace PirateGame
             float deadline=Time.realtimeSinceStartup+(clip ? 280 : 48);
             var last=Phase.Free;
             var plank=view ? view.Ship.Find("Boarding gear/Boarding plank") : null;
+            // Same-host replay. Record the frame after both the crew and the
+            // board have rendered. Avoid the stall from synchronous screenshots.
+            var trace=!solo && view && HasFlag("-boardingSync") ?
+                new System.Text.StringBuilder("utcMs,stage,source,shown,x,y,z,gripMeters\n") : null;
+            float previous=0;
+            int grips=0;
             while(Time.realtimeSinceStartup<deadline)
             {
                 yield return end;
@@ -236,6 +240,29 @@ namespace PirateGame
                     if(sailing.Ship.Seconds>.42f) view.Capture($"Film/Frame{frame++:0000}");
                 }
                 if(!crew.TryGetValue(1,out var captain)) continue;
+                var shown=ActionAboard;
+                bool holding=shown.Stage==Phase.Lay && shown.Clock>=Boarding.LiftAt && shown.Clock<=Boarding.ReleaseAt;
+                if(trace!=null && fight.Active)
+                {
+                    Verify(shown.Stage==fight.Stage && shown.Clock<=fight.Clock && (last!=shown.Stage ||
+                        shown.Clock>=previous),"boarding playback follows server without reversing");
+                    previous=shown.Clock;
+                    var p=plank.localPosition;
+                    float gap=0;
+                    if(holding)
+                    {
+                        var body=operatorView ? firstPerson : captain.Figure?.Rig;
+                        var other=displayHands.Body(0);
+                        Verify(body!=null && other!=null,"both carriers visible");
+                        int edge=Boarding.CarrierEdge(drillPost);
+                        gap=Mathf.Max(GripError(body,plank,edge),GripError(other,plank,-edge));
+                        var lift=new Boarding.Lift(shown.Clock);
+                        Verify(Vector3.Distance(p,lift.Position(drillSide))<.001f,"plank on shared clock");
+                        grips++;
+                    }
+                    long now=System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    trace.AppendLine(System.FormattableString.Invariant($"{now},{shown.Stage},{fight.Clock:F4},{shown.Clock:F4},{p.x:F4},{p.y:F4},{p.z:F4},{gap:F5}"));
+                }
                 if(operatorView && !ordered && sailing.Ship.Seconds>1 && InRangeSide==drillSide &&
                     captain.Pose.Feet.x*drillSide>1.4f && CrewReady && WatchReady(0))
                 {
@@ -263,6 +290,12 @@ namespace PirateGame
                         (!view || !operatorView || firstPerson!=null && !firstPerson.Root.gameObject.activeSelf),
                         "one joint cast and captain released at landing");
                     Verify((!view || gripped && carried) && worstGap<.04f,"four hands on opposite edges");
+                    if(trace!=null)
+                    {
+                        Verify(grips>1,"rendered the shared carry");
+                        System.IO.File.WriteAllText("PG-Test-boarding.csv",trace.ToString());
+                        Debug.Log($"PG-Test sync client {LocalId} grips {grips} max gap {worstGap:F5}m");
+                    }
                     Debug.Log("Paired boarding passed");
                     Application.Quit();
                     yield break;
@@ -276,16 +309,16 @@ namespace PirateGame
                     int edge=Boarding.CarrierEdge(drillPost);
                     CheckGrip(player,plank,edge);
                     CheckGrip(hire,plank,-edge);
-                    if(!gripped && fight.Clock>=Boarding.LiftAt)
+                    if(!gripped && holding)
                     {
                         gripped=true;
-                        if(!operatorView) CrewPlaytest.Picture(view,"PairGrip",
+                        if(!operatorView && trace==null) CrewPlaytest.Picture(view,"PairGrip",
                             new Vector3(drillSide*2.14f,2.23f,-3.91f),new Vector3(0,.52f,Boarding.StowZ));
                     }
-                    if(!carried && fight.Clock>1.57f)
+                    if(!carried && holding && shown.Clock>1.57f)
                     {
                         carried=true;
-                        if(!operatorView) CrewPlaytest.Picture(view,"PairCarry",
+                        if(!operatorView && trace==null) CrewPlaytest.Picture(view,"PairCarry",
                             new Vector3(drillSide*2.18f,2.31f,-4.24f),new Vector3(drillSide*1.3f,1.10f,-.52f));
                     }
                 }

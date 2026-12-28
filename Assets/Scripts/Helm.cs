@@ -116,6 +116,7 @@ namespace PirateGame
             var frame=display;
             frame.Motion.x+=view.WaterlineOffset;
             Sea = new Ocean.Frame(frame);
+            PresentBoarding();
             view.ShowVoyage(ship, Sea, Piloting && !InMenu && !Hull.Lost);
             if (solo && windward) windward.Follow(Sea);
             if (!crew.TryGetValue(LocalId, out var me)) return;

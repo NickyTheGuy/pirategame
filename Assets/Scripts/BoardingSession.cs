@@ -29,7 +29,35 @@ namespace PirateGame
         int workers;
         PirateModel firstPerson;
         Mesh boardingArms;
-        internal Boarding ActionAboard => fight;
+        // Sample once per frame, on the same smoothed voyage time as the hull.
+        // Only interpolate confirmed motion. A blocked carrier, a new phase or
+        // a lost packet must never let a client finish a throw on its own.
+        Boarding presented;
+        bool boardingMoving;
+        internal Boarding ActionAboard => solo || !Playing ? fight : presented;
+
+        void PresentBoarding()
+        {
+            if(solo) return;
+            var last=presented;
+            presented=fight;
+            if(!boardingMoving || fight.Stage is not (Phase.Cast or Phase.Haul or Phase.Lay)) return;
+            float lag=Mathf.Clamp(sailing.Ship.Seconds-Sea.Time,0,.08f);
+            float floor=last.Stage==fight.Stage && last.Ship==fight.Ship ? last.Clock : 0;
+            presented.Clock=Mathf.Clamp(fight.Clock-lag,Mathf.Min(floor,fight.Clock),fight.Clock);
+        }
+
+        // Both ends of the rigid plank follow the same sampled lift as the
+        // timber. Leave the walk to the handles and the server poses alone.
+        internal void PresentHire(int berth,ref WatchPose pose)
+        {
+            if(!solo && presented.Stage==Phase.Lay && presented.Clock>0 && pose.Action==TaskAtSea.Plank)
+                pose.Feet=presented.WorkPosition(presented.HirePost(berth));
+        }
+
+        Vector3 CaptainFeet(Vector3 feet) =>
+            !solo && presented.Stage==Phase.Lay && presented.Clock>0 && feet==CaptainAt
+                ? presented.CaptainPosition : feet;
         internal int InRangeSide => Playing && !BoardingActive && !Hull.Lost && Living()>=(gangways?.Hands ?? 2)-1 &&
             Boarding.Find(sailing.Ship,Range,out var choice,gangways) ? choice.Side : 0;
         bool WorkingCaptain(ulong id) => fight.Paired && !fight.Bridged && !fight.Finished && id==fight.Captain;
@@ -303,10 +331,10 @@ namespace PirateGame
         // track the cast, then finish facing along the bridge for the rush.
         Vector3 CaptainView(Vector3 feet)
         {
-            float age=fight.Clock;
+            float age=ActionAboard.Clock;
             float height=EyeHeight,back=.08f,ahead=0;
             float yaw=90*fight.Side, tilt=34;
-            var work=CaptainAt;
+            var work=solo ? CaptainAt : presented.CaptainPosition;
             float pan=Mathf.Clamp((work.z-feet.z)*38,-68,68);
             yaw-=fight.Side*pan;
             if(fight.Stage==Phase.Muster)
@@ -377,9 +405,9 @@ namespace PirateGame
             var model=local ? CaptainArms() : sailor.Figure?.Rig;
             if(model==null) return;
             model.FleetRack=FleetRack(fight.CaptainPost);
-            var feet=sailor.Pose.Feet;
-            bool moving=(feet-CaptainAt).sqrMagnitude>.025f;
-            var facing=Quaternion.Euler(0,moving && local ? command.Yaw : fight.CaptainFacing,0);
+            var feet=CaptainFeet(sailor.Pose.Feet);
+            bool moving=(sailor.Pose.Feet-CaptainAt).sqrMagnitude>.025f;
+            var facing=Quaternion.Euler(0,moving && local ? command.Yaw : ActionAboard.CaptainFacing,0);
             var stride=feet-model.Root.position;
             if(local)
             {
@@ -390,7 +418,7 @@ namespace PirateGame
             else sailor.Model.SetPositionAndRotation(feet,facing);
             if(moving) model.MovePlayer(stride,false);
             else model.Pose(WorkAction,Sea.Time,Time.deltaTime,
-                actionStart:Sea.Time-fight.Clock);
+                actionStart:Sea.Time-ActionAboard.Clock);
             if(local) model.FrameSleeves(eyes.transform);
         }
 
