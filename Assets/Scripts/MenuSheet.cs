@@ -7,12 +7,14 @@ namespace PirateGame
     // values stay with the game, only the ink has a lifetime of its own.
     internal sealed class MenuSheet
     {
-        const int Rows = 9, Knockback = 7;
         const int None = -1, BackTarget = -2;
-        readonly DeckSession deck;
         readonly PauseKeys ink;
+        readonly DeckSession deck;
+        bool duelKeys;
         readonly (MenuText label, Func<bool> read, Action toggle)[] rows;
-        readonly Vector4[] marks = new Vector4[Rows * 2];
+        readonly Vector4[] marks;
+        readonly MenuLayout layout;
+        int Rows => marks.Length / 2;
         Vector4 columns;
         int pressed = None;
         float turn, list, backHover, retreat = 1;
@@ -21,7 +23,6 @@ namespace PirateGame
         internal bool Visible => Open || list > 0 || turn > 0 || retreat < 1;
         internal bool Written => Open && list >= 1 && turn >= 1;
         internal float BackgroundTurn => Mathf.Clamp01(Mathf.Max(turn, 2 * Progress));
-        bool Multiplayer => deck.Playing && !deck.IsSolo;
 
         internal bool Ready => ink.Ready;
 
@@ -33,31 +34,22 @@ namespace PirateGame
             {
                 (new MenuText("Display", MenuRole.Section), null, null),
                 (new MenuText("Fullscreen"), () => Screen.fullScreen, fullscreen),
-                (new MenuText("Cannon guide (debug)"), () => deck.DebugShotGuide, () => deck.DebugShotGuide = !deck.DebugShotGuide),
                 (new MenuText("Camera kick"), () => m.Camera, () => m.Camera = !m.Camera),
-                (new MenuText("Melee", MenuRole.Section), null, null),
-                (new MenuText("Hitstop"), () => m.Hitstop, () => m.Hitstop = !m.Hitstop),
-                (new MenuText("Directional reactions"), () => m.Reactions, () => m.Reactions = !m.Reactions),
-                (new MenuText("Knockback"), () => Multiplayer ? deck.ServerKnockback : m.Knockback,
-                    () => m.Knockback = !m.Knockback),
-                (new MenuText("Input buffer (0.15 s)"), () => m.Buffer, () => m.Buffer = !m.Buffer),
 
                 (new MenuText("Effects", MenuRole.Section), null, null),
-                (new MenuText("Block and parry sparks"), () => m.Sparks, () => m.Sparks = !m.Sparks),
                 (new MenuText("Blade trails"), () => m.Trails, () => m.Trails = !m.Trails),
                 (new MenuText("Blood and cuts"), () => m.Blood, () => m.Blood = !m.Blood),
-                (new MenuText("Melee sounds", MenuRole.Section), null, null),
-                (new MenuText("Flesh hit"), () => m.Flesh, () => m.Flesh = !m.Flesh),
-                (new MenuText("Blade clash"), () => m.Blade, () => m.Blade = !m.Blade),
-                (new MenuText("Miss"), () => m.Miss, () => m.Miss = !m.Miss)
             };
+            marks = new Vector4[rows.Length];
+            layout = MenuLayout.Groups(Rows);
             ink = new PauseKeys(Array.ConvertAll(rows, row => row.label), background);
         }
 
         internal void Bind(Material pen)
         {
-            ink.Bind(pen);
-            pen.SetVector("_OptionLayout", MenuLayout.Groups.Metrics(Rows));
+            duelKeys = deck.DuelMode;
+            ink.Bind(pen, duelKeys);
+            pen.SetVector("_OptionLayout", layout.Metrics(Rows));
             pen.SetFloat("_OptionRows", Rows);
             pen.SetFloat("_LabelInset", MenuLayout.LabelInset);
         }
@@ -79,7 +71,7 @@ namespace PirateGame
             if (!settings) return;
             for (int i = 0; i < rows.Length; i++)
             {
-                bool disabled = (i == Knockback && Multiplayer) || (i == 1 && Application.isEditor);
+                bool disabled = i == 1 && Application.isEditor;
                 float check = rows[i].read == null ? -1 : rows[i].read() ? 1 : 0;
                 marks[i] = new Vector4(i, check, 0, disabled ? -1 : rows[i].label.Scale);
             }
@@ -108,7 +100,7 @@ namespace PirateGame
             int col = p.x >= columns.y ? 1 : 0;
             float x = p.x - columns[col];
             if (x < -8 || x > columns.z) return None;
-            int row = MenuLayout.Groups.RowAt(p.y, Rows);
+            int row = layout.RowAt(p.y, Rows);
             if (row < 0) return None;
             int index = col * Rows + row;
             if (marks[index].y < 0 || marks[index].w <= 0) return None;
@@ -144,6 +136,7 @@ namespace PirateGame
         float Progress => InkMotion.Ease(list);
         internal void Step(Material pen)
         {
+            if (duelKeys != deck.DuelMode) Bind(pen);
             float dt = InkMotion.Delta;
             var heading = settings ? MenuLayout.Settings : MenuLayout.Keys;
             // The two pages share the left margin. Finish lifting one set

@@ -11,10 +11,10 @@ namespace PirateGame
         static readonly (string action, string key)[] Bindings =
         {
             ("Move / sprint", "W A S D / Hold Shift"), ("Crouch", "Hold Left Ctrl"), ("Look", "Mouse"),
-            DeckSession.DuelMode ? ("Evade", "Left Alt + direction") : ("Jump", "Space"),
-            DeckSession.DuelMode ? ("Start / retry duel", "F / R") : ("Interact", "E / Left click"),
+            ("Jump", "Space"),
+            ("Interact", "E / Left click"),
             ("Leave station", "E"), ("Aim", "Mouse / arrows"),
-            DeckSession.DuelMode ? ("Cut / charge", "Tap / hold left click") : ("Fire / swing cutlass", "Left click"),
+            ("Fire / swing cutlass", "Left click"),
             ("Cutlass parry / guard", "Tap / hold right click"),
             ("Patch hull", "Hold E / R / LMB"), ("Mend sail at mast", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull / sails", "Tab"), ("Chart (solo)", "Hold M"),
             ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Grapple / cast off", "G"), ("Orbit / pan", "Drag / right drag"),
@@ -32,6 +32,11 @@ namespace PirateGame
             ("Fly fast / slow", "Shift / Alt"),
             ("Survey help", "F9"), ("Developer options", "Shift + D")
         };
+        static readonly (int row, string action, string key)[] DuelKeys = {
+            (3, "Evade", "Left Alt + direction"),
+            (4, "Start / retry duel", "F / R"),
+            (7, "Cut / charge", "Tap / hold left click")
+        };
 
         const int Width = 704, Height = 128, SheetWidth = 4 * Width;
         readonly int sheetHeight;
@@ -40,6 +45,7 @@ namespace PirateGame
         Task<byte[]> strokes;
         internal bool Ready => strokes == null || strokes.IsCompleted;
         readonly Vector4[] samples;
+        Vector4[] duelSamples;
         readonly int rows = (Bindings.Length + 1) / 2;
 
         internal float OptionWidth(int index)
@@ -54,8 +60,9 @@ namespace PirateGame
             // labels and one final cell for separate box and check strokes.
             int firstOption = 4 * rows;
             int symbols = firstOption + 2*((settings.Length + 1)/2);
-            sheetHeight = Height * (symbols / 4 + 1);
-            samples = new Vector4[symbols + 1];
+            int cells = symbols + 1 + DuelKeys.Length*2;
+            sheetHeight = Height * ((cells+3)/4);
+            samples = new Vector4[cells];
             Debug.Assert(samples.Length <= 104);
             if (background) strokes = Task.Run(() => Trace(settings, firstOption, symbols));
             else Upload(Trace(settings, firstOption, symbols));
@@ -149,10 +156,22 @@ namespace PirateGame
             nib.Curve(new(179,29), new(200,66), new(221,97), new(249,119), false,1.16f);
             Store(symbols, nib.Distance);
             samples[symbols] = new Vector4(symbols % 4 * Width, symbols / 4 * Height, 0, 0);
+            // Keep both sets of shortcuts in one texture for instant solo drill switches.
+            duelSamples = (Vector4[])samples.Clone();
+            int extra = symbols+1;
+            foreach (var entry in DuelKeys)
+            {
+                int cell = 4 * (entry.row % rows) + 2 * (entry.row / rows);
+                Write(extra, new MenuText(entry.action));
+                Write(extra+1, new MenuText(entry.key, MenuRole.Value));
+                duelSamples[cell] = samples[extra];
+                duelSamples[cell+1] = samples[extra+1];
+                extra += 2;
+            }
             return data;
         }
 
-        internal void Bind(Material pen)
+        internal void Bind(Material pen, bool duel)
         {
             if (strokes != null)
             {
@@ -161,7 +180,7 @@ namespace PirateGame
             }
             pen.SetVector("_PairLayout", MenuLayout.Pairs.Metrics(rows));
             pen.SetTexture("_Keys", sheet);
-            pen.SetVectorArray("_KeySample", samples);
+            pen.SetVectorArray("_KeySample", duel ? duelSamples : samples);
             pen.SetVector("_Sheet", new Vector4(1f / sheet.width, 1f / sheet.height, rows, Bindings.Length));
         }
 

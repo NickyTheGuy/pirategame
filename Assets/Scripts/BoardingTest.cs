@@ -317,13 +317,18 @@ namespace PirateGame
             Application.Quit();
         }
 
+        void StageBoardingPractice()
+        {
+            if (solo) SetBoardingDrill();
+            command.Yaw=26;
+            pitch=13;
+        }
+
         IEnumerator BoardingTrial()
         {
             if(!boardingTest)
             {
-                if(solo) SetBoardingDrill();
-                command.Yaw=26;
-                pitch=13;
+                StageBoardingPractice();
                 yield break;
             }
             helmTest=true;

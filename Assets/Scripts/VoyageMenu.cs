@@ -97,18 +97,22 @@ namespace PirateGame
                 if (keys.f11Key.wasPressedThisFrame) Shortcut(KeyCode.F11);
                 if (keys.escapeKey.wasPressedThisFrame) Shortcut(KeyCode.Escape);
             }
-            if (Deck.Playing && !DeckSession.DuelMode && !Deck.MenuVisible && !Deck.Surveying &&
+            if (Deck.Playing && (!Deck.DuelMode || Deck.IsSolo) && !Deck.MenuVisible &&
                 !Deck.Shipyard.IsOpen && keys != null && Application.isFocused)
             {
                 if (keys.shiftKey.isPressed && keys.dKey.wasPressedThisFrame &&
                     !keys.wKey.isPressed && !keys.sKey.isPressed && !keys.aKey.isPressed)
+                {
                     developer.Toggle();
-                if (Deck.IsSolo && keys.hKey.wasPressedThisFrame)
+                    // The mouse sample above still belongs to the old cursor mode.
+                    return;
+                }
+                if (Deck.IsSolo && !Deck.Surveying && !Deck.DuelMode && keys.hKey.wasPressedThisFrame)
                     Deck.SetPracticeHits(Deck.Hull.PracticeHits % Shipwright.HullDamage.MaxPracticeHits + 1);
             }
             if (Deck.DeveloperOpen)
             {
-                developer.Handle(point, press, released, Application.isFocused);
+                developer.Handle(point, press, released, pointerActive, mouse?.scroll.ReadValue().y ?? 0);
                 return;
             }
             pointer = new MenuPointer(point, press, released);
@@ -145,7 +149,7 @@ namespace PirateGame
             }
             if (key != KeyCode.Escape || Time.unscaledTime - lastEscape < .15f) return;
             lastEscape = Time.unscaledTime;
-            if (Deck.DeveloperOpen) { developer.Toggle(); return; }
+            if (Deck.DeveloperOpen) { if (!developer.DismissMenu()) developer.Toggle(); return; }
             if (Deck.InventoryOpen) { Deck.CloseInventory(); return; }
             if (sheet.Open) { sheet.Back(); return; }
             if (Deck.Shipyard && Deck.Shipyard.IsOpen) { Deck.Shipyard.Toggle(); return; }
@@ -250,7 +254,7 @@ namespace PirateGame
             if (Event.current.type == EventType.KeyDown && Application.isFocused)
                 Shortcut(Event.current.keyCode);
             developer?.Draw();
-            if (DeckSession.DuelMode && Deck.Playing && !Deck.MenuVisible) Deck.DuelHud();
+            if (Deck.DuelMode && Deck.Playing && !Deck.MenuVisible) Deck.DuelHud();
         }
 
         internal void OpenSettings() => sheet.Show(options: true);

@@ -1,98 +1,215 @@
-using PirateGame.Shipwright;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using Kind = PirateGame.DeveloperOptions.Kind;
 
 namespace PirateGame
 {
     // Drawn over the running voyage. All coordinates are in panel points.
-    internal sealed class DeveloperPanel
+    internal sealed partial class DeveloperPanel
     {
-        internal const float Width = 310, Start = 157, Track = 92;
-        internal const float PowerY = 77, BearingY = 106, CheckY = 165, DamageY = 195;
-        const float LabelEnd = 136, Control = Start - 5;
-        const int Title = 1, Power = 2, Bearing = 3, Reset = 4, Close = 5, Check = 6, Damage = 7;
+        // Reserve a shared slot after the rail for an optional direction
+        // indicator. The knob can reach either end without covering it.
+        internal const float Width = 348, Track = 110;
+        const float Header = 34, RowHeight = 29, DividerHeight = 17;
+        const float FieldWidth = 180, LabelGap = 16;
+        float measuredScale;
+        float Control { get; set; } = 136;
+        float LabelEnd => Control - LabelGap;
+        internal float Start => Control + 5;
+        // Nonnegative targets index the original rows, even if some are hidden.
+        const int None = -1, Title = -2, Reset = -3, Close = -4, Scrollbar = -5;
         static readonly Color Backdrop = new(0,0,0,.84f);
         static readonly Color Line = new(1,1,1,.25f);
+        static readonly Color Divider = new(1,1,1,Line.a * .75f);
         static readonly Color Hover = new(1,1,1,.14f);
         readonly DeckSession deck;
+        readonly DeveloperOptions options;
+        readonly float[] centers;
         GUIStyle label;
         Texture2D resetIcon, closeIcon, direction, checkedBox, emptyBox;
-        int drag;
-        float scale;
-        Vector2 at, grip, pointer;
+        int drag = None;
+        float scale, height, scroll, overflow, thumbHeight, thumbOffset;
+        Vector2 at, grip, pointer, origin;
+        Vector2? savedPointer;
         bool placed;
-        bool Enabled => deck.Hull.PracticeHits > 0;
-        float Height => Enabled ? 217 : 188;
 
-        internal DeveloperPanel(DeckSession deck) => this.deck = deck;
-
-        internal void Toggle()
+        internal DeveloperPanel(DeckSession deck)
         {
-            drag = 0;
+            this.deck = deck;
+            options = DeveloperOptions.ForVoyage(deck);
+            centers = new float[options.Rows.Count];
+        }
+
+        internal void Toggle(Vector2? releasePoint = null)
+        {
+            DismissMenu();
+            drag = None;
+            var mouse = Application.isFocused ? Mouse.current : null;
+            if (deck.DeveloperOpen && mouse != null)
+            {
+                // Capture before mouse look locks the cursor to the centre.
+                // Panel coordinates keep the same control under the pointer
+                // even when the window changes size between visits.
+                Layout();
+                savedPointer = Local(releasePoint ?? mouse.position.ReadValue());
+            }
             deck.DeveloperOpen = !deck.DeveloperOpen;
             deck.RefreshCursor();
+            if (deck.DeveloperOpen && mouse != null && savedPointer is Vector2 saved)
+            {
+                var target = ScreenPoint(saved.x,saved.y);
+                target.x = Mathf.Clamp(target.x, 0, Screen.width-1);
+                target.y = Mathf.Clamp(target.y, 0, Screen.height-1);
+                mouse.WarpCursorPosition(target);
+                pointer = Local(target);
+            }
         }
 
+        // A single layout drives painting, hit testing and scrolling. Defer
+        // separators so empty or hidden groups leave no stray lines.
         void Layout()
         {
+            float y = Header + 3.5f;
+            int divider = None;
+            bool any = false;
+            for (int i=0; i<centers.Length; ++i)
+            {
+                var row = options.Rows[i];
+                centers[i] = -1;
+                if (row.Visible?.Invoke() == false) continue;
+                if (row.Type == Kind.Separator)
+                {
+                    if (any) divider = i;
+                    continue;
+                }
+                if (divider != None)
+                {
+                    centers[divider] = y + DividerHeight/2;
+                    y += DividerHeight;
+                    divider = None;
+                }
+                centers[i] = y + RowHeight/2;
+                y += RowHeight;
+                any = true;
+            }
+            float content = y + 8.5f;
             scale = Mathf.Min(Mathf.Clamp(Screen.height / 880f, 1, 2),
-                Mathf.Min(Screen.width / (Width + 12), Screen.height / 229f));
+                Mathf.Min(Screen.width / (Width + 12), Screen.height / 192f));
+            height = Mathf.Min(content, Screen.height / scale - 12);
+            overflow = content - height;
+            scroll = Mathf.Clamp(scroll, 0, overflow);
+            thumbHeight = Mathf.Max(18, ScrollTrack * (height - Header) / (content - Header));
             if (!placed) at = new Vector2(Screen.width / scale - Width - 16, 16);
             at.x = Mathf.Clamp(at.x, 6, Screen.width / scale - Width - 6);
-            at.y = Mathf.Clamp(at.y, 6, Screen.height / scale - Height - 6);
+            at.y = Mathf.Clamp(at.y, 6, Screen.height / scale - height - 6);
         }
 
-        Vector2 Local(Vector2 screen) => new Vector2(screen.x, Screen.height - screen.y) / scale - at;
-        int Hit(Vector2 p)
+        // Centre the full span from the widest left label to the far edge
+        // of the field. The title buttons and scrollbar have their own margins.
+        void CentreColumns()
         {
-            if (p.x < 0 || p.x > Width || p.y < 0 || p.y > Height) return 0;
-            if (p.y < 34)
+            label.fontStyle = FontStyle.Normal;
+            label.fontSize = Mathf.RoundToInt(13*scale);
+            var content = new GUIContent();
+            float widest = 0;
+            foreach (var row in options.Rows)
             {
-                if (p.x < 36) return Close;
-                if (p.x > Width-36) return deck.IsSolo ? Reset : 0;
-                return Title;
+                content.text = row.Type == Kind.Checkbox ? row.Group : row.Label;
+                if (string.IsNullOrEmpty(content.text)) continue;
+                widest = Mathf.Max(widest, label.CalcSize(content).x);
             }
-            if (!deck.IsSolo) return 0;
-            if (Mathf.Abs(p.y-CheckY) < 13 && p.x >= Control-5 && p.x <= Width-12) return Check;
-            if (p.x < Start-10 || p.x > Start+Track+10) return 0;
-            if (Mathf.Abs(p.y-PowerY) < 13) return Power;
-            if (Mathf.Abs(p.y-BearingY) < 13) return Bearing;
-            if (Enabled && Mathf.Abs(p.y-DamageY) < 13) return Damage;
-            return 0;
+            Control = (Width + widest/scale + LabelGap - FieldWidth)/2;
+            measuredScale = scale;
         }
 
-        internal void Handle(Vector2 point, Vector2? press, bool release, bool focused)
+        float ScrollTrack => height - Header - 8;
+        float ThumbTop => Header + 4 + (ScrollTrack - thumbHeight)*scroll/overflow;
+        Vector2 Local(Vector2 screen) => new Vector2(screen.x, Screen.height - screen.y) / scale - at;
+
+        internal Vector2 ScreenPoint(float x, float y)
         {
             Layout();
-            if (!focused) { drag = 0; pointer = Vector2.left; return; }
+            return new Vector2((at.x+x)*scale, Screen.height-(at.y+y)*scale);
+        }
+
+        int Hit(Vector2 p)
+        {
+            if (p.x < 0 || p.x > Width || p.y < 0 || p.y > height) return None;
+            if (p.y < Header)
+            {
+                if (p.x < 36) return Close;
+                if (p.x > Width-36) return Reset;
+                return Title;
+            }
+            if (overflow > 0 && p.x >= Width-11) return Scrollbar;
+            for (int i=0; i<centers.Length; ++i)
+            {
+                if (centers[i] < 0 || Mathf.Abs(p.y + scroll - centers[i]) > 13) continue;
+                var row = options.Rows[i];
+                if (row.Editable?.Invoke() != true) continue;
+                if (row.Type == Kind.Menu && MenuField(centers[i]-scroll).Contains(p)) return i;
+                if (row.Type == Kind.Checkbox && p.x >= Control-5 && p.x <= Control+FieldWidth) return i;
+                if (row.Type == Kind.Slider && p.x >= Start-10 && p.x <= Start+Track+10) return i;
+            }
+            return None;
+        }
+
+        internal void Handle(Vector2 point, Vector2? press, bool release, bool focused, float wheel = 0)
+        {
+            Layout();
+            if (!focused) { DismissMenu(); drag = None; pointer = Vector2.left; return; }
+            pointer = Local(point);
+            if (menuRow != None)
+            {
+                HandleMenu(press,release);
+                return;
+            }
             if (press.HasValue)
             {
                 grip = Local(press.Value);
                 drag = Hit(grip);
+                if (drag >= 0 && options.Rows[drag].Type == Kind.Menu)
+                {
+                    menuRow = drag;
+                    drag = None;
+                    menuPress = None;
+                    openingPress = !release;
+                    return;
+                }
+                if (drag == Scrollbar)
+                    thumbOffset = grip.y >= ThumbTop && grip.y <= ThumbTop+thumbHeight
+                        ? grip.y - ThumbTop : thumbHeight/2;
             }
-            pointer = Local(point);
-            float t = Mathf.Clamp01((pointer.x-Start) / Track);
             if (drag == Title)
             {
                 at += pointer - grip;
                 placed = true;
                 Layout();
+                pointer = Local(point);
             }
-            else if (drag == Power) deck.SetWind(Mathf.Round(t*100)/100, deck.WindBearing);
-            else if (drag == Bearing) deck.SetWind(deck.WindStrength, Mathf.Round(t*359));
-            else if (drag == Damage && Enabled)
-                deck.SetPracticeHits(1 + Mathf.RoundToInt(t*(HullDamage.MaxPracticeHits-1)));
+            else if (drag == Scrollbar && overflow > 0)
+                scroll = overflow * Mathf.Clamp01((pointer.y-Header-4-thumbOffset)/(ScrollTrack-thumbHeight));
+            else if (drag >= 0)
+            {
+                var row = options.Rows[drag];
+                if (centers[drag] < 0 || !row.Editable()) drag = None;
+                else row.Slide?.Invoke((pointer.x-Start)/Track);
+            }
+            else if (drag == None && wheel != 0 && new Rect(0,0,Width,height).Contains(pointer))
+                scroll = Mathf.Clamp(scroll - Mathf.Clamp(wheel,-120,120)*RowHeight/120, 0, overflow);
+
             if (!release) return;
             if (drag == Hit(pointer))
             {
-                if (drag == Close) Toggle();
-                else if (drag == Reset) deck.SetWind(SeaWind.Default.Strength, SeaWind.Default.Bearing);
-                else if (drag == Check) deck.SetPracticeHits(Enabled ? 0 : 1);
+                if (drag == Close) Toggle(point);
+                else if (drag == Reset) options.Reset();
+                else if (drag >= 0) options.Rows[drag].Toggle?.Invoke();
             }
-            drag = 0;
+            drag = None;
         }
 
-        Rect Box(float x,float y,float w,float h) => new(Mathf.Round((at.x+x)*scale),
-            Mathf.Round((at.y+y)*scale), Mathf.Round(w*scale), Mathf.Round(h*scale));
+        Rect Box(float x,float y,float w,float h) => new(Mathf.Round((origin.x+x)*scale),
+            Mathf.Round((origin.y+y)*scale), Mathf.Round(w*scale), Mathf.Round(h*scale));
 
         void Fill(float x,float y,float w,float h,Color color,float radius=0,float border=0)
         {
@@ -110,23 +227,22 @@ namespace PirateGame
             GUI.Label(Box(x,y-11,width,22),value,label);
         }
 
-        void Heading(float y,string title)
+        void Slider(DeveloperOptions.Row row,float y,bool hot)
         {
-            Fill(16,y,Width/2-48,1,Line);
-            Text(Width/2-32,y,64,title,TextAnchor.MiddleCenter,13,true);
-            Fill(Width/2+32,y,Width/2-48,1,Line);
-        }
-
-        void Slider(int id,string name,float y,float t,string value)
-        {
-            Text(10,y,LabelEnd-10,name,TextAnchor.MiddleRight);
-            Text(256,y,39,value,TextAnchor.MiddleRight,12);
-            float x = Start + Mathf.Clamp01(t)*Track;
-            // The gap beside the knob and the unfilled rail show the actual
-            // translucent backing. No opaque paint over the water behind it.
+            Text(10,y,LabelEnd-10,row.Label,TextAnchor.MiddleRight);
+            if (row.Angle != null)
+            {
+                var arrow = Box(Start+Track+9,y-7,14,14);
+                var matrix = GUI.matrix;
+                GUIUtility.RotateAroundPivot(row.Angle(),arrow.center);
+                GUI.DrawTexture(arrow,direction);
+                GUI.matrix = matrix;
+            }
+            Text(Control+FieldWidth-39,y,39,row.Display(),TextAnchor.MiddleRight,12);
+            float x = Start + row.Position()*Track;
             Fill(Start,y-1.5f,x-Start-7,3,Color.white,1.5f);
             Fill(x+7,y-1.5f,Start+Track-x-7,3,new Color(1,1,1,.46f),1.5f,1);
-            if (drag == id || Hit(pointer) == id) Fill(x-9,y-9,18,18,Hover,9);
+            if (hot) Fill(x-9,y-9,18,18,Hover,9);
             Fill(x-5,y-5,10,10,Color.white,5);
         }
 
@@ -139,42 +255,62 @@ namespace PirateGame
         internal void Draw()
         {
             if (!deck.DeveloperOpen || Event.current.type != EventType.Repaint) return;
-            Layout();
             if (label == null) Prepare();
+            Layout();
+            if (measuredScale != scale) CentreColumns();
             int depth = GUI.depth;
             Color tint = GUI.color;
             GUI.depth = -30000;
             GUI.color = Color.white;
-            Fill(0,0,Width,Height,Backdrop,10);
+            origin = at;
+            Fill(0,0,Width,height,Backdrop,8);
             Text(38,17,Width-76,"Developer Options",TextAnchor.MiddleCenter,14,true);
             Button(Close,19,closeIcon);
-            if (deck.IsSolo) Button(Reset,Width-19,resetIcon);
-            Heading(49,"Water");
-            var wind = SeaWind.Current;
-            Slider(Power,"Wind Power",PowerY,wind.Strength,$"{wind.Strength*100:F0}%");
-            Slider(Bearing,"Blows To",BearingY,wind.Bearing/359,$"{Mathf.RoundToInt(wind.Bearing)%360:000}°");
-            var matrix = GUI.matrix;
-            var arrow = Box(LabelEnd-79,BearingY-7,14,14);
-            GUIUtility.RotateAroundPivot(wind.Bearing-deck.SailingSnapshot.Heading,arrow.center);
-            GUI.DrawTexture(arrow,direction);
-            GUI.matrix = matrix;
-            Heading(137,"Ships");
-            if (deck.IsSolo)
+            Button(Reset,Width-19,resetIcon);
+            int hover = Hit(pointer);
+            if (overflow > 0)
+                Fill(Width-7,ThumbTop,3,thumbHeight,hover == Scrollbar || drag == Scrollbar ? Color.white : Line,1.5f);
+
+            GUI.BeginGroup(Box(0,Header,Width,height-Header));
+            origin = Vector2.zero;
+            for (int i=0; i<centers.Length; ++i)
             {
-                if (Hit(pointer) == Check) Fill(Control-4,CheckY-12,24,24,Hover,6);
-                GUI.DrawTexture(Box(Control,CheckY-8,16,16),Enabled ? checkedBox : emptyBox);
-                Text(Control+22,CheckY,Width-Control-26,"Simulate Damage",TextAnchor.MiddleLeft);
-                if (Enabled)
-                    Slider(Damage,"Damage",DamageY,(deck.Hull.PracticeHits-1f)/(HullDamage.MaxPracticeHits-1),
-                        $"{deck.Hull.PracticeHits}/{HullDamage.MaxPracticeHits}");
+                float y = centers[i] - scroll - Header;
+                if (y < -RowHeight/2 || y > height-Header+RowHeight/2) continue;
+                var row = options.Rows[i];
+                GUI.color = row.Editable?.Invoke() == false ? new Color(1,1,1,.30f) : Color.white;
+                switch (row.Type)
+                {
+                    case Kind.Menu:
+                        DrawField(row,y,hover == i);
+                        break;
+                    case Kind.Separator:
+                        Fill(16,y,Width-32,1,Divider);
+                        break;
+                    case Kind.Checkbox:
+                        if (row.Group != null)
+                            Text(10,y,LabelEnd-10,row.Group,TextAnchor.MiddleRight);
+                        if (hover == i) Fill(Control-4,y-12,24,24,Hover,6);
+                        GUI.DrawTexture(Box(Control,y-8,16,16),row.Checked() ? checkedBox : emptyBox);
+                        Text(Control+22,y,FieldWidth-22,row.Label,TextAnchor.MiddleLeft);
+                        break;
+                    case Kind.Slider:
+                        Slider(row,y,drag == i || hover == i);
+                        break;
+                }
             }
-            else Text(0,CheckY,Width,"Server controlled");
+            GUI.EndGroup();
+            if (menuRow != None)
+            {
+                origin = at;
+                GUI.color = Color.white;
+                DrawMenu();
+            }
             GUI.color = tint;
             GUI.depth = depth;
         }
 
         // Small grayscale glyphs are rasterised once, in 16-point coordinates.
-        // The checkbox uses the same glossy inset rim in both states.
         static float Segment(Vector2 p,Vector2 a,Vector2 b)
         {
             var ab = b-a;
@@ -197,11 +333,12 @@ namespace PirateGame
             float d = new Vector2(Mathf.Max(0,Mathf.Abs(p.x-8)-4.6f),
                 Mathf.Max(0,Mathf.Abs(p.y-8)-4.6f)).magnitude;
             if (d > 3.25f) return Color.clear;
-            float grey = (on ? .39f : .25f) + .22f*Mathf.Exp(-p.y*.37f) + (p.y < 8 ? .056f : 0);
+            if (!on) return new Color(.78f,.78f,.78f,d > 1.95f ? .9f : .0225f);
+            float grey = .39f + .22f*Mathf.Exp(-p.y*.37f) + (p.y < 8 ? .056f : 0);
             if (d > 2.4f) grey = .70f-p.y*.013f;
-            if (on && Mathf.Min(Segment(p,new(3.8f,8.3f),new(7,12)),Segment(p,new(7,12),new(12.3f,4.1f))) < 1.1f)
+            if (Mathf.Min(Segment(p,new(3.8f,8.3f),new(7,12)),Segment(p,new(7,12),new(12.3f,4.1f))) < 1.1f)
                 return Color.white;
-            return new Color(grey,grey,grey);
+            return new Color(grey,grey,grey,d > 2.4f ? 1 : .5f);
         }
 
         void Prepare()
@@ -210,6 +347,7 @@ namespace PirateGame
             label.normal.textColor = Color.white;
             emptyBox = Icon(p=>Checkbox(p,false));
             checkedBox = Icon(p=>Checkbox(p,true));
+            PrepareMenu();
             closeIcon = Icon(p=>Mathf.Min(Segment(p,new(3,3),new(13,13)),Segment(p,new(3,13),new(13,3))) < .85f
                 ? Color.white : Color.clear);
             direction = Icon(p=>Segment(p,new(8,2),new(8,13.5f)) < .95f ||
@@ -230,6 +368,12 @@ namespace PirateGame
             Object.Destroy(direction);
             Object.Destroy(checkedBox);
             Object.Destroy(emptyBox);
+            Object.Destroy(menuCheck);
+            Object.Destroy(menuArrows);
+            Object.Destroy(field);
+            Object.Destroy(menuBlur);
+            Object.Destroy(backdrop);
+            Object.Destroy(softened);
         }
     }
 }
