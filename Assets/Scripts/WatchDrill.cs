@@ -23,7 +23,6 @@ namespace PirateGame
                 PatrolRange.WatchRole.Shipwright,PatrolRange.WatchRole.Rifleman};
             var models=new PirateModel[4];
             var reports=new GunView.RifleReport[4];
-            var stamps=new float[4];
             var readyLocks=new Quaternion[4];
             var touched=new bool[4];
             var frame=new WaitForEndOfFrame();
@@ -103,6 +102,9 @@ namespace PirateGame
                     lastFocus=-2;
                     sample=0;
                 }
+                // The drill suspends the helm update. Drive reports from
+                // the same clock as recoil even while Sea.Time is frozen.
+                var stageFrame=new Ocean.Frame(new Sailing.State{Seconds=100+t});
                 for(int i=0;i<4;i++)
                 {
                     var m=models[i];
@@ -125,10 +127,15 @@ namespace PirateGame
                     var watch=new PatrolRange.Watchman{Role=roles[i],Weapon=rifle ? Item.Musket : Item.Flintlock,Action=task};
                     m.Pose(task,100+t,dt,weapon:watch.InHand(true),firedAt:age>=0 ? 100+fire : 0,
                         actionStart:100+started,bladeSpace:1.92f);
-                    if(age<0) stamps[i]=0;
-                    else if(stamps[i]==0) stamps[i]=Sea.Time;
-                    if(!audit) reports[i].Draw(eyes.transform,Sea,m.GunDrawn ? m.DeckGun : null,stamps[i],false,
-                        m.ReloadPhase,watch.Weapon);
+                    var kind=m.Kit.Weapon(false).combatGrade switch
+                    {
+                        "Fine"=>rifle ? Item.FineMusket : Item.FineFlintlock,
+                        "Officer"=>rifle ? Item.OfficerMusket : Item.OfficerFlintlock,
+                        _=>watch.Weapon
+                    };
+                    bool visible=focus<0 || focus==i;
+                    if(!audit) reports[i].Draw(eyes.transform,stageFrame,visible && m.GunDrawn ? m.DeckGun : null,
+                        age>=0 ? 100+fire : 0,false,visible ? m.ReloadPhase : 0,kind);
                 }
                 if(focus>=0 && (t>=17.74f && t<18.2f || t>=21.78f && t<22.2f)) lastFocus=-2;
                 CameraAt(focus,orbit,zoom);
