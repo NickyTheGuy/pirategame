@@ -46,6 +46,12 @@ Use `-solo -fleetService` for the T2–T9 battery, hire and equipment checks. It
 
 Use `-solo -fleetBoard` for boarding. This drill stages close targets and the final enemy casualties. It checks the carrier minimum, an interrupted lift, both captain and crew orders, crossings, hold access, dropped cargo, hired deliveries, recall and prize transfer. Red Jackal retains its existing `-grappleTest`, `-boardingTest` and `-lootTest` checks.
 
+Run `-solo -boardingMatrix` in a graphical player to check all 106 legal ship pairings. The drill stages an angled approach on each side with matching and opposing headings. It uses a captain and hires on two approaches and hires alone on the other two. It checks the order, rendered hook and plank grips, clearance from the guns, final alignment, the plank tips, and the crew landing. A separate walk checks both directions on each of the 1,288 routes. The drill also checks the 56 excluded pairings. It ends each encounter at the crossing. Use `-fleetBoard` for the return trip.
+
+Add `-matrixPictures` for a 1920 × 1080 gameplay image per pairing and seven earlier poses against each same-tier British opponent. Look in `Builds` under the player's working directory. In the log, the final number after the two ship codes identifies the approach. 0 and 1 are matching headings, 2 and 3 are opposite headings. Even numbers are starboard, odd numbers port.
+
+For continuous motion, run `-solo -patrolBoard S9 -raidTest -boardingClip`. This records a four-plank attack at 24 fps in `Builds/Film` and writes the listener mix beside `Builds`. Choose another target with B1–B9 or S1–S9.
+
 ## Art and regeneration
 
 Source art comes from the project's existing AdmiraltyFleet, ArmadaFleet and Freebooters Blender collections. The portraits come from Freebooters/T1-Sail.png through T9-Sail.png. Existing project asset permissions apply. The editable sources remain in the local art workspace, outside the public repository. No third-party art was downloaded for this change.
