@@ -204,7 +204,7 @@ namespace PirateGame
                 ship.Position=Vector2.Lerp(startPosition,centre,ratio);
                 ship.Heading=Mathf.LerpAngle(startHeading,heading,ratio);
             }
-            Ocean.Step(ref ship,dt,Hull.Water/HullDamage.Capacity,Hull.Heel);
+            Ocean.Step(ref ship,dt,Hull.Water/HullDamage.Capacity,Hull.Heel,sailing.Hull);
         }
 
         void UpdateCrossing()

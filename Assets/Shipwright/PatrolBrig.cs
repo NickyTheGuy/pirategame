@@ -133,7 +133,8 @@ namespace PirateGame.Shipwright
             Vector3 centre = Centre(time);
             float heading = Heading + TurnRate * (Mathf.Min(time, FounderedAt) - SampleTime);
             var yaw = Quaternion.Euler(0, heading, 0);
-            var wave = Ocean.Surface(centre, yaw * Vector3.forward * 7, yaw * Vector3.right * 2.4f, time);
+            var hull = HullWaterline.Patrol(this);
+            var wave = Ocean.Surface(centre, yaw, time, Speed, TurnRate, hull);
             float water = WaterLevel;
             float sink = Mathf.Clamp01((time - FounderedAt) / SinkSeconds);
             float drop = 1.48f * water + 33 * sink * sink;
@@ -142,7 +143,7 @@ namespace PirateGame.Shipwright
             float list = Mathf.SmoothStep(0, 1, sink);
             var rotation = Quaternion.Euler(wave.y + Trim * water + 23 * list, heading,
                 wave.z + roll + (Heel < 0 ? -38 : 38) * list);
-            float freeboard=Plan?.Rise ?? (HullIndex == 2 ? .28f : HullIndex == 1 ? .04f : -.12f);
+            float freeboard = Ocean.Level - hull.Level;
             return new Pose(centre + Vector3.up * (wave.x - drop + freeboard), rotation);
         }
     }

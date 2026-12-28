@@ -156,6 +156,7 @@ namespace PirateGame.Shipwright
             damage.Clear();
             foreach (var cut in hull.Cuts)
             {
+                if (cut.Hits == 0) continue;
                 var pose = BreachView.Location(cut);
                 bool dent = !cut.Open && !cut.Patched;
                 damage.Add(new Break(pose.position, pose.rotation * Vector3.forward,

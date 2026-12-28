@@ -114,49 +114,98 @@ namespace PirateGame.Gunnery
         }
 
         // A separate instance reuses the translucent spray mesh for bow impacts.
-        float lastGap, lastSample, burst = -10, intensity;
-        Quaternion sprayAxes;
-        internal void BowSpray(Transform camera, Ocean.Frame sea, Pose hull, float speed)
+        struct BowSide
         {
-            Vector3 bow = hull.position + hull.rotation * new Vector3(0, Ocean.Level, 7);
-            float surface = Ocean.Level + Ocean.Rise(bow, sea.Time);
-            float gap = surface - bow.y;
+            internal float Gap, Rate, Hit, Energy, Overtop;
+            internal Vector3 Origin, Outward, Travel;
+            internal int Seed;
+        }
+        BowSide portBow, starboardBow;
+        float lastSample = -1, distanceRun;
+        Vector3 previousCentre;
+        internal Vector2 BowSpray(Transform camera, Ocean.Frame sea, Pose hull, HullWaterline shape, float speed)
+        {
             float dt = sea.Time - lastSample;
-            if (dt < 0) burst = -10;
-            if (speed > 2 && dt > 0 && dt < .15f && sea.Time - burst > .68f &&
-                gap > -.16f && gap - lastGap > .46f * dt)
-            {
-                intensity = Mathf.Clamp01(.25f+(gap-lastGap)/(dt*2.5f)) * speed / Sailing.FullSpeed;
-                burst = sea.Time;
-                contact = new Vector3(bow.x, surface, bow.z);
-                sprayAxes = hull.rotation;
-                incoming = sprayAxes * Vector3.forward * speed * .72f;
-                seed += 43;
-            }
+            bool reset = lastSample < 0 || dt < 0 || dt > .25f ||
+                (previousCentre - hull.position).sqrMagnitude > 16;
+            previousCentre = hull.position;
+            if (reset) { washCount = 0; distanceRun = 0; }
+            else distanceRun += speed*dt;
             lastSample = sea.Time;
-            lastGap = gap;
-            float age = sea.Time - burst;
-            if (age > 1.5f && vertices.Count == 0) return;
+            bool clear = vertices.Count > 0;
             vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
             right = camera.right;
             up = camera.up;
-            var foam = new Color(.82f,1,.99f);
-            if (age < 1.5f)
-            for (int i = 0; i < 180; i++)
+            float port = Shoulder(ref portBow, -1);
+            float starboard = Shoulder(ref starboardBow, 1);
+            if (washCount > 0) DeckSpray(shape, sea.Time);
+            if (clear || vertices.Count > 0) Upload();
+            return new Vector2(port, starboard);
+
+            float Shoulder(ref BowSide side, int sign)
             {
-                float t = age - .24f * Rand(i);
-                if (t < 0) continue;
-                float side = i % 2 == 0 ? -1 : 1;
-                float thrust = (.5f + intensity) * (.55f + .45f * Rand(i+320));
-                var lateral = sprayAxes * Vector3.right * side;
-                var velocity = incoming + (lateral * (2 + 3*Rand(i+650)) + Vector3.up * (2+4*Rand(i+850))) * thrust;
-                var p = contact + lateral * 1.2f + incoming*(age-t) + velocity*t + Vector3.down*(4.905f*t*t);
-                if (p.y < Ocean.Level + Ocean.Rise(p,sea.Time)) continue;
-                float fade = Mathf.Clamp01(1-t/1.15f)*intensity;
-                if (i < 52) Puff(sea.ToDeck(p),.22f+t*.36f,foam,.65f*fade);
-                else Streak(sea.ToDeck(p),Quaternion.Inverse(sea.Rotation)*(velocity+Vector3.down*9.81f*t)*.02f,.035f,foam,fade);
+                var bow = shape.Bow(hull, sign);
+                float surface = Ocean.Level + Ocean.Rise(bow, sea.Time);
+                float gap = surface - bow.y;
+                if (reset) side = new BowSide { Hit = -10, Overtop = -10 };
+                else if (dt > .00001f)
+                    side.Rate = Mathf.Lerp(side.Rate, (gap - side.Gap) / dt, 1 - Mathf.Exp(-14 * dt));
+                side.Gap = gap;
+                float wet = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.92f, .34f, gap));
+                float entry = wet * Mathf.Clamp01((side.Rate - .38f) / 3.6f);
+                if (speed > .25f || shape.PlayerDeck)
+                    Cut(hull, shape, sign, sea, speed, entry);
+                if (speed > 1.5f)
+                {
+                    if (shape.PlayerDeck && side.Rate > 1f && sea.Time - side.Overtop > .91f)
+                    {
+                        // A portion of the incoming velocity head can reach the rail.
+                        float rise = (speed*speed*.36f + side.Rate*side.Rate*.82f) / 19.62f;
+                        float over = gap + shape.Level + Mathf.Min(3.2f,rise) - shape.Foredeck - 1.09f;
+                        if (over > 0)
+                        {
+                            side.Overtop = sea.Time;
+                            OverRail(sign, sea.Time, Mathf.Clamp01(.22f + .61f*over));
+                        }
+                    }
+                }
+                if (speed > 1.5f && entry > .15f && sea.Time - side.Hit > .74f)
+                {
+                    side.Hit = sea.Time;
+                    side.Energy = Mathf.Clamp01((.34f + entry) * speed / 7.6f);
+                    side.Origin = new Vector3(bow.x, surface, bow.z);
+                    side.Outward = hull.rotation * Vector3.right * sign;
+                    side.Travel = hull.rotation * Vector3.forward * speed;
+                    side.Seed += sign * 97;
+                }
+                if (sea.Time < side.Hit + .97f) DrawSheet(side, sea);
+                return wet * .78f + entry;
             }
-            Upload();
+        }
+
+        void DrawSheet(BowSide side, Ocean.Frame sea)
+        {
+            seed = side.Seed;
+            var foam = new Color(.82f,1,.99f);
+            var inverse = Quaternion.Inverse(sea.Rotation);
+            float age = sea.Time - side.Hit;
+            for (int i = 0; i < 158; ++i)
+            {
+                float delay = .24f * Rand(i);
+                float t = age - delay;
+                if (t < 0) continue;
+                float energy = (.43f + side.Energy) * (.54f + .46f * Rand(i + 320));
+                var velocity = side.Travel * (.36f + .31f * Rand(i + 120))
+                    + (side.Outward * (2.8f + 3.6f * Rand(i + 650)) + Vector3.up * (2.35f + 4.25f * Rand(i + 850))) * energy;
+                var p = side.Origin + side.Travel * delay + velocity*t + Vector3.down*(4.905f*t*t);
+                if (p.y < side.Origin.y - .3f) continue;
+                float fade = Mathf.Clamp01(1 - t / .78f) * side.Energy;
+                var tangent = inverse * (velocity + Vector3.down * 9.81f * t);
+                if (i < 42)
+                    Streak(sea.ToDeck(p), tangent*.083f, .17f+t*.24f, foam, .9f*fade, 7);
+                else if (i < 61) Puff(sea.ToDeck(p), .12f + t * .24f, foam, .62f * fade);
+                else Streak(sea.ToDeck(p), tangent*.016f, .011f+.029f*Rand(i+565), foam, fade);
+            }
         }
 
         float Rand(int i)

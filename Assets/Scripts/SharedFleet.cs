@@ -20,7 +20,7 @@ namespace PirateGame
             "-fleetTest" or "-healthTest" or "-helmTest" or "-inventoryTest" or "-lootTest" or
             "-musketTest" or "-pairedBoardingTest" or "-patrolTest" or "-pistolTest" or "-reviveTest" or
             "-rifleFireTest" or "-riflemanTest" or "-sailTest" or "-soloBoardingTest" or "-splinterTest" or
-            "-sprintTest" or "-strapTest" or "-walkTest" or "-wardrobeTest" or "-warshipTest");
+            "-sprintTest" or "-strapTest" or "-walkTest" or "-wardrobeTest" or "-warshipTest" or "-windTest");
         SharedOcean ocean;
         bool serverBoat,leadShip=true;
         int deckRevision;

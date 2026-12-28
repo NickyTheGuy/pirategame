@@ -143,7 +143,21 @@ namespace PirateGame
         public int NearbyGun => Playing && !BoardingActive && !StationLocked && crew.TryGetValue(LocalId, out var me)
             ? Battery.Nearest(me.Pose.Feet) : -1;
         internal bool Surveying => solo && windward && windward.Flying;
-        public bool StationLocked => DuelMode || Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled || WorkingCaptain(LocalId);
+        int developerClosed = -1;
+        bool developerOpen, releasePanelKey;
+        internal bool DeveloperOpen
+        {
+            get => developerOpen;
+            set
+            {
+                developerOpen = value;
+                if (value) return;
+                developerClosed = Time.frameCount;
+                releasePanelKey = Keyboard.current?.dKey.isPressed == true;
+            }
+        }
+        internal bool UsingDeveloperPanel => developerOpen || releasePanelKey || developerClosed == Time.frameCount;
+        public bool StationLocked => UsingDeveloperPanel || DuelMode || Surveying || Piloting || atStation || LocalGun >= 0 || Hull.Lost || LocalHealth.Disabled || WorkingCaptain(LocalId);
         public bool IsSolo => solo;
 
         public Shipwright.ShipwrightPreview Shipyard { get; private set; }
@@ -176,6 +190,7 @@ namespace PirateGame
         internal IEnumerable<object> Begin(NetworkManager manager, bool opening)
         {
             network = manager;
+            SeaWind.Apply(SeaWind.Default.Snapshot);
             var banks = opening ? WindwardMap.Prepare() : null;
             var watch = opening ? Resources.LoadAsync<GameObject>("EnemyCrew") : null;
             Melee.Knockback=!HasFlag("-noMeleeKnockback");
@@ -196,6 +211,7 @@ namespace PirateGame
             if(manager.IsServer && !DuelMode && !LegacyServer) ocean=new SharedOcean(this);
             network.OnConnectionEvent += Connection;
             repairPreview = network.IsServer && HasFlag("-repairPreview");
+            if (network.IsServer && HasFlag("-windTest")) StartCoroutine(WindTest());
             if (network.IsServer) yield break;
             walkTest = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-walkTest");
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) yield break;
@@ -263,6 +279,7 @@ namespace PirateGame
         public void Leave()
         {
             ClearCompany();
+            DeveloperOpen = false;
             if(DuelMode) EndDuel();
             cameraKick=Quaternion.identity;
             meleeSuspended=false;
@@ -300,6 +317,7 @@ namespace PirateGame
             if (Shipyard) Shipyard.ResetVoyage();
             ResetHands();
             sailing = new Sailing();
+            SeaWind.Apply(SeaWind.Default.Snapshot);
             aligned = chase = false;
             if (view)
             {
@@ -412,7 +430,12 @@ namespace PirateGame
             bool broadside = HasFlag("-broadsideTest");
             bool patrolTest = broadside || HasFlag("-patrolTest");
             helmTest = frameTest || patrolTest || HasFlag("-helmTest") || HasFlag("-anchorTest");
-            if (frameTest) StartCoroutine(FrameTest());
+            if (HasFlag("-windTest"))
+            {
+                helmTest = true;
+                StartCoroutine(WindTest());
+            }
+            else if (frameTest) StartCoroutine(FrameTest());
             else if (patrolTest) StartCoroutine(PatrolTest(broadside));
             else if (helmTest) StartCoroutine(HelmTest());
             if(lootTest) StartCoroutine(CargoTrial());
@@ -515,6 +538,27 @@ namespace PirateGame
                 normal.x,normal.y,normal.z)) return false;
             if (Hull.Lost) EndStations();
             return true;
+        }
+
+        // Only the local voyage can be reset. Drill servers keep their existing
+        // authority and send individual practice impacts through crew input.
+        internal void SetPracticeHits(int hits)
+        {
+            if (!solo || !Playing || DuelMode || hits < 0 || hits == Hull.PracticeHits) return;
+            if (hits > 0)
+            {
+                Hull.SetPracticeHits(hits, view ? view.WaterlineOffset : 0);
+                return;
+            }
+            bool sunk = Hull.Lost;
+            Hull = Hull.Restored();
+            command.RepairTarget = 0;
+            if (!sunk) return;
+            sailing.Ship.Foundering = 0;
+            sailing.Ship.Motion = sailing.Ship.Response = Vector3.zero;
+            aligned = false;
+            chase = true; // Leave the wreck camera through the normal helm exit.
+            RefreshCursor();
         }
 
         void Drill(Vector3 feet)
@@ -712,7 +756,7 @@ namespace PirateGame
                 wreck.Speed = wreck.TurnRate = 0;
                 wreck.Slide = Vector2.zero;
                 wreck.Foundering = Mathf.MoveTowards(wreck.Foundering, 1, Time.fixedDeltaTime / PatrolBrig.SinkSeconds);
-                Ocean.Step(ref wreck, Time.fixedDeltaTime, Hull.Water / HullDamage.Capacity, Hull.Heel);
+                Ocean.Step(ref wreck, Time.fixedDeltaTime, Hull.Water / HullDamage.Capacity, Hull.Heel, sailing.Hull);
                 if(leadShip) Enemy.Step(this,before,AuthorityFrame,wreck.Canvas,Time.fixedDeltaTime);
             }
             if (!solo && network.IsServer && fleetDrill) FleetDrill();
@@ -722,6 +766,7 @@ namespace PirateGame
 
         void Simulate(float dt)
         {
+            if(leadShip) SeaWind.Step(dt);
             sailing.Heel = Hull.Heel;
             var before = AuthorityFrame;
             sailing.Fitted=Range.JackalHull.Drive;
@@ -899,11 +944,12 @@ namespace PirateGame
             nextSend = Time.fixedTime + .039f;
             const int hullBytes = 5 + 2*sizeof(ushort) + HullDamage.Count * 19;
             int sailorBytes = 43 + FastBufferWriter.GetWriteSize<Treatment>() + FastBufferWriter.GetWriteSize<CharacterHealth>() + FastBufferWriter.GetWriteSize<FirearmState>();
-            using var packet = new FastBufferWriter(128 + FastBufferWriter.GetWriteSize<Boarding>() +
+            using var packet = new FastBufferWriter(128 + FastBufferWriter.GetWriteSize<Vector3>() + FastBufferWriter.GetWriteSize<Boarding>() +
                 FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * sailorBytes + hullBytes +
                 2 * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>(), Allocator.Temp);
             packet.WriteValueSafe(deckRevision);
             packet.WriteValueSafe(sailing.Ship);
+            packet.WriteValueSafe(SeaWind.Current.Snapshot);
             packet.WriteValueSafe(fight);
             if(gangways!=null && fight.Active)
                 foreach(int berth in berthAt) packet.WriteValueSafe((sbyte)berth);
@@ -1008,6 +1054,8 @@ namespace PirateGame
             if(revision!=deckRevision) return;
             reader.ReadValueSafe(out sailing.Ship);
             bool routed=fight.Routed;
+            reader.ReadValueSafe(out Vector3 wind);
+            SeaWind.Apply(wind);
             reader.ReadValueSafe(out fight);
             if(gangways!=null && fight.Active)
             {
@@ -1083,14 +1131,15 @@ namespace PirateGame
             if (!Playing) return;
             if(DuelMode) { UpdateDuel(); return; }
             if(inspectingWatch) return;
-            bool suspended=InMenu || Surveying || (Shipyard && Shipyard.IsOpen) || !Melee.Buffer ||
+            if (releasePanelKey && Keyboard.current?.dKey.isPressed != true) releasePanelKey = false;
+            bool suspended=UsingDeveloperPanel || InMenu || Surveying || (Shipyard && Shipyard.IsOpen) || !Melee.Buffer ||
                 (!helmTest && !Application.isFocused);
             if(suspended && !meleeSuspended) RequestFirearm(FirearmAction.CancelBuffer);
             meleeSuspended=suspended;
             if ((LocalHealth.Disabled || BoardingActive) && Shipyard && Shipyard.IsOpen) Shipyard.Toggle();
             if (solo && windward && eyes)
             {
-                if (!Carrying && !WorkingCaptain(LocalId) && !InMenu && !Shipyard.IsOpen &&
+                if (!UsingDeveloperPanel && !Carrying && !WorkingCaptain(LocalId) && !InMenu && !Shipyard.IsOpen &&
                     !Hull.Lost && !LocalHealth.Disabled && LocalGun < 0 && !atStation &&
                     Application.isFocused && Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame)
                 {
@@ -1111,7 +1160,7 @@ namespace PirateGame
                 }
             }
             if (eyes) InventoryInput();
-            if(eyes && !InMenu && !Shipyard.IsOpen && !atStation && LocalGun<0 && !Hull.Lost &&
+            if(eyes && !UsingDeveloperPanel && !InMenu && !Shipyard.IsOpen && !atStation && LocalGun<0 && !Hull.Lost &&
                 !LocalHealth.Disabled && Application.isFocused && Keyboard.current!=null &&
                 Keyboard.current.gKey.wasPressedThisFrame) OrderGrapple();
             if (!helmTest) command.Move = Vector2.zero;
@@ -1276,7 +1325,7 @@ namespace PirateGame
             command.Buttons |= stance;
             if (keys.shiftKey.isPressed) command.Buttons |= DeckLayout.Sprint;
             if (keys.spaceKey.wasPressedThisFrame) command.Buttons |= DeckLayout.Jump;
-            if (CanDrill && keys.hKey.wasPressedThisFrame) command.Buttons |= HullDamage.Drill;
+            if (!solo && CanDrill && keys.hKey.wasPressedThisFrame) command.Buttons |= HullDamage.Drill;
             FirearmControls(keys,mouse);
             bool repairKey=!WeaponDrawn && keys.rKey.isPressed;
             bool aimed = !repairKey && (keys.eKey.isPressed || (!WeaponDrawn && mouse.leftButton.isPressed));
@@ -1302,7 +1351,7 @@ namespace PirateGame
         {
             if (!eyes) return;
             if (!focused || InMenu || StationLocked) LowerSpyglass();
-            bool capture = !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
+            bool capture = !developerOpen && !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;
         }

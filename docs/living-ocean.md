@@ -6,6 +6,18 @@ The first passes looked icy, reflected too much of the ships and lined up in row
 
 ![Full sail during the helm turn, showing glints, the hull shadow and the two wake edges](living-ocean.png)
 
+## Sailing wake references
+
+These three aerial photographs guide the silhouette and texture of a sailing wake. The creator credits and Getty Images links come from the supplied JPEG metadata. The project links to the photographs for study. No license to redistribute the images was supplied.
+
+| Photograph | What to look for in play |
+| --- | --- |
+| [Grant V. Faint · Solo yacht from altitude · a0052-000593](https://www.gettyimages.com/detail/a0052-000593) | Two bright lines remain legible for several hull lengths. They thin into disconnected threads until individual flecks are hard to distinguish from sun glints. |
+| [vuk8691 · Two classic Mediterranean sailboats · 2180623172](https://www.gettyimages.com/detail/2180623172) | Each boat leaves its own narrow V. The foam starts along the shoulders and trails either side of a dark, comparatively smooth track. Look for gaps between the clusters even close to the stern. |
+| [vuk8691 · Classic Mediterranean sailboat · 2184401029](https://www.gettyimages.com/detail/2184401029) | The near shoulder piles up white water while the opposite edge is thinner. The strip directly astern remains mostly clear. Let one rail throw more water as the boat heels. |
+
+The photos have no recorded speed or scale here. See [hull contact and wake persistence](hull-entry.md) for the measurements behind the estimates and the test captures.
+
 ## Try the turn
 
 In Singleplayer, take the wheel with **E**, tap **W** once and orbit toward the stern. Add sail one step at a time and hold **A** or **D** through a turn. Furl with **S** and coast. Watch the old track spread and fade as new foam dies away. Sail past a channel marker or cross the patrol's track. Leave with **E** and fire near the surface to see the splash disturb the water.
@@ -16,11 +28,11 @@ For frame times, run `-solo -frameTest` on deck and at the cannon, then `-solo -
 
 ## What affects play
 
-The original four swells still drive the ships. Five layers of wind waves now shape the visible surface and shared shot contacts. Run matching code on the server and clients. The 128 m square around the crew ship simulates overlapping wakes, buoy deflection and shot ripples on the GPU. Its foam, eddies, spray and small displacements stay local. They cannot steer a ship or change damage. At distance the mesh drops short waves. On hardware without the required compute support the local wake field is unavailable. The reflective sea and spray still render.
+The crew ship samples both sides of nine sections across the moving sea. Four swells and five layers of wind waves shape the visible surface and shared shot contacts. Run matching code on the server and clients. The 128 m square around the crew ship simulates overlapping wakes, buoy deflection and shot ripples on the GPU. A second, wider field carries the arms of the V and the narrower track behind the rudder. Foam, eddies, spray and small displacements stay local. They cannot steer a ship or change damage. At distance the mesh drops short waves. On hardware without the required compute support the local wake field is unavailable. The reflective sea and spray still render.
 
-The lead can review `codex/living-ocean` independently from `codex/shot-skip`. Both start at `04ae923`. Check the optional Windward voyage changes to DeckView and Seascape before combining those branches. No new controls or placeholders. The director should judge the texture and glints in motion. Windows and a non-compute device remain untested.
+The original water and shot changes were reviewed separately on `codex/living-ocean` and `codex/shot-skip`. For the newer bow entry and wake work, see the [hull playtest notes](hull-entry.md). Windows and a non-compute device remain untested.
 
-## Checks and reference material
+## Original water checks and reference material
 
 Unity 6000.7.1f1 on Apple silicon passed the gunnery checks on this branch and with the skip changes. The combined player passed the speed and turn captures, coasting, cannon drill and the local server tests with two clients for a broadside and a helm disconnect.
 

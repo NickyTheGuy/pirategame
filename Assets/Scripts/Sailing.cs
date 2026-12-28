@@ -87,7 +87,7 @@ namespace PirateGame
             Ship.Canvas = Mathf.MoveTowards(Ship.Canvas, target, dt / SetSailSeconds);
             float handling = Ocean.Handling(flooding);
             float maximum=Hull?.speed ?? FullSpeed;
-            float speed = Ship.Anchored ? 0 : maximum * Ship.Canvas * Fitted * handling;
+            float speed = Ship.Anchored ? 0 : maximum * Ship.Canvas * Fitted * handling * SeaWind.Current.Drive(Ship.Heading);
             float rate = Ship.Anchored ? AnchorBrake : speed > Ship.Speed ? (Hull?.acceleration ?? Acceleration) : Drag;
             Ship.Speed = Mathf.MoveTowards(Ship.Speed, speed, dt * rate);
 
@@ -101,7 +101,7 @@ namespace PirateGame
             Ship.Heading = Mathf.Repeat(Ship.Heading + Ship.TurnRate * dt, 360);
             float radians = Ship.Heading * Mathf.Deg2Rad;
             Ship.Position += new Vector2(Mathf.Sin(radians), Mathf.Cos(radians)) * (Ship.Speed * dt);
-            Ocean.Step(ref Ship, dt, flooding, Heel);
+            Ocean.Step(ref Ship, dt, flooding, Heel, Hull);
         }
     }
 }
