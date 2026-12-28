@@ -20,6 +20,7 @@ namespace PirateGame
             var end=new WaitForEndOfFrame();
             int total=0,poses=0;
             float worst=0,closest=1,farthest=0,bend=0,offBend=0;
+            float elbowStep=0;
             int pads=0;
             bool matrix=HasFlag("-motionMatrix");
             bool full=matrix || HasFlag("-motionRoster");
@@ -69,6 +70,7 @@ namespace PirateGame
                     int levels=m.Action is Kind.Cut or Kind.Lunge or Kind.Short or Kind.Thrust or Kind.StepCut ? 3 : 1;
                     var data=new float[3,7];
                     var checkedDeck=new bool[3];
+                    Vector3 previous=default;
                     for(int row=0;row<3;row++)
                         for(int j=2;j<7;j++) data[row,j]=100;
                     void Scan(CombatActor actor,CombatMotion.Pose p,int row)
@@ -130,6 +132,18 @@ namespace PirateGame
                         s.Height=levels==1 ? 0 : l-1;
                         s.Time=.12f+m.Seconds*j/count;
                         s.Draw(false);
+                        if(!full)
+                        {
+                            var elbow=s.Lead.Elbow.position;
+                            if(j>0)
+                            {
+                                float travel=Vector3.Distance(elbow,previous);
+                                elbowStep=Mathf.Max(elbowStep,travel);
+                                if(m.Action==Kind.StepCut && m.Line==1 && m.Power==0 && travel>.14f)
+                                    throw new System.Exception($"PG-Test elbow jump {m.Name} {travel}");
+                            }
+                            previous=elbow;
+                        }
                         Scan(s.Lead,s.A,0);
                         Scan(s.Partner,s.B,1); Scan(s.Third,s.C,2);
                         total++;
@@ -246,6 +260,7 @@ namespace PirateGame
             Click(135,612);
             if(s.Time!=0 || s.Paused) throw new System.Exception("PG-Test replay");
             Debug.Log("PG-Test browse, scrub, switch rig, grade, view and replay passed");
+            if(!full) Debug.Log($"PG-Test largest lead elbow step {elbowStep*1000:F1} mm");
             Debug.Log($"PG-Test hand landmarks {pads} radii {closest*1000:F1}-{farthest*1000:F1} mm, peak wrist turn {bend:F1} / {offBend:F1}");
             Debug.Log($"PG-Test combat passed {s.Moves.Count} moves, {total} samples, {poses} actors, {looks} looks, wrist {1000*worst:F3} mm");
         }

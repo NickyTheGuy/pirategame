@@ -27,6 +27,23 @@ namespace PirateGame.Shipwright
         internal DeckGait Gait { get; private set; }
 
         // Every third-person weapon uses the wearer's skinned arm and fingers.
+        // The elbow can move on a circle about the shoulder-to-wrist
+        // axis. Keep the selected point outside the head on that circle.
+        internal static Vector3 ClearHead(Vector3 axis,Vector3 pole,Vector3 head,float radius)
+        {
+            if(radius<=.001f) return pole;
+            var toward=Vector3.ProjectOnPlane(head,axis);
+            float span=toward.magnitude;
+            if(span<=.001f) return pole;
+            toward/=span;
+            float limit=(head.sqrMagnitude+radius*radius-.17f*.17f)/(2*radius*span);
+            if(Vector3.Dot(pole,toward)<=limit) return pole;
+            var tangent=Vector3.Cross(axis,toward);
+            float side=Mathf.Sign(Vector3.Dot(tangent,pole));
+            limit=Mathf.Max(-1,limit);
+            return toward*limit+tangent*(side*Mathf.Sqrt(1-limit*limit));
+        }
+
         sealed class Sleeve
         {
             internal Transform upper,fore,hand;
@@ -78,26 +95,8 @@ namespace PirateGame.Shipwright
                 float along=Mathf.Clamp((a*a-b*b+d*d)/(2*d),-a,a);
                 var pivot=start+along*axis;
                 float radius=Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
-                if(hold.action.form!=Grasp.None && radius>.001f)
-                {
-                    // Keep the elbow on its bend circle while clearing the
-                    // temple. The hand stays seated even in a cross guard.
-                    var head=hold.action.face-pivot;
-                    var toward=Vector3.ProjectOnPlane(head,axis);
-                    float span=toward.magnitude;
-                    if(span>.001f)
-                    {
-                        toward/=span;
-                        float limit=(head.sqrMagnitude+radius*radius-.17f*.17f)/(2*radius*span);
-                        if(Vector3.Dot(pole,toward)>limit)
-                        {
-                            var tangent=Vector3.Cross(axis,toward);
-                            float side=Mathf.Sign(Vector3.Dot(tangent,pole));
-                            limit=Mathf.Max(-1,limit);
-                            pole=toward*limit+tangent*(side*Mathf.Sqrt(1-limit*limit));
-                        }
-                    }
-                }
+                if(hold.action.form!=Grasp.None)
+                    pole=ClearHead(axis,pole,hold.action.face-pivot,radius);
                 var elbow=pivot+radius*pole;
                 upper.rotation=Quaternion.FromToRotation(fore.position-start,elbow-start)*upper.rotation;
                 // Share pronation over the arm. Applying the whole turn at

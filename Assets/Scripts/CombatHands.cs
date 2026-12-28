@@ -113,19 +113,19 @@ namespace PirateGame
             return old;
         }
 
+        internal static Vector3 CollarShift(Vector3 toHand,Vector3 aim)
+        {
+            float fold=Ramp(65,116,Vector3.Angle(toHand,aim));
+            return (toHand-.19f*aim).normalized*(fold*.055f);
+        }
+
         void Reseat(ref HandHold h,bool right)
         {
             var upper=right ? Shoulder : OffShoulder;
             var span=right ? Span : OffSpan;
             // Ease a folded grip forward at the collar before the elbow solve.
             if(right && h.action.form!=Grasp.Free)
-            {
-                var aim=h.turn*Vector3.up;
-                var toHand=h.wrist-upper.position;
-                float fold=Ramp(65,116,Vector3.Angle(toHand,aim));
-                var toElbow=toHand-.19f*aim;
-                upper.position+=toElbow.normalized*(fold*.055f);
-            }
+                upper.position+=CollarShift(h.wrist-upper.position,h.turn*Vector3.up);
             if((upper.position-h.wrist).sqrMagnitude>span*span)
                 LeadShoulder(right ? collar : offCollar,upper,h.wrist,span);
             h.wrist+=Limit(upper.position,h.wrist,span);

@@ -8,10 +8,11 @@ namespace PirateGame
 {
     // Find one continuous roll around the handle for the entire action.
     // An instantaneous best angle can flip the palm when a cut reverses.
-    // All fittings are in actor space. Clothes and cameras share a curve.
+    // Score the travel between successive elbow positions as well as the
+    // angle at the wrist. Otherwise the arm can flip around a stationary hilt.
     internal sealed partial class CombatStage
     {
-        const int Steps=24, Rolls=33;
+        const int Steps=48, Rolls=33;
         readonly Dictionary<(int move,float height,int finish),float[,]> fittings=new();
 
         static float ReadRoll(float[,] fit,int actor,float beat)
@@ -31,7 +32,8 @@ namespace PirateGame
         {
             readonly float[,] cost=new float[Steps+1,Rolls];
             readonly int[,] prev=new int[Steps+1,Rolls];
-            bool needed;
+            readonly Vector3[,] positions=new Vector3[Steps+1,Rolls];
+            bool needed,connected;
 
             static float Intrusion(Vector3 point,Vector3 a,Vector3 b,float radius)
             {
@@ -45,6 +47,7 @@ namespace PirateGame
             {
                 if(p.Tool is Weapon.Empty or Weapon.Pistol or Weapon.Bottle || p.Tool==Weapon.Musket && !across)
                 {
+                    connected=false;
                     // Preserve continuity through an open hand during a swap.
                     for(int i=0;i<Rolls;i++)
                     {
@@ -80,14 +83,19 @@ namespace PirateGame
                     var q=Quaternion.Euler(0,roll,0);
                     var palm=q*shape.turn*Vector3.up;
                     var wrist=toGrip+q*shape.wrist;
-                    var axis=wrist.normalized;
+                    var reachLine=wrist-CombatActor.CollarShift(wrist,palm);
+                    var axis=reachLine.normalized;
                     var pole=Vector3.ProjectOnPlane(bias,axis).normalized;
-                    var bend=(.4f*pole-Vector3.ProjectOnPlane(palm,axis)).normalized;
-                    float d=Clamp(wrist.magnitude,.05f,actor.Span*.996f);
+                    var biasPlane=.4f*pole-Vector3.ProjectOnPlane(palm,axis);
+                    var bend=biasPlane.normalized;
+                    float d=Clamp(reachLine.magnitude,.05f,actor.Span*.996f);
                     float along=Clamp((d*d+lower*lower-upper*upper)/(2*d*lower),-1,1);
-                    var fore=along*axis-Sqrt(Max(0,1-along*along))*bend;
+                    float sine=Sqrt(Max(0,1-along*along));
+                    var pivot=wrist-along*lower*axis;
+                    bend=JackalRig.ClearHead(axis,bend,face-pivot,sine*lower);
+                    var fore=along*axis-sine*bend;
                     float angle=Vector3.Angle(fore,palm);
-                    float reach=Max(0,wrist.magnitude-actor.Span)*1500;
+                    float reach=Max(0,reachLine.magnitude-actor.Span)*1500;
                     // The bow runs farther round the outside of the fist
                     // on the cutlass. Keep the whole curve in the opening.
                     float guard=p.Tool switch {
@@ -98,21 +106,26 @@ namespace PirateGame
                     };
                     float fold=Max(0,angle-54);
                     var elbow=wrist-lower*fore;
+                    positions[j,i]=actor.Shoulder.position+frame*elbow;
                     var pad=wrist+.115f*palm;
                     float contact=Intrusion(face,elbow,wrist,.158f)+Intrusion(face,wrist,pad,.15f)
                         +Intrusion(chest,elbow,wrist,.166f)+Intrusion(chest,wrist,pad,.16f);
+                    // A vanishing bias plane would leave the elbow free to
+                    // switch sides between two nearby wrist positions.
                     float local=2000000*contact+angle*angle+6*fold*fold+reach*reach+.069f*roll*roll+
-                        430*guard*guard+
+                        1700*guard*guard+180000*Pow(Max(0,.33f-biasPlane.magnitude),2)+
                         190*(1-Vector3.Dot(pole,bend));
                     float best=float.MaxValue;
                     for(int k=Max(0,i-3);k<=Min(Rolls-1,i+3);k++)
                     {
                         float delta=roll-Roll(k);
-                        float path=j==0 ? 0 : cost[j-1,k]+1.5f*delta*delta;
+                        float travel=!connected ? 0 : (positions[j,i]-positions[j-1,k]).sqrMagnitude;
+                        float path=j==0 ? 0 : cost[j-1,k]+3*delta*delta+850000*travel;
                         if(path<best) { prev[j,i]=k; best=path; }
                     }
                     cost[j,i]=local+best;
                 }
+                connected=true;
             }
 
             public void Store(float[,] fit,int row)
