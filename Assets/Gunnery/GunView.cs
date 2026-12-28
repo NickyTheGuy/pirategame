@@ -636,7 +636,7 @@ namespace PirateGame.Gunnery
             DrawTargets();
             bool active = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
-            reticle.enabled = active && !session.FramingRevive && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
+            reticle.enabled = active && !session.UsingSpyglass && !session.FramingRevive && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
             ShowConfirmation(reticle.enabled && selected<0);
             if (reticle.enabled && selected >= 0)
             {

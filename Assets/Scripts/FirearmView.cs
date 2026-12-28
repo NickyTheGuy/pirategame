@@ -53,17 +53,23 @@ namespace PirateGame
             sailor=player?.Rig;
             root=new GameObject("Firearm grip").transform;
             root.SetParent(firstPerson ? camera.transform : player.Root,false);
-            finish=new Material(Resources.Load<Shader>("Pistols/Flintlock"));
-            finish.SetFloat("_InHand",firstPerson?1:0);
             if(face<0) face=sailor?.Wardrobe.Face ?? -1;
-            finish.SetTexture("_HandSkin",JackalRig.HandSkin(face<0 ? WardrobeItems.PlayerFace(0) : face));
-            finish.SetTexture("_Hands",Shipwright.PirateModel.Clothing(Shipwright.PirateModel.Player,1));
-            finish.SetTexture("_Weave",Shipwright.PirateModel.Clothing(Shipwright.PirateModel.Player,2));
+            finish=HandMaterial(face,firstPerson);
             var emitter=new GameObject("Powder and impact");
             emitter.transform.SetParent(parent,false);
             effects=emitter.AddComponent<GunEffects>();
             sound=new FirearmSound(root,emitter.transform,firstPerson);
             root.gameObject.SetActive(false);
+        }
+
+        internal static Material HandMaterial(int face,bool firstPerson)
+        {
+            var material=new Material(Resources.Load<Shader>("Pistols/Flintlock"));
+            material.SetFloat("_InHand",firstPerson?1:0);
+            material.SetTexture("_HandSkin",JackalRig.HandSkin(face<0 ? WardrobeItems.PlayerFace(0) : face));
+            material.SetTexture("_Hands",PirateModel.Clothing(PirateModel.Player,1));
+            material.SetTexture("_Weave",PirateModel.Clothing(PirateModel.Player,2));
+            return material;
         }
 
         Transform Mount(string name) => Mount(name,root,finish);

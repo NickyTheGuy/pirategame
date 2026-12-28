@@ -176,6 +176,8 @@ namespace PirateGame.Shipwright
         void OnGUI()
         {
             if (!deck.Playing || deck.InMenu || deck.Shipyard.IsOpen) return;
+            // Keep the surround clear unless the player explicitly checks the ship.
+            if (deck.UsingSpyglass && UnityEngine.InputSystem.Keyboard.current?.tabKey.isPressed != true) return;
             hud.Draw(this, deck.StationLocked, deck.LocalHealth);
         }
 

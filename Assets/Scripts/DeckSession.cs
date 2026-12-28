@@ -117,6 +117,7 @@ namespace PirateGame
             if(boardingArms) Destroy(boardingArms);
             foreach(var sailor in crew.Values) sailor.Display?.Dispose();
             if(carryMesh) Destroy(carryMesh);
+            Spyglass?.Dispose();
             if (inventorySettings) Destroy(inventorySettings);
             if (lantern) Destroy(lantern.gameObject);
             if (windward) Destroy(windward.gameObject);
@@ -362,6 +363,7 @@ namespace PirateGame
             if (healthDrill) StartCoroutine(HealthTest());
             if (splinterDrill) StartCoroutine(SplinterTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
+            if (solo && view && HasFlag("-spyglassTest")) StartCoroutine(SpyglassTest());
             if (HasFlag("-clothingTest")) StartCoroutine(ClothingTest());
             if (HasFlag("-wardrobeTest")) StartCoroutine(WardrobeTest());
             if (HasFlag("-strapTest")) StartCoroutine(StrapTest());
@@ -975,7 +977,11 @@ namespace PirateGame
                     Application.isFocused && Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame)
                 {
                     if (Surveying) windward.EndSurvey();
-                    else windward.BeginSurvey(eyes,view);
+                    else
+                    {
+                        LowerSpyglass();
+                        windward.BeginSurvey(eyes,view);
+                    }
                 }
                 if (Surveying)
                 {
@@ -1176,6 +1182,7 @@ namespace PirateGame
         void SetMouseLook(bool focused)
         {
             if (!eyes) return;
+            if (!focused || InMenu || StationLocked) LowerSpyglass();
             bool capture = !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;
