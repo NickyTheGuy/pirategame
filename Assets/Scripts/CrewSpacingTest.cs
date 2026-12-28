@@ -45,7 +45,15 @@ namespace PirateGame
             UpdateCrossing();
             var guards=Range.Watch[fight.Ship];
             for(int n=0;n<guards.Length;n++)
-                Verify(guards[n].Action==TaskAtSea.Kneel,$"defender {n} at {guards[n].Feet:F2} missed post {Perimeter(n):F2}");
+            {
+                var expected=!AtStern(n) ? TaskAtSea.Kneel : guards[n].Rifle ? TaskAtSea.Aim : TaskAtSea.Block;
+                Verify(guards[n].Action==expected && (guards[n].Feet-Perimeter(n)).sqrMagnitude<.04f,
+                    $"defender {n} {guards[n].Action} at {guards[n].Feet:F2} missed post {Perimeter(n):F2}");
+            }
+            Verify(portEscort>=0 && starboardEscort>=0 && guards[portEscort].Rifle &&
+                guards[starboardEscort].Role==Gunnery.PatrolRange.WatchRole.Gunner,"small watch protects captain");
+            // The remaining traffic exercises stage everyone in the waist.
+            watchCaptain=-1;
             guards[0].Feet=new Vector3(-1.24f,0,fight.Gate-1.48f);
             guards[1].Feet=new Vector3(-1.24f,0,fight.Gate);
             var post=new Vector3(-1.24f,0,fight.Gate+1.48f);
@@ -154,7 +162,9 @@ namespace PirateGame
             Verify(guards[j].Action==TaskAtSea.Recoil && !defence[j].Kick.Active && player.Health.HP==100 &&
                 !player.Health.Disabled,"parry stops stock damage, shove and stun");
             player.Health=default;
-            CheckDuel(j,now);
+            // Use the actual musket, irrespective of which swordsman the
+            // second hire chose when the formation was split above.
+            CheckDuel(System.Array.FindIndex(guards,g=>g.Rifle),now);
             Drill(new Vector3(.7f,0,-4.65f));
             UpdateCrossing();
             Verify(repairTeam==1 || repairTeam==2,"one hand for a single leak");

@@ -340,6 +340,12 @@ namespace PirateGame
         {
             helmTest=true;
             yield return null;
+            if(HasFlag("-escortTest"))
+            {
+                CheckEscorts();
+                Application.Quit();
+                yield break;
+            }
             SetBoardingDrill();
             int ship=HasFlag("-brigantine") ? 4 : HasFlag("-heavy") ? 2 : 0;
             if(ship!=0)
@@ -353,6 +359,12 @@ namespace PirateGame
             Verify(ApplyGrapple(LocalId,false) && fight.Ship==ship,"start tactical boarding");
             for(int n=0;n<1200 && !fight.Bridged;n++) Simulate(.02f);
             Verify(fight.Bridged,"tactical crossing opens");
+            if(HasFlag("-lineTest"))
+            {
+                CheckFiringLine();
+                Application.Quit();
+                yield break;
+            }
             captain.Pose.Feet=gangways==null ? new Vector3(1.18f,0,Boarding.Lane) : gangways.Paths[0].Base(1);
             Verify(ApplyFirearm(LocalId,new FirearmInput { Action=FirearmAction.Select,Slot=Inventory.Melee }),"draw boarding cutlass");
             int struck=0;
@@ -372,7 +384,11 @@ namespace PirateGame
                 }
                 bool landed=feet.x>crossing.Far(0).x+.18f;
                 captain.Input.Move=tick<132 || landed && nearest<1.14f ? Vector2.zero : Vector2.up;
-                captain.Input.Yaw=landed ? Bearing(delta) : 90;
+                var here=crossing.There(feet);
+                var goal=crossing.There(feet+delta);
+                // Follow the same gun lane and wheel steps as the hires.
+                var approach=landed && nearest>2.1f*2.1f ? crossing.Here(OnDeck(here,goal))-feet : delta;
+                captain.Input.Yaw=landed ? Bearing(approach) : 90;
                 captain.LastInput=Time.time;
                 if(landed && nearest<1.9f && ApplyFirearm(LocalId,new FirearmInput {
                     Action=FirearmAction.Fire, Slot=Inventory.Melee, Revision=captain.Bag.Revision,
@@ -396,6 +412,133 @@ namespace PirateGame
             if (solo) SetBoardingDrill();
             command.Yaw=26;
             pitch=13;
+        }
+
+        void CheckEscorts()
+        {
+            PrepareRaid();
+            int failures=0;
+            for(int fleet=0;fleet<=1;fleet++)
+            for(int tier=1;tier<=9;tier++)
+            {
+                int code=10*fleet+tier;
+                sailing.Ship=default;
+                crew[LocalId].Health=default;
+                for(int i=0;i<2;i++) Watch.Poses[i].Health=default;
+                Range.Reset();
+                Range.Deploy(code,true);
+                Verify(ApplyGrapple(LocalId,false) && fight.Ship==PatrolRange.Berth(code),"commission "+code);
+                for(int n=0;n<1300 && !fight.Bridged;n++) Simulate(.02f);
+                Verify(fight.Bridged,"boarding opens "+code);
+                var guards=Range.Watch[fight.Ship];
+                Verify(watchCaptain>=0 && portEscort>=0 && starboardEscort>=0 && portEscort!=starboardEscort &&
+                    guards[portEscort].Rifle && (tier==1 ?
+                    guards[starboardEscort].Role==PatrolRange.WatchRole.Gunner : guards[starboardEscort].Rifle),
+                    "two escorts "+code);
+                foreach(int i in new[]{watchCaptain,portEscort,starboardEscort})
+                {
+                    var g=guards[i];
+                    if((g.Feet-Perimeter(i)).sqrMagnitude<.09f &&
+                       g.Action==(g.Rifle ? TaskAtSea.Aim : TaskAtSea.Block)) continue;
+                    Debug.Log($"PG-Test post missed {code} slot {i} {g.Action} {g.Feet:F2} goal {Perimeter(i):F2}");
+                    failures++;
+                }
+                float landed=AuthorityFrame.Time;
+                int idle=0,shots=0;
+                for(int tick=0;tick<120;tick++) Simulate(.02f);
+                for(int i=0;i<guards.Length;i++)
+                {
+                    if(guards[i].FiredAt>landed) shots++;
+                    if(!guards[i].Health.Disabled && guards[i].Action==TaskAtSea.Ready) idle++;
+                }
+                Debug.Log($"PG-Test escort {code} captain {guards[watchCaptain].Feet:F2} pair {guards[portEscort].Feet:F2} {guards[starboardEscort].Feet:F2}, shots {shots}, idle {idle}");
+                Verify(shots>0 && idle==0,"opening volley and active watch "+code);
+                CastOff();
+            }
+            Verify(failures==0,$"{failures} stern posts missed");
+            Debug.Log("PG-Test escorts passed both fleets T1–9");
+        }
+
+        void CheckFiringLine()
+        {
+            UpdateCrossing();
+            var guards=Range.Watch[fight.Ship];
+            Verify(guards[watchCaptain].Action==TaskAtSea.Block && guards[portEscort].Rifle &&
+                (guards[starboardEscort].Rifle || guards.Length==4),"defensive captain and correct escort weapons");
+            foreach(int i in new[]{watchCaptain,portEscort,starboardEscort})
+                Verify((guards[i].Feet-Perimeter(i)).sqrMagnitude<.09f,
+                    $"stern post {i} at {guards[i].Feet:F2} expected {Perimeter(i):F2}");
+            for(int n=0;n<=28;n++)
+            {
+                var point=crossing.Here(new Vector3(0,0,Mathf.Lerp(fight.QuarterFoot+.3f,fight.QuarterRim-.3f,n/28f)));
+                Verify(crossing.Floor(point,out float y) &&
+                    Mathf.Abs(crossing.There(new Vector3(point.x,y,point.z)).y-fight.QuarterFloor(crossing.There(point).z))<.12f,
+                    $"open path up wheel steps at {n}");
+            }
+            if(fight.Tier==1)
+            {
+                // Follow a hire through the single-file gap beside the aft gun.
+                var player=crew[LocalId];
+                var pose=player.Pose;
+                var input=player.Input;
+                var saved=Watch.Poses[0];
+                player.Pose.Feet=crossing.Here(new Vector3(1.42f,0,-3.81f));
+                player.Input.Move=Vector2.up;
+                player.Input.Yaw=Bearing(crossing.Here(Vector3.back)-crossing.Here(Vector3.zero));
+                Watch.Poses[0].Feet=crossing.Here(new Vector3(1.81f,0,-4.41f));
+                for(int n=0;n<8;n++) GiveWay(0,ref Watch.Poses[0],.02f);
+                var clear=crossing.There(Watch.Poses[0].Feet);
+                Verify(clear.z<-4.71f && fight.OpenDeck(clear),"lead the captain past the aft gun");
+                Watch.Poses[0]=saved;
+                player.Pose=pose;
+                player.Input=input;
+            }
+            // Isolate a two-man file after their first volley. The closer
+            // sailor is a swordsman. A second pirate can bypass him.
+            int rear=portEscort,front=1;
+            watchCaptain=-1;
+            float start=AuthorityFrame.Time;
+            invasion=start-4;
+            for(int i=0;i<guards.Length;i++)
+            {
+                if(i!=front && i!=rear) { guards[i].Health.Damage(100); continue; }
+                guards[i].Action=TaskAtSea.Fence;
+                guards[i].FiredAt=start-1;
+                defence[i]=new Defender { Empty=true };
+            }
+            ref var loader=ref guards[rear];
+            guards[front].Feet=fight.Entry+Vector3.forward*1.12f;
+            loader.Feet=fight.Entry-Vector3.forward*3.65f;
+            var home=Watch.Poses[1].Feet;
+            Watch.Poses[0].Feet=crossing.Here(fight.Entry);
+            void At(float seconds)
+            {
+                sailing.Ship.Seconds=start+seconds;
+                Defend(.02f);
+            }
+            At(0);
+            Verify(Cutting(guards[front].Action) && loader.Action==TaskAtSea.LoadMusket,
+                "nearest fights while the second reloads");
+            Watch.Poses[1].Feet=crossing.Here(loader.Feet+Vector3.forward*2.4f);
+            At(.1f);
+            Verify(defence[rear].Empty && !defence[rear].Withdrawing && loader.Action==TaskAtSea.Rush,
+                "a charge interrupts the reload outside cutlass range");
+            Watch.Poses[1].Feet=home;
+            At(3);
+            Verify(loader.Action==TaskAtSea.LoadMusket,"restarts behind the line");
+            At(3+MusketReload-.05f);
+            Verify(defence[rear].Empty,"interrupted time cannot finish a cartridge");
+            At(3+MusketReload+.01f);
+            Verify(loader.Action==TaskAtSea.Aim && !defence[rear].Empty,"ready round gets a sight picture");
+            At(3+MusketReload+.69f);
+            Verify(loader.FiredAt>start && defence[rear].Empty,"real follow-up shot");
+            At(4+MusketReload+.4f);
+            Verify(loader.Action==TaskAtSea.LoadMusket,"second reload under cover");
+            guards[front].Health.Damage(100);
+            At(4+MusketReload+.5f);
+            Verify(!defence[rear].Withdrawing && loader.Action==TaskAtSea.Rush,
+                "surviving loader takes the lost front");
+            Debug.Log("PG-Test firing line passed, escort, wheel steps, melee, charge, full reload, shot and lost cover");
         }
 
         IEnumerator BoardingTrial()
@@ -520,7 +663,7 @@ namespace PirateGame
                     }
                     if(fight.Stage==Phase.Lay || fight.Stage==Phase.Storm)
                     {
-                        int kneeling=0;
+                        int kneeling=0,stern=0;
                         var span=new BoardingDeck(fight,AuthorityFrame,Range.Brigs[0]);
                         var guards=Range.Watch[0];
                         foreach(var h in Watch.Poses)
@@ -544,6 +687,7 @@ namespace PirateGame
                             loading|=g.Action==TaskAtSea.LoadMusket;
                             if(g.Action==TaskAtSea.Kneel && g.Crouch(AuthorityFrame.Time)>.95f &&
                                 (g.Feet-Perimeter(j)).sqrMagnitude<.03f) kneeling++;
+                            if(g.Feet.z<fight.QuarterRim && g.Action is TaskAtSea.Aim or TaskAtSea.Block) stern++;
                             volley|=g.FiredAt>0;
                             stood|=g.Action==TaskAtSea.Rise;
                             if(g.Action==TaskAtSea.Rush && !rush)
@@ -552,9 +696,11 @@ namespace PirateGame
                                 CrewPlaytest.Picture(view,"Countercharge",span.Here(new Vector3(-1.62f,3.84f,-.23f)),span.Here(new Vector3(.4f,.72f,.75f)));
                             }
                         }
-                        if(!ready && kneeling==guards.Length)
+                        if(!ready && kneeling==1 && stern==3)
                         {
                             ready=true;
+                            CrewPlaytest.Picture(view,"PG-Test-Escort",span.Here(new Vector3(-.45f,2.35f,-4.95f)),
+                                span.Here(new Vector3(0,1.4f,-8.75f)),1600);
                             CrewPlaytest.Picture(view,"Perimeter",span.Here(new Vector3(-1.92f,4.91f,.74f)),span.Here(new Vector3(0,.68f,.75f)));
                             CrewPlaytest.Picture(view,"Kneeling",span.Here(new Vector3(-.26f,1.27f,-.88f)),span.Here(new Vector3(1.08f,.72f,-.28f)));
                         }
@@ -599,7 +745,7 @@ namespace PirateGame
                 if(lost && !fight.Active && LocalHealth.Dead)
                 {
                     Verify(won && cast && haul && lifted && lay && storm && (!view || port),"full sequence");
-                    Debug.Log($"Boarding perimeter {ready}, musket fire {volley}, rose {stood}, charged {rush}");
+                    Debug.Log($"Boarding perimeter {ready}, opening fire {volley}, rose {stood}, charged {rush}");
                     Debug.Log($"Boarding footwork {footwork}, loading behind the line {loading}");
                     Verify(ready && volley && stood && rush,"kneeling fire and charge");
                     if(fleetView)

@@ -302,6 +302,9 @@ namespace PirateGame
                     return;
                 }
             }
+            // When the melee ends at the landing, give a returning captain
+            // room to get between the two empty-handed boarding lanes.
+            if(fight.Recalling && trip.Goal==Stop.Entry && box==null && GiveWay(i,ref p,dt)) return;
             bool sprint=OnRepairs(i) && box==null;
             if(!OnJackal && trip.Goal<Stop.Board)
             {
