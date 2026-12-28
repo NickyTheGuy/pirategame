@@ -104,6 +104,21 @@ namespace PirateGame
             Partner.Sample(B);
             Third.Sample(C);
             CrossWeapons();
+            // A high upswing needs room beside the shoulder. Guide the
+            // elbow on the inside of the turn, after solving blade contact
+            // so the hint cannot affect the meeting point.
+            var inside=new Vector3(-1,0,1);
+            if(Current.Action==Kind.Cut && Current.Power>0 && Current.Line==0 && Height>0 ||
+                Current.Action==Kind.StepCut && Current.Power==0 &&
+                    (Current.Line==3 && Height<0 || Current.Line==8 && Height==0))
+                A.Elbow=inside;
+            if(Current.Action is Kind.Parry or Kind.Brace or Kind.Emergency)
+            {
+                if(Current.Line==7) B.Elbow=Vector3.one;
+                if(Current.Line==3 && Current.Action!=Kind.Brace) B.Elbow=inside;
+            }
+            if(Current.Action==Kind.Chain) B.Elbow=inside;
+            if(Current.Action==Kind.Double) C.Elbow=inside;
             if(A.Cant!=0)
             {
                 // Turn the bow out of the forearm about the chord from
