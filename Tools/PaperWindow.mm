@@ -97,6 +97,8 @@ static NSImage *Watercolour(int i, CGFloat radius) {
     return wash;
 }
 
+static void UpdateTitleShadow();
+
 @interface PGPaper : NSView {
     NSRect circles[3];
     NSRect positions[3];
@@ -308,6 +310,8 @@ static NSImage *Watercolour(int i, CGFloat radius) {
     if (changed) [self updateTrackingAreas];
 }
 
+- (void)titleMoved:(NSNotification *)note { UpdateTitleShadow(); }
+
 // Travel with AppKit's sliding title bar. This view paints only. The real
 // buttons underneath retain their targets, menus and accessibility actions.
 - (void)fitTitle:(NSWindow *)window {
@@ -321,6 +325,13 @@ static NSImage *Watercolour(int i, CGFloat radius) {
         self.layer.zPosition = 1;
         self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         [host addSubview:self positioned:NSWindowAbove relativeTo:bar];
+        // AppKit moves both the toolbar window and its title container as it
+        // slides. Follow those changes even while the game loop is paused.
+        NSNotificationCenter *events = NSNotificationCenter.defaultCenter;
+        [events removeObserver:self name:NSViewFrameDidChangeNotification object:nil];
+        [events removeObserver:self name:NSWindowDidMoveNotification object:nil];
+        [events addObserver:self selector:@selector(titleMoved:) name:NSViewFrameDidChangeNotification object:host];
+        [events addObserver:self selector:@selector(titleMoved:) name:NSWindowDidMoveNotification object:host.window];
     }
     for (int i=0; i<3; i++) {
         NSButton *button = [window standardWindowButton:Kinds[i]];
@@ -349,6 +360,49 @@ static PGPaper *frame;
 static PGPaper *fullscreenTitle;
 static NSSize fullscreenArea;
 static bool explicitLaunchSize;
+static bool centerOnLaunch;
+
+// The fullscreen title slides in a separate, tightly clipped AppKit window.
+// Draw its shadow on the game surface, following the actual bottom edge.
+static __weak NSWindow *fullscreenPlayer;
+static CAGradientLayer *titleShadow;
+
+static void UpdateTitleShadow() {
+    NSWindow *bar = fullscreenTitle.window;
+    NSWindow *player = fullscreenPlayer;
+    NSView *host = player.contentView.superview;
+    CGFloat reveal = 0;
+    if (host && bar.visible && bar.alphaValue > 0 && !fullscreenTitle.hiddenOrHasHiddenAncestor) {
+        NSRect title = [bar convertRectToScreen:[fullscreenTitle convertRect:fullscreenTitle.bounds toView:nil]];
+        reveal = NSMaxY(player.frame) - NSMinY(title);
+    }
+    if (reveal <= 0) {
+        if (titleShadow.superlayer) [titleShadow removeFromSuperlayer];
+        return;
+    }
+
+    const CGFloat depth = 14;
+    NSRect rect = NSMakeRect(NSMinX(host.bounds), NSMaxY(host.bounds)-reveal-depth, NSWidth(host.bounds), depth);
+    if (host.isFlipped) rect.origin.y = NSMinY(host.bounds)+reveal;
+    float opacity = bar.alphaValue * MIN(1, reveal / depth);
+    if (titleShadow.superlayer == host.layer && titleShadow.opacity == opacity &&
+        CGRectEqualToRect(titleShadow.frame,rect)) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (!titleShadow) {
+        titleShadow = [CAGradientLayer layer];
+        titleShadow.zPosition = 2;
+        titleShadow.colors = @[(__bridge id)[NSColor colorWithWhite:0 alpha:.32].CGColor,
+            (__bridge id)[NSColor colorWithWhite:0 alpha:.12].CGColor, (__bridge id)NSColor.clearColor.CGColor];
+        titleShadow.locations = @[@0, @.35, @1];
+    }
+    titleShadow.startPoint = CGPointMake(.5, host.isFlipped ? 0 : 1);
+    titleShadow.endPoint = CGPointMake(.5, host.isFlipped ? 1 : 0);
+    titleShadow.frame = rect;
+    titleShadow.opacity = opacity;
+    if (titleShadow.superlayer != host.layer) [host.layer addSublayer:titleShadow];
+    [CATransaction commit];
+}
 
 static NSImage *WindowPaper() {
     return frame.paper ?: [[NSImage alloc] initWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"WindowPaper" ofType:@"png"]];
@@ -431,7 +485,7 @@ static void FitPlayer(NSNotification *notification) {
     static bool fitting = false;
     // Unity first positions the window before showing it. Subsequent moves
     // need no layout. Display and backing-scale changes have their own events.
-    if (frame.window == w && [notification.name isEqualToString:NSWindowDidMoveNotification]) return;
+    if (!centerOnLaunch && frame.window == w && [notification.name isEqualToString:NSWindowDidMoveNotification]) return;
     if (fitting || ![w.contentView.layer isKindOfClass:CAMetalLayer.class] ||
         !w.contentView.superview || w.class == NSWindow.class) return;
     fitting = true;
@@ -442,14 +496,22 @@ static void FitPlayer(NSNotification *notification) {
         if (entered) {
             // Unity also sets its presentation options during this notification.
             dispatch_async(dispatch_get_main_queue(), ^{ AllowTitleReveal(); });
+            fullscreenPlayer = w;
+            centerOnLaunch = false;
             fullscreenTitle = [[PGPaper alloc] initWithFrame:NSZeroRect];
             fullscreenTitle.paper = WindowPaper();
         }
-        if (fullscreenTitle.paper) [fullscreenTitle fitTitle:w];
+        if (fullscreenTitle.paper) {
+            [fullscreenTitle fitTitle:w];
+            UpdateTitleShadow();
+        }
         if (entered || [notification.name isEqualToString:NSWindowDidResizeNotification] ||
             [notification.name isEqualToString:NSWindowDidChangeScreenNotification])
             fullscreenArea = w.contentView.bounds.size;
     } else {
+        [titleShadow removeFromSuperlayer];
+        titleShadow = nil;
+        fullscreenPlayer = nil;
         [fullscreenTitle removeFromSuperview];
         fullscreenTitle = nil;
         fullscreenArea = {};
@@ -490,6 +552,17 @@ static void FitPlayer(NSNotification *notification) {
     if (!frame) {
         fitting = false;
         return;
+    }
+    // Unity restores the previous origin as the window becomes visible.
+    // Correct it once, after fitting the paper, before the first drag.
+    if (centerOnLaunch && w.visible && w.screen && !(w.styleMask & NSWindowStyleMaskFullScreen)) {
+        centerOnLaunch = false;
+        NSRect screen = w.screen.frame, usable = w.screen.visibleFrame;
+        CGFloat width = NSWidth(w.frame), height = NSHeight(w.frame);
+        CGFloat x = round(NSMidX(screen) - width/2);
+        CGFloat y = round(NSMidY(screen) - height/2);
+        [w setFrameOrigin:NSMakePoint(MAX(NSMinX(usable), MIN(x, NSMaxX(usable)-width)),
+                                     MIN(NSMaxY(usable)-height, MAX(y, NSMinY(usable))))];
     }
     if (frame.superview != host) [host addSubview:frame positioned:NSWindowAbove relativeTo:nil];
     [frame fit];
@@ -548,10 +621,11 @@ int main(int argc, const char **argv) {
                 object:nil queue:nil usingBlock:^(NSNotification *note) { menuEvents = 0; }];
             // Size the first native window before Unity loads the first scene.
             explicitLaunchSize = [args containsObject:@"-screen-width"] || [args containsObject:@"-screen-height"];
+            BOOL full = [NSUserDefaults.standardUserDefaults integerForKey:@"Screenmanager Fullscreen mode"] != 3;
+            NSUInteger i = [args indexOfObject:@"-screen-fullscreen"];
+            if (i != NSNotFound && i+1 < args.count) full = [args[i+1] boolValue];
+            centerOnLaunch = !full;
             if (!explicitLaunchSize) {
-                BOOL full = [NSUserDefaults.standardUserDefaults integerForKey:@"Screenmanager Fullscreen mode"] != 3;
-                NSUInteger i = [args indexOfObject:@"-screen-fullscreen"];
-                if (i != NSNotFound && i+1 < args.count) full = [args[i+1] boolValue];
                 int width,height;
                 PGDisplaySize(full, &width, &height);
                 if (width>0 && height>0) {

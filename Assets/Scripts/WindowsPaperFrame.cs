@@ -23,6 +23,8 @@ namespace PirateGame
         [StructLayout(LayoutKind.Sequential)]
         struct WinRect { public int left, top, right, bottom; }
         [StructLayout(LayoutKind.Sequential)]
+        struct MonitorInfo { public int size; public WinRect display, work; public int flags; }
+        [StructLayout(LayoutKind.Sequential)]
         struct Tracking { public int size, flags; public IntPtr window; public int time; }
         delegate IntPtr Procedure(IntPtr window, int message, IntPtr wp, IntPtr lp, UIntPtr id, UIntPtr data);
 
@@ -31,6 +33,8 @@ namespace PirateGame
         [DllImport("user32")] static extern int GetDpiForWindow(IntPtr w);
         [DllImport("user32")] static extern int GetSystemMetricsForDpi(int index, int dpi);
         [DllImport("user32")] static extern bool GetWindowRect(IntPtr w, out WinRect bounds);
+        [DllImport("user32")] static extern IntPtr MonitorFromWindow(IntPtr w, uint flags);
+        [DllImport("user32")] static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfo info);
         [DllImport("user32")] static extern bool IsZoomed(IntPtr w);
         [DllImport("user32")] static extern bool IsIconic(IntPtr w);
         [DllImport("user32")] static extern IntPtr GetWindowDC(IntPtr w);
@@ -84,8 +88,29 @@ namespace PirateGame
             int disabled = 1;
             DwmSetWindowAttribute(w, 2, ref disabled, sizeof(int));
             DwmSetWindowAttribute(w, 33, ref disabled, sizeof(int));
-            SetWindowPos(w, IntPtr.Zero, 0, 0, 0, 0, 0x37); // FRAMECHANGED, no move, resize, activation or reordering
+            // Apply the caption change and launch position together. Later
+            // resizing, dragging and fullscreen transitions belong to the player.
+            var info = new MonitorInfo { size = Marshal.SizeOf<MonitorInfo>() };
+            const int frameChanged = 0x35; // Keep size, activation and Z order.
+            if (!Screen.fullScreen && Windowed(w) && !IsZoomed(w) && !IsIconic(w) &&
+                GetWindowRect(w, out var r) && GetMonitorInfoW(MonitorFromWindow(w, 2), ref info))
+            {
+                var origin = LaunchOrigin(r, info);
+                SetWindowPos(w, IntPtr.Zero, origin.x, origin.y, 0, 0, frameChanged);
+            }
+            else SetWindowPos(w, IntPtr.Zero, 0, 0, 0, 0, frameChanged | 2); // Keep position too.
             Refresh(w);
+        }
+
+        static Vector2Int LaunchOrigin(WinRect window, MonitorInfo monitor)
+        {
+            int w = window.right - window.left, h = window.bottom - window.top;
+            var screen = monitor.display;
+            var area = monitor.work;
+            int x = screen.left + (screen.right - screen.left - w) / 2;
+            int y = screen.top + (screen.bottom - screen.top - h) / 2;
+            return new Vector2Int(Math.Max(area.left, Math.Min(x, area.right - w)),
+                                  Math.Max(area.top, Math.Min(y, area.bottom - h)));
         }
 
         static bool Windowed(IntPtr w) => (GetWindowLongW(w, Style) & Caption) == Caption;
