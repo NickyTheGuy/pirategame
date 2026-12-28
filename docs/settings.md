@@ -36,7 +36,7 @@ Use [MenuSheet](../Assets/Scripts/MenuSheet.cs) for the shared page and [PlayerO
 
 ## Developer Options
 
-Press **Shift+D** during play to open the [panel](wind-helm.png). It contains the Scene menu and these controls.
+Press **Shift+D** during play to open the [panel](developer-options.png). It contains the [Scene menu](scene-menu.png) and these controls.
 
 | Group | Controls |
 | --- | --- |

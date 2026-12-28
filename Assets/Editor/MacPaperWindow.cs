@@ -42,7 +42,7 @@ static class MacPaperWindow
             return;
         }
 
-        string source = Path.GetFullPath("Pirate Game.icon");
+        string source = Path.GetFullPath("Assets/Mac Icon.icon");
         string name = Path.GetFileNameWithoutExtension(source);
         string temp = Path.GetFullPath(FileUtil.GetUniqueTempPathInProject());
         Directory.CreateDirectory(temp);

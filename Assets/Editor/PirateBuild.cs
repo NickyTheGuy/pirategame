@@ -43,7 +43,7 @@ public static class PirateBuild
 
     static void SetWindowsIcon()
     {
-        var compass = AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>("Assets/CompassRose.png");
+        var compass = AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>("Assets/Windows Icon.png");
         if (!compass) throw new BuildFailedException("Missing Windows compass icon.");
         var platform = NamedBuildTarget.Standalone;
         var sizes = PlayerSettings.GetIconSizes(platform, IconKind.Application);
