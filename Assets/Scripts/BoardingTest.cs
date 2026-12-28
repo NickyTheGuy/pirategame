@@ -434,7 +434,7 @@ namespace PirateGame
                     }
                     if(fight.Stage==Phase.Lay || fight.Stage==Phase.Storm)
                     {
-                        int kneeling=0;
+                        int kneeling=0,stern=0;
                         var span=new BoardingDeck(fight,AuthorityFrame,Range.Brigs[0]);
                         var guards=Range.Watch[0];
                         foreach(var h in Watch.Poses)
@@ -458,6 +458,7 @@ namespace PirateGame
                             loading|=g.Action==TaskAtSea.LoadMusket;
                             if(g.Action==TaskAtSea.Kneel && g.Crouch(AuthorityFrame.Time)>.95f &&
                                 (g.Feet-Perimeter(j)).sqrMagnitude<.03f) kneeling++;
+                            if(g.Feet.z<fight.QuarterRim && g.Action is TaskAtSea.Aim or TaskAtSea.Block) stern++;
                             volley|=g.FiredAt>0;
                             stood|=g.Action==TaskAtSea.Rise;
                             if(g.Action==TaskAtSea.Rush && !rush)
@@ -466,9 +467,11 @@ namespace PirateGame
                                 CrewPlaytest.Picture(view,"Countercharge",span.Here(new Vector3(-1.62f,3.84f,-.23f)),span.Here(new Vector3(.4f,.72f,.75f)));
                             }
                         }
-                        if(!ready && kneeling==guards.Length)
+                        if(!ready && kneeling==1 && stern==3)
                         {
                             ready=true;
+                            CrewPlaytest.Picture(view,"PG-Test-Escort",span.Here(new Vector3(-.45f,2.35f,-4.95f)),
+                                span.Here(new Vector3(0,1.4f,-8.75f)),1600);
                             CrewPlaytest.Picture(view,"Perimeter",span.Here(new Vector3(-1.92f,4.91f,.74f)),span.Here(new Vector3(0,.68f,.75f)));
                             CrewPlaytest.Picture(view,"Kneeling",span.Here(new Vector3(-.26f,1.27f,-.88f)),span.Here(new Vector3(1.08f,.72f,-.28f)));
                         }

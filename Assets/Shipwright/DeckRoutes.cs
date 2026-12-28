@@ -138,6 +138,36 @@ namespace PirateGame.Shipwright
             return points[i*points.Length/team.Length];
         }
 
+        // Spare hands check their stretch of rail and turn back at the
+        // next gun. Orders to repair or tend a casualty take priority.
+        void WatchRail(int i,float now,float dt)
+        {
+            var home=FleetHome(i);
+            var goal=home;
+            int leg=Mathf.FloorToInt((now+i*1.31f)/2.8f);
+            if((leg&1)!=0)
+            {
+                float best=4.5f;
+                foreach(var post in routes.posts)
+                {
+                    float gap=Mathf.Abs(post.z-home.z);
+                    if(post.x*home.x<=0 || Mathf.Abs(post.y-home.y)>.15f || gap<1 || gap>=best) continue;
+                    best=gap;
+                    goal=post;
+                }
+            }
+            ref var hand=ref Poses[i];
+            var start=hand.Feet;
+            if(Travel(i,goal,dt*WalkSpeed/SprintSpeed) && !deck.Blocked(Id(i),start,hand.Feet)) return;
+            if(deck.Blocked(Id(i),start,hand.Feet))
+            {
+                hand.Feet=start;
+                team[i].routed=false;
+            }
+            hand.Facing=90*deck.ActionAboard.Side;
+            hand.Action=TaskAtSea.Block;
+        }
+
         internal bool Travel(int i,Vector3 destination,float dt)
         {
             var w=team[i];
@@ -240,7 +270,8 @@ namespace PirateGame.Shipwright
                     if(hand.Specialty==Duty.Surgeon && deck.TendCrew(i,dt)) continue;
                     hull.Release(w.Id);
                     w.section=-1;
-                    Travel(i,FleetHome(i),dt);
+                    if(deck.ActionAboard.Stage==Boarding.Phase.Storm) WatchRail(i,frame.Time,dt);
+                    else Travel(i,FleetHome(i),dt);
                     continue;
                 }
                 if(deck.FinishDelivery(i,dt) || deck.FetchDeckLoad(i,dt)) continue;

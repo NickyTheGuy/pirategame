@@ -29,6 +29,12 @@ namespace PirateGame
         internal PrizeHold Hold=>new(Tier,Plan);
         internal int Bank => -Side*Ahead;
         internal float Gate => Plan?.gate ?? PatrolRange.Gate(Tier);
+        // Wheel steps on the three original brigs. The commissioned hulls
+        // already include their quarterdecks in the walkable deck plan.
+        internal float QuarterRim => Tier==0 ? -7.121f : Tier==1 ? -8.818f : -10.43f;
+        internal float QuarterFoot => QuarterRim+(Tier==0 ? .584f : Tier==1 ? 1.106f : 1.352f);
+        internal float QuarterHeight => Tier==0 ? .45f : Tier==1 ? .9f : 1.1f;
+        internal float QuarterFloor(float z) => QuarterHeight*Mathf.InverseLerp(QuarterFoot,QuarterRim,z);
         internal float Beam => Plan?.Rail ?? (Tier==0 ? 3.06f : Tier==1 ? 3.84f : 4.29f);
         internal bool OpenDeck(Vector3 local)
         {
@@ -36,6 +42,10 @@ namespace PirateGame
             int tier=Tier;
             float across=Mathf.Abs(local.x);
             float gap=Mathf.Abs(local.z-Gate);
+            if(local.z<=QuarterRim)
+                return across<1.68f && local.z>=QuarterRim-(tier==0 ? 2.79f : 3.1f);
+            if(local.z<QuarterFoot) return across<.54f;
+            if(local.z<QuarterFoot+.83f && across<1.62f) return true;
             if(gap<=.55f && across<=Beam+.05f) return true;
             // Keep feet off both open stairwells and out of the gun carriages.
             if(across<(tier==0 ? .86f : 1.12f) || across>Beam-.52f ||
@@ -296,6 +306,13 @@ namespace PirateGame
             }
             var local=There(new Vector3(at.x,height,at.z));
             if(Won && StairFloor(local,height,ref height)) return true;
+            if(local.z<Fight.QuarterFoot)
+            {
+                // Reproject the sloping stair as the two hulls roll.
+                height+=Fight.QuarterFloor(local.z)/up.y;
+                local=There(new Vector3(at.x,height,at.z));
+                height+=(Fight.QuarterFloor(local.z)-local.y)/up.y;
+            }
             return Fight.OpenDeck(local);
         }
     }

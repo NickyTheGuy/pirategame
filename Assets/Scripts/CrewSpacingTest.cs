@@ -40,7 +40,15 @@ namespace PirateGame
             UpdateCrossing();
             var guards=Range.Watch[fight.Ship];
             for(int n=0;n<guards.Length;n++)
-                Verify(guards[n].Action==TaskAtSea.Kneel,$"defender {n} at {guards[n].Feet:F2} missed post {Perimeter(n):F2}");
+            {
+                var expected=!AtStern(n) ? TaskAtSea.Kneel : guards[n].Rifle ? TaskAtSea.Aim : TaskAtSea.Block;
+                Verify(guards[n].Action==expected && (guards[n].Feet-Perimeter(n)).sqrMagnitude<.04f,
+                    $"defender {n} {guards[n].Action} at {guards[n].Feet:F2} missed post {Perimeter(n):F2}");
+            }
+            Verify(portEscort>=0 && starboardEscort>=0 && guards[portEscort].Rifle &&
+                guards[starboardEscort].Role==Gunnery.PatrolRange.WatchRole.Gunner,"small watch protects captain");
+            // The remaining traffic exercises stage everyone in the waist.
+            watchCaptain=-1;
             guards[0].Feet=new Vector3(-1.24f,0,fight.Gate-1.48f);
             guards[1].Feet=new Vector3(-1.24f,0,fight.Gate);
             var post=new Vector3(-1.24f,0,fight.Gate+1.48f);
