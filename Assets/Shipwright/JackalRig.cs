@@ -9,7 +9,7 @@ namespace PirateGame.Shipwright
 {
     // Deck movement, tools and gun IK finish first. The twelve 02U helpers run at 10000.
     [DefaultExecutionOrder(9900)]
-    internal sealed class JackalRig : MonoBehaviour
+    internal sealed partial class JackalRig : MonoBehaviour
     {
         static GameObject source;
         CrewWardrobe clothes;
@@ -276,6 +276,9 @@ namespace PirateGame.Shipwright
         {
             if(!driverHips) return;
             resolvedFrame=Time.frameCount;
+            bool working=Mallet && Mallet.gameObject.activeSelf;
+            if(working || workDeck || Gear.DrawingBlade) CancelPistol();
+            PreparePistolPose();
             // Release a previous grip before the free gait animates each digit.
             // Doing it afterwards overwrites the first free frame with a stiff hand.
             foreach(var sleeve in sleeves)
@@ -283,14 +286,23 @@ namespace PirateGame.Shipwright
                 sleeve.Restore();
                 if(!sleeve.active) sleeve.fingers.Relax();
             }
-            Gait.RestoreTorso();
+            Gait.RestoreTorso(turnedToBelt);
+            turnedToBelt=MovingPistol;
             hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
             foreach(var link in joints)
                 link.to.rotation=link.from.rotation*link.offset;
             bool free=!sleeves[0].active && !sleeves[1].active;
-            Gait.Apply(free,Face);
+            Gait.Apply(free && !LoweringPistol,Face);
+            if(MovingPistol) TurnToBelt();
             if(seated>0 && gun) FitStock();
-            Gear.Pose(free && Gait.Active,clothes.Worn.ContainsKey("Coat"),Gait.Crouch,sling && sling.Capacity>0);
+            Gear.Pose(free && Gait.Active,clothes.Worn.ContainsKey("Coat"),Gait.Crouch,sling && sling.Capacity>0,
+                MovingPistol ? 1-transfer : -1);
+            if(MovingPistol)
+            {
+                FitPistol();
+                return;
+            }
+            EaseLoadingHand();
             float carry=Gear.CarryWeight;
             if(Gear.Reaching)
             {
@@ -304,7 +316,6 @@ namespace PirateGame.Shipwright
             }
             else if(Gear.DrawingBlade && Gear.Blade)
                 JoinWeapon(false,HandHold.Sword(Gear.Blade,false));
-            bool working=Mallet && Mallet.gameObject.activeSelf;
             if(working) JoinWeapon(false,HandHold.Wrapped(Mallet.position,Mallet.rotation,false));
             if(workDeck)
             {

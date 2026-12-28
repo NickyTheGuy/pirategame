@@ -22,6 +22,8 @@ namespace PirateGame.Shipwright
         float carry=-1;
         internal bool Reaching => AtRest && carry>.85f;
         internal Transform Stock => rifle.prop.transform;
+        internal Transform Belt => holster;
+        internal Transform BeltPistol => pistol.prop.transform;
         internal float CarryWeight { get; private set; }
         const float LowerSeconds=.65f;
         float lowering,startCradle;
@@ -94,7 +96,7 @@ namespace PirateGame.Shipwright
 
         // Keep the sword behind the thigh when the knee comes up. The pistol
         // rides on the opposite hip, clear of the lowest bandolier case.
-        internal void Pose(bool free,bool coat,float crouch,bool bandolier)
+        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1)
         {
             var belt=hips.rotation*beltBind;
             float width=coat ? .254f : .219f;
@@ -117,7 +119,7 @@ namespace PirateGame.Shipwright
             // Sweep around the outside of the right shoulder. Reversing a
             // short action retraces the arc instead of restarting the transfer.
             float goal=AtRest ? 1 : 0;
-            carry=carry<0 ? goal : Mathf.MoveTowards(carry,goal,Time.deltaTime*2.8f);
+            carry=transfer>=0 ? transfer : carry<0 ? goal : Mathf.MoveTowards(carry,goal,Time.deltaTime*2.8f);
             bool strapped=carry<.15f;
             if(sling.gameObject.activeSelf!=strapped) sling.gameObject.SetActive(strapped);
             var across=chest.rotation*strapBind;

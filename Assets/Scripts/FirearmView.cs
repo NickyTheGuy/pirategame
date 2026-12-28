@@ -148,7 +148,7 @@ namespace PirateGame
             {
                 // Scale around the pad of the index finger, keeping the hand life-sized.
                 model.localScale=Vector3.one*WeaponKit.PistolScale;
-                model.localPosition=new Vector3(0,.016f,.071f)*(1-WeaponKit.PistolScale);
+                model.localPosition=WeaponKit.PistolOffset;
             }
             Vector3 Marker(string id)=>model.localPosition+model.localScale.x*model.Find(id).localPosition;
             muzzle=Marker("Muzzle");
@@ -196,6 +196,11 @@ namespace PirateGame
         {
             bool held=Visible && kind==shown;
             if(held) lastShot=Time.time;
+            if(held && !firstPerson && sailor.Wardrobe.FinishPistolDraw())
+            {
+                sailor.AimPlayer(false,0,0,0);
+                Sleeves(false,0,0);
+            }
             var origin=held ? root.TransformPoint(muzzle) : eye+aim*.68f;
             if(audible) sound.Fire(kind,origin);
             effects.FirearmShot(origin,
@@ -214,6 +219,7 @@ namespace PirateGame
         {
             sweeping=false;
             Resting=resting;
+            if(!firstPerson) sailor.Wardrobe.PistolPose(kind,root,remaining>0,Visible && kind!=shown);
             if(kind==Item.Empty)
             {
                 effects.DrawPistol(eyes.transform,sea);
@@ -229,6 +235,12 @@ namespace PirateGame
                     draw=raised=guardWeight=0;
                     lastShot=-10;
                 }
+                if(!firstPerson && sailor.Wardrobe.LoweringPistol)
+                {
+                    sailor.AimPlayer(false,pitch,0,0);
+                    sailor.WeaponArm(true,new HandHold(HandShape.Pistol,root));
+                }
+                else if(!firstPerson && sailor.Wardrobe.ReachingBelt) RestoreArms();
                 return;
             }
             if(!Visible || kind!=shown)
@@ -244,6 +256,7 @@ namespace PirateGame
             float kick=Ease(recoil,.024f,.089f)*Mathf.Exp(-Mathf.Max(0,recoil-.089f)*9);
             float settle=.003f*Mathf.Sin(sea.Time*2.1f);
             draw=Mathf.MoveTowards(draw,1,Time.deltaTime*5);
+            if(!firstPerson && sailor.Wardrobe.MovingPistol) draw=1;
             float lift=Mathf.SmoothStep(1,0,draw);
             raised=Mathf.MoveTowards(raised,sight && !(longArm && spent) && remaining==0 && thrust==0 ? 1 : 0,Time.deltaTime*6);
             guardWeight=Mathf.MoveTowards(guardWeight,guarding ? 1 : 0,Time.deltaTime*(thrust>0 ? 12 : 7));
@@ -338,6 +351,11 @@ namespace PirateGame
             effects.DrawPistol(eyes.transform,sea,age<.18f || cycle>0 ? root : null,muzzle,pan);
             if(!firstPerson)
             {
+                if(sailor.Wardrobe.ReachingBelt)
+                {
+                    RestoreArms();
+                    return;
+                }
                 sailor.AimPlayer(longArm,pitch,cycle,seat);
                 Sleeves(longArm,cycle,pull);
                 if(seat>0) sailor.Wardrobe.SeatMusket(root,seat);
