@@ -136,7 +136,7 @@ namespace PirateGame.Gunnery
                         {
                             var trucks=new PatrolTrucks(source,bed);
                             var matrix=bed.worldToLocalMatrix*source.transform.localToWorldMatrix;
-                            var rest=original.vertices;
+                            var rest=source.sharedMesh.vertices;
                             trucks.Move(.71f,0);
                             var rolled=source.sharedMesh.vertices;
                             int fixedEyes=0,turned=0;

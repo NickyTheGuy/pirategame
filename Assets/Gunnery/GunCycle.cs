@@ -148,11 +148,11 @@ namespace PirateGame.Gunnery
 
         public Impact Step(float dt) => Step(dt, null);
 
-        internal Impact Step(float dt, IShotTarget range)
+        internal Impact Step(float dt, IShotTarget range, bool holdLoad=false)
         {
             // Repeated 20 ms float subtractions can leave a few microseconds
             // at tick 400 and delay the next shot by an entire physics step.
-            Remaining -= dt;
+            if(!holdLoad) Remaining -= dt;
             if (Remaining < .00001f) Remaining = 0;
             if (!Flying) return Impact.None;
             if (age == 0) { launch = Position; initial = Velocity; }

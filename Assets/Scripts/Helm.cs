@@ -26,11 +26,21 @@ namespace PirateGame
             get
             {
                 var ship=sailing.Ship;
-                if(!OnJackal && view) ship.Motion.x+=view.WaterlineOffset;
+                FloatHull(ref ship);
                 return new Ocean.Frame(ship);
             }
         }
         internal Sailing.State SailingSnapshot => sailing.Ship;
+        void FloatHull(ref Sailing.State ship)
+        {
+            if(OnJackal || !view)return;
+            ship.Motion.x+=view.WaterlineOffset;
+            if(Hull.Lost || ship.Foundering>0)return;
+            var frame=new Ocean.Frame(ship);
+            float flooded=Mathf.Clamp01(Hull.Water/Shipwright.HullDamage.Capacity);
+            ship.Motion.x+=Vessel.Support.Lift(frame.Origin+Vector3.up*(1.45f*flooded),
+                frame.Rotation,frame.Time)*(1-flooded);
+        }
         bool aligned;
 
         void OrderHelm(Order order, int direction = 0)
@@ -114,7 +124,7 @@ namespace PirateGame
             display.Motion = Vector3.Lerp(display.Motion, ship.Motion, blend);
             display.Seconds = Mathf.Lerp(display.Seconds, ship.Seconds, blend);
             var frame=display;
-            frame.Motion.x+=view.WaterlineOffset;
+            FloatHull(ref frame);
             Sea = new Ocean.Frame(frame);
             view.ShowVoyage(ship, Sea, Piloting && !MenuVisible && !Hull.Lost);
             if (solo && windward) windward.Follow(Sea);

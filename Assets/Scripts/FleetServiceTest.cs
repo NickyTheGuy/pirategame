@@ -56,6 +56,7 @@ namespace PirateGame
                 var routes=new DeckRoutes(Outfit);
                 var path=new System.Collections.Generic.List<Vector3>();
                 var gunView=GetComponent<GunView>();
+                Verify(gunView.CheckRopes(false),"pirate breeching T"+n);
                 var me=crew[LocalId];
                 yield return null;
                 for(int g=0;g<=last;g++)

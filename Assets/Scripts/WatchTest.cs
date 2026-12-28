@@ -22,16 +22,17 @@ namespace PirateGame
                 var left=System.Array.Find(bones,b=>b.name=="LeftLowerArm");
                 var right=System.Array.Find(bones,b=>b.name=="RightLowerArm");
                 float clearance=float.PositiveInfinity;
+                float palmError=0;
                 float peak=0;
                 float when=0;
                 foreach(var part in new[]{ Part.Light,Part.Long,Part.Heavy })
                 for(int station=0;station<4;station++)
-                for(int tick=140;tick<=360;tick+=2)
+                for(int tick=140;tick<=398;tick+=2)
                 {
                     float duration=station%2==0 ? GunCycle.Reload : 6.4f;
                     state.Remaining=duration*(1-tick*.02f/GunCycle.Reload);
                     var load=new GunLoading(GunBattery.Pivot(station),state,duration,
-                        GunBattery.Reach*ShipFittings.BarrelScale(part).x);
+                        GunBattery.Reach*ShipFittings.BarrelScale(part).x,pirate:role!=4);
                     var post=GunBattery.Pivot(station);
                     post.y=0;
                     post.x-=GunBattery.Side(station)*1.48f;
@@ -45,6 +46,10 @@ namespace PirateGame
                     }
                     model.Follow(pose,0,.02f,load);
                     model.Wardrobe.Resolve();
+                    if(load.Push>.999f)
+                        for(int sign=-1;sign<=1;sign+=2)
+                            palmError=Mathf.Max(palmError,Vector3.Distance(model.Wardrobe.PalmContact(sign>0),
+                                transform.TransformPoint(load.Cheek(sign))));
                     if(tick==150 || tick==344) Verify(model.HandsAt(GunLoading.OpenHand),"hands open beside shaft");
                     if(load.Time<GunLoading.Lift || load.Time>GunLoading.SetDown) continue;
                     Verify(model.HandsAt(100),"all digits wrapped through both tamps");
@@ -62,7 +67,8 @@ namespace PirateGame
                     if(gap>peak) { peak=gap; when=load.Time; }
                 }
                 Debug.Log($"Grip check {model.Root.name}, worst {peak*1000:F1} mm at {when:F2} s");
-                Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm");
+                Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm, worst palm gap {palmError*1000:F2} mm");
+                Verify(palmError<.015f,"both palms on the carriage during runout");
                 Verify(clearance>0,"leading cuff clear of the muzzle");
                 worst=Mathf.Max(worst,peak);
                 Destroy(model.Root.gameObject);
@@ -284,7 +290,8 @@ namespace PirateGame
             Range.Brigs[1].Heading=Range.Brigs[1].Speed=Range.Brigs[1].TurnRate=0;
             Range.LineUp();
             // Start on the engaged side to see the entire first reload.
-            Range.Watch[1][2].Feet=new Vector3(-.96f,0,PatrolBattery.Pivot(1).z);
+            Range.Watch[1][1].Feet=new Vector3(-.96f,0,PatrolBattery.Pivot(1).z);
+            Range.Watch[1][2].Feet=new Vector3(-.96f,0,PatrolBattery.Pivot(0).z);
             bool working=false,loaded=false,tamped=false,released=false;
             if(patrol)
             {
@@ -296,7 +303,7 @@ namespace PirateGame
             float finish=float.PositiveInfinity;
             while(Time.time<Mathf.Min(limit,finish))
             {
-                var hand=Range.Watch[1][2];
+                var hand=Range.Watch[1][1];
                 var pose=Range.Brigs[1].At(Sea.Time);
                 Vector3 Here(Vector3 point) => Sea.ToDeck(pose.position+pose.rotation*point);
                 string name=null;
@@ -329,6 +336,11 @@ namespace PirateGame
                     new UnityEngine.Pose(Here(Vector3.zero),Quaternion.Inverse(Sea.Rotation)*pose.rotation),
                     Here(p+new Vector3(-.5f,.9f,1.72f)),Here(p+new Vector3(.08f,.15f,-.23f)),true);
                 yield return nextFrame;
+            }
+            if(!released)
+            {
+                foreach(var h in Range.Watch[1]) Debug.Log($"PG-Test {h.Role} {h.Action} at {h.Feet} gun {h.Gun}");
+                Debug.Log($"PG-Test engaged {Range.Engaged} side {Range.Lines[1].BatterySide} shots {Enemy.Guns[1].Shot}/{Enemy.Guns[3].Shot}");
             }
             Verify(working && loaded && tamped && released,"patrol gunner reloaded");
             if(view)

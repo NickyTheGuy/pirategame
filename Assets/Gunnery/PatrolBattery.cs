@@ -25,6 +25,7 @@ namespace PirateGame.Gunnery
         internal readonly GunBattery.State[] Guns = new GunBattery.State[Count];
         readonly GunCycle[] cycles = new GunCycle[Count];
         readonly float[] intercept = new float[Count];
+        readonly int[] watchGeneration=new int[3], commission=new int[3];
         readonly int[] next = new int[6];
         readonly float[] follow = new float[6];
         // Degrees of crew estimation error, held through a shot. This affects
@@ -54,8 +55,9 @@ namespace PirateGame.Gunnery
 
         readonly Vector3[] ports=new Vector3[Count];
         readonly float[] bearings=new float[Count];
+        readonly float[] reach=new float[Count];
         Vector3 Muzzle(Pose pose, int gun, Vector3 bore) =>
-            pose.position + pose.rotation * (ports[gun] + bore * GunBattery.Reach);
+            pose.position + pose.rotation * (ports[gun] + bore * reach[gun]);
 
         static void StandDown(ref GunBattery.State gun, float dt)
         {
@@ -70,12 +72,14 @@ namespace PirateGame.Gunnery
         {
             var plan=range.Brigs[2*Tier(index)+1].Plan;
             ports[index]=Pivot(index);
+            reach[index]=GunBattery.Reach;
             bearings[index]=Side(index)*90;
             if(plan!=null)
             {
                 if(!gun.Ready || !range.NavalPort(index,out int port,gun.Shot)) return 0;
                 gun.Turn=(uint)port;
                 ports[index]=plan.guns[port].at;
+                reach[index]*=plan.guns[port].scale;
                 if(plan.guns[port].bow) bearings[index]=0;
             }
             var origin = pose.position + pose.rotation * ports[index];
@@ -87,8 +91,8 @@ namespace PirateGame.Gunnery
             Vector3 Aim(float t) => offset + velocity*t - motion*GunCycle.Travel(t) + Vector3.up*GunCycle.Drop(t);
             bool InReach(float t)
             {
-                float reach = GunBattery.Reach + GunCycle.Speed*GunCycle.Travel(t);
-                return Aim(t).sqrMagnitude <= reach*reach;
+                float distance = reach[index] + GunCycle.Speed*GunCycle.Travel(t);
+                return Aim(t).sqrMagnitude <= distance*distance;
             }
 
             float high = .1f;
@@ -130,10 +134,22 @@ namespace PirateGame.Gunnery
         {
             ref var state = ref Guns[index];
             var cycle = cycles[index];
-            if (intercept[index]<=0 || !cycle.Ready) return false;
+            if (intercept[index]<=0 || !cycle.Ready || !range.AtGun(index,this)) return false;
+            // Start the rolling pair only once both hands are in place.
+            if(index<4 && range.Brigs[1].Plan==null)
+            {
+                if(Slot(index)==1 && range.Manned(index-1) &&
+                    (!range.AtGun(index-1,this) || !Guns[index-1].Ready)) return false;
+                if(Slot(index)==0 && range.Manned(index+1))
+                {
+                    float age=GunCycle.Reload-Guns[index+1].Remaining;
+                    if(Guns[index+1].Shot==0 || age<Interval-.001f || age>Interval+dt+.001f) return false;
+                }
+            }
             var bore = Quaternion.Euler(-state.Elevation,bearings[index]+state.Traverse,0);
             var axis = bore*Vector3.forward;
             var muzzle = Muzzle(pose,index,axis);
+            if(!FleetSupport.Clear(muzzle,time))return false;
             var motion = (muzzle-Muzzle(prior,index,axis))/dt;
             var velocity = pose.rotation*axis*GunCycle.Speed + motion;
             if (!range.ClearGunLane(Tier(index)*2+1,muzzle,velocity,time,intercept[index])) return false;
@@ -154,6 +170,23 @@ namespace PirateGame.Gunnery
             var range = deck.Range;
             var hull = range.JackalHull;
             hull.Move(before,now,canvas);
+            // A replacement watch never inherits an unfinished load from
+            // a differently commissioned ship. Preserve any ball still in flight.
+            for(int lane=0;lane<3;lane++)
+            {
+                ref var ship=ref range.Brigs[2*lane+1];
+                if(commission[lane]==ship.Code && watchGeneration[lane]==ship.Generation) continue;
+                commission[lane]=ship.Code;
+                watchGeneration[lane]=ship.Generation;
+                next[2*lane]=next[2*lane+1]=-1;
+                for(int i=Start(lane);i<Start(lane+1);i++)
+                {
+                    cycles[i].Remaining=Guns[i].Remaining=0;
+                    Guns[i].Turn=0;
+                    Guns[i].Traverse=Guns[i].Elevation=0;
+                }
+            }
+
             // Flight continues even if the attacker sinks or loses contact.
             for (int i=0; i<cycles.Length; i++)
             {
@@ -162,7 +195,11 @@ namespace PirateGame.Gunnery
                 ref var state = ref Guns[i];
                 var from = cycle.Position;
                 bool flying = cycle.Flying;
-                var impact = cycle.Step(dt,hull);
+                // A gun left behind while crossing waits for its crew. The shot
+                // itself must still fly, hit and deal damage on the usual clock.
+                var brig=range.Brigs[2*Tier(i)+1];
+                bool unattended=brig.Afloat(now.Time) && !brig.Boarded && !range.AtGun(i,this);
+                var impact = cycle.Step(dt,hull,unattended);
                 if (flying)
                     deck.Watch.Hear(before.ToDeck(from),now.ToDeck(cycle.Position),
                         Shipwright.CrewReaction.Sound.Incoming);
@@ -227,7 +264,7 @@ namespace PirateGame.Gunnery
                 {
                     if (!TryFire(gun,pose,prior,now.Time,dt,range))
                     {
-                        if (tier==0 && brig.Plan==null) break;
+                        if (tier==0 && brig.Plan==null && range.Manned(gun)) break;
                         continue;
                     }
                     next[queue]=gun-1;

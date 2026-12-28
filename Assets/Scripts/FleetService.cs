@@ -22,6 +22,25 @@ namespace PirateGame
             Array.Clear(gunsByTier,0,gunsByTier.Length);
         }
 
+        // Freebooters/Crew: gunners, shipwrights, relief sailors, physicians.
+        // Prefixes of the same travelling crew meet every tier's complement.
+        internal static readonly int[,] Complement={
+            {1,1,0,0},{3,1,0,1},{5,1,1,1},{7,2,1,1},{10,2,2,1},
+            {12,3,3,1},{15,3,3,1},{20,4,4,2},{26,6,4,2}
+        };
+        static readonly Duty[] Specialties={Duty.Gunner,Duty.Shipwright,Duty.Sailor,Duty.Surgeon};
+        void StaffPlaytest()
+        {
+            if(!solo || !HasFlag("-fullWatch"))return;
+            for(int n=0;n<PirateTier;n++)
+                for(int i=0;i<Specialties.Length;i++)
+                {
+                    int have=0;
+                    foreach(var h in Hands.Roster) if(h.Specialty==Specialties[i]) have++;
+                    while(have<Complement[n,i] && Hands.Hire(Hands.Offers[(int)Specialties[i]])) have++;
+                }
+        }
+
         void Transfer(PirateHull next)
         {
             int previous=PirateTier;
@@ -42,7 +61,7 @@ namespace PirateGame
             Hands.Embark(next?.hires ?? Crew.Capacity);
             Watch=new CrewWatch(this,Hands.Limit);
             view.FitHull(next);
-            Range.JackalHull.Change(Outfit,view.TargetSurfaces);
+            Range.JackalHull.Change(Outfit,view.FittedModel);
             if(next!=null) ApplyFleet();
             else
             {
@@ -51,6 +70,7 @@ namespace PirateGame
             }
             sailing.Fitted=Range.JackalHull.Drive;
             GetComponent<GunView>().SwitchBattery();
+            StaffPlaytest();
             Watch.Sync(Hands,Battery,Hull);
         }
 
@@ -95,7 +115,7 @@ namespace PirateGame
 
     public sealed partial class DeckView
     {
-        internal Mesh[] TargetSurfaces => fitted?.Probes;
+        internal DockModel FittedModel=>fitted;
         Transform rooms;
         int sailHits;
         internal void ApplyFleet(FleetFit fit)

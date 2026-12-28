@@ -15,9 +15,9 @@ namespace PirateGame
             Verify(view.DisplayCount==18,"two complete national lines");
             yield return null;
             view.Capture("PG-Test-Start",1920);
-            FleetPhoto("PG-Test-Roadstead",new(0,245,-140),new(0,0,246),51);
-            FleetPhoto("PG-Test-Spain",new(108,32,377),new(217,20,431),48);
-            FleetPhoto("PG-Test-Britain",new(-108,32,377),new(-217,20,431),48);
+            FleetPhoto("PG-Test-Roadstead",new(0,455,-431),new(0,0,124),56);
+            FleetPhoto("PG-Test-Spain",new(398,32,122),new(530,20,201),48);
+            FleetPhoto("PG-Test-Britain",new(-398,32,122),new(-530,20,201),48);
             FleetPhoto("PG-Test-Channel",new(0,31,5),new(0,9,211),60);
             sailing.Ship.Position=new Vector2(14.5f,-37.75f);
             sailing.Ship.Heading=37;

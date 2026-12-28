@@ -11,6 +11,7 @@ namespace PirateGame.Shipwright
     internal sealed class DockModel : IDisposable
     {
         internal readonly Transform Root;
+        internal readonly FleetRig Rig;
         internal readonly float Waterline;
         readonly Mesh mesh;
         internal readonly Mesh[] Probes;
@@ -57,7 +58,7 @@ namespace PirateGame.Shipwright
             return bytes;
         }
 
-        internal DockModel(string name,byte[] data,Transform parent)
+        internal DockModel(string name,byte[] data,Transform parent,string key)
         {
             using var stream=new BinaryReader(new MemoryStream(data));
             int count=stream.ReadInt32();
@@ -67,11 +68,8 @@ namespace PirateGame.Shipwright
             Waterline=stream.ReadSingle();
             int start=24;
             mesh=new Mesh {name=name};
-            mesh.SetVertexBufferParams(count,
-                new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
-                new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float16,2));
-            mesh.SetVertexBufferData(data,start,0,count*20);
+            paint=new Material(Resources.Load<Shader>("Dock/Woodwork"));
+            Rig=new FleetRig("Dock/Rig/"+key,paint,mesh,data,count);
             start+=count*20;
             mesh.SetIndexBufferParams(full+reduced,IndexFormat.UInt32);
             mesh.SetIndexBufferData(data,start,0,(full+reduced)*4);
@@ -87,7 +85,6 @@ namespace PirateGame.Shipwright
                 start+=width*width*4;
             }
             timber.Apply(true,true);
-            paint=new Material(Resources.Load<Shader>("Dock/Woodwork"));
             paint.SetTexture("_Cloth",timber);
             Root=new GameObject(name).transform;
             Root.SetParent(parent,false);
@@ -122,8 +119,11 @@ namespace PirateGame.Shipwright
 
         public void Dispose()
         {
-            Root.gameObject.SetActive(false);
-            Object.Destroy(Root.gameObject);
+            if(Root)
+            {
+                Root.gameObject.SetActive(false);
+                Object.Destroy(Root.gameObject);
+            }
             Object.Destroy(mesh);
             if(Probes!=null) foreach(var probe in Probes) Object.Destroy(probe);
             Object.Destroy(paint);

@@ -148,6 +148,7 @@ namespace PirateGame
                     int id=10*f+tier,slot=PatrolRange.Berth(id);
                     Range.Deploy(id,true);
                     CheckCommission(slot);
+                    CheckGunMotion(slot);
                     TestTimber(slot);
                     Verify(Boarding.Find(sailing.Ship,Range,out var test) && test.Ship==slot,"hooks "+id);
                     test.Alongside(Range.Brigs[slot],out var centre,out var heading);
@@ -188,6 +189,7 @@ namespace PirateGame
                         motion.Step(ref feet,Vector3.left,0,.02f);
                     Verify(feet.x<1.6f,"return crossing "+id+" at "+feet);
                     yield return new WaitForEndOfFrame();
+                    if(id==19) PhotographGun(slot);
                     var guns=GetComponent<GunView>();
                     for(int j=0;j<Range.Watch[slot].Length;j++)
                     {

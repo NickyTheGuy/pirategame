@@ -11,9 +11,18 @@ namespace PirateGame.Shipwright
     internal sealed class WarshipModel : IDisposable
     {
         internal readonly Transform Root;
+        internal readonly FleetRig Rig;
         internal readonly float Waterline;
         readonly Mesh mesh;
         internal readonly Mesh[] Probes;
+        Texture2D exclusion;
+        internal void DryHold(Material sea,WarshipPlan plan)
+        {
+            float bottom=-.25f;
+            foreach(var deck in plan.decks) bottom=Mathf.Min(bottom,deck.y-.25f);
+            if(!exclusion) exclusion=FleetWater.Shell(Probes[0],plan.length,bottom);
+            FleetWater.Bind(sea,exclusion,"_PrizeWidths","_PrizeBounds",plan.length,bottom);
+        }
         internal void Draw(in PatrolBrig ship,float range)
         {
             Detail(range);
@@ -80,11 +89,8 @@ namespace PirateGame.Shipwright
             else
             {
                 mesh=new Mesh {name=name};
-                mesh.SetVertexBufferParams(count,
-                    new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
-                    new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4),
-                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float16,2));
-                mesh.SetVertexBufferData(data,start,0,count*20);
+                paint=new Material(Resources.Load<Shader>("Warships/Woodwork"));
+                Rig=new FleetRig("Warships/Rig/"+name,paint,mesh,data,count,WarshipPlan.Get((name[0]=='S' ? 10 : 0)+name[1]-'0'));
                 start+=count*20;
                 mesh.SetIndexBufferParams(full+reduced,IndexFormat.UInt32);
                 mesh.SetIndexBufferData(data,start,0,(full+reduced)*4);
@@ -100,7 +106,6 @@ namespace PirateGame.Shipwright
                     start+=width*width*4;
                 }
                 timber.Apply(true,true);
-                paint=new Material(Resources.Load<Shader>("Warships/Woodwork"));
                 paint.SetTexture("_Cloth",timber);
                 Root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
                 Root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paint;
@@ -140,6 +145,7 @@ namespace PirateGame.Shipwright
                 Object.Destroy(Root.gameObject);
             }
             Object.Destroy(mesh);
+            Object.Destroy(exclusion);
             if(Probes!=null) foreach(var probe in Probes) Object.Destroy(probe);
             Object.Destroy(paint);
             Object.Destroy(timber);

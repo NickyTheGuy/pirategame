@@ -103,7 +103,7 @@ namespace PirateGame.Gunnery
                     if(i!=slot && !line[i].Health.Dead && CharacterBody.Blocks(from,to,range.BodyAt(line[i])))
                         return false;
                 // Move performs the final sweep against the real fittings.
-                return !detour || range.Fits(ship,slot,from,to,false);
+                return !detour && range.Brigs[ship].Plan==null || range.Fits(ship,slot,from,to,false);
             }
         }
 
@@ -112,14 +112,14 @@ namespace PirateGame.Gunnery
             int gun=sailor.Gun;
             return sailor.Action==TaskAtSea.Gun && gun>=0 && watchBattery!=null &&
                 watchBattery.Guns[gun].Remaining>0
-                ? GunLoading.British(watchBattery,gun).Feet(sailor.Feet) : sailor.Feet;
+                ? Loading(watchBattery,gun).Feet(sailor.Feet) : sailor.Feet;
         }
 
         Quaternion FacingAt(in Watchman sailor)
         {
             var facing=Quaternion.Euler(0,sailor.Facing,0);
             if(sailor.Action!=TaskAtSea.Gun || sailor.Gun<0 || watchBattery==null) return facing;
-            var load=GunLoading.British(watchBattery,sailor.Gun);
+            var load=Loading(watchBattery,sailor.Gun);
             return Quaternion.Slerp(facing,load.Facing,load.Step);
         }
 
@@ -147,8 +147,9 @@ namespace PirateGame.Gunnery
         internal void Blast(int gun)
         {
             int tier=PatrolBattery.Tier(gun);
-            var pivot=PatrolBattery.Pivot(gun);
-            Hear(2*tier+1,pivot,pivot,CrewReaction.Sound.Cannon,Gunner(gun));
+            var plan=Brigs[2*tier+1].Plan;
+            var pivot=plan==null ? PatrolBattery.Pivot(gun) : plan.guns[watchBattery.Guns[gun].Turn].at;
+            Hear(2*tier+1,pivot,pivot,CrewReaction.Sound.Cannon,Serving(watchBattery,gun));
         }
 
         void Hear(int ship,Vector3 from,Vector3 to,CrewReaction.Sound cause,int skip=-1)
@@ -159,10 +160,10 @@ namespace PirateGame.Gunnery
                     crew[i].Reaction.Hear(BodyAt(crew[i]),from,to,cause);
         }
 
-        // Tier I shares one gunner. Larger ships have one per opposing pair.
-        static int FirstRifleman(int tier) => 1 + Gunner(PatrolBattery.Start(tier+1)-1);
+        // The Tier I shipwright stays forward and serves the bow end of the pair.
+        static int FirstRifleman(int tier) => tier==0 ? 3 : 1 + Gunner(PatrolBattery.Start(tier+1)-1);
 
-        static Vector3 Post(int tier, int slot)
+        internal static Vector3 Post(int tier, int slot)
         {
             if (slot == 0) return tier switch {
                 0 => new Vector3(0,.45f,-9.545f),
@@ -211,32 +212,58 @@ namespace PirateGame.Gunnery
             }
         }
 
-        internal static int Gunner(int gun) => PatrolBattery.Tier(gun)==0 ? 2 : 2+PatrolBattery.Slot(gun);
+        internal static int Gunner(int gun) => PatrolBattery.Tier(gun)==0 ? 2-PatrolBattery.Slot(gun) : 2+PatrolBattery.Slot(gun);
 
         internal bool Manned(int gun)
         {
             int tier = PatrolBattery.Tier(gun);
             if(Brigs[2*tier+1].Plan!=null) return NavalPort(gun,out _);
-            return !Watch[2*tier+1][Gunner(gun)].Health.Disabled;
+            var crew=Watch[2*tier+1];
+            return !crew[Gunner(gun)].Health.Disabled && (tier!=0 || !crew[2].Health.Disabled);
         }
 
-        internal bool AtGun(int gun)
+        internal bool AtGun(int gun,PatrolBattery battery)
         {
-            if(Brigs[2*PatrolBattery.Tier(gun)+1].Plan!=null) return Manned(gun);
-            ref var sailor=ref Watch[2*PatrolBattery.Tier(gun)+1][Gunner(gun)];
+            int ship=2*PatrolBattery.Tier(gun)+1;
+            int slot=Serving(battery,gun);
+            if(slot<0 || Brigs[ship].Boarded) return false;
+            ref var sailor=ref Watch[ship][slot];
             return sailor.Gun==gun && sailor.Action==TaskAtSea.Gun && !sailor.Health.Disabled;
         }
 
-        // The smallest watch serves a whole side. Work one carriage through
-        // its reload, then cross to the other on the next rolling pair.
-        static int WorkingGun(int tier,int slot,int side,int current,PatrolBattery battery)
+        // A crossing order must survive both the current bearing and a short
+        // prediction, well clear of the bow and stern. Keep the old watch
+        // while the lane is masked by another ship or the helm is oscillating.
+        void PickSide(int index,in Sailing.State player,float across,float dt)
         {
-            int first=PatrolBattery.Start(tier);
-            int count=(PatrolBattery.Start(tier+1)-first)/2;
-            int aft=first+(side>0 ? count : 0);
-            if(current>=0 && battery.Guns[current].Remaining>0) return current;
-            if(tier!=0) return aft+slot-2;
-            return aft+((battery.Guns[aft+1].Shot & 1)==0 ? 1 : 0);
+            var line=Lines[index];
+            ref var b=ref Brigs[index];
+            var delta=player.Position-b.Position;
+            var next=delta+(PatrolBrig.Forward(player.Heading)*player.Speed-
+                PatrolBrig.Forward(b.Heading)*b.Speed)*1.25f;
+            var bow=PatrolBrig.Forward(b.Heading+b.TurnRate*1.25f);
+            float lead=bow.y*next.x-bow.x*next.y;
+            int side=across<0 ? -1 : 1;
+            if(line.BatterySide==0 && Mathf.Abs(across)>2) line.BatterySide=side;
+            if(line.BatterySide==side || Mathf.Abs(across)<3 || lead*side<next.magnitude*.85f ||
+                delta.sqrMagnitude>PatrolPilot.Pursuit*PatrolPilot.Pursuit ||
+                !ClearShot(player.Position,index,player.Seconds))
+                line.Crossing=0;
+            else if((line.Crossing+=dt)>=.86f)
+            {
+                line.BatterySide=side;
+                line.Crossing=0;
+            }
+        }
+
+        static int WorkingSide(RifleLine line,int prior,PatrolBattery battery,float feet)
+        {
+            int side=line.BatterySide==0 ? (feet<0 ? -1 : 1) : line.BatterySide;
+            if(prior<0 || battery.Guns[prior].Ready) return side;
+            float left=battery.Guns[prior].Remaining;
+            if(PatrolBattery.Side(prior)!=side && GunLoading.CanCross(left,GunCycle.Reload))
+                return side;
+            return PatrolBattery.Side(prior);
         }
 
         // Walk a short watch on the working deck. Give the gun crews separate
@@ -279,7 +306,7 @@ namespace PirateGame.Gunnery
             if(feet.x*side>=lane-.06f) return goal;
 
             float cross=goal.z;
-            if(tier==0) cross=Gate(tier);
+            if(tier==0) cross=Gate(tier)+(slot==1 ? .33f : -.33f);
             if(tier==1 && slot>=3) cross=Gate(tier)+(slot==3 ? -.37f : .37f);
             if(tier==2 && slot==3) cross=-6.32f;
             if(tier==2 && (slot==4 || slot==5)) cross=Gate(tier)+(slot==4 ? -.37f : .37f);
@@ -296,6 +323,8 @@ namespace PirateGame.Gunnery
             var delta=ship.Position-brig.Position;
             var bow=PatrolBrig.Forward(brig.Heading);
             float across=bow.y*delta.x-bow.x*delta.y;
+            if(index%2==1 && Engaged && !brig.Boarded && battery!=null)
+                PickSide(index,ship,across,dt);
             if(brig.Plan!=null){SailWatch(index,brig.Plan,delta,across,ship.Seconds,dt);return;}
             bool afloat=brig.Afloat(ship.Seconds);
             bool fighting=index%2==1 && Engaged && !mooredDrill && battery!=null;
@@ -329,7 +358,7 @@ namespace PirateGame.Gunnery
                 if(brig.Boarded) continue; // Boarding combat owns movement and aim.
                 // A cast-off can happen while the last reaction is still fading.
                 sailor.Health.StepMelee(dt,false);
-                bool gunner=sailor.Role==WatchRole.Gunner;
+                bool gunner=sailor.Role==WatchRole.Gunner || tier==0 && i==1 && (fighting || prior>=0);
                 bool rifle=sailor.Role==WatchRole.Rifleman;
                 if(gunner) home.x=Mathf.Sign(feet.x)*Mathf.Abs(home.x);
                 var goal=Lookout(tier,i,ship.Seconds+index*.83f+i*1.34f,home,out float facing);
@@ -339,8 +368,10 @@ namespace PirateGame.Gunnery
                 if(gunner && !brig.Boarded && (fighting || loading))
                 {
                     // Hold a side while the target passes across the bow.
-                    int side=Mathf.Abs(across)<3 ? (feet.x>=0 ? 1 : -1) : across>0 ? 1 : -1;
-                    gun=WorkingGun(tier,i,side,prior,battery);
+                    int side=loading && !fighting ? PatrolBattery.Side(prior) : WorkingSide(line,prior,battery,feet.x);
+                    int first=PatrolBattery.Start(tier);
+                    int count=(PatrolBattery.Start(tier+1)-first)/2;
+                    gun=first+(side>0 ? count : 0)+(tier==0 ? 2-i : i-2);
                     sailor.Gun=(sbyte)gun;
                     var pivot=PatrolBattery.Pivot(gun);
                     side=PatrolBattery.Side(gun);
@@ -388,7 +419,8 @@ namespace PirateGame.Gunnery
                 else if(gun>=0)
                 {
                     var offset=PatrolBattery.Pivot(gun)-feet;
-                    if(offset.sqrMagnitude<2.2f*2.2f) sailor.Action=TaskAtSea.Gun;
+                    if(offset.sqrMagnitude<2.2f*2.2f && feet.x*PatrolBattery.Side(gun)>0)
+                        sailor.Action=TaskAtSea.Gun;
                 }
                 sailor.Facing=(short)Mathf.RoundToInt(facing);
             }
