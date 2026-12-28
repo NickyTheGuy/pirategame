@@ -42,7 +42,6 @@ namespace PirateGame.Shipwright
             }
             internal void Join(Vector3 elbowBias)
             {
-                if(!active) fingers.Relax();
                 if(!active) return;
                 var start=upper.position;
                 var reach=target-start;
@@ -190,7 +189,13 @@ namespace PirateGame.Shipwright
         void LateUpdate()
         {
             if(!driverHips) return;
-            foreach(var sleeve in sleeves) sleeve.Restore();
+            // Release a previous grip before the free gait animates each digit.
+            // Doing it afterwards overwrites the first free frame with a stiff hand.
+            foreach(var sleeve in sleeves)
+            {
+                sleeve.Restore();
+                if(!sleeve.active) sleeve.fingers.Relax();
+            }
             Gait.RestoreTorso();
             hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
             foreach(var link in joints)

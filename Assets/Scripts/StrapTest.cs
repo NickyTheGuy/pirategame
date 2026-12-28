@@ -33,6 +33,7 @@ namespace PirateGame
                 Give(other,belt,i==0 ? Item.TripleStrap : Item.SingleStrap);
                 Give(other,5,Item.OfficerFlintlock);
                 if(i==0) Give(other,7,Item.Flintlock);
+                else Give(other,Inventory.Rifle,Item.FineMusket);
             }
             Watch.Sync(Hands,Battery,Hull);
         }
@@ -106,6 +107,10 @@ namespace PirateGame
                 Inventory.Seated(hire.Strap,2)==Item.Flintlock,"hire shows actual gaps");
             if(view) Verify(displayHands.Body(0).WornStrap==hire.Strap,"hire wears its own strap");
             if(view) CheckVisibleStrap(displayHands.Body(0),hire.Strap);
+            var rifleman=Hands.Roster[1];
+            Verify(new WeaponKit(rifleman.Look).Musket==Item.FineMusket &&
+                (!view || displayHands.Body(1).Wardrobe.Gear.Kit.Musket==Item.FineMusket),
+                "second hire shows the fitted musket on both clients");
             if(!solo)
             {
                 bool owner=Owns(hire);
