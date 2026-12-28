@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
-using UnityEngine.Rendering.RenderGraphModule.Util;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering.Universal;
 using Object=UnityEngine.Object;
 
@@ -22,6 +22,7 @@ namespace PirateGame
         readonly Transform grip;
         readonly Material paint, lens;
         readonly Mesh instrument;
+        readonly MeshFilter[] parts;
         float progress, walkFov;
         internal bool Active => progress>0;
         internal bool AtFullZoom => progress>=1;
@@ -48,7 +49,8 @@ namespace PirateGame
             barrel.shadowCastingMode=ShadowCastingMode.Off;
             barrel.receiveShadows=false;
             // The reflection camera excludes the UI layer.
-            foreach(var part in grip.GetComponentsInChildren<MeshRenderer>(true))
+            parts=grip.GetComponentsInChildren<MeshFilter>(true);
+            foreach(var part in parts)
                 part.gameObject.layer=LayerMask.NameToLayer("UI");
 
             // Apply black after bloom so bright rigging cannot bleed beyond the rim.
@@ -122,6 +124,44 @@ namespace PirateGame
             SetModel(false);
         }
 
+        sealed class MaskData
+        {
+            internal MeshFilter[] parts;
+            internal Material lens;
+        }
+
+        // Match the visible hand and both barrel submeshes without relying on
+        // scene depth, which can also contain nearby railings or cannons.
+        TextureHandle HandMask(RenderGraph graph,TextureDesc desc)
+        {
+            if(!InFrame) return graph.defaultResources.blackTexture;
+            desc.name="Spyglass foreground";
+            desc.format=GraphicsFormat.R8_UNorm;
+            desc.clearBuffer=true;
+            desc.clearColor=Color.black;
+            var mask=graph.CreateTexture(desc);
+            using var pass=graph.AddRasterRenderPass<MaskData>(desc.name,out var data);
+            data.parts=parts;
+            data.lens=lens;
+            pass.SetRenderAttachment(mask,0);
+            pass.SetRenderFunc(static (MaskData d,RasterGraphContext ctx) =>
+            {
+                foreach(var part in d.parts)
+                {
+                    var mesh=part.sharedMesh;
+                    for(int i=0;i<mesh.subMeshCount;i++)
+                        ctx.cmd.DrawMesh(mesh,part.transform.localToWorldMatrix,d.lens,i,2);
+                }
+            });
+            return mask;
+        }
+
+        sealed class LensData
+        {
+            internal TextureHandle source, mask;
+            internal Material lens;
+        }
+
         public override void RecordRenderGraph(RenderGraph graph,ContextContainer context)
         {
             var resources=context.Get<UniversalResourceData>();
@@ -132,7 +172,22 @@ namespace PirateGame
             desc.clearBuffer=false;
             desc.msaaSamples=MSAASamples.None;
             var result=graph.CreateTexture(desc);
-            graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(source,result,lens,1),passName:"Spyglass lens");
+            var mask=HandMask(graph,desc);
+            using var pass=graph.AddRasterRenderPass<LensData>("Spyglass lens",out var data);
+            data.source=source;
+            data.mask=mask;
+            data.lens=lens;
+            pass.UseTexture(source);
+            pass.UseTexture(mask);
+            pass.SetRenderAttachment(result,0,AccessFlags.WriteAll);
+            pass.SetRenderFunc(static (LensData d,RasterGraphContext ctx) =>
+            {
+                var props=ctx.renderGraphPool.GetTempMaterialPropertyBlock();
+                props.SetTexture("_BlitTexture",d.source);
+                props.SetVector("_BlitScaleBias",new Vector4(1,1,0,0));
+                props.SetTexture("_SpyglassMask",d.mask);
+                ctx.cmd.DrawProcedural(Matrix4x4.identity,d.lens,1,MeshTopology.Triangles,3,1,props);
+            });
             resources.cameraColor=result;
         }
 

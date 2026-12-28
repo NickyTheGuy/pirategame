@@ -10,6 +10,18 @@ Shader "PirateGame/Spyglass"
         float4 _Aperture;
         float _Fade;
 
+        // The mask and lens share the same near-plane bias as the painted hand.
+        float4 GripClip(float3 view)
+        {
+            float4 pos=TransformWViewToHClip(view);
+            #if UNITY_REVERSED_Z
+                pos.z=lerp(pos.z,pos.w,.59);
+            #else
+                pos.z=lerp(pos.z,UNITY_NEAR_CLIP_VALUE*pos.w,.59);
+            #endif
+            return pos;
+        }
+
         // Both sides of the handoff use the same ray field. The last ray
         // remains inside the source, even with the dispersion at the rim.
         float2 LensRay(float2 uv,float curve)
@@ -50,13 +62,7 @@ Shader "PirateGame/Spyglass"
                 GlassVertex o;
                 o.view=TransformWorldToView(TransformObjectToWorld(position));
                 o.disc=position.xy/.019;
-                o.clip=TransformWViewToHClip(o.view);
-                // Match the hand shader's depth bias at the brass seat.
-                #if UNITY_REVERSED_Z
-                    o.clip.z=lerp(o.clip.z,o.clip.w,.59);
-                #else
-                    o.clip.z=lerp(o.clip.z,UNITY_NEAR_CLIP_VALUE*o.clip.w,.59);
-                #endif
+                o.clip=GripClip(o.view);
                 return o;
             }
 
@@ -120,6 +126,8 @@ Shader "PirateGame/Spyglass"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
+            TEXTURE2D_X(_SpyglassMask);
+
             float3 Brass(float2 dir, float t)
             {
                 // A rounded lip, recessed turning and fine outer knurl.
@@ -164,17 +172,36 @@ Shader "PirateGame/Spyglass"
                     scene.b=SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,ray-fringe,0).b;
                     scene=Coating(scene,dir,r,curve);
                 }
-                // Fade the whole frame evenly. Only the lens and rim emerge from black.
-                float3 faded=scene*(1-_Fade);
+                // Keep the hand and instrument above the uniform black scrim.
+                float held=SAMPLE_TEXTURE2D_X_LOD(_SpyglassMask,sampler_PointClamp,uv,0).r;
+                float3 faded=scene*(1-_Fade*(1-held));
                 if(cover<=0) return float4(faded,1);
                 float3 inside=lerp(faded,scene,cover);
                 if(edge<=-.5) return float4(inside,1);
-                float3 outside=faded;
+                // At eye contact the lens replaces the physical eyecup.
+                float3 outside=faded*(1-held*cover);
                 if(edge<width+.5)
                     outside+=Brass(dir,saturate(edge/width))*cover*saturate(width+.5-edge);
                 scene=lerp(inside,outside,saturate(edge+.5));
                 return float4(scene,1);
             }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Tags { "LightMode"="SpyglassMask" }
+            ZWrite Off ZTest Always
+            HLSLPROGRAM
+            #pragma vertex MaskVert
+            #pragma fragment MaskFrag
+
+            float4 MaskVert(float3 position:POSITION):SV_POSITION
+            {
+                return GripClip(TransformWorldToView(TransformObjectToWorld(position)));
+            }
+
+            half4 MaskFrag():SV_Target { return 1; }
             ENDHLSL
         }
     }
