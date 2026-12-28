@@ -136,7 +136,12 @@ namespace PirateGame.Gunnery
             aim.Traverse=traverse;
             aim.Elevation=elevation;
         }
-        internal PirateModel WatchModel(int ship,int slot) => brigs[ship].hands[slot];
+        internal PirateModel WatchModel(int ship,int slot)
+        {
+            // A commission can change before the next visual refresh.
+            var hands=brigs[ship]?.hands;
+            return hands!=null && (uint)slot<hands.Length ? hands[slot] : null;
+        }
         internal float GripError(int gun,PirateModel hire=null)
         {
             bool british=hire==null;

@@ -1,0 +1,155 @@
+using System.Collections.Generic;
+using PirateGame.Shipwright;
+using UnityEngine;
+
+namespace PirateGame
+{
+    // One map in the prize's local frame. Everybody following the captain
+    // can share a shortest-path tree, including during recall.
+    internal sealed class BoardingPassage
+    {
+        const float Grid=.44f;
+        readonly List<Vector3> places=new();
+        readonly List<List<int>> neighbours=new();
+        readonly Dictionary<Vector3Int,int> cells=new();
+        readonly WarshipPlan ship;
+        readonly int[] toward,queue;
+        int last=-1;
+        static Vector3Int Key(Vector3 p) => Vector3Int.RoundToInt(p/Grid);
+        int Add(Vector3 p)
+        {
+            int i=places.Count;
+            places.Add(p);
+            neighbours.Add(new List<int>(4));
+            cells[Key(p)]=i;
+            return i;
+        }
+        void Connect(int a,int b)
+        {
+            if(a<0 || b<0 || a==b) return;
+            neighbours[a].Add(b);
+            neighbours[b].Add(a);
+        }
+        public BoardingPassage(WarshipPlan plan)
+        {
+            ship=plan;
+            foreach(var deck in plan.decks)
+            {
+                int width=Mathf.CeilToInt(plan.beam/(2*Grid));
+                for(int z=Mathf.CeilToInt(deck.start/Grid);z*Grid<=deck.end;z++)
+                for(int x=-width;x<=width;x++)
+                {
+                    var p=new Vector3(x*Grid,deck.y,z*Grid);
+                    if(!ship.Floor(p,out float y) || Mathf.Abs(y-deck.y)>.08f) continue;
+                    int node=Add(p);
+                    var key=Key(p);
+                    if(cells.TryGetValue(key+Vector3Int.left,out int left)) Connect(node,left);
+                    if(cells.TryGetValue(key+Vector3Int.back,out int back)) Connect(node,back);
+                }
+            }
+            // Repeated flights can share the same x/z. Link them to the
+            // adjacent deck at each end, never through the open hatch.
+            foreach(var stairs in plan.stairs)
+            {
+                var forward=Vector3.forward*Mathf.Sign(stairs.end-stairs.start);
+                int previous=Nearest(stairs.Rim-forward*.38f);
+                int landing=Nearest(stairs.Foot+forward*.38f);
+                if(previous<0 || landing<0) continue;
+                for(int i=0;i<=8;i++)
+                {
+                    int step=Add(Vector3.Lerp(stairs.Rim,stairs.Foot,i/8f));
+                    Connect(previous,step);
+                    previous=step;
+                }
+                Connect(previous,landing);
+            }
+            toward=new int[places.Count];
+            queue=new int[places.Count];
+        }
+
+        int Nearest(Vector3 p)
+        {
+            var key=Key(p);
+            if(cells.TryGetValue(key,out int exact)) return exact;
+            float best=2.25f;
+            int pick=-1;
+            for(int y=-1;y<=1;y++)
+            for(int z=-2;z<=2;z++)
+            for(int x=-2;x<=2;x++)
+            {
+                if(!cells.TryGetValue(key+new Vector3Int(x,y,z),out int id)) continue;
+                float d=(places[id]-p).sqrMagnitude;
+                if(d>=best) continue;
+                best=d;
+                pick=id;
+            }
+            return pick;
+        }
+
+        void MapTo(int end)
+        {
+            if(last!=end)
+            {
+                System.Array.Fill(toward,-1);
+                int read=0,count=1;
+                queue[0]=last=end;
+                toward[end]=end;
+                while(read<count)
+                {
+                    int at=queue[read++];
+                    foreach(int other in neighbours[at])
+                    {
+                        if(toward[other]>=0) continue;
+                        toward[other]=at;
+                        queue[count++]=other;
+                    }
+                }
+            }
+        }
+
+        // A casualty stays put. Keep the whole route for each physician
+        // so rounding near a gun port cannot send them back and forth.
+        readonly Dictionary<int,Queue<Vector3>> rescues=new();
+        public Vector3 RescueStep(int slot,Vector3 from,Vector3 goal,float distance)
+        {
+            if(!rescues.TryGetValue(slot,out var path)) rescues[slot]=path=new();
+            if(path.Count==0 || (from-path.Peek()).sqrMagnitude>1.5f)
+            {
+                path.Clear();
+                int end=Nearest(goal),start=Nearest(from);
+                if(end>=0 && start>=0)
+                {
+                    MapTo(end);
+                    if(toward[start]>=0)
+                        for(int node=start;node!=end;node=toward[node]) path.Enqueue(places[node]);
+                    path.Enqueue(places[end]);
+                }
+                path.Enqueue(goal);
+            }
+            while(path.Count>0 && distance>0)
+            {
+                var next=path.Peek();
+                float gap=Vector3.Distance(from,next);
+                if(gap>distance) return Vector3.MoveTowards(from,next,distance);
+                from=path.Dequeue();
+                distance-=gap;
+            }
+            return from;
+        }
+
+        public void EndRescue(int slot) => rescues.Remove(slot);
+
+        public Vector3 Next(Vector3 from,Vector3 goal)
+        {
+            int end=Nearest(goal),start=Nearest(from);
+            if(end<0 || start<0 || start==end) return goal;
+            MapTo(end);
+            int next=toward[start];
+            if(next<0) return goal;
+            // The lip and the last tread can round to the same cell.
+            // Look past a close waypoint instead of stepping back onto it.
+            while(next!=end && (places[next]-from).sqrMagnitude<.36f*.36f) next=toward[next];
+            return places[next];
+        }
+    }
+}

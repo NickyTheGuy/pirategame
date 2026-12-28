@@ -37,14 +37,14 @@ namespace PirateGame
             foreach(var p in Watch.Poses) if(p.Recruit!=0 && !p.Health.Dead) n++;
             return n;
         }
-        internal bool Carrier(int i) => gangways==null ? (workers & (1<<i))!=0 : postOf[i]>=0;
+        internal bool Carrier(int i) => gangways==null ? (workers & (1<<i))!=0 : postOf[i]>=0 && postOf[i]<gangways.Hands;
         int Partner(int i)
         {
             if(gangways==null) return 1-i;
-            int mate=berthAt[postOf[i]^1];
+            int mate=postOf[i]<gangways.Hands ? berthAt[postOf[i]^1] : System.Array.IndexOf(postOf,postOf[i]^1);
             return mate<0 ? i : mate;
         }
-        int PathFor(int i) => gangways==null ? 0 : postOf[i]/2;
+        int PathFor(int i) => gangways==null ? 0 : postOf[i]%gangways.Hands/2;
         int PostFor(int i) => gangways==null ? fight.HirePost(i) : postOf[i];
         Vector3 Station(int post) => gangways==null ? fight.Station(post) :
             gangways.Paths[post/2].Station(fight.Side,post%2);
@@ -103,8 +103,7 @@ namespace PirateGame
                 if(choice.CaptainPost<0) return Hint("Take a glowing chain rack on the facing side and press G to help lift.");
             }
 
-            // Prefer a nearby free hand. Keep medics and repairers at home
-            // if enough other sailors can fill the pairs.
+            // Prefer free hands for the lift. Specialists may finish their work until the planks land.
             for(int p=0;p<required;p++)
             {
                 if(p==choice.CaptainPost) continue;
@@ -127,6 +126,24 @@ namespace PirateGame
             hintUntil=0;
             return true;
         }
+
+        // Keep the lift pairs fixed. Subsequent rows share the same lanes.
+        // Muster again at touchdown so a hand treated during the haul joins too.
+        void SendBoarders()
+        {
+            if(gangways==null) return;
+            int rank=gangways.Hands;
+            for(int i=0;i<Watch.Poses.Length;i++)
+            {
+                ref var p=ref Watch.Poses[i];
+                if(p.Recruit==0 || p.Health.Dead || Carrier(i)) continue;
+                postOf[i]=rank++;
+                p.Aid=default;
+                Watch.LeaveStation(i);
+            }
+        }
+
+        internal bool BoardingParty(int i) => Carrier(i) || fight.Bridged && postOf[i]>=0;
 
         bool LostCarrier()
         {
@@ -180,6 +197,13 @@ namespace PirateGame
             }
             int lane=PathFor(i);
             float length=3.9f+Vector3.Distance(crossing.Near(lane),crossing.Far(lane));
+            // Wait for the previous file to clear the ramp, including late arrivals
+            // from the hold. A fallen sailor must never block the queue.
+            if(dt>0 && fight.Stage==Phase.Storm)
+                for(int j=0;j<postOf.Length;j++)
+                    if(j!=i && postOf[j]>=0 && PathFor(j)==lane && !Watch.Poses[j].Health.Dead &&
+                        advance[j]>0 && advance[j]<1 && advance[j]>=advance[i] &&
+                        (advance[j]-advance[i])*length<.85f) return;
             float next=Mathf.Clamp01(advance[i]+dt*speed/length);
             Vector3 step=FleetPoint(i,next,0);
             p.Facing=Bearing(step-p.Feet);

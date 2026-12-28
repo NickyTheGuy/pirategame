@@ -179,7 +179,7 @@ namespace PirateGame
                 Debug.Log($"Muted player. Listener volume={AudioListener.volume}");
             }
             Range = new PatrolRange(healthDrill || splinterDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
-                HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest") || HasFlag("-fleetBoard"));
+                HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest") || HasFlag("-fleetBoard") || liveBoardTest);
             foreach (var step in Range.Build(opening)) yield return step;
             Range.JackalHull.CheckCrew = CheckCrew;
             Battery = new GunBattery(Range);
@@ -384,6 +384,7 @@ namespace PirateGame
                 else if(ClothingTrial) StageClothing(LocalId);
                 Debug.Log("Solo voyage started");
                 if(view && HasFlag("-dockTest")) StartCoroutine(DockTest());
+                if(view && liveBoardTest) StartCoroutine(LiveBoardTest());
                 if(view && HasFlag("-fleetBoard")) StartCoroutine(FleetBoardTest());
                 if(view && HasFlag("-fleetService")) StartCoroutine(FleetServiceTest());
                 if (view && HasFlag("-floodDrill"))
@@ -414,9 +415,13 @@ namespace PirateGame
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
             if(solo && PatrolBoard)
             {
-                PrepareRaid();
-                command.Yaw=36;
-                pitch=PatrolChoice%10>=8 ? -12 : PatrolChoice%10>=5 ? -2 : 6;
+                if(HasFlag("-matchBoard")) MatchBoardingDrill();
+                else
+                {
+                    PrepareRaid();
+                    command.Yaw=36;
+                    pitch=PatrolChoice%10>=8 ? -12 : PatrolChoice%10>=5 ? -2 : 6;
+                }
                 if(HasFlag("-raidTest")) StartCoroutine(RaidTest());
             }
             if(HasFlag("-warshipTest")) StartCoroutine(WarshipTest());
@@ -635,6 +640,7 @@ namespace PirateGame
 
         void FixedUpdate()
         {
+            if(solo && liveBoardTest) return;
             if(DuelMode) { FixedDuel(); return; }
             if (solo)
             {

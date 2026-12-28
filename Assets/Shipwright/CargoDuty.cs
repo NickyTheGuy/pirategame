@@ -293,6 +293,15 @@ namespace PirateGame
                 TurnHome(i);
             }
             if(trip.Pause>0) { trip.Pause-=dt; return; }
+            if(passage!=null && advance[i]>=1 && trip.Goal is Stop.Gate or Stop.Entry)
+            {
+                var here=crossing.There(p.Feet);
+                if(Mathf.Abs(here.y)>.12f)
+                {
+                    FollowPrize(i,here,fight.Entry,dt);
+                    return;
+                }
+            }
             bool sprint=OnRepairs(i) && box==null;
             if(!OnJackal && trip.Goal<Stop.Board)
             {

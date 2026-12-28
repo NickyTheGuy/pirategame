@@ -313,7 +313,14 @@ namespace PirateGame.Shipwright
                 Reach(armL.bone,foreL.bone,handL,1,Root.TransformPoint(left),Root.rotation*Quaternion.Euler(-45,0,70),1);
                 Reach(armR.bone,foreR.bone,handR,-1,Root.TransformPoint(right),Root.rotation*Quaternion.Euler(-45,0,-70),1);
             }
-            if(task==TaskAtSea.Cheer)
+            if(task==TaskAtSea.Surrender)
+            {
+                float lift=Ease(age,0,.46f);
+                neck.Turn(15,2*Mathf.Sin(t));
+                Hold(1,new(.42f,1.75f,.13f),Quaternion.Euler(-165,12,14),0,lift);
+                Hold(-1,new(-.42f,1.75f,.13f),Quaternion.Euler(-165,-12,-14),0,lift);
+            }
+            else if(task==TaskAtSea.Cheer)
             {
                 float pump=.5f+.5f*Mathf.Sin(t*9);
                 chest.Turn(-12+7*pump,8*Mathf.Sin(t*6));

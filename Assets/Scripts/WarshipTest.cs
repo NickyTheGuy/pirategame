@@ -235,18 +235,18 @@ namespace PirateGame
                     shots|=h.FiredAt>since;
                     cut|=!h.Rifle && Stack.IsCutlass(h.InHand(true));
                 }
-                if(!landed && (advance[0]>=1 || advance[1]>=1))
+                if(!landed && System.Array.Exists(advance,t=>t>=1))
                 {
                     landed=true;view.Capture("PG-Test-Crossing",1600);
                 }
                 if(AuthorityFrame.Time-since>7 || fight.Finished) break;
             }
-            Debug.Log($"PG-Test advance {advance[0]} {advance[1]} shots {shots} melee {cut}");
+            Debug.Log($"PG-Test ashore {System.Array.FindAll(advance,t=>t>=1).Length} shots {shots} melee {cut}");
             Verify(landed && shots,"board and engage");
             view.Capture("PG-Test-Fight",1600);
             var pos=eyes.transform.position;
             var look=eyes.transform.rotation;
-            eyes.transform.position=crossing.Plank(.9f)+Vector3.up*1.6f;
+            eyes.transform.position=crossing.Plank(.9f,(gangways?.Paths.Length ?? 1)/2)+Vector3.up*1.6f;
             eyes.transform.rotation=Quaternion.LookRotation(crossing.Here(fight.Entry+Vector3.up*1.18f)-eyes.transform.position);
             view.Capture("PG-Test-Deck",1600);
             eyes.transform.SetPositionAndRotation(pos,look);

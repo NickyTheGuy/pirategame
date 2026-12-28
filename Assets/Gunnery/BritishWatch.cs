@@ -64,6 +64,7 @@ namespace PirateGame.Gunnery
             // one-handed cut token selects the role's actual edge on the client.
             internal Item InHand(bool boarded)
             {
+                if(Action==TaskAtSea.Surrender) return Item.Empty;
                 if(Rifle) return Weapon;
                 if(!boarded) return Item.Empty;
                 return Action is TaskAtSea.Fence or TaskAtSea.Block or TaskAtSea.Guard or TaskAtSea.GuardStep

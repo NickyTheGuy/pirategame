@@ -79,13 +79,17 @@ namespace PirateGame
                 steel.Clash(at,parry,eyes.transform.rotation);
             }
             if(!Melee.Hitstop || !fight.Active) return;
-            if(cue is CombatCue.Cut or CombatCue.BlockedCut && (uint)attacker<Watch.Poses.Length)
+            if(defender==0 && cue is (CombatCue.Cut or CombatCue.BlockedCut) && (uint)attacker<Watch.Poses.Length)
             {
                 var model=displayHands.Body(attacker);
                 if(model!=null) model.Impact=new MeleeImpact(cue==CombatCue.BlockedCut,1);
             }
-            if(cue is CombatCue.Stab or CombatCue.BlockedThrust && (uint)attacker<Range.Watch[fight.Ship].Length)
-                GetComponent<Gunnery.GunView>().WatchModel(fight.Ship,attacker).Impact=new MeleeImpact(cue==CombatCue.BlockedThrust,1);
+            if(defender!=0 && cue is (CombatCue.Stab or CombatCue.BlockedThrust or CombatCue.Cut or CombatCue.BlockedCut)
+                && (uint)attacker<Range.Watch[fight.Ship].Length)
+            {
+                var model=GetComponent<Gunnery.GunView>().WatchModel(fight.Ship,attacker);
+                if(model!=null) model.Impact=new MeleeImpact(cue is CombatCue.BlockedThrust or CombatCue.BlockedCut,1);
+            }
         }
 
         sealed partial class DeckMix
