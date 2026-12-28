@@ -1,0 +1,205 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering.Universal;
+using Object=UnityEngine.Object;
+
+namespace PirateGame
+{
+    // One reversible motion. Once the eyecup is square to the camera its
+    // projected opening becomes the aperture of the full-screen lens.
+    internal sealed class SpyglassView : ScriptableRenderPass
+    {
+        internal const float RaiseSeconds=.72f, LowerSeconds=.64f;
+        // Fractions of the full motion, then of the hand's travel.
+        const float FadeStart=.096f, LiftStart=.12f;
+        const float Aligned=.62f, AtEye=.74f;
+        const float FieldOfView=27, CentreScale=.82f;
+        readonly Camera eyes;
+        readonly UniversalAdditionalCameraData cameraData;
+        CameraOverrideOption previousColour;
+        readonly Transform grip;
+        readonly Material paint, lens;
+        readonly Mesh instrument;
+        readonly MeshFilter[] parts;
+        float progress, walkFov;
+        internal bool Active => progress>0;
+        internal bool AtFullZoom => progress>=1;
+        internal bool InFrame => grip.gameObject.activeSelf;
+        internal float Fade => Ease(progress,FadeStart,Mathf.Lerp(LiftStart,1,AtEye));
+
+        internal SpyglassView(Camera camera,int face)
+        {
+            eyes=camera;
+            cameraData=camera.GetUniversalAdditionalCameraData();
+            grip=new GameObject("Spyglass").transform;
+            grip.SetParent(camera.transform,false);
+            grip.gameObject.SetActive(false);
+            // Draw the instrument after the scene copy, including its hand.
+            // Otherwise both would appear in their own refracted image.
+            paint=FirearmView.HandMaterial(face,true);
+            paint.renderQueue=(int)RenderQueue.Transparent+5;
+            FirearmView.Mount("Cutlasses/Grip",grip,paint);
+            instrument=SpyglassModel.Build();
+            grip.gameObject.AddComponent<MeshFilter>().sharedMesh=instrument;
+            var barrel=grip.gameObject.AddComponent<MeshRenderer>();
+            lens=new Material(Resources.Load<Shader>("Spyglass"));
+            lens.SetVector("_Eyepiece",new Vector4(SpyglassModel.Aperture,
+                SpyglassModel.LipRadius/SpyglassModel.Aperture-1,SpyglassModel.EyeOffset,0));
+            barrel.sharedMaterials=new[] { paint,lens };
+            barrel.shadowCastingMode=ShadowCastingMode.Off;
+            barrel.receiveShadows=false;
+            // The reflection camera excludes the UI layer.
+            parts=grip.GetComponentsInChildren<MeshFilter>(true);
+            foreach(var part in parts)
+                part.gameObject.layer=LayerMask.NameToLayer("UI");
+
+            // Apply black after bloom so bright rigging cannot bleed beyond the rim.
+            renderPassEvent=RenderPassEvent.AfterRenderingPostProcessing;
+            requiresIntermediateTexture=true;
+        }
+
+        static float Ease(float t,float start,float end) =>
+            Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,end,t));
+
+        // Quintic easing brings the wrist to rest with zero speed and acceleration.
+        static float SmootherStep(float t,float start,float end)
+        {
+            t=Mathf.InverseLerp(start,end,t);
+            return t*t*t*(10+t*(6*t-15));
+        }
+
+        internal void Move(bool held,float dt)
+        {
+            if(!Active)
+            {
+                if(!held || dt<=0) return;
+                walkFov=eyes.fieldOfView;
+                previousColour=cameraData.requiresColorOption;
+            }
+            if(held && AtFullZoom) return;
+            if(!held && dt>=progress*LowerSeconds) { Lower(); return; }
+            progress=Mathf.MoveTowards(progress,held ? 1 : 0,dt/(held ? RaiseSeconds : LowerSeconds));
+
+            // Both directions retrace the same pose and fade on a partial release.
+            float travel=Mathf.InverseLerp(LiftStart,1,progress);
+            // Leave enough scene outside the old 27-degree view to bend the
+            // perimeter without stretching a row of pixels across the rim.
+            float halfAngle=Mathf.Tan(FieldOfView*Mathf.Deg2Rad*.5f)/CentreScale;
+            eyes.fieldOfView=Mathf.Lerp(walkFov,2*Mathf.Atan(halfAngle)*Mathf.Rad2Deg,Ease(travel,.53f,.98f));
+
+            SetModel(travel>0 && travel<=AtEye);
+            // Overlap the reach with the turn. Keep the projected opening growing
+            // smoothly as the full-screen lens takes over from the mesh.
+            float distance=Mathf.Lerp(.36f,.26f,Ease(travel,0,.70f))-.052f*Ease(travel,.46f,.79f);
+            if(grip.gameObject.activeSelf)
+            {
+                // The hand is already rising offscreen when the wrist begins to turn.
+                float lift=SmootherStep(travel,-.16f,.60f);
+                float align=SmootherStep(travel,.04f,Aligned);
+                float side=Mathf.Min(1,eyes.aspect/1.35f);
+                var palm=new Vector3(.29f*side*(1-align),-.55f*(1-lift),distance);
+                grip.SetLocalPositionAndRotation(palm,
+                    Quaternion.Euler(-22*(1-align),-48*side*(1-align),Mathf.Lerp(-118,-133,align)));
+            }
+
+            float opening=SpyglassModel.Aperture/((distance-SpyglassModel.EyeOffset)*2*Mathf.Tan(eyes.fieldOfView*.5f*Mathf.Deg2Rad));
+            float reveal=Ease(travel,AtEye,1);
+            float cover=Ease(travel,Aligned,AtEye);
+            lens.SetFloat("_Fade",Fade);
+            lens.SetVector("_Aperture",new Vector4(opening,cover,reveal,CentreScale));
+        }
+
+        void SetModel(bool visible)
+        {
+            if(!grip || grip.gameObject.activeSelf==visible) return;
+            grip.gameObject.SetActive(visible);
+            if(cameraData) cameraData.requiresColorOption=visible ? CameraOverrideOption.On : previousColour;
+        }
+
+        internal void Lower()
+        {
+            if(!Active) return;
+            progress=0;
+            if(eyes) eyes.fieldOfView=walkFov;
+            SetModel(false);
+        }
+
+        sealed class MaskData
+        {
+            internal MeshFilter[] parts;
+            internal Material lens;
+        }
+
+        // Match the visible hand and both barrel submeshes without relying on
+        // scene depth, which can also contain nearby railings or cannons.
+        TextureHandle HandMask(RenderGraph graph,TextureDesc desc)
+        {
+            if(!InFrame) return graph.defaultResources.blackTexture;
+            desc.name="Spyglass foreground";
+            desc.format=GraphicsFormat.R8_UNorm;
+            desc.clearBuffer=true;
+            desc.clearColor=Color.black;
+            var mask=graph.CreateTexture(desc);
+            using var pass=graph.AddRasterRenderPass<MaskData>(desc.name,out var data);
+            data.parts=parts;
+            data.lens=lens;
+            pass.SetRenderAttachment(mask,0);
+            pass.SetRenderFunc(static (MaskData d,RasterGraphContext ctx) =>
+            {
+                foreach(var part in d.parts)
+                {
+                    var mesh=part.sharedMesh;
+                    for(int i=0;i<mesh.subMeshCount;i++)
+                        ctx.cmd.DrawMesh(mesh,part.transform.localToWorldMatrix,d.lens,i,2);
+                }
+            });
+            return mask;
+        }
+
+        sealed class LensData
+        {
+            internal TextureHandle source, mask;
+            internal Material lens;
+        }
+
+        public override void RecordRenderGraph(RenderGraph graph,ContextContainer context)
+        {
+            var resources=context.Get<UniversalResourceData>();
+            if(resources.isActiveTargetBackBuffer) return;
+            var source=resources.activeColorTexture;
+            var desc=graph.GetTextureDesc(source);
+            desc.name="Spyglass";
+            desc.clearBuffer=false;
+            desc.msaaSamples=MSAASamples.None;
+            var result=graph.CreateTexture(desc);
+            var mask=HandMask(graph,desc);
+            using var pass=graph.AddRasterRenderPass<LensData>("Spyglass lens",out var data);
+            data.source=source;
+            data.mask=mask;
+            data.lens=lens;
+            pass.UseTexture(source);
+            pass.UseTexture(mask);
+            pass.SetRenderAttachment(result,0,AccessFlags.WriteAll);
+            pass.SetRenderFunc(static (LensData d,RasterGraphContext ctx) =>
+            {
+                var props=ctx.renderGraphPool.GetTempMaterialPropertyBlock();
+                props.SetTexture("_BlitTexture",d.source);
+                props.SetVector("_BlitScaleBias",new Vector4(1,1,0,0));
+                props.SetTexture("_SpyglassMask",d.mask);
+                ctx.cmd.DrawProcedural(Matrix4x4.identity,d.lens,1,MeshTopology.Triangles,3,1,props);
+            });
+            resources.cameraColor=result;
+        }
+
+        internal void Dispose()
+        {
+            Lower();
+            if(grip) Object.Destroy(grip.gameObject);
+            Object.Destroy(instrument);
+            Object.Destroy(paint);
+            Object.Destroy(lens);
+        }
+    }
+}

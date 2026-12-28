@@ -144,7 +144,7 @@ namespace PirateGame
             renderer.sharedMaterial = sky;
             CreateSurface();
             viewer = camera.transform;
-            RenderPipelineManager.beginCameraRendering += BlurPlayer;
+            RenderPipelineManager.beginCameraRendering += PlayerEffects;
             session = GetComponent<DeckSession>();
             StartCoroutine(LaunchDisplays());
             int waterLayer = LayerMask.NameToLayer("Water");
@@ -498,10 +498,13 @@ namespace PirateGame
         readonly StunBlur blur = new();
         Vignette edges;
 
-        void BlurPlayer(ScriptableRenderContext context, Camera camera)
+        void PlayerEffects(ScriptableRenderContext context, Camera camera)
         {
-            if (blur.Strength > 0 && camera.transform == viewer)
+            if (camera.transform != viewer) return;
+            if (blur.Strength > 0)
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
+            if (session.UsingSpyglass)
+                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(session.Spyglass);
         }
 
         bool InsideClosedHold()
@@ -545,7 +548,7 @@ namespace PirateGame
         {
             CloseDock();
             Anchors?.Close();
-            RenderPipelineManager.beginCameraRendering -= BlurPlayer;
+            RenderPipelineManager.beginCameraRendering -= PlayerEffects;
             if (injury)
             {
                 Destroy(edges);

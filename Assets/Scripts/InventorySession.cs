@@ -20,7 +20,9 @@ namespace PirateGame
         internal bool ChestOpen { get; private set; }
         internal int Equipped { get; private set; } = -1;
         internal Item InHand => Equipped<0 || Bag==null ? Item.Empty : Bag[Equipped].Kind;
-        bool receivedChest, waitingMove, zoomed;
+        bool receivedChest, waitingMove;
+        internal SpyglassView Spyglass { get; private set; }
+        internal bool UsingSpyglass => Spyglass?.Active==true;
         InventoryPanel inventoryPanel;
         PanelSettings inventorySettings;
         Light lantern;
@@ -69,7 +71,9 @@ namespace PirateGame
             CloseInventory();
             remoteBag=null;
             Chest=Inventory.Ship(0);
-            receivedChest=waitingMove=zoomed=false;
+            receivedChest=waitingMove=false;
+            Spyglass?.Dispose();
+            Spyglass=null;
             Equipped=-1;
             if(lantern) lantern.enabled=false;
             showKeysUntil=0;
@@ -135,12 +139,7 @@ namespace PirateGame
             inventoryPanel?.Refresh();
         }
 
-        internal void LowerSpyglass()
-        {
-            if(!zoomed) return;
-            zoomed=false;
-            eyes.fieldOfView=75;
-        }
+        internal void LowerSpyglass() => Spyglass?.Lower();
 
         void ToggleCrewInventory()
         {
@@ -176,12 +175,15 @@ namespace PirateGame
             }
             bool free=!StationLocked && !InMenu && !Shipyard.IsOpen;
             lantern.enabled=free && InHand==Item.Lantern;
-            bool scope=free && InHand==Item.Spyglass && mouse?.rightButton.isPressed==true;
-            if(scope) { zoomed=true; eyes.fieldOfView=27; }
-            else if(LocalGun<0 && !Piloting) LowerSpyglass();
-            else if(Piloting) zoomed=false;
+            if(free && Application.isFocused && InHand==Item.Spyglass && !Carrying)
+            {
+                bool held=RightHeld;
+                if(held && Spyglass==null) Spyglass=new SpyglassView(eyes,LocalFace);
+                Spyglass?.Move(held,Time.deltaTime);
+            }
+            else LowerSpyglass();
             if(InventoryOpen) return;
-            if(free && !Resuming && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
+            if(free && !Resuming && !UsingSpyglass && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
                 inventoryPanel.Quick(Mathf.RoundToInt(Mathf.Repeat(display.Heading+command.Yaw,360))%360);
             else inventoryPanel.Hide();
         }

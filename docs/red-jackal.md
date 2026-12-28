@@ -35,7 +35,9 @@ Select an item and press a matching number to assign it. On deck, press the numb
 
 [Starting equipment](equipment.png) · [Holster and spare pistols in the pack](holster-off.png) · [Hotbar on deck](equipment-bar.png)
 
-The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. With a pistol drawn, hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
+Select the spyglass with **1**. Hold **right click** to [raise it from below the screen](spyglass-raise.png). The gold eyepiece expands into the rim of the [magnified view](spyglass-look.png). Release to lower it. The lantern lights the deck and the compass gives your bearing.
+
+With a pistol drawn, hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
 
 The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
 
@@ -312,6 +314,8 @@ The director requested a 20% faster transition with a quicker middle and gentler
 Mac playtests covered closing the inventory with Esc, reversing the fade, walking before the fade ended and keeping a second sailor moving on a dedicated server. The interactive pass covered all four hovers, leaving a row, returning from Keys by arrow and Esc, interrupting that transition, resizing to 960 × 540, resuming and quitting the player. Windows rendering remains unverified.
 
 ## Verification
+
+- Run a focused graphical player with `-solo -spyglassTest`. Check the lift, a second raise during release, the inventory, changing tools and entering and leaving a cannon. Review `Builds/SpyglassRaise*.png`, `SpyglassLook.png` and `SpyglassLowered.png` in its working folder. In `SpyglassRaise28.png`, check that the brass, glass and sleeve stay lit while the sky and deck darken. Check `SpyglassWindow.png` at the actual window size. Add `-spyglassClip` for 60 fps frames under `Builds/Spyglass`. Follow the lip through frames 052–069 and 207–219. Its grooves should move with one continuous rim in both directions. For a background run on Mac, add `-batchmode` and leave graphics enabled. This checks the gold rim and black surround in the camera capture and skips the window screenshot.
 
 - Run `-solo -anchorTest` to compare stopping from half sail by anchoring or furling. The drill also checks quarter sail, coasting, reversing a partial drop, a full-sail refusal and handing off the anchored ship. Compare `Builds/AnchorsStowed.png` and `Builds/AtAnchor.png` in the pilot’s working folder. For co-op, start a fresh server and two `-connect 127.0.0.1 -anchorTest` clients. Look for **Pilot disconnect at anchor** on one and **Anchor test passed** on the other.
 
