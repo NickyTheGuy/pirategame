@@ -309,6 +309,55 @@ static PGPaper *frame;
 static NSSize fullscreenArea;
 static bool explicitLaunchSize;
 
+// AppKit and Unity's player loop run on the main thread. Preserve the location
+// of each button edge, even for a trackpad tap completed between two frames.
+enum MenuEvent { Press = 1, Release = 2, Escape = 4 };
+static int menuEvents;
+static CGPoint pressedAt, releasedAt;
+static bool handlesEscape;
+
+extern "C" int PGReadMenuInput(int wantsEscape, float *down, float *up) {
+    handlesEscape = wantsEscape != 0;
+    int events = menuEvents;
+    menuEvents = 0;
+    down[0] = pressedAt.x;
+    down[1] = pressedAt.y;
+    up[0] = releasedAt.x;
+    up[1] = releasedAt.y;
+    return events;
+}
+
+static NSEvent *MenuInput(NSEvent *event) {
+    NSWindow *window = event.window;
+    NSView *view = window.contentView;
+    if (!window.isKeyWindow || ![view.layer isKindOfClass:CAMetalLayer.class]) return event;
+    if (event.type == NSEventTypeKeyDown) {
+        // AppKit otherwise uses Escape to leave the fullscreen Space before
+        // the game can close the active sheet or return to the deck.
+        if (!handlesEscape || event.keyCode != 53 ||
+            (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption)))
+            return event;
+        if (!event.isARepeat) menuEvents |= Escape;
+        return nil;
+    }
+    NSRect bounds = view.bounds;
+    if (NSIsEmptyRect(bounds)) return event;
+    NSPoint p = [view convertPoint:event.locationInWindow fromView:nil];
+    // The paper title bar is outside the drawable. Normalise in the content
+    // view so Retina backing pixels and fullscreen display points both work.
+    p.x = (p.x - NSMinX(bounds)) / NSWidth(bounds);
+    p.y = (p.y - NSMinY(bounds)) / NSHeight(bounds);
+    if (view.isFlipped) p.y = 1 - p.y;
+    if (event.type == NSEventTypeLeftMouseDown) {
+        pressedAt = p;
+        menuEvents |= Press;
+    } else {
+        releasedAt = p;
+        menuEvents |= Release;
+    }
+    return event; // Still deliver every mouse event to Unity and the title bar.
+}
+
 // Consume the window's settled size once. The native green button, a change
 // of display and F11 can all change the drawable without a menu click.
 extern "C" int PGFullscreenArea(int *width, int *height) {
@@ -426,6 +475,11 @@ int main(int argc, const char **argv) {
     @autoreleasepool {
         NSArray *args = NSProcessInfo.processInfo.arguments;
         if (![args containsObject:@"-batchmode"] && ![args containsObject:@"-nographics"]) {
+            [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown |
+                NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp
+                handler:^NSEvent *(NSEvent *event) { return MenuInput(event); }];
+            [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidResignKeyNotification
+                object:nil queue:nil usingBlock:^(NSNotification *note) { menuEvents = 0; }];
             // Size the first native window before Unity loads the first scene.
             explicitLaunchSize = [args containsObject:@"-screen-width"] || [args containsObject:@"-screen-height"];
             if (!explicitLaunchSize) {

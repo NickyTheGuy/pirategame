@@ -50,14 +50,15 @@ namespace PirateGame
         static float PenClock(float time) =>
             time < DrawSeconds ? DrawSeconds * Ease(time / DrawSeconds) : time;
 
-        internal int Pointer(Vector2 pixel, bool down, bool up, bool active)
+        internal int Pointer(MenuPointer pointer, bool active)
         {
-            var p = MenuLayout.Point(pixel);
-            int target = active && page != null && lift == 0 ?
-                PauseLettering.Hit(p, PenClock(elapsed) - PenClock(LetterStartSeconds * Speed)) : -1;
-            if (!active || down) pressed = target;
-            int clicked = up && pressed == target ? target : -1;
-            if (up) pressed = -1;
+            active &= page != null && lift == 0;
+            float clock = PenClock(elapsed) - PenClock(LetterStartSeconds * Speed);
+            int target = active ? PauseLettering.Hit(pointer.Point, clock) : -1;
+            if (!active) pressed = -1;
+            else if (pointer.Press is Vector2 down) pressed = PauseLettering.Hit(down, clock);
+            int clicked = pointer.Released && pressed == target ? target : -1;
+            if (pointer.Released) pressed = -1;
             // Each word has its own capillary spread so a quick change of
             // target lets one recede while the next one is still filling.
             for (int i = 0; i < 4; i++)

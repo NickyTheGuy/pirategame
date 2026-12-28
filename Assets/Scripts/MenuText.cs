@@ -5,6 +5,21 @@ namespace PirateGame
     internal enum MenuSize { Body, Section, Display }
     internal enum MenuRole { Row, Value, Section, Action, Detail, Heading }
 
+    // Read once in Update. The pause drawing handles the same input in LateUpdate.
+    internal readonly struct MenuPointer
+    {
+        internal readonly Vector2 Point;
+        internal readonly Vector2? Press;
+        internal readonly bool Released;
+
+        internal MenuPointer(Vector2 position, Vector2? press, bool released)
+        {
+            Point = MenuLayout.Point(position);
+            Press = press.HasValue ? MenuLayout.Point(press.Value) : null;
+            Released = released;
+        }
+    }
+
     // Seconds for a complete stroke in either direction. Reversals keep
     // the current position, including the part where the ink is settling.
     internal readonly struct InkMotion

@@ -13,6 +13,8 @@ namespace PirateGame
         DeckSession Deck => voyage.Deck;
         int width, height;
         PauseDrawing drawing;
+        MenuPointer pointer;
+        bool pointerActive;
         int departure = -1;
         float lastEscape = -1, lastFullscreen = -1;
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
@@ -20,6 +22,10 @@ namespace PirateGame
         static extern void PGDisplaySize(int fullscreen, out int pixelWidth, out int pixelHeight);
         [System.Runtime.InteropServices.DllImport("__Internal")]
         static extern int PGFullscreenArea(out int pixelWidth, out int pixelHeight);
+        [System.Flags]
+        enum MenuEvent { Press = 1, Release = 2, Escape = 4 }
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern MenuEvent PGReadMenuInput(int wantsEscape, out Vector2 down, out Vector2 up);
         bool frameAvailable;
 
         void SizeMacWindow(bool fullscreen)
@@ -59,10 +65,28 @@ namespace PirateGame
 
         void Update()
         {
+            var mouse = Mouse.current;
+            pointerActive = mouse != null && Application.isFocused;
+            var point = mouse?.position.ReadValue() ?? Vector2.zero;
+            Vector2? press = mouse?.leftButton.wasPressedThisFrame == true ? point : null;
+            bool released = mouse?.leftButton.wasReleasedThisFrame == true;
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
             if (frameAvailable && Screen.fullScreen && PGFullscreenArea(out int w, out int h) != 0 &&
                 (w != Screen.width || h != Screen.height))
                 Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow);
+            if (frameAvailable)
+            {
+                bool wantsEscape = Deck.Playing || sheet.Open || departure >= 0 || voyage.Waiting;
+                var events = PGReadMenuInput(wantsEscape ? 1 : 0, out var down, out var up);
+                if (Application.isFocused && (events & MenuEvent.Escape) != 0) Shortcut(KeyCode.Escape);
+                // The polled mouse can already have moved when the click arrives.
+                // Use the event positions for both ends of a native click.
+                var size = new Vector2(Screen.width, Screen.height);
+                press = (events & MenuEvent.Press) != 0 ? down * size : null;
+                released = (events & MenuEvent.Release) != 0;
+                if (released) point = up * size;
+                else if (press.HasValue) point = press.Value;
+            }
 #endif
             var keys = Keyboard.current;
             if (keys != null && Application.isFocused)
@@ -70,12 +94,8 @@ namespace PirateGame
                 if (keys.f11Key.wasPressedThisFrame) Shortcut(KeyCode.F11);
                 if (keys.escapeKey.wasPressedThisFrame) Shortcut(KeyCode.Escape);
             }
-            var mouse = Mouse.current;
-            var point = mouse?.position.ReadValue() ?? Vector2.zero;
-            bool down = mouse?.leftButton.wasPressedThisFrame == true;
-            bool up = mouse?.leftButton.wasReleasedThisFrame == true;
-            bool active = mouse != null && Application.isFocused;
-            if (sheet.Visible) sheet.Pointer(point, down, up, active);
+            pointer = new MenuPointer(point, press, released);
+            if (sheet.Visible) sheet.Pointer(pointer, pointerActive);
             if (Deck.Playing) return;
             front ??= new TitleDrawing(sheet, voyage.Address);
             if (departure >= 0 && front.CanDepart(departure) && !voyage.Waiting)
@@ -84,7 +104,7 @@ namespace PirateGame
                 else voyage.Join();
                 return;
             }
-            int clicked = front.Pointer(point, down, up, active && !sheet.Visible && (departure < 0 || voyage.Waiting));
+            int clicked = front.Pointer(pointer, pointerActive && !sheet.Visible && (departure < 0 || voyage.Waiting));
             switch (clicked)
             {
                 case TitleDrawing.Solo:
@@ -153,10 +173,7 @@ namespace PirateGame
             front?.Close();
             if (Deck.DrawingVisible && !Deck.Shipyard.IsOpen)
             {
-                var mouse = Mouse.current;
-                int clicked = drawing.Pointer(mouse?.position.ReadValue() ?? Vector2.zero,
-                    mouse?.leftButton.wasPressedThisFrame == true, mouse?.leftButton.wasReleasedThisFrame == true,
-                    mouse != null && Application.isFocused && !Deck.Resuming && !sheet.Visible);
+                int clicked = drawing.Pointer(pointer, pointerActive && !Deck.Resuming && !sheet.Visible);
                 if (clicked == PauseLettering.Resume) Deck.Resuming = true;
                 if (clicked == PauseLettering.Keys) sheet.Show(options: false);
                 if (clicked == PauseLettering.Adjust) OpenSettings();
