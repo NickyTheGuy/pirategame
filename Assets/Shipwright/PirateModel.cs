@@ -187,12 +187,12 @@ namespace PirateGame.Shipwright
 
         // Blender mirrors X on export. HandL is on the player's right.
         // Keep the clothed arm and meet the gun's articulated hand at the wrist.
-        internal void AimPlayer(bool musket,float pitch,float reload)
+        internal void AimPlayer(bool musket,float pitch,float reload,float seated)
         {
             float work=Ease(reload,0,.08f)*(1-Ease(reload,.92f,1));
             float turn=musket ? Mathf.Lerp(29,7,work) : -9*(1-work);
             chest.Turn(4+work*4,turn);
-            neck.Turn(Mathf.Lerp(Mathf.Clamp(pitch,-48,54),14,work),-turn);
+            neck.Turn(Mathf.Lerp(Mathf.Clamp(pitch,-48,54),14,work)+6*seated,-turn,-14*seated);
         }
 
         internal Vector3 WeaponWrist(bool right) => (right ? handL : handR).bone.position;

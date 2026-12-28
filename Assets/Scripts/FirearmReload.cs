@@ -198,12 +198,14 @@ namespace PirateGame
             return Spin(ReloadBeat.Clear,ReloadBeat.Lip)-Spin(ReloadBeat.Lifted,ReloadBeat.Return);
         }
 
+        static float LoadingWeight(float t)=>Ease(t,0,.074f)*(1-Ease(t,.947f,1));
+
         // Interpolate the point held in the hand, then solve the gun origin.
         // Sliding the supporting palm along the fore-end leaves its wrist free
         // to follow the barrel without copying the stock's twist.
         void Present(float t, bool longArm, Vector3 offset, float settle)
         {
-            float show=Ease(t,0,.074f)*(1-Ease(t,.947f,1));
+            float show=LoadingWeight(t);
             float up=Ease(t,.291f,ReloadBeat.Charge)*(1-(longArm ? Ease(t,.894f,.955f) : Ease(t,.875f,.963f)));
             float seat=Ease(t,.69f,.727f)-Ease(t,.73f,.741f)+Ease(t,.742f,.751f)-Ease(t,.752f,.774f);
             // Keep the butt beside the firing shoulder. Across the opposite

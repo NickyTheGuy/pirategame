@@ -13,6 +13,9 @@ namespace PirateGame.Shipwright
         internal WeaponKit Kit { get; private set; }
         internal Transform Blade { get; private set; }
         internal bool AtRest { get; private set; }
+        Vector3 restPoint;
+        Quaternion restAngle;
+        internal Pose LastRest => new(root.TransformPoint(restPoint),root.rotation*restAngle);
         internal bool DrawingBlade;
         readonly Slot pistol=new(),sword=new(),rifle=new();
         Transform scabbard,holster,sling;
@@ -73,7 +76,7 @@ namespace PirateGame.Shipwright
 
         // Keep the sword behind the thigh when the knee comes up. The pistol
         // rides on the opposite hip, clear of the lowest bandolier case.
-        internal void Pose(bool free,bool coat,float crouch)
+        internal void Pose(bool free,bool coat,float crouch,bool bandolier)
         {
             var belt=hips.rotation*beltBind;
             float width=coat ? .254f : .219f;
@@ -98,10 +101,13 @@ namespace PirateGame.Shipwright
             bool strapped=carry<.15f;
             if(sling.gameObject.activeSelf!=strapped) sling.gameObject.SetActive(strapped);
             var across=chest.rotation*strapBind;
-            var frame=Quaternion.Slerp(root.rotation,across,.52f);
+            var frame=Quaternion.Slerp(root.rotation,across,.73f-.32f*crouch);
             float breath=Mathf.Sin(Time.time*1.84f);
-            var front=frame*new Vector3(.186f,-.278f+.046f*crouch+.006f*breath,.334f);
-            var low=frame*Quaternion.Euler(-22-12*crouch-1.7f*breath,-70,17);
+            // A relaxed port. The lock sits across the lower chest and the
+            // barrel crosses the left shoulder, clear of the raised knee.
+            float clearance=(coat ? .275f : .253f)+(bandolier ? .115f : 0);
+            var front=frame*new Vector3(.152f,-.10f+.196f*crouch+.004f*breath,clearance+.013f*crouch);
+            var low=frame*Quaternion.Euler(-37+17*crouch-1.1f*breath,-80-11*crouch,0);
             var back=across*new Vector3(-.181f,-.411f,coat ? -.226f : -.201f);
             var high=across*Quaternion.Euler(-57,90,88);
             float t=Mathf.SmoothStep(0,1,carry);
@@ -111,10 +117,15 @@ namespace PirateGame.Shipwright
             var upright=frame*Quaternion.Euler(-81,-5,9);
             var angle=Quaternion.Slerp(turn,upright,arc);
             rifle.prop.transform.SetPositionAndRotation(point,angle);
+            if(AtRest)
+            {
+                restPoint=rifle.prop.transform.localPosition;
+                restAngle=rifle.prop.transform.localRotation;
+            }
             if(strapped) sling.SetPositionAndRotation(point,angle);
         }
 
-        internal HandHold Hold(bool right) => new(right ? HandShape.Musket : HandShape.Support,rifle.prop.transform);
+        internal HandHold Hold(bool right) => new(right ? HandShape.Carry : HandShape.Support,rifle.prop.transform);
 
         internal void Inspect(Matrix4x4 model,UnityEngine.Rendering.CommandBuffer draw,Material shader,MaterialPropertyBlock props)
         {

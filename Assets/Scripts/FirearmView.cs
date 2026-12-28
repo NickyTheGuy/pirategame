@@ -17,7 +17,9 @@ namespace PirateGame
         readonly Material finish;
         readonly GunEffects effects;
         readonly FirearmSound sound;
-        Transform model, cock, steel, trigger, rammer;
+        Transform model, cock, steel, trigger, rammer, butt;
+        float seatWeight,port;
+        bool fromRest;
         Vector3 muzzle, pan, rodTip;
         Item shown;
         float lastShot=-10, raised, draw;
@@ -139,6 +141,7 @@ namespace PirateGame
             }
             Vector3 Marker(string id)=>model.localPosition+model.localScale.x*model.Find(id).localPosition;
             muzzle=Marker("Muzzle");
+            butt=longArm ? model.Find("Shoulder") : null;
             pan=Marker("Pan");
             rodTip=Marker("Rammer");
             cock=Pivot("Cock",Marker("Cock"));
@@ -214,7 +217,11 @@ namespace PirateGame
                 }
                 return;
             }
-            if(!Visible || kind!=shown) restWeight=resting ? 1 : 0;
+            if(!Visible || kind!=shown)
+            {
+                restWeight=resting ? 1 : 0;
+                fromRest=!firstPerson && Stack.IsMusket(kind) && sailor.Wardrobe.Gear.AtRest;
+            }
             if(kind!=shown) { guardWeight=0; Swap(kind); }
             if(!Visible) root.gameObject.SetActive(true);
             bool longArm=Stack.IsMusket(kind);
@@ -265,6 +272,13 @@ namespace PirateGame
             }
 
             if(!firstPerson) root.localPosition-=Vector3.up*sailor.Lowered;
+            port=fromRest && !guarding && thrust==0 && remaining==0 && age>.3f ? lift : 0;
+            if(port>0)
+            {
+                var start=sailor.Wardrobe.Gear.LastRest;
+                root.position=Vector3.Lerp(root.position,start.position,port);
+                root.rotation=Quaternion.Slerp(root.rotation,start.rotation,port);
+            }
             float cycle=ReloadProgress(remaining);
             Reload(cycle,longArm,settle);
             sound.Draw(kind,cycle);
@@ -301,13 +315,18 @@ namespace PirateGame
                 loadingHand.SetPropertyBlock(bend);
                 supportingHand.SetPropertyBlock(brace);
             }
+            // Put effects and wrist targets on the stock. The rig corrects
+            // for this frame's shoulder movement after the gait has run.
+            float seat=!firstPerson && longArm ? seatWeight*(1-LoadingWeight(cycle)) : 0;
+            if(seat>0) root.position+=(sailor.Wardrobe.ShoulderPocket-root.forward*(.024f*kick)-butt.position)*seat;
             LightAt("_PanLight",pan,age-GunEffects.SparkAt,.075f);
             LightAt("_MuzzleLight",muzzle,recoil,.094f);
             effects.DrawPistol(eyes.transform,sea,age<.18f || cycle>0 ? root : null,muzzle,pan);
             if(!firstPerson)
             {
-                sailor.AimPlayer(longArm,pitch,cycle);
+                sailor.AimPlayer(longArm,pitch,cycle,seat);
                 Sleeves(longArm,cycle,pull);
+                if(seat>0) sailor.Wardrobe.SeatMusket(root,seat);
             }
         }
 
@@ -352,7 +371,9 @@ namespace PirateGame
             else
             {
                 var rotation=Quaternion.Euler(pitch,0,0);
-                root.localRotation=rotation*Quaternion.Euler(lift*37-kick*12,-8+4*jab,10);
+                seatWeight=(1-lift)*(1-guardWeight)*(1-turn)*(1-jab);
+                float dip=fromRest ? 0 : lift*37;
+                root.localRotation=rotation*Quaternion.Euler(dip-kick*12,-8+4*jab+7*seatWeight,10-9*seatWeight);
                 root.localPosition=new Vector3(.178f,1.27f,0)+rotation*
                     new Vector3(-.06f*jab,.07f*jab,.31f-.045f*kick+.247f*jab);
                 root.localRotation=Quaternion.Slerp(root.localRotation,rotation*Quaternion.Euler(-15,-7,26),guardWeight);
@@ -381,6 +402,13 @@ namespace PirateGame
         void Sleeves(bool longArm,float cycle,float pull)
         {
             rightHold=new HandHold(longArm ? HandShape.Musket : HandShape.Pistol,longArm ? handPivot : root,pull);
+            if(port>0)
+            {
+                var start=new HandHold(HandShape.Carry,root);
+                rightHold.wrist=Vector3.Lerp(rightHold.wrist,start.wrist,port)-root.up*(.065f*4*port*(1-port));
+                rightHold.turn=Quaternion.Slerp(rightHold.turn,start.turn,port);
+                rightHold.cradle=port;
+            }
             leftHold=new HandHold(HandShape.Support,longArm ? support : handPivot);
             if(cycle>0)
             {

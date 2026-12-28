@@ -241,6 +241,24 @@ namespace PirateGame
                         Mathf.Abs(active[0].transform.lossyScale.x-scale)<.001f,"single matching "+kind+" pass "+pass);
                     Verify(actor.Rig.Wardrobe.Gear.AtRest==(!draw && slot==Inventory.Rifle),"rest "+kind);
                     if(draw) Verify(actor.Rig.Wardrobe.Joined(true),"joined weapon hand "+kind);
+                    if(draw && slot==Inventory.Rifle)
+                    {
+                        var rig=actor.Rig.Wardrobe;
+                        var stock=active[0].transform.Find("Shoulder");
+                        foreach(float drop in new[]{0f,DeckLayout.CrouchDrop,0f})
+                        {
+                            float end=Time.time+.25f;
+                            do
+                            {
+                                actor.Rig.MovePlayer(Vector3.forward*.025f,false,lowered:drop);
+                                hand.Draw(kind,false,0,0,drop>0 ? 12 : -6,Sea,true);
+                                yield return frame;
+                                Verify(rig.Joined(true) && rig.Joined(false),"two musket grips "+kind);
+                            } while(Time.time<end);
+                            Verify(Vector3.Distance(stock.position,rig.ShoulderPocket)<.002f,
+                                "shouldered "+kind+" at drop "+drop);
+                        }
+                    }
                 }
                 Verify(Inventory.Move(fit,slot,parcel,0),"remove "+kind);
             }
