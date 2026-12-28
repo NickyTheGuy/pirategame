@@ -4,6 +4,12 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Reloads · 27 December 2026
+
+The director chose all reloads, the existing Tripo crews combined locally, and a heavier pistol after the first review. Start with [the paired rehearsal and firearm checks](flintlocks.md#firing-and-reloading) and [the two cannon views](red-jackal.md#practice-gunnery). Watch the pause before the rod comes up and the leading cuff at full reach. The director owns the final feel review.
+
+On `codex/reload-choreography`, the 02U crew branches share the articulated armoury. The camera keeps its sculpted hands. Existing game art supplies the tools and ash grain. The rehearsal scripts a hire's firearm handling. Human cannon sights keep the reticle clear and show the tools, while deck gunners use both hands. The later fleet expansion and protocol 46 are separate. Use matching protocol 45 builds here.
+
 ## Where to start
 
 | Role | Usual files | Areas of focus |
