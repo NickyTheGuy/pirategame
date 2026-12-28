@@ -101,7 +101,7 @@ namespace PirateGame
             Ship.Heading = Mathf.Repeat(Ship.Heading + Ship.TurnRate * dt, 360);
             float radians = Ship.Heading * Mathf.Deg2Rad;
             Ship.Position += new Vector2(Mathf.Sin(radians), Mathf.Cos(radians)) * (Ship.Speed * dt);
-            Ocean.Step(ref Ship, dt, flooding, Heel);
+            Ocean.Step(ref Ship, dt, flooding, Heel, Hull);
         }
     }
 }

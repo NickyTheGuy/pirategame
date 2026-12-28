@@ -51,7 +51,7 @@ Shader "PirateGame/GunEffects"
                 }
                 else if(mode<2.5) c.a*=1-smoothstep(.5,1,d);
                 else if(mode<3.5) c.a*=1-smoothstep(.78,1,max(abs(p.x+.14*p.y),abs(p.y)));
-                else
+                else if(mode<4.5 || mode>6.5)
                 {
                     // Narrow streaks open into white, broken edges towards the lip.
                     float height=saturate(p.y*.5+.5);
@@ -61,7 +61,34 @@ Shader "PirateGame/GunEffects"
                     c.a*=(1-smoothstep(.56,1,rim))*(1-smoothstep(.68,1,p.y+.34*(.5-grain)));
                     c.a*=smoothstep(.14,.56,grain+.19*(1-height));
                     c.rgb=lerp(c.rgb,float3(.91,1.06,1.12),saturate(height*.41+rim*.24+grain*.32));
+                    // Free spray is tapered at both ends. The cannon jet
+                    // keeps its base where it meets the water.
+                    if(mode>6.5) c.a*=smoothstep(-1,-.32,p.y+.25*(grain-.5));
                     c.rgb*=.64+.63*grain;
+                }
+                else if (mode<5.5)
+                {
+                    // The outer edge of the bow sheet fragments as it rolls out.
+                    float2 q = float2(p.x,p.y*2.6);
+                    float curl = noise(q+float2(.72*p.y,p.y*p.y));
+                    float froth = noise(q*float2(3.7,2.4)+1.15*curl);
+                    float holes = noise(q*11.3+froth*.8);
+                    float film = .44*curl+.34*froth+.22*holes;
+                    float lip = p.y+.86*(.5-film);
+                    c.a *= (1-smoothstep(.69,1,lip))*smoothstep(.11,.52,film+.28*(1-p.y));
+                    c.a *= smoothstep(0,.09,p.y) * smoothstep(.12,.49,film+.18*holes);
+                    float white = smoothstep(.24,.73,film+.24*p.y+.19*(holes-.5));
+                    c.rgb = lerp(c.rgb,float3(.94,1,1),white);
+                }
+                else
+                {
+                    // Wet planks remain visible under a thinning rim of bubbles.
+                    float broken = noise(p*3.3);
+                    float film = noise(p*11+broken);
+                    float rim = length(p)+.41*(broken-.5)+.18*(film-.5);
+                    float froth = smoothstep(.37,.77,rim)*smoothstep(.26,.65,film);
+                    c.rgb = lerp(float3(.025,.18,.21),float3(.85,1,1),froth);
+                    c.a *= (.36+.61*froth)*(1-smoothstep(.77,.96,rim))*(1-smoothstep(.85,1,d));
                 }
                 return c;
             }

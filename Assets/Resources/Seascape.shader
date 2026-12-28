@@ -29,6 +29,9 @@ Shader "PirateGame/Seascape"
             TEXTURE2D(_Sounding);
             SAMPLER(sampler_Sounding);
             float4 _ChartBasis;
+            TEXTURE2D(_Trail);
+            SAMPLER(sampler_Trail);
+            float4 _TracePatch;
             float4 _HoldBounds, _ProfileStep;
             float _Boarded;
             float4x4 _ToPrize;
@@ -152,6 +155,43 @@ Shader "PirateGame/Seascape"
                 return sea;
             }
 
+            float2 WakeAt(float2 p)
+            {
+                float2 delta = (p-_TracePatch.xy)*_TracePatch.z;
+                float span = dot(delta,delta);
+                float2 track = 0;
+                UNITY_BRANCH if (_TracePatch.z>0 && span<.245)
+                    track = SAMPLE_TEXTURE2D_LOD(_Trail,sampler_Trail,.5+delta,0).xy
+                          * (1-smoothstep(.15,.245,span));
+                return track;
+            }
+
+            float3 OldWake(float3 sea, float2 p, float t, float footprint, float2 track)
+            {
+                UNITY_BRANCH if (max(track.x,track.y)>=.004)
+                {
+                    float2 q = p - t*float2(.27,-.19);
+                    float3 eddy = SeaSimplex(q*.29,0x175a589bu);
+                    float2 twist = float2(-eddy.z,eddy.y);
+                    float film = SeaBand(q+.14*twist,float2(.87,-1.15),.41,
+                        float2(1.2,8.3),0xa1b580dfu).x;
+                    float grit = SeaPerlin(q*4.53 + eddy.x,0x67a1c903u).x;
+                    float fine = 1-smoothstep(.13,.53,footprint);
+                    float fibre = film + .4*eddy.x + .41*fine*grit;
+                    float flecks = smoothstep(.18,.48,fibre+track.x*.36);
+                    float lace = 1-smoothstep(.015,.13,abs(fibre));
+                    float bubbles = track.x * (.06 + fine*(.36*lace+.74*flecks));
+                    float sheen = smoothstep(.004,.44,track.x)*(.23+.15*eddy.x+.19*film);
+                    // The centre is mostly clear water with filaments caught
+                    // on small, rotating eddies shed by the keel and rudder.
+                    float swirl = smoothstep(.02,.55,track.y);
+                    bubbles += swirl*fine*(.074*lace+.25*smoothstep(.31,.57,fibre));
+                    sea = lerp(sea,float3(.035,.46,.52),sheen+.026*swirl);
+                    sea = lerp(sea,float3(.81,.96,.98),saturate(bubbles));
+                }
+                return sea;
+            }
+
             // At the title, trace the moving water itself before lighting adds
             // subpixel glints. The projected gradient sets the nib width.
             float traceWave(float height, float width)
@@ -205,7 +245,10 @@ Shader "PirateGame/Seascape"
                 {
                     float3 prize = mul(_ToPrize,float4(local,1)).xyz;
                     if (abs(prize.x)<1.75 && prize.z> -4.5 && prize.z<2.9 && prize.y> -2.47)
-                        clip(-1);
+                    {
+                        discard;
+                        return 0;
+                    }
                 }
                 float contact = 0;
                 // Clip the sea only inside the hold, independent of the observer.
@@ -219,7 +262,14 @@ Shader "PirateGame/Seascape"
                     if (local.z > shell.y && local.z < shell.z)
                     {
                         float gap = abs(local.x) - shell.x;
-                        clip(gap);
+                        // End this lane before any derivatives or light loops.
+                        // A conditional clip followed by those operations left
+                        // black water-shaped holes over the deck on Metal.
+                        if (gap < 0)
+                        {
+                            discard;
+                            return 0;
+                        }
                         contact = 1 - smoothstep(0,.85,gap);
                     }
                 }
@@ -237,13 +287,14 @@ Shader "PirateGame/Seascape"
                 float2 basis = _ChartBasis.zw;
                 float2 location = _ChartBasis.xy + float2(dot(basis,p),dot(float2(-basis.y,basis.x),p));
                 float2 chartUV = location / float2(48000,32000);
+                float2 track = WakeAt(p);
                 float depth = 51;
                 if (_Archipelago>.5)
                     depth = SAMPLE_TEXTURE2D(_Sounding,sampler_Sounding,float2(chartUV.x,1-chartUV.y)).r * 51;
                 UNITY_BRANCH if (farMix>0)
                 {
                     offshore = Offshore(p,depth,footprint,d,light);
-                    if (farMix>=1) return half4(lerp(offshore,haze,fog),1);
+                    if (farMix>=1) return half4(lerp(OldWake(offshore,p,t,footprint,track),haze,fog),1);
                 }
                 float2 uv = .5 + (p - _Patch.xy) * _Patch.z;
                 float4 wash = SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv,0);
@@ -296,6 +347,16 @@ Shader "PirateGame/Seascape"
                 float3 n = normalize(float3(-slope.x,1,-slope.y));
                 float3 ray = reflect(d,n);
                 float facing = saturate(-dot(n,d));
+                // Damp short ripples in the track while leaving the swell intact.
+                UNITY_BRANCH if (track.y>.01)
+                {
+                    float calm = smoothstep(.01,.62,track.y);
+                    float2 spin = float2(-crossSea.z,crossSea.y);
+                    float2 glass = input.swell.xy + .026*spin;
+                    n = normalize(float3(-lerp(slope.x,glass.x,.79*calm),1,-lerp(slope.y,glass.y,.79*calm)));
+                    ray = reflect(d,n);
+                    facing = saturate(-dot(n,d));
+                }
                 // A downward ray meets the next wave face. Only upward rays
                 // see the bright sliver of sky just above the horizon.
                 float blur = smoothstep(18,84,dist);
@@ -394,7 +455,8 @@ Shader "PirateGame/Seascape"
 
                     sea = lerp(sea,float3(.05,.59,.53),.55*(1-smoothstep(2,20,depth)));
                 }
-                return half4(lerp(lerp(sea,offshore,farMix),haze,(_Archipelago > .5 ? fog : smoothstep(105,265,dist))),1);
+                sea = OldWake(lerp(sea,offshore,farMix),p,t,footprint,track);
+                return half4(lerp(sea,haze,(_Archipelago > .5 ? fog : smoothstep(105,265,dist))),1);
                 #endif
             }
             ENDHLSL
