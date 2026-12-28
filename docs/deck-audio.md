@@ -19,7 +19,15 @@ The director chose a lively Caribbean sea with space between bird calls, and dri
 
 An accepted grapple starts the beat when the crew musters. The drums fade on victory, defeat, interruption or sinking. Looting stays quiet. The existing boarding state drives each client's audio, so joining mid-fight also starts the beat. The rhythm is local and the clients don't synchronize individual strikes.
 
-Footfalls follow distance travelled relative to the deck. The crew, other players and combat sounds use short-range positional sources. Ocean wash follows speed. Sail flutter follows deployed canvas. The water and cloth beds soften below deck. Personal equipment uses the local mix. Crew calls share a cooldown. The game keeps the existing victory cheer, reactions, repairs, cannon and flintlock sounds.
+Footfalls follow distance travelled relative to the deck. The crew, other players and combat sounds use short-range positional sources. Ocean wash follows speed. Sail flutter follows deployed canvas. The water and cloth beds soften below deck. Personal equipment uses the local mix. Crew calls share a cooldown.
+
+## Crew voices
+
+The director picked the rasp in the first pirate “Arrr!” and wanted different crew voices in the response. Listen for four layered pirate cheers and three British celebrations. The Queen reigns in the game's setting. British sailors call **“For the Queen!”** both in action and after a win.
+
+British orders come from the far deck when the hooks go out, as the crew lays the plank and during a longer fight. A living defender calls out after the initial rush and then at intervals of six to eight seconds. Each listener cycles through the recordings for a cue in shuffled order. Even across the end of a cycle the same clip can't play twice in succession. Clients can hear different takes of the same event.
+
+Each side has ten [wound reactions](flintlocks.md) and six falls. A player who completes a [revival](red-jackal.md#rum-revival) shouts “Up, fool!” A physician says “Got you, Cap’!” on saving a player. Both lines have three takes. The client checks for recovery before speaking. Crew orders, damage and spending rum still use the existing simulation.
 
 The server resolves every multiplayer strike. It sends each non-player melee outcome with its position and participants. Human swings use the existing weapon report. A flesh hit plays Strike, a block or parry plays Parry and a miss plays Cut or Thrust. Each [melee sound](boarding.md#melee-feedback) can be switched off independently. Only the listener a ball actually passes receives the optional flyby. Playback has no effect on hit tests or AI hearing. Use matching builds to hear all cues.
 
@@ -31,7 +39,9 @@ Use `-solo -deckAudioTest -mute -deckSounds` in a graphical player to check move
 
 The Windows playtest caught two problems. Camera smoothing made standing on the other ship sound like repeated jumps. The chase camera also placed the pilot too far from the rigging. Footfalls now use the simulation deck, and nearby sounds use the pilot's position at the wheel. The repeat solo and two-client boarding tests had no false jumps. Both clients logged the same parry events. The helm drill logged steering and rigging cues.
 
-Windows solo audio, helm, boarding, sprint and cargo checks passed, as did two-client boarding, cutlass and rifle fire with a headless Windows player. Earlier in the pass, solo cutlass, musket, sail and delivery checks passed. All automated playtests were muted. The director should judge live levels during a boarding fight. Internet play, native Dedicated Server and macOS remain untested. No placeholders or open gameplay decisions.
+The earlier Windows pass covered solo audio, helm, boarding, sprint, cargo, cutlass, musket, sail and delivery. Two clients passed boarding, cutlass and rifle fire with a headless Windows player.
+
+The crew voice pass covered both fleet settings, four consecutive cycles of pirate cheers, solo falls, player and physician revivals and both boarding outcomes. A 32.6 second stereo recording captured the listener from quiet deck through victory. The remaining checks used muted players. On a loopback server both clients passed boarding, revivals, health and distant hits. One client missed the short flinch during overlapping tests. Both passed the same hit check in isolation. Internet play, native Dedicated Server and macOS remain untested. The director can judge the levels on their speakers during a boarding fight.
 
 ## Direction and sources
 
@@ -39,4 +49,6 @@ Codex edited three original OpenAI Sound recordings for this project. [Hull wate
 
 The director chose a crew between gritty and rowdy, the full set of movement, melee, ship, gear, cargo and flyby cues, and approved the difference between the sweeping cutlass and the shorter bayonet. Cadence, levels and the spacing of calls are first-pass mix choices.
 
-Codex made the [deck recordings](../Assets/Resources/DeckAudio) and the [canvas](../Assets/Resources/CannonAudio/Tear.wav) and [spar](../Assets/Resources/CannonAudio/Spar.wav) impacts for Pirate Game with OpenAI Sound. Seven original effects sessions covered boots, blades, air passes, waves, timbers and rigging, equipment and cargo, and sailcloth. Two VoiceCaster performances supply the pirates. The spar hit also uses the project's original [hull crack](../Assets/Resources/CannonAudio/HullCrack.wav). Edits include trimming, layering, pitch, loop crossfades and level matching. The shipped clips are mono 24 kHz PCM WAVs tracked by Git LFS. No external recordings, voice references or private continuation files are included. No separate public asset licence has been granted.
+Codex made the earlier [deck effects](../Assets/Resources/DeckAudio) and the [canvas](../Assets/Resources/CannonAudio/Tear.wav) and [spar](../Assets/Resources/CannonAudio/Spar.wav) impacts for Pirate Game with OpenAI Sound. Seven original effects sessions covered boots, blades, air passes, waves, timbers and rigging, equipment and cargo, and sailcloth. The spar hit also uses the project's original [hull crack](../Assets/Resources/CannonAudio/HullCrack.wav). These clips are mono 24 kHz PCM WAVs.
+
+Codex generated and edited the 88 crew clips for Pirate Game with ElevenLabs Voice Design v3 and Sound Effects. The set covers 28 pirate calls and laughs, 15 British orders, seven [victory mixes](../Assets/Resources/Boarding), six [rescue lines](../Assets/Resources/ReviveAudio) and 32 [hit and fall reactions](../Assets/Resources/SailorAudio). Original scripts and voice descriptions supplied the performances. The edits include cutting individual takes, matching levels and mixing voices with crowd reactions. The game uses local mono 48 kHz PCM WAVs in Git LFS. No cloned voices, outside recordings, account details or runtime service are included. Use is subject to the project's terms and the applicable ElevenLabs terms. No separate public asset licence is granted.
