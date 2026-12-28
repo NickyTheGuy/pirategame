@@ -13,6 +13,8 @@ namespace PirateGame.Shipwright
         static GameObject source;
         CrewWardrobe clothes;
         PistolSling sling;
+        internal FriendlyCarry Gear { get; private set; }
+        internal Transform Mallet;
 
         internal void ShowStrap(ushort visible)
         {
@@ -23,8 +25,7 @@ namespace PirateGame.Shipwright
         Transform hips,driverHips;
         internal DeckGait Gait { get; private set; }
 
-        // Firearms keep the full skinned arm and fingers. Only the cutlass
-        // supplies the entire forearm and meets the character at the elbow.
+        // Every third-person weapon uses the wearer's skinned arm and fingers.
         sealed class Sleeve
         {
             internal Transform upper,fore,hand;
@@ -32,16 +33,16 @@ namespace PirateGame.Shipwright
             internal HandHold hold;
             internal Quaternion foreInHand;
             internal Vector3 target,restFore,restHand;
-            internal bool active,blade;
+            internal bool active;
             internal void Restore()
             {
                 fore.localPosition=restFore;
                 hand.localPosition=restHand;
                 upper.localScale=fore.localScale=hand.localScale=Vector3.one;
             }
-            internal void Join()
+            internal void Join(Vector3 elbowBias)
             {
-                if(!active || blade) fingers.Relax();
+                if(!active) fingers.Relax();
                 if(!active) return;
                 var start=upper.position;
                 var reach=target-start;
@@ -49,17 +50,9 @@ namespace PirateGame.Shipwright
                 if(d<.001f) return;
                 float a=Vector3.Distance(start,fore.position);
                 float b=Vector3.Distance(fore.position,hand.position);
-                if(blade)
-                {
-                    upper.rotation=Quaternion.FromToRotation(fore.position-start,reach)*upper.rotation;
-                    upper.localScale=new Vector3(1,d/a,1);
-                    fore.position=target;
-                    fore.localScale=Vector3.one*.0001f;
-                    return;
-                }
                 // Use the animated elbow as the bend plane, including during reloads.
                 Vector3 axis=reach/d;
-                var pole=Vector3.ProjectOnPlane(fore.position-start,axis).normalized;
+                var pole=Vector3.ProjectOnPlane(elbowBias==Vector3.zero ? fore.position-start : elbowBias,axis).normalized;
                 if(pole.sqrMagnitude<.5f) pole=Vector3.ProjectOnPlane(-upper.root.up,axis).normalized;
                 float scale=Mathf.Max(1,d/(a+b));
                 a*=scale;b*=scale;
@@ -83,20 +76,18 @@ namespace PirateGame.Shipwright
             }
         }
         readonly Sleeve[] sleeves=new Sleeve[2];
-        internal void JoinWeapon(bool right,Vector3 target,bool sword,HandHold hold)
+        internal void JoinWeapon(bool right,HandHold hold)
         {
             var sleeve=sleeves[right ? 0 : 1];
-            sleeve.target=target;
+            sleeve.target=hold.wrist;
             sleeve.hold=hold;
             sleeve.active=true;
-            sleeve.blade=sword;
         }
         internal void FreeArm(bool right) => sleeves[right ? 0 : 1].active=false;
         internal bool Joined(bool right)
         {
             var s=sleeves[right ? 0 : 1];
-            return s.active && (s.blade ? s.fore.localScale.y<.001f : s.hand.localScale==Vector3.one) &&
-                Vector3.Distance((s.blade ? s.fore : s.hand).position,s.target)<.002f;
+            return s.active && s.hand.localScale==Vector3.one && Vector3.Distance(s.hand.position,s.target)<.002f;
         }
         Vector3 hipOffset;
         internal ulong Attire { get; private set; }
@@ -132,6 +123,8 @@ namespace PirateGame.Shipwright
 
         internal void Wear(ulong suit,int face)
         {
+            Gear.Equip(new WeaponKit(suit));
+            suit&=WeaponKit.Clothes;
             if(Attire==suit && Face==face) return;
             if(face!=Face) clothes.SelectIdentity(clothes.Library.identities[face].id);
             Face=face;
@@ -166,6 +159,7 @@ namespace PirateGame.Shipwright
                 joints.Add((from,to,Quaternion.Inverse(from.rotation)*align*to.rotation));
             }
             hips=dst["Hips"];driverHips=src["Hips"];
+            Gear=new FriendlyCarry(transform,hips,dst["UpperChest"]);
             hipOffset=hips.localPosition-hips.parent.InverseTransformPoint(driverHips.position);
             Track("Hips","Hips");
             Track("Chest","Spine");
@@ -201,8 +195,24 @@ namespace PirateGame.Shipwright
             hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
             foreach(var link in joints)
                 link.to.rotation=link.from.rotation*link.offset;
-            Gait.Apply(!sleeves[0].active && !sleeves[1].active,Face);
-            foreach(var sleeve in sleeves) sleeve.Join();
+            bool free=!sleeves[0].active && !sleeves[1].active;
+            Gait.Apply(free,Face);
+            Gear.Pose(free && Gait.Active,clothes.Worn.ContainsKey("Coat"),Gait.Crouch);
+            if(Gear.Reaching)
+            {
+                JoinWeapon(true,Gear.Hold(true));
+                JoinWeapon(false,Gear.Hold(false));
+            }
+            else if(Gear.DrawingBlade && Gear.Blade)
+                JoinWeapon(false,HandHold.Sword(Gear.Blade,false));
+            bool working=Mallet && Mallet.gameObject.activeSelf;
+            if(working) JoinWeapon(false,HandHold.Wrapped(Mallet.position,Mallet.rotation,false));
+            // Keep the resting elbows tucked even at the peak of a running arm swing.
+            sleeves[0].Join(Gear.Reaching ? transform.TransformDirection(.72f,-1,-.62f) : Vector3.zero);
+            sleeves[1].Join(Gear.Reaching ? transform.TransformDirection(-.56f,-1,-.41f) : Vector3.zero);
+            // These grips are solved after locomotion and last for this frame only.
+            if(Gear.Reaching) FreeArm(true);
+            if(Gear.Reaching || Gear.DrawingBlade || working) FreeArm(false);
         }
 
         // Keep separate baked meshes for simultaneous ship inspection draws.
@@ -224,6 +234,7 @@ namespace PirateGame.Shipwright
                 mannequin=Spawn();
                 mannequin.gameObject.name="Wardrobe inspection";
                 var bones=mannequin.clothes.Surface.bones.ToDictionary(b=>b.name);
+                mannequin.Gear=new FriendlyCarry(mannequin.transform,bones["Hips"],bones["UpperChest"]);
                 foreach(string side in new[]{"Left","Right"})
                 {
                     var arm=bones[side+"UpperArm"];
@@ -241,6 +252,8 @@ namespace PirateGame.Shipwright
             int count=strap&7;
             mannequin.gameObject.SetActive(true);
             mannequin.Wear(attire,face);
+            mannequin.Gear.Pose(false,mannequin.clothes.Worn.ContainsKey("Coat"),0);
+            attire&=WeaponKit.Clothes;
             mannequin.ShowStrap(strap);
             if(portrait.Attire!=attire || portrait.Capacity!=count)
             {
@@ -279,18 +292,19 @@ namespace PirateGame.Shipwright
             }
             props.SetVector("_Paint",Color.white);
             props.SetFloat("_Saddlery",1);
-            for(int i=0;i<count;i++)
+            foreach(var item in mannequin.GetComponentsInChildren<PG.Enemy1710.EnemyWeapon>())
             {
-                var seat=mannequin.sling.Seat(i);
-                if(Inventory.Seated(strap,i)==Item.Empty) continue;
-                foreach(var piece in seat.GetComponentsInChildren<MeshFilter>())
+                foreach(var piece in item.parts)
                 {
                     var paint=piece.GetComponent<MeshRenderer>().sharedMaterial;
-                    props.SetTexture("_MainTex",paint.GetTexture("_Grain"));
+                    var grain=paint.GetTexture("_Grain");
+                    props.SetTexture("_MainTex",grain ? grain : Texture2D.whiteTexture);
                     draw.DrawMesh(piece.sharedMesh,model*piece.transform.localToWorldMatrix,shader,0,0,props);
                 }
             }
             props.SetFloat("_Saddlery",0);
+            mannequin.Gear.Inspect(model,draw,shader,props);
+            props.SetVector("_Paint",Color.white);
             props.SetTexture("_MainTex",Texture2D.whiteTexture);
             mannequin.gameObject.SetActive(false);
         }

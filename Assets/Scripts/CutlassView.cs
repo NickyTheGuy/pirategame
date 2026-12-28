@@ -62,14 +62,19 @@ namespace PirateGame
                 root.localRotation=look*turn;
             }
 
+            if(!firstPerson)
+            {
+                var hold=Shipwright.HandHold.Sword(root,true);
+                sailor.WeaponArm(true,hold);
+                return;
+            }
+
             // Keep the fingers on the grip. The exported wrist rings blend
             // into a cuff that aims back at the elbow rather than following the tip.
             var wrist=root.TransformPoint(.031f,.068f,-.031f);
             var axis=root.TransformDirection(new Vector3(.18f,.77f,-.61f).normalized);
-            var shoulder=new Vector3(.31f,1.25f,.075f);
             float cross=backhand ? active : 0;
-            var joint=firstPerson ? new Vector3((.446f-.14f*cross)*width,-.297f-.06f*cross,.11f) :
-                shoulder+new Vector3(.085f-.11f*cross,-.18f,.075f+.135f*cross);
+            var joint=new Vector3((.446f-.14f*cross)*width,-.297f-.06f*cross,.11f);
             var localWrist=root.parent.InverseTransformPoint(wrist);
             var reach=joint-localWrist;
             // Let the elbow move with the wrist at full extension. Forcing the
@@ -77,12 +82,6 @@ namespace PirateGame
             var neutral=root.parent.InverseTransformDirection(axis);
             var line=Vector3.RotateTowards(neutral,reach.normalized,55*Mathf.Deg2Rad,0);
             var armEnd=localWrist+line*Mathf.Clamp(reach.magnitude,.24f,.37f);
-            if(!firstPerson)
-            {
-                // Swing the upper arm around the front corner of the coat.
-                armEnd.x=Mathf.Max(.22f,armEnd.x);
-                armEnd.z=Mathf.Max(armEnd.z,Mathf.Lerp(.285f,.14f,Mathf.InverseLerp(.24f,.35f,armEnd.x)));
-            }
             var target=root.parent.TransformPoint(armEnd);
             var direction=(target-wrist).normalized;
             var rotate=Rotation(Quaternion.FromToRotation(axis,direction));
@@ -101,7 +100,6 @@ namespace PirateGame
             bend.SetVector("_UpperRotation",Rotation(Quaternion.FromToRotation(direction,
                 root.parent.TransformDirection(new Vector3(.18f,-.25f,-1).normalized))));
             triggerHand.SetPropertyBlock(bend);
-            if(!firstPerson) sailor.WeaponArm(true,target,true);
         }
     }
 }

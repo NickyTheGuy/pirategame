@@ -124,7 +124,8 @@ namespace PirateGame.Shipwright
                 if(mallet) mallet.gameObject.SetActive(false);
                 if(pail) pail.gameObject.SetActive(false);
                 if(musket) musket.gameObject.SetActive(false);
-                if(blade) blade.gameObject.SetActive(false);
+                if(pirate) { pirate.Gear.DrawingBlade=false; blade=null; }
+                else if(blade) blade.gameObject.SetActive(false);
                 if(freeHands>=0) SetGrip(freeHands,100);
                 Shape(1,0);
                 Shape(-1,0);

@@ -42,7 +42,8 @@ namespace PirateGame
         {
             public readonly Inventory Bag = Inventory.Sailor();
             public byte Outfit;
-            public ulong Attire;
+            public ulong Look;
+            public ulong Attire => Look&WeaponKit.Clothes;
             public ushort Strap;
             public int SentBag = -1, SentChest = -1, SentCargo = -1;
             public bool SentShelves;
@@ -749,8 +750,11 @@ namespace PirateGame
                 packet.WriteValueSafe(pair.Value.Weapon);
                 packet.WriteValueSafe(pair.Value.Aid);
                 packet.WriteValueSafe(pair.Value.Bag.Outfit);
-                packet.WriteValueSafe(pair.Value.Bag.Attire);
-                packet.WriteValueSafe(pair.Value.Bag.Stowed(HandsBusy(pair.Key,pair.Value) ? -1 : pair.Value.Key));
+                bool working=HandsBusy(pair.Key,pair.Value);
+                int drawn=working ? -1 : pair.Value.Key;
+                packet.WriteValueSafe(pair.Value.Bag.Look(drawn,working ||
+                    (pair.Value.Input.Buttons&(HullDamage.Repair|HullDamage.Bail|ReviveButton))!=0));
+                packet.WriteValueSafe(pair.Value.Bag.Stowed(drawn));
             }
             foreach (var pose in Watch.Poses) packet.WriteValueSafe(pose);
             foreach (var gun in Battery.Guns) packet.WriteValueSafe(gun);
@@ -836,7 +840,7 @@ namespace PirateGame
                 reader.ReadValueSafe(out sailor.Weapon);
                 reader.ReadValueSafe(out sailor.Aid);
                 reader.ReadValueSafe(out sailor.Outfit);
-                reader.ReadValueSafe(out sailor.Attire);
+                reader.ReadValueSafe(out sailor.Look);
                 reader.ReadValueSafe(out sailor.Strap);
             }
             for(int i=0;i<Crew.Capacity;i++) reader.ReadValueSafe(out Watch.Poses[i]);
@@ -1006,7 +1010,7 @@ namespace PirateGame
                     if(pair.Key!=LocalId && player.Model)
                     {
                         var feet=pair.Key==sailing.Ship.Pilot ? HelmStance : player.Pose.Feet;
-                        player.Figure.Rig.Dress(player.Outfit,player.Strap,player.Attire,WardrobeItems.PlayerFace(pair.Key));
+                        player.Figure.Rig.Dress(player.Outfit,player.Strap,player.Look,WardrobeItems.PlayerFace(pair.Key));
                         player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
                             player.Pose.Lowered);
                     }

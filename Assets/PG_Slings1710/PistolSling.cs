@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using PirateGame;
 
 namespace PG.CrewBases1710 {
 /// Display for the server-approved Inventory.Stowed appearance word. Call Attach after Awake.
@@ -12,7 +13,6 @@ public sealed class PistolSling : MonoBehaviour {
     public int Tier { get; private set; }
     public SkinnedMeshRenderer Leather => Capacity == 0 ? null : models[Capacity];
     public Transform Seat(int i) => seats[i];
-    static readonly string[] grades = {null,"Issue","Purchase","Presentation"};
     static readonly string[] fits = {"LightM","VestM",null,"LightF","VestF","CoatF"};
     static readonly string[] replaced = {"Pistol-Frog","Captains-Baldric","Silver-Rosette","Broad-Crossbelt"};
     readonly Dictionary<Renderer,bool> overlaps = new();
@@ -43,7 +43,6 @@ public sealed class PistolSling : MonoBehaviour {
     readonly Transform[] seats = new Transform[4];
     readonly Pose[,] rest = new Pose[5,4];
     readonly GameObject[,] pool = new GameObject[4,4];
-    readonly Material[] paint = new Material[4];
     Transform mount,leftKnee,rightKnee;
     float previousSwing = -1;
     static readonly float[] lowest = {0,1.012f,.946f,.915f,.876f};
@@ -104,21 +103,7 @@ public sealed class PistolSling : MonoBehaviour {
     }
     GameObject Pistol(int j,int grade) {
         if(pool[j,grade])return pool[j,grade];
-        string path="Pistols/"+grades[grade];
-        var gun=Resources.Load<GameObject>(path+"Far").transform;
-        var axis=gun.Find("Forward").position-gun.position;
-        var turn=Quaternion.LookRotation(axis,gun.Find("Up").position-gun.position);
-        var correction=Matrix4x4.TRS(gun.position,turn,Vector3.one*axis.magnitude).inverse;
-        if(!paint[grade]) {
-            paint[grade]=new Material(Resources.Load<Shader>("Pistols/Flintlock"));
-            paint[grade].SetTexture("_Grain",Resources.Load<Texture>(path));
-        }
-        var item=Part(seats[j],grades[grade],Matrix4x4.identity);
-        foreach(var src in gun.GetComponentsInChildren<MeshFilter>()) {
-            var p=Part(item,src.name,correction*src.transform.localToWorldMatrix);
-            p.gameObject.AddComponent<MeshFilter>().sharedMesh=src.sharedMesh;
-            p.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paint[grade];
-        }
+        var item=WeaponKit.Mount(WeaponKit.PistolAt(grade),seats[j],true);
         return pool[j,grade]=item.gameObject;
     }
     static int Grade(ushort word,int i) => i<(word&7) ? (word>>(3+2*i))&3 : 0;
@@ -216,7 +201,6 @@ public sealed class PistolSling : MonoBehaviour {
         }
         if(mount)Destroy(mount.gameObject);
         foreach(var r in models)if(r)Destroy(r.gameObject);
-        foreach(var m in paint)if(m)Destroy(m);
     }
 }
 }

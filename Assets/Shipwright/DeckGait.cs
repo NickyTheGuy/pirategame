@@ -142,10 +142,12 @@ namespace PirateGame.Shipwright
             left.collar.Restore();
         }
 
+        internal bool Active => posed;
+        internal float Crouch => low;
         internal void Apply(bool free,int face)
         {
             // Later cargo, weapon, revive and work poses own their own grips.
-            bool active=sampled && free && driverLeft.localRotation==armsL && driverRight.localRotation==armsR;
+            bool active=sampled && (!free || driverLeft.localRotation==armsL && driverRight.localRotation==armsR);
             sampled=false;
             if(!active)
             {
@@ -172,6 +174,8 @@ namespace PirateGame.Shipwright
             float shift=weight*(.069f-.048f*run+.016f*low)+(.044f-.022f*low)*settle;
             float back=.016f+.164f*low+.027f*run*move;
             var frame=root.rotation;
+            var aim=spine.joint.rotation;
+            var look=neck.joint.rotation;
             pelvis.joint.position=root.TransformPoint(rest+new Vector3(shift,-drop,-back));
             float hike=(8*easy-4)*weight+3*settle;
             pelvis.Set(frame*Quaternion.Euler(3*low,-(10+3*easy-6*low)*forward+5*settle,hike));
@@ -187,6 +191,16 @@ namespace PirateGame.Shipwright
             float twist=(15+5*run-5*low)*Mathf.Cos(beat-.42f)*move*travel.z+easy*(6-5*settle)+.21f*follow;
             float bank=-(3.5f*easy+roll*(5+easy*(3.2f+breath))+1.8f*settle)+.07f*follow;
             float lift=easy*(4.5f+1.7f*move*Mathf.Sin(landing-.8f));
+            if(!free)
+            {
+                // Keep the planted step and lateral weight transfer under the
+                // aimed torso. Never steer the sight line with a passing boot.
+                spine.joint.rotation=frame*Quaternion.Euler(.31f*lean,.22f*twist,.4f*bank)*
+                    Quaternion.Inverse(frame)*aim;
+                neck.joint.rotation=look;
+                if(posed) { left.Release(); right.Release(); posed=false; }
+                return;
+            }
             spine.Set(frame*Quaternion.Euler(lean*.63f,.12f*twist,2.5f*weight+3*settle));
             chest.Set(frame*Quaternion.Euler(lean*.93f-.55f*lift,.66f*twist,bank*.52f));
             ribs.Set(frame*Quaternion.Euler(lean-lift,twist,bank));

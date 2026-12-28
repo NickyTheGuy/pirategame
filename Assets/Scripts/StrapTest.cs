@@ -39,6 +39,14 @@ namespace PirateGame
 
         static void StrapRules()
         {
+            var uniform=Inventory.Sailor();
+            var drawn=new WeaponKit(uniform.Look(Inventory.Pistol));
+            Verify(drawn.Pistol==Item.Empty && drawn.Cutlass==Item.Cutlass && drawn.Musket==Item.Musket,
+                "drawing from the belt only vacates that hip");
+            Verify(new WeaponKit(uniform.Look(Inventory.BaseKeys)).Pistol==Item.Flintlock,
+                "drawing a spare leaves the belt occupied");
+            Verify(Inventory.Move(uniform,Inventory.Rifle,uniform,Inventory.PackStart+3) &&
+                new WeaponKit(uniform.Look()).Musket==Item.Empty,"packed weapons are private");
             var bag=Inventory.Hire();
             var sizes=new[]{Item.SingleStrap,Item.PistolHolster,Item.TripleStrap,Item.FourStrap};
             var pistols=new[]{Item.OfficerFlintlock,Item.FineFlintlock,Item.Flintlock};
@@ -77,7 +85,8 @@ namespace PirateGame
                 var parts=rack.Seat(i).GetComponentsInChildren<MeshRenderer>();
                 Verify((parts.Length>0)==(item!=Item.Empty),"02U occupied case "+i);
                 foreach(var r in parts)
-                    Verify(r.enabled && r.sharedMaterial.GetTexture("_Grain").name==ItemArt.FirearmAsset(item),
+                    Verify(r.enabled && r.sharedMaterial.GetTexture("_Grain").name==WeaponKit.Model(item).id &&
+                        Mathf.Abs(r.transform.lossyScale.x-WeaponKit.PistolScale)<.001f,
                         "02U finish "+i);
             }
         }
@@ -91,6 +100,8 @@ namespace PirateGame
             yield return new WaitForSeconds(.8f);
             StrapRules();
             var hire=Hands.Roster[0];
+            Verify(new WeaponKit(hire.Look).Pistol==Item.Flintlock && new WeaponKit(hire.Look).Cutlass==Item.Cutlass &&
+                new WeaponKit(hire.Look).Musket==Item.Empty,"actual hired equipment");
             Verify((hire.Strap&7)==3 && Inventory.Seated(hire.Strap,1)==Item.Empty &&
                 Inventory.Seated(hire.Strap,2)==Item.Flintlock,"hire shows actual gaps");
             if(view) Verify(displayHands.Body(0).WornStrap==hire.Strap,"hire wears its own strap");
@@ -142,7 +153,8 @@ namespace PirateGame
                                 var rig=mate.Figure.Rig;
                                 Verify(rig.WornStrap==expected && (mate.Display!=null && mate.Display.Visible)==drawn,
                                     "remote hand and sling "+key);
-                                Verify(rig.Wardrobe.Joined(true)==drawn,"grip and 02U wrist "+key);
+                                Verify(rig.Wardrobe.Joined(true)==drawn && rig.Wardrobe.Gear.AtRest!=drawn,
+                                    "draw pistol or return both hands to musket "+key);
                                 CheckVisibleStrap(rig,expected);
                                 var root=rig.Root;
                                 string label=(drawn?"DrawnFromHarness":"BackInHarness")+(key==8?"":capacity+"-Key"+Inventory.KeyLabel(key));
@@ -171,11 +183,18 @@ namespace PirateGame
             target.Release(); Destroy(target);
             small.Release(); Destroy(small);
             CloseInventory();
+            yield return new WaitForSeconds(.4f);
+            Verify(crew[LocalId].Display.Resting && !WeaponDrawn,"resting musket is not selected");
+            view.Capture("RestingMusket",1920);
             for(int i=5;i<=8;i++)
             {
                 Equip(i);
                 yield return new WaitForSeconds(.45f);
                 Verify(Equipped==i && crew[LocalId].Key==i && crew[LocalId].Display.Visible,"draw "+i);
+                var carried=eyes.GetComponentInChildren<PG.Enemy1710.EnemyWeapon>();
+                Verify(carried && carried.id==WeaponKit.Model(InHand).id &&
+                    Mathf.Abs(carried.transform.lossyScale.x-WeaponKit.PistolScale)<.001f,"same size in hand "+i);
+                if(i==6) view.Capture("DrawnOfficer",1920);
                 Equip(i);
                 yield return new WaitForSeconds(.15f);
                 Verify(Equipped<0 && crew[LocalId].Key<0,"return "+i);
@@ -196,6 +215,32 @@ namespace PirateGame
                 CrewPlaytest.Picture(view,name,rig.Root.TransformPoint(from),rig.Root.TransformPoint(at),1920);
             }
             var frame=new WaitForEndOfFrame();
+            var fit=Inventory.Hire();
+            var hand=new FirearmView(eyes,actor,transform);
+            foreach(var kind in new[]{Item.Flintlock,Item.FineFlintlock,Item.OfficerFlintlock,
+                Item.Musket,Item.FineMusket,Item.OfficerMusket,Item.Cutlass,Item.FineCutlass,Item.OfficerCutlass})
+            {
+                int slot=Stack.IsMusket(kind) ? Inventory.Rifle : Stack.IsCutlass(kind) ? Inventory.Melee : Inventory.Pistol;
+                var parcel=Inventory.Parcel(new Stack(kind));
+                Verify(Inventory.Move(parcel,0,fit,slot),"fit "+kind);
+                for(int pass=0;pass<3;pass++)
+                {
+                    bool draw=pass==1;
+                    actor.Rig.Dress(15,0,fit.Look(draw ? slot : -1,draw),0);
+                    actor.Rig.MovePlayer(Vector3.forward*.025f,false);
+                    hand.Draw(draw ? kind : Item.Empty,false,0,0,0,Sea,false);
+                    yield return frame;
+                    var active=actor.Root.GetComponentsInChildren<PG.Enemy1710.EnemyWeapon>();
+                    float scale=slot==Inventory.Pistol ? WeaponKit.PistolScale : 1;
+                    Verify(active.Length==1 && active[0].id==WeaponKit.Model(kind).id &&
+                        Mathf.Abs(active[0].transform.lossyScale.x-scale)<.001f,"single matching "+kind+" pass "+pass);
+                    Verify(actor.Rig.Wardrobe.Gear.AtRest==(!draw && slot==Inventory.Rifle),"rest "+kind);
+                    if(draw) Verify(actor.Rig.Wardrobe.Joined(true),"joined weapon hand "+kind);
+                }
+                Verify(Inventory.Move(fit,slot,parcel,0),"remove "+kind);
+            }
+            hand.Dispose();
+            Debug.Log("PG-Test nine weapon fits passed");
             for(int n=1;n<=4;n++)
             {
                 actor.Rig.Dress(0,outfits[n]);

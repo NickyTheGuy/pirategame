@@ -22,6 +22,8 @@ namespace PirateGame
         Item shown;
         float lastShot=-10, raised, draw;
         internal bool Visible=>root.gameObject.activeSelf;
+        internal bool Resting { get; private set; }
+        float restWeight,step;
         internal bool HandlingSound=>sound.Handling;
         internal Item Shown=>shown;
         internal MeleeImpact Impact;
@@ -90,7 +92,6 @@ namespace PirateGame
                 model.gameObject.SetActive(false);
                 Object.Destroy(model.gameObject);
             }
-            var name=ItemArt.FirearmAsset(kind);
             bool longArm=Stack.IsMusket(kind), cutlass=Stack.IsCutlass(kind);
             var folder=cutlass ? "Cutlasses/" : longArm ? "Muskets/" : "Pistols/";
             if(!grip || longArm!=Stack.IsMusket(shown) || cutlass!=Stack.IsCutlass(shown))
@@ -102,15 +103,23 @@ namespace PirateGame
                 }
                 handPivot=support=null;
                 RestoreArms();
-                if(firstPerson || cutlass) grip=Mount(folder+(firstPerson ? "Grip" : "GripFar"));
+                if(firstPerson) grip=Mount(folder+"Grip");
                 else
                 {
                     grip=new GameObject("Hand targets").transform;
                     grip.SetParent(root,false);
                 }
             }
-            finish.SetTexture("_Grain",Resources.Load<Texture>(folder+name));
-            model=Mount(folder+name+(firstPerson ? "" : "Far"));
+            var weapon=WeaponKit.Mount(kind,root,!firstPerson);
+            model=weapon.transform;
+            finish.SetTexture("_Grain",weapon.parts[0].GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_Grain"));
+            foreach(var part in weapon.parts)
+            {
+                var mesh=part.GetComponent<MeshRenderer>();
+                mesh.sharedMaterial=finish;
+                mesh.shadowCastingMode=ShadowCastingMode.Off;
+                mesh.receiveShadows=false;
+            }
             shown=kind;
             lastShot=-10;
             draw=0;
@@ -119,15 +128,22 @@ namespace PirateGame
                 if(paper) paper.gameObject.SetActive(false);
                 finish.SetVector("_PanLight",Vector4.zero);
                 finish.SetVector("_MuzzleLight",Vector4.zero);
-                triggerHand=grip.Find("Body").GetComponent<MeshRenderer>();
+                if(firstPerson) triggerHand=grip.Find("Body").GetComponent<MeshRenderer>();
                 return;
             }
-            muzzle=new Vector3(0,longArm ? .035f : .076f,Length(kind));
-            pan=new Vector3(.026f,muzzle.y-.002f,.116f);
-            rodTip=new Vector3(0,longArm ? .0068f : .0469f,muzzle.z-(longArm ? .07f : .007f));
-            cock=Pivot("Cock",new Vector3(.030f,muzzle.y-.020f,.071f));
-            steel=Pivot("Steel",new Vector3(.025f,muzzle.y-.005f,.134f));
-            trigger=Pivot("Trigger",longArm ? new Vector3(0,-.006f,.079f) : new Vector3(0,.034f,.073f));
+            if(!longArm)
+            {
+                // Scale around the pad of the index finger, keeping the hand life-sized.
+                model.localScale=Vector3.one*WeaponKit.PistolScale;
+                model.localPosition=new Vector3(0,.016f,.071f)*(1-WeaponKit.PistolScale);
+            }
+            Vector3 Marker(string id)=>model.localPosition+model.localScale.x*model.Find(id).localPosition;
+            muzzle=Marker("Muzzle");
+            pan=Marker("Pan");
+            rodTip=Marker("Rammer");
+            cock=Pivot("Cock",Marker("Cock"));
+            steel=Pivot("Steel",Marker("Steel"));
+            trigger=Pivot("Trigger",Marker("Trigger"));
             rammer=Pivot("Rammer",rodTip);
             FitHands(longArm);
         }
@@ -179,9 +195,11 @@ namespace PirateGame
 
         float guardWeight;
         internal void Draw(Item kind,bool spent,float remaining,float thrust,float pitch,Ocean.Frame sea,bool sight,
-            bool backhand=false,bool secondPair=false,bool guarding=false,bool stock=false)
+            bool backhand=false,bool secondPair=false,bool guarding=false,bool stock=false,
+            bool resting=false,float movement=0)
         {
             sweeping=false;
+            Resting=resting;
             if(kind==Item.Empty)
             {
                 effects.DrawPistol(eyes.transform,sea);
@@ -196,6 +214,7 @@ namespace PirateGame
                 }
                 return;
             }
+            if(!Visible || kind!=shown) restWeight=resting ? 1 : 0;
             if(kind!=shown) { guardWeight=0; Swap(kind); }
             if(!Visible) root.gameObject.SetActive(true);
             bool longArm=Stack.IsMusket(kind);
@@ -214,7 +233,22 @@ namespace PirateGame
                 return;
             }
             if(longArm)
+            {
                 LongArm(pitch,settle,lift,kick,thrust,stock);
+                if(firstPerson)
+                {
+                    // A low resting gun leaves the sights and controls free. A
+                    // shot, block or thrust always owns its entire contact arc.
+                    if(sight || guarding || thrust>0 || remaining>0 || kick>0 && !resting) restWeight=0;
+                    restWeight=Mathf.MoveTowards(restWeight,resting ? 1 : 0,Time.deltaTime*4);
+                    step+=Time.deltaTime*8*movement;
+                    float mix=Mathf.SmoothStep(0,1,restWeight);
+                    var hold=new Vector3(.19f+.013f*Mathf.Sin(step),-.36f+settle+.009f*Mathf.Cos(2*step),.346f);
+                    root.localPosition=Vector3.Lerp(root.localPosition,hold,mix);
+                    root.localRotation=Quaternion.Slerp(root.localRotation,
+                        Quaternion.Euler(-5+1.1f*Mathf.Sin(step),-56,16+2*Mathf.Cos(step)),mix);
+                }
+            }
             else if(firstPerson)
             {
                 float offset=Mathf.Min(1,eyes.aspect/1.45f);
@@ -354,8 +388,8 @@ namespace PirateGame
                 work.LoadAt(handPivot.TransformPoint(toolCentre),handPivot.rotation*Quaternion.Inverse(Upright(longArm)),
                     longArm,reachTool,releaseTool);
             }
-            sailor.WeaponArm(true,rightHold.wrist,hold:rightHold);
-            if(longArm || cycle>0) sailor.WeaponArm(false,leftHold.wrist,hold:leftHold);
+            sailor.WeaponArm(true,rightHold);
+            if(longArm || cycle>0) sailor.WeaponArm(false,leftHold);
             else sailor.FreeArm(false);
         }
 

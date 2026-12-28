@@ -249,7 +249,8 @@ namespace PirateGame
         // Work in the holder's frame so the same shaft and grip travel
         // through the player's hands and the full-body watch animation.
         internal static (Vector3 head,Quaternion turn,Vector3 hold,float roll,float slide) RodMotion(
-            float t,bool longArm,Vector3 outward,Vector3 forward,Vector3 bore,Vector3 mouth,Vector3 track,float tipZ)
+            float t,bool longArm,Vector3 outward,Vector3 forward,Vector3 bore,Vector3 mouth,Vector3 track,float tipZ,
+            float scale=1)
         {
             // Two pulls on the long rod. Relax the outer fingers only
             // while the shaft rests in its pipes or the bore.
@@ -261,7 +262,7 @@ namespace PirateGame
             float roll=TurnFraction(t);
             float seat=Stroke(ReloadBeat.Ram,.727f)-Stroke(ReloadBeat.Lift,ReloadBeat.Lifted);
             float tamp=Ease(t,.729f,.74f)-Ease(t,.741f,ReloadBeat.Tamp);
-            float length=tipZ-(longArm ? .194f : .183f);
+            float length=scale*(tipZ-(longArm ? .194f : .183f));
             float half=.5f*length;
             var across=Vector3.ProjectOnPlane(outward+forward*.48f,bore).normalized;
             var turn=Quaternion.AngleAxis(roll*180,Vector3.Cross(bore,across));
@@ -323,7 +324,8 @@ namespace PirateGame
             var home=longArm ? root.localRotation : working;
             float reach=Ease(t,.009f,.059f)*(1-Ease(t,.963f,1));
             float back=Ease(t,.054f,.093f)+Ease(t,.922f,.966f);
-            var cockPoint=At(new(.033f,muzzle.y+.038f,.084f-.021f*back))+outward*.009f-Vector3.up*.01f;
+            Vector3 Hardware(float x,float y,float z)=>At(model.localPosition+model.localScale.x*new Vector3(x,y,z));
+            var cockPoint=Hardware(.033f,.114f,.084f-.021f*back)+outward*.009f-Vector3.up*.01f;
             if(longArm)
             {
                 var hinge=new Vector3(.03f,.015f,.071f);
@@ -366,7 +368,7 @@ namespace PirateGame
                 var axis=Quaternion.AngleAxis(-side*20*turnPaper,Vector3.forward)*
                     Quaternion.AngleAxis(180*(turnPaper-1),Vector3.right)*Vector3.up;
                 tip=Arc(tip,atPan+Vector3.up*.047f,lower,outward*.044f);
-                var lid=At(new(.033f,muzzle.y+.035f,.154f-.033f*Ease(t,.277f,.305f)));
+                var lid=Hardware(.033f,longArm ? .070f : .111f,.154f-.033f*Ease(t,.277f,.305f));
                 tip=Vector3.Lerp(tip,lid+outward*.037f,shut);
                 var pourAxis=(Vector3.up+outward*.136f-Vector3.forward*.12f).normalized;
                 axis=Vector3.Slerp(axis,pourAxis,lift);
@@ -399,7 +401,8 @@ namespace PirateGame
             float closed=0,slide=0,elbowLift=0;
             if(t>=.476f && t<=.948f)
             {
-                var (head,turn,hold,roll,sliding)=RodMotion(t,longArm,outward,Vector3.forward,bore,mouth,At(rodTip),rodTip.z);
+                var (head,turn,hold,roll,sliding)=RodMotion(t,longArm,outward,Vector3.forward,bore,mouth,At(rodTip),
+                    (rodTip.z-model.localPosition.z)/model.localScale.x,model.localScale.x);
                 var axis=turn*bore;
                 rammer.SetPositionAndRotation(root.parent.TransformPoint(head),root.parent.rotation*turn*root.localRotation);
                 float grab=Ease(t,.476f,ReloadBeat.Draw)*(1-Ease(t,ReloadBeat.Stowed,.948f));
