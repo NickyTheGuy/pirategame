@@ -320,12 +320,18 @@ namespace PirateGame.Shipwright
         struct GunTransfer
         {
             Vector3 corner,aisle;
+            int tightSide;
             bool rounding;
             internal bool Active { get; private set; }
             internal void Start(in GunLoading gun,bool leaving)
             {
                 corner=gun.AftCorner;
                 aisle=leaving ? gun.PushForward : default;
+                // Where the run-in reaches across the centreline, the gap
+                // between the two heels cannot accommodate a standing sailor.
+                float room=Vector3.Dot(corner,aisle);
+                tightSide=leaving && gun.Pirate && room<0 ? gun.Side : 0;
+                if(tightSide!=0) corner-=aisle*room;
                 rounding=Active=true;
             }
             internal void LeaveAisle()=>aisle=default;
@@ -338,8 +344,11 @@ namespace PirateGame.Shipwright
                     float along=Vector3.Dot(goal-corner,aisle);
                     var away=Vector3.Cross(Vector3.up,aisle);
                     float offset=Vector3.Dot(goal-corner,away);
-                    if(along<-.12f || Mathf.Abs(offset)>2.45f || Mathf.Abs(goal.y-corner.y)>.6f)
+                    if((tightSide==0 ? along<-.12f : Mathf.Abs(along)>1.42f) ||
+                        Mathf.Abs(offset)>2.45f || Mathf.Abs(goal.y-corner.y)>.6f)
                         aisle=default;
+                    else if(tightSide!=0)
+                        goal-=away*(tightSide*Mathf.Min(0,tightSide*offset));
                     else if(along>0)
                         goal-=aisle*along;
                 }

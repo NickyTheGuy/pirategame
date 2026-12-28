@@ -308,7 +308,12 @@ namespace PirateGame
                         float travel=pirate ? GunLoading.Jackal(Battery,0).Recoil : Range.Loading(Enemy,index).Recoil;
                         float rear=travel+(pirate ? 1.04f : .76f*g.scale);
                         // The working lane opens into the aisle past the rear wheel.
-                        if(k>=0) min=Mathf.Min(min,Mathf.Max(Mathf.Abs(p.z)-.86f,p.x-rear-.25f));
+                        if(k>=0)
+                        {
+                            float behind=p.x-rear;
+                            if(pirate) behind=Mathf.Min(behind,Battery.Centre(2).x-m.Root.localPosition.x-1.04f);
+                            min=Mathf.Min(min,Mathf.Max(Mathf.Abs(p.z)-.86f,behind-.25f));
+                        }
                         var eye=pivot+(pirate ? new Vector3(1.48f,1.44f,side*3.26f) : new Vector3(2.12f,3.78f,side*1.55f));
                         var at=pivot+new Vector3(1.75f,-.33f,side*.24f);
                         if(k==0 || k==8 || k==14 || k==25 || k==36)
