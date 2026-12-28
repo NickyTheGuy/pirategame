@@ -176,8 +176,8 @@ namespace PirateGame
             network = manager;
             if(manager.IsServer && UseWarships) Range.Deploy(PatrolChoice);
             network.OnConnectionEvent += Connection;
-            repairPreview = network.IsServer && HasFlag("-repairPreview");
             if(network.IsServer && HasFlag("-coverTest")) StartCoroutine(CoverServer());
+            repairPreview = network.IsServer && HasFlag("-repairPreview");
             if (network.IsServer) return;
             walkTest = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-walkTest");
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;

@@ -32,15 +32,15 @@ namespace PirateGame
                     {
                         var start=centre-dir;
                         float reach=2;
-                        var hit=Range.Cover.Trace(plan,~item.bit,start,dir,ref reach,out var normal);
+                        var hit=Range.JackalHull.Cover.Trace(plan,~item.bit,start,dir,ref reach,out var normal);
                         Verify(hit==(roll ? PistolSurface.Cloth : PistolSurface.Wood) && reach<1 &&
                             Vector3.Dot(dir,normal)<0,$"{key} {item.kind} face {dir} at {item.at} {hit} {reach}");
-                        uint result=Range.Cover.Smash(plan,~item.bit,start,centre+dir);
+                        uint result=Range.JackalHull.Cover.Smash(plan,~item.bit,start,centre+dir);
                         Verify(result==uint.MaxValue && !plan.Blocks(item.at,item.at,result),"broken "+key);
                     }
                     float span=2;
                     var gap=item.at+Vector3.up*item.scale*(rail ? .14f : 1.14f);
-                    Verify(Range.Cover.Trace(plan,~item.bit,gap-axis,axis,ref span,out _)==PistolSurface.Air,
+                    Verify(Range.JackalHull.Cover.Trace(plan,~item.bit,gap-axis,axis,ref span,out _)==PistolSurface.Air,
                         "clear sight past "+key+" "+item.kind);
                 }
             }

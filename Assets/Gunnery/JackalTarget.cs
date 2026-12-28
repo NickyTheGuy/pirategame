@@ -150,14 +150,15 @@ namespace PirateGame.Gunnery
 
         internal void Close()
         {
+            Cover.Close();
             foreach(var mesh in surfaces) Object.Destroy(mesh);
         }
 
-        readonly StoreCover cover;
+        internal readonly StoreCover Cover;
 
-        internal JackalTarget(Scene scene,StoreCover cover)
+        internal JackalTarget(Scene scene)
         {
-            this.cover=cover;
+            Cover=new StoreCover(scene);
             geometry = scene.GetPhysicsScene();
             var root = ShipFittings.Jackal();
             jackal=root.gameObject;
@@ -222,7 +223,7 @@ namespace PirateGame.Gunnery
 
         public void BreakStores(Vector3 a,Vector3 b,float start,float end)
         {
-            BrokenStores=cover.Smash(Stores,BrokenStores,Local(At(start),a),Local(At(end),b));
+            BrokenStores=Cover.Smash(Stores,BrokenStores,Local(At(start),a),Local(At(end),b));
         }
 
         public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact)

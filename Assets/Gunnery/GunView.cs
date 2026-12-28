@@ -461,6 +461,8 @@ namespace PirateGame.Gunnery
                 }
                 b.planks.Sync(state);
             }
+            if(session.Playing && session.DeckReady) DrawStores(deckView.ActiveStores,session.Range.JackalHull.BrokenStores);
+            foreach(var hit in storeHits) if(hit) hit.Draw(eyes.transform,sea);
         }
 
         Transform Part(string label,Transform parent,Vector3 pos,Vector3 size,string hex,bool round=false,
@@ -666,8 +668,6 @@ namespace PirateGame.Gunnery
             if (!session || !eyes) return;
             if (session.LocalGun != selected) ChangeView(session.LocalGun);
             DrawTargets();
-            if(session.Playing && session.DeckReady) DrawStores(deckView.ActiveStores,session.Range.JackalHull.BrokenStores);
-            foreach(var hit in storeHits) if(hit) hit.Draw(eyes.transform,session.Sea);
             bool active = session.Playing && !session.InMenu && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
             reticle.enabled = active && !session.FramingRevive && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;

@@ -152,7 +152,7 @@ namespace PirateGame.Gunnery
             }
             if(stores)
             {
-                var cover=Cover.Trace(JackalHull.Stores,JackalHull.BrokenStores,eye,aim,ref reach,out var face);
+                var cover=JackalHull.Cover.Trace(JackalHull.Stores,JackalHull.BrokenStores,eye,aim,ref reach,out var face);
                 if(cover!=PistolSurface.Air) { kind=cover; normal=face; }
             }
             // The four moving barrels aren't part of the stationary hull colliders.
@@ -182,7 +182,7 @@ namespace PirateGame.Gunnery
                 var line=Quaternion.Inverse(pose.rotation)*direction;
                 if(stores)
                 {
-                    var cover=Cover.Trace(Shipwright.StorePlan.Navy(brig.Code),brig.BrokenStores,
+                    var cover=JackalHull.Cover.Trace(Shipwright.StorePlan.Navy(brig.Code),brig.BrokenStores,
                         local,line,ref reach,out var face);
                     if(cover!=PistolSurface.Air)
                     {

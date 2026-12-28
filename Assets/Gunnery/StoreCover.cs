@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.IO;
 using PirateGame.Shipwright;
 using UnityEngine;
@@ -11,15 +10,17 @@ namespace PirateGame.Gunnery
     internal sealed class StoreCover
     {
         readonly PhysicsScene geometry;
+        readonly Mesh[] parts;
         readonly Bounds[] bounds;
         readonly int[] masks;
 
-        internal StoreCover(Scene scene,List<Mesh> owned)
+        internal StoreCover(Scene scene)
         {
             geometry=scene.GetPhysicsScene();
             using var file=new BinaryReader(new MemoryStream(DockModel.Unpack(DockModel.Source("DeckStores"))));
             int layers=file.ReadInt32(), size=file.ReadInt32(), kinds=file.ReadInt32();
             file.BaseStream.Position+=layers*size*size*4;
+            parts=new Mesh[kinds];
             bounds=new Bounds[kinds];
             masks=new int[kinds];
             for(int i=0;i<kinds;i++)
@@ -34,8 +35,7 @@ namespace PirateGame.Gunnery
                     file.BaseStream.Position+=vertices*20+indices*2;
                     continue;
                 }
-                var part=DeckStores.ReadPart(file);
-                owned.Add(part);
+                var part=parts[i]=DeckStores.ReadPart(file);
                 var faces=part.triangles;
                 int n=faces.Length;
                 System.Array.Resize(ref faces,2*n);
@@ -48,6 +48,11 @@ namespace PirateGame.Gunnery
                 bounds[i]=part.bounds;
                 masks[i]=1<<layer;
             }
+        }
+
+        internal void Close()
+        {
+            foreach(var part in parts) if(part) Object.Destroy(part);
         }
 
         bool Cast(in StorePlan.Item item,Vector3 start,Vector3 direction,float reach,float radius,

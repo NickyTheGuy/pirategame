@@ -19,7 +19,6 @@ namespace PirateGame.Gunnery
         readonly Scene scene;
         readonly PhysicsScene geometry;
         internal readonly JackalTarget JackalHull;
-        internal readonly StoreCover Cover;
 
         static int ShipLayer(int index) => 24 + index;
         static int SparLayer(int tier) => 16 + tier;
@@ -89,8 +88,7 @@ namespace PirateGame.Gunnery
                 surfaces[i,p] = new Mesh { name = cloth.name };
                 Recut(i,p,default);
             }
-            Cover = new StoreCover(scene,solids);
-            JackalHull = new JackalTarget(scene,Cover);
+            JackalHull = new JackalTarget(scene);
             Physics.SyncTransforms();
             Reset();
         }
@@ -456,7 +454,7 @@ namespace PirateGame.Gunnery
                 ref var brig=ref Brigs[i];
                 var d=a-brig.Centre(start);
                 if(d.x*d.x+d.z*d.z>52*52 || !brig.Visible(start)) continue;
-                brig.BrokenStores=Cover.Smash(StorePlan.Navy(brig.Code),brig.BrokenStores,
+                brig.BrokenStores=JackalHull.Cover.Smash(StorePlan.Navy(brig.Code),brig.BrokenStores,
                     Local(brig.At(start),a),Local(brig.At(end),b));
             }
         }
