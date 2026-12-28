@@ -2,11 +2,11 @@
 
 Open **Pirate Game → Journal hand** in Unity. Paste an entry in Manuscript, click a page to inspect it and click again for the full spread. Use **New seed** to rewrite the same entry. **Reset pen** restores the original hand. **View spread** hides the controls until you click or press Escape. The preview is temporary. Keep a copy of any writing you want to save.
 
-The editor starts with plain paper. The two optional texture fields accept a blank 3∶2 spread and the matching original for comparison. The local Mac proof includes both privately. The game, Escape background, title lettering and multiplayer state are unaffected.
+The editor starts with plain paper. The two optional texture fields accept a blank 3∶2 spread and the matching original for comparison. The local Mac proof includes both. Editing the preview leaves the game, Escape background, title lettering and multiplayer state unchanged.
 
 ## Decisions and review
 
-The director chose the fine, slanted writing in *Journal.jpeg* for body text and reserved King James for key titles. They supplied a second open book for the test. We used its ruled margins, line density and slope to check the writing. The disposable proof displays the supplied photo on **Reference** and draws fresh text on an imagegen-cleaned copy. Neither image is included here or cleared for redistribution. The sample log is fiction.
+The director chose the fine, slanted writing in [Journal.jpeg](Journal.jpeg) for body text and reserved King James for key titles. The [illustration references](illustration-references.md#journal-hand) include the second open book used to check ruled margins, line density and slope. The Mac proof displays that spread on **Reference** and draws fresh text on a blank copy prepared with ImageGen. The blank copy stays local. The sample log is fiction.
 
 The hand uses original cubic paths and simulated pen pressure. [Muse-CGH](https://github.com/MrVPlusOne/Muse-CGH) illustrates connecting and varying adjacent strokes. [Jitter](https://github.com/kako-jun/jitter) shows seeded shape variation. [Handwriting Synthesis](https://github.com/sjvasquez/handwriting-synthesis) demonstrates learned styles and neatness control. These are research references only. No third-party code, fonts, weights, generators or dependencies were added. The letterforms and sample were authored for this project.
 
