@@ -17,6 +17,29 @@ public sealed class PistolSling : MonoBehaviour {
     static readonly string[] replaced = {"Pistol-Frog","Captains-Baldric","Silver-Rosette","Broad-Crossbelt"};
     readonly Dictionary<Renderer,bool> overlaps = new();
     readonly SkinnedMeshRenderer[] models = new SkinnedMeshRenderer[5];
+    readonly Mesh[] patterns = new Mesh[5];
+    readonly Dictionary<string,SkinnedMeshRenderer> garments = new();
+    Matrix4x4 chestBind;
+    // The inspection mannequin can alternate several outfits every frame.
+    // A fitted mesh is immutable. Each renderer supplies its own bones and swing.
+    sealed class Cut {
+        public (Mesh pattern,float fit,string coat,string vest,string shirt,string apron) key;
+        public Mesh leather;
+        public int users;
+    }
+    static readonly List<Cut> cuts=new();
+    Cut fitted;
+    void ReleaseCut() {
+        if(fitted==null)return;
+        fitted.users--;
+        fitted=null;
+        // Keep a small working set for outfit changes. Never evict a worn cut.
+        if(cuts.Count<=12)return;
+        int i=cuts.FindIndex(c=>c.users==0);
+        if(i<0)return;
+        Destroy(cuts[i].leather);
+        cuts.RemoveAt(i);
+    }
     readonly Transform[] seats = new Transform[4];
     readonly Pose[,] rest = new Pose[5,4];
     readonly GameObject[,] pool = new GameObject[4,4];
@@ -25,7 +48,6 @@ public sealed class PistolSling : MonoBehaviour {
     float previousSwing = -1;
     static readonly float[] lowest = {0,1.012f,.946f,.915f,.876f};
     CrewWardrobe wearer;
-    float previousFit = -1;
     bool covered;
 
     static Transform Part(Transform parent,string id,Matrix4x4 local) {
@@ -52,16 +74,21 @@ public sealed class PistolSling : MonoBehaviour {
         foreach(string id in replaced)
             if(target.TryGetValue(id,out var t) && t.TryGetComponent<Renderer>(out var item)) overlaps.Add(item,false);
         var root=prefab.transform;
+        chestBind=root.worldToLocalMatrix*source["UpperChest"].localToWorldMatrix;
+        foreach(var part in w.GetComponentsInChildren<SkinnedMeshRenderer>(true)) garments[part.name]=part;
         leftKnee=target["LeftLowerLeg"];
         rightKnee=target["RightLowerLeg"];
         mount=Part(target["UpperChest"],"Pistol seats",source["UpperChest"].worldToLocalMatrix*root.localToWorldMatrix);
-        for(int i=0;i<4;i++) seats[i]=Part(mount,"Seat "+(i+1),Matrix4x4.identity);
+        for(int i=0;i<4;i++) {
+            seats[i]=Part(mount,"Seat "+(i+1),Matrix4x4.identity);
+            seats[i].localScale=Vector3.one*SlingLeather.Scale;
+        }
         for(int n=1;n<=4;n++) {
             var original=source["Tripo"+n].GetComponent<SkinnedMeshRenderer>();
             var part=Part(transform,original.name,root.worldToLocalMatrix*original.transform.localToWorldMatrix);
             var r=models[n]=part.gameObject.AddComponent<SkinnedMeshRenderer>();
             r.enabled=false;
-            r.sharedMesh=original.sharedMesh;
+            r.sharedMesh=patterns[n]=original.sharedMesh;
             r.sharedMaterials=original.sharedMaterials;
             r.bones=Array.ConvertAll(original.bones,b=>target[b.name]);
             r.rootBone=target[original.rootBone.name];
@@ -70,7 +97,7 @@ public sealed class PistolSling : MonoBehaviour {
             for(int j=0;j<n;j++) {
                 Vector3 Point(string tag)=>root.InverseTransformPoint(source[n+tag+j].position);
                 var grip=Point("Grip");
-                rest[n,j]=new Pose(grip,Quaternion.LookRotation(Point("Nose")-grip,Point("Sight")-grip));
+                rest[n,j]=new Pose(SlingLeather.Seat(grip),Quaternion.LookRotation(Point("Nose")-grip,Point("Sight")-grip));
             }
         }
         mount.gameObject.SetActive(false);
@@ -100,6 +127,10 @@ public sealed class PistolSling : MonoBehaviour {
         if(count>4)throw new ArgumentOutOfRangeException(nameof(word));
         word=(ushort)(word&((1<<(3+count*2))-1));
         bool changed=Capacity!=count;
+        if(changed && fitted!=null) {
+            Leather.sharedMesh=patterns[Capacity];
+            ReleaseCut();
+        }
         for(int j=0;j<4;j++) {
             int old=Grade(Appearance,j), next=Grade(word,j);
             if(old==next) continue;
@@ -137,17 +168,32 @@ public sealed class PistolSling : MonoBehaviour {
                              mount.InverseTransformPoint(rightKnee.position).y);
         float start=.589f+(lowest[Capacity]-.876f)*.66f;
         float swing=.47f*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(start,start+.230f,knee));
-        if(!force && tier==Tier && f==previousFit && Mathf.Abs(swing-previousSwing)<.00001f)return;
-        previousSwing=swing;
-        previousFit=f;
-        Tier=tier;
+        var worn=wearer.Worn;
+        worn.TryGetValue("Coat",out var coat);
+        worn.TryGetValue("Waistcoat",out var vest);
+        worn.TryGetValue("Shirt",out var shirt);
+        worn.TryGetValue("Apron",out var apron);
         var r=Leather;
-        for(int s=0;s<fits.Length;s++) {
-            if(fits[s]==null)continue;
-            int index=r.sharedMesh.GetBlendShapeIndex(fits[s]);
-            float weight=s%3!=tier ? 0 : s>=3 ? f : 1-f;
-            r.SetBlendShapeWeight(index,weight*100);
+        var key=(patterns[Capacity],f,coat,vest,shirt,apron);
+        if(fitted==null || fitted.key!=key) {
+            ReleaseCut();
+            foreach(var cut in cuts)if(cut.key==key && cut.leather){fitted=cut;break;}
+            if(fitted==null) {
+                var surface=new SlingLeather(r,chestBind);
+                surface.Add(garments[shirt??"Body"],f);
+                if(vest!=null)surface.Add(garments[vest],f);
+                if(coat!=null)surface.Add(garments[coat],f);
+                if(apron=="Pitch-Apron")surface.Add(garments[apron],f);
+                fitted=new Cut {key=key,leather=surface.Fit(patterns[Capacity],fits[tier],fits[tier+3],f)};
+            } else cuts.Remove(fitted);
+            cuts.Add(fitted);
+            fitted.users++;
+            r.sharedMesh=fitted.leather;
+            Tier=tier;
+            force=true;
         }
+        if(!force && Mathf.Abs(swing-previousSwing)<.00001f)return;
+        previousSwing=swing;
         float arc=Mathf.Sin(swing);
         r.SetBlendShapeWeight(r.sharedMesh.GetBlendShapeIndex("SwingSin"),100*arc);
         r.SetBlendShapeWeight(r.sharedMesh.GetBlendShapeIndex("SwingCos"),100*(1-Mathf.Cos(swing)));
@@ -163,6 +209,11 @@ public sealed class PistolSling : MonoBehaviour {
     void OnEnable(){if(wearer){RefreshVisibility();UpdateFit(true);}}
     void OnDisable(){if(wearer)RefreshVisibility();}
     void OnDestroy() {
+        ReleaseCut();
+        if(cuts.TrueForAll(c=>c.users==0)) {
+            foreach(var cut in cuts)if(cut.leather)Destroy(cut.leather);
+            cuts.Clear();
+        }
         if(mount)Destroy(mount.gameObject);
         foreach(var r in models)if(r)Destroy(r.gameObject);
         foreach(var m in paint)if(m)Destroy(m);
