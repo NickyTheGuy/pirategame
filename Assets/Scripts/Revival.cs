@@ -71,6 +71,7 @@ namespace PirateGame
             Casualty result=default;
             void Consider(ulong id,Vector3 feet,float yaw,CharacterHealth health)
             {
+                if(!OnJackal && doctor && crossing.Away(feet)) return;
                 if(!health.Dead || helper==id || health.FallenFor<1.5f || TreatedByOther(id,helper)) return;
                 var down=new Casualty(id,feet,yaw,health);
                 if(!doctor && !down.Nearby(from,Reach)) return;

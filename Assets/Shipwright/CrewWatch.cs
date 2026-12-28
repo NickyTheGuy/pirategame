@@ -63,6 +63,7 @@ namespace PirateGame.Shipwright
             internal ulong Id => CrewWatch.Id(home-1);
         }
         internal static ulong Id(int berth) => ulong.MaxValue-(ulong)(berth+1);
+        internal static int Berth(ulong id) => (int)(Id(0)-id);
         readonly Worker[] team;
         readonly uint[] lastShot;
         internal readonly WatchPose[] Poses;
@@ -131,7 +132,7 @@ namespace PirateGame.Shipwright
             w.pause=1.1f+i*.87f;
             w.blocked=0;
             w.routed=false;
-            if(deck && deck.OnJackal) deck.RejoinBoarding(i);
+            if(deck) deck.RejoinBoarding(i);
             var feet=Home(i);
             w.step=NearestStop(feet);
             Poses[i]=new WatchPose { Recruit=hand.Id, Feet=feet, Facing=i==0 ? 155 : -155, Health=hand.TransferHealth };
@@ -157,6 +158,7 @@ namespace PirateGame.Shipwright
         {
             battery.Release(w.Id);
             hull.Release(w.Id);
+            w.routed=false;
             w.section=w.gun=-1;
             ResetAim(w);
         }
@@ -370,7 +372,11 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Rejoin(int i) => team[i].step=NearestStop(Poses[i].Feet);
+        internal void Rejoin(int i)
+        {
+            team[i].routed=false;
+            team[i].step=NearestStop(Poses[i].Feet);
+        }
 
         internal void LeaveStation(int i)
         {

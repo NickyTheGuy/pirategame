@@ -117,11 +117,11 @@ namespace PirateGame
         internal static float Post(int i) => Lane+(i==0 ? -1.15f : 1.15f);
         internal static Vector3 Chain(int side,int i) => new(side*2.61f,.92f,Post(i));
         // The aft hand walks forward. The forward hand backs toward the bow.
-        internal static int CarrierEdge(int post) => post==0 ? -1 : 1;
+        internal static int CarrierEdge(int post) => post%2==0 ? -1 : 1;
         // Leave room for both shoulders if the captain follows immediately.
         internal const float PassingLane=.35f;
         internal float CaptainLane => CarrierEdge(CaptainPost)*PassingLane;
-        internal float WorkFacing(int post) => Stage==Phase.Lay ? (post==0 ? 0 : 180) : 90*Side;
+        internal float WorkFacing(int post) => Stage==Phase.Lay ? (post%2==0 ? 0 : 180) : 90*Side;
         internal Vector3 Station(int post) => new(Side*1.97f,Footing(Side*1.97f,Post(post)),Post(post));
         internal Vector3 WorkPosition(int post)
         {
@@ -153,7 +153,7 @@ namespace PirateGame
             Duration=duration;
         }
 
-        internal static bool Find(in Sailing.State s,PatrolRange range,out Boarding best)
+        internal static bool Find(in Sailing.State s,PatrolRange range,out Boarding best,BoardingRoutes routes=null)
         {
             best=default;
             float nearest=float.PositiveInfinity;
@@ -171,7 +171,11 @@ namespace PirateGame
                 var test=new Boarding { Ship=i,Side=across>0 ? 1 : -1,Ahead=dot>0 ? 1 : -1 };
                 var pose=test.Relative(new Ocean.Frame(s),b);
                 float span=0;
-                for(int j=0;j<2;j++)
+                if(routes!=null)
+                {
+                    if(!routes.InReach(test,pose,ref span)) continue;
+                }
+                else for(int j=0;j<2;j++)
                 {
                     var start=Chain(test.Side,j);
                     var end=pose.position+pose.rotation*test.Hook(j);
@@ -195,26 +199,28 @@ namespace PirateGame
 
         // The larger ship is the anchor. Pull the Jackal's waist to the open
         // entry between gun ports, preserving a clear strip of water for the board.
-        internal void Alongside(in PatrolBrig target,out Vector2 centre,out float heading)
+        internal void Alongside(in PatrolBrig target,out Vector2 centre,out float heading,BoardingRoutes routes=null)
         {
             heading=target.Heading+(Ahead<0 ? 180 : 0);
             var bow=PatrolBrig.Forward(heading);
             var right=new Vector2(bow.y,-bow.x);
-            centre=target.Position+bow*(Gate*Ahead-Lane)-right*(Side*(Beam+Rail+2.20f));
+            float rail=routes==null ? Rail : routes.Paths[routes.Paths.Length/2].rail;
+            centre=target.Position+bow*(routes?.Centre(this) ?? Gate*Ahead-Lane)-right*(Side*(Beam+rail+2.20f));
         }
     }
 
     // Player and hires always stay in Jackal coordinates. The enemy deck has
     // a changing elevation and slope in that frame, even with both ships stopped.
-    internal readonly struct BoardingDeck
+    internal readonly partial struct BoardingDeck
     {
         internal readonly Boarding Fight;
         readonly Pose pose;
         readonly Quaternion inverse;
         internal readonly Vector3 End;
-        internal BoardingDeck(Boarding fight,Ocean.Frame sea,in PatrolBrig brig)
+        internal BoardingDeck(Boarding fight,Ocean.Frame sea,in PatrolBrig brig,BoardingRoutes routes=null)
         {
             Fight=fight;
+            Routes=routes;
             pose=fight.Relative(sea,brig);
             inverse=Quaternion.Inverse(pose.rotation);
             End=pose.position+pose.rotation*fight.Far;
@@ -236,8 +242,8 @@ namespace PirateGame
             height=deckHeight+dy;
             return true;
         }
-        internal bool Away(Vector3 feet) => Fight.Bridged && feet.x*Fight.Side>1.48f &&
-            (feet.x*Fight.Side>DeckLayout.WidthAt(feet.z)-.49f || Mathf.Abs(feet.z-Boarding.Lane)<=Boarding.HalfWidth && feet.y>0);
+        internal bool Away(Vector3 feet) => Fight.Bridged && (Routes!=null ? FleetAway(feet) : feet.x*Fight.Side>1.48f &&
+            (feet.x*Fight.Side>DeckLayout.WidthAt(feet.z)-.49f || Mathf.Abs(feet.z-Boarding.Lane)<=Boarding.HalfWidth && feet.y>0));
 
         internal Vector3 Plank(float along) => Vector3.Lerp(Fight.Near,End,along);
 
@@ -245,24 +251,35 @@ namespace PirateGame
         // pitches. A footprint halfway across inherits half the displacement.
         internal Vector3 Carry(BoardingDeck previous,Vector3 p)
         {
-            if(!previous.Away(p) || p.x*Fight.Side<=Boarding.Rail) return p;
-            if(p.x*Fight.Side>=previous.End.x*Fight.Side) return Here(previous.There(p));
-            float t=Mathf.InverseLerp(Boarding.Rail,previous.End.x*Fight.Side,p.x*Fight.Side);
-            return p+t*(End-previous.End);
+            if(!previous.Away(p) || previous.Home(p)) return p;
+            int lane=previous.PathAt(p);
+            var end=previous.Far(lane);
+            if(p.x*Fight.Side>=end.x*Fight.Side) return Here(previous.There(p));
+            float t=Mathf.InverseLerp(previous.Near(lane).x,end.x,p.x);
+            return p+t*(Far(lane)-end);
         }
 
         // Meet the permanent steps at the rail and follow the inclined timber.
         internal bool Floor(Vector3 at,out float height)
         {
             height=0;
-            if(!Fight.Bridged || at.x*Fight.Side<Boarding.StepFoot) return false;
-            float x=at.x*Fight.Side;
-            float along=Mathf.InverseLerp(Boarding.Rail,End.x*Fight.Side,x);
-            var p=Plank(along);
-            if(x<End.x*Fight.Side && Mathf.Abs(at.z-p.z)<=Boarding.HalfWidth)
+            if(!Fight.Bridged) return false;
+            if(Routes!=null)
             {
-                height=x<Boarding.Rail ? Boarding.StepHeight(x) : p.y;
-                return true;
+                if(Ramp(at,out height)) return true;
+                if(at.x*Fight.Side<Far(PathAt(at)).x*Fight.Side) return false;
+            }
+            else
+            {
+                if(at.x*Fight.Side<Boarding.StepFoot) return false;
+                float x=at.x*Fight.Side;
+                float along=Mathf.InverseLerp(Boarding.Rail,End.x*Fight.Side,x);
+                var p=Plank(along);
+                if(x<End.x*Fight.Side && Mathf.Abs(at.z-p.z)<=Boarding.HalfWidth)
+                {
+                    height=x<Boarding.Rail ? Boarding.StepHeight(x) : p.y;
+                    return true;
+                }
             }
             var up=pose.rotation*Vector3.up;
             height=Vector3.Dot(pose.position-new Vector3(at.x,0,at.z),up)/up.y;

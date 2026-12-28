@@ -1,0 +1,238 @@
+using System.Collections;
+using PirateGame.Shipwright;
+using UnityEngine;
+using Phase=PirateGame.Boarding.Phase;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        IEnumerator FleetBoardTest()
+        {
+            Debug.Log("PG-Test fleet boarding");
+            yield return new WaitForSecondsRealtime(1);
+            var me=crew[LocalId];
+            int problems=0;
+            int Shelved() => cargo.Items.FindAll(b=>b.Data.Place==Stowage.Rack).Count;
+            void Hire()
+            {
+                Verify(Hands.Hire(Hands.Offers[0]),"boarder hire");
+                Watch.Sync(Hands,Battery,Hull);
+            }
+            void StepTo(Vector3 goal)
+            {
+                var feet=me.Pose.Feet;
+                deckWalk.Crossing=crossing;
+                for(int n=0;n<170;n++)
+                {
+                    var d=goal-feet;
+                    d.y=0;
+                    if(d.sqrMagnitude<.00016f) break;
+                    deckWalk.Step(ref feet,Vector3.ClampMagnitude(d/(DeckLayout.Speed*.02f),1),0,.02f,default);
+                }
+                if((goal-feet).sqrMagnitude>=.06f)
+                {
+                    Debug.LogError($"PG-Test walk failed T{PirateTier} from {me.Pose.Feet:F2} to {goal:F2} stopped {feet:F2}");
+                    StartAt(goal);
+                    problems++;
+                    return;
+                }
+                me.Pose.Feet=feet;
+            }
+            void StartAt(Vector3 at)
+            {
+                me.Pose.Feet=at;
+                deckWalk=new PirateWalk(Vessel,at.y,Outfit);
+            }
+            void Picture(string name,Vector3 eye,Vector3 look) =>
+                CrewPlaytest.Picture(view,"PG-Test-"+name,eye,look,1600);
+            for(int tier=2;tier<=9;tier++)
+            {
+                Range.Reset();
+                Enemy=new Gunnery.PatrolBattery();
+                sailing.Ship=default;
+                me.Health=default;
+                while(Hands.Roster.Count>0) Hands.Dismiss(Hands.Roster[0]);
+                Watch.Sync(Hands,Battery,Hull);
+                Shipyard.Toggle();
+                Verify(BoardPirate(tier),"switch before boarding T"+tier);
+                Shipyard.Menu.ChangeShip();
+                if(tier>2) Verify(Shelved()==6 && cargo.Items[0].Data.Feet==cargo.Berth(cargo.Items[0].Data.Slot),"cargo transfer");
+                cargo.Reset();
+                HideCargo();
+                int ship=2*((tier-2)%3);
+                int side=tier%2==0 ? -1 : 1;
+                Range.Brigs[ship].Position=new Vector2(side*14,0);
+                Range.Brigs[ship].Heading=tier%3==0 ? 180 : 0;
+                int required=tier<=4 ? 4 : tier<=7 ? 6 : 8;
+                Verify(gangways.Hands==required,"plank count");
+                for(int i=0;i<required-2;i++) Hire();
+                Verify(!ApplyGrapple(LocalId,false),"understaffed");
+                Hire();
+                StartAt(gangways.Paths[0].Station(-side,0));
+                Verify(!ApplyGrapple(LocalId,false),"missing captain");
+                var path=gangways.Paths[required/2-1];
+                StartAt(path.Station(side,1));
+                Verify(ApplyGrapple(LocalId,false) && fight.Paired && fight.Ship==ship,"paired order T"+tier);
+                Watch.Poses[berthAt[0]].Health.Damage(100);
+                Simulate(.02f);
+                Verify(!fight.Active && !WorkingCaptain(LocalId),"lost carrier");
+                for(int k=0;k<Watch.Poses.Length;k++) Watch.Poses[k].Health=default;
+                bool paired=tier%2==0;
+                if(!paired)
+                {
+                    Hire();
+                    if(tier==9) while(Hands.Roster.Count<Hands.Limit) Hire();
+                    StartAt(Vessel.spawn);
+                }
+                Verify(ApplyGrapple(LocalId,false) && fight.Paired==paired,"re-grapple");
+                Debug.Log($"PG-Test T{tier} muster {required} carriers, captain {paired}, target {ship}");
+                bool liftPicture=false;
+                for(int n=0;n<1500 && fight.Active && !fight.Bridged;n++)
+                {
+                    Simulate(.02f);
+                    if(tier==9 && !liftPicture && fight.Stage==Phase.Lay && fight.Clock>=1.4f)
+                    {
+                        liftPicture=true;
+                        aligned=false;
+                        yield return null;
+                        yield return new WaitForEndOfFrame();
+                        Picture("Lifting",new Vector3(1,5.5f,.18f),new Vector3(4,1,.18f));
+                    }
+                }
+                Verify(fight.Bridged && !WorkingCaptain(LocalId),$"muster T{tier} {fight.Stage} {fight.Clock}");
+                Simulate(.02f);
+                var guards=Range.Watch[ship];
+                for(int j=0;j<gangways.Paths.Length;j++)
+                {
+                    var a=gangways.Paths[j].Base(side);
+                    StartAt(a);
+                    StepTo(crossing.Near(j));
+                    StepTo(crossing.Far(j));
+                    StepTo(crossing.Entry(j));
+                    Verify(crossing.Away(me.Pose.Feet),"far deck");
+                    StepTo(crossing.Far(j));
+                    StepTo(crossing.Near(j));
+                    StepTo(a);
+                }
+                StartAt(Vessel.spawn);
+                for(int tick=0;tick<158;tick++)
+                {
+                    Simulate(.02f);
+                    if(tick==42 && (tier==2 || tier==6 || tier==9))
+                    {
+                        aligned=false;
+                        yield return null;
+                        yield return new WaitForEndOfFrame();
+                        var mid=(crossing.Near(0)+crossing.Far(gangways.Paths.Length-1))*.5f;
+                        Picture("Crossing"+tier,mid+new Vector3(0,7,-5),mid);
+                        if(tier==9) Picture("AllPlanks",mid+new Vector3(-side*1.1f,9.15f,0),mid);
+                    }
+                }
+                for(int j=0;j<required;j++) if(berthAt[j]>=0)
+                    Verify(advance[berthAt[j]]>=.95f || Watch.Poses[berthAt[j]].Health.Disabled,
+                        $"T{tier} carrier {j} progress {advance[berthAt[j]]}");
+                if(tier==9)
+                {
+                    for(int j=0;j<185 && !System.Array.Exists(guards,g=>g.Health.HP<100);j++) Simulate(.02f);
+                    Verify(System.Array.Exists(guards,g=>g.Health.HP<100),"boarding party attacks");
+                    Debug.Log("PG-Test live boarding hit on T9");
+                }
+                // As in the original loot trial, stage the end of the fight.
+                for(int j=0;j<guards.Length;j++) guards[j].Health.Damage(100);
+                me.Health=default;
+                Simulate(.02f);
+                Simulate(.02f);
+                Verify(fight.Stage==Phase.Victory && cargo.Items.Count==6,"victory");
+                int lane=gangways.Paths.Length-1;
+                var start=gangways.Paths[lane].Base(side);
+                StartAt(start);
+                var hold=new PrizeHold(fight.Tier);
+                var gate=crossing.Here(new Vector3(0,0,fight.Gate));
+                var aisle=crossing.Here(gangways.Aisle(fight));
+                StepTo(crossing.Near(lane));
+                StepTo(crossing.Far(lane));
+                StepTo(crossing.Entry(lane));
+                StepTo(aisle);
+                StepTo(gate);
+                StepTo(crossing.Here(hold.At(hold.Foot-.05f)));
+                var prize=cargo.Items[0];
+                Verify(ApplyCargo(LocalId,new CargoRequest {Id=prize.Data.Id,Revision=prize.Data.Revision}) && Carrying,"take");
+                StepTo(gate);
+                StepTo(aisle);
+                StepTo(crossing.Entry(lane));
+                StepTo(crossing.Far(lane));
+                StepTo(crossing.Plank(.5f,lane));
+                SetDown(prize,me.Pose.Feet,0);
+                Verify(prize.Data.Place==Stowage.Plank && (int)prize.Data.Feet.z==lane && ApplyCargo(LocalId,
+                    new CargoRequest {Id=prize.Data.Id,Revision=prize.Data.Revision}),"recover dropped crate");
+                StepTo(crossing.Near(lane));
+                StepTo(start);
+                // Go around the hatch, down our own steps and alongside the starboard rack.
+                float rim=tier==2 ? -4.788f : tier<6 ? -1.435f : .029f*Vessel.length;
+                float bottom=rim+(tier<6 ? 3.28f : 3.328f);
+                // Stay outside the raised forecastle stairs until abreast of the hatch.
+                float walkX=side*(tier>=8 ? 2.2f : 1.08f);
+                StepTo(new Vector3(walkX,0,start.z));
+                StepTo(new Vector3(walkX,0,rim-.2f));
+                StepTo(new Vector3(0,0,rim-.2f));
+                StepTo(new Vector3(0,cargo.Shelf.y,bottom+.12f));
+                StepTo(new Vector3(.68f,cargo.Shelf.y,bottom+.12f));
+                StepTo(new Vector3(.68f,cargo.Shelf.y,cargo.Shelf.z));
+                StepTo(new Vector3(Mathf.Max(.68f,cargo.Shelf.x-1),cargo.Shelf.y,cargo.Shelf.z));
+                Verify(ApplyCargo(LocalId,new CargoRequest {Id=prize.Data.Id,Revision=prize.Data.Revision,
+                    SetDown=true,AtRack=true}) && Shelved()==1,"rack");
+                if(tier==7)
+                {
+                    // Stage a second delivery left topside while the ships are still attached.
+                    var handoff=cargo.Items[1];
+                    Verify(cargo.Take(handoff,LocalId),"handoff");
+                    SetDown(handoff,start,0);
+                    Verify(cargo.DeckLoad()==handoff,"waiting deck load");
+                }
+                bool picture=false;
+                for(int tick=0;tick<3300 && Shelved()<6;tick++)
+                {
+                    Simulate(.02f);
+                    if(!picture && tier==9 && cargo.Items.Exists(b=>b.Held))
+                    {
+                        picture=true;
+                        for(int j=0;j<99;j++) Simulate(.02f);
+                        aligned=false;
+                        yield return null;
+                        yield return new WaitForEndOfFrame();
+                        var mid=(crossing.Near(0)+crossing.Far(gangways.Paths.Length-1))*.5f;
+                        Picture("Carrying",mid+new Vector3(0,5,-4),mid);
+                    }
+                }
+                if(Shelved()!=6)
+                {
+                    foreach(int b in berthAt) if(b>=0)
+                        Debug.Log($"PG-Test trip {b} {trips[b].Goal} returning {trips[b].Returning} progress {advance[b]} feet {Watch.Poses[b].Feet} health {Watch.Poses[b].Health.HP}");
+                }
+                Verify(Shelved()==6,$"T{tier} crew delivery {Shelved()}");
+                if(tier==7) Debug.Log("PG-Test crew recovered deck load before cast-off");
+                eyes.transform.position=me.Pose.Feet+Vector3.up*EyeHeight;
+                eyes.transform.LookAt(cargo.Berth(4)+Vector3.up*.24f);
+                Verify(UseCargo() && InventoryOpen && OpenCargo?.Data.Place==Stowage.Rack,"inspect stowed cargo T"+tier);
+                CloseInventory();
+                if(tier==9)
+                {
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    Picture("PrizeRack",cargo.Shelf+new Vector3(-2.8f,1.33f,.4f),cargo.Shelf+Vector3.up*.74f);
+                }
+                Verify(ApplyGrapple(LocalId,true),"recall");
+                for(int j=0;j<950 && fight.Active;j++) Simulate(.02f);
+                Verify(!fight.Active && !Range.Brigs[ship].Boarded && Shelved()==6,"release T"+tier);
+                Debug.Log($"PG-Test T{tier} passed {required/2} paths both ways, captain {paired}, player carry, plank drop, 6 prizes, recall");
+                yield return null;
+            }
+            Shipyard.Toggle();
+            Verify(BoardPirate(1) && Shelved()==6 && cargo.Shelf==PrizeCargo.Rack,"return to Jackal");
+            Verify(problems==0,"walking failures "+problems);
+            Debug.Log("PG-Test fleet boarding passed");
+            Application.Quit();
+        }
+    }
+}

@@ -162,7 +162,7 @@ namespace PirateGame
                 Debug.Log($"Muted player. Listener volume={AudioListener.volume}");
             }
             Range = new PatrolRange(healthDrill || splinterDrill || HasFlag("-musketTest") || HasFlag("-hitTest") || HasFlag("-mooredDrill") || HasFlag("-brigTest") ||
-                HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest"));
+                HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest") || HasFlag("-fleetBoard"));
             Range.JackalHull.CheckCrew = CheckCrew;
             Battery = new GunBattery(Range);
             Watch = new CrewWatch(this);
@@ -228,6 +228,7 @@ namespace PirateGame
             ResetRumView();
             if(firstPerson!=null) firstPerson.Root.gameObject.SetActive(false);
             cargo.Reset();
+            ConfigureBoarding(null);
             System.Array.Clear(trips,0,trips.Length);
             prizeStep=0;
             receivedShelves=false;
@@ -303,6 +304,7 @@ namespace PirateGame
                 crew[LocalId] = JoinDeck(LocalId);
                 Debug.Log("Solo voyage started");
                 if(view && HasFlag("-dockTest")) StartCoroutine(DockTest());
+                if(view && HasFlag("-fleetBoard")) StartCoroutine(FleetBoardTest());
                 if(view && HasFlag("-fleetService")) StartCoroutine(FleetServiceTest());
                 if (view && HasFlag("-floodDrill"))
                 {
@@ -638,7 +640,13 @@ namespace PirateGame
                 pose.Lowered = Mathf.MoveTowards(pose.Lowered, drop, dt * DeckLayout.CrouchDrop / DeckLayout.CrouchSeconds);
                 if (!OnJackal)
                 {
+                    deckWalk.Crossing=crossing;
                     deckWalk.Step(ref pose.Feet,direction,input.Buttons,dt,sailor.Health.StepMelee(dt,Melee.Knockback));
+                    if(crossing.Away(pose.Feet))
+                    {
+                        Hull.Release(entry.Key);
+                        continue;
+                    }
                     if((input.Buttons & HullDamage.Drill)!=0) Drill(pose.Feet);
                     sailor.Input.Buttons &= unchecked((byte)~HullDamage.Drill);
                     mending |= Range.JackalHull.NearMast(pose.Feet) && (input.Buttons & HullDamage.Repair)!=0;
@@ -900,7 +908,7 @@ namespace PirateGame
                 }
             }
             if (eyes) InventoryInput();
-            if(OnJackal && eyes && !InMenu && !Shipyard.IsOpen && !atStation && LocalGun<0 && !Hull.Lost &&
+            if(eyes && !InMenu && !Shipyard.IsOpen && !atStation && LocalGun<0 && !Hull.Lost &&
                 !LocalHealth.Disabled && Application.isFocused && Keyboard.current!=null &&
                 Keyboard.current.gKey.wasPressedThisFrame) OrderGrapple();
             if (!helmTest) command.Move = Vector2.zero;
@@ -1020,7 +1028,7 @@ namespace PirateGame
                 }
                 DrawSteel();
                 ShowRevives();
-                if(OnJackal) DrawCargo();
+                DrawCargo();
                 if(practiceModel!=null) Reactions.Observe(practiceModel,Range.Practice[0].Health,true);
                 for(int i=0;i<Watch.Poses.Length;i++)
                 {

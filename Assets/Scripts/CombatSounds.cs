@@ -79,7 +79,7 @@ namespace PirateGame
                 steel.Clash(at,parry,eyes.transform.rotation);
             }
             if(!Melee.Hitstop || !fight.Active) return;
-            if(cue is CombatCue.Cut or CombatCue.BlockedCut && (uint)attacker<Shipwright.Crew.Capacity)
+            if(cue is CombatCue.Cut or CombatCue.BlockedCut && (uint)attacker<Watch.Poses.Length)
             {
                 var model=displayHands.Body(attacker);
                 if(model!=null) model.Impact=new MeleeImpact(cue==CombatCue.BlockedCut,1);

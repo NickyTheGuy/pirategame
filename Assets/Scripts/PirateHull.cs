@@ -22,6 +22,13 @@ namespace PirateGame
         public Vector3[] cannons, rooms;
         public float quarter, forecastle, stern, belly;
 
+        // Clear of the fitted bays and the foot of the companionway.
+        internal int Planks => tier==1 ? 1 : tier<=4 ? 2 : tier<=7 ? 3 : 4;
+        internal Vector3 Shelf => tier switch {
+            2=>new(1.34f,-2.49f,-4.59f), 3=>new(1.6f,-2.49f,-2.04f),
+            4=>new(1.94f,-2.49f,2.56f), 5=>new(2.26f,-2.49f,2.72f),
+            6=>new(2.72f,-2.49f,-.5f), 7=>new(2.57f,-2.49f,-.46f),
+            8=>new(3.14f,-2.49f,3.54f), _=>new(3.86f,-2.49f,4.54f) };
         internal float QuarterHeight => tier==9 ? helm.y*.5f : helm.y;
         internal Vector3 Wheel => helm+Vector3.forward*.683f;
         internal bool Near(Vector3 feet) => Mathf.Abs(feet.y-helm.y)<.05f &&
@@ -53,6 +60,7 @@ namespace PirateGame
         readonly PirateHull hull;
         readonly Shipwright.FleetFit fit;
         readonly float q, hatch, foot, command;
+        internal BoardingDeck Crossing;
         float floor, vertical;
         byte pressed;
         internal PirateWalk(PirateHull ship,float? landing=null,Shipwright.FleetFit fittings=null)
@@ -92,6 +100,8 @@ namespace PirateGame
             if (y<0)
             {
                 if (z<-(hull.tier==6 ? .334f : .357f)*hull.length+.48f || z>hull.length*.355f-.48f) return false;
+                var rack=hull.Shelf;
+                if(Mathf.Abs(z-rack.z)<1.54f && Mathf.Abs(x-rack.x)<.61f) return false;
                 for(int i=0;i<hull.rooms.Length;i++)
                 {
                     if(fit?.Room(i)==Shipwright.Part.Empty) continue;
@@ -113,6 +123,22 @@ namespace PirateGame
 
         void Move(ref Vector3 p,float x,float z)
         {
+            var span=Crossing;
+            if(span.Fight.Bridged)
+            {
+                var next=new Vector3(x,0,z);
+                bool away=span.Away(new Vector3(p.x,floor,p.z));
+                if(span.Fight.Recalling && span.Home(p) && !span.Home(next)) return;
+                if((away || Mathf.Abs(floor)<.02f) && span.Floor(next,out float landing))
+                {
+                    if(Mathf.Abs(landing-floor)>.36f) return;
+                    p.x=x;
+                    p.z=z;
+                    floor=landing;
+                    return;
+                }
+                if(away && (!span.Home(p) || Mathf.Abs(floor)>.28f)) return;
+            }
             float y=Height(x,z);
             if(!Clear(x,z,y)) return;
             p.x=x;
@@ -127,7 +153,9 @@ namespace PirateGame
             pressed=buttons;
             float factor=crouch ? DeckLayout.CrouchFactor : (buttons & DeckLayout.Sprint)!=0 ? DeckLayout.SprintFactor : 1;
             var delta=direction*(dt*DeckLayout.Speed*factor)+impulse;
-            bool grounded=p.y<=floor+.001f;
+            bool riding=Crossing.Away(p);
+            if(riding && Crossing.Floor(p,out float surface)) floor=surface;
+            bool grounded=p.y<=floor+.001f || riding && vertical==0;
             Move(ref p,p.x+delta.x,p.z);
             Move(ref p,p.x,p.z+delta.z);
             if(grounded)
@@ -137,6 +165,7 @@ namespace PirateGame
             }
             vertical-=20*dt;
             p.y=Mathf.Max(floor,p.y+vertical*dt);
+            if(p.y==floor) vertical=0;
         }
     }
 }

@@ -204,7 +204,7 @@ namespace PirateGame.Shipwright
 
         void FleetStep(Crew crew,HullDamage hull,Inventory stores,GunBattery battery,PatrolRange range,Ocean.Frame frame,float dt)
         {
-            if(frame.Time>=planAt)
+            if(!deck.BoardingActive && frame.Time>=planAt)
             {
                 planAt=frame.Time+.48f;
                 AssignGuns(battery,range,frame);
@@ -219,11 +219,31 @@ namespace PirateGame.Shipwright
                 p.Action=TaskAtSea.Ready;
                 if(p.Health.Disabled)
                 {
-                    p.Health.Step(dt);
+                    var delta=p.Health.Step(dt);
+                    if(deck.BoardingActive) deck.ShoveHire(i,delta);
                     p.Action=TaskAtSea.Stunned;
                     p.Aid=default;
                     continue;
                 }
+                if(deck.BoardingActive)
+                {
+                    if(deck.Carrier(i))
+                    {
+                        if(!deck.FetchDeckLoad(i,dt)) deck.BoardingDuty(i,dt);
+                        continue;
+                    }
+                    if((hull.Leaks>0 || hull.Water>0) && w.order==Duty.Shipwright)
+                    {
+                        FleetRepair(i,hand,hull,stores,dt);
+                        continue;
+                    }
+                    if(hand.Specialty==Duty.Surgeon && deck.TendCrew(i,dt)) continue;
+                    hull.Release(w.Id);
+                    w.section=-1;
+                    Travel(i,FleetHome(i),dt);
+                    continue;
+                }
+                if(deck.FinishDelivery(i,dt) || deck.FetchDeckLoad(i,dt)) continue;
                 if(hand.Specialty==Duty.Surgeon && deck.TendCrew(i,dt)) continue;
                 if(w.order==Duty.Gunner && w.gun>=0)
                 {

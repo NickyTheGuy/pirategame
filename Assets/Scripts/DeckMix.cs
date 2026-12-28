@@ -124,7 +124,7 @@ namespace PirateGame
                 track.Distance-=stride;
                 float pitch=1+((++track.Count*3)%7-3)*.019f;
                 float across=feet.x*deck.Fight.Side;
-                bool plank=deck.Fight.Bridged && across>Boarding.Rail && across<deck.End.x*deck.Fight.Side;
+                bool plank=deck.Fight.Bridged && !deck.Home(feet) && across<deck.Far(deck.PathAt(feet)).x*deck.Fight.Side;
                 bool below=(deck.Away(feet) && !plank ? deck.There(feet).y : feet.y)<-.8f;
                 string step=plank ? "Plank" : below ? "Hollow" : (track.Count%4) switch
                 {
@@ -197,7 +197,7 @@ namespace PirateGame
                 var f=d.fight;
                 previous=deck;
                 // Feet are in simulation space, independent of camera smoothing.
-                deck=f.Bridged ? new BoardingDeck(f,d.AuthorityFrame,d.Range.Brigs[f.Ship]) : default;
+                deck=f.Bridged ? new BoardingDeck(f,d.AuthorityFrame,d.Range.Brigs[f.Ship],d.gangways) : default;
                 if(hands.Length!=d.Watch.Poses.Length)
                 {
                     // A smaller crew can leave the last speaker in reserve.

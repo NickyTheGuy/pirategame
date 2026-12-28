@@ -32,14 +32,14 @@ namespace PirateGame
                 return Stalled>(Goal>=Stop.Board || ToHatch ? 4f : 1.5f);
             }
         }
-        readonly Trip[] trips=new Trip[Crew.Capacity];
+        Trip[] trips=new Trip[Crew.Capacity];
 
         void BeginCargo()
         {
             cargo.Board(fight.Ship,Range.Brigs[fight.Ship].Generation);
             for(int i=0;i<trips.Length;i++)
             {
-                trips[i]=new Trip { Goal=advance[i]>=1 ? Stop.Gate : Stop.Board, Pause=i*.66f };
+                trips[i]=new Trip { Goal=advance[i]>=1 ? Stop.Gate : Stop.Board, Pause=(OnJackal ? i : Mathf.Max(0,postOf[i]))*.66f };
                 if(advance[i]==0) Watch.Rejoin(i);
             }
         }
@@ -66,7 +66,7 @@ namespace PirateGame
                 trip.Pickup=0;
                 return false;
             }
-            if(trips[1-i].Pickup!=0) return false;
+            for(int j=0;j<trips.Length;j++) if(i!=j && trips[j].Pickup!=0) return false;
             var box=cargo.DeckLoad();
             if(box==null)
             {
@@ -84,7 +84,7 @@ namespace PirateGame
             var goal=box.Data.Feet;
             if(!trip.NearPickup)
             {
-                if(Watch.WalkLane(i,goal,dt)) return true;
+                if(OnJackal ? Watch.WalkLane(i,goal,dt) : Watch.Travel(i,goal,dt)) return true;
                 trip.NearPickup=true;
             }
             if((goal-hand.Feet).sqrMagnitude>.65f*.65f)
@@ -187,10 +187,10 @@ namespace PirateGame
 
         bool StoreWithinReach(Parcel box,Vector3 feet)
         {
-            if(!PrizeCargo.ByRack(feet)) return false;
+            if(!cargo.NearShelf(feet)) return false;
             cargo.ReserveNearest(box,feet);
             if(box.Data.Slot>=PrizeCargo.Shelves ||
-                Mathf.Abs(PrizeCargo.Stowed(box.Data.Slot).z-feet.z)>.8f) return false;
+                Mathf.Abs(cargo.Berth(box.Data.Slot).z-feet.z)>.8f) return false;
             cargo.Stow(box);
             return true;
         }
@@ -222,6 +222,23 @@ namespace PirateGame
         }
 
         internal bool OnCargoRoute(int i) => fight.Stage==Boarding.Phase.Victory && trips[i].Goal<Stop.Board;
+
+        void DeliverFleet(int i,Parcel box,float dt)
+        {
+            int slot=box.Data.Slot;
+            var target=cargo.Berth(slot);
+            bool down=slot<PrizeCargo.Shelves;
+            if(down) target=new Vector3(cargo.Shelf.x-.98f,cargo.Shelf.y,target.z);
+            if(Watch.Travel(i,target,dt*.55f)) return;
+            ref var hand=ref Watch.Poses[i];
+            if((hand.Feet-target).sqrMagnitude>.9f || down && !cargo.NearShelf(hand.Feet))
+                cargo.LeaveOnDeck(box,hand.Feet);
+            else cargo.Stow(box);
+            hand.Facing=Bearing(box.Data.Feet-hand.Feet);
+            RejoinBoarding(i);
+            Watch.Rejoin(i);
+            trips[i].Pause=.45f;
+        }
 
         void FinishStowing(int i,Parcel box,bool upstairs)
         {
@@ -277,6 +294,12 @@ namespace PirateGame
             }
             if(trip.Pause>0) { trip.Pause-=dt; return; }
             bool sprint=OnRepairs(i) && box==null;
+            if(!OnJackal && trip.Goal<Stop.Board)
+            {
+                if(box!=null) DeliverFleet(i,box,dt);
+                else RejoinBoarding(i);
+                return;
+            }
             if(trip.Goal==Stop.Board)
             {
                 trip.ChangedLane=false;
@@ -287,7 +310,8 @@ namespace PirateGame
                 }
                 if(!trip.Returning && advance[i]==0 && WaitingCargo()==null)
                 {
-                    WalkTo(i,new Vector3(1.18f*fight.Side,0,-1.35f-i*.81f),dt);
+                    if(OnJackal) WalkTo(i,new Vector3(1.18f*fight.Side,0,-1.35f-i*.81f),dt);
+                    else Watch.Travel(i,Watch.Home(i),dt);
                     return;
                 }
                 Cross(i,trip.Returning ? -dt : dt,sprint);
@@ -312,9 +336,22 @@ namespace PirateGame
             }
             int slot=box?.Data.Slot ?? 0;
             var target=Waypoint(i,trip.Goal,slot,trip.AfterCastOff==0 ? fight.Side : trip.AfterCastOff);
+            // Keep to the prize's outer aisle until level with the chosen bridge.
+            if(!OnJackal && trip.Goal is Stop.Entry or Stop.Gate)
+            {
+                var at=crossing.There(p.Feet);
+                var entry=gangways.Entry(fight,PathFor(i));
+                bool outward=trip.Goal==Stop.Gate && !trip.Returning && Mathf.Abs(at.z-fight.Gate)>Boarding.HalfWidth;
+                bool inward=trip.Goal==Stop.Entry && trip.Returning && Mathf.Abs(at.x-entry.x)>.12f;
+                if(outward || inward)
+                {
+                    WalkTo(i,crossing.Here(new Vector3(entry.x,0,fight.Gate)),dt);
+                    return;
+                }
+            }
             // Sidestep on the slope when a sailor occupies just one
             // landing. Commit to the new lane until clear of the hatch.
-            if((trip.Goal is Stop.Stair or Stop.Rim or Stop.Hatch) && !trip.ChangedLane &&
+            if(OnJackal && (trip.Goal is Stop.Stair or Stop.Rim or Stop.Hatch) && !trip.ChangedLane &&
                 (p.Feet-target).sqrMagnitude<1 && Blocked(id,target,target))
             {
                 var other=new Vector3(-target.x,target.y,target.z);
@@ -335,7 +372,7 @@ namespace PirateGame
                 trip.ToHatch=false;
                 trip.BestDistance=trip.Stalled=0;
             }
-            if(box!=null && trip.BlockedByTraffic(Vector3.Distance(p.Feet,target),dt))
+            if(OnJackal && box!=null && trip.BlockedByTraffic(Vector3.Distance(p.Feet,target),dt))
             {
                 BlockedDelivery(i,box);
                 return;

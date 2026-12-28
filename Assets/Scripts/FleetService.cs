@@ -32,6 +32,8 @@ namespace PirateGame
             Hull.Release(LocalId);
             foreach(var p in Watch.Poses)
                 if(Hands.Find(p.Recruit) is Hand hand) hand.TransferHealth=p.Health;
+            for(int i=0;i<trips.Length;i++) EndDelivery(i);
+            ConfigureBoarding(next);
             sailing.Hull=next;
             int tier=PirateTier;
             if(next!=null) plans[tier]??=new FleetFit(next);

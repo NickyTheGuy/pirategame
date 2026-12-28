@@ -39,12 +39,13 @@ namespace PirateGame.Shipwright
                 c.Box(left,y+18,44,25,aboard ? Mint : Ink);
                 c.Text(left+22,y+30,16,"T"+ship.tier,Paper,true,true);
                 c.Text(left+53,y+31,15,ship.guns+" guns   /   "+ship.hires+" hires",Gold,true);
-                c.Text(left,y+69,25,ship.title,Ink,true,false,true);
-                c.Text(left,y+96,16,ship.kind,Muted);
-                c.Line(left,y+115,x+407,y+115,1,Edge);
-                c.Text(left,y+134,16,ship.length.ToString("0.#",CultureInfo.InvariantCulture)+" m    /    "+
+                c.Text(left,y+59,25,ship.title,Ink,true,false,true);
+                c.Text(left,y+83,16,ship.kind,Muted);
+                c.Line(left,y+100,x+407,y+100,1,Edge);
+                c.Text(left,y+117,16,ship.length.ToString("0.#",CultureInfo.InvariantCulture)+" m    /    "+
                     ship.speed.ToString("0.#",CultureInfo.InvariantCulture)+" m/s",Ink,true);
-                c.Text(left,y+171,17,aboard ? "CURRENT SHIP" : "Board ship  ›",aboard ? Mint : Gold,true);
+                c.Text(left,y+140,15,ship.Planks+(ship.Planks==1 ? " plank" : " planks")+"   /   "+2*ship.Planks+" carriers",Muted,true);
+                c.Text(left,y+174,17,aboard ? "CURRENT SHIP" : "Board ship  ›",aboard ? Mint : Gold,true);
             }
         }
     }

@@ -118,7 +118,7 @@ namespace PirateGame
         void InventoryInput()
         {
             if(InventoryOpen && (Carrying || StationLocked || (ChestOpen && !InReachOfChest(LocalFeet)) ||
-                inspecting!=0 && (!PrizeCargo.ByRack(LocalFeet) || OpenCargo?.Data.Place!=Stowage.Rack))) CloseInventory();
+                inspecting!=0 && (!cargo.NearShelf(LocalFeet) || OpenCargo?.Data.Place!=Stowage.Rack))) CloseInventory();
             var keys=Keyboard.current;
             var mouse=Mouse.current;
             if(keys!=null && Application.isFocused && !paused && !StationLocked && !Shipyard.IsOpen)
@@ -129,7 +129,7 @@ namespace PirateGame
                     else OpenInventory(false);
                 }
                 else if(!InventoryOpen && (keys.eKey.wasPressedThisFrame || (!WeaponDrawn && mouse?.leftButton.wasPressedThisFrame==true))
-                    && UnityEngine.Cursor.lockState==CursorLockMode.Locked && !FocusedRevive && (!OnJackal || !UseCargo()) && FocusedChest)
+                    && UnityEngine.Cursor.lockState==CursorLockMode.Locked && !FocusedRevive && !UseCargo() && FocusedChest)
                     OpenInventory(true);
                 for(int i=0;i<Inventory.Keys;i++)
                     if(keys[Key.Digit1+i].wasPressedThisFrame)
