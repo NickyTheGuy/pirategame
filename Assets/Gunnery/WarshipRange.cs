@@ -205,6 +205,8 @@ namespace PirateGame.Gunnery
         {
             var line=Watch[ship];
             var plan=Brigs[ship].Plan;
+            var stores=StorePlan.Navy(Brigs[ship].Code);
+            uint broken=Brigs[ship].BrokenStores;
             // Centre the search on the crossing. Anchor the first cell to
             // the feet so the first step cannot clip a corner on a mast.
             int col=Width/2+Mathf.RoundToInt(from.x/Pitch);
@@ -239,14 +241,15 @@ namespace PirateGame.Gunnery
                 {
                     int j=k+step;
                     if(j<0 || j>=Cells || viaGun[j]!=-1 || Mathf.Abs(k%Width-j%Width)>1) continue;
-                    if(!plan.Floor(Cell(j),out float y) || Mathf.Abs(y-from.y)>.02f)
+                    if(!plan.Floor(Cell(j),out float y,broken:broken) || Mathf.Abs(y-from.y)>.02f)
                     {viaGun[j]=-2;continue;}
+                    if(stores.Blocks(Cell(k),Cell(j),broken)) continue;
                     viaGun[j]=k;
                     openGun[end++]=j;
                 }
             }
             if(last<0) return;
-            if(plan.Floor(goal,out float floor) && Mathf.Abs(floor-from.y)<.02f) path.Add(goal);
+            if(plan.Floor(goal,out float floor,broken:broken) && Mathf.Abs(floor-from.y)<.02f) path.Add(goal);
             for(int k=last;k!=source;k=viaGun[k])
                 if(k==last || path.Count==0 ||
                     Vector3.Cross(Cell(k)-Cell(viaGun[k]),path[path.Count-1]-Cell(k)).sqrMagnitude>.00001f)
