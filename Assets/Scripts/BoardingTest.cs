@@ -228,7 +228,7 @@ namespace PirateGame
             // Same-host replay. Record the frame after both the crew and the
             // board have rendered. Avoid the stall from synchronous screenshots.
             var trace=!solo && view && HasFlag("-boardingSync") ?
-                new System.Text.StringBuilder("utcMs,stage,source,shown,x,y,z,gripMeters\n") : null;
+                new System.Text.StringBuilder("utcMs,stage,source,shown,x,y,z,gripMeters,transitMs\n") : null;
             float previous=0;
             int grips=0;
             while(Time.realtimeSinceStartup<deadline)
@@ -261,7 +261,7 @@ namespace PirateGame
                         grips++;
                     }
                     long now=System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    trace.AppendLine(System.FormattableString.Invariant($"{now},{shown.Stage},{fight.Clock:F4},{shown.Clock:F4},{p.x:F4},{p.y:F4},{p.z:F4},{gap:F5}"));
+                    trace.AppendLine(System.FormattableString.Invariant($"{now},{shown.Stage},{fight.Clock:F4},{shown.Clock:F4},{p.x:F4},{p.y:F4},{p.z:F4},{gap:F5},{boardingTransit*1000:F1}"));
                 }
                 if(operatorView && !ordered && sailing.Ship.Seconds>1 && InRangeSide==drillSide &&
                     captain.Pose.Feet.x*drillSide>1.4f && CrewReady && WatchReady(0))

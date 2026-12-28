@@ -37,17 +37,27 @@ namespace PirateGame
         float boardingTransit;
         internal Boarding ActionAboard => solo || !Playing ? fight : presented;
 
-        void ReceiveBoarding(FastBufferReader reader)
+        bool TimingBoarding => fight.Active && !fight.Bridged;
+        static uint ClockMillis => unchecked((uint)(long)(Time.realtimeSinceStartupAsDouble*1000));
+
+        // The transport's last reliable acknowledgement can predate the order.
+        // Measure the path used by the poses instead. Each client reads only
+        // its own echo, with the server's wait for the next snapshot removed.
+        void ReadBoardingTiming(FastBufferReader reader,int count,int local)
         {
-            var prior=fight;
-            reader.ReadValueSafe(out fight);
-            boardingMoving=prior.Stage==fight.Stage && prior.Ship==fight.Ship && fight.Clock>prior.Clock;
-            if(!fight.Active || fight.Bridged) return;
-            // Spend up to one update of the smoothing buffer on time already
-            // spent in transit. Never predict beyond the authoritative sample.
-            var transport=network.NetworkConfig.NetworkTransport;
-            float transit=Mathf.Min(.04f,.0005f*transport.GetCurrentRtt(NetworkManager.ServerClientId));
-            boardingTransit=prior.Active ? Mathf.Lerp(boardingTransit,transit,.15f) : transit;
+            if(!TimingBoarding)
+            {
+                boardingTransit=0;
+                return;
+            }
+            if(local<0 || !reader.TryBeginRead(count*sizeof(uint))) return;
+            reader.Seek(reader.Position+local*sizeof(uint));
+            reader.ReadValueSafe(out uint sent);
+            uint elapsed=unchecked(ClockMillis-sent);
+            if(sent==0 || elapsed>1000) return;
+            // Spend at most one update of the smoothing buffer on transit.
+            float transit=Mathf.Min(.04f,.0005f*elapsed);
+            boardingTransit=Mathf.Lerp(boardingTransit,transit,.2f);
         }
 
         void PresentBoarding()
