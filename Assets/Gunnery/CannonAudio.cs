@@ -115,8 +115,15 @@ namespace PirateGame.Gunnery
             internal void Impact(Transform parent, Ocean.Frame sea, Vector3 listener,
                 in GunBattery.State state, bool skip, int index)
             {
-                bool wood=!skip && state.Impact==GunCycle.Impact.Wood;
-                if(!skip && !wood && state.Impact!=GunCycle.Impact.Water) return;
+                var (name,level) = skip ? ("SeaSkim",.42f) : state.Impact switch
+                {
+                    GunCycle.Impact.Wood=>("HullCrack",.72f),
+                    GunCycle.Impact.Water=>("SeaPlunge",.65f),
+                    GunCycle.Impact.Canvas=>("Tear",.48f),
+                    GunCycle.Impact.Spar=>("Spar",.59f),
+                    _=>(null,0f)
+                };
+                if(name==null) return;
                 var point=skip ? state.SkipPoint : state.Position;
                 var local=sea.ToDeck(point);
                 float distance=Vector3.Distance(local,listener);
@@ -131,10 +138,10 @@ namespace PirateGame.Gunnery
                 }
                 if(skip) glance=point; else contact=point;
                 voice.transform.position=local;
-                voice.clip=bank.clips[skip ? "SeaSkim" : wood ? "HullCrack" : "SeaPlunge"];
+                voice.clip=bank.clips[name];
                 voice.pitch=.95f+.023f*((state.Shot+3*index)%5);
                 float force=Mathf.Clamp01(state.Velocity.magnitude/GunCycle.Speed);
-                voice.volume=(skip ? .42f : wood ? .72f : .65f)*Mathf.Lerp(.65f,1,force)
+                voice.volume=level*Mathf.Lerp(.65f,1,force)
                     *Mathf.InverseLerp(range,90,distance);
                 if(distance<10) voice.Play();
                 else voice.PlayDelayed(distance/343f);

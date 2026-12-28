@@ -59,6 +59,7 @@ namespace PirateGame
             Hull.Release(id);
             sailor.Input.Move = Vector2.zero;
             sailor.Input.Buttons = 0;
+            sailor.Pose.Lowered = 0;
         }
 
         void ReadHelm()
@@ -81,6 +82,8 @@ namespace PirateGame
                     elevation = Mathf.Clamp(elevation - delta.y, 7, 58);
                     if (keys.wKey.wasPressedThisFrame) OrderHelm(Order.Raise);
                     if (keys.sKey.wasPressedThisFrame) OrderHelm(Order.Lower);
+                    if (keys.digit0Key.wasPressedThisFrame || keys.numpad0Key.wasPressedThisFrame)
+                        OrderHelm(Order.Anchor);
                     steer = keys.spaceKey.isPressed ? 2 : (keys.dKey.isPressed ? 1 : 0) - (keys.aKey.isPressed ? 1 : 0);
                 }
             }

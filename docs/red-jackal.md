@@ -2,22 +2,42 @@
 
 Use the Bootstrap scene or the Windows client, then choose Singleplayer. The player starts between the aft guns and the steps. Turn around to climb to the wheel. To go below, walk forward around the mast to either side of the hatch. Drop into the opening near the mast or walk down from the bow end. Go around the mast post to reach the workbench. Walk up the stairs toward the bow to return. Jumping is limited to the upper deck because of the overhead beams.
 
+## Sprinting
+
+Hold **Shift** while moving on foot to sprint in solo or co-op. Release it to walk. Sprint lasts as long as you hold it and raises speed from 4.5 to 6.3 m/s. You cannot sprint while carrying a crate or chest. In the inventory, Shift still moves one item.
+
+Try `-solo -boardingDrill` and press **G**. Hires run to the chains and across the plank. Defenders rush into position. Both sides slow down for close combat. Gun crews run to battle stations and hires hurry to leaks and bailing jobs. Routine patrols, hauling loot and the time spent doing each job stay the same.
+
+![Two hired pirates crossing the boarding plank under musket fire](crew-sprint.png)
+
+## Crouching
+
+Hold **Left Ctrl** on foot to duck 48 cm and move at half walking speed (2.25 m/s). Release to stand. Crouch takes priority over sprint and blocks jumping. You can still aim, fire and reload. Use solid cover. Musket and cannon shots can pass overhead, but exposed body parts can still be hit. Check that the muzzle clears the cover before firing.
+
+Free hired hands duck and move low toward their safer lookout when a shot passes close or wood splinters nearby. They rise when the danger passes. Repairs, gun orders and boarding take priority.
+
+![A crouched player sights a pistol behind the aft cannon as a hired sailor ducks by the rail](player-crouch.png)
+
 ## Inventory
 
 Each sailor has ten private pack slots and five separate equipment slots. Press **I** while walking. Select gear and press **1–5** to place it in a numbered slot. While walking, use the same keys to ready an item or put it away. The spyglass zooms while you hold right click, the lantern lights the deck and the compass gives your bearing. The cutlass can be equipped. Each sailor starts with three [flintlocks](flintlocks.md) on **3–5**. Hold **right click** to aim and use **left click** for a single shot. Tap **R** to reload for free. Pistols deal 50 damage to British sailors. The [three muskets](muskets.md) in the shared chest damage British sailors with aimed shots or bayonet thrusts. The [three cutlasses](cutlasses.md) in the first armory row swing with left click. While a weapon is drawn, use **E** for interactions and aimed repairs.
 
 The shared sea chest sits on the starboard side just forward of the stairs. Look at it and use **E** or left-click. Move items by dragging or by clicking two slots. Right-click for a quick transfer, or to equip and stow gear when only the pack is open. Hold **Shift** to move one item. Press **I** or **Esc** to close. Solo pauses while open. A co-op voyage continues.
 
-| Ship | Armory | Cannonballs | Loot |
-| --- | ---: | ---: | ---: |
-| Red Jackal | 9 | 2 | 5 |
-| British patrol brig | 4 | 3 | 7 |
-| British heavy brig | 5 | 4 | 9 |
-| British brigantine | 6 | 5 | 11 |
+![Planks and linen under Cannonballs in the Jackal’s sea chest](repair-supplies.png)
 
-The Jackal’s optional cargo hold adds eight loot slots. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
+| Ship | Armory | Cannonballs | Repairs | Loot |
+| --- | ---: | ---: | ---: | ---: |
+| Red Jackal | 9 | 2 | 2 | 5 |
+| British patrol brig | 4 | 3 | 0 | 7 |
+| British heavy brig | 5 | 4 | 0 | 9 |
+| British brigantine | 6 | 5 | 0 | 11 |
 
-Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass.
+A fresh Jackal carries **20 planks**, **20 linen** and **8 bottles of rum** in its stores. The two **Repairs** slots each accept only the pictured material. Right-click a stack in your pack to stow it in the matching slot first. If that slot is full, use **Loot** for spares. The director chose to show each stack’s count in the chest and the combined totals on **Tab**.
+
+The Jackal’s optional cargo hold adds eight loot slots. Move excess cargo out before removing the hold. For this playtest, cannonballs stack to 50, valuables to 20 and gear takes one slot per piece. Firing still uses unlimited ammunition. Each British hull has independent stores, replenished on replacement. After [boarding](boarding.md), bring the [sealed cargo](cargo.md) across to the dedicated rack in the starter hold. Inspect a racked container to take goods into your pack. Break down an empty crate for two planks or a small chest for one. Planks go into the pack first, then the sea chest. Hires bring deck cargo down to open berths. The rack is independent of the sea chest and its upgrades. The enemy’s other stores stay inaccessible.
+
+Starter items and British capacities are playtest values. Inventories last for the voyage. A disconnect discards the departing sailor’s pack and equipment, so stow anything the crew should keep. The server checks who owns the pack, distance to the chest, slot types and revisions on each transfer. Run `-solo -inventoryTest` for storage, UI and refits. Run a local server and two clients with `-inventoryTest` for a staged race to take and return the same cutlass. Both sailors then try to patch two holes with one plank in Loot. Check that only one closes until one sailor puts the rest of the planks back.
 
 ## Coordinates and gameplay
 
@@ -28,6 +48,10 @@ The client sends move direction, yaw and action bits. Offline play and the dedic
 ## Helm
 
 Look at the wheel from the raised stern deck. Take it with E or left click, then tap W twice for half sail. Hold D briefly and release. The turn continues even if you press E to walk away. Another sailor can take over, inherit the wheel angle and hold Space to straighten it. Release Space early to keep a smaller turn. Tap S twice from half sail to furl and coast. Orbit with the mouse. Camera distance follows speed.
+
+Press **0** at the wheel to drop anchor at half sail, quarter sail or with sails furled. From full sail, tap **S** and wait for the canvas to reach half before pressing **0**. An early press is ignored. Listen for the chain and look for the anchor beside the rudder dial. The ship brakes, then holds position and heading as the waves roll under it. You can leave the helm or disconnect. The next pilot can press **0** again to raise the anchor. The sails stay where the crew set them, so the ship gets underway if canvas is up. The number row and keypad both work.
+
+Swing the camera around to the bow. [Both anchors drop together](bow-anchors.jpg), leaving chains running into the water. The crew can watch from the rail. Press **0** during a drop to haul them straight back up. The British practice ships have their anchors down and the moving patrol carries theirs at the bow.
 
 Only the pilot sees the small dial at bottom right. Hold A for [port](helm-port.png) (red, left) or D for [starboard](helm-starboard.png) (green, right). The needle shows the rudder setting, even when the ship is stopped. Look forward from [behind the stern](rudder-port.png) to see the trailing edge swing the same way. Hold Space to bring the blade and needle back to centre. Everyone can see the blades move. The British patrol steers with its turns and the anchored brig stays centred.
 
@@ -48,7 +72,7 @@ The inspection panel renders the imported hull and fitted meshes. The below-deck
 On foot, press **B** and choose **Crew**. Multiplayer opens the crew panel directly. A vessel can hire two pirates across the whole voyage, in addition to the human players. Select an offer, hire and choose an order. Return to **Hire crew** for the second berth. Use **Aboard** to change orders or dismiss someone. Close with **B** or **Esc**. In solo the ship waits while the panel is open. The co-op server keeps running and any player can manage the shared roster.
 
 - **Damage control** sends the pirate down the stairs to patch hull damage and bail water. Press **H** on foot to try a leak in solo. Co-op practice hits require a server launched with `-repairPreview`.
-- **Fire** chooses a free cannon by walking time, reload and where the brig will be when the hire arrives. [The gunner](crew-gunner.png) turns the barrel, leads moving targets and keeps tracking through reloads. They aim at exposed planking from bow to stern and try intact canvas when the hull is out of reach. Ordinary limits and shot spread still apply.
+- **Fire** chooses a free cannon by travel time, reload and where the brig will be when the hire arrives. [The gunner](crew-gunner.png) turns the barrel, leads moving targets and keeps tracking through reloads. They aim at exposed planking from bow to stern and try intact canvas when the hull is out of reach. Ordinary limits and shot spread still apply.
 - A brief roll out of view keeps the gunner at their post. A sustained better shot can draw them to another gun after reload. If a player takes a gun before the hire arrives, the hire looks for another. Turn broadside if no gun can bear.
 - **Stand by** is the starting order. It releases a station or unfinished patch and sends the hire back on deck. Completed work and shots in flight remain. Idle hands walk their side of the hatch and scan the water. A new assignment takes priority.
 
@@ -64,33 +88,87 @@ On both ships, the gun rolls in and levels as the gunner steps around the wheels
 
 The server sends positions, facing and reactions with the watch snapshots. Aim previews have no effect. The short walks, stance clearance and reaction distances are first-pass tuning. One gunner still serves the smallest British battery, alternating between the two carriages on a side. The broadside can continue while the sailor is crossing.
 
-All four hire types can perform either job. The physician uses the existing Surgeon skill and carries a bottle of rum. No medical or sailing order is implemented.
+All four hire types can perform either job. The physician automatically tends fallen crewmates using [rum from the sea chest](#rum-revival).
 
 ## Character health
 
 Each player, hire and British sailor starts with 100 health. **Tab** shows your health, and the gauge stays visible while wounded. Living sailors block movement on the same deck. Cannonballs stop on the first sailor or solid ship part they hit. The same deck-relative capsule follows a sailor at the wheel, at a gun or on the stairs. Aiming and the optional shot guide cause no damage.
 
-The director chose 90 damage per direct hit. Survivors lose their station, slide up to 2 m in the shot’s direction and cannot act for 2.5 seconds. The injured player’s view blurs. Rails, fittings and other sailors can shorten the slide. A direct hit at 90 health or less kills immediately. Players and hires return with full health after 10 seconds. Players keep their pack, and hires resume their orders. A released wheel keeps its setting. There is no passive healing.
+The director chose 90 damage per direct hit. Survivors lose their station, slide up to 2 m in the shot’s direction and cannot act for 2.5 seconds. The injured player’s view blurs. Rails, fittings and other sailors can shorten the slide. A direct hit at 90 health or less brings the sailor down. Players and hires stay down until revived. Players keep their pack, and hires resume their orders. A released wheel keeps its setting. There is no passive healing.
 
 Compare the gameplay camera [during the stun](health-stunned.png) and [after recovery](health-recovered.png) in the solo health drill.
 
-The director chose to keep fallen sailors on deck until they respawn or their ship is replaced. You can walk and shoot past them. The view drops with the local player. Other players see a fall on the existing simplified player model. See [hit reactions and falls](flintlocks.md#hit-reactions-and-falls) for the pistol drill.
+Fallen sailors remain on deck. You can walk and shoot past them. The view drops with the local player. Other players see the sailor fall. See [hit reactions and falls](flintlocks.md#hit-reactions-and-falls) for the pistol drill.
 
 Try the port aft gun at spawn. Aim just above the near rail at the gunner aft of the mast on the 21 m brig. The moored crews are targets for practice. To see a change in return fire, take the wheel and tap **W** twice to meet the moving patrol. Its smallest ship has one gunner for both sides. On the larger ships each gunner serves the port and starboard guns at their post. A disabled gunner stops only those guns. Shots already in flight continue. The director chose to keep dead British sailors out until their ship is replaced. The captain and shipwright have no separate combat orders yet.
 
+### Rum revival
+
+Open the sea chest just forward of the stairs below deck. Move rum from **Loot** into your pack. Hold **Shift** on drop to take a single bottle. Select it in the pack and press a number from **1–5** to swap it into that hotbar slot. Close the chest, then press the same number again to draw it. Replenish the supply from [rum crates](cargo.md).
+
+Stand near the head of a fallen player or hired pirate, aim at them and hold **E** or **left click**. Keep still through the pour and slap. The sailor opens their eyes at five seconds and recovers **50 of 100 health** in place. One bottle leaves the drawn stack. Releasing early, looking away, moving or putting the bottle away cancels the attempt without spending rum. British sailors and stunned survivors cannot be treated.
+
+A standing **physician** automatically approaches a fallen friendly, including the other hire, and uses one bottle from the Jackal’s sea chest on completion. Leave rum there for them. Only one rescuer can treat the same sailor at once. If all players go down, they need a standing physician and rum left in the chest. A physician carrying loot or laying a boarding plank finishes that job before tending the crew. In solo, use **Esc** to leave the voyage if stranded. The five seconds are fixed across all fittings and traits.
+
+Listen for the bottle glug as the stream starts and a single smack when the palm meets the cheek. The player giving aid shouts **“Up Fool!”** in the captain’s voice a beat after the slap. Hired physicians use the same bottle and slap sounds without the line. Nearby shipmates hear the sounds from the rescuer. Looking away mid-pour cuts the stream short.
+
+Try `-solo -reviveDrill` for a fallen hire and two bottles already transferred to your pack. Press **I**, select the rum, press **3**, close with **I** and press **3** to draw. Run `-solo -reviveTest` for the hotbar, interruption, repeat and last bottle checks. Add `-filmRevive` to save frames under Builds and verify the slap starts on the contact frame with its peak in the first 3 ms. Run `-solo -physicianTest` for ship supplies, hired and human casualties and an incapacitated physician. Run `-reviveTest` on a fresh local server and both clients for a contested rescue followed by a player revival. Each graphical client checks for one slap and one call per player rescue.
+
+Codex created the [revival sounds](../Assets/Resources/ReviveAudio) for Pirate Game with OpenAI Sound. The pour and slap layer pitch-shifted copies of original effects. Trimming the slap’s lead-in puts the loudest part about 1.4 ms after the palm lands. The captain’s call starts 0.4 seconds later. “Up, fool!” uses a single VoiceCaster take at its original pitch. The edit shortens the gap between words and adjusts the level of the quieter sounds so the order carries over the deck noise.
+
+The [shipboard argument](https://www.youtube.com/watch?v=uhSwCDBV_4E&t=93s), [PirateMatt](https://freesound.org/people/qalba4j/sounds/401931/) and [Wayne’s pirate shout](https://freesound.org/people/wayneoutthere/sounds/353135/) served as listening references only. The game uses three level-matched mono 24 kHz PCM WAVs in Git LFS. No external recordings or private continuation files are included. No separate public asset licence has been granted.
+
+![The rescuer holds the rum bottle and slaps a fallen sailor on the cheek](red-jackal-revive.png)
+
 ## Damage control
+
+The director chose a shared cost of **one plank per sealed hole** and **one linen per restored sail**. Players and hired hands draw from the reserved stack first, then from matching stacks in **Loot**. Private packs and unopened cargo are out of reach. Interrupted work costs nothing. Each repair stops when its own material runs out. Hired hands on damage control can still bail and resume patching when planks return.
+
+To try a shortage, take all the planks into your pack and stage a hit. The zero beside the plank icon at the damaged station shows the shortage. Stow one plank and patch the hole. For more supplies, open [naval stores or break down empty containers](cargo.md) at the rack, then stow the materials in the sea chest.
 
 Press **H** while walking in Singleplayer to stage a hit. The first hit from the weather deck opens the starboard midships section, beside the mast. Subsequent hits cycle through the sections. Below deck, stand next to a section to hit it again. Hold **Tab** for section health and bilge level. A small six-section diagram appears automatically during damage or flooding. Port is left when facing the bow.
 
-1. Go below through the hatch. Follow the rushing water to the damaged section. To reach port aft, walk down the centre aisle past the refit bay, then step left before the casks. To widen the same opening, stand beside the leak and press **H** again. One patch still seals it.
+1. Go below through the hatch. Follow the rushing water to the damaged section. To reach either aft section, use the centre aisle between the refit bay and prize rack, then turn toward the hole. Stand beside the leak and press **H** again. Wood chips fly into the hold and the opening widens. As the water rises inside, the jet travels a shorter distance before it hits the surface. One patch still seals the opening.
 2. Aim at a nearby hole below deck and hold **E** or the **left mouse button**. The boards stay on that opening. Switching holes, releasing the key, climbing, leaving reach or another strike in that section interrupts work. Hold **R** at the section’s station for the lowest remaining hole, including inaccessible hits. Hired crew use the same lowest-first order. The planks remain weak and water already aboard stays in the hold.
-3. Hold **Q** anywhere below deck to bail. One sailor can bail while another patches. The pump room improves every completed stroke. Other rooms retain the basic bucket.
+3. Look for two boards nailed over a tarred backing when the patch is complete. Hold **Q** anywhere below deck to bail. One sailor can bail while another patches. The pump room improves every completed stroke. Other rooms retain the basic bucket.
 
 Each side has aft, middle and forward sections worth 100 health each. Hits that bring a section to 60 or lower open a hole or widen an existing one. A hit on a patch can reopen it. A square waterline hit can penetrate fresh wood. A practice hit deals 55 damage. Even a section at 0% can stay dry if all its holes are high. Each separate opening stays on its own planks and needs its own patch. The waves at each actual impact determine whether water enters. Flow starts at the bottom lip and scales with the submerged area. A half-covered opening admits 0.625 L/s and a fully covered one admits 1.25 L/s. A single fully submerged hole fills the 100 L hold in 80 seconds. Crests can wash through higher holes as the hull rolls and settles. Both ships list slightly with uneven damage. Above half full, speed and turning power gradually fall by up to 25%. Bailing restores both. A dry hull stays afloat even at zero strength. Only a full hold ends the voyage. Return to the main menu with **Esc**. On the server the next crew gets a new hull once everyone has left a lost ship.
 
 ![Patching a midships breach in the hold](red-jackal-repair.png)
 
 ![Bailing after the patch has stopped the water](red-jackal-bail.png)
+
+### Flooding and frame pacing
+
+Add `-mute` to a test launch to silence that player for the session. Audio sources still run. The next normal launch uses the usual volume.
+
+For a repeatable check on Windows, run `./Tools/Build.ps1 Client` first. Then run one of these from the repository root. Each starts the muted player at 1920×1080 with display sync off and saves a new folder under `Builds/Frames/`.
+
+| Command | What to check |
+| --- | --- |
+| `./Tools/FrameTest.ps1 Dry` | Trace 24 seconds below deck with zero water. Check the longest frames in `Builds/DryTrace.csv` and the camera in `Builds/DryHold.png` inside the run folder. |
+| `./Tools/FrameTest.ps1 Flood` | Compare five views from dry to bailing with visible jets. |
+| `./Tools/FrameTest.ps1 Deck` | Check the open deck and the cannon sight. |
+
+For a visible run, use `./Tools/FrameTest.ps1 Dry -Visible` or add `-Visible` to either other command. The player stays muted. The camera drives itself and leaves the mouse free. Keep the game focused and menus closed for comparable timings. The launcher warns about focus changes and pauses. It rejects a visible run if any draw fell back to a texture.
+
+In the intact hold the hull blocks the ocean. The exterior surface and reflection stop drawing once the camera is inside. Waves keep moving. Opening a hole, climbing back out or sinking restores the ocean. In `player.log`, `multiCamera` counts frames with an extra camera. Expect zero in the dry hold. The reflection also switches off near or below the waterline.
+
+If Windows skips a hidden window's draw, the test renders the active cameras to textures. `offscreen` counts these frames. Compare like runs and check a visible, focused player separately for display pacing. Each sample requires one completed gameplay camera draw. The test leaves screenshots and file writes until after sampling.
+
+In the dry trace, `focused` and `paused` record the state at the end of each sample. `endOfFrameMs` is the elapsed time when Unity resumes the end-of-frame coroutine. In a hidden run the fallback camera draw happens after that point. The time before the camera can therefore include different work in visible and hidden runs.
+
+To trace manually, use `-mute -solo -frameTest -dryTrace -uncapped`. The CSV divides each frame into time before, inside and after the camera callbacks, through the next update. These are elapsed times on the main thread. A rise in `collections` marks a garbage collection. On Windows compare UTC timestamps against the launcher's `Compilers.csv`. It samples the number of players and cumulative CPU seconds for editors and shader workers. Totals can drop when processes exit. For a quiet baseline, repeat after overlapping builds and other players finish.
+
+Start with `-solo -floodDrill` to stand below deck with 60 litres and no leaks. Hold **Q** through a few scoops, release partway through one and start again. Look toward the barrels and along the ribs as the water drops. Press **H** to open a leak beside you. Turn toward starboard to watch the jet meet the ripples. Patch with **E** and bail until the planks are dry. The test setup is solo only.
+
+![Water spraying through the starboard planks as the player bails](red-jackal-flood-drill.png)
+
+Each completed stroke still removes its full volume immediately. The surface settles over about a fifth of a second for a standard bucket. Waves follow the hull in the vertex shader. Spray stops drawing when the opening is below the water inside or outside the camera view. Inflow, audio, buoyancy and sinking still follow the simulation.
+
+Run a standalone player with `-solo -frameTest -flood -uncapped`. Keep the game focused. Each view warms up for three seconds and records eight seconds at the same camera angle. The log compares the dry hold, 55 litres, continuous bailing from 85 litres, then bailing with six low holes in deep and shallow water. The shallow run exposes the jets. Compare the same resolution and render scale. Lower p95 and p99 frame times mean fewer long frames. `over60Hz` counts frames longer than 16.67 ms. `damageUs` measures average main-thread microseconds in the damage effects update, excluding GPU work and the HUD.
+
+For a separate 13-second capture, run `-solo -frameTest -flood -floodFilm` from a fresh working folder. The player writes 390 gameplay-camera PNGs to `Builds/` at 30 frames per simulated second. This mode skips timing.
 
 ### Crew drill
 
@@ -100,7 +178,7 @@ Start a local server from the project folder, then join from two copies of the s
 ./Builds/Client/PirateGame.exe -batchmode -nographics -server -bind 127.0.0.1 -repairPreview -logFile Builds/repair-server.log
 ```
 
-The server or offline session owns the simulation. Incoming hull shots call `DeckSession.HitHull(impactId, localPoint, strength, normalPower, aboveSea, normal)` once on the authority after confirming the ship was struck. Use a unique ID across all guns in the voyage. X selects the side and Z selects the section, in metres relative to the mast. The client sends buttons and the chosen opening for aimed repairs. Server checks use the sailor's feet, current station and ladder state. One worker at a time can repair a section. Snapshots include damage, patch ownership, progress, bilge level and strokes for late arrivals. Each solid hit costs 25 of the section’s 100 health. The local height of each hole and the waves determine when it takes water. Cloth and spar hits give visual feedback only.
+The server or offline session owns the simulation. Incoming hull shots call `DeckSession.HitHull(impactId, localPoint, strength, normalPower, aboveSea, normal)` once on the authority after confirming the ship was struck. Use a unique ID across all guns in the voyage. X selects the side and Z selects the section, in metres relative to the mast. The client sends buttons and the chosen opening for aimed repairs. Server checks use the sailor's feet, current station and ladder state. One worker at a time can repair a section. Snapshots include damage, patch ownership, progress, bilge level and strokes for late arrivals. Each solid hit costs 25 of the section’s 100 health. The local height of each hole and the waves determine when it takes water. Cloth hits reduce drive. Spar hits give visual feedback only.
 
 ## Practice gunnery
 
@@ -142,7 +220,7 @@ Each square sail, gaff mainsail and jib takes four separate hits. Tier III also 
 
 Hold **Tab** to inspect the main and jib. Both sails lose 25% of their individual drive per hit. Their shot surfaces follow the fitted state and hoist. On the upper deck within 2.5 m of the mast, hold **R** for four continuous seconds to restore a sail. Looking at the mast and holding **E** or **left click** also works. Keep holding to repair the second. Walking away or releasing the control interrupts work. One crew member can take over from another. Below deck R still patches planks. Repairing cloth restores propulsion without changing the helm setting.
 
-The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 33 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails and repair progress. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
+The offline session and multiplayer server use the same GunBattery and GunCycle rules. The server checks the sailor's deck position, health, ownership, aim limits and reload. Aim, shot motion and results travel with the crew positions. A disconnect releases the gun. Use matching protocol 41 builds. Changes to individual holes arrive in a separate reliable message. Crew snapshots include the Jackal’s sails, repair progress and total planks and linen. Only sailors near the chest receive its full contents. Each British ship sends one snapshot with its entire crew, motion, sail strikes, flooding, scars and replacement state. Groups of up to eight guns carry their own angles, reloads and shots. The old -gunnerPreview flag is no longer needed.
 
 ## Windows playtest captures
 
@@ -188,6 +266,11 @@ Mac playtests covered closing the inventory with Esc, reversing the fade, walkin
 
 ## Verification
 
+- Run `-solo -anchorTest` to compare stopping from half sail by anchoring or furling. The drill also checks quarter sail, coasting, reversing a partial drop, a full-sail refusal and handing off the anchored ship. Compare `Builds/AnchorsStowed.png` and `Builds/AtAnchor.png` in the pilot’s working folder. For co-op, start a fresh server and two `-connect 127.0.0.1 -anchorTest` clients. Look for **Pilot disconnect at anchor** on one and **Anchor test passed** on the other.
+
+- Run `-solo -crouchTest` or use a fresh `-server -crouchTest` with two `-connect 127.0.0.1 -crouchTest` clients. Check ducking under fire, firing from cover, half speed, jump and sprint priority, standing back up and dropped inputs.
+- Run `-solo -sprintTest` to check the stairs, jumping, speed changes, opening the pack and carrying a crate. Join a fresh `-server` with two `-connect 127.0.0.1 -sprintTest` clients. Both measure movement on the server clock and check that movement stops when input packets stop. Use matching sprint builds throughout. Run `-solo -crewTest` for the rush to a leak and `-solo -grappleTest` for the defenders.
+
 - Add `-recoilClip` to `-solo -watchTest` for a fixed view of the Jackal’s full cycle and the British broadside. Add it to `-solo -cannonTest` to check the flash, sight recovery and visibility of the first hit. The graphical player writes 24 fps frames to `Builds/Watch` or `Builds/Sight`. Use separate working directories to keep earlier captures.
 - With stereo audio, add `-soundCheck` to either clip command to check the peak and save the listener mix as interleaved 32-bit float PCM in `Cannons-<rate>-<channels>.f32`. The watch drill checks that **Stand by** cuts off an active rammer stroke. For multiplayer, run two graphical clients with `-cannonTest -soundCheck` in separate working directories against a fresh `-server -mooredDrill`. Each client checks for the other gun’s blast, reload and impact.
 - Run `-solo -cannonTest -impactClip -soundCheck` in a fresh working directory for two 24 fps sight captures. The player writes frames under `Builds/Timber` and `Builds/Water`, records matching PCM files prefixed with `Timber` and `Water`, and logs the frame of each contact. Run `-solo -skipTest -soundCheck` with graphics to check the order and playback of the skip and the final splash or hull strike.
@@ -195,33 +278,34 @@ Mac playtests covered closing the inventory with Esc, reversing the fade, walkin
 - Run `-solo -splinterTest` to see one hit on the Jackal followed by one on a moored British brig. The drill stages the last few metres of both shots, checks the reactions and recovery, then exits. A graphical run saves deck and close views under Builds. Add `-splinterClip -soundCheck` for 24 fps frames and the listener mix. To check replication, launch `-server -splinterTest` and two clients with `-connect 127.0.0.1 -splinterTest` in separate working directories.
 - Run `-solo -watchTest` to check a flintlock near a hire, movement, a nearby cannon blast, two shots, both tamps and release during reload. The drill brings the patrol alongside with the gunner on the engaged side. A graphical run saves the poses under `Builds/Watch*.png` and checks the open and closed finger poses and measures both palms against the shaft on both crews. It also checks all five working rigs with the three gun sizes. Add `-watchClip` to record the sequence as 24 fps frames in `Builds/Watch`.
 
-- Launch `-solo -healthTest` for a scripted hit at the gun, blurred vision, recovery, a lethal hit and return to the deck. It exits automatically. The graphical run saves Stunned, Recovered and Returning under Builds. For co-op use a private `-server -healthTest` and two matching `-connect 127.0.0.1 -healthTest` clients. Both should report **Health test passed**. The drill stages incoming shots and checks body collision, helm release, a reachable shot from the Jackal, all British posts, hire recovery and independent gun pairs. The solo run also checks ship replacement. Use the broadside drill to verify actual firing on each side after a gunner dies.
+- Launch `-solo -healthTest` for a scripted hit at the gun, blurred vision, recovery, a lethal hit and persistent casualties. It exits automatically. The graphical run saves Stunned, Recovered and Returning under Builds. For co-op use a private `-server -healthTest` and two matching `-connect 127.0.0.1 -healthTest` clients. Both should report **Health test passed**. The drill stages incoming shots and checks body collision, helm release, a reachable shot from the Jackal, all British posts, fallen hires and independent gun pairs. The solo run also checks ship replacement. Use the broadside drill to verify actual firing on each side after a gunner dies.
 
 - Run `-solo -broadsideTest` for a repeatable close-range sample, an interrupted volley, reload and damage checks, then a live half-sail pass. The graphical client saves `Builds/RollingBroadside.png`. Add `-broadsideClip` in solo to capture 11 seconds of the pass at 24 fps as numbered PNGs under `Builds/Broadside`. Start a fresh dedicated server and join with two `-connect 127.0.0.1 -broadsideTest` clients. Compare the incoming shot results after the helm handoff and look for **Broadside test passed** on each.
 
 - Run the client with `-solo -patrolTest` to exercise spotting, cover, provocation, escape, sustained broadside positioning, moving cloth and wood, sinking and replacement. The graphical run saves `Builds/PatrolPass.png` from the helm. On a fresh server, launch two clients with `-connect 127.0.0.1 -patrolTest`. Both should report **Patrol test passed** after trading pilots during pursuit and reaching a mutual broadside.
 - The legacy cannon, brig, sail and crew drills need two stationary targets. Their solo flags select this setup automatically. For the two-client versions of those four drills, add `-mooredDrill` to the server command. Keep the normal server for patrol and helm tests.
 
-- Run `-solo -crewTest` for the two-berth limit, all six repair routes, an interrupted patch, bailing, real cannon hits, human station ownership, two simultaneous gunners, stand by and dismissal. With graphics it also captures the first menu, four recruits, orders before and after reopening, and both crews in Builds.
+- Run `-solo -crewTest` for the two-berth limit, all six repair routes, an interrupted patch, bailing without supplies, resuming after restocking, real cannon hits, human station ownership, two simultaneous gunners, stand by and dismissal. With graphics it also captures the first menu, four recruits, orders before and after reopening, and both crews in Builds.
 - To check text across launches, run the graphical client several times with `-solo -crewTest -menuResize -screen-fullscreen 0 -screen-width 1280 -screen-height 720`. Compare CrewFirstOpen, Orders, OrdersReopened, OrdersSmall (960×540) and OrdersRestored before the next run overwrites them. Check the names, duty buttons and heading for missing or overlapping letters. Also open **B** in normal play, switch tabs, resize and reopen. A passing crew test alone confirms the actions, not readability.
 - The solo crew test also runs a **Gunner drill**. Check for bow and stern hits with the centre out of traverse, gradual aim, retention during reload and brief gaps, sail fallback and a sustained change of side.
 - On a fresh `-server -mooredDrill -repairPreview`, run two clients with `-connect 127.0.0.1 -crewTest`. Give graphical clients separate working directories so their captures cannot overwrite each other. Both must report **Crew test passed**. The clients request the same two hires, each assigns one job and both check that the same gun stays occupied through two shots. The server owns the roster, walking, station claims and work.
 
 - Run a graphical client with `-solo -flagTest` to check that all six Red Ensigns, six pennants and the swallowtail have independent meshes, fixed staff edges and moving tips. The test saves five seconds of close-up frames at 25 fps under Builds. The ensigns, masthead pennants and Jackal swallowtail use pinned cloth with local wind, ship motion and gravity. They follow sea time and have no effect on ballistics.
 
-- Run `-solo -fleetTest` for all 26 British cloth surfaces, both Jackal sails, six independent flooding checks, repairs, formation spacing, replacement and return fire. Use `-fleetTest` on a private test server and on two matching clients to stage a hit on each ship and mend the Jackal together. The test checks that the hull breach stays open while the sail is repaired. This switch moves the test crew to the mast.
+- Run `-solo -fleetTest` for all 26 British cloth surfaces, both Jackal sails, six independent flooding checks, repairs, formation spacing, replacement and return fire. Use `-fleetTest` on a private test server and on two matching clients to stage a hit on each ship and mend the Jackal together. The test checks that mending together uses one linen and leaves the hull breach open. This switch moves the test crew to the mast.
 
 - Run `-solo -sailTest` for projectile sweeps through the sixteen transitions on the first patrol brig, passage through torn cloth, hull strikes, restoration and a live volley. The graphical run saves Sail100, Sail75, Sail50, Sail25, Sail0 and HullScars under Builds. Use two `-connect 127.0.0.1 -sailTest` clients on a fresh `-mooredDrill` server to fire at opposite brigs and verify the shared results.
 
 - Run `-solo -brigTest` or two `-connect 127.0.0.1 -brigTest` players on a fresh server. Check underwater hits at 0.25 and 3.95 m, a miss at 4.05 m, intermittent wave flooding, draft, handling and recovery, duplicated fire requests, damage, sinking and replacement. The graphical solo run saves BrigStrike, BrigDamage, BrigSink and BrigReset under Builds.
 
-- Run the client with `-solo -helmTest` to walk to the wheel, accelerate, leave a turn unattended, interrupt centering and coast to a stop. The test also checks a turning launch and a single wave impact. Compare the two side views in Builds/Swell.png and Builds/SwellNext.png. For a handoff, start a fresh dedicated server and launch two clients together with `-connect 127.0.0.1 -helmTest`. Check for **Helm disconnect underway** on the first pilot and **Helm test passed** on the other.
+- Run the client with `-solo -helmTest` to walk to the wheel, accelerate, leave a turn unattended, interrupt centering and coast to a stop. On each British hull, the test checks that a shot hits the centred rudder, follows the blade at full lock in both directions and clears its old position. It also checks a turning launch and a single wave impact. Compare the two side views in Builds/Swell.png and Builds/SwellNext.png. For a handoff, start a fresh dedicated server and launch two clients together with `-connect 127.0.0.1 -helmTest`. Check for **Helm disconnect underway** on the first pilot and **Helm test passed** on the other.
 - In the graphical solo helm run, compare `Builds/HelmPort.png` and `Builds/HelmSpeed.png` with `BladePort.png` and `BladeStarboard.png` in the same folder. The dial should stay hidden in `WheelApproach.png`. The test also checks the patrol's blade contacts on both turns and clearance through its old position.
 
 - Open `Assets/Scenes/Bootstrap.unity`, press Play and stay at the main menu. Run **Pirate Game > Checks > Deck startup**. This starts a solo voyage, takes and releases the nearby gun, then returns to the menu. Check the Console for the pass message and no exceptions. Run this after changing ship rendering or refits. Headless tests skip the views.
 
 - **Pirate Game > Shipwright > Check hull damage** covers section mapping, repeated impacts, repair range, interruption, contention, volume, room bonuses, dry survival and flood loss.
-- **-solo -damageTest** checks access to all six sections and walks the sailor through a hit, an interrupted patch, one patch over overlapping hits, individual aimed and lowest-first repairs, bailing, high and submerged holes at zero strength, partial flow and loss. Compare `HullHigh.png`, `HullLow.png` and `HullFixed.png` under Builds. For a manual solo drill with an immediate leak, use **-solo -repairPreview**.
+- **-solo -damageTest** checks access to all six sections and walks the sailor through a hit, an interrupted patch, one patch over overlapping hits, individual aimed and lowest-first repairs, bailing, high and submerged holes at zero strength, partial flow and loss. Compare `HullHigh.png`, `HullLow.png`, `OutOfPlanks.png` and `HullFixed.png` under Builds. For a manual solo drill with an immediate leak, use **-solo -repairPreview**.
+- In the graphical `-solo -damageTest` run, compare `Builds/HullRepair.png` during the first repair attempt, `Builds/HullBreak.png` after the second hit and `Builds/HullPatched.png` after the patch. Check that the second hit widens the same hole and that a single patch seals it for one plank.
 - The solo `-sailTest` also checks the first and second wood strikes, passage to solid material beyond the opening, intact wood beside it, the other brig and reset. The graphical player saves `SplitPlank.png`, `OpenPlank.png` and `PlankImpact.png` under Builds.
 - With a fresh **-server -repairPreview** process, start two **-connect 127.0.0.1 -damageTest** clients about a second apart. Check for **Hull playtest passed** on both and one **Contested=True**. Repeat on a fresh server with **-dropPatch** on the first client. It leaves while repairing. The second should log **Contested=True Acquired=True** and pump dry.
 
@@ -245,7 +329,25 @@ Compare the [staged crew lineup](jackal-lineup.png) and [flintlock grip study](j
 
 The [British lineup](british-lineup.png) shows the gunner, captain, shipwright and marine at rest. Compare the [player’s view during boarding](boarding-deck.png) with a [close-up of the kneeling gunner](gunner-kneeling.png). Look for the rolled sleeve above his bent elbow and the marine’s coat lifting over his knee.
 
+### Crew proportions
+
+Compare [all nine models in the wardrobe drill](crew-fit.png) with [the gunner at his station from the player's camera](crew-fit-deck.png). In `-solo -boardingDrill`, press **G** to follow a hire and watch the elbows, cuffs and boots as the crew crosses the plank.
+
+The player and both crews use build B. `fit_build` in `Tools/JackalGunner.py` reduces torso width by 12% and depth by 7%. It increases head width and depth by 6.4% and height by 5.5%, blending the change through the throat. Hair, hats and eyewear follow the head. Buckles, the watch and compass keep their aspect ratios. The rig and hand poses move together to retain the grips and leg lengths.
+
+The director chose medium reach for both crews. `arms` adds 52% of the extra length above the elbow and 48% below, allowing for each character's height and the longer British sleeves. Hands are 12% smaller from the wrist. Keep `hand_size` in the exporter in sync with `HandSize` in `PirateModel.cs`. Weapons and tools stay full size. The rifleman reaches for the lid of the pouch at the back of his right hip. Boots taper into the calf from a sole 15.5% narrower and 11% shorter, with the ankle and ground level unchanged.
+
+Re-export the nine FBXs after changing the fit. A proportion change alone uses the same skin UVs. In solo mode use `-pistolTest -crewStudy` for wrist joins, `-riflemanTest -raiseStudy` for musket clearance, `-rifleFireTest -reloadStudy` for loading and `-watchTest` for the rammer grip. If you change the torso depth, update the resting clearance in `Falling.cs` and check both landing directions with `-fallTest -riflemanDrill -poseStudy`.
+
 ### Clothing in motion
+
+The hatbands sit against the hair above the ears. The outer brim, feathers, loose headscarf and soft caps have different amounts of give. The scarf knots, belt loops and hatbands follow their wearer. Free cloth, hanging tools, the watch and compass, the powder horn, scabbard and cartridge pouch can lag behind a turn. Each shipwright’s mallet pivots from the apron joint. The rifleman’s pouch and captain’s sword follow the hips separately from the neck cloth.
+
+`CrewMotion` runs after the body pose and shares the visibility and distance checks with the hair. Each model adds one to three joints for clothing and accessories. Their motion uses damped springs with limited travel. The exporter bakes short-range shading at the seams into vertex colours. Keep the colour channel on the FBXs for `Resources/CrewWear.shader`. It uses the existing materials and textures.
+
+Use `-solo -wardrobeStudy -tailorStudy` for a turn and stop on each model. Add `-filmTailor` for four seconds of 1280 × 720 frames at 30 fps per character. Look at the hatband over each ear, the folds at the throat and the hanging gear when the character stops. The log checks the shader, colour channel, joint motion and distance reset. It also records the mesh counts and the cost of 10,000 warmed-up motion updates per character. That timing excludes skinning and rendering.
+
+Use `-filmTailor` when running this check in a hidden Windows player. Motion depends on renderer visibility. With only occasional captures, the sailor can report zero swing. Recording every frame keeps the character in view throughout the turn.
 
 The player and both crews use fitted waists and sleeves that gather at bent elbows. The physician, captain and marine have split coat panels. A raised knee lifts the front on that side. The back can swing out on a retreating leg. Each shipwright wears a continuous leather apron that shares the lift across its width. The sailor’s and gunner’s loose sash ends settle after a step. These effects follow the visible pose locally. They have no effect on aim, collisions or orders.
 
@@ -253,11 +355,20 @@ For reference, [ClothCap](https://clothcap.is.tue.mpg.de/) tracks garments separ
 
 Use a graphical client in an empty working folder. Run `-solo -wardrobeStudy` for 33 stills under `Builds`, or add `-filmWardrobe` for 648 full HD frames at 24 fps. The three groups start at 0, 9 and 18 seconds. Check the player’s reach, both aprons at mid-stride and the marine’s forward knee. These are staged actions on deck. For the two live cannon crews run `-solo -watchTest -watchClip`. For deck contact on all nine rigs run `-solo -fallTest -riflemanDrill -poseStudy`.
 
+### Hair and beards
+
+The roots follow the head. One to three weighted joints let loose hair and longer beards swing and settle after a turn. This is a local visual effect. Motion fades between 11 and 16 metres and stops when the model is out of view. The joints have limited travel and no collision checks.
+
+The gunner and British shipwright share a hairline contour between the scalp texture and the first rows of hair. Their hair sweeps back over the ears. The gunner’s braids start behind them. Each role has its own strip of fine strands above the crown in its existing skin tile. The tapered locks and whiskers sample different parts of that strip. Keep the strip coordinates in `fibres` and `strand` aligned when changing the layout. A layout change requires a new skin bake and all nine exports.
+
+Run `-solo -wardrobeStudy -hairStudy` in a graphical client for nine walking turns, stills and checks for drift, distance and frame hitches. Add `-filmHair` to record four seconds per character at 30 fps under `Builds`. The log times the joint updates alone.
+
 ### Rebuilding and checking the models
 
 Save hand edits separately before regenerating exports. Run Blender 5.3 from the project root.
 
-- Use `-b --factory-startup -P Tools/JackalGunner.py -- Player` to replace `Assets/Shipwright/Resources/Hands/Player.fbx` and write the editable `Builds/Player/Player.blend`. Substitute `Sailor`, `Gunner`, `Shipwright` or `Physician` to rebuild just that role. Keep the four PNGs alongside the FBXs. The importer reads each horizontal UV tile as a material slot and combines the spread, curl and closed poses for each hand.
+- The face and neck form a single surface. Each role has its own proportions and portrait landmarks in `Tools/JackalGunner.py`. After changing the face profiles, hairlines, UV layout or source portraits, run `-b --factory-startup --python-exit-code 1 -P Tools/JackalGunner.py -- CrewSkin` before exporting the affected models. This runs `Tools/CrewSkin.py` to bake all nine heads, including the roots and stubble, into `CrewSkin.png` using the existing crew artwork. Keep this shared map and the original PNGs alongside the FBXs.
+- Use `-b --factory-startup -P Tools/JackalGunner.py -- Player` to replace `Assets/Shipwright/Resources/Hands/Player.fbx` and write the editable `Builds/Player/Player.blend`. Substitute `Sailor`, `Gunner`, `Shipwright` or `Physician` to rebuild just that role. The importer reads each horizontal UV tile as a material slot and combines the spread, curl and closed poses for each hand.
 - Pass `BritishGunner`, `Captain`, `BritishShipwright` or `BritishRifleman` to the same script for the patrol. Each writes its own FBX and editable file in `Builds/<role>/<role>.blend`. Use `-b --factory-startup -P Tools/CrewModels.py` for the shared palette and tools. The combined `Crew.blend` keeps the older blockouts for reference. This command no longer exports any characters.
 - Run `-solo -riflemanTest -patrolStudy` on a graphical client for a staged lineup, close views and a second lineup with muskets. It checks that the watch props stow and return, then measures [hand placement](muskets.md#british-hand-positions) on the posed meshes in carry and aim. Run `-solo -watchTest -patrolStudy -soundCheck` to capture the British gunner’s reload at 24 fps under `Builds/Watch` and record the game audio in the working directory.
 - For firearm grips run Blender in background mode with the original `Flintlocks.blend` and then `BritishMuskets.blend`, each with `-P Tools/ExportLoadingHands.py`. The two generated pose tables in `Assets/Editor` include hand UVs and trigger weights. Regenerate both when changing the table format and update `FirearmRig` in the same change.

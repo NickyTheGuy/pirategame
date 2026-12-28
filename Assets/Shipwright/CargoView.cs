@@ -78,7 +78,7 @@ namespace PirateGame
                 {
                     if(sleeves==null)
                     {
-                        sleeves=new PirateModel(PirateModel.Player,eyes.transform);
+                        sleeves=new PirateModel(PirateModel.Player,eyes.transform,armsOnly:true);
                         carryMesh=sleeves.CarrySleeves();
                     }
                     sleeves.Root.localPosition=new Vector3(0,-EyeHeight+.095f,.065f);

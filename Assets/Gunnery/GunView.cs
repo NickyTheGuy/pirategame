@@ -28,6 +28,7 @@ namespace PirateGame.Gunnery
         {
             internal Transform ship;
             internal Rudder rudder;
+            internal BowerAnchors anchors;
             internal PirateModel[] hands;
             internal RifleReport[] reports;
             internal PatrolFlag ensign, pennant;
@@ -177,7 +178,8 @@ namespace PirateGame.Gunnery
 
         void AddEffects(Mount gun, string label)
         {
-            gun.charge = Part("Fresh shot", gun.pivot, Vector3.zero, Vector3.one*.19f, "222431", true);
+            // Match the shot carried on watch (83 mm radius at crew scale).
+            gun.charge = Part("Fresh shot", gun.pivot, Vector3.zero, Vector3.one*(.166f*.93f), "222431", true);
             gun.rammer = Node(gun.pivot,"Rammer");
             float half=GunLoading.RodLength*.5f;
             void Turned(string name,float z,float radius,float length,string colour)
@@ -231,6 +233,12 @@ namespace PirateGame.Gunnery
                 bool gun = ShipFinish.IsGun(mesh.name);
                 for (int i = 0; i < paints.Length; i++) paints[i] = view.ShipPaint(paints[i],gun);
                 mesh.sharedMaterials = paints;
+                if (mesh.name.StartsWith("Bower anchors") && session.Range.Moored(index))
+                {
+                    var gear = mesh.GetComponent<MeshFilter>();
+                    if (index == 0) view.Anchors = BowerAnchors.Jackal(gear, view.Ship);
+                    target.anchors = new BowerAnchors(gear, index / 2);
+                }
                 if (mesh.name.StartsWith("Ensign") && mesh.name.EndsWith("1707"))
                     target.ensign = new PatrolFlag(mesh.GetComponent<MeshFilter>(),target.ship,index,false);
                 if (mesh.name.StartsWith("Pennant"))
@@ -280,6 +288,7 @@ namespace PirateGame.Gunnery
                 if (!visible) continue;
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
                 b.rudder.Set(state.Helm);
+                b.anchors?.Moored(pose.rotation);
                 bool near=pos.sqrMagnitude<105*105;
                 if (b.near!=near)
                 {
@@ -294,6 +303,7 @@ namespace PirateGame.Gunnery
                     if (model.Root.gameObject.activeSelf!=near) model.Root.gameObject.SetActive(near);
                     if (!near) continue;
                     if(returning) model.Stand();
+                    model.ShowCuts(hand.Wounds,session.Melee.Blood);
                     if(hand.Health.Dead && model.Settled)
                     {
                         // Finish any cloud already drifting off this watchman's muzzle.
@@ -307,7 +317,7 @@ namespace PirateGame.Gunnery
                         ? GunLoading.British(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
                     model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
-                        hand.FiredAt,hand.Elevation);
+                        hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions);
                     if(hand.FiredAt>0 && model.Musket && !returning && sea.Time-hand.FiredAt<.5f)
                         b.reports[j]??=new RifleReport(transform,model.Musket);
                     b.reports[j]?.Draw(eyes.transform,sea,model.Musket,hand.FiredAt,returning,
@@ -455,7 +465,7 @@ namespace PirateGame.Gunnery
 
         int FocusedGun()
         {
-            if (session.StationLocked || session.BoardingActive || session.Carrying || session.CargoUsed || session.FocusedCargo) return -1;
+            if (session.StationLocked || session.BoardingActive || session.Carrying || session.CargoUsed || session.FocusedRevive || session.FocusedCargo) return -1;
             var ray = new Ray(eyes.transform.position,eyes.transform.forward);
             for (int i=0; i<mounts.Length; i++)
             {
@@ -534,7 +544,7 @@ namespace PirateGame.Gunnery
             DrawTargets();
             bool active = session.Playing && !session.MenuVisible && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
-            reticle.enabled = active && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
+            reticle.enabled = active && !session.FramingRevive && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
             ShowConfirmation(reticle.enabled && selected<0);
             if (reticle.enabled && selected >= 0)
             {
@@ -547,7 +557,7 @@ namespace PirateGame.Gunnery
             else if (reticle.enabled)
             {
                 bool interact = selected < 0 && !session.SightingFirearm &&
-                    (session.FocusedCargo || !session.Carrying && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm || session.FocusedChest));
+                    (session.FocusedRevive || session.FocusedCargo || !session.Carrying && (FocusedGun() >= 0 || session.FocusedRepair || session.FocusedHelm || session.FocusedChest));
                 image.texture = interact ? hand : dot;
                 float size = Mathf.Clamp(2*Mathf.Round(Screen.height/270f),6,14);
                 dotRect.sizeDelta = (interact ? new Vector2(8,4) : Vector2.one) * size;
@@ -767,6 +777,7 @@ namespace PirateGame.Gunnery
                 if (brig != null)
                 {
                     brig.ensign?.Close();
+                    brig.anchors?.Close();
                     brig.pennant?.Close();
 
                     brig.planks?.Close();

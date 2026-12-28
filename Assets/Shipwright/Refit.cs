@@ -41,7 +41,7 @@ namespace PirateGame.Shipwright
             { Part.Heavy, new Fitting(Group.Battery, "Carronade", "36 damage per gun, 65 m range", shot:36, range:65, speed:-10, crew:3) },
             { Part.Workshop, new Fitting(Group.Room, "Workshop", "Patch hull breaches 25% sooner", repair:25) },
             { Part.Pumps, new Fitting(Group.Room, "Pump room", "Clear 40% more water per stroke", pump:40) },
-            { Part.Infirmary, new Fitting(Group.Room, "Infirmary", "Revive crewmates 30% sooner", revive:30) },
+            { Part.Infirmary, new Fitting(Group.Room, "Infirmary", "Faster treatment planned") },
             { Part.Galley, new Fitting(Group.Room, "Galley", "Raise crew stamina by 25%", stamina:25) },
             { Part.Magazine, new Fitting(Group.Room, "Powder room", "Cut cannon reload time by 20%", reload:20) },
             { Part.Hold, new Fitting(Group.Room, "Cargo hold", "Add 8 loot slots to the sea chest", cargo:8) }
@@ -109,7 +109,7 @@ namespace PirateGame.Shipwright
         public Stats Totals(bool applied = false)
         {
             var s = new Stats { Speed = 40, Handling = 60, PatchTenths = 40, WaterPerStroke = 10,
-                ReviveTenths = 50, Stamina = 100, ReloadTenths = (int)(Gunnery.GunCycle.Reload*10), Crates = Inventory.BaseLoot };
+                ReviveTenths = (int)(Treatment.Duration*10), Stamina = 100, ReloadTenths = (int)(Gunnery.GunCycle.Reload*10), Crates = Inventory.BaseLoot };
             var slots = applied ? saved : draft;
             for (int i = 0; i < slots.Length; i++)
             {

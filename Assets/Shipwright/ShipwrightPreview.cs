@@ -57,7 +57,7 @@ namespace PirateGame.Shipwright
             {
                 menu=new UpgradeMenu(deck);
                 menu.Install=deck.TryRefit;
-                menu.OverCapacity=()=>deck.Chest.Used(deck.Chest.Armory+deck.Chest.Cannonballs,deck.Chest.Loot)>menu.Plan.Totals().Crates;
+                menu.OverCapacity=()=>deck.Chest.Used(deck.Chest.LootStart,deck.Chest.Loot)>menu.Plan.Totals().Crates;
             }
             document.gameObject.SetActive(true);
             var ui=document.rootVisualElement;

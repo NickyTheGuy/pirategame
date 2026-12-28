@@ -20,16 +20,18 @@ namespace PirateGame
         PauseDrawing drawing;
         readonly (string action, string key)[] Bindings =
         {
-            ("Move", "W A S D"), ("Look", "Mouse"), ("Jump", "Space"),
-            ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire / swing cutlass", "Left click"),
+            ("Move / sprint", "W A S D / Hold Shift"), ("Crouch", "Hold Left Ctrl"), ("Look", "Mouse"), ("Jump", "Space"),
+            ("Interact", "E / Left click"), ("Leave station", "E"), ("Aim", "Mouse / arrows"), ("Fire / swing cutlass", "Left click"), ("Cutlass parry / guard", "Tap / hold right click"),
             ("Patch hull", "Hold E / R / LMB"), ("Mend sail at mast", "Hold E / R / LMB"), ("Bail / pump", "Hold Q"), ("Hull / sails", "Tab"), ("Chart (solo)", "Hold M"),
             ("Practice hit", "H"), ("Shipwright / crew", "B"), ("Grapple / cast off", "G"), ("Orbit / pan", "Drag / right drag"),
             ("Inventory / equipment", "I / 1 – 5"), ("Sea chest", "E / Left click"),
+            ("Revive with rum", "Hold E / LMB"),
             ("Quick move / move one", "Right click / Shift"),
             ("Pistol aim / reload", "Right click / R"), ("Spyglass", "Hold right click"),
-            ("Musket thrust / reload", "Left click / R"), ("Aim musket to fire", "Hold right + left click"),
+            ("Musket thrust / reload", "Left click / R"), ("Musket aim / empty guard", "Hold right click"),
             ("Shipwright zoom", "Scroll"), ("Steer / orbit", "A D / mouse"),
-            ("Set sails", "W / S"), ("Center wheel", "Hold Space"), ("Pause / resume", "Esc"), ("Fullscreen", "F11")
+            ("Set sails", "W / S"), ("Drop / raise anchor", "0"), ("Center wheel", "Hold Space"),
+            ("Pause / resume", "Esc"), ("Fullscreen", "F11")
         };
         float lastEscape = -1, lastFullscreen = -1;
 
@@ -95,7 +97,7 @@ namespace PirateGame
 
         void LateUpdate()
         {
-            if (Deck.Playing && Deck.DrawingVisible && !Deck.Shipyard.IsOpen)
+            if (Deck.Playing && !settings && Deck.DrawingVisible && !Deck.Shipyard.IsOpen)
             {
                 var mouse = Mouse.current;
                 int clicked = drawing.Pointer(mouse?.position.ReadValue() ?? Vector2.zero,
@@ -145,13 +147,21 @@ namespace PirateGame
             if (!voyage) return;
             if (Event.current.type == EventType.KeyDown && Application.isFocused)
                 Shortcut(Event.current.keyCode);
-            if (Deck.Playing) return;
+            if (Deck.Playing && !settings) return;
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset() };
             var previous = GUI.matrix;
-            float scale = Mathf.Min(Screen.width / 880f, Screen.height / 720f);
+            const float firstRow = 113, rowHeight = 16;
+            float footer = firstRow + Bindings.Length * rowHeight + 5;
+            float menuHeight = settings ? footer + 112 : 510;
+            float scale = Mathf.Min(Screen.width / 880f, Screen.height / Mathf.Max(720, menuHeight + 24));
             float x = Mathf.Min(Screen.width * .085f, 140 * scale);
-            GUI.DrawTexture(new Rect(0, 0, Mathf.Min(Screen.width, x + 780 * scale), Screen.height), shade);
-            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - (settings ? 660 : 510) * scale) / 2, 0),
+            // Keep the gold bindings legible over the moving rigging.
+            // Keep the gold bindings legible over the moving rigging.
+            float shadeWidth = x + (settings ? 1140 : 780) * scale;
+            if(settings) Fill(new Rect(0,0,x+780*scale,Screen.height),Ink);
+            float edge=settings ? x+780*scale : 0;
+            GUI.DrawTexture(new Rect(edge,0,shadeWidth-edge,Screen.height),shade);
+            GUI.matrix = Matrix4x4.TRS(new Vector3(x, (Screen.height - menuHeight * scale) / 2, 0),
                 Quaternion.identity, Vector3.one * scale);
 
             Compass();
@@ -160,13 +170,14 @@ namespace PirateGame
                 Text(new Rect(0,48,420,72),"Settings",48,Paper,serif:true);
                 for (int i=0; i<Bindings.Length; i++)
                 {
-                    float y = 113 + i*16f;
+                    float y = firstRow + i*rowHeight;
                     Text(new Rect(0,y,230,21),Bindings[i].action,16,Paper);
                     Text(new Rect(214,y,187,21),Bindings[i].key,16,Gold,TextAnchor.MiddleRight);
                 }
-                if (Checkbox(546,"Cannon guide (debug)",Deck.DebugShotGuide))
+                if (Checkbox(footer,"Cannon guide (debug)",Deck.DebugShotGuide))
                     Deck.DebugShotGuide = !Deck.DebugShotGuide;
-                if (Button(596,"Back",false)) settings = false;
+                MeleeSettings(firstRow);
+                if (Button(footer+48,"Back",false)) settings = false;
                 GUI.matrix = previous;
                 return;
             }
@@ -183,7 +194,7 @@ namespace PirateGame
                 if (Button(258, "Multiplayer", false)) voyage.Join();
             }
 
-            if (!voyage.Waiting && Button(338,"Settings",false)) settings = true;
+            if (!voyage.Waiting && Button(338,"Settings",false)) OpenSettings();
             if (!Application.isEditor)
             {
                 if (Checkbox(420,"Fullscreen",Screen.fullScreen)) ToggleFullscreen();
@@ -192,6 +203,30 @@ namespace PirateGame
                 if (GUI.Button(quit, GUIContent.none, GUIStyle.none)) Application.Quit();
             }
             GUI.matrix = previous;
+        }
+
+        internal void OpenSettings() => settings=true;
+
+        void MeleeSettings(float top)
+        {
+            var m=Deck.Melee;
+            GUI.BeginGroup(new Rect(460,top,320,596));
+            Text(new Rect(0,0,320,36),"Melee",29,Gold,serif:true);
+            if(Checkbox(42,"Hitstop",m.Hitstop)) m.Hitstop=!m.Hitstop;
+            if(Checkbox(86,"Camera kick",m.Camera)) m.Camera=!m.Camera;
+            if(Checkbox(130,"Directional reactions",m.Reactions)) m.Reactions=!m.Reactions;
+            if(Deck.Playing && !Deck.IsSolo)
+                Text(new Rect(0,174,320,44),"Knockback · Server controlled",19,Paper);
+            else if(Checkbox(174,"Knockback (solo)",m.Knockback)) m.Knockback=!m.Knockback;
+            if(Checkbox(218,"Input buffer (0.15 s)",m.Buffer)) m.Buffer=!m.Buffer;
+            if(Checkbox(262,"Block and parry sparks",m.Sparks)) m.Sparks=!m.Sparks;
+            if(Checkbox(306,"Blade trails",m.Trails)) m.Trails=!m.Trails;
+            if(Checkbox(350,"Blood and cuts",m.Blood)) m.Blood=!m.Blood;
+            Text(new Rect(0,414,320,36),"Melee sounds",29,Gold,serif:true);
+            if(Checkbox(456,"Flesh hit",m.Flesh)) m.Flesh=!m.Flesh;
+            if(Checkbox(500,"Blade clash",m.Blade)) m.Blade=!m.Blade;
+            if(Checkbox(544,"Miss",m.Miss)) m.Miss=!m.Miss;
+            GUI.EndGroup();
         }
 
         bool Checkbox(float top, string caption, bool value)

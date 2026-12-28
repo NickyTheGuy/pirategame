@@ -141,6 +141,32 @@ namespace PirateGame
             Verify(reached && Range.Watch[0][2].Health.Bullet.Present && Range.Brigs[0].Health==100,"British gunner took 75, ship intact");
             Debug.Log("Musket stopped at mast and struck exposed moored gunner for 75.");
 
+            me.Pose.Feet=here-Vector3.forward*1.22f;
+            command.Yaw=0;
+            pitch=10;
+            yield return new WaitForSeconds(.42f);
+            float stockStart=me.Pose.Feet.z;
+            RequestFirearm(FirearmAction.Fire);
+            Verify(me.Weapon.Stock && target[0].Health.HP==100,"commit close stock before contact");
+            yield return new WaitForSeconds(.18f);
+            if(view) view.Capture("MusketStock");
+            Verify(target[0].Health.HP==85 && target[0].Health.Staggered && !Bag[4].Spent,"loaded stock deals 15");
+            yield return new WaitForSeconds(.52f);
+            Verify(me.Pose.Feet.z<stockStart-.15f && target[0].Feet.z>here.z+.27f && target[0].Feet.z<=here.z+.35f &&
+                !target[0].Health.Disabled && !me.Weapon.Stock && target[0].Health.Travel==Vector3.zero &&
+                !target[0].Wounds.Latest.Present,"one stock shove, no blade wound or lingering impulse");
+            target[0].Feet=here;
+            me.Pose.Feet=here-Vector3.forward*1.22f;
+            yield return new WaitForSeconds(.22f);
+            RequestFirearm(FirearmAction.Fire);
+            Verify(me.Weapon.Stock,"commit second stock");
+            target[0].Feet+=Vector3.forward*.45f;
+            yield return new WaitForSeconds(.68f);
+            Verify(target[0].Health.HP==85 && Mathf.Abs(me.Pose.Feet.z-stockStart)<.01f,
+                "stepping clear spoils stock without recoil or late thrust");
+            target[0].Health=default;
+            target[0].Feet=here;
+            previousThrusts=me.Thrusts;
             me.Pose.Feet=here-Vector3.forward*1.63f;
             command.Yaw=0;
             pitch=10;
@@ -153,10 +179,13 @@ namespace PirateGame
                 !Bag[4].Spent,"one loaded thrust deals 35 without a bullet hole");
             yield return new WaitForSeconds(.48f);
             target[0].Health=default;
+            target[0].Feet=here;
             me.Pose.Feet=DeckLayout.Spawn(LocalId);
             pitch=5;
             testSight=true;
+            testGuard=true;
             yield return new WaitForSeconds(.4f);
+            Verify(SightingFirearm && !me.Weapon.Guarding,"loaded musket aims instead of guarding");
             if(view) { view.Capture("MusketAim"); yield return new WaitForSeconds(.15f); }
             RequestFirearm(FirearmAction.Fire);
             RequestFirearm(FirearmAction.Fire);
@@ -171,9 +200,13 @@ namespace PirateGame
                 yield return new WaitForSeconds(.17f);
                 view.Capture("MusketSmoke");
             }
-            testSight=false;
+            yield return new WaitForSeconds(.35f);
+            Verify(!SightingFirearm && me.Weapon.Guarding && ThrustDamage(LocalId,Vector3.back)==26 &&
+                !Parry(me,Vector3.back),"spent musket guards without aiming or parrying");
+            if(view) view.Capture("MusketGuard");
+            testSight=testGuard=false;
             RequestFirearm(FirearmAction.Reload);
-            Verify(me.Weapon.Remaining==12,"twelve second reload");
+            Verify(me.Weapon.Remaining==12 && !me.Weapon.Guarding,"twelve second reload drops guard");
             me.Pose.Feet=here-Vector3.forward*1.63f;
             pitch=10;
             yield return new WaitForSeconds(.96f);
@@ -218,6 +251,15 @@ namespace PirateGame
             Application.Quit();
         }
 
+        // Off the line between the two clients. Only the server needs a
+        // practice target. Both clients should see the same stock and kick.
+        static Vector3 StockTarget=>new(.04f,DeckLayout.Hold,2.12f);
+        void StageStockTarget()
+        {
+            PracticeOnDeck(false);
+            Range.Practice[0].Feet=StockTarget;
+        }
+
         IEnumerator SharedMusket(float limit)
         {
             Verify(crew.Count==2 && OpenInventory(true),"both clients at the chest");
@@ -256,13 +298,35 @@ namespace PirateGame
             while((weapon.Shots==0 || !weapon.Weapon.Spent || (won && !Bag[4].Spent)) &&
                 Time.realtimeSinceStartup<limit) yield return null;
             Verify(weapon.Shots==1 && weapon.Weapon.Spent,"one replicated shot");
+            if(won) testGuard=true;
+            // Observe the replicated guard before the owner lowers it to
+            // attack. Peers may receive the preceding shot on different frames.
+            while(!weapon.Weapon.Guarding && Time.realtimeSinceStartup<limit) yield return null;
+            yield return new WaitForSeconds(won ? .78f : .26f);
+            Verify(weapon.Weapon.Guarding && (!won || !SightingFirearm),"shared empty musket guard");
+            if(view && !won)
+            {
+                Verify(weapon.Display.WristGap<.006f,"both wrists seated on guarding musket");
+                view.Capture("CrewMusketGuard");
+            }
+            // The observer's captures can take longer than the owner's wait.
+            // Signal readiness with a replicated draw, as in SharedCutlass.
+            if(!won) Equip(2);
             if(won)
             {
-                testSight=false;
+                while(other.Weapon.Kind!=Item.Flintlock && Time.realtimeSinceStartup<limit) yield return null;
+                Verify(other.Weapon.Kind==Item.Flintlock,"observer saw the empty musket guard");
+                testSight=testGuard=false;
                 RequestFirearm(FirearmAction.Fire);
                 RequestFirearm(FirearmAction.Fire);
             }
-            while(weapon.Thrusts==0 && Time.realtimeSinceStartup<limit) yield return null;
+            bool sawTrail=false;
+            while(weapon.Thrusts==0 && Time.realtimeSinceStartup<limit)
+            {
+                yield return null;
+                if(view && steel.TrailSegments>0) sawTrail=true;
+            }
+            if(view && HasFlag("-meleeTest")) Verify(sawTrail,"both players see the bayonet trail");
             Verify(weapon.Thrusts==1 && me.Health.HP==100 && other.Health.HP==100,"one thrust, friendly crew safe");
             yield return new WaitForSeconds(.78f);
             if(won) RequestFirearm(FirearmAction.Reload);
@@ -277,6 +341,27 @@ namespace PirateGame
             }
             while((weapon.Weapon.Spent || (won && Bag[4].Spent)) && Time.realtimeSinceStartup<limit) yield return null;
             Verify(!weapon.Weapon.Spent && weapon.Shots==1 && weapon.Thrusts==1,"shared reload");
+            var start=weapon.Pose.Feet;
+            if(won)
+            {
+                command.Yaw=Bearing(StockTarget-start);
+                pitch=10;
+                testSight=false;
+            }
+            yield return new WaitForSeconds(.45f);
+            if(won) RequestFirearm(FirearmAction.Fire);
+            while(!weapon.Weapon.Stock && Time.realtimeSinceStartup<limit) yield return null;
+            Verify(weapon.Weapon.Stock && !weapon.Weapon.Spent,"shared stock selection");
+            yield return new WaitForSeconds(.13f);
+            if(view && !won)
+            {
+                Verify(weapon.Display.WristGap<.006f,"both wrists seated during stock strike");
+                view.Capture("CrewMusketStock");
+            }
+            yield return new WaitForSeconds(.68f);
+            Verify(weapon.Thrusts==2 && weapon.LastHit==PistolSurface.Character &&
+                Vector3.Dot(weapon.Pose.Feet-start,(start-StockTarget).normalized)>.12f &&
+                me.Health.HP==100 && other.Health.HP==100,"shared stock separates attacker and spares crew");
             Verify(OpenInventory(true),"reopen chest");
             if(won) Verify(MoveItem(4,slot),"return musket");
             while((waitingMove || Chest[5].Kind!=Item.OfficerMusket) && Time.realtimeSinceStartup<limit) yield return null;

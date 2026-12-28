@@ -4,16 +4,18 @@ using UnityEngine;
 namespace PirateGame.Shipwright
 {
     internal enum TaskAtSea : byte { Ready, Walk, Repair, Bail, Gun, Stunned, Aim,
-        Cast, Haul, Plank, Charge, Slash, Thrust, Cheer, Kneel, Rise, Rush }
+        Cast, Haul, Plank, Charge, Slash, Thrust, Cheer, Kneel, Rise, Rush, Guard, Recoil,
+        Fence, Circle, Dodge, Backcut, Chop, LowThrust, LoadMusket, Block, GuardStep, ButtStrike }
     internal struct WatchPose : Unity.Netcode.INetworkSerializeByMemcpy
     {
         internal Vector3 Feet;
-        internal float Facing;
+        internal float Facing, Lowered;
         internal TaskAtSea Action;
         internal int Recruit;
         internal CharacterHealth Health;
         internal CrewReaction Reaction;
         internal float ActionStart;
+        internal Treatment Aid;
     }
 
     // A tree of safe walking lanes, including both ends of the real stair slope.
@@ -21,6 +23,7 @@ namespace PirateGame.Shipwright
     internal sealed class CrewWatch
     {
         const float Hold=DeckLayout.Hold, WalkSpeed=2.8f;
+        internal const float SprintSpeed=WalkSpeed*DeckLayout.SprintFactor;
         static readonly Vector3[] Stops = {
             new(0,0,-3.26f), new(-1.56f,0,-2.89f),new(1.56f,0,-2.89f),
             new(-.47f,0,-4.65f),new(.47f,0,-4.65f),
@@ -80,7 +83,7 @@ namespace PirateGame.Shipwright
             {
                 ref var p=ref Poses[i];
                 if(p.Recruit!=0 && !p.Health.Disabled && Id(i)!=operatorId)
-                    p.Reaction.Hear(BodyAt(i),from,to,cause);
+                    p.Reaction.Hear(BodyAt(i),from,to,cause, friendly:operatorId!=0);
             }
         }
 
@@ -108,7 +111,10 @@ namespace PirateGame.Shipwright
         {
             var w=team[i];
             w.walk=default;
-            if (deck) w.walk.Blocked=(from,to)=>deck.Blocked(w.Id,from,to);
+            // A detour past another sailor must not walk off the side of the
+            // hatch. Descent is intentional only on the edge to the hold.
+            if(deck) w.walk.Blocked=(from,to)=>deck.Blocked(w.Id,from,to) ||
+                from.y>=0 && Stops[w.step].y>=0 && DeckLayout.Opening(to.x,to.z);
             w.order=hand.Order;
             w.lookout=w.home;
             w.pause=1.1f+i*.87f;
@@ -178,7 +184,7 @@ namespace PirateGame.Shipwright
         }
 
         static bool Arrived(Vector3 a,Vector3 b) => (a-b).sqrMagnitude<.0025f;
-        static bool Walk(Worker w,ref WatchPose pose,int dest,int empty,float dt,float speed=WalkSpeed)
+        bool Walk(Worker w,ref WatchPose pose,int dest,int empty,float dt,float speed=WalkSpeed)
         {
             if(Arrived(pose.Feet,Stops[w.step]))
             {
@@ -187,13 +193,24 @@ namespace PirateGame.Shipwright
             }
             var dir=Stops[w.step]-pose.Feet;
             dir.y=0;
-            if (w.walk.Blocked?.Invoke(pose.Feet,pose.Feet+dir.normalized*.11f)==true)
+            // Stay on the slope between the two stair landings. On level
+            // deck, use the same early avoidance as the boarding party.
+            if(deck && pose.Feet.y==Stops[w.step].y && w.step!=7 && w.step!=10 &&
+                (w.step==dest || dir.sqrMagnitude>.68f*.68f))
+            {
+                var next=deck.StepPast(w.Id,pose.Feet,Stops[w.step],speed*dt);
+                dir=next-pose.Feet;
+            }
+            else if (w.walk.Blocked?.Invoke(pose.Feet,pose.Feet+dir.normalized*.11f)==true)
             {
                 // Pass another sailor on the right. Skip a crowded intermediate
                 // waypoint only on level ground, never a stair landing or a job.
                 if (w.step!=dest && w.step!=7 && w.step!=10 && dir.sqrMagnitude<.68f*.68f)
                     w.step=Next(w.step,dest);
+                // Use the outboard side when the inside is the open hatch.
                 dir=Vector3.Cross(Vector3.up,dir.normalized);
+                if(pose.Feet.y>=0 && pose.Feet.z>.8f && pose.Feet.z<3.1f &&
+                    dir.x*pose.Feet.x<0 && Mathf.Abs(pose.Feet.x)<1.96f) dir=-dir;
             }
             pose.Facing=Mathf.Atan2(dir.x,dir.z)*Mathf.Rad2Deg;
             var before=pose.Feet;
@@ -204,11 +221,24 @@ namespace PirateGame.Shipwright
 
         // Keep a free hand on their own side of the hatch. This walk never
         // reserves a workstation. A new job takes over on the next tick.
-        static void Lookout(Worker w,ref WatchPose pose,int empty,float dt)
+        void Lookout(Worker w,ref WatchPose pose,int empty,float dt)
         {
+            // Free hands stay low on the way to their safer lookout. The next
+            // job can interrupt cover without delaying a repair or a broadside.
+            var alert=pose.Reaction;
+            bool cover=pose.Feet.y==0 && alert.Active && (alert.Timber || alert.Cause==CrewReaction.Sound.Incoming);
+            if(cover)
+            {
+                float edge=Mathf.Min(alert.Remaining,alert.Duration-alert.Remaining);
+                pose.Lowered=DeckLayout.CrouchDrop*Mathf.Clamp01(edge/DeckLayout.CrouchSeconds);
+            }
+            if(deck && pose.Feet.y==0 && deck.GiveWay(w.home-1,ref pose,dt))
+            {
+                w.step=NearestStop(pose.Feet);
+                return;
+            }
             int bow=w.home==1 ? 22 : 6;
             int side=w.home==1 ? -1 : 1;
-            var alert=pose.Reaction;
             if(alert.Active && alert.Cause==CrewReaction.Sound.SmallArm && pose.Feet.y==0)
             {
                 pose.Facing=alert.Bearing;
@@ -241,7 +271,8 @@ namespace PirateGame.Shipwright
                 }
             }
             var before=pose.Feet;
-            if(Walk(w,ref pose,w.lookout,empty,dt,alert.Active || pose.Feet.y<0 ? WalkSpeed : 1.55f))
+            float speed=cover ? WalkSpeed*DeckLayout.CrouchFactor : alert.Active || pose.Feet.y<0 ? WalkSpeed : 1.55f;
+            if(Walk(w,ref pose,w.lookout,empty,dt,speed))
             {
                 // Give up a crowded lookout instead of circling a player.
                 bool progressing=(Stops[w.step]-before).sqrMagnitude>(Stops[w.step]-pose.Feet).sqrMagnitude;
@@ -263,7 +294,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Step(Crew crew, HullDamage hull, GunBattery battery, PatrolRange range, Ocean.Frame frame,float dt)
+        internal void Step(Crew crew, HullDamage hull, Inventory stores, GunBattery battery, PatrolRange range, Ocean.Frame frame,float dt)
         {
             for(int gun=0;gun<lastShot.Length;gun++)
             {
@@ -282,36 +313,40 @@ namespace PirateGame.Shipwright
                 var w=team[i];
                 var other=team[1-i];
                 pose.Reaction.Step(dt);
+                pose.Lowered=0;
                 pose.Action=TaskAtSea.Ready;
                 if (pose.Health.Disabled)
                 {
+                    pose.Aid=default;
+                    bool stagger=pose.Health.Staggered;
                     var delta=pose.Health.Step(dt);
-                    if (pose.Health.Dead)
-                    {
-                        if (pose.Health.Remaining<=0 && (!deck || !deck.AwaitingResult)) Spawn(i,hand);
-                        continue;
-                    }
+                    if (pose.Health.Dead) continue;
                     pose.Action=TaskAtSea.Stunned;
+                    if(stagger && deck && deck.BoardingActive && deck.ShoveHire(i,delta)) continue;
                     if(!deck || !deck.BoardingActive || pose.Feet.y<0 && Mathf.Abs(pose.Feet.x)<2)
                         w.walk.Step(ref pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,battery.EmptyMask);
                     if (!pose.Health.Disabled) w.step=NearestStop(pose.Feet);
                     continue;
                 }
+                if(deck && hand.Specialty==Duty.Surgeon && deck.TendCrew(i,dt)) continue;
+                if(deck && deck.FetchDeckLoad(i,dt)) continue;
                 if(deck && deck.BoardingActive)
                 {
-                    if(deck.SaveShip && deck.HomeForRepair(i,dt))
-                        Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
-                    else if(!deck.SaveShip)
+                    if(deck.OnRepairs(i))
+                    {
+                        if(deck.HomeForRepair(i,dt)) Control(hand,w,other,ref pose,hull,stores,battery.EmptyMask,dt);
+                    }
+                    else
                     {
                         if(w.section>=0) Release(w,battery,hull);
                         hull.Release(w.Id);
                         if(!deck.OnCargoRoute(i) && pose.Feet.y<0 && Mathf.Abs(pose.Feet.x)<2)
-                            Walk(w,ref pose,6,battery.EmptyMask,dt);
+                            Walk(w,ref pose,6,battery.EmptyMask,dt,deck.AwaitingResult ? SprintSpeed : WalkSpeed);
                         else deck.BoardingDuty(i,dt);
                     }
                 }
                 else if(deck && deck.FinishDelivery(i,dt)) continue;
-                else if(w.order==Duty.Shipwright) Control(hand,w,other,ref pose,hull,battery.EmptyMask,dt);
+                else if(w.order==Duty.Shipwright) Control(hand,w,other,ref pose,hull,stores,battery.EmptyMask,dt);
                 else if(w.order==Duty.Gunner) Shoot(hand,w,other,ref pose,battery,range,frame,dt);
                 else Lookout(w,ref pose,battery.EmptyMask,dt);
             }
@@ -319,13 +354,23 @@ namespace PirateGame.Shipwright
 
         internal void Rejoin(int i) => team[i].step=NearestStop(Poses[i].Feet);
 
-        static void Control(Hand hand,Worker w,Worker other,ref WatchPose pose,HullDamage hull,int empty,float dt)
+        internal void LeaveStation(int i)
+        {
+            Release(team[i],deck.Battery,deck.Hull);
+            Rejoin(i);
+        }
+
+        internal bool WalkLane(int i,Vector3 target,float dt) =>
+            Walk(team[i],ref Poses[i],NearestStop(target),deck.Battery.EmptyMask,dt);
+
+        void Control(Hand hand,Worker w,Worker other,ref WatchPose pose,HullDamage hull,Inventory stores,int empty,float dt)
         {
             // Reserve a job en route without locking a human out of the actual patch.
             int dest= w.home;
             float worst=0;
             int target=-1;
-            for(int i=0;i<HullDamage.Count;i++)
+            int sections=stores.SupplyCount(Item.Planks)>0 ? HullDamage.Count : 0;
+            for(int i=0;i<sections;i++)
             {
                 ref var s=ref hull.Sections[i];
                 if(!s.CanPatch || (s.Worker!=0 && s.Worker!=w.Id) || i==other.section) continue;
@@ -339,14 +384,14 @@ namespace PirateGame.Shipwright
             else if(hull.Water>0) dest=10+w.home;
             byte input=0;
             if(dest==w.home) Lookout(w,ref pose,empty,dt);
-            else if(!Walk(w,ref pose,dest,empty,dt))
+            else if(!Walk(w,ref pose,dest,empty,dt,SprintSpeed))
             {
                 pose.Facing=pose.Feet.x<0 ? -90 : 90;
                 if(target>=0) { input=HullDamage.Repair;pose.Action=TaskAtSea.Repair; }
                 else if(hull.Water>0) { input=HullDamage.Bail;pose.Action=TaskAtSea.Bail; }
             }
             var p=pose.Feet;
-            hull.Work(w.Id,p.x,p.y,p.z,input,dt*(float)hand.Rate(Duty.Shipwright));
+            hull.Work(stores,w.Id,p.x,p.y,p.z,input,dt*(float)hand.Rate(Duty.Shipwright));
             if(input!=0) Earn(hand,Duty.Shipwright,dt);
         }
 
@@ -366,7 +411,7 @@ namespace PirateGame.Shipwright
             w.alternative = -1;
         }
 
-        static float WalkSeconds(Worker w, Vector3 feet, int gun)
+        static float TravelSeconds(Worker w, Vector3 feet, int gun)
         {
             int stop = w.step;
             float metres = Vector3.Distance(feet, Stops[stop]);
@@ -376,7 +421,7 @@ namespace PirateGame.Shipwright
                 metres += Vector3.Distance(Stops[stop], Stops[next]);
                 stop = next;
             }
-            return metres / WalkSpeed;
+            return metres / SprintSpeed;
         }
 
         static int Choose(Worker w, Worker other, Vector3 feet, GunBattery battery, PatrolRange range,
@@ -395,7 +440,7 @@ namespace PirateGame.Shipwright
             {
                 ref var state = ref battery.Guns[i];
                 if (!battery.Installed(i) || i == other.gun || state.Owner != 0) continue;
-                float walk = WalkSeconds(w, feet, i);
+                float walk = TravelSeconds(w, feet, i);
                 float delay = Mathf.Min(2.5f, Mathf.Max(walk, state.Remaining));
                 bool bears = CrewAim.Find(battery, range, sea, i, delay, out var aim);
                 // If it's a fleeting shot, prefer a station that will still bear on arrival.
@@ -409,7 +454,7 @@ namespace PirateGame.Shipwright
             return best;
         }
 
-        static void Shoot(Hand h, Worker w, Worker other, ref WatchPose pose,
+        void Shoot(Hand h, Worker w, Worker other, ref WatchPose pose,
             GunBattery battery, PatrolRange range, Ocean.Frame sea, float dt)
         {
             // Intent on the way to a station never locks a player out.
@@ -444,7 +489,7 @@ namespace PirateGame.Shipwright
 
             int gun = w.gun;
             if (gun < 0) { Lookout(w,ref pose,battery.EmptyMask,dt); return; }
-            if (Walk(w, ref pose, Guns[gun], battery.EmptyMask, dt)) return;
+            if (Walk(w, ref pose, Guns[gun], battery.EmptyMask, dt, SprintSpeed)) return;
             ref var state = ref battery.Guns[gun];
             if (state.Owner == 0)
             {

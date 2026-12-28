@@ -10,9 +10,11 @@ namespace PirateGame.Shipwright
         const float Step=1f/60;
         readonly Mesh mesh;
         readonly Vector3[] rest, vertices;
-        readonly Vector2[] uv;
+        readonly (int cell,float u,float w)[] samples;
+        readonly Vector3[] offsets=new Vector3[Count];
         readonly Matrix4x4 local;
         readonly Vector3[] cloth=new Vector3[Count], last=new Vector3[Count], pattern=new Vector3[Count];
+        readonly Link[] links;
         readonly float phase, length;
         float time=-1;
         Quaternion previous;
@@ -24,7 +26,14 @@ namespace PirateGame.Shipwright
             filter.sharedMesh=mesh;
             rest=mesh.vertices;
             vertices=new Vector3[rest.Length];
-            uv=mesh.uv;
+            var uv=mesh.uv;
+            samples=new (int,float,float)[uv.Length];
+            for (int v=0;v<uv.Length;v++)
+            {
+                float u=uv[v].x*Width,w=uv[v].y*Height;
+                int i=Mathf.Clamp((int)u,0,Width-1),j=Mathf.Clamp((int)w,0,Height-1);
+                samples[v]=(j*Stride+i,u-i,w-j);
+            }
             local=filter.transform.worldToLocalMatrix*ship.localToWorldMatrix;
             phase=index*.79f+(pennant ? .45f : 0);
             var deck=local.inverse;
@@ -44,16 +53,49 @@ namespace PirateGame.Shipwright
                 last[k]=cloth[k]=pattern[k];
             }
             length=Vector3.Distance(pattern[0],pattern[Width]);
+
+            // The sewing pattern and the pinned edge never change. Build the
+            // links once in solver order so each pass still pulls the same points.
+            var seams=new System.Collections.Generic.List<Link>();
+            void Add(int a,int b) => seams.Add(new Link(a,b,Vector3.Distance(pattern[a],pattern[b])));
+            for (int j=0;j<=Height;j++)
+            for (int i=1;i<=Width;i++)
+            {
+                int k=j*Stride+i;
+                Add(k-1,k);
+                if (j>0) { Add(k-Stride,k); Add(k-Stride-1,k); }
+                if (j<Height) Add(k+Stride-1,k);
+                if (i>1) Add(k-2,k);
+            }
+            links=seams.ToArray();
         }
 
-        void Link(int a,int b)
+        readonly struct Link
         {
-            var delta=cloth[b]-cloth[a];
-            float distance=delta.magnitude;
-            if (distance<.0001f) return;
-            var pull=delta*(1-Vector3.Distance(pattern[a],pattern[b])/distance);
-            if (a%Stride==0) cloth[b]-=pull;
-            else { cloth[a]+=pull*.5f; cloth[b]-=pull*.5f; }
+            internal readonly int A,B;
+            internal readonly float Length;
+            internal readonly bool Pinned;
+            internal Link(int a,int b,float length)
+            {
+                A=a; B=b; Length=length; Pinned=a%Stride==0;
+            }
+        }
+
+        void Relax()
+        {
+            // Update in place. Share the correction unless the first end is pinned.
+            for (int pass=0;pass<5;pass++)
+            foreach (var link in links)
+            {
+                ref var a=ref cloth[link.A];
+                ref var b=ref cloth[link.B];
+                var delta=b-a;
+                float distance=delta.magnitude;
+                if (distance<.0001f) continue;
+                var pull=delta*(1-link.Length/distance);
+                if (link.Pinned) b-=pull;
+                else { a+=pull*.5f; b-=pull*.5f; }
+            }
         }
 
         internal void Wave(float now,Quaternion rotation,float speed)
@@ -90,26 +132,16 @@ namespace PirateGame.Shipwright
                     cloth[k]=origin+Vector3.ClampMagnitude(cloth[k]-origin,length*1.12f);
                 }
                 delta=Quaternion.identity;
-                for (int pass=0;pass<5;pass++)
-                for (int j=0;j<=Height;j++)
-                for (int i=1;i<=Width;i++)
-                {
-                    int k=j*Stride+i;
-                    Link(k-1,k);
-                    if (j>0) { Link(k-Stride,k); Link(k-Stride-1,k); }
-                    if (j<Height) Link(k+Stride-1,k);
-                    if (i>1) Link(k-2,k);
-                }
+                Relax();
             }
-            for (int v=0;v<rest.Length;v++)
+            // Each cell contributes to many mesh vertices and both sides of the cloth.
+            for (int k=0;k<Count;k++) offsets[k]=cloth[k]-pattern[k];
+            for (int v=0;v<vertices.Length;v++)
             {
-                float u=uv[v].x*Width,w=uv[v].y*Height;
-                int i=Mathf.Clamp((int)u,0,Width-1),j=Mathf.Clamp((int)w,0,Height-1);
-                int k=j*Stride+i;
-                Vector3 Offset(int n)=>cloth[n]-pattern[n];
-                var a=Vector3.Lerp(Offset(k),Offset(k+1),u-i);
-                var b=Vector3.Lerp(Offset(k+Stride),Offset(k+Stride+1),u-i);
-                vertices[v]=rest[v]+local.MultiplyVector(Vector3.Lerp(a,b,w-j));
+                var (k,u,w)=samples[v];
+                var a=Vector3.Lerp(offsets[k],offsets[k+1],u);
+                var b=Vector3.Lerp(offsets[k+Stride],offsets[k+Stride+1],u);
+                vertices[v]=rest[v]+local.MultiplyVector(Vector3.Lerp(a,b,w));
             }
             mesh.vertices=vertices;
             mesh.RecalculateNormals();

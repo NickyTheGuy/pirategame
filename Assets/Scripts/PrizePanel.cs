@@ -8,7 +8,9 @@ namespace PirateGame
     {
         // The five spaces normally used for equipment show the container instead.
         // The lower two rows retain the player's actual pack indices.
-        const int Turntable=-4, TakeOne=-5, TakeStack=-6;
+        const int Turntable=-4, TakeOne=-5, TakeStack=-6, Salvage=-7;
+        // Keep the destructive action away from both Take buttons.
+        static readonly Rect SalvageButton=new(468,512,180,49);
         static readonly Rect Studio=new(38,116,368,368);
         static readonly Rect OneButton=new(588,512,157,49), StackButton=new(761,512,187,49);
         readonly GoodsPreview preview=new();
@@ -28,12 +30,7 @@ namespace PirateGame
                 for(int i=0;i<Inventory.ParcelSlots;i++)
                     if(!At(i).Empty) { chosen=i; break; }
             }
-            if(chosen<0)
-            {
-                displayGood.style.display=DisplayStyle.None;
-                return;
-            }
-            displayGood.image=preview.Select(At(chosen).Kind);
+            displayGood.image=preview.Select(chosen<0 ? Item.Planks : At(chosen).Kind);
             displayGood.style.left=Studio.x;
             displayGood.style.top=Studio.y;
             displayGood.style.width=Studio.width;
@@ -41,18 +38,15 @@ namespace PirateGame
             displayGood.style.display=DisplayStyle.Flex;
         }
 
-        int TakeCount(Stack goods)
-        {
-            int space=0;
-            for(int i=Inventory.Keys;i<Inventory.Personal;i++)
-                if(At(i).Empty || At(i).Kind==goods.Kind) space+=goods.Limit-At(i).Count;
-            return Mathf.Min(space,goods.Count);
-        }
+        int TakeCount(Stack goods) => Mathf.Min(deck.Bag.RoomFor(goods),goods.Count);
+        int ToChest(Parcel parcel) =>
+            Mathf.Max(0,parcel.PlankYield-deck.Bag.RoomFor(new Stack(Item.Planks)));
 
         int PrizeHit(Vector2 point)
         {
-            if(chosen<0) return None;
             if(Studio.Contains(point)) return Turntable;
+            if(chosen<0) return SalvageButton.Contains(point) && ToChest(deck.OpenCargo)<=deck.SalvageSpace ?
+                Salvage : None;
             if(OneButton.Contains(point) && TakeCount(At(chosen))>1) return TakeOne;
             if(StackButton.Contains(point) && TakeCount(At(chosen))>0) return TakeStack;
             for(int i=0;i<Inventory.ParcelSlots;i++)
@@ -62,6 +56,11 @@ namespace PirateGame
 
         void PrizeDown(int id,int button,bool one)
         {
+            if(id==Salvage && button==0)
+            {
+                if(!deck.BreakDownCargo()) { error="Try again"; Refresh(); }
+                return;
+            }
             if(id==Turntable && button==0) pressed=Turntable;
             if(id>=0) chosen=id;
             if(id==TakeOne || id==TakeStack || id>=0 && button==1)
@@ -77,20 +76,14 @@ namespace PirateGame
             c.Box(435,114,1,446,Rim);
             c.Box(37,115,370,370,Rim);
             c.Box(38,116,368,368,Deep);
-            Group(c,"Contents",468,124,480,parcel.Contents,0,Inventory.ParcelSlots);
+            Group(c,chosen<0 ? "Empty" : "Contents",468,124,480,parcel.Contents,0,Inventory.ParcelSlots);
             Group(c,"Pack",468,270,480,deck.Bag,Inventory.Keys,Inventory.Pack);
             for(int i=0;i<Count;i++)
             {
                 var p=PrizeSlot(i);
                 Cell(c,i,(int)p.x,(int)p.y,Size);
             }
-            if(chosen<0)
-            {
-                c.Text(222,300,28,"Empty",Muted,false,true,true);
-                return;
-            }
-            var goods=At(chosen);
-            c.Text(222,534,30,goods.Name,Paper,false,true,true);
+
             int tint=hover==Turntable ? Brass : Muted;
             c.Line(352,454,364,458,2,tint);
             c.Line(364,458,378,458,2,tint);
@@ -100,6 +93,23 @@ namespace PirateGame
             c.Line(390,454,382,451,2,tint);
             c.Line(390,454,386,461,2,tint);
 
+            if(chosen<0)
+            {
+                int wood=parcel.PlankYield, chest=ToChest(parcel);
+                c.Text(222,534,30,wood==1 ? "1 plank" : $"{wood} planks",Paper,false,true,true);
+                int shortfall=chest-deck.SalvageSpace;
+                bool fits=shortfall<=0;
+                c.Box(468,512,180,49,!fits ? Rim : hover==Salvage ? Paper : Brass);
+                c.Text(558,536,19,"Break down",fits ? Deep : Muted,true,true);
+                string route=chest==0 ? $"Pack +{wood}" : wood==chest ? $"Sea chest +{chest}" :
+                    $"Pack +{wood-chest}     Sea chest +{chest}";
+                string message=fits ? error ?? route :
+                    shortfall==1 ? "Make room for 1 plank" : $"Make room for {shortfall} planks";
+                c.Text(798,536,18,message,fits && error==null ? Aqua : Red,true,true);
+                return;
+            }
+            var goods=At(chosen);
+            c.Text(222,534,30,goods.Name,Paper,false,true,true);
             int count=TakeCount(goods);
             if(count==0)
             {

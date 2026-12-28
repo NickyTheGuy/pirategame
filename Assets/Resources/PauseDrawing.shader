@@ -317,11 +317,15 @@ Shader "Hidden/PirateGame/PauseDrawing"
             if (row < 0 || row >= _Sheet.z || row + column*_Sheet.z >= _Sheet.w) return paper;
             int side = x >= extent*.55 ? 1 : 0;
             float4 sampleBox = _KeySample[row*4+column*2+side];
-            float sy = sampleBox.w;
+            // PauseKeys fits 28 units above the baseline and 13 below,
+            // with a unit of clearance on each side. Fit the whole line
+            // when extra bindings shorten the rows.
+            float rowScale = min(1,pitch/43);
+            float sy = sampleBox.w * rowScale;
             float sx = min(sy,(extent*(side == 0 ? .55 : .45)-10)/sampleBox.z);
             float span = sampleBox.z * sx;
             float left = side == 0 ? 0 : extent-span;
-            float2 local = float2(x-left,p.y-(127+row*pitch+29));
+            float2 local = float2(x-left,p.y-(127+row*pitch+29*rowScale));
             if (local.x < -2 || local.x > span+2) return paper;
 
             // One front crosses the whole writing area, including the gutter.

@@ -312,7 +312,7 @@ namespace PirateGame.Shipwright
             {
                 Stat("Patch time",now.PatchTenths,old.PatchTenths," s",true,true);
                 Stat("Water / stroke",now.WaterPerStroke,old.WaterPerStroke," L");
-                Stat("Revive time",now.ReviveTenths,old.ReviveTenths," s",true,true);
+                Stat("Rum revive",now.ReviveTenths,old.ReviveTenths," s",true,true);
                 Stat("Stamina",now.Stamina,old.Stamina);
                 Stat("Live reload",now.ReloadTenths,old.ReloadTenths," s",true,true);
                 Stat("Cargo",now.Crates,old.Crates," slots");

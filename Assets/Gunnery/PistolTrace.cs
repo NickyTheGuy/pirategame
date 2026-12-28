@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace PirateGame.Gunnery
 {
-    internal enum PistolSurface : byte { Air, Wood, Metal, Water, Cloth, Character }
+    internal enum PistolSurface : byte { Air, Wood, Metal, Water, Cloth, Character, Blade }
 
     internal sealed partial class PatrolRange
     {
@@ -10,6 +10,14 @@ namespace PirateGame.Gunnery
         internal Watchman[] Practice;
 
         internal const int PistolDamage=50, MusketDamage=75, BayonetDamage=35;
+        // Horizontal distance between fighters, not the near face of the body capsule.
+        internal const float InsidePoint=1.42f, StockReach=InsidePoint+.10f;
+
+        internal bool InsideBayonet(Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,float lowered)
+        {
+            FindContact(eye,aim,sea,battery,true,StockReach,out _,out float gap,lowered);
+            return gap<InsidePoint;
+        }
 
         internal const float CutReach=1.32f;
         internal static int CutDamage(Item item) => item switch {
@@ -19,39 +27,43 @@ namespace PirateGame.Gunnery
         // The trace first stops at solid cover or the sea. Compare all living British
         // sailors in their own deck frames before applying damage to the closest one.
         internal (PistolSurface Surface, Vector3 Point, Vector3 Normal) FirearmHit(
-            Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, Item weapon, bool thrust, bool backhand=false)
+            Vector3 eye, Vector3 aim, Ocean.Frame sea, GunBattery battery, Item weapon, bool thrust, bool backhand=false,
+            bool secondPair=false,bool stock=false,float lowered=0)
         {
             if(!Stack.IsCutlass(weapon))
-                return StrikeAlong(eye,aim,sea,battery,weapon,thrust,thrust ? 1.95f : 100f);
+                return StrikeAlong(eye,aim,sea,battery,weapon,thrust,stock ? StockReach : thrust ? 1.95f : 100f,stock:stock,lowered:lowered);
 
             // Sample a single cut across the reticle. Prefer the aimed target,
             // break ties in swing order and stop at the first exposed sailor.
             // Each sample checks hulls, cloth and guns in the same deck frame.
-            var centre=StrikeAlong(eye,aim,sea,battery,weapon,true,CutReach);
-            if(centre.Surface==PistolSurface.Character) return centre;
+            float across=backhand ? .55f : -.55f;
+            var stroke=secondPair ? (backhand ? Stroke.Level : Stroke.Chop) : (backhand ? Stroke.Return : Stroke.Cut);
+            var centre=StrikeAlong(eye,aim,sea,battery,weapon,true,CutReach,across,stroke);
+            if(centre.Surface is PistolSurface.Character or PistolSurface.Blade) return centre;
             float step=backhand ? -8 : 8;
             for(int i=1;i<=3;i++)
             {
                 for(int side=1;side>=-1;side-=2)
                 {
                     var direction=Quaternion.AngleAxis(step*i*side,Vector3.up)*aim;
-                    var contact=StrikeAlong(eye,direction,sea,battery,weapon,true,CutReach);
-                    if(contact.Surface==PistolSurface.Character) return contact;
+                    var contact=StrikeAlong(eye,direction,sea,battery,weapon,true,CutReach,across,stroke);
+                    if(contact.Surface is PistolSurface.Character or PistolSurface.Blade) return contact;
                 }
             }
             return centre;
         }
 
-        (PistolSurface Surface, Vector3 Point, Vector3 Normal) StrikeAlong(
-            Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,Item weapon,bool thrust,float range)
+        // Selection and contact share the same cover, sight line and target ordering.
+        (PistolSurface Surface, Vector3 Point, Vector3 Normal) FindContact(
+            Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,bool thrust,float range,
+            out Contact strike,out float gap,float lowered)
         {
             var hit=TraceFirearm(eye,aim,sea,battery,range);
             float reach=(hit.Point-eye).magnitude;
             var world=sea.ToWorld(eye);
             var direction=sea.Rotation*aim;
-            Watchman[] target=null;
-            int post=-1;
-            Contact strike=default;
+            strike=default;
+            gap=float.PositiveInfinity;
             for(int i=Practice==null ? 0 : -1;i<Brigs.Length;i++)
             {
                 if(i>=0 && (!Brigs[i].Afloat(sea.Time) ||
@@ -59,34 +71,67 @@ namespace PirateGame.Gunnery
                 var pose=i<0 ? new Pose(sea.Origin,sea.Rotation) : Brigs[i].At(sea.Time);
                 var watch=i<0 ? Practice : Watch[i];
                 var travel=Quaternion.Inverse(pose.rotation)*direction*range;
-                var sweep=new CharacterSweep(Local(pose,world),travel,reach,thrust ? .065f : .006f);
+                var start=Local(pose,world);
+                var sweep=new CharacterSweep(start,travel,reach,thrust ? .065f : .006f);
                 for(int j=0;j<watch.Length;j++)
                     if(!watch[j].Health.Dead) sweep.Test((ulong)j,BodyAt(watch[j]),Boarding.KneeDrop*watch[j].Crouch(sea.Time));
                 if(!sweep.Found) continue;
                 var contact=sweep.Contact(pose,sea.Time,i);
                 reach=sweep.Fraction*range;
-                target=watch;
-                post=(int)contact.Sailor;
+                if(thrust)
+                {
+                    // The other hull can be pitched relative to our own.
+                    var feet=Local(pose,sea.ToWorld(eye-Vector3.up*(DeckSession.EyeHeight-lowered)));
+                    var offset=BodyAt(watch[(int)contact.Sailor])-feet;
+                    gap=new Vector2(offset.x,offset.z).magnitude;
+                }
                 strike=contact;
                 hit=(PistolSurface.Character,sea.ToDeck(contact.Point),Quaternion.Inverse(sea.Rotation)*contact.Normal);
             }
-            if(target==null) return hit;
-            ref var sailor=ref target[post];
-            var facing=FacingAt(sailor);
-            if(!thrust)
+            return hit;
+        }
+
+        (PistolSurface Surface, Vector3 Point, Vector3 Normal) StrikeAlong(
+            Vector3 eye,Vector3 aim,Ocean.Frame sea,GunBattery battery,Item weapon,bool thrust,float range,float across=0,
+            Stroke stroke=Stroke.Jab,bool stock=false,float lowered=0)
+        {
+            var hit=FindContact(eye,aim,sea,battery,thrust,range,out var strike,out float gap,lowered);
+            if(hit.Surface!=PistolSurface.Character) return hit;
+            var target=strike.Index<0 ? Practice : Watch[strike.Index];
+            ref var sailor=ref target[(int)strike.Sailor];
+            // Commit at wind-up. Stepping clear can spoil a blow, never turn
+            // the short strike into a lethal stab (or the reverse).
+            if(thrust && Stack.IsMusket(weapon))
             {
-                var local=Quaternion.Inverse(facing);
-                sailor.Health.Bullet=new BulletMark(local*(strike.Mark.Point-BodyAt(sailor)),local*strike.Travel);
+                if(stock ? gap>StockReach : gap<InsidePoint-.1f)
+                    return (PistolSurface.Air,hit.Point,default);
+                if(stock)
+                {
+                    sailor.Health.ButtStrike(DeckSession.Blocking(sailor.Action),sailor.Facing,strike.Travel);
+                    return hit;
+                }
             }
+            var local=Quaternion.Inverse(FacingAt(sailor));
+            var entry=local*(strike.Mark.Point-BodyAt(sailor));
+            if(thrust) entry.y+=Boarding.KneeDrop*sailor.Crouch(sea.Time);
+            var line=new BulletMark(entry,local*strike.Travel);
             int damage=Stack.IsCutlass(weapon) ? CutDamage(weapon) :
                 thrust ? BayonetDamage : Stack.IsMusket(weapon) ? MusketDamage : PistolDamage;
-            sailor.Health.Damage(damage,strike.Travel);
+            if(thrust)
+            {
+                int dealt=CharacterHealth.MeleeDamage(damage,DeckSession.Blocking(sailor.Action),sailor.Facing,strike.Travel);
+                if(dealt<damage) hit.Surface=PistolSurface.Blade;
+                sailor.TakeBlade(dealt,strike.Travel,across,dealt<damage ? Stroke.Block : stroke,line);
+            }
+            else
+            {
+                sailor.Health.Bullet=line;
+                sailor.Health.Damage(damage,strike.Travel);
+            }
             if(sailor.Health.Dead) LeaveStation(ref sailor);
             else if(!thrust && !sailor.Health.Disabled)
                 sailor.Reaction=new Shipwright.CrewReaction { Cause=Shipwright.CrewReaction.Sound.Wounded,
                     Bearing=sailor.Facing, Remaining=Shipwright.CrewReaction.Recovery };
-            else if(target==Practice)
-                sailor.Reaction.Hear(sailor.Feet,eye,hit.Point,Shipwright.CrewReaction.Sound.SmallArm);
             return hit;
         }
 

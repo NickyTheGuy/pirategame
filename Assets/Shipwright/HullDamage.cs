@@ -226,10 +226,19 @@ namespace PirateGame.Shipwright
             return dx*dx + dy*dy + dz*dz <= 2.5f*2.5f;
         }
 
-        // Call once per sailor per tick, including idle input. Only the first worker owns a patch.
-        public void Work(ulong sailor, float x, float y, float z, byte input, float dt, int aimed = 0)
+        // Player and hired hands work in sequence on the authority. Check the live
+        // chest on every stroke, including when another patch just took the last plank.
+        internal void Work(Inventory stores, ulong sailor, float x, float y, float z, byte input, float dt, int aimed = 0)
         {
-            if (sailor == 0 || Lost) return;
+            if ((input & Repair) != 0 && stores.SupplyCount(Item.Planks)==0)
+                input &= unchecked((byte)~Repair);
+            if (Work(sailor,x,y,z,input,dt,aimed)) stores.SpendSupply(Item.Planks);
+        }
+
+        // Call once per sailor per tick, including idle input. True only on a completed patch.
+        public bool Work(ulong sailor, float x, float y, float z, byte input, float dt, int aimed = 0)
+        {
+            if (sailor == 0 || Lost) return false;
             int target = -1;
             Hole chosen = null;
             if ((input & Repair) != 0)
@@ -259,7 +268,7 @@ namespace PirateGame.Shipwright
             {
                 strokes.Remove(sailor);
                 ref var s = ref Sections[target];
-                if (s.Worker != 0 && s.Worker != sailor) return;
+                if (s.Worker != 0 && s.Worker != sailor) return false;
                 s.Worker = sailor;
                 s.RepairIndex = chosen.Index;
                 s.Progress += dt / PatchSeconds;
@@ -273,14 +282,15 @@ namespace PirateGame.Shipwright
                     Measure(target);
                     s.Patched = !s.CanPatch;
                     Stop(ref s);
+                    return true;
                 }
-                return;
+                return false;
             }
 
             if ((input & Bail) == 0 || (input & Repair) != 0 || Math.Abs(y - Floor) > .01f || Water <= 0)
             {
                 strokes.Remove(sailor);
-                return;
+                return false;
             }
             float stroke = Stroke(sailor) + dt / StrokeSeconds;
             if (stroke >= 1)
@@ -289,6 +299,7 @@ namespace PirateGame.Shipwright
                 stroke -= 1;
             }
             strokes[sailor] = Water == 0 ? 0 : stroke;
+            return false;
         }
 
         public float Inflow

@@ -13,6 +13,8 @@ namespace PirateGame.Shipwright
 
         void Sleeves()
         {
+            Roll(rollL,handL,foreL.bone.position);
+            Roll(rollR,handR,foreR.bone.position);
             void Gather(int index,Joint upper,Joint lower,Joint wrist)
             {
                 var a=lower.bone.position-upper.bone.position;

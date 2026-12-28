@@ -50,7 +50,7 @@ Shader "PirateGame/Flintlock"
                 float3 n=TransformObjectToWorldNormal(normal);
                 if(color.a>.14 && color.a<.2 && weight.x>0 && _Pull.w>0)
                 {
-                    // Follow the trigger's actual hinge through the squeeze.
+                    // Trigger hinge or the cutlass's outer three fingers.
                     float curl=saturate(weight.x*1.28);
                     p=lerp(p,_Pivot+Turn(p-_Pivot,_Pull),curl);
                     n=lerp(n,Turn(n,_Pull),curl);
@@ -95,9 +95,12 @@ Shader "PirateGame/Flintlock"
                     // A tapered wrist and a little exposed skin before the linen.
                     float3 radial=d-axis*along;
                     float3 fit=d+_Wrist.w*(axis*(cloth*.026)-radial*(.16+.067*cloth));
-                    float3 cuff=Turn(fit,rotation)-d;
-                    p+=weight.y*cuff;
-                    n=lerp(n,Turn(n,rotation),weight.y);
+                    // Blend rotations, not endpoints. A straight lerp of the
+                    // positions pinches the wrist as the forearm turns over.
+                    rotation*=rotation.w<0 ? -1 : 1;
+                    float4 wristTurn=normalize(lerp(float4(0,0,0,1),rotation,weight.y));
+                    p=_Wrist.xyz+Turn(lerp(d,fit,weight.y),wristTurn);
+                    n=Turn(n,wristTurn);
                     if(cloth>.5 && along>.14)
                     {
                         // The extended close sleeve has rings on both sides
@@ -160,14 +163,6 @@ Shader "PirateGame/Flintlock"
                 {
                     float2 cell=i.color.a<.084 ? float2(0,0) : float2(3,0);
                     paint*=SAMPLE_TEXTURE2D(_Weave,sampler_Weave,(cell+i.uv)*.25).rgb*1.32;
-                }
-                else if(i.color.a>.1 && i.color.a<.14)
-                {
-                    float2 pad=abs(i.uv*float2(1.25,1.34));
-                    float nail=length(pad*pad);
-                    float edge=smoothstep(.64,.83,nail)*(1-smoothstep(.84,1.14,nail));
-                    paint=lerp(paint,paint*half3(1.10,1.2,1.31)+.026,1-smoothstep(.61,.79,nail));
-                    paint*=1-.17*edge;
                 }
                 half light=saturate(dot(n,sun.direction)*.62+.38);
                 half3 sky=lerp(half3(.35,.24,.16),half3(.48,.67,.87),saturate(r.y+.45));

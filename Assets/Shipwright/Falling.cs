@@ -52,6 +52,7 @@ namespace PirateGame.Shipwright
                 Mathf.Clamp(wound.y,.92f,1.45f)-hipRest.y+.04f,.263f);
             Bend(shoulder.bone,elbow.bone,hand,hips.position+torso*reach*Root.localScale.x,
                 Root.right*side-Root.up,torso*Quaternion.Euler(-26,0,-side*59),guard*free);
+            Relax(side);
         }
 
         // Only allocate pose history for sailors who actually fall. Capture
@@ -74,6 +75,7 @@ namespace PirateGame.Shipwright
         internal void Stand()
         {
             if(!falling) return;
+            BeginRise();
             falling=Settled=placed=false;
             pelvis.Turn(0);
         }
@@ -103,6 +105,8 @@ namespace PirateGame.Shipwright
             if(!falling)
             {
                 falling=true;
+                gettingUp=0;
+                ShutEyes(1);
                 joints??=new[] { pelvis,chest,neck,legL,legR,kneeL,kneeR,shoeL,shoeR,
                     armL,armR,foreL,foreR,handL,handR };
                 startPose??=new Quaternion[joints.Length];
@@ -122,8 +126,8 @@ namespace PirateGame.Shipwright
                 if(musket) musket.gameObject.SetActive(false);
                 if(blade) blade.gameObject.SetActive(false);
                 if(freeHands>=0) body.SetBlendShapeWeight(freeHands,100);
-                if(fingersL>=0) body.SetBlendShapeWeight(fingersL,0);
-                if(fingersR>=0) body.SetBlendShapeWeight(fingersR,0);
+                Shape(1,0);
+                Shape(-1,0);
                 if(ServiceGrip) StockFingers(false);
             }
             if(Settled) { Root.localPosition=feet; return; }
@@ -155,11 +159,15 @@ namespace PirateGame.Shipwright
             float bounce=Ease(t,LandAt,.91f)-Ease(t,.91f,1.12f);
             float check=Ease(t,0,.09f)-Ease(t,.1f,.275f);
             bool broad=role==1 || role==2 || role==4;
-            bool coat=role==3 || role==5 || role==British(PatrolRange.WatchRole.Rifleman);
+            bool coat=role==Physician || role==Captain || role==British(PatrolRange.WatchRole.Rifleman);
             float rest=prone ? (broad ? .302f : coat ? .26f : .235f) : (broad || coat ? .255f : .199f);
-            // The officer's fitted waistcoat compresses against the planks.
-            if(prone && role==Captain) rest-=.022f;
+            // Let the fitted coat settle against the deck, independent
+            // of the watch and scabbard hanging over its front.
+            if(prone && (role==Captain || role==Physician)) rest-=.022f;
             if(Jackal(role)) rest+=role==Player ? .022f : role==0 ? .012f : 0;
+            // Match the front-to-back fit in JackalGunner.fit_build. Only
+            // the resting clearance changes. Keep the stride and impact time.
+            rest*=.93f;
             float height=hipRest.y-.163f*give-(hipRest.y-.163f-(prone ? .44f : .17f))*sink*sink+
                 (prone ? (rest-.44f)*land : .029f*seat+(rest-.17f)*land);
             // The officer's sword and long coat hang well below the waist.
@@ -215,9 +223,16 @@ namespace PirateGame.Shipwright
                 var pole=new Vector3(s*.8f,-1+drop,-.82f);
                 upper.bone.rotation=frame*upper.RestInModel;
                 lower.bone.rotation=frame*lower.RestInModel;
-                var palm=frame*Quaternion.FromToRotation(Vector3.down,
-                    new Vector3(s*.42f,-1+drop,prone ? 1 : .87f));
-                Bend(upper.bone,lower.bone,hand,Root.TransformPoint(yaw*goal),frame*pole,palm);
+                Bend(upper.bone,lower.bone,hand,Root.TransformPoint(yaw*goal),frame*pole,frame);
+                // The near elbow can trail behind the shoulder. Settle the
+                // fingers along that forearm, with the palm flat on impact.
+                var along=Quaternion.Inverse(frame)*(hand.bone.position-lower.bone.position);
+                var fingers=Vector3.ProjectOnPlane(along,Vector3.up).normalized;
+                var loose=Quaternion.FromToRotation(Vector3.down,along);
+                var normal=prone ? Vector3.down : Vector3.up;
+                var flat=Quaternion.LookRotation(s*Vector3.Cross(normal,fingers),-fingers);
+                hand.bone.rotation=frame*Quaternion.Slerp(loose,flat,drop)*hand.RestInModel;
+                Shape(s,prone ? 29*Ease(drop,.1f,.76f) : 14*swing*(1-drop));
             }
 
             Leg(legL,kneeL,shoeL,1);

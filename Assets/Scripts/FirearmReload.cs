@@ -117,7 +117,8 @@ namespace PirateGame
 
         static Vector4 Rotation(Quaternion q)=>new(q.x,q.y,q.z,q.w);
 
-        Vector3 Sleeve(MaterialPropertyBlock block,Transform joint,bool right,float amount,float closed=0,float lift=0)
+        Vector3 Sleeve(MaterialPropertyBlock block,Transform joint,bool right,float amount,float closed=0,float lift=0,
+            bool fixedGrip=false)
         {
             var wrist=joint.TransformPoint(WristPoint(right));
             var axis=joint.TransformDirection((right ? new Vector3(.66f,-.91f,-.8f) :
@@ -128,7 +129,7 @@ namespace PirateGame
             block.SetVector("_Wrist",new Vector4(wrist.x,wrist.y,wrist.z,amount));
             block.SetVector("_Forearm",axis);
             var skinAxis=axis;
-            if(joint==handPivot)
+            if(!fixedGrip && joint==handPivot)
             {
                 var toolAxis=Vector3.Lerp(new(side*.38f,-.46f,-.8f),new(side*.5f,-.13f,-.85f),closed);
                 var local=Quaternion.Inverse(Upright(right))*toolAxis.normalized;
@@ -136,7 +137,7 @@ namespace PirateGame
             }
             // Keep the hand near neutral. Let the elbow take excess rotation
             // instead of folding the wrist back on itself at full extension.
-            var free=joint==handPivot;
+            var free=!fixedGrip && joint==handPivot;
             float limit=free ? Mathf.Lerp(36,29,closed) : 79;
             var line=Vector3.RotateTowards(skinAxis,delta.normalized,Mathf.Deg2Rad*limit*amount,0);
             var bendWrist=Quaternion.FromToRotation(skinAxis,line);
@@ -301,7 +302,7 @@ namespace PirateGame
                 return;
             }
 
-            var offset=firstPerson ? Vector3.zero : new Vector3(0,1.49f,.015f);
+            var offset=firstPerson ? Vector3.zero : new Vector3(0,1.49f-sailor.Lowered,.015f);
             Present(t,longArm,offset,settle);
             Vector3 At(Vector3 p)=>root.localPosition+root.localRotation*p;
             float side=longArm ? 1 : -1;
@@ -370,7 +371,8 @@ namespace PirateGame
                 var pinchPoint=tip+axis*Mathf.Lerp(.051f,.119f,stuff);
                 var toward=RodPose(pinchPoint,axis,longArm,0);
                 pose=Quaternion.Slerp(working,toward,Ease(t,.202f,.237f));
-                hand=pinchPoint-pose*(Quaternion.Inverse(Upright(longArm))*Vector3.up*.021f);
+                var pinchGrip=pinchPoint-pose*(Quaternion.Inverse(Upright(longArm))*Vector3.up*.021f);
+                hand=Vector3.Lerp(pocket,pinchGrip,Ease(t,.141f,.151f));
                 if(carrying)
                 {
                     paper.SetPositionAndRotation(root.parent.TransformPoint(tip),

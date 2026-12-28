@@ -113,6 +113,12 @@ namespace PirateGame
                 if(!view) return;
                 var centre=deck.position+deck.rotation*((load.Handle(1)+load.Handle(-1))*.5f);
                 var eye=centre+deck.rotation*load.Facing*new Vector3(.06f,.09f,.55f);
+                if(name=="WatchLoad")
+                {
+                    var ball=deck.position+deck.rotation*load.Ball;
+                    CrewPlaytest.Picture(view,name+"Hands",ball+deck.rotation*load.Facing*
+                        new Vector3(.49f*load.Side,-.20f,.24f),ball);
+                }
                 if(name!=null && load.Time>2.9f && load.Time<7)
                     CrewPlaytest.Picture(view,name+"Hands",eye,centre);
                 // Show pickup on the Jackal and release aboard the patrol.

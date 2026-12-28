@@ -15,11 +15,11 @@ namespace PirateGame
         {
             if (Hull.Lost) return;
             foreach (var pair in crew)
-                if (!pair.Value.Health.Dead) shot.Test(pair.Key,pair.Value.Pose.Feet);
+                if (!pair.Value.Health.Dead) shot.Test(pair.Key,pair.Value.Pose.Feet,pair.Value.Pose.Lowered);
             for (int i=0; i<Watch.Poses.Length; i++)
             {
                 ref var hand = ref Watch.Poses[i];
-                if (hand.Recruit != 0 && !hand.Health.Dead) shot.Test(CrewWatch.Id(i),Watch.BodyAt(i));
+                if (hand.Recruit != 0 && !hand.Health.Dead) shot.Test(CrewWatch.Id(i),Watch.BodyAt(i),hand.Lowered);
             }
         }
 
@@ -38,7 +38,9 @@ namespace PirateGame
 
         void ReleaseSailor(ulong id,Sailor sailor)
         {
+            sailor.Buffered=null;
             sailor.Input = default;
+            sailor.Pose.Lowered = 0;
             sailing.Release(id);
             Battery.Release(id);
             Hull.Release(id);
@@ -46,22 +48,111 @@ namespace PirateGame
 
         internal bool Blocked(ulong id, Vector3 from, Vector3 to)
         {
-            if(crossing.Away(to))
+            if(fight.Bridged)
             {
                 foreach(var guard in Range.Watch[fight.Ship])
                     if(!guard.Health.Dead && CharacterBody.Blocks(from,to,crossing.Here(guard.Feet))) return true;
             }
+            return CrewBlocks(id,from,to);
+        }
+
+        bool CrewBlocks(ulong id,Vector3 from,Vector3 to)
+        {
+            // Two planted feet on the rolling far deck draw closer in the
+            // Jackal's horizontal plane as the hulls pitch independently.
+            float clearance=CharacterBody.Spacing+(fight.Bridged && crossing.Away(to) ? .02f : 0);
             if (Range.Practice!=null && !Range.Practice[0].Health.Dead &&
                 CharacterBody.Blocks(from,to,Range.Practice[0].Feet)) return true;
             foreach (var pair in crew)
                 if (pair.Key != id && !pair.Value.Health.Dead &&
-                    CharacterBody.Blocks(from,to,pair.Value.Pose.Feet)) return true;
-            if(crossing.Won && !SaveShip) return false; // Pass porters on the one-person stairs.
+                    CharacterBody.Blocks(from,to,pair.Value.Pose.Feet,clearance)) return true;
             for (int i=0; i<Watch.Poses.Length; i++)
             {
                 ref var hand = ref Watch.Poses[i];
                 if (hand.Recruit != 0 && !hand.Health.Dead && CrewWatch.Id(i) != id &&
-                    CharacterBody.Blocks(from,to,Watch.BodyAt(i))) return true;
+                    CharacterBody.Blocks(from,to,Watch.BodyAt(i),clearance)) return true;
+            }
+            return false;
+        }
+
+        readonly CrewPath[] hirePaths=new CrewPath[Crew.Capacity];
+        CrewPath captainPath;
+        CrewPath[] guardPaths;
+
+        readonly struct Passage : IDeckPassage
+        {
+            readonly DeckSession session;
+            readonly ulong id;
+            readonly int guard;
+            internal Passage(DeckSession session,ulong id,int guard)
+            {
+                this.session=session;
+                this.id=id;
+                this.guard=guard;
+            }
+
+            public bool Clear(Vector3 from,Vector3 to,bool detour)
+            {
+                var fight=session.fight;
+                var crossing=session.crossing;
+                if(guard>=0)
+                {
+                    if(detour && !fight.OpenDeck(to)) return false;
+                    var line=session.Range.Watch[fight.Ship];
+                    for(int j=0;j<line.Length;j++)
+                        if(j!=guard && !line[j].Health.Dead && CharacterBody.Blocks(from,to,line[j].Feet))
+                            return false;
+                    return !fight.Bridged || !session.CrewBlocks(0,crossing.Here(from),crossing.Here(to));
+                }
+                if(detour)
+                {
+                    if(crossing.Away(from))
+                    {
+                        if(!crossing.Floor(to,out to.y) || Mathf.Abs(to.y-from.y)>.24f) return false;
+                    }
+                    else if(DeckLayout.Opening(to.x,to.z) ||
+                        !DeckLayout.Clear(to.x,to.z,from.y<0,session.Battery.EmptyMask)) return false;
+                }
+                return !session.Blocked(id,from,to);
+            }
+        }
+
+        internal Vector3 StepPast(ulong id,Vector3 from,Vector3 goal,float distance,int guard=-1)
+        {
+            var passage=new Passage(this,id,guard);
+            if(guard>=0) return guardPaths[guard].Step(passage,from,goal,distance);
+            if(id==fight.Captain) return captainPath.Step(passage,from,goal,distance);
+            int slot=id==CrewWatch.Id(0) ? 0 : 1;
+            return hirePaths[slot].Step(passage,from,goal,distance);
+        }
+
+        // A walking player has right of way. An idle hand can give ground
+        // before the player's movement is stopped by the collision sweep.
+        internal bool GiveWay(int slot,ref WatchPose hand,float dt)
+        {
+            foreach(var pair in crew)
+            {
+                var sailor=pair.Value;
+                if(sailor.Health.Disabled || sailor.Input.Move.sqrMagnitude<.05f) continue;
+                var offset=hand.Feet-sailor.Pose.Feet;
+                if(Mathf.Abs(offset.y)>.45f || offset.sqrMagnitude>1.45f*1.45f) continue;
+                var move=sailor.Input.Move;
+                var heading=Quaternion.Euler(0,sailor.Input.Yaw,0)*new Vector3(move.x,0,move.y).normalized;
+                var right=Vector3.Cross(Vector3.up,heading);
+                float across=Vector3.Dot(right,offset);
+                if(Vector3.Dot(heading,offset)<0 || Mathf.Abs(across)>.74f) continue;
+                if(across<0) right=-right;
+                var passage=new Passage(this,CrewWatch.Id(slot),-1);
+                for(int n=0;n<3;n++)
+                {
+                    var dir=n==0 ? right : n==1 ? -right : heading;
+                    var next=hand.Feet+dir*(dt*2.8f);
+                    if(!passage.Clear(hand.Feet,next,true)) continue;
+                    hand.Feet=next;
+                    hand.Facing=Bearing(dir);
+                    hand.Action=TaskAtSea.Walk;
+                    return true;
+                }
             }
             return false;
         }
@@ -97,18 +188,15 @@ namespace PirateGame
             sailor.Pose = new Pose { Feet = FreeSpawn(id,DeckLayout.Spawn(id)) };
             sailor.Motion = new DeckLayout.Motion { Blocked = (from,to) => Blocked(id,from,to) };
             sailor.Health = default;
+            sailor.Kick = default;
             sailor.Input = default;
         }
 
         void Recover(ulong id, Sailor sailor, float dt)
         {
             var delta = sailor.Health.Step(dt);
-            sailor.Input = default;
-            if (sailor.Health.Dead)
-            {
-                if (sailor.Health.Remaining <= 0 && !AwaitingResult) Respawn(id,sailor);
-                return;
-            }
+            sailor.Input = new() { Yaw=sailor.Pose.Yaw };
+            if (sailor.Health.Dead) return;
             sailor.Motion.Step(ref sailor.Pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);
         }
     }

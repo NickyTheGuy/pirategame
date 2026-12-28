@@ -8,6 +8,32 @@ namespace PirateGame.Gunnery
     {
         internal enum WatchRole : byte { Captain, Shipwright, Gunner, Rifleman }
 
+        // Four bytes per cut. Angles are measured across the surface facing
+        // the attacker. A blocked hit flinches without opening a new cut.
+        internal enum Stroke : sbyte { None, Block, Cut=-30, Return=28, Chop=-64, Level=6, Jab=90 }
+
+        internal struct BladeMark
+        {
+            internal BulletMark Line;
+            internal Stroke Stroke;
+        }
+
+        // At 35+ damage per clean hit a watchman can take at most three.
+        // Keep all three in the watch snapshot, including the finishing blow.
+        internal struct BladeWounds
+        {
+            internal BladeMark First,Second,Third;
+            internal BulletMark Latest=>Third.Stroke!=Stroke.None ? Third.Line :
+                Second.Stroke!=Stroke.None ? Second.Line : First.Line;
+
+            internal void Add(BladeMark mark)
+            {
+                if(!First.Line.Present) First=mark;
+                else if(!Second.Line.Present) Second=mark;
+                else Third=mark;
+            }
+        }
+
         // Between gun ports, mirrored to the threatened broadside. Metres in each hull.
         static readonly Vector3[][] RiflePosts = {
             new Vector3[] { new(1.94f,0,.75f) },
@@ -20,6 +46,7 @@ namespace PirateGame.Gunnery
         {
             internal Vector3 Feet;
             internal CharacterHealth Health;
+            internal BladeWounds Wounds;
             internal CrewReaction Reaction;
             internal short Facing;
             internal TaskAtSea Action;
@@ -27,15 +54,47 @@ namespace PirateGame.Gunnery
             internal WatchRole Role;
             internal Item Weapon;
             internal sbyte Elevation;
+            // Space to withdraw the stock in close quarters, in centimetres.
+            internal byte BladeSpace;
             internal float FiredAt, ActionStart;
             internal float Crouch(float now) => Boarding.Crouch(Action,now-ActionStart);
             internal Item InHand(bool boarded) => Role==WatchRole.Rifleman || boarded ? Weapon : Item.Empty;
+
+            internal void TakeBlade(int damage,Vector3 travel,float across,Stroke stroke,BulletMark line)
+            {
+                if(Health.Dead) return;
+                if(Health.HP==CharacterHealth.Maximum) Wounds=default;
+                Wounds.Add(new BladeMark { Stroke=stroke, Line=stroke==Stroke.Block ? default : line });
+                Health.MeleeHit(damage,travel,across);
+            }
         }
         internal readonly Watchman[][] Watch = new Watchman[PatrolBrig.Count][];
         internal readonly RifleLine[] Lines = new RifleLine[PatrolBrig.Count];
         PatrolBattery watchBattery;
+        readonly CrewPath[][] patrolPaths=new CrewPath[PatrolBrig.Count][];
 
-        Vector3 BodyAt(in Watchman sailor)
+        readonly struct WatchPassage : IDeckPassage
+        {
+            readonly PatrolRange range;
+            readonly int ship,slot;
+            internal WatchPassage(PatrolRange range,int ship,int slot)
+            {
+                this.range=range;
+                this.ship=ship;
+                this.slot=slot;
+            }
+            public bool Clear(Vector3 from,Vector3 to,bool detour)
+            {
+                var line=range.Watch[ship];
+                for(int i=0;i<line.Length;i++)
+                    if(i!=slot && !line[i].Health.Dead && CharacterBody.Blocks(from,to,range.BodyAt(line[i])))
+                        return false;
+                // Move performs the final sweep against the real fittings.
+                return !detour || range.Fits(ship,slot,from,to,false);
+            }
+        }
+
+        internal Vector3 BodyAt(in Watchman sailor)
         {
             int gun=sailor.Gun;
             return sailor.Action==TaskAtSea.Gun && gun>=0 && watchBattery!=null &&
@@ -124,6 +183,7 @@ namespace PirateGame.Gunnery
             int tier = index/2;
             int first=FirstRifleman(tier);
             var watch = Watch[index] = new Watchman[first+RiflePosts[tier].Length];
+            patrolPaths[index]=new CrewPath[watch.Length];
             Lines[index]=new RifleLine(first,watch.Length);
             for (int i=0; i<watch.Length; i++)
             {
@@ -241,11 +301,15 @@ namespace PirateGame.Gunnery
                 {
                     sailor.Reaction=default;
                     sailor.Action=TaskAtSea.Stunned;
+                    // The boarding passage also checks pirates on this deck.
+                    if(brig.Boarded && sailor.Health.Staggered) continue;
                     Move(index,i,feet+sailor.Health.Step(dt));
                     continue;
                 }
 
                 if(brig.Boarded) continue; // Boarding combat owns movement and aim.
+                // A cast-off can happen while the last reaction is still fading.
+                sailor.Health.StepMelee(dt,false);
                 bool gunner=sailor.Role==WatchRole.Gunner;
                 bool rifle=sailor.Role==WatchRole.Rifleman;
                 if(gunner) home.x=Mathf.Sign(feet.x)*Mathf.Abs(home.x);
@@ -289,8 +353,10 @@ namespace PirateGame.Gunnery
                     facing=Mathf.Atan2(across,Vector2.Dot(bow,delta))*Mathf.Rad2Deg;
 
                 float speed=gun>=0 || rifle || alert.Active ? 2.8f : 1.35f;
+                if(fighting && (gun>=0 || rifle)) speed=CrewWatch.SprintSpeed;
                 bool ducking=gun<0 && alert.Active && (alert.Timber || alert.Cause==CrewReaction.Sound.Incoming);
-                bool moved=Move(index,i,Vector3.MoveTowards(feet,goal,speed*dt),ducking);
+                var step=patrolPaths[index][i].Step(new WatchPassage(this,index,i),feet,goal,speed*dt);
+                bool moved=Move(index,i,step,ducking);
                 var travel=sailor.Feet-feet;
                 sailor.Action=moved ? TaskAtSea.Walk : TaskAtSea.Ready;
                 if(moved) facing=Mathf.Atan2(travel.x,travel.z)*Mathf.Rad2Deg;
@@ -319,9 +385,19 @@ namespace PirateGame.Gunnery
         bool Move(int index,int slot,Vector3 dest,bool ducking=false)
         {
             var watch=Watch[index];
-            int tier=index/2;
             var feet=watch[slot].Feet;
             if(feet==dest) return false;
+            for(int j=0;j<watch.Length;j++)
+                if(slot!=j && !watch[j].Health.Dead && CharacterBody.Blocks(feet,dest,BodyAt(watch[j])))
+                    return false;
+            if(!Fits(index,slot,feet,dest,ducking)) return false;
+            watch[slot].Feet=dest;
+            return true;
+        }
+
+        bool Fits(int index,int slot,Vector3 feet,Vector3 dest,bool ducking)
+        {
+            int tier=index/2;
             // Keep the captain on the raised stern. Test the actual gun,
             // rail and spar geometry for both walking and knockback.
             if(slot==0 ? (dest-Post(tier,0)).sqrMagnitude>1 :
@@ -333,15 +409,9 @@ namespace PirateGame.Gunnery
             if(ducking && Mathf.Abs(dest.x)<Mathf.Abs(feet.x)) clearance+=.32f;
             if(Mathf.Abs(dest.x)<clearance && gap>.58f &&
                 gap<(tier==0 ? 3.6f : 4.08f)) return false;
-            for(int j=0;j<watch.Length;j++)
-                if(slot!=j && !watch[j].Health.Dead && CharacterBody.Blocks(feet,dest,BodyAt(watch[j])))
-                    return false;
-            if(geometry.CapsuleCast(feet+Vector3.up*.4f,feet+Vector3.up*1.5f,
+            return !geometry.CapsuleCast(feet+Vector3.up*.4f,feet+Vector3.up*1.5f,
                 CharacterBody.Radius,(dest-feet).normalized,out _,(dest-feet).magnitude,
-                (1 << SparLayer(tier)) | (1 << ShipLayer(index)),QueryTriggerInteraction.Ignore))
-                return false;
-            watch[slot].Feet=dest;
-            return true;
+                (1 << SparLayer(tier)) | (1 << ShipLayer(index)),QueryTriggerInteraction.Ignore);
         }
     }
 }

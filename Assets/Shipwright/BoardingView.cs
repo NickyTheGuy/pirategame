@@ -24,6 +24,7 @@ namespace PirateGame.Shipwright
         readonly Transform[] hooks=new Transform[4];
         readonly Transform[][] chains=new Transform[4][];
         readonly Vector3[] releasePoint=new Vector3[4];
+        readonly Quaternion[] releaseTurn=new Quaternion[4];
         readonly bool[] held=new bool[4];
         readonly Transform[] haulingLink=new Transform[4];
 
@@ -56,7 +57,7 @@ namespace PirateGame.Shipwright
         }
 
         // Forged oval with a six-sided wire cross-section, shared by all links.
-        static Mesh Link()
+        internal static Mesh Link()
         {
             const int ring=14,sides=6;
             var vertices=new Vector3[ring*sides];
@@ -311,8 +312,12 @@ namespace PirateGame.Shipwright
                     if(worker!=null)
                     {
                         var palm=rig.InverseTransformPoint(worker.CastingHand);
+                        var axis=Quaternion.Inverse(rig.rotation)*worker.CastingAngle*Vector3.forward;
+                        var turn=Quaternion.FromToRotation(hook.localRotation*Vector3.forward,axis);
+                        hook.localRotation=Quaternion.Slerp(Quaternion.identity,turn,grip)*hook.localRotation;
                         hook.localPosition=Vector3.Lerp(rack,palm+hook.localRotation*Vector3.forward*.087f,grip);
                         releasePoint[i]=hook.localPosition;
+                        releaseTurn[i]=hook.localRotation;
                         held[i]=grip==1;
                     }
                     else hook.localPosition=rack;
@@ -322,7 +327,7 @@ namespace PirateGame.Shipwright
                     // A late join can start mid-flight without a sampled wrist.
                     var start=held[i] ? releasePoint[i] : f.Station(slot)+new Vector3(side*.72f,1.64f,-side*.21f);
                     hook.localPosition=Vector3.Lerp(start,end,travel)+Vector3.up*(6.3f*travel*(1-travel));
-                    hook.localRotation=Quaternion.Slerp(facing*PirateModel.HookAngle(Boarding.Windup),
+                    hook.localRotation=Quaternion.Slerp(held[i] ? releaseTurn[i] : facing*PirateModel.HookAngle(Boarding.Windup),
                         Quaternion.LookRotation(end-a),travel)*Quaternion.Euler(360*travel,0,60*travel);
                 }
                 if(f.Stage==Phase.Haul && worker!=null)

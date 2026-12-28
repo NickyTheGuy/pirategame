@@ -15,6 +15,7 @@ namespace PirateGame
         Mesh water;
         Texture2D holdWidths;
         Transform surface, skyBox;
+        MeshRenderer seaSurface;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
         SurfaceWaves waves;
         SeaReflection reflection;
@@ -23,6 +24,7 @@ namespace PirateGame
         Transform viewer;
         Transform parent;
         public Transform Ship { get; private set; }
+        internal BowerAnchors Anchors { get; set; }
         Transform kit;
         internal ShipFinish Finish { get; private set; }
         MaterialPropertyBlock canvas;
@@ -177,7 +179,7 @@ namespace PirateGame
             ocean.SetFloat("_Survey", 1);
             surface.position = frame.ToDeck(centre);
             ocean.SetVector("_Voyage", new Vector4(centre.x, centre.z, frame.Time, Ocean.Level));
-            dial.Show(false,0);
+            dial.Show(false, 0, false);
         }
 
         internal void EndSurvey()
@@ -218,6 +220,7 @@ namespace PirateGame
             surface = new GameObject("Ocean surface").transform;
             surface.gameObject.AddComponent<MeshFilter>().sharedMesh = water;
             var renderer = surface.gameObject.AddComponent<MeshRenderer>();
+            seaSurface = renderer;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ocean.renderQueue = sky.renderQueue - 1;
             ocean.EnableKeyword("JACKAL_WATER");
@@ -334,8 +337,9 @@ namespace PirateGame
         {
             wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
             rudder.Set(state.Wheel);
+            Anchors.Draw(this, state, sea);
             swallowtail.Wave(sea.Time,sea.Rotation,state.Speed);
-            dial.Show(piloting, state.Wheel);
+            dial.Show(piloting, state.Wheel, state.Anchored);
             foreach (var fold in folds)
                 fold.localScale = new Vector3(1, ShipFittings.Hoist(state.Canvas), 1);
             for(int i=0;i<2;i++)
@@ -451,7 +455,7 @@ namespace PirateGame
             internal Transform body => Rig.Torso;
             internal bool Down { get; private set; }
 
-            internal void Show(Vector3 feet,float yaw,CharacterHealth health,float blend)
+            internal void Show(Vector3 feet,float yaw,CharacterHealth health,float blend,Vector3 flinch=default,float lowered=0)
             {
                 var previous=Root.position;
                 Root.SetPositionAndRotation(health.Dead ? feet : Vector3.Lerp(previous,feet,blend),
@@ -466,7 +470,7 @@ namespace PirateGame
                 else
                 {
                     Rig.Root.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
-                    Rig.MovePlayer(Root.position-previous,health.Disabled);
+                    Rig.MovePlayer(Root.position-previous,health.Disabled,flinch,lowered);
                 }
             }
         }
@@ -490,9 +494,23 @@ namespace PirateGame
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
         }
 
+        bool InsideClosedHold()
+        {
+            // An intact hold has no sightline down to the ocean. Wait until the
+            // camera itself has followed the sailor below the hatch. Keep the sky,
+            // bilge and wave simulation live, including while the sea is hidden.
+            var eye = viewer.position;
+            return eye.y < -.35f && eye.y > DeckLayout.Hold &&
+                session.Playing && !session.Surveying && !session.Hull.Lost &&
+                session.LocalFeet.y == DeckLayout.Hold && session.Hull.Leaks == 0 &&
+                DeckLayout.Clear(eye.x, eye.z, true, 0);
+        }
+
         void LateUpdate()
         {
-            reflection?.Align(session.Sea);
+            bool showSea = !InsideClosedHold();
+            if (seaSurface.enabled != showSea) seaSurface.enabled = showSea;
+            reflection.Align(session.Sea, showSea);
             var health = session.LocalHealth;
             bool active = health.Disabled && !session.Hull.Lost;
             if (!active && !injury) return;
@@ -515,6 +533,7 @@ namespace PirateGame
 
         void OnDestroy()
         {
+            Anchors?.Close();
             RenderPipelineManager.beginCameraRendering -= BlurPlayer;
             if (injury)
             {

@@ -15,6 +15,7 @@ namespace PirateGame.Gunnery
         readonly HullDamage[] hulls = new HullDamage[PatrolBrig.Count];
         ulong impactId;
         readonly bool mooredDrill;
+        internal bool Moored(int index) => mooredDrill || index % 2 == 0;
         readonly Scene scene;
         readonly PhysicsScene geometry;
         internal readonly JackalTarget JackalHull;
@@ -36,6 +37,7 @@ namespace PirateGame.Gunnery
         readonly List<Vector2> uv = new();
         internal Mesh Surface(int index, int panel) => surfaces[index,panel];
         internal PatrolCanvas Canvas(int panel,int index=0) => cuts[index/2,panel];
+        internal Vector3 RudderBearing(int index) => bearing[index/2];
 
         internal static Transform Model(int index)
         {
@@ -147,7 +149,7 @@ namespace PirateGame.Gunnery
             brig.Tier = index/2;
             Stores[index] = Inventory.Ship(brig.Tier+1);
             brig.Position = new Vector2(PatrolBrig.Anchor(index).x, 0);
-            if (!mooredDrill && index%2==1) formation.Place(ref brig);
+            if (!Moored(index)) formation.Place(ref brig);
             return brig;
         }
 
@@ -415,7 +417,7 @@ namespace PirateGame.Gunnery
                     1 << SparLayer(i/2) | 1 << ShipLayer(i), QueryTriggerInteraction.Ignore);
                 // Both brigs share a stationary collision model. Transform the
                 // sweep near the stern into this vessel's blade frame only.
-                var bearing = this.bearing[i/2];
+                var bearing = RudderBearing(i);
                 bool blade = false;
                 if ((from - bearing).sqrMagnitude < 16)
                 {

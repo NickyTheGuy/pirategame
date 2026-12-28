@@ -7,8 +7,10 @@ namespace PirateGame
     {
         public const float Stern = -10.5f, Bow = 8.5f, Hold = -2.32f;
         public const float Speed = 4.5f;
+        internal const float SprintFactor = 1.4f, CrouchFactor = .5f;
+        internal const float CrouchDrop = .48f, CrouchSeconds = .18f; // metres, seconds to duck or rise
         const float Gravity = 20f;
-        public const byte Jump = 1;
+        public const byte Jump = 1, Sprint = 2, Crouch = 128;
 
         public static float WidthAt(float z)
         {
@@ -50,7 +52,7 @@ namespace PirateGame
             return true;
         }
 
-        static bool Clear(float x, float z, bool below, int empty)
+        internal static bool Clear(float x, float z, bool below, int empty)
         {
             if (!StationClear(x,z,below,empty)) return false;
             float side = Mathf.Abs(x);
@@ -76,12 +78,13 @@ namespace PirateGame
         // Walkable slope through the rungs, leaving the aft end open for a drop.
         public const float HatchInset = .14f;
         const float HalfWidth = .79f-HatchInset, Lip = .96f, Foot = 1.55f, Rim = 2.94f;
-        static bool Opening(float x, float z) => Mathf.Abs(x) < HalfWidth && z >= Lip && z < Rim;
+        internal static bool Opening(float x, float z) => Mathf.Abs(x) < HalfWidth && z >= Lip && z < Rim;
         static float Stair(float z) => Mathf.Lerp(Hold, 0, Mathf.InverseLerp(Foot, Rim, z));
 
         public struct Motion
         {
             float vertical;
+            internal bool Airborne => vertical!=0;
             byte pressed;
             internal System.Func<Vector3,Vector3,bool> Blocked;
             internal BoardingDeck Crossing;
@@ -118,21 +121,24 @@ namespace PirateGame
                 return from.y == Hold && Clear(x,z,true,empty);
             }
 
-            float Surface(Vector3 p)
+            internal float Surface(Vector3 p)
             {
                 if((p.y>=0 || Crossing.Away(p)) && Crossing.Floor(p,out float height)) return height;
                 if (Opening(p.x,p.z)) return Stair(p.z);
                 return p.y < 0 ? Hold : Mathf.Max(Floor(p.z),Crossing.Fight.Footing(p.x,p.z));
             }
 
-            public void Step(ref Vector3 feet, Vector3 direction, byte buttons, float dt, int empty = 0)
+            public void Step(ref Vector3 feet, Vector3 direction, byte buttons, float dt, int empty = 0,
+                Vector3 impulse=default)
             {
                 int down = buttons & ~pressed;
                 pressed = buttons;
                 bool riding=Crossing.Away(feet);
                 bool grounded = feet.y <= Surface(feet) || riding && vertical==0;
                 bool stairs = Opening(feet.x,feet.z);
-                Vector3 delta = direction * (Speed * dt);
+                bool crouching = (buttons & Crouch) != 0;
+                float speed = Speed * (crouching ? CrouchFactor : (buttons & Sprint) != 0 ? SprintFactor : 1);
+                Vector3 delta = direction * (speed * dt)+impulse;
                 if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
                 if (delta.x != 0 && CanMove(feet,feet.x+delta.x,feet.z,empty) &&
                     Blocked?.Invoke(feet,feet+Vector3.right*delta.x) != true) feet.x += delta.x;
@@ -144,7 +150,7 @@ namespace PirateGame
                     Blocked?.Invoke(feet,candidate+Vector3.forward*delta.z) != true)
                     feet = candidate+Vector3.forward*delta.z;
                 float floor = Surface(feet);
-                if (grounded && (down & Jump) != 0 && feet.y >= 0 &&
+                if (grounded && !crouching && (down & Jump) != 0 && feet.y >= 0 &&
                     !(riding && Crossing.Won && Crossing.There(feet).y<-.05f)) vertical = 5.2f;
                 else if (grounded && (stairs || riding || floor >= feet.y - .23f)) feet.y = floor;
                 vertical -= Gravity * dt;
