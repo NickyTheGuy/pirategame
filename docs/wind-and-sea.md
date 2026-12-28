@@ -38,6 +38,8 @@ Define each setting once in [DeveloperOptions.ForVoyage](../Assets/Scripts/Devel
 
 ## Checks
 
+On Mac, use the [background menu checks](settings.md#background-checks-on-mac) for automated runs. They leave the desktop and pointer alone. The windowed checks below also capture the Developer Options overlay.
+
 Run `-solo -sceneMenuTest` in a graphical player to exercise every Scene option, check voyage preservation and fresh starts, and save menu and destination captures in `Builds/`.
 
 Run `-solo -windTest` for speed, anchoring, clamp, midpoint and wave-height checks. Add `-windStudy` for the two comparison angles, `-wakeStudy` for three sail settings and a turn, `-windFilm` for helm frames or `-windFrames` for three frame timing samples. The solo test also checks all 12 hits on nine hull sizes, repairs and unrelated combat damage. Add `-windHudTest` in a focused window for the shortcut, cursor restoration after each close method, sliders, cancelled clicks, reset with and without practice damage, hit cycle and recovery from flooding. The player saves the direction at 359°, the collapsed and expanded panel, the handwritten counter with and without hull damage, and the reset state under `Builds/`. In a short window, the check also scrolls to the Performance controls and saves `DeveloperScrolled.png`. For co-op, run `-windTest` on the server and two clients. Both clients should reject local wind and damage changes and observe high wind, calm and the reset.

@@ -60,7 +60,8 @@ namespace PirateGame
                 var target = ScreenPoint(saved.x,saved.y);
                 target.x = Mathf.Clamp(target.x, 0, Screen.width-1);
                 target.y = Mathf.Clamp(target.y, 0, Screen.height-1);
-                mouse.WarpCursorPosition(target);
+                if (Application.isBatchMode) InputSystem.QueueDeltaStateEvent(mouse.position,target);
+                else mouse.WarpCursorPosition(target);
                 pointer = Local(target);
             }
         }

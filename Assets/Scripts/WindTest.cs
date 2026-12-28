@@ -1,5 +1,7 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace PirateGame
 {
@@ -165,6 +167,9 @@ namespace PirateGame
         static IEnumerator CaptureDeveloper(string name)
         {
             yield return new WaitForEndOfFrame();
+            // The windowless player still checks the live panel and its input,
+            // but there is no IMGUI back buffer to read in batch mode.
+            if (Application.isBatchMode) yield break;
             var pixels = new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
             pixels.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
             System.IO.Directory.CreateDirectory("Builds");
@@ -248,26 +253,32 @@ namespace PirateGame
         {
             helmTest = false;
             var panel = GetComponent<VoyageMenu>().DeveloperControls;
-            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (Application.isBatchMode)
+            {
+                InputSystem.AddDevice<Keyboard>();
+                InputSystem.AddDevice<Mouse>();
+                Debug.Log("Testing panel with virtual input. Native cursor lock and window captures require a window.");
+            }
+            var keyboard = Keyboard.current;
             IEnumerator WaitForFocus()
             {
                 float deadline = Time.realtimeSinceStartup + 15;
                 while (!Application.isFocused && Time.realtimeSinceStartup < deadline) yield return null;
                 Verify(Application.isFocused, "focus player for developer panel test");
             }
-            IEnumerator Press(params UnityEngine.InputSystem.Key[] keys)
+            IEnumerator Press(params Key[] keys)
             {
                 yield return WaitForFocus();
-                UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
-                    new UnityEngine.InputSystem.LowLevel.KeyboardState(keys));
+                InputSystem.QueueStateEvent(keyboard,
+                    new KeyboardState(keys));
                 yield return new WaitForSeconds(.07f);
-                UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
-                    new UnityEngine.InputSystem.LowLevel.KeyboardState());
+                InputSystem.QueueStateEvent(keyboard,
+                    new KeyboardState());
                 yield return new WaitForSeconds(.05f);
             }
             IEnumerator Capture(string name) => CaptureDeveloper(name);
-            IEnumerator Shortcut() => Press(UnityEngine.InputSystem.Key.LeftShift,UnityEngine.InputSystem.Key.D);
-            var mouse = UnityEngine.InputSystem.Mouse.current;
+            IEnumerator Shortcut() => Press(Key.LeftShift,Key.D);
+            var mouse = Mouse.current;
             void CheckPointer(Vector2 expected)
             {
                 var actual = mouse.position.ReadValue();
@@ -276,13 +287,13 @@ namespace PirateGame
             yield return Shortcut();
             Verify(Piloting && DeveloperOpen && Cursor.visible && Cursor.lockState == CursorLockMode.None,
                 "open developer options at helm");
-            yield return Press(UnityEngine.InputSystem.Key.F6);
+            yield return Press(Key.F6);
             Verify(DeveloperOpen && CurrentScene==DeveloperScene.IslandView, "F6 keeps Developer Options open");
             yield return Shortcut();
             Verify(!DeveloperOpen && Surveying, "close the panel to fly");
             yield return Shortcut();
             Verify(DeveloperOpen && Surveying, "reopen Developer Options in Island View");
-            yield return Press(UnityEngine.InputSystem.Key.F6);
+            yield return Press(Key.F6);
             Verify(DeveloperOpen && Piloting && !Surveying, "F6 returns to helm with panel open");
             Vector2 Point(float x,float y) => panel.ScreenPoint(x,y);
             void Click(float x,float y) => panel.Handle(Point(x,y),Point(x,y),true,true);
@@ -309,7 +320,7 @@ namespace PirateGame
             Verify(Hull.PracticeHits==1 && Hull.Leaks==1, "first hit");
             Click(start+DeveloperPanel.Track*.47f,damage);
             Verify(Hull.PracticeHits==6 && Hull.Leaks==6, "snap to six");
-            yield return Press(UnityEngine.InputSystem.Key.H);
+            yield return Press(Key.H);
             Verify(Hull.PracticeHits==7 && Hull.Cuts[0].Hits==2, "H widens an opening with panel open");
             Click(start,277);
             Click(start+38,410);
@@ -355,7 +366,7 @@ namespace PirateGame
 
             Click(end,damage);
             Verify(Hull.PracticeHits==12 && Hull.Leaks==6, "maximum damage");
-            yield return Press(UnityEngine.InputSystem.Key.H);
+            yield return Press(Key.H);
             Verify(Hull.PracticeHits==1 && Hull.Leaks==1 && Hull.Water>0, "H wraps to one and keeps water");
             Click(start,check);
             Verify(Hull.Integrity==100 && Hull.Water==0 && Hull.PracticeHits==0, "uncheck restores and drains");
@@ -369,15 +380,16 @@ namespace PirateGame
             yield return new WaitForSeconds(.6f);
             yield return Capture("DeveloperFPS");
             yield return WaitForFocus();
-            Verify(Cursor.lockState==CursorLockMode.Locked, "restore helm control");
-            yield return Press(UnityEngine.InputSystem.Key.H);
+            if (!Application.isBatchMode) Verify(Cursor.lockState==CursorLockMode.Locked, "restore helm control");
+            yield return Press(Key.H);
             Verify(Hull.PracticeHits==1 && ShowFps && !DeveloperOpen, "H enables damage without opening panel");
             yield return Capture("DeveloperDamageFPS");
             yield return Shortcut();
             Verify(DeveloperOpen && Hull.PracticeHits==1, "reopen with current hit count");
             CheckPointer(Point(19,17));
             var sliderPoint = Point(start+36,bearing);
-            mouse.WarpCursorPosition(sliderPoint);
+            if (Application.isBatchMode) InputSystem.QueueDeltaStateEvent(mouse.position,sliderPoint);
+            else mouse.WarpCursorPosition(sliderPoint);
             yield return new WaitForSeconds(.08f);
             CheckPointer(sliderPoint);
             yield return Shortcut();
@@ -392,7 +404,7 @@ namespace PirateGame
             yield return new WaitForSeconds(.2f);
             Verify(!Hull.Lost && Hull.Water==0 && Hull.Cuts.Count==0 && sailing.Ship.Foundering==0 &&
                 !chase && eyes.fieldOfView==Options.Fov, "reset leaves the wreck camera on a dry deck");
-            yield return Press(UnityEngine.InputSystem.Key.Escape);
+            yield return Press(Key.Escape);
             Verify(!DeveloperOpen && !InMenu, "escape returns to play");
             yield return Shortcut();
             CheckPointer(sliderPoint);

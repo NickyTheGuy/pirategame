@@ -67,7 +67,9 @@ namespace PirateGame
             }
 
             bool solo = Array.IndexOf(args, "-solo") >= 0;
-            bool connect = Array.IndexOf(args, "-connect") >= 0 || Application.isBatchMode;
+            // The settings test starts on the title page even in a windowless player.
+            bool connect = Array.IndexOf(args, "-connect") >= 0 ||
+                (Application.isBatchMode && Array.IndexOf(args, "-settingsTest") < 0);
             bool graphical = !server && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
             bool opening = graphical && !solo && !connect && !Application.isEditor;
             VoyageMenu menu = null;

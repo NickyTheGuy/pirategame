@@ -65,3 +65,9 @@ Every new playable test scene, inspection view or drill must be accessible throu
 Add the entry in [DeveloperOptions](../Assets/Scripts/DeveloperOptions.cs) and handle entering and leaving it in [DeveloperScenes](../Assets/Scripts/DeveloperScenes.cs). Show an existing shortcut beside its current destination. For example, **F6** opens Island View from Game and returns to Game from a camera view.
 
 Before handoff, open the scene through the menu and return to Game. Check which state survived. Update this list whenever controls or scenes change.
+
+## Background checks on Mac
+
+After building the current player with `Tools/Mac.command build`, run `python3 -B Tools/MenuTests.py`. The runner uses the signed app in `~/ChatGPT/Pirate Game/`. It runs up to three muted players in parallel with separate output folders and test preferences. Each Settings check relaunches its own player to verify and clear the saved values.
+
+The runner captures Settings, pause and gameplay offscreen at 1280 × 720 and 900 × 540. It exercises Developer Options with virtual input, checks the title button positions, visits every scene and verifies audio routing. Unity omits the Developer Options overlay from offscreen images. Checking its final appearance and the physical pointer requires a window.

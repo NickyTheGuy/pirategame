@@ -10,11 +10,25 @@ namespace PirateGame
     // transitions, with local test keys separate from the player's preferences.
     public sealed partial class VoyageMenu
     {
-        const string TestStorage = "PirateGame.TestSettings.";
+        static string TestStorage => "PirateGame.TestSettings." + Environment.GetEnvironmentVariable("PIRATE_TEST_RUN");
         MenuPointer? testPointer;
+
+        // Windowless players have no back buffer. Render the same camera and
+        // menu passes into a texture, including frames between screenshots.
+        static IEnumerator RenderSettings(Camera camera, RenderTexture target)
+        {
+            var end = new WaitForEndOfFrame();
+            while (target)
+            {
+                yield return end;
+                if (camera && target) camera.Render();
+            }
+        }
 
         IEnumerator CheckSettings()
         {
+            var camera = Camera.main;
+            RenderTexture target = null;
             void Check(bool ok, string why)
             {
                 if (!ok) throw new InvalidOperationException("Settings test failed at " + why);
@@ -22,8 +36,11 @@ namespace PirateGame
             IEnumerator Capture(string name)
             {
                 yield return new WaitForEndOfFrame();
-                var image = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
-                image.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
+                var previous = RenderTexture.active;
+                if (target) RenderTexture.active = target;
+                var image = new Texture2D(camera.pixelWidth, camera.pixelHeight, TextureFormat.RGB24, false);
+                image.ReadPixels(new Rect(0,0,image.width,image.height),0,0);
+                RenderTexture.active = previous;
                 System.IO.Directory.CreateDirectory("Builds");
                 System.IO.File.WriteAllBytes("Builds/" + name + ".png", image.EncodeToPNG());
                 Destroy(image);
@@ -49,9 +66,22 @@ namespace PirateGame
                 Application.Quit();
                 yield break;
             }
+            if (Application.isBatchMode)
+            {
+                var args = Environment.GetCommandLineArgs();
+                int Size(string flag, int fallback)
+                {
+                    int i = Array.IndexOf(args, flag);
+                    return i >= 0 && i+1 < args.Length && int.TryParse(args[i+1], out int n)
+                        ? Mathf.Clamp(n, 320, 4096) : fallback;
+                }
+                target = new RenderTexture(Size("-screen-width",1280),Size("-screen-height",720),24);
+                camera.targetTexture = target;
+                StartCoroutine(RenderSettings(camera, target));
+            }
             yield return new WaitUntil(() => front.Prepared);
             yield return new WaitForSecondsRealtime(1.2f);
-            var columns = MenuLayout.Columns(900f * Screen.width / Screen.height);
+            var columns = MenuLayout.Columns(900f * camera.pixelWidth / camera.pixelHeight);
             var track = MenuLayout.Track(columns.z);
             float X(float t, int col = 0) => columns[col] + Mathf.Lerp(track.x,track.y,t);
             float label = columns.x+74, right = columns.y+74;
@@ -110,9 +140,12 @@ namespace PirateGame
             var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             Check(Mathf.Abs(pipeline.renderScale-.85f)<.001f && Camera.main.fieldOfView==82,"game view");
             yield return Capture("Game");
-            developer.Toggle();
-            yield return Capture("DeveloperFrame");
-            developer.Toggle();
+            if (!Application.isBatchMode)
+            {
+                developer.Toggle();
+                yield return Capture("DeveloperFrame");
+                developer.Toggle();
+            }
             Shortcut(KeyCode.Escape);
             yield return new WaitForSecondsRealtime(1.8f);
             yield return Capture("Pause");
@@ -136,6 +169,11 @@ namespace PirateGame
             yield return new WaitUntil(() => !sheet.Visible);
             yield return Click(118,441);
             yield return new WaitUntil(() => !Deck.MenuVisible);
+            if (target)
+            {
+                camera.targetTexture = null;
+                Destroy(target);
+            }
             Debug.Log("Settings test passed");
             Application.Quit();
         }

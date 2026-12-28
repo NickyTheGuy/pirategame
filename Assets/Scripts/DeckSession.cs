@@ -1322,6 +1322,7 @@ namespace PirateGame
         {
             if (!eyes) return;
             if (!focused || InMenu || StationLocked) LowerSpyglass();
+            if (Application.isBatchMode) return;
             bool capture = !developerOpen && !freeTestCursor && focused && Playing && !InMenu && !Hull.Lost && !(Shipyard && Shipyard.IsOpen);
             Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !capture;

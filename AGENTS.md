@@ -76,6 +76,7 @@ Keep the inventory in the guide current. Verify developer controls through **Shi
 
 ## Verification and review
 
+- Run independent checks in parallel in the background when possible. On Mac, use the [background menu checks](docs/settings.md#background-checks-on-mac) for Settings and Developer Options. Avoid taking focus or moving the user's pointer.
 - Run relevant documented tests. Cover rule changes with repeatable tests when a runner exists. For multiplayer changes, check a dedicated server and two clients, including the affected failure case.
 - For visual changes, include a capture from the gameplay camera. For documentation, check links and consistency. Report what ran, what passed and what remains unverified.
 - Review the diff and untracked files before handoff. Update setup instructions when commands change. Use a focused pull request for shared changes and flag decisions for human review. Never publish or merge without authorization.
