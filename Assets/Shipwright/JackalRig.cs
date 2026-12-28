@@ -27,6 +27,8 @@ namespace PirateGame.Shipwright
         sealed class Sleeve
         {
             internal Transform upper,fore,hand;
+            internal Transform watchFrame;
+            internal float side;
             internal PlayerHand fingers;
             internal HandHold hold;
             internal Quaternion foreInHand;
@@ -59,6 +61,14 @@ namespace PirateGame.Shipwright
                 // Use the animated elbow as the bend plane, including during reloads.
                 Vector3 axis=reach/d;
                 var pole=Vector3.ProjectOnPlane(fore.position-start,axis).normalized;
+                if(watchFrame)
+                {
+                    // The original deck motion can still be at port arms when
+                    // the ramrod crosses the face. Keep the elbow outside the coat.
+                    var outboard=watchFrame.right*side-.88f*watchFrame.up-.48f*watchFrame.forward;
+                    var open=Vector3.ProjectOnPlane(outboard,axis);
+                    if(open.sqrMagnitude>.02f) pole=open.normalized;
+                }
                 if(pole.sqrMagnitude<.5f) pole=Vector3.ProjectOnPlane(-upper.root.up,axis).normalized;
                 float scale=Mathf.Max(1,d/(a+b));
                 a*=scale;b*=scale;
@@ -76,7 +86,11 @@ namespace PirateGame.Shipwright
                 twist*=Mathf.SmoothStep(1,0,Mathf.InverseLerp(125,180,Mathf.Abs(twist)));
                 upper.rotation=Quaternion.AngleAxis(.32f*twist,elbow-start)*upper.rotation;
                 // Slide the joints for overreach. Never stretch gripping fingers.
-                fore.SetPositionAndRotation(elbow,Quaternion.AngleAxis(-.27f*twist,lower)*aligned);
+                // Keep the lining on the forearm when the palm turns over.
+                // Limit cloth twist without limiting the wrist or its fingers.
+                var roll=watchFrame ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
+                    Quaternion.AngleAxis(-.27f*twist,lower)*aligned;
+                fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
                 fingers.Close(hold);
             }
@@ -128,6 +142,12 @@ namespace PirateGame.Shipwright
             var rig=Spawn(patrol);
             rig.transform.SetParent(parent,false);
             rig.Bind(driver);
+            if(patrol)
+                for(int i=0;i<rig.sleeves.Length;i++)
+                {
+                    rig.sleeves[i].watchFrame=parent;
+                    rig.sleeves[i].side=i==0 ? 1 : -1;
+                }
             return rig;
         }
 
@@ -193,9 +213,18 @@ namespace PirateGame.Shipwright
             }
         }
 
+        int resolvedFrame=-1;
         void LateUpdate()
         {
+            if(resolvedFrame!=Time.frameCount) Resolve();
+        }
+
+        // A watch reactivated in GunView.LateUpdate can miss Unity's current
+        // callback list. Apply its complete pose before the first camera draw.
+        internal void Resolve()
+        {
             if(!driverHips) return;
+            resolvedFrame=Time.frameCount;
             foreach(var sleeve in sleeves) sleeve.Restore();
             hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
             foreach(var link in joints)

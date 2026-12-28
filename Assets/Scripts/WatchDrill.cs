@@ -143,6 +143,7 @@ namespace PirateGame
                     if(m.GunDrawn)
                     {
                         var cock=m.Kit.Held.transform.Find("Cock").localRotation;
+                        if(t>1.35f && t<1.96f) Verify(m.TriggerGap<.002f,"hand on authored trigger wrist");
                         if(t<.2f){readyLocks[i]=cock;touched[i]=false;}
                         if(Quaternion.Angle(readyLocks[i],cock)>15) touched[i]=true;
                         if(t>22.2f) Verify(touched[i] && Quaternion.Angle(readyLocks[i],cock)<1,"fired and reset the lock");

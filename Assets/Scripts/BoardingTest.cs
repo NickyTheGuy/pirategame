@@ -337,6 +337,8 @@ namespace PirateGame
             float deadline=Time.realtimeSinceStartup+(clip ? 300 : 110);
             bool ordered=false,won=false,lost=false,walked=false,cast=false,haul=false,lay=false,storm=false;
             bool footwork=false,loading=false;
+            var fleetView=view ? GetComponent<GunView>() : null;
+            int pistolHands=0,bladeHands=0;
             bool ready=false,volley=false,stood=false,rush=false;
             bool lifted=false,port=false;
             Transform plank=null;
@@ -435,6 +437,18 @@ namespace PirateGame
                         for(int j=0;j<guards.Length;j++)
                         {
                             var g=guards[j];
+                            if(fleetView && !g.Health.Disabled)
+                            {
+                                var actor=fleetView.WatchModel(0,j);
+                                if(actor.Kit.Held)
+                                {
+                                    Verify(actor.GunDrawn!=actor.BladeDrawn,"single visible weapon on guard "+j);
+                                    Verify(actor.WatchGap<.002f,"guard wrist contact "+j);
+                                    if(g.Rifle) Verify(actor.MusketDrawn && actor.Kit.Held.transform.Find("Bayonet"),"rifleman fixed socket");
+                                    else if(actor.GunDrawn && g.FiredAt>0) pistolHands|=1<<j;
+                                    else if(actor.BladeDrawn) bladeHands|=1<<j;
+                                }
+                            }
                             footwork|=g.Action is TaskAtSea.Circle or TaskAtSea.Dodge or TaskAtSea.GuardStep;
                             loading|=g.Action==TaskAtSea.LoadMusket;
                             if(g.Action==TaskAtSea.Kneel && g.Crouch(AuthorityFrame.Time)>.95f &&
@@ -497,6 +511,11 @@ namespace PirateGame
                     Debug.Log($"Boarding perimeter {ready}, musket fire {volley}, rose {stood}, charged {rush}");
                     Debug.Log($"Boarding footwork {footwork}, loading behind the line {loading}");
                     Verify(ready && volley && stood && rush,"kneeling fire and charge");
+                    if(fleetView)
+                    {
+                        Debug.Log($"PG-Test guard masks after fire {pistolHands}, melee {bladeHands}");
+                        Verify((pistolHands&bladeHands)!=0,"a firing guard switched to melee");
+                    }
                     Verify(worstGap<.04f,"crew's hands on the plank");
                     Debug.Log("Boarding test passed, both hooks, tow, crossing, victory, release, port reversal, defeat and persistent casualties");
                     Application.Quit();

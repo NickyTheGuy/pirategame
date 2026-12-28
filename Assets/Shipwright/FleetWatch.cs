@@ -19,6 +19,8 @@ namespace PirateGame.Shipwright
         internal bool BladeDrawn => blade && blade.gameObject.activeInHierarchy;
         internal bool GunDrawn => DeckGun && DeckGun.gameObject.activeInHierarchy;
         internal float WatchGap => Mathf.Max(pirate.ContactError(true),pirate.ContactError(false));
+        internal float TriggerGap => Vector3.Distance(pirate.PalmAt(true),
+            uniform.Held.transform.Find("Wrist_R").position);
 
         void FitWatch(PatrolRange.WatchRole duty,int shipTier)
         {
