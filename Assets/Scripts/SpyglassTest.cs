@@ -20,7 +20,7 @@ namespace PirateGame
             int raise=Mathf.CeilToInt(fps*SpyglassView.RaiseSeconds)+1;
             int lower=Mathf.CeilToInt(fps*SpyglassView.LowerSeconds)+1;
             var end=new WaitForEndOfFrame();
-            bool Clear() => !UsingSpyglass && Mathf.Abs(eyes.fieldOfView-75)<.01f;
+            bool Clear() => !UsingSpyglass && Mathf.Abs(eyes.fieldOfView-Options.Fov)<.01f;
             Equip(0);
             yield return end;
             Verify(Clear() && InHand==Item.Spyglass,"spyglass stowed until right click");

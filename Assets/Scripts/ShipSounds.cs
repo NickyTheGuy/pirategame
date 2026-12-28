@@ -37,6 +37,7 @@ namespace PirateGame
             AudioSource Loop(string name)
             {
                 var v=new GameObject(name).AddComponent<AudioSource>();
+                v.outputAudioMixerGroup=VoyageMix.World;
                 v.transform.SetParent(d.transform,false);
                 v.playOnAwake=false;
                 v.dopplerLevel=0;
@@ -154,7 +155,7 @@ namespace PirateGame
                 var p=d.Watch.Poses[i];
                 speaker=i;
                 voiceId=p.Recruit;
-                speech=Play(line,p.Feet+Vector3.up*1.51f,laugh ? .105f : .24f,1,false,27);
+                speech=Play(line,p.Feet+Vector3.up*1.51f,laugh ? .105f : .24f,1,false,27,vocal:true);
                 nextCall=Time.time+Mathf.Max(2.7f,clips[line].length+1);
                 caller=(i+1)%hands.Length;
             }

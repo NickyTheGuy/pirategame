@@ -138,12 +138,14 @@ namespace PirateGame.Shipwright
             jet = new LeakJet(stream,water,kit.Foam);
             chips = gameObject.AddComponent<Gunnery.GunEffects>();
             rush = gameObject.AddComponent<AudioSource>();
+            rush.outputAudioMixerGroup = VoyageMix.World;
             rush.loop = true;
             rush.spatialBlend = 1;
             rush.minDistance = 2;
             rush.maxDistance = 15;
             rush.clip = kit.Flow;
             knocks = gameObject.AddComponent<AudioSource>();
+            knocks.outputAudioMixerGroup = VoyageMix.World;
             knocks.spatialBlend = .6f;
             knocks.minDistance = 2;
         }

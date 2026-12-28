@@ -326,7 +326,7 @@ namespace PirateGame
             crew.Clear();
             if (!eyes) return;
             RefreshCursor();
-            eyes.fieldOfView = 75;
+            eyes.fieldOfView = Options.Fov;
             eyes.transform.SetPositionAndRotation(new Vector3(-1.55f, 1.85f, -5.8f), Quaternion.Euler(6, -3, 0));
         }
 
@@ -372,7 +372,7 @@ namespace PirateGame
             titleView = false;
             view.EndSurvey();
             windward.ShowTitleShore(false);
-            eyes.fieldOfView = 75;
+            eyes.fieldOfView = Options.Fov;
             eyes.transform.SetPositionAndRotation(new Vector3(-1.55f, 1.85f, -5.8f), Quaternion.Euler(6, -3, 0));
             view.ShowVoyage(default, Sea);
         }
@@ -1286,7 +1286,7 @@ namespace PirateGame
                 OrderHelm(Sailing.Order.Take);
                 return;
             }
-            var delta = mouse.delta.ReadValue() * .11f;
+            var delta = Options.Mouse(mouse.delta.ReadValue(), SightingFirearm || UsingSpyglass) * .11f;
             command.Yaw = Mathf.Repeat(command.Yaw + delta.x, 360);
             pitch = Mathf.Clamp(pitch - delta.y, -85, 85);
             command.Move = new Vector2(keys.dKey.ReadValue() - keys.aKey.ReadValue(),

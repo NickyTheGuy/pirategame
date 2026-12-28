@@ -4,9 +4,15 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Player settings · 28 December 2026
+
+Open [Settings](player-settings.png) from the title screen or pause menu. Lower World, leave Crew up, then resume. The director chose Crew for voices and vocal reactions only. World covers the other sounds. Personal settings persist on this computer. VSync takes priority over the frame limit.
+
+After the first playtest, the director requested shorter tracks and a shared indent for every field label, with headings flush to the checkbox column. Each slider has a distinct handwritten diamond. Hover or drag to see the value replace the label. The [Mac checks](red-jackal.md#player-settings) passed at 1280 × 720 and 900 × 540, including interrupted drags and relaunch. Mixer routing and levels passed with playback muted. Listening and Windows visuals still need review.
+
 ## Developer Options · 28 December 2026
 
-Press **Shift+D** at the helm. Turn on simulated damage and Show FPS, close the panel and press **H**. Reopen it and reset. The director chose a full repair and dry hold when resetting active practice damage. With practice damage off, reset leaves combat damage and water alone. The counter defaults off. The director chose 8-point panel corners and asked for the pointer to return to its previous position on reopen. Player preferences stay in Settings and Adjust. [Controls, defaults and checks](wind-and-sea.md) include the [gameplay capture](wind-helm.png).
+Press **Shift+D** at the helm. Turn on simulated damage and Show FPS, close the panel and press **H**. Reopen it and reset. The director chose a full repair and dry hold when resetting active practice damage. With practice damage off, reset leaves combat damage and water alone. The counter defaults off. The director chose 8-point panel corners and asked for the pointer to return to its previous position on reopen. Player preferences stay in Settings. [Controls, defaults and checks](wind-and-sea.md) include the [gameplay capture](wind-helm.png).
 
 The director chose a checked Scene menu with Game first, three reversible views, then a second divider before the three drills. Each drill change starts a fresh solo session. Scene is disabled for connected crews. The panel stays open when switching views. The highlighted row uses translucent white over the blurred backdrop. Center the options as a group by matching the space before the widest label to the space after the Scene field.
 

@@ -265,7 +265,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 On Mac, a word could react to hovering but miss the click. The menus now use the positions macOS reports at press and release. Try a quick tap on **Settings**, click the **Camera kick** label, then click its box to switch it back. Click the **Settings** heading to return. Press on **Settings** and release over **Single Player** to check that neither activates. During a fullscreen voyage, press **Esc**, click **Keys**, then press **Esc** twice. The first press returns to the pause menu and the second resumes play in the same fullscreen window. **F11** and **Fullscreen** still change the display mode.
 
-The director chose to centre the Settings rows in the space between the heading and the foot of the page. Check both columns from the title screen and **Adjust** during a voyage. In the Mac player, drag the paper title bar, resize the window and press **F11** twice. The same window should return with its paper rim visible immediately. Hover one circle to colour all three. The Mac build starts the paper before the first scene loads, using the pinned Unity player's native entry point. Recheck that entry point when upgrading Unity.
+The director chose to centre the Settings rows in the space between the heading and the foot of the page. Check both columns from the title screen and **Settings** during a voyage. In the Mac player, drag the paper title bar, resize the window and press **F11** twice. The same window should return with its paper rim visible immediately. Hover one circle to colour all three. The Mac build starts the paper before the first scene loads, using the pinned Unity player's native entry point. Recheck that entry point when upgrading Unity.
 
 On a windowed launch the player centres its outer frame on the selected display and keeps the title reachable above the Dock or taskbar. Drag the window away from the centre, resize it and switch fullscreen on and off. The game should keep the new position until the next launch.
 
@@ -287,7 +287,20 @@ Both play modes share the same transition. As the last lettering fades, the pen 
 
 Start a voyage and turn the view as the ink comes in. Watch the water move and the lines follow the deck. On a fresh launch the game prepares the deck view behind the opening paper and loads the two ambient loops before play. In multiplayer the waiting text stays until the crew is ready. Direct test launches with `-solo` or `-connect` bypass the menu.
 
-The director kept **Fullscreen**, **Camera kick**, **Blade trails** and **Blood and cuts** in **Settings**. The checkmarks sit left of their labels. **Adjust** opens the same two columns during play. Hover over a box or its label to draw more ink into both. Click either to change the setting. The stroke still takes 880 ms to draw and settle. The director requested a 40% faster reverse stroke, so clearing a full mark takes about 343 ms. Try reversing a mark partway through. The director requested 30% lighter outlines, full-strength checkmarks and 20% tighter checkbox rows. Click the arrow or the heading, or press **Esc**, to return. In co-op, **Knockback** in [Developer Options](wind-and-sea.md) shows the server setting at 30% opacity. The disabled row ignores hovering and clicks. The roster carries the value for display only. Clients assume the default of on with older servers that omit it.
+### Player settings
+
+![The four groups with individual hand-drawn sliders](player-settings.png)
+
+**Settings** opens the same handwritten page from the title and pause menus. Hover over a slider for its value. Click the track or drag the diamond. Moving outside the row during a drag keeps the original control selected. The settings stay on this computer. The two columns keep a common checkbox gutter below each heading.
+
+- **General** controls mouse look and aim independently. Aim applies at the cannon, while sighting a firearm and through the spyglass. Invert Y affects both. Field of view sets the on-foot camera, from 55° to 100°.
+- **Graphics** controls fullscreen, render scale, VSync and frame limit. The paper stays at window resolution. Render scale takes effect on the live deck. VSync takes precedence over the frame cap. Disable it to choose a limit or drag to **Off** at the right end.
+- **Sound** has Master, World and Crew. Crew adjusts voices and vocal reactions. [World covers the remaining sounds](deck-audio.md).
+- **Effects** controls camera kick, blade trails and blood and cuts.
+
+Run a graphical title player with `-settingsTest` to check both routes, dragging, interruption and resumption. Launch again with `-settingsTest -settingsReload` to verify the saved readings and remove the test preferences. These runs use separate keys from personal settings.
+
+Hover over a box or its label to draw more ink into both. Click either to change the setting. The stroke still takes 880 ms to draw and settle. The director requested a 40% faster reverse stroke, so clearing a full mark takes about 343 ms. Try reversing a mark partway through. The director requested 30% lighter outlines, full-strength checkmarks and 20% tighter checkbox rows. Click the arrow or the heading, or press **Esc**, to return. In co-op, **Knockback** in [Developer Options](wind-and-sea.md) shows the server setting at 30% opacity. The disabled row ignores hovering and clicks. The roster carries the value for display only. Clients assume the default of on with older servers that omit it.
 
 Mac playtests covered the title at 960 × 540, 1440 × 900 and 1920 × 900, switching fullscreen on and off, both routes to settings, reversing a check, cancelling a connection and pausing during the deck reveal. The revised reveal also passed on replay and with two clients capped at 15 fps joining a local dedicated server. Hovering a box or its label produced identical captures. Both targets toggled settings in each column. Windows rendering still needs a playtest.
 
@@ -303,9 +316,9 @@ The director wanted the player's hands and weapon in the same drawing as the shi
 
 The director chose the [journal hand](journal-hand.md) for the labels, edge flourish, back arrow and both columns of shortcuts. Hover over any label to draw the leaf from the left margin and let the strokes take up more ink. Move away and the lettering settles back to its original weight. A click takes effect when released over the same item.
 
-**Carry On** resumes play. **Abandon** quits the application immediately on release. **Adjust** opens the same settings as the start screen. **Keys** lists keyboard, mouse and island survey controls on a read-only page. Click the arrow or the heading, or press **Esc**, to return. In multiplayer the page stays local and the voyage continues.
+**Resume** resumes play. **Abandon** quits the application immediately on release. **Settings** opens the same settings as the start screen. **Keys** lists keyboard, mouse and island survey controls on a read-only page. Click the arrow or the heading, or press **Esc**, to return. In multiplayer the page stays local and the voyage continues.
 
-The director chose the same even ink lift and return for **Keys**, **Adjust** and **Settings**. Watch the mast and outer cannons return together as the shortcut list fades. The paper grain should stay fixed. The last shortcut must disappear before **Carry On** starts writing. Reverse the turn early with **Esc** and check the left margin for overlapping labels.
+The director chose the same even ink lift and return for **Keys** and **Settings**. Watch the mast and outer cannons return together as the shortcut list fades. The paper grain should stay fixed. The last shortcut must disappear before **Resume** starts writing. Reverse the turn early with **Esc** and check the left margin for overlapping labels.
 
 After the first hover and shortcut captures, the director chose about 40% less extra ink on hover and 10% tighter pair spacing. The print trial felt like a different writer, so the four main labels and the Keys sheet share a calligraphic hand. On review, the director asked for gentler curves and more even lettering in the smaller pairs.
 
@@ -315,7 +328,7 @@ The director found the ink spread hard to see and the lettering too curly. The K
 
 The director wanted a finer, looser hand. The labels now start at the upper left in overlapping strokes. Each stroke fades in as the nib moves, then spreads into the nearby fibres and keeps the extra width. The director asked for another 25% less bleed. The leaf uses the same nib, ink and edge treatment as the hovered word. Its stem aligns with the body of each label so the long tails on **y** and **j** don’t pull it down.
 
-Watch **Carry On** over the sea and **Adjust** over the cannon as the colour drains. The ink should darken the scene directly, with no pale backing around the letters. Hover, move away and return before the leaf has finished drawing to check that the pen can reverse smoothly.
+Watch **Resume** over the sea and **Settings** over the cannon as the colour drains. The ink should darken the scene directly, with no pale backing around the letters. Hover, move away and return before the leaf has finished drawing to check that the pen can reverse smoothly.
 
 The director requested a 20% faster transition with a quicker middle and gentler ends. The first pen stroke starts 150 ms into the drawing. The lower entries follow at short intervals. The paper reaches full opacity at 1.15 seconds, 200 ms before the last background strokes. The ink then keeps spreading for two more seconds. The full return takes about 0.52 seconds and can start at any time. Slow frames can extend the opening.
 

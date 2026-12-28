@@ -152,6 +152,7 @@ namespace PirateGame
             if(distance>=range) return null;
             var source=Available();
             if(!source) return null;
+            source.outputAudioMixerGroup=voice ? VoyageMix.Crew : VoyageMix.World;
             source.transform.SetParent(anchor,false);
             source.transform.localPosition=Vector3.zero;
             source.spatialBlend=local ? 0 : 1;

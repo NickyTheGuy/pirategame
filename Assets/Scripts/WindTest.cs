@@ -391,7 +391,7 @@ namespace PirateGame
             Click(reset,17);
             yield return new WaitForSeconds(.2f);
             Verify(!Hull.Lost && Hull.Water==0 && Hull.Cuts.Count==0 && sailing.Ship.Foundering==0 &&
-                !chase && eyes.fieldOfView==75, "reset leaves the wreck camera on a dry deck");
+                !chase && eyes.fieldOfView==Options.Fov, "reset leaves the wreck camera on a dry deck");
             yield return Press(UnityEngine.InputSystem.Key.Escape);
             Verify(!DeveloperOpen && !InMenu, "escape returns to play");
             yield return Shortcut();

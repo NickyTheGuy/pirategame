@@ -14,7 +14,14 @@ namespace PirateGame
             helmTest=true;
             var heard=new Dictionary<string,int>();
             int Count(string name) => heard.TryGetValue(name,out var n) ? n : 0;
-            deckMix.Heard=name=>heard[name]=Count(name)+1;
+            deckMix.Heard=name=>{
+                heard[name]=Count(name)+1;
+                if(name is not ("Aye" or "Aye2" or "Flood" or "Flood2" or "Cut" or "Whiz")) return;
+                var group=name is "Cut" or "Whiz" ? VoyageMix.World : VoyageMix.Crew;
+                Verify(System.Array.Exists(GetComponentsInChildren<AudioSource>(),
+                    source=>source.clip && source.clip.name==name && source.outputAudioMixerGroup==group),
+                    name+" mixer group");
+            };
             var me=crew[LocalId];
             SetBoardingDrill();
             yield return new WaitForSeconds(.5f);
@@ -50,7 +57,12 @@ namespace PirateGame
             yield return new WaitForSeconds(.2f);
             Verify(Count("Aye")+Count("Aye2")==1,"order acknowledged once");
             yield return new WaitForSeconds(2.9f);
-            Drill(me.Pose.Feet);
+            // Use the same simulated leak as H in a solo voyage. A swell can
+            // lift that opening above the waterline before the first inflow.
+            SetPracticeHits(1);
+            float deadline=Time.time+8;
+            while(Hull.Water<=.01f && Time.time<deadline) yield return null;
+            Verify(Hull.Water>.01f,"water reaches the hold");
             yield return new WaitForSeconds(1.1f);
             Verify(Count("Flood")+Count("Flood2")==1,"water warning once");
             var chest=new Parcel{Data=new Parcel.State{Id=1,Origin=-1,Slot=-1,Place=Stowage.Loose,

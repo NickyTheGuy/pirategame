@@ -97,6 +97,7 @@ namespace PirateGame.Shipwright
             water = surface.AddComponent<HoldWater>();
             kit = new BreachView.Kit();
             bucket = hold.gameObject.AddComponent<AudioSource>();
+            bucket.outputAudioMixerGroup = VoyageMix.World;
             tools = new RepairTools(hold,kit);
         }
 

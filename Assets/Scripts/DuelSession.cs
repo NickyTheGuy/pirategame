@@ -283,7 +283,7 @@ namespace PirateGame
                 if(!InMenu && mouse!=null && mouse.leftButton.wasPressedThisFrame) RefreshCursor();
                 return;
             }
-            var delta=mouse.delta.ReadValue()*.11f;
+            var delta=Options.Mouse(mouse.delta.ReadValue())*.11f;
             command.Yaw=Mathf.Repeat(command.Yaw+delta.x,360);
             pitch=Mathf.Clamp(pitch-delta.y,-85,85);
             if(!AtSword) return;

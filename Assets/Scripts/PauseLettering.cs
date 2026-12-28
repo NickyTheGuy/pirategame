@@ -9,13 +9,13 @@ namespace PirateGame
     static class PauseLettering
     {
         const int Width = 1024, Height = 320;
-        internal const int Resume = 0, Adjust = 1, Keys = 2, Abandon = 3;
+        internal const int Resume = 0, Settings = 1, Keys = 2, Abandon = 3;
         internal const float SettingsWidth = 210;
         // Templates specify placement and pen order, never individual speeds.
         static readonly (MenuText label, Rect ink, float delay)[] Lines =
         {
-            (new("Carry On", MenuRole.Action), new Rect(70, 402, 268, 68), 0),
-            (new("Adjust", MenuRole.Action),   new Rect(70, 622, 185, 68), .135f),
+            (new("Resume", MenuRole.Action),   new Rect(70, 408, 226, 55), 0),
+            (new("Settings", MenuRole.Action), new Rect(70, 622, 244, 68), .135f),
             (new("Keys", MenuRole.Action),     new Rect(70, 702, 153, 68), .215f),
             (new("Abandon", MenuRole.Action),  new Rect(70, 782, 244, 55), .305f)
         };

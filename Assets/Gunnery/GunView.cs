@@ -606,7 +606,7 @@ namespace PirateGame.Gunnery
                 return;
             }
             var current = session.Battery.Guns[held];
-            var delta = mouse.delta.ReadValue() * .002f;
+            var delta = session.Options.Mouse(mouse.delta.ReadValue(), aiming: true) * .002f;
             var arrows = new Vector2(keys.rightArrowKey.ReadValue()-keys.leftArrowKey.ReadValue(),
                 keys.upArrowKey.ReadValue()-keys.downArrowKey.ReadValue());
             aim.Aim(delta, 1);
@@ -625,7 +625,7 @@ namespace PirateGame.Gunnery
         {
             if (selected >= 0 && eyes)
             {
-                eyes.fieldOfView = walkFov;
+                eyes.fieldOfView = session ? session.Options.Fov : walkFov;
                 if (session && session.Playing)
                     eyes.transform.SetPositionAndRotation(walkView.position, walkView.rotation);
             }

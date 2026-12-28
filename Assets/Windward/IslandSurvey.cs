@@ -101,7 +101,7 @@ namespace PirateGame
                 if (keys.f9Key.wasPressedThisFrame) hideHelp = !hideHelp;
                 if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
                 {
-                    var delta = mouse.delta.ReadValue() * .11f;
+                    var delta = deck.Options.Mouse(mouse.delta.ReadValue()) * .11f;
                     yaw = Mathf.Repeat(yaw + delta.x, 360);
                     pitch = Mathf.Clamp(pitch - delta.y, -89, 89);
                 }

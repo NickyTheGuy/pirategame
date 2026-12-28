@@ -5,7 +5,7 @@ namespace PirateGame
 {
     // Set InMenu before the station controls and the helm instruments read it.
     [DefaultExecutionOrder(-110)]
-    public sealed class VoyageMenu : MonoBehaviour
+    public sealed partial class VoyageMenu : MonoBehaviour
     {
         TitleDrawing front;
         MenuSheet sheet;
@@ -62,8 +62,13 @@ namespace PirateGame
 
         internal void FinishOpening()
         {
+            bool testing = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-settingsTest") >= 0;
+            if (testing) Deck.Options.Load(Deck.Melee, TestStorage);
+            else Deck.Options.Load(Deck.Melee);
+            Deck.SetWalkFov(Deck.Options.Fov);
             drawing = new PauseDrawing(Deck, sheet);
             enabled = true;
+            if (testing) StartCoroutine(CheckSettings());
         }
 
         void Update()
@@ -116,6 +121,7 @@ namespace PirateGame
                 return;
             }
             pointer = new MenuPointer(point, press, released);
+            if (testPointer.HasValue) { pointer = testPointer.Value; pointerActive = true; }
             if (sheet.Visible) sheet.Pointer(pointer, pointerActive);
             if (Deck.Playing) return;
             front ??= new TitleDrawing(sheet, voyage.Address);
@@ -174,6 +180,7 @@ namespace PirateGame
 
         void LateUpdate()
         {
+            Deck.Options.RenderScale(Deck.Playing && !Deck.DrawingVisible && !Deck.Arriving);
             if (!Deck.Playing)
             {
                 if (voyage.Waiting) sheet.Reset();
@@ -198,7 +205,7 @@ namespace PirateGame
                 int clicked = drawing.Pointer(pointer, pointerActive && !Deck.Resuming && !sheet.Visible);
                 if (clicked == PauseLettering.Resume) Deck.Resuming = true;
                 if (clicked == PauseLettering.Keys) sheet.Show(options: false);
-                if (clicked == PauseLettering.Adjust) OpenSettings();
+                if (clicked == PauseLettering.Settings) OpenSettings();
                 if (clicked == PauseLettering.Abandon) Application.Quit();
                 bool visible = drawing.Show(Deck.Resuming);
                 if (Deck.Resuming && Deck.InMenu && (!visible || drawing.ReadyToPlay))
@@ -263,7 +270,11 @@ namespace PirateGame
         void OnDisable()
         {
             departure = -1;
-            if (voyage && Deck) Deck.Arriving = false;
+            if (voyage && Deck)
+            {
+                Deck.Arriving = false;
+                Deck.Options.RenderScale(false);
+            }
             sheet?.Reset();
             front?.Close();
             drawing?.Close();

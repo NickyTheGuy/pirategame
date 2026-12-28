@@ -86,7 +86,7 @@ namespace PirateGame
                 if (mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked) RefreshCursor();
                 if (Cursor.lockState == CursorLockMode.Locked)
                 {
-                    var delta = mouse.delta.ReadValue() * .11f;
+                    var delta = Options.Mouse(mouse.delta.ReadValue()) * .11f;
                     orbit = Mathf.Repeat(orbit + delta.x, 360);
                     elevation = Mathf.Clamp(elevation - delta.y, 7, 58);
                     if (keys.wKey.wasPressedThisFrame) OrderHelm(Order.Raise);
@@ -136,7 +136,7 @@ namespace PirateGame
                 {
                     eyes.transform.SetPositionAndRotation(me.Pose.Feet + Vector3.up * EyeHeight,
                         Quaternion.Euler(pitch, command.Yaw, 0));
-                    eyes.fieldOfView = 75;
+                    eyes.fieldOfView = Options.Fov;
                     if (me.Model) me.Model.gameObject.SetActive(false);
                     return;
                 }

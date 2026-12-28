@@ -62,6 +62,7 @@ namespace PirateGame.Gunnery
             static AudioSource Source(Transform parent,float near,float far,int priority)
             {
                 var source=parent.gameObject.AddComponent<AudioSource>();
+                source.outputAudioMixerGroup=VoyageMix.World;
                 source.playOnAwake=false;
                 source.spatialBlend=1;
                 source.dopplerLevel=0;
