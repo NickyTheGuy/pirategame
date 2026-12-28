@@ -25,7 +25,7 @@ namespace PirateGame
             grip.SetParent(root,false);
             shown=rifle ? Item.Musket : Item.Flintlock;
             issue=firearm;
-            var asset=firearm.transform;
+            var asset=model=firearm.transform;
             muzzle=asset.Find("Muzzle").localPosition;
             pan=asset.Find("Pan").localPosition;
             movingRod=asset.Find("Rammer");
@@ -73,8 +73,8 @@ namespace PirateGame
             }
             else if(usingRight) left.wrist+=root.forward*shorten;
             var rig=sailor.Wardrobe;
-            rig.JoinWeapon(true,right.wrist,false,right);
-            if(usingRight || phase>0) rig.JoinWeapon(false,left.wrist,false,left);
+            rig.JoinWeapon(true,right);
+            if(usingRight || phase>0) rig.JoinWeapon(false,left);
             else rig.FreeArm(false);
         }
     }

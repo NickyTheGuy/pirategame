@@ -154,7 +154,7 @@ namespace PirateGame.Shipwright
             }
             var grip=new HandHold(HandShape.Pistol,blade);
             grip.LoadAt(blade.position,blade.rotation*Quaternion.Euler(90,0,0),true,1,0);
-            pirate.JoinWeapon(true,grip.wrist,false,grip);
+            pirate.JoinWeapon(true,grip);
         }
     }
 }

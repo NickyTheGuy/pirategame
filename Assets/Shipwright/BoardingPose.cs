@@ -288,8 +288,16 @@ namespace PirateGame.Shipwright
             float breath=Mathf.Sin(t*4.7f);
             float bob=.025f*breath-.042f*walk*Mathf.Cos(cycle*4*Mathf.PI);
             float lean=task==TaskAtSea.Dodge ? -18*stepDirection.x : -5*walk*stepDirection.x;
-            if(!uniform && blade && !fencing) blade.gameObject.SetActive(false);
-            if(uniform && !armed && fencing) return; // right-handed fleet grip in WatchPose
+            if(uniform)
+            {
+                if(!armed && fencing) return; // right-handed fleet grip in WatchPose
+            }
+            else if(pirate)
+            {
+                pirate.Gear.DrawingBlade=fencing && pirate.Gear.Blade;
+                blade=pirate.Gear.DrawingBlade ? pirate.Gear.Blade : null;
+            }
+            else if(blade && !fencing) blade.gameObject.SetActive(false);
             if(task<TaskAtSea.Cast) return;
             void Hands(Vector3 left,Vector3 right)
             {
@@ -367,7 +375,7 @@ namespace PirateGame.Shipwright
             }
             else if(fencing)
             {
-                if(!blade)
+                if(!blade && !pirate)
                 {
                     if(!bladeSteel)
                     {
@@ -380,7 +388,7 @@ namespace PirateGame.Shipwright
                     blade.localScale=Vector3.one/Root.localScale.x;
                     FirearmView.Mount("Cutlasses/IssueFar",blade,bladeSteel);
                 }
-                blade.gameObject.SetActive(true);
+                if(blade) blade.gameObject.SetActive(true);
                 bool guard=task==TaskAtSea.Guard;
                 bool cut=DeckSession.Cutting(task),reverse=task==TaskAtSea.Backcut,chop=task==TaskAtSea.Chop;
                 float hit=DeckSession.ContactTime(task);
@@ -408,7 +416,7 @@ namespace PirateGame.Shipwright
                 Hold(-1,point*Root.localScale.x,angle,1,1,.86f+.14f*drive);
                 Hold(1,new(.34f+.08f*drive,1.19f+bob+.05f*draw-.12f*blockWeight,.374f-.13f*drive-.24f*blockWeight),
                     Quaternion.Euler(-94,-22,4),.16f+.12f*draw);
-                blade.SetPositionAndRotation(ThrowHand,HandFrame(-1));
+                if(blade) blade.SetPositionAndRotation(ThrowHand,HandFrame(-1));
             }
         }
     }

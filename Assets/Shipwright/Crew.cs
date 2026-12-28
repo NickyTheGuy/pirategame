@@ -38,8 +38,9 @@ namespace PirateGame.Shipwright
         public double Trust { get; internal set; }
         internal int Id;
         internal Inventory Bag=Inventory.Hire();
-        internal ulong PublicAttire;
-        internal ulong Attire => PrivateBag ? PublicAttire : Bag.Attire;
+        internal ulong PublicLook;
+        internal ulong Look => PrivateBag ? PublicLook : Bag.Look();
+        internal ulong Attire => Look&WeaponKit.Clothes;
         internal int Face => WardrobeItems.HireFace((int)Specialty,Appearance);
         internal ulong Owner;
         internal bool PrivateBag;
