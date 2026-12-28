@@ -9,7 +9,7 @@ On a normal voyage each player starts in the captain’s outfit with a double pi
 
 ## What other players see
 
-Use protocol 45 for the server and all clients. The server checks ownership, revisions, fit, empty pistol seats and conflicting accessories. Each player receives their own pack and the full inventories of the people they hired. Everyone receives the visible garment cuts, accessories and occupied sling seats. A hire stays aboard with their gear locked on disconnect. A new voyage resets the inventories.
+Use protocol 46 for the server and all clients. The server checks ownership, revisions, fit, empty pistol seats and conflicting accessories. Each player receives their own pack and the full inventories of the people they hired. Everyone receives the visible garment cuts, accessories and occupied sling seats. A hire stays aboard with their gear locked on disconnect. A new voyage resets the inventories.
 
 Headwear, upper layers, breeches and footwear use the four existing garment slots. A shirt change includes the coat, waistcoat and neckwear from the selected style. A hat includes its trim. Any of the five accessory slots can hold jewelry, job equipment or a pistol sling. Only one item fits each physical attachment, so glasses and an eyepatch conflict. Hair, facial hair and basic linen belong to the character and cannot be looted. Taking off a hat restores the full hairstyle.
 
@@ -21,7 +21,7 @@ The [shared prefab](../Assets/Shipwright/Resources/Wardrobe/CrewBases1710.prefab
 
 [WardrobeItems](../Assets/Scripts/WardrobeItems.cs) assigns wearable types and style numbers. These numbers are part of the network protocol. Each worn garment contributes a four-bit style. The five ornament positions each contribute an item byte. A stored garment also carries its cut in its serialized item byte. The sling uses its existing seat data. [Wardrobe.json](../Assets/Shipwright/Wardrobe/Wardrobe.json) describes the art bundles and attachment names.
 
-The project owner directed the Golden Age Crew art. Codex prepared the game meshes, rig, fittings and materials in Blender using the project’s Tripo Studio assets and original generated portrait references. The local CrewBases release retains editable sources, art checks and generation records. The runtime files here are for local project use. No independent redistribution license is granted. Confirm source and redistribution rights with the owner before making this branch public. Keep the FBX in Git LFS.
+The project owner directed the Golden Age Crew art. Codex prepared the game meshes, rig, fittings and materials in Blender using the project’s Tripo Studio assets and original generated portrait references. The local CrewBases release retains editable sources, art checks and generation records. The owner cleared these game assets for publication in this repository. No independent redistribution license is granted. Keep the FBX in Git LFS.
 
 ## Player hands
 

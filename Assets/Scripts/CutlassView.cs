@@ -62,6 +62,20 @@ namespace PirateGame
                 root.localRotation=look*turn;
             }
 
+            FitSwordArm(width,backhand,active,brace,sweep);
+        }
+
+        internal void DuelSword(Duel.Blade blade,bool moving,bool guarded)
+        {
+            if(shown!=Item.Cutlass) Swap(Item.Cutlass);
+            if(!Visible) root.gameObject.SetActive(true);
+            sweeping=moving;
+            root.SetPositionAndRotation(blade.Grip,blade.Turn);
+            FitSwordArm(1,root.localPosition.x<0,moving ? 1 : 0,guarded ? 1 : 0,.5f);
+        }
+
+        void FitSwordArm(float width,bool backhand,float active,float brace,float sweep)
+        {
             // Keep the fingers on the grip. The exported wrist rings blend
             // into a cuff that aims back at the elbow rather than following the tip.
             var wrist=root.TransformPoint(.031f,.068f,-.031f);

@@ -274,6 +274,15 @@ namespace PirateGame.Shipwright
         static float ThrustRoom(float gap) => gap>0 ? Ease(gap,1.28f,1.52f) : 1;
 
         float blockWeight, shortGrip;
+        internal void DuelGrip(Duel.Blade blade)
+        {
+            if(!musket) return;
+            musket.SetPositionAndRotation(blade.Grip,blade.Turn);
+            Reach((ServiceGrip ? armL : armR).bone,(ServiceGrip ? foreL : foreR).bone,
+                TriggerWrist,TriggerSide,blade.Grip,blade.Turn*SmallRotation,1);
+            BraceStock(musket.TransformPoint(SupportGrip),blade.Turn*SupportRotation);
+        }
+
         void BoardingPose(TaskAtSea task,float age,float t,bool armed,float bladeSpace,float dt)
         {
             blockWeight=Mathf.MoveTowards(blockWeight,DeckSession.Blocking(task) ? 1 : 0,dt*8);

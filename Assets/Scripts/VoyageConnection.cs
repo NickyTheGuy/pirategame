@@ -26,8 +26,9 @@ namespace PirateGame
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
             var manager = root.AddComponent<NetworkManager>();
-            // Garment styles and visible accessories travel in player and roster snapshots.
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, ProtocolVersion = 46, EnableSceneManagement = false };
+            // The duel has its own snapshots. Voyages include equipment and commissioned patrols.
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport,
+                ProtocolVersion = DeckSession.DuelMode ? Duel.Revision : (ushort)46, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }
