@@ -227,12 +227,19 @@ namespace PirateGame.Shipwright
                 }
                 if(deck.BoardingActive)
                 {
+                    // Even a required carrier finishes pumping before taking the chain.
+                    if(deck.OnRepairs(i))
+                    {
+                        if(deck.HomeForRepair(i,dt)) FleetRepair(i,hand,hull,stores,dt);
+                        continue;
+                    }
                     if(deck.Carrier(i))
                     {
+                        if(w.section>=0 || hull.Stroke(w.Id)>0) Release(w,battery,hull);
                         if(!deck.FetchDeckLoad(i,dt)) deck.BoardingDuty(i,dt);
                         continue;
                     }
-                    if((hull.Leaks>0 || hull.Water>0) && w.order==Duty.Shipwright)
+                    if(hull.Leaks>0 && w.order==Duty.Shipwright)
                     {
                         FleetRepair(i,hand,hull,stores,dt);
                         continue;

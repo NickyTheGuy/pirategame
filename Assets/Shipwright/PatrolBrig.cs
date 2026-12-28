@@ -77,7 +77,10 @@ namespace PirateGame.Shipwright
         internal bool Boarded;
         internal byte ShipTier;
         internal bool Spanish;
-        internal float LastHit, Flow, WaterLevel, Heel, Trim, FounderedAt;
+        internal float LastHit;
+        float flow;
+        internal float Flow => Boarded ? 0 : flow;
+        internal float WaterLevel, Heel, Trim, FounderedAt;
         internal static PatrolBrig Fresh(int generation = 0) => new()
             { Health = 100, Generation = generation, ShipTier = 1, FounderedAt = float.PositiveInfinity };
         internal static Vector3 Anchor(int index) => new((index%2 == 0 ? -1 : 1) * (38 + 52 * (index/2)), 0, 0);
@@ -89,7 +92,7 @@ namespace PirateGame.Shipwright
             Health = hull.Integrity;
             Heel = hull.Heel;
             WaterLevel = hull.Water / HullDamage.Capacity;
-            Flow = hull.Inflow / HullDamage.Capacity;
+            flow = hull.Inflow / HullDamage.Capacity;
             if (hull.Lost && float.IsPositiveInfinity(FounderedAt)) FounderedAt = time;
         }
 

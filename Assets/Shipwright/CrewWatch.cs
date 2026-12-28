@@ -149,10 +149,16 @@ namespace PirateGame.Shipwright
             return closest;
         }
 
-        public void Stop(GunBattery battery, HullDamage hull)
+        public void Stop(GunBattery battery, HullDamage hull, bool keepRepairs=false)
         {
-            foreach(var w in team) Release(w,battery,hull);
+            foreach(var w in team)
+            {
+                if(keepRepairs && w.order==Duty.Shipwright && hull.NeedsBailing) continue;
+                Release(w,battery,hull);
+            }
         }
+
+        internal bool AssignedToRepairs(int i) => team[i].order==Duty.Shipwright;
 
         static void Release(Worker w, GunBattery battery, HullDamage hull)
         {

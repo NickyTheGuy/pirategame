@@ -9,6 +9,7 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         readonly bool boardingTest=HasFlag("-boardingTest");
+        readonly bool boardingFlood=HasFlag("-boardingFlood");
         readonly bool pairedBoardingTest=HasFlag("-pairedBoardingTest") || HasFlag("-soloBoardingTest");
         readonly int drillPost=HasFlag("-forwardRack") ? 1 : 0;
         readonly int drillSide=HasFlag("-portBoarding") ? -1 : 1;
@@ -51,11 +52,23 @@ namespace PirateGame
         {
             Range.Brigs[0].Position=new Vector2(13.4f,-1);
             PrepareRaid();
+            if(!boardingFlood) return;
+            Hull.ReadWater(57.5f);
+            BreachTarget(0);
+        }
+
+        void BreachTarget(int ship)
+        {
+            Range.Apply(new PatrolRange.Contact {
+                Kind=GunCycle.Impact.Wood, Index=ship, Time=AuthorityFrame.Time,
+                Mark=new PatrolBrig.Mark { Point=new Vector3(-2,-2.4f,1), Normal=Vector3.left }
+            },strength:HullDamage.DrillDamage);
         }
 
         void PrepareRaid()
         {
-            Hands.Hire(Hands.Offers[0]);
+            Hands.Hire(Hands.Offers[boardingFlood ? (int)Duty.Shipwright : 0]);
+            if(boardingFlood) Hands.Assign(Hands.Roster[0],Duty.Shipwright);
             Hands.Hire(Hands.Offers[1]);
             Watch.Sync(Hands,Battery,Hull);
             // Leave both long edges free when the hands return from the racks.
@@ -351,6 +364,8 @@ namespace PirateGame
             int pistolHands=0,bladeHands=0;
             bool ready=false,volley=false,stood=false,rush=false;
             bool lifted=false,port=false;
+            float heldWater=-1;
+            bool pumping=false;
             Transform plank=null;
             var gear=view ? view.Ship.Find("Boarding gear") : null;
             Phase last=Phase.Free;
@@ -365,7 +380,8 @@ namespace PirateGame
                     if(record) BoardingPicture(frame++);
                 }
                 if(!CrewReady || !WatchReady(0) || Watch.Poses[1].Recruit==0) continue;
-                if(!ordered && sailing.Ship.Seconds>1 && Range.Brigs[0].Position.x>0)
+                if(!ordered && sailing.Ship.Seconds>1 && Range.Brigs[0].Position.x>0 &&
+                    (!boardingFlood || Range.Brigs[0].WaterLevel>0 && Hull.Water>0))
                 {
                     ordered=true;
                     if(view)
@@ -379,6 +395,14 @@ namespace PirateGame
                         CrewPlaytest.Picture(view,"Steps",new Vector3(1.11f,1.78f,3.22f),new Vector3(2.02f,.57f,1.23f));
                     }
                     if(LocalId==1) OrderGrapple();
+                }
+                if(boardingFlood && Range.Brigs[0].Boarded)
+                {
+                    var target=Range.Brigs[0];
+                    if(heldWater<0) heldWater=target.WaterLevel;
+                    Verify(heldWater>0 && target.WaterLevel==heldWater && target.Flow==0,"boarded target stays level");
+                    if(Watch.Poses[0].Action==TaskAtSea.Bail && Hull.Water>0) pumping=true;
+                    if(fight.Bridged) Verify(pumping && Hull.Water==0,"shipwright emptied the hold before crossing");
                 }
                 if(view && ordered)
                 {
@@ -517,6 +541,12 @@ namespace PirateGame
                 }
                 if(lost && !fight.Active && LocalHealth.Dead)
                 {
+                    if(boardingFlood)
+                    {
+                        var target=Range.Brigs[0];
+                        Verify(pumping && heldWater>0 && target.WaterLevel>heldWater,"target floods again after release");
+                        Debug.Log($"PG-Test shipwright drained 57.5 L, target held {heldWater:P2}, then rose to {target.WaterLevel:P2}");
+                    }
                     Verify(won && cast && haul && lifted && lay && storm && (!view || port),"full sequence");
                     Debug.Log($"Boarding perimeter {ready}, musket fire {volley}, rose {stood}, charged {rush}");
                     Debug.Log($"Boarding footwork {footwork}, loading behind the line {loading}");
@@ -718,7 +748,7 @@ namespace PirateGame
                 working|=Watch.Poses[0].Action==TaskAtSea.Repair;
             }
             Debug.Log($"After leak: {fight.Stage}, water {Hull.Water}, leaks {Hull.Leaks}, hand {Watch.Poses[0].Feet}");
-            Verify(both && working && Hull.Leaks==0 && fight.Bridged,"hire patches and resumes with captain");
+            Verify(both && working && Hull.Leaks==0 && Hull.Water==0 && fight.Bridged,"hire patches, bails dry and resumes with captain");
             CastOff();
             sailor.Pose.Feet=new Vector3(.7f,0,-4.65f);
             ApplyGun(LocalId,new GunBattery.Request { Index=2,Kind=GunBattery.Action.Take,Turn=Battery.Guns[2].Turn });

@@ -51,13 +51,15 @@ namespace PirateGame
         internal bool AwaitingResult => fight.Active && fight.Stage!=Phase.Victory;
         int repairTeam;
         internal bool SaveShip => repairTeam!=0;
-        internal bool OnRepairs(int slot) => gangways==null && (repairTeam & (1<<slot))!=0;
+        internal bool OnRepairs(int slot) => gangways==null
+            ? (repairTeam & (1<<slot))!=0
+            : Watch.AssignedToRepairs(slot) && Hull.NeedsBailing;
 
         // Keep the same repairer for the entire trip. A second breach or a
         // rising bilge calls both hands back until the emergency is over.
         int RepairTeam(int available)
         {
-            if(Hull.Inflow<=0 && (!SaveShip || Hull.Water<=0)) return 0;
+            if(!Hull.NeedsBailing) return 0;
             if(!fight.Bridged || fight.Finished || available!=3 || Hull.Leaks>=2 ||
                 Hull.Water>=HullDamage.Capacity*.4f || repairTeam==3) return available;
             if((available & repairTeam)!=0) return repairTeam;
@@ -158,7 +160,7 @@ namespace PirateGame
                     entry.Value.Pose.Feet=entry.Value.BeforeHelm;
                 ReleaseSailor(entry.Key,entry.Value);
             }
-            Watch.Stop(Battery,Hull);
+            Watch.Stop(Battery,Hull,keepRepairs:true);
             System.Array.Clear(advance,0,advance.Length);
             System.Array.Clear(nextCut,0,nextCut.Length);
             var guards=Range.Watch[fight.Ship];
@@ -221,12 +223,14 @@ namespace PirateGame
                 for(int i=0;i<Watch.Poses.Length;i++)
                     Watch.Poses[i].Feet=crossing.Carry(prior,Watch.Poses[i].Feet);
             }
-            if(gangways!=null) return;
-            workers=AvailableHands();
-            int next=RepairTeam(workers);
-            for(int i=0;i<Watch.Poses.Length;i++)
-                if(((next^repairTeam)&(1<<i))!=0 && advance[i]==0) Watch.Rejoin(i);
-            repairTeam=next;
+            if(gangways==null)
+            {
+                workers=AvailableHands();
+                int next=RepairTeam(workers);
+                for(int i=0;i<Watch.Poses.Length;i++)
+                    if(((next^repairTeam)&(1<<i))!=0 && advance[i]==0) Watch.Rejoin(i);
+                repairTeam=next;
+            }
             for(int i=0;i<Watch.Poses.Length;i++)
                 if(OnRepairs(i) || Watch.Poses[i].Health.Disabled || Watch.Poses[i].Aid.Target!=0)
                 {
@@ -271,7 +275,7 @@ namespace PirateGame
                 hand.Action=TaskAtSea.Ready;
                 Watch.Rejoin(i);
             }
-            Watch.Stop(Battery,Hull);
+            Watch.Stop(Battery,Hull,keepRepairs:true);
             if(gangways!=null) System.Array.Clear(advance,0,advance.Length);
             fight=default;
             crossing=default;
@@ -456,6 +460,7 @@ namespace PirateGame
             for(int i=0;i<Watch.Poses.Length;i++)
             {
                 if(!Carrier(i)) continue;
+                if(OnRepairs(i)) return;
                 ref var p=ref Watch.Poses[i];
                 if(p.Health.Disabled || (p.Feet-WorkAt(PostFor(i))).sqrMagnitude>.025f)
                     ready=false;
