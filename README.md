@@ -14,9 +14,11 @@ To try editable cursive in the Unity editor, open [Pirate Game → Journal hand]
 
 ## Play
 
-Try the [deck audio drill](docs/deck-audio.md) with `-solo -audioDrill` to start beside a brig with two hired hands, a cutlass and a musket.
+On a **Mac**, double-click `Tools/Mac.command` in Finder or open `Pirate Game.app` if you already have it.
 
-Open `Builds/Client/PirateGame.exe` on Windows, [launch the macOS player](#macos-playtest-on-apple-silicon), or press Play in Unity's Bootstrap scene.
+On **Windows**, open `Builds/Client/PirateGame.exe`. In **Unity**, press Play in the Bootstrap scene.
+
+Try the [deck audio drill](docs/deck-audio.md) with `-solo -audioDrill` to start beside a brig with two hired hands, a cutlass and a musket.
 
 - **Single Player** starts on the Jackal at [Windward Banks VII](docs/windward-voyage.md). Hold **M** to view the chart while sailing. Multiplayer uses the open ocean. Use `-solo` to skip the menu during testing.
 - **Multi Player** waits for a dedicated server on this computer by default. You can start the server before or after selecting it. Cancel or press Esc to go back. For a LAN server, launch with `-connect <server-ipv4>` to join directly.
@@ -46,22 +48,6 @@ Press **I** on foot. The top row has a hat, shirt, pants, shoes and five accesso
 To share items, go below deck and walk forward along the starboard side of the stairs. Face the sea chest beside the barrels and press **E** or left-click. Drag an item between slots or click the item and then its destination. Right-click to transfer quickly. Hold **Shift** when dropping to move one. See [equipment, capacity and co-op rules](docs/red-jackal.md#inventory).
 
 The sea chest starts with 20 planks, 20 linen and 8 bottles of rum. Each completed patch costs one plank. Mending a sail at the mast costs one linen. The crew uses the Repairs slots first, then spare stacks in the 50 general slots. When a material runs out, stow more in the sea chest to resume that repair.
-
-## macOS playtest on Apple Silicon
-
-Open `Tools/Mac.command` to launch in fullscreen. The first run builds the player if needed. Choose **Single Player** for offline play, or run `./Tools/Mac.command play -solo` to start on deck. The pointer hides during play and returns for **Esc** and **B** menus. Once built, `Builds/Mac/Pirate Game.app` runs without the editor or Hub.
-
-Fullscreen uses the actual game area in display points, accounting for space reserved around a camera housing. Switch with **F11** or **Settings**. A new window defaults to 70% of the screen in each direction, including the title bar. Resize the window and toggle fullscreen twice to return to your chosen size. Explicit launch dimensions take precedence. Hover any window circle to bring colour into all three.
-
-To rebuild after source changes, run `./Tools/Mac.command build`. The script expects a licensed Unity editor at `/Applications/Unity/Hub/Editor/6000.7.1f1/Unity.app` and the Apple command line tools. Set `UNITY_EDITOR` to the path of your `Unity.app` if the same editor version is elsewhere.
-
-The script stages assets, packages and settings under `~/ChatGPT/Pirate Game/run.*` and prints the run folder for logs. It accepts checked-out Git LFS files or verified objects already present in this checkout's `.git/lfs/objects`. Run `./Tools/Mac.command prepare` to check the copy without opening Unity. The corresponding editor menu item is **Pirate Game → Build → macOS Client**.
-
-With the game closed, run `./Tools/Mac.command play -solo -frameTest` to measure frame pacing. Each view warms up for three seconds, then samples eight seconds on deck or at the cannon. The player writes resolution, cursor state, average FPS and frame-time percentiles to `player.log` and exits. Keep the game in focus. Add `-uncapped` to compare with display sync off.
-
-### App artwork
-
-The director supplied the [Icon Composer package](Pirate%20Game.icon) and [ICNS](Tools/PlayerIcon.icns) based on the Blender render of the [Red Jackal deck rose](Assets/Shipwright/Editor/ShipInlays.cs). With Xcode 26 or later selected, the Unity Mac build runs `actool` to compile the layered icon before signing. No Xcode project is needed. Older systems and builds with only the command line tools use the ICNS. Windows builds use the director’s separate [transparent compass PNG](Assets/CompassRose.png), supplied as `Frame.png` at 962 × 962 pixels.
 
 ## Windows setup
 
@@ -102,6 +88,12 @@ To capture the first-person view, run the graphical client from the repository r
 
 ## Build targets
 
+**Mac builds** on Apple silicon require the Git LFS assets, Apple's Command Line Tools and a licensed Unity 6000.7.1f1 editor with Mac build support. `Tools/Mac.command` builds the app if it's missing. After pulling changes, quit the game and run `./Tools/Mac.command build` from the repository root.
+
 Use **Pirate Game → Build** in the editor or pass `Client`, `Server` or `LinuxServer` to `./Tools/Build.ps1`. Linux requires the Linux Dedicated Server Build Support module. Copy the entire output directory for a target, excluding Unity backup folders. Build outputs are ignored by Git.
 
 See [architecture decisions](docs/tooling.md) and [contributor instructions](AGENTS.md) before changing gameplay.
+
+### App artwork
+
+The director supplied the [Icon Composer package](Pirate%20Game.icon) and [ICNS](Tools/PlayerIcon.icns) based on the Blender render of the [Red Jackal deck rose](Assets/Shipwright/Editor/ShipInlays.cs). With Xcode 26 or later selected, the Unity Mac build runs `actool` to compile the layered icon before signing. No Xcode project is needed. Older systems and builds with only the command line tools use the ICNS. Windows builds use the director’s separate [transparent compass PNG](Assets/CompassRose.png), supplied as `Frame.png` at 962 × 962 pixels.
