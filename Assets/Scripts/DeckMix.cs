@@ -60,7 +60,10 @@ namespace PirateGame
             Vector3 SourcePosition(Vector3 at) => d.Piloting ?
                 d.eyes.transform.position+at-(d.PilotStance+Vector3.up*EyeHeight) : at;
 
-            AudioSource Play(string name,Vector3 at,float gain,float pitch=1,bool local=false,float range=16)
+            AudioSource Play(string name,Vector3 at,float gain,float pitch=1,bool local=false,float range=16) =>
+                Play(clips[name],at,gain,pitch,local,range);
+
+            AudioSource Play(AudioClip clip,Vector3 at,float gain,float pitch=1,bool local=false,float range=16)
             {
                 if(paused) return null;
                 at=SourcePosition(at);
@@ -85,10 +88,10 @@ namespace PirateGame
                     v.volume=gain*Mathf.InverseLerp(range,range*.54f,distance);
                     v.pitch=pitch;
                     v.priority=local ? 72 : 115;
-                    v.clip=clips[name];
+                    v.clip=clip;
                     v.Play();
-                    Heard?.Invoke(name);
-                    if(trace) Debug.Log($"Deck sound {name} at {d.Sea.Time:F2}s, {distance:F1}m");
+                    Heard?.Invoke(clip.name);
+                    if(trace) Debug.Log($"Deck sound {clip.name} at {d.Sea.Time:F2}s, {distance:F1}m");
                     return v;
                 }
                 return null;

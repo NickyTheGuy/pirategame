@@ -14,6 +14,23 @@ namespace PirateGame
             helmTest=true;
             var heard=new Dictionary<string,int>();
             int Count(string name) => heard.TryGetValue(name,out var n) ? n : 0;
+            int Calls(string prefix)
+            {
+                int total=0;
+                foreach(var pair in heard)
+                    if(pair.Key.StartsWith(prefix,System.StringComparison.Ordinal)) total+=pair.Value;
+                return total;
+            }
+            var takes=new VoiceTakes("Boarding/Cheer",4);
+            var cycle=new HashSet<AudioClip>();
+            AudioClip last=null;
+            for(int i=0;i<16;i++)
+            {
+                if(i%4==0) cycle.Clear();
+                var clip=takes.Next();
+                Verify(clip!=last && cycle.Add(clip),"fresh crew voices through each cycle");
+                last=clip;
+            }
             deckMix.Heard=name=>heard[name]=Count(name)+1;
             SetBoardingDrill();
             if(HasFlag("-soundCheck"))
@@ -34,16 +51,18 @@ namespace PirateGame
                     }
                     yield return end;
                     mix.Render();
-                    if(fight.Finished && fight.Clock>3.5f) break;
+                    if(fight.Finished && fight.Clock>4.2f) break;
                 }
                 Verify(fight.Finished && Count("BoardingDrums")==1 &&
                     !transform.Find("BoardingDrums").GetComponent<AudioSource>().isPlaying,"one beat through boarding");
+                Verify(Calls("Repel")==1 && Calls("Brace")==1 && Calls("Rally")==1,"British boarding orders");
+                Verify(Calls("Cheer")==1 && Calls("Hurrah")==0,"only the winning pirates cheer");
                 Debug.Log($"Deck audio recording passed, {fight.Stage}");
                 Application.Quit(0);
                 yield break;
             }
             yield return new WaitForSeconds(.5f);
-            Verify(Count("Arms")==0 && Count("Draw")==0,"silent join");
+            Verify(Calls("Arms")==0 && Count("Draw")==0,"silent join");
             var water=transform.Find("HullWater").GetComponent<AudioSource>();
             var drums=transform.Find("BoardingDrums").GetComponent<AudioSource>();
             Verify(water.loop && water.isPlaying && water.volume>0 && !drums.isPlaying,"water alone before grapple");
@@ -76,7 +95,7 @@ namespace PirateGame
             Verify(Count("Scuff")==1 && Count("Land")==1,"jump takeoff and landing");
             GiveOrder(CrewAction.Fire,Watch.Poses[0].Recruit);
             yield return new WaitForSeconds(.2f);
-            Verify(Count("Aye")+Count("Aye2")==1,"order acknowledged once");
+            Verify(Calls("Aye")==1,"order acknowledged once");
             yield return new WaitForSeconds(2.9f);
             SetPracticeHits(1);
             // A wave trough can leave the opening dry at first.
@@ -84,7 +103,7 @@ namespace PirateGame
             while(Hull.Water<=.01f && Time.time<deadline) yield return null;
             Verify(Hull.Water>.01f,"practice leak takes water");
             yield return new WaitForSeconds(1.1f);
-            Verify(Count("Flood")+Count("Flood2")==1,"water warning once");
+            Verify(Calls("Flood")==1,"water warning once");
             SetPracticeHits(0);
             var chest=new Parcel{Data=new Parcel.State{Id=1,Origin=-1,Slot=-1,Place=Stowage.Loose,
                 Kind=Freight.TreasureChest,Feet=LocalFeet}};

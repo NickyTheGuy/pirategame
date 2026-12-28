@@ -24,7 +24,7 @@ namespace PirateGame.Shipwright
         readonly MeshRenderer[] collars=new MeshRenderer[4];
         Mesh link;
         AudioSource sound;
-        AudioClip chain,land,cheer;
+        AudioClip chain,land;
         Phase previous;
         bool released;
         readonly Transform[] hooks=new Transform[4];
@@ -165,7 +165,6 @@ namespace PirateGame.Shipwright
             sound.playOnAwake=false;
             chain=Resources.Load<AudioClip>("Boarding/Chain");
             land=Resources.Load<AudioClip>("Boarding/Plank");
-            cheer=Resources.Load<AudioClip>("Boarding/Cheer");
         }
 
         void FitPlank()
@@ -338,7 +337,6 @@ namespace PirateGame.Shipwright
             if(f.Stage!=previous)
             {
                 released=false;
-                if(lane<=0 && f.Finished && f.Clock<.6f) sound.PlayOneShot(cheer,.84f);
                 if(lane<=0 && f.Stage==Phase.Storm && f.Clock<.6f) sound.PlayOneShot(land,.75f);
                 previous=f.Stage;
             }
