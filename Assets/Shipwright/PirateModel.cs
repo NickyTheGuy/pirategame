@@ -138,17 +138,17 @@ namespace PirateGame.Shipwright
                 body.sharedMaterials=parts;
                 body.localBounds=new Bounds(new Vector3(0,.14f,0),Vector3.one*2.5f);
             }
+            // Reading a Unity object name allocates. Index the rig once and
+            // preserve the first match used by the original joint searches.
             var bones=body.bones;
-            Joint Get(string name) => new(System.Array.Find(bones,b=>b.name==name),Root);
-            Joint Cloth(string name)
-            {
-                var joint=System.Array.Find(bones,b=>b.name==name);
-                return joint ? new Joint(joint,Root) : default;
-            }
+            var byName=new System.Collections.Generic.Dictionary<string,Transform>(bones.Length);
+            foreach(var bone in bones) byName.TryAdd(bone.name,bone);
+            Joint Get(string name) => new(byName[name],Root);
+            Joint Cloth(string name) => byName.TryGetValue(name,out var joint) ? new Joint(joint,Root) : default;
             hemL=Cloth("HemL"); hemR=Cloth("HemR");
             ventL=Cloth("VentL"); ventR=Cloth("VentR");
             rollL=Get("RollL"); rollR=Get("RollR");
-            hips=System.Array.Find(bones,b=>b.name=="Hips");
+            hips=byName["Hips"];
             hipRest=Root.InverseTransformPoint(hips.position);
             pelvis=new Joint(hips,Root);
             shoeL=Get("ShoeL"); shoeR=Get("ShoeR");

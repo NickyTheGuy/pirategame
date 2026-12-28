@@ -51,7 +51,42 @@ public sealed class CrewWardrobe : MonoBehaviour {
     Dictionary<string,int> shapes;
     SkinnedMeshRenderer skin;
     Mesh original,covered;
-    int[] indices,zones,foundation;
+    // Many sailors share the same imported body. Validate its masks once,
+    // then reuse only index data. Each renderer owns its private skin mesh.
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh,Topology> topologies=new();
+    Topology visibility;
+
+    sealed class Topology {
+        readonly int[] indices,zones,foundation;
+        readonly Dictionary<(int mask,int layer),int[]> cuts=new();
+
+        internal Topology(Mesh original){
+            indices=original.triangles;zones=original.uv2.Select(p=>Mathf.RoundToInt(p.x*256)).ToArray();
+            foundation=original.uv3.Select(p=>Mathf.RoundToInt(p.x*16)).ToArray();
+            if(foundation.Length!=original.vertexCount||!foundation.Contains(1)||!foundation.Contains(2))throw new InvalidOperationException("Missing linen masks");
+            if(zones.Length!=original.vertexCount || indices.Length!=60396)throw new InvalidOperationException("02U zone data missing");
+            for(int i=0;i<indices.Length;i+=3)
+                if(foundation[indices[i]]!=foundation[indices[i+1]] || foundation[indices[i]]!=foundation[indices[i+2]] || zones[indices[i]]!=zones[indices[i+1]] || zones[indices[i]]!=zones[indices[i+2]])throw new InvalidOperationException("Zone seam lost");
+        }
+
+        Topology(Topology source){
+            indices=source.indices;
+            zones=(int[])source.zones.Clone();
+            foundation=(int[])source.foundation.Clone();
+        }
+
+        internal Topology ForSleeves()=>new Topology(this);
+        internal void Expose(int i)=>zones[i]=foundation[i]=0;
+
+        internal int[] Faces(int mask,int layer){
+            if(cuts.TryGetValue((mask,layer),out var saved))return saved;
+            var faces=new List<int>(indices.Length);
+            for(int k=0;k<indices.Length;k+=3)if((zones[indices[k]]&mask)==0&&(foundation[indices[k]]&layer)==0){
+                faces.Add(indices[k]);faces.Add(indices[k+1]);faces.Add(indices[k+2]);
+            }
+            return cuts[(mask,layer)]=faces.ToArray();
+        }
+    }
     int lastBase=-1;
     readonly Dictionary<string,Mesh> outerLayer=new Dictionary<string,Mesh>();
     readonly Dictionary<string,Mesh> innerLayer=new Dictionary<string,Mesh>();
@@ -81,7 +116,6 @@ public sealed class CrewWardrobe : MonoBehaviour {
         }
     }
     static readonly string[] lining={"Linen-Rolled","Linen-Cropped","Surgery-Waistcoat","Verdant"};
-    readonly List<int> faces=new List<int>(60396);
     void Awake(){
         Library=JsonUtility.FromJson<Catalog>(source.text);
         meshes=GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(x=>x.name);
@@ -90,12 +124,7 @@ public sealed class CrewWardrobe : MonoBehaviour {
         if(shapes.Values.Any(i=>i<0))throw new InvalidOperationException("Missing FemaleFit");
         skin=meshes["Body"]; original=skin.sharedMesh;
         if(original.subMeshCount!=1)throw new InvalidOperationException("Expected one source skin");
-        indices=original.triangles;zones=original.uv2.Select(p=>Mathf.RoundToInt(p.x*256)).ToArray();
-        foundation=original.uv3.Select(p=>Mathf.RoundToInt(p.x*16)).ToArray();
-        if(foundation.Length!=original.vertexCount||!foundation.Contains(1)||!foundation.Contains(2))throw new InvalidOperationException("Missing linen masks");
-        if(zones.Length!=original.vertexCount || indices.Length!=60396)throw new InvalidOperationException("02U zone data missing");
-        for(int i=0;i<indices.Length;i+=3)
-            if(foundation[indices[i]]!=foundation[indices[i+1]] || foundation[indices[i]]!=foundation[indices[i+2]] || zones[indices[i]]!=zones[indices[i+1]] || zones[indices[i]]!=zones[indices[i+2]])throw new InvalidOperationException("Zone seam lost");
+        visibility=Application.isPlaying ? topologies.GetValue(original,m=>new Topology(m)) : new Topology(original);
         covered=Instantiate(original);covered.name="02U private visibility";skin.sharedMesh=covered;
         if(!string.IsNullOrEmpty(defaultIdentity))SelectIdentity(defaultIdentity);
         if(!string.IsNullOrEmpty(defaultLook))Preset(defaultLook);
@@ -134,6 +163,8 @@ public sealed class CrewWardrobe : MonoBehaviour {
     // gathers those sleeves when a wrist bends. Keep the original skin
     // beneath the moving hem, including the far side of a rolled wrist.
     internal void AllowGatheredSleeves(){
+        // The rehearsal adjusts just this actor's mask.
+        visibility=visibility.ForSleeves();
         var bones=skin.bones;
         var bind=original.bindposes;
         var vertices=original.vertices;
@@ -143,7 +174,7 @@ public sealed class CrewWardrobe : MonoBehaviour {
             float radius2=(wrist-elbow).sqrMagnitude*.44f;
             for(int i=0;i<vertices.Length;i++){
                 if((vertices[i]-wrist).sqrMagnitude>=radius2)continue;
-                zones[i]=foundation[i]=0;
+                visibility.Expose(i);
             }
         }
         Mask=-1;
@@ -169,11 +200,8 @@ public sealed class CrewWardrobe : MonoBehaviour {
         int layer=(meshes["BaseTop"].enabled?2:0)|(meshes["Underlayer"].enabled?1:0);
         if(Mask==mask&&lastBase==layer)return;
         lastBase=layer;
-        Mask=mask;faces.Clear();
-        for(int k=0;k<indices.Length;k+=3)if((zones[indices[k]]&mask)==0&&(foundation[indices[k]]&layer)==0){
-            faces.Add(indices[k]);faces.Add(indices[k+1]);faces.Add(indices[k+2]);
-        }
-        covered.SetTriangles(faces,0,false);
+        Mask=mask;
+        covered.SetTriangles(visibility.Faces(mask,layer),0,false);
     }
     void OnDestroy(){if(covered)Destroy(covered);foreach(var m in innerLayer.Values)Destroy(m);}
 }
