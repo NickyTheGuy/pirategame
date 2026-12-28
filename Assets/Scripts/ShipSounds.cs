@@ -8,7 +8,10 @@ namespace PirateGame
     {
         sealed partial class DeckMix
         {
-            AudioSource wash,sail,speech;
+            AudioSource wash,water,sail,drums,speech;
+            readonly System.Random birds=new();
+            float birdDelay;
+            int lastBird;
             int speaker,voiceId;
             float wheel,nextWheel,nextTimber,nextRope,nextCall,nextFlood,nextLaugh;
             int setting,caller,spokenCarriers;
@@ -18,7 +21,9 @@ namespace PirateGame
             void ResetShip()
             {
                 if(wash) wash.Stop();
+                if(water) water.Stop();
                 if(sail) sail.Stop();
+                if(drums) drums.Stop();
                 speech=null;
                 loads.Clear();
                 current.Clear();
@@ -30,8 +35,8 @@ namespace PirateGame
             void PauseShip(bool stop)
             {
                 if(!wash) return;
-                if(stop) { wash.Pause(); sail.Pause(); }
-                else { wash.UnPause(); sail.UnPause(); }
+                if(stop) { wash.Pause(); water.Pause(); sail.Pause(); drums.Pause(); }
+                else { wash.UnPause(); water.UnPause(); sail.UnPause(); drums.UnPause(); }
             }
 
             AudioSource Loop(string name)
@@ -46,16 +51,62 @@ namespace PirateGame
                 return v;
             }
 
+            void Seabirds(float open)
+            {
+                // Count only unpaused time. Keep the sky quiet through the
+                // fight and leave space after the final cheer or a crew call.
+                if(open<.8f || d.fight.Active || d.Hull.Lost || d.Range.Engaged) return;
+                birdDelay-=Time.deltaTime;
+                if(birdDelay>0 || speech) return;
+                lastBird=(lastBird+birds.Next(1,4))%4;
+                float angle=(float)birds.NextDouble()*2*Mathf.PI;
+                var overhead=new Vector3(7*Mathf.Sin(angle),5,7*Mathf.Cos(angle));
+                var feet=d.Piloting ? d.PilotStance : d.LocalFeet;
+                Play("Gull"+(lastBird+1),feet+overhead,.104f,.86f+.14f*(float)birds.NextDouble(),false,25);
+                birdDelay=birds.Next(15,33);
+            }
+
+            void BoardingBeat(bool fighting)
+            {
+                // Victory can leave the ships tied together for looting.
+                // Fade through the first cheer, even if the lines stay fast.
+                const float level=.106f;
+                if(drums.volume==0)
+                {
+                    if(!fighting) return;
+                    drums.volume=.036f;
+                    drums.Play();
+                    Heard?.Invoke("BoardingDrums");
+                    if(trace) Debug.Log($"Deck sound BoardingDrums at {d.Sea.Time:F2}s");
+                }
+                drums.volume=Mathf.MoveTowards(drums.volume,fighting ? level : 0,
+                    level*Time.deltaTime/(fighting ? .38f : .56f));
+                if(drums.volume==0)
+                {
+                    drums.Stop();
+                    if(trace) Debug.Log($"Deck sound BoardingDrums stopped at {d.Sea.Time:F2}s");
+                }
+            }
+
             void ShipSounds()
             {
                 float now=Time.time;
                 var state=d.sailing.Ship;
                 if(!ready)
                 {
-                    if(!wash) { wash=Loop("Wash"); sail=Loop("Sail"); }
-                    wash.volume=sail.volume=0;
+                    if(!wash)
+                    {
+                        wash=Loop("Wash");
+                        water=Loop("HullWater");
+                        sail=Loop("Sail");
+                        drums=Loop("BoardingDrums");
+                    }
+                    wash.volume=water.volume=sail.volume=drums.volume=0;
                     wash.Play();
+                    water.Play();
                     sail.Play();
+                    birdDelay=4;
+                    lastBird=birds.Next(4);
                     wheel=state.Wheel;
                     setting=state.Setting;
                     anchored=state.Anchored;
@@ -69,7 +120,13 @@ namespace PirateGame
                 float open=Mathf.InverseLerp(-2.2f,0,height);
                 float speed=Mathf.Clamp01(state.Speed/Sailing.FullSpeed);
                 float blend=1-Mathf.Exp(-3*Time.deltaTime);
-                wash.volume=Mathf.Lerp(wash.volume,(.018f+.026f*speed)*(.31f+.69f*open),blend);
+                bool fighting=d.fight.Active && !d.fight.Finished && !d.Hull.Lost;
+                BoardingBeat(fighting);
+                Seabirds(open);
+                // Close laps give way to the faster wash under sail.
+                float sea=(.24f+.76f*open)*(fighting ? .55f : 1);
+                water.volume=Mathf.Lerp(water.volume,(.082f-.026f*speed)*sea,blend);
+                wash.volume=Mathf.Lerp(wash.volume,(.032f+.042f*speed)*sea,blend);
                 sail.volume=Mathf.Lerp(sail.volume,state.Canvas*.035f*open*(away ? .23f : 1),blend);
                 sail.pitch=.82f+speed*.25f;
                 float turn=Mathf.Abs(state.Wheel-wheel);
