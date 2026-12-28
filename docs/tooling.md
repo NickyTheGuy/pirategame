@@ -27,6 +27,16 @@ Solo play runs the same deck simulation locally without starting a server or ope
 - Test client prediction and reconciliation against server state. Run an internet playtest before wider distribution.
 - Prototype walking in deck coordinates. Start with simple steering and a stable collision deck. Add visual swell separately and check feet, camera and muzzle alignment. Networking packages alone won't settle motion under latency.
 
+## Build and test tools
+
+For a separate Windows server executable, add **Windows Dedicated Server Build Support** to the pinned editor in Unity Hub. Close the editor and run `./Tools/Build.ps1` in PowerShell to build both the game and server. Use `-Editor` with the full path to `Unity.exe` for a custom installation. The `LinuxServer` target requires Linux Dedicated Server Build Support.
+
+Run `./Tools/Smoke.ps1` after building both Windows targets. It checks solo play, connection retries, movement, jumping and a replacement player on a local server. Use `./Tools/FrameTest.ps1` for the [frame pacing checks](red-jackal.md#flooding-and-frame-pacing).
+
+## App artwork
+
+The director supplied the [Icon Composer package](../Pirate%20Game.icon) and [ICNS](../Tools/PlayerIcon.icns) based on the Blender render of the [Red Jackal deck rose](../Assets/Shipwright/Editor/ShipInlays.cs). With Xcode 26 or later selected, the Unity Mac build runs `actool` to compile the layered icon before signing. No Xcode project is needed. Older systems and builds with only the command line tools use the ICNS. Windows builds use the director’s separate [transparent compass PNG](../Assets/CompassRose.png), supplied as `Frame.png` at 962 × 962 pixels.
+
 ## Art test
 
 Build one chunky cannon and a section of painted deck in Blender. Use broad shapes, exaggerated bevels, painted edge wear and a few bold shadow tones. Try selective outlines on interactable objects. Compare screenshots with effects enabled and disabled in daylight and smoke. A gunner should still see the enemy silhouette and impact.

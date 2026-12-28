@@ -14,7 +14,10 @@ print "Run folder: $work"
 
 export TMPDIR="$work/tmp/"
 mkdir -p "$TMPDIR"
-editor="${UNITY_EDITOR:-/Applications/Unity/Hub/Editor/$version/Unity.app}"
+editor="${UNITY_EDITOR:-$HOME/.Unity/Editor/$version/Unity.app}"
+if [[ -z "${UNITY_EDITOR:-}" && ! -x "$editor/Contents/MacOS/Unity" ]]; then
+    editor="/Applications/Unity/Hub/Editor/$version/Unity.app"
+fi
 
 prepare() {
     mkdir "$work/project"
