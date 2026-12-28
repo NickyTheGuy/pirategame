@@ -12,7 +12,9 @@ namespace PirateGame
     internal sealed class SpyglassView : ScriptableRenderPass
     {
         internal const float RaiseSeconds=.72f, LowerSeconds=.64f;
-        const float Lead=.12f, Aligned=.60f, AtEye=.74f;
+        // Fractions of the full motion, then of the hand's travel.
+        const float FadeStart=.08f, LiftStart=.12f;
+        const float Aligned=.62f, AtEye=.74f;
         const float FieldOfView=27, CentreScale=.82f;
         readonly Camera eyes;
         readonly UniversalAdditionalCameraData cameraData;
@@ -24,6 +26,7 @@ namespace PirateGame
         internal bool Active => progress>0;
         internal bool AtFullZoom => progress>=1;
         internal bool InFrame => grip.gameObject.activeSelf;
+        internal float Fade => Ease(progress,FadeStart,Mathf.Lerp(LiftStart,1,AtEye));
 
         internal SpyglassView(Camera camera,int face)
         {
@@ -56,6 +59,13 @@ namespace PirateGame
         static float Ease(float t,float start,float end) =>
             Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,end,t));
 
+        // Quintic easing brings the wrist to rest with zero speed and acceleration.
+        static float SmootherStep(float t,float start,float end)
+        {
+            t=Mathf.InverseLerp(start,end,t);
+            return t*t*t*(10+t*(6*t-15));
+        }
+
         internal void Move(bool held,float dt)
         {
             if(!Active)
@@ -68,24 +78,24 @@ namespace PirateGame
             if(!held && dt>=progress*LowerSeconds) { Lower(); return; }
             progress=Mathf.MoveTowards(progress,held ? 1 : 0,dt/(held ? RaiseSeconds : LowerSeconds));
 
-            // The edges start closing before the hand lifts. Reversing this
-            // same clock keeps the final part of the fade after it drops.
-            float travel=Mathf.InverseLerp(Lead,1,progress);
-            float fade=Ease(progress,0,Mathf.Lerp(Lead,1,AtEye));
+            // Both directions retrace the same pose and fade on a partial release.
+            float travel=Mathf.InverseLerp(LiftStart,1,progress);
             // Leave enough scene outside the old 27-degree view to bend the
             // perimeter without stretching a row of pixels across the rim.
             float halfAngle=Mathf.Tan(FieldOfView*Mathf.Deg2Rad*.5f)/CentreScale;
             eyes.fieldOfView=Mathf.Lerp(walkFov,2*Mathf.Atan(halfAngle)*Mathf.Rad2Deg,Ease(travel,.53f,.98f));
 
             SetModel(travel>0 && travel<=AtEye);
-            float align=Ease(travel,.18f,Aligned);
-            float approach=Mathf.InverseLerp(Aligned,AtEye,travel);
-            float distance=Mathf.Lerp(.36f,.26f,Ease(travel,0,Aligned))-.06f*approach;
+            // Overlap the reach with the turn. Keep the projected opening growing
+            // smoothly as the full-screen lens takes over from the mesh.
+            float distance=Mathf.Lerp(.36f,.26f,Ease(travel,0,.70f))-.052f*Ease(travel,.46f,.79f);
             if(grip.gameObject.activeSelf)
             {
+                // The hand is already rising offscreen when the wrist begins to turn.
+                float lift=SmootherStep(travel,-.16f,.60f);
+                float align=SmootherStep(travel,.04f,Aligned);
                 float side=Mathf.Min(1,eyes.aspect/1.35f);
-                var palm=new Vector3(.29f*side*(1-align),
-                    -.55f*(1-Ease(travel,-.10f,.52f)),distance);
+                var palm=new Vector3(.29f*side*(1-align),-.55f*(1-lift),distance);
                 grip.SetLocalPositionAndRotation(palm,
                     Quaternion.Euler(-22*(1-align),-48*side*(1-align),Mathf.Lerp(-118,-133,align)));
             }
@@ -93,7 +103,7 @@ namespace PirateGame
             float opening=SpyglassModel.Aperture/((distance-SpyglassModel.EyeOffset)*2*Mathf.Tan(eyes.fieldOfView*.5f*Mathf.Deg2Rad));
             float reveal=Ease(travel,AtEye,1);
             float cover=Ease(travel,Aligned,AtEye);
-            lens.SetFloat("_Fade",fade);
+            lens.SetFloat("_Fade",Fade);
             lens.SetVector("_Aperture",new Vector4(opening,cover,reveal,CentreScale));
         }
 

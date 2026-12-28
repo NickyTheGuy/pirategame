@@ -28,25 +28,32 @@ namespace PirateGame
             for(int i=1;i<=raise;i++)
             {
                 yield return end;
-                if(i==4) Verify(UsingSpyglass && !Spyglass.InFrame,"fade starts before lift");
+                if(i==3) Verify(UsingSpyglass && Spyglass.Fade==0,"brief clear start");
+                if(i==4) Verify(Spyglass.Fade>0 && !Spyglass.InFrame,"fade starts just before lift");
                 if(i==20) Verify(Spyglass.InFrame,"hand and barrel in motion");
                 if(i==4 || i==16 || i==21 || i==24 || i==28 || i==31 || i==34 || i==38)
                     view.Capture($"SpyglassRaise{i:D2}");
             }
             Verify(UsingSpyglass && Spyglass.AtFullZoom && eyes.fieldOfView<35,"raise to eye");
             view.Capture("SpyglassLook",1920);
-            var window=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
-            window.ReadPixels(new Rect(0,0,window.width,window.height),0,0);
-            int cx=window.width/2, cy=window.height/2;
-            int rim=Mathf.RoundToInt(.485f*Mathf.Min(window.width,window.height));
+            // Batch players have a camera render but no window back buffer.
+            var frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+            if(Application.isBatchMode)
+                Verify(frame.LoadImage(System.IO.File.ReadAllBytes("Builds/SpyglassLook.png")),"read captured lens");
+            else
+            {
+                frame.ReadPixels(new Rect(0,0,frame.width,frame.height),0,0);
+                System.IO.File.WriteAllBytes("Builds/SpyglassWindow.png",frame.EncodeToPNG());
+            }
+            int cx=frame.width/2, cy=frame.height/2;
+            int rim=Mathf.RoundToInt(.485f*Mathf.Min(frame.width,frame.height));
             foreach(var axis in new[] {Vector2Int.left,Vector2Int.right,Vector2Int.up,Vector2Int.down})
             {
-                var gold=window.GetPixel(cx+axis.x*rim,cy+axis.y*rim);
+                var gold=frame.GetPixel(cx+axis.x*rim,cy+axis.y*rim);
                 Verify(gold.r>gold.b && gold.r>.22f,"gold rim at the same radius on both axes");
             }
-            Verify(window.GetPixel(1,1).maxColorComponent<.01f,"black surround");
-            System.IO.File.WriteAllBytes("Builds/SpyglassWindow.png",window.EncodeToPNG());
-            Destroy(window);
+            Verify(frame.GetPixel(1,1).maxColorComponent<.01f,"black surround");
+            Destroy(frame);
             testSight=false;
             for(int i=0;i<7;i++) yield return end;
             Verify(UsingSpyglass,"release eases away from eye");
@@ -79,7 +86,8 @@ namespace PirateGame
             for(int i=1;i<=lower;i++)
             {
                 yield return end;
-                if(i==lower-4) Verify(UsingSpyglass && !Spyglass.InFrame,"fade continues after drop");
+                if(i==lower-5) Verify(UsingSpyglass && Spyglass.Fade>0 && !Spyglass.InFrame,"short fade after drop");
+                if(i==lower-4) Verify(Spyglass.Fade==0,"fade clears before release finishes");
             }
             Verify(Clear(),"release restores deck");
             view.Capture("SpyglassLowered");
