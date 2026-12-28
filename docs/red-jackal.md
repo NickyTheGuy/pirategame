@@ -244,7 +244,7 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 ## Main menu
 
-The title camera drifts along the cays west of Puerto Alondra. The wave strokes follow the ocean mesh. The palms are part of the title illustration and disappear when the voyage starts. Hover over **Single Player** and **Multi Player**. The director chose the same lettering size for **Pirate Game** and the four actions. A gap separates the play choices from **Settings** and **Quit**. **Multi Player** waits for the crew server. Cancel or press **Esc** to return.
+The title camera drifts along the cays west of Puerto Alondra. The wave strokes follow the ocean mesh. The palms are part of the title illustration and disappear when the voyage starts. The director chose the same lettering size for **Pirate Game** and the four actions. **Single Player** and **Multi Player** are centred vertically as a pair. **Settings** and **Quit** sit in the bottom left, aligned with the title and play choices. **Multi Player** waits for the crew server. Cancel or press **Esc** to return.
 
 The director moved **Fullscreen** to **Settings**. The checkmarks sit left of their labels. **Adjust** opens the same controls during play. Back and **Esc** return to the menu you came from. The server controls knockback in co-op.
 

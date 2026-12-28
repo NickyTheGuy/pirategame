@@ -118,10 +118,11 @@ namespace PirateGame
         // of the back arrow, and slot four is still the hover flourish.
         static readonly (string word, float baseline, float delay, float duration)[] StartLines =
         {
-            ("Single Player", 410, .09f, .68f),
-            ("Multi Player", 505, .16f, .66f),
-            ("Settings", 665, .25f, .57f),
-            ("Quit", 750, .33f, .41f),
+            // Centre the pair's ink, including the tails, on the 900-point sheet.
+            ("Single Player", 419, .09f, .68f),
+            ("Multi Player", 514, .16f, .66f),
+            ("Settings", 749, .25f, .57f),
+            ("Quit", 839, .33f, .41f),
             (null, 0, 0, .72f),
             ("Pirate Game", 103, 0, .65f)
         };
