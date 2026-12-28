@@ -96,7 +96,7 @@ namespace PirateGame
             Stride(ref p,delta,u,sprint ? .215f : .12f);
             p.Turn+=new Vector3(forward ? 23 : back ? -14 : 6,-d.x*17,-d.x*12)*load;
             p.Hips.y-=load*(forward ? .14f : .072f);
-            p.Palm+=new Vector3(-.11f,.12f,-.23f)*load;
+            p.Palm+=new Vector3(.028f,.056f,-.11f)*load;
             p.Steel=Blade.Blend(Guard,Grip(.36f,forward ? .91f : 1.22f,.31f,forward ? 9 : -17,24*d.x,-55),load);
             if(blocked)
             {

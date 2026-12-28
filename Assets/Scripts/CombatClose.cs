@@ -200,7 +200,7 @@ namespace PirateGame
                 a.Steel=Blade.Blend(Guard,Aside,wind+hit);
                 a.Turn+=new Vector3(shoulder ? 30 : 7,rear ? -57 : 61,8)*hit;
                 a.Palm=Vector3.Lerp(a.Palm,rear ? new(-.39f,1.29f,.06f) :
-                    shoulder ? new(-.33f,.97f,.08f) : new(.026f,1.38f,.32f),hit);
+                    shoulder ? new(-.42f,1.04f,.19f) : new(.026f,1.38f,.32f),hit);
                 a.Open=1-hit;
                 a.Hips.z+=(rear ? -.135f : .145f)*hit;
                 if(!rear) a.Left.z+=.215f*hit;

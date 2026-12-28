@@ -15,8 +15,71 @@ namespace PirateGame
             return Vector3.Distance(point,start+along*delta);
         }
 
+        static int Heights(Move move) =>
+            move.Action is Kind.Cut or Kind.Lunge or Kind.Short or Kind.Thrust or Kind.StepCut ? 3 : 1;
+
+        // A sprint can cover several centimetres per frame. Measure the
+        // elbow relative to its own sailor, on both sides of every crossing.
+        static IEnumerator ArmCheck(CombatStage s)
+        {
+            const int rate=360;
+            var actors=new[]{s.Lead,s.Partner,s.Third};
+            using var log=new StreamWriter("PG-Test-elbows.csv");
+            log.WriteLine("move,grade,height,actor,arm,intervals,peakStepMM,peakChangeMM,peakPhase");
+            int total=0;
+            for(int grade=0;grade<3;grade++)
+            {
+                foreach(var actor in actors) actor.Grade=grade;
+                for(int i=0;i<s.Moves.Count;i++)
+                {
+                    s.Choose(i);
+                    var move=s.Current;
+                    int count=Mathf.CeilToInt(rate*move.Seconds);
+                    int levels=Heights(move);
+                    for(int level=0;level<levels;level++)
+                    {
+                        s.Height=levels==1 ? 0 : level-1;
+                        var last=new Vector3[6];
+                        var delta=new Vector3[6];
+                        var step=new float[6];
+                        var change=new float[6];
+                        var peak=new float[6];
+                        for(int j=0;j<=count;j++)
+                        {
+                            float phase=(float)j/count;
+                            s.Time=.12f+move.Seconds*phase;
+                            s.Draw(false);
+                            for(int k=0;k<6;k++)
+                            {
+                                var actor=actors[k/2];
+                                if(!actor.Grip.gameObject.activeSelf) continue;
+                                var elbow=k%2==0 ? actor.Elbow : actor.OffElbow;
+                                var root=actor.Model.Root;
+                                var p=Quaternion.Inverse(root.rotation)*(elbow.position-root.position);
+                                var d=p-last[k];
+                                if(j>0 && d.magnitude>step[k]) { step[k]=d.magnitude; peak[k]=phase; }
+                                if(j>1) change[k]=Mathf.Max(change[k],(d-delta[k]).magnitude);
+                                last[k]=p;
+                                delta[k]=d;
+                                if(j!=count) continue;
+                                string arm=k%2==0 ? "right" : "left";
+                                log.WriteLine(System.FormattableString.Invariant(
+                                    $"{i+1},{grade},{s.Height},{k/2},{arm},{count},{1000*step[k]:F2},{1000*change[k]:F2},{peak[k]:F4}"));
+                                if(!(step[k]<.030f && change[k]<.022f))
+                                    throw new System.Exception($"PG-Test elbow jump {i+1} {move.Name} actor {k/2} {arm} at {peak[k]:F4}");
+                                total+=count;
+                            }
+                        }
+                    }
+                    if(i%12==0) yield return null;
+                }
+            }
+            Debug.Log($"PG-Test elbows passed {total} arm intervals at {rate} Hz");
+        }
+
         IEnumerator MotionCheck(CombatStage s)
         {
+            if(HasFlag("-motionArms")) yield return ArmCheck(s);
             var end=new WaitForEndOfFrame();
             int total=0,poses=0;
             float worst=0,closest=1,farthest=0,bend=0,offBend=0;
@@ -67,7 +130,7 @@ namespace PirateGame
                     s.Choose(i);
                     var m=s.Current;
                     int count=full ? 14 : Mathf.CeilToInt(m.Seconds*60);
-                    int levels=m.Action is Kind.Cut or Kind.Lunge or Kind.Short or Kind.Thrust or Kind.StepCut ? 3 : 1;
+                    int levels=Heights(m);
                     var data=new float[3,7];
                     var checkedDeck=new bool[3];
                     Vector3 previous=default;

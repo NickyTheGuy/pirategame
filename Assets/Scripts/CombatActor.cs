@@ -227,7 +227,14 @@ namespace PirateGame
                 }
                 left.wrist+=move;
             }
-            else left.wrist+=Limit(OffShoulder.position,left.wrist,OffSpan);
+            else
+            {
+                // A balancing hand can yield instead of locking the elbow
+                // against the reach limit and then snapping back.
+                var reach=left.wrist-OffShoulder.position;
+                float t=Mathf.Clamp01((reach.magnitude/OffSpan-.78f)/.30f);
+                if(t>0) left.wrist=OffShoulder.position+reach.normalized*(OffSpan*(.78f+.15f*t*(2-t)));
+            }
             right.wrist+=move;
             if(pose.Air==0) Grip.position+=move;
             originalRight=right; originalLeft=left;

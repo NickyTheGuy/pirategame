@@ -4,6 +4,10 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Combat elbows and signet · 28 December 2026
+
+The director flagged the pistol and musket signet, the supporting sailors in both multi-blade parries and the back-right sprint. The local rehearsal now adjusts the firearm grips around the ring, eases the shoulder through long reaches and keeps the high-left windup on one rotation arc. Compare **050**, **113** and **114** at quarter speed. Use the [arm sweep](combat-moves.md#repeatable-checks) for both elbows across the roster of moves. The director owns the final feel review. The shared duel and its rules are unchanged.
+
 ## Combat cuffs and guards · 28 December 2026
 
 The director asked for a close pass on the existing Tripo crew across all 246 entries. The rehearsal now fits fingers, the signet and sleeves around the weapons. St George, Hanging, Retreat and Protect casualty turn the bow around the hilt-to-point line. Use **J**, **A / D** and **W / S** to inspect a wrist while switching outfits. Review the musket thrust, both swaps and the disarm from below. The director owns the visual review. Mesh sampling covers discrete instants and cannot certify every cloth fold between them. See [combat moves](combat-moves.md) for controls and repeatable roster checks. Live duel rules and private art stay unchanged.

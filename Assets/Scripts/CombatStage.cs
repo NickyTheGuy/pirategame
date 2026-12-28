@@ -108,16 +108,24 @@ namespace PirateGame
             // elbow on the inside of the turn, after solving blade contact
             // so the hint cannot affect the meeting point.
             var inside=new Vector3(-1,0,1);
-            if(Current.Action==Kind.Cut && Current.Power>0 && Current.Line==0 && Height>0 ||
+            if(Current.Action==Kind.Cut && Current.Line==0 && Height>0 ||
                 Current.Action==Kind.StepCut && Current.Power==0 &&
-                    (Current.Line==3 && Height<0 || Current.Line==8 && Height==0))
+                    (Current.Line==3 && Height<0 || Current.Line==8 && Height==0) ||
+                Current.Action==Kind.Style && A.Tool==Weapon.Axe && Current.Line==1)
                 A.Elbow=inside;
+            if(Current.Action==Kind.StepCut && Current.Power==0 && Current.Line==3 && Height==0)
+                A.Elbow=Vector3.up;
+            if(Current.Action==Kind.Riposte && Current.Power==0) A.Elbow=Vector3.left;
+            if(Current.Action==Kind.Whip) A.Elbow=new Vector3(-1,1,1);
             if(Current.Action is Kind.Parry or Kind.Brace or Kind.Emergency)
             {
                 if(Current.Line==7) B.Elbow=Vector3.one;
                 if(Current.Line==3 && Current.Action!=Kind.Brace) B.Elbow=inside;
             }
-            if(Current.Action==Kind.Chain) B.Elbow=inside;
+            // The second beat in the chain is also an outside parry.
+            if(Current.Action==Kind.Chain ||
+                Current.Line==2 && (Current.Action is Kind.Parry or Kind.Brace or Kind.Emergency))
+                B.Elbow=new Vector3(-1,1,0);
             if(Current.Action==Kind.Double) C.Elbow=inside;
             if(A.Cant!=0)
             {

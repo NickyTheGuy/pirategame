@@ -87,8 +87,8 @@ namespace PirateGame.Shipwright
                     var desired=Vector3.ProjectOnPlane(-(hold.turn*Vector3.up),axis);
                     // Draw the elbow under the heel of the palm. Near full
                     // extension the bend circle shrinks naturally to zero.
-                    var stock=Vector3.ProjectOnPlane(hold.action.stock,axis);
-                    pole=(pole*.4f+desired+stock).normalized;
+                    var offset=Vector3.ProjectOnPlane(hold.action.elbowOffset,axis);
+                    pole=(pole*.4f+desired+offset).normalized;
                 }
                 float scale=Mathf.Max(1,d/(a+b));
                 a*=scale;b*=scale;

@@ -43,7 +43,7 @@ namespace PirateGame
                 return amount*amount;
             }
 
-            public void Step(int j,CombatActor actor,in CombatMotion.Pose p,bool across)
+            public void Step(int j,CombatActor actor,in CombatMotion.Pose p,bool across,bool evade=false)
             {
                 if(p.Tool is Weapon.Empty or Weapon.Pistol or Weapon.Bottle || p.Tool==Weapon.Musket && !across)
                 {
@@ -115,6 +115,10 @@ namespace PirateGame
                     float local=2000000*contact+angle*angle+6*fold*fold+reach*reach+.069f*roll*roll+
                         1700*guard*guard+180000*Pow(Max(0,.33f-biasPlane.magnitude),2)+
                         190*(1-Vector3.Dot(pole,bend));
+                    // In a dodge the weapon stays at guard while the torso
+                    // leans away. Prefer a low carry over lifting the upper
+                    // arm vertically alongside the head to follow the wrist.
+                    if(evade) local+=10000*Pow(Max(0,(frame*elbow).y+.08f),2);
                     float best=float.MaxValue;
                     for(int k=Max(0,i-3);k<=Min(Rolls-1,i+3);k++)
                     {
@@ -149,7 +153,7 @@ namespace PirateGame
             {
                 Time=.12f+Current.Seconds*j/Steps;
                 Bodies();
-                lead.Step(j,Lead,A,A.Tool==Weapon.Musket && CombatActor.Broadside(Current,true));
+                lead.Step(j,Lead,A,A.Tool==Weapon.Musket && CombatActor.Broadside(Current,true),Current.Action==Kind.Step);
                 partner.Step(j,Partner,B,B.Tool==Weapon.Musket && CombatActor.Broadside(Current,false));
                 third.Step(j,Third,C,C.Tool==Weapon.Musket && CombatActor.Broadside(Current,false));
             }

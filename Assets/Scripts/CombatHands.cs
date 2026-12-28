@@ -126,8 +126,16 @@ namespace PirateGame
             // Ease a folded grip forward at the collar before the elbow solve.
             if(right && h.action.form!=Grasp.Free)
                 upper.position+=CollarShift(h.wrist-upper.position,h.turn*Vector3.up);
-            if((upper.position-h.wrist).sqrMagnitude>span*span)
-                LeadShoulder(right ? collar : offCollar,upper,h.wrist,span);
+            // Ease into the second collar turn. Switching it on at full
+            // reach could move the entire arm several centimetres in one frame.
+            var joint=right ? collar : offCollar;
+            var rest=joint.rotation;
+            float reach=(upper.position-h.wrist).magnitude/span;
+            if(reach>.83f)
+            {
+                LeadShoulder(joint,upper,h.wrist,span);
+                joint.rotation=Quaternion.Slerp(rest,joint.rotation,Ramp(.83f,1.015f,reach));
+            }
             h.wrist+=Limit(upper.position,h.wrist,span);
             h.action.face=Head.position+.05f*Vector3.up;
             Rig.JoinWeapon(right,h);
@@ -147,12 +155,18 @@ namespace PirateGame
                 case Weapon.Musket when Broadside(m,lead):
                     var across=frame*Quaternion.Euler(0,80,0);
                     right=Hilt(right,Grasp.Wide,true,StockCentre,across,force,roll);
+                    // Seat the rear knuckles clear of the wood as the stock
+                    // rolls across the chest. Keep the signet on the finger.
+                    right.wrist+=Grip.rotation*new Vector3(.005f,.006f,-.003f);
                     left=Hilt(left,Grasp.Haft,false,Grip.position+Grip.up*.022f+Grip.forward*(p.Support+.032f),across,force);
                     left.action.pressure=.16f+.84f*force;
+                    // Keep the support elbow under the raised stock.
+                    if(lead && (m.Action==Kind.WeaponGuard || m.Action==Kind.Point))
+                        left.action.elbowOffset=p.Facing*new Vector3(.36f,-.54f,.18f);
                     break;
                 case Weapon.Musket:
                     right.action.form=Grasp.Stock;
-                    right.action.stock=Grip.up+.91f*Grip.right;
+                    right.action.elbowOffset=Grip.up+.91f*Grip.right;
                     var pitch=Quaternion.AngleAxis(-12,Grip.up);
                     right.wrist=Grip.position+pitch*(right.wrist-Grip.position)+.003f*Grip.right;
                     right.turn=pitch*right.turn;
@@ -161,13 +175,20 @@ namespace PirateGame
                     break;
                 case Weapon.Pistol:
                     right.action.form=Grasp.Lock;
+                    if(m.Action==Kind.Toss)
+                    {
+                        // Let the fingers leave the lock on the open side
+                        // before the airborne pistol starts to tumble.
+                        float peel=Ramp(.404f,.454f,t)*(1-Ramp(.47f,.63f,t));
+                        right.wrist+=p.Facing*new Vector3(.06f,0,-.052f)*peel;
+                    }
                     if(m.Action==Kind.Whip)
                     {
                         // Roll around the angled pistol butt as the barrel
                         // turns broadside. Keep the index out of the bow.
                         var pivot=Quaternion.AngleAxis(-5*force,Grip.up-.32f*Grip.forward);
                         right.turn=pivot*right.turn;
-                        right.wrist=Grip.position+pivot*(right.wrist-Grip.position);
+                        right.wrist=Grip.position+pivot*(right.wrist-Grip.position)+.0025f*force*Grip.right;
                     }
                     break;
                 case Weapon.Bottle: right.action.form=Grasp.Neck; break;
@@ -214,6 +235,10 @@ namespace PirateGame
                 if(m.Action==Kind.Disarm && !lead)
                     right.wrist-=p.Facing*Vector3.forward*(.11f*Ramp(.32f,.98f,p.Release));
             }
+            // On the low right attack, carry the elbow under the cheek
+            // throughout the windup instead of changing sides at the temple.
+            if(!lead && m.Line==3 && m.Action is Kind.Parry or Kind.Emergency)
+                right.action.elbowOffset=p.Facing*new Vector3(0,-.4f,-.4f);
             right.action.pressure=.24f+.76f*force;
             right.action.spread=m.Action==Kind.Swap ? .12f : m.Action==Kind.Toss ? .38f+.62f*Beat(t,.5f) : .84f;
             if(left.action.form==Grasp.None)

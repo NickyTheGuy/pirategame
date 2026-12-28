@@ -45,7 +45,10 @@ namespace PirateGame
             a.Hips.y-=.066f*meet;
             a.Palm.z-=.166f*meet;
             b.Root.z=1.265f;
-            var strike=Grip(.26f-.29f*d.x,1.35f+.21f*d.y,.35f,-24-35*d.y,-62*d.x,-82*side);
+            // The high left chamber must stay on one side of the half turn
+            // to contact. Otherwise shortest-arc interpolation reverses mid-cut.
+            float cant=line==7 && !early && !late ? 62 : -82*side;
+            var strike=Grip(.26f-.29f*d.x,1.35f+.21f*d.y,.35f,-24-35*d.y,-62*d.x,cant);
             var lineIn=new Vector3(.32f*d.x-.32f,.54f*d.y+.09f,1).normalized;
             var edge=Quaternion.LookRotation(lineIn)*Quaternion.Euler(0,0,side*55);
             var local=Quaternion.Inverse(b.Facing)*(centre-b.Root);
