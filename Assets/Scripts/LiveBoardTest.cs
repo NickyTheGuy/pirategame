@@ -101,19 +101,16 @@ namespace PirateGame
         // alongside the selected commission in a fully hired matching hull.
         void MatchBoardingDrill()
         {
-            int tier=PatrolChoice%10;
-            if(tier>1)
-            {
-                Shipyard.Toggle();
-                Verify(BoardPirate(tier),"select matching pirate ship");
-                Shipyard.Menu.ChangeShip();
-                AlignDrill(PatrolChoice);
-                crew[LocalId].Pose.Feet=gangways.Paths[gangways.Paths.Length/2].Base(1);
-                deckWalk=new PirateWalk(Vessel,0,Outfit);
-            }
-            else crew[LocalId].Pose.Feet=new Vector3(.46f,0,-3.35f);
+            // The starter has no player boarding order, even against T1.
+            int tier=Mathf.Max(2,PatrolChoice%10);
+            Shipyard.Toggle();
+            Verify(BoardPirate(tier),"select matching pirate ship");
+            Shipyard.Menu.ChangeShip();
+            AlignDrill(PatrolChoice);
+            crew[LocalId].Pose.Feet=gangways.Paths[gangways.Paths.Length/2].Base(1);
+            deckWalk=new PirateWalk(Vessel,0,Outfit);
             HireBoarders(Hands.Limit);
-            command.Yaw=tier==1 ? 50 : 90;
+            command.Yaw=90;
             pitch=4;
             Debug.Log($"PG-Test ready T{tier} with {Living()} hires vs {PatrolChoice}");
         }
