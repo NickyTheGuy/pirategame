@@ -17,6 +17,8 @@ namespace PirateGame
             NcMouseMove = 0xa0, NcButtonDown = 0xa1, NcDoubleClick = 0xa3, NcLeave = 0x2a2,
             MouseMove = 0x200, ButtonUp = 0x202, CaptureChanged = 0x215, SystemCommand = 0x112,
             WindowPosChanged = 0x47, StyleChanged = 0x7d, NcDestroy = 0x82;
+        const int Timer = 0x113, WashTimer = 0x50475743;
+        const float WashInSeconds = .26f, WashOutSeconds = .32f;
 
         [StructLayout(LayoutKind.Sequential)]
         struct WinRect { public int left, top, right, bottom; }
@@ -38,6 +40,8 @@ namespace PirateGame
         [DllImport("user32")] static extern IntPtr SetCapture(IntPtr w);
         [DllImport("user32")] static extern bool ReleaseCapture();
         [DllImport("user32")] static extern bool TrackMouseEvent(ref Tracking tracking);
+        [DllImport("user32")] static extern UIntPtr SetTimer(IntPtr w, UIntPtr id, uint interval, IntPtr callback);
+        [DllImport("user32")] static extern bool KillTimer(IntPtr w, UIntPtr id);
         [DllImport("user32")] static extern bool PostMessageW(IntPtr w, int message, IntPtr wp, IntPtr lp);
         [DllImport("gdi32")] static extern IntPtr CreatePolygonRgn(int[] points, int count, int fill);
         [DllImport("gdi32")] static extern bool DeleteObject(IntPtr handle);
@@ -52,6 +56,8 @@ namespace PirateGame
         static Color32[] paper;
         static Texture2D horizontalShade, verticalShade;
         static int width, height, dpi, rim, title, button, hover, pressed;
+        static float wash;
+        static long washTick;
         static bool maximized;
         static readonly Strip[] strips = { new(), new(), new(), new() };
 
@@ -125,7 +131,13 @@ namespace PirateGame
         {
             if (!Windowed(w))
             {
-                if (width != 0) { width = height = hover = 0; SetWindowRgn(w, IntPtr.Zero, true); }
+                if (width != 0)
+                {
+                    StopWash(w);
+                    wash = 0;
+                    width = height = hover = pressed = 0;
+                    SetWindowRgn(w, IntPtr.Zero, true);
+                }
                 return;
             }
             if (IsIconic(w) || !GetWindowRect(w, out var r)) return;
@@ -165,7 +177,14 @@ namespace PirateGame
         {
             if (!Control(hit)) hit = 0;
             if (hover == hit) return;
+            bool changeWash = hover == Close || hit == Close;
             hover = hit;
+            if (changeWash && washTick == 0)
+            {
+                if (SetTimer(w, (UIntPtr)WashTimer, 16, IntPtr.Zero) != UIntPtr.Zero)
+                    washTick = System.Diagnostics.Stopwatch.GetTimestamp();
+                else wash = hover == Close ? 1 : 0;
+            }
             if (hit != 0)
             {
                 var tracking = new Tracking { size=Marshal.SizeOf<Tracking>(), flags=0x12, window=w };
@@ -174,11 +193,43 @@ namespace PirateGame
             Paint(w, true);
         }
 
+        static void StopWash(IntPtr w)
+        {
+            if (washTick != 0) KillTimer(w, (UIntPtr)WashTimer);
+            washTick = 0;
+        }
+
+        // Only the close button changes between ticks. Reversing a hover
+        // keeps the current amount of pigment, even during a captured press.
+        static void FadeWash(IntPtr w)
+        {
+            if (washTick == 0) return;
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            float dt = (now - washTick) / (float)System.Diagnostics.Stopwatch.Frequency;
+            washTick = now;
+            bool wet = hover == Close;
+            wash = Mathf.MoveTowards(wash, wet ? 1 : 0, dt / (wet ? WashInSeconds : WashOutSeconds));
+            if (wash == (wet ? 1 : 0)) StopWash(w);
+            if (width < button || IsIconic(w)) return;
+            var dc = GetWindowDC(w);
+            if (dc == IntPtr.Zero) return;
+            try { strips[0].Draw(dc, width-button, 0, button, title); }
+            finally { ReleaseDC(w, dc); }
+        }
+
         [AOT.MonoPInvokeCallback(typeof(Procedure))]
         static IntPtr Handle(IntPtr w, int message, IntPtr wp, IntPtr lp, UIntPtr id, UIntPtr data)
         {
             if (message == NcDestroy)
+            {
+                StopWash(w);
                 RemoveWindowSubclass(w, Callback, id);
+            }
+            else if (message == Timer && wp == (IntPtr)WashTimer)
+            {
+                FadeWash(w);
+                return IntPtr.Zero;
+            }
             else if (message == WindowPosChanged || message == StyleChanged)
             {
                 var result = DefSubclassProc(w, message, wp, lp);
@@ -314,6 +365,25 @@ namespace PirateGame
             return radius-Mathf.Sqrt(dx*dx+dy*dy);
         }
 
+        // A broad red brush stroke with a pooled rim and a few dry fibres.
+        // Keep its footprint fixed as the wash soaks into the paper.
+        static Color32 CloseWash(Color32 sheet, float x, float y)
+        {
+            float u = x / 20, v = (y + .048f*x) / 11;
+            float grain = Fibre((int)((x+24)*4), (int)((y+24)*4)) - .5f;
+            float drift = .45f*Mathf.Sin(.67f*x+.36f*y) + .33f*Mathf.Cos(.43f*x-.82f*y);
+            float d = 11*(1 - Mathf.Sqrt(u*u + v*v)) + drift + .85f*grain;
+            float edge = Mathf.Clamp01(.5f + d*.86f);
+            if (edge == 0) return sheet;
+            float pool = Mathf.Exp(-2.8f*(d-.85f)*(d-.85f));
+            float bloom = .10f*Mathf.Sin(.35f*x+.5f*y) + .07f*Mathf.Cos(.68f*y-.18f*x);
+            float density = .57f + .23f*pool + bloom + .29f*grain;
+            float amount = wash*wash*(3-2*wash);
+            if (pressed == Close && hover == Close) amount = Mathf.Lerp(amount, 1, .55f) * 1.3f;
+            var pigment = Color32.Lerp(new Color32(211,49,25,255), new Color32(143,26,9,255), pool*.70f);
+            return Color32.Lerp(sheet, pigment, edge*amount*density);
+        }
+
         static uint Pixel(int x, int y)
         {
             int u = x*WindowPaper.width/width;
@@ -347,9 +417,12 @@ namespace PirateGame
                 float dx = (x+.5f-width+(index+.5f)*button)*96/dpi;
                 float dy = (y+.5f-title*.5f)*96/dpi;
                 int kind = index==0 ? Close : index==1 ? Max : Min;
-                if (hover == kind)
-                    c = Color32.Lerp(c, kind==Close ? new Color32(163,36,14,255) : new Color32(84,49,21,255),
-                        pressed==kind ? .38f : .20f);
+                if (kind == Close)
+                {
+                    if (wash > 0 || pressed == Close) c = CloseWash(c, dx, dy);
+                }
+                else if (hover == kind)
+                    c = Color32.Lerp(c, new Color32(84,49,21,255), pressed==kind ? .38f : .20f);
                 if (Math.Abs(dx)<9 && Math.Abs(dy)<9)
                 {
                     // Slight nib drift along the stroke, independent of display scale.

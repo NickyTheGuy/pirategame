@@ -106,12 +106,14 @@ static NSImage *Watercolour(int i, CGFloat radius) {
     NSSize sheetSize;
     CGFloat sheetScale;
     CGFloat titleHeight, wash, target;
+    BOOL titleOnly;
     NSTimer *timer;
     CFTimeInterval previous;
 }
 @property(nonatomic, strong) NSImage *paper;
 - (void)measure:(NSWindow *)w;
 - (void)fit;
+- (void)fitTitle:(NSWindow *)window;
 @end
 
 @implementation PGPaper
@@ -133,7 +135,7 @@ static NSImage *Watercolour(int i, CGFloat radius) {
 }
 
 - (NSView *)hitTest:(NSPoint)point {
-    if (self.hidden || point.y < NSMaxY(self.frame)-titleHeight) return nil;
+    if (titleOnly || self.hidden || point.y < NSMaxY(self.frame)-titleHeight) return nil;
     return [super hitTest:point];
 }
 
@@ -218,6 +220,7 @@ static NSImage *Watercolour(int i, CGFloat radius) {
 
 - (void)drawCircle:(int)i {
     NSRect rect = circles[i];
+    if (NSIsEmptyRect(rect)) return;
     NSPoint c = NSMakePoint(NSMidX(rect), NSMidY(rect));
     CGFloat r = NSWidth(rect)/2 - .84;
     CGFloat wet = wash*wash*(3-2*wash);
@@ -234,6 +237,18 @@ static NSImage *Watercolour(int i, CGFloat radius) {
 - (void)drawRect:(NSRect)dirty {
     NSRectFillUsingOperation(dirty,NSCompositingOperationClear);
     NSRect b = self.bounds;
+    if (titleOnly) {
+        // Crop the top of the sheet at the same scale as the game below.
+        NSRect src = NSMakeRect(0, 0, _paper.size.width, _paper.size.height);
+        CGFloat band = NSHeight(src)*NSHeight(b)/MAX(NSHeight(b), NSHeight(self.window.screen.frame));
+        src.origin.y = NSHeight(src)-band;
+        src.size.height = band;
+        [_paper drawInRect:b fromRect:src operation:NSCompositingOperationSourceOver fraction:1];
+        [[NSColor colorWithSRGBRed:.20 green:.095 blue:.035 alpha:.26] setFill];
+        NSRectFillUsingOperation(NSMakeRect(0,0,NSWidth(b),.6), NSCompositingOperationSourceOver);
+        for (int i=0; i<3; ++i) [self drawCircle:i];
+        return;
+    }
     NSRect inside = NSMakeRect(Rim,Rim,NSWidth(b)-2*Rim,NSHeight(b)-titleHeight-Rim);
     bool drawOpening = NSIntersectsRect(dirty,NSInsetRect(inside,-2,-2));
     [NSGraphicsContext saveGraphicsState];
@@ -293,6 +308,31 @@ static NSImage *Watercolour(int i, CGFloat radius) {
     if (changed) [self updateTrackingAreas];
 }
 
+// Travel with AppKit's sliding title bar. This view paints only. The real
+// buttons underneath retain their targets, menus and accessibility actions.
+- (void)fitTitle:(NSWindow *)window {
+    NSView *bar = [window standardWindowButton:NSWindowCloseButton].superview;
+    NSView *host = bar.superview;
+    if (!host || NSIsEmptyRect(bar.frame) || NSHeight(bar.frame) >= NSHeight(window.contentView.bounds)) return;
+    titleOnly = YES;
+    self.frame = bar.frame;
+    if (self.superview != host) {
+        self.wantsLayer = YES;
+        self.layer.zPosition = 1;
+        self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [host addSubview:self positioned:NSWindowAbove relativeTo:bar];
+    }
+    for (int i=0; i<3; i++) {
+        NSButton *button = [window standardWindowButton:Kinds[i]];
+        NSRect rect = [button convertRect:button.bounds toView:self];
+        if (!NSEqualSizes(circles[i].size,rect.size) && !NSIsEmptyRect(rect))
+            pigments[i] = Watercolour(i,NSWidth(rect)/2);
+        circles[i] = rect;
+    }
+    [self updateTrackingAreas];
+    self.needsDisplay = YES;
+}
+
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];
     for (NSTrackingArea *area in self.trackingAreas)
@@ -306,8 +346,13 @@ static NSImage *Watercolour(int i, CGFloat radius) {
 @end
 
 static PGPaper *frame;
+static PGPaper *fullscreenTitle;
 static NSSize fullscreenArea;
 static bool explicitLaunchSize;
+
+static NSImage *WindowPaper() {
+    return frame.paper ?: [[NSImage alloc] initWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"WindowPaper" ofType:@"png"]];
+}
 
 // AppKit and Unity's player loop run on the main thread. Preserve the location
 // of each button edge, even for a trackpad tap completed between two frames.
@@ -358,9 +403,19 @@ static NSEvent *MenuInput(NSEvent *event) {
     return event; // Still deliver every mouse event to Unity and the title bar.
 }
 
+static void AllowTitleReveal() {
+    // Unity can reapply HideMenuBar after entering fullscreen or regaining
+    // focus. Let AppKit reveal the native title bar with the menu bar.
+    NSApplicationPresentationOptions options = NSApp.presentationOptions;
+    if ((options & NSApplicationPresentationFullScreen) && (options & NSApplicationPresentationHideMenuBar))
+        NSApp.presentationOptions = (options & ~NSApplicationPresentationHideMenuBar) |
+            NSApplicationPresentationAutoHideMenuBar;
+}
+
 // Consume the window's settled size once. The native green button, a change
 // of display and F11 can all change the drawable without a menu click.
 extern "C" int PGFullscreenArea(int *width, int *height) {
+    AllowTitleReveal();
     if (explicitLaunchSize || fullscreenArea.width <= 0 || fullscreenArea.height <= 0) return 0;
     *width = (int)round(fullscreenArea.width);
     *height = (int)round(fullscreenArea.height);
@@ -383,16 +438,27 @@ static void FitPlayer(NSNotification *notification) {
     if ([notification.name isEqualToString:NSWindowDidExitFullScreenNotification])
         explicitLaunchSize = false;
     if (w.styleMask & NSWindowStyleMaskFullScreen) {
-        if ([notification.name isEqualToString:NSWindowDidEnterFullScreenNotification] ||
-            [notification.name isEqualToString:NSWindowDidResizeNotification] ||
+        bool entered = [notification.name isEqualToString:NSWindowDidEnterFullScreenNotification];
+        if (entered) {
+            // Unity also sets its presentation options during this notification.
+            dispatch_async(dispatch_get_main_queue(), ^{ AllowTitleReveal(); });
+            fullscreenTitle = [[PGPaper alloc] initWithFrame:NSZeroRect];
+            fullscreenTitle.paper = WindowPaper();
+        }
+        if (fullscreenTitle.paper) [fullscreenTitle fitTitle:w];
+        if (entered || [notification.name isEqualToString:NSWindowDidResizeNotification] ||
             [notification.name isEqualToString:NSWindowDidChangeScreenNotification])
             fullscreenArea = w.contentView.bounds.size;
-    } else fullscreenArea = {};
+    } else {
+        [fullscreenTitle removeFromSuperview];
+        fullscreenTitle = nil;
+        fullscreenArea = {};
+    }
     if ((w.styleMask & NSWindowStyleMaskTitled) && !(w.styleMask & NSWindowStyleMaskFullScreen)) {
         if (!frame) {
             frame = [[PGPaper alloc] initWithFrame:w.contentView.superview.bounds];
             [frame measure:w];
-            frame.paper = [[NSImage alloc] initWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"WindowPaper" ofType:@"png"]];
+            frame.paper = WindowPaper();
             frame.wantsLayer = YES;
             frame.layer.zPosition = 1;
             frame.autoresizingMask = NSViewWidthSizable|NSViewHeightSizable;
