@@ -115,22 +115,26 @@ namespace PirateGame.Shipwright
 
         bool Advance(float now,Quaternion rotation,float speed)
         {
-            if (time<0 || now<time || now-time>.35f)
+            bool first=time<0 || now<time || now-time>.35f;
+            if (first)
             {
-                time=now-Step;
+                time=now;
                 previous=rotation;
                 pattern.CopyTo(cloth,0);
                 pattern.CopyTo(last,0);
             }
-            if (now-time<Step) return false;
+            if (!first && now-time<Step) return false;
             var delta=Quaternion.Inverse(rotation)*previous;
             previous=rotation;
             var wind=Quaternion.Inverse(rotation)*new Vector3(7,0,8)-Vector3.forward*speed;
             var across=Vector3.Cross(Vector3.up,wind).normalized;
             var down=Quaternion.Inverse(rotation)*Vector3.down;
-            while (now-time>=Step)
+            // A long model load can reset the clock. Always resolve one step
+            // immediately, even if subtracting Step would round the interval down.
+            while (first || now-time>=Step)
             {
-                time+=Step;
+                if(!first) time+=Step;
+                first=false;
                 for (int k=0;k<Count;k++)
                 {
                     float u=(float)(k%Stride)/Width;

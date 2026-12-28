@@ -126,8 +126,9 @@ namespace PirateGame
                 {
                     sailing.Ship.Canvas=canvas;
                     sailing.Ship.Setting=canvas==1 ? 3 : (int)(canvas*4);
-                    Range.JackalHull.Move(AuthorityFrame,AuthorityFrame,canvas);
-                    rig.SetSail(canvas);
+                    yield return new WaitForFixedUpdate();
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
                     Verify(rig.Hoist==Range.JackalHull.PanelScale && rig.Hoist==ShipFittings.Hoist(canvas),"canvas "+tier);
                 }
                 yield return new WaitForSeconds(.22f);
@@ -158,8 +159,12 @@ namespace PirateGame
                     FleetPhoto("PG-Test-Flags"+tier,Sea.ToWorld(new Vector3(-19,12,-36)),Sea.ToWorld(new Vector3(0,12,-20)),67);
                     sailing.Ship.Setting=0;
                     sailing.Ship.Canvas=0;
+                    yield return new WaitForFixedUpdate();
+                    yield return null;
                     yield return new WaitForEndOfFrame();
+                    Verify(rig.Hoist==ShipFittings.Hoist(0),"furled T"+tier);
                     FleetPhoto("PG-Test-Furled"+tier,Sea.ToWorld(eye),Sea.ToWorld(eye+Vector3.forward*9-Vector3.up),78);
+                    FleetPhoto("PG-Test-Reefed"+tier,Sea.ToWorld(new Vector3(-19,12,-36)),Sea.ToWorld(new Vector3(0,12,-20)),67);
                 }
             }
             Shipyard.Toggle();
