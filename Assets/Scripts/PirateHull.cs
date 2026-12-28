@@ -95,9 +95,14 @@ namespace PirateGame
             return floor>q*.5f && (z<=hull.quarter || z>=hull.forecastle) ? q : 0;
         }
 
-        internal bool Clear(float x,float z,float y,Vector3? from=null)
+        internal bool Clear(float x,float z,float y,Vector3? from=null) =>
+            Mathf.Abs(y-floor)<=.34f && ClearOnLevel(x,z,y,from);
+
+        // A carrier taking a sideways step can be on a different deck from
+        // the captain. Use that sailor's level, independent of the camera.
+        internal bool ClearOnLevel(float x,float z,float y,Vector3? from=null)
         {
-            if (Mathf.Abs(y-floor)>.34f || z<-.5f*hull.length+.38f || z>.46f*hull.length ||
+            if (z<-.5f*hull.length+.38f || z>.46f*hull.length ||
                 Mathf.Abs(x)>hull.HalfWidth(z,y)-(y<0 ? 1.04f : .48f)) return false;
             if (y<0)
             {

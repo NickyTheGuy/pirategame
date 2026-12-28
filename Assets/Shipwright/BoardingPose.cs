@@ -9,6 +9,7 @@ namespace PirateGame.Shipwright
         internal Vector3 ThrowHand => GripPoint(handR,-1);
         internal Vector3 CastingHand => GripPoint(handL,1);
         internal Quaternion CastingAngle => HandFrame(1);
+        internal Vector3? FleetRack;
         Transform upperL,lowerL,upperR,lowerR;
 
         // Keep the player's actual sleeves, wrist skinning and finger shapes.
@@ -101,7 +102,7 @@ namespace PirateGame.Shipwright
         // Targets use deck metres. The same grip fits the different coats,
         // and the fingers close on the iron only after the reach.
         void Hold(int side,Vector3 target,Quaternion palm,float curl,float weight=1,float tight=0,
-            bool rail=false,bool chain=false)
+            bool rail=false,bool chain=false,float rackGrip=0)
         {
             var arm=side>0 ? armL : armR;
             var fore=side>0 ? foreL : foreR;
@@ -109,11 +110,18 @@ namespace PirateGame.Shipwright
             var grip=Root.position+Root.rotation*target;
             var turn=Root.rotation*palm;
             var pole=Root.right*side-Root.up*.74f-Root.forward*.48f;
-            if(rail) turn=LiftGrip(arm,fore,hand,side,grip,turn*Vector3.forward,out pole);
+            if(rail || rackGrip>0)
+            {
+                // A racked hook is a fixed handle too. Solve the wrist around
+                // its shaft, then blend back to the free throw as it comes off.
+                var fitted=LiftGrip(arm,fore,hand,side,grip,turn*Vector3.forward,out var hinge);
+                turn=rail ? fitted : Quaternion.Slerp(turn,fitted,rackGrip);
+                pole=rail ? hinge : Vector3.Lerp(pole,hinge,rackGrip);
+            }
             else if(chain) turn=FitGrip(arm,fore,hand,side,grip,turn,ref pole);
             var wrist=grip-turn*Palm(side)*Root.localScale.x;
             Bend(arm.bone,fore.bone,hand,wrist,pole,turn,weight);
-            Relax(side,rail || chain ? 55 : 42);
+            Relax(side,rail || chain ? 55 : 42+13*rackGrip);
             Shape(side,100*curl,tight);
         }
 
@@ -152,6 +160,12 @@ namespace PirateGame.Shipwright
             chest.Turn(27*grab-42*draw+36*drive-18*recover,19*grab+16*draw-61*drive+26*recover);
             neck.Turn(12*grab-2*draw-30*drive+20*recover,-30*(draw-drive)+18*(drive-recover));
             var hand=new Vector3(0,1.19f-Root.position.y,.455f);
+            if(FleetRack is Vector3 rack)
+            {
+                // The tighter batteries require a reach to the side of the body.
+                hand=Quaternion.Inverse(Root.rotation)*(rack-Root.position)+
+                    new Vector3(0,.30f,-.10f)-HookAngle(0)*Vector3.forward*.087f;
+            }
             hand=Vector3.Lerp(hand,new Vector3(.41f,1.62f,-.26f),draw);
             hand.x+=.20f*4*draw*(1-draw);
             hand.z+=.15f*4*draw*(1-draw);
@@ -161,7 +175,8 @@ namespace PirateGame.Shipwright
             var palm=HookAngle(age)*Quaternion.Euler(0,0,-45+52*draw-18*drive);
             float close=.3f*Ease(age,.05f,.25f)+.7f*Ease(age,.26f,.42f);
             float open=.7f*Ease(age,Boarding.Windup-.052f,Boarding.Windup+.035f)+.3f*recover;
-            Hold(1,hand,palm,close-open,weight);
+            float racked=FleetRack.HasValue ? 1-Ease(age,Boarding.Pickup+.04f,.71f) : 0;
+            Hold(1,hand,palm,close-open,weight,rackGrip:racked);
             var feed=new Vector3(-.10f-.17f*draw,1.01f+.28f*draw-.23f*drive,.42f+.15f*draw-.38f*drive);
             Hold(-1,feed,Quaternion.Euler(-63,0,32),.92f*(grab-drive),weight,.88f);
         }

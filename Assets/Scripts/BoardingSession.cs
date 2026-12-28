@@ -12,8 +12,7 @@ namespace PirateGame
         const string GrappleMessage="deck.grapple";
         Boarding fight;
         BoardingDeck crossing;
-        Vector2 startPosition;
-        float startHeading;
+        BoardingApproach approach;
         float[] advance=new float[Crew.Capacity];
         float[] nextCut=new float[Crew.Capacity];
         float[] thrust,fire;
@@ -30,7 +29,59 @@ namespace PirateGame
         int workers;
         PirateModel firstPerson;
         Mesh boardingArms;
-        internal Boarding ActionAboard => fight;
+        // Sample once per frame, on the same smoothed voyage time as the hull.
+        // Only interpolate confirmed motion. A blocked carrier, a new phase or
+        // a lost packet must never let a client finish a throw on its own.
+        Boarding presented;
+        bool boardingMoving;
+        float boardingTransit;
+        internal Boarding ActionAboard => solo || !Playing ? fight : presented;
+
+        bool TimingBoarding => fight.Active && !fight.Bridged;
+        static uint ClockMillis => unchecked((uint)(long)(Time.realtimeSinceStartupAsDouble*1000));
+
+        // The transport's last reliable acknowledgement can predate the order.
+        // Measure the path used by the poses instead. Each client reads only
+        // its own echo, with the server's wait for the next snapshot removed.
+        void ReadBoardingTiming(FastBufferReader reader,int count,int local)
+        {
+            if(!TimingBoarding)
+            {
+                boardingTransit=0;
+                return;
+            }
+            if(local<0 || !reader.TryBeginRead(count*sizeof(uint))) return;
+            reader.Seek(reader.Position+local*sizeof(uint));
+            reader.ReadValueSafe(out uint sent);
+            uint elapsed=unchecked(ClockMillis-sent);
+            if(sent==0 || elapsed>1000) return;
+            // Spend at most one update of the smoothing buffer on transit.
+            float transit=Mathf.Min(.04f,.0005f*elapsed);
+            boardingTransit=Mathf.Lerp(boardingTransit,transit,.2f);
+        }
+
+        void PresentBoarding()
+        {
+            if(solo) return;
+            var last=presented;
+            presented=fight;
+            if(!boardingMoving || fight.Stage is not (Phase.Cast or Phase.Haul or Phase.Lay)) return;
+            float lag=Mathf.Clamp(sailing.Ship.Seconds-Sea.Time-boardingTransit,0,.08f);
+            float floor=last.Stage==fight.Stage && last.Ship==fight.Ship ? last.Clock : 0;
+            presented.Clock=Mathf.Clamp(fight.Clock-lag,Mathf.Min(floor,fight.Clock),fight.Clock);
+        }
+
+        // Both ends of the rigid plank follow the same sampled lift as the
+        // timber. Leave the walk to the handles and the server poses alone.
+        internal void PresentHire(int berth,ref WatchPose pose)
+        {
+            if(!solo && presented.Stage==Phase.Lay && presented.Clock>0 && pose.Action==TaskAtSea.Plank)
+                pose.Feet=presented.WorkPosition(presented.HirePost(berth));
+        }
+
+        Vector3 CaptainFeet(Vector3 feet) =>
+            !solo && presented.Stage==Phase.Lay && presented.Clock>0 && feet==CaptainAt
+                ? presented.CaptainPosition : feet;
         internal int InRangeSide => Playing && !BoardingActive && !Hull.Lost && Living()>=(gangways?.Hands ?? 2)-1 &&
             Boarding.Find(sailing.Ship,Range,out var choice,gangways) ? choice.Side : 0;
         bool WorkingCaptain(ulong id) => fight.Paired && !fight.Bridged && !fight.Finished && id==fight.Captain;
@@ -117,7 +168,7 @@ namespace PirateGame
             if(gangways!=null && Living()<gangways.Hands-1)
                 return Hint($"{gangways.Paths.Length} planks need {gangways.Hands} carriers. Hire at least {gangways.Hands-1} and take a rack.");
             if(!Boarding.Find(sailing.Ship,Range,out var choice,gangways))
-                return gangways!=null && Hint("Come alongside a live target. Align both ships until the hooks glow.");
+                return gangways!=null && Hint($"Come alongside a ship up to T{Mathf.Min(9,PirateTier+1)} with all sails down.");
             if(gangways!=null)
             {
                 if(!Muster(ref choice,sailor,id)) return false;
@@ -147,8 +198,7 @@ namespace PirateGame
             brig.Speed=brig.TurnRate=0;
             brig.SampleTime=sailing.Ship.Seconds;
             ref var ship=ref sailing.Ship;
-            startPosition=ship.Position;
-            startHeading=ship.Heading;
+            approach=new BoardingApproach(fight,ship,brig,Range.Moored(fight.Ship),gangways);
             ship.Setting=0;
             ship.Speed=ship.Wheel=ship.TurnRate=0;
             ship.Slide=default;
@@ -194,13 +244,8 @@ namespace PirateGame
         {
             ref var ship=ref sailing.Ship;
             ship.Canvas=Mathf.MoveTowards(ship.Canvas,0,dt/Sailing.SetSailSeconds);
-            if(fight.Stage==Phase.Haul)
-            {
-                fight.Alongside(Range.Brigs[fight.Ship],out var centre,out var heading,gangways);
-                float ratio=Mathf.SmoothStep(0,1,fight.Progress);
-                ship.Position=Vector2.Lerp(startPosition,centre,ratio);
-                ship.Heading=Mathf.LerpAngle(startHeading,heading,ratio);
-            }
+            if(fight.Stage is Phase.Muster or Phase.Cast or Phase.Haul)
+                approach.Step(ref ship,ref Range.Brigs[fight.Ship],fight,SaveShip ? 0 : dt);
             Ocean.Step(ref ship,dt,Hull.Water/HullDamage.Capacity,Hull.Heel,sailing.Hull);
         }
 
@@ -250,7 +295,7 @@ namespace PirateGame
         void CastOff()
         {
             if(fight.Stage==Phase.Victory) FinishCargo();
-            Range.Brigs[fight.Ship].Boarded=false;
+            Range.ReleaseGrapple(fight.Ship);
             if(Range.Brigs[fight.Ship].Afloat(AuthorityFrame.Time)) Range.StandDownBoarders(fight.Ship);
             foreach(var entry in crew)
             {
@@ -292,7 +337,7 @@ namespace PirateGame
             if(gangways!=null)
             {
                 pose.Yaw=fight.CaptainFacing;
-                pose.Feet=Vector3.MoveTowards(pose.Feet,work,dt*3.35f);
+                pose.Feet=Vector3.MoveTowards(pose.Feet,ApproachPlank(pose.Feet,work),dt*3.35f);
                 sailor.Input=default;
                 return pose.Feet==work;
             }
@@ -311,10 +356,10 @@ namespace PirateGame
         // track the cast, then finish facing along the bridge for the rush.
         Vector3 CaptainView(Vector3 feet)
         {
-            float age=fight.Clock;
+            float age=ActionAboard.Clock;
             float height=EyeHeight,back=.08f,ahead=0;
             float yaw=90*fight.Side, tilt=34;
-            var work=CaptainAt;
+            var work=solo ? CaptainAt : presented.CaptainPosition;
             float pan=Mathf.Clamp((work.z-feet.z)*38,-68,68);
             yaw-=fight.Side*pan;
             if(fight.Stage==Phase.Muster)
@@ -384,9 +429,10 @@ namespace PirateGame
             }
             var model=local ? CaptainArms() : sailor.Figure?.Rig;
             if(model==null) return;
-            var feet=sailor.Pose.Feet;
-            bool moving=(feet-CaptainAt).sqrMagnitude>.025f;
-            var facing=Quaternion.Euler(0,moving && local ? command.Yaw : fight.CaptainFacing,0);
+            model.FleetRack=FleetRack(fight.CaptainPost);
+            var feet=CaptainFeet(sailor.Pose.Feet);
+            bool moving=(sailor.Pose.Feet-CaptainAt).sqrMagnitude>.025f;
+            var facing=Quaternion.Euler(0,moving && local ? command.Yaw : ActionAboard.CaptainFacing,0);
             var stride=feet-model.Root.position;
             if(local)
             {
@@ -397,7 +443,7 @@ namespace PirateGame
             else sailor.Model.SetPositionAndRotation(feet,facing);
             if(moving) model.MovePlayer(stride,false);
             else model.Pose(WorkAction,Sea.Time,Time.deltaTime,
-                actionStart:Sea.Time-fight.Clock);
+                actionStart:Sea.Time-ActionAboard.Clock);
             if(local) model.FrameSleeves(eyes.transform);
         }
 
@@ -494,8 +540,7 @@ namespace PirateGame
             }
             else if(fight.Stage==Phase.Cast && fight.Progress>=1)
             {
-                fight.Alongside(Range.Brigs[fight.Ship],out var end,out _,gangways);
-                fight.Begin(Phase.Haul,Mathf.Clamp((startPosition-end).magnitude/1.65f,2.5f,8));
+                fight.Begin(Phase.Haul,approach.HaulSeconds);
             }
             else if(fight.Stage==Phase.Haul && fight.Progress>=1)
             {
@@ -631,7 +676,7 @@ namespace PirateGame
 
         Vector3 CrossingPoint(int i,float t,float lateral)
         {
-            if(gangways!=null) return FleetPoint(i,t,lateral);
+            if(gangways!=null) return FleetPoint(i,t,lateral,0,out _);
             float lane=LaneOffset(i);
             float edge=Mathf.Sign(lane);
             var start=new Vector3(1.45f*fight.Side,0,Boarding.Lane+edge*.9f);

@@ -8,7 +8,15 @@ Gameplay stills · [Steps and stowed plank](boarding-steps.png) · [Captain and 
 
 ## Give the order
 
+The Jackal can board T1 and T2 ships. Across the [fleet](fleet-dock.md), you can board up to one tier above your own, your own tier or any lower tier. Check the actual ship tier in either navy.
+
+Shoot down every working sail. British T1–T3 have four each. The furled bundle on the brigantine does not count. Spanish T1–T3 have one damageable group. T4–T9 in either navy have two groups, fore and main. A single sail with even one hit left prevents the order. Both boarding drills start with the opposing sails already destroyed.
+
+Each destroyed sail starts its own three-minute wait. After that, the enemy watch can mend one sail at a time, oldest loss first. A mend takes four seconds of work. If the first sail comes back while you are still shooting the others, you have to bring it down again. An accepted grapple pauses repairs until cast-off. The waiting clocks keep running. The player's mast repairs are unchanged.
+
 Come alongside in either direction. Hold a roughly parallel course and bring the two ships' waists level. The first tuning allows up to 13 m of reach at each hook, about 44° of heading difference and 8 m of fore-and-aft offset. Each rail has two chain racks forward of the shrouds. The steps between them are permanent. One solid boarding plank lies across the center of the deck just aft of the mast. It serves either rail.
+
+Look for the glow on the facing racks. When the order starts, the ships begin turning and drawing alongside as the crew goes to the chains. The motion picks up as the grapples fly, then eases to a stop with the rails parallel before the lift. Moored ships stay at anchor. A moving opponent shares the turn and pull.
 
 - With no living hires, boarding is unavailable. Hire a shipmate from **B → Crew**.
 - With one living hire, stand at either chain rack on the facing side and press **G**. You take the closer chain and the hire takes the other. You cast and haul together, then take opposite long edges of the plank. Your movement, aim and weapons return when it lands.
@@ -90,9 +98,18 @@ Run `-solo -tacticsTest -spacingTest` for a fight without staged kills. Add `-he
 
 Add `-spacingTest` to a solo drill or the local server to check the distance between living sailors each simulation tick. Run it with `-boardingTest`, `-grappleTest`, `-lootTest` or `-salvageTest`. The check uses the gunner’s position beside the barrel while reloading. It reports the closest approaches in metres and fails if the 0.64 m spacing falls short by more than 1 cm.
 
-- Run `-solo -grappleTest` to check the hatch opening, both sets of steps, the shared plank footprint, carrier and plank clearance, rack reach, the minimum crew requirement, a paired crossing, a sinking target, the helm order with two hires, a leak and return to duty, cannon access and the three moving ship sizes.
+- Run `-solo -grappleTest` for the independent repair clocks and 16 approaches across both rails, including opposite headings and turns through north. It also checks the hatch, steps, plank clearance, minimum crew, paired crossing, sinking, helm order, flooding, cannon access and three moving ships. The Jackal must reject T3 before the drill switches to the Black Kite.
+- Run `-solo -boardingTest -boardingClip -alignmentView` to record a continuous overhead view of the first approach with game audio. The first brig starts 18° off parallel.
 - Run `-solo -boardingTest` for the starboard and port sequences. Also run `-boardingTest` on a fresh server and two clients. The test stages the ships, uses the live boarding and combat rules, then stages the last casualties to test both results, persistent casualties and cast-off. It checks the perimeter, musket fire, rise and charge. The graphical client checks that the same plank returns to the deck and deploys to port. It saves gameplay views under Builds.
 - Run `-solo -pairedBoardingTest` for the captain and one hire. Run `-pairedBoardingTest` on a fresh server and two clients for the captain and observer. The tests verify one synchronized cast, assignment to opposite handles, four visible hand positions, and control on landing. Set `-forwardRack` or `-portBoarding` on all participants to change the starting rack or side. The old `-soloBoardingTest` flag also runs the paired test. Add `-boardingClip` to either offline test for a 24 fps recording with a raw audio mix in its working directory.
+
+Add `-boardingSync` to both graphical clients in the paired test. Give each process its own working directory. Each client writes `PG-Test-boarding.csv` with a UTC timestamp, the received and displayed phase clocks, the plank position and the worst hand gap per frame. It skips the synchronous screenshots during this measurement. On the same computer, compare the two recordings at the same time and check the grip, carry and release. The test also checks that the displayed clock never runs backwards or passes the server, and that the plank follows the shared lift.
+
+The server publishes the latest voyage state after physics. It sends the boarded patrol first, then the other patrols. Beyond 130 m, where the crew is hidden, it rotates through the watch while still sending each hull every update. On both clients the captain, hired hands, grapple and plank share a single animation sample. Only the server advances the order, including any pause to let someone step out of the way.
+
+Until the plank lands, inputs include a four-byte timestamp. Crew updates echo one timestamp per sailor after accounting for time spent waiting on the server. Both fields are optional at the end of the existing messages. Clients use their own echo to shorten the smoothing delay by up to 40 ms, shown as `transitMs` in the trace. They never run past the server’s latest sample.
+
+The clients send inputs even when standing still. If a client goes silent for 350 ms, the server limits that player's crew, fleet and gun snapshots to one refresh per second until inputs resume. Reliable orders and the other player's updates continue. To check recovery, run the paired drill with `-boardingSync -boardingStall`. The observer pauses for 3.3 seconds during the cast. Check for `slow=True` and then `slow=False` for client 2 on the server and a successful carry on both clients.
 
 Both boarding drills passed in Windows singleplayer and with two graphical clients on a local headless Windows player. The co-op run caught a delay between the observer's view of the captain and the carried plank. The captain and plank now use the same position sample throughout the lift. The port interruption, moving targets, flooding, crew, cutlass and gun watch checks passed. The paired drill starts at the aft starboard rack. Either rack works in a voyage. Native dedicated builds, other platforms and internet latency remain untested.
 

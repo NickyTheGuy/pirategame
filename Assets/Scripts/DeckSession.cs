@@ -56,6 +56,9 @@ namespace PirateGame
             public Command Input;
             public Treatment Aid;
             public float LastInput;
+            public uint InputSent,InputReceived;
+            public double LastContact,NextRefresh;
+            public bool SlowPeer;
             public DeckLayout.Motion Motion;
             public DeckView.Shipmate Figure;
             public Transform Model => Figure?.Root;
@@ -92,6 +95,9 @@ namespace PirateGame
         const float StartPitch = 9;
         float pitch = StartPitch;
         float nextSend;
+        bool snapshotDue;
+        readonly List<ulong> snapshotRecipients=new();
+        readonly int[] nextWatchSlice=new int[PatrolBrig.Count];
         bool walkTest;
         JackalWalkTest route;
         float joinedAt;
@@ -288,6 +294,9 @@ namespace PirateGame
             receivedShelves=false;
             HideCargo();
             fight=default;
+            presented=default;
+            boardingMoving=false;
+            boardingTransit=0;
             crossing=default;
             EndTitleView();
             if (windward) { windward.EndSurvey(); windward.gameObject.SetActive(false); }
@@ -436,6 +445,7 @@ namespace PirateGame
                 if(view && HasFlag("-dockTest")) StartCoroutine(DockTest());
                 if(view && HasFlag("-fleetRigTest")) StartCoroutine(FleetRigTest());
                 if(view && HasFlag("-fleetBoard")) StartCoroutine(FleetBoardTest());
+                if(view && HasFlag("-boardingMatrix")) StartCoroutine(BoardingMatrix());
                 if(view && HasFlag("-fleetService")) StartCoroutine(FleetServiceTest());
                 if (view && HasFlag("-floodDrill"))
                 {
@@ -476,6 +486,8 @@ namespace PirateGame
             if(solo && PatrolBoard)
             {
                 PrepareRaid();
+                FitRaidCrew(PatrolChoice%10);
+                StrikeSails(PatrolRange.Berth(PatrolChoice));
                 command.Yaw=36;
                 pitch=PatrolChoice%10>=8 ? -12 : PatrolChoice%10>=5 ? -2 : 6;
                 if(HasFlag("-raidTest")) StartCoroutine(RaidTest());
@@ -626,6 +638,7 @@ namespace PirateGame
                 sentRevision = 0; // Include the complete plank history for a new sailor.
                 nextRoster=0;
                 crew[e.ClientId] = JoinDeck(e.ClientId);
+                crew[e.ClientId].LastContact=Time.realtimeSinceStartupAsDouble;
                 if(DuelMode)
                 {
                     if(crew.Count==1) ResetDuel(e.ClientId);
@@ -705,7 +718,10 @@ namespace PirateGame
 
         void ReceiveInput(ulong id, FastBufferReader reader)
         {
-            if (!crew.TryGetValue(id, out var sailor) || sailor.Health.Disabled || !reader.TryBeginRead(21)) return;
+            if (!crew.TryGetValue(id, out var sailor) || !reader.TryBeginRead(21)) return;
+            // Even a stationary or incapacitated player sends an input heartbeat.
+            sailor.LastContact=Time.realtimeSinceStartupAsDouble;
+            if(sailor.Health.Disabled) return;
             reader.ReadValueSafe(out Vector2 move);
             reader.ReadValueSafe(out float yaw);
             reader.ReadValueSafe(out float tilt);
@@ -715,10 +731,16 @@ namespace PirateGame
             if (!(move.sqrMagnitude <= 1.01f && Mathf.Abs(yaw) <= 360)) return;
             sailor.Input = new Command { Move = move, Yaw = yaw, Pitch=tilt, Buttons = buttons, RepairTarget = repairTarget };
             sailor.LastInput = Time.time;
+            if(TimingBoarding && reader.TryBeginRead(sizeof(uint)))
+            {
+                reader.ReadValueSafe(out sailor.InputSent);
+                sailor.InputReceived=ClockMillis;
+            }
         }
 
         void FixedUpdate()
         {
+            if(steppingMatrix) return;
             if(DuelMode) { FixedDuel(); return; }
             if (solo)
             {
@@ -752,9 +774,15 @@ namespace PirateGame
                 {
                     Range.Deploy(7,true);
                     PrepareRaid();
+                    StrikeSails(5);
                     foreach(var pair in crew)
                     {
-                        Verify(ApplyGrapple(pair.Key,false) && fight.Ship==5,"network boarding order");
+                        Verify(!ApplyGrapple(pair.Key,false) && !fight.Active,"server rejects T7 from Jackal");
+                        Range.Deploy(12,true);
+                        Verify(!ApplyGrapple(pair.Key,false) && !fight.Active,"server rejects intact T2");
+                        StrikeSails(1);
+                        Verify(ApplyGrapple(pair.Key,false) && fight.Ship==1,"network boarding order");
+                        Debug.Log("PG-Test server rejected T7 and intact S2, accepted disabled S2");
                         break;
                     }
                     trialStep++;
@@ -779,7 +807,10 @@ namespace PirateGame
             }
             if (!solo && network.IsServer && fleetDrill) FleetDrill();
             if (solo || crew.Count == 0 || Time.fixedTime < nextSend) return;
-            SendCrew();
+            // Several physics ticks can run before the transport can flush.
+            // Keep the 25 Hz schedule, but only publish the newest tick.
+            nextSend=Time.fixedTime+.039f;
+            snapshotDue=true;
         }
 
         void Simulate(float dt)
@@ -958,9 +989,26 @@ namespace PirateGame
             SendCargo();
             SendCuts();
             if(Time.fixedTime>=nextRoster && (nextRoster==0 || Hands.Roster.Count>0)) SendRoster();
-            nextSend = Time.fixedTime + .039f;
+            // A stalled renderer cannot drain the socket. Keep reliable events
+            // above intact, but send that peer only a periodic fresh snapshot
+            // until inputs resume. Never hold up the other captain.
+            double clock=Time.realtimeSinceStartupAsDouble;
+            snapshotRecipients.Clear();
+            foreach(var pair in crew)
+            {
+                var sailor=pair.Value;
+                bool slow=clock-sailor.LastContact>.35;
+                if(pairedBoardingTest && slow!=sailor.SlowPeer && sailor.LastContact>0)
+                    Debug.Log($"PG-Test client {pair.Key} slow={slow} at {sailing.Ship.Seconds:F2}");
+                sailor.SlowPeer=slow;
+                if(slow && clock<sailor.NextRefresh) continue;
+                snapshotRecipients.Add(pair.Key);
+                sailor.NextRefresh=clock+1;
+            }
+            if(snapshotRecipients.Count==0) return;
             const int hullBytes = 5 + 2*sizeof(ushort) + HullDamage.Count * 19;
             int sailorBytes = 43 + FastBufferWriter.GetWriteSize<Treatment>() + FastBufferWriter.GetWriteSize<CharacterHealth>() + FastBufferWriter.GetWriteSize<FirearmState>();
+            if(TimingBoarding) sailorBytes+=sizeof(uint);
             using var packet = new FastBufferWriter(4 + FastBufferWriter.GetWriteSize<Vector3>() + FastBufferWriter.GetWriteSize<Boarding>() + Crew.Capacity*FastBufferWriter.GetWriteSize<WatchPose>() + FastBufferWriter.GetWriteSize<Sailing.State>() + crew.Count * sailorBytes + hullBytes +
                 2 * FastBufferWriter.GetWriteSize<PatrolBrig.Sail>() + 4 + sizeof(uint) +
                 GunBattery.Count * FastBufferWriter.GetWriteSize<GunBattery.State>(), Allocator.Temp);
@@ -1004,17 +1052,36 @@ namespace PirateGame
                 packet.WriteValueSafe(section.Worker);
                 packet.WriteValueSafe(section.Progress);
             }
-            network.CustomMessagingManager.SendNamedMessageToAll(StateMessage, packet, NetworkDelivery.UnreliableSequenced);
+            // Optional tail in the same order as the sailors above. Older
+            // clients ignore it and older servers omit it.
+            if(TimingBoarding)
+            {
+                uint now=ClockMillis;
+                foreach(var sailor in crew.Values)
+                {
+                    uint wait=unchecked(now-sailor.InputReceived);
+                    packet.WriteValueSafe(sailor.InputSent==0 || wait>250 ? 0u : unchecked(sailor.InputSent+wait));
+                }
+            }
+            network.CustomMessagingManager.SendNamedMessage(StateMessage,snapshotRecipients,packet,NetworkDelivery.UnreliableSequenced);
 
             // Repeat the commission on every bounded watch slice. A dropped
             // snapshot cannot leave the next slice using another hull's posts.
-            for (int i=0;i<PatrolBrig.Count;i++)
+            // Give the boarded ship first place after the crew. Keep every
+            // visible watch at full rate. Beyond the 105 m crew draw distance
+            // rotate one slice per ship, still sending each hull every update.
+            int first=fight.Active ? fight.Ship : 0;
+            for (int k=0;k<PatrolBrig.Count;k++)
             {
+                int i=(first+k)%PatrolBrig.Count;
                 var line=Range.Watch[i];
                 int header=12+FastBufferWriter.GetWriteSize<PatrolBrig>();
                 int size=FastBufferWriter.GetWriteSize<PatrolRange.Watchman>();
                 int capacity=(1200-header)/size;
-                for(int start=0;start<line.Length;start+=capacity)
+                bool distant=(!fight.Active || i!=first) &&
+                    (Range.Brigs[i].Position-sailing.Ship.Position).sqrMagnitude>130*130;
+                int offset=distant && nextWatchSlice[i]<line.Length ? nextWatchSlice[i] : 0;
+                for(int start=offset;start<line.Length;start+=capacity)
                 {
                     int n=Mathf.Min(capacity,line.Length-start);
                     using var ship=new FastBufferWriter(header+n*size,Allocator.Temp);
@@ -1023,7 +1090,12 @@ namespace PirateGame
                     ship.WriteValueSafe(start);
                     ship.WriteValueSafe(n);
                     for(int j=start;j<start+n;j++) ship.WriteValueSafe(line[j]);
-                    network.CustomMessagingManager.SendNamedMessageToAll(FleetMessage,ship,NetworkDelivery.UnreliableSequenced);
+                    network.CustomMessagingManager.SendNamedMessage(FleetMessage,snapshotRecipients,ship,NetworkDelivery.UnreliableSequenced);
+                    if(distant)
+                    {
+                        nextWatchSlice[i]=start+n;
+                        break;
+                    }
                 }
             }
             for(int start=0;start<Enemy.Guns.Length;start+=8)
@@ -1031,7 +1103,7 @@ namespace PirateGame
                 using var guns=new FastBufferWriter(4+8*FastBufferWriter.GetWriteSize<GunBattery.State>(),Allocator.Temp);
                 guns.WriteValueSafe(start);
                 for(int i=start;i<Mathf.Min(Enemy.Guns.Length,start+8);i++) guns.WriteValueSafe(Enemy.Guns[i]);
-                network.CustomMessagingManager.SendNamedMessageToAll(PatrolMessage,guns,NetworkDelivery.UnreliableSequenced);
+                network.CustomMessagingManager.SendNamedMessage(PatrolMessage,snapshotRecipients,guns,NetworkDelivery.UnreliableSequenced);
             }
         }
 
@@ -1065,7 +1137,10 @@ namespace PirateGame
             reader.ReadValueSafe(out sailing.Ship);
             reader.ReadValueSafe(out Vector3 wind);
             SeaWind.Apply(wind);
+            var prior=fight;
             reader.ReadValueSafe(out fight);
+            boardingMoving=prior.Stage==fight.Stage && prior.Ship==fight.Ship && fight.Clock>prior.Clock;
+            int local=-1;
             reader.ReadValueSafe(out int count);
             for (int i = 0; i < count; ++i)
             {
@@ -1074,7 +1149,7 @@ namespace PirateGame
                 reader.ReadValueSafe(out float yaw);
                 reader.ReadValueSafe(out float lowered);
                 reader.ReadValueSafe(out float stroke);
-                if (id == LocalId) remoteStroke = stroke;
+                if (id == LocalId) { remoteStroke = stroke; local=i; }
                 if (!crew.TryGetValue(id, out var sailor))
                 {
                     crew[id] = sailor = new Sailor();
@@ -1116,12 +1191,18 @@ namespace PirateGame
                 reader.ReadValueSafe(out section.Worker);
                 reader.ReadValueSafe(out section.Progress);
             }
+            ReadBoardingTiming(reader,count,local);
             var frame = AuthorityFrame;
             Ocean.SampleHoles(Hull, new UnityEngine.Pose(frame.Origin,frame.Rotation),frame.Time);
         }
 
         void Update()
         {
+            if(snapshotDue)
+            {
+                snapshotDue=false;
+                if(network.IsServer && network.IsListening && crew.Count>0) SendCrew();
+            }
             if (!Playing) return;
             if (releasePanelKey && Keyboard.current?.dKey.isPressed != true) releasePanelKey = false;
             if(DuelMode) { UpdateDuel(); return; }
@@ -1195,27 +1276,33 @@ namespace PirateGame
             if (!solo && network.IsConnectedClient && Time.time >= nextSend)
             {
                 nextSend = Time.time + .025f;
-                using var packet = new FastBufferWriter(21, Allocator.Temp);
+                using var packet = new FastBufferWriter(21+sizeof(uint), Allocator.Temp);
                 packet.WriteValueSafe(command.Move);
                 packet.WriteValueSafe(command.Yaw);
                 packet.WriteValueSafe(pitch);
                 packet.WriteValueSafe(command.Buttons);
                 packet.WriteValueSafe(command.RepairTarget);
+                if(TimingBoarding) packet.WriteValueSafe(ClockMillis);
                 network.CustomMessagingManager.SendNamedMessage(InputMessage, NetworkManager.ServerClientId,
                     packet, NetworkDelivery.UnreliableSequenced);
                 command.Buttons = 0;
             }
             if (!eyes) return;
             HelmView();
-            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,fight,Melee.Reactions,Melee.Blood);
+            displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,this,Melee.Reactions,Melee.Blood);
             float blend = 1 - Mathf.Exp(-24 * Time.deltaTime);
             cameraKick=Quaternion.identity;
             if(!Piloting && !atStation && LocalGun<0 && !Hull.Lost && crew.TryGetValue(LocalId,out var localPlayer))
             {
                 float height=Mathf.SmoothStep(EyeHeight-localPlayer.Pose.Lowered,.42f,(localPlayer.Health.FallenFor-.13f)/.76f);
                 var offset=Vector3.up*height;
-                if(WorkingCaptain(LocalId) && !localPlayer.Health.Disabled) offset=CaptainView(localPlayer.Pose.Feet);
-                eyes.transform.position=Vector3.Lerp(eyes.transform.position,localPlayer.Pose.Feet+offset,blend);
+                var feet=localPlayer.Pose.Feet;
+                if(WorkingCaptain(LocalId) && !localPlayer.Health.Disabled)
+                {
+                    feet=CaptainFeet(feet);
+                    offset=CaptainView(feet);
+                }
+                eyes.transform.position=Vector3.Lerp(eyes.transform.position,feet+offset,blend);
                 var level=Quaternion.Inverse(Sea.Rotation)*Quaternion.Euler(0,display.Heading,0);
                 if(Melee.Camera && !localPlayer.Health.Disabled && !InMenu && !WorkingCaptain(LocalId))
                     cameraKick=localPlayer.Impact.Kick(LocalFlinch(localPlayer));

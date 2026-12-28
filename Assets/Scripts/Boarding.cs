@@ -169,7 +169,7 @@ namespace PirateGame
             for(int i=0;i<range.Brigs.Length;i++)
             {
                 ref var b=ref range.Brigs[i];
-                if(!b.Afloat(s.Seconds) || b.Boarded) continue;
+                if(!b.Afloat(s.Seconds) || b.Boarded || b.ShipTier>(routes?.Tier ?? 1)+1 || !range.SailsDown(i)) continue;
                 float dot=Vector2.Dot(bow,PatrolBrig.Forward(b.Heading));
                 if(Mathf.Abs(dot)<.72f) continue;
                 var d=b.Position-s.Position;
@@ -204,15 +204,61 @@ namespace PirateGame
             return new Pose(sea.ToDeck(pose.position),Quaternion.Inverse(sea.Rotation)*pose.rotation);
         }
 
-        // The larger ship is the anchor. Pull the Jackal's waist to the open
-        // entry between gun ports, preserving a clear strip of water for the board.
+        // Align the waist with the open entry between gun ports. Leave some
+        // overlap at the far rail for the rigid plank as the two decks roll.
         internal void Alongside(in PatrolBrig target,out Vector2 centre,out float heading,BoardingRoutes routes=null)
         {
             heading=target.Heading+(Ahead<0 ? 180 : 0);
             var bow=PatrolBrig.Forward(heading);
             var right=new Vector2(bow.y,-bow.x);
             float rail=routes==null ? Rail : routes.Paths[routes.Paths.Length/2].rail;
-            centre=target.Position+bow*(routes?.Centre(this) ?? Gate*Ahead-Lane)-right*(Side*(Beam+rail+(Plan?.Span ?? 2.20f)));
+            float gap=Plan?.Span ?? (routes==null ? 1.95f : 2.20f);
+            centre=target.Position+bow*(routes?.Centre(this) ?? Gate*Ahead-Lane)-right*(Side*(Beam+rail+gap));
+        }
+    }
+
+    // The authority plans once, before anyone leaves a station. Both hulls
+    // sample the same approach, including when the hands pause to save the ship.
+    internal struct BoardingApproach
+    {
+        const float DriftLimit=.12f, DriftRate=.36f, PullSpeed=1.65f;
+        readonly Vector2 home,away,travel;
+        readonly float heading,bearing,turn,share;
+        internal readonly float HaulSeconds;
+        float drift;
+
+        internal BoardingApproach(Boarding order,in Sailing.State ship,PatrolBrig target,
+            bool moored,BoardingRoutes routes)
+        {
+            home=ship.Position;
+            away=target.Position;
+            heading=ship.Heading;
+            bearing=target.Heading;
+            share=moored ? 0 : .3f;
+            turn=Mathf.DeltaAngle(heading,bearing+(order.Ahead<0 ? 180 : 0));
+            target.Heading=bearing-turn*share;
+            order.Alongside(target,out var end,out _,routes);
+            travel=end-home;
+            HaulSeconds=Mathf.Clamp(travel.magnitude/PullSpeed,2.5f,8);
+            drift=0;
+        }
+
+        internal void Step(ref Sailing.State ship,ref PatrolBrig target,Boarding order,float dt)
+        {
+            // Even a long muster cannot pull the ships together without hooks.
+            // Accelerate from release through flight and ease to rest at the lift.
+            float elapsed=order.Stage==Boarding.Phase.Haul ? Boarding.Flight+order.Clock :
+                order.Stage==Boarding.Phase.Cast ? order.Clock-Boarding.Windup : -1;
+            if(elapsed<0) drift=Mathf.Lerp(drift,DriftLimit,1-Mathf.Exp(-DriftRate*dt));
+            float duration=Boarding.Flight+HaulSeconds;
+            float u=Mathf.Clamp01(elapsed/duration);
+            // Carry the closing speed through the release instead of briefly stopping.
+            float speed=(DriftLimit-drift)*DriftRate;
+            float t=Mathf.SmoothStep(drift,1,u)+speed*duration*u*(1-u)*(1-u);
+            ship.Position=home+travel*(t*(1-share));
+            ship.Heading=heading+turn*(t*(1-share));
+            target.Position=away-travel*(t*share);
+            target.Heading=bearing-turn*(t*share);
         }
     }
 

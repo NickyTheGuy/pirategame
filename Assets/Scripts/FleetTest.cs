@@ -18,10 +18,9 @@ namespace PirateGame
             float seededAt=sailing.Ship.Seconds;
             for (int i=0;i<6;i++)
             {
-                Range.Brigs[i].Tear(1,new Vector2(.33f,.5f),seededAt);
+                Range.Tear(i,1,new Vector2(.33f,.5f),seededAt);
                 // Distinct end-of-watch samples catch a short or misrouted packet.
                 Range.Watch[i][^1].Health.Damage(i+1);
-                Range.Sync(i);
             }
             Range.JackalHull.Tear(new PatrolRange.Contact { Panel=0 });
             // Exercise the reliable cut update beside the fleet and crew snapshots.
@@ -149,7 +148,7 @@ namespace PirateGame
             {
                 ship.Seconds+=.02f;
                 if(i>600) ship.Position=new Vector2(0,155+40*Mathf.Sin(ship.Seconds*.12f));
-                if(i==1500) Range.Brigs[3].Tear(1,new Vector2(.5f,.5f),ship.Seconds);
+                if(i==1500) Range.Tear(3,1,new Vector2(.5f,.5f),ship.Seconds);
                 if(i==2600) CannonPlaytest.Flood(ref Range.Brigs[1],ship.Seconds);
                 Range.Step(ref ship,.02f);
                 for(int j=1;j<6;j+=2)

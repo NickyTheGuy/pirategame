@@ -985,6 +985,15 @@ namespace PirateGame.Shipwright
                 drop+=.095f*loadUp+.046f*release;
                 back+=.082f*loadUp-.065f*release;
                 shift+=.06f*loadUp-.066f*release;
+                if(FleetRack is Vector3 rack)
+                {
+                    // Shift weight toward the hook before drawing back. The
+                    // narrowest gun gaps put one hook across the throwing arm.
+                    float reach=Ease(workAge,0,Boarding.Pickup)-Ease(workAge,Boarding.Pickup,.79f);
+                    float across=Vector3.Dot(rack-Root.position,Root.right);
+                    shift=Mathf.Lerp(shift,Mathf.Clamp(.58f*across-.09f,-.23f,.16f),reach);
+                    back-=.12f*reach;
+                }
             }
             else if(action==TaskAtSea.Haul)
             {
@@ -997,14 +1006,17 @@ namespace PirateGame.Shipwright
                 var lift=new Boarding.Lift(workAge);
                 drop+=.422f*lift.Grip+.095f*lift.Dip+.035f*lift.Hold;
                 back+=.165f*lift.Grip+.05f*lift.Dip-.048f*(lift.Push-lift.LetGo);
-                sideStep=Mathf.Clamp01(18*(lift.Carry*(1-lift.Carry)+lift.Shift*(1-lift.Shift)));
+                // Fleet planks are already beside their lane. Take one short
+                // side step, then brace instead of marching the Jackal's length.
+                float carry=FleetRack.HasValue ? 0 : lift.Carry;
+                sideStep=Mathf.Clamp01(18*(carry*(1-carry)+lift.Shift*(1-lift.Shift)));
                 if(sideStep>0)
                 {
                     if(lift.Shift<1)
                     {
                         direction=0;
-                        cross=.43f*Mathf.Sign(Root.position.x*Root.forward.z);
-                        phase=Mathf.Repeat(2*lift.Shift,1);
+                        cross=(FleetRack.HasValue ? .27f : .43f)*Mathf.Sign(Root.position.x*Root.forward.z);
+                        phase=Mathf.Repeat((FleetRack.HasValue ? 1 : 2)*lift.Shift,1);
                     }
                     else
                     {
@@ -1152,7 +1164,7 @@ namespace PirateGame.Shipwright
             bodies[i]=null;
         }
 
-        internal void Show(Crew hands,CrewWatch watch,GunBattery battery,float time,bool lost,Boarding fight,bool react=true,bool blood=true)
+        internal void Show(Crew hands,CrewWatch watch,GunBattery battery,float time,bool lost,DeckSession deck,bool react=true,bool blood=true)
         {
             if (bodies.Length!=watch.Poses.Length)
             {
@@ -1177,7 +1189,11 @@ namespace PirateGame.Shipwright
                 if(lost || (pose.Action==TaskAtSea.Gun && gun<0)) pose.Action=TaskAtSea.Ready;
                 var loading=pose.Action==TaskAtSea.Gun ? GunLoading.Jackal(battery,gun) : default;
                 if(pose.Action is TaskAtSea.Cast or TaskAtSea.Haul or TaskAtSea.Plank)
-                    pose.ActionStart=time-fight.Clock;
+                {
+                    m.FleetRack=deck.HireRack(i);
+                    deck.PresentHire(i,ref pose);
+                    pose.ActionStart=time-deck.ActionAboard.Clock;
+                }
                 m.ShowBoarderCuts(pose.Health,blood);
                 m.Follow(pose,time,Time.deltaTime,loading,react:react);
             }

@@ -32,7 +32,7 @@ Stand behind an unoccupied gun, look at it and press E. Aim with the mouse or ar
 
 ## Boarding and prizes
 
-Sail alongside a British or Spanish combat target, parallel in either direction. Look for glowing hooks on the facing rail. Press G with two living hires per plank. With exactly one fewer, release the wheel and stand by a glowing chain rack on the weather deck to fill that position yourself. Fewer hands cannot start the order. The same pairs handle the hooks and the lift. Losing a carrier before the planks land breaks off the attempt.
+Choose a British or Spanish target at most one tier above yours. Destroy all its working sails and come alongside, parallel in either direction. Each sail has a [separate three-minute wait](boarding.md#give-the-order) before repair. Look for glowing hooks on the facing rail. Press G with two living hires per plank. With exactly one fewer, release the wheel and stand by a glowing chain rack on the weather deck to fill that position yourself. Fewer hands cannot start the order. The same pairs handle the hooks and the lift. Losing a carrier before the planks land breaks off the attempt.
 
 The director asked for multiple simultaneous paths and two people per plank, allowing the captain to replace one hire. The current scale uses two paths on T2–T4, three on T5–T7 and four on T8–T9. The adjacent planks use steps between the guns. On commissioned patrols, landing positions follow the actual battery layout. A larger crew can leave shipwrights and physicians on the home deck while the boarding party fights. Both ships suspend cannon fire during boarding. Walk across any plank and fight the defenders.
 
@@ -51,6 +51,12 @@ Run the Windows player with `-solo -dockTest` from the repository root. The test
 Use `-solo -fleetService` for the T2–T9 battery, hire and equipment checks. It opens the real menu, switches ships, checks the stations, changes a single gun, tests the last port, fits sails and rooms, and exercises damage and repairs. T9 hires 26 gunners, six shipwrights, four sailors and two physicians, giving an example of a full crew. The test follows the hires down through the smaller ships and back to T9, then opens the last hire’s inventory and returns to the first. Run `-solo -warshipTest` to check the additional landing points on both sides of the commissioned hulls. The existing `-crewTest` and `-refitTest` cover Red Jackal.
 
 Use `-solo -fleetBoard` for boarding. This drill stages close targets and the final enemy casualties. It checks the carrier minimum, an interrupted lift, both captain and crew orders, crossings, hold access, dropped cargo, hired deliveries, recall and prize transfer. Red Jackal retains its existing `-grappleTest`, `-boardingTest` and `-lootTest` checks.
+
+Run `-solo -boardingMatrix` in a graphical player to check all 106 legal ship pairings. The drill stages an angled approach on each side with matching and opposing headings. It uses a captain and hires on two approaches and hires alone on the other two. It checks the order, rendered hook and plank grips, clearance from the guns, final alignment, the plank tips, and the crew landing. A separate walk checks both directions on each of the 1,288 routes. The drill also checks the 56 excluded pairings. It ends each encounter at the crossing. Use `-fleetBoard` for the return trip.
+
+Add `-matrixPictures` for a 1920 × 1080 gameplay image per pairing and seven earlier poses against each same-tier British opponent. Look in `Builds` under the player's working directory. In the log, the final number after the two ship codes identifies the approach. 0 and 1 are matching headings, 2 and 3 are opposite headings. Even numbers are starboard, odd numbers port.
+
+For continuous motion, run `-solo -patrolBoard S9 -raidTest -boardingClip`. This records a four-plank attack at 24 fps in `Builds/Film` and writes the listener mix beside `Builds`. Choose another target with B1–B9 or S1–S9.
 
 ## Art and regeneration
 

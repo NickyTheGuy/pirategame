@@ -38,6 +38,10 @@ namespace PirateGame.Gunnery
         readonly MeshCollider[,] sails = new MeshCollider[PatrolBrig.Count,6];
         readonly Mesh[,] surfaces = new Mesh[PatrolBrig.Count,6];
         readonly PatrolBrig.Sail[,] history = new PatrolBrig.Sail[PatrolBrig.Count,6];
+        // Authority only. The resulting cloth already travels with the hull.
+        const float RepairDelaySeconds=180;
+        struct SailRepair { internal float ReadyAt, Work; }
+        readonly SailRepair[,] repairs=new SailRepair[PatrolBrig.Count,5];
         readonly HashSet<Collider> hull = new();
         readonly List<Mesh> solids = new();
         readonly Dictionary<Collider,int> panels = new();
@@ -251,7 +255,12 @@ namespace PirateGame.Gunnery
 
         internal void Sync(int index)
         {
-            if(Brigs[index].Plan!=null) return;
+            if(Brigs[index].Plan!=null)
+            {
+                for(int p=1;p<=3;p+=2)
+                    if(warshipCloth[index,p]) warshipCloth[index,p].enabled=Brigs[index].Cloth(p).Health>0;
+                return;
+            }
             planks[index].Sync(Brigs[index]);
             for (int panel = 0; panel < 6; panel++)
             {
@@ -377,7 +386,7 @@ namespace PirateGame.Gunnery
             if(brig.Plan!=null)
             {
                 var at=hit.Mark.Point;
-                brig.Tear(hit.Panel,new Vector2((at.y+12)/127.5f,(at.z+64)/127.5f),hit.Time);
+                Tear(hit.Index,hit.Panel,new Vector2((at.y+12)/127.5f,(at.z+64)/127.5f),hit.Time);
                 return;
             }
 
@@ -393,8 +402,62 @@ namespace PirateGame.Gunnery
                 float d = (points[i] - hit.Mark.Point).sqrMagnitude;
                 if (d < best) { best = d; closest = i; }
             }
-            brig.Tear(hit.Panel, uv[closest], hit.Time);
-            Sync(hit.Index);
+            Tear(hit.Index,hit.Panel,uv[closest],hit.Time);
+        }
+
+        // Count the installed cannon targets, even when their colliders are
+        // disabled. Spanish T1–T3 only have main canvas. Panel 5 is stowed.
+        internal bool WorkingSail(int index,int panel) => panel<5 && (Brigs[index].Plan==null
+            ? Canvas(panel,index)!=null : panel is 1 or 3 && warshipCloth[index,panel]!=null);
+
+        internal bool SailsDown(int index)
+        {
+            bool fitted=false;
+            for(int p=0;p<5;p++)
+            {
+                if(!WorkingSail(index,p)) continue;
+                if(Brigs[index].Cloth(p).Health>0) return false;
+                fitted=true;
+            }
+            return fitted;
+        }
+
+        internal void Tear(int index,int panel,Vector2 uv,float time)
+        {
+            ref var ship=ref Brigs[index];
+            var sail=ship.Cloth(panel);
+            if(!ship.Afloat(time) || sail.Health==0) return;
+            sail.Tear(panel,uv);
+            ship.SetCloth(panel,sail);
+            if(sail.Health==0 && WorkingSail(index,panel))
+                repairs[index,panel]=new SailRepair { ReadyAt=time+RepairDelaySeconds };
+            Sync(index);
+        }
+
+        // The watch mends one sail at a time, oldest loss first. Waiting time
+        // continues under grapple, but nobody works while defending the deck.
+        internal void MendSails(int index,float now,float dt)
+        {
+            ref var ship=ref Brigs[index];
+            if(ship.Boarded || !ship.Afloat(now)) return;
+            int next=-1;
+            for(int p=0;p<5;p++)
+            {
+                float ready=repairs[index,p].ReadyAt;
+                if(ready>0 && ready<now && (next<0 || ready<repairs[index,next].ReadyAt)) next=p;
+            }
+            if(next<0) return;
+            foreach(var hand in Watch[index])
+            {
+                if(hand.Health.Disabled) continue;
+                ref var job=ref repairs[index,next];
+                job.Work+=Mathf.Min(dt,now-job.ReadyAt);
+                if(job.Work<JackalTarget.RepairSeconds) return;
+                job=default;
+                ship.SetCloth(next,default);
+                Sync(index);
+                return;
+            }
         }
 
         // Coarse overlapping waterline sections for sliding past a mooring. Cannon
@@ -463,6 +526,7 @@ namespace PirateGame.Gunnery
             {
                 if (!Brigs[i].Visible(ship.Seconds)) continue;
                 StepWatch(i,ship,dt,battery);
+                MendSails(i,ship.Seconds,dt);
                 if (!Brigs[i].Afloat(ship.Seconds) || hulls[i].Leaks == 0) continue;
                 Ocean.Flood(hulls[i], Brigs[i].At(ship.Seconds), ship.Seconds, dt);
                 Brigs[i].SampleHull(hulls[i], ship.Seconds);

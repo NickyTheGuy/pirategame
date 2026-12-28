@@ -93,27 +93,39 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Route(List<Vector3> path,Vector3 from,Vector3 to)
+        internal const float RackApproach=1.1f;
+        internal void Route(List<Vector3> path,Vector3 from,Vector3 to,DeckSession deck=null,ulong id=0)
         {
-            path.Clear();
             int a=Closest(from),b=Closest(to);
             System.Array.Fill(via,-1);
-            int start=0,end=0;
+            int start=0,end=0,approach=-1;
             queue[end++]=a;
             via[a]=a;
             while(start<end && via[b]<0)
             {
                 int next=queue[start++];
+                // If the nearest cell is inaccessible, let StepPast finish
+                // from a reachable spot beside the rack. The last step may
+                // itself need to curve around the carrier at the other hook.
+                if(deck && approach<0 && next!=a && (nodes[next]-to).sqrMagnitude<=RackApproach*RackApproach)
+                    approach=next;
                 foreach(int j in edges[next])
                 {
                     if(via[j]>=0) continue;
+                    if(deck && deck.Blocked(id,next==a ? from : nodes[next],j==b ? to : nodes[j])) continue;
                     via[j]=next;
                     queue[end++]=j;
                 }
             }
-            if(via[b]<0) return;
-            for(int j=b;j!=a;j=via[j]) path.Add(nodes[j]);
-            path.Add(nodes[a]);
+            if(via[b]<0)
+            {
+                if(!deck) path.Clear();
+                if(approach<0) return;
+                b=approach;
+            }
+            path.Clear();
+            for(int j=b;j!=a;j=via[j]) path.Add(deck && b!=approach && j==b ? to : nodes[j]);
+            if(!deck) path.Add(nodes[a]);
         }
     }
 
@@ -144,13 +156,14 @@ namespace PirateGame.Shipwright
             return points[i*points.Length/team.Length];
         }
 
-        internal bool Travel(int i,Vector3 destination,float dt)
+        internal bool Travel(int i,Vector3 destination,float dt,bool muster=false)
         {
             var w=team[i];
             ref var p=ref Poses[i];
             if(!w.routed || (destination-w.destination).sqrMagnitude>.09f)
             {
                 w.routed=true;
+                w.blocked=0;
                 w.destination=destination;
                 routes.Route(w.waypoints,p.Feet,destination);
             }
@@ -162,7 +175,22 @@ namespace PirateGame.Shipwright
                 var v=target-p.Feet;
                 float d=v.magnitude;
                 if(d>.001f) p.Facing=Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg;
-                p.Feet=Vector3.MoveTowards(p.Feet,target,travel);
+                var next=Vector3.MoveTowards(p.Feet,target,travel);
+                if(muster && deck.Blocked(w.Id,p.Feet,next))
+                {
+                    // Give way to a passing carrier. If the lane stays busy,
+                    // try another route through the same deck and stair graph.
+                    w.blocked+=dt;
+                    if(w.blocked>=.24f)
+                    {
+                        routes.Route(path,p.Feet,destination,deck,w.Id);
+                        w.blocked=0;
+                    }
+                    p.Action=TaskAtSea.Ready;
+                    return true;
+                }
+                w.blocked=0;
+                p.Feet=next;
                 travel-=d;
                 if(travel>=0) path.RemoveAt(path.Count-1);
             }

@@ -46,24 +46,29 @@ namespace PirateGame
         }
         int PathFor(int i) => gangways==null ? 0 : postOf[i]/2;
         int PostFor(int i) => gangways==null ? fight.HirePost(i) : postOf[i];
+        internal Vector3? HireRack(int i) => FleetRack(PostFor(i));
+        Vector3? FleetRack(int post) => gangways==null || post<0 ? null :
+            gangways.Paths[post/2].Chain(fight.Side,post%2);
         Vector3 Station(int post) => gangways==null ? fight.Station(post) :
             gangways.Paths[post/2].Station(fight.Side,post%2);
         Vector3 WorkAt(int post)
         {
             if(gangways==null) return fight.WorkPosition(post);
             if(fight.Stage!=Phase.Lay) return Station(post);
-            return gangways.Paths[post/2].Carrier(fight.Side,post%2,new Boarding.Lift(fight.Clock));
+            var path=gangways.Paths[post/2];
+            var lift=new Boarding.Lift(fight.Clock);
+            var at=path.Carrier(fight.Side,post%2,lift);
+            var exit=path.Base(fight.Side)+Vector3.forward*(Boarding.CarrierEdge(post)*Boarding.PassingLane);
+            return Vector3.Lerp(at,exit,lift.LetGo);
         }
-        Vector3 CaptainAt
+        Vector3 CaptainAt => gangways==null ? fight.CaptainPosition : WorkAt(fight.CaptainPost);
+
+        // Leave the gun gap before turning out to the handles.
+        Vector3 ApproachPlank(Vector3 feet,Vector3 goal)
         {
-            get
-            {
-                if(gangways==null) return fight.CaptainPosition;
-                var at=WorkAt(fight.CaptainPost);
-                if(fight.Stage!=Phase.Lay) return at;
-                var foot=gangways.Paths[fight.CaptainPost/2].Base(fight.Side);
-                return Vector3.Lerp(at,foot+Vector3.forward*fight.CaptainLane,new Boarding.Lift(fight.Clock).LetGo);
-            }
+            if(fight.Stage==Phase.Lay && fight.Clock==0 && (feet.x-goal.x)*fight.Side>.35f)
+                goal.z=feet.z;
+            return goal;
         }
         bool Hint(string message)
         {
@@ -139,37 +144,48 @@ namespace PirateGame
         internal void FleetWork(int i,float dt)
         {
             ref var sailor=ref Watch.Poses[i];
-            var goal=WorkAt(postOf[i]);
-            if((goal-sailor.Feet).sqrMagnitude>.26f && Watch.Travel(i,goal,dt)) return;
+            var goal=ApproachPlank(sailor.Feet,WorkAt(postOf[i]));
+            if(fight.Stage==Phase.Muster && (goal-sailor.Feet).sqrMagnitude>DeckRoutes.RackApproach*DeckRoutes.RackApproach &&
+                Watch.Travel(i,goal,dt,muster:true)) return;
             var prev=sailor.Feet;
-            sailor.Feet=Vector3.MoveTowards(prev,goal,CrewWatch.SprintSpeed*dt);
+            float stride=CrewWatch.SprintSpeed*dt;
+            sailor.Feet=fight.Stage==Phase.Muster ? StepPast(CrewWatch.Id(i),prev,goal,stride) :
+                Vector3.MoveTowards(prev,goal,stride);
             if(sailor.Feet!=goal)
             {
                 sailor.Action=TaskAtSea.Walk;
                 sailor.Facing=Bearing(goal-prev);
                 return;
             }
-            sailor.Facing=fight.WorkFacing(postOf[i]);
+            sailor.Facing=fight.Stage==Phase.Lay ? Mathf.LerpAngle(fight.WorkFacing(postOf[i]),
+                fight.Side*90,new Boarding.Lift(fight.Clock).LetGo) : fight.WorkFacing(postOf[i]);
             sailor.ActionStart=AuthorityFrame.Time-fight.Clock;
             sailor.Action=WorkAction;
         }
 
-        Vector3 FleetPoint(int i,float t,float lateral)
+        // The tallest patrols need a much longer span. Spend the same metres
+        // per stride on the steps and the stretch over open water, in either direction.
+        Vector3 FleetPoint(int i,float t,float lateral,float travel,out float progress)
         {
             int lane=PathFor(i);
             var path=gangways.Paths[lane];
             var offset=Vector3.forward*(LaneOffset(i)+lateral);
-            var start=path.Base(fight.Side);
-            var near=crossing.Near(lane);
-            var far=crossing.Far(lane);
-            if(t<.26f) return Vector3.Lerp(start,near,t/.26f)+offset;
-            if(t<.73f) return Vector3.Lerp(near,far,(t-.26f)/.47f)+offset;
-            return Vector3.Lerp(far+offset,Landing(i),(t-.73f)/.27f);
+            var start=path.Base(fight.Side)+offset;
+            var near=crossing.Near(lane)+offset;
+            var far=crossing.Far(lane)+offset;
+            var end=Landing(i);
+            float up=Vector3.Distance(start,near),span=Vector3.Distance(near,far),down=Vector3.Distance(far,end);
+            float length=up+span+down;
+            progress=Mathf.Clamp01(t+travel/length);
+            float distance=progress*length;
+            if(distance<up) return Vector3.Lerp(start,near,distance/up);
+            if(distance<up+span) return Vector3.Lerp(near,far,(distance-up)/span);
+            return Vector3.Lerp(far,end,(distance-up-span)/down);
         }
         void CrossFleet(int i,float dt,bool sprint)
         {
             ref var p=ref Watch.Poses[i];
-            var goal=FleetPoint(i,0,0);
+            var goal=gangways.Paths[PathFor(i)].Base(fight.Side)+Vector3.forward*LaneOffset(i);
             float speed=sprint ? CrewWatch.SprintSpeed : 2.52f;
             if(advance[i]==0 && dt>0 && (goal-p.Feet).sqrMagnitude>.025f)
             {
@@ -178,10 +194,7 @@ namespace PirateGame
                 p.Action=TaskAtSea.Walk;
                 return;
             }
-            int lane=PathFor(i);
-            float length=3.9f+Vector3.Distance(crossing.Near(lane),crossing.Far(lane));
-            float next=Mathf.Clamp01(advance[i]+dt*speed/length);
-            Vector3 step=FleetPoint(i,next,0);
+            Vector3 step=FleetPoint(i,advance[i],0,dt*speed,out float next);
             p.Facing=Bearing(step-p.Feet);
             p.Feet=step;
             p.Action=sprint ? TaskAtSea.Charge : TaskAtSea.Walk;
