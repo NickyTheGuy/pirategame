@@ -7,7 +7,7 @@ namespace PirateGame.Shipwright
 {
     internal sealed partial class PirateModel
     {
-        SkinnedMeshRenderer Surface => pirate ? pirate.Clothes.Surface : body;
+        SkinnedMeshRenderer Surface => uniform ? uniform.clothing : pirate ? pirate.Clothes.Surface : body;
         ShotWound stain;
         ShotWound cutA,cutB,cutC;
         BulletMark struck;

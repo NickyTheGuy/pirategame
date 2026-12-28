@@ -385,7 +385,7 @@ namespace PirateGame
                         root.parent.rotation*Quaternion.FromToRotation(Vector3.up,axis));
                     paper.localScale=new Vector3(1,1.12f-.12f*rip,1);
                     bool prime=t>=ReloadBeat.Prime && t<=ReloadBeat.Primed;
-                    if(prime || t>=ReloadBeat.Charge && t<=ReloadBeat.Charged)
+                    if(effects && (prime || t>=ReloadBeat.Charge && t<=ReloadBeat.Charged))
                     {
                         float start=prime ? ReloadBeat.Prime : ReloadBeat.Charge;
                         float stop=prime ? ReloadBeat.Primed : ReloadBeat.Charged;

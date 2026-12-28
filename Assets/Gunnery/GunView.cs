@@ -54,19 +54,20 @@ namespace PirateGame.Gunnery
                 sound=new FirearmSound(stock,emitter,false);
             }
 
-            internal void Draw(Transform eye,Ocean.Frame sea,Transform stock,float firedAt,bool returning,float reload=0)
+            internal void Draw(Transform eye,Ocean.Frame sea,Transform stock,float firedAt,bool returning,float reload=0,Item kind=Item.Musket)
             {
-                var tip=new Vector3(0,.035f,FirearmView.Length(Item.Musket));
-                var pan=new Vector3(.026f,.033f,.116f);
-                if(!returning && firedAt!=heard && firedAt>0 && sea.Time-firedAt<.5f)
+                bool rifle=Stack.IsMusket(kind);
+                var tip=new Vector3(0,rifle ? .035f : .076f,FirearmView.Length(kind));
+                var pan=new Vector3(.026f,tip.y-.002f,.116f);
+                if(stock && !returning && firedAt!=heard && firedAt>0 && sea.Time-firedAt<.5f)
                 {
                     var muzzle=stock.TransformPoint(tip);
-                    sound.Fire(Item.Musket,muzzle);
+                    sound.Fire(kind,muzzle);
                     effects.FirearmShot(muzzle,stock.TransformPoint(pan),stock.forward,stock.right,
-                        PistolSurface.Air,default,default,true,sea);
+                        PistolSurface.Air,default,default,rifle,sea);
                 }
                 heard=firedAt;
-                sound.Draw(Item.Musket,reload);
+                sound.Draw(kind,reload);
                 effects.DrawPistol(eye,sea,stock,tip,pan);
             }
         }
@@ -266,7 +267,8 @@ namespace PirateGame.Gunnery
             for (int i=0; i<target.hands.Length; i++)
             {
                 ref var hand=ref session.Range.Watch[index][i];
-                var m=target.hands[i]=new PirateModel(PirateModel.British(hand.Role),target.ship,index*16+i);
+                var m=target.hands[i]=new PirateModel(PirateModel.British(hand.Role),target.ship,index*16+i,
+                    duty:hand.Role,shipTier:tier+1);
                 m.Root.localPosition=hand.Feet;
                 m.Root.localRotation=Quaternion.Euler(0,hand.Facing,0);
             }
@@ -318,10 +320,11 @@ namespace PirateGame.Gunnery
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
                     model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
                         hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions);
-                    if(hand.FiredAt>0 && model.Musket && !returning && sea.Time-hand.FiredAt<.5f)
-                        b.reports[j]??=new RifleReport(transform,model.Musket);
-                    b.reports[j]?.Draw(eyes.transform,sea,model.Musket,hand.FiredAt,returning,
-                        hand.Health.Disabled ? 0 : model.ReloadPhase);
+                    var held=model.GunDrawn ? model.DeckGun : null;
+                    if(hand.FiredAt>0 && held && !returning && sea.Time-hand.FiredAt<.5f)
+                        b.reports[j]??=new RifleReport(transform,held);
+                    b.reports[j]?.Draw(eyes.transform,sea,held,hand.FiredAt,returning,
+                        held ? model.ReloadPhase : 0,hand.Weapon);
                     if(session.WatchReady(i)) session.Reactions.Observe(model,hand.Health,true,returning);
                 }
                 b.ensign.Wave(sea.Time, pose.rotation, state.Speed);

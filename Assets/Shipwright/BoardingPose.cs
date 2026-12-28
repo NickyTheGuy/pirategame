@@ -288,7 +288,8 @@ namespace PirateGame.Shipwright
             float breath=Mathf.Sin(t*4.7f);
             float bob=.025f*breath-.042f*walk*Mathf.Cos(cycle*4*Mathf.PI);
             float lean=task==TaskAtSea.Dodge ? -18*stepDirection.x : -5*walk*stepDirection.x;
-            if(blade && !fencing) blade.gameObject.SetActive(false);
+            if(!uniform && blade && !fencing) blade.gameObject.SetActive(false);
+            if(uniform && !armed && fencing) return; // right-handed fleet grip in WatchPose
             if(task<TaskAtSea.Cast) return;
             void Hands(Vector3 left,Vector3 right)
             {

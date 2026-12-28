@@ -58,7 +58,18 @@ namespace PirateGame.Gunnery
             internal byte BladeSpace;
             internal float FiredAt, ActionStart;
             internal float Crouch(float now) => Boarding.Crouch(Action,now-ActionStart);
-            internal Item InHand(bool boarded) => Role==WatchRole.Rifleman || boarded ? Weapon : Item.Empty;
+            internal bool Rifle => Role==WatchRole.Rifleman;
+            internal float ReloadSeconds => Rifle ? DeckSession.MusketReload : DeckSession.ReloadSeconds;
+            // The packet already carries the role, held firearm and action. The
+            // one-handed cut token selects the role's actual edge on the client.
+            internal Item InHand(bool boarded)
+            {
+                if(Rifle) return Weapon;
+                if(!boarded) return Item.Empty;
+                return Action is TaskAtSea.Fence or TaskAtSea.Block or TaskAtSea.Guard or TaskAtSea.GuardStep
+                    or TaskAtSea.Slash or TaskAtSea.Backcut or TaskAtSea.Chop or TaskAtSea.Rush or TaskAtSea.Dodge
+                    or TaskAtSea.Recoil or TaskAtSea.Circle or TaskAtSea.Charge ? Item.Cutlass : Weapon;
+            }
 
             internal void TakeBlade(int damage,Vector3 travel,float across,Stroke stroke,BulletMark line)
             {
@@ -191,7 +202,7 @@ namespace PirateGame.Gunnery
                 var role=i==0 ? WatchRole.Captain : i==1 ? WatchRole.Shipwright :
                     i<first ? WatchRole.Gunner : WatchRole.Rifleman;
                 watch[i]=new Watchman { Feet=feet, Facing=(short)(i==0 ? 0 : feet.x<0 ? -81 : 84),
-                    Role=role, Weapon=Item.Musket, Gun=-1 };
+                    Role=role, Weapon=role==WatchRole.Rifleman ? Item.Musket : Item.Flintlock, Gun=-1 };
             }
         }
 

@@ -110,9 +110,11 @@ namespace PirateGame.Shipwright
         internal static Texture HandSkin(int face) =>
             Template.GetComponent<CrewWardrobe>().portraits[face].GetTexture("_BaseMap");
 
-        static JackalRig Spawn()
+        static GameObject fleetTemplate;
+        static JackalRig Spawn(bool patrol=false)
         {
-            var go=Instantiate(Template);
+            if(patrol && !fleetTemplate) fleetTemplate=Resources.Load<GameObject>("EnemyCrew");
+            var go=Instantiate(patrol ? fleetTemplate : Template);
             var rig=go.AddComponent<JackalRig>();
             var w=rig.clothes=go.GetComponent<CrewWardrobe>();
             rig.Parts=go.GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(r=>r.name);
@@ -121,9 +123,9 @@ namespace PirateGame.Shipwright
             return rig;
         }
 
-        internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent)
+        internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent,bool patrol=false)
         {
-            var rig=Spawn();
+            var rig=Spawn(patrol);
             rig.transform.SetParent(parent,false);
             rig.Bind(driver);
             return rig;
@@ -200,6 +202,13 @@ namespace PirateGame.Shipwright
                 link.to.rotation=link.from.rotation*link.offset;
             foreach(var sleeve in sleeves) sleeve.Join();
         }
+
+        internal float ContactError(bool right)
+        {
+            var s=sleeves[right ? 0 : 1];
+            return s.active ? Vector3.Distance(s.hand.position,s.target) : 0;
+        }
+        internal Vector3 PalmAt(bool right) => sleeves[right ? 0 : 1].hand.position;
 
         // Keep separate baked meshes for simultaneous ship inspection draws.
         // A second figure can be rendered in the same command buffer as the first.
