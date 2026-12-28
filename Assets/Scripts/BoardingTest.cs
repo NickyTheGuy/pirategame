@@ -394,6 +394,24 @@ namespace PirateGame
                     Mathf.Abs(crossing.There(new Vector3(point.x,y,point.z)).y-fight.QuarterFloor(crossing.There(point).z))<.12f,
                     $"open path up wheel steps at {n}");
             }
+            if(fight.Tier==1)
+            {
+                // Follow a hire through the single-file gap beside the aft gun.
+                var player=crew[LocalId];
+                var pose=player.Pose;
+                var input=player.Input;
+                var saved=Watch.Poses[0];
+                player.Pose.Feet=crossing.Here(new Vector3(1.42f,0,-3.81f));
+                player.Input.Move=Vector2.up;
+                player.Input.Yaw=Bearing(crossing.Here(Vector3.back)-crossing.Here(Vector3.zero));
+                Watch.Poses[0].Feet=crossing.Here(new Vector3(1.81f,0,-4.41f));
+                for(int n=0;n<8;n++) GiveWay(0,ref Watch.Poses[0],.02f);
+                var clear=crossing.There(Watch.Poses[0].Feet);
+                Verify(clear.z<-4.71f && fight.OpenDeck(clear),"lead the captain past the aft gun");
+                Watch.Poses[0]=saved;
+                player.Pose=pose;
+                player.Input=input;
+            }
             // Isolate a two-man file after their first volley. The closer
             // sailor is a swordsman. A second pirate can bypass him.
             int rear=portEscort,front=1;

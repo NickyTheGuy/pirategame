@@ -153,8 +153,13 @@ namespace PirateGame
                 if(Vector3.Dot(heading,offset)<0 || Mathf.Abs(across)>.74f) continue;
                 if(across<0) right=-right;
                 var passage=new Passage(this,CrewWatch.Id(slot),-1);
+                // Beside a gun the lane may only fit one sailor. Once
+                // off-centre, lead the player through the gap instead of
+                // stepping back into their path on alternate frames.
+                bool file=fight.Stage==Boarding.Phase.Storm && crossing.Away(hand.Feet) && Mathf.Abs(across)>.12f;
                 for(int n=0;n<3;n++)
                 {
+                    if(file && n==1) continue;
                     var dir=n==0 ? right : n==1 ? -right : heading;
                     var next=hand.Feet+dir*(dt*2.8f);
                     if(!passage.Clear(hand.Feet,next,true)) continue;
