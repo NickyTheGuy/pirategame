@@ -101,6 +101,15 @@ namespace PirateGame.Shipwright
         Transform gun;
         float seated;
         Vector3 gripAtDraw,pocketAtDraw;
+        Transform[] torso;
+        Quaternion[] aimed;
+
+        internal void LowerMusket(Item kind,Transform grip,float cradle)
+        {
+            if(Gear.Kit.Musket!=kind || Gear.Kit.Busy) return;
+            Gear.Lower(grip,cradle);
+            for(int i=0;i<torso.Length;i++) aimed[i]=torso[i].localRotation;
+        }
 
         internal void SeatMusket(Transform grip,float amount)
         {
@@ -125,16 +134,21 @@ namespace PirateGame.Shipwright
             Vector3 shift=(ShoulderPocket-pocketAtDraw)*seated;
             gun.position=gripAtDraw+shift;
             foreach(var arm in sleeves) arm.target=arm.hold.wrist+shift;
+            SlideSupport(gun.forward,seated);
+        }
+
+        void SlideSupport(Vector3 forward,float amount)
+        {
             // Slide the supporting palm along the wood instead of lengthening
             // the forearm to meet a fixed marker at the far end of its reach.
             var left=sleeves[1];
             var start=left.upper.position;
             float span=.96f*(Vector3.Distance(start,left.fore.position)+Vector3.Distance(left.fore.position,left.hand.position));
             var reach=left.target-start;
-            float along=Vector3.Dot(reach,gun.forward);
-            var lateral=reach-gun.forward*along;
+            float along=Vector3.Dot(reach,forward);
+            var lateral=reach-forward*along;
             float room=Mathf.Sqrt(Mathf.Max(0,span*span-lateral.sqrMagnitude));
-            left.target-=gun.forward*(seated*Mathf.Clamp(along-room,0,.184f));
+            left.target-=forward*(amount*Mathf.Clamp(along-room,0,.184f));
         }
         internal bool Joined(bool right)
         {
@@ -211,6 +225,9 @@ namespace PirateGame.Shipwright
             var src=old.bones.ToDictionary(t=>t.name);
             var dst=clothes.Surface.bones.ToDictionary(t=>t.name);
             Gait=new DeckGait(transform.parent,dst,src);
+            torso=new[]{dst["Spine"],dst["Chest"],dst["UpperChest"],dst["Neck"],dst["Head"],
+                dst["RightShoulder"],dst["LeftShoulder"]};
+            aimed=new Quaternion[torso.Length];
             void Track(string a,string b,string childA=null,string childB=null)
             {
                 var from=src[a];var to=dst[b];
@@ -274,10 +291,16 @@ namespace PirateGame.Shipwright
             Gait.Apply(free,Face);
             if(seated>0 && gun) FitStock();
             Gear.Pose(free && Gait.Active,clothes.Worn.ContainsKey("Coat"),Gait.Crouch,sling && sling.Capacity>0);
+            float carry=Gear.CarryWeight;
             if(Gear.Reaching)
             {
+                // Ease into this frame's gait, including changes in crouch or stride.
+                if(carry<1)
+                    for(int i=0;i<torso.Length;i++)
+                        torso[i].localRotation=Quaternion.Slerp(aimed[i],torso[i].localRotation,carry);
                 JoinWeapon(true,Gear.Hold(true));
                 JoinWeapon(false,Gear.Hold(false));
+                if(carry<1) SlideSupport(Gear.Stock.forward,1-carry);
             }
             else if(Gear.DrawingBlade && Gear.Blade)
                 JoinWeapon(false,HandHold.Sword(Gear.Blade,false));
@@ -291,10 +314,10 @@ namespace PirateGame.Shipwright
             }
             // Keep the resting elbows tucked even at the peak of a running arm swing.
             float bias=Gear.Reaching ? 1 : seated;
-            sleeves[0].Join(Gear.Reaching ? transform.TransformDirection(1.21f,-1,-1.13f) :
-                transform.TransformDirection(1,-.85f,-.35f),bias);
-            sleeves[1].Join(Gear.Reaching ? transform.TransformDirection(-.36f,-1,-.93f) :
-                transform.TransformDirection(-.18f,-1,-.23f),bias);
+            sleeves[0].Join(transform.TransformDirection(Vector3.Lerp(new Vector3(1,-.85f,-.35f),
+                new Vector3(1.21f,-1,-1.13f),carry)),bias);
+            sleeves[1].Join(transform.TransformDirection(Vector3.Lerp(new Vector3(-.18f,-1,-.23f),
+                new Vector3(-.36f,-1,-.93f),carry)),bias);
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching) FreeArm(true);
             if(Gear.Reaching || Gear.DrawingBlade || working) FreeArm(false);

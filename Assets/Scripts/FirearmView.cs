@@ -219,6 +219,9 @@ namespace PirateGame
                 effects.DrawPistol(eyes.transform,sea);
                 if(Visible)
                 {
+                    if(!firstPerson && Stack.IsMusket(shown) && reloadPose==0 && guardWeight==0 &&
+                        (seatWeight>.99f || port>0))
+                        sailor.Wardrobe.LowerMusket(shown,root,port);
                     sound.Cancel();
                     reloadPose=0;
                     root.gameObject.SetActive(false);
@@ -413,13 +416,7 @@ namespace PirateGame
         void Sleeves(bool longArm,float cycle,float pull)
         {
             rightHold=new HandHold(longArm ? HandShape.Musket : HandShape.Pistol,longArm ? handPivot : root,pull);
-            if(port>0)
-            {
-                var start=new HandHold(HandShape.Carry,root);
-                rightHold.wrist=Vector3.Lerp(rightHold.wrist,start.wrist,port)-root.up*(.065f*4*port*(1-port));
-                rightHold.turn=Quaternion.Slerp(rightHold.turn,start.turn,port);
-                rightHold.cradle=port;
-            }
+            if(port>0) rightHold.Cradle(root,port);
             leftHold=new HandHold(HandShape.Support,longArm ? support : handPivot);
             if(cycle>0)
             {

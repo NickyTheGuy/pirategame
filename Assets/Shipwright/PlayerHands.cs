@@ -74,6 +74,14 @@ namespace PirateGame.Shipwright
             turn=frame.rotation*shape.turn;
         }
 
+        internal void Cradle(Transform stock,float amount)
+        {
+            var carry=new HandHold(HandShape.Carry,stock);
+            wrist=Vector3.Lerp(wrist,carry.wrist,amount)-stock.up*(.065f*4*amount*(1-amount));
+            turn=Quaternion.Slerp(turn,carry.turn,amount);
+            cradle=amount;
+        }
+
         // The hilt runs along the blade axis. Roll the closed palm so that
         // the thumb sits at the guard and the heel follows the pommel.
         internal static HandHold Sword(Transform grip,bool right)

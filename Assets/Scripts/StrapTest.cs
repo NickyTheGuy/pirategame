@@ -241,6 +241,24 @@ namespace PirateGame
                         Mathf.Abs(active[0].transform.lossyScale.x-scale)<.001f,"single matching "+kind+" pass "+pass);
                     Verify(actor.Rig.Wardrobe.Gear.AtRest==(!draw && slot==Inventory.Rifle),"rest "+kind);
                     if(draw) Verify(actor.Rig.Wardrobe.Joined(true),"joined weapon hand "+kind);
+                    if(pass==2 && slot==Inventory.Rifle)
+                    {
+                        var gear=actor.Rig.Wardrobe.Gear;
+                        float end=Time.time+.7f;
+                        float previous=0;
+                        do
+                        {
+                            float carry=gear.CarryWeight;
+                            Verify(gear.Reaching && gear.Stock==active[0].transform && carry>=previous &&
+                                carry-previous<=2.32f*Time.deltaTime+.001f,"continuous return "+kind);
+                            previous=carry;
+                            actor.Rig.MovePlayer(Vector3.forward*.025f,false);
+                            hand.Draw(Item.Empty,false,0,0,0,Sea,false);
+                            yield return frame;
+                        } while(Time.time<end);
+                        var barrel=actor.Root.InverseTransformDirection(gear.Stock.forward);
+                        Verify(gear.CarryWeight==1 && barrel.x<-.45f && barrel.y>.25f,"settled carry "+kind);
+                    }
                     if(draw && slot==Inventory.Rifle)
                     {
                         var rig=actor.Rig.Wardrobe;

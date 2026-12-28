@@ -21,6 +21,20 @@ namespace PirateGame.Shipwright
         Transform scabbard,holster,sling;
         float carry=-1;
         internal bool Reaching => AtRest && carry>.85f;
+        internal Transform Stock => rifle.prop.transform;
+        internal float CarryWeight { get; private set; }
+        const float LowerSeconds=.65f;
+        float lowering,startCradle;
+        Pose shoulder;
+
+        internal void Lower(Transform grip,float cradle)
+        {
+            // Store the last rendered grip in sailor space so the feet and
+            // deck remain free to turn throughout the transfer.
+            shoulder=new Pose(root.InverseTransformPoint(grip.position),Quaternion.Inverse(root.rotation)*grip.rotation);
+            startCradle=cradle;
+            lowering=1;
+        }
 
         sealed class Slot
         {
@@ -55,7 +69,11 @@ namespace PirateGame.Shipwright
 
         internal void Equip(WeaponKit kit)
         {
-            if(kit.Musket!=Kit.Musket) carry=-1;
+            if(kit.Musket!=Kit.Musket)
+            {
+                carry=-1;
+                lowering=0;
+            }
             Kit=kit;
             pistol.Fit(kit.Pistol,root,WeaponKit.PistolScale*scale);
             Blade=sword.Fit(kit.Cutlass,root,scale);
@@ -93,6 +111,8 @@ namespace PirateGame.Shipwright
                 if(Blade && !DrawingBlade) Blade.SetPositionAndRotation(scabbard.position,scabbard.rotation);
             }
             AtRest=rifle.prop && !Kit.Busy && free && !DrawingBlade;
+            if(!AtRest) lowering=0;
+            CarryWeight=0;
             if(!rifle.prop) return;
             // Sweep around the outside of the right shoulder. Reversing a
             // short action retraces the arc instead of restarting the transfer.
@@ -116,7 +136,19 @@ namespace PirateGame.Shipwright
             var turn=Quaternion.Slerp(high,low,t);
             var upright=frame*Quaternion.Euler(-81,-5,9);
             var angle=Quaternion.Slerp(turn,upright,arc);
-            rifle.prop.transform.SetPositionAndRotation(point,angle);
+            if(Reaching)
+            {
+                lowering=Mathf.MoveTowards(lowering,0,Time.deltaTime/LowerSeconds);
+                CarryWeight=Mathf.SmoothStep(1,0,lowering);
+                if(lowering>0)
+                {
+                    float w=CarryWeight;
+                    var outboard=root.TransformDirection(.056f,0,.042f)*(1-startCradle);
+                    point=Vector3.Lerp(root.TransformPoint(shoulder.position),point,w)+outboard*(4*w*(1-w));
+                    angle=Quaternion.Slerp(root.rotation*shoulder.rotation,angle,w);
+                }
+            }
+            Stock.SetPositionAndRotation(point,angle);
             if(AtRest)
             {
                 restPoint=rifle.prop.transform.localPosition;
@@ -125,7 +157,14 @@ namespace PirateGame.Shipwright
             if(strapped) sling.SetPositionAndRotation(point,angle);
         }
 
-        internal HandHold Hold(bool right) => new(right ? HandShape.Carry : HandShape.Support,rifle.prop.transform);
+        internal HandHold Hold(bool right)
+        {
+            if(!right) return new HandHold(HandShape.Support,Stock);
+            if(CarryWeight==1) return new HandHold(HandShape.Carry,Stock);
+            var hand=new HandHold(HandShape.Musket,Stock);
+            hand.Cradle(Stock,Mathf.SmoothStep(startCradle,1,Mathf.InverseLerp(.06f,.94f,CarryWeight)));
+            return hand;
+        }
 
         internal void Inspect(Matrix4x4 model,UnityEngine.Rendering.CommandBuffer draw,Material shader,MaterialPropertyBlock props)
         {
