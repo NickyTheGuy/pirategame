@@ -615,7 +615,65 @@ namespace PirateGame.Gunnery
             }
         }
 
-        public bool Sweep(Vector3 a, Vector3 b, float start, float end, out Contact contact)
+        // A gunner tests a complete trajectory synchronously. No sailor moves
+        // inside that call, but the hull and crouch still depend on sample time.
+        // Reset before every trial so a real shot never sees a predicted pose.
+        sealed class Preview : IShotTarget
+        {
+            readonly PatrolRange range;
+            readonly Vector3[][] bodies = new Vector3[PatrolBrig.Count][];
+            readonly Pose[] poses = new Pose[PatrolBrig.Count];
+            readonly float[] times = new float[PatrolBrig.Count];
+            int sampled;
+
+            internal Preview(PatrolRange range) => this.range=range;
+            internal void Reset()
+            {
+                sampled=0;
+                System.Array.Fill(times,float.NaN);
+            }
+
+            internal Pose At(int slot,float time)
+            {
+                // The start of one segment is normally the end of the last.
+                if(times[slot]!=time)
+                {
+                    poses[slot]=range.Brigs[slot].At(time);
+                    times[slot]=time;
+                }
+                return poses[slot];
+            }
+
+            internal Vector3[] Bodies(int slot)
+            {
+                if((sampled & (1<<slot))==0)
+                {
+                    var watch=range.Watch[slot];
+                    if(bodies[slot]==null || bodies[slot].Length<watch.Length)
+                        bodies[slot]=new Vector3[watch.Length];
+                    for(int j=0;j<watch.Length;j++)
+                        if(watch[j].Combatant) bodies[slot][j]=range.BodyAt(watch[j]);
+                    sampled|=1<<slot;
+                }
+                return bodies[slot];
+            }
+
+            public bool Sweep(Vector3 a,Vector3 b,float start,float end,out Contact contact) =>
+                range.Sweep(a,b,start,end,out contact,this);
+        }
+
+        Preview preview;
+        internal IShotTarget PreviewShot()
+        {
+            preview??=new Preview(this);
+            preview.Reset();
+            return preview;
+        }
+
+        public bool Sweep(Vector3 a, Vector3 b, float start, float end, out Contact contact) =>
+            Sweep(a,b,start,end,out contact,null);
+
+        bool Sweep(Vector3 a,Vector3 b,float start,float end,out Contact contact,Preview trial)
         {
             contact = default;
             for (int i = 0; i < Brigs.Length; i++)
@@ -623,8 +681,8 @@ namespace PirateGame.Gunnery
                 ref var brig = ref Brigs[i];
                 Vector3 d = a - brig.Centre(start);
                 if (d.x*d.x + d.z*d.z > (brig.Plan!=null ? 52*52 : 29*29) || !brig.Visible(start)) continue;
-                var from = Local(brig.At(start), a);
-                var delta = Local(brig.At(end), b) - from;
+                var from = Local(trial==null ? brig.At(start) : trial.At(i,start), a);
+                var delta = Local(trial==null ? brig.At(end) : trial.At(i,end), b) - from;
                 float distance = delta.magnitude;
                 if (distance < .00001f) continue;
                 var direction = delta / distance;
@@ -652,8 +710,17 @@ namespace PirateGame.Gunnery
                 {
                     var shot = new CharacterSweep(from,delta,found || blade ? hit.distance : float.PositiveInfinity);
                     var watch = Watch[i];
+                    var bodies=trial?.Bodies(i);
+                    // A segment cannot reach farther than its length plus both
+                    // radii. Keep an extra centimetre for grazing contacts.
+                    float reach=distance+CharacterBody.Radius+Radius+.01f;
                     for (int j=0; j<watch.Length; j++)
-                        if (watch[j].Combatant) shot.Test((ulong)j,BodyAt(watch[j]),Boarding.KneeDrop*watch[j].Crouch(start));
+                    {
+                        if(!watch[j].Combatant) continue;
+                        var feet=bodies==null ? BodyAt(watch[j]) : bodies[j];
+                        if(Mathf.Abs(from.x-feet.x)>reach || Mathf.Abs(from.z-feet.z)>reach) continue;
+                        shot.Test((ulong)j,feet,Boarding.KneeDrop*watch[j].Crouch(start));
+                    }
                     if (shot.Found)
                     {
                         float time = Mathf.Lerp(start,end,shot.Fraction);

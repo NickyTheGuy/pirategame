@@ -125,7 +125,7 @@ namespace PirateGame.Gunnery
             forecast.Remaining = 0;
             forecast.Flying = false;
             if (!battery.Launch(forecast, gun, angles.x, angles.y, sea, Vector2.zero)) return false;
-            return forecast.Step(8, range) == material && forecast.Contact.Index == target
+            return forecast.Step(8, range.PreviewShot()) == material && forecast.Contact.Index == target
                 && range.Brigs[target].Afloat(forecast.Contact.Time);
         }
     }
