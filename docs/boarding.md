@@ -13,11 +13,15 @@ Defenders spread along both gun lanes as the hooks fly. They drop to one knee an
 ## Morale
 
 - Both sides start at 100. Only a casualty costs morale. A captain counts twice. For this playtest each side breaks at 60% of its initial standing party, rounded up. The pirate party includes human players and hired boarders. A rescued sailor can fall again. Use `-moraleBars` on the player for two test gauges during the crossing.
-- When the enemy breaks, living defenders kneel, lower their weapons and stop fighting. After four seconds of cheering, hired boarders start collecting [prizes](cargo.md). The same victory follows if all defenders fall. Press **G** to recall the crew. Walk back while they finish carrying their loads.
+- When the enemy breaks, surviving defenders stow their weapons, raise both open hands and settle onto both knees. A shooter already on one knee draws the front boot back without standing up. Fallen sailors stay down. Hired boarders start collecting [prizes](cargo.md) four seconds after victory. The same victory follows if all defenders fall. Press **G** to recall the crew. Walk back while they finish carrying their loads.
 - [Rum rescues](red-jackal.md#rum-revival) work until your side breaks. Then the surviving hires run home. If you are down or still across when the last surviving hire returns, the crew trades its loot for your return. Each player who died respawns aboard. If you make it back, you keep your remaining health.
 - Every boarding loss forfeits loot, including on a successful escape. This affects the crew's packs, reserve hires, sea chest and secured prizes. Weapons, wearable kit, ammunition, planks and linen survive. An interrupted lift costs no loot.
 
 ## PG-Test morale checks
+
+The director asked for a visible surrender on both knees with both hands up. The first pass uses the existing watch rig, a half-second hand raise and a 0.9 second descent. The stance lasts while the ship remains surrendered. It changes no morale, damage or loot rules.
+
+Run `-solo -moraleTest -patrolBoard S2` for a Spanish ship and `-solo -moraleTest -classicPatrol` for the British practice brig. Watch for the transition from a raised musket and from standing. The graphical test measures both knees, wrists and fingers on the visible models and saves the player's view and a close view. The corresponding calls require the fleet voice work on `codex/fleet-calls`.
 
 Start with `-solo -moraleTest -classicPatrol -moraleBars`. This stages casualties and checks surrender, unarmed survivors, cheering and the start of looting. Add one of `-escape`, `-leftBehind` or `-downed` to test a loss and the mixed-crate exemptions. For two players, replace `-solo` with the [server and client options](shared-voyages.md#repeatable-checks) and use the same scenario flags on all three processes. Single-plank regression fixtures below isolate the original geometry. Player orders to board on a T1 are always rejected.
 

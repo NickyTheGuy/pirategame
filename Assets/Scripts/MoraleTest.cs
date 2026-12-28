@@ -11,6 +11,18 @@ namespace PirateGame
         readonly bool moraleTest=HasFlag("-moraleTest");
         readonly bool escapeTest=HasFlag("-escape"), lateTest=HasFlag("-leftBehind"), fallTestMorale=HasFlag("-downed");
 
+        IEnumerator StartKiteDrill()
+        {
+            // Wait until the launch frame's menu lock has cleared before
+            // using the ordinary ship selector for a boarding practice run.
+            yield return null;
+            PrepareKite(!PatrolBoard && !HasFlag("-boardingDrill"),!PatrolBoard);
+            if(!PatrolBoard) yield break;
+            command.Yaw=36;
+            pitch=PatrolChoice%10>=8 ? -12 : PatrolChoice%10>=5 ? -2 : 6;
+            if(HasFlag("-raidTest")) StartCoroutine(RaidTest());
+        }
+
         void PrepareKite(bool paired,bool moored)
         {
             if(moored) Range.Brigs[0].Position=new Vector2(13.4f,-1);
@@ -40,7 +52,11 @@ namespace PirateGame
             trialClock+=Time.fixedDeltaTime;
             if(trialStep==0 && trialClock>1)
             {
-                if(solo)
+                if(solo && PatrolBoard)
+                {
+                    Verify(!OnJackal && InRangeSide!=0,"selected patrol alongside the Black Kite");
+                }
+                else if(solo)
                 {
                     SetBoardingDrill();
                     Verify(InRangeSide==0 && !ApplyGrapple(1,false),"T1 locked with hires and a target");
@@ -173,16 +189,32 @@ namespace PirateGame
                         var g=guards[i];
                         if(g.Health.Dead) continue;
                         Verify(g.Action==TaskAtSea.Surrender && g.InHand(true)==Item.Empty && !g.Combatant,"living enemies yielded");
-                        if(view) Verify(!GetComponent<GunView>().WatchModel(fight.Ship,i).Kit.Held,"weapon stowed");
-                        if(view && yielded==0)
+                        if(view)
                         {
-                            var at=VisibleSpan.Here(g.Feet+Vector3.up*.74f);
-                            CrewPlaytest.Picture(view,"PG-Test-Yield",at+new Vector3(-2.5f,1.1f,1.4f),at);
+                            var model=GetComponent<GunView>().WatchModel(fight.Ship,i);
+                            Verify(!model.Kit.Held && !model.GunDrawn && !model.BladeDrawn,"weapon stowed");
+                            var bones=model.Wardrobe.Clothes.Surface.bones;
+                            float Height(string joint) => Vector3.Dot(System.Array.Find(bones,b=>b.name==joint).position-
+                                model.Root.position,model.Root.up);
+                            float head=Height("Head");
+                            foreach(string side in new[]{"Left","Right"})
+                            {
+                                Verify(Mathf.Abs(Height(side+"LowerLeg")-.09f)<.045f,"both knees on deck");
+                                Verify(Height(side+"Hand")>head && Height(side+"MiddleDistal")>Height(side+"Hand"),"both hands up");
+                            }
+                            if(i==guards.Length-(PatrolBoard ? 2 : 1))
+                            {
+                                var actor=model.Root;
+                                var at=actor.position+actor.up*.66f;
+                                var offset=PatrolBoard ? new Vector3(-.26f,1.2f,1.46f) : new Vector3(-1.85f,.71f,1.13f);
+                                CrewPlaytest.Picture(view,"PG-Test-Yield",at+actor.rotation*offset,at,1600);
+                            }
                         }
                         yielded++;
                     }
-                    Verify(yielded>0 && fight.EnemyMorale==0 && cargo.Items.Count==6 &&
+                    Verify(yielded>0 && fight.EnemyMorale==0 && (PatrolBoard ? cargo.Items.Count>0 : cargo.Items.Count==6) &&
                         System.Array.Exists(Watch.Poses,p=>p.Action==TaskAtSea.Cheer),"shared surrender, cheer and prizes");
+                    Debug.Log($"PG-Test {yielded} {Range.Brigs[fight.Ship].Fleet} survivors disarmed, both knees down and hands raised");
                     if(view) view.Capture("PG-Test-Surrender");
                     cheer=true;
                 }

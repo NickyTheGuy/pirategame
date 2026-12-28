@@ -118,13 +118,12 @@ namespace PirateGame
             {
                 ref var guard=ref guards[i];
                 if(guard.Health.Dead) continue;
-                float now=AuthorityFrame.Time;
-                float lowered=guard.Crouch(now);
                 guard.Health.StandDown();
                 guard.Reaction=default;
                 guard.Elevation=0;
                 guard.Action=won ? TaskAtSea.Surrender : TaskAtSea.Cheer;
-                guard.ActionStart=won ? now-lowered*Boarding.LowerSeconds : now;
+                // A kneeling shooter still needs the full transition to empty hands.
+                guard.ActionStart=AuthorityFrame.Time;
             }
             if(won) BeginCargo();
         }

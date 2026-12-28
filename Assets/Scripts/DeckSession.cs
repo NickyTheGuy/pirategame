@@ -446,16 +446,9 @@ namespace PirateGame
                 HasFlag("-salvageTest") || HasFlag("-salvageDrill"))) StartCoroutine(GoodsTrial());
             if(lootDrill && solo) command.Yaw=90;
             if (HasFlag("-fleetTest")) StartCoroutine(FleetTest());
-            if(solo && PatrolBoard)
-            {
-                PrepareKite(false,false);
-                command.Yaw=36;
-                pitch=PatrolChoice%10>=8 ? -12 : PatrolChoice%10>=5 ? -2 : 6;
-                if(HasFlag("-raidTest")) StartCoroutine(RaidTest());
-            }
+            if(solo && (PatrolBoard || HasFlag("-boardingDrill") || HasFlag("-pairedBoardingDrill") || HasFlag("-soloBoardingDrill")))
+                StartCoroutine(StartKiteDrill());
             if(HasFlag("-warshipTest")) StartCoroutine(WarshipTest());
-            if(solo && (HasFlag("-boardingDrill") || HasFlag("-pairedBoardingDrill") || HasFlag("-soloBoardingDrill")))
-                PrepareKite(!HasFlag("-boardingDrill"),true);
             if(!solo && (companyTest || moraleTest)) StartCoroutine(CompanyTrial());
             if(moraleTest) StartCoroutine(MoraleTrial());
             if (HasFlag("-boardingTest")) StartCoroutine(BoardingTrial());

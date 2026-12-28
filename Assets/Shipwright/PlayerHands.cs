@@ -104,6 +104,7 @@ namespace PirateGame.Shipwright
         static readonly string[] Segments={"Proximal","Intermediate","Distal"};
         readonly Transform[] bones=new Transform[15];
         readonly Quaternion[] relaxed=new Quaternion[15];
+        readonly Quaternion[] open=new Quaternion[15];
         readonly Quaternion[] pistol,musket,carry,load;
         bool atRest;
 
@@ -115,7 +116,8 @@ namespace PirateGame.Shipwright
                 int digit=i/3;
                 bones[i]=rig[side+Digits[digit]+Segments[i%3]];
                 float curl=digit==4 ? (i%3==0 ? 24 : 9) : (i%3==1 ? 18 : 10)+digit*4;
-                relaxed[i]=bones[i].localRotation*Quaternion.AngleAxis(-curl,Vector3.right);
+                open[i]=bones[i].localRotation;
+                relaxed[i]=open[i]*Quaternion.AngleAxis(-curl,Vector3.right);
             }
             if(right) pistol=Fit(HandShape.Pistol,false);
             if(right) carry=Fit(HandShape.Carry,false);
@@ -149,6 +151,13 @@ namespace PirateGame.Shipwright
             if(atRest) return;
             for(int i=0;i<bones.Length;i++) bones[i].localRotation=relaxed[i];
             atRest=true;
+        }
+
+        internal void Open(float amount)
+        {
+            for(int i=0;i<bones.Length;i++)
+                bones[i].localRotation=Quaternion.Slerp(relaxed[i],open[i],amount);
+            atRest=false;
         }
 
         internal void Close(HandHold hold)

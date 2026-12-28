@@ -204,8 +204,24 @@ namespace PirateGame.Shipwright
             }
         }
 
-        // Front foot planted, the trailing knee and boot resting on the planks.
-        void KneelingStance(float weight,bool surrender)
+        float kneel,initialKneel,kneeFold;
+        bool surrendering;
+        // The visible knee centres rest 9 cm above the planks in the
+        // two-knee stance. The firing stance leaves room for the front boot.
+        float KneeDepth => Boarding.KneeDrop*kneel+.083f*kneeFold;
+
+        // Keep the firing knee on the planks. A standing guard first sinks
+        // onto that knee, then draws the leading boot back under the coat.
+        void KneelWeight(TaskAtSea task,float age)
+        {
+            bool yielding=task==TaskAtSea.Surrender;
+            if(yielding && !surrendering) initialKneel=kneel;
+            surrendering=yielding;
+            kneel=yielding ? Mathf.Lerp(initialKneel,1,Boarding.Crouch(task,age-.08f)) : Boarding.Crouch(task,age);
+            kneeFold=yielding ? Ease(age,.32f,.9f) : 0;
+        }
+
+        void KneelingStance(float weight,float fold)
         {
             void Turn(Joint joint,float angle,float roll=0)
             {
@@ -213,10 +229,11 @@ namespace PirateGame.Shipwright
                 joint.Turn(angle,0,roll);
                 joint.bone.localRotation=Quaternion.Slerp(before,joint.bone.localRotation,weight);
             }
-            // The firing stance plants one boot. A surrender puts both knees down.
-            Turn(legL,surrender ? 1 : -86,9);
-            Turn(kneeL,surrender ? 90 : 84);
-            Turn(shoeL,surrender ? -26 : 2,-9);
+            // Flex the knee through the middle of the sweep to clear the deck.
+            float tuck=4*fold*(1-fold);
+            Turn(legL,-86+87*fold,9+10*tuck);
+            Turn(kneeL,84+6*fold+34*tuck);
+            Turn(shoeL,2-28*fold-28*tuck,-9);
             Turn(legR,1,-10);
             Turn(kneeR,90);
             Turn(shoeR,-26,10);
@@ -316,13 +333,13 @@ namespace PirateGame.Shipwright
             }
             if(task==TaskAtSea.Surrender)
             {
-                float lift=Ease(age,0,.4f);
-                float down=Boarding.KneeDrop*Boarding.Crouch(task,age);
-                chest.Turn(9*lift+breath);
-                neck.Turn(16*lift,3*breath);
+                float bow=Ease(age,.15f,.77f);
+                float down=KneeDepth;
+                chest.Turn(9*bow+breath);
+                neck.Turn(16*bow,3*breath);
                 for(int side=-1;side<=1;side+=2)
-                    Hold(side,new(.44f*side,1.66f-down+.015f*breath,.20f),
-                        Quaternion.Euler(-163,0,side*12),.05f,lift);
+                    Hold(side,new(.43f*side,1.77f-down+.013f*breath,.18f),
+                        Quaternion.Euler(-172,side*74,side*6),0);
             }
             else if(task==TaskAtSea.Cheer)
             {
