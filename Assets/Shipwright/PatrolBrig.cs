@@ -42,11 +42,12 @@ namespace PirateGame.Shipwright
             0 => Jib, 1 => Fore, 2 => ForeTop, 3 => Aft, 4 => MainTop, 5 => Bundle,
             _ => throw new System.ArgumentOutOfRangeException(nameof(panel))
         };
-        // Four working sails per ship. A bundled spritsail contributes no drive.
+        // The bundled spritsail contributes no drive.
         internal float SpeedScale => 1 - .046875f * (Jib.Hits + Fore.Hits + ForeTop.Hits + Aft.Hits + MainTop.Hits);
         // The collision hull is zero-based. ShipTier is the 1–9 commission
         // that chooses the uniform and weapons, including on replacements.
         internal int HullIndex;
+        internal uint BrokenStores;
         internal string Fleet => Spanish ? "Spanish" : "British";
         internal int Grade => (ShipTier-1)/3+1;
         internal int Code=>ShipTier+(Spanish ? 10 : 0);
@@ -54,20 +55,20 @@ namespace PirateGame.Shipwright
         internal void Commission(int slot,int code)
         {
             HullIndex=slot/2;
+            BrokenStores=0;
             ShipTier=(byte)(code%10);
             Spanish=code>10;
         }
-        internal void Tear(int panel, Vector2 uv, float time)
+        internal void SetCloth(int panel,Sail cloth)
         {
-            if (!Afloat(time)) return;
             switch (panel)
             {
-                case 0: Jib.Tear(panel,uv); break;
-                case 1: Fore.Tear(panel,uv); break;
-                case 2: ForeTop.Tear(panel,uv); break;
-                case 3: Aft.Tear(panel,uv); break;
-                case 4: MainTop.Tear(panel,uv); break;
-                case 5: Bundle.Tear(panel,uv); break;
+                case 0: Jib=cloth; break;
+                case 1: Fore=cloth; break;
+                case 2: ForeTop=cloth; break;
+                case 3: Aft=cloth; break;
+                case 4: MainTop=cloth; break;
+                case 5: Bundle=cloth; break;
             }
         }
 
@@ -77,7 +78,10 @@ namespace PirateGame.Shipwright
         internal bool Boarded;
         internal byte ShipTier;
         internal bool Spanish;
-        internal float LastHit, Flow, WaterLevel, Heel, Trim, FounderedAt;
+        internal float LastHit;
+        float flow;
+        internal float Flow => Boarded ? 0 : flow;
+        internal float WaterLevel, Heel, Trim, FounderedAt;
         internal static PatrolBrig Fresh(int generation = 0) => new()
             { Health = 100, Generation = generation, ShipTier = 1, FounderedAt = float.PositiveInfinity };
         internal static Vector3 Anchor(int index) => new((index%2 == 0 ? -1 : 1) * (38 + 52 * (index/2)), 0, 0);
@@ -89,7 +93,7 @@ namespace PirateGame.Shipwright
             Health = hull.Integrity;
             Heel = hull.Heel;
             WaterLevel = hull.Water / HullDamage.Capacity;
-            Flow = hull.Inflow / HullDamage.Capacity;
+            flow = hull.Inflow / HullDamage.Capacity;
             if (hull.Lost && float.IsPositiveInfinity(FounderedAt)) FounderedAt = time;
         }
 

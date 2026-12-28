@@ -9,8 +9,9 @@ namespace PirateGame
     // joining mid-haul can reconstruct both hooks from this and the hull poses.
     internal struct Boarding : INetworkSerializeByMemcpy
     {
-        internal enum Phase : byte { Free, Muster, Cast, Haul, Lay, Storm, Victory, Defeat }
+        internal enum Phase : byte { Free, Muster, Cast, Haul, Lay, Storm, Victory, Defeat, Retreat }
         internal Phase Stage;
+        internal byte PirateMorale, EnemyMorale;
         internal int Ship, Side, Ahead;
         // The captain's chosen rack is fixed for the whole order, including
         // when the pair leave their chains to pick up the plank.
@@ -22,20 +23,34 @@ namespace PirateGame
         internal float Clock, Duration;
         internal bool Active => Stage!=Phase.Free;
         internal bool Finished => Stage==Phase.Victory || Stage==Phase.Defeat;
+        internal bool Routed => Stage==Phase.Retreat || Stage==Phase.Defeat && Bridged && PirateMorale==0;
         internal bool Bridged, Recalling;
         internal int Tier => Ship/2;
         internal byte Commission;
+        internal uint BrokenStores;
         internal WarshipPlan Plan=>WarshipPlan.Get(Commission);
+        internal StorePlan Stores=>StorePlan.Navy(Commission==0 ? Tier+1 : Commission);
         internal PrizeHold Hold=>new(Tier,Plan);
         internal int Bank => -Side*Ahead;
         internal float Gate => Plan?.gate ?? PatrolRange.Gate(Tier);
+        // Wheel steps on the three original brigs. The commissioned hulls
+        // already include their quarterdecks in the walkable deck plan.
+        internal float QuarterRim => Tier==0 ? -7.121f : Tier==1 ? -8.818f : -10.43f;
+        internal float QuarterFoot => QuarterRim+(Tier==0 ? .584f : Tier==1 ? 1.106f : 1.352f);
+        internal float QuarterHeight => Tier==0 ? .45f : Tier==1 ? .9f : 1.1f;
+        internal float QuarterFloor(float z) => QuarterHeight*Mathf.InverseLerp(QuarterFoot,QuarterRim,z);
         internal float Beam => Plan?.Rail ?? (Tier==0 ? 3.06f : Tier==1 ? 3.84f : 4.29f);
         internal bool OpenDeck(Vector3 local)
         {
-            if(Plan!=null) return Plan.Floor(local,out _);
+            if(Plan!=null) return Plan.Floor(local,out _,broken:BrokenStores);
+            if(Stores.Blocks(local,local,BrokenStores)) return false;
             int tier=Tier;
             float across=Mathf.Abs(local.x);
             float gap=Mathf.Abs(local.z-Gate);
+            if(local.z<=QuarterRim)
+                return across<1.68f && local.z>=QuarterRim-(tier==0 ? 2.79f : 3.1f);
+            if(local.z<QuarterFoot) return across<.54f;
+            if(local.z<QuarterFoot+.83f && across<1.62f) return true;
             if(gap<=.55f && across<=Beam+.05f) return true;
             // Keep feet off both open stairwells and out of the gun carriages.
             if(across<(tier==0 ? .86f : 1.12f) || across>Beam-.52f ||
@@ -115,7 +130,7 @@ namespace PirateGame
         internal static float Heave(float age) => .5f-.5f*Mathf.Cos(Mathf.Max(0,age-.28f)*5.6f);
         internal const float KneeDrop=.36f, LowerSeconds=.52f, RiseSeconds=.57f;
         internal static float Crouch(TaskAtSea action,float age) => action switch {
-            TaskAtSea.Kneel=>Mathf.SmoothStep(0,1,age/LowerSeconds),
+            TaskAtSea.Kneel or TaskAtSea.Surrender=>Mathf.SmoothStep(0,1,age/LowerSeconds),
             TaskAtSea.Rise=>Mathf.SmoothStep(1,0,age/RiseSeconds),
             _=>0 };
         internal static float Post(int i) => Lane+(i==0 ? -1.15f : 1.15f);
@@ -166,13 +181,13 @@ namespace PirateGame
             for(int i=0;i<range.Brigs.Length;i++)
             {
                 ref var b=ref range.Brigs[i];
-                if(!b.Afloat(s.Seconds) || b.Boarded) continue;
+                if(!b.Afloat(s.Seconds) || b.Boarded || b.ShipTier>(routes?.Tier ?? 1)+1 || !range.SailsDown(i)) continue;
                 float dot=Vector2.Dot(bow,PatrolBrig.Forward(b.Heading));
                 if(Mathf.Abs(dot)<.72f) continue;
                 var d=b.Position-s.Position;
                 float across=Vector2.Dot(d,right);
                 if(Mathf.Abs(across)<5 || Mathf.Abs(Vector2.Dot(d,bow))>8) continue;
-                var test=new Boarding { Ship=i,Commission=(byte)b.Code,Side=across>0 ? 1 : -1,Ahead=dot>0 ? 1 : -1 };
+                var test=new Boarding { Ship=i,Commission=(byte)b.Code,BrokenStores=b.BrokenStores,Side=across>0 ? 1 : -1,Ahead=dot>0 ? 1 : -1 };
                 var pose=test.Relative(new Ocean.Frame(s),b);
                 float span=0;
                 if(routes!=null)
@@ -187,7 +202,7 @@ namespace PirateGame
                 }
                 if(span>Reach || span>=nearest || !range.ClearShot(s.Position,i,s.Seconds)) continue;
                 bool living=false;
-                foreach(var hand in range.Watch[i]) living|=!hand.Health.Dead;
+                foreach(var hand in range.Watch[i]) living|=hand.Combatant;
                 if(!living) continue;
                 nearest=span;
                 best=test;
@@ -201,15 +216,61 @@ namespace PirateGame
             return new Pose(sea.ToDeck(pose.position),Quaternion.Inverse(sea.Rotation)*pose.rotation);
         }
 
-        // The larger ship is the anchor. Pull the Jackal's waist to the open
-        // entry between gun ports, preserving a clear strip of water for the board.
+        // Align the waist with the open entry between gun ports. Leave some
+        // overlap at the far rail for the rigid plank as the two decks roll.
         internal void Alongside(in PatrolBrig target,out Vector2 centre,out float heading,BoardingRoutes routes=null)
         {
             heading=target.Heading+(Ahead<0 ? 180 : 0);
             var bow=PatrolBrig.Forward(heading);
             var right=new Vector2(bow.y,-bow.x);
             float rail=routes==null ? Rail : routes.Paths[routes.Paths.Length/2].rail;
-            centre=target.Position+bow*(routes?.Centre(this) ?? Gate*Ahead-Lane)-right*(Side*(Beam+rail+(Plan?.Span ?? 2.20f)));
+            float gap=Plan?.Span ?? (routes==null ? 1.95f : 2.20f);
+            centre=target.Position+bow*(routes?.Centre(this) ?? Gate*Ahead-Lane)-right*(Side*(Beam+rail+gap));
+        }
+    }
+
+    // The authority plans once, before anyone leaves a station. Both hulls
+    // sample the same approach, including when the hands pause to save the ship.
+    internal struct BoardingApproach
+    {
+        const float DriftLimit=.12f, DriftRate=.36f, PullSpeed=1.65f;
+        readonly Vector2 home,away,travel;
+        readonly float heading,bearing,turn,share;
+        internal readonly float HaulSeconds;
+        float drift;
+
+        internal BoardingApproach(Boarding order,in Sailing.State ship,PatrolBrig target,
+            bool moored,BoardingRoutes routes)
+        {
+            home=ship.Position;
+            away=target.Position;
+            heading=ship.Heading;
+            bearing=target.Heading;
+            share=moored ? 0 : .3f;
+            turn=Mathf.DeltaAngle(heading,bearing+(order.Ahead<0 ? 180 : 0));
+            target.Heading=bearing-turn*share;
+            order.Alongside(target,out var end,out _,routes);
+            travel=end-home;
+            HaulSeconds=Mathf.Clamp(travel.magnitude/PullSpeed,2.5f,8);
+            drift=0;
+        }
+
+        internal void Step(ref Sailing.State ship,ref PatrolBrig target,Boarding order,float dt)
+        {
+            // Even a long muster cannot pull the ships together without hooks.
+            // Accelerate from release through flight and ease to rest at the lift.
+            float elapsed=order.Stage==Boarding.Phase.Haul ? Boarding.Flight+order.Clock :
+                order.Stage==Boarding.Phase.Cast ? order.Clock-Boarding.Windup : -1;
+            if(elapsed<0) drift=Mathf.Lerp(drift,DriftLimit,1-Mathf.Exp(-DriftRate*dt));
+            float duration=Boarding.Flight+HaulSeconds;
+            float u=Mathf.Clamp01(elapsed/duration);
+            // Carry the closing speed through the release instead of briefly stopping.
+            float speed=(DriftLimit-drift)*DriftRate;
+            float t=Mathf.SmoothStep(drift,1,u)+speed*duration*u*(1-u)*(1-u);
+            ship.Position=home+travel*(t*(1-share));
+            ship.Heading=heading+turn*(t*(1-share));
+            target.Position=away-travel*(t*share);
+            target.Heading=bearing-turn*(t*share);
         }
     }
 
@@ -290,12 +351,19 @@ namespace PirateGame
             if(Fight.Plan is WarshipPlan plan)
             {
                 var query=There(at);
-                if(!plan.Floor(query,out float deck)) return false;
+                if(!plan.Floor(query,out float deck,broken:Fight.BrokenStores)) return false;
                 height+=deck/up.y;
                 return true;
             }
             var local=There(new Vector3(at.x,height,at.z));
             if(Won && StairFloor(local,height,ref height)) return true;
+            if(local.z<Fight.QuarterFoot)
+            {
+                // Reproject the sloping stair as the two hulls roll.
+                height+=Fight.QuarterFloor(local.z)/up.y;
+                local=There(new Vector3(at.x,height,at.z));
+                height+=(Fight.QuarterFloor(local.z)-local.y)/up.y;
+            }
             return Fight.OpenDeck(local);
         }
     }

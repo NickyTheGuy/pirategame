@@ -54,7 +54,7 @@ namespace PirateGame
         bool meleeSuspended;
 
         static Vector3 LocalFlinch(Sailor player) =>
-            Quaternion.Euler(0,-player.Pose.Yaw,0)*player.Health.Flinch;
+            Quaternion.Euler(0,-player.Pose.Yaw,0)*CombatMotion.BoardingFlinch(player.Health);
 
         // Sample the actual posed blades once, after the watch, hires and
         // players have all moved. Audio and hitstop switches are independent.
@@ -71,7 +71,7 @@ namespace PirateGame
                     var guards=Range.Watch[fight.Ship];
                     var guns=GetComponent<GunView>();
                     for(int i=0;i<guards.Length;i++)
-                        if(Stabbing(guards[i].Action) && !guards[i].Health.Disabled)
+                        if((Stabbing(guards[i].Action) || Cutting(guards[i].Action)) && !guards[i].Health.Disabled)
                             guns.WatchModel(fight.Ship,i)?.TraceEdge(steel);
                 }
             }

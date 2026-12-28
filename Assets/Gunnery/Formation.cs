@@ -12,6 +12,13 @@ namespace PirateGame.Gunnery
             for (int i=3;i<Brigs.Length;i+=2) formation.Place(ref Brigs[i]);
         }
 
+        internal void ReleaseGrapple(int index)
+        {
+            ref var ship=ref Brigs[index];
+            ship.Boarded=false;
+            if(!Moored(index) && ship.Afloat(ship.SampleTime)) formation.Rejoin(ship);
+        }
+
         // Store the track by distance, so reducing sail or stopping never closes
         // up the column. A missing hull leaves its own slot open until it returns.
         sealed class Formation
@@ -62,6 +69,26 @@ namespace PirateGame.Gunnery
                 hull.Speed=guide.Speed;
                 hull.TurnRate=guide.Speed*Mathf.Lerp(a.Curvature,b.Curvature,t);
                 hull.SampleTime=guide.SampleTime;
+            }
+
+            // Blend the displaced berth into the recorded wake. Otherwise a
+            // released escort snaps back to its old station on the next tick.
+            public void Rejoin(PatrolBrig ship)
+            {
+                var station=ship;
+                Place(ref station);
+                var shift=ship.Position-station.Position;
+                float turn=Mathf.DeltaAngle(station.Heading,ship.Heading);
+                int lag=(int)(ship.HullIndex*Gap/Interval);
+                for(int j=0;j<trail.Length;j++)
+                {
+                    float distance=Mathf.Abs(j-lag)*Interval;
+                    float weight=Mathf.SmoothStep(1,0,Mathf.InverseLerp(Interval,Gap*.5f,distance));
+                    ref var knot=ref trail[(head+j)%trail.Length];
+                    knot.Position+=shift*weight;
+                    knot.Heading+=turn*weight;
+                }
+                if(lag==0) guide=ship;
             }
 
             public void Advance(PatrolRange range,PatrolPilot pilot,Sailing.State ship,bool alarm,float dt)

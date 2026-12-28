@@ -21,6 +21,7 @@ namespace PirateGame
                 Captain=1,CaptainPost=-1,Bridged=true };
             fight.Begin(Phase.Storm);
             ref var target=ref Range.Brigs[ship];
+            StrikeSails(ship);
             target.Boarded=true;
             target.Speed=target.TurnRate=0;
             target.SampleTime=sailing.Ship.Seconds;
@@ -29,6 +30,7 @@ namespace PirateGame
             stabs=new Strike[Range.Watch[ship].Length];
             attackers=new ulong[stabs.Length];
             defence=new Defender[stabs.Length];
+            BeginMorale(Range.Watch[ship]);
             for(int i=0;i<stabs.Length;i++) Range.Watch[ship][i].Health.Damage(100);
             System.Array.Clear(advance,0,advance.Length);
             foreach(var pair in crew)

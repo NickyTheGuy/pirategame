@@ -12,7 +12,7 @@ namespace PirateGame.Shipwright
 #pragma warning disable 0649
         [Serializable] class Book { public WarshipPlan[] plans; }
         [Serializable] internal struct Post { public Vector3 at; public int deck; public PatrolRange.WatchRole role; }
-        [Serializable] internal struct Gun { public Vector3 at; public int hand,side; public bool bow; public float scale; }
+        [Serializable] internal struct Gun { public Vector3 at; public int hand,side; public bool bow; public float scale; [NonSerialized] public int lane; }
         [Serializable] internal struct Stair
         {
             public float x,start,end,top,bottom;
@@ -44,6 +44,113 @@ namespace PirateGame.Shipwright
         internal Vector2[] sections;
         internal Deck waist;
         internal int firstRifle;
+        internal Vector3[] working;
+
+        // The same lane serves the muzzle and the return behind the axle.
+        // A clear spot at the rail alone can leave a musketeer in the heave.
+        static float LoadingGap(in Gun g,int lane,Vector3 feet)
+        {
+            float along=(g.at.x-feet.x)*g.side;
+            float across=(g.at.z-feet.z)*g.side*lane;
+            float end=(GunBattery.Reach+.72f)*g.scale+.59f;
+            float Gap(float from,float offset)
+            {
+                float x=along-Mathf.Clamp(along,from,end),z=across-offset;
+                return Mathf.Sqrt(x*x+z*z);
+            }
+            return Mathf.Min(Gap(-.1f,1.23f),Gap(end-1.4f,.65f));
+        }
+
+        void PlaceGunners()
+        {
+            working=new Vector3[guns.Length];
+            for(int i=0;i<guns.Length;i++)
+            {
+                var g=guns[i];
+                // Prefer the open side of the tackle. A musketeer often
+                // stands in just one of the two gaps beside a weather gun.
+                if(!g.bow)
+                {
+                    float Space(int side)
+                    {
+                        float gap=.85f;
+                        foreach(var man in posts)
+                        {
+                            if(man.role==PatrolRange.WatchRole.Gunner || Mathf.Abs(man.at.y-g.at.y+.79f*g.scale)>.5f) continue;
+                            gap=Mathf.Min(gap,LoadingGap(g,side,man.at));
+                        }
+                        foreach(var gun in guns)
+                        {
+                            if(gun.at==g.at || gun.side!=g.side || Mathf.Abs(gun.at.y-g.at.y)>.5f) continue;
+                            gap=Mathf.Min(gap,Mathf.Abs(g.at.z-g.side*side*1.23f-gun.at.z)-.92f);
+                        }
+                        return gap;
+                    }
+                    int side=g.at.z>0 ? g.side : -g.side;
+                    guns[i].lane=Space(-side)>Space(side)+.12f ? -side : side;
+                }
+            }
+            SpaceRiflemen();
+            for(int i=0;i<guns.Length;i++)
+            {
+                var g=guns[i];
+                var home=posts[g.hand].at;
+                home.x=g.side*Mathf.Abs(home.x);
+                if(g.bow) home=new Vector3(g.at.x,0,g.at.z-1.87f);
+                working[i]=home;
+                for(int k=0;k<=80;k++)
+                {
+                    int ring=(k+7)/8;
+                    float angle=k*Mathf.PI/4;
+                    var at=home+new Vector3(-g.side*Mathf.Cos(angle),0,Mathf.Sin(angle))*(ring*.14f);
+                    if(!Floor(at,out float y) || Mathf.Abs(y-at.y)>.01f) continue;
+                    bool clear=true;
+                    for(int j=0;j<posts.Length;j++)
+                    {
+                        if(posts[j].role==PatrolRange.WatchRole.Gunner || g.bow && j==1)continue;
+                        if(CharacterBody.Blocks(at,at,posts[j].at,.79f)){clear=false;break;}
+                    }
+                    if(!clear)continue;
+                    working[i]=at;
+                    break;
+                }
+            }
+        }
+
+        // Re-seat only overlapping fixed posts, on the same deck and beam.
+        // Do this once before both sides choose their mirrored gun stations.
+        void SpaceRiflemen()
+        {
+            bool Clear(Vector3 at)
+            {
+                foreach(var g in guns)
+                {
+                    if(g.bow || Mathf.Abs(at.y-g.at.y+.79f*g.scale)>.5f) continue;
+                    if(LoadingGap(g,g.lane,at)<.83f) return false;
+                    float depth=(g.at.x-at.x)*g.side;
+                    // Allow for the tackle on the unworked cheek as well.
+                    if(depth>-.4f && depth<2.66f && Mathf.Abs(g.at.z-at.z)<1.14f) return false;
+                }
+                return true;
+            }
+            for(int i=0;i<posts.Length;i++)
+            {
+                var post=posts[i];
+                if(post.role!=PatrolRange.WatchRole.Rifleman || Clear(post.at)) continue;
+                for(int k=0;k<20*32;k++)
+                {
+                    float angle=(k%32)*Mathf.PI/16;
+                    var at=post.at+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*(.17f*(1+k/32));
+                    if(at.x*post.at.x<=0 || !Clear(at) || !Floor(at,out float y) || Mathf.Abs(y-at.y)>.01f) continue;
+                    bool free=true;
+                    for(int j=0;j<posts.Length;j++)
+                        if(j!=i && CharacterBody.Blocks(at,at,posts[j].at,.83f)){free=false;break;}
+                    if(!free)continue;
+                    posts[i].at=at;
+                    break;
+                }
+            }
+        }
         internal float Rail => waist.Rail(gate);
         internal float Aisle => Mathf.Max(1.08f,Rail-2.62f);
         // The ship's berth only identifies the formation slot. Its actual
@@ -72,6 +179,7 @@ namespace PirateGame.Shipwright
             }
         }
         internal float Rise => Ocean.Level-water;
+        internal FleetSupport Support {get;private set;}
         internal float Span => Mathf.Max(2.2f,(Rise-Boarding.RailHeight)*1.65f+.65f);
         static WarshipPlan[] library;
         internal static WarshipPlan Get(int id)
@@ -83,8 +191,10 @@ namespace PirateGame.Shipwright
                 foreach(var p in JsonUtility.FromJson<Book>(Resources.Load<TextAsset>("Warships/Plans").text).plans)
                 {
                     library[p.code]=p;
+                    p.Support=new FleetSupport(p);
                     p.waist=Array.Find(p.decks,d=>d.id==1);
                     p.PlaceCrossings();
+                    p.PlaceGunners();
                     p.firstRifle=Array.FindIndex(p.posts,h=>h.role==PatrolRange.WatchRole.Rifleman);
                     p.sections=new Vector2[8];
                     for(int i=0;i<8;i++){
@@ -98,10 +208,11 @@ namespace PirateGame.Shipwright
 
         // Follow the nearest continuous floor. Repeated flights go down at
         // the same longitudinal position, so never choose by x/z alone.
-        internal bool Floor(Vector3 at,out float y,bool avoid=true)
+        internal bool Floor(Vector3 at,out float y,bool avoid=true,uint broken=0)
         {
             float gap=1.14f;
             y=0;
+            if(avoid && StorePlan.Navy(code).Blocks(at,at,broken)) return false;
             if(Mathf.Abs(at.z-gate)<.58f && Mathf.Abs(at.y)<.68f &&
                 Mathf.Abs(at.x)<Rail+.36f && Mathf.Abs(at.x)>Rail-1.4f) return true;
             foreach(var s in stairs)

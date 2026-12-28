@@ -7,6 +7,7 @@ namespace PirateGame.Shipwright
     internal sealed class FleetFit
     {
         internal readonly PirateHull Hull;
+        internal uint BrokenStores;
         internal readonly Part[] Parts;
         internal readonly PatrolBrig.Sail[] Damage=new PatrolBrig.Sail[2];
         internal readonly Vector3[,] Tears=new Vector3[2,4];

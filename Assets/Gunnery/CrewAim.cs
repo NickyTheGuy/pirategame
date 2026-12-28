@@ -32,6 +32,9 @@ namespace PirateGame.Gunnery
             ref var state = ref battery.Guns[gun];
             for (int i = 0; i < range.Brigs.Length; i++)
             {
+                // Don't let an automatic long gun start a chase while sightseeing.
+                // An alerted patrol and manual gunnery retain their usual rules.
+                if(range.Inspecting && !range.Engaged && !range.Moored(i))continue;
                 ref var brig = ref range.Brigs[i];
                 var delta = brig.Centre(start) - origin;
                 float distance = delta.magnitude;
@@ -122,7 +125,7 @@ namespace PirateGame.Gunnery
             forecast.Remaining = 0;
             forecast.Flying = false;
             if (!battery.Launch(forecast, gun, angles.x, angles.y, sea, Vector2.zero)) return false;
-            return forecast.Step(8, range) == material && forecast.Contact.Index == target
+            return forecast.Step(8, range.PreviewShot()) == material && forecast.Contact.Index == target
                 && range.Brigs[target].Afloat(forecast.Contact.Time);
         }
     }

@@ -11,36 +11,58 @@ public sealed class GarmentFlex : MonoBehaviour {
     public int LastFrame {get;private set;}=-1;
     public int GarmentCount {get;private set;}
     MasterBendDriver bends;
-    readonly List<(SkinnedMeshRenderer render,int index,int side,int stop)> keys=new();
+    // This driver owns the FlexL / FlexR channels. Group them by bend
+    // angle so unchanged stops need no renderer calls.
+    readonly List<(SkinnedMeshRenderer render,int index)>[,] keys=new List<(SkinnedMeshRenderer,int)>[2,7];
+    readonly List<SkinnedMeshRenderer> garments=new();
+    readonly List<Mesh> lastMesh=new();
     readonly float[,] values=new float[2,7];
     void Awake(){
         bends=GetComponent<MasterBendDriver>();
         foreach(var r in GetComponentsInChildren<SkinnedMeshRenderer>(true)){
-            var m=r.sharedMesh;int previous=keys.Count;
+            var m=r.sharedMesh;bool flex=false;
             for(int side=0;side<2;side++){
                 string prefix=side==0?"FlexL":"FlexR";
                 for(int i=1;i<stops.Length;i++){
                     int k=m.GetBlendShapeIndex(prefix+(int)stops[i]);
-                    if(k>=0)keys.Add((r,k,side,i));
+                    if(k<0)continue;
+                    (keys[side,i]??=new()).Add((r,k));
+                    flex=true;
                 }
             }
-            if(keys.Count!=previous)GarmentCount++;
+            if(!flex)continue;
+            garments.Add(r);
+            lastMesh.Add(null);
+            GarmentCount++;
         }
     }
+    void OnEnable(){
+        for(int i=0;i<garments.Count;i++)lastMesh[i]=null;
+    }
     void LateUpdate(){
+        // Wardrobe changes and near/far mesh swaps can reset weights.
+        bool refresh=false;
+        for(int i=0;i<garments.Count;i++){
+            var current=garments[i].sharedMesh;
+            if(current==lastMesh[i])continue;
+            lastMesh[i]=current;
+            refresh=true;
+        }
         for(int side=0;side<2;side++){
             var j=bends.Joints[side*6];
             float angle=Quaternion.Angle(j.SourceBind,j.Source.localRotation);
             for(int i=1;i<stops.Length;i++){
                 float t=Mathf.InverseLerp(stops[i-1],stops[i],angle);
                 if(i+1<stops.Length)t=Mathf.Min(t,1f-Mathf.InverseLerp(stops[i],stops[i+1],angle));
-                values[side,i]=t*100f;
+                float weight=t*100f;
+                if(!refresh && values[side,i]==weight)continue;
+                values[side,i]=weight;
+                var group=keys[side,i];
+                if(group==null)continue;
+                foreach(var k in group)
+                    if(Mathf.Abs(k.render.GetBlendShapeWeight(k.index)-weight)>.0001f)
+                        k.render.SetBlendShapeWeight(k.index,weight);
             }
-        }
-        foreach(var k in keys){
-            float weight=values[k.side,k.stop];
-            if(Mathf.Abs(k.render.GetBlendShapeWeight(k.index)-weight)>.0001f)
-                k.render.SetBlendShapeWeight(k.index,weight);
         }
         LastFrame=Time.frameCount;
     }

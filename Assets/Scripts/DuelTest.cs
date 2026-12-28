@@ -43,6 +43,66 @@ namespace PirateGame
                 }
                 Verify(contact.Outcome==expected && hits==1,$"Duel opening {edge} tick {tick} expected {expected}, got {contact.Outcome} x{hits}");
             }
+            // Exercise the input edge, including a change of direction
+            // between press and release. A sprint alone never attacks.
+            foreach(var walk in new[]{Vector2.zero,Vector2.left,Vector2.right,Vector2.up,Vector2.down,
+                new Vector2(1,1).normalized,new Vector2(-1,1).normalized,
+                new Vector2(1,-1).normalized,new Vector2(-1,-1).normalized})
+            foreach(bool sprint in new[]{false,true})
+            foreach(bool backhand in new[]{false,true})
+            {
+                Reset();
+                d.State.Player.Backhand=backhand;
+                var key=new Duel.Input { Round=d.State.Round, Sequence=++seq, Walk=walk, Sprint=sprint, Pitch=12 };
+                d.Submit(key);
+                Verify(d.State.Player.Phase==Duel.Action.Ready,"Duel movement without attack");
+                key.Sequence=++seq; key.Edge=Duel.Press.Attack; key.Attack=true;
+                d.Submit(key);
+                var expected=sprint && walk.y!=0 ? Duel.Move.Stab : backhand ? Duel.Move.Return : Duel.Move.Cut;
+                Verify(d.State.Player.Technique==expected && d.State.Player.Blows==1,"Duel attack selection");
+                Key(walk:-walk);
+                Verify(d.State.Player.Technique==expected && d.State.Player.Phase==Duel.Action.Strike,
+                    "Duel technique changed on release");
+            }
+            foreach(bool duck in new[]{false,true})
+            {
+                Reset();
+                d.Submit(new Duel.Input { Round=d.State.Round, Sequence=++seq, Edge=Duel.Press.Attack,
+                    Attack=true, Walk=Vector2.down, Sprint=true, Duck=duck });
+                d.State.Player.Age=Duel.Full;
+                d.Submit(new Duel.Input { Round=d.State.Round, Sequence=++seq });
+                Verify(d.State.Player.Charged && d.State.Player.Technique==(duck ? Duel.Move.Chop : Duel.Move.Stab),
+                    "Duel high charged strike");
+            }
+            // All three visual takes must coincide while the hit is live.
+            foreach(bool british in new[]{false,true})
+            foreach(var move in british ? new[]{Duel.Move.High,Duel.Move.Low,Duel.Move.Stock} :
+                new[]{Duel.Move.Cut,Duel.Move.Return,Duel.Move.Stab,Duel.Move.Chop})
+            {
+                var f=new Duel.Fighter { British=british, Technique=move, Active=.16f, End=.4f,
+                    Phase=Duel.Action.Strike, Aim=12, Yaw=21, Line=21 };
+                var target=new Duel.Fighter();
+                target.Health.MeleeHit(10,Vector3.forward);
+                target.Health.StepMelee(.08f,false);
+                Vector3 lastWind=default,lastFlinch=default;
+                for(int n=1;n<=CombatMotion.TakeCount;n++)
+                {
+                    f.Blows=n;
+                    f.Age=.07f;
+                    var wind=CombatMotion.DisplayBlade(f,true,default);
+                    var flinch=CombatMotion.DuelFlinch(target,f);
+                    Verify(n==1 || (wind.Grip-lastWind).magnitude>.003f && (flinch-lastFlinch).magnitude>.04f,
+                        "Duel repeated attack and reaction");
+                    lastWind=wind.Grip; lastFlinch=flinch;
+                    for(int j=0;j<=12;j++)
+                    {
+                        f.Age=Mathf.Lerp(f.Active,f.End,j/12f);
+                        var blade=Duel.Pose(f);
+                        var shown=CombatMotion.DisplayBlade(f,true,flinch);
+                        Verify(shown.Grip==blade.Grip && shown.Turn==blade.Turn,"Duel live blade drift");
+                    }
+                }
+            }
             Opening(49,Duel.Press.Defend,false,Duel.Result.Parried);
             Verify(d.State.Player.Energy==97 && d.State.Player.Counter>0,"Duel parry cost and counter");
             Opening(10,Duel.Press.Defend,true,Duel.Result.Block);

@@ -12,8 +12,7 @@ namespace PirateGame
         const string GrappleMessage="deck.grapple";
         Boarding fight;
         BoardingDeck crossing;
-        Vector2 startPosition;
-        float startHeading;
+        BoardingApproach approach;
         float[] advance=new float[Crew.Capacity];
         float[] nextCut=new float[Crew.Capacity];
         float[] thrust,fire;
@@ -30,8 +29,60 @@ namespace PirateGame
         int workers;
         PirateModel firstPerson;
         Mesh boardingArms;
-        internal Boarding ActionAboard => fight;
-        internal int InRangeSide => Playing && !BoardingActive && !Hull.Lost && Living()>=(gangways?.Hands ?? 2)-1 &&
+        // Sample once per frame, on the same smoothed voyage time as the hull.
+        // Only interpolate confirmed motion. A blocked carrier, a new phase or
+        // a lost packet must never let a client finish a throw on its own.
+        Boarding presented;
+        bool boardingMoving;
+        float boardingTransit;
+        internal Boarding ActionAboard => solo || !Playing ? fight : presented;
+
+        bool TimingBoarding => fight.Active && !fight.Bridged;
+        static uint ClockMillis => unchecked((uint)(long)(Time.realtimeSinceStartupAsDouble*1000));
+
+        // The transport's last reliable acknowledgement can predate the order.
+        // Measure the path used by the poses instead. Each client reads only
+        // its own echo, with the server's wait for the next snapshot removed.
+        void ReadBoardingTiming(FastBufferReader reader,int count,int local)
+        {
+            if(!TimingBoarding)
+            {
+                boardingTransit=0;
+                return;
+            }
+            if(local<0 || !reader.TryBeginRead(count*sizeof(uint))) return;
+            reader.Seek(reader.Position+local*sizeof(uint));
+            reader.ReadValueSafe(out uint sent);
+            uint elapsed=unchecked(ClockMillis-sent);
+            if(sent==0 || elapsed>1000) return;
+            // Spend at most one update of the smoothing buffer on transit.
+            float transit=Mathf.Min(.04f,.0005f*elapsed);
+            boardingTransit=Mathf.Lerp(boardingTransit,transit,.2f);
+        }
+
+        void PresentBoarding()
+        {
+            if(solo) return;
+            var last=presented;
+            presented=fight;
+            if(!boardingMoving || fight.Stage is not (Phase.Cast or Phase.Haul or Phase.Lay)) return;
+            float lag=Mathf.Clamp(sailing.Ship.Seconds-Sea.Time-boardingTransit,0,.08f);
+            float floor=last.Stage==fight.Stage && last.Ship==fight.Ship ? last.Clock : 0;
+            presented.Clock=Mathf.Clamp(fight.Clock-lag,Mathf.Min(floor,fight.Clock),fight.Clock);
+        }
+
+        // Both ends of the rigid plank follow the same sampled lift as the
+        // timber. Leave the walk to the handles and the server poses alone.
+        internal void PresentHire(int berth,ref WatchPose pose)
+        {
+            if(!solo && presented.Stage==Phase.Lay && presented.Clock>0 && pose.Action==TaskAtSea.Plank)
+                pose.Feet=presented.WorkPosition(presented.HirePost(berth));
+        }
+
+        Vector3 CaptainFeet(Vector3 feet) =>
+            !solo && presented.Stage==Phase.Lay && presented.Clock>0 && feet==CaptainAt
+                ? presented.CaptainPosition : feet;
+        internal int InRangeSide => Playing && PirateTier>=2 && !BoardingActive && !Hull.Lost && Living()>=(gangways?.Hands ?? 2)-1 &&
             Boarding.Find(sailing.Ship,Range,out var choice,gangways) ? choice.Side : 0;
         bool WorkingCaptain(ulong id) => fight.Paired && !fight.Bridged && !fight.Finished && id==fight.Captain;
 
@@ -51,13 +102,19 @@ namespace PirateGame
         internal bool AwaitingResult => fight.Active && fight.Stage!=Phase.Victory;
         int repairTeam;
         internal bool SaveShip => repairTeam!=0;
-        internal bool OnRepairs(int slot) => gangways==null && (repairTeam & (1<<slot))!=0;
+        internal bool OnRepairs(int slot) => gangways==null
+            ? (repairTeam & (1<<slot))!=0
+            : Watch.AssignedToRepairs(slot) && (Hull.NeedsBailing || FinishingPatch(slot));
+
+        bool FinishingPatch(int slot) => Watch.FinishingPatch(slot,Hull) && ShipPlanks>0;
 
         // Keep the same repairer for the entire trip. A second breach or a
         // rising bilge calls both hands back until the emergency is over.
         int RepairTeam(int available)
         {
-            if(Hull.Inflow<=0 && (!SaveShip || Hull.Water<=0)) return 0;
+            // An empty bucket and a trough can coincide mid-patch. Let the
+            // repairer seal the opening before releasing the crew to board.
+            if(!Hull.NeedsBailing && !(SaveShip && (FinishingPatch(0) || FinishingPatch(1)))) return 0;
             if(!fight.Bridged || fight.Finished || available!=3 || Hull.Leaks>=2 ||
                 Hull.Water>=HullDamage.Capacity*.4f || repairTeam==3) return available;
             if((available & repairTeam)!=0) return repairTeam;
@@ -74,7 +131,7 @@ namespace PirateGame
         // player can never release a line or start a second attack.
         void OrderGrapple()
         {
-            if(fight.Recalling) return;
+            if(fight.Recalling || OnJackal && !fight.Active) return;
             bool release=fight.Stage==Phase.Victory;
             if(solo) ApplyGrapple(LocalId,release);
             else if(network.IsConnectedClient)
@@ -101,7 +158,9 @@ namespace PirateGame
             return mask;
         }
 
-        bool ApplyGrapple(ulong id,bool release)
+        bool ApplyGrapple(ulong id,bool release) => (release || PirateTier>=2) && ResolveGrapple(id,release);
+
+        bool ResolveGrapple(ulong id,bool release)
         {
             if(!crew.TryGetValue(id,out var sailor) || sailor.Health.Disabled || Hull.Lost ||
                 Battery.Held(id)>=0) return false;
@@ -117,7 +176,7 @@ namespace PirateGame
             if(gangways!=null && Living()<gangways.Hands-1)
                 return Hint($"{gangways.Paths.Length} planks need {gangways.Hands} carriers. Hire at least {gangways.Hands-1} and take a rack.");
             if(!Boarding.Find(sailing.Ship,Range,out var choice,gangways))
-                return gangways!=null && Hint("Come alongside a live target. Align both ships until the hooks glow.");
+                return gangways!=null && Hint($"Come alongside a ship up to T{Mathf.Min(9,PirateTier+1)} with all sails down.");
             if(gangways!=null)
             {
                 if(!Muster(ref choice,sailor,id)) return false;
@@ -147,8 +206,7 @@ namespace PirateGame
             brig.Speed=brig.TurnRate=0;
             brig.SampleTime=sailing.Ship.Seconds;
             ref var ship=ref sailing.Ship;
-            startPosition=ship.Position;
-            startHeading=ship.Heading;
+            approach=new BoardingApproach(fight,ship,brig,Range.Moored(fight.Ship),gangways);
             ship.Setting=0;
             ship.Speed=ship.Wheel=ship.TurnRate=0;
             ship.Slide=default;
@@ -158,10 +216,11 @@ namespace PirateGame
                     entry.Value.Pose.Feet=entry.Value.BeforeHelm;
                 ReleaseSailor(entry.Key,entry.Value);
             }
-            Watch.Stop(Battery,Hull);
+            Watch.Stop(Battery,Hull,keepRepairs:true);
             System.Array.Clear(advance,0,advance.Length);
             System.Array.Clear(nextCut,0,nextCut.Length);
             var guards=Range.Watch[fight.Ship];
+            BeginMorale(guards);
             System.Array.Fill(opponent,-1);
             attackers=new ulong[guards.Length];
             AssignLanding(guards);
@@ -186,7 +245,7 @@ namespace PirateGame
                 fire[i]=ship.Seconds+1.2f+i*.14f;
             }
             repairTeam=0;
-            invasion=0;
+            invasion=controlTime=0;
             return true;
         }
 
@@ -194,13 +253,8 @@ namespace PirateGame
         {
             ref var ship=ref sailing.Ship;
             ship.Canvas=Mathf.MoveTowards(ship.Canvas,0,dt/Sailing.SetSailSeconds);
-            if(fight.Stage==Phase.Haul)
-            {
-                fight.Alongside(Range.Brigs[fight.Ship],out var centre,out var heading,gangways);
-                float ratio=Mathf.SmoothStep(0,1,fight.Progress);
-                ship.Position=Vector2.Lerp(startPosition,centre,ratio);
-                ship.Heading=Mathf.LerpAngle(startHeading,heading,ratio);
-            }
+            if(fight.Stage is Phase.Muster or Phase.Cast or Phase.Haul)
+                approach.Step(ref ship,ref Range.Brigs[fight.Ship],fight,SaveShip ? 0 : dt);
             Ocean.Step(ref ship,dt,Hull.Water/HullDamage.Capacity,Hull.Heel,sailing.Hull);
         }
 
@@ -212,6 +266,7 @@ namespace PirateGame
                 CastOff();
                 return;
             }
+            fight.BrokenStores=b.BrokenStores;
             var prior=crossing;
             crossing=new BoardingDeck(fight,AuthorityFrame,b,gangways);
             if(prior.Fight.Bridged)
@@ -221,12 +276,14 @@ namespace PirateGame
                 for(int i=0;i<Watch.Poses.Length;i++)
                     Watch.Poses[i].Feet=crossing.Carry(prior,Watch.Poses[i].Feet);
             }
-            if(gangways!=null) return;
-            workers=AvailableHands();
-            int next=RepairTeam(workers);
-            for(int i=0;i<Watch.Poses.Length;i++)
-                if(((next^repairTeam)&(1<<i))!=0 && advance[i]==0) Watch.Rejoin(i);
-            repairTeam=next;
+            if(gangways==null)
+            {
+                workers=AvailableHands();
+                int next=RepairTeam(workers);
+                for(int i=0;i<Watch.Poses.Length;i++)
+                    if(((next^repairTeam)&(1<<i))!=0 && advance[i]==0) Watch.Rejoin(i);
+                repairTeam=next;
+            }
             for(int i=0;i<Watch.Poses.Length;i++)
                 if(OnRepairs(i) || Watch.Poses[i].Health.Disabled || Watch.Poses[i].Aid.Target!=0)
                 {
@@ -241,15 +298,22 @@ namespace PirateGame
         {
             foreach(var sailor in crew.Values)
                 if(!sailor.Health.Dead && crossing.Away(sailor.Pose.Feet)) return false;
+            return HiresAboard();
+        }
+
+        bool HiresAboard()
+        {
             for(int i=0;i<Watch.Poses.Length;i++)
-                if(Watch.Poses[i].Recruit!=0 && !Watch.Poses[i].Health.Dead && (advance[i]>0 || crossing.Away(Watch.Poses[i].Feet))) return false;
+                if(Watch.Poses[i].Recruit!=0 && !Watch.Poses[i].Health.Dead && (gangways==null || BoardingParty(i)) &&
+                    (advance[i]>0 || crossing.Away(Watch.Poses[i].Feet))) return false;
             return true;
         }
 
         void CastOff()
         {
             if(fight.Stage==Phase.Victory) FinishCargo();
-            Range.Brigs[fight.Ship].Boarded=false;
+            if((fight.Stage==Phase.Defeat || fight.Routed) && !Hull.Lost) SettleBoardingLoss();
+            Range.ReleaseGrapple(fight.Ship);
             if(Range.Brigs[fight.Ship].Afloat(AuthorityFrame.Time)) Range.StandDownBoarders(fight.Ship);
             foreach(var entry in crew)
             {
@@ -257,7 +321,10 @@ namespace PirateGame
                 if(crossing.Away(sailor.Pose.Feet))
                     sailor.Pose.Feet=Vessel?.spawn ?? FreeSpawn(entry.Key,DeckLayout.Spawn(entry.Key));
                 if(gangways!=null)
-                    deckWalk=new PirateWalk(Vessel,sailor.Pose.Feet.y,Outfit);
+                {
+                    sailor.Walk=new PirateWalk(Vessel,sailor.Pose.Feet.y,Outfit);
+                    if(solo) deckWalk=sailor.Walk;
+                }
                 sailor.Motion.Crossing=default;
             }
             for(int i=0;i<Watch.Poses.Length;i++)
@@ -271,7 +338,7 @@ namespace PirateGame
                 hand.Action=TaskAtSea.Ready;
                 Watch.Rejoin(i);
             }
-            Watch.Stop(Battery,Hull);
+            Watch.Stop(Battery,Hull,keepRepairs:true);
             if(gangways!=null) System.Array.Clear(advance,0,advance.Length);
             fight=default;
             crossing=default;
@@ -291,7 +358,7 @@ namespace PirateGame
             if(gangways!=null)
             {
                 pose.Yaw=fight.CaptainFacing;
-                pose.Feet=Vector3.MoveTowards(pose.Feet,work,dt*3.35f);
+                pose.Feet=Vector3.MoveTowards(pose.Feet,ApproachPlank(pose.Feet,work),dt*3.35f);
                 sailor.Input=default;
                 return pose.Feet==work;
             }
@@ -310,10 +377,10 @@ namespace PirateGame
         // track the cast, then finish facing along the bridge for the rush.
         Vector3 CaptainView(Vector3 feet)
         {
-            float age=fight.Clock;
+            float age=ActionAboard.Clock;
             float height=EyeHeight,back=.08f,ahead=0;
             float yaw=90*fight.Side, tilt=34;
-            var work=CaptainAt;
+            var work=solo ? CaptainAt : presented.CaptainPosition;
             float pan=Mathf.Clamp((work.z-feet.z)*38,-68,68);
             yaw-=fight.Side*pan;
             if(fight.Stage==Phase.Muster)
@@ -383,9 +450,10 @@ namespace PirateGame
             }
             var model=local ? CaptainArms() : sailor.Figure?.Rig;
             if(model==null) return;
-            var feet=sailor.Pose.Feet;
-            bool moving=(feet-CaptainAt).sqrMagnitude>.025f;
-            var facing=Quaternion.Euler(0,moving && local ? command.Yaw : fight.CaptainFacing,0);
+            model.FleetRack=FleetRack(fight.CaptainPost);
+            var feet=CaptainFeet(sailor.Pose.Feet);
+            bool moving=(sailor.Pose.Feet-CaptainAt).sqrMagnitude>.025f;
+            var facing=Quaternion.Euler(0,moving && local ? command.Yaw : ActionAboard.CaptainFacing,0);
             var stride=feet-model.Root.position;
             if(local)
             {
@@ -396,8 +464,47 @@ namespace PirateGame
             else sailor.Model.SetPositionAndRotation(feet,facing);
             if(moving) model.MovePlayer(stride,false);
             else model.Pose(WorkAction,Sea.Time,Time.deltaTime,
-                actionStart:Sea.Time-fight.Clock);
+                actionStart:Sea.Time-ActionAboard.Clock);
             if(local) model.FrameSleeves(eyes.transform);
+        }
+
+        float controlTime;
+        // The waist is the contested deck. Gun crews below and the hands
+        // on raised decks survive when the ship strikes its colours.
+        bool StruckColours(Gunnery.PatrolRange.Watchman[] defenders,float dt)
+        {
+            if(!fight.Bridged || invasion==0) return false;
+            int initial=0,standing=0,aboard=0;
+            for(int i=0;i<defenders.Length;i++)
+            {
+                if(fight.Plan!=null && fight.Plan.posts[i].deck!=1) continue;
+                initial++;
+                if(!defenders[i].Health.Dead) standing++;
+            }
+            for(int i=0;i<Watch.Poses.Length;i++)
+            {
+                var p=Watch.Poses[i];
+                if(p.Recruit!=0 && !p.Health.Disabled && advance[i]>=1) aboard++;
+            }
+            bool led=false;
+            foreach(var sailor in crew.Values)
+            {
+                if(sailor.Health.Disabled || !crossing.Away(sailor.Pose.Feet) ||
+                    crossing.There(sailor.Pose.Feet).x*fight.Bank>fight.Beam-.35f) continue;
+                led=true;
+                aboard++;
+            }
+            // A party holding the near rail waits for a living captain's push.
+            // After a fall it can still secure the prize on its own.
+            if(initial==0 || aboard==0 || standing*3>initial || aboard<standing*2 ||
+                (!led && AnyPlayerStanding() && standing>0))
+            {
+                controlTime=0;
+                return false;
+            }
+            controlTime+=dt;
+            if(controlTime<3f) return false;
+            return true;
         }
 
         void StepBoarding(float dt)
@@ -408,25 +515,39 @@ namespace PirateGame
             {
                 ref var guard=ref guards[i];
                 if(!guard.Health.Staggered) continue;
-                guard.Action=TaskAtSea.Stunned;
+                if(guard.Action!=TaskAtSea.Surrender) guard.Action=TaskAtSea.Stunned;
                 ShoveGuard(i,guard.Health.Step(dt));
+            }
+            if(fight.Stage==Phase.Retreat)
+            {
+                fight.Clock+=dt;
+                Defend(dt);
+                StepRetreat();
+                return;
             }
             if(!fight.Finished)
             {
-                Defend(dt);
-                bool pirates=Living()!=0, british=false;
-                foreach(var sailor in crew.Values) pirates|=!sailor.Health.Dead;
-                foreach(var hand in guards) british|=!hand.Health.Dead;
-                // A finishing pistol shot during the haul still lets the
-                // hands secure both lines and land the plank before celebrating.
-                if(!pirates || !british && fight.Bridged)
+                // Resolve a final cut or shot before the next defending volley.
+                fight.EnemyMorale=System.Array.Exists(guards,g=>g.Combatant) ?
+                    MoralePercent(EnemyLosses(guards)-initialEnemyLosses,enemyLimit) : (byte)0;
+                if(fight.Bridged && (fight.EnemyMorale==0 || StruckColours(guards,dt)))
                 {
-                    if(!british && !pirates) { CastOff(); return; }
-                    fight.Begin(pirates ? Phase.Victory : Phase.Defeat,Boarding.CheerSeconds);
-                    if(pirates) BeginCargo();
-                    else
-                        for(int i=0;i<guards.Length;i++)
-                            if(!guards[i].Health.Dead) guards[i].Action=TaskAtSea.Cheer;
+                    if(Living()==0 && !AnyPlayerStanding()) { CastOff(); return; }
+                    EndBoardingFight(true);
+                    return;
+                }
+                if(bladeTest && fight.Bridged) StageBlades();
+                else Defend(dt);
+                CountPirates();
+                fight.PirateMorale=MoralePercent(pirateLosses,pirateLimit);
+                if(fight.Bridged && fight.PirateMorale==0)
+                {
+                    BreakRanks();
+                    return;
+                }
+                if(Living()==0 && !AnyPlayerStanding())
+                {
+                    EndBoardingFight(false);
                     return;
                 }
             }
@@ -456,6 +577,7 @@ namespace PirateGame
             for(int i=0;i<Watch.Poses.Length;i++)
             {
                 if(!Carrier(i)) continue;
+                if(OnRepairs(i)) return;
                 ref var p=ref Watch.Poses[i];
                 if(p.Health.Disabled || (p.Feet-WorkAt(PostFor(i))).sqrMagnitude>.025f)
                     ready=false;
@@ -492,8 +614,7 @@ namespace PirateGame
             }
             else if(fight.Stage==Phase.Cast && fight.Progress>=1)
             {
-                fight.Alongside(Range.Brigs[fight.Ship],out var end,out _,gangways);
-                fight.Begin(Phase.Haul,Mathf.Clamp((startPosition-end).magnitude/1.65f,2.5f,8));
+                fight.Begin(Phase.Haul,approach.HaulSeconds);
             }
             else if(fight.Stage==Phase.Haul && fight.Progress>=1)
             {
@@ -503,13 +624,14 @@ namespace PirateGame
             else if(fight.Stage==Phase.Lay && fight.Progress>=1)
             {
                 fight.Bridged=true;
+                SendBoarders();
                 fight.Begin(Phase.Storm);
             }
         }
 
         internal bool HomeForRepair(int i,float dt)
         {
-            if(fight.Stage==Phase.Victory) return RecallPorter(i,dt);
+            if(fight.Stage==Phase.Victory && advance[i]>0) return RecallPorter(i,dt);
             if(advance[i]<=0) return true;
             ref var p=ref Watch.Poses[i];
             if(advance[i]>=1)
@@ -530,12 +652,12 @@ namespace PirateGame
         {
             ref var p=ref Watch.Poses[i];
             Vector3 d=goal-p.Feet;
-            if(!OnJackal && fight.Stage==Phase.Victory)
+            if(!OnJackal && (fight.Stage==Phase.Victory || fight.Stage==Phase.Retreat || p.Aid.Target!=0))
             {
                 if(d.sqrMagnitude<.0025f) { p.Feet=goal; return false; }
                 p.Facing=Bearing(d);
                 p.Action=TaskAtSea.Walk;
-                p.Feet=Vector3.MoveTowards(p.Feet,goal,dt*3.35f);
+                p.Feet=Vector3.MoveTowards(p.Feet,goal,dt*(sprint ? CrewWatch.SprintSpeed : 3.35f));
                 return true;
             }
             if(d.sqrMagnitude<.0025f && (p.Feet==goal || !Blocked(CrewWatch.Id(i),p.Feet,goal)))
@@ -555,6 +677,12 @@ namespace PirateGame
         internal void BoardingDuty(int i,float dt)
         {
             ref var p=ref Watch.Poses[i];
+            if(fight.Stage==Phase.Defeat) return;
+            if(fight.Stage==Phase.Retreat)
+            {
+                if(HomeForRepair(i,dt) && OnJackal) GiveWay(i,ref p,dt);
+                return;
+            }
             if(fight.Stage==Phase.Victory)
             {
                 if(!fight.Recalling && fight.Clock<Boarding.CheerSeconds) p.Action=TaskAtSea.Cheer;
@@ -565,8 +693,14 @@ namespace PirateGame
             int post=PostFor(i);
             if(fight.Bridged)
             {
+                if(bladeTest) return;
                 if(advance[i]>=1) Attack(i,dt);
-                else if(post%2==0 || fight.Paired || fight.Clock>.62f) Cross(i,dt,sprint:true);
+                else
+                {
+                    float delay=post%2==0 || fight.Paired ? 0 : .62f;
+                    if(gangways!=null) delay+=post/gangways.Hands*1.08f;
+                    if(fight.Clock>=delay) Cross(i,dt,sprint:true);
+                }
                 return;
             }
             var work=fight.WorkPosition(post);
@@ -628,7 +762,7 @@ namespace PirateGame
 
         Vector3 CrossingPoint(int i,float t,float lateral)
         {
-            if(gangways!=null) return FleetPoint(i,t,lateral);
+            if(gangways!=null) return FleetPoint(i,t,lateral,0,out _);
             float lane=LaneOffset(i);
             float edge=Mathf.Sign(lane);
             var start=new Vector3(1.45f*fight.Side,0,Boarding.Lane+edge*.9f);

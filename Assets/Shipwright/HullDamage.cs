@@ -106,6 +106,7 @@ namespace PirateGame.Shipwright
             }
         }
         public bool Lost => Water >= Capacity;
+        internal bool NeedsBailing => Water > 0 || Inflow > 0;
 
         readonly HashSet<ulong> impacts = new();
         readonly Dictionary<ulong, float> strokes = new();

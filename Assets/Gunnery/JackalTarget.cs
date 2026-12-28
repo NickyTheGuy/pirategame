@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PirateGame.Shipwright;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -6,12 +7,14 @@ namespace PirateGame.Gunnery
 {
     // Keep the query mesh at deck origin, like the British targets. Sweep both
     // ends in their own deck frames so the hull can roll into a passing shot.
-    internal sealed class JackalTarget : IShotTarget
+    internal sealed class JackalTarget : ILiveShotTarget
     {
         const int Planks = 11, Spars = 12, Fittings = 14;
         internal const int Cloth = 13;
         internal const int PistolMask = (1<<Planks)|(1<<Spars)|(1<<Cloth)|(1<<Fittings);
         readonly PhysicsScene geometry;
+        internal bool HullCover(Vector3 eye,Vector3 aim,out RaycastHit hit,float reach) =>
+            geometry.Raycast(eye,aim,out hit,reach,PistolMask,QueryTriggerInteraction.Ignore);
         internal delegate void CrewQuery(ref CharacterSweep shot);
         internal CrewQuery CheckCrew;
         readonly Transform[] folds = new Transform[2];
@@ -28,12 +31,33 @@ namespace PirateGame.Gunnery
         internal Mesh Surface(int i) => surfaces[i];
         internal PatrolBrig.Sail State(int i) => Outfit?.Damage[i] ?? damage[i];
         GameObject jackal, fitted;
-        readonly MeshCollider[] fittedCloth=new MeshCollider[2];
+        readonly List<(MeshCollider cloth,int group,float foot)> fittedCloth=new();
+        internal int Panels=>fittedCloth.Count;
+        internal float PanelScale=>hoist;
+        void ReleaseCloth()
+        {
+            foreach(var panel in fittedCloth)
+                if(panel.cloth) Object.Destroy(panel.cloth.sharedMesh);
+            fittedCloth.Clear();
+        }
         internal FleetFit Outfit { get; private set; }
+        uint jackalStores;
+        internal uint BrokenStores
+        {
+            get => Outfit?.BrokenStores ?? jackalStores;
+            set
+            {
+                if(Outfit==null) jackalStores=value;
+                else Outfit.BrokenStores=value;
+            }
+        }
+        internal StorePlan Stores => StorePlan.Pirate(Outfit?.Hull.tier ?? 1);
         internal bool Fitted(int i) => Outfit==null ? folds[i].gameObject.activeSelf : Outfit.Sail(i)!=Part.Empty;
 
-        internal void Change(FleetFit fit,Mesh[] probes)
+        internal void Change(FleetFit fit,DockModel model)
         {
+            ReleaseCloth();
+            hoist=-1;
             if(fitted)
             {
                 fitted.SetActive(false);
@@ -46,13 +70,41 @@ namespace PirateGame.Gunnery
             {
                 fitted=new GameObject("Fitted hull target");
                 SceneManager.MoveGameObjectToScene(fitted,jackal.scene);
-                for(int i=0;i<4;i++)
+                MeshCollider Surface(Mesh mesh,int layer)
                 {
-                    var piece=new GameObject("Target "+i) {layer=i==0 ? Planks : i==1 ? Fittings : Cloth};
+                    var piece=new GameObject(mesh.name) {layer=layer};
                     piece.transform.SetParent(fitted.transform,false);
                     var collider=piece.AddComponent<MeshCollider>();
-                    collider.sharedMesh=probes[i];
-                    if(i>=2) fittedCloth[i-2]=collider;
+                    collider.sharedMesh=mesh;
+                    return collider;
+                }
+                Surface(model.Probes[0],Planks);
+                Surface(model.Probes[1],Fittings);
+                // Split the two damage groups at the original panel boundaries.
+                // Transform the colliders instead of cooking them every frame.
+                for(int i=0;i<2;i++)
+                {
+                    var source=model.Probes[i+2];
+                    var points=source.vertices;
+                    var indices=source.triangles;
+                    int start=0;
+                    foreach(var panel in model.Rig.Sails)
+                    {
+                        if(panel.group!=i) continue;
+                        var cloth=new Mesh {name=source.name+" sail "+start,indexFormat=source.indexFormat};
+                        int lo=int.MaxValue,hi=0;
+                        for(int j=start;j<start+panel.indices;j++){
+                            lo=Mathf.Min(lo,indices[j]);hi=Mathf.Max(hi,indices[j]);
+                        }
+                        if(panel.offset!=0)
+                            for(int j=lo;j<=hi;j++)points[j].y=points[j].y*panel.scale+panel.offset;
+                        cloth.SetVertices(points,lo,hi-lo+1);
+                        for(int j=start;j<start+panel.indices;j++) indices[j]-=lo;
+                        cloth.SetTriangles(indices,start,panel.indices,0);
+                        fittedCloth.Add((Surface(cloth,Cloth),i,panel.foot));
+                        start+=panel.indices;
+                    }
+                    if(start!=indices.Length) throw new System.InvalidOperationException("Sail bindings");
                 }
                 UpdateCanvas();
             }
@@ -60,7 +112,7 @@ namespace PirateGame.Gunnery
         }
         internal void UpdateCanvas()
         {
-            for(int i=0;i<2;i++) fittedCloth[i].enabled=Health(i)>0;
+            foreach(var p in fittedCloth) p.cloth.enabled=Health(p.group)>0;
         }
         internal bool NearMast(Vector3 p)
         {
@@ -76,10 +128,11 @@ namespace PirateGame.Gunnery
         int Installed => (Fitted(0) ? 1:0)+(Fitted(1) ? 1:0);
         internal static bool Near(Vector3 p) => Mathf.Abs(p.y)<.03f && p.sqrMagnitude<2.5f*2.5f;
 
+        internal const float RepairSeconds=4;
         internal void Repair(Inventory stores,bool working,float dt)
         {
             if (!working || !Damaged || stores.SupplyCount(Item.Linen)==0) { Progress=0; return; }
-            Progress+=dt/4f;
+            Progress+=dt/RepairSeconds;
             if (Progress<1) return;
             for (int i=0;i<2;i++)
                 if (Fitted(i) && State(i).Hits>0)
@@ -96,6 +149,12 @@ namespace PirateGame.Gunnery
 
         internal void Sync(int i,PatrolBrig.Sail state)
         {
+            if(Outfit!=null)
+            {
+                Outfit.Damage[i]=state;
+                UpdateCanvas();
+                return;
+            }
             if (sails[i].sharedMesh && damage[i].Matches(state)) return;
             if (state.Health==0 && damage[i].Matches(state)) return;
             damage[i]=state;
@@ -131,6 +190,7 @@ namespace PirateGame.Gunnery
         {
             Progress=0;
             if(Outfit!=null) Change(null,null);
+            jackalStores=0;
             Fit(new Refit());
             Sync(0,default);
             Sync(1,default);
@@ -138,11 +198,16 @@ namespace PirateGame.Gunnery
 
         internal void Close()
         {
+            ReleaseCloth();
+            Cover.Close();
             foreach(var mesh in surfaces) Object.Destroy(mesh);
         }
 
+        internal readonly StoreCover Cover;
+
         internal JackalTarget(Scene scene)
         {
+            Cover=new StoreCover(scene);
             geometry = scene.GetPhysicsScene();
             var root = ShipFittings.Jackal();
             jackal=root.gameObject;
@@ -188,11 +253,17 @@ namespace PirateGame.Gunnery
         {
             previous = before;
             current = after;
-            if(Outfit!=null) return;
             float height = ShipFittings.Hoist(canvas);
             if (hoist == height) return;
             hoist = height;
-            foreach (var fold in folds) fold.localScale = new Vector3(1,height,1);
+            if(Outfit==null)
+                foreach (var fold in folds) fold.localScale = new Vector3(1,height,1);
+            else foreach(var p in fittedCloth)
+            {
+                var t=p.cloth.transform;
+                t.localScale=new Vector3(1,height,1);
+                t.localPosition=Vector3.up*(p.foot*(1-height));
+            }
             Physics.SyncTransforms();
         }
 
@@ -204,6 +275,11 @@ namespace PirateGame.Gunnery
         }
 
         static Vector3 Local(Pose pose, Vector3 world) => Quaternion.Inverse(pose.rotation)*(world-pose.position);
+
+        public void BreakStores(Vector3 a,Vector3 b,float start,float end)
+        {
+            BrokenStores=Cover.Smash(Stores,BrokenStores,Local(At(start),a),Local(At(end),b));
+        }
 
         public bool Sweep(Vector3 a, Vector3 b, float start, float end, out PatrolRange.Contact contact)
         {
@@ -227,12 +303,20 @@ namespace PirateGame.Gunnery
             var pose = At(time);
             int layer = hit.collider.gameObject.layer;
             contact = new PatrolRange.Contact {
-                Panel = hit.collider==sails[1] || hit.collider==fittedCloth[1] ? 1 : 0,
+                Panel = hit.collider==sails[1] ? 1 : 0,
                 Kind = layer == Planks ? GunCycle.Impact.Wood :
                     layer == Cloth ? GunCycle.Impact.Canvas : GunCycle.Impact.Spar,
                 Mark = new PatrolBrig.Mark { Point=hit.point, Normal=hit.normal },
                 Time=time, Point=pose.position+pose.rotation*hit.point, Normal=pose.rotation*hit.normal
             };
+            if(layer==Cloth && Outfit!=null)
+                foreach(var panel in fittedCloth)
+                    if(panel.cloth==hit.collider)
+                    {
+                        contact.Panel=panel.group;
+                        contact.Mark.Point=hit.transform.InverseTransformPoint(hit.point);
+                        break;
+                    }
             return true;
         }
     }

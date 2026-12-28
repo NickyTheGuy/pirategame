@@ -13,6 +13,7 @@ namespace PirateGame.Gunnery
         };
         internal readonly WarshipModel[] Ships=new WarshipModel[PatrolBrig.Count];
         readonly GameObject[] probes=new GameObject[PatrolBrig.Count];
+        readonly MeshCollider[,] warshipCloth=new MeshCollider[PatrolBrig.Count,4];
         int waitingForHook=-1;
         bool deployed;
         internal int Orders(int slot,int generation)
@@ -32,7 +33,9 @@ namespace PirateGame.Gunnery
                 int id=i==chosen ? code : Orders(i,0);
                 if(Brigs[i].Code==id) continue;
                 Brigs[i].Commission(i,id);
+                for(int p=0;p<6;p++) Brigs[i].SetCloth(p,default);
                 Muster(i);
+                Sync(i);
             }
             if(!bridge || chosen<0) return;
             ref var b=ref Brigs[chosen];
@@ -63,6 +66,7 @@ namespace PirateGame.Gunnery
                 }
                 Object.Destroy(probes[i]);
                 probes[i]=null;
+                warshipCloth[i,1]=warshipCloth[i,3]=null;
             }
             Ships[i]?.Dispose();
             Ships[i]=null;
@@ -84,7 +88,12 @@ namespace PirateGame.Gunnery
                 var surface=root.AddComponent<MeshCollider>();
                 surface.sharedMesh=m.Probes[k];
                 if(k==0) hull.Add(surface);
-                if(k>=2) panels.Add(surface,k==3 ? 1 : 3);
+                if(k>=2)
+                {
+                    int panel=k==3 ? 1 : 3;
+                    panels.Add(surface,panel);
+                    warshipCloth[i,panel]=surface;
+                }
             }
         }
 
@@ -101,6 +110,7 @@ namespace PirateGame.Gunnery
             var crew=Watch[index]=new Watchman[n];
             Lines[index]=new RifleLine(p.firstRifle,n);
             patrolPaths[index]=new CrewPath[n];
+            gunRoutes[index]=new GunRoute[n];
             for(int i=0;i<n;i++)
             {
                 var post=p.posts[i];
@@ -108,6 +118,27 @@ namespace PirateGame.Gunnery
                     Facing=(short)(i==0 ? 0 : post.at.x<0 ? -90 : 90),
                     Weapon=Firearm(post.role==WatchRole.Rifleman,Brigs[index].Grade)};
             }
+        }
+
+        // The two bow chasers share a deck on the galliot. A shipwright
+        // helps with the starboard piece without changing the commissioned roster.
+        static int HandAt(WarshipPlan.Gun g) => g.bow && g.side>0 ? 1 : g.hand;
+
+        internal int Serving(PatrolBattery battery,int gun)
+        {
+            var plan=Brigs[2*PatrolBattery.Tier(gun)+1].Plan;
+            if(plan==null) return Gunner(gun);
+            uint port=battery.Guns[gun].Turn;
+            if(port>=plan.guns.Length || plan.guns[port].side!=PatrolBattery.Side(gun)) return -1;
+            return HandAt(plan.guns[port]);
+        }
+
+        internal GunLoading Loading(PatrolBattery battery,int gun)
+        {
+            var plan=Brigs[2*PatrolBattery.Tier(gun)+1].Plan;
+            ref var state=ref battery.Guns[gun];
+            return plan!=null && state.Turn<plan.guns.Length
+                ? GunLoading.Naval(plan.guns[state.Turn],state) : GunLoading.British(battery,gun);
         }
 
         // A rolling broadside has a bounded number of concurrent shots.
@@ -130,11 +161,161 @@ namespace PirateGame.Gunnery
                 var g=plan.guns[i];
                 if(g.side!=side) continue;
                 int at=k++;
-                if(at%n!=first || Watch[ship][g.hand].Health.Disabled) continue;
+                if(at%n!=first || !Watch[ship][HandAt(g)].Available) continue;
                 if(station<0) station=i;
                 if(at==pick){station=i;break;}
             }
             return station>=0;
+        }
+
+        // Plot short detours on this deck only. The two guns of a pair are
+        // on opposite beams. A blocked path must never jump a stair or mast.
+        struct GunRoute
+        {
+            internal Vector3 goal;
+            internal float retry;
+            internal System.Collections.Generic.List<Vector3> path;
+        }
+        readonly GunRoute[][] gunRoutes=new GunRoute[PatrolBrig.Count][];
+        const int Width=65, Depth=67, Cells=Width*Depth;
+        const float Pitch=.23f;
+        readonly int[] viaGun=new int[Cells],openGun=new int[Cells];
+        static readonly int[] Steps={1,-1,Width,-Width};
+
+        void WalkGunDeck(int ship,int slot,Vector3 from,Vector3 goal,float dt)
+        {
+            ref var r=ref gunRoutes[ship][slot];
+            var path=r.path??=new System.Collections.Generic.List<Vector3>();
+            if(goal!=r.goal)
+            {
+                path.Clear();
+                r.goal=goal;
+                r.retry=0;
+            }
+            if(path.Count==0)
+            {
+                if((r.retry-=dt)>0) return;
+                PathToGun(ship,slot,from,goal,path);
+                if(path.Count==0){r.retry=.47f;return;}
+            }
+            int k=path.Count-1;
+            var dest=Vector3.MoveTowards(from,path[k],CrewWatch.SprintSpeed*dt);
+            if(dest==from){path.RemoveAt(k);return;}
+            if(!Move(ship,slot,dest))
+            {
+                path.Clear();
+                r.retry=.21f;
+                return;
+            }
+            if(dest==path[k]) path.RemoveAt(k);
+        }
+
+        void PathToGun(int ship,int slot,Vector3 from,Vector3 goal,System.Collections.Generic.List<Vector3> path)
+        {
+            var line=Watch[ship];
+            var plan=Brigs[ship].Plan;
+            var stores=StorePlan.Navy(Brigs[ship].Code);
+            uint broken=Brigs[ship].BrokenStores;
+            // Centre the search on the crossing. Anchor the first cell to
+            // the feet so the first step cannot clip a corner on a mast.
+            int col=Width/2+Mathf.RoundToInt(from.x/Pitch);
+            int row=Depth/2+Mathf.RoundToInt((from.z-goal.z)*.5f/Pitch);
+            row=Mathf.Clamp(row,1,Depth-2);
+            var o=from-new Vector3(col*Pitch,0,row*Pitch);
+            Vector3 Cell(int k)=>o+new Vector3(k%Width*Pitch,0,k/Width*Pitch);
+            int source=col+Width*row;
+            System.Array.Fill(viaGun,-1);
+            // Block only nearby live bodies, using the same spacing as Move.
+            for(int i=0;i<line.Length;i++)
+            {
+                if(i==slot || line[i].Health.Dead) continue;
+                var p=BodyAt(line[i]);
+                if(Mathf.Abs(p.y-from.y)>1.8f) continue;
+                int x=Mathf.RoundToInt((p.x-o.x)/Pitch),z=Mathf.RoundToInt((p.z-o.z)/Pitch);
+                for(int a=Mathf.Max(0,z-3);a<=Mathf.Min(z+3,Depth-1);a++)
+                for(int b=Mathf.Max(0,x-3);b<=Mathf.Min(x+3,Width-1);b++)
+                {
+                    int at=a*Width+b;
+                    if(CharacterBody.Blocks(Cell(at),Cell(at),p,.68f)) viaGun[at]=-2;
+                }
+            }
+            viaGun[source]=source;
+            int start=0,end=0,last=-1;
+            openGun[end++]=source;
+            while(start<end)
+            {
+                int k=openGun[start++];
+                if((Cell(k)-goal).sqrMagnitude<.27f*.27f){last=k;break;}
+                foreach(int step in Steps)
+                {
+                    int j=k+step;
+                    if(j<0 || j>=Cells || viaGun[j]!=-1 || Mathf.Abs(k%Width-j%Width)>1) continue;
+                    if(!plan.Floor(Cell(j),out float y,broken:broken) || Mathf.Abs(y-from.y)>.02f)
+                    {viaGun[j]=-2;continue;}
+                    if(stores.Blocks(Cell(k),Cell(j),broken)) continue;
+                    viaGun[j]=k;
+                    openGun[end++]=j;
+                }
+            }
+            if(last<0) return;
+            if(plan.Floor(goal,out float floor,broken:broken) && Mathf.Abs(floor-from.y)<.02f) path.Add(goal);
+            for(int k=last;k!=source;k=viaGun[k])
+                if(k==last || path.Count==0 ||
+                    Vector3.Cross(Cell(k)-Cell(viaGun[k]),path[path.Count-1]-Cell(k)).sqrMagnitude>.00001f)
+                    path.Add(Cell(k));
+        }
+
+        void ServePorts(int index,WarshipPlan p,float dt,bool fighting)
+        {
+            int lane=index/2;
+            var crew=Watch[index];
+            var order=Lines[index];
+            int start=PatrolBattery.Start(lane),end=PatrolBattery.Start(lane+1);
+            // Turn is the same physical port used by the shot, shader and clients.
+            // Do not let the next round rotate a channel until its push is over.
+            if(fighting)
+                for(int i=start;i<end;i++)
+                {
+                    ref var s=ref watchBattery.Guns[i];
+                    if(s.Ready && NavalPort(i,out int port,s.Shot)) s.Turn=(uint)port;
+                }
+            for(int port=0;port<p.guns.Length;port++)
+            {
+                var g=p.guns[port];
+                int j=HandAt(g);
+                ref var h=ref crew[j];
+                if(h.Health.Disabled) continue;
+                int prior=h.Gun;
+                bool busy=prior>=0 && !watchBattery.Guns[prior].Ready;
+                if(!fighting && !busy){h.Gun=-1;continue;}
+                int side=g.bow ? g.side : fighting ? WorkingSide(order,prior,watchBattery,h.Feet.x)
+                    : PatrolBattery.Side(prior);
+                if(side!=g.side) continue;
+                var goal=p.working[port];
+                var before=h.Feet;
+                if((goal-before).sqrMagnitude>.09f)
+                {
+                    WalkGunDeck(index,j,before,goal,dt);
+                }
+                var walk=h.Feet-before;
+                h.Gun=-1;
+                h.Action=TaskAtSea.Ready;
+                h.Facing=(short)(g.bow ? 0 : side*90);
+                if(walk.sqrMagnitude>.00001f)
+                {
+                    h.Action=TaskAtSea.Walk;
+                    h.Facing=(short)Mathf.RoundToInt(Mathf.Atan2(walk.x,walk.z)*Mathf.Rad2Deg);
+                }
+                if((h.Feet-goal).sqrMagnitude>.32f*.32f) continue;
+                for(int i=start;i<end;i++)
+                {
+                    if(PatrolBattery.Side(i)!=side || Serving(watchBattery,i)!=j) continue;
+                    h.Gun=(sbyte)i;
+                    h.Action=TaskAtSea.Gun;
+                    h.Facing=(short)((g.bow ? 0 : side*90)+watchBattery.Guns[i].Traverse);
+                    break;
+                }
+            }
         }
 
         void SailWatch(int index,WarshipPlan p,Vector2 delta,float across,float now,float dt)
@@ -147,14 +328,16 @@ namespace PirateGame.Gunnery
             for(int j=0;j<crew.Length;j++)
             {
                 ref var h=ref crew[j];
+                if(h.Action==TaskAtSea.Surrender) continue;
                 h.Reaction.Step(dt);
                 if(h.Health.Disabled)
                 {
+                    h.Gun=-1;
                     if(!ship.Boarded || !h.Health.Staggered)
                         Move(index,j,h.Feet+h.Health.Step(dt));
                     continue;
                 }
-                if(ship.Boarded) continue;
+                if(ship.Boarded){h.Gun=-1;continue;}
                 h.Health.StepMelee(dt,false);
                 if(!h.Rifle){h.Action=TaskAtSea.Ready;continue;}
                 bool loading=h.FiredAt>0 && now-h.FiredAt<h.ReloadSeconds;
@@ -168,6 +351,8 @@ namespace PirateGame.Gunnery
                     h.Elevation=0;
                 }
             }
+            if(index%2==1 && watchBattery!=null && !ship.Boarded && ship.Afloat(now))
+                ServePorts(index,p,dt,Engaged && !mooredDrill);
         }
     }
 }

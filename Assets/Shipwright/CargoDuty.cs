@@ -53,13 +53,15 @@ namespace PirateGame
             return null;
         }
 
+        bool NeededBelow(int i) => Hull.Inflow>0 || Hull.Water>0 && Watch.AssignedToRepairs(i);
+
         // One hand approaches at a time. The box stays available to players
         // until the hand actually lifts it and reserves the free shelf.
         internal bool FetchDeckLoad(int i,float dt)
         {
             ref var trip=ref trips[i];
             if(cargo.Load(CrewWatch.Id(i))!=null) return false;
-            if(trip.AfterCastOff!=0 || Hull.Lost || Hull.Inflow>0 ||
+            if(trip.AfterCastOff!=0 || Hull.Lost || NeededBelow(i) ||
                 fight.Active && (fight.Stage!=Boarding.Phase.Victory || fight.Recalling || SaveShip ||
                     fight.Clock<Boarding.CheerSeconds || advance[i]!=0 || trip.Goal!=Stop.Board))
             {
@@ -212,7 +214,7 @@ namespace PirateGame
                 EndDelivery(i);
                 return false;
             }
-            if(Hull.Inflow>0 || trip.Goal==Stop.Board)
+            if(NeededBelow(i) || trip.Goal==Stop.Board)
             {
                 StopDelivery(i);
                 return false;
@@ -293,6 +295,18 @@ namespace PirateGame
                 TurnHome(i);
             }
             if(trip.Pause>0) { trip.Pause-=dt; return; }
+            if(passage!=null && advance[i]>=1 && trip.Goal is Stop.Gate or Stop.Entry)
+            {
+                var here=crossing.There(p.Feet);
+                if(Mathf.Abs(here.y)>.12f)
+                {
+                    FollowPrize(i,here,fight.Entry,dt);
+                    return;
+                }
+            }
+            // When the melee ends at the landing, give a returning captain
+            // room to get between the two empty-handed boarding lanes.
+            if(fight.Recalling && trip.Goal==Stop.Entry && box==null && GiveWay(i,ref p,dt)) return;
             bool sprint=OnRepairs(i) && box==null;
             if(!OnJackal && trip.Goal<Stop.Board)
             {

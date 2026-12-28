@@ -15,7 +15,7 @@ namespace PirateGame
         readonly bool firstPerson;
         readonly Transform root;
         readonly Shipwright.PirateModel sailor;
-        Transform grip;
+        Transform grip,edgeTip,edgeBase;
         readonly Material finish;
         readonly GunEffects effects;
         readonly FirearmSound sound;
@@ -31,13 +31,27 @@ namespace PirateGame
         internal bool HandlingSound=>sound.Handling;
         internal Item Shown=>shown;
         internal MeleeImpact Impact;
+        internal BladeContact Contact;
+        internal int Take;
         bool sweeping;
 
         internal void StopHandlingSound() => sound.Cancel();
+        void MeetContact(bool stock)
+        {
+            if(Contact.Weight==0) return;
+            var tip=edgeTip ? edgeTip.localPosition : GunEffects.Tip(shown);
+            if(stock)
+            {
+                var heel=root.InverseTransformPoint(butt.position);
+                Contact.Fit(root,heel,heel);
+            }
+            else if(Contact.Defending && Stack.IsMusket(shown)) Contact.Fit(root,tip,Vector3.zero);
+            else Contact.Fit(root,tip,edgeBase ? edgeBase.localPosition : tip*.14f);
+        }
 
         internal void TraceEdge(GunEffects steel)
         {
-            if(sweeping && Visible) steel.Trace(root,shown);
+            if(sweeping && Visible) steel.Trace(root,shown,edgeTip);
         }
 
         internal Vector3 GuardPoint(bool parry) =>
@@ -46,6 +60,7 @@ namespace PirateGame
         internal void Flinch(Vector3 local)
         {
             if(local==Vector3.zero) return;
+            local*=1-Contact.Weight;
             root.localPosition+=new Vector3(.047f*local.x,-.037f*local.magnitude,.057f*local.z);
             root.localRotation=Quaternion.Euler(-7*local.z,5*local.x,-8*local.x)*root.localRotation;
         }
@@ -125,6 +140,8 @@ namespace PirateGame
             }
             var weapon=WeaponKit.Mount(kind,root,!firstPerson);
             model=weapon.transform;
+            edgeTip=model.Find("EdgeTip");
+            edgeBase=model.Find("EdgeBase");
             finish.SetTexture("_Grain",weapon.parts[0].GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_Grain"));
             foreach(var part in weapon.parts)
             {
@@ -148,7 +165,7 @@ namespace PirateGame
             {
                 // Scale around the pad of the index finger, keeping the hand life-sized.
                 model.localScale=Vector3.one*WeaponKit.PistolScale;
-                model.localPosition=new Vector3(0,.016f,.071f)*(1-WeaponKit.PistolScale);
+                model.localPosition=WeaponKit.PistolOffset;
             }
             Vector3 Marker(string id)=>model.localPosition+model.localScale.x*model.Find(id).localPosition;
             muzzle=Marker("Muzzle");
@@ -196,6 +213,11 @@ namespace PirateGame
         {
             bool held=Visible && kind==shown;
             if(held) lastShot=Time.time;
+            if(held && !firstPerson && sailor.Wardrobe.FinishPistolDraw())
+            {
+                sailor.AimPlayer(false,0,0,0);
+                Sleeves(false,0,0);
+            }
             var origin=held ? root.TransformPoint(muzzle) : eye+aim*.68f;
             if(audible) sound.Fire(kind,origin);
             effects.FirearmShot(origin,
@@ -214,11 +236,15 @@ namespace PirateGame
         {
             sweeping=false;
             Resting=resting;
+            if(!firstPerson) sailor.Wardrobe.PistolPose(kind,root,remaining>0,Visible && kind!=shown);
             if(kind==Item.Empty)
             {
                 effects.DrawPistol(eyes.transform,sea);
                 if(Visible)
                 {
+                    if(!firstPerson && Stack.IsMusket(shown) && reloadPose==0 && guardWeight==0 &&
+                        (seatWeight>.99f || port>0))
+                        sailor.Wardrobe.LowerMusket(shown,root,port);
                     sound.Cancel();
                     reloadPose=0;
                     root.gameObject.SetActive(false);
@@ -226,6 +252,12 @@ namespace PirateGame
                     draw=raised=guardWeight=0;
                     lastShot=-10;
                 }
+                if(!firstPerson && sailor.Wardrobe.LoweringPistol)
+                {
+                    sailor.AimPlayer(false,pitch,0,0);
+                    sailor.WeaponArm(true,new HandHold(HandShape.Pistol,root));
+                }
+                else if(!firstPerson && sailor.Wardrobe.ReachingBelt) RestoreArms();
                 return;
             }
             if(!Visible || kind!=shown)
@@ -241,6 +273,7 @@ namespace PirateGame
             float kick=Ease(recoil,.024f,.089f)*Mathf.Exp(-Mathf.Max(0,recoil-.089f)*9);
             float settle=.003f*Mathf.Sin(sea.Time*2.1f);
             draw=Mathf.MoveTowards(draw,1,Time.deltaTime*5);
+            if(!firstPerson && sailor.Wardrobe.MovingPistol) draw=1;
             float lift=Mathf.SmoothStep(1,0,draw);
             raised=Mathf.MoveTowards(raised,sight && !(longArm && spent) && remaining==0 && thrust==0 ? 1 : 0,Time.deltaTime*6);
             guardWeight=Mathf.MoveTowards(guardWeight,guarding ? 1 : 0,Time.deltaTime*(thrust>0 ? 12 : 7));
@@ -290,6 +323,7 @@ namespace PirateGame
                 root.position=Vector3.Lerp(root.position,start.position,port);
                 root.rotation=Quaternion.Slerp(root.rotation,start.rotation,port);
             }
+            if(longArm && (thrust>0 || Contact.Defending)) MeetContact(stock);
             float cycle=ReloadProgress(remaining);
             Reload(cycle,longArm,settle);
             sound.Draw(kind,cycle);
@@ -335,6 +369,11 @@ namespace PirateGame
             effects.DrawPistol(eyes.transform,sea,age<.18f || cycle>0 ? root : null,muzzle,pan);
             if(!firstPerson)
             {
+                if(sailor.Wardrobe.ReachingBelt)
+                {
+                    RestoreArms();
+                    return;
+                }
                 sailor.AimPlayer(longArm,pitch,cycle,seat);
                 Sleeves(longArm,cycle,pull);
                 if(seat>0) sailor.Wardrobe.SeatMusket(root,seat);
@@ -354,6 +393,7 @@ namespace PirateGame
             float age=DeckSession.ThrustSeconds-thrust;
             if(thrust>0 && !Impact.Parried) age=Impact.PoseAge(age,DeckSession.ContactDelay);
             sweeping=!stock && thrust>0 && age<=DeckSession.ContactDelay;
+            bool striking=thrust>0;
             thrust=DeckSession.ThrustSeconds-age;
             float jab=Mathf.SmoothStep(0,1,age/DeckSession.ContactDelay)*Mathf.SmoothStep(0,1,thrust/.41f);
             // Turn the barrel out before punching the heel of the stock
@@ -393,6 +433,19 @@ namespace PirateGame
                 root.localPosition=Vector3.Lerp(root.localPosition,new Vector3(.15f-.22f*drive,1.22f,0)+
                     rotation*new Vector3(0,.09f*drive,.30f+.21f*drive),turn);
             }
+            if(striking)
+            {
+                // Keep the sight and stock calibrations for these models.
+                // Carry the drill's two-handed chamber and shoulder through them.
+                var pose=CombatMotion.BoardingGun(age,DeckSession.ContactDelay,
+                    DeckSession.ThrustSeconds-DeckSession.ContactDelay,stock,false,Take);
+                float weight=.56f*Ease(age,0,.06f)*Ease(thrust,0,.23f)*(1-drive)*(1-jab);
+                var grip=pose.Steel.Grip;
+                if(firstPerson) grip+=new Vector3(-.12f,-1.39f,.12f);
+                root.localPosition=Vector3.Lerp(root.localPosition,grip,weight);
+                root.localRotation=Quaternion.Slerp(root.localRotation,pose.Steel.Turn,weight);
+                if(!firstPerson) sailor.Swing(pose.Turn-new Vector3(6,22,0));
+            }
         }
 
         // Read actual wrist joints in the camera drills, even between render callbacks.
@@ -413,13 +466,7 @@ namespace PirateGame
         void Sleeves(bool longArm,float cycle,float pull)
         {
             rightHold=new HandHold(longArm ? HandShape.Musket : HandShape.Pistol,longArm ? handPivot : root,pull);
-            if(port>0)
-            {
-                var start=new HandHold(HandShape.Carry,root);
-                rightHold.wrist=Vector3.Lerp(rightHold.wrist,start.wrist,port)-root.up*(.065f*4*port*(1-port));
-                rightHold.turn=Quaternion.Slerp(rightHold.turn,start.turn,port);
-                rightHold.cradle=port;
-            }
+            if(port>0) rightHold.Cradle(root,port);
             leftHold=new HandHold(HandShape.Support,longArm ? support : handPivot);
             if(cycle>0)
             {

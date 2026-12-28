@@ -20,6 +20,8 @@ namespace PirateGame
         public Vector3 spawn, helm, chest;
         public float[] masts;
         public Vector3[] cannons, rooms;
+        [NonSerialized] FleetSupport support;
+        internal FleetSupport Support=>support??=new FleetSupport(this);
         public float quarter, forecastle, stern, belly;
 
         // Clear of the fitted bays and the foot of the companionway.
@@ -93,9 +95,14 @@ namespace PirateGame
             return floor>q*.5f && (z<=hull.quarter || z>=hull.forecastle) ? q : 0;
         }
 
-        internal bool Clear(float x,float z,float y)
+        internal bool Clear(float x,float z,float y,Vector3? from=null) =>
+            Mathf.Abs(y-floor)<=.34f && ClearOnLevel(x,z,y,from);
+
+        // A carrier taking a sideways step can be on a different deck from
+        // the captain. Use that sailor's level, independent of the camera.
+        internal bool ClearOnLevel(float x,float z,float y,Vector3? from=null)
         {
-            if (Mathf.Abs(y-floor)>.34f || z<-.5f*hull.length+.38f || z>.46f*hull.length ||
+            if (z<-.5f*hull.length+.38f || z>.46f*hull.length ||
                 Mathf.Abs(x)>hull.HalfWidth(z,y)-(y<0 ? 1.04f : .48f)) return false;
             if (y<0)
             {
@@ -118,7 +125,9 @@ namespace PirateGame
                 if (Mathf.Abs(y-cannon.y)<.41f && Mathf.Abs(z-cannon.z)<.66f &&
                     x*Mathf.Sign(cannon.x)>Mathf.Abs(cannon.x)-.75f) return false;
             }
-            return Mathf.Abs(y-hull.helm.y)>.1f || Mathf.Abs(x)>.72f || Mathf.Abs(z-hull.Wheel.z)>.39f;
+            if(Mathf.Abs(y-hull.helm.y)<=.1f && Mathf.Abs(x)<=.72f && Mathf.Abs(z-hull.Wheel.z)<=.39f) return false;
+            var at=new Vector3(x,y,z);
+            return !Shipwright.StorePlan.Pirate(hull.tier).Blocks(from ?? at,at,fit?.BrokenStores ?? 0);
         }
 
         void Move(ref Vector3 p,float x,float z)
@@ -141,7 +150,7 @@ namespace PirateGame
                 if(away && (!span.Home(p) || Mathf.Abs(floor)>.28f)) return;
             }
             float y=Height(x,z);
-            if(!Clear(x,z,y)) return;
+            if(!Clear(x,z,y,new Vector3(p.x,floor,p.z))) return;
             p.x=x;
             p.z=z;
             floor=y;

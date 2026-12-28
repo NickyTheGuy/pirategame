@@ -7,7 +7,7 @@ namespace PirateGame.Gunnery
     // Reuse the gun shader's soft falloff for both the edge and its halo.
     public sealed partial class GunEffects
     {
-        const float TrailSeconds=.11f;
+        const float TrailSeconds=.155f;
         sealed class BladePath
         {
             internal Transform Grip;
@@ -37,7 +37,7 @@ namespace PirateGame.Gunnery
             _=>new(.0491f,.0138f,1.586f)
         };
 
-        internal void Trace(Transform grip,Item kind)
+        internal void Trace(Transform grip,Item kind,Transform marker=null)
         {
             paths??=new(6);
             BladePath path=null;
@@ -48,7 +48,7 @@ namespace PirateGame.Gunnery
             }
             if(path==null) { path=new BladePath(); paths.Add(path); }
             var points=path.Points;
-            var tip=grip.TransformPoint(Tip(kind));
+            var tip=marker ? marker.position : grip.TransformPoint(Tip(kind));
             // Never stitch a new swing, weapon swap or teleport to an old tip.
             if(path.Grip!=grip || path.Kind!=kind || (points.Count>0 &&
                 (Time.time-points[^1].time>TrailSeconds || (points[^1].tip-tip).sqrMagnitude>1)))
@@ -56,7 +56,7 @@ namespace PirateGame.Gunnery
             path.Grip=grip;
             path.Kind=kind;
             if(points.Count==0 || (tip-points[^1].tip).sqrMagnitude>.000025f)
-                points.Add((Time.time,tip,grip.forward));
+                points.Add((Time.time,tip,(tip-grip.position).normalized));
         }
 
         internal void ClearMelee()
@@ -102,21 +102,21 @@ namespace PirateGame.Gunnery
             for(int i=0;i<points.Count;i++)
             {
                 var p=points[i];
-                float fresh=1-(Time.time-p.time)/TrailSeconds;
+                float fresh=Mathf.Sqrt(1-(Time.time-p.time)/TrailSeconds);
                 var motion=points[Mathf.Min(i+1,points.Count-1)].tip-points[Mathf.Max(0,i-1)].tip;
                 var side=Vector3.Cross(p.tip-eye,motion).normalized;
                 if(Vector3.Dot(side,i>0 ? last : -p.axis)<0) side=-side;
                 last=side;
                 // The tip stays on the bright seam. Widen the translucent part
                 // along the steel on cuts, across the point on a straight jab.
-                var width=side*(jab ? .078f : .095f)*fresh;
-                var inner=jab ? width : width-p.axis*(.26f*fresh);
+                var width=side*(jab ? .085f : .115f)*fresh;
+                var inner=jab ? width : width-p.axis*(.43f*fresh);
                 int n=vertices.Count;
                 Edge(p.tip-width,1,0);
-                Edge(p.tip-width*.12f,.32f,.46f*fresh);
+                Edge(p.tip-width*.15f,.27f,.54f*fresh);
                 Edge(p.tip,0,fresh);
-                Edge(p.tip+width*.12f,.18f,.78f*fresh);
-                Edge(p.tip+inner*.32f,.38f,.32f*fresh);
+                Edge(p.tip+width*.21f,.14f,.88f*fresh);
+                Edge(p.tip+inner*.44f,.36f,.49f*fresh);
                 Edge(p.tip+inner,1,0);
                 if(i==0) continue;
                 TrailSegments++;

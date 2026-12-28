@@ -51,7 +51,7 @@ namespace PirateGame
             if(fight.Bridged)
             {
                 foreach(var guard in Range.Watch[fight.Ship])
-                    if(!guard.Health.Dead && CharacterBody.Blocks(from,to,crossing.Here(guard.Feet))) return true;
+                    if(guard.Combatant && CharacterBody.Blocks(from,to,crossing.Here(guard.Feet))) return true;
             }
             return CrewBlocks(id,from,to);
         }
@@ -97,13 +97,27 @@ namespace PirateGame
                 var crossing=session.crossing;
                 if(guard>=0)
                 {
-                    if(detour && !fight.OpenDeck(to)) return false;
+                    if(fight.Stores.Blocks(from,to,fight.BrokenStores)) return false;
+                    // Probe the direct route as well as detours. Otherwise
+                    // the navigator repeatedly walks into the same mast.
+                    if(fight.Plan!=null)
+                    {
+                        if(!fight.Plan.Floor(to,out float floor,broken:fight.BrokenStores) || Mathf.Abs(floor-from.y)>.32f) return false;
+                    }
+                    else if(detour && !fight.OpenDeck(to)) return false;
                     var line=session.Range.Watch[fight.Ship];
                     for(int j=0;j<line.Length;j++)
                         if(j!=guard && !line[j].Health.Dead && CharacterBody.Blocks(from,to,line[j].Feet))
                             return false;
                     return !fight.Bridged || !session.CrewBlocks(0,crossing.Here(from),crossing.Here(to));
                 }
+                // Even a straight approach probes the full stride. Detours also
+                // test deck edges and stairs, which authored routes already handle.
+                if(crossing.Away(from))
+                {
+                    if(fight.Stores.Blocks(crossing.There(from),crossing.There(to),fight.BrokenStores)) return false;
+                }
+                else if(session.Range.JackalHull.Stores.Blocks(from,to,session.Range.JackalHull.BrokenStores)) return false;
                 if(detour)
                 {
                     if(crossing.Away(from))
@@ -112,10 +126,10 @@ namespace PirateGame
                     }
                     else if(!session.OnJackal)
                     {
-                        if(!session.deckWalk.Clear(to.x,to.z,from.y)) return false;
+                        if(!session.deckWalk.ClearOnLevel(to.x,to.z,from.y)) return false;
                     }
                     else if(DeckLayout.Opening(to.x,to.z) ||
-                        !DeckLayout.Clear(to.x,to.z,from.y<0,session.Battery.EmptyMask)) return false;
+                        !DeckLayout.Clear(to.x,to.z,from.y<0,session.Battery.EmptyMask,broken:session.Range.JackalHull.BrokenStores)) return false;
                 }
                 return !session.Blocked(id,from,to);
             }
@@ -147,8 +161,13 @@ namespace PirateGame
                 if(Vector3.Dot(heading,offset)<0 || Mathf.Abs(across)>.74f) continue;
                 if(across<0) right=-right;
                 var passage=new Passage(this,CrewWatch.Id(slot),-1);
+                // Beside a gun the lane may only fit one sailor. Once
+                // off-centre, lead the player through the gap instead of
+                // stepping back into their path on alternate frames.
+                bool file=fight.Stage==Boarding.Phase.Storm && crossing.Away(hand.Feet) && Mathf.Abs(across)>.12f;
                 for(int n=0;n<3;n++)
                 {
+                    if(file && n==1) continue;
                     var dir=n==0 ? right : n==1 ? -right : heading;
                     var next=hand.Feet+dir*(dt*2.8f);
                     if(!passage.Clear(hand.Feet,next,true)) continue;
@@ -175,7 +194,7 @@ namespace PirateGame
             {
                 var slot = new Vector3(x,0,z);
                 if (Mathf.Abs(x) <= DeckLayout.WidthAt(z)-.49f &&
-                    DeckLayout.StationClear(x,z,false,Battery.EmptyMask) && !Blocked(id,slot,slot)) return slot;
+                    DeckLayout.Clear(x,z,false,Battery.EmptyMask,broken:Range.JackalHull.BrokenStores) && !Blocked(id,slot,slot)) return slot;
             }
             return preferred;
         }
@@ -188,10 +207,29 @@ namespace PirateGame
             return sailor;
         }
 
+        Vector3 FleetSpawn(ulong id,PirateWalk walk)
+        {
+            var start=Vessel.spawn;
+            if(!Blocked(id,start,start)) return start;
+            for(int radius=1;radius<=8;radius++)
+            for(int z=-radius;z<=radius;z++)
+            for(int x=-radius;x<=radius;x++)
+            {
+                if(Mathf.Max(Mathf.Abs(x),Mathf.Abs(z))!=radius) continue;
+                var slot=start+new Vector3(x,0,z)*.85f;
+                if(walk.Clear(slot.x,slot.z,slot.y) && !Blocked(id,slot,slot)) return slot;
+            }
+            return start;
+        }
+
         void Respawn(ulong id, Sailor sailor)
         {
-            sailor.Pose = new Pose { Feet = sailing.Hull?.spawn ?? FreeSpawn(id,DeckLayout.Spawn(id)) };
-            if(!OnJackal) deckWalk=new PirateWalk(sailing.Hull,null,Outfit);
+            if(!OnJackal)
+            {
+                sailor.Walk=new PirateWalk(sailing.Hull,null,Outfit);
+                if(solo) deckWalk=sailor.Walk;
+            }
+            sailor.Pose=new Pose { Feet=OnJackal ? FreeSpawn(id,DeckLayout.Spawn(id)) : FleetSpawn(id,sailor.Walk) };
             sailor.Motion = new DeckLayout.Motion { Blocked = (from,to) => Blocked(id,from,to) };
             sailor.Health = default;
             sailor.Kick = default;
@@ -205,8 +243,9 @@ namespace PirateGame
             if (sailor.Health.Dead) return;
             if(!OnJackal)
             {
-                deckWalk.Crossing=crossing;
-                deckWalk.Step(ref sailor.Pose.Feet,Vector3.zero,0,dt,delta);
+                var walk=solo ? deckWalk : sailor.Walk;
+                walk.Crossing=crossing;
+                walk.Step(ref sailor.Pose.Feet,Vector3.zero,0,dt,delta);
                 return;
             }
             sailor.Motion.Step(ref sailor.Pose.Feet,delta/(DeckLayout.Speed*dt),0,dt,Battery.EmptyMask);

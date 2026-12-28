@@ -13,8 +13,7 @@ namespace PirateGame.Gunnery
             public Transform bed, carriage, pivot, barrel, charge, rammer, ball;
             public MeshRenderer[] parts;
             public GunTackle tackle;
-            public MeshFilter truckMesh;
-            public PatrolTrucks trucks;
+            public PatrolTrucks trucks, tackles;
             public Light flash;
             public CannonAudio.Gun sound;
             public GunEffects effects, skipSpray;
@@ -33,6 +32,7 @@ namespace PirateGame.Gunnery
             internal Transform classic;
             internal int commission;
             internal WarshipModel fitted;
+            internal StoreBatch stores, classicStores;
             internal RifleReport[] reports;
             internal PatrolFlag ensign, pennant;
             internal readonly System.Collections.Generic.List<Renderer>[] lines = new System.Collections.Generic.List<Renderer>[6];
@@ -80,6 +80,16 @@ namespace PirateGame.Gunnery
         readonly Mount[] starter = new Mount[GunBattery.Count];
         readonly System.Collections.Generic.List<Mount> guns = new();
         Mount[] mounts;
+        internal bool CheckRopes(bool classic)
+        {
+            foreach(var m in mounts) if(!m.tackle.CheckEnds()) return false;
+            if(classic)
+                foreach(var m in patrol)
+                    if(!m.trucks.CheckEnds() || !m.tackles.CheckEnds()) return false;
+            Debug.Log($"PG-Test rope ends on {mounts.Length} pirate and {(classic ? patrol.Length : 0)} patrol mounts");
+            return true;
+        }
+
         internal void SwitchBattery()
         {
             foreach(var mount in mounts)
@@ -107,6 +117,10 @@ namespace PirateGame.Gunnery
             }
         }
         readonly BrigView[] brigs = new BrigView[PatrolBrig.Count];
+        DeckStores deckStores;
+        DeckView deckView;
+        readonly GunEffects[] storeHits=new GunEffects[4];
+        int nextStoreHit;
         readonly GunCycle aim = new();
         GunEffects guide;
         CannonAudio sounds;
@@ -126,6 +140,7 @@ namespace PirateGame.Gunnery
         internal void ConfirmHit() => hitAt=Time.time+GunEffects.FlashAt;
         internal bool GuideVisible => guide.gameObject.activeSelf;
         internal void HideSightForCapture() => reticle.gameObject.SetActive(false);
+        internal void RestoreSight() => reticle.gameObject.SetActive(true);
         internal bool RammerVisible(int gun) => mounts[gun].rammer.gameObject.activeInHierarchy;
         internal bool FiringSound(int gun) => mounts[gun].sound?.Firing==true;
         internal bool HandlingSound(int gun) => mounts[gun].sound?.Working==true;
@@ -136,7 +151,13 @@ namespace PirateGame.Gunnery
             aim.Traverse=traverse;
             aim.Elevation=elevation;
         }
-        internal PirateModel WatchModel(int ship,int slot) => brigs[ship].hands[slot];
+        internal Transform PatrolDeck(int slot) => brigs[slot].fitted?.Root ?? brigs[slot].classic;
+        internal PirateModel WatchModel(int ship,int slot)
+        {
+            // A commission can change before the next visual refresh.
+            var hands=brigs[ship]?.hands;
+            return hands!=null && (uint)slot<hands.Length ? hands[slot] : null;
+        }
         internal float GripError(int gun,PirateModel hire=null)
         {
             bool british=hire==null;
@@ -144,8 +165,11 @@ namespace PirateGame.Gunnery
             if(!shaft.gameObject.activeInHierarchy) return float.PositiveInfinity;
             if(british)
             {
-                var load=GunLoading.British(session.Enemy,gun);
-                return brigs[2*PatrolBattery.Tier(gun)+1].hands[PatrolRange.Gunner(gun)].GripError(shaft,load.Side);
+                var load=session.Range.Loading(session.Enemy,gun);
+                int worker=session.Range.Serving(session.Enemy,gun);
+                var hands=brigs[2*PatrolBattery.Tier(gun)+1].hands;
+                return (uint)worker<hands.Length && hands[worker]!=null ?
+                    hands[worker].GripError(shaft,load.Side) : float.PositiveInfinity;
             }
             return hire.GripError(shaft,GunLoading.Jackal(session.Battery,gun).Side);
         }
@@ -168,6 +192,8 @@ namespace PirateGame.Gunnery
         internal System.Collections.Generic.IEnumerable<object> Initialize(DeckSession deck, DeckView view, Camera camera)
         {
             session = deck;
+            deckView = view;
+            deckStores = view.Stores;
             eyes = camera;
             sounds=new CannonAudio();
             paint = Resources.Load<Material>("DeckPaint");
@@ -281,8 +307,14 @@ namespace PirateGame.Gunnery
             // The British barrel is modelled at four degrees above horizontal.
             gun.pivot.localRotation = Quaternion.Euler(-4,0,0);
             model.Find(label+" | carriage").SetParent(gun.carriage,true);
-            gun.truckMesh=model.Find(label+" | trucks & breeching").GetComponent<MeshFilter>();
-            gun.truckMesh.transform.SetParent(gun.carriage,true);
+            PatrolTrucks Fit(string part,bool tackle)
+            {
+                var mesh=model.Find(label+" | "+part).GetComponent<MeshFilter>();
+                mesh.transform.SetParent(gun.carriage,true);
+                return new PatrolTrucks(mesh,gun.carriage,tackle);
+            }
+            gun.trucks=Fit("trucks & breeching",false);
+            gun.tackles=Fit("side tackles",true);
             var barrel=model.Find(label+" | barrel pitch");
             if (Vector3.Distance(barrel.position,gun.bed.position)>.015f)
                 throw new System.InvalidOperationException("Misaligned "+label+" on "+model.name);
@@ -332,12 +364,32 @@ namespace PirateGame.Gunnery
                 for (int i=PatrolBattery.Start(tier);i<PatrolBattery.Start(tier+1);i++)
                     patrol[i]=PatrolMount(target.ship,model,i);
             target.planks = new PlankDamage(target.ship, view.Finish);
+            target.classicStores=deckStores.Live(target.classic,"B"+(tier+1));
+            target.details.Add(target.classicStores.Renderer);
             target.ship=Node(transform,"Watch "+index);
             target.classic.SetParent(target.ship,false);
             target.commission=tier+1;
             target.hands=new PirateModel[session.Range.Watch[index].Length];
             target.reports=new RifleReport[target.hands.Length];
             return target;
+        }
+
+        void DrawStores(StoreBatch batch,uint broken)
+        {
+            uint lost=batch.Refresh(broken);
+            if(lost==0) return;
+            var sea=session.Sea;
+            foreach(var item in batch.Plan.Items)
+            {
+                if((item.bit&lost)==0) continue;
+                bool cloth=item.kind==StorePlan.Kind.Canvas;
+                var centre=item.at+Vector3.up*((cloth ? .21f : .48f)*item.scale);
+                var at=sea.ToWorld(batch.transform.TransformPoint(centre));
+                ref var effect=ref storeHits[nextStoreHit++%storeHits.Length];
+                if(!effect) effect=Node(transform,"Scattered stores").gameObject.AddComponent<GunEffects>();
+                effect.Impact(at,Vector3.up*GunCycle.Speed,
+                    cloth ? GunCycle.Impact.Canvas : GunCycle.Impact.Wood,Vector3.up);
+            }
         }
 
         void DrawTargets()
@@ -358,7 +410,22 @@ namespace PirateGame.Gunnery
                     b.commission=state.Code;
                     b.ship.name=state.Fleet+" T"+state.ShipTier;
                     b.classic.gameObject.SetActive(fitted==null);
+                    if (b.fitted != fitted)
+                        b.stores = fitted == null ? null : deckStores.Live(fitted.Root, state.Plan.key);
                     b.fitted=fitted;
+                    // The classic mount disappears with its mesh. Its two loose
+                    // tools still belong to this channel on a commissioned hull.
+                    if(i%2==1)
+                        for(int g=PatrolBattery.Start(i/2);g<PatrolBattery.Start(i/2+1);g++)
+                        {
+                            var m=patrol[g];
+                            var parent=fitted!=null ? b.ship : m.pivot;
+                            m.charge.SetParent(parent,false);
+                            m.rammer.SetParent(parent,false);
+                            m.charge.gameObject.SetActive(false);
+                            m.rammer.gameObject.SetActive(false);
+                            m.settled=false;
+                        }
                     if(fitted!=null)
                     {
                         fitted.Root.SetParent(b.ship,false);
@@ -372,9 +439,16 @@ namespace PirateGame.Gunnery
                 }
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
                 fitted?.Draw(state,pos.magnitude);
+                if(fitted!=null && pos.sqrMagnitude<240*240)
+                {
+                    fitted.Rig.Wave(sea.Time,pose.rotation,state.Speed);
+                    fitted.Rig.Battery(state.Plan,session.Enemy,i/2);
+                }
                 b.rudder.Set(state.Helm);
                 b.anchors?.Moored(pose.rotation);
                 bool near=pos.sqrMagnitude<105*105;
+                if (b.stores) b.stores.Renderer.forceRenderingOff = !near;
+                if(near && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores);
                 if (b.near!=near)
                 {
                     foreach (var part in b.details) part.forceRenderingOff=!near;
@@ -411,9 +485,9 @@ namespace PirateGame.Gunnery
                     }
                     model.ShowWound(hand.Health.Bullet);
                     var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,Health=hand.Health,
-                        Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action,ActionStart=hand.ActionStart };
+                        Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action,ActionStart=hand.ActionStart,Take=(byte)hand.Take };
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
-                        ? GunLoading.British(session.Enemy,hand.Gun) : default;
+                        ? session.Range.Loading(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
                     model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
                         hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions);
@@ -439,6 +513,8 @@ namespace PirateGame.Gunnery
                 }
                 b.planks.Sync(state);
             }
+            if(session.Playing && session.DeckReady) DrawStores(deckView.ActiveStores,session.Range.JackalHull.BrokenStores);
+            foreach(var hit in storeHits) if(hit) hit.Draw(eyes.transform,sea);
         }
 
         Transform Part(string label,Transform parent,Vector3 pos,Vector3 size,string hex,bool round=false,
@@ -696,7 +772,10 @@ namespace PirateGame.Gunnery
                     enemy.bed.localPosition=port.at;
                     enemy.bed.localRotation=Quaternion.Euler(0,(port.bow ? 0 : port.side*90)+incoming.Traverse,0);
                     enemy.settled=false;
-                    DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach,i,true);
+                    var loading=GunLoading.Naval(port,incoming);
+                    Tools(enemy,brigs[2*PatrolBattery.Tier(i)+1].ship,loading,session.Range.AtGun(i,session.Enemy));
+                    enemy.carriage.localPosition=Vector3.back*loading.Recoil;
+                    DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach*port.scale,i,true);
                     continue;
                 }
                 enemy.bed.localPosition=PatrolBattery.Pivot(i);
@@ -709,7 +788,7 @@ namespace PirateGame.Gunnery
                     enemy.traverse=incoming.Traverse;
                     enemy.elevation=incoming.Elevation;
                     AnimateMount(enemy,PatrolBattery.Facing(i),incoming,GunCycle.Reload,GunBattery.Reach,
-                        session.Range.AtGun(i),true);
+                        session.Range.AtGun(i,session.Enemy),true);
                 }
                 DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach,i,true);
             }
@@ -746,7 +825,7 @@ namespace PirateGame.Gunnery
                 }
             }
             if(gun.sound!=null && state.Remaining>0)
-                gun.sound.Step(state.Remaining,reload,british ? session.Range.AtGun(index) : state.Owner!=0,
+                gun.sound.Step(state.Remaining,reload,british ? session.Range.AtGun(index,session.Enemy) : state.Owner!=0,
                     british || gun.crewReload,Vector3.Distance(eyes.transform.position,gun.carriage.position));
             if (state.SkipTime > 0 && gun.skip != state.Shot && session.Sea.Time >= state.SkipTime)
             {
@@ -774,6 +853,16 @@ namespace PirateGame.Gunnery
             }
             gun.sound?.Follow(session.Sea);
             gun.effects.Draw(eyes.transform, session.Sea);
+        }
+
+        static void Tools(Mount gun,Transform deck,in GunLoading pose,bool staffed)
+        {
+            bool ball=staffed && pose.Time>1.43f && pose.Time<2.88f;
+            bool rod=staffed && pose.Time>2.28f && pose.Time<6.67f;
+            if(gun.charge.gameObject.activeSelf!=ball) gun.charge.gameObject.SetActive(ball);
+            if(gun.rammer.gameObject.activeSelf!=rod) gun.rammer.gameObject.SetActive(rod);
+            if(ball) gun.charge.position=deck.TransformPoint(pose.Ball);
+            if(rod) gun.rammer.SetPositionAndRotation(deck.TransformPoint(pose.Rod),deck.rotation*pose.Axis);
         }
 
         void AnimateGun(Mount gun, int index, GunBattery.State state)
@@ -805,17 +894,13 @@ namespace PirateGame.Gunnery
             if(staffed || state.Owner!=0 || state.Remaining<=0) gun.crewReload=staffed;
             if(t<GunCycle.Reload && (gun.crewReload || british))
             {
-                var pose=new GunLoading(gun.bed.localPosition,state,reload,reach);
+                var pose=new GunLoading(gun.bed.localPosition,state,reload,reach,pirate:!british);
                 yaw=pose.Traverse;
                 travel=pose.Recoil;
                 gun.bed.localRotation=british ? GunBattery.Bore(index,yaw,0) : session.Battery.Axis(index,yaw,0);
                 gun.carriage.localPosition=Vector3.back*travel;
                 gun.pivot.localRotation=Quaternion.Euler(-pose.Elevation,0,0);
-                gun.charge.gameObject.SetActive(staffed && t>1.43f && t<2.88f);
-                gun.rammer.gameObject.SetActive(staffed && t>2.28f && t<7.14f);
-                var deck=gun.bed.parent;
-                gun.charge.position=deck.TransformPoint(pose.Ball);
-                gun.rammer.SetPositionAndRotation(deck.TransformPoint(pose.Rod),deck.rotation*pose.Axis);
+                Tools(gun,gun.bed.parent,pose,staffed);
             }
             else
             {
@@ -852,12 +937,11 @@ namespace PirateGame.Gunnery
                 }
             }
             if(!british) gun.tackle.Move(travel,yaw);
-            else if(gun.bed.gameObject.activeInHierarchy && (gun.bed.position-eyes.transform.position).sqrMagnitude<45*45)
+            else
             {
-                if(travel>0 || yaw!=0) gun.trucks??=new PatrolTrucks(gun.truckMesh,gun.carriage);
-                gun.trucks?.Move(travel,yaw);
+                gun.trucks.Move(travel,yaw);
+                gun.tackles.Move(travel,yaw,Mathf.DeltaAngle(gun.pivot.localEulerAngles.x,-4));
             }
-            else gun.trucks?.Move(0,0);
             bool lit=state.Shot!=0 && t<.135f && (gun.bed.position-eyes.transform.position).sqrMagnitude<32*32;
             if(lit) gun.flash.intensity=75*(1-Blend(.018f,.135f));
             if(gun.flash.enabled!=lit) gun.flash.enabled=lit;
@@ -899,7 +983,11 @@ namespace PirateGame.Gunnery
         {
             foreach(var mount in starter) mount?.tackle?.Close();
             foreach(var mount in guns) mount.tackle.Close();
-            foreach(var mount in patrol) mount?.trucks?.Close();
+            foreach(var mount in patrol)
+            {
+                mount?.trucks?.Close();
+                mount?.tackles?.Close();
+            }
             foreach (var brig in brigs)
                 if (brig != null)
                 {

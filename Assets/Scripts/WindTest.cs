@@ -194,7 +194,7 @@ namespace PirateGame
             const float field = 52, x = 212;
             void Click(Vector2 p) => panel.Handle(p,p,true,true);
             // Pixel positions at the supported test sizes, including both dividers.
-            float[] centres = {15,46,68,90,121,143,165};
+            float[] centres = {15,46,68,90,121,143,165,187};
             Vector2 ItemPoint(DeveloperScene item)
             {
                 float scale = Mathf.Clamp(Screen.height/880f,1,2);
@@ -238,11 +238,15 @@ namespace PirateGame
             yield return Visit(DeveloperScene.GunneryRange);
             Verify(Range.Moored(1) && Hull != original && Hull.PracticeHits==0, "fresh moored range");
             yield return Visit(DeveloperScene.BoardingDrill);
-            Verify(!Range.Moored(1) && Hands.Roster.Count==2, "board with two hires");
+            Verify(!Range.Moored(1) && PirateTier==2 && Hands.Roster.Count>=4, "board from the Black Kite");
             yield return Visit(DeveloperScene.Duel);
             CheckShortcut(null);
             Verify(DuelMode && duel.State.Round>0, "duel ready");
             yield return Visit(DeveloperScene.Game);
+            yield return Visit(DeveloperScene.CombatMoves);
+            Verify(RehearsingCombat, "combat moves ready");
+            yield return Visit(DeveloperScene.Game);
+            Verify(!RehearsingCombat, "combat moves closed");
             Verify(!DuelMode && Hands.Roster.Count==0 && !Range.Moored(1), "fresh game after drill");
             panel.Toggle();
             Debug.Log("Scene menu test passed");

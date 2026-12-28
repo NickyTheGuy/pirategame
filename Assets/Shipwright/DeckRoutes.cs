@@ -53,6 +53,7 @@ namespace PirateGame.Shipwright
         internal DeckRoutes(FleetFit fit)
         {
             var h=fit.Hull;
+            var stores=StorePlan.Pirate(h.tier);
             float q=h.QuarterHeight;
             float head=h.tier==2 ? -4.788f : h.tier<6 ? -1.435f : .029f*h.length;
             float foot=head+(h.tier==2 ? 3.277f : h.tier<6 ? 3.28f : 3.328f);
@@ -68,8 +69,8 @@ namespace PirateGame.Shipwright
                     if(y==0 && Mathf.Abs(p.x)<.78f && p.z>head && p.z<foot) continue;
                     int point=Node(p);
                     layer[(x,z)]=point;
-                    if(layer.TryGetValue((x,z-1),out int back)) Link(point,back);
-                    if(layer.TryGetValue((x-1,z),out int left)) Link(point,left);
+                    if(layer.TryGetValue((x,z-1),out int back) && !stores.Blocks(p,nodes[back],fit.BrokenStores)) Link(point,back);
+                    if(layer.TryGetValue((x-1,z),out int left) && !stores.Blocks(p,nodes[left],fit.BrokenStores)) Link(point,left);
                 }
             }
             Level(0,h.tier<5 ? h.quarter : -.5f*h.length,.5f*h.length);
@@ -92,40 +93,60 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Route(List<Vector3> path,Vector3 from,Vector3 to)
+        internal const float RackApproach=1.1f;
+        internal void Route(List<Vector3> path,Vector3 from,Vector3 to,DeckSession deck=null,ulong id=0)
         {
-            path.Clear();
             int a=Closest(from),b=Closest(to);
             System.Array.Fill(via,-1);
-            int start=0,end=0;
+            int start=0,end=0,approach=-1;
             queue[end++]=a;
             via[a]=a;
             while(start<end && via[b]<0)
             {
                 int next=queue[start++];
+                // If the nearest cell is inaccessible, let StepPast finish
+                // from a reachable spot beside the rack. The last step may
+                // itself need to curve around the carrier at the other hook.
+                if(deck && approach<0 && next!=a && (nodes[next]-to).sqrMagnitude<=RackApproach*RackApproach)
+                    approach=next;
                 foreach(int j in edges[next])
                 {
                     if(via[j]>=0) continue;
+                    if(deck && deck.Blocked(id,next==a ? from : nodes[next],j==b ? to : nodes[j])) continue;
                     via[j]=next;
                     queue[end++]=j;
                 }
             }
-            if(via[b]<0) return;
-            for(int j=b;j!=a;j=via[j]) path.Add(nodes[j]);
-            path.Add(nodes[a]);
+            if(via[b]<0)
+            {
+                // Do not keep retrying an occupied waypoint. When a sailor
+                // is boxed in beside the rack use the same local collision
+                // detour as the last metre of the approach.
+                if(!deck || Mathf.Abs(from.y-to.y)<.1f && (from-to).sqrMagnitude<4.84f) path.Clear();
+                if(approach<0) return;
+                b=approach;
+            }
+            path.Clear();
+            for(int j=b;j!=a;j=via[j]) path.Add(deck && b!=approach && j==b ? to : nodes[j]);
+            if(!deck) path.Add(nodes[a]);
         }
     }
 
     internal sealed partial class CrewWatch
     {
         DeckRoutes routes;
+        uint brokenStores;
         float planAt;
         bool[] available;
+        float[] aimCost;
+        const float SurveySeconds=.48f;
         int[] claimed;
         internal void Stations(FleetFit fit)
         {
+            brokenStores=fit.BrokenStores;
             routes=new DeckRoutes(fit);
             available=new bool[fit.Hull.guns];
+            aimCost=new float[fit.Hull.guns];
             claimed=new int[fit.Hull.guns];
             planAt=0;
             foreach(var worker in team) worker.routed=false;
@@ -138,13 +159,45 @@ namespace PirateGame.Shipwright
             return points[i*points.Length/team.Length];
         }
 
-        internal bool Travel(int i,Vector3 destination,float dt)
+        // Spare hands check their stretch of rail and turn back at the
+        // next gun. Orders to repair or tend a casualty take priority.
+        void WatchRail(int i,float now,float dt)
+        {
+            var home=FleetHome(i);
+            var goal=home;
+            int leg=Mathf.FloorToInt((now+i*1.31f)/2.8f);
+            if((leg&1)!=0)
+            {
+                float best=4.5f;
+                foreach(var post in routes.posts)
+                {
+                    float gap=Mathf.Abs(post.z-home.z);
+                    if(post.x*home.x<=0 || Mathf.Abs(post.y-home.y)>.15f || gap<1 || gap>=best) continue;
+                    best=gap;
+                    goal=post;
+                }
+            }
+            ref var hand=ref Poses[i];
+            var start=hand.Feet;
+            bool walking=Travel(i,goal,dt*WalkSpeed/SprintSpeed);
+            if(deck.Blocked(Id(i),start,hand.Feet))
+            {
+                hand.Feet=start;
+                team[i].routed=false;
+            }
+            else if(walking) return;
+            hand.Facing=90*deck.ActionAboard.Side;
+            hand.Action=TaskAtSea.Block;
+        }
+
+        internal bool Travel(int i,Vector3 destination,float dt,bool muster=false)
         {
             var w=team[i];
             ref var p=ref Poses[i];
             if(!w.routed || (destination-w.destination).sqrMagnitude>.09f)
             {
                 w.routed=true;
+                w.blocked=0;
                 w.destination=destination;
                 routes.Route(w.waypoints,p.Feet,destination);
             }
@@ -156,7 +209,22 @@ namespace PirateGame.Shipwright
                 var v=target-p.Feet;
                 float d=v.magnitude;
                 if(d>.001f) p.Facing=Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg;
-                p.Feet=Vector3.MoveTowards(p.Feet,target,travel);
+                var next=Vector3.MoveTowards(p.Feet,target,travel);
+                if(muster && deck.Blocked(w.Id,p.Feet,next))
+                {
+                    // Give way to a passing carrier. If the lane stays busy,
+                    // try another route through the same deck and stair graph.
+                    w.blocked+=dt;
+                    if(w.blocked>=.24f)
+                    {
+                        routes.Route(path,p.Feet,destination,deck,w.Id);
+                        w.blocked=0;
+                    }
+                    p.Action=TaskAtSea.Ready;
+                    return true;
+                }
+                w.blocked=0;
+                p.Feet=next;
                 travel-=d;
                 if(travel>=0) path.RemoveAt(path.Count-1);
             }
@@ -173,13 +241,18 @@ namespace PirateGame.Shipwright
             // One survey per gun for the whole crew, then one reservation per worker.
             System.Array.Fill(claimed,-1);
             for(int g=0;g<available.Length;g++)
-                available[g]=battery.Installed(g) && CrewAim.Find(battery,range,frame,g,.35f,out _);
+            {
+                available[g]=false;
+                if(!battery.Installed(g) || !CrewAim.Find(battery,range,frame,g,.9f,out var aim)) continue;
+                available[g]=true;
+                aimCost[g]=aim.Cost+(aim.Canvas ? CanvasPenalty : 0);
+            }
             for(int i=0;i<team.Length;i++)
             {
                 var w=team[i];
                 if(w.gun<0) continue;
                 ref var state=ref battery.Guns[w.gun];
-                if((state.Owner!=0 && state.Owner!=w.Id) || (!available[w.gun] && state.Ready))
+                if(!battery.Installed(w.gun) || state.Owner!=0 && state.Owner!=w.Id)
                     Release(w,battery,deck.Hull);
                 else claimed[w.gun]=i;
             }
@@ -187,26 +260,58 @@ namespace PirateGame.Shipwright
             {
                 var w=team[i];
                 var p=Poses[i];
-                if(p.Recruit==0 || p.Health.Disabled || p.Aid.Target!=0 || w.order!=Duty.Gunner || w.gun>=0) continue;
+                if(p.Recruit==0 || p.Health.Disabled || p.Aid.Target!=0 || w.order!=Duty.Gunner) continue;
+                int old=w.gun;
+                bool loading=old>=0 && !battery.Guns[old].Ready;
+                if(old>=0 && (available[old] || w.tracking))
+                {
+                    w.gap=0;
+                    continue;
+                }
+                int pick=-1;
                 float best=float.PositiveInfinity;
                 for(int g=0;g<available.Length;g++)
                 {
                     if(!available[g] || claimed[g]>=0 || battery.Guns[g].Owner!=0) continue;
-                    Vector3 delta=routes.posts[g]-p.Feet;
-                    float cost=delta.sqrMagnitude+16*delta.y*delta.y;
+                    if(loading && battery.Facing(g)==battery.Facing(old)) continue;
+                    var delta=routes.posts[g]-p.Feet;
+                    float walk=(delta.magnitude+4*Mathf.Abs(delta.y))/SprintSpeed;
+                    float ready=Mathf.Max(walk+SettleSeconds,battery.Guns[g].Remaining);
+                    if(loading && ready+SwitchAdvantage>=battery.Guns[old].Remaining) continue;
+                    float cost=ready+aimCost[g];
                     if(cost>=best) continue;
                     best=cost;
-                    w.gun=g;
+                    pick=g;
                 }
-                if(w.gun>=0) claimed[w.gun]=i;
+                if(old>=0)
+                {
+                    // A rolling ship can briefly conceal a target. Hold the
+                    // reservation until consecutive surveys agree on the side.
+                    int side=pick<0 ? 0 : battery.Facing(pick);
+                    if(w.alternative!=side) w.gap=0;
+                    w.alternative=side;
+                    w.gap+=SurveySeconds;
+                    if(w.gap<SwitchSeconds) continue;
+                    if(loading)
+                    {
+                        if(pick<0 || !GunLoading.CanCross(battery.Guns[old].Remaining,battery.ReloadTime) ||
+                            !CrewAim.Find(battery,range,frame,pick,0,out _)) continue;
+                        battery.CrossDeck(old);
+                    }
+                    claimed[old]=-1;
+                    Release(w,battery,deck.Hull);
+                }
+                if(pick>=0) claimed[pick]=i;
+                w.gun=pick;
             }
         }
 
         void FleetStep(Crew crew,HullDamage hull,Inventory stores,GunBattery battery,PatrolRange range,Ocean.Frame frame,float dt)
         {
+            if(brokenStores!=deck.Outfit.BrokenStores) Stations(deck.Outfit);
             if(!deck.BoardingActive && frame.Time>=planAt)
             {
-                planAt=frame.Time+.48f;
+                planAt=frame.Time+SurveySeconds;
                 AssignGuns(battery,range,frame);
             }
             for(int i=0;i<team.Length;i++)
@@ -227,12 +332,20 @@ namespace PirateGame.Shipwright
                 }
                 if(deck.BoardingActive)
                 {
-                    if(deck.Carrier(i))
+                    // Even a required carrier finishes pumping before taking the chain.
+                    if(deck.OnRepairs(i))
                     {
+                        if(deck.HomeForRepair(i,dt)) FleetRepair(i,hand,hull,stores,dt);
+                        continue;
+                    }
+                    if(deck.BoardingParty(i))
+                    {
+                        if(hand.Specialty==Duty.Surgeon && deck.RescueCaptain(i,dt)) continue;
+                        if(w.section>=0 || hull.Stroke(w.Id)>0) Release(w,battery,hull);
                         if(!deck.FetchDeckLoad(i,dt)) deck.BoardingDuty(i,dt);
                         continue;
                     }
-                    if((hull.Leaks>0 || hull.Water>0) && w.order==Duty.Shipwright)
+                    if(hull.Leaks>0 && w.order==Duty.Shipwright)
                     {
                         FleetRepair(i,hand,hull,stores,dt);
                         continue;
@@ -240,7 +353,8 @@ namespace PirateGame.Shipwright
                     if(hand.Specialty==Duty.Surgeon && deck.TendCrew(i,dt)) continue;
                     hull.Release(w.Id);
                     w.section=-1;
-                    Travel(i,FleetHome(i),dt);
+                    if(deck.ActionAboard.Stage==Boarding.Phase.Storm) WatchRail(i,frame.Time,dt);
+                    else Travel(i,FleetHome(i),dt);
                     continue;
                 }
                 if(deck.FinishDelivery(i,dt) || deck.FetchDeckLoad(i,dt)) continue;

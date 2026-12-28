@@ -11,7 +11,7 @@ namespace PirateGame.Shipwright
         internal readonly Quaternion turn;
         internal readonly Vector3[] directions;
 
-        HandShape(Vector3 millimetres,Vector3 palm,Vector3 thumbEdge,params Vector3[] segments)
+        internal HandShape(Vector3 millimetres,Vector3 palm,Vector3 thumbEdge,params Vector3[] segments)
         {
             wrist=millimetres*.001f;
             turn=Quaternion.LookRotation(Vector3.ProjectOnPlane(thumbEdge,palm),palm);
@@ -62,6 +62,7 @@ namespace PirateGame.Shipwright
     internal struct HandHold
     {
         internal HandShape shape;
+        internal HandAction action;
         internal Quaternion turn;
         internal Vector3 wrist;
         internal float pull,load,open,pinch,cradle;
@@ -72,6 +73,14 @@ namespace PirateGame.Shipwright
             this.pull=pull;
             wrist=frame.TransformPoint(shape.wrist);
             turn=frame.rotation*shape.turn;
+        }
+
+        internal void Cradle(Transform stock,float amount)
+        {
+            var carry=new HandHold(HandShape.Carry,stock);
+            wrist=Vector3.Lerp(wrist,carry.wrist,amount)-stock.up*(.065f*4*amount*(1-amount));
+            turn=Quaternion.Slerp(turn,carry.turn,amount);
+            cradle=amount;
         }
 
         // The hilt runs along the blade axis. Roll the closed palm so that
@@ -98,12 +107,13 @@ namespace PirateGame.Shipwright
         }
     }
 
-    internal sealed class PlayerHand
+    internal sealed partial class PlayerHand
     {
         static readonly string[] Digits={"Index","Middle","Ring","Little","Thumb"};
         static readonly string[] Segments={"Proximal","Intermediate","Distal"};
         readonly Transform[] bones=new Transform[15];
         readonly Quaternion[] relaxed=new Quaternion[15];
+        readonly Quaternion[] open=new Quaternion[15];
         readonly Quaternion[] pistol,musket,carry,load;
         bool atRest;
 
@@ -115,12 +125,14 @@ namespace PirateGame.Shipwright
                 int digit=i/3;
                 bones[i]=rig[side+Digits[digit]+Segments[i%3]];
                 float curl=digit==4 ? (i%3==0 ? 24 : 9) : (i%3==1 ? 18 : 10)+digit*4;
-                relaxed[i]=bones[i].localRotation*Quaternion.AngleAxis(-curl,Vector3.right);
+                open[i]=bones[i].localRotation;
+                relaxed[i]=open[i]*Quaternion.AngleAxis(-curl,Vector3.right);
             }
             if(right) pistol=Fit(HandShape.Pistol,false);
             if(right) carry=Fit(HandShape.Carry,false);
             musket=Fit(right ? HandShape.Musket : HandShape.Support,false);
             load=Fit(HandShape.Load,!right);
+            FitCombat(right);
             Relax();
         }
 
@@ -151,8 +163,16 @@ namespace PirateGame.Shipwright
             atRest=true;
         }
 
+        internal void Open(float amount)
+        {
+            for(int i=0;i<bones.Length;i++)
+                bones[i].localRotation=Quaternion.Slerp(relaxed[i],open[i],amount);
+            atRest=false;
+        }
+
         internal void Close(HandHold hold)
         {
+            if(hold.action.form!=Grasp.None) { Articulate(hold); return; }
             var grip=hold.shape==HandShape.Pistol ? pistol : hold.shape==HandShape.Carry ? carry : musket;
             for(int i=0;i<bones.Length;i++)
             {

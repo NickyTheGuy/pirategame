@@ -9,7 +9,7 @@ namespace PirateGame.Gunnery
 {
     // Each pair shares a stationary copy of its tier's FBX in its own physics scene.
     // Move the shot into target space instead of teleporting colliders on every preview sample.
-    internal sealed partial class PatrolRange : IShotTarget
+    internal sealed partial class PatrolRange : ILiveShotTarget
     {
         internal const float Radius = .1075f;
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
@@ -27,6 +27,7 @@ namespace PirateGame.Gunnery
         readonly Scene scene;
         readonly PhysicsScene geometry;
         internal JackalTarget JackalHull { get; private set; }
+        internal void UseHull(JackalTarget hull) => JackalHull=hull;
 
         static int ShipLayer(int index) => 24 + index;
         static int SparLayer(int tier) => 16 + tier;
@@ -38,6 +39,10 @@ namespace PirateGame.Gunnery
         readonly MeshCollider[,] sails = new MeshCollider[PatrolBrig.Count,6];
         readonly Mesh[,] surfaces = new Mesh[PatrolBrig.Count,6];
         readonly PatrolBrig.Sail[,] history = new PatrolBrig.Sail[PatrolBrig.Count,6];
+        // Authority only. The resulting cloth already travels with the hull.
+        const float RepairDelaySeconds=180;
+        struct SailRepair { internal float ReadyAt, Work; }
+        readonly SailRepair[,] repairs=new SailRepair[PatrolBrig.Count,5];
         readonly HashSet<Collider> hull = new();
         readonly List<Mesh> solids = new();
         readonly Dictionary<Collider,int> panels = new();
@@ -251,7 +256,12 @@ namespace PirateGame.Gunnery
 
         internal void Sync(int index)
         {
-            if(Brigs[index].Plan!=null) return;
+            if(Brigs[index].Plan!=null)
+            {
+                for(int p=1;p<=3;p+=2)
+                    if(warshipCloth[index,p]) warshipCloth[index,p].enabled=Brigs[index].Cloth(p).Health>0;
+                return;
+            }
             planks[index].Sync(Brigs[index]);
             for (int panel = 0; panel < 6; panel++)
             {
@@ -263,6 +273,7 @@ namespace PirateGame.Gunnery
 
         PatrolPilot pilot;
         internal bool Engaged => pilot.Engaged;
+        internal bool Inspecting {get;private set;}
         bool underFire;
 
         // Only a committed shot counts. Aiming, debug forecasts and firing at
@@ -376,7 +387,7 @@ namespace PirateGame.Gunnery
             if(brig.Plan!=null)
             {
                 var at=hit.Mark.Point;
-                brig.Tear(hit.Panel,new Vector2((at.y+12)/127.5f,(at.z+64)/127.5f),hit.Time);
+                Tear(hit.Index,hit.Panel,new Vector2((at.y+12)/127.5f,(at.z+64)/127.5f),hit.Time);
                 return;
             }
 
@@ -392,8 +403,62 @@ namespace PirateGame.Gunnery
                 float d = (points[i] - hit.Mark.Point).sqrMagnitude;
                 if (d < best) { best = d; closest = i; }
             }
-            brig.Tear(hit.Panel, uv[closest], hit.Time);
-            Sync(hit.Index);
+            Tear(hit.Index,hit.Panel,uv[closest],hit.Time);
+        }
+
+        // Count the installed cannon targets, even when their colliders are
+        // disabled. Spanish T1–T3 only have main canvas. Panel 5 is stowed.
+        internal bool WorkingSail(int index,int panel) => panel<5 && (Brigs[index].Plan==null
+            ? Canvas(panel,index)!=null : panel is 1 or 3 && warshipCloth[index,panel]!=null);
+
+        internal bool SailsDown(int index)
+        {
+            bool fitted=false;
+            for(int p=0;p<5;p++)
+            {
+                if(!WorkingSail(index,p)) continue;
+                if(Brigs[index].Cloth(p).Health>0) return false;
+                fitted=true;
+            }
+            return fitted;
+        }
+
+        internal void Tear(int index,int panel,Vector2 uv,float time)
+        {
+            ref var ship=ref Brigs[index];
+            var sail=ship.Cloth(panel);
+            if(!ship.Afloat(time) || sail.Health==0) return;
+            sail.Tear(panel,uv);
+            ship.SetCloth(panel,sail);
+            if(sail.Health==0 && WorkingSail(index,panel))
+                repairs[index,panel]=new SailRepair { ReadyAt=time+RepairDelaySeconds };
+            Sync(index);
+        }
+
+        // The watch mends one sail at a time, oldest loss first. Waiting time
+        // continues under grapple, but nobody works while defending the deck.
+        internal void MendSails(int index,float now,float dt)
+        {
+            ref var ship=ref Brigs[index];
+            if(ship.Boarded || !ship.Afloat(now)) return;
+            int next=-1;
+            for(int p=0;p<5;p++)
+            {
+                float ready=repairs[index,p].ReadyAt;
+                if(ready>0 && ready<now && (next<0 || ready<repairs[index,next].ReadyAt)) next=p;
+            }
+            if(next<0) return;
+            foreach(var hand in Watch[index])
+            {
+                if(hand.Health.Disabled) continue;
+                ref var job=ref repairs[index,next];
+                job.Work+=Mathf.Min(dt,now-job.ReadyAt);
+                if(job.Work<JackalTarget.RepairSeconds) return;
+                job=default;
+                ship.SetCloth(next,default);
+                Sync(index);
+                return;
+            }
         }
 
         // Coarse overlapping waterline sections for sliding past a mooring. Cannon
@@ -424,8 +489,10 @@ namespace PirateGame.Gunnery
             for(int i=0;i<rows.Length;i++)
             {
                 int side=i%2==0 ? -1 : 1;
-                var p=new Vector2(side*(57+i/2*24),69+i/2*54);
-                rows[i]=(p,-side*61,Scale(hulls[i].length/21,hulls[i].beam/6.16f));
+                // Fan out across the two flanks. Even the inshore ends leave
+                // an inspection lane outside the entire patrol's sight circle.
+                var p=new Vector2(side*(130+i/2*55),37+i/2*22);
+                rows[i]=(p,-side*24,Scale(hulls[i].length/21,hulls[i].beam/6.16f));
             }
             return rows;
         }
@@ -454,13 +521,23 @@ namespace PirateGame.Gunnery
         readonly Formation formation = new();
         PirateHull lastHull;
         Vector2[] footprint=Jackal;
+        internal static Vector2[] Shape(PirateHull hull) =>
+            hull==null ? Jackal : Scale(hull.length/21,hull.beam/6.16f);
+
+        internal static void Separate(ref Sailing.State ship,Vector2[] shape,Sailing.State other,Vector2[] obstacle)
+        {
+            Slide(ref ship.Position,PatrolBrig.Forward(ship.Heading),shape,other.Position,other.Heading,obstacle);
+        }
+
         internal void Step(ref Sailing.State ship,float dt,PatrolBattery battery=null,PirateHull hull=null,bool displays=false)
         {
             for (int i = 0; i < Brigs.Length; i++)
             {
                 if (!Brigs[i].Visible(ship.Seconds)) continue;
                 StepWatch(i,ship,dt,battery);
-                if (!Brigs[i].Afloat(ship.Seconds) || hulls[i].Leaks == 0) continue;
+                MendSails(i,ship.Seconds,dt);
+                // A grapple holds the current waterline. Keep the holes for cast-off.
+                if (Brigs[i].Boarded || !Brigs[i].Afloat(ship.Seconds) || hulls[i].Leaks == 0) continue;
                 Ocean.Flood(hulls[i], Brigs[i].At(ship.Seconds), ship.Seconds, dt);
                 Brigs[i].SampleHull(hulls[i], ship.Seconds);
             }
@@ -469,20 +546,29 @@ namespace PirateGame.Gunnery
                 waitingForHook=-1;
             if (!mooredDrill && waitingForHook<0) formation.Advance(this,pilot,ship,underFire,dt);
             underFire = false;
+            Navigate(ref ship,dt,hull,displays,true);
+        }
+
+        internal void Navigate(ref Sailing.State ship,float dt,PirateHull hull,bool displays=false,bool replace=false)
+        {
             var before = ship.Position;
             var forward = PatrolBrig.Forward(ship.Heading);
             if (lastHull!=hull)
             {
                 lastHull=hull;
-                footprint=hull==null ? Jackal : Scale(hull.length/21,hull.beam/6.16f);
+                footprint=Shape(hull);
             }
+            Inspecting=false;
             if(displays)
                 foreach(var berth in Displays)
+                {
+                    if((ship.Position-berth.at).sqrMagnitude<90*90)Inspecting=true;
                     Slide(ref ship.Position,forward,footprint,berth.at,berth.heading,berth.shape);
+                }
             for (int i=0; i<Brigs.Length; i++)
             {
                 ref var brig = ref Brigs[i];
-                if (ship.Seconds >= brig.FounderedAt + PatrolBrig.ResetSeconds)
+                if (replace && ship.Seconds >= brig.FounderedAt + PatrolBrig.ResetSeconds)
                 {
                     var fresh = Spawn(i,brig.Generation+1);
                     bool clear = Vector2.Distance(ship.Position,fresh.Position)>32;
@@ -517,7 +603,77 @@ namespace PirateGame.Gunnery
         static Vector3 Local(Pose pose, Vector3 point) => Quaternion.Inverse(pose.rotation) * (point - pose.position);
 
         // Intervals are at most 20 ms. Transform BOTH ends so a rolling rail can sweep into a ball.
-        public bool Sweep(Vector3 a, Vector3 b, float start, float end, out Contact contact)
+        public void BreakStores(Vector3 a,Vector3 b,float start,float end)
+        {
+            for(int i=0;i<Brigs.Length;i++)
+            {
+                ref var brig=ref Brigs[i];
+                var d=a-brig.Centre(start);
+                if(d.x*d.x+d.z*d.z>52*52 || !brig.Visible(start)) continue;
+                brig.BrokenStores=JackalHull.Cover.Smash(StorePlan.Navy(brig.Code),brig.BrokenStores,
+                    Local(brig.At(start),a),Local(brig.At(end),b));
+            }
+        }
+
+        // A gunner tests a complete trajectory synchronously. No sailor moves
+        // inside that call, but the hull and crouch still depend on sample time.
+        // Reset before every trial so a real shot never sees a predicted pose.
+        sealed class Preview : IShotTarget
+        {
+            readonly PatrolRange range;
+            readonly Vector3[][] bodies = new Vector3[PatrolBrig.Count][];
+            readonly Pose[] poses = new Pose[PatrolBrig.Count];
+            readonly float[] times = new float[PatrolBrig.Count];
+            int sampled;
+
+            internal Preview(PatrolRange range) => this.range=range;
+            internal void Reset()
+            {
+                sampled=0;
+                System.Array.Fill(times,float.NaN);
+            }
+
+            internal Pose At(int slot,float time)
+            {
+                // The start of one segment is normally the end of the last.
+                if(times[slot]!=time)
+                {
+                    poses[slot]=range.Brigs[slot].At(time);
+                    times[slot]=time;
+                }
+                return poses[slot];
+            }
+
+            internal Vector3[] Bodies(int slot)
+            {
+                if((sampled & (1<<slot))==0)
+                {
+                    var watch=range.Watch[slot];
+                    if(bodies[slot]==null || bodies[slot].Length<watch.Length)
+                        bodies[slot]=new Vector3[watch.Length];
+                    for(int j=0;j<watch.Length;j++)
+                        if(watch[j].Combatant) bodies[slot][j]=range.BodyAt(watch[j]);
+                    sampled|=1<<slot;
+                }
+                return bodies[slot];
+            }
+
+            public bool Sweep(Vector3 a,Vector3 b,float start,float end,out Contact contact) =>
+                range.Sweep(a,b,start,end,out contact,this);
+        }
+
+        Preview preview;
+        internal IShotTarget PreviewShot()
+        {
+            preview??=new Preview(this);
+            preview.Reset();
+            return preview;
+        }
+
+        public bool Sweep(Vector3 a, Vector3 b, float start, float end, out Contact contact) =>
+            Sweep(a,b,start,end,out contact,null);
+
+        bool Sweep(Vector3 a,Vector3 b,float start,float end,out Contact contact,Preview trial)
         {
             contact = default;
             for (int i = 0; i < Brigs.Length; i++)
@@ -525,8 +681,8 @@ namespace PirateGame.Gunnery
                 ref var brig = ref Brigs[i];
                 Vector3 d = a - brig.Centre(start);
                 if (d.x*d.x + d.z*d.z > (brig.Plan!=null ? 52*52 : 29*29) || !brig.Visible(start)) continue;
-                var from = Local(brig.At(start), a);
-                var delta = Local(brig.At(end), b) - from;
+                var from = Local(trial==null ? brig.At(start) : trial.At(i,start), a);
+                var delta = Local(trial==null ? brig.At(end) : trial.At(i,end), b) - from;
                 float distance = delta.magnitude;
                 if (distance < .00001f) continue;
                 var direction = delta / distance;
@@ -554,8 +710,17 @@ namespace PirateGame.Gunnery
                 {
                     var shot = new CharacterSweep(from,delta,found || blade ? hit.distance : float.PositiveInfinity);
                     var watch = Watch[i];
+                    var bodies=trial?.Bodies(i);
+                    // A segment cannot reach farther than its length plus both
+                    // radii. Keep an extra centimetre for grazing contacts.
+                    float reach=distance+CharacterBody.Radius+Radius+.01f;
                     for (int j=0; j<watch.Length; j++)
-                        if (!watch[j].Health.Dead) shot.Test((ulong)j,BodyAt(watch[j]),Boarding.KneeDrop*watch[j].Crouch(start));
+                    {
+                        if(!watch[j].Combatant) continue;
+                        var feet=bodies==null ? BodyAt(watch[j]) : bodies[j];
+                        if(Mathf.Abs(from.x-feet.x)>reach || Mathf.Abs(from.z-feet.z)>reach) continue;
+                        shot.Test((ulong)j,feet,Boarding.KneeDrop*watch[j].Crouch(start));
+                    }
                     if (shot.Found)
                     {
                         float time = Mathf.Lerp(start,end,shot.Fraction);

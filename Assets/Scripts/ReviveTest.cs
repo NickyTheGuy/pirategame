@@ -9,7 +9,7 @@ namespace PirateGame
         readonly bool reviveTest=HasFlag("-reviveTest"), physicianTest=HasFlag("-physicianTest");
         bool testTreat;
         int rescueStage;
-        int pours,slaps,shouts;
+        int pours,slaps,shouts,physicianCalls;
 
         void StageRevive()
         {
@@ -65,17 +65,21 @@ namespace PirateGame
             until=Time.time+16;
             while(Watch.Poses[1].Health.Dead && Time.time<until) yield return null;
             Verify(Watch.Poses[1].Health.HP==50 && Chest[slot].Count==6,"physician saves other hire");
+            yield return new WaitForEndOfFrame();
+            if(view) Verify(physicianCalls==1,"physician addresses only the player");
             player.Pose.Feet=new Vector3(-.24f,DeckLayout.Hold,-3.4f);
             player.Health.Damage(100);
             until=Time.time+24;
             while(player.Health.Dead && Time.time<until) yield return null;
             Verify(player.Health.HP==50 && Chest[slot].Count==5,
                 "physician descends to hold "+Watch.Poses[0].Feet);
+            yield return new WaitForEndOfFrame();
             Watch.Poses[0].Health.Damage(100);
             player.Health.Damage(100);
             yield return new WaitForSeconds(6);
             Verify(player.Health.Dead && Chest[slot].Count==5,"fallen physician cannot treat");
-            if(view) Verify(pours>=3 && slaps==3 && shouts==0,"physician pours and slaps without captain's shout");
+            if(view) Verify(pours>=3 && slaps==3 && shouts==0 && physicianCalls==2,
+                "one physician line per successful player rescue");
             Debug.Log("Physician test passed");
             Application.Quit();
         }
@@ -93,6 +97,7 @@ namespace PirateGame
                         slapFrame=Time.frameCount;
                     }
                     else if(cue==SailorAudio.Cue.UpFool) shouts++;
+                    else if(cue==SailorAudio.Cue.GotYouCap) physicianCalls++;
                     else return;
                     Debug.Log($"Revive sound {cue} at {distance:F1} m, time {Time.time:F3}");
                 };
@@ -291,7 +296,7 @@ namespace PirateGame
                 {
                     Verify(!bottle.gameObject.activeSelf,"release after last bottle");
                     var sources=eyes.GetComponentsInChildren<AudioSource>();
-                    Verify(System.Array.Exists(sources,s=>s.clip && s.clip.name=="UpFool" && s.isPlaying),
+                    Verify(System.Array.Exists(sources,s=>s.clip && s.clip.name.StartsWith("UpFool",System.StringComparison.Ordinal) && s.isPlaying),
                         "captain finishes the line after the last bottle disappears");
                 }
             }
@@ -304,7 +309,7 @@ namespace PirateGame
                 Verify(crew[2].Health.HP==50 && crew[2].Pose.Feet.z< -5,"human revived in place");
                 yield return new WaitForSeconds(.3f);
             }
-            if(view) Verify(pours==(solo ? 3 : 2) && slaps==2 && shouts==2,
+            if(view) Verify(pours==(solo ? 3 : 2) && slaps==2 && shouts==2 && physicianCalls==0,
                 $"two player revivals, heard {pours} pours, {slaps} slaps and {shouts} shouts");
             Debug.Log("Revive test passed");
             Application.Quit();

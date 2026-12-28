@@ -1,5 +1,7 @@
 # First battle
 
+Britain has a reigning **Queen** in this period. Use **“For the Queen!”** in British [battle calls and celebrations](deck-audio.md#crew-voices). Keep the same monarch in future dialogue, orders and written references to the Crown.
+
 ## Next playtest
 
 Singleplayer starts at [Windward Banks VII](windward-voyage.md). Multiplayer uses the open ocean. Both use the same helm, damage and fleet simulation. See [combat direction](design-direction.md) for the wider damage and crew decisions.

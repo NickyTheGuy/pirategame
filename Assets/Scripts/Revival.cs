@@ -65,6 +65,7 @@ namespace PirateGame
 
         Casualty FindPatient(ulong helper,Vector3 from,Vector3 look,ulong current=0)
         {
+            if(fight.Routed) return default;
             bool doctor=look==Vector3.zero;
             var eye=crew.TryGetValue(helper,out var player) ? player.Pose.Eye : from+Vector3.up*EyeHeight;
             float best=doctor ? float.PositiveInfinity : .40f*.40f;
@@ -77,8 +78,9 @@ namespace PirateGame
                 if(!doctor && !down.Nearby(from,Reach)) return;
                 float score=doctor ? (down.Head-from).sqrMagnitude :
                     down.Miss(eye,look);
-                // Finish a treatment before changing to a newly fallen patient.
+                // In solo the captain takes precedence over a hire already being treated.
                 if(doctor && id==current && down.Nearby(from,1.05f)) score=-1;
+                if(doctor && solo && id==LocalId) score=-2;
                 if(score>=best) return;
                 result=down;
                 best=score;
@@ -150,8 +152,68 @@ namespace PirateGame
             }
         }
 
-        // A physician finishes carrying a load or laying the boarding plank
-        // before leaving their post. The other hire's order never changes.
+        // Fleet physicians join the rush. A fallen captain takes priority
+        // over combat and looting. Use the normal five-second treatment and
+        // spend a real bottle only when it completes.
+        internal bool RescueCaptain(int i,float dt)
+        {
+            if(!solo || !fight.Bridged || fight.Recalling) return false;
+            ref var p=ref Watch.Poses[i];
+            var captain=crew[LocalId];
+            int bottle=Chest.RumInHold();
+            if(!captain.Health.Dead || bottle<0 || cargo.Load(CrewWatch.Id(i))!=null ||
+                TreatedByOther(LocalId,CrewWatch.Id(i)))
+            {
+                if(p.Aid.Target==LocalId) p.Aid=default;
+                return false;
+            }
+            var patient=new Casualty(LocalId,captain.Pose.Feet,captain.Pose.Yaw,captain.Health);
+            bool abroad=crossing.Away(patient.Feet);
+            if(abroad && advance[i]<1 && !patient.Nearby(p.Feet,1.05f))
+            {
+                Cross(i,dt,true);
+                return true;
+            }
+            if(p.Aid.Target!=LocalId)
+            {
+                passage?.EndRescue(i);
+                p.Aid=new Treatment { Target=LocalId };
+                cuts[i]=default;
+                swords[i]=default;
+                Watch.LeaveStation(i);
+            }
+            // Start well inside reach. The patient's head and the deck
+            // can move slightly relative to one another in the swell.
+            if(patient.Nearby(p.Feet,p.Aid.Seconds>0 ? 1.05f : .78f))
+            {
+                p.Facing=Bearing(patient.Head-p.Feet);
+                if(captain.Health.FallenFor>=1.5f) Treat(ref p.Aid,LocalId,Chest,bottle,dt);
+                return true;
+            }
+            p.Aid.Seconds=0;
+            var shoulder=Vector3.Lerp(patient.Feet,patient.Head,.64f);
+            if(!abroad)
+            {
+                if(advance[i]>=1 && (p.Feet-Landing(i)).sqrMagnitude>.15f)
+                {
+                    if(passage!=null) FollowPrize(i,crossing.There(p.Feet),crossing.There(Landing(i)),dt);
+                    else WalkTo(i,Landing(i),dt,true);
+                }
+                else if(advance[i]>0) Cross(i,-dt,true);
+                else Watch.Travel(i,shoulder,dt);
+            }
+            else if(passage!=null && (p.Feet-patient.Feet).sqrMagnitude>1.6f)
+            {
+                var step=passage.RescueStep(i,crossing.There(p.Feet),crossing.There(patient.Feet),dt*3.35f);
+                var destination=crossing.Here(step);
+                p.Facing=Bearing(destination-p.Feet);
+                p.Feet=destination;
+                p.Action=TaskAtSea.Walk;
+            }
+            else WalkTo(i,shoulder,dt,true);
+            return true;
+        }
+
         internal bool TendCrew(int i,float dt)
         {
             ref var p=ref Watch.Poses[i];

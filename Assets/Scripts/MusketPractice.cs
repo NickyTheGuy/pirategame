@@ -27,7 +27,7 @@ namespace PirateGame
             if(delta!=Vector3.zero)
             {
                 var next=target.Feet+delta;
-                if(DeckLayout.Clear(next.x,next.z,false,Battery.EmptyMask) && !DeckLayout.Opening(next.x,next.z)
+                if(DeckLayout.Clear(next.x,next.z,false,Battery.EmptyMask,broken:Range.JackalHull.BrokenStores) && !DeckLayout.Opening(next.x,next.z)
                     && !Blocked(0,target.Feet,next)) target.Feet=next;
             }
             target.Reaction.Step(dt);
@@ -65,7 +65,7 @@ namespace PirateGame
             if(gaze.sqrMagnitude>.01f) root.localRotation=Quaternion.LookRotation(gaze);
             practiceModel.ShowWound(target.Health.Bullet);
             practiceModel.ShowCuts(target.Wounds,Melee.Blood);
-            var flinch=Melee.Reactions ? Quaternion.Inverse(root.localRotation)*target.Health.Flinch : default;
+            var flinch=Melee.Reactions ? Quaternion.Inverse(root.localRotation)*CombatMotion.BoardingFlinch(target.Health) : default;
             practiceModel.Pose(target.Health.Staggered ? TaskAtSea.Stunned : TaskAtSea.Ready,
                 Sea.Time,dt,target.Reaction,weapon:target.InHand(false),meleeFlinch:flinch);
         }

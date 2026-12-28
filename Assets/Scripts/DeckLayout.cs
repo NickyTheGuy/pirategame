@@ -52,7 +52,7 @@ namespace PirateGame
             return true;
         }
 
-        internal static bool Clear(float x, float z, bool below, int empty)
+        internal static bool Clear(float x, float z, bool below, int empty, Vector3? from=null,uint broken=0)
         {
             if (!StationClear(x,z,below,empty)) return false;
             float side = Mathf.Abs(x);
@@ -72,7 +72,8 @@ namespace PirateGame
             if (z > -9.23f && z < -8.13f && side < .86f) return false; // wheel
             if (x*x + z*z < .73f*.73f) return false;
             if (z > 6.31f && side < .5f) return false; // bowsprit bitts
-            return true;
+            var at=new Vector3(x,Floor(z),z);
+            return !Shipwright.StorePlan.Pirate(1).Blocks(from ?? at,at,broken);
         }
 
         // Walkable slope through the rungs, leaving the aft end open for a drop.
@@ -88,6 +89,7 @@ namespace PirateGame
             byte pressed;
             internal System.Func<Vector3,Vector3,bool> Blocked;
             internal BoardingDeck Crossing;
+            internal uint BrokenStores;
 
             // Below the rim the sides are solid. Enter the stairs from the lower landing,
             // or step off any edge of the opening above.
@@ -112,7 +114,7 @@ namespace PirateGame
                     }
                     if(Crossing.Away(from) && from.x*Crossing.Fight.Side>2.14f) return false;
                 }
-                if (from.y >= 0) return Clear(x,z,false,empty);
+                if (from.y >= 0) return Clear(x,z,false,empty,from,BrokenStores);
                 if (Opening(x,z))
                 {
                     if (Opening(from.x,from.z)) return true;

@@ -303,11 +303,15 @@ namespace PirateGame
         void SendBag(ulong id,Sailor sailor,byte reply)
         {
             bool near=InReachOfChest(sailor.Pose.Feet);
-            using var w=new FastBufferWriter(10+3*(Inventory.Personal+Chest.Capacity),Allocator.Temp);
+            using var w=new FastBufferWriter(14+3*(Inventory.Personal+Chest.Capacity),Allocator.Temp);
             w.WriteValueSafe(reply);
             w.WriteValueSafe(near);
             sailor.Bag.Write(w);
-            if(near) Chest.Write(w);
+            if(near)
+            {
+                w.WriteValueSafe(Chest.Loot);
+                Chest.Write(w);
+            }
             network.CustomMessagingManager.SendNamedMessage(BagMessage,id,w,NetworkDelivery.ReliableSequenced);
             sailor.SentBag=sailor.Bag.Revision;
             sailor.SentChest=near ? Chest.Revision : -1;
@@ -320,7 +324,12 @@ namespace PirateGame
             reader.ReadValueSafe(out receivedChest);
             remoteBag ??= Inventory.Sailor();
             remoteBag.Read(reader);
-            if(receivedChest) Chest.Read(reader);
+            if(receivedChest)
+            {
+                reader.ReadValueSafe(out int loot);
+                Chest.ResizeLoot(loot);
+                Chest.Read(reader);
+            }
             if(reply!=0)
             {
                 waitingMove=false;

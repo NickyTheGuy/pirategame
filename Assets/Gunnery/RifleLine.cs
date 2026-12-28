@@ -10,6 +10,9 @@ namespace PirateGame.Gunnery
         internal const float OpeningAim=1.5f, Reacquire=.32f;
         internal const int Damage=25;
         internal int Side=1;
+        // Independent of the riflemen, who can turn almost immediately.
+        internal int BatterySide;
+        internal float Crossing;
         internal readonly int First;
         internal bool Opened;
 

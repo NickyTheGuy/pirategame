@@ -22,7 +22,12 @@ namespace PirateGame
             hires[0].Feet=new Vector3(1.39f,0,-3.65f);
             hires[1].Feet=new Vector3(-1.45f,0,-3);
             var goal=new Vector3(1.39f,0,-.52f);
-            for(int tick=0;tick<160 && WalkTo(0,goal,.02f);tick++) CheckSpacing();
+            for(int tick=0;tick<160 && WalkTo(0,goal,.02f);tick++)
+            {
+                CheckSpacing();
+                var feet=hires[0].Feet;
+                Verify(!StorePlan.Pirate(1).Blocks(feet,feet),"pass captain without cutting through cask");
+            }
             Verify(hires[0].Feet==goal,"hire goes around stationary captain");
             player.Input.Move=Vector2.up;
             player.Input.Yaw=0;
@@ -34,13 +39,21 @@ namespace PirateGame
             // A late order can catch the captain on the other side of
             // the stern after the gunner has already taken the narrow lane.
             Range.Watch[0][0].Feet.x=.74f;
-            Verify(ApplyGrapple(LocalId,false),"traffic grapple");
+            Verify(FixtureGrapple(LocalId),"traffic grapple");
             for(int tick=0;tick<1300 && !fight.Bridged;tick++) Simulate(.02f);
             Verify(fight.Bridged,"both hands ready for traffic check");
             UpdateCrossing();
             var guards=Range.Watch[fight.Ship];
             for(int n=0;n<guards.Length;n++)
-                Verify(guards[n].Action==TaskAtSea.Kneel,$"defender {n} at {guards[n].Feet:F2} missed post {Perimeter(n):F2}");
+            {
+                var expected=!AtStern(n) ? TaskAtSea.Kneel : guards[n].Rifle ? TaskAtSea.Aim : TaskAtSea.Block;
+                Verify(guards[n].Action==expected && (guards[n].Feet-Perimeter(n)).sqrMagnitude<.04f,
+                    $"defender {n} {guards[n].Action} at {guards[n].Feet:F2} missed post {Perimeter(n):F2}");
+            }
+            Verify(portEscort>=0 && starboardEscort>=0 && guards[portEscort].Rifle &&
+                guards[starboardEscort].Role==Gunnery.PatrolRange.WatchRole.Gunner,"small watch protects captain");
+            // The remaining traffic exercises stage everyone in the waist.
+            watchCaptain=-1;
             guards[0].Feet=new Vector3(-1.24f,0,fight.Gate-1.48f);
             guards[1].Feet=new Vector3(-1.24f,0,fight.Gate);
             var post=new Vector3(-1.24f,0,fight.Gate+1.48f);
@@ -149,7 +162,14 @@ namespace PirateGame
             Verify(guards[j].Action==TaskAtSea.Recoil && !defence[j].Kick.Active && player.Health.HP==100 &&
                 !player.Health.Disabled,"parry stops stock damage, shove and stun");
             player.Health=default;
-            CheckDuel(j,now);
+            // The split may have picked a pistol carrier. The reload drill needs the musket.
+            CheckDuel(System.Array.FindIndex(guards,g=>g.Rifle),now);
+            Hull.ReadWater(.5f);
+            UpdateCrossing();
+            Verify(repairTeam==1 || repairTeam==2,"one hand for standing water without a leak");
+            Hull.ReadWater(0);
+            UpdateCrossing();
+            Verify(!SaveShip,"dry hold releases the repairer");
             Drill(new Vector3(.7f,0,-4.65f));
             UpdateCrossing();
             Verify(repairTeam==1 || repairTeam==2,"one hand for a single leak");
@@ -228,11 +248,12 @@ namespace PirateGame
             Verify(!LoadBehindLine(j,feet,now+1,.02f,true) && d.Empty && !d.Withdrawing,"abandon cartridge under pressure");
             hand.Feet=crossing.Here(here);
             d.Withdrawing=true;
-            Verify(LoadBehindLine(j,feet,now+4,.02f,true) && LoadBehindLine(j,feet,now+MusketReload+3,.02f,true) &&
-                d.Empty && !LoadBehindLine(j,feet,now+MusketReload+4,.02f,true) && !d.Empty,"full reload after interruption");
+            // The guard picked during the traffic drill can carry a pistol or a musket.
+            float sight=now+4+guard.ReloadSeconds;
+            Verify(LoadBehindLine(j,feet,now+4,.02f,true) && LoadBehindLine(j,feet,sight-1,.02f,true) &&
+                d.Empty && !LoadBehindLine(j,feet,sight,.02f,true) && !d.Empty,"full reload after interruption");
             var eye=feet+Vector3.up*1.43f;
             var ray=hand.Feet+Vector3.up*1.24f-eye;
-            float sight=now+MusketReload+4;
             int screen=(j+1)%guards.Length;
             guards[screen].Health=default;
             guards[screen].Feet=Vector3.Lerp(guard.Feet,here,.5f);
@@ -276,13 +297,13 @@ namespace PirateGame
                         Check(a,Watch.BodyAt(j),-1,i,j);
                 if(fight.Bridged)
                     foreach(var guard in Range.Watch[fight.Ship])
-                        if(!guard.Health.Dead) Check(a,crossing.Here(guard.Feet),-1,i,-2);
+                        if(guard.Combatant) Check(a,crossing.Here(guard.Feet),-1,i,-2);
             }
             if(fight.Bridged)
                 foreach(var sailor in crew.Values)
                     if(!sailor.Health.Dead)
                         foreach(var guard in Range.Watch[fight.Ship])
-                            if(!guard.Health.Dead) Check(sailor.Pose.Feet,crossing.Here(guard.Feet),-1,-1,-2);
+                            if(guard.Combatant) Check(sailor.Pose.Feet,crossing.Here(guard.Feet),-1,-1,-2);
             for(int ship=0;ship<Range.Watch.Length;ship++)
             {
                 var watch=Range.Watch[ship];

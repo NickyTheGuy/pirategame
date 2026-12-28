@@ -1,6 +1,8 @@
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
 
 namespace PirateGame
 {
@@ -48,44 +50,99 @@ namespace PirateGame
             if(listener!=0)
                 network.CustomMessagingManager.SendNamedMessage(SoundMessage,listener,data,NetworkDelivery.Unreliable);
             else
-                network.CustomMessagingManager.SendNamedMessageToAll(SoundMessage,data,NetworkDelivery.ReliableSequenced);
+                ToCrew(SoundMessage,data,NetworkDelivery.ReliableSequenced);
         }
 
         void ReceiveSound(ulong sender,FastBufferReader reader)
         {
-            if(sender!=NetworkManager.ServerClientId || solo || !Playing || deckMix==null ||
+            if(sender!=NetworkManager.ServerClientId || solo || !Playing ||
                !reader.TryBeginRead(13)) return;
             reader.ReadValueSafe(out byte cue);
             reader.ReadValueSafe(out Vector3 at);
-            if((CombatCue)cue==CombatCue.Pass) { deckMix.Combat(CombatCue.Pass,at); return; }
+            if((CombatCue)cue==CombatCue.Pass) { deckMix?.Combat(CombatCue.Pass,at); return; }
             if(!reader.TryBeginRead(9)) return;
             reader.ReadValueSafe(out byte attacker);
             reader.ReadValueSafe(out ulong defender);
             ShowCombat((CombatCue)cue,at,attacker,defender);
         }
 
+        // A blocked player trace stops on the hurt capsule. Only a defender
+        // already covering that spot can move the visible bind onto the steel.
+        Vector3 MeetGuard(Vector3 at)
+        {
+            if(!fight.Active) return at;
+            var guards=Range.Watch[fight.Ship];
+            var deck=new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]);
+            float closest=.83f*.83f;
+            int slot=-1;
+            for(int i=0;i<guards.Length;i++)
+            {
+                if(!Blocking(guards[i].Action)) continue;
+                float gap=(at-deck.Here(guards[i].Feet+Vector3.up*1.32f)).sqrMagnitude;
+                if(gap>=closest) continue;
+                closest=gap;
+                slot=i;
+            }
+            if(slot<0) return at;
+            var model=GetComponent<GunView>().WatchModel(fight.Ship,slot);
+            if(model==null) return at;
+            var meet=model.Root.position+model.Root.up*1.45f+model.Root.forward*.45f;
+            model.Contact=new BladeContact(meet,true,Melee.Hitstop,true);
+            return meet;
+        }
+
         void ShowCombat(CombatCue cue,Vector3 at,int attacker,ulong defender)
         {
             if(!view) return;
-            deckMix.Combat(cue,at);
-            if(cue==CombatCue.Parry && crew.TryGetValue(defender,out var player))
-                player.Impact=new MeleeImpact(true,1,true);
-            if(Melee.Sparks && cue is CombatCue.BlockedCut or CombatCue.BlockedThrust or CombatCue.Parry)
+            deckMix?.Combat(cue,at);
+            if(cue is CombatCue.Pass or CombatCue.MissedCut or CombatCue.MissedThrust) return;
+            bool parry=cue==CombatCue.Parry;
+            bool blocked=parry || cue is CombatCue.BlockedThrust or CombatCue.BlockedCut;
+            // A hire cuts a guard (no boarder ID). A watchman can cut,
+            // thrust or strike with the stock at either kind of boarder.
+            PirateModel source=null,victim=null;
+            if(crew.TryGetValue(defender,out var player))
             {
-                bool parry=cue==CombatCue.Parry;
-                if(cue!=CombatCue.BlockedCut && crew.TryGetValue(defender,out var target) &&
-                    target.Display is { Visible:true } weapon)
+                victim=player.Figure?.Rig;
+                if(parry) player.Impact=new MeleeImpact(true,1,true);
+                if(blocked && player.Display is { Visible:true } weapon)
+                {
                     at=weapon.GuardPoint(parry);
-                steel.Clash(at,parry,eyes.transform.rotation);
+                    player.Contact=new BladeContact(at,true,Melee.Hitstop,true);
+                }
             }
-            if(!Melee.Hitstop || !fight.Active) return;
-            if(cue is CombatCue.Cut or CombatCue.BlockedCut && (uint)attacker<Watch.Poses.Length)
+            else if(defender!=0)
+                victim=displayHands.Body(CrewWatch.Berth(defender));
+
+            if(fight.Active)
             {
-                var model=displayHands.Body(attacker);
-                if(model!=null) model.Impact=new MeleeImpact(cue==CombatCue.BlockedCut,1);
+                if(defender==0) source=displayHands.Body(attacker);
+                else if((uint)attacker<Range.Watch[fight.Ship].Length)
+                {
+                    source=GetComponent<GunView>().WatchModel(fight.Ship,attacker);
+                    if(victim!=null && cue is CombatCue.Cut or CombatCue.Stab)
+                    {
+                        ref var guard=ref Range.Watch[fight.Ship][attacker];
+                        var stroke=cue==CombatCue.Stab ? PatrolRange.Stroke.Jab : guard.Action switch {
+                            TaskAtSea.Chop=>PatrolRange.Stroke.Chop,
+                            TaskAtSea.Backcut=>PatrolRange.Stroke.Return, _=>PatrolRange.Stroke.Cut };
+                        var deck=new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]);
+                        victim.MarkBoarder(at,at-deck.Here(guard.Feet),stroke);
+                    }
+                }
             }
-            if(cue is CombatCue.Stab or CombatCue.BlockedThrust && (uint)attacker<Range.Watch[fight.Ship].Length)
-                GetComponent<Gunnery.GunView>().WatchModel(fight.Ship,attacker).Impact=new MeleeImpact(cue==CombatCue.BlockedThrust,1);
+            if(blocked && defender==0) at=MeetGuard(at);
+            var contact=new BladeContact(at,blocked,Melee.Hitstop);
+            if(source!=null)
+            {
+                source.Contact=contact;
+                source.Impact=Melee.Hitstop ? new MeleeImpact(blocked,1,parry) : default;
+            }
+            if(blocked)
+            {
+                if(victim!=null && player==null) victim.Contact=new BladeContact(at,true,Melee.Hitstop,true);
+                if(Melee.Sparks) steel.Clash(at,parry,eyes.transform.rotation);
+            }
         }
 
         sealed partial class DeckMix

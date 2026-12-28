@@ -130,7 +130,8 @@ namespace PirateGame.Shipwright
                     float first = -1;
                     int station = -1;
                     uint turn = 0;
-                    bool switched = false, aimed = false;
+                    bool switched = false, aimed = false, crossedEarly=false;
+                    float interrupted=0;
                     var previous = new GunBattery.State[GunBattery.Count];
                     // Allow a target to roll out of sight at reload completion.
                     // Stop as soon as three rounds and a hull strike are seen.
@@ -164,8 +165,15 @@ namespace PirateGame.Shipwright
                                     pitch <= step * GunCycle.ElevationRate + .001f, "barrel jumped");
                                 aimed |= yaw + pitch > .01f;
                             }
-                            if (previous[i].Owner != 0 && gun.Remaining > 0)
-                                Check(gun.Turn == previous[i].Turn, "left during reload");
+                            if(previous[i].Owner!=0 && gun.Remaining>0 && gun.Turn!=previous[i].Turn)
+                            {
+                                Check(trial=="turn" && i==station && elapsed>battery.ReloadTime+1.8f &&
+                                    GunLoading.CanCross(gun.Remaining,battery.ReloadTime),"left a viable reload or push");
+                                crossedEarly=true;
+                                interrupted=gun.Remaining;
+                            }
+                            if(crossedEarly && i==station)
+                                Check(gun.Remaining==interrupted,"unattended gun loaded itself");
                             if (gun.Shot > 0 && station < 0)
                             {
                                 station = i;
@@ -185,7 +193,7 @@ namespace PirateGame.Shipwright
                     }
                     Check(aimed && station >= 0, trial + " aimed shot");
                     ref var brig = ref range.Brigs[0];
-                    if (trial == "turn") Check(switched, "changed broadside");
+                    if (trial == "turn") Check(switched && crossedEarly, "changed broadside before an unproductive reload");
                     else if (trial == "canvas")
                         Check(brig.Fore.Hits + brig.ForeTop.Hits + brig.Aft.Hits + brig.MainTop.Hits > 0, "sail fallback");
                     else

@@ -14,12 +14,34 @@ namespace PirateGame
         int homeLoot;
         internal FleetFit Outfit => plans[PirateTier];
         internal PirateHull Vessel => sailing.Hull;
+        DockModel simulationHull;
+        float ShipWaterline => view ? view.WaterlineOffset :
+            simulationHull==null ? 0 : Ocean.Level-simulationHull.Waterline;
 
         void ClearShips()
         {
             Array.Clear(plans,0,plans.Length);
             Array.Clear(hullsByTier,0,hullsByTier.Length);
             Array.Clear(gunsByTier,0,gunsByTier.Length);
+        }
+
+        // Freebooters/Crew: gunners, shipwrights, relief sailors, physicians.
+        // Prefixes of the same travelling crew meet every tier's complement.
+        internal static readonly int[,] Complement={
+            {1,1,0,0},{3,1,0,1},{5,1,1,1},{7,2,1,1},{10,2,2,1},
+            {12,3,3,1},{15,3,3,1},{20,4,4,2},{26,6,4,2}
+        };
+        static readonly Duty[] Specialties={Duty.Gunner,Duty.Shipwright,Duty.Sailor,Duty.Surgeon};
+        void StaffPlaytest()
+        {
+            if(!solo || !HasFlag("-fullWatch"))return;
+            for(int n=0;n<PirateTier;n++)
+                for(int i=0;i<Specialties.Length;i++)
+                {
+                    int have=0;
+                    foreach(var h in Hands.Roster) if(h.Specialty==Specialties[i]) have++;
+                    while(have<Complement[n,i] && Hands.Hire(Hands.Offers[(int)Specialties[i]])) have++;
+                }
         }
 
         void Transfer(PirateHull next)
@@ -29,7 +51,7 @@ namespace PirateGame
             hullsByTier[previous]=Hull;
             gunsByTier[previous]=Battery;
             Watch.Stop(Battery,Hull);
-            Hull.Release(LocalId);
+            foreach(var id in crew.Keys) Hull.Release(id);
             foreach(var p in Watch.Poses)
                 if(Hands.Find(p.Recruit) is Hand hand) hand.TransferHealth=p.Health;
             for(int i=0;i<trips.Length;i++) EndDelivery(i);
@@ -41,8 +63,14 @@ namespace PirateGame
             Battery=gunsByTier[tier]??=new GunBattery(Range,next);
             Hands.Embark(next?.hires ?? Crew.Capacity);
             Watch=new CrewWatch(this,Hands.Limit);
-            view.FitHull(next);
-            Range.JackalHull.Change(Outfit,view.TargetSurfaces);
+            if(view) view.FitHull(next);
+            else
+            {
+                simulationHull?.Dispose();
+                simulationHull=next==null ? null : new DockModel(next.title,
+                    DockModel.Unpack(DockModel.Source("P"+tier)),null,"P"+tier,collisionOnly:true);
+            }
+            Range.JackalHull.Change(Outfit,view ? view.FittedModel : simulationHull);
             if(next!=null) ApplyFleet();
             else
             {
@@ -50,7 +78,8 @@ namespace PirateGame
                 sailing.TurnScale=1;
             }
             sailing.Fitted=Range.JackalHull.Drive;
-            GetComponent<GunView>().SwitchBattery();
+            if(view) GetComponent<GunView>().SwitchBattery();
+            StaffPlaytest();
             Watch.Sync(Hands,Battery,Hull);
         }
 
@@ -89,13 +118,13 @@ namespace PirateGame
             sailing.TurnScale=Outfit.Handling;
             int space=Vessel.cargo+(Outfit.Has(Part.Hold) ? 8 : 0);
             Chest.ResizeLoot(Math.Max(space,Chest.Used(Chest.LootStart,Chest.Loot)));
-            view.ApplyFleet(Outfit);
+            if(view) view.ApplyFleet(Outfit);
         }
     }
 
     public sealed partial class DeckView
     {
-        internal Mesh[] TargetSurfaces => fitted?.Probes;
+        internal DockModel FittedModel=>fitted;
         Transform rooms;
         int sailHits;
         internal void ApplyFleet(FleetFit fit)

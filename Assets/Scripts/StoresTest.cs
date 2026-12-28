@@ -1,0 +1,199 @@
+using System.Collections;
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
+using UnityEngine;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        // -sprintTest -storesTest uses ordinary input and the received feet.
+        // The first two berths face the canvas to port and cask to starboard.
+        IEnumerator StoreWalk()
+        {
+            float side=Mathf.Sign(LocalFeet.x);
+            movementInput.Move=Vector2.up;
+            movementInput.Buttons=DeckLayout.Crouch;
+            float limit=Time.realtimeSinceStartup+8;
+            while(LocalFeet.z< -2.06f && Time.realtimeSinceStartup<limit) yield return null;
+            movementInput=default;
+            yield return new WaitForSeconds(.32f);
+            Verify(Mathf.Abs(LocalFeet.z+1.95f)<.34f,"approach the stores "+LocalFeet);
+            if(HasFlag("-coverTest"))
+                Verify(Range.JackalHull.BrokenStores==0,"intact on approach");
+            movementInput.Yaw=side*90;
+            movementInput.Move=Vector2.up;
+            pitch=55;
+            yield return new WaitForSeconds(.8f);
+            var contact=LocalFeet;
+            if(HasFlag("-coverTest"))
+            {
+                yield return WalkThroughBreach(side,contact);
+                yield break;
+            }
+            yield return new WaitForSeconds(.3f);
+            Verify(LocalFeet==contact && contact.x*side>1.52f && contact.x*side<1.85f,
+                "held at the stores "+contact);
+            if(view) view.Capture(side<0 ? "PG-Test-CanvasStop" : "PG-Test-CaskStop",1600);
+            // Writing a gameplay capture can occupy several network ticks.
+            // Measure the retreat on authoritative feet after sending input.
+            yield return null;
+            movementInput.Move=Vector2.down;
+            limit=Time.realtimeSinceStartup+5;
+            while((contact.x-LocalFeet.x)*side<.52f && Time.realtimeSinceStartup<limit) yield return null;
+            movementInput=default;
+            Verify((contact.x-LocalFeet.x)*side>=.52f,$"reverse out of contact {contact} to {LocalFeet}");
+            Debug.Log($"PG-Test stores contact passed for {LocalId} at {contact:F2}, backed away to {LocalFeet:F2}");
+            Application.Quit();
+        }
+
+        static void CheckStoreFootprints()
+        {
+            int large=0,small=0;
+            foreach(char fleet in "PBS")
+            for(int tier=1;tier<=9;tier++)
+            {
+                string key=fleet.ToString()+tier;
+                var layout=StorePlan.Get(key);
+                foreach(var item in layout.Items)
+                {
+                    var p=item.at;
+                    bool solid=item.kind is StorePlan.Kind.Barrel or StorePlan.Kind.Canvas or StorePlan.Kind.PinRail;
+                    Verify(layout.Blocks(p,p)==solid,$"{key} {item.kind} at {p}");
+                    if(!solid) { small++; continue; }
+                    large++;
+                    var across=item.rotation*(item.kind==StorePlan.Kind.PinRail ? Vector3.forward : Vector3.right);
+                    Verify(layout.Blocks(p-across,p+across) && layout.Blocks(p+across,p-across),
+                        $"swept contact {key} {item.kind} at {p}");
+                    if(fleet=='P')
+                    {
+                        if(tier==1) Verify(!DeckLayout.Clear(p.x,p.z,false,0),"Jackal footprint");
+                        else Verify(!new PirateWalk(PirateHull.At(tier),p.y).Clear(p.x,p.z,p.y),"pirate footprint "+key);
+                    }
+                    else
+                    {
+                        var fight=new Boarding { Commission=(byte)(tier+(fleet=='S' ? 10 : 0)),Ship=2*(tier-1) };
+                        Verify(!fight.OpenDeck(p),"patrol footprint "+key);
+                    }
+                }
+            }
+            Debug.Log($"PG-Test all 27 layouts, {large} solid stores, {small} walkable");
+
+            // Drive real feet past the pail, stop at the barrel, then back out.
+            var motion=new DeckLayout.Motion();
+            var feet=new Vector3(1,0,-2.35f);
+            for(int n=0;n<5;n++) motion.Step(ref feet,Vector3.right,DeckLayout.Sprint,.02f);
+            Verify(feet.x>1.6f,"step through bucket");
+            feet=new Vector3(1,0,-1.95f);
+            for(int n=0;n<16;n++) motion.Step(ref feet,Vector3.right,DeckLayout.Sprint,.02f);
+            Verify(feet.x>1.52f && feet.x<1.67f,"stop at barrel "+feet);
+            motion.Step(ref feet,Vector3.left,0,.02f);
+            Verify(feet.x<1.55f,"back away from barrel");
+            feet=new Vector3(-1,0,-1.55f);
+            for(int n=0;n<14;n++) motion.Step(ref feet,Vector3.left,DeckLayout.Crouch,.02f);
+            Verify(feet.x< -1.6f,"step over tools");
+            for(int n=0;n<10;n++) motion.Step(ref feet,Vector3.left,0,.02f);
+            Verify(feet.x> -1.75f && feet.x< -1.65f,"stop at canvas "+feet);
+            var flagship=PirateHull.At(9);
+            var walk=new PirateWalk(flagship,flagship.helm.y);
+            feet=new Vector3(1.5f,flagship.helm.y,-19.2f);
+            for(int n=0;n<15;n++) walk.Step(ref feet,Vector3.right,DeckLayout.Sprint,.02f,default);
+            Verify(feet.x>2.24f && feet.x<2.39f,"flagship barrel "+feet);
+            Verify(!StorePlan.Pirate(9).Blocks(new Vector3(2,0,-19.2f),new Vector3(3.05f,0,-19.2f)),
+                "barrel does not project through lower decks");
+            Debug.Log("PG-Test walkable gear, sprint contact, backing away and overlapping decks passed");
+        }
+
+        IEnumerator StoresTest()
+        {
+            helmTest = true;
+            CheckStoreFootprints();
+            Verify(view.DisplaysStocked(), "all display ships have stores");
+            void Photo(string label, Vector3 p, Vector3 focus)
+            {
+                var original = new UnityEngine.Pose(eyes.transform.position, eyes.transform.rotation);
+                eyes.transform.SetPositionAndRotation(p,Quaternion.LookRotation(focus-p));
+                view.Capture("PG-Test-"+label,1920);
+                eyes.transform.SetPositionAndRotation(original.position,original.rotation);
+            }
+            void Check(Transform root, string key)
+            {
+                var gear = root.Find(key + " deck stores");
+                Verify(gear && gear.gameObject.activeInHierarchy && !gear.GetComponent<MeshRenderer>().forceRenderingOff,
+                    "visible stores " + key);
+                Verify(!gear.GetComponent<Collider>() && gear.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
+                    "visual mesh " + key);
+                Debug.Log("PG-Test deck stores " + key + " on " + root.name);
+            }
+            // Return to the Jackal and refit the flagship to exercise reuse.
+            foreach (int tier in new[] { 1,2,3,4,5,6,7,8,9,1,9 })
+            {
+                if (tier != PirateTier)
+                {
+                    Shipyard.Toggle();
+                    if (!Shipyard.Menu.ManagingShips) Shipyard.Menu.Click(305, 42);
+                    yield return null;
+                    Verify(BoardPirate(tier), "change to pirate T" + tier);
+                }
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                Check(view.PlayerDeck, "P" + tier);
+                string label = "P" + tier;
+                switch (tier)
+                {
+                    case 2: Photo(label, new(-.6f,1.63f,1.45f), new(-.1f,.48f,4.18f)); break;
+                    case 3: Photo(label, new(-.54f,1.62f,1.58f), new(-1.32f,.38f,4.2f)); break;
+                    case 4: Photo(label, new(-.7f,2.57f,-10.1f), new(-.54f,1.1f,-12.9f)); break;
+                    case 5: Photo(label, new(-.5f,4.16f,-10.1f), new(.21f,3,-6.8f)); break;
+                    case 9: Photo(label, new(-1.15f,7.52f,-22.3f), new(-1.89f,6.47f,-18.8f)); break;
+                    default: view.Capture("PG-Test-" + label, 1600); break;
+                }
+                if (tier == 1)
+                    Photo("Jackal",new(0,1.6f,-4.1f),new(0,.43f,-1.15f));
+            }
+            Photo("Casks",new(3.53f,7.46f,-21.55f),new(2.77f,6.28f,-19.52f));
+            Photo("Tools",new(-1.34f,7.46f,-20.47f),new(-2.96f,6.1f,-19.58f));
+            Photo("Battery",new(1.68f,4.53f,-13.72f),new(2.25f,3.44f,-8.3f));
+            Photo("Forecastle",new(.68f,4.53f,12.22f),new(.15f,3.4f,16.52f));
+            Shipyard.Toggle();
+            Verify(BoardPirate(1), "back to Jackal");
+            for (int fleet = 0; fleet < 2; fleet++)
+            for (int tier = 1; tier <= 9; tier++)
+            {
+                int code = fleet * 10 + tier, slot = PatrolRange.Berth(code);
+                Range.Deploy(code, true);
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                string key = (fleet == 0 ? "B" : "S") + tier;
+                var root = GetComponent<GunView>().PatrolDeck(slot);
+                Check(root, key);
+                float height = tier < 4 ? (fleet == 0 ? new[] { 0,.45f,.9f,1.1f }[tier] : 0) : 2.44f;
+                float length = Range.Brigs[slot].Plan?.length ?? new[] { 0,21,26,30 }[tier];
+                if (tier >= 4)
+                    Photo(key,root.TransformPoint(-1.65f,height+2.21f,-length*.365f),
+                        root.TransformPoint(-.35f,height+.13f,-length*.46f));
+                else
+                    Photo(key,root.TransformPoint(0,height+2.8f,-length*.49f),
+                        root.TransformPoint(0,height+.15f,-length*.355f));
+            }
+            Debug.Log("PG-Test deck stores passed");
+            Application.Quit();
+        }
+    }
+
+    public sealed partial class DeckView
+    {
+        internal Transform PlayerDeck => fitted?.Root ?? Ship;
+        internal bool DisplaysStocked()
+        {
+            for (int i = 0; i < exhibits.Count; i++)
+            {
+                var ship = exhibits[i].ship;
+                var key = (i % 2 == 0 ? "B" : "S") + (1 + i / 2);
+                if (!ship.Stores || ship.Stores.transform.parent != ship.Root ||
+                    ship.Stores.name != key + " deck stores") return false;
+            }
+            return exhibits.Count == 18;
+        }
+    }
+}

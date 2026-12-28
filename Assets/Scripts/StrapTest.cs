@@ -241,6 +241,44 @@ namespace PirateGame
                         Mathf.Abs(active[0].transform.lossyScale.x-scale)<.001f,"single matching "+kind+" pass "+pass);
                     Verify(actor.Rig.Wardrobe.Gear.AtRest==(!draw && slot==Inventory.Rifle),"rest "+kind);
                     if(draw) Verify(actor.Rig.Wardrobe.Joined(true),"joined weapon hand "+kind);
+                    if(slot==Inventory.Pistol && pass>0)
+                    {
+                        var rig=actor.Rig.Wardrobe;
+                        var belt=rig.Gear.Belt;
+                        var pistol=active[0].transform;
+                        float limit=Time.time+1.6f;
+                        Verify(rig.MovingPistol,"belt transition "+kind);
+                        while(rig.MovingPistol && Time.time<limit)
+                        {
+                            var last=pistol.position;
+                            float dt=Time.deltaTime;
+                            actor.Rig.MovePlayer(Vector3.zero,false);
+                            hand.Draw(draw ? kind : Item.Empty,false,0,0,0,Sea,false);
+                            yield return frame;
+                            Verify(Vector3.Distance(pistol.position,last)<.055f+3*dt,"continuous belt path "+kind);
+                        }
+                        float gap=Vector3.Distance(belt.position,pistol.position);
+                        Verify(!rig.MovingPistol && (draw ? gap>.35f && rig.Joined(true) : gap<.001f),
+                            "settled pistol "+kind);
+                    }
+                    if(pass==2 && slot==Inventory.Rifle)
+                    {
+                        var gear=actor.Rig.Wardrobe.Gear;
+                        float end=Time.time+.7f;
+                        float previous=0;
+                        do
+                        {
+                            float carry=gear.CarryWeight;
+                            Verify(gear.Reaching && gear.Stock==active[0].transform && carry>=previous &&
+                                carry-previous<=2.32f*Time.deltaTime+.001f,"continuous return "+kind);
+                            previous=carry;
+                            actor.Rig.MovePlayer(Vector3.forward*.025f,false);
+                            hand.Draw(Item.Empty,false,0,0,0,Sea,false);
+                            yield return frame;
+                        } while(Time.time<end);
+                        var barrel=actor.Root.InverseTransformDirection(gear.Stock.forward);
+                        Verify(gear.CarryWeight==1 && barrel.x<-.45f && barrel.y>.25f,"settled carry "+kind);
+                    }
                     if(draw && slot==Inventory.Rifle)
                     {
                         var rig=actor.Rig.Wardrobe;
@@ -262,6 +300,32 @@ namespace PirateGame
                 }
                 Verify(Inventory.Move(fit,slot,parcel,0),"remove "+kind);
             }
+            // Reverse while passing the musket to the sling, then interrupt a
+            // second draw with a station. Neither arm can retain a stale grip.
+            var loadout=Inventory.Sailor();
+            loadout.Issue(1);
+            var body=actor.Rig.Wardrobe;
+            void Belt(bool draw,bool busy=false)
+            {
+                int key=draw ? Inventory.Pistol : -1;
+                actor.Rig.Dress(15,loadout.Stowed(key),loadout.Look(key,busy),0);
+                actor.Rig.MovePlayer(Vector3.zero,false);
+                hand.Draw(draw ? loadout[key].Kind : Item.Empty,false,0,0,0,Sea,false);
+            }
+            Belt(false);
+            yield return frame;
+            float pause=Time.time+.44f;
+            do { Belt(true); yield return frame; } while(Time.time<pause);
+            Verify(body.ReachingBelt && body.Joined(true),"musket transfer on draw");
+            float deadline=Time.time+1;
+            do { Belt(false); yield return frame; } while(body.MovingPistol && Time.time<deadline);
+            Verify(!body.MovingPistol && body.Gear.Reaching,"reversed belt draw");
+            Belt(true);
+            yield return frame;
+            Belt(false,true);
+            yield return frame;
+            Verify(!body.MovingPistol && !body.Joined(true) && !body.Joined(false) && !body.Gear.AtRest,
+                "station releases both hands");
             hand.Dispose();
             Debug.Log("PG-Test nine weapon fits passed");
             for(int n=1;n<=4;n++)

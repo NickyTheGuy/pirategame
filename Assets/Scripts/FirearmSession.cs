@@ -44,6 +44,7 @@ namespace PirateGame
             public bool SecondPair { get=>(pose&1)!=0; set=>pose=(byte)((pose&~1)|(value ? 1 : 0)); }
             public bool Guarding { get=>(pose&2)!=0; set=>pose=(byte)((pose&~2)|(value ? 2 : 0)); }
             public bool Stock { get=>(pose&4)!=0; set=>pose=(byte)((pose&~4)|(value ? 4 : 0)); }
+            public int Take { get=>(pose>>3)&3; set=>pose=(byte)((pose&~24)|((value&3)<<3)); }
             public float Remaining, Pitch, Thrust;
         }
 
@@ -131,6 +132,8 @@ namespace PirateGame
             {
                 if(!Stack.IsCutlass(player.Weapon.Kind)) return false;
                 // The existing replicated weapon timer is unused by a cutlass.
+                player.Weapon.Take=player.NextGuard;
+                player.NextGuard=(player.NextGuard+1)%CombatMotion.TakeCount;
                 player.Weapon.Remaining=ParrySeconds;
                 player.MeleeCooldown=ParryRecovery;
                 return true;
@@ -148,6 +151,8 @@ namespace PirateGame
                 player.Weapon.Remaining=0;
                 player.Weapon.Guarding=false;
                 player.Weapon.Thrust=player.MeleeCooldown=cutting ? CutSeconds : ThrustSeconds;
+                player.Weapon.Take=player.NextTake;
+                player.NextTake=(player.NextTake+1)%CombatMotion.TakeCount;
                 if(cutting)
                 {
                     player.Weapon.Backhand=(player.NextStroke&1)!=0;
@@ -198,7 +203,7 @@ namespace PirateGame
             {
                 using var w=new FastBufferWriter(FastBufferWriter.GetWriteSize<Discharge>(),Allocator.Temp);
                 w.WriteValueSafe(shot);
-                network.CustomMessagingManager.SendNamedMessageToAll(FirearmReport,w,NetworkDelivery.ReliableSequenced);
+                ToCrew(FirearmReport,w,NetworkDelivery.ReliableSequenced);
             }
         }
 
@@ -271,9 +276,13 @@ namespace PirateGame
             else player.Shots++;
             player.LastHit=shot.Surface;
             if(!view) return;
+            if(shot.Melee && shot.Surface==PistolSurface.Blade) shot.Point=MeetGuard(shot.Point);
             if(shot.Melee && shot.Surface is PistolSurface.Character or PistolSurface.Blade or PistolSurface.Metal)
+            {
                 player.Impact=new MeleeImpact(shot.Surface!=PistolSurface.Character,player.Weapon.Backhand ? 1 : -1);
-            deckMix.Contact(player,shot);
+                player.Contact=new BladeContact(shot.Point,shot.Surface!=PistolSurface.Character,Melee.Hitstop);
+            }
+            deckMix?.Contact(player,shot);
             if((!shot.Melee || Stack.IsCutlass(shot.Kind)) && shot.Surface==PistolSurface.Character && shot.Shooter==LocalId)
                 GetComponent<GunView>().ConfirmHit();
             if(shot.Surface==PistolSurface.Water)
@@ -287,7 +296,7 @@ namespace PirateGame
             DrawFirearm(shot.Shooter,player);
             if(shot.Melee && shot.Surface==PistolSurface.Blade)
             {
-                if(Melee.Sparks) steel.Clash(shot.Point-shot.Direction*.08f,false,eyes.transform.rotation);
+                if(Melee.Sparks) steel.Clash(shot.Point,false,eyes.transform.rotation);
             }
             else if(shot.Melee)
             {
@@ -334,6 +343,8 @@ namespace PirateGame
             }
             if(player.Display==null) return;
             player.Display.Impact=Melee.Hitstop ? player.Impact : default;
+            player.Display.Contact=player.Contact;
+            player.Display.Take=state.Take;
             player.Display.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
                 local && SightingFirearm && !player.Health.Disabled,state.Backhand,state.SecondPair,state.Guarding,state.Stock,
                 rest,command.Move.magnitude);

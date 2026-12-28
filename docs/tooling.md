@@ -22,6 +22,10 @@ The editor migration moved Netcode for GameObjects from 2.14.0 to 3.2.1 and Unit
 
 Solo play runs the same deck simulation locally without starting a server or opening a port. It has no remote crew. Multiplayer still runs on a dedicated server. Keep future gameplay rules reusable in both modes and test both paths. Use the multiplayer test for networking changes even if the solo test passes.
 
+## Shared voyages and local profiles
+
+Voyage protocol 51 carries separate ship and station snapshots, boarding morale, contacts and crew changes. The dedicated server owns all ships in one ocean. It routes inputs to a player's current ship and advances the common patrol once per tick. Human crew membership is independent of the hired watch. The director chose [server-local profiles and invitations](shared-voyages.md) for LAN play. Only social connections persist between voyages.
+
 ## Planned experiments
 
 - Test client prediction and reconciliation against server state. Run an internet playtest before wider distribution.
