@@ -193,8 +193,18 @@ namespace PirateGame.Shipwright
         {
             float work=Ease(reload,0,.08f)*(1-Ease(reload,.92f,1));
             float turn=musket ? Mathf.Lerp(29,7,work) : -9*(1-work);
-            chest.Turn(4+work*4,turn);
-            neck.Turn(Mathf.Lerp(Mathf.Clamp(pitch,-48,54),14,work),-turn);
+            // The eyes lead the hand to the pouch and back to the lock.
+            float Beat(float from,float to)=>Ease(reload,from,to);
+            float fetch=Beat(.055f,.119f)-Beat(.134f,.19f);
+            float bite=Beat(.135f,.18f)-Beat(.193f,.235f);
+            float cast=Beat(.297f,.388f)-Beat(.895f,.96f);
+            float side=musket ? 1 : -1;
+            float push=ReloadBeat.Press(reload);
+            float reach=Beat(.51f,.59f)-Beat(.65f,.721f)+Beat(.75f,.816f)-Beat(.861f,.911f);
+            turn+=side*(15*fetch-11*cast+6*reach);
+            chest.Turn(4+work*4+4*fetch-4*reach+7*push,turn,side*(4*bite-3*reach+4*push));
+            float focus=15+12*fetch+9*bite-12*cast-14*reach+8*push;
+            neck.Turn(Mathf.Lerp(Mathf.Clamp(pitch,-48,54),focus,work),-turn+side*(12*fetch-5*cast),-side*5*bite);
         }
 
         internal Vector3 WeaponWrist(bool right) => (right ? handL : handR).bone.position;
@@ -757,7 +767,7 @@ namespace PirateGame.Shipwright
             float workingStock=AtDrill(.03f,.085f)-AtDrill(.943f,1);
             float upright=AtDrill(.30f,.395f)-AtDrill(.916f,.95f);
             float bite=AtDrill(.14f,.18f)-AtDrill(.197f,.231f);
-            float tamp=AtDrill(.69f,.727f)-AtDrill(.73f,.74f)+AtDrill(.741f,.751f)-AtDrill(.752f,.78f);
+            float tamp=ReloadBeat.Press(ReloadPhase);
             float kneel=Boarding.Crouch(action,time-actionStart);
             bool sighting=action is TaskAtSea.Aim or TaskAtSea.Kneel or TaskAtSea.Rise or TaskAtSea.LoadMusket;
             shoulder=Mathf.MoveTowards(shoulder,sighting ? 1-workingStock : 0,dt*4);

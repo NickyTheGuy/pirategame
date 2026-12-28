@@ -387,6 +387,7 @@ namespace PirateGame
                 ref var work=ref (longArm ? ref rightHold : ref leftHold);
                 work.LoadAt(handPivot.TransformPoint(toolCentre),handPivot.rotation*Quaternion.Inverse(Upright(longArm)),
                     longArm,reachTool,releaseTool);
+                work.pinch=pinchTool;
             }
             sailor.WeaponArm(true,rightHold);
             if(longArm || cycle>0) sailor.WeaponArm(false,leftHold);

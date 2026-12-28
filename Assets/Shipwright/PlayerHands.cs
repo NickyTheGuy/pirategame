@@ -55,7 +55,7 @@ namespace PirateGame.Shipwright
         internal HandShape shape;
         internal Quaternion turn;
         internal Vector3 wrist;
-        internal float pull,load,open;
+        internal float pull,load,open,pinch;
 
         internal HandHold(HandShape shape,Transform frame,float pull=0) : this()
         {
@@ -150,7 +150,12 @@ namespace PirateGame.Shipwright
                 if(i==0 && hold.pull>0) turn*=Quaternion.AngleAxis(-6*hold.pull,Vector3.right);
                 if(hold.load>0)
                 {
-                    var work=Quaternion.Slerp(load[i],relaxed[i],hold.open);
+                    // The index and thumb retain the paper while the outer
+                    // fingers trail the reach. Reclose the little finger last.
+                    int digit=i/3;
+                    float loosen=hold.open*(digit==4 ? .65f : .8f+.14f*digit);
+                    if(digit>0 && digit<4) loosen+=hold.pinch*(.27f+digit*.095f);
+                    var work=Quaternion.Slerp(load[i],relaxed[i],loosen);
                     turn=Quaternion.Slerp(turn,work,hold.load);
                 }
                 bones[i].localRotation=turn;
