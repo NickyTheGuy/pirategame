@@ -6,9 +6,9 @@ The director chose one wind setting per voyage, the existing ocean at 50%, a muc
 
 ## Try it
 
-Press **Shift+D** during play with the movement keys released. Drag **Developer Options** by its title. The voyage keeps running. **Esc**, the close button or **Shift+D** returns control to the game and keeps the settings.
+Press **Shift+D** during play with the movement keys released. Drag **Developer Options** by its title. The voyage keeps running. **Esc**, the top-left close button or **Shift+D** returns control to the game and keeps the settings.
 
-- **Water** — In Singleplayer, set **Wind Power** and **Blows To**. Degrees run clockwise from the starting course. The small arrow beside the label shows where the wind blows relative to the bow. The circular arrow in the title bar restores 50% and 090° without changing the ship.
+- **Water** — In Singleplayer, set **Wind Power** and **Blows To**. Degrees run clockwise from the starting course. The small arrow beside the label shows where the wind blows relative to the bow. The circular arrow at the top right restores 50% and 090° without changing the ship.
 - **Ships** — Check **Simulate Damage** or press **H** for the first hit. Move **Damage** between 1 and 12, or press **H** to advance even with the panel closed. Hits 1–6 open six sections in order. Hits 7–12 widen those openings. The next **H** returns to 1. Reducing the count keeps combat hits and water already aboard.
 - **Uncheck Simulate Damage** to restore the current hull completely and drain the hold. This also clears combat damage to the hull. It leaves wind, stores and sails alone.
 

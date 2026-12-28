@@ -187,7 +187,7 @@ namespace PirateGame
             Verify(Hull.PracticeHits==6 && Hull.Leaks==6, "snap to six");
             yield return Press(UnityEngine.InputSystem.Key.H);
             Verify(Hull.PracticeHits==7 && Hull.Cuts[0].Hits==2, "H widens an opening with panel open");
-            Click(19,17);
+            Click(DeveloperPanel.Width-19,17);
             Verify(WindStrength==.5f && WindBearing==90 && Hull.PracticeHits==7, "wind reset keeps hits");
             yield return Capture("DeveloperPanel");
             Click(end,DeveloperPanel.DamageY);
@@ -196,7 +196,7 @@ namespace PirateGame
             Verify(Hull.PracticeHits==1 && Hull.Leaks==1 && Hull.Water>0, "H wraps to one and keeps water");
             Click(start,DeveloperPanel.CheckY);
             Verify(Hull.Integrity==100 && Hull.Water==0 && Hull.PracticeHits==0, "uncheck restores and drains");
-            Click(DeveloperPanel.Width-19,17);
+            Click(19,17);
             Verify(!DeveloperOpen && Piloting, "close developer options");
             yield return WaitForFocus();
             Verify(Cursor.lockState==CursorLockMode.Locked, "restore helm control");

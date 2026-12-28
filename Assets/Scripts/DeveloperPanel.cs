@@ -47,8 +47,8 @@ namespace PirateGame
             if (p.x < 0 || p.x > Width || p.y < 0 || p.y > Height) return 0;
             if (p.y < 34)
             {
-                if (p.x > Width-36) return Close;
-                if (p.x < 36) return deck.IsSolo ? Reset : 0;
+                if (p.x < 36) return Close;
+                if (p.x > Width-36) return deck.IsSolo ? Reset : 0;
                 return Title;
             }
             if (!deck.IsSolo) return 0;
@@ -147,8 +147,8 @@ namespace PirateGame
             GUI.color = Color.white;
             Fill(0,0,Width,Height,Backdrop,10);
             Text(38,17,Width-76,"Developer Options",TextAnchor.MiddleCenter,14,true);
-            if (deck.IsSolo) Button(Reset,19,resetIcon);
-            Button(Close,Width-19,closeIcon);
+            Button(Close,19,closeIcon);
+            if (deck.IsSolo) Button(Reset,Width-19,resetIcon);
             Heading(49,"Water");
             var wind = SeaWind.Current;
             Slider(Power,"Wind Power",PowerY,wind.Strength,$"{wind.Strength*100:F0}%");
