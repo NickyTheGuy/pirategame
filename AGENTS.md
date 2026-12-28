@@ -2,6 +2,8 @@
 
 Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [architecture decisions](docs/tooling.md) before changing gameplay. Use the pinned Unity version in ProjectSettings/ProjectVersion.txt.
 
+**Read [docs/settings.md](docs/settings.md) before any work on developer keyboard shortcuts, developer settings, debug options, user settings or test scenes.** This includes adding, changing or removing them.
+
 ## Scope and decisions
 
 - For team feature work, read the [crew guide](docs/crew.md), relevant role briefs and [handoff notes](docs/handoffs.md). Roles are starting points. Anyone can work across them without special permission. Check for overlap first. Coordinate if edits would collide or design choices conflict.
@@ -48,13 +50,13 @@ Read [README.md](README.md), the [first battle plan](docs/first-battle.md) and [
 - Keep menu labels concise. Reserve explanatory text for essential errors or decisions. Put diagnostics in logs or opt-in developer tools. Review gameplay captures for clutter before handoff.
 - Prefer layout and familiar symbols whenever they convey the meaning as clearly as words. Group related values, show shared labels and units once, and align numbers for comparison. For example, put **+3**, **−5** and **+10** under one **Speed** heading. Keep a short label wherever removing it would make the player guess.
 
-### Settings, developer options and test scenes
+### Settings, developer shortcuts and test scenes
 
-- Read the [settings guide](docs/settings.md) before adding a setting or test scene. Generally add settings only when the human asks. Keep fixed tuning values, one-off experiments and undecided features out of the menus. If a request conflicts with these guidelines, explain why, recommend an alternative and ask the human to decide before implementing it.
+- Generally add settings only when the human asks. Keep fixed tuning values, one-off experiments and undecided features out of the menus. If a request conflicts with these guidelines, explain why, recommend an alternative and ask the human to decide before implementing it.
 - Reserve **Settings** for player preferences. Add every new developer setting or debug option to **Developer Options** (**Shift+D**) with its reset default. Only expose controls with a clear reason to change or test them during play.
-- Add every new playable test scene, inspection view or practice drill to **Developer Options → Scene** in the same change. Keep shortcuts and launch flags as additional ways in.
+- Add every new playable test scene, inspection view or practice drill to **Developer Options → Scene** in the same change. Keep keyboard shortcuts and launch flags as additional ways to reach settings and scenes through the same underlying actions.
 
-Keep the inventory in the guide current. Verify developer controls through **Shift+D** during play. Check Reset for settings and the return to Game for scenes.
+Keep the [settings guide](docs/settings.md) current. Verify developer controls through **Shift+D** during play. Check Reset for settings and the return to Game for scenes.
 
 ### Design menus around the player's next decision
 
