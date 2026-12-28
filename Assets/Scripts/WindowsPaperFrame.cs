@@ -5,8 +5,8 @@ using UnityEngine;
 
 namespace PirateGame
 {
-    // Keep the real resizable window and its client coordinates. Only the
-    // non-client area is painted here, so gameplay and UI input stay aligned.
+    // Keep the real resizable window and its client coordinates. The paper
+    // is outside the game surface. Only its soft shadow falls inside.
     static class WindowsPaperFrame
     {
         const int Style = -16, Caption = 0xc00000;
@@ -19,7 +19,7 @@ namespace PirateGame
             WindowPosChanged = 0x47, StyleChanged = 0x7d, NcDestroy = 0x82;
 
         [StructLayout(LayoutKind.Sequential)]
-        struct Rect { public int left, top, right, bottom; }
+        struct WinRect { public int left, top, right, bottom; }
         [StructLayout(LayoutKind.Sequential)]
         struct Tracking { public int size, flags; public IntPtr window; public int time; }
         delegate IntPtr Procedure(IntPtr window, int message, IntPtr wp, IntPtr lp, UIntPtr id, UIntPtr data);
@@ -28,7 +28,7 @@ namespace PirateGame
         [DllImport("user32")] static extern int GetWindowLongW(IntPtr w, int index);
         [DllImport("user32")] static extern int GetDpiForWindow(IntPtr w);
         [DllImport("user32")] static extern int GetSystemMetricsForDpi(int index, int dpi);
-        [DllImport("user32")] static extern bool GetWindowRect(IntPtr w, out Rect bounds);
+        [DllImport("user32")] static extern bool GetWindowRect(IntPtr w, out WinRect bounds);
         [DllImport("user32")] static extern bool IsZoomed(IntPtr w);
         [DllImport("user32")] static extern bool IsIconic(IntPtr w);
         [DllImport("user32")] static extern IntPtr GetWindowDC(IntPtr w);
@@ -39,7 +39,7 @@ namespace PirateGame
         [DllImport("user32")] static extern bool ReleaseCapture();
         [DllImport("user32")] static extern bool TrackMouseEvent(ref Tracking tracking);
         [DllImport("user32")] static extern bool PostMessageW(IntPtr w, int message, IntPtr wp, IntPtr lp);
-        [DllImport("gdi32")] static extern IntPtr CreateRoundRectRgn(int x, int y, int w, int h, int ew, int eh);
+        [DllImport("gdi32")] static extern IntPtr CreatePolygonRgn(int[] points, int count, int fill);
         [DllImport("gdi32")] static extern bool DeleteObject(IntPtr handle);
         [DllImport("gdi32")] static extern int SetDIBitsToDevice(IntPtr dc, int x, int y, int width, int height,
             int sx, int sy, int start, int rows, uint[] pixels, int[] header, int colorMode);
@@ -50,6 +50,7 @@ namespace PirateGame
 
         static readonly Procedure Callback = Handle;
         static Color32[] paper;
+        static Texture2D horizontalShade, verticalShade;
         static int width, height, dpi, rim, title, button, hover, pressed;
         static bool maximized;
         static readonly Strip[] strips = { new(), new(), new(), new() };
@@ -85,6 +86,33 @@ namespace PirateGame
         static bool Control(int hit) => hit == Min || hit == Max || hit == Close;
         static int Scale(int points) => (points * dpi + 48) / 96;
 
+        static Texture2D ShadowRamp(bool horizontal)
+        {
+            const int samples = 32;
+            var ramp = new Texture2D(horizontal ? samples : 1, horizontal ? 1 : samples,
+                TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            for (int i=0; i<samples; i++)
+            {
+                float fade = 1-i/(samples-1f);
+                ramp.SetPixel(horizontal ? i : 0, horizontal ? 0 : i,
+                    new Color(.14f,.067f,.025f,.18f*fade*fade));
+            }
+            ramp.Apply(false,true);
+            return ramp;
+        }
+
+        public static void DrawShadow()
+        {
+            if (width == 0 || Screen.fullScreen || Event.current.type != EventType.Repaint) return;
+            if (!horizontalShade) horizontalShade = ShadowRamp(true);
+            if (!verticalShade) verticalShade = ShadowRamp(false);
+            int w = Screen.width, h = Screen.height, span = Scale(4);
+            GUI.DrawTextureWithTexCoords(new Rect(0,0,span,h),horizontalShade,new Rect(0,0,1,1));
+            GUI.DrawTextureWithTexCoords(new Rect(w-span,0,span,h),horizontalShade,new Rect(1,0,-1,1));
+            GUI.DrawTextureWithTexCoords(new Rect(0,0,w,span),verticalShade,new Rect(0,1,1,-1));
+            GUI.DrawTextureWithTexCoords(new Rect(0,h-span,w,span),verticalShade,new Rect(0,0,1,1));
+        }
+
         static void Metrics(int resolution)
         {
             dpi = resolution;
@@ -109,8 +137,12 @@ namespace PirateGame
             width = x;
             height = y;
             maximized = zoom;
-            int diameter = Scale(8);
-            var region = zoom ? IntPtr.Zero : CreateRoundRectRgn(0, 0, x+1, y+1, diameter, diameter);
+            var region = IntPtr.Zero;
+            if (!zoom && x > 2*rim && y > title+rim)
+            {
+                var points = Perimeter();
+                region = CreatePolygonRgn(points,points.Length/2,1);
+            }
             if (SetWindowRgn(w, region, true) == 0 && region != IntPtr.Zero) DeleteObject(region);
             Paint(w);
         }
@@ -161,7 +193,7 @@ namespace PirateGame
                     case NcCalcSize:
                         // Both RECT and NCCALCSIZE_PARAMS begin with the proposed rectangle.
                         Metrics(GetDpiForWindow(w));
-                        var client = Marshal.PtrToStructure<Rect>(lp);
+                        var client = Marshal.PtrToStructure<WinRect>(lp);
                         client.left += rim; client.right -= rim; client.top += title; client.bottom -= rim;
                         Marshal.StructureToPtr(client, lp, false);
                         return IntPtr.Zero;
@@ -239,8 +271,42 @@ namespace PirateGame
             finally { ReleaseDC(w,dc); }
         }
 
-        // Positive on the inside. At the tangent points the arc meets the
-        // straight edges without changing the apparent weight of the ink.
+        // A fixed cut at each position keeps the fibres still during hover.
+        static float Fibre(int pos, int side)
+        {
+            uint seed = unchecked((uint)(pos*747796405 + side*2891336453L));
+            seed = unchecked(((seed >> (int)((seed >> 28)+4)) ^ seed)*277803737u);
+            return ((seed ^ (seed >> 22)) & 255)/255f;
+        }
+
+        // POINT coordinates around the four edges. Break up the turns as
+        // well as the straights, keeping the paper within the native bounds.
+        static int[] Perimeter()
+        {
+            int r = Scale(4);
+            var points = new int[2*(2*width+2*height)];
+            int index = 0;
+            for (int side=0; side<4; side++)
+            {
+                int length = side%2==0 ? width : height;
+                for (int i=r; i<length+r; i++)
+                {
+                    int along = i, depth = (int)(Fibre(i,side)*.54f*dpi/96+.25f);
+                    if (i >= length-r)
+                    {
+                        float t = (i-length+r)/(2f*r);
+                        float rough = (Fibre(i,side)-.35f)*dpi/96;
+                        along = length-Math.Max(0,(int)(r*(1-t)*(1-t)+(1-t)*rough+.5f));
+                        depth = Math.Max(0,(int)(r*t*t+t*rough+.5f));
+                    }
+                    points[index++] = side==0 ? along : side==1 ? width-depth : side==2 ? width-along : depth;
+                    points[index++] = side==0 ? depth : side==1 ? along : side==2 ? height-depth : height-along;
+                }
+            }
+            return points;
+        }
+
+        // Positive on the inside of the nominal four-point turn.
         static float Inset(float x, float y, float radius)
         {
             if (x >= radius || y >= radius) return Math.Min(x,y);
@@ -256,20 +322,25 @@ namespace PirateGame
             int edge = Math.Min(x,width-x-1), foot = height-y-1;
             float radius = maximized ? 0 : Scale(4);
             float outer = Inset(edge+.5f,Math.Min(y,foot)+.5f,radius);
+            int side = y<=edge ? 0 : foot<=edge ? 2 : x==edge ? 3 : 1;
+            int pos = side==0 ? x : side==1 ? y : side==2 ? width-1-x : foot;
+            if (!maximized) outer -= Fibre(pos,side)*.54f*dpi/96;
             float border = Scale(1);
             if (outer < border+.5f)
-                c = Color32.Lerp(c,new Color32(0,0,0,255),.5f*Mathf.Clamp01(border+.5f-outer));
+                c = Color32.Lerp(c,new Color32(0,0,0,255),.10f*Mathf.Clamp01(border+.5f-outer));
             if (outer > border && y < Scale(4))
             {
                 float light = Mathf.Clamp01(1-Math.Abs(outer-border-.5f));
                 light *= Mathf.Clamp01((Scale(4)-y)/(Scale(4)-border));
                 c = Color32.Lerp(c,new Color32(255,255,255,255),.68f*light);
             }
-            // Keep the complete arc on our side of the rectangular game surface.
-            float offset = radius*.30f+.5f;
-            float inkEdge = Inset(edge-rim+.5f+offset,Math.Min(y-title,foot-rim)+.5f+offset,radius);
-            if (Math.Abs(inkEdge)<1)
-                c = Color32.Lerp(c,new Color32(55,29,12,255),.72f*(1-Math.Abs(inkEdge)));
+            int inside = Math.Max(rim-edge,Math.Max(title-y,rim-foot));
+            if (inside<=Scale(2))
+            {
+                float tooth = Fibre(pos,side+4);
+                float coverage = Mathf.Clamp01((.3f+.54f*tooth)*dpi/96+1-inside);
+                c = Color32.Lerp(c,new Color32(51,24,9,255),.59f*coverage);
+            }
             if (y >= Scale(3) && y < title-Scale(3) && x >= width-3*button && edge >= Scale(3))
             {
                 int index = (width-x-1)/button;

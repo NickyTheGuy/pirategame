@@ -18,6 +18,8 @@ namespace PirateGame
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")]
         static extern void PGDisplaySize(int fullscreen, out int pixelWidth, out int pixelHeight);
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern int PGFullscreenArea(out int pixelWidth, out int pixelHeight);
         bool frameAvailable;
 
         void SizeMacWindow(bool fullscreen)
@@ -36,14 +38,16 @@ namespace PirateGame
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
             frameAvailable = !Application.isBatchMode && System.IO.File.Exists(
                 System.IO.Path.Combine(Application.dataPath, "Resources/WindowPaper.png"));
-            var args = System.Environment.GetCommandLineArgs();
-            if (frameAvailable && System.Array.IndexOf(args, "-screen-width") < 0 && System.Array.IndexOf(args, "-screen-height") < 0)
-                SizeMacWindow(Screen.fullScreen);
 #endif
         }
 
         void Update()
         {
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+            if (frameAvailable && Screen.fullScreen && PGFullscreenArea(out int w, out int h) != 0 &&
+                (w != Screen.width || h != Screen.height))
+                Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow);
+#endif
             var keys = Keyboard.current;
             if (keys != null && Application.isFocused)
             {
@@ -189,6 +193,9 @@ namespace PirateGame
         void OnGUI()
         {
             if (!voyage) return;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR && !UNITY_SERVER
+            WindowsPaperFrame.DrawShadow();
+#endif
             if (Event.current.type == EventType.KeyDown && Application.isFocused)
                 Shortcut(Event.current.keyCode);
             if (DeckSession.DuelMode && Deck.Playing && !Deck.MenuVisible) Deck.DuelHud();

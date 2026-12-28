@@ -21,15 +21,91 @@ static NSBezierPath *Stroke(NSPoint centre, CGFloat radius, NSInteger i, CGFloat
     return path;
 }
 
-static NSBezierPath *Contour(NSRect rect, CGFloat inset) {
-    return [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(rect,inset,inset)
-        xRadius:Corner-inset yRadius:Corner-inset];
+// Leave short, uneven fibres where the sheet was cut. Inset paths share
+// the silhouette's samples so the black hairline and top lip track the tear.
+static NSBezierPath *CutEdge(NSRect bounds, CGFloat inset, bool outside) {
+    NSRect rect = NSInsetRect(bounds,inset,inset);
+    CGFloat radius = outside ? Corner-inset : 0;
+    NSPoint corners[] = {rect.origin, {NSMaxX(rect),NSMinY(rect)},
+        {NSMaxX(rect),NSMaxY(rect)}, {NSMinX(rect),NSMaxY(rect)}};
+    NSBezierPath *path = [NSBezierPath bezierPath];
+    [path moveToPoint:NSMakePoint(NSMinX(rect)+radius,NSMinY(rect))];
+    for (int i=0; i<4; i++) {
+        NSPoint a = corners[i], b = corners[(i+1)%4];
+        CGFloat length = hypot(b.x-a.x,b.y-a.y);
+        if (length < 1) continue;
+        CGFloat dx = (b.x-a.x)/length, dy = (b.y-a.y)/length;
+        CGFloat drift = 0;
+        uint32_t seed = (outside ? 9733 : 317)+i*1129;
+        for (CGFloat t=radius+.5; t<length-radius; t+=.5) {
+            seed = seed*1664525u + 1013904223u;
+            CGFloat fibre = (seed>>24)/255.-.5;
+            drift = .84*drift + .30*fibre;
+            CGFloat offset = drift + fibre*.61;
+            if (outside) offset = MAX(0,.27+.86*offset);
+            else if (i==2) offset = MAX(0,.34+offset);
+            [path lineToPoint:NSMakePoint(a.x+dx*t-dy*offset,a.y+dy*t+dx*offset)];
+        }
+        if (!outside) { [path lineToPoint:b]; continue; }
+        // Turn the fibres over a roughly four-point shoulder. Each corner
+        // has its own torn profile, independent of the length of its sides.
+        seed = 7141+i*511;
+        for (int j=0; j<=14; ++j) {
+            seed = seed*1664525u + 1013904223u;
+            CGFloat t = j/14., s = 1-t;
+            CGFloat tuft = (seed>>24)/255.-.5;
+            CGFloat fray = .26+.65*tuft+.21*sin(j*.82+i);
+            CGFloat along = MAX(0,radius*s*s + s*fray);
+            CGFloat across = MAX(0,radius*t*t + t*fray);
+            [path lineToPoint:NSMakePoint(b.x-dx*along-dy*across,b.y-dy*along+dx*across)];
+        }
+    }
+    [path closePath];
+    path.lineJoinStyle = NSLineJoinStyleRound;
+    return path;
+}
+
+// Paint each wash once. Its footprint stays fixed as the pigment appears.
+// The tide line pools just inside an irregular, slightly overfilled edge.
+static NSImage *Watercolour(int i, CGFloat radius) {
+    static const int pigment[][3] = {{212,42,19},{242,145,6},{16,128,83}};
+    const CGFloat span = 2*radius+4;
+    const int size = (int)ceil(4*span);
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nil
+        pixelsWide:size pixelsHigh:size bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+        isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace
+        bitmapFormat:NSBitmapFormatAlphaNonpremultiplied bytesPerRow:4*size bitsPerPixel:32];
+    uint32_t seed = 1127+i;
+    for (int y=0; y<size; y++) for (int x=0; x<size; x++) {
+        CGFloat u = span*((x+.5)/size-.5), v = span*((y+.5)/size-.5);
+        seed = seed*1664525u + 1013904223u;
+        CGFloat grain = (seed>>24)/255.-.5;
+        CGFloat a = atan2(v,u)+2.3*i;
+        CGFloat edge = radius+.1+.47*sin(3*a)+.28*cos(5*a+.8)+.13*sin(11*a)+.33*grain;
+        CGFloat d = edge-hypot(u,v);
+        CGFloat pool = exp(-4*(d-.64)*(d-.64));
+        CGFloat bloom = .12*sin(.61*u+.34*v+i)+.10*cos(.76*v-2*i)+.055*sin(1.52*u-1.09*v);
+        CGFloat density = .62+bloom+.24*pool+.32*grain;
+        CGFloat coverage = fmin(1,fmax(0,.57+d*1.45));
+        unsigned char *pixel = rep.bitmapData+4*(y*size+x);
+        for (int k=0; k<3; k++) pixel[k] = pigment[i][k]*(1-.18*pool+.09*grain);
+        pixel[3] = 255*coverage*fmin(.94,density);
+    }
+    rep.size = NSMakeSize(span,span);
+    NSImage *wash = [[NSImage alloc] initWithSize:rep.size];
+    [wash addRepresentation:rep];
+    return wash;
 }
 
 @interface PGPaper : NSView {
     NSPoint dragAnchor;
     NSRect circles[3];
     NSRect positions[3];
+    NSImage *pigments[3];
+    NSBezierPath *tear, *outline, *lip;
+    CAShapeLayer *silhouette;
+    NSSize sheetSize;
+    CGFloat sheetScale;
     CGFloat titleHeight, wash, target;
     NSTimer *timer;
     CFTimeInterval previous;
@@ -47,6 +123,7 @@ static NSBezierPath *Contour(NSRect rect, CGFloat inset) {
     for (int i=0; i<3; ++i) {
         NSButton *button = [w standardWindowButton:Kinds[i]];
         positions[i] = NSOffsetRect([button convertRect:button.bounds toView:nil],0,-NSHeight(w.frame));
+        pigments[i] = Watercolour(i,NSWidth(positions[i])/2);
         NSButton *control = [[NSButton alloc] initWithFrame:NSZeroRect];
         control.transparent = YES;
         control.accessibilityLabel = button.accessibilityLabel;
@@ -86,7 +163,7 @@ static NSBezierPath *Contour(NSRect rect, CGFloat inset) {
 
 - (void)spread:(NSTimer *)tick {
     CFTimeInterval now = CACurrentMediaTime();
-    CGFloat delta = (now-previous)/(target ? .19 : .27);
+    CGFloat delta = (now-previous)/(target ? .26 : .32);
     previous = now;
     wash = target ? MIN(1,wash+delta) : MAX(0,wash-delta);
     for (int i=0; i<3; ++i) [self setNeedsDisplayInRect:NSInsetRect(circles[i],-2,-2)];
@@ -96,21 +173,48 @@ static NSBezierPath *Contour(NSRect rect, CGFloat inset) {
 - (void)mouseEntered:(NSEvent *)event { [self fade:1]; }
 - (void)mouseExited:(NSEvent *)event { [self fade:0]; }
 
-- (void)drawEdges:(NSRect)b {
-    // Only the window layer clips the outer silhouette. Paint all the way
-    // under it so antialiasing never exposes the view or a pale seam below.
-    NSBezierPath *outline = [NSBezierPath bezierPathWithRect:b];
-    [outline appendBezierPath:Contour(b,1)];
+- (void)prepareEdges {
+    NSRect b = self.bounds;
+    CGFloat scale = self.window.backingScaleFactor;
+    if (NSEqualSizes(sheetSize,b.size) && sheetScale==scale) return;
+    sheetSize = b.size;
+    sheetScale = scale;
+    tear = CutEdge(NSMakeRect(Rim,Rim,NSWidth(b)-2*Rim,NSHeight(b)-titleHeight-Rim),0,false);
+    NSBezierPath *rim = CutEdge(b,1,true);
+    outline = [NSBezierPath bezierPathWithRect:b];
+    [outline appendBezierPath:rim];
     outline.windingRule = NSWindingRuleEvenOdd;
-    [[NSColor colorWithWhite:0 alpha:.5] setFill];
+    lip = [rim copy];
+    [lip appendBezierPath:CutEdge(b,1+1/scale,true)];
+    lip.windingRule = NSWindingRuleEvenOdd;
+    silhouette = [CAShapeLayer layer];
+    silhouette.frame = b;
+    silhouette.contentsScale = scale;
+    NSBezierPath *edge = CutEdge(b,0,true);
+    if (@available(macOS 14.0, *)) silhouette.path = edge.CGPath;
+    else {
+        // Older AppKit lacks the CGPath accessor. CutEdge is a closed polyline.
+        CGMutablePathRef mask = CGPathCreateMutable();
+        for (NSInteger i=0; i<edge.elementCount; ++i) {
+            NSPoint p[3];
+            NSBezierPathElement element = [edge elementAtIndex:i associatedPoints:p];
+            if (element == NSBezierPathElementMoveTo) CGPathMoveToPoint(mask,nil,p[0].x,p[0].y);
+            if (element == NSBezierPathElementLineTo) CGPathAddLineToPoint(mask,nil,p[0].x,p[0].y);
+        }
+        CGPathCloseSubpath(mask);
+        silhouette.path = mask;
+        CGPathRelease(mask);
+    }
+    self.needsDisplay = YES;
+}
+
+- (void)drawEdges:(NSRect)b {
+    [[NSColor colorWithWhite:0 alpha:.10] setFill];
     [outline fill];
 
     // Follow the same arc one backing pixel inside the border, fading as
     // the surface turns away from the light at the sides.
     CGFloat pixel = 1.0/self.window.backingScaleFactor;
-    NSBezierPath *lip = Contour(b,1);
-    [lip appendBezierPath:Contour(b,1+pixel)];
-    lip.windingRule = NSWindingRuleEvenOdd;
     NSGradient *light = [[NSGradient alloc] initWithStartingColor:[NSColor colorWithWhite:1 alpha:0]
         endingColor:[NSColor colorWithWhite:1 alpha:.68]];
     [NSGraphicsContext saveGraphicsState];
@@ -125,31 +229,9 @@ static NSBezierPath *Contour(NSRect rect, CGFloat inset) {
     NSPoint c = NSMakePoint(NSMidX(rect), NSMidY(rect));
     CGFloat r = NSWidth(rect)/2 - .84;
     CGFloat wet = wash*wash*(3-2*wash);
-    if (wet > 0) {
-        NSColor *paint = @[[NSColor colorWithSRGBRed:.82 green:.085 blue:.042 alpha:1],
-                           [NSColor colorWithSRGBRed:.98 green:.60 blue:.018 alpha:1],
-                           [NSColor colorWithSRGBRed:.085 green:.49 blue:.24 alpha:1]][i];
-        // Wash out from the centre. Pool the pigment along the uneven edge.
-        CGFloat reach = r*(.5+.5*wet);
-        for (int j=0; j<5; j++) {
-            NSPoint p = NSMakePoint(c.x+.48*sin(j*3+i),c.y+.52*cos(j*4-i));
-            [[paint colorWithAlphaComponent:.20*wet] setFill];
-            [Stroke(p,reach-.13*j,i+j,0) fill];
-        }
-        [NSGraphicsContext saveGraphicsState];
-        [Stroke(c,reach,i,0) addClip];
-        [[paint colorWithAlphaComponent:.26*wet] setStroke];
-        NSBezierPath *pool = Stroke(c,reach-.62,i,0);
-        pool.lineWidth = 1.1;
-        [pool stroke];
-        [[paint colorWithAlphaComponent:.17*wet] setFill];
-        for (int j=0; j<34; ++j) {
-            CGFloat x = c.x + sin(12.47*j+i)*r, y = c.y + cos(4.62*j-i)*r;
-            CGFloat d = .83 + .42*sin(j+i);
-            [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(x,y,d,d)] fill];
-        }
-        [NSGraphicsContext restoreGraphicsState];
-    }
+    if (wet > 0)
+        [pigments[i] drawInRect:NSInsetRect(rect,-2,-2) fromRect:NSZeroRect
+                     operation:NSCompositingOperationSourceOver fraction:wet];
     NSBezierPath *ring = Stroke(c,r,i,1);
     [ring appendBezierPath:Stroke(c,r,i,-1)];
     ring.windingRule = NSWindingRuleEvenOdd;
@@ -161,19 +243,31 @@ static NSBezierPath *Contour(NSRect rect, CGFloat inset) {
     NSRectFillUsingOperation(dirty,NSCompositingOperationClear);
     NSRect b = self.bounds;
     NSRect inside = NSMakeRect(Rim,Rim,NSWidth(b)-2*Rim,NSHeight(b)-titleHeight-Rim);
-    NSBezierPath *paper = [NSBezierPath bezierPathWithRect:b];
-    [paper appendBezierPath:Contour(inside,0)];
-    paper.windingRule = NSWindingRuleEvenOdd;
-    [paper addClip];
+    bool drawOpening = NSIntersectsRect(dirty,NSInsetRect(inside,-2,-2));
+    [NSGraphicsContext saveGraphicsState];
+    if (drawOpening) {
+        NSBezierPath *paper = [NSBezierPath bezierPathWithRect:b];
+        [paper appendBezierPath:tear];
+        paper.windingRule = NSWindingRuleEvenOdd;
+        [NSGraphicsContext saveGraphicsState];
+        NSShadow *shadow = [[NSShadow alloc] init];
+        shadow.shadowColor = [NSColor colorWithSRGBRed:.14 green:.067 blue:.025 alpha:.32];
+        shadow.shadowBlurRadius = 3;
+        shadow.shadowOffset = NSMakeSize(0,-.55);
+        [shadow set];
+        [[NSColor colorWithSRGBRed:.84 green:.73 blue:.59 alpha:1] setFill];
+        [paper fill];
+        [NSGraphicsContext restoreGraphicsState];
+        [paper addClip];
+    }
     [_paper drawInRect:b];
+    [NSGraphicsContext restoreGraphicsState];
+    if (drawOpening) {
+        [[NSColor colorWithSRGBRed:.20 green:.095 blue:.035 alpha:.59] setStroke];
+        tear.lineWidth = .58;
+        [tear stroke];
+    }
     [self drawEdges:b];
-    // Offset both the path and its radius. The nib stays tangent all the
-    // way around the opening and sits entirely within the paper.
-    CGFloat width = 1.0/self.window.backingScaleFactor;
-    NSBezierPath *line = Contour(inside,-width/2);
-    line.lineWidth = width;
-    [[NSColor colorWithSRGBRed:.23 green:.11 blue:.05 alpha:.72] setStroke];
-    [line stroke];
     for (int i=0; i<3; ++i) if (NSIntersectsRect(dirty,circles[i])) [self drawCircle:i];
 }
 
@@ -181,16 +275,17 @@ static NSBezierPath *Contour(NSRect rect, CGFloat inset) {
     NSWindow *w = self.window;
     self.hidden = (w.styleMask & NSWindowStyleMaskFullScreen) != 0;
     CALayer *root = self.superview.layer;
-    root.cornerRadius = self.hidden ? 0 : Corner;
-    root.cornerCurve = kCACornerCurveCircular;
-    root.masksToBounds = YES;
     if (self.hidden) {
+        if (root.mask == silhouette) root.mask = nil;
         [timer invalidate];
         timer = nil;
         wash = target = 0;
         return;
     }
     self.frame = self.superview.bounds;
+    [self prepareEdges];
+    // One mask for the paper and the game below, with no second radius.
+    if (root.mask != silhouette) root.mask = silhouette;
     NSRect game = self.bounds;
     game.size.height = MAX(1, NSHeight(game)-titleHeight);
     if (!NSEqualRects(w.contentView.frame, game)) w.contentView.frame = game;
@@ -219,6 +314,18 @@ static NSBezierPath *Contour(NSRect rect, CGFloat inset) {
 @end
 
 static PGPaper *frame;
+static NSSize fullscreenArea;
+static bool explicitLaunchSize;
+
+// Consume the window's settled size once. The native green button, a change
+// of display and F11 can all change the drawable without a menu click.
+extern "C" int PGFullscreenArea(int *width, int *height) {
+    if (explicitLaunchSize || fullscreenArea.width <= 0 || fullscreenArea.height <= 0) return 0;
+    *width = (int)round(fullscreenArea.width);
+    *height = (int)round(fullscreenArea.height);
+    fullscreenArea = {};
+    return 1;
+}
 
 static BOOL CanFocus(NSWindow *, SEL) { return YES; }
 
@@ -228,6 +335,14 @@ static void FitPlayer(NSNotification *notification) {
     if (fitting || ![w.contentView.layer isKindOfClass:CAMetalLayer.class] ||
         !w.contentView.superview || w.class == NSWindow.class) return;
     fitting = true;
+    if ([notification.name isEqualToString:NSWindowDidExitFullScreenNotification])
+        explicitLaunchSize = false;
+    if (w.styleMask & NSWindowStyleMaskFullScreen) {
+        if ([notification.name isEqualToString:NSWindowDidEnterFullScreenNotification] ||
+            [notification.name isEqualToString:NSWindowDidResizeNotification] ||
+            [notification.name isEqualToString:NSWindowDidChangeScreenNotification])
+            fullscreenArea = w.contentView.bounds.size;
+    } else fullscreenArea = {};
     if ((w.styleMask & NSWindowStyleMaskTitled) && !(w.styleMask & NSWindowStyleMaskFullScreen)) {
         if (!frame) {
             frame = [[PGPaper alloc] initWithFrame:w.contentView.superview.bounds];
@@ -266,18 +381,26 @@ static void FitPlayer(NSNotification *notification) {
 // Retina sharp, with the standard title bar included in the requested height.
 extern "C" void PGDisplaySize(int fullscreen, int *width, int *height) {
     NSScreen *screen = NSScreen.mainScreen;
+    NSWindow *window = nil;
     for (NSWindow *w in NSApp.windows)
         if ([w.contentView.layer isKindOfClass:CAMetalLayer.class] && w.screen) {
             screen = w.screen;
+            window = w;
             break;
         }
     static NSSize lastWindow = {};
-    NSWindow *window = frame.window;
-    if (fullscreen && window && !frame.hidden)
+    if (fullscreen && window && !(window.styleMask & NSWindowStyleMaskFullScreen))
         lastWindow = window.frame.size;
     NSRect box = screen.frame;
     CGFloat scale = 1;
-    if (!fullscreen) {
+    if (fullscreen) {
+        // Before the transition AppKit reserves the camera housing strip.
+        // Once fullscreen, use the view itself including any display scaling.
+        NSEdgeInsets safe = screen.safeAreaInsets;
+        box.size.width -= safe.left+safe.right;
+        box.size.height -= safe.top+safe.bottom;
+        if (window.styleMask & NSWindowStyleMaskFullScreen) box = window.contentView.bounds;
+    } else {
         box.size.width = round(NSWidth(box)*.70);
         box.size.height = round(NSHeight(box)*.70);
         if (lastWindow.width > 0 && lastWindow.width <= NSWidth(screen.frame) &&
@@ -299,7 +422,8 @@ int main(int argc, const char **argv) {
         NSArray *args = NSProcessInfo.processInfo.arguments;
         if (![args containsObject:@"-batchmode"] && ![args containsObject:@"-nographics"]) {
             // Size the first native window before Unity loads the first scene.
-            if (![args containsObject:@"-screen-width"] && ![args containsObject:@"-screen-height"]) {
+            explicitLaunchSize = [args containsObject:@"-screen-width"] || [args containsObject:@"-screen-height"];
+            if (!explicitLaunchSize) {
                 BOOL full = [NSUserDefaults.standardUserDefaults integerForKey:@"Screenmanager Fullscreen mode"] != 3;
                 NSUInteger i = [args indexOfObject:@"-screen-fullscreen"];
                 if (i != NSNotFound && i+1 < args.count) full = [args[i+1] boolValue];
@@ -313,7 +437,8 @@ int main(int argc, const char **argv) {
             }
             for (NSString *name in @[NSWindowDidMoveNotification, NSWindowDidResizeNotification,
                     NSWindowWillStartLiveResizeNotification, NSWindowDidBecomeKeyNotification,
-                    NSWindowDidChangeBackingPropertiesNotification, NSWindowDidChangeOcclusionStateNotification,
+                    NSWindowDidChangeScreenNotification, NSWindowDidChangeBackingPropertiesNotification,
+                    NSWindowDidChangeOcclusionStateNotification,
                     NSWindowDidEnterFullScreenNotification, NSWindowDidExitFullScreenNotification]) {
                 [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil
                     usingBlock:^(NSNotification *note) { FitPlayer(note); }];
