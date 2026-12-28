@@ -1,4 +1,5 @@
 #pragma kernel Advance
+#pragma kernel Remember
 #include "SeaNoise.hlsl"
 float _Seconds;
 
@@ -9,8 +10,96 @@ Texture2D<float4> _Old;
 SamplerState sampler_Old;
 RWTexture2D<float4> _Next;
 float _Cell, _Step, _Acceleration;
-float4 _Grid, _Hulls[7], _Loads[7], _Strikes[16], _Marks[6];
+float4 _Grid, _Hulls[7], _Loads[7], _Sections[7], _Strikes[16], _Marks[6];
 int _Hits;
+
+float4 _TraceGrid;
+float2 _TraceStep;
+
+// R carries the outward-moving V and G the smoother keel track.
+// BA carries concentration times decay rate. A later change of speed
+// must not retime water that has already left the hull.
+Texture2D<float4> _Drift;
+RWTexture2D<float4> _NewDrift;
+
+// Finite-volume upwind flux. Transport crest density, its decay rate
+// and its horizontal momentum together across each face. The much
+// narrower wake under the rudder only diffuses.
+float4 Incoming(int2 q, float2 inward, float dtCell, out float2 momentum)
+{
+    float4 stored = _Old[q];
+    float2 mv = _Drift[q].xy;
+    float entering = max(0,dot(inward,mv))*dtCell/max(.0001,stored.x);
+    momentum = mv*entering;
+    return stored*float2(entering,.055*dtCell/_TraceStep.x).xyxy;
+}
+
+[numthreads(8,8,1)]
+void Remember(uint3 id : SV_DispatchThreadID)
+{
+    uint width, height;
+    _Next.GetDimensions(width,height);
+    int2 q = int2(id.xy) + int2(_TraceGrid.zw);
+    if (any(q<1) || any(q>=int2(width,height)-1))
+    {
+        _NewDrift[id.xy] = 0;
+        _Next[id.xy] = 0;
+        return;
+    }
+    float cell = _TraceStep.x, dt = _TraceStep.y;
+    float2 p = _TraceGrid.xy + (id.xy + .5 - .5*width)*cell;
+    float4 track = _Old[q];
+    float dtCell = dt/cell;
+    float2 mv = _Drift[q].xy;
+    float outgoing = (abs(mv.x)+abs(mv.y))*dtCell/max(.0001,track.x);
+    track *= 1-float2(outgoing,4*.055*dtCell/cell).xyxy;
+    mv *= 1-outgoing;
+    float2 flux;
+    track += Incoming(q+int2(1,0),float2(-1,0),dtCell,flux); mv += flux;
+    track += Incoming(q-int2(1,0),float2(1,0),dtCell,flux); mv += flux;
+    track += Incoming(q+int2(0,1),float2(0,-1),dtCell,flux); mv += flux;
+    track += Incoming(q-int2(0,1),float2(0,1),dtCell,flux); mv += flux;
+    float2 rate = track.zw/max(.0001,track.xy);
+    float2 keep = exp(-dt*rate)*step(.00015,track.xy);
+    track *= keep.xyxy;
+    mv *= keep.x;
+    [unroll] for (int i=0; i<7; ++i)
+    {
+        float speed = _Loads[i].x*9;
+        if (speed < .25 || _Loads[i].y <= 0) continue;
+        float4 section = _Sections[i];
+        float hullLength = 19/section.x;
+        float beam = 5.7/section.y;
+        float2 forward = normalize(_Hulls[i].zw);
+        float2 side = float2(forward.y,-forward.x);
+        float2 delta = p - _Hulls[i].xy;
+        float along = dot(delta,forward);
+        float across = dot(delta,side)/beam;
+        if (abs(along)>.5*hullLength+4 || abs(across)>1.3) continue;
+        float froude = speed * rsqrt(9.81*hullLength);
+        float energy = smoothstep(.025,.42,froude)*_Loads[i].y;
+
+        // Launch at the shoulders. A crest moving normal to an arm has
+        // speed V sin(theta). The bright arms narrow at high Froude number.
+        float a = along-.26*hullLength;
+        float b = abs(across)-.44;
+        float wing = energy*exp2(-.32*a*a-16*b*b);
+        if (wing>track.x)
+        {
+            float sine = lerp(1./3.,min(1./3.,.17/froude),.55);
+            float2 normal = forward*sine + side*sign(across)*sqrt(1-sine*sine);
+            mv = wing * (speed*sine) * normal;
+            track.xz = float2(wing,wing*section.z);
+        }
+
+        // Settle the two streams aft of the transom. No propeller wash.
+        float stern = along+.5*hullLength;
+        float ribbon = energy*exp2(-.35*stern*stern-38*across*across);
+        if (ribbon>track.y) track.yw = float2(ribbon,ribbon*section.w);
+    }
+    _NewDrift[id.xy] = float4(mv,0,0);
+    _Next[id.xy] = track;
+}
 
 [numthreads(8,8,1)]
 void Advance(uint3 id : SV_DispatchThreadID)
@@ -26,42 +115,65 @@ void Advance(uint3 id : SV_DispatchThreadID)
     }
     float2 p = _Grid.xy + (id.xy + .5 - width * .5) * _Cell;
     float4 state = _Old[q];
-    float bend = _Old[q + int2(1,0)].x + _Old[q - int2(1,0)].x
-               + _Old[q + int2(0,1)].x + _Old[q - int2(0,1)].x - 4*state.x;
-    float velocity = state.y + _Step * (_Acceleration * bend - .72 * state.y);
+    float3 bend = _Old[q + int2(1,0)].xzw + _Old[q - int2(1,0)].xzw
+                + _Old[q + int2(0,1)].xzw + _Old[q - int2(0,1)].xzw - 4*state.xzw;
+    float velocity = state.y + _Step * (_Acceleration * bend.x - .72 * state.y);
     float3 stream = SeaCurrent(p, _Seconds);
     float2 current = stream.xy;
-    float foam = 0, churn = 0;
+    float foam = 0, churn = 0, settling = 0;
 
     [unroll] for (int i = 0; i < 7; ++i)
     {
-        float2 r = (p - _Hulls[i].xy) / _Loads[i].w;
-        if (dot(r,r) > 180 || _Loads[i].y <= 0) continue;
+        float2 r = p - _Hulls[i].xy;
+        if (_Loads[i].y <= 0 || dot(r,r)*_Sections[i].x*_Sections[i].x > 190) continue;
         float2 forward = normalize(_Hulls[i].zw);
         float2 side = float2(forward.y,-forward.x);
-        float x = dot(side,r), z = dot(forward,r);
+        float x = dot(side,r)*_Sections[i].y, z = dot(forward,r)*_Sections[i].x;
         float speed = _Loads[i].x;
         float drive = speed*speed * _Loads[i].y;
-        float bow = _Loads[i].z;
-        float b = (z+1)*.108;
-        float beam = 2.84 * saturate(1 - .6*b*b - .38*b*b*b*b);
+        float bow = lerp(_Loads[i].z,_Loads[i].w,smoothstep(-.6,.6,x));
+        float b = z / 9.5;
+        float beam = 2.84 * saturate(1 - .42*b*b - (b>0 ? .56 : .13)*b*b*b*b);
         float edge = abs(x)-beam;
         float hull = 1-smoothstep(.87,1.08,abs(b));
         float seam = hull * exp2(-edge*edge*3);
-        float push = exp2(-.33*(z-6.4)*(z-6.4));
+        float push = exp2(-.39*(z-7.6)*(z-7.6));
         float prop = exp2(-.32*(z+9)*(z+9));
         float stern = prop * exp2(-.36*x*x);
         // Opposed pressure lobes displace water without draining a trench.
         // Speed squared controls wave energy, bow immersion controls the burst.
-        float pressure = 44*push*(.45+.55*bow)*edge*seam;
-        pressure += 15*prop*(abs(x)-1.65)*exp2(-1.5*(abs(x)-1.65)*(abs(x)-1.65));
+        float pressure = 70*push*bow*edge*seam;
+        // The stem divides the flow. Water piles up on the outside of each
+        // shoulder and drops immediately behind the pressure crest.
+        float lip = edge - (.35 + .24*saturate(speed)*max(0,8-z));
+        float sheet = exp2(-2.25*lip*lip - .23*(z-7.1)*(z-7.1))*bow;
+        // Draw the lifted sheet out of the same section. A net source
+        // raises a broad plateau that travels with the boat.
+        float hollow = exp2(-2.25*(edge+.38)*(edge+.38) - .23*(z-7.1)*(z-7.1))*bow;
+        pressure += 23*(sheet-hollow);
+        // Streams converge aft of the hull. Damp the reflected bow
+        // disturbance here so it cannot launch a second white V.
+        float lee = exp2(-.14*(z+9.7)*(z+9.7)-.089*x*x);
+        settling = max(settling, lee * saturate(speed)*_Loads[i].y);
         velocity += _Step * drive * pressure;
-        current += side * sign(x) * seam * (1.4+2.8*push) * speed;
-        current -= forward * stern * speed;
+        current += side * sign(x) * (1.4*seam + 3.5*sheet) * speed;
+        current -= forward * (.6*seam + 1.4*sheet) * speed;
+        float meeting = exp2(-.16*(z+9.6)*(z+9.6)-.36*x*x);
+        current -= side*x*meeting*speed*2.6;
+        current -= forward * stern * speed * .35;
         float shoulders = exp2(-.14*(z-1.7)*(z-1.7) - 1.6*(edge-.72)*(edge-.72));
-        foam += .068*seam*_Loads[i].y + drive * (.44*seam + 4.3*shoulders + .86*stern);
-        churn += drive * (.94*seam + 2.4*stern);
+        float wetSeam = seam * lerp(1,saturate(bow),smoothstep(4,7,z));
+        // Water squeezed up against the hull also rolls away along its
+        // flanks. Widen the entrained band with speed, taper it abaft the bow.
+        float shoulder = exp2(-.058*(z-6.1)*(z-6.1));
+        float width = .42 + speed*(.44+.71*shoulder);
+        float lateral = (edge-.16-.21*stream.x)/width;
+        float froth = exp2(-1.37*lateral*lateral)*hull*lerp(.32,1,shoulder)*saturate(bow);
+        foam += .084*wetSeam*_Loads[i].y + drive * (.61*wetSeam + 2.1*shoulders + .21*stern + 5*sheet + 6*froth);
+        churn += (3.6*speed+.17)*froth*_Loads[i].y;
+        churn += drive * (.94*wetSeam + .25*stern + 4*sheet);
     }
+    velocity *= exp2(-7.5*_Step*settling);
     // A passing front piles up at each buoy. Deflect the foam sideways
     // and damp vertical motion inside its waterline.
     [unroll] for (int m = 0; m < 6; ++m)
@@ -87,6 +199,10 @@ void Advance(uint3 id : SV_DispatchThreadID)
         churn += impulse*90*exp2(-1.3*d2);
     }
     float2 trail = _Old.SampleLevel(sampler_Old, (q+.5-current*(_Step/_Cell))/width, 0).zw;
+    trail *= exp2(-3.3*_Step*settling);
+    // Diffuse aeration as it advects. Reuse the height stencil so old
+    // foam frays across the wake edges without blurring the wave itself.
+    trail += bend.yz * (_Step * float2(.067,.094) / (_Cell*_Cell));
     float h = state.x + velocity * _Step;
     // Outgoing faces carry foam away from the track. The high-speed edges
     // break where crests steepen, even when a different ship supplied the swell.

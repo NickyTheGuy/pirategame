@@ -359,15 +359,17 @@ namespace PirateGame
                 torn[i].enabled=hits>0;
                 if(seams[i]) seams[i].enabled=hits<3;
             }
-            waves.Advance(sea, state, session.Range.Brigs);
-            spray[0].BowSpray(viewer, sea, new Pose(sea.Origin, sea.Rotation), fitted==null ? state.Speed : 0);
+            waves.Hull(0, new Pose(sea.Origin, sea.Rotation), HullWaterline.Player(session.Vessel, WaterlineOffset),
+                state.Speed, Mathf.Clamp01(1 - 3 * state.Foundering), sea, viewer, spray[0]);
             for (int i = 0; i < session.Range.Brigs.Length; i++)
             {
                 ref var brig = ref session.Range.Brigs[i];
                 var pose = brig.At(sea.Time);
-                float speed = brig.Afloat(sea.Time) && (pose.position - sea.Origin).sqrMagnitude < 10000 ? brig.Speed : 0;
-                spray[i+1].BowSpray(viewer, sea, pose, speed);
+                float speed = brig.Afloat(sea.Time) ? brig.Speed : 0;
+                waves.Hull(i + 1, pose, HullWaterline.Patrol(brig), speed,
+                    Mathf.Clamp01(1 - (sea.Time - brig.FounderedAt) / 3), sea, viewer, spray[i + 1]);
             }
+            waves.Advance(sea);
             var inverse = Quaternion.Inverse(sea.Rotation);
             surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));

@@ -174,8 +174,44 @@ namespace PirateGame
             Application.Quit();
         }
 
+        static void CheckHullEntry()
+        {
+            var stopped = SurfaceWaves.Decay(18,5.7f,0);
+            var half = SurfaceWaves.Decay(18,5.7f,4.5f);
+            var full = SurfaceWaves.Decay(18,5.7f,9);
+            var large = SurfaceWaves.Decay(45,10.7f,9);
+            Verify(stopped.x < half.x && half.x < full.x && full.x < large.x && large.x <= 4.8f,
+                "foam lifetime scales with speed and hull");
+            Verify(full.y > full.x && full.y*3*9 > 150, "residual track extends past local wake field");
+            var hull = HullWaterline.Player(null);
+            var ship = new Sailing.State { Speed = Sailing.FullSpeed };
+            var fine = ship;
+            float wet = 0, dry = 0, difference = 0;
+            for (int i = 0; i < 600; ++i)
+            {
+                ship.Position.y += ship.Speed*.02f;
+                Ocean.Step(ref ship,.02f);
+                for (int j=0; j<2; ++j)
+                {
+                    fine.Position.y += fine.Speed*.01f;
+                    Ocean.Step(ref fine,.01f);
+                }
+                var sea = new Ocean.Frame(ship);
+                var bow = sea.ToWorld(new Vector3(hull.Shoulder,hull.Level,hull.Entrance));
+                float gap = Ocean.Level + Ocean.Rise(bow,sea.Time) - bow.y;
+                wet = Mathf.Max(wet,gap);
+                dry = Mathf.Min(dry,gap);
+                difference = Mathf.Max(difference,Mathf.Abs(ship.Motion.x-fine.Motion.x));
+                Verify(Mathf.Abs(ship.Motion.y)<25 && Mathf.Abs(ship.Motion.z)<25, "bounded deck motion");
+            }
+            Verify(wet > .65f && dry < -.65f, "moving bow enters and clears the swell");
+            Verify(difference < .1f, "heave converges at half the time step");
+            Debug.Log($"Hull entry passed, waterline range {dry:F2} to {wet:F2} m, heave difference {difference:F3} m");
+        }
+
         static void CheckSea()
         {
+            CheckHullEntry();
             var rules = new Sailing();
             rules.Ship.Setting = 3;
             rules.Ship.Wheel = .8f;

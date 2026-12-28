@@ -14,9 +14,16 @@ namespace PirateGame
         readonly ComputeShader solver;
         readonly Vector4[] hulls = new Vector4[1 + PatrolBrig.Count];
         readonly Vector4[] loads = new Vector4[1 + PatrolBrig.Count];
+        readonly Vector4[] sections = new Vector4[1 + PatrolBrig.Count];
         readonly Vector4[] strikes = new Vector4[16];
         RenderTexture field, next;
-        readonly int advance;
+        // Keep fine contact waves at 25 cm. A separate, coarser field
+        // remembers aeration and surface disturbance along each actual track.
+        const float TraceCell = 1.5f, TraceTick = .125f;
+        RenderTexture trace, following, momentum, nextMomentum;
+        float traced;
+        Vector2 traceCentre;
+        readonly int advance, remember;
         int count;
         float last = -1;
         Vector2 centre;
@@ -25,10 +32,17 @@ namespace PirateGame
         {
             sea = material;
             sea.SetTexture("_Wash", Texture2D.blackTexture);
+            sea.SetTexture("_Trail", Texture2D.blackTexture);
             if (!SystemInfo.supportsComputeShaders ||
                 !SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.ARGBHalf)) return;
             solver = Object.Instantiate(Resources.Load<ComputeShader>("SurfaceWaves"));
             advance = solver.FindKernel("Advance");
+            remember = solver.FindKernel("Remember");
+            trace = Buffer();
+            following = Buffer();
+            momentum = Buffer();
+            nextMomentum = Buffer();
+            solver.SetVector("_TraceStep", new Vector4(TraceCell, TraceTick, 0, 0));
             field = Buffer();
             next = Buffer();
             solver.SetFloat("_Step", Tick);
@@ -58,44 +72,72 @@ namespace PirateGame
                 strikes[count++] = new Vector4(point.x, point.z, impulse, 0);
         }
 
-        void Hull(int i, Vector3 origin, Quaternion rotation, float speed, float wet, float time)
+        // Seconds per e-fold of foam and of the weaker surface trace.
+        // See docs/hull-entry.md for measurements, assumptions and examples.
+        internal static Vector2 Decay(float length, float beam, float speed)
         {
-            Vector3 forward = rotation * Vector3.forward;
-            Vector3 bow = origin + rotation * new Vector3(0, Ocean.Level, 7);
-            float dip = Ocean.Level + Ocean.Rise(bow, time) - bow.y;
-            hulls[i] = new Vector4(origin.x, origin.z, forward.x, forward.z);
-            loads[i] = new Vector4(speed / Sailing.FullSpeed, wet,
-                Mathf.Clamp01(.65f + dip * .85f), i == 0 ? 1 : i <= 2 ? 1.08f : i <= 4 ? 1.34f : 1.55f);
+            float load = Mathf.Max(0,speed) / 9 * Mathf.Sqrt((beam/5.7f)*(length/18));
+            float foam = 1.4f + 3.4f*(1-Mathf.Exp(-1.2f*load));
+            return new Vector2(foam,1.8f*foam);
         }
 
-        internal void Advance(Ocean.Frame frame, Sailing.State ship, PatrolBrig[] brigs)
+        // Sample each shoulder against the travelling surface in sea space.
+        // Spray and the wake solver consume the same port/starboard entry.
+        internal void Hull(int i, Pose pose, HullWaterline shape, float speed, float wet,
+            Ocean.Frame seaFrame, Transform viewer, Gunnery.GunEffects spray)
+        {
+            var forward = pose.rotation * Vector3.forward;
+            var centreLine = pose.position + pose.rotation * new Vector3(0, shape.Level, shape.Middle);
+            hulls[i] = new Vector4(centreLine.x, centreLine.z, forward.x, forward.z);
+            bool near = (pose.position - seaFrame.Origin).sqrMagnitude < 14400;
+            var impact = spray.BowSpray(viewer, seaFrame, pose, shape, near ? speed * wet : 0);
+            loads[i] = new Vector4(speed / Sailing.FullSpeed, wet, impact.x, impact.y);
+            var decay = Decay(shape.Length,shape.Beam,speed);
+            sections[i] = new Vector4(19 / shape.Length, 5.7f / shape.Beam, 1/decay.x, 1/decay.y);
+        }
+
+        internal void Advance(Ocean.Frame frame)
         {
             if (!solver) return;
             var focus = new Vector2(Mathf.Round(frame.Origin.x / Cell), Mathf.Round(frame.Origin.z / Cell)) * Cell;
             float now = frame.Time;
+            var coarse = new Vector2(Mathf.Round(frame.Origin.x / TraceCell), Mathf.Round(frame.Origin.z / TraceCell)) * TraceCell;
             // Don't draw a line across a respawn, reconnect or discontinuity.
             if (last < 0 || now < last || now - last > .25f || (focus - centre).sqrMagnitude > 16)
             {
                 var previous = RenderTexture.active;
                 RenderTexture.active = field;
                 GL.Clear(false, true, Color.clear);
+                RenderTexture.active = trace;
+                GL.Clear(false, true, Color.clear);
+                RenderTexture.active = momentum;
+                GL.Clear(false, true, Color.clear);
                 RenderTexture.active = previous;
+                traceCentre = coarse;
+                traced = now;
                 centre = focus;
                 last = now;
                 count = 0;
                 BindField();
             }
             if (now - last < Tick) return;
-            Hull(0, frame.Origin, frame.Rotation, ship.Speed, Mathf.Clamp01(1 - 3 * ship.Foundering), now);
-            for (int i = 0; i < brigs.Length; i++)
-            {
-                ref var brig = ref brigs[i];
-                var pose = brig.At(now);
-                Hull(i + 1, pose.position, pose.rotation, brig.Afloat(now) ? brig.Speed : 0,
-                    Mathf.Clamp01(1 - (now - brig.FounderedAt) / 3), now);
-            }
+            solver.SetVectorArray("_Sections", sections);
             solver.SetVectorArray("_Hulls", hulls);
             solver.SetVectorArray("_Loads", loads);
+            while (now - traced >= TraceTick)
+            {
+                var shift = (coarse - traceCentre) / TraceCell;
+                solver.SetVector("_TraceGrid", new Vector4(coarse.x,coarse.y,shift.x,shift.y));
+                solver.SetTexture(remember,"_Old",trace);
+                solver.SetTexture(remember,"_Next",following);
+                solver.SetTexture(remember,"_Drift",momentum);
+                solver.SetTexture(remember,"_NewDrift",nextMomentum);
+                solver.Dispatch(remember,Size/8,Size/8,1);
+                (momentum,nextMomentum) = (nextMomentum,momentum);
+                (trace,following) = (following,trace);
+                traceCentre = coarse;
+                traced += TraceTick;
+            }
             if (count > 0) solver.SetVectorArray("_Strikes", strikes);
             while (now - last >= Tick)
             {
@@ -116,12 +158,18 @@ namespace PirateGame
 
         void BindField()
         {
+            sea.SetTexture("_Trail",trace);
+            sea.SetVector("_TracePatch",new Vector4(traceCentre.x,traceCentre.y,1f/(TraceCell*Size),0));
             sea.SetTexture("_Wash", field);
             sea.SetVector("_Patch", new Vector4(centre.x, centre.y, 1f / (Cell * Size), 1f / Size));
         }
 
         internal void Dispose()
         {
+            Object.Destroy(momentum);
+            Object.Destroy(nextMomentum);
+            Object.Destroy(trace);
+            Object.Destroy(following);
             Object.Destroy(field);
             Object.Destroy(next);
             Object.Destroy(solver);

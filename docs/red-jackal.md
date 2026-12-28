@@ -74,7 +74,7 @@ Only the pilot sees the small dial at bottom right. Hold A for [port](helm-port.
 
 Compare a full-lock turn at half sail with one at full sail using the striped channel markers. They are temporary, fixed, non-solid reference points. The bow rises and falls over travelling swells. Turn broadside to feel the roll. The chase view follows the horizon, walking compensates for part of the tilt and gun sights stay aligned with the moving barrels. Wind and regional sea states are outside this test.
 
-The authority samples the sea at five points each tick and shares the resulting heave, pitch, roll, rates and wave time. Walking stays in deck coordinates. The client draws the displaced surface and all six British hulls in that frame. The sea has no effect on the steering or propulsion tuning.
+The authority samples both sides of nine hull sections each tick and shares the resulting heave, pitch, roll, rates and wave time. Walking stays in deck coordinates. The client draws the displaced surface and all six patrol hulls in that frame. [Bow spray and deck wash](hull-entry.md) are cosmetic. Breaches still determine how much water enters the hold.
 
 ## Shipwright
 
