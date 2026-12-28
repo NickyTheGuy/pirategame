@@ -44,6 +44,39 @@ namespace PirateGame.Shipwright
         internal Vector2[] sections;
         internal Deck waist;
         internal int firstRifle;
+        internal Vector3[] working;
+
+        // Mooring posts alternate between the rails. The mirrored position
+        // sometimes belongs to a rifleman or shipwright. Leave them their
+        // station and find the closest free footing beside the same breech.
+        void PlaceGunners()
+        {
+            working=new Vector3[guns.Length];
+            for(int i=0;i<guns.Length;i++)
+            {
+                var g=guns[i];
+                var home=posts[g.hand].at;
+                home.x=g.side*Mathf.Abs(home.x);
+                if(g.bow) home=new Vector3(g.at.x,0,g.at.z-1.87f);
+                working[i]=home;
+                for(int k=0;k<=80;k++)
+                {
+                    int ring=(k+7)/8;
+                    float angle=k*Mathf.PI/4;
+                    var at=home+new Vector3(-g.side*Mathf.Cos(angle),0,Mathf.Sin(angle))*(ring*.14f);
+                    if(!Floor(at,out float y) || Mathf.Abs(y-at.y)>.01f) continue;
+                    bool clear=true;
+                    for(int j=0;j<posts.Length;j++)
+                    {
+                        if(posts[j].role==PatrolRange.WatchRole.Gunner || g.bow && j==1)continue;
+                        if(CharacterBody.Blocks(at,at,posts[j].at,.79f)){clear=false;break;}
+                    }
+                    if(!clear)continue;
+                    working[i]=at;
+                    break;
+                }
+            }
+        }
         internal float Rail => waist.Rail(gate);
         internal float Aisle => Mathf.Max(1.08f,Rail-2.62f);
         // The ship's berth only identifies the formation slot. Its actual
@@ -87,6 +120,7 @@ namespace PirateGame.Shipwright
                     p.Support=new FleetSupport(p);
                     p.waist=Array.Find(p.decks,d=>d.id==1);
                     p.PlaceCrossings();
+                    p.PlaceGunners();
                     p.firstRifle=Array.FindIndex(p.posts,h=>h.role==PatrolRange.WatchRole.Rifleman);
                     p.sections=new Vector2[8];
                     for(int i=0;i<8;i++){

@@ -866,12 +866,24 @@ namespace PirateGame.Shipwright
                 ? Ramp(1.84f,2.27f)-Ramp(3.48f,3.96f)+Ramp(6.08f,6.5f)-Ramp(7.14f,7.47f) : 0;
             back+=.045f*pickup;
             drop+=.025f*pickup;
-            if(working) shift+=.102f*load.Drive*load.Side;
+            if(working)
+            {
+                shift+=.102f*load.Drive*load.Side;
+                drop=Mathf.Lerp(drop,.169f+.065f*heave,load.Push);
+                back=Mathf.Lerp(back,.085f-.075f*heave,load.Push);
+                // Steps are tied to travel, including the faster magazine refit.
+                stride=Mathf.Max(stride,load.Return*(1-.46f*heave));
+            }
             drop=Mathf.Lerp(drop,Boarding.KneeDrop/Root.localScale.x,kneel);
             float sideStep=4*load.Across*(1-load.Across);
             float phase=cycle,direction=1,cross=0;
             float workAge=time-actionStart;
-            float stance=0,lead=0;
+            float stance=.056f*load.Push,lead=-load.Side*.124f*load.Push;
+            if(load.Return>0)
+            {
+                phase=Mathf.Lerp(phase,Mathf.Repeat(1.36f*load.Recoil+.25f,1),load.Return);
+                direction=reload<6.8f ? -1 : 1;
+            }
             if(Fighting(action))
             {
                 bool evade=action==TaskAtSea.Dodge;
@@ -949,6 +961,7 @@ namespace PirateGame.Shipwright
             float lean=1.8f+wave+walk*4+sprint*11+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+
                 25*gun+6*aim-42*kick+13*fetch+9*seat-14*pull+8*push+7*heave+33*duck+stun*(29+4*wave);
             lean=Mathf.Lerp(lean,27+7*load.Drive+6*braceIn+14*duck,handling)-9*pickup;
+            lean=Mathf.Lerp(lean,31+12*heave,load.Push);
             lean=Mathf.Lerp(lean,WornStrap==0 ? Mathf.Max(16,lean) : 9,crouch);
             float twist=Mathf.Lerp(4*sway+(11-7*StrapCrouch)*swing+repair*(10-14*strike)-43*fetch+12*seat+
                 glance*.27f+9*scan+19*kick,load.Side*(14-22*load.Drive-9*braceIn),handling);

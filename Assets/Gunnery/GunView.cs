@@ -144,8 +144,11 @@ namespace PirateGame.Gunnery
             if(!shaft.gameObject.activeInHierarchy) return float.PositiveInfinity;
             if(british)
             {
-                var load=GunLoading.British(session.Enemy,gun);
-                return brigs[2*PatrolBattery.Tier(gun)+1].hands[PatrolRange.Gunner(gun)].GripError(shaft,load.Side);
+                var load=session.Range.Loading(session.Enemy,gun);
+                int worker=session.Range.Serving(session.Enemy,gun);
+                var hands=brigs[2*PatrolBattery.Tier(gun)+1].hands;
+                return (uint)worker<hands.Length && hands[worker]!=null ?
+                    hands[worker].GripError(shaft,load.Side) : float.PositiveInfinity;
             }
             return hire.GripError(shaft,GunLoading.Jackal(session.Battery,gun).Side);
         }
@@ -349,6 +352,19 @@ namespace PirateGame.Gunnery
                     b.ship.name=state.Fleet+" T"+state.ShipTier;
                     b.classic.gameObject.SetActive(fitted==null);
                     b.fitted=fitted;
+                    // The classic mount disappears with its mesh. Its two loose
+                    // tools still belong to this channel on a commissioned hull.
+                    if(i%2==1)
+                        for(int g=PatrolBattery.Start(i/2);g<PatrolBattery.Start(i/2+1);g++)
+                        {
+                            var m=patrol[g];
+                            var parent=fitted!=null ? b.ship : m.pivot;
+                            m.charge.SetParent(parent,false);
+                            m.rammer.SetParent(parent,false);
+                            m.charge.gameObject.SetActive(false);
+                            m.rammer.gameObject.SetActive(false);
+                            m.settled=false;
+                        }
                     if(fitted!=null)
                     {
                         fitted.Root.SetParent(b.ship,false);
@@ -408,7 +424,7 @@ namespace PirateGame.Gunnery
                     var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,Health=hand.Health,
                         Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action,ActionStart=hand.ActionStart };
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
-                        ? GunLoading.British(session.Enemy,hand.Gun) : default;
+                        ? session.Range.Loading(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
                     model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
                         hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions);
@@ -691,6 +707,9 @@ namespace PirateGame.Gunnery
                     enemy.bed.localPosition=port.at;
                     enemy.bed.localRotation=Quaternion.Euler(0,(port.bow ? 0 : port.side*90)+incoming.Traverse,0);
                     enemy.settled=false;
+                    var loading=GunLoading.Naval(port,incoming);
+                    Tools(enemy,brigs[2*PatrolBattery.Tier(i)+1].ship,loading,session.Range.AtGun(i,session.Enemy));
+                    enemy.carriage.localPosition=Vector3.back*loading.Recoil;
                     DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach*port.scale,i,true);
                     continue;
                 }
@@ -704,7 +723,7 @@ namespace PirateGame.Gunnery
                     enemy.traverse=incoming.Traverse;
                     enemy.elevation=incoming.Elevation;
                     AnimateMount(enemy,PatrolBattery.Facing(i),incoming,GunCycle.Reload,GunBattery.Reach,
-                        session.Range.AtGun(i),true);
+                        session.Range.AtGun(i,session.Enemy),true);
                 }
                 DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach,i,true);
             }
@@ -741,7 +760,7 @@ namespace PirateGame.Gunnery
                 }
             }
             if(gun.sound!=null && state.Remaining>0)
-                gun.sound.Step(state.Remaining,reload,british ? session.Range.AtGun(index) : state.Owner!=0,
+                gun.sound.Step(state.Remaining,reload,british ? session.Range.AtGun(index,session.Enemy) : state.Owner!=0,
                     british || gun.crewReload,Vector3.Distance(eyes.transform.position,gun.carriage.position));
             if (state.SkipTime > 0 && gun.skip != state.Shot && session.Sea.Time >= state.SkipTime)
             {
@@ -769,6 +788,16 @@ namespace PirateGame.Gunnery
             }
             gun.sound?.Follow(session.Sea);
             gun.effects.Draw(eyes.transform, session.Sea);
+        }
+
+        static void Tools(Mount gun,Transform deck,in GunLoading pose,bool staffed)
+        {
+            bool ball=staffed && pose.Time>1.43f && pose.Time<2.88f;
+            bool rod=staffed && pose.Time>2.28f && pose.Time<6.67f;
+            if(gun.charge.gameObject.activeSelf!=ball) gun.charge.gameObject.SetActive(ball);
+            if(gun.rammer.gameObject.activeSelf!=rod) gun.rammer.gameObject.SetActive(rod);
+            if(ball) gun.charge.position=deck.TransformPoint(pose.Ball);
+            if(rod) gun.rammer.SetPositionAndRotation(deck.TransformPoint(pose.Rod),deck.rotation*pose.Axis);
         }
 
         void AnimateGun(Mount gun, int index, GunBattery.State state)
@@ -806,11 +835,7 @@ namespace PirateGame.Gunnery
                 gun.bed.localRotation=british ? GunBattery.Bore(index,yaw,0) : session.Battery.Axis(index,yaw,0);
                 gun.carriage.localPosition=Vector3.back*travel;
                 gun.pivot.localRotation=Quaternion.Euler(-pose.Elevation,0,0);
-                gun.charge.gameObject.SetActive(staffed && t>1.43f && t<2.88f);
-                gun.rammer.gameObject.SetActive(staffed && t>2.28f && t<7.14f);
-                var deck=gun.bed.parent;
-                gun.charge.position=deck.TransformPoint(pose.Ball);
-                gun.rammer.SetPositionAndRotation(deck.TransformPoint(pose.Rod),deck.rotation*pose.Axis);
+                Tools(gun,gun.bed.parent,pose,staffed);
             }
             else
             {

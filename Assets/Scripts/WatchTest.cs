@@ -284,7 +284,8 @@ namespace PirateGame
             Range.Brigs[1].Heading=Range.Brigs[1].Speed=Range.Brigs[1].TurnRate=0;
             Range.LineUp();
             // Start on the engaged side to see the entire first reload.
-            Range.Watch[1][2].Feet=new Vector3(-.96f,0,PatrolBattery.Pivot(1).z);
+            Range.Watch[1][1].Feet=new Vector3(-.96f,0,PatrolBattery.Pivot(1).z);
+            Range.Watch[1][2].Feet=new Vector3(-.96f,0,PatrolBattery.Pivot(0).z);
             bool working=false,loaded=false,tamped=false,released=false;
             if(patrol)
             {
@@ -296,7 +297,7 @@ namespace PirateGame
             float finish=float.PositiveInfinity;
             while(Time.time<Mathf.Min(limit,finish))
             {
-                var hand=Range.Watch[1][2];
+                var hand=Range.Watch[1][1];
                 var pose=Range.Brigs[1].At(Sea.Time);
                 Vector3 Here(Vector3 point) => Sea.ToDeck(pose.position+pose.rotation*point);
                 string name=null;
@@ -329,6 +330,11 @@ namespace PirateGame
                     new UnityEngine.Pose(Here(Vector3.zero),Quaternion.Inverse(Sea.Rotation)*pose.rotation),
                     Here(p+new Vector3(-.5f,.9f,1.72f)),Here(p+new Vector3(.08f,.15f,-.23f)),true);
                 yield return nextFrame;
+            }
+            if(!released)
+            {
+                foreach(var h in Range.Watch[1]) Debug.Log($"PG-Test {h.Role} {h.Action} at {h.Feet} gun {h.Gun}");
+                Debug.Log($"PG-Test engaged {Range.Engaged} side {Range.Lines[1].BatterySide} shots {Enemy.Guns[1].Shot}/{Enemy.Guns[3].Shot}");
             }
             Verify(working && loaded && tamped && released,"patrol gunner reloaded");
             if(view)

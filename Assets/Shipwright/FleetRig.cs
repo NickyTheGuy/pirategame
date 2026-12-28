@@ -146,7 +146,7 @@ namespace PirateGame.Shipwright
                 if(state.Turn>=plan.guns.Length || state.Shot==0 && state.Ready && state.Traverse==0 && state.Elevation==0) continue;
                 ref var g=ref plan.guns[state.Turn];
                 if(g.side!=PatrolBattery.Side(i))continue;
-                var pose=new GunLoading(g.at,state,GunCycle.Reload,GunBattery.Reach*g.scale);
+                var pose=GunLoading.Naval(g,state);
                 // The artist's bore is already elevated four degrees at rest.
                 poses[state.Turn]=new Vector4(pose.Traverse*Mathf.Deg2Rad,(pose.Elevation-4)*Mathf.Deg2Rad,pose.Recoil,0);
             }

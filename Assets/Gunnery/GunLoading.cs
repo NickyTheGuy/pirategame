@@ -15,6 +15,15 @@ namespace PirateGame.Gunnery
         internal readonly int Side;
         internal readonly Vector3 Rod, Ball, Stance, Muzzle;
         internal readonly Quaternion Axis, Facing;
+        internal readonly float Push, Return;
+        readonly Vector3 forward, right, carriage;
+        readonly float scale;
+        // Do not walk away with the staff in hand or after planting for the heave.
+        internal static bool CanCross(float remaining,float duration)
+        {
+            float t=Clock(remaining,duration);
+            return t>=.54f && t<2.92f || t>=5.84f && t<6.04f;
+        }
 
         // Even the powder-room upgrade passes through all poses.
         internal static float Clock(float remaining,float duration) =>
@@ -66,22 +75,32 @@ namespace PirateGame.Gunnery
         internal static GunLoading British(PatrolBattery battery,int gun) =>
             new(PatrolBattery.Pivot(gun),battery.Guns[gun],GunCycle.Reload,GunBattery.Reach);
 
-        internal GunLoading(Vector3 pivot,in GunBattery.State gun,float duration,float reach)
+        internal static GunLoading Naval(Shipwright.WarshipPlan.Gun port,in GunBattery.State gun) =>
+            new(port.at,gun,GunCycle.Reload,GunBattery.Reach*port.scale,port.scale,port.bow);
+
+        internal GunLoading(Vector3 pivot,in GunBattery.State gun,float duration,float reach,float size=1,bool bow=false)
         {
             float t=Time=Clock(gun.Remaining,duration);
             float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             // Approach from the wider part of the deck, clear of the rolling wheels.
             int rail=pivot.x<0 ? -1 : 1;
-            Side=pivot.z>0 ? rail : -rail;
+            scale=size;
+            Side=bow || pivot.z>0 ? rail : -rail;
+            var mount=Quaternion.Euler(0,bow ? 0 : rail*90,0);
+            forward=mount*Vector3.forward;
+            right=mount*Vector3.right;
+            Return=Ease(5.99f,6.83f)-Ease(7.61f,8);
+            Push=Ease(6.52f,6.84f)-Ease(7.68f,7.9f);
             Across=Ease(.025f,.48f)-Ease(7.48f,GunCycle.Reload);
             Step=Ease(.46f,2.04f)-Ease(6.72f,7.77f);
-            float work=Ease(.49f,1.93f)-Ease(7.27f,7.98f);
+            float work=Ease(.49f,1.93f)-Ease(7.67f,7.99f);
             Traverse=gun.Traverse*(1-work);
             Elevation=Mathf.Lerp(gun.Elevation,4,work)+PitchKick(t);
             Recoil=Travel(t,reach,true);
-            var bed=Quaternion.Euler(0,rail*90+Traverse,0);
+            var bed=mount*Quaternion.Euler(0,Traverse,0);
+            carriage=pivot-bed*Vector3.forward*Recoil;
             var bore=bed*Quaternion.Euler(-Elevation,0,0);
-            Muzzle=pivot-bed*Vector3.forward*Recoil+bore*Vector3.forward*reach;
+            Muzzle=carriage+bore*Vector3.forward*reach;
 
             // Take the rammer from beside the port, swing the head in line,
             // seat the load, draw back 24 cm for a second tamp, then withdraw.
@@ -91,7 +110,7 @@ namespace PirateGame.Gunnery
             Drive=.18f*Ease(Align,4.42f)+.78f*Ease(4.29f,4.72f)
                 -.027f*Ease(4.72f,4.8f)-.48f*Ease(4.86f,5.15f)
                 +.547f*Ease(5.16f,5.39f)-Ease(Withdraw,Clear);
-            Grip=Ease(2.34f,3.02f)-Ease(6.87f,7.19f);
+            Grip=Ease(2.34f,3.02f)-Ease(SetDown,6.75f);
             Seat=Ease(1.11f,1.7f)-Ease(2.34f,2.86f);
             // Bring the head clear of the lip before swinging across the bore.
             float align=Ease(3.78f,Align)-Ease(Clear,6.28f);
@@ -107,8 +126,11 @@ namespace PirateGame.Gunnery
             Ball=Muzzle+bore*new Vector3(Side*(.264f-.264f*offer),
                 (.215f*raise-.11f*(1-raise))*(1-offer),
                 .138f-.34f*(1-raise)-.35f*Ease(2.28f,2.8f));
-            Facing=bed*Quaternion.Euler(0,-Side*90,0);
-            Stance=new Vector3(pivot.x+rail*.14f,Mathf.Max(0,pivot.y-.79f),pivot.z-rail*Side*.63f);
+            // Lower the staff along the cheek as the gunner moves aft, then
+            // turn the hips outboard and plant beside the rear truck.
+            Rod-=(forward*(.14f+(reach+.24f+.83f*size)*Return)+Vector3.down*.08f)*Ease(Clear,SetDown);
+            Facing=bed*Quaternion.Euler(0,-Side*Mathf.Lerp(90,31,Return),0);
+            Stance=pivot+forward*.14f+right*(Side*.63f)-Vector3.up*(size*.79f);
             Shift=Side*(.018f+.194f*clear-.353f*Drive);
         }
 
@@ -121,11 +143,24 @@ namespace PirateGame.Gunnery
             outside+=Mathf.SmoothStep(0,1,(Time-6.83f)/.42f)-Mathf.SmoothStep(0,1,(Time-7.49f)/.46f);
             // Opposing crews can recoil together. Keep each gunner on
             // their own side of the centreline until clear of the breech.
-            float room=Mathf.Max(0,Mathf.Abs(post.x)-CharacterBody.Spacing*.5f);
-            post.x-=Mathf.Sign(Stance.x)*back*Mathf.Min(.36f,room);
-            post.z=Mathf.Lerp(post.z,Stance.z,Across)+Mathf.Sign(Stance.z-post.z)*outside*.23f;
-            post.x=Mathf.Lerp(post.x,Stance.x,Step);
-            return post;
+            float room=Mathf.Max(0,Mathf.Abs(Vector3.Dot(post,forward))-CharacterBody.Spacing*.5f);
+            post-=forward*(back*Mathf.Min(.36f,room));
+            post+=right*(Vector3.Dot(Stance-post,right)*Across+Side*outside*.23f);
+            post+=forward*(Vector3.Dot(Stance-post,forward)*Step);
+            // Stay on the actual gun deck, including decks below the water datum.
+            post.y=Mathf.Lerp(post.y,Stance.y,Step);
+            var plant=carriage+right*(Side*(.34f*scale+.35f))-forward*(.7f*scale+.28f);
+            plant.y=Stance.y;
+            return Vector3.Lerp(post,plant,Return);
+        }
+
+        // The forward hand bears on the cheek, the trailing palm on its heel.
+        internal Vector3 Cheek(int hand)
+        {
+            var bed=Quaternion.AngleAxis(Traverse,Vector3.up);
+            bool front=hand==Side;
+            return carriage+bed*(right*(Side*(front ? .355f : .29f))-
+                forward*(front ? .37f : .73f)-Vector3.up*(front ? .085f : .175f))*scale;
         }
 
         internal static float GripPoint(int side,int hand) => side==hand ? .385f : .055f;

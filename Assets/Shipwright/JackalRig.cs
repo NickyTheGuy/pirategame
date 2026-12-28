@@ -328,8 +328,8 @@ namespace PirateGame.Shipwright
             float Ramp(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             float cup=lead ? 1-Ramp(2.32f,2.84f) : 0;
             float weight=lead ? Ramp(1.04f,1.51f) : Ramp(2.15f,2.98f);
-            weight*=1-Ramp(6.86f,7.26f);
-            if(weight<=0) return;
+            weight*=1-Ramp(GunLoading.SetDown,6.74f);
+            if(weight<=0 && loading.Push<=0) return;
             var axis=workDeck.rotation*loading.Axis;
             var along=axis*Vector3.forward*(-sign*loading.Side);
             var forward=workDeck.rotation*loading.Facing*Vector3.forward;
@@ -354,6 +354,15 @@ namespace PirateGame.Shipwright
             grip.wrist=Vector3.Lerp(arm.hand.position,grip.wrist,weight);
             grip.turn=Quaternion.Slerp(arm.hand.rotation,grip.turn,weight);
             grip.open=Mathf.Lerp(1,grip.open,weight);
+            if(loading.Push>0)
+            {
+                var press=HandHold.Wrapped(workDeck.TransformPoint(loading.Cheek(sign)),
+                    Quaternion.LookRotation(forward-down*(lead ? .34f : .72f),down),right);
+                float push=loading.Push;
+                grip.wrist=Vector3.Lerp(grip.wrist,press.wrist,push)+down*(.11f*4*push*(1-push));
+                grip.turn=Quaternion.Slerp(grip.turn,press.turn,push);
+                grip.open=Mathf.Lerp(grip.open,.73f,push);
+            }
             JoinWeapon(right,grip);
             // Fold the leading elbow back towards the butt as the hands
             // cross the muzzle. Apply the bend to the visible arm after retargeting.

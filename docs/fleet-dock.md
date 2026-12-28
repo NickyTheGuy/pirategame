@@ -57,3 +57,15 @@ Both ship bakers use [FleetRig.py](../Tools/FleetRig.py) to record the parts tha
 Source art comes from the project's existing AdmiraltyFleet, ArmadaFleet and Freebooters Blender collections. The portraits come from Freebooters/T1-Sail.png through T9-Sail.png. Existing project asset permissions apply. The editable sources remain in the local art workspace, outside the public repository. No third-party art was downloaded for this change.
 
 Run Blender 5.3 in background mode with `-P Tools/BakeDock.py -- <art-root>`, then `-P Tools/CheckBerths.py -- <art-root>`. The root contains the three source directories. The second step reads the source ship manifests and balance CSV, checks all eight new standing positions and wheel stances against the exported triangles and regenerates the roster. The pirate hull files include separate shot collision meshes for wood, fittings and the two groups of canvas. Guns and hold equipment are fitted at runtime. Regenerate the eight hull files and roster together. Keep the generated Unity metadata stable.
+
+## Working batteries
+
+In a solo playtest, use `-solo -fullWatch -gunAction` to start in a live pass against a Spanish T4. Your gunner has orders to fire and the shipwright handles repairs. In other voyages use the crew menu as usual. The two display rows stay peaceful.
+
+The watch walks to the actual gun before it can fire. A gunner keeps a viable shot over a ready neighbour. A sustained reverse bearing can justify crossing, provided the rammer is clear and the crew has yet to start pushing. An interrupted load waits for a hand to return. Flight continues independently. A human can still take an empty pirate station.
+
+The smallest British watch uses its forward shipwright to assist with the paired shots. The Spanish galliot uses the same helper for the second bow gun. This preserves the roster and the 0.45 second firing interval on the British pair. Gunners on the larger ships share opposing ports and walk around deck fittings and nearby crew.
+
+The reload clock sets the roll back, shot, two tamps and return. Hand targets on the carriage move with the same trunnion, bearing, elevation and recoil used by the model. The 02U wrists are solved after fitting the outfit.
+
+Run `-solo -fullWatch -gunCrewTest` for both sides of every commissioned gun deck and close views of four crews. The optional `-gunCrewFrames` records the two staged cycles at 24 fps. Use `-gunCrewNet` on a local server and two clients for live checks of both crews. The original ships use `-solo -classicPatrol -watchTest`, `-solo -broadsideTest` and `-solo -crewTest`.

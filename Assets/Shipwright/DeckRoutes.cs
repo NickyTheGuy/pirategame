@@ -121,11 +121,14 @@ namespace PirateGame.Shipwright
         DeckRoutes routes;
         float planAt;
         bool[] available;
+        float[] aimCost;
+        const float SurveySeconds=.48f;
         int[] claimed;
         internal void Stations(FleetFit fit)
         {
             routes=new DeckRoutes(fit);
             available=new bool[fit.Hull.guns];
+            aimCost=new float[fit.Hull.guns];
             claimed=new int[fit.Hull.guns];
             planAt=0;
             foreach(var worker in team) worker.routed=false;
@@ -173,13 +176,18 @@ namespace PirateGame.Shipwright
             // One survey per gun for the whole crew, then one reservation per worker.
             System.Array.Fill(claimed,-1);
             for(int g=0;g<available.Length;g++)
-                available[g]=battery.Installed(g) && CrewAim.Find(battery,range,frame,g,.35f,out _);
+            {
+                available[g]=false;
+                if(!battery.Installed(g) || !CrewAim.Find(battery,range,frame,g,.9f,out var aim)) continue;
+                available[g]=true;
+                aimCost[g]=aim.Cost+(aim.Canvas ? CanvasPenalty : 0);
+            }
             for(int i=0;i<team.Length;i++)
             {
                 var w=team[i];
                 if(w.gun<0) continue;
                 ref var state=ref battery.Guns[w.gun];
-                if((state.Owner!=0 && state.Owner!=w.Id) || (!available[w.gun] && state.Ready))
+                if(!battery.Installed(w.gun) || state.Owner!=0 && state.Owner!=w.Id)
                     Release(w,battery,deck.Hull);
                 else claimed[w.gun]=i;
             }
@@ -187,18 +195,49 @@ namespace PirateGame.Shipwright
             {
                 var w=team[i];
                 var p=Poses[i];
-                if(p.Recruit==0 || p.Health.Disabled || p.Aid.Target!=0 || w.order!=Duty.Gunner || w.gun>=0) continue;
+                if(p.Recruit==0 || p.Health.Disabled || p.Aid.Target!=0 || w.order!=Duty.Gunner) continue;
+                int old=w.gun;
+                bool loading=old>=0 && !battery.Guns[old].Ready;
+                if(old>=0 && (available[old] || w.tracking))
+                {
+                    w.gap=0;
+                    continue;
+                }
+                int pick=-1;
                 float best=float.PositiveInfinity;
                 for(int g=0;g<available.Length;g++)
                 {
                     if(!available[g] || claimed[g]>=0 || battery.Guns[g].Owner!=0) continue;
-                    Vector3 delta=routes.posts[g]-p.Feet;
-                    float cost=delta.sqrMagnitude+16*delta.y*delta.y;
+                    if(loading && battery.Facing(g)==battery.Facing(old)) continue;
+                    var delta=routes.posts[g]-p.Feet;
+                    float walk=(delta.magnitude+4*Mathf.Abs(delta.y))/SprintSpeed;
+                    float ready=Mathf.Max(walk+SettleSeconds,battery.Guns[g].Remaining);
+                    if(loading && ready+SwitchAdvantage>=battery.Guns[old].Remaining) continue;
+                    float cost=ready+aimCost[g];
                     if(cost>=best) continue;
                     best=cost;
-                    w.gun=g;
+                    pick=g;
                 }
-                if(w.gun>=0) claimed[w.gun]=i;
+                if(old>=0)
+                {
+                    // A rolling ship can briefly conceal a target. Hold the
+                    // reservation until consecutive surveys agree on the side.
+                    int side=pick<0 ? 0 : battery.Facing(pick);
+                    if(w.alternative!=side) w.gap=0;
+                    w.alternative=side;
+                    w.gap+=SurveySeconds;
+                    if(w.gap<SwitchSeconds) continue;
+                    if(loading)
+                    {
+                        if(pick<0 || !GunLoading.CanCross(battery.Guns[old].Remaining,battery.ReloadTime) ||
+                            !CrewAim.Find(battery,range,frame,pick,0,out _)) continue;
+                        battery.CrossDeck(old);
+                    }
+                    claimed[old]=-1;
+                    Release(w,battery,deck.Hull);
+                }
+                if(pick>=0) claimed[pick]=i;
+                w.gun=pick;
             }
         }
 
@@ -206,7 +245,7 @@ namespace PirateGame.Shipwright
         {
             if(!deck.BoardingActive && frame.Time>=planAt)
             {
-                planAt=frame.Time+.48f;
+                planAt=frame.Time+SurveySeconds;
                 AssignGuns(battery,range,frame);
             }
             for(int i=0;i<team.Length;i++)

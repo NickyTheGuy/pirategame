@@ -312,6 +312,7 @@ namespace PirateGame
             {
                 crew[LocalId] = JoinDeck(LocalId);
                 StaffPlaytest();
+                if(HasFlag("-gunAction") && HasFlag("-fullWatch")) StartGunneryPass();
                 if(HasFlag("-fullWatch"))Watch.Sync(Hands,Battery,Hull);
                 if(HasFlag("-wardrobeTest")) StageWardrobe(LocalId);
                 else if(StrapTrial) StageStraps(LocalId);
@@ -355,6 +356,8 @@ namespace PirateGame
                 if(HasFlag("-raidTest")) StartCoroutine(RaidTest());
             }
             if(HasFlag("-warshipTest")) StartCoroutine(WarshipTest());
+            if(solo && view && HasFlag("-gunCrewTest")) StartCoroutine(GunCrewTest());
+            if(!solo && view && gunNet) StartCoroutine(GunClient());
             if (HasFlag("-boardingTest") || HasFlag("-boardingDrill")) StartCoroutine(BoardingTrial());
             if (pairedBoardingTest || solo && (HasFlag("-pairedBoardingDrill") || HasFlag("-soloBoardingDrill")))
                 StartCoroutine(PairedBoardingTrial());
@@ -572,7 +575,7 @@ namespace PirateGame
             if(DuelMode) { FixedDuel(); return; }
             if (solo)
             {
-                if (Surveying) return;
+                if (Surveying || gunCrewStudy) return;
                 if (InMenu || (Shipyard && Shipyard.IsOpen))
                 {
                     Hull.Release(LocalId);
@@ -594,6 +597,7 @@ namespace PirateGame
             if (healthDrill && !Hull.Lost) StageHealthTest();
             if (splinterDrill && !Hull.Lost) StageSplinters();
             if (boardingTest && !Hull.Lost) StageBoarding();
+            if(gunNet && !solo && crew.Count==2 && trialStep==0) StageGuns();
             if (networkTrial && !solo && crew.Count==2 && trialStep==0)
             {
                 trialClock+=Time.fixedDeltaTime;
