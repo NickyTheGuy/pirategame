@@ -126,6 +126,7 @@ namespace PirateGame.Gunnery
         internal void ConfirmHit() => hitAt=Time.time+GunEffects.FlashAt;
         internal bool GuideVisible => guide.gameObject.activeSelf;
         internal void HideSightForCapture() => reticle.gameObject.SetActive(false);
+        internal void RestoreSight() => reticle.gameObject.SetActive(true);
         internal bool RammerVisible(int gun) => mounts[gun].rammer.gameObject.activeInHierarchy;
         internal bool FiringSound(int gun) => mounts[gun].sound?.Firing==true;
         internal bool HandlingSound(int gun) => mounts[gun].sound?.Working==true;

@@ -1,0 +1,194 @@
+using System.Collections;
+using System.IO;
+using System.Globalization;
+using UnityEngine;
+using static PirateGame.CombatMotion;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        static float Clearance(Vector3 point,Vector3 start,Vector3 end)
+        {
+            var delta=end-start;
+            float along=Mathf.Clamp01(Vector3.Dot(point-start,delta)/Mathf.Max(.0001f,delta.sqrMagnitude));
+            return Vector3.Distance(point,start+along*delta);
+        }
+
+        IEnumerator MotionCheck(CombatStage s)
+        {
+            var end=new WaitForEndOfFrame();
+            int total=0,poses=0;
+            float worst=0;
+            bool full=HasFlag("-motionRoster");
+            int looks=full ? CombatActor.Looks : 1;
+            Debug.Log($"PG-Test combat {s.Moves.Count} moves, {looks} costumes, {Screen.width} x {Screen.height}");
+            using var lane=new StreamWriter("PG-Test-lane.csv");
+            lane.WriteLine("move,action,actor,x,z");
+            using var contacts=new StreamWriter("PG-Test-crossings.csv");
+            contacts.WriteLine("move,technique,phase,gap,second,look");
+            float Gap(CombatActor opponent,bool musket,bool stock)
+            {
+                var from=opponent.Grip;
+                var a=from.TransformPoint(musket && !stock ? new Vector3(.04f,.015f,.48f) : new Vector3(0,0,stock ? -.36f : .07f));
+                var b=from.TransformPoint(musket && !stock ? new Vector3(.049f,.014f,1.588f) : new Vector3(0,.035f,stock ? -.15f : .676f));
+                float gap=10;
+                for(int i=0;i<=80;i++)
+                {
+                    float z=.08f+i*(.596f+s.Lead.Grade*.025f)/80;
+                    gap=Mathf.Min(gap,Clearance(s.Lead.Edge(z),a,b));
+                }
+                return gap;
+            }
+            using var log=new StreamWriter("PG-Test-fit.csv");
+            log.WriteLine("look,move,action,actor,reach,offReach,head,chest,free,deck,boot");
+            for(int look=0;look<looks;look++)
+            {
+                s.Lead.Dress(look,(look+3)%8);
+                s.Lead.Grade=look%3;
+                for(int i=0;i<s.Moves.Count;i++)
+                {
+                    s.Choose(i);
+                    var m=s.Current;
+                    int count=full ? 14 : Mathf.CeilToInt(m.Seconds*60);
+                    int levels=m.Action is Kind.Cut or Kind.Lunge or Kind.Short or Kind.Thrust or Kind.StepCut ? 3 : 1;
+                    var data=new float[3,7];
+                    var checkedDeck=new bool[3];
+                    for(int row=0;row<3;row++)
+                        for(int j=2;j<7;j++) data[row,j]=100;
+                    void Scan(CombatActor actor,CombatMotion.Pose p,int row)
+                    {
+                        if(p.Tool==Weapon.Empty) return;
+                        poses++;
+                        if(!checkedDeck[row] && !DeckLayout.Clear(p.Root.x,p.Root.z,false,0))
+                        {
+                            checkedDeck[row]=true;
+                            lane.WriteLine(System.FormattableString.Invariant($"{i},{m.Name},{row},{p.Root.x:F3},{p.Root.z:F3}"));
+                        }
+                        var rig=actor.Rig;
+                        var a=actor.Grip.position;
+                        float length=p.Tool switch { Weapon.Axe=>.53f,Weapon.Dagger=>.334f,Weapon.Pike=>1.515f,
+                            Weapon.Rapier=>1.10f,Weapon.Sabre=>.872f,Weapon.Musket=>1.59f,Weapon.Pistol=>.32f,
+                            Weapon.Bottle=>0,_=>.676f+.025f*actor.Grade };
+                        var b=actor.Grip.TransformPoint(0,0,length);
+                        float gap=Mathf.Max(rig.ContactError(true),rig.ContactError(false));
+                        if(!(gap<.002f && a.sqrMagnitude<200 && b.sqrMagnitude<200)) throw new System.Exception($"PG-Test invalid grip {m.Name} {gap}");
+                        worst=Mathf.Max(worst,gap);
+                        var wrist=rig.PalmAt(true);
+                        var free=rig.PalmAt(false);
+                        void Min(int n,float value)=>data[row,n]=Mathf.Min(data[row,n],value);
+                        data[row,0]=Mathf.Max(data[row,0],(wrist-actor.Shoulder.position).magnitude/actor.Span);
+                        data[row,1]=Mathf.Max(data[row,1],(free-actor.OffShoulder.position).magnitude/actor.OffSpan);
+                        Min(2,Clearance(actor.Head.position,a,b));
+                        Min(3,Clearance(actor.Chest.position,a,b));
+                        if(p.Tool!=Weapon.Musket && p.Tool!=Weapon.Pike) Min(4,Clearance(free,a,b));
+                        Min(5,Mathf.Min(a.y,b.y));
+                        Min(6,Mathf.Min(actor.Left.position.y,actor.Right.position.y));
+                    }
+                    for(int l=0;l<levels;l++)
+                    for(int j=0;j<=count;j++)
+                    {
+                        s.Height=levels==1 ? 0 : l-1;
+                        s.Time=.12f+m.Seconds*j/count;
+                        s.Draw(false);
+                        Scan(s.Lead,s.A,0);
+                        if(!full) { Scan(s.Partner,s.B,1); Scan(s.Third,s.C,2); }
+                        total++;
+                    }
+                    if(m.Action==Kind.Measure && m.Line<=1 || m.Action is Kind.Parry or Kind.Brace or Kind.Emergency or Kind.Chain or Kind.Double or Kind.Riposte or Kind.Clash or Kind.Lock or Kind.PointParry)
+                    {
+                        float beat=m.Action switch { Kind.Chain=>.25f,Kind.Riposte=>.31f,Kind.Clash=>.475f,_=>.50f };
+                        for(int tap=0;tap<(m.Action==Kind.Chain ? 2 : 1);tap++)
+                        {
+                            s.Time=.12f+m.Seconds*(beat+.5f*tap);
+                            s.Draw(false);
+                            float gap=Gap(s.Partner,s.B.Tool==Weapon.Musket,m.Action==Kind.PointParry && m.Line==2);
+                            float other=m.Action==Kind.Double ? Gap(s.Third,false,false) : 0;
+                            if(!(gap<.022f && other<.022f)) throw new System.Exception($"PG-Test blade gap {m.Name} {gap} / {other}");
+                            contacts.WriteLine(System.FormattableString.Invariant($"{i},{m.Name},{beat+.5f*tap:F2},{gap:F4},{other:F4},{look}"));
+                        }
+                    }
+                    for(int row=0;row<3;row++)
+                    {
+                        if(data[row,0]==0) continue;
+                        if(checkedDeck[row] && !(row==1 && m.Action is Kind.Mast or Kind.Cannon))
+                            throw new System.Exception($"PG-Test obstructed deck {m.Name} actor {row}");
+                        if(data[row,0]>1.01f || data[row,1]>1.01f || data[row,2]<.125f || data[row,3]<.15f ||
+                            data[row,4]<.07f || data[row,5]<0 || data[row,6]<0)
+                            throw new System.Exception($"PG-Test reach or clearance {m.Name} actor {row} look {look}");
+                        log.Write($"{look},{i},{m.Group} / {m.Name},{row}");
+                        for(int j=0;j<7;j++) log.Write(","+data[row,j].ToString("F4",CultureInfo.InvariantCulture));
+                        log.WriteLine();
+                    }
+                    if(i%10==0) { log.Flush(); yield return null; }
+                    if(!full && (m.Action==Kind.Measure || i%7==0 || m.Action is Kind.Lock or Kind.Finish or Kind.PointParry or Kind.Rail or Kind.Mast or Kind.Cannon or Kind.Double or Kind.Kick))
+                    {
+                        s.Time=.12f+m.Seconds*(m.Action switch {
+                            Kind.Finish=>.62f,Kind.Cut=>m.Power==0 ? .38f : .61f,
+                            Kind.Mast or Kind.Rail or Kind.Cannon=>.82f, _=>.5f });
+                        s.Height=0;
+                        s.Draw();
+                        yield return end;
+                        view.Capture($"PG-Test-{i:D3}",1280); yield return null;
+                    }
+                }
+                if(full)
+                {
+                    s.Choose((look%3)*11); s.Time=.44f; s.Draw(); yield return end;
+                    view.Capture($"PG-Test-Outfit-{look:D2}",1280); yield return null;
+                }
+                log.Flush();
+                Debug.Log($"PG-Test look {look} {s.Lead.Name} samples {total}");
+            }
+            s.Height=0;
+            if(!full)
+            {
+                s.First=true;
+                foreach(int i in new[]{0,6,21,45,82,106,113,134,145,157,161,212,s.Moves.Count-1})
+                {
+                    s.Choose(i); s.Time=.12f+s.Current.Seconds*.48f; s.Draw();
+                    yield return end;
+                    view.Capture($"PG-Test-Eye-{i:D3}",1920); yield return null;
+                }
+            }
+            // Exercise the same click paths as the standalone browser at 16:9.
+            s.Lead.Dress(9,3);
+            s.Hide=false;
+            s.First=false;
+            s.Choose(84); s.Time=.76f;
+            yield return null; s.Draw(); s.Paint(false,Vector2.left,false);
+            yield return end; view.Capture("PG-Test-Controls",Screen.width);
+            yield return null; s.Draw(); s.Paint(false,new(75,32),true);
+            yield return end; view.Capture("PG-Test-List",Screen.width);
+            yield return null;
+            void Click(float x,float y)
+            {
+                s.Paint(false,new(x,y),true);
+                s.Draw();
+                s.Paint(false,Vector2.left,false);
+            }
+            Click(288,127);
+            if(s.Index!=85) throw new System.Exception("PG-Test list selection");
+            Click(410,612);
+            float frozen=s.Time;
+            Vector3 point=s.Lead.Grip.position;
+            Click(940,612);
+            Click(1046,34);
+            Click(991,612);
+            Click(1082,612);
+            if(!s.Paused || !s.First || s.Lead.Suit!=10 || s.Lead.Face!=4 || s.Time!=frozen || s.Index!=85)
+                throw new System.Exception("PG-Test paused comparison");
+            Click(1046,34); Click(642,612);
+            if(Vector3.Distance(s.Lead.Grip.position,point)>.001f) throw new System.Exception("PG-Test scrub drift");
+            Click(63,612);
+            s.Time+=.015f;
+            Click(940,612); Click(1046,34);
+            if(s.Paused || !s.First || Mathf.Abs(s.Time-frozen-.015f)>.00001f || s.Index!=85)
+                throw new System.Exception($"PG-Test moving comparison paused={s.Paused} eye={s.First} t={s.Time} began={frozen} move={s.Index}");
+            Click(135,612);
+            if(s.Time!=0 || s.Paused) throw new System.Exception("PG-Test replay");
+            Debug.Log("PG-Test browse, scrub, switch rig, grade, view and replay passed");
+            Debug.Log($"PG-Test combat passed {s.Moves.Count} moves, {total} samples, {poses} actors, {looks} looks, wrist {1000*worst:F3} mm");
+        }
+    }
+}

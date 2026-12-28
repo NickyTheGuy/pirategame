@@ -1,0 +1,47 @@
+# PG-Test combat rehearsal
+
+Launch a Windows player with `PirateGame.exe -solo -classicPatrol -combatMoves`. Choose **Moves** on the Jackal. The last group, **Read the point**, replays a regular's bayonet thrust at one range. Compare the hold, parry, late tap and steps. Try changing the lead, then switching to first person while the point comes forward.
+
+The director chose a replayable comparison with the existing Tripo crews. Outfits, faces, weapon grades and viewpoints all preserve the move, playback time, speed and pause state. These are local, reversible poses. The duel, normal voyages, networking, inventories and damage rules stay separate. Launch without `-combatMoves` for normal solo play.
+
+## Controls
+
+| Action | Key or control |
+| --- | --- |
+| Open list, browse groups and pick a move | Tab or Moves, then click. Scroll or page a long column |
+| Move or group | Left / Right or Up / Down |
+| Play or pause, restart, speed | Space, R, T |
+| Seek, step a 60th of a second | Drag the timeline, comma or period |
+| Change the person being edited | Click Lead, Partner or Third in a group scene |
+| Change outfit or face | C or F. Shift reverses the direction |
+| Change service, fine or officer weapon | G |
+| Change strike height on cuts, thrusts and counters | 1, 2, 3 |
+| First person or full body, orbit, zoom | V, A / D, scroll |
+| Hide controls, open menu | H, Esc |
+
+## Coverage and assets
+
+The book includes light, heavy and charged cuts along eight lines, attacks into and out of steps, links and cancels, eight normal and eight sprint evasions, duck, leans and twists. Five guards lead into directional parries, held blocks, emergency catches, failures, two attackers, chains, light and heavy ripostes, clashes and binds. The remaining studies include stock and bayonet work, close fighting, thrown objects, environmental shoves, wounds, posture breaks, interruptions, finishes, stances, weapon changes, crew reactions and surrender.
+
+The [crew wardrobe](wardrobe.md) and [two navies](enemy-watch.md) supply ten pirate looks, 24 naval uniforms and eight identities. The regular weapon fittings use the game's existing art. The rum bottle stands in for a throwable bottle. The wardrobe and issued equipment are unchanged on exit.
+
+A stock player has 226 entries. To include all 246, convert the owner's fifteen local light weapon studies with Node, from the workspace above the repository.
+
+```powershell
+node .\pirategame\Tools\BakeCombatStudies.cjs .\Melee1710\Models .\PG-Test\CombatStudies
+```
+
+Use the actual player directory for `PG-Test`. All fifteen files in `CombatStudies` beside the executable enable the rapier, boarding axe, dagger, sabre and boarding pike. Each adds attack, guard, return and finish studies. The private source collection and generated display meshes stay out of Git. No account or online download is required to run the rehearsal.
+
+## Choreography
+
+The five guard shapes draw on [Zachary Wylde's 1711 backsword lesson](https://collegiuminarmis.com/wp-content/uploads/2012/12/wylde-backsword.pdf#page=1). The hand precedes the lead foot during the lunge, following [L'Abbat's fencing text, chapter III](https://www.gutenberg.org/files/12135/12135-h/12135-h.htm). The [1764 drill manual, page 9](https://cdn.muzzleloadingforum.com/attach/299/299589-DrillManualOf1764-2167044R.pdf#page=9) is a later comparison for musket support. These sources inform original game choreography. Timing, reach, camera and dramatic responses are artistic choices.
+
+## Repeatable checks
+
+Use separate writable working directories. Run a graphics player at 16:9 with the launch flags above and add `-motionCheck`. Repeat with `-motionCheck -motionRoster`. Both exit automatically after returning to the menu.
+
+- The detailed pass samples each action at intervals of at most 1/60 s and checks each visible actor. Strike height has three samples where supported. The roster pass repeats 15 instants per entry and height on every lead outfit, rotating faces and grades.
+- `PG-Test-fit.csv` records right and left reach fractions and minimum distances in metres from weapon centre lines to the head joint, chest joint, free hand and deck, plus ankle height. The free-hand distance excludes intentional two-handed grips. `PG-Test-crossings.csv` samples the centre lines at the intended meeting times. `PG-Test-lane.csv` records encroachment on walking clearances. Only the partner pushed against the mast or cannon may enter those margins.
+- The checks also exercise selecting a move, seeking, changing rigs and cameras while paused and running, replay and exit. Review the pictures under `Builds` at large and small sizes. These checks cannot prove cloth, scenery, hands or curved edges clear each other between every pair of samples.
+- The director still owns the feel review, dirty-fighting input, eligibility and interruption rules for finishers, and the consequences of going overboard. Actors reset at the end of a take. No voyage outcome follows.

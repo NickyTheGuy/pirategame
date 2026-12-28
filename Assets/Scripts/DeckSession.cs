@@ -328,6 +328,11 @@ namespace PirateGame
                     route = new JackalWalkTest();
             }
             if(DuelMode) { BeginDuel(); return; }
+            if(solo && view && HasFlag("-combatMoves"))
+            {
+                StartCoroutine(CombatRehearsal());
+                return;
+            }
             bool frameTest = solo && view && HasFlag("-frameTest");
             freeTestCursor = frameTest || crouchTest || (solo && (HasFlag("-flagTest") || HasFlag("-meleeTest")));
             bool broadside = HasFlag("-broadsideTest");
@@ -1089,6 +1094,7 @@ namespace PirateGame
             {
                 Reactions.Pause(solo && (InMenu || Shipyard.IsOpen || Surveying));
                 deckMix.Update(solo && (InMenu || Shipyard.IsOpen || Surveying));
+                if(RehearsingCombat) return;
                 if(DuelMode) { DrawDuel(); return; }
                 float blend=1-Mathf.Exp(-24*Time.deltaTime);
                 foreach(var pair in crew)

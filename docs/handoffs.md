@@ -4,6 +4,10 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Combat rehearsal · 27 December 2026
+
+On `codex/combat-motion`, use [the solo move browser](combat-moves.md) to compare a single loop across crew, weapons and camera angles. The director chose to preserve the duel rules and keep the same move playing through each change. Try **Read the point** first. The director owns the timing and contact review, including close holds and the rail. Dirty-fighting input and live finisher rules remain open.
+
 ## Reloads · 27 December 2026
 
 The director chose all reloads, the existing Tripo crews combined locally, and a heavier pistol after the first review. Start with [the paired rehearsal and firearm checks](flintlocks.md#firing-and-reloading) and [the two cannon views](red-jackal.md#practice-gunnery). Watch the pause before the rod comes up and the leading cuff at full reach. The director owns the final feel review.

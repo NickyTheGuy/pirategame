@@ -248,6 +248,20 @@ namespace PirateGame.Shipwright
         }
 
         int resolvedFrame=-1;
+        // One deterministic solve per rehearsal sample, including paused scrubbing.
+        internal void BeginRehearsal(in CombatMotion.Pose pose)
+        {
+            resolvedFrame=Time.frameCount;
+            foreach(var sleeve in sleeves) sleeve.Restore();
+            Gait.Rehearse(pose);
+        }
+
+        internal void EndRehearsal(Vector3 elbow)
+        {
+            sleeves[0].Join(transform.TransformDirection(elbow),1);
+            sleeves[1].Join(transform.TransformDirection(-1,-.86f,-.52f),1);
+        }
+
         void LateUpdate()
         {
             if(resolvedFrame!=Time.frameCount) Resolve();

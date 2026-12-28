@@ -30,6 +30,14 @@ namespace PirateGame
             ("Set sails", "W / S"), ("Drop / raise anchor", "0"), ("Center wheel", "Hold Space"),
             ("Menu", "Esc"), ("Fullscreen", "F11")
         };
+        static readonly (string action,string key)[] RehearsalBindings =
+        {
+            ("Move list","Tab"), ("Previous / next move","Left / Right"), ("Previous / next group","Up / Down"),
+            ("Pause / resume","Space"), ("Replay","R"), ("Step one frame",", / ."), ("Playback speed","T"),
+            ("Outfit","C / Shift C"), ("Identity","F / Shift F"), ("Weapon grade","G"),
+            ("Low / level / high","1 / 2 / 3"), ("First person / full body","V"), ("Orbit","A / D"),
+            ("Zoom","Scroll"), ("Hide / show controls","H"), ("Menu","Esc"), ("Fullscreen","F11")
+        };
         float lastEscape = -1, lastFullscreen = -1;
 
         public void Initialize(VoyageConnection connection)
@@ -146,11 +154,12 @@ namespace PirateGame
             if (settings)
             {
                 Text(new Rect(0,48,420,72),"Settings",48,Paper,serif:true);
-                for (int i=0; i<Bindings.Length; i++)
+                var controls=Deck.RehearsingCombat ? RehearsalBindings : Bindings;
+                for (int i=0; i<controls.Length; i++)
                 {
                     float y = firstRow + i*rowHeight;
-                    Text(new Rect(0,y,230,21),Bindings[i].action,16,Paper);
-                    Text(new Rect(214,y,187,21),Bindings[i].key,16,Gold,TextAnchor.MiddleRight);
+                    Text(new Rect(0,y,230,21),controls[i].action,16,Paper);
+                    Text(new Rect(214,y,187,21),controls[i].key,16,Gold,TextAnchor.MiddleRight);
                 }
                 if (Checkbox(footer,"Cannon guide (debug)",Deck.DebugShotGuide))
                     Deck.DebugShotGuide = !Deck.DebugShotGuide;
