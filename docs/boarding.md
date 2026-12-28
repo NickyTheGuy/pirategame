@@ -105,6 +105,8 @@ The server publishes the latest voyage state after physics. It sends the boarded
 
 Until the plank lands, inputs include a four-byte timestamp. Crew updates echo one timestamp per sailor after accounting for time spent waiting on the server. Both fields are optional at the end of the existing messages. Clients use their own echo to shorten the smoothing delay by up to 40 ms, shown as `transitMs` in the trace. They never run past the server’s latest sample.
 
+The clients send inputs even when standing still. If a client goes silent for 350 ms, the server limits that player's crew, fleet and gun snapshots to one refresh per second until inputs resume. Reliable orders and the other player's updates continue. To check recovery, run the paired drill with `-boardingSync -boardingStall`. The observer pauses for 3.3 seconds during the cast. Check for `slow=True` and then `slow=False` for client 2 on the server and a successful carry on both clients.
+
 Both boarding drills passed in Windows singleplayer and with two graphical clients on a local headless Windows player. The co-op run caught a delay between the observer's view of the captain and the carried plank. The captain and plank now use the same position sample throughout the lift. The port interruption, moving targets, flooding, crew, cutlass and gun watch checks passed. The paired drill starts at the aft starboard rack. Either rack works in a voyage. Native dedicated builds, other platforms and internet latency remain untested.
 
 ## Assets

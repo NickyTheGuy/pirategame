@@ -281,6 +281,13 @@ namespace PirateGame
                             (captain.Pose.Feet-fight.Station(drillPost)).sqrMagnitude<.01f &&
                             (Watch.Poses[0].Feet-fight.Station(1-drillPost)).sqrMagnitude<.01f,
                             "captain and hire cast together at opposite racks");
+                        // Simulate a blocked render thread on only the observer.
+                        // The server and the other client keep playing.
+                        if(trace!=null && !operatorView && HasFlag("-boardingStall"))
+                        {
+                            Debug.Log("PG-Test observer pausing for 3300 ms");
+                            System.Threading.Thread.Sleep(3300);
+                        }
                     }
                     if(last==Phase.Haul) hauled=fight.Caught;
                 }
