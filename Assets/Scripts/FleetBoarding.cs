@@ -145,9 +145,12 @@ namespace PirateGame
         {
             ref var sailor=ref Watch.Poses[i];
             var goal=ApproachPlank(sailor.Feet,WorkAt(postOf[i]));
-            if(fight.Stage!=Phase.Lay && (goal-sailor.Feet).sqrMagnitude>.26f && Watch.Travel(i,goal,dt)) return;
+            if(fight.Stage==Phase.Muster && (goal-sailor.Feet).sqrMagnitude>.26f &&
+                Watch.Travel(i,goal,dt,muster:true)) return;
             var prev=sailor.Feet;
-            sailor.Feet=Vector3.MoveTowards(prev,goal,CrewWatch.SprintSpeed*dt);
+            float stride=CrewWatch.SprintSpeed*dt;
+            sailor.Feet=fight.Stage==Phase.Muster ? StepPast(CrewWatch.Id(i),prev,goal,stride) :
+                Vector3.MoveTowards(prev,goal,stride);
             if(sailor.Feet!=goal)
             {
                 sailor.Action=TaskAtSea.Walk;

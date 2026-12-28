@@ -894,6 +894,15 @@ namespace PirateGame.Shipwright
                 drop+=.095f*loadUp+.046f*release;
                 back+=.082f*loadUp-.065f*release;
                 shift+=.06f*loadUp-.066f*release;
+                if(FleetRack is Vector3 rack)
+                {
+                    // Shift weight toward the hook before drawing back. The
+                    // narrowest gun gaps put one hook across the throwing arm.
+                    float reach=Ease(workAge,0,Boarding.Pickup)-Ease(workAge,Boarding.Pickup,.79f);
+                    float across=Vector3.Dot(rack-Root.position,Root.right);
+                    shift=Mathf.Lerp(shift,Mathf.Clamp(.58f*across-.09f,-.23f,.16f),reach);
+                    back-=.12f*reach;
+                }
             }
             else if(action==TaskAtSea.Haul)
             {

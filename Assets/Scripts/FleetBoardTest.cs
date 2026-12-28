@@ -101,6 +101,9 @@ namespace PirateGame
                         Picture("Lifting",new Vector3(1,5.5f,.18f),new Vector3(4,1,.18f));
                     }
                 }
+                if(fight.Stage==Phase.Muster)
+                    foreach(int i in berthAt) if(i>=0)
+                        Debug.Log($"PG-Test T{tier} hand {i} at {Watch.Poses[i].Feet:F2} heading to {WorkAt(PostFor(i)):F2}");
                 Verify(fight.Bridged && !WorkingCaptain(LocalId),$"muster T{tier} {fight.Stage} {fight.Clock}");
                 VerifyAligned();
                 Simulate(.02f);

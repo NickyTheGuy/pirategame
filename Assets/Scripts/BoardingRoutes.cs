@@ -30,7 +30,7 @@ namespace PirateGame
             internal Vector3 Near(int side) => new(side*rail,height,z);
             internal Vector3 Base(int side) => new(side*(rail-1.64f),0,z);
             internal Vector3 Station(int side,int end) =>
-                new(side*(rail-.88f),0,z+Boarding.CarrierEdge(end)*station);
+                new(side*(rail-.78f),0,z+Boarding.CarrierEdge(end)*station);
             internal Vector3 Carry(int side,Boarding.Lift lift) =>
                 new(side*(stow+lift.Shift*.32f-.06f*lift.Dip+.30f*lift.Push),
                     lift.Position(side).y,z);

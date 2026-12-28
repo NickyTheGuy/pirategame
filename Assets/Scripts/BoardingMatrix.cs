@@ -142,6 +142,9 @@ namespace PirateGame
                             samples++;
                         }
                         Check(samples==7 && fight.Bridged,$"stopped {fight.Stage} {fight.Clock:F2} samples={samples}");
+                        if(fight.Stage==Phase.Muster)
+                            for(int i=0;i<Watch.Poses.Length;i++) if(Carrier(i))
+                                Debug.Log($"PG-Test {label} hand {i} at {Watch.Poses[i].Feet:F2} heading to {WorkAt(PostFor(i)):F2}");
                         Check(grip<.04f,"grip");
                         Check(pickup<.1f,"pickup");
                         if(fight.Bridged)
@@ -199,8 +202,8 @@ namespace PirateGame
         {
             var mid=(crossing.Near(0)+crossing.Far(count-1))*.5f;
             float run=Mathf.Abs(crossing.Far(0).x-crossing.Near(0).x);
-            var aim=mid+Vector3.left*.8f;
-            CrewPlaytest.Picture(view,"PG-Test-"+name,aim+new Vector3(-1.6f,Mathf.Max(7+count,run+6.8f),0),aim,1920);
+            var aim=mid+Vector3.left*.7f;
+            CrewPlaytest.Picture(view,"PG-Test-"+name,aim+new Vector3(-.5f,Mathf.Max(7+count,run+6.8f),0),aim,1920);
         }
 
         bool MatrixWalk(int lane,out string stop)

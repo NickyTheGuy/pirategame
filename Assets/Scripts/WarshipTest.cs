@@ -256,7 +256,20 @@ namespace PirateGame
             yield return new WaitForSeconds(1.2f);
             CheckCommission(i);
             view.Capture("PG-Test-Alongside",1600);
+            bool clip=HasFlag("-boardingClip");
+            if(clip)
+            {
+                Time.captureFramerate=24;
+                System.IO.Directory.CreateDirectory("Builds/Film");
+                GetComponent<GunView>().HideSightForCapture();
+            }
+            using var mix=clip ? new CannonPlaytest.Mix("Boarding") : null;
+            int frame=0;
             Verify(ApplyGrapple(LocalId,false) && fight.Ship==i,"selected patrol");
+            int lanes=gangways?.Paths.Length ?? 1;
+            var span=new BoardingDeck(fight,Sea,Range.Brigs[i],gangways);
+            var aim=(span.Near(0)+span.Far(lanes-1))*.5f-Vector3.right;
+            float height=Mathf.Max(7+lanes,Mathf.Abs(span.Far(0).x-span.Near(0).x)+7);
             float stop=AuthorityFrame.Time+45;
             var last=Boarding.Phase.Free;
             bool landed=false,shots=false,cut=false;
@@ -264,6 +277,13 @@ namespace PirateGame
             while(AuthorityFrame.Time<stop)
             {
                 yield return new WaitForEndOfFrame();
+                if(clip)
+                {
+                    bool record=!fight.Bridged || fight.Clock<4.4f;
+                    mix.Render(record);
+                    if(record) CrewPlaytest.Picture(view,$"Film/Frame{frame++:0000}",
+                        aim+new Vector3(-.6f,height,-1.4f),aim,1920);
+                }
                 if(last!=fight.Stage)
                 {
                     last=fight.Stage;
