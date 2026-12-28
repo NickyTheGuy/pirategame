@@ -15,6 +15,11 @@ namespace PirateGame
             readonly VoiceTakes prize=new("DeckAudio/Prize",3), repel=new("DeckAudio/Repel",4);
             readonly VoiceTakes brace=new("DeckAudio/Brace",4), rally=new("DeckAudio/Rally",7);
             readonly VoiceTakes cheer=new("Boarding/Cheer",4), hurrah=new("Boarding/Hurrah",3);
+            readonly VoiceTakes yieldCalls=new("DeckAudio/Yield",3), rendicion=new("DeckAudio/Rendicion",3);
+            readonly VoiceTakes alerta=new("DeckAudio/Alerta",2), defensa=new("DeckAudio/Defensa",2);
+            readonly VoiceTakes animo=new("DeckAudio/Animo",4), victoria=new("Boarding/Victoria",3);
+            float cheerAt=-1;
+            AudioSource guardCall;
             Boarding.Phase lastStage;
             int nextGuard;
             float nextRally;
@@ -39,6 +44,8 @@ namespace PirateGame
                 nextCall=nextFlood=nextWheel=nextPass=0;
                 spokenCarriers=0;
                 lastStage=Boarding.Phase.Free;
+                cheerAt=-1;
+                guardCall=null;
                 caller=0;
             }
 
@@ -225,15 +232,48 @@ namespace PirateGame
                 caller=(i+1)%hands.Length;
             }
 
+            // A victory with no survivors goes straight to the cheer. Give
+            // one nearby disarmed survivor room to speak before the response.
+            float SurrenderCall(Boarding f,bool spanish)
+            {
+                if(!f.Bridged || !d.WatchReady(f.Ship)) return 0;
+                float closest=float.PositiveInfinity;
+                Vector3 speakerAt=default;
+                foreach(var guard in d.Range.Watch[f.Ship])
+                {
+                    if(guard.Health.Disabled || guard.InHand(true)!=Item.Empty) continue;
+                    var at=deck.Here(guard.Feet+Vector3.up*1.2f);
+                    float distance=(d.LocalFeet-at).sqrMagnitude;
+                    if(distance>=closest) continue;
+                    closest=distance;
+                    speakerAt=at;
+                }
+                if(float.IsInfinity(closest)) return 0;
+                var plea=(spanish ? rendicion : yieldCalls).Next();
+                guardCall=Play(plea,speakerAt,.57f,range:48);
+                return guardCall ? plea.length : 0;
+            }
+
             void BoardingCalls(Boarding f)
             {
                 bool changed=lastStage!=f.Stage;
                 lastStage=f.Stage;
+                if(changed) cheerAt=-1;
                 if(!ready || !f.Active) return;
+                bool spanish=d.Range.Brigs[f.Ship].Spanish;
                 if(f.Finished)
                 {
-                    if(!changed || f.Clock>=.6f) return;
-                    var winners=f.Stage==Boarding.Phase.Victory ? cheer : hurrah;
+                    bool won=f.Stage==Boarding.Phase.Victory;
+                    if(changed && f.Clock<.6f)
+                    {
+                        if(guardCall) guardCall.Stop();
+                        float wait=won ? SurrenderCall(f,spanish) : 0;
+                        cheerAt=f.Clock+wait;
+                        nextCall=Time.time+wait;
+                    }
+                    if(cheerAt<0 || f.Clock<cheerAt) return;
+                    cheerAt=-1;
+                    var winners=won ? cheer : spanish ? victoria : hurrah;
                     var clip=winners.Next();
                     Play(clip,default,.35f,local:true);
                     nextCall=Time.time+clip.length;
@@ -248,10 +288,10 @@ namespace PirateGame
                     if(changed) nextRally=f.Clock+3;
                     if(f.Clock<nextRally || speech) return;
                     nextRally=f.Clock+6+nextGuard%3;
-                    orders=rally;
+                    orders=spanish ? animo : rally;
                 }
-                else if(changed && f.Stage==Boarding.Phase.Cast) orders=repel;
-                else if(changed && f.Stage==Boarding.Phase.Lay) orders=brace;
+                else if(changed && f.Stage==Boarding.Phase.Cast) orders=spanish ? alerta : repel;
+                else if(changed && f.Stage==Boarding.Phase.Lay) orders=spanish ? defensa : brace;
                 else return;
                 var watch=d.Range.Watch[f.Ship];
                 for(int n=0;n<watch.Length;n++)
@@ -260,7 +300,7 @@ namespace PirateGame
                     if(watch[i].Health.Disabled) continue;
                     nextGuard=(i+1)%watch.Length;
                     var span=f.Bridged ? deck : new BoardingDeck(f,d.AuthorityFrame,d.Range.Brigs[f.Ship],d.gangways);
-                    Play(orders.Next(),span.Here(watch[i].Feet+Vector3.up*1.51f),.43f,range:42);
+                    guardCall=Play(orders.Next(),span.Here(watch[i].Feet+Vector3.up*1.51f),.43f,range:42);
                     break;
                 }
             }

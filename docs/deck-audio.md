@@ -31,6 +31,14 @@ Each side has ten [wound reactions](flintlocks.md) and six falls. A player who c
 
 The server resolves every multiplayer strike. It sends each non-player melee outcome with its position and participants. Human swings use the existing weapon report. A flesh hit plays Strike, a block or parry plays Parry and a miss plays Cut or Thrust. Each [melee sound](boarding.md#melee-feedback) can be switched off independently. Only the listener a ball actually passes receives the optional flyby. Playback has no effect on hit tests or AI hearing. Use matching builds to hear all cues.
 
+### Fleet calls
+
+The director chose British English and Spanish spoken by sailors from Spain. British survivors call “We yield!”, “Mercy!” or “Quarter! For God's sake!” Spanish survivors call “¡Nos rendimos!”, “¡Piedad, por Dios!” or “¡Dadnos cuartel!” One nearby survivor speaks before the pirate cheer. A wiped-out watch makes no plea. The surrender trigger depends on the victory with living disarmed defenders in `codex/boarding-morale`.
+
+The Spanish watch also has two warnings, two orders to defend the rail, four rally cries, three victory mixes, three wound cries and three last breaths. The script draws on [Spanish naval history](https://armada.defensa.gob.es/archivo/mardigitalrevistas/rhn/1993/1993n42.pdf#page=11) for “¡Viva el rey!” and “¡Viva España!” and [accounts of naval combat](https://publicaciones.defensa.gob.es/media/downloadable/files/links/r/h/rhn_109.pdf#page=13) for asking for quarter. The lines are original dramatic performances. Modern Peninsular voices approximate the period.
+
+For the Spanish audio drill use `-solo -deckAudioTest -patrolBoard S1 -soundCheck`. For the British drill use `-solo -deckAudioTest -classicPatrol -soundCheck`. Both check orders, injuries, falls and a victory with no survivors. Leave audio enabled for the recording. With boarding morale included, run `-solo -moraleTest -patrolBoard S2 -deckSounds` to hear a surrender and add `-escape` to hear the defenders win instead.
+
 ## Checks
 
 The deck audio test also checks water, a bird call, interruption, pause, resume, a repeat grapple and leaving mid-beat. Run `-solo -boardingTest -mute -deckSounds` to follow both results in the log. Use `-solo -deckAudioTest -classicPatrol -soundCheck` for an offline listener recording. This gives the sea ten seconds before the grapple and stages the final casualties to include the cheer. It writes `Boarding-<rate>-<channels>.f32` in the working directory as interleaved float samples.
@@ -44,6 +52,8 @@ The earlier Windows pass covered solo audio, helm, boarding, sprint, cargo, cutl
 The crew voice pass covered both fleet settings, four consecutive cycles of pirate cheers, solo falls, player and physician revivals and both boarding outcomes. A 32.6 second stereo recording captured the listener from quiet deck through victory. The remaining checks used muted players. On a loopback server both clients passed boarding, revivals, health and distant hits. One client missed the short flinch during overlapping tests. Both passed the same hit check in isolation. Internet play, native Dedicated Server and macOS remain untested. The director can judge the levels on their speakers during a boarding fight.
 
 ## Direction and sources
+
+Codex wrote and edited 23 additional clips for Pirate Game using ElevenLabs v4. Jase, Matthias and Gideon supplied the British voices. Fernando, David and Gaspar supplied the Spanish voices. The Spanish celebrations layer those calls over the existing nonverbal crew cheer. The files are mono 48 kHz PCM WAVs under DeckAudio, Boarding and SailorAudio. The project and applicable ElevenLabs terms apply. No cloned voices, standalone asset licence or runtime service were added.
 
 Codex edited three original OpenAI Sound recordings for this project. [Hull water](../Assets/Resources/DeckAudio/HullWater.wav) and [ship drums](../Assets/Resources/DeckAudio/BoardingDrums.wav) are stereo loops. Four short mono gull calls come from one seabird recording. Edits include cuts, equalization, level matching, loop crossfades and conversion to 24 kHz PCM WAV for Git LFS. No external samples, private continuation files or separate redistribution licence are included. The mix levels, bird spacing and fade times are first-pass choices for the director to judge.
 

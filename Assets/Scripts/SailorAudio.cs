@@ -8,6 +8,7 @@ namespace PirateGame
     internal sealed class SailorAudio
     {
         internal enum Cue { None, Hurt, LastBreath, FirstContact, Weight, Pour, Slap, UpFool, GotYouCap }
+        enum CrewVoice { Pirate, British, Spanish }
 
         internal struct Track
         {
@@ -44,6 +45,7 @@ namespace PirateGame
         readonly Transform listener;
         readonly VoiceTakes hurt=new("SailorAudio/Hurt",10), pirateHurt=new("SailorAudio/PirateHurt",10);
         readonly VoiceTakes lastBreath=new("SailorAudio/LastBreath",6), pirateBreath=new("SailorAudio/PirateBreath",6);
+        readonly VoiceTakes herida=new("SailorAudio/Herida",3), aliento=new("SailorAudio/Aliento",3);
         readonly VoiceTakes upFool=new("ReviveAudio/UpFool",3), gotYouCap=new("ReviveAudio/GotYouCap",3);
         readonly AudioClip contact, weight, pour, slap;
         // Only audible impacts need sources. Allow the breath and both
@@ -51,6 +53,7 @@ namespace PirateGame
         readonly AudioSource[] pool=new AudioSource[16];
         bool paused;
         internal System.Action<Cue,float> OnPlay;
+        internal System.Action<string> Heard;
 
         internal SailorAudio(Transform listener)
         {
@@ -98,13 +101,16 @@ namespace PirateGame
             return null;
         }
 
-        internal void Observe(PirateModel model,CharacterHealth health,bool british,bool reset=false)
+        internal void Observe(PirateModel model,CharacterHealth health,bool enemy,bool reset=false)
         {
             if(paused) return;
             var cue=model.Sounds.Advance(health,model.FirstContactAt,PirateModel.ShoulderAt,reset);
             if(cue==Cue.None) return;
             var anchor=cue==Cue.Weight ? model.Torso : cue==Cue.FirstContact ? model.Seat : model.Throat;
-            Play(cue,anchor,false,model.Recruit,british);
+            // The same watch slot can return with a different commission.
+            var crew=!enemy ? CrewVoice.Pirate : model.Kit && model.Kit.Current?.fleet=="Spanish" ?
+                CrewVoice.Spanish : CrewVoice.British;
+            Play(cue,anchor,false,model.Recruit,crew);
         }
 
         internal void Player(ref Track track,CharacterHealth health,Transform figure,int id,bool local)
@@ -137,7 +143,7 @@ namespace PirateGame
                 Play(Cue.Slap,anchor,local);
         }
 
-        AudioSource Play(Cue cue,Transform anchor,bool local,int id=1,bool british=false)
+        AudioSource Play(Cue cue,Transform anchor,bool local,int id=1,CrewVoice crew=CrewVoice.Pirate)
         {
             if(!anchor || !anchor.gameObject.activeInHierarchy) return null;
             bool voice=cue is Cue.Hurt or Cue.LastBreath or Cue.UpFool or Cue.GotYouCap;
@@ -164,10 +170,16 @@ namespace PirateGame
             }
             else if(air) air.enabled=false;
             source.priority=local ? 58 : voice ? 88 : 104;
+            var (wound,fall)=crew switch
+            {
+                CrewVoice.British=>(hurt,lastBreath),
+                CrewVoice.Spanish=>(herida,aliento),
+                _=>(pirateHurt,pirateBreath)
+            };
             (AudioClip clip,float level)=cue switch
             {
-                Cue.Hurt=>(british ? hurt.Next() : pirateHurt.Next(),.14f),
-                Cue.LastBreath=>(british ? lastBreath.Next() : pirateBreath.Next(),.132f),
+                Cue.Hurt=>(wound.Next(),.14f),
+                Cue.LastBreath=>(fall.Next(),.132f),
                 Cue.FirstContact=>(contact,.20f),
                 Cue.Pour=>(pour,.235f),
                 Cue.Slap=>(slap,.38f),
@@ -182,6 +194,7 @@ namespace PirateGame
             if(distance<10) source.Play();
             else source.PlayDelayed(distance/343f);
             OnPlay?.Invoke(cue,distance);
+            Heard?.Invoke(clip.name);
             return source;
         }
     }

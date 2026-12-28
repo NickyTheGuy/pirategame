@@ -82,6 +82,7 @@ namespace PirateGame
                     }
                     if(v.isPlaying) continue;
                     if(v==speech) speech=null;
+                    if(v==guardCall) guardCall=null;
                     v.transform.position=at;
                     v.spatialBlend=local ? 0 : 1;
                     v.maxDistance=range;

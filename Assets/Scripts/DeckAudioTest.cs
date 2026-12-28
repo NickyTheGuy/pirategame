@@ -32,18 +32,25 @@ namespace PirateGame
                 last=clip;
             }
             deckMix.Heard=name=>heard[name]=Count(name)+1;
-            SetBoardingDrill();
+            if(!PatrolBoard) SetBoardingDrill();
             if(HasFlag("-soundCheck"))
             {
                 // Give the sea ten seconds. Stage the last casualties as in
                 // the boarding drill so the recording always includes a cheer.
                 Time.captureFramerate=30;
+                Reactions.Heard=deckMix.Heard;
+                bool wounded=false;
                 command.Yaw=60;
                 var end=new WaitForEndOfFrame();
                 using var mix=new CannonPlaytest.Mix("Boarding");
                 for(int frame=0;frame<1500;frame++)
                 {
                     if(frame==300) Verify(ApplyGrapple(LocalId,false),"start recorded boarding");
+                    if(!wounded && fight.Stage==Boarding.Phase.Storm && fight.Clock>=1)
+                    {
+                        Range.Watch[fight.Ship][0].Health.Damage(1);
+                        wounded=true;
+                    }
                     if(fight.Stage==Boarding.Phase.Storm && fight.Clock>=7)
                     {
                         var guards=Range.Watch[fight.Ship];
@@ -55,8 +62,17 @@ namespace PirateGame
                 }
                 Verify(fight.Finished && Count("BoardingDrums")==1 &&
                     !transform.Find("BoardingDrums").GetComponent<AudioSource>().isPlaying,"one beat through boarding");
-                Verify(Calls("Repel")==1 && Calls("Brace")==1 && Calls("Rally")==1,"British boarding orders");
-                Verify(Calls("Cheer")==1 && Calls("Hurrah")==0,"only the winning pirates cheer");
+                bool spanish=Range.Brigs[fight.Ship].Spanish;
+                void CheckWatch(bool active,string warning,string order,string rally,string hurt,string fall)
+                {
+                    int count=active ? 1 : 0;
+                    Verify(Calls(warning)==count && Calls(order)==count && Calls(rally)==count,"orders for "+warning);
+                    Verify((Calls(hurt)>0)==active && (Calls(fall)>0)==active,"reactions for "+warning);
+                }
+                CheckWatch(!spanish,"Repel","Brace","Rally","Hurt","LastBreath");
+                CheckWatch(spanish,"Alerta","Defensa","Animo","Herida","Aliento");
+                Verify(Calls("Cheer")==1 && Calls("Hurrah")+Calls("Victoria")==0,"only the winning pirates cheer");
+                Verify(Calls("Yield")+Calls("Rendicion")==0,"no surrender without survivors");
                 Debug.Log($"Deck audio recording passed, {fight.Stage}");
                 Application.Quit(0);
                 yield break;
