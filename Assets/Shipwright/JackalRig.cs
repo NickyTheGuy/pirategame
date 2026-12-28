@@ -75,6 +75,20 @@ namespace PirateGame.Shipwright
             internal Quaternion foreInHand;
             internal Vector3 target,restFore,restHand;
             internal bool active;
+            internal Quaternion startUpper,startFore,startHand;
+            internal void RememberArm()
+            {
+                startUpper=upper.localRotation;
+                startFore=fore.localRotation;
+                startHand=hand.localRotation;
+            }
+            internal void Raise(float lift)
+            {
+                upper.localRotation=Quaternion.Slerp(startUpper,upper.localRotation,lift);
+                fore.localRotation=Quaternion.Slerp(startFore,fore.localRotation,lift);
+                hand.localRotation=Quaternion.Slerp(startHand,hand.localRotation,lift);
+                fingers.Open(lift);
+            }
             internal void Restore()
             {
                 fore.localPosition=restFore;
@@ -150,6 +164,15 @@ namespace PirateGame.Shipwright
             }
         }
         readonly Sleeve[] sleeves=new Sleeve[2];
+        float handsUp=-1;
+        // Weapon grips are solved on the visible sleeves after retargeting.
+        // Blend from that last grip, even during a reload or bayonet thrust.
+        internal void HandsUp(float lift)
+        {
+            if(lift>=0 && handsUp<0)
+                foreach(var sleeve in sleeves) sleeve.RememberArm();
+            handsUp=lift;
+        }
         internal void JoinWeapon(bool right,HandHold hold)
         {
             var sleeve=sleeves[right ? 0 : 1];
@@ -382,6 +405,8 @@ namespace PirateGame.Shipwright
             bool free=!sleeves[0].active && !sleeves[1].active;
             Gait.Apply(free && !LoweringPistol,Face);
             if(MovingPistol) TurnToBelt();
+            if(handsUp>=0)
+                foreach(var sleeve in sleeves) sleeve.Raise(handsUp);
             if(seated>0 && gun) FitStock();
             Gear.Pose(free && Gait.Active,clothes.Worn.ContainsKey("Coat"),Gait.Crouch,sling && sling.Capacity>0,
                 MovingPistol ? 1-transfer : -1);

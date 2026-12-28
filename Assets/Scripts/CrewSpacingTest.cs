@@ -39,7 +39,7 @@ namespace PirateGame
             // A late order can catch the captain on the other side of
             // the stern after the gunner has already taken the narrow lane.
             Range.Watch[0][0].Feet.x=.74f;
-            Verify(ApplyGrapple(LocalId,false),"traffic grapple");
+            Verify(FixtureGrapple(LocalId),"traffic grapple");
             for(int tick=0;tick<1300 && !fight.Bridged;tick++) Simulate(.02f);
             Verify(fight.Bridged,"both hands ready for traffic check");
             UpdateCrossing();
@@ -297,13 +297,13 @@ namespace PirateGame
                         Check(a,Watch.BodyAt(j),-1,i,j);
                 if(fight.Bridged)
                     foreach(var guard in Range.Watch[fight.Ship])
-                        if(!guard.Health.Dead) Check(a,crossing.Here(guard.Feet),-1,i,-2);
+                        if(guard.Combatant) Check(a,crossing.Here(guard.Feet),-1,i,-2);
             }
             if(fight.Bridged)
                 foreach(var sailor in crew.Values)
                     if(!sailor.Health.Dead)
                         foreach(var guard in Range.Watch[fight.Ship])
-                            if(!guard.Health.Dead) Check(sailor.Pose.Feet,crossing.Here(guard.Feet),-1,-1,-2);
+                            if(guard.Combatant) Check(sailor.Pose.Feet,crossing.Here(guard.Feet),-1,-1,-2);
             for(int ship=0;ship<Range.Watch.Length;ship++)
             {
                 var watch=Range.Watch[ship];

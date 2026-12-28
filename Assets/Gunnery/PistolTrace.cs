@@ -74,7 +74,7 @@ namespace PirateGame.Gunnery
                 var start=Local(pose,world);
                 var sweep=new CharacterSweep(start,travel,reach,thrust ? .065f : .006f);
                 for(int j=0;j<watch.Length;j++)
-                    if(!watch[j].Health.Dead) sweep.Test((ulong)j,BodyAt(watch[j]),Boarding.KneeDrop*watch[j].Crouch(sea.Time));
+                    if(watch[j].Combatant) sweep.Test((ulong)j,BodyAt(watch[j]),Boarding.KneeDrop*watch[j].Crouch(sea.Time));
                 if(!sweep.Found) continue;
                 var contact=sweep.Contact(pose,sea.Time,i);
                 reach=sweep.Fraction*range;
@@ -144,7 +144,7 @@ namespace PirateGame.Gunnery
             var normal=Vector3.zero;
             var world=sea.ToWorld(eye);
             var direction=sea.Rotation*aim;
-            if(geometry.Raycast(eye,aim,out var own,reach,JackalTarget.PistolMask,QueryTriggerInteraction.Ignore))
+            if(JackalHull.HullCover(eye,aim,out var own,reach))
             {
                 kind=own.collider.gameObject.layer==JackalTarget.Cloth ? PistolSurface.Cloth : PistolSurface.Wood;
                 reach=own.distance;

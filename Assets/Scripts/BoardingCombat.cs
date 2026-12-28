@@ -651,6 +651,7 @@ namespace PirateGame
             float y=levels ? crossing.There(feet).y : 0;
             void Consider(ulong id,Vector3 p)
             {
+                if(fight.Stage==Boarding.Phase.Retreat && !crossing.Away(p)) return;
                 if(p.y<0 && !crossing.Away(p)) return;
                 if(reserve && (feet-p).sqrMagnitude>reach*reach) return;
                 if(levels && Mathf.Abs(crossing.There(p).y-y)>1.32f) return;

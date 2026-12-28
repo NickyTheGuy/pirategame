@@ -823,7 +823,7 @@ namespace PirateGame.Shipwright
                 handL.bone.localPosition=restHandL;
                 handR.bone.localPosition=restHandR;
             }
-            if(uniform && action is TaskAtSea.Stunned or TaskAtSea.Cheer) weapon=Item.Empty;
+            if(uniform && action is TaskAtSea.Stunned or TaskAtSea.Cheer or TaskAtSea.Surrender) weapon=Item.Empty;
             bool armed=Stack.IsMusket(weapon) && action!=TaskAtSea.Cheer;
             if(uniform) BeginWatchPose(weapon);
             shortGrip=0;
@@ -848,7 +848,8 @@ namespace PirateGame.Shipwright
             float upright=AtDrill(.30f,.395f)-AtDrill(.916f,.95f);
             float bite=AtDrill(.14f,.18f)-AtDrill(.197f,.231f);
             float tamp=ReloadBeat.Press(ReloadPhase);
-            float kneel=Boarding.Crouch(action,time-actionStart);
+            KneelWeight(action,time-actionStart);
+            if(uniform) pirate.HandsUp(action==TaskAtSea.Surrender ? Ease(time-actionStart,0,.52f) : -1);
             bool sighting=action is TaskAtSea.Aim or TaskAtSea.Kneel or TaskAtSea.Rise or TaskAtSea.LoadMusket;
             shoulder=Mathf.MoveTowards(shoulder,sighting ? 1-workingStock : 0,dt*4);
             // Port arms ends before the trigger finger moves. The separate
@@ -953,7 +954,7 @@ namespace PirateGame.Shipwright
                 // Steps are tied to travel, including the faster magazine refit.
                 stride=Mathf.Max(stride,load.Return*(1-.46f*heave));
             }
-            drop=Mathf.Lerp(drop,Boarding.KneeDrop/Root.localScale.x,kneel);
+            drop=drop*(1-kneel)+KneeDepth/Root.localScale.x;
             float sideStep=4*load.Across*(1-load.Across);
             float phase=cycle,direction=1,cross=0;
             float workAge=time-actionStart;
@@ -1047,7 +1048,7 @@ namespace PirateGame.Shipwright
             if(working) moving*=1-.54f*Ramp(7.74f,7.88f);
             Step(legL,kneeL,shoeL,phase,drop,back-lead,moving,(.047f-shift)*handling+stance,direction,cross,Mathf.Max(handling,.55f*load.Push));
             Step(legR,kneeR,shoeR,Mathf.Repeat(phase+.5f,1),drop,back+lead,moving,(-.047f-shift)*handling-stance,direction,cross,Mathf.Max(handling,.55f*load.Push));
-            if(kneel>0) KneelingStance(kneel);
+            if(kneel>0) KneelingStance(kneel,kneeFold);
 
             float sprint=run*walk;
             float lean=1.8f+wave+walk*4+sprint*11+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+

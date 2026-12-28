@@ -4,7 +4,9 @@ From the starting heading, turn to port for the British exhibition or starboard 
 
 For a staffed solo playtest, start with `-solo -fullWatch`. This fills the berths in the order set by the pirate crew guide, including on a change of hull. Widow’s Crown carries 26 gunners, six shipwrights, four sailors and two physicians. Launch without the switch for regular hiring.
 
-## Play in solo
+## Choose your ship
+
+Every voyage starts on the T1 Red Jackal. All other hulls are available for testing. In [multiplayer](shared-voyages.md), the captain chooses for the ship and everyone aboard travels together. The ship upgrade workbench remains solo-only.
 
 Look along the rails and around the masts for [deck stores](deck-stores.md). Walk around casks, rolled canvas and upright pin rails. You can step over smaller gear. Keep using the sea chest for supplies.
 
@@ -14,7 +16,7 @@ Open B on foot, choose **Ships**, then choose a different hull. The menu closes 
 
 | Tier | Ship | Cannons | Hire limit | Planks | Hires with captain | Hires without captain |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| T1 | Red Jackal | 4 | 2 | 1 | 1 | 2 |
+| T1 | Red Jackal | 4 | 2 | Locked | — | — |
 | T2 | Black Kite | 8 | 5 | 2 | 3 | 4 |
 | T3 | Needlefish | 12 | 8 | 2 | 3 | 4 |
 | T4 | Red Scorpion | 18 | 11 | 2 | 3 | 4 |
@@ -44,7 +46,7 @@ The first surrender tuning uses the main deck. Knock out at least two thirds of 
 
 After victory, descend the enemy's after stairs. Look at a crate or chest and press E to lift it. Cross back, descend your central stairs and press E beside the starboard prize rack. Look at a racked container and press E to inspect its contents. Empty crates and chests can be broken down for planks. Hired boarders also make physical trips after the cheer. Press G to recall them, then get back aboard. The plank stays out until the living party has returned. The director chose to carry secured prizes along on ship changes. All tiers retain the existing six rack spaces and two overflow spots, separate from the sea chest.
 
-These changes run in the current solo voyage. Multiplayer ship authority and saved formats are unchanged.
+The voyage authority resolves [casualties, surrender and retreat](boarding.md#morale). Losing a boarding also costs the crew its loot from earlier prizes.
 
 ## Check the result
 

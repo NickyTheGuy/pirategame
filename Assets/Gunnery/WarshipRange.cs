@@ -161,7 +161,7 @@ namespace PirateGame.Gunnery
                 var g=plan.guns[i];
                 if(g.side!=side) continue;
                 int at=k++;
-                if(at%n!=first || Watch[ship][HandAt(g)].Health.Disabled) continue;
+                if(at%n!=first || !Watch[ship][HandAt(g)].Available) continue;
                 if(station<0) station=i;
                 if(at==pick){station=i;break;}
             }
@@ -328,6 +328,7 @@ namespace PirateGame.Gunnery
             for(int j=0;j<crew.Length;j++)
             {
                 ref var h=ref crew[j];
+                if(h.Action==TaskAtSea.Surrender) continue;
                 h.Reaction.Step(dt);
                 if(h.Health.Disabled)
                 {

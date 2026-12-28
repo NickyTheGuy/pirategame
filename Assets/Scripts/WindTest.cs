@@ -238,7 +238,7 @@ namespace PirateGame
             yield return Visit(DeveloperScene.GunneryRange);
             Verify(Range.Moored(1) && Hull != original && Hull.PracticeHits==0, "fresh moored range");
             yield return Visit(DeveloperScene.BoardingDrill);
-            Verify(!Range.Moored(1) && Hands.Roster.Count==2, "board with two hires");
+            Verify(!Range.Moored(1) && PirateTier==2 && Hands.Roster.Count>=4, "board from the Black Kite");
             yield return Visit(DeveloperScene.Duel);
             CheckShortcut(null);
             Verify(DuelMode && duel.State.Round>0, "duel ready");

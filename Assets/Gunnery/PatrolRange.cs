@@ -27,6 +27,7 @@ namespace PirateGame.Gunnery
         readonly Scene scene;
         readonly PhysicsScene geometry;
         internal JackalTarget JackalHull { get; private set; }
+        internal void UseHull(JackalTarget hull) => JackalHull=hull;
 
         static int ShipLayer(int index) => 24 + index;
         static int SparLayer(int tier) => 16 + tier;
@@ -520,6 +521,14 @@ namespace PirateGame.Gunnery
         readonly Formation formation = new();
         PirateHull lastHull;
         Vector2[] footprint=Jackal;
+        internal static Vector2[] Shape(PirateHull hull) =>
+            hull==null ? Jackal : Scale(hull.length/21,hull.beam/6.16f);
+
+        internal static void Separate(ref Sailing.State ship,Vector2[] shape,Sailing.State other,Vector2[] obstacle)
+        {
+            Slide(ref ship.Position,PatrolBrig.Forward(ship.Heading),shape,other.Position,other.Heading,obstacle);
+        }
+
         internal void Step(ref Sailing.State ship,float dt,PatrolBattery battery=null,PirateHull hull=null,bool displays=false)
         {
             for (int i = 0; i < Brigs.Length; i++)
@@ -537,12 +546,17 @@ namespace PirateGame.Gunnery
                 waitingForHook=-1;
             if (!mooredDrill && waitingForHook<0) formation.Advance(this,pilot,ship,underFire,dt);
             underFire = false;
+            Navigate(ref ship,dt,hull,displays,true);
+        }
+
+        internal void Navigate(ref Sailing.State ship,float dt,PirateHull hull,bool displays=false,bool replace=false)
+        {
             var before = ship.Position;
             var forward = PatrolBrig.Forward(ship.Heading);
             if (lastHull!=hull)
             {
                 lastHull=hull;
-                footprint=hull==null ? Jackal : Scale(hull.length/21,hull.beam/6.16f);
+                footprint=Shape(hull);
             }
             Inspecting=false;
             if(displays)
@@ -554,7 +568,7 @@ namespace PirateGame.Gunnery
             for (int i=0; i<Brigs.Length; i++)
             {
                 ref var brig = ref Brigs[i];
-                if (ship.Seconds >= brig.FounderedAt + PatrolBrig.ResetSeconds)
+                if (replace && ship.Seconds >= brig.FounderedAt + PatrolBrig.ResetSeconds)
                 {
                     var fresh = Spawn(i,brig.Generation+1);
                     bool clear = Vector2.Distance(ship.Position,fresh.Position)>32;
@@ -639,7 +653,7 @@ namespace PirateGame.Gunnery
                     var shot = new CharacterSweep(from,delta,found || blade ? hit.distance : float.PositiveInfinity);
                     var watch = Watch[i];
                     for (int j=0; j<watch.Length; j++)
-                        if (!watch[j].Health.Dead) shot.Test((ulong)j,BodyAt(watch[j]),Boarding.KneeDrop*watch[j].Crouch(start));
+                        if (watch[j].Combatant) shot.Test((ulong)j,BodyAt(watch[j]),Boarding.KneeDrop*watch[j].Crouch(start));
                     if (shot.Found)
                     {
                         float time = Mathf.Lerp(start,end,shot.Fraction);

@@ -1,10 +1,8 @@
-# Boarding from the Red Jackal
+# Boarding
 
-Try `-solo -boardingDrill` to start beside the patrol brig with two hired hands. Press **G**. The crew casts both hooks, hauls the Jackal alongside, drops the plank and secures the landing. Draw the service cutlass with **5**, walk up the steps between the racks and swing with left click. Face an incoming bayonet and tap right click as it comes forward to parry. This uses the regular [equipment](red-jackal.md#inventory).
+Everyone starts on the T1 Red Jackal. Boarding unlocks at T2, in solo and [shared voyages](shared-voyages.md). Choose the Black Kite in **B → Ships**, then hire four hands in **B → Crew**. With three hands you can work the fourth rack yourself.
 
-Try `-solo -pairedBoardingDrill` to start at the starboard rack with one hire. Press **G** to cast together. The captain's movement and view follow the whole job until the plank lands. The old `-soloBoardingDrill` shortcut starts the same paired drill.
-
-Gameplay stills · [Steps and stowed plank](boarding-steps.png) · [Captain and hire](boarding-pair.png) · [Crossing under fire](boarding-crossing.png)
+To practise, launch with `-solo -boardingDrill -moraleBars`. The drill selects the T2 and supplies four hands beside a target. Use `-solo -pairedBoardingDrill -moraleBars` for three hires and a captain at a rack. The old `-soloBoardingDrill` shortcut runs the paired drill.
 
 ## Give the order
 
@@ -29,6 +27,26 @@ Look for the glow on the facing racks. When the order starts, the ships begin tu
 - Defenders spread along both gun lanes as the hooks fly. They drop to one knee and cover the two chains. The first pirate stepping onto the crossing triggers a staggered volley. The defenders commit to their aim just before firing, so a moving pirate can dodge. The [enemy watch](enemy-watch.md) draws role-specific blades and axes at close range. Riflemen keep the bayonet on their muskets. The second fighter looks for a flank. Surplus defenders hold back, riflemen look for a clear line and the captain commits when the line thins or the fight reaches them. If the boarding party retreats, they hold the entry.
 - After victory, carry crates and chests below deck to the Jackal’s [prize rack](cargo.md). Hires start after cheering. The captain who ordered the grapple can press **G** to call everyone home. If the captain disconnects, another player can give that order.
 - Fallen players and hires can be [revived with rum](red-jackal.md#rum-revival) during the fight. The surviving side cheers. On recall, hires turn back immediately with what they are carrying. New trips stop. Walk back if you are still across. If the captain is down another player can call the recall. The plank stays down until the last standing player and hire is clear of the steps. The lines then release automatically. A defeat releases the ships after the cheer. Casualties return to the Jackal still down. Sinking breaks the grapple.
+Come alongside with the ships roughly parallel in either direction. Align the waists until the hooks glow. Press **G**. The crew casts the hooks, hauls the ships together and lays the planks. Each [plank](fleet-dock.md#arm-and-crew-your-ship) needs two carriers. With one fewer hire, release the wheel and stand beside the facing rack before giving the order. Losing a carrier during the lift interrupts the attempt.
+
+Defenders spread along both gun lanes as the hooks fly. They drop to one knee and cover the two chains. The first pirate stepping onto the crossing triggers a staggered volley. The defenders commit to their aim just before firing, so a moving pirate can dodge. The [enemy watch](enemy-watch.md) draws role-specific blades and axes at close range. Riflemen keep the bayonet on their muskets. The second fighter looks for a flank. Surplus defenders hold back, riflemen look for a clear line and the captain commits when the line thins or the fight reaches them. If the boarding party retreats, they hold the entry.
+
+## Morale
+
+- Both sides start at 100. Only a casualty costs morale. A captain counts twice. For this playtest each side breaks at 60% of its initial standing party, rounded up. The pirate party includes human players and hired boarders. A rescued sailor can fall again. Use `-moraleBars` on the player for two test gauges during the crossing.
+- When the enemy breaks, surviving defenders stow their weapons, raise both open hands and settle onto both knees. A shooter already on one knee draws the front boot back without standing up. Fallen sailors stay down. Hired boarders start collecting [prizes](cargo.md) four seconds after victory. The same victory follows if all defenders fall. Press **G** to recall the crew. Walk back while they finish carrying their loads.
+- [Rum rescues](red-jackal.md#rum-revival) work until your side breaks. Then the surviving hires run home. If you are down or still across when the last surviving hire returns, the crew trades its loot for your return. Each player who died respawns aboard. If you make it back, you keep your remaining health.
+- Every boarding loss forfeits loot, including on a successful escape. This affects the crew's packs, reserve hires, sea chest and secured prizes. Weapons, wearable kit, ammunition, planks and linen survive. An interrupted lift costs no loot.
+
+## PG-Test morale checks
+
+The director asked for a visible surrender on both knees with both hands up. The first pass uses the existing watch rig, a half-second hand raise and a 0.9 second descent. The stance lasts while the ship remains surrendered. It changes no morale, damage or loot rules.
+
+Run `-solo -moraleTest -patrolBoard S2` for a Spanish ship and `-solo -moraleTest -classicPatrol` for the British practice brig. Watch for the transition from a raised musket and from standing. The graphical test measures both knees, wrists and fingers on the visible models and saves the player's view and a close view. The corresponding calls require the fleet voice work on `codex/fleet-calls`.
+
+Start with `-solo -moraleTest -classicPatrol -moraleBars`. This stages casualties and checks surrender, unarmed survivors, cheering and the start of looting. Add one of `-escape`, `-leftBehind` or `-downed` to test a loss and the mixed-crate exemptions. For two players, replace `-solo` with the [server and client options](shared-voyages.md#repeatable-checks) and use the same scenario flags on all three processes. Single-plank regression fixtures below isolate the original geometry. Player orders to board on a T1 are always rejected.
+
+Historical single-plank stills · [Steps and stowed plank](boarding-steps.png) · [Captain and hire](boarding-pair.png) · [Crossing under fire](boarding-crossing.png)
 
 ## Melee feedback
 

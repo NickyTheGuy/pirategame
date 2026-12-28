@@ -63,6 +63,8 @@ namespace PirateGame.Gunnery
             internal float FiredAt, ActionStart;
             internal float Crouch(float now) => Boarding.Crouch(Action,now-ActionStart);
             internal bool Rifle => Role==WatchRole.Rifleman;
+            internal bool Combatant => !Health.Dead && Action!=TaskAtSea.Surrender;
+            internal bool Available => Combatant && !Health.Disabled;
             internal float ReloadSeconds => Rifle ? DeckSession.MusketReload : DeckSession.ReloadSeconds;
             // The packet already carries the role, held firearm and action. The
             // one-handed cut token selects the role's actual edge on the client.
@@ -162,7 +164,7 @@ namespace PirateGame.Gunnery
         {
             var crew=Watch[ship];
             for(int i=0;i<crew.Length;i++)
-                if(i!=skip && !crew[i].Health.Disabled)
+                if(i!=skip && crew[i].Available)
                     crew[i].Reaction.Hear(BodyAt(crew[i]),from,to,cause);
         }
 
@@ -191,7 +193,7 @@ namespace PirateGame.Gunnery
             for(int i=0;i<Watch[index].Length;i++)
             {
                 ref var sailor=ref Watch[index][i];
-                if(sailor.Health.Dead) continue;
+                if(!sailor.Combatant) continue;
                 sailor.Feet=Brigs[index].Plan?.posts[i].at ?? Post(index/2,i);
                 sailor.Action=TaskAtSea.Ready;
                 sailor.Elevation=0;
@@ -226,7 +228,7 @@ namespace PirateGame.Gunnery
             int tier = PatrolBattery.Tier(gun);
             if(Brigs[2*tier+1].Plan!=null) return NavalPort(gun,out _);
             var crew=Watch[2*tier+1];
-            return !crew[Gunner(gun)].Health.Disabled && (tier!=0 || !crew[2].Health.Disabled);
+            return crew[Gunner(gun)].Available && (tier!=0 || crew[2].Available);
         }
 
         internal bool AtGun(int gun,PatrolBattery battery)
@@ -346,7 +348,7 @@ namespace PirateGame.Gunnery
                     if(sailor.Health.Remaining>0) sailor.Health.Step(dt);
                     continue;
                 }
-                if(!afloat) continue;
+                if(!afloat || sailor.Action==TaskAtSea.Surrender) continue;
                 var feet=sailor.Feet;
                 sailor.Reaction.Step(dt);
                 var home=Post(tier,i);

@@ -33,8 +33,8 @@ namespace PirateGame
         internal Sailing.State SailingSnapshot => sailing.Ship;
         void FloatHull(ref Sailing.State ship)
         {
-            if(OnJackal || !view)return;
-            ship.Motion.x+=view.WaterlineOffset;
+            if(OnJackal)return;
+            ship.Motion.x+=ShipWaterline;
             if(Hull.Lost || ship.Foundering>0)return;
             var frame=new Ocean.Frame(ship);
             float flooded=Mathf.Clamp01(Hull.Water/Shipwright.HullDamage.Capacity);

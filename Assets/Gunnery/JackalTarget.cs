@@ -13,6 +13,8 @@ namespace PirateGame.Gunnery
         internal const int Cloth = 13;
         internal const int PistolMask = (1<<Planks)|(1<<Spars)|(1<<Cloth)|(1<<Fittings);
         readonly PhysicsScene geometry;
+        internal bool HullCover(Vector3 eye,Vector3 aim,out RaycastHit hit,float reach) =>
+            geometry.Raycast(eye,aim,out hit,reach,PistolMask,QueryTriggerInteraction.Ignore);
         internal delegate void CrewQuery(ref CharacterSweep shot);
         internal CrewQuery CheckCrew;
         readonly Transform[] folds = new Transform[2];
@@ -147,6 +149,12 @@ namespace PirateGame.Gunnery
 
         internal void Sync(int i,PatrolBrig.Sail state)
         {
+            if(Outfit!=null)
+            {
+                Outfit.Damage[i]=state;
+                UpdateCanvas();
+                return;
+            }
             if (sails[i].sharedMesh && damage[i].Matches(state)) return;
             if (state.Health==0 && damage[i].Matches(state)) return;
             damage[i]=state;

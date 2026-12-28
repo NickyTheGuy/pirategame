@@ -9,8 +9,9 @@ namespace PirateGame
     // joining mid-haul can reconstruct both hooks from this and the hull poses.
     internal struct Boarding : INetworkSerializeByMemcpy
     {
-        internal enum Phase : byte { Free, Muster, Cast, Haul, Lay, Storm, Victory, Defeat }
+        internal enum Phase : byte { Free, Muster, Cast, Haul, Lay, Storm, Victory, Defeat, Retreat }
         internal Phase Stage;
+        internal byte PirateMorale, EnemyMorale;
         internal int Ship, Side, Ahead;
         // The captain's chosen rack is fixed for the whole order, including
         // when the pair leave their chains to pick up the plank.
@@ -22,6 +23,7 @@ namespace PirateGame
         internal float Clock, Duration;
         internal bool Active => Stage!=Phase.Free;
         internal bool Finished => Stage==Phase.Victory || Stage==Phase.Defeat;
+        internal bool Routed => Stage==Phase.Retreat || Stage==Phase.Defeat && Bridged && PirateMorale==0;
         internal bool Bridged, Recalling;
         internal int Tier => Ship/2;
         internal byte Commission;
@@ -128,7 +130,7 @@ namespace PirateGame
         internal static float Heave(float age) => .5f-.5f*Mathf.Cos(Mathf.Max(0,age-.28f)*5.6f);
         internal const float KneeDrop=.36f, LowerSeconds=.52f, RiseSeconds=.57f;
         internal static float Crouch(TaskAtSea action,float age) => action switch {
-            TaskAtSea.Kneel=>Mathf.SmoothStep(0,1,age/LowerSeconds),
+            TaskAtSea.Kneel or TaskAtSea.Surrender=>Mathf.SmoothStep(0,1,age/LowerSeconds),
             TaskAtSea.Rise=>Mathf.SmoothStep(1,0,age/RiseSeconds),
             _=>0 };
         internal static float Post(int i) => Lane+(i==0 ? -1.15f : 1.15f);
@@ -200,7 +202,7 @@ namespace PirateGame
                 }
                 if(span>Reach || span>=nearest || !range.ClearShot(s.Position,i,s.Seconds)) continue;
                 bool living=false;
-                foreach(var hand in range.Watch[i]) living|=!hand.Health.Dead;
+                foreach(var hand in range.Watch[i]) living|=hand.Combatant;
                 if(!living) continue;
                 nearest=span;
                 best=test;

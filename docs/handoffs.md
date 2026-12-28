@@ -23,6 +23,11 @@ Press **Shift+D** at the helm. Turn on simulated damage and Show FPS, close the 
 The director chose a checked Scene menu with Game first, three reversible views, then a second divider before the three drills. Each drill change starts a fresh solo session. Scene is disabled for connected crews. The panel stays open when switching views. The highlighted row uses translucent white over the blurred backdrop. Center the options as a group by matching the space before the widest label to the space after the Scene field.
 
 The Mac panel test passed at 1280 × 720 and 900 × 432, including scrolling in the short window. Keep the test player focused for its keyboard checks. A local server and two clients passed the shared wind and reset checks. Windows visuals still need review. No new dependencies.
+## Boarding morale and shared voyages · 28 December 2026
+
+Continue on `codex/boarding-morale`. The director chose a T1 start for everyone, T2+ boarding, free hull selection for testing, mutual friend codes and captain invitations in one shared ocean. [Shared voyages](shared-voyages.md) covers joining and testing. [Boarding](boarding.md#morale) covers casualty-only morale, rescue, retreat and ransom. Normal rum rescues remain available until retreat. All lost boardings cost loot, even if the player escapes.
+
+The 60% break point and double captain loss are first-pass tuning. The director should judge the time to beat the last hire home. The two bars are opt-in for testing. Gradual crew behavior cues and future purchase locks remain design work. Two local clients cover sailing, fleet selection, crew changes and boarding outcomes. Larger groups and separate physical machines still need playtesting.
 
 ## Spyglass · 28 December 2026
 

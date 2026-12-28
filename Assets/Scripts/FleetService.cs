@@ -14,6 +14,9 @@ namespace PirateGame
         int homeLoot;
         internal FleetFit Outfit => plans[PirateTier];
         internal PirateHull Vessel => sailing.Hull;
+        DockModel simulationHull;
+        float ShipWaterline => view ? view.WaterlineOffset :
+            simulationHull==null ? 0 : Ocean.Level-simulationHull.Waterline;
 
         void ClearShips()
         {
@@ -48,7 +51,7 @@ namespace PirateGame
             hullsByTier[previous]=Hull;
             gunsByTier[previous]=Battery;
             Watch.Stop(Battery,Hull);
-            Hull.Release(LocalId);
+            foreach(var id in crew.Keys) Hull.Release(id);
             foreach(var p in Watch.Poses)
                 if(Hands.Find(p.Recruit) is Hand hand) hand.TransferHealth=p.Health;
             for(int i=0;i<trips.Length;i++) EndDelivery(i);
@@ -60,8 +63,14 @@ namespace PirateGame
             Battery=gunsByTier[tier]??=new GunBattery(Range,next);
             Hands.Embark(next?.hires ?? Crew.Capacity);
             Watch=new CrewWatch(this,Hands.Limit);
-            view.FitHull(next);
-            Range.JackalHull.Change(Outfit,view.FittedModel);
+            if(view) view.FitHull(next);
+            else
+            {
+                simulationHull?.Dispose();
+                simulationHull=next==null ? null : new DockModel(next.title,
+                    DockModel.Unpack(DockModel.Source("P"+tier)),null,"P"+tier,collisionOnly:true);
+            }
+            Range.JackalHull.Change(Outfit,view ? view.FittedModel : simulationHull);
             if(next!=null) ApplyFleet();
             else
             {
@@ -69,7 +78,7 @@ namespace PirateGame
                 sailing.TurnScale=1;
             }
             sailing.Fitted=Range.JackalHull.Drive;
-            GetComponent<GunView>().SwitchBattery();
+            if(view) GetComponent<GunView>().SwitchBattery();
             StaffPlaytest();
             Watch.Sync(Hands,Battery,Hull);
         }
@@ -109,7 +118,7 @@ namespace PirateGame
             sailing.TurnScale=Outfit.Handling;
             int space=Vessel.cargo+(Outfit.Has(Part.Hold) ? 8 : 0);
             Chest.ResizeLoot(Math.Max(space,Chest.Used(Chest.LootStart,Chest.Loot)));
-            view.ApplyFleet(Outfit);
+            if(view) view.ApplyFleet(Outfit);
         }
     }
 

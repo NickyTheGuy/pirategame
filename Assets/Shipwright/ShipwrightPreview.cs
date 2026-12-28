@@ -28,6 +28,7 @@ namespace PirateGame.Shipwright
         void Update()
         {
             var keyboard=Keyboard.current;
+            if(opened && keyboard!=null && Application.isFocused && menu.TypeFriendCode(keyboard)) Panel.Refresh();
             if (!deck || !deck.Playing || deck.InMenu || !deck.CrewReady || !Application.isFocused ||
                 keyboard==null || !keyboard.bKey.wasPressedThisFrame) return;
             Toggle();

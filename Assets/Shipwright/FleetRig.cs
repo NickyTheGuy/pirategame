@@ -113,6 +113,7 @@ namespace PirateGame.Shipwright
                 }
                 Array.Fill(tags,new Color32(type,group,0,0),start,n);
             }
+            if(!mesh) return; // Headless hull queries only need sail panel boundaries.
             mesh.SetVertexBufferParams(count,
                 new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
                 new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4),
