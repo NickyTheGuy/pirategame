@@ -259,6 +259,10 @@ The gameplay camera shows the galley in the single port bay after applying the r
 
 ## Main menu
 
+The director chose to centre the Settings rows in the space between the heading and the foot of the page. Check both columns from the title screen and **Adjust** during a voyage. In the Mac player, drag the paper title bar, resize the window and press **F11** twice. The same window should return with its paper rim visible immediately. Hover one circle to colour all three. The Mac build starts the paper before the first scene loads, using the pinned Unity player's native entry point. Recheck that entry point when upgrading Unity.
+
+The Windows design keeps the familiar minimize, maximize or restore, and close symbols on the right. The caption artwork and hit areas were checked in Unity. A Windows playtester still needs to try dragging, resizing, switching fullscreen and using each button at different display scales. The current Windows icon uses the inset compass alone while the director prepares a separate image. The glass remains a separate layer.
+
 The title camera drifts along the cays west of Puerto Alondra. The wave strokes follow the ocean mesh. The palms are part of the title illustration and disappear when the voyage starts. The director chose the same lettering size for **Pirate Game** and the four actions. **Single Player** and **Multi Player** are centred vertically as a pair. **Settings** and **Quit** sit in the bottom left, aligned with the title and play choices. **Multi Player** shows **Waiting for Server** and the server IP address. Choose **Cancel** or press **Esc** to return.
 
 When opening **Settings** from the title, the director wanted the moving shore to fade evenly. The strokes thin out across the page as the ink lifts. Returning reverses the effect, so the thin outlines and wave crests spread into the paper again. The shore starts to return as the rows clear, just ahead of the play choices so the two sets of labels stay legible. Try pressing **Esc** during the fade to reverse it partway through.
