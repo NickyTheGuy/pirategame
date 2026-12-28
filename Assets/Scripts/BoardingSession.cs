@@ -212,6 +212,7 @@ namespace PirateGame
                 CastOff();
                 return;
             }
+            fight.BrokenStores=b.BrokenStores;
             var prior=crossing;
             crossing=new BoardingDeck(fight,AuthorityFrame,b,gangways);
             if(prior.Fight.Bridged)

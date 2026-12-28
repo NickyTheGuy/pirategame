@@ -238,7 +238,7 @@ def bake(layouts):
             file.write(struct.pack('<2i', len(v),len(t)))
             file.write(v.tobytes())
             file.write(t.tobytes())
-    # The authority only needs the positions, never textures or meshes.
+    # Walking uses the placements. Shot probes also read the three solid meshes.
     with (root/'Dock/Stowage.bytes').open('wb') as file:
         file.write(struct.pack('<i',len(layouts)))
         for key, items in sorted(layouts.items()):

@@ -162,7 +162,7 @@ namespace PirateGame.Gunnery
                 ref var state = ref Guns[i];
                 var from = cycle.Position;
                 bool flying = cycle.Flying;
-                var impact = cycle.Step(dt,hull);
+                var impact = cycle.StepLive(dt,hull);
                 if (flying)
                     deck.Watch.Hear(before.ToDeck(from),now.ToDeck(cycle.Position),
                         Shipwright.CrewReaction.Sound.Incoming);

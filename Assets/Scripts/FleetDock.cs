@@ -44,6 +44,8 @@ namespace PirateGame
     {
         internal DeckStores Stores { get; private set; }
         DockModel fitted;
+        StoreBatch jackalStores, fittedStores;
+        internal StoreBatch ActiveStores => fitted==null ? jackalStores : fittedStores;
         Texture2D fittedMask;
         internal float WaterlineOffset => fitted==null ? 0 : Ocean.Level-fitted.Waterline;
         readonly List<(DockModel ship,Vector3 anchor,Quaternion heading)> exhibits=new();
@@ -95,7 +97,7 @@ namespace PirateGame
             if (ship==null && fitted==null) return;
             var next=ship==null ? null : new DockModel(ship.title,
                 DockModel.Unpack(DockModel.Source("P"+ship.tier)),transform);
-            if (next != null) Stores.Install(next.Root, "P" + ship.tier);
+            fittedStores=next==null ? null : Stores.Live(next.Root,"P"+ship.tier);
             fitted?.Dispose();
             fitted=next;
             Ship.gameObject.SetActive(ship==null);

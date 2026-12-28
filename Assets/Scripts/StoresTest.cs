@@ -19,11 +19,18 @@ namespace PirateGame
             movementInput=default;
             yield return new WaitForSeconds(.32f);
             Verify(Mathf.Abs(LocalFeet.z+1.95f)<.34f,"approach the stores "+LocalFeet);
+            if(HasFlag("-coverTest"))
+                Verify(Range.JackalHull.BrokenStores==0,"intact on approach");
             movementInput.Yaw=side*90;
             movementInput.Move=Vector2.up;
             pitch=55;
             yield return new WaitForSeconds(.8f);
             var contact=LocalFeet;
+            if(HasFlag("-coverTest"))
+            {
+                yield return WalkThroughBreach(side,contact);
+                yield break;
+            }
             yield return new WaitForSeconds(.3f);
             Verify(LocalFeet==contact && contact.x*side>1.52f && contact.x*side<1.85f,
                 "held at the stores "+contact);

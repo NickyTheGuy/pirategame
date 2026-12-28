@@ -410,7 +410,7 @@ namespace PirateGame
                 mesh.sharedMaterials = materials;
             }
             Finish.Install(root,kit);
-            Stores.Install(root, "P1", alignWorld: true);
+            jackalStores = Stores.Live(root, "P1", alignWorld: true);
 
             Fit(new Refit());
 

@@ -14,13 +14,20 @@ namespace PirateGame.Shipwright
             internal readonly Vector3 at;
             internal readonly Quaternion rotation;
             internal readonly float scale;
+            internal readonly uint bit;
 
-            internal Item(BinaryReader file)
+            internal Item(BinaryReader file,int slot)
             {
                 kind=(Kind)file.ReadInt32();
                 at=new Vector3(file.ReadSingle(),file.ReadSingle(),file.ReadSingle());
                 rotation=Quaternion.Euler(0,file.ReadSingle(),0);
                 scale=file.ReadSingle();
+                bit=0;
+                if(kind is Kind.Barrel or Kind.Canvas or Kind.PinRail)
+                {
+                    if(slot>=32) throw new InvalidDataException("Too many breakable stores on one deck");
+                    bit=1u<<slot;
+                }
             }
         }
 
@@ -30,10 +37,12 @@ namespace PirateGame.Shipwright
         {
             readonly Vector3 centre, axis;
             readonly float half, radius, reach;
+            internal readonly uint bit;
 
             internal Footprint(Item item,float length,float width)
             {
                 centre=item.at;
+                bit=item.bit;
                 axis=item.rotation*(item.kind==Kind.Canvas ? Vector3.forward : Vector3.right);
                 half=(length-width)*.5f*item.scale;
                 radius=width*.5f*item.scale+CharacterBody.Radius;
@@ -76,7 +85,7 @@ namespace PirateGame.Shipwright
             var shapes=new List<Footprint>();
             for(int i=0;i<Items.Length;i++)
             {
-                var item=Items[i]=new Item(file);
+                var item=Items[i]=new Item(file,shapes.Count);
                 // Dimensions in metres before the individual fitting's scale.
                 switch(item.kind)
                 {
@@ -88,9 +97,10 @@ namespace PirateGame.Shipwright
             solids=shapes.ToArray();
         }
 
-        internal bool Blocks(Vector3 from,Vector3 to)
+        internal bool Blocks(Vector3 from,Vector3 to,uint broken=0)
         {
-            foreach(var shape in solids) if(shape.Blocks(from,to)) return true;
+            foreach(var shape in solids)
+                if((shape.bit&broken)==0 && shape.Blocks(from,to)) return true;
             return false;
         }
 

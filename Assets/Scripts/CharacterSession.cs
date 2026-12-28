@@ -97,7 +97,7 @@ namespace PirateGame
                 var crossing=session.crossing;
                 if(guard>=0)
                 {
-                    if(fight.Stores.Blocks(from,to)) return false;
+                    if(fight.Stores.Blocks(from,to,fight.BrokenStores)) return false;
                     if(detour && !fight.OpenDeck(to)) return false;
                     var line=session.Range.Watch[fight.Ship];
                     for(int j=0;j<line.Length;j++)
@@ -109,9 +109,9 @@ namespace PirateGame
                 // test deck edges and stairs, which authored routes already handle.
                 if(crossing.Away(from))
                 {
-                    if(fight.Stores.Blocks(crossing.There(from),crossing.There(to))) return false;
+                    if(fight.Stores.Blocks(crossing.There(from),crossing.There(to),fight.BrokenStores)) return false;
                 }
-                else if(StorePlan.Pirate(session.PirateTier).Blocks(from,to)) return false;
+                else if(session.Range.JackalHull.Stores.Blocks(from,to,session.Range.JackalHull.BrokenStores)) return false;
                 if(detour)
                 {
                     if(crossing.Away(from))
@@ -123,7 +123,7 @@ namespace PirateGame
                         if(!session.deckWalk.Clear(to.x,to.z,from.y)) return false;
                     }
                     else if(DeckLayout.Opening(to.x,to.z) ||
-                        !DeckLayout.Clear(to.x,to.z,from.y<0,session.Battery.EmptyMask)) return false;
+                        !DeckLayout.Clear(to.x,to.z,from.y<0,session.Battery.EmptyMask,broken:session.Range.JackalHull.BrokenStores)) return false;
                 }
                 return !session.Blocked(id,from,to);
             }
@@ -183,7 +183,7 @@ namespace PirateGame
             {
                 var slot = new Vector3(x,0,z);
                 if (Mathf.Abs(x) <= DeckLayout.WidthAt(z)-.49f &&
-                    DeckLayout.Clear(x,z,false,Battery.EmptyMask) && !Blocked(id,slot,slot)) return slot;
+                    DeckLayout.Clear(x,z,false,Battery.EmptyMask,broken:Range.JackalHull.BrokenStores) && !Blocked(id,slot,slot)) return slot;
             }
             return preferred;
         }

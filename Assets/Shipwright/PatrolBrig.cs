@@ -47,6 +47,7 @@ namespace PirateGame.Shipwright
         // The collision hull is zero-based. ShipTier is the 1–9 commission
         // that chooses the uniform and weapons, including on replacements.
         internal int HullIndex;
+        internal uint BrokenStores;
         internal string Fleet => Spanish ? "Spanish" : "British";
         internal int Grade => (ShipTier-1)/3+1;
         internal int Code=>ShipTier+(Spanish ? 10 : 0);
@@ -54,6 +55,7 @@ namespace PirateGame.Shipwright
         internal void Commission(int slot,int code)
         {
             HullIndex=slot/2;
+            BrokenStores=0;
             ShipTier=(byte)(code%10);
             Spanish=code>10;
         }

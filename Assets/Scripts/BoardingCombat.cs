@@ -1093,7 +1093,7 @@ namespace PirateGame
             float high=fight.Tier==0 ? .45f : fight.Tier==1 ? .9f : 1.1f;
             if(fight.Plan!=null)
             {
-                if(!fight.Plan.Floor(step,out float y) || Mathf.Abs(y-guard.Feet.y)>.32f) return;
+                if(!fight.Plan.Floor(step,out float y,broken:fight.BrokenStores) || Mathf.Abs(y-guard.Feet.y)>.32f) return;
                 step.y=y;
             }
             else step.y=high*Mathf.InverseLerp(stern+1,stern,step.z);

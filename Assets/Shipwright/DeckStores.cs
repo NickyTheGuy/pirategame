@@ -31,39 +31,61 @@ namespace PirateGame.Shipwright
 
             for (int i = 0; i < pieces.Length; i++)
             {
-                int vertices = file.ReadInt32(), indices = file.ReadInt32();
-                var part = pieces[i] = new Mesh();
-                part.SetVertexBufferParams(vertices,
-                    new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-                    new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
-                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 2));
-                part.SetVertexBufferData(file.ReadBytes(vertices * 20), 0, 0, vertices * 20);
-                part.SetIndexBufferParams(indices, IndexFormat.UInt16);
-                part.SetIndexBufferData(file.ReadBytes(indices * 2), 0, 0, indices * 2);
-                part.subMeshCount = 1;
-                part.SetSubMesh(0, new SubMeshDescriptor(0, indices));
-                part.RecalculateBounds();
+                pieces[i] = ReadPart(file);
             }
+        }
+
+        internal static Mesh ReadPart(BinaryReader file)
+        {
+            int vertices = file.ReadInt32(), indices = file.ReadInt32();
+            var part = new Mesh();
+            part.SetVertexBufferParams(vertices,
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 2));
+            part.SetVertexBufferData(file.ReadBytes(vertices * 20), 0, 0, vertices * 20);
+            part.SetIndexBufferParams(indices, IndexFormat.UInt16);
+            part.SetIndexBufferData(file.ReadBytes(indices * 2), 0, 0, indices * 2);
+            part.subMeshCount = 1;
+            part.SetSubMesh(0, new SubMeshDescriptor(0, indices));
+            part.RecalculateBounds();
+            return part;
+        }
+
+        internal Mesh Combine(string key, uint broken)
+        {
+            var items = StorePlan.Get(key).Items;
+            var parts = new CombineInstance[items.Length];
+            int count = 0, used = 0;
+            foreach (var item in items)
+            {
+                if ((item.bit & broken) != 0) continue;
+                var mesh = pieces[(int)item.kind];
+                parts[used++] = new CombineInstance { mesh = mesh,
+                    transform = Matrix4x4.TRS(item.at, item.rotation, Vector3.one * item.scale) };
+                count += mesh.vertexCount;
+            }
+            Array.Resize(ref parts, used);
+            var batch = new Mesh { name = key + " deck stores",
+                indexFormat = count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            batch.CombineMeshes(parts);
+            batch.UploadMeshData(true);
+            return batch;
+        }
+
+        internal StoreBatch Live(Transform parent, string key, bool alignWorld = false)
+        {
+            var renderer = Install(parent, key, alignWorld: alignWorld);
+            var batch = renderer.gameObject.AddComponent<StoreBatch>();
+            batch.Initialize(this, key, renderer);
+            return batch;
         }
 
         internal MeshRenderer Install(Transform parent, string key, float rise = 0, bool alignWorld = false)
         {
             if (!batches.TryGetValue(key, out var batch))
             {
-                var items = StorePlan.Get(key).Items;
-                var parts = new CombineInstance[items.Length];
-                int count = 0;
-                for (int i = 0; i < parts.Length; i++)
-                {
-                    var item = items[i];
-                    parts[i].mesh = pieces[(int)item.kind];
-                    parts[i].transform = Matrix4x4.TRS(item.at, item.rotation, Vector3.one * item.scale);
-                    count += parts[i].mesh.vertexCount;
-                }
-                batch = new Mesh { name = key + " deck stores",
-                    indexFormat = count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-                batch.CombineMeshes(parts);
-                batch.UploadMeshData(true);
+                batch = Combine(key, 0);
                 batches.Add(key, batch);
             }
             var group = new GameObject(batch.name);

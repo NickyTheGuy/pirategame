@@ -120,7 +120,7 @@ namespace PirateGame
             }
             if(Mathf.Abs(y-hull.helm.y)<=.1f && Mathf.Abs(x)<=.72f && Mathf.Abs(z-hull.Wheel.z)<=.39f) return false;
             var at=new Vector3(x,y,z);
-            return !Shipwright.StorePlan.Pirate(hull.tier).Blocks(from ?? at,at);
+            return !Shipwright.StorePlan.Pirate(hull.tier).Blocks(from ?? at,at,fit?.BrokenStores ?? 0);
         }
 
         void Move(ref Vector3 p,float x,float z)

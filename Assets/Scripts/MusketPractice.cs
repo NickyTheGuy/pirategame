@@ -27,7 +27,7 @@ namespace PirateGame
             if(delta!=Vector3.zero)
             {
                 var next=target.Feet+delta;
-                if(DeckLayout.Clear(next.x,next.z,false,Battery.EmptyMask) && !DeckLayout.Opening(next.x,next.z)
+                if(DeckLayout.Clear(next.x,next.z,false,Battery.EmptyMask,broken:Range.JackalHull.BrokenStores) && !DeckLayout.Opening(next.x,next.z)
                     && !Blocked(0,target.Feet,next)) target.Feet=next;
             }
             target.Reaction.Step(dt);

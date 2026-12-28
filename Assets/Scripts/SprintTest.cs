@@ -56,7 +56,7 @@ namespace PirateGame
             while((Bag==null || (!solo && crew.Count<2)) && Time.realtimeSinceStartup<deadline) yield return null;
             Verify(Bag!=null && (solo || crew.Count==2),"sprint crew ready");
             yield return new WaitForSeconds(.4f);
-            if(HasFlag("-storesTest"))
+            if(HasFlag("-storesTest") || (!solo && HasFlag("-coverTest")))
             {
                 yield return StoreWalk();
                 yield break;
