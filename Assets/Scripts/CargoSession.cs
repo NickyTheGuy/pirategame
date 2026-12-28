@@ -14,14 +14,14 @@ namespace PirateGame
         internal Parcel OpenCargo => inspecting==0 ? null : cargo.Find(inspecting);
         int cargoFrame=-1;
         internal bool CargoUsed => cargoFrame==Time.frameCount;
-        BoardingDeck VisibleSpan => fight.Bridged ? new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]) : default;
+        BoardingDeck VisibleSpan => fight.Bridged ? new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship],gangways) : default;
 
         static bool Across(BoardingDeck span,Vector3 p) =>
-            !span.Fight.Bridged || p.x*span.Fight.Side<=Boarding.Rail;
+            span.Home(p);
 
         static Vector3 Location(Parcel box,BoardingDeck span) => box.Data.Place switch {
             Stowage.Enemy or Stowage.Foreign => span.Here(box.Data.Feet),
-            Stowage.Plank => span.Plank(box.Data.Feet.x),
+            Stowage.Plank => span.Plank(box.Data.Feet.x,(int)box.Data.Feet.z),
             _ => box.Data.Feet
         };
 
@@ -29,7 +29,7 @@ namespace PirateGame
         {
             if(box==null || box.Held) return false;
             var p=box.Data.Place;
-            if(p==Stowage.Rack) return PrizeCargo.ByRack(feet);
+            if(p==Stowage.Rack) return cargo.NearShelf(feet);
             if(p is Stowage.Enemy or Stowage.Foreign or Stowage.Plank && (!span.Won || fight.Recalling))
                 return false;
             if(p==Stowage.Enemy)
@@ -76,7 +76,7 @@ namespace PirateGame
             get
             {
                 if(StationLocked || !Playing || !eyes) return false;
-                if(Carrying) return PrizeCargo.ByRack(LocalFeet) &&
+                if(Carrying) return cargo.NearShelf(LocalFeet) &&
                     (cargo.Space(cargo.Load(LocalId))<PrizeCargo.Shelves || AimCargo()?.Data.Place==Stowage.Rack);
                 var box=AimCargo();
                 return box!=null && cargo.Space(box)>=0;
@@ -104,7 +104,7 @@ namespace PirateGame
                 if(!OpenInventory(false)) inspecting=0;
                 return true;
             }
-            bool rack=held!=null && PrizeCargo.ByRack(LocalFeet);
+            bool rack=held!=null && cargo.NearShelf(LocalFeet);
             var other=rack ? AimCargo() : null;
             var action=new CargoRequest { Id=box.Data.Id, Revision=box.Data.Revision,
                 SetDown=held!=null,AtRack=rack,Exchange=other?.Data.Id ?? 0,OtherRevision=other?.Data.Revision ?? 0 };
@@ -142,7 +142,7 @@ namespace PirateGame
             if(!box.Held || box.Data.Carrier!=id) return false;
             if(action.AtRack)
             {
-                if(!PrizeCargo.ByRack(feet)) return false;
+                if(!cargo.NearShelf(feet)) return false;
                 var exchange=cargo.Find(action.Exchange);
                 if(exchange!=null && exchange.Data.Revision!=action.OtherRevision) return false;
                 return cargo.Shelve(box,exchange);
@@ -156,10 +156,15 @@ namespace PirateGame
             if(box==null) return;
             if(Across(crossing,feet))
                 cargo.Drop(box,feet,yaw,true);
-            else if(feet.x*fight.Side<crossing.End.x*fight.Side)
-                cargo.Drop(box,new Vector3(Mathf.InverseLerp(fight.Near.x,crossing.End.x,feet.x),0,0),
-                    yaw,false,true);
-            else cargo.Drop(box,crossing.There(feet),yaw-(fight.Ahead<0 ? 180 : 0),false);
+            else
+            {
+                int lane=crossing.PathAt(feet);
+                var end=crossing.Far(lane);
+                if(feet.x*fight.Side<end.x*fight.Side)
+                    cargo.Drop(box,new Vector3(Mathf.InverseLerp(crossing.Near(lane).x,end.x,feet.x),0,lane),
+                        yaw,false,true);
+                else cargo.Drop(box,crossing.There(feet),yaw-(fight.Ahead<0 ? 180 : 0),false);
+            }
         }
 
         void InterruptCargo()
@@ -167,7 +172,7 @@ namespace PirateGame
             foreach(var pair in crew)
                 if(pair.Value.Health.Disabled)
                     SetDown(cargo.Load(pair.Key),pair.Value.Pose.Feet,pair.Value.Pose.Yaw);
-            for(int i=0;i<Crew.Capacity;i++)
+            for(int i=0;i<Watch.Poses.Length;i++)
             {
                 var hand=Watch.Poses[i];
                 if(hand.Health.Disabled || hand.Recruit==0)
@@ -190,7 +195,7 @@ namespace PirateGame
                 if(Across(crossing,p.Feet)) cargo.Retain(box);
                 else SetDown(box,p.Feet,p.Yaw);
             }
-            for(int i=0;i<Crew.Capacity;i++)
+            for(int i=0;i<Watch.Poses.Length;i++)
             {
                 var box=cargo.Load(CrewWatch.Id(i));
                 if(box==null || !Across(crossing,Watch.Poses[i].Feet)) continue;
@@ -223,7 +228,7 @@ namespace PirateGame
             foreach(var pair in crew)
             {
                 var sailor=pair.Value;
-                bool near=PrizeCargo.ByRack(sailor.Pose.Feet);
+                bool near=cargo.NearShelf(sailor.Pose.Feet);
                 if(sailor.SentCargo==cargo.Revision && near==sailor.SentShelves &&
                     (!near || room==sailor.SentPlankSpace)) continue;
                 using var w=new FastBufferWriter(1200,Allocator.Temp);

@@ -160,6 +160,25 @@ namespace PirateGame
                         Verify(span.Floor(point,out float y) && Mathf.Abs(y-point.y)<.29f,"bridge "+id+" "+point);
                     }
                     Verify(test.OpenDeck(test.Entry),"entry "+id);
+                    if(test.Plan!=null)
+                    {
+                        var routes=new BoardingRoutes(PirateHull.At(9));
+                        for(int side=-1;side<=1;side+=2)
+                        for(int ahead=-1;ahead<=1;ahead+=2)
+                        {
+                            var order=test;
+                            order.Side=side;
+                            order.Ahead=ahead;
+                            float previous=0;
+                            for(int lane=0;lane<routes.Paths.Length;lane++)
+                            {
+                                var entry=routes.Entry(order,lane);
+                                Verify(order.OpenDeck(entry) && (lane==0 || (entry.z-previous)*ahead>Boarding.HalfWidth*2),
+                                    $"clear landing {id} side {side} lane {lane} at {entry}");
+                                previous=entry.z;
+                            }
+                        }
+                    }
                     var motion=new DeckLayout.Motion {Crossing=span};
                     var feet=new Vector3(1.3f,0,Boarding.Lane);
                     for(int step=0;step<220 && feet.x<span.End.x+.62f;step++)

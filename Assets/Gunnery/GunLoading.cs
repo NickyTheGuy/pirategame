@@ -62,7 +62,7 @@ namespace PirateGame.Gunnery
         }
 
         internal static GunLoading Jackal(GunBattery battery,int gun) =>
-            new(GunBattery.Pivot(gun),battery.Guns[gun],battery.ReloadTime,battery.Length(gun));
+            new(battery.Centre(gun),battery.Guns[gun],battery.ReloadTime,battery.Length(gun));
         internal static GunLoading British(PatrolBattery battery,int gun) =>
             new(PatrolBattery.Pivot(gun),battery.Guns[gun],GunCycle.Reload,GunBattery.Reach);
 
@@ -108,7 +108,7 @@ namespace PirateGame.Gunnery
                 (.215f*raise-.11f*(1-raise))*(1-offer),
                 .138f-.34f*(1-raise)-.35f*Ease(2.28f,2.8f));
             Facing=bed*Quaternion.Euler(0,-Side*90,0);
-            Stance=new Vector3(pivot.x+rail*.14f,0,pivot.z-rail*Side*.63f);
+            Stance=new Vector3(pivot.x+rail*.14f,Mathf.Max(0,pivot.y-.79f),pivot.z-rail*Side*.63f);
             Shift=Side*(.018f+.194f*clear-.353f*Drive);
         }
 

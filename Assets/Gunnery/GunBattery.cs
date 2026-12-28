@@ -10,9 +10,31 @@ namespace PirateGame.Gunnery
         public const float Reach = 1.081f;
         public int EmptyMask { get; private set; }
         public float ReloadTime { get; private set; } = GunCycle.Reload;
-        public readonly Vector3[] Scale = { Vector3.one,Vector3.one,Vector3.one,Vector3.one };
+        public readonly Vector3[] Scale;
+        readonly PirateHull hull;
+        readonly Shipwright.Part[] parts;
+        readonly int[] fired;
+        internal int Facing(int i) => hull==null ? Side(i) : hull.cannons[i].x<0 ? -1 : 1;
+        internal Vector3 Centre(int i) => hull==null ? Pivot(i) :
+            hull.cannons[i]+new Vector3(.24f*Facing(i),.79f,0);
+        internal Quaternion Axis(int i,float yaw,float elevation) =>
+            Quaternion.Euler(-elevation,90*Facing(i)+yaw,0);
+        internal float Speed(int i) => hull==null ? GunCycle.Speed :
+            parts[i]==Shipwright.Part.Heavy ? 27 : parts[i]==Shipwright.Part.Light ? 33 : 48;
+
+        internal void Equip(Shipwright.FleetFit fit)
+        {
+            ReloadTime=GunCycle.Reload*(fit.Has(Shipwright.Part.Magazine) ? .8f : 1);
+            for(int i=0;i<Guns.Length;i++)
+            {
+                parts[i]=fit.Gun(i);
+                Scale[i]=Shipwright.ShipFittings.BarrelScale(parts[i]);
+                cycles[i].Remaining=Mathf.Min(cycles[i].Remaining,ReloadTime);
+                CopyMotion(i);
+            }
+        }
         public float Length(int index) => Reach*Scale[index].x;
-        public bool Installed(int index) => (EmptyMask & (1<<index))==0;
+        public bool Installed(int index) => hull!=null ? parts[index]!=Shipwright.Part.Empty : (EmptyMask & (1<<index))==0;
 
         public void Fit(Shipwright.Refit plan)
         {
@@ -66,20 +88,29 @@ namespace PirateGame.Gunnery
             public bool Ready => !Flying && Remaining <= 0;
         }
 
-        readonly GunCycle[] cycles = new GunCycle[Count];
-        public readonly State[] Guns = new State[Count];
+        readonly GunCycle[] cycles;
+        public readonly State[] Guns;
 
         readonly PatrolRange range;
-        internal GunBattery(PatrolRange targets)
+        internal GunBattery(PatrolRange targets,PirateHull ship=null)
         {
-            range = targets;
-            for (int i = 0; i < Count; i++)
+            range=targets;
+            hull=ship;
+            int n=ship?.guns ?? Count;
+            cycles=new GunCycle[n];
+            Guns=new State[n];
+            Scale=new Vector3[n];
+            parts=new Shipwright.Part[n];
+            fired=new int[n];
+            for (int i = 0; i < Guns.Length; i++)
             {
+                Scale[i]=Vector3.one;
+                parts[i]=Shipwright.Part.Long;
                 var delta = Target(i) - Pivot(i);
                 cycles[i] = new GunCycle()
                 {
-                    Elevation = 11.15f, // initial bearing towards the moored brig
-                    Traverse = Mathf.Atan2(-Side(i) * delta.z, Mathf.Abs(delta.x)) * Mathf.Rad2Deg
+                    Elevation = hull!=null ? 4f : 11.15f, // initial bearing towards the moored brig
+                    Traverse = hull!=null ? 0 : Mathf.Atan2(-Side(i) * delta.z, Mathf.Abs(delta.x)) * Mathf.Rad2Deg
                 };
                 CopyMotion(i);
             }
@@ -87,7 +118,7 @@ namespace PirateGame.Gunnery
 
         public int Held(ulong player)
         {
-            for (int i = 0; i < Count; i++)
+            for (int i = 0; i < Guns.Length; i++)
                 if (player != 0 && Guns[i].Owner == player) return i;
             return -1;
         }
@@ -95,20 +126,19 @@ namespace PirateGame.Gunnery
         const float ReachSquared = 1.92f * 1.92f;
         public bool InRange(int index, Vector3 feet)
         {
-            if (!Installed(index) || Mathf.Abs(feet.y) > .001f) return false;
-            Vector3 offset = feet - Pivot(index);
+            if (!Installed(index) || Mathf.Abs(feet.y-(hull?.cannons[index].y ?? 0)) > .01f) return false;
+            Vector3 offset = feet - Centre(index);
             return offset.x * offset.x + offset.z * offset.z < ReachSquared;
         }
 
         public int Nearest(Vector3 feet)
         {
-            if (Mathf.Abs(feet.y) > .001f) return -1;
             int result = -1;
             float best = ReachSquared;
-            for (int i = 0; i < Count; i++)
+            for (int i = 0; i < Guns.Length; i++)
             {
-                if (!Installed(i)) continue;
-                Vector3 offset = feet - Pivot(i);
+                if (!InRange(i,feet)) continue;
+                Vector3 offset = feet - Centre(i);
                 float distance = offset.x * offset.x + offset.z * offset.z;
                 if (distance >= best) continue;
                 best = distance;
@@ -130,7 +160,7 @@ namespace PirateGame.Gunnery
         internal bool Apply(ulong player, Vector3 feet, Request request, Ocean.Frame? sea)
         {
             int i = request.Index;
-            if (player == 0 || i < 0 || i >= Count || !Installed(i)) return false;
+            if (player == 0 || i < 0 || i >= Guns.Length || !Installed(i)) return false;
             ref State state = ref Guns[i];
             if (state.Turn != request.Turn) return false;
             if (request.Kind == Action.Take)
@@ -157,6 +187,7 @@ namespace PirateGame.Gunnery
                 if (!Launch(cycle, i, request.Traverse, request.Elevation, sea, Random.insideUnitCircle)) return false;
                 if (sea.HasValue) range.AlertFromShot(cycle.Position, cycle.Velocity);
                 cycle.Remaining = ReloadTime;
+                fired[i]=hull==null ? PatrolBattery.Strength : Shipwright.Refit.Info(parts[i]).Shot;
                 state.Shot++;
                 state.Impact = GunCycle.Impact.None;
             }
@@ -166,11 +197,17 @@ namespace PirateGame.Gunnery
 
         internal bool Launch(GunCycle cycle, int i, float traverse, float elevation, Ocean.Frame? sea, Vector2 dispersion)
         {
-            var bore = Bore(i, traverse, elevation);
-            var muzzle = Pivot(i) + bore * Vector3.forward * Length(i);
-            if (!sea.HasValue) return cycle.Fire(muzzle, bore, dispersion);
+            var bore = Axis(i, traverse, elevation);
+            var muzzle = Centre(i) + bore * Vector3.forward * Length(i);
+            if (!sea.HasValue)
+            {
+                if(!cycle.Fire(muzzle,bore,dispersion)) return false;
+                cycle.Velocity*=Speed(i)/GunCycle.Speed;
+                return true;
+            }
             var frame = sea.Value;
             if (!cycle.Fire(frame.ToWorld(muzzle), frame.Rotation * bore, dispersion)) return false;
+            cycle.Velocity*=Speed(i)/GunCycle.Speed;
             cycle.LaunchTime = frame.Time;
             cycle.Velocity += frame.AtMuzzle(muzzle);
             return true;
@@ -178,7 +215,7 @@ namespace PirateGame.Gunnery
 
         public void Step(float dt)
         {
-            for (int i = 0; i < Count; i++)
+            for (int i = 0; i < Guns.Length; i++)
             {
                 var cycle = cycles[i];
                 if (cycle.Ready) continue;
@@ -194,7 +231,7 @@ namespace PirateGame.Gunnery
                     Guns[i].Normal = cycle.Contact.Normal;
                     Guns[i].ImpactTime = (cycle.LaunchTime ?? 0) + cycle.FlightSeconds;
                     if (impact != GunCycle.Impact.Water)
-                        range.Apply(cycle.Contact, cycle.NormalPower);
+                        range.Apply(cycle.Contact, cycle.NormalPower, fired[i]);
                 }
                 CopyMotion(i);
             }

@@ -7,7 +7,7 @@ using PirateGame.Shipwright;
 namespace PirateGame
 {
     // Client-only ship and crew. Distances are local to the deck, with the mast at the origin.
-    public sealed class DeckView : MonoBehaviour
+    public sealed partial class DeckView : MonoBehaviour
     {
         const string Trim = "E0A353", Tar = "322533";
         readonly Dictionary<string, Material> paints = new();
@@ -89,7 +89,11 @@ namespace PirateGame
             var target = RenderTexture.GetTemporary(width, height, 24);
             var previous = RenderTexture.active;
             camera.targetTexture = target;
+            var oldSky=skyBox.position;
+            skyBox.position=camera.transform.position;
+            ShowDisplays(session.Sea);
             camera.Render();
+            skyBox.position=oldSky;
             RenderTexture.active = target;
             var image = new Texture2D(width, height, TextureFormat.RGB24, false);
             image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
@@ -142,6 +146,7 @@ namespace PirateGame
             viewer = camera.transform;
             RenderPipelineManager.beginCameraRendering += BlurPlayer;
             session = GetComponent<DeckSession>();
+            StartCoroutine(LaunchDisplays());
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = surface.gameObject.layer = waterLayer;
             waves = new SurfaceWaves(ocean);
@@ -176,6 +181,7 @@ namespace PirateGame
         internal void SurveyWater(Ocean.Frame frame, Vector3 centre)
         {
             skyBox.position = viewer.position;
+            ShowDisplays(frame);
             ocean.SetFloat("_Survey", 1);
             surface.position = frame.ToDeck(centre);
             ocean.SetVector("_Voyage", new Vector4(centre.x, centre.z, frame.Time, Ocean.Level));
@@ -335,6 +341,8 @@ namespace PirateGame
         // Render the ocean around a stable deck frame, including for observers on foot.
         internal void ShowVoyage(Sailing.State state, Ocean.Frame sea, bool piloting = false)
         {
+            ShowDisplays(sea);
+            DressCanvas();
             wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
             rudder.Set(state.Wheel);
             Anchors.Draw(this, state, sea);
@@ -350,7 +358,7 @@ namespace PirateGame
                 if(seams[i]) seams[i].enabled=hits<3;
             }
             waves.Advance(sea, state, session.Range.Brigs);
-            spray[0].BowSpray(viewer, sea, new Pose(sea.Origin, sea.Rotation), state.Speed);
+            spray[0].BowSpray(viewer, sea, new Pose(sea.Origin, sea.Rotation), fitted==null ? state.Speed : 0);
             for (int i = 0; i < session.Range.Brigs.Length; i++)
             {
                 ref var brig = ref session.Range.Brigs[i];
@@ -533,6 +541,7 @@ namespace PirateGame
 
         void OnDestroy()
         {
+            CloseDock();
             Anchors?.Close();
             RenderPipelineManager.beginCameraRendering -= BlurPlayer;
             if (injury)
