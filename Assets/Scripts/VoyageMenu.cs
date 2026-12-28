@@ -17,6 +17,7 @@ namespace PirateGame
         PauseDrawing drawing;
         MenuPointer pointer;
         bool pointerActive;
+        readonly bool sceneMenuTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-sceneMenuTest") >= 0;
         int departure = -1;
         float lastEscape = -1, lastFullscreen = -1;
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
@@ -117,7 +118,7 @@ namespace PirateGame
             }
             if (Deck.DeveloperOpen)
             {
-                developer.Handle(point, press, released, pointerActive, mouse?.scroll.ReadValue().y ?? 0);
+                developer.Handle(point, press, released, pointerActive || sceneMenuTest, mouse?.scroll.ReadValue().y ?? 0);
                 return;
             }
             pointer = new MenuPointer(point, press, released);

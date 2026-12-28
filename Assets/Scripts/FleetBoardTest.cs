@@ -86,7 +86,20 @@ namespace PirateGame
                     if(tier==9) while(Hands.Roster.Count<Hands.Limit) Hire();
                     StartAt(Vessel.spawn);
                 }
+                if(tier==2 || tier==3 || tier==9)
+                {
+                    Verify(Hands.Assign(Hands.Roster[0],Duty.Shipwright),"assign damage control");
+                    Watch.Sync(Hands,Battery,Hull);
+                }
+                if(tier==2)
+                {
+                    Hull.ReadWater(26.5f);
+                    for(int n=0;n<500 && Hull.Stroke(CrewWatch.Id(0))<.25f;n++) Simulate(.02f);
+                    Verify(Hull.Stroke(CrewWatch.Id(0))>=.25f,"shipwright started pumping");
+                }
                 Verify(ApplyGrapple(LocalId,false) && fight.Paired==paired,"re-grapple");
+                if(tier==2) Verify(Carrier(0) && Hull.Stroke(CrewWatch.Id(0))>=.25f,"muster keeps partial stroke");
+                if(tier==9) Verify(!Carrier(0),"spare shipwright stays aboard");
                 Debug.Log($"PG-Test T{tier} muster {required} carriers, captain {paired}, target {ship}");
                 bool liftPicture=false;
                 for(int n=0;n<1500 && fight.Active && !fight.Bridged;n++)
@@ -106,6 +119,30 @@ namespace PirateGame
                         Debug.Log($"PG-Test T{tier} hand {i} at {Watch.Poses[i].Feet:F2} heading to {WorkAt(PostFor(i)):F2}");
                 Verify(fight.Bridged && !WorkingCaptain(LocalId),$"muster T{tier} {fight.Stage} {fight.Clock}");
                 VerifyAligned();
+                if(tier==2) Verify(Hull.Water==0,"required carrier finished pumping before the lift");
+                if(tier==3 || tier==9)
+                {
+                    if(tier==3)
+                    {
+                        for(int n=0;n<200 && advance[0]<.3f;n++) Simulate(.02f);
+                        Verify(advance[0]>=.3f && advance[0]<1,"shipwright on the plank");
+                    }
+                    Hull.ReadWater(13.5f);
+                    bool bailed=false;
+                    for(int n=0;n<600 && Hull.Water>0;n++)
+                    {
+                        Simulate(.02f);
+                        bailed|=advance[0]==0 && Watch.Poses[0].Action==TaskAtSea.Bail;
+                    }
+                    Verify(bailed && Hull.Water==0 && fight.Stage==Phase.Storm,"pumped dry during combat T"+tier);
+                    // A required carrier has a return trip from the hold before crossing.
+                    if(Carrier(0))
+                    {
+                        for(int n=0;n<400 && advance[0]==0;n++) Simulate(.02f);
+                        Verify(advance[0]>0,"shipwright returned to the boarding party");
+                    }
+                    Debug.Log($"PG-Test T{tier} pumped dry in combat, carrier {Carrier(0)}");
+                }
                 Simulate(.02f);
                 var guards=Range.Watch[ship];
                 for(int j=0;j<gangways.Paths.Length;j++)

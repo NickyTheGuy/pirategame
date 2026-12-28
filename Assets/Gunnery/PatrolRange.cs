@@ -527,7 +527,8 @@ namespace PirateGame.Gunnery
                 if (!Brigs[i].Visible(ship.Seconds)) continue;
                 StepWatch(i,ship,dt,battery);
                 MendSails(i,ship.Seconds,dt);
-                if (!Brigs[i].Afloat(ship.Seconds) || hulls[i].Leaks == 0) continue;
+                // A grapple holds the current waterline. Keep the holes for cast-off.
+                if (Brigs[i].Boarded || !Brigs[i].Afloat(ship.Seconds) || hulls[i].Leaks == 0) continue;
                 Ocean.Flood(hulls[i], Brigs[i].At(ship.Seconds), ship.Seconds, dt);
                 Brigs[i].SampleHull(hulls[i], ship.Seconds);
             }
