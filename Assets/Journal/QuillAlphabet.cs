@@ -40,6 +40,7 @@ namespace PirateGame.Journal
         static readonly Dictionary<char, Letter> letters = new Dictionary<char, Letter>();
         static readonly Dictionary<char, Letter> alternates = new Dictionary<char, Letter>();
         static readonly Dictionary<char, Letter> captions = new Dictionary<char, Letter>();
+        static readonly Dictionary<char, Letter> compact = new Dictionary<char, Letter>();
 
         static void Add(char c, float width, string form, string alternate = null)
         {
@@ -49,7 +50,9 @@ namespace PirateGame.Journal
 
         internal static Letter Get(char c, bool alternate, JournalHand.Script style)
         {
-            if (style == JournalHand.Script.Caption && captions.TryGetValue(c, out var simpler))
+            if (style == JournalHand.Script.CompactCaption && compact.TryGetValue(c, out var shortForm))
+                return shortForm;
+            if (style != JournalHand.Script.Journal && captions.TryGetValue(c, out var simpler))
                 return simpler;
             if (alternate && alternates.TryGetValue(c, out var other)) return other;
             return letters.TryGetValue(c, out var letter) ? letter : letters['?'];
@@ -182,6 +185,27 @@ namespace PirateGame.Journal
             Caption('d', "8 9 4 12 0 7 1 2 2 -2 7 1 8 9/9 22 9 13 7 1 10 0");
             Caption('r', "1 10 2 8 1 3 1 0 2 6 5 11 8 9");
             Caption('s', "7 9 3 12 -1 7 4 5 10 2 5 -2 1 1");
+
+            // Shorter forms for the Keys sheet. Lift the nib at tall stems and
+            // leave descenders open instead of looping back through the letter.
+            void Short(char c, string path) => compact.Add(c, new Letter(letters[c].Width, path));
+            Short('b', "2 22 2 15 1 5 1 0 3 7 7 13 9 9 11 4 6 -2 3 1 5 0 8 1 10 3");
+            Short('f', "8 21 4 24 3 16 3 10 3 6 3 3 3 0/3 3 3 0 2 -4 2 -6/-1 10 1 10 6 11 9 11");
+            Short('g', "8 9 4 12 0 7 1 2 2 -2 7 1 8 10 8 7 8 3 8 1/8 2 8 -5 6 -11 1 -9");
+            Short('h', "2 22 2 16 2 5 1 0 3 7 7 12 8 9 10 6 6 -1 10 0");
+            Short('k', "2 22 2 15 2 6 1 0 2 3 3 5 4 6 6 4 7 0 10 0/9 11 8 9 6 7 3 5");
+            Short('l', "3 21 3 14 0 -1 5 0");
+            Short('t', "3 17 3 12 0 -2 5 1/-1 10 1 10 5 11 8 11");
+            Short('y', "2 10 2 6 -1 -2 3 0 6 1 8 6 8 10 8 7 8 3 8 1/8 2 8 -5 6 -11 1 -9");
+            Short('E', "13 21 6 24 0 13 7 12 10 12 11 13 7 12 1 11 -3 -5 13 2");
+            Short('F', "0 20 4 23 12 21 18 23/6 21 6 13 5 4 3 0/1 10 5 11 10 11 13 12");
+            Short('G', "15 17 15 27 1 23 2 6 3 -5 14 0 14 10/9 10 12 10 15 11 18 11/14 10 14 6 14 2 13 -1");
+            Short('H', "2 21 7 25 5 14 2 0/17 22 15 15 12 -2 18 1/1 10 6 12 11 10 17 12");
+            Short('K', "0 20 8 25 5 15 2 0/19 22 14 19 9 13 4 11 10 12 12 0 19 1");
+            Short('L', "9 21 5 24 6 8 2 1 5 3 12 -2 16 2");
+            Short('M', "0 20 2 22 4 23 5 22 4 16 4 5 1 0/5 22 6 16 9 4 10 1 13 9 18 19 21 22 20 14 17 -2 23 1");
+            Short('S', "13 18 15 24 4 24 3 18 1 12 14 10 12 4 11 -1 2 -2 1 3");
+            Short('W', "0 21 4 24 1 7 5 0 9 6 12 15 13 21 12 14 12 5 16 0 21 7 23 14 23 22");
         }
     }
 }

@@ -9,7 +9,7 @@ namespace PirateGame.Journal
     // Layout once per text or pen change. Each page can be drawn independently.
     public sealed class JournalHand
     {
-        public enum Script { Journal, Caption }
+        public enum Script { Journal, Caption, CompactCaption }
 
         [Serializable]
         public struct Pen
@@ -102,10 +102,14 @@ namespace PirateGame.Journal
                     accent = text[++i];
                 float advance = QuillAlphabet.Get(c, false, pen.Style).Width;
                 float delta = (float)(2 * random.NextDouble() - 1) * pen.Variation;
-                if (pen.Style == Script.Caption)
-                    advance *= c == ' ' ? 1.17f + .23f * delta : 1 + .11f * delta;
-                else
+                if (pen.Style == Script.Journal)
                     advance *= c == ' ' ? 1.45f + .35f * delta : 1.08f + .16f * delta;
+                else
+                {
+                    advance *= c == ' ' ? 1.17f + .23f * delta : 1 + .11f * delta;
+                    // Give the ink room to spread between small letters.
+                    if (pen.Style == Script.CompactCaption && Small(c)) advance += .9f;
+                }
                 marks.Add(new Mark(c, accent, advance));
             }
         }
@@ -227,7 +231,9 @@ namespace PirateGame.Journal
                     Vector2 p = Point(path[0]);
                     if (s == 0 && small)
                     {
-                        if (joined) nib.Join(exit, p, Vary(1.4f));
+                        if (joined && pen.Style == Script.CompactCaption && path[0].y > 12)
+                            nib.Join(exit, Point(new Vector2(2, 6)), Vary(1.4f));
+                        else if (joined) nib.Join(exit, p, Vary(1.4f));
                         else if (pen.Style == Script.Journal && path[0].y >= 4 && c != 't')
                             nib.Join(Point(new Vector2(-2 + Vary(2), 1 + Vary(1))), p, Vary(1.6f));
                     }
@@ -257,9 +263,13 @@ namespace PirateGame.Journal
                     nib.Accent(mark.Accent, Point(new Vector2(letter.Width * .45f, high)), slant);
                 }
                 joined = small && next && Vary(1) < .88f;
+                // A connecting stroke here closes the c against the tall l,
+                // making the two letters look like a d at small sizes.
+                if (joined && pen.Style == Script.CompactCaption && c == 'c' && marks[i + 1].Character == 'l')
+                    joined = false;
                 if (small && !joined && !next)
                 {
-                    float length = pen.Style == Script.Caption ? 3 + Vary(1.5f) : 6 + Vary(3.5f);
+                    float length = pen.Style == Script.Journal ? 6 + Vary(3.5f) : 3 + Vary(1.5f);
                     nib.Join(exit, exit + unit * new Vector2(length, 3 + Vary(2)), Vary(2));
                 }
                 x += mark.Advance * unit;

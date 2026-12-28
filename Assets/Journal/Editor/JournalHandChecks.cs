@@ -46,6 +46,10 @@ namespace PirateGame.Journal
             Require(Render("I") != Render("J") && Render("F11") != Render("F1"), "Ambiguous shortcuts");
             pen.Tension = 0;
             Require(caption == Render(heading), "Tighter strokes changed the original menu hand");
+            pen.Style = JournalHand.Script.CompactCaption;
+            int compact = Render(heading);
+            Require(compact != caption && compact == Render(heading), "Unstable or missing short pen paths");
+            Require(Render("Hold Shift") != Render("Hold Left Ctrl"), "Missing shortcut lettering");
             pen.Style = JournalHand.Script.Journal;
             Require(first == Render(entry), "Menu lettering changed the logbook");
 

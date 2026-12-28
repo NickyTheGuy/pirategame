@@ -23,7 +23,7 @@ namespace PirateGame.Journal
             this.height = height;
             this.unit = unit;
             weight = unit * pen.Weight;
-            calligraphic = pen.Style == JournalHand.Script.Caption;
+            calligraphic = pen.Style != JournalHand.Script.Journal;
             var tint = pen.Ink;
             opacity = tint.a;
             tint.a = 0;

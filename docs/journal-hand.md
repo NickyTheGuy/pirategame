@@ -10,7 +10,7 @@ The director chose the fine, slanted writing in *Journal.jpeg* for body text and
 
 The hand uses original cubic paths and simulated pen pressure. [Muse-CGH](https://github.com/MrVPlusOne/Muse-CGH) illustrates connecting and varying adjacent strokes. [Jitter](https://github.com/kako-jun/jitter) shows seeded shape variation. [Handwriting Synthesis](https://github.com/sjvasquez/handwriting-synthesis) demonstrates learned styles and neatness control. These are research references only. No third-party code, fonts, weights, generators or dependencies were added. The letterforms and sample were authored for this project.
 
-The default slant, ink weight and amount of variation describe a journal entry. The [pause menu](red-jackal.md#handwritten-pause-preview) sets `pen.Style` to `JournalHand.Script.Caption` for closely joined labels with a broad nib. Its shortcut pairs use the same strokes at a smaller size with a little less variation. The journal preview retains its original hand.
+The default slant, ink weight and amount of variation describe a journal entry. The [pause menu](red-jackal.md#handwritten-pause-preview) sets `pen.Style` to `JournalHand.Script.Caption` for closely joined labels with a broad nib. The Keys heading and shortcut pairs use `JournalHand.Script.CompactCaption` for shorter strokes and open tails. Extra space between small letters keeps the settled ink legible. The journal preview retains its original hand.
 
 ## Use in game code
 

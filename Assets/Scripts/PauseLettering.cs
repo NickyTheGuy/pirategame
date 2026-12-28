@@ -113,6 +113,7 @@ namespace PirateGame
                     ? (null, back ? new Rect(10, HeaderY + 4, 49, 36) : new Rect(-1, 0, 62, 55), 0f, .72f)
                     : Lines[i];
                 pen.Seed = 1729 + 41 * i;
+                pen.Style = i == Keys ? JournalHand.Script.CompactCaption : JournalHand.Script.Caption;
                 float length = ornament ? Ornament(back, pixels, arrival, pen)
                     : new JournalHand(word, Width, Height, pen).Trace(pixels, arrival);
                 int left = Width, right = 0, bottom = Height, top = 0;

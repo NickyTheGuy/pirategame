@@ -23,7 +23,7 @@ namespace PirateGame
         const float Finish = DrawSeconds + SettleSeconds * Speed;
         const float ReturnSeconds = .62f;
         const float KeysTurnSeconds = .74f;
-        const float KeysWriteSeconds = 1.32f, KeysBackSeconds = .88f;
+        const float KeysWriteSeconds = 1.48f, KeysBackSeconds = 1.02f;
         const float BleedSeconds = .29f, RecedeSeconds = .38f;
         const float PaperHeight = 900;
         const float StrokeSpacing = 28;
@@ -121,7 +121,10 @@ namespace PirateGame
             float lastTurn = Turn;
             keysTime = ReadingKeys ? Mathf.Min(KeysWriteSeconds, keysTime + step)
                 : Mathf.Max(0, keysTime - step * KeysWriteSeconds / KeysBackSeconds);
-            pen.SetFloat("_ListProgress", keysTime / KeysWriteSeconds);
+            // Ease the entire sheet on the same reversible clock. Retain a
+            // little motion at either end so Back starts drawing out ink at once.
+            float t = keysTime / KeysWriteSeconds;
+            pen.SetFloat("_ListProgress", Mathf.Lerp(t, Mathf.SmoothStep(0, 1, t), .84f));
             if (elapsed >= Finish && lastTurn == Turn) return true;
             pen.SetFloat("_Turn", Turn);
             var previous = RenderTexture.active;

@@ -49,10 +49,11 @@ namespace PirateGame
             var arrival = new float[pixels.Length];
             // The same scribe writes the smaller rows a little more evenly.
             var hand = PauseLettering.MenuPen();
+            hand.Style = JournalHand.Script.CompactCaption;
             hand.XHeightPixels = 20;
-            hand.SlantDegrees = 27;
-            hand.Variation = .42f;
-            hand.Tension = .14f;
+            hand.SlantDegrees = 23;
+            hand.Variation = .34f;
+            hand.Tension = .18f;
             for (int i = 0; i < count; i++)
             {
                 var entry = i < bindings.Length ? bindings[i] : Survey[i - bindings.Length];
@@ -61,7 +62,9 @@ namespace PirateGame
                     int cell = 4 * (i % rows) + 2 * (i / rows) + side;
                     int x0 = cell % 4 * Width, y0 = cell / 4 * Height;
                     string word = side == 0 ? entry.action : entry.key;
-                    hand.Weight = side == 0 ? 1.02f : 1.13f;
+                    // Trace the fine, fresh stroke. The shader adds the rest
+                    // of the width as the ink seeps into the sheet.
+                    hand.Weight = side == 0 ? .66f : .74f;
                     hand.Seed = 1847 + cell * 31;
                     var line = new JournalHand(word, Width, Height, hand);
                     Debug.Assert(line.LineCount == 1 && line.MissingCharacters == 0, word);
