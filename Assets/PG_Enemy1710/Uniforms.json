@@ -74,7 +74,7 @@
       "mask": 243,
       "near": 15599,
       "far": 5300,
-      "gun": "Pistol-Service-FineTrim",
+      "gun": "Pistol-Fine",
       "melee": "Cutlass-Fine",
       "finish": "Fine"
     },
@@ -87,7 +87,7 @@
       "mask": 243,
       "near": 15599,
       "far": 5299,
-      "gun": "Pistol-Service-FineTrim",
+      "gun": "Pistol-Fine",
       "melee": "Axe-Fine",
       "finish": "Fine"
     },
@@ -100,7 +100,7 @@
       "mask": 255,
       "near": 17600,
       "far": 5299,
-      "gun": "Musket-Service-FineTrim",
+      "gun": "Musket-Fine",
       "melee": "",
       "finish": "Fine"
     },
@@ -126,7 +126,7 @@
       "mask": 243,
       "near": 15600,
       "far": 5299,
-      "gun": "Pistol-Fine-OfficerTrim",
+      "gun": "Pistol-Officer",
       "melee": "Cutlass-Officer",
       "finish": "Officer"
     },
@@ -139,7 +139,7 @@
       "mask": 255,
       "near": 15599,
       "far": 5300,
-      "gun": "Pistol-Fine-OfficerTrim",
+      "gun": "Pistol-Officer",
       "melee": "Axe-Officer",
       "finish": "Officer"
     },
@@ -152,7 +152,7 @@
       "mask": 255,
       "near": 17600,
       "far": 5299,
-      "gun": "Musket-Fine-OfficerTrim",
+      "gun": "Musket-Officer",
       "melee": "",
       "finish": "Officer"
     },
@@ -230,7 +230,7 @@
       "mask": 243,
       "near": 15599,
       "far": 5300,
-      "gun": "Pistol-Service-FineTrim",
+      "gun": "Pistol-Fine",
       "melee": "Cutlass-Fine",
       "finish": "Fine"
     },
@@ -243,7 +243,7 @@
       "mask": 243,
       "near": 15600,
       "far": 5300,
-      "gun": "Pistol-Service-FineTrim",
+      "gun": "Pistol-Fine",
       "melee": "Axe-Fine",
       "finish": "Fine"
     },
@@ -256,7 +256,7 @@
       "mask": 255,
       "near": 17599,
       "far": 5300,
-      "gun": "Musket-Service-FineTrim",
+      "gun": "Musket-Fine",
       "melee": "",
       "finish": "Fine"
     },
@@ -282,7 +282,7 @@
       "mask": 243,
       "near": 15599,
       "far": 5300,
-      "gun": "Pistol-Fine-OfficerTrim",
+      "gun": "Pistol-Officer",
       "melee": "Cutlass-Officer",
       "finish": "Officer"
     },
@@ -295,7 +295,7 @@
       "mask": 243,
       "near": 15599,
       "far": 5300,
-      "gun": "Pistol-Fine-OfficerTrim",
+      "gun": "Pistol-Officer",
       "melee": "Axe-Officer",
       "finish": "Officer"
     },
@@ -308,7 +308,7 @@
       "mask": 255,
       "near": 17600,
       "far": 5300,
-      "gun": "Musket-Fine-OfficerTrim",
+      "gun": "Musket-Officer",
       "melee": "",
       "finish": "Officer"
     }

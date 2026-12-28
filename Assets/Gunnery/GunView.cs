@@ -746,11 +746,14 @@ namespace PirateGame.Gunnery
                 gun.rammer.gameObject.SetActive(state.Owner!=0 && t>3.08f && t<6.83f);
                 if(gun.rammer.gameObject.activeSelf)
                 {
-                    float align=Blend(3.47f,GunLoading.Align)-Blend(GunLoading.Clear,GunLoading.SetDown);
+                    float align=Blend(3.59f,GunLoading.Align)-Blend(GunLoading.Clear,GunLoading.SetDown);
                     float rise=Blend(3.08f,3.81f)-Blend(6.25f,6.83f);
                     float drive=new GunLoading(gun.bed.localPosition,state,reload,reach).Drive;
-                    var axis=Quaternion.Euler(-21*(1-rise),side*27*(1-align),0);
-                    var head=new Vector3(side*.31f*(1-align),-.56f*(1-rise),
+                    // Bring the butt into view before the head lines up.
+                    // Keep the arc below the ring, even at full traverse.
+                    float arc=4*align*(1-align);
+                    var axis=Quaternion.Euler(-12*(1-rise)+5*arc,side*48*(1-align),0);
+                    var head=new Vector3(side*.26f*(1-align),-.48f*(1-rise)+.054f*arc,
                         reach+.093f+.08f*(1-align)-.62f*drive);
                     gun.rammer.localRotation=axis;
                     gun.rammer.localPosition=head+axis*Vector3.forward*(GunLoading.RodLength*.5f);

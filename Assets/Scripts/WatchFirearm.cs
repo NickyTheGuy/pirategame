@@ -17,13 +17,20 @@ namespace PirateGame
         internal float ToolGap => Vector3.ProjectOnPlane(handPivot.TransformPoint(toolCentre)-movingRod.position,
             movingRod.rotation*Quaternion.Inverse(rodBasis)*Vector3.forward).magnitude;
 
+        internal static Item Issued(EnemyWeapon gun,bool rifle) => gun.combatGrade switch
+        {
+            "Fine"=>rifle ? Item.FineMusket : Item.FineFlintlock,
+            "Officer"=>rifle ? Item.OfficerMusket : Item.OfficerFlintlock,
+            _=>rifle ? Item.Musket : Item.Flintlock
+        };
+
         internal FirearmView(PirateModel owner,Transform stock,EnemyWeapon firearm,bool rifle)
         {
             root=stock;
             sailor=owner;
             grip=new GameObject("Watch hand targets").transform;
             grip.SetParent(root,false);
-            shown=rifle ? Item.Musket : Item.Flintlock;
+            shown=Issued(firearm,rifle);
             issue=firearm;
             var asset=model=firearm.transform;
             muzzle=asset.Find("Muzzle").localPosition;

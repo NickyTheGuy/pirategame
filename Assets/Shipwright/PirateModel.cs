@@ -745,7 +745,7 @@ namespace PirateGame.Shipwright
                 handR.bone.localPosition=restHandR;
             }
             if(uniform && action is TaskAtSea.Stunned or TaskAtSea.Cheer) weapon=Item.Empty;
-            bool armed=weapon==Item.Musket && action!=TaskAtSea.Cheer;
+            bool armed=Stack.IsMusket(weapon) && action!=TaskAtSea.Cheer;
             if(uniform) BeginWatchPose(weapon);
             shortGrip=0;
             bool working=action==TaskAtSea.Gun && load.Side!=0;
@@ -955,7 +955,7 @@ namespace PirateGame.Shipwright
             twist=Mathf.Lerp(twist,(24-39*upright)*TriggerSide,workingStock);
             // A one-handed shot leads with the firing shoulder. The musket
             // instead needs the support shoulder forward under the stock.
-            float shootingTurn=uniform && weapon==Item.Flintlock ? -14 : 49*TriggerSide;
+            float shootingTurn=uniform && Stack.IsFirearm(weapon) && !Stack.IsMusket(weapon) ? -14 : 49*TriggerSide;
             chest.Turn(Mathf.Lerp(lean,6-7*recoil,shoulder)+8*shrug+5*workingStock+6*tamp,Mathf.Lerp(twist,shootingTurn,shoulder)-13*hitSide*shrug,
                 (5*StrapCrouch-7)*rock+7*bail+6*fetch+5*stun*sway+(timber ? -.18f : .14f)*glance-9*kick+16*hitSide*shrug+(4*shoulder+3*upright)*-TriggerSide);
             neck.Turn(-wave-3*bounce-6*repair+8*bail-14*gun-8*aim+48*kick+21*fetch+
