@@ -51,7 +51,7 @@ namespace PirateGame.Shipwright
         int Stride => hiring ? 111 : 76;
 
         public bool OverModel(float x,float y) =>
-            !ManagingShips && !Outfitting && Inside(x,y,Camera.Left,Camera.Top,Camera.Width,Camera.Height);
+            !FriendsOpen && !ManagingShips && !Outfitting && Inside(x,y,Camera.Left,Camera.Top,Camera.Width,Camera.Height);
 
         int CrewHit(float x,float y)
         {

@@ -8,7 +8,7 @@
 | 4–6 | Seasoned | Fine | 38 / 50 / 64 | 29 / 48 / 62 |
 | 7–9 | Veteran | Officer | 76 / 94 / 118 | 76 / 94 / 118 |
 
-**Try a boarding.** Launch with `-solo -boardingDrill`. Press G for the two hires to rig the crossing. Draw your cutlass with 5. Watch the kneeling fire, rush and guards falling back to reload. An enemy pressed while loading can abandon the cartridge and return to melee. Try `-solo -rifleFireDrill` for a moving pass.
+**Try a boarding.** Launch with `-solo -boardingDrill`. Press G for the four hires to rig the Black Kite's two planks. Draw your cutlass with 5. Watch the kneeling fire, rush and guards falling back to reload. An enemy pressed while loading can abandon the cartridge and return to melee. Try `-solo -rifleFireDrill` for a moving pass.
 
 **Inspect the art.** Launch with `-solo -watchDrill`. The four roles cycle from kneeling to aimed fire, loading, a melee exchange and a second draw. The drill uses the deck actors with scripted timestamps on the Jackal. It does no damage. Each pass advances one grade and the next fleet follows Officer.
 

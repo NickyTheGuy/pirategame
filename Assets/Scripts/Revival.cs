@@ -65,6 +65,7 @@ namespace PirateGame
 
         Casualty FindPatient(ulong helper,Vector3 from,Vector3 look,ulong current=0)
         {
+            if(fight.Routed) return default;
             bool doctor=look==Vector3.zero;
             var eye=crew.TryGetValue(helper,out var player) ? player.Pose.Eye : from+Vector3.up*EyeHeight;
             float best=doctor ? float.PositiveInfinity : .40f*.40f;

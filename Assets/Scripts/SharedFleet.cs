@@ -1,0 +1,300 @@
+using System;
+using System.Collections.Generic;
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        const string Stations="company.stations", Embarked="company.aboard", Nearby="company.nearby";
+        const string Profile="company.profile", Social="company.social", Contacts="company.contacts";
+        // Original automated fixtures start on a specific ship with assigned stations.
+        static bool LegacyServer => Array.Exists(Environment.GetCommandLineArgs(),a=>a is
+            "-anchorTest" or "-boardingTest" or "-broadsideTest" or "-cannonTest" or "-clothingTest" or
+            "-crewTest" or "-crouchTest" or "-cutlassTest" or "-damageTest" or "-deliveryTest" or
+            "-fleetTest" or "-healthTest" or "-helmTest" or "-inventoryTest" or "-lootTest" or
+            "-musketTest" or "-pairedBoardingTest" or "-patrolTest" or "-pistolTest" or "-reviveTest" or
+            "-rifleFireTest" or "-riflemanTest" or "-sailTest" or "-soloBoardingTest" or "-splinterTest" or
+            "-sprintTest" or "-strapTest" or "-walkTest" or "-wardrobeTest" or "-warshipTest");
+        SharedOcean ocean;
+        bool serverBoat,leadShip=true;
+        int deckRevision;
+        ulong owner;
+        internal bool IsCaptain => solo || owner==LocalId;
+        Scene shotScene;
+        JackalTarget target;
+        Vector2[] shape;
+
+        void ToCrew(string message,FastBufferWriter data,NetworkDelivery delivery)
+        {
+            foreach(var id in crew.Keys) network.CustomMessagingManager.SendNamedMessage(message,id,data,delivery);
+        }
+
+        // Even a full 38-hand watch and the largest battery use datagrams below 1200 bytes.
+        void SendStations<T>(T[] items,bool hires) where T:unmanaged,INetworkSerializeByMemcpy
+        {
+            int capacity=(1200-13)/FastBufferWriter.GetWriteSize<T>();
+            for(int start=0;start<items.Length;start+=capacity)
+            {
+                using var w=new FastBufferWriter(1200,Allocator.Temp);
+                int count=Math.Min(capacity,items.Length-start);
+                w.WriteValueSafe(deckRevision);
+                w.WriteValueSafe(hires);
+                w.WriteValueSafe(start);
+                w.WriteValueSafe(count);
+                for(int i=start;i<start+count;i++) w.WriteValueSafe(items[i]);
+                ToCrew(Stations,w,NetworkDelivery.UnreliableSequenced);
+            }
+        }
+
+        void ReceiveStations(ulong sender,FastBufferReader r)
+        {
+            if(!Playing || solo || sender!=NetworkManager.ServerClientId) return;
+            r.ReadValueSafe(out int revision);
+            if(revision!=deckRevision) return;
+            r.ReadValueSafe(out bool hires);
+            r.ReadValueSafe(out int start);
+            r.ReadValueSafe(out int count);
+            if(start<0 || count<1 || start+count>(hires ? Watch.Poses.Length : Battery.Guns.Length)) return;
+            for(int i=start;i<start+count;i++)
+                if(hires) r.ReadValueSafe(out Watch.Poses[i]);
+                else r.ReadValueSafe(out Battery.Guns[i]);
+        }
+
+        void RegisterFleetClient()
+        {
+            var bus=network.CustomMessagingManager;
+            bus.RegisterNamedMessageHandler(Stations,ReceiveStations);
+            bus.RegisterNamedMessageHandler(Embarked,ReceiveShip);
+            bus.RegisterNamedMessageHandler(Nearby,ReceiveNearby);
+            bus.RegisterNamedMessageHandler(Profile,Identify);
+            bus.RegisterNamedMessageHandler(Contacts,ReadFriends);
+        }
+
+        void CloseBoat()
+        {
+            target?.Close();
+            if(shotScene.IsValid() && shotScene.isLoaded) SceneManager.UnloadSceneAsync(shotScene);
+        }
+
+        void Activate() => Range.UseHull(target);
+
+        void ChangeVessel(int tier)
+        {
+            Activate();
+            if(BoardingActive) CastOff();
+            foreach(var pair in crew) ReleaseSailor(pair.Key,pair.Value);
+            Transfer(tier==1 ? null : PirateHull.At(tier));
+            shape=PatrolRange.Shape(Vessel);
+            deckWalk=OnJackal ? null : new PirateWalk(Vessel,null,Outfit);
+            foreach(var pair in crew)
+            {
+                var p=pair.Value;
+                var health=p.Health;
+                Respawn(pair.Key,p);
+                p.Health=health;
+            }
+        }
+
+        // Send the deck identity before inventories, cuts or any new station assignments.
+        void Announce(int revision,ulong departed=0)
+        {
+            deckRevision=revision;
+            sentRevision=0;
+            nextSend=nextRoster=0;
+            using var w=new FastBufferWriter(32,Allocator.Temp);
+            w.WriteValueSafe(revision);
+            w.WriteValueSafe(owner);
+            w.WriteValueSafe(PirateTier);
+            w.WriteValueSafe(departed);
+            foreach(var p in crew.Values)
+            {
+                p.SentBag=p.SentChest=p.SentCargo=-1;
+            }
+            ToCrew(Embarked,w,NetworkDelivery.ReliableFragmentedSequenced);
+        }
+
+        void ReceiveShip(ulong sender,FastBufferReader r)
+        {
+            if(solo || sender!=NetworkManager.ServerClientId) return;
+            r.ReadValueSafe(out int revision);
+            r.ReadValueSafe(out ulong captain);
+            r.ReadValueSafe(out int tier);
+            r.ReadValueSafe(out ulong departed);
+            if(tier<1 || tier>9) return;
+            deckRevision=revision;
+            if(captain==owner && tier==PirateTier)
+            {
+                if(departed!=0 && crew.Remove(departed,out var former))
+                {
+                    former.Display?.Dispose();
+                    if(former.Model) Destroy(former.Model.gameObject);
+                }
+                return;
+            }
+            // Drop the previous crew's private inventories and damage history.
+            foreach(var p in crew.Values)
+            {
+                p.Display?.Dispose();
+                if(p.Model) Destroy(p.Model.gameObject);
+            }
+            crew.Clear();
+            owner=captain;
+            if(Shipyard) Shipyard.ResetVoyage();
+            if(InventoryOpen) CloseInventory();
+            ResetInventory();
+            ClearShips();
+            cargo.Reset();
+            HideCargo();
+            fight=default;
+            crossing=default;
+            sailing=new Sailing();
+            Hull=new HullDamage();
+            Battery=new GunBattery(Range);
+            ResetHands();
+            ConfigureBoarding(null);
+            if(tier>1) Transfer(PirateHull.At(tier));
+            else
+            {
+                if(view)
+                {
+                    view.FitHull(null);
+                    GetComponent<GunView>().SwitchBattery();
+                }
+                Range.JackalHull.Change(null,null);
+            }
+            aligned=chase=false;
+            command=default;
+            pitch=StartPitch;
+            nextSend=0;
+            RemoveNeighbour(captain);
+        }
+
+        sealed class Neighbour : IDisposable
+        {
+            internal DockModel Model;
+            internal Transform Root;
+            internal Sailing.State State;
+            internal int Tier;
+            internal float At;
+            internal readonly List<PirateModel> Players=new();
+            internal void SetHull(int tier,Transform parent,DeckView view)
+            {
+                Tier=tier;
+                if(tier==1)
+                {
+                    Root=new GameObject("Red Jackal").transform;
+                    Root.SetParent(parent,false);
+                    var model=ShipFittings.Jackal();
+                    model.SetParent(Root,false);
+                    foreach(var renderer in model.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        var paints=renderer.sharedMaterials;
+                        for(int i=0;i<paints.Length;i++) paints[i]=view.ShipPaint(paints[i],ShipFinish.IsGun(renderer.name));
+                        renderer.sharedMaterials=paints;
+                    }
+                }
+                else
+                {
+                    Model=new DockModel(PirateHull.At(tier).title,DockModel.Unpack(DockModel.Source("P"+tier)),parent);
+                    Root=Model.Root;
+                    Model.Cloth(new FleetFit(PirateHull.At(tier)));
+                }
+            }
+            public void Dispose()
+            {
+                if(Model!=null) Model.Dispose();
+                else if(Root) UnityEngine.Object.Destroy(Root.gameObject);
+            }
+        }
+
+        readonly Dictionary<ulong,Neighbour> neighbours=new();
+        readonly List<ulong> stale=new();
+
+        void RemoveNeighbour(ulong id)
+        {
+            if(neighbours.Remove(id,out var n)) n.Dispose();
+        }
+
+        void BroadcastPosition(DeckSession viewer)
+        {
+            using var w=new FastBufferWriter(1200,Allocator.Temp);
+            w.WriteValueSafe(owner);
+            w.WriteValueSafe(PirateTier);
+            w.WriteValueSafe(sailing.Ship);
+            w.WriteValueSafe(crew.Count);
+            foreach(var pair in crew)
+            {
+                w.WriteValueSafe(pair.Key);
+                w.WriteValueSafe(pair.Value.Pose.Feet);
+                w.WriteValueSafe(pair.Value.Pose.Yaw);
+            }
+            viewer.ToCrew(Nearby,w,NetworkDelivery.UnreliableSequenced);
+        }
+
+        void ReceiveNearby(ulong sender,FastBufferReader r)
+        {
+            if(!Playing || solo || sender!=NetworkManager.ServerClientId) return;
+            r.ReadValueSafe(out ulong id);
+            if(id==owner) return;
+            r.ReadValueSafe(out int tier);
+            r.ReadValueSafe(out Sailing.State state);
+            r.ReadValueSafe(out int count);
+            if(!neighbours.TryGetValue(id,out var n) || n.Tier!=tier)
+            {
+                RemoveNeighbour(id);
+                neighbours[id]=n=new Neighbour { Tier=tier };
+                if(view) n.SetHull(tier,transform,view);
+            }
+            n.State=state;
+            n.At=Time.unscaledTime;
+            if(!view) return;
+            for(int i=0;i<count;i++)
+            {
+                r.ReadValueSafe(out ulong who);
+                r.ReadValueSafe(out Vector3 at);
+                r.ReadValueSafe(out float yaw);
+                if(n.Players.Count<=i) n.Players.Add(new PirateModel(PirateModel.Player,n.Root,(int)who));
+                var model=n.Players[i];
+                model.Root.gameObject.SetActive(true);
+                model.Root.SetLocalPositionAndRotation(at,Quaternion.Euler(0,yaw,0));
+                model.MovePlayer(Vector3.zero,false);
+            }
+            for(int i=count;i<n.Players.Count;i++) n.Players[i].Root.gameObject.SetActive(false);
+        }
+
+        void ShowCompany()
+        {
+            stale.Clear();
+            foreach(var pair in neighbours)
+            {
+                var n=pair.Value;
+                float age=Time.unscaledTime-n.At;
+                if(age>2) { stale.Add(pair.Key); continue; }
+                var ship=n.State;
+                float dt=Mathf.Min(age,.15f);
+                ship.Position+=PatrolBrig.Forward(ship.Heading)*ship.Speed*dt;
+                ship.Heading+=ship.TurnRate*dt;
+                ship.Motion.x+=n.Model==null ? 0 : Ocean.Level-n.Model.Waterline;
+                var frame=new Ocean.Frame(ship);
+                n.Root.SetPositionAndRotation(Sea.ToDeck(frame.Origin),Quaternion.Inverse(Sea.Rotation)*frame.Rotation);
+            }
+            foreach(var id in stale) RemoveNeighbour(id);
+        }
+
+        void ClearCompany()
+        {
+            foreach(var n in neighbours.Values) n.Dispose();
+            neighbours.Clear();
+            owner=0;
+            deckRevision=0;
+            friendCode=0;
+            friends.Clear();
+        }
+    }
+}

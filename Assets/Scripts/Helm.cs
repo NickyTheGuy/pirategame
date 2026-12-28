@@ -26,7 +26,7 @@ namespace PirateGame
             get
             {
                 var ship=sailing.Ship;
-                if(!OnJackal && view) ship.Motion.x+=view.WaterlineOffset;
+                if(!OnJackal) ship.Motion.x+=ShipWaterline;
                 return new Ocean.Frame(ship);
             }
         }

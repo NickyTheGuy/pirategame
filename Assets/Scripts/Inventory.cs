@@ -381,6 +381,23 @@ namespace PirateGame
             return true;
         }
 
+        // Only weapons, wearable kit, ammunition and repair stores survive ransom.
+        internal bool ForfeitLoot()
+        {
+            bool changed=false;
+            for(int i=0;i<slots.Length;i++)
+            {
+                var stack=slots[i];
+                if(stack.Empty || Stack.IsWeapon(stack.Kind) || stack.Garment || stack.Fit==Storage.Accessory ||
+                    stack.Kind is Item.Cannonball or Item.MusketAmmo or
+                    Item.PistolAmmo or Item.Planks or Item.Linen) continue;
+                slots[i]=default;
+                changed=true;
+            }
+            if(changed) Revision++;
+            return changed;
+        }
+
         internal void SetSpent(int key,bool spent)
         {
             slots[key]=new Stack(slots[key].Kind,1,spent);

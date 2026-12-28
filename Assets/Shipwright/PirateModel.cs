@@ -943,7 +943,7 @@ namespace PirateGame.Shipwright
             float moving=Mathf.Max(walk,Mathf.Max(stride,sideStep));
             Step(legL,kneeL,shoeL,phase,drop,back-lead,moving,(.047f-shift)*handling+stance,direction,cross);
             Step(legR,kneeR,shoeR,Mathf.Repeat(phase+.5f,1),drop,back+lead,moving,(-.047f-shift)*handling-stance,direction,cross);
-            if(kneel>0) KneelingStance(kneel);
+            if(kneel>0) KneelingStance(kneel,action==TaskAtSea.Surrender);
 
             float sprint=run*walk;
             float lean=1.8f+wave+walk*4+sprint*11+bounce*3+stairs*6+repair*(26+10*strike)+bail*(11+40*scoop)+

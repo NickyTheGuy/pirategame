@@ -129,6 +129,15 @@ namespace PirateGame
             direction=new Vector2(travel.x,travel.z).normalized;
         }
 
+        // Surrender ends any stagger or shove without healing the survivor.
+        internal void StandDown()
+        {
+            if(Dead) return;
+            wounds&=DamageMask;
+            Remaining=0;
+            direction=default;
+        }
+
         internal void Revive()
         {
             if(!Dead) return;

@@ -103,6 +103,20 @@ namespace PirateGame.Shipwright
         public int Limit { get; private set; }=Capacity;
         readonly List<Hand> reserve=new();
         internal int Reserve => reserve.Count;
+        internal void TransferOrders(ulong id,ulong captain)
+        {
+            foreach(var hand in roster) if(hand.Owner==id) hand.Owner=captain;
+            foreach(var hand in reserve) if(hand.Owner==id) hand.Owner=captain;
+            Revision++;
+        }
+
+        internal void ForfeitLoot()
+        {
+            bool changed=false;
+            foreach(var hand in roster) changed|=hand.Bag.ForfeitLoot();
+            foreach(var hand in reserve) changed|=hand.Bag.ForfeitLoot();
+            if(changed) Revision++;
+        }
         internal void Embark(int limit)
         {
             Limit=limit;

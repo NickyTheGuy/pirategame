@@ -112,6 +112,18 @@ namespace PirateGame.Shipwright
             return true;
         }
 
+        internal void ForfeitLoot()
+        {
+            // Preserve source history so paid cargo cannot appear a second time.
+            for(int i=Items.Count-1;i>=0;i--)
+            {
+                var box=Items[i];
+                if(!box.Home || !box.Contents.ForfeitLoot()) continue;
+                box.Data.Revision=++Revision;
+                if(box.Empty) Items.RemoveAt(i);
+            }
+        }
+
         internal void Release()
         {
             Items.RemoveAll(p=>!p.Home || p.Data.Place is Stowage.Plank or Stowage.Foreign);

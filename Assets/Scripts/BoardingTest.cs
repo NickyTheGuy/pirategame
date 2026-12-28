@@ -64,8 +64,14 @@ namespace PirateGame
             if(!solo) SendRoster();
         }
 
-        // Only the authority stages the ships and the last casualties. Clients
-        // submit real orders and check the replicated phases and surviving crews.
+        // Legacy drills exercise the original single plank geometry in isolation.
+        // A player order must still fail even at the correct rack with two hires.
+        bool FixtureGrapple(ulong id)
+        {
+            Verify(OnJackal && !ApplyGrapple(id,false),"starter cannot issue a grapple order");
+            return ResolveGrapple(id,false);
+        }
+
         void StageBoarding()
         {
             if(crew.Count<(solo ? 1 : 2)) return;
@@ -77,6 +83,8 @@ namespace PirateGame
                 Verify(Boarding.Find(sailing.Ship,Range,out var target) && target.Ship==0 && target.Side==1,"starboard reach");
                 trialStep++;
             }
+            if(trialStep==1 && trialClock>1.1f && !fight.Active)
+                Verify(FixtureGrapple(1),"single plank drill");
             if(trialStep==1 && fight.Active)
             {
                 Verify(!ApplyGrapple(fight.Captain,false),"duplicate grapple");
@@ -147,14 +155,13 @@ namespace PirateGame
             {
                 ulong captain=0;
                 foreach(var pair in crew) { captain=pair.Key; break; }
-                Verify(ApplyGrapple(captain,false),"repeat boarding");
-                foreach(var sailor in crew.Values) sailor.Health.Damage(100);
+                Verify(FixtureGrapple(captain),"repeat boarding");
                 trialStep++;
                 trialClock=0;
             }
             if(trialStep==5 && trialClock>11 && fight.Bridged)
             {
-                foreach(var sailor in crew.Values) Verify(sailor.Health.Dead,"players remain down");
+                foreach(var sailor in crew.Values) sailor.Health.Damage(100);
                 for(int i=0;i<2;i++) Watch.Poses[i].Health.Damage(100);
                 trialStep++;
             }
@@ -172,8 +179,7 @@ namespace PirateGame
             if(!solo) SendRoster();
         }
 
-        // One human gives a real G order. A second client observes the
-        // same pair of casts and checks both sets of hands against the plank.
+        // Both observers check the same pair of casts against the plank.
         IEnumerator PairedBoardingTrial()
         {
             if(solo) SetPairedDrill(crew[LocalId]);
@@ -192,7 +198,7 @@ namespace PirateGame
             using var mix=clip ? new CannonPlaytest.Mix("Pair") : null;
             var end=view ? new WaitForEndOfFrame() : null;
             int frame=0,casts=0;
-            bool ordered=false,gripped=false,carried=false,hauled=false;
+            bool gripped=false,carried=false,hauled=false;
             float deadline=Time.realtimeSinceStartup+(clip ? 280 : 48);
             var last=Phase.Free;
             var plank=view ? view.Ship.Find("Boarding gear/Boarding plank") : null;
@@ -205,12 +211,6 @@ namespace PirateGame
                     if(sailing.Ship.Seconds>.42f) view.Capture($"Film/Frame{frame++:0000}");
                 }
                 if(!crew.TryGetValue(1,out var captain)) continue;
-                if(operatorView && !ordered && sailing.Ship.Seconds>1 && InRangeSide==drillSide &&
-                    captain.Pose.Feet.x*drillSide>1.4f && CrewReady && WatchReady(0))
-                {
-                    OrderGrapple();
-                    ordered=true;
-                }
                 if(last!=fight.Stage)
                 {
                     last=fight.Stage;
@@ -276,7 +276,7 @@ namespace PirateGame
                 Range.Brigs[ship].Position=new Vector2(13.4f,-1);
             }
             var captain=crew[LocalId];
-            Verify(ApplyGrapple(LocalId,false) && fight.Ship==ship,"start tactical boarding");
+            Verify(FixtureGrapple(LocalId) && fight.Ship==ship,"start tactical boarding");
             for(int n=0;n<1200 && !fight.Bridged;n++) Simulate(.02f);
             Verify(fight.Bridged,"tactical crossing opens");
             captain.Pose.Feet=new Vector3(1.18f,0,Boarding.Lane);
@@ -373,7 +373,7 @@ namespace PirateGame
                         CrewPlaytest.Picture(view,"Hatch",new Vector3(-1.53f,1.87f,1.72f),new Vector3(0,.02f,1.91f));
                         CrewPlaytest.Picture(view,"Steps",new Vector3(1.11f,1.78f,3.22f),new Vector3(2.02f,.57f,1.23f));
                     }
-                    if(LocalId==1) OrderGrapple();
+                    Verify(InRangeSide==0,"no starter ship boarding prompt");
                 }
                 if(view && ordered)
                 {
@@ -510,7 +510,7 @@ namespace PirateGame
                     var span=new BoardingDeck(fight,AuthorityFrame,Range.Brigs[fight.Ship]);
                     CrewPlaytest.Picture(view,"Defeat",span.Here(new Vector3(-6.5f,3.3f,2.1f)),span.Here(new Vector3(0,1,2.1f)));
                 }
-                if(lost && !fight.Active && LocalHealth.Dead)
+                if(lost && !fight.Active && !LocalHealth.Dead)
                 {
                     Verify(won && cast && haul && lifted && lay && storm && (!view || port),"full sequence");
                     Debug.Log($"Boarding perimeter {ready}, musket fire {volley}, rose {stood}, charged {rush}");
@@ -522,7 +522,7 @@ namespace PirateGame
                         Verify((pistolHands&bladeHands)!=0,"a firing guard switched to melee");
                     }
                     Verify(worstGap<.04f,"crew's hands on the plank");
-                    Debug.Log("Boarding test passed, both hooks, tow, crossing, victory, release, port reversal, defeat and persistent casualties");
+                    Debug.Log("Boarding test passed, both hooks, tow, crossing, victory, release, port reversal, defeat and ransom");
                     Application.Quit();
                     yield break;
                 }
@@ -647,9 +647,9 @@ namespace PirateGame
             Watch.Sync(Hands,Battery,Hull);
             var healthy=Watch.Poses[0].Health;
             Watch.Poses[0].Health.Damage(100);
-            Verify(!ApplyGrapple(LocalId,false),"a dead hire cannot take a chain");
+            Verify(!FixtureGrapple(LocalId),"a dead hire cannot take a chain");
             Watch.Poses[0].Health=healthy;
-            Verify(ApplyGrapple(LocalId,false),"pair order at forward port rack");
+            Verify(FixtureGrapple(LocalId),"pair order at forward port rack");
             for(int i=0;i<400 && !fight.Caught;i++) Simulate(.02f);
             Verify(fight.Caught && WorkingCaptain(LocalId) && fight.CaptainPost==1 &&
                 Watch.Poses[0].Feet==fight.Station(0),"forward captain shares both throws with aft hire");
@@ -658,9 +658,9 @@ namespace PirateGame
             Verify(!fight.Active && !StationLocked && sailor.Motion.Blocked!=null,"interrupted captain released");
             Range.Reset();
             Range.Brigs[0].Position=new Vector2(12,0);
-            Verify(!ApplyGrapple(LocalId,false),"wrong rail with one hire");
+            Verify(!FixtureGrapple(LocalId),"wrong rail with one hire");
             sailor.Pose.Feet=new Vector3(1.72f,0,Boarding.Post(0));
-            Verify(ApplyGrapple(LocalId,false),"paired grapple at rack");
+            Verify(FixtureGrapple(LocalId),"paired grapple at rack");
             Verify(!ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Select,Slot=-1}),"occupied hands");
             for(int i=0;i<1100 && !fight.Bridged;i++) Simulate(.02f);
             Verify(fight.Bridged && fight.Caught && !WorkingCaptain(LocalId),"paired crossing");
@@ -669,6 +669,7 @@ namespace PirateGame
             // Use the normal equipment and cutlass trace against the last defender.
             var guards=Range.Watch[0];
             for(int i=0;i<guards.Length;i++) guards[i].Health.Damage(i==2 ? 75 : 100);
+            BeginMorale(guards);
             Verify(ApplyFirearm(LocalId,new FirearmInput {Action=FirearmAction.Select,Slot=Inventory.Melee}),"draw cutlass");
             sailor.Input.Move=Vector2.up;
             sailor.Input.Yaw=90;
@@ -695,10 +696,10 @@ namespace PirateGame
             Range.Brigs[0].Position=sailing.Ship.Position+new Vector2(-13,0);
             sailor.Pose.Feet=HelmStance;
             ApplyHelm(LocalId,new Sailing.Request { Order=Sailing.Order.Take,Turn=sailing.Ship.Turn });
-            Verify(Piloting && !ApplyGrapple(LocalId,false) && Piloting,"one hire needs a captain at a rack");
+            Verify(Piloting && !FixtureGrapple(LocalId) && Piloting,"one hire needs a captain at a rack");
             ReleaseSailor(LocalId,sailor);
             sailor.Pose.Feet=new Vector3(-1.72f,0,Boarding.Post(0));
-            Verify(ApplyGrapple(LocalId,false),"pair order before flooding");
+            Verify(FixtureGrapple(LocalId),"pair order before flooding");
             ApplyGun(LocalId,new GunBattery.Request { Index=2,Kind=GunBattery.Action.Take,Turn=Battery.Guns[2].Turn });
             Verify(Battery.Held(LocalId)<0,"cannot take cannon during boarding");
             bool both=false,working=false;
@@ -727,7 +728,7 @@ namespace PirateGame
             var second=Watch.Poses[1];
             Watch.Poses[0].Health.Damage(100);
             sailor.Pose.Feet=new Vector3(-1.72f,0,Boarding.Post(1));
-            Verify(ApplyGrapple(LocalId,false) && fight.HirePost(1)==0,"second berth takes the aft chain");
+            Verify(FixtureGrapple(LocalId) && fight.HirePost(1)==0,"second berth takes the aft chain");
             for(int i=0;i<550 && fight.Stage!=Phase.Lay;i++) Simulate(.02f);
             Verify(fight.Stage==Phase.Lay && WorkingCaptain(LocalId),"surviving hire reaches paired lift");
             Watch.Poses[1].Health.Damage(100);
@@ -737,7 +738,7 @@ namespace PirateGame
             Watch.Poses[1]=second;
             sailor.Pose.Feet=HelmStance;
             ApplyHelm(LocalId,new Sailing.Request { Order=Sailing.Order.Take,Turn=sailing.Ship.Turn });
-            Verify(Piloting && ApplyGrapple(LocalId,false) && !Piloting && !WorkingCaptain(LocalId),
+            Verify(Piloting && FixtureGrapple(LocalId) && !Piloting && !WorkingCaptain(LocalId),
                 "two hires take both chains from a helm order");
             CastOff();
             for(int tier=0;tier<3;tier++) CheckMovingGrapple(tier);
@@ -759,7 +760,7 @@ namespace PirateGame
             sailing.Ship.Speed=3;
             Simulate(.02f);
             int ship=2*tier+1;
-            Verify(ApplyGrapple(LocalId,false) && fight.Ship==ship,"moving target "+ship);
+            Verify(FixtureGrapple(LocalId) && fight.Ship==ship,"moving target "+ship);
             var anchor=Range.Brigs[ship].Position;
             var start=Range.Watch[ship][1].Feet;
             Simulate(.02f);

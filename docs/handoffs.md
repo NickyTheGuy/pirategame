@@ -4,6 +4,12 @@ Read the [crew guide](crew.md) and the assigned brief. The [Red Jackal](red-jack
 
 Start follow-up work from updated `main`. Before merging, verify the pull request's **base** is `main`. Merging into a feature branch after its original pull request landed leaves the new work off `main`.
 
+## Boarding morale and shared voyages · 28 December 2026
+
+Continue on `codex/boarding-morale`. The director chose a T1 start for everyone, T2+ boarding, free hull selection for testing, mutual friend codes and captain invitations in one shared ocean. [Shared voyages](shared-voyages.md) covers joining and testing. [Boarding](boarding.md#morale) covers casualty-only morale, rescue, retreat and ransom. Normal rum rescues remain available until retreat. All lost boardings cost loot, even if the player escapes.
+
+The 60% break point and double captain loss are first-pass tuning. The director should judge the time to beat the last hire home. The two bars are opt-in for testing. Gradual crew behavior cues and future purchase locks remain design work. Two local clients cover sailing, fleet selection, crew changes and boarding outcomes. Larger groups and separate physical machines still need playtesting.
+
 ## Spyglass · 28 December 2026
 
 On `codex/spyglass`, choose **1**, turn left toward the anchored ships and hold **right click**. Release halfway and raise again. Try **I** or switch to **2** during the lift. The hand, field of view and reticle should return to normal. This is a local first-person effect. It makes no changes to spotting, crew messages or enemy reactions.

@@ -198,7 +198,7 @@ namespace PirateGame
             {
                 using var w=new FastBufferWriter(FastBufferWriter.GetWriteSize<Discharge>(),Allocator.Temp);
                 w.WriteValueSafe(shot);
-                network.CustomMessagingManager.SendNamedMessageToAll(FirearmReport,w,NetworkDelivery.ReliableSequenced);
+                ToCrew(FirearmReport,w,NetworkDelivery.ReliableSequenced);
             }
         }
 

@@ -74,7 +74,10 @@ namespace PirateGame
 
         void OnGUI()
         {
-            if(!Playing || !solo || InMenu || Shipyard.IsOpen || UsingSpyglass || Time.unscaledTime>=hintUntil) return;
+            if(!view || !Playing || InMenu || Shipyard.IsOpen || UsingSpyglass || Hull.Lost) return;
+            if(showMorale)
+                DrawMorale();
+            if(Time.unscaledTime>=hintUntil) return;
             float w=Mathf.Min(Screen.width-12,560);
             GUI.Box(new Rect((Screen.width-w)*.5f,Screen.height-96,w,34),grappleHint);
         }

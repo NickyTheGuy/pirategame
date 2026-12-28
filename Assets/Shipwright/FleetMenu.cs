@@ -6,8 +6,8 @@ namespace PirateGame.Shipwright
     {
         const int FleetTab=500, FirstCard=501;
         readonly DeckSession session;
-        bool CanChoose => session!=null && !Shared;
-        bool Away => CanChoose && !session.OnJackal;
+        bool CanChoose => session!=null && session.IsCaptain;
+        bool Away => CanChoose && !Shared && !session.OnJackal;
         internal bool ManagingShips { get; private set; }
         internal static int CardLeft(int i) => 26+i%3*440;
         internal static int CardTop(int i) => 166+i/3*211;
@@ -27,7 +27,9 @@ namespace PirateGame.Shipwright
             c.Text(922,45,25,current.title,Ink,true,false,true);
             c.Box(0,94,Width,Height-94,Paper);
             c.Text(28,129,32,"Pirate ships",Ink,true,false,true);
-            c.Text(268,131,18,"Choose a ship to board it here, on your current heading.",Muted);
+            string warning=Shared ? session.socialError : null;
+            c.Text(268,131,18,string.IsNullOrEmpty(warning) ?
+                "Choose a ship to board it here, on your current heading." : warning,Muted);
             c.Text(942,131,16,"Hires travel with you. Extras stay in reserve.",Gold,true);
             for(int i=0;i<9;i++)
             {
@@ -44,7 +46,7 @@ namespace PirateGame.Shipwright
                 c.Line(left,y+100,x+407,y+100,1,Edge);
                 c.Text(left,y+117,16,ship.length.ToString("0.#",CultureInfo.InvariantCulture)+" m    /    "+
                     ship.speed.ToString("0.#",CultureInfo.InvariantCulture)+" m/s",Ink,true);
-                c.Text(left,y+140,15,ship.Planks+(ship.Planks==1 ? " plank" : " planks")+"   /   "+2*ship.Planks+" carriers",Muted,true);
+                c.Text(left,y+140,15,i==0 ? "Boarding starts at T2" : ship.Planks+" planks   /   "+2*ship.Planks+" carriers",Muted,true);
                 c.Text(left,y+174,17,aboard ? "CURRENT SHIP" : "Board ship  ›",aboard ? Mint : Gold,true);
             }
         }

@@ -26,10 +26,12 @@ namespace PirateGame
             var root = new GameObject("Voyage Connection");
             root.SetActive(false);
             var transport = root.AddComponent<UnityTransport>();
+            // Multiple full watches may send snapshots in the same fixed update.
+            transport.MaxPacketQueueSize=1024;
             var manager = root.AddComponent<NetworkManager>();
             // The duel has its own snapshots. Voyages include equipment and commissioned patrols.
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport,
-                ProtocolVersion = DeckSession.DuelMode ? Duel.Revision : (ushort)46, EnableSceneManagement = false };
+                ProtocolVersion = DeckSession.DuelMode ? Duel.Revision : (ushort)50, EnableSceneManagement = false };
             root.AddComponent<VoyageConnection>().network = manager;
             root.SetActive(true);
         }

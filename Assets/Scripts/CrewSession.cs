@@ -67,7 +67,7 @@ namespace PirateGame.Shipwright
         {
             r.ReadValueSafe(out int revision);
             r.ReadValueSafe(out int n);
-            if(n<0 || n>Capacity) return;
+            if(n<0 || n>Limit) return;
             Revision=revision;
             Mate=null;
             for(int i=0;i<offers.Length+n;i++)
@@ -174,11 +174,12 @@ namespace PirateGame
         {
             foreach(var id in crew.Keys)
             {
-                using var w=new FastBufferWriter(321+Crew.Capacity*(12+3*Inventory.Personal),Allocator.Temp);
+                using var w=new FastBufferWriter(321+Hands.Limit*(48+3*Inventory.Personal),Allocator.Temp);
+                w.WriteValueSafe(deckRevision);
                 Hands.Write(w,id);
                 // Optional trailing field for the read-only Knockback setting.
                 w.WriteValueSafe(Melee.Knockback);
-                network.CustomMessagingManager.SendNamedMessage(Manifest,id,w,NetworkDelivery.ReliableSequenced);
+                network.CustomMessagingManager.SendNamedMessage(Manifest,id,w,NetworkDelivery.ReliableFragmentedSequenced);
             }
             nextRoster=Time.fixedTime+1;
         }
@@ -186,6 +187,8 @@ namespace PirateGame
         void ReadRoster(ulong sender, FastBufferReader reader)
         {
             if(solo || sender!=NetworkManager.ServerClientId) return;
+            reader.ReadValueSafe(out int revision);
+            if(revision!=deckRevision) return;
             int old=Hands.Revision;
             Hands.Read(reader,LocalId);
             if(reader.Position < reader.Length)

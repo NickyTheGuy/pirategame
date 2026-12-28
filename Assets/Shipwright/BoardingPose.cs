@@ -205,7 +205,7 @@ namespace PirateGame.Shipwright
         }
 
         // Front foot planted, the trailing knee and boot resting on the planks.
-        void KneelingStance(float weight)
+        void KneelingStance(float weight,bool surrender)
         {
             void Turn(Joint joint,float angle,float roll=0)
             {
@@ -213,9 +213,10 @@ namespace PirateGame.Shipwright
                 joint.Turn(angle,0,roll);
                 joint.bone.localRotation=Quaternion.Slerp(before,joint.bone.localRotation,weight);
             }
-            Turn(legL,-86,9);
-            Turn(kneeL,84);
-            Turn(shoeL,2,-9);
+            // The firing stance plants one boot. A surrender puts both knees down.
+            Turn(legL,surrender ? 1 : -86,9);
+            Turn(kneeL,surrender ? 90 : 84);
+            Turn(shoeL,surrender ? -26 : 2,-9);
             Turn(legR,1,-10);
             Turn(kneeR,90);
             Turn(shoeR,-26,10);
@@ -313,7 +314,17 @@ namespace PirateGame.Shipwright
                 Reach(armL.bone,foreL.bone,handL,1,Root.TransformPoint(left),Root.rotation*Quaternion.Euler(-45,0,70),1);
                 Reach(armR.bone,foreR.bone,handR,-1,Root.TransformPoint(right),Root.rotation*Quaternion.Euler(-45,0,-70),1);
             }
-            if(task==TaskAtSea.Cheer)
+            if(task==TaskAtSea.Surrender)
+            {
+                float lift=Ease(age,0,.4f);
+                float down=Boarding.KneeDrop*Boarding.Crouch(task,age);
+                chest.Turn(9*lift+breath);
+                neck.Turn(16*lift,3*breath);
+                for(int side=-1;side<=1;side+=2)
+                    Hold(side,new(.44f*side,1.66f-down+.015f*breath,.20f),
+                        Quaternion.Euler(-163,0,side*12),.05f,lift);
+            }
+            else if(task==TaskAtSea.Cheer)
             {
                 float pump=.5f+.5f*Mathf.Sin(t*9);
                 chest.Turn(-12+7*pump,8*Mathf.Sin(t*6));

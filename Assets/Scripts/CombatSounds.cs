@@ -48,7 +48,7 @@ namespace PirateGame
             if(listener!=0)
                 network.CustomMessagingManager.SendNamedMessage(SoundMessage,listener,data,NetworkDelivery.Unreliable);
             else
-                network.CustomMessagingManager.SendNamedMessageToAll(SoundMessage,data,NetworkDelivery.ReliableSequenced);
+                ToCrew(SoundMessage,data,NetworkDelivery.ReliableSequenced);
         }
 
         void ReceiveSound(ulong sender,FastBufferReader reader)

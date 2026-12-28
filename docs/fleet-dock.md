@@ -2,7 +2,9 @@
 
 The requested layout has British T1–T9 to port and Spanish T1–T9 to starboard, starting with the smaller hulls. Each row is fixed in sea coordinates. They are exhibition models. The anchored British targets and [moving patrols](enemy-watch.md) remain separate.
 
-## Play in solo
+## Choose your ship
+
+Every voyage starts on the T1 Red Jackal. All other hulls are available for testing. In [multiplayer](shared-voyages.md), the captain chooses for the ship and everyone aboard travels together. The ship upgrade workbench remains solo-only.
 
 Open B on foot, choose **Ships**, then choose a different hull. The menu closes and you face the bow at a checked berth near the stern. The director chose to keep Ships selected when B reopens for quick comparisons. Your sea position, heading, sail order, anchor and inventory carry over. B closes the menu without changing ships. Use E at the wheel, W/S for sail, A/D to steer, 0 for the anchor and E to step away.
 
@@ -10,7 +12,7 @@ Open B on foot, choose **Ships**, then choose a different hull. The menu closes 
 
 | Tier | Ship | Cannons | Hire limit | Planks | Hires with captain | Hires without captain |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| T1 | Red Jackal | 4 | 2 | 1 | 1 | 2 |
+| T1 | Red Jackal | 4 | 2 | Locked | — | — |
 | T2 | Black Kite | 8 | 5 | 2 | 3 | 4 |
 | T3 | Needlefish | 12 | 8 | 2 | 3 | 4 |
 | T4 | Red Scorpion | 18 | 11 | 2 | 3 | 4 |
@@ -34,7 +36,7 @@ The director asked for multiple simultaneous paths and two people per plank, all
 
 After victory, descend the enemy's after stairs. Look at a crate or chest and press E to lift it. Cross back, descend your central stairs and press E beside the starboard prize rack. Look at a racked container and press E to inspect its contents. Empty crates and chests can be broken down for planks. Hired boarders also make physical trips after the cheer. Press G to recall them, then get back aboard. The plank stays out until the living party has returned. The director chose to carry secured prizes along on ship changes. All tiers retain the existing six rack spaces and two overflow spots, separate from the sea chest.
 
-These changes run in the current solo voyage. Multiplayer ship authority and saved formats are unchanged.
+The voyage authority resolves [casualties, surrender and retreat](boarding.md#morale). Losing a boarding also costs the crew its loot from earlier prizes.
 
 ## Check the result
 

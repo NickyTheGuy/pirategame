@@ -482,6 +482,7 @@ namespace PirateGame
             Vector3 point=default;
             void Consider(ulong id,Vector3 p)
             {
+                if(fight.Stage==Boarding.Phase.Retreat && !crossing.Away(p)) return;
                 if(p.y<0 && !crossing.Away(p)) return;
                 if(fight.Plan!=null && engaged && Mathf.Abs(crossing.There(p).y-crossing.There(feet).y)>1.32f) return;
                 float d=Vector3.Distance(feet,p);
