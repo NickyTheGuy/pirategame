@@ -408,7 +408,12 @@ namespace PirateGame
                     var target=Range.Brigs[0];
                     if(heldWater<0) heldWater=target.WaterLevel;
                     Verify(heldWater>0 && target.WaterLevel==heldWater && target.Flow==0,"boarded target stays level");
-                    if(Watch.Poses[0].Action==TaskAtSea.Bail && Hull.Water>0) pumping=true;
+                    if(!pumping && Watch.Poses[0].Action==TaskAtSea.Bail && Hull.Water>0)
+                    {
+                        pumping=true;
+                        if(view) CrewPlaytest.Picture(view,"PG-Test-Bailing",new Vector3(-.93f,-1,2.91f),
+                            new Vector3(-1.1f,-1.62f,1.21f));
+                    }
                     if(fight.Bridged) Verify(pumping && Hull.Water==0,"shipwright emptied the hold before crossing");
                 }
                 if(view && ordered)
@@ -440,6 +445,8 @@ namespace PirateGame
                     if(!cast && fight.Stage==Phase.Cast && fight.Clock>Boarding.Windup+.18f)
                     {
                         cast=true;
+                        if(view && boardingFlood) CrewPlaytest.Picture(view,"PG-Test-Dry",new Vector3(-.93f,-1,2.91f),
+                            new Vector3(-1.1f,-1.62f,1.21f));
                         if(view) view.Capture("ChainCast");
                     }
                     if(!haul && fight.Stage==Phase.Haul && fight.Progress>.57f)
@@ -552,7 +559,7 @@ namespace PirateGame
                     {
                         var target=Range.Brigs[0];
                         Verify(pumping && heldWater>0 && target.WaterLevel>heldWater,"target floods again after release");
-                        Debug.Log($"PG-Test shipwright drained 57.5 L, target held {heldWater:P2}, then rose to {target.WaterLevel:P2}");
+                        Debug.Log($"PG-Test crew pumped 57.5 L to zero, target held {heldWater:P2}, then rose to {target.WaterLevel:P2}");
                     }
                     Verify(won && cast && haul && lifted && lay && storm && (!view || port),"full sequence");
                     Debug.Log($"Boarding perimeter {ready}, musket fire {volley}, rose {stood}, charged {rush}");

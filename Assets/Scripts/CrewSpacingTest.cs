@@ -149,7 +149,14 @@ namespace PirateGame
             Verify(guards[j].Action==TaskAtSea.Recoil && !defence[j].Kick.Active && player.Health.HP==100 &&
                 !player.Health.Disabled,"parry stops stock damage, shove and stun");
             player.Health=default;
-            CheckDuel(j,now);
+            // The split may have picked a pistol carrier. The reload drill needs the musket.
+            CheckDuel(System.Array.FindIndex(guards,g=>g.Rifle),now);
+            Hull.ReadWater(.5f);
+            UpdateCrossing();
+            Verify(repairTeam==1 || repairTeam==2,"one hand for standing water without a leak");
+            Hull.ReadWater(0);
+            UpdateCrossing();
+            Verify(!SaveShip,"dry hold releases the repairer");
             Drill(new Vector3(.7f,0,-4.65f));
             UpdateCrossing();
             Verify(repairTeam==1 || repairTeam==2,"one hand for a single leak");
