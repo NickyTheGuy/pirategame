@@ -6,7 +6,6 @@ Shader "PirateGame/CrewWear"
         [HideInInspector] _Lids("Closed eyelids",Range(0,1))=0
         [HideInInspector] _HandSkin("Player skin",2D)="white"{}
         [HideInInspector] _MatchHands("Use player skin",Float)=0
-        [Toggle(_PORTRAIT)] _Portrait("Wardrobe portrait",Float)=0
         [MainTexture] _BaseMap("Fabric",2D)="white"{}
         [MainColor] _BaseColor("Colour",Color)=(1,1,1,1)
         _Smoothness("Smoothness",Range(0,1))=.22
@@ -28,7 +27,6 @@ Shader "PirateGame/CrewWear"
             #pragma target 3.5
             #pragma vertex CrewVertex
             #pragma fragment CrewFragment
-            #pragma shader_feature_local _PORTRAIT
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
@@ -51,24 +49,13 @@ Shader "PirateGame/CrewWear"
             {
                 data=LitPassVertex(vertex);
                 cloth=region;
-                #if defined(_PORTRAIT)
-                // The eight wardrobe heads share one rotated face island.
-                // Keep the fill away from hands, throat and the back of the head.
-                float2 orbit=(data.uv-float2(.694,.302))*float2(11.5,7.6);
-                contact=.80h*saturate(1-dot(orbit,orbit))*saturate((14-data.positionCS.w)*.1);
-                #else
                 contact=lerp(shade.r,1.0h,saturate((data.positionCS.w-12.0h)*.08h));
-                #endif
             }
 
             float _Lids;
             float _MatchHands;
             void CrewFragment(Varyings data, half contact : TEXCOORD8, half4 cloth : TEXCOORD9, out half4 colour : SV_Target0)
             {
-                #if defined(_PORTRAIT)
-                LitPassFragment(data,colour);
-                colour.rgb*=1+contact*saturate(1-2.1h*colour.r);
-                #else
                 // The nine portraits share the same eye line on the 3x3
                 // skin atlas. Fold the skin above each eye down to a curved
                 // lash line, leaving brows, sockets and spectacles in place.
@@ -91,7 +78,6 @@ Shader "PirateGame/CrewWear"
                     colour.rgb*=HandAlbedo(detail)/max(.015h,detail*_BaseColor.rgb);
                 }
                 colour.rgb=TrialColour(colour.rgb,cloth)*contact;
-                #endif
             }
             ENDHLSL
         }

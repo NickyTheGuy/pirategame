@@ -9,15 +9,6 @@ CBUFFER_START(UnityPerMaterial)
     float _Foot[16];
 CBUFFER_END
 
-half3 RigTint(half4 tint, float depth)
-{
-    // Untextured brass is the bright amber part of the fleet palette.
-    // Leave painted rails, flags, wood and distant recognition colours alone.
-    bool brass = tint.a==0 && tint.r>.90h && tint.g>.59h && tint.b<.60h;
-    half nearDeck = brass ? saturate((52-depth)/30) : 0;
-    return tint.rgb * (1 - nearDeck*half3(.18h,.24h,.12h));
-}
-
 // Colour only the last few fibres on the surviving side of a cut.
 // All passes retain the same spherical clip, including the depth pass.
 half4 RigCloth(float layer, float3 rest)
