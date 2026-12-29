@@ -11,6 +11,8 @@ half3 LitCanvas(half3 pigment, float3 n, float3 view, Light sun)
     return pigment * (indirect + direct + sun.color*half3(1,.84,.61)*spill);
 }
 
+float4 _DeckFlash;
+
 half3 FleetDaylight(half3 pigment, half3 grain, float layer, float3 local, float3 n, float3 eye, Light sun)
 {
     float range = max(.001,length(eye));
@@ -35,6 +37,16 @@ half3 FleetDaylight(half3 pigment, half3 grain, float layer, float3 local, float
             colour *= 1-.20*film;
             colour += film * (half3(.14,.27,.40)*edge*edge*edge + .32*sun.color*glint);
         }
+    }
+    // The short amber spill follows the same muzzle and lifetime as the
+    // powder jet. Keep the falloff local to the gun and its surrounding rail.
+    UNITY_BRANCH if (_DeckFlash.w > 0 && range < 38)
+    {
+        float3 delta = _DeckFlash.xyz - (_WorldSpaceCameraPos - eye);
+        float d2 = dot(delta,delta);
+        half glow = saturate(1-d2/30.25);
+        half facing = saturate(dot(n,delta)*rsqrt(max(.04,d2)));
+        colour += pigment * half3(2.8,1.16,.32) * (_DeckFlash.w * glow * glow * facing);
     }
     half haze = .64 * smoothstep(62,560,range);
     return lerp(colour,half3(.53,.73,.84),haze);

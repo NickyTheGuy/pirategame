@@ -77,6 +77,9 @@ namespace PirateGame.Gunnery
         }
 
         readonly Mount[] patrol = new Mount[PatrolBattery.Count];
+        static readonly int DeckFlash = Shader.PropertyToID("_DeckFlash");
+        Vector4 flash;
+        float flashScore;
         readonly Mount[] starter = new Mount[GunBattery.Count];
         readonly System.Collections.Generic.List<Mount> guns = new();
         Mount[] mounts;
@@ -763,6 +766,9 @@ namespace PirateGame.Gunnery
                 audioPaused=pause;
             }
             if (pause) return;
+            bool wasLit=flash.w>0;
+            flash=default;
+            flashScore=0;
             for (int i = 0; i < mounts.Length; ++i)
             {
                 var state = session.Battery.Guns[i];
@@ -807,6 +813,7 @@ namespace PirateGame.Gunnery
                 }
                 DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach,i,true);
             }
+            if(wasLit || flash.w>0) Shader.SetGlobalVector(DeckFlash,flash);
         }
 
         void DrawShot(Mount gun, GunBattery.State state, float reload, float reach,int index,bool british)
@@ -864,6 +871,20 @@ namespace PirateGame.Gunnery
                 {
                     gun.effects.Impact(state.Position,state.Velocity,state.Impact,state.Normal);
                     gun.sound?.Impact(transform,session.Sea,eyes.transform.position,state,false,index);
+                }
+            }
+            // The fleet shaders draw a whole ship in one pass. Share the
+            // strongest nearby discharge instead of adding a pass per gun.
+            float heat=gun.effects.PowderLight;
+            if(heat>0 && state.Shot!=0)
+            {
+                var p=gun.flash.transform.position;
+                float d2=(p-eyes.transform.position).sqrMagnitude;
+                float score=heat/(4+d2);
+                if(d2<32*32 && score>flashScore)
+                {
+                    flashScore=score;
+                    flash=new Vector4(p.x,p.y,p.z,heat);
                 }
             }
             gun.sound?.Follow(session.Sea);
@@ -987,6 +1008,8 @@ namespace PirateGame.Gunnery
 
         void OnDisable()
         {
+            Shader.SetGlobalVector(DeckFlash,Vector4.zero);
+            flash=default;
             foreach(var gun in mounts) gun?.sound?.Stop();
             foreach(var gun in patrol) gun?.sound?.Stop();
             if (selected >= 0) ChangeView(-1);

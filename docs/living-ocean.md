@@ -16,6 +16,14 @@ The ocean uses the original grid split into 64 sections. Only visible sections n
 
 For repeatable checks use a graphical player with `-solo -frameTest -uncapped`, `-solo -helmTest -classicPatrol -waterFrames -uncapped`, `-solo -spyglassTest`, `-solo -surveyTest` and `-solo -fleetTest` in separate runs. The helm drill probes rudders on the original three patrol hulls. In batch mode the wake capture uses the gameplay camera directly. Compare frame times on the same machine at the same render scale. The director still needs to judge the lighting and motion during play.
 
+### Full crew and broadside follow-up
+
+Keep the same quality settings, resolution, sight range and crew counts when comparing builds. On a large ship, fire across the wind and watch the smoke trail away from the barrel. Smoke samples the wind at ignition. The strongest nearby muzzle flash also lights the surrounding timber in the fleet shader. Check whether you can pick out the splash as the smoke clears.
+
+Flags keep their fixed step and seam order. Clothing follows the equipped pieces and refreshes on outfit or mesh changes. Each injury keeps its own patch while the projection work reuses temporary storage. Gunners on the same physics tick can share predicted hull poses and crew positions. Live projectiles still check moving targets. The walking clearance test rejects distant pairs before checking the full stride.
+
+Use `-solo -fullWatch -gunCrewTest`, `-solo -flagTest -classicPatrol`, `-solo -clothingTest` and `-solo -fleetBoard` for regression checks. Run `-gunCrewNet` on a local server and two graphical clients. For the large boarding comparison use `-solo -patrolBoard B9 -matchBoard`, send the 38 hires across and time the fighting separately from the approach.
+
 ## Sailing wake references
 
 These three aerial photographs guide the silhouette and texture of a sailing wake. The creator credits and Getty Images links come from the supplied JPEG metadata. The project links to the photographs for study. No license to redistribute the images was supplied.
