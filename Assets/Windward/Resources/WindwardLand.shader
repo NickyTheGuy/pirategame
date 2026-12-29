@@ -10,21 +10,23 @@ Shader "Windward/Island"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            struct Varying { float4 clip:SV_POSITION; float3 p:TEXCOORD0; float3 normal:TEXCOORD1; float3 world:TEXCOORD2; };
-            Varying Vert(float3 p:POSITION,float3 n:NORMAL)
+            struct Varying { float4 clip:SV_POSITION; float3 p:TEXCOORD0; float3 normal:TEXCOORD1; float3 world:TEXCOORD2; float3 shade:TEXCOORD3; };
+            Varying Vert(float3 p:POSITION,float3 n:NORMAL,float3 shade:TEXCOORD0)
             {
                 Varying o;
                 o.world=TransformObjectToWorld(p);
                 o.clip=TransformWorldToHClip(o.world);
                 o.p=p;
                 o.normal=n;
+                o.shade=shade;
                 return o;
             }
             TEXTURE2D(_Grass); SAMPLER(sampler_Grass);
             TEXTURE2D(_Rock); SAMPLER(sampler_Rock);
             TEXTURE2D(_Dirt); SAMPLER(sampler_Dirt);
             TEXTURE2D(_Sand); SAMPLER(sampler_Sand);
-            float _Survey;
+            TEXTURE2D_ARRAY(_Shade); SAMPLER(sampler_Shade);
+            float _Survey,_Title;
 
             // Stable chart coordinates keep the patterns attached as the deck moves.
             float field(float2 p)
@@ -57,7 +59,9 @@ Shader "Windward/Island"
                 float3 distant=lerp(float3(.009,.092,.061),float3(.145,.352,.077),.57*broad+.43*patch);
                 distant=lerp(distant,float3(.28,.24,.19),smoothstep(.34,.76,steep));
                 distant=lerp(float3(.76,.62,.38),distant,smoothstep(.7,5,height+2*steep));
-                float lighting=(.40+.85*sun)*(.75+.50*(.56*broad+.44*patch));
+                float canopy=SAMPLE_TEXTURE2D_ARRAY(_Shade,sampler_Shade,i.shade.xy,i.shade.z).r*(1-_Title);
+                float lighting=(.40+.85*sun)*(.75+.50*(.56*broad+.44*patch))*(1-.63*canopy);
+                distant=lerp(distant,float3(.021,.093,.044),canopy*.35);
                 UNITY_BRANCH if(farCoast>=1) return half4(lerp(distant*lighting,haze,fog),1);
                 float detail=lerp(field(rotated*.113),.5,smoothstep(2,8,pixel));
                 float mottling=.47*broad+.34*patch+.19*detail;
@@ -93,6 +97,7 @@ Shader "Windward/Island"
                 float3 ground=lerp(grass,soil,dirt);
                 ground=lerp(ground,sand,beach);
                 ground=lerp(ground,rock*(.68+.68*mottling),exposed);
+                ground=lerp(ground,ground*float3(.62,.94,.77),canopy);
                 ground=lerp(ground,distant,farCoast)*lighting;
                 return half4(lerp(ground,haze,fog),1);
             }
