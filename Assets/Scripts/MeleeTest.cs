@@ -171,12 +171,13 @@ namespace PirateGame
             yield return new WaitForSeconds(.26f);
             yield return new WaitForEndOfFrame();
             Verify(steel.Clashes==1 && steel.TrailSegments==0,"one burst with trails and hitstop off");
+            Verify(Shader.GetGlobalVector("_SteelLight").w>0,"steel casts a close reflection");
             Verify(practiceModel.VisibleCuts==0 && !partner[0].Wounds.Latest.Present,"clean guard after reset");
             view.Capture("PG-Test-Block",1920);
             yield return new WaitForSeconds(.42f);
             Verify(partner[0].Health.HP==74 && me.LastHit==PistolSurface.Blade &&
                 blade==1 && flesh==1 && miss==0,"held guard rings once and takes 26");
-            Verify(steel.Clashes==0,"block sparks expire");
+            Verify(steel.Clashes==0 && Shader.GetGlobalVector("_SteelLight").w==0,"block sparks and reflection expire");
             Melee.Blade=false;
             Melee.Hitstop=true;
             RequestFirearm(FirearmAction.Parry);
@@ -193,7 +194,8 @@ namespace PirateGame
             command.Yaw=180;
             yield return new WaitForSeconds(.1f);
             ShowCombat(CombatCue.BlockedThrust,LocalFeet,-1,LocalId);
-            Verify(steel.Clashes==0,"spark switch clears and suppresses clashes");
+            Verify(steel.Clashes==0 && Shader.GetGlobalVector("_SteelLight").w==0,
+                "spark switch clears and suppresses clashes and reflections");
             RequestFirearm(FirearmAction.Fire);
             yield return new WaitForSeconds(.24f);
             yield return new WaitForEndOfFrame();

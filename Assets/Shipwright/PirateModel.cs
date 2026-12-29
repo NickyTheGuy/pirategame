@@ -190,7 +190,7 @@ namespace PirateGame.Shipwright
 
         // Blender mirrors X on export. HandL is on the player's right.
         // Keep the clothed arm and meet the gun's articulated hand at the wrist.
-        internal void AimPlayer(bool musket,float pitch,float reload,float seated)
+        internal void AimPlayer(bool musket,float pitch,float reload,float seated,PowderKick kick=default)
         {
             float work=Ease(reload,0,.08f)*(1-Ease(reload,.92f,1));
             float turn=musket ? Mathf.Lerp(29,7,work) : -9*(1-work);
@@ -203,9 +203,12 @@ namespace PirateGame.Shipwright
             float push=ReloadBeat.Press(reload);
             float reach=Beat(.51f,.59f)-Beat(.65f,.721f)+Beat(.75f,.816f)-Beat(.861f,.911f);
             turn+=side*(15*fetch-11*cast+6*reach);
-            chest.Turn(4+work*4+4*fetch-4*reach+7*push,turn,side*(4*bite-3*reach+4*push));
+            float brace=kick.brace*(1-work);
+            turn+=brace*(musket ? 4.6f : 8);
+            chest.Turn(4+work*4+4*fetch-4*reach+7*push-(musket ? 7.5f : 5)*brace,
+                turn,side*(4*bite-3*reach+4*push)+2.8f*kick.roll);
             float focus=15+12*fetch+9*bite-12*cast-14*reach+8*push;
-            neck.Turn(Mathf.Lerp(Mathf.Clamp(pitch,-48,54),focus,work)+6*seated,
+            neck.Turn(Mathf.Lerp(Mathf.Clamp(pitch,-48,54),focus,work)+6*seated+4*brace-3*kick.slide,
                 -turn+side*(12*fetch-5*cast),-side*5*bite-14*seated);
         }
 
@@ -750,7 +753,7 @@ namespace PirateGame.Shipwright
             SetGrip(rodGrip,armed ? 100*grip : 0);
         }
 
-        void CarryMusket(float elevation,float recoil,float since,float guard,float kneel,float lift)
+        void CarryMusket(float elevation,in PowderKick recoil,float since,float guard,float kneel,float lift)
         {
             if(!musket)
             {
@@ -781,8 +784,8 @@ namespace PirateGame.Shipwright
             }
             if(shoulder>0)
             {
-                var bore=Root.rotation*Quaternion.Euler(-elevation-recoil*9,0,0);
-                var butt=Root.position+Root.rotation*new Vector3(TriggerSide*.114f,(ServiceGrip ? 1.422f : 1.389f)-kneel*Boarding.KneeDrop,-.128f-recoil*.067f);
+                var bore=Root.rotation*Quaternion.Euler(-elevation-recoil.rise*10,TriggerSide*recoil.roll*1.36f,TriggerSide*recoil.roll*4);
+                var butt=Root.position+Root.rotation*new Vector3(TriggerSide*.114f,(ServiceGrip ? 1.422f : 1.389f)-kneel*Boarding.KneeDrop,-.128f-recoil.slide*.051f-recoil.brace*.029f);
                 grip=Vector3.Lerp(grip,butt+bore*Vector3.forward*.338f,shoulder);
                 barrel=Quaternion.Slerp(barrel,bore,shoulder);
                 // Swing the butt past the rolled sleeve before drawing it
@@ -890,7 +893,7 @@ namespace PirateGame.Shipwright
             float wave=Mathf.Sin(t*2), sway=Mathf.Sin(t*.81f);
             float blend=1-Mathf.Exp(-15*dt);
             float since=firedAt>0 ? time-firedAt : float.PositiveInfinity;
-            float recoil=Mathf.SmoothStep(0,1,(since-GunEffects.FlashAt)/.08f)*Mathf.Clamp01((.43f-since)/.3f);
+            var recoil=new PowderKick(since,armed);
             float loadAge=action==TaskAtSea.LoadMusket ? time-actionStart : since;
             ReloadPhase=(action is TaskAtSea.Aim or TaskAtSea.LoadMusket) && loadAge>0 && loadAge<DeckSession.MusketReload
                 ? loadAge/DeckSession.MusketReload : 0;
@@ -1017,6 +1020,15 @@ namespace PirateGame.Shipwright
                 direction=reload<6.8f ? -1 : 1;
             }
             Balance feet=default;
+            float absorb=recoil.brace*shoulder;
+            if(absorb!=0)
+            {
+                float slip=TriggerSide*.018f*absorb*(1-kneel);
+                shift+=slip;
+                feet.Shift(slip);
+                back+=.031f*absorb;
+                drop+=.026f*absorb*(1-kneel);
+            }
             if(Fighting(action))
             {
                 CombatStep(action,workAge,armed,bladeSpace,wave,ref feet,ref lead,ref stance,
@@ -1107,13 +1119,14 @@ namespace PirateGame.Shipwright
             // A one-handed shot leads with the firing shoulder. The musket
             // instead needs the support shoulder forward under the stock.
             float shootingTurn=uniform && Stack.IsFirearm(weapon) && !Stack.IsMusket(weapon) ? -14 : 49*TriggerSide;
-            chest.Turn(Mathf.Lerp(lean,6-7*recoil,shoulder)+8*shrug+5*workingStock+6*tamp,Mathf.Lerp(twist,shootingTurn,shoulder)-13*hitSide*shrug,
+            chest.Turn(Mathf.Lerp(lean,6-(armed ? 8 : 5)*recoil.brace,shoulder)+8*shrug+5*workingStock+6*tamp,
+                Mathf.Lerp(twist,shootingTurn,shoulder)-13*hitSide*shrug+TriggerSide*absorb*(armed ? 4 : 8),
                 (5*StrapCrouch-7)*rock+7*bail+6*fetch+5*stun*sway+(timber ? -.18f : .14f)*glance-9*kick+16*hitSide*shrug+(4*shoulder+3*upright)*-TriggerSide);
             neck.Turn(-wave-3*bounce-6*repair+8*bail-14*gun-8*aim+48*kick+21*fetch+
                 (close ? 13 : 23)*duck+22*stun+19*handling+(close ? 5 : 16)*splinterRecoil+
-                workingStock*21-upright*23+7*bite-elevation*shoulder,
+                workingStock*21-upright*23+7*bite-elevation*shoulder+5*absorb-3*recoil.slide,
                 Mathf.Lerp(18*sway*idle-8*swing+glance*.7f+12*fetch+21*kick-
-                (22-11*braceIn)*load.Side*handling,-shootingTurn,shoulder)+(upright*46-workingStock*(16-16*sway))*TriggerSide,
+                (22-11*braceIn)*load.Side*handling,-shootingTurn,shoulder)+(upright*46-workingStock*(16-16*sway)-4*absorb)*TriggerSide,
                 sway*3+5*rock-shoulder*12*TriggerSide);
             // Bend the elbows to leave room above the outside of each knee.
             float brace=StrapCrouch*(idle+walk);

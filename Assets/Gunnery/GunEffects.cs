@@ -52,6 +52,7 @@ namespace PirateGame.Gunnery
 
         void OnDestroy()
         {
+            if(lightOn) LightSteel(default);
             if(!mesh) return;
             Destroy(mesh);
             if(overlay) Destroy(overlay);

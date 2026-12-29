@@ -70,7 +70,7 @@ namespace PirateGame.Shipwright
             if(musket && !stock.gameObject.activeSelf) stock.gameObject.SetActive(true);
         }
 
-        void WatchPose(Item item,TaskAtSea task,float age,float since,float elevation,float kneel,float kick,float dt)
+        void WatchPose(Item item,TaskAtSea task,float age,float since,float elevation,float kneel,in PowderKick kick,float dt)
         {
             if(item==Item.Empty) return;
             bool wantBlade=blade && Stack.IsCutlass(item);
@@ -152,8 +152,8 @@ namespace PirateGame.Shipwright
             {
                 float aim=task is TaskAtSea.Aim or TaskAtSea.Kneel or TaskAtSea.Rise ? shoulder : 0;
                 float drop=kneel*Boarding.KneeDrop;
-                var angle=Quaternion.Euler(Mathf.Lerp(21,-elevation,aim)-kick*16,Mathf.Lerp(-11,0,aim),kick*6);
-                var point=new Vector3(.206f,1.213f+aim*.136f-drop,0)+angle*Vector3.forward*(.363f+.135f*aim-.062f*kick);
+                var angle=Quaternion.Euler(Mathf.Lerp(21,-elevation,aim)-kick.rise*18,Mathf.Lerp(-11,0,aim)+kick.roll*3,kick.roll*7);
+                var point=new Vector3(.206f,1.213f+aim*.136f-drop,0)+angle*Vector3.forward*(.363f+.135f*aim-.066f*kick.slide);
                 stock.SetLocalPositionAndRotation(Vector3.Lerp(belt-Vector3.up*drop,point,raise),
                     Quaternion.Slerp(low,angle,raise));
                 if(changing) ReloadPhase=0;

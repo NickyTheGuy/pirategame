@@ -273,7 +273,7 @@ namespace PirateGame
             bool longArm=Stack.IsMusket(kind);
             float age=Time.time-lastShot;
             float recoil=age-GunEffects.FlashAt;
-            float kick=Ease(recoil,.024f,.089f)*Mathf.Exp(-Mathf.Max(0,recoil-.089f)*9);
+            var kick=thrust>0 || guarding ? default : new PowderKick(age,longArm);
             float settle=.003f*Mathf.Sin(sea.Time*2.1f);
             draw=Mathf.MoveTowards(draw,1,Time.deltaTime*5);
             if(!firstPerson && sailor.Wardrobe.MovingPistol) draw=1;
@@ -293,7 +293,7 @@ namespace PirateGame
                 {
                     // A low resting gun leaves the sights and controls free. A
                     // shot, block or thrust always owns its entire contact arc.
-                    if(sight || guarding || thrust>0 || remaining>0 || kick>0 && !resting) restWeight=0;
+                    if(sight || guarding || thrust>0 || remaining>0 || kick.rise>0 && !resting) restWeight=0;
                     restWeight=Mathf.MoveTowards(restWeight,resting ? 1 : 0,Time.deltaTime*4);
                     step+=Time.deltaTime*8*movement;
                     float mix=Mathf.SmoothStep(0,1,restWeight);
@@ -308,14 +308,14 @@ namespace PirateGame
                 float offset=Mathf.Min(1,eyes.aspect/1.45f);
                 root.localPosition=Vector3.Lerp(new Vector3(.249f*offset,-.241f,.397f),
                     new Vector3(.021f,-.118f,.442f),raised)+
-                    new Vector3(0,settle-.17f*lift+.022f*kick,-.052f*kick);
-                root.localRotation=Quaternion.Euler(Mathf.Lerp(-7,-2,raised)+lift*42-kick*16,
-                    Mathf.Lerp(-19*offset,-2,raised),Mathf.Lerp(-11,0,raised)+kick*4);
+                    new Vector3(.015f*kick.roll,settle-.17f*lift+.030f*kick.rise,-.060f*kick.slide);
+                root.localRotation=Quaternion.Euler(Mathf.Lerp(-7,-2,raised)+lift*42-kick.rise*18,
+                    Mathf.Lerp(-19*offset,-2,raised)+2.4f*kick.roll,Mathf.Lerp(-11,0,raised)+kick.roll*7);
             }
             else
             {
-                root.localRotation=Quaternion.Euler(pitch-10+lift*54-kick*17,-7,0);
-                root.localPosition=new Vector3(.31f,1.29f,0)+root.localRotation*Vector3.forward*(.54f-.03f*kick);
+                root.localRotation=Quaternion.Euler(pitch-10+lift*54-kick.rise*18,-7+3*kick.roll,7*kick.roll);
+                root.localPosition=new Vector3(.31f,1.29f,0)+root.localRotation*Vector3.forward*(.54f-.065f*kick.slide);
             }
 
             if(!firstPerson) root.localPosition-=Vector3.up*sailor.Lowered;
@@ -366,7 +366,7 @@ namespace PirateGame
             // Put effects and wrist targets on the stock. The rig corrects
             // for this frame's shoulder movement after the gait has run.
             float seat=!firstPerson && longArm ? seatWeight*(1-LoadingWeight(cycle)) : 0;
-            if(seat>0) root.position+=(sailor.Wardrobe.ShoulderPocket-root.forward*(.024f*kick)-butt.position)*seat;
+            if(seat>0) root.position+=(sailor.Wardrobe.ShoulderPocket-root.forward*(.028f*kick.slide)-butt.position)*seat;
             LightAt("_PanLight",pan,age-GunEffects.SparkAt,.075f);
             LightAt("_MuzzleLight",muzzle,recoil,.094f);
             effects.DrawPistol(eyes.transform,sea,age<.18f || cycle>0 ? root : null,muzzle,pan);
@@ -377,7 +377,7 @@ namespace PirateGame
                     RestoreArms();
                     return;
                 }
-                sailor.AimPlayer(longArm,pitch,cycle,seat);
+                sailor.AimPlayer(longArm,pitch,cycle,seat,kick);
                 Sleeves(longArm,cycle,pull);
                 if(seat>0) sailor.Wardrobe.SeatMusket(root,seat);
             }
@@ -391,7 +391,7 @@ namespace PirateGame
         }
 
         // The same pulse as the authoritative contact tick, followed by a slower recovery.
-        void LongArm(float pitch,float settle,float lift,float kick,float thrust,bool stock)
+        void LongArm(float pitch,float settle,float lift,in PowderKick kick,float thrust,bool stock)
         {
             float age=DeckSession.ThrustSeconds-thrust;
             if(thrust>0 && !Impact.Parried) age=Impact.PoseAge(age,DeckSession.ContactDelay);
@@ -419,17 +419,17 @@ namespace PirateGame
                 angles=Vector3.Lerp(angles,new Vector3(-3.7f,-6.75f,-6),jab);
                 gripPoint=Vector3.Lerp(gripPoint,new Vector3(.132f-.178f*drive,-.205f+.108f*drive,.295f+.18f*drive),turn);
                 angles=Vector3.Lerp(angles,new Vector3(8+9*drive,-87-31*drive,13-24*drive),turn);
-                root.localPosition=gripPoint+new Vector3(0,settle-.19f*lift+.022f*kick,-.061f*kick);
-                root.localRotation=Quaternion.Euler(angles+new Vector3(lift*30-kick*11,0,kick*3));
+                root.localPosition=gripPoint+new Vector3(.009f*kick.roll,settle-.19f*lift+.027f*kick.rise,-.066f*kick.slide);
+                root.localRotation=Quaternion.Euler(angles+new Vector3(lift*30-kick.rise*11,1.04f*kick.roll,kick.roll*4));
             }
             else
             {
                 var rotation=Quaternion.Euler(pitch,0,0);
                 seatWeight=(1-lift)*(1-guardWeight)*(1-turn)*(1-jab);
                 float dip=fromRest ? 0 : lift*37;
-                root.localRotation=rotation*Quaternion.Euler(dip-kick*12,-8+4*jab+7*seatWeight,10-9*seatWeight);
+                root.localRotation=rotation*Quaternion.Euler(dip-kick.rise*11,-8+4*jab+7*seatWeight+1.4f*kick.roll,10-9*seatWeight+kick.roll*4);
                 root.localPosition=new Vector3(.178f,1.27f,0)+rotation*
-                    new Vector3(-.06f*jab,.07f*jab,.31f-.045f*kick+.247f*jab);
+                    new Vector3(-.06f*jab,.07f*jab,.31f-.054f*kick.slide+.247f*jab);
                 root.localRotation=Quaternion.Slerp(root.localRotation,rotation*Quaternion.Euler(-15,-7,26),guardWeight);
                 root.localPosition=Vector3.Lerp(root.localPosition,new Vector3(.16f,1.07f,0)+rotation*Vector3.forward*.19f,guardWeight);
                 root.localRotation=Quaternion.Slerp(root.localRotation,rotation*Quaternion.Euler(8+8*drive,-87-28*drive,6),turn);
