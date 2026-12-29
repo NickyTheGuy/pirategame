@@ -651,6 +651,7 @@ namespace PirateGame
                 RestartTimber(); // Include the complete plank history for a new sailor.
                 nextRoster=0;
                 crew[e.ClientId] = JoinDeck(e.ClientId);
+                if(networkTrial && crew.Count==1 && Range.Timber(5).Cuts.Count==0) StageTimber();
                 crew[e.ClientId].LastContact=Time.realtimeSinceStartupAsDouble;
                 if(DuelMode)
                 {

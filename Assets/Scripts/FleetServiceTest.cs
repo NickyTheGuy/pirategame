@@ -139,6 +139,8 @@ namespace PirateGame
                 for(int j=0;j<55;j++)
                     Hull.Work(Chest,LocalId,cut.X-1,-2.49f,cut.Z,HullDamage.Repair,.1f,1);
                 Verify(Hull.Leaks==0,"repair");
+                CheckRail(-1,-1);
+                CheckRail(-1,1);
                 float baseline=Outfit.Drive;
                 int linen=Chest.SupplyCount(Item.Linen);
                 Range.JackalHull.Tear(new PatrolRange.Contact {Panel=0,Kind=GunCycle.Impact.Canvas,
@@ -222,6 +224,8 @@ namespace PirateGame
                 }
             }
             Verify(Hands.Roster.Count==2 && Hands.Reserve==36 && Hands.Roster[0]==first,"reserve on Jackal");
+            CheckRail(-1,-1);
+            CheckRail(-1,1);
             yield return Board(2);
             Verify(Hands.Roster.Count==5 && Hands.Reserve==33 && !Hands.Hire(Hands.Offers[1]),"smaller hull");
             Verify(Outfit.Gun(0)==Shipwright.Part.Heavy && Outfit.Has(Shipwright.Part.Magazine),"persisted refit");

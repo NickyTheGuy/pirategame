@@ -130,6 +130,63 @@ namespace PirateGame
             }
         }
 
+        // Aim at a real upper plank between two ports. Keep this exercise
+        // inside the existing fleet tests, with no live voyage shortcuts.
+        Vector3 CheckRail(int slot,int side)
+        {
+            bool own=slot<0;
+            var dir=Vector3.left*side;
+            float t=AuthorityFrame.Time;
+            var frame=AuthorityFrame;
+            if(own) Range.JackalHull.Move(frame,frame,1);
+            var pose=own ? new UnityEngine.Pose(frame.Origin,frame.Rotation) : Range.Brigs[slot].At(t);
+            bool Solid(Vector3 p,float distance)=>own ?
+                Range.JackalHull.HullCover(p,dir,out _,distance) : !Range.ClearDeckShot(slot,p,dir,distance);
+            bool Shot(Vector3 start,float distance,out PatrolRange.Contact hit)
+            {
+                var a=pose.position+pose.rotation*start;
+                var b=a+pose.rotation*dir*distance;
+                return own ? Range.JackalHull.Sweep(a,b,t,t,out hit) : Range.Sweep(a,b,t,t,out hit);
+            }
+            string title=own ? "P"+PirateTier : Range.Brigs[slot].Fleet+Range.Brigs[slot].ShipTier;
+            foreach(float y in new[]{.79f,.93f,.64f,1.02f,.51f})
+                for(int j=0;j<78;j++)
+                {
+                    float z=(j%2==0 ? 1 : -1)*(j/2)*.134f+.107f;
+                    var from=new Vector3(side*14,y,z);
+                    if(!Shot(from,13,out var contact) || contact.Kind!=GunCycle.Impact.Wood ||
+                        (!own && contact.Index!=slot) || contact.Mark.Normal.x*side<.93f ||
+                        Mathf.Abs(contact.Mark.Normal.y)>.27f || contact.Mark.Point.x*side<1.25f) continue;
+                    var p=contact.Mark.Point;
+                    if(!Solid(p-dir*.46f,.49f)) continue;
+                    if(own)
+                        Verify(HitHull((ulong)(62301+side),p,1,0,2,contact.Mark.Normal),"mark rail "+title);
+                    else Range.Apply(contact,0,1);
+                    Verify(!Solid(p-dir*.46f,.59f),"ray through rail "+title+" "+p);
+                    Verify(!Shot(p-dir*.46f,.51f,out _),"round through rail "+title+" "+p);
+                    Debug.Log($"PG-Test {title} side {side} ray and round through {p}");
+                    return p;
+                }
+            Verify(false,"upper plank "+title);
+            return default;
+        }
+
+        void StageTimber()
+        {
+            // The second sailor joins after the first cut has left the
+            // five recent marks. Both should see and shoot through it.
+            const int slot=5;
+            var p=CheckRail(slot,-1);
+            for(int j=0;j<7;j++)
+            {
+                var at=new Vector3(p.x,-.77f,j-3);
+                Range.Apply(new PatrolRange.Contact{Index=slot,Time=AuthorityFrame.Time,
+                    Kind=GunCycle.Impact.Wood,Point=Vector3.up*3,
+                    Mark=new PatrolBrig.Mark{Point=at,Normal=Vector3.left}},0,1);
+            }
+            Verify(Range.Timber(slot).Cuts.Count==8,"initial structural marks");
+        }
+
         void TestTimber(int slot)
         {
             var ship=Range.Brigs[slot];
@@ -213,6 +270,12 @@ namespace PirateGame
                 float until=Time.realtimeSinceStartup+60;
                 while((!WatchReady(5) || !WatchReady(3) || Range.Brigs[5].Plan==null) && Time.realtimeSinceStartup<until) yield return null;
                 Verify(Range.Brigs[5].Plan!=null,"commission snapshot");
+                while(Range.Timber(5).Cuts.Count<8 && Time.realtimeSinceStartup<until) yield return null;
+                Verify(Range.Timber(5).Cuts.Count>=8,"late structural history");
+                var rail=Range.Timber(5).Cuts[0];
+                var from=new Vector3(rail.X-.46f,rail.Y,rail.Z);
+                Verify(Range.ClearDeckShot(5,from,Vector3.right,.59f),"shared opening");
+                Debug.Log("PG-Test eight structural marks and clear rail on "+LocalId);
                 var start=Range.Brigs[5].Position;
                 yield return new WaitForSeconds(4);
                 for(int slot=1;slot<6;slot+=2) CheckCommission(slot);
@@ -312,6 +375,8 @@ namespace PirateGame
                         Verify(kit.Current.fleet==ship.Fleet && kit.Current.tier==ship.Grade &&
                             kit.Weapon(false).combatGrade==grade && kit.Weapon(true).combatGrade==grade,"visible grade");
                     }
+                    CheckRail(slot,-1);
+                    CheckRail(slot,1);
                 }
                 TestWarshipFire(14);
                 TestWarshipFire(7);
