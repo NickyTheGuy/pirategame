@@ -11,6 +11,7 @@ namespace PirateGame.Shipwright
         Mesh mesh;
         Material sea, bilge;
         internal Material Surface => sea;
+        internal Vector3 Vertical { get; private set; } = Vector3.up;
         Texture2D ripples;
         MeshRenderer surface;
         public float Level { get; private set; }
@@ -83,10 +84,7 @@ namespace PirateGame.Shipwright
             surface = gameObject.AddComponent<MeshRenderer>();
             surface.shadowCastingMode = ShadowCastingMode.Off;
             surface.enabled = false;
-            sea = new Material(Resources.Load<Material>("DeckPaint"));
-            sea.SetFloat("_Smoothness", .82f);
-            sea.EnableKeyword("_EMISSION");
-            sea.SetColor("_EmissionColor", new Color(.008f, .07f, .09f));
+            sea = new Material(Resources.Load<Shader>("Runoff"));
             ripples = new Texture2D(128,128,TextureFormat.RGBA32,true) { wrapMode = TextureWrapMode.Repeat };
             var pixels = ripples.GetPixelData<Color32>(0);
             for (int y = 0; y < 128; y++)
@@ -100,7 +98,7 @@ namespace PirateGame.Shipwright
                     pixels[y*128+x] = Color.Lerp(blue,new Color(.55f,.93f,.89f),rim * .65f);
                 }
             ripples.Apply(true,true);
-            sea.mainTexture = ripples;
+            sea.SetTexture("_Ripples",ripples);
             bilge = new Material(Resources.Load<Shader>("Bilge"));
             bilge.SetTexture("_Ripples", ripples);
             surface.sharedMaterial = bilge;
@@ -133,6 +131,7 @@ namespace PirateGame.Shipwright
             if(clock==0 || fraction>=1) shown=fraction;
             else shown=Mathf.MoveTowards(shown,fraction,.48f*step);
             clock=time;
+            Vertical=Quaternion.Inverse(orientation)*Vector3.up;
             Level=floor+.009f+shown*1.38f;
             amplitude=Mathf.Min(.037f,shown*.5f);
             if(shown<=0)
@@ -152,8 +151,7 @@ namespace PirateGame.Shipwright
             // A rolling ship tips the water towards its low rail. Lag the
             // response and limit the slope so the floor stays below it even
             // at the corners. Use the same slope for spray contacts.
-            var up=Quaternion.Inverse(orientation)*Vector3.up;
-            var gravity=new Vector2(-up.x,-up.z);
+            var gravity=new Vector2(-Vertical.x,-Vertical.z);
             fall=Vector2.Lerp(fall,gravity,1-Mathf.Exp(-3.6f*step));
             float head=Mathf.Min(.19f,shown*.84f);
             float drop=.5f*(Mathf.Abs(fall.x)*beam+Mathf.Abs(fall.y)*(length+2));
@@ -161,7 +159,6 @@ namespace PirateGame.Shipwright
             float drift=Mathf.Sin(time*.6f)*.079f;
             bilge.SetVector(Water,new Vector4(Level,amplitude,time,drift));
             bilge.SetVector(Flow,new Vector4(slope.x,slope.y,shown,0));
-            sea.mainTextureOffset=new Vector2(.035f*time,drift);
         }
 
         internal void Feed(int index,Vector3 splash,float flow)
