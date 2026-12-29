@@ -12,10 +12,11 @@ namespace PirateGame
         const string Trim = "E0A353", Tar = "322533";
         readonly Dictionary<string, Material> paints = new();
         Material basePaint, ocean, sky;
-        Mesh water;
+        Shader sailcloth;
+        const int Tiles = 8, Cells = 56;
+        readonly Mesh[] water = new Mesh[Tiles * Tiles];
         Texture2D holdWidths;
         Transform surface, skyBox;
-        MeshRenderer seaSurface;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
         SurfaceWaves waves;
         SeaReflection reflection;
@@ -28,6 +29,12 @@ namespace PirateGame
         Transform kit;
         internal ShipFinish Finish { get; private set; }
         MaterialPropertyBlock canvas;
+
+        // Distance at a reference 1080p, 65 degree view. The spyglass and
+        // higher pixel densities keep the finer mesh further out.
+        internal static float DetailScale(Camera camera) => Mathf.Clamp(
+            Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad) * (1080f / .637f) /
+            Mathf.Max(1, camera.pixelHeight), .30f, 1.35f);
 
         public void Fit(Refit plan)
         {
@@ -125,10 +132,10 @@ namespace PirateGame
             }
             var sun = daylight = FindAnyObjectByType<Light>();
             sun.transform.rotation = Quaternion.Euler(38, -48, 0);
-            sun.color = new Color(1, .88f, .7f);
-            sun.intensity = 2.1f;
+            sun.color = new Color(1, .90f, .76f);
+            sun.intensity = 2.28f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(.65f, .71f, .81f);
+            RenderSettings.ambientLight = new Color(.55f, .66f, .80f);
 
             var horizon = GameObject.CreatePrimitive(PrimitiveType.Cube);
             skyBox = horizon.transform;
@@ -141,6 +148,9 @@ namespace PirateGame
             // Draw both after the hull and rigging so hidden pixels fail the depth test
             // before evaluating the procedural sky. Keep them ahead of smoke and spray.
             sky = new Material(ocean) { renderQueue = (int)UnityEngine.Rendering.RenderQueue.GeometryLast };
+            var clouds = Resources.Load<Texture2D>("TradeWinds");
+            sky.SetTexture("_Clouds", clouds);
+            ocean.SetTexture("_Clouds", clouds);
             renderer.sharedMaterial = sky;
             CreateSurface();
             viewer = camera.transform;
@@ -149,7 +159,7 @@ namespace PirateGame
             Stores = new DeckStores();
             StartCoroutine(LaunchDisplays());
             int waterLayer = LayerMask.NameToLayer("Water");
-            horizon.layer = surface.gameObject.layer = waterLayer;
+            horizon.layer = waterLayer;
             waves = new SurfaceWaves(ocean);
             reflection = new SeaReflection(camera, ocean);
             for (int i = 0; i < spray.Length; i++)
@@ -159,6 +169,7 @@ namespace PirateGame
             }
 
             basePaint = Resources.Load<Material>("DeckPaint");
+            sailcloth = Resources.Load<Shader>("Sailcloth");
             // Unity requires native objects to be created after component construction.
             canvas = new MaterialPropertyBlock();
             CreateSloop();
@@ -186,7 +197,7 @@ namespace PirateGame
             ocean.SetFloat("_Survey", 1);
             ocean.SetFloat("_TitleSea", title ? 1 : 0);
             surface.position = frame.ToDeck(centre);
-            SetWeather();
+            SetWeather(frame);
             ocean.SetVector("_Voyage", new Vector4(centre.x, centre.z, frame.Time, Ocean.Level));
             dial.Show(false, 0, false);
         }
@@ -201,51 +212,79 @@ namespace PirateGame
         // Closely spaced vertices around the hull, widening towards the horizon.
         void CreateSurface()
         {
-            const int n = 449;
-            var points = new Vector3[n * n];
-            var triangles = new int[(n-1)*(n-1)*6];
-            float Axis(int i)
-            {
-                float f = (i - n/2) / (float)(n/2);
-                float f4 = f*f*f*f;
-                return f * (44 + 278 * f4*f4*f4);
-            }
-            int k = 0;
-            for (int z = 0; z < n; z++)
-            for (int x = 0; x < n; x++)
-            {
-                int v = x + z*n;
-                points[v] = new Vector3(Axis(x), 0, Axis(z));
-                if (x == 0 || z == 0) continue;
-                triangles[k++] = v-n-1; triangles[k++] = v-1; triangles[k++] = v;
-                triangles[k++] = v-n-1; triangles[k++] = v; triangles[k++] = v-n;
-            }
-            water = new Mesh
-            {
-                name = "Swell", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
-                vertices = points, triangles = triangles
-            };
-            water.bounds = new Bounds(Vector3.zero, new Vector3(80000, 16, 80000));
-            water.UploadMeshData(true); // Only the vertex shader moves the surface.
             surface = new GameObject("Ocean surface").transform;
-            surface.gameObject.AddComponent<MeshFilter>().sharedMesh = water;
-            var renderer = surface.gameObject.AddComponent<MeshRenderer>();
-            seaSurface = renderer;
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            surface.gameObject.layer = LayerMask.NameToLayer("Water");
             ocean.renderQueue = sky.renderQueue - 1;
             ocean.EnableKeyword("JACKAL_WATER");
             ocean.SetVectorArray("_Waves", Ocean.Waves);
             ocean.SetVectorArray("_WindBands", Ocean.Wind);
-            SetWeather();
             CreateHullMask();
-            renderer.sharedMaterial = ocean;
+
+            // Compute shared edges from the same integer grid. Each tile can
+            // then be frustum culled independently, even with a zoomed view.
+            const int n = Cells + 1, half = Tiles * Cells / 2;
+            var points = new Vector3[n * n];
+            var triangles = new int[Cells * Cells * 6];
+            int k = 0;
+            for (int z = 1; z < n; z++)
+            for (int x = 1; x < n; x++)
+            {
+                int v = x + z*n;
+                triangles[k++] = v-n-1; triangles[k++] = v-1; triangles[k++] = v;
+                triangles[k++] = v-n-1; triangles[k++] = v; triangles[k++] = v-n;
+            }
+            float Axis(int i)
+            {
+                float f = (i - half) / (float)half;
+                float f4 = f*f*f*f;
+                return f * (44 + 278 * f4*f4*f4);
+            }
+            for (int row = 0; row < Tiles; row++)
+            for (int col = 0; col < Tiles; col++)
+            {
+                for (int z = 0; z < n; z++)
+                for (int x = 0; x < n; x++)
+                    points[x + z*n] = new Vector3(Axis(col*Cells+x), 0, Axis(row*Cells+z));
+
+                var mesh = water[row*Tiles+col] = new Mesh
+                    { name = $"Swell {col},{row}", vertices = points, triangles = triangles };
+                // Only the last row on each side stretches to the survey
+                // horizon in Seascape.Vert. Allow for gale crests and wakes.
+                var lo = points[0];
+                var hi = points[^1];
+                if (col == 0) lo.x = -40000;
+                if (row == 0) lo.z = -40000;
+                if (col == Tiles-1) hi.x = 40000;
+                if (row == Tiles-1) hi.z = 40000;
+                lo.y = Ocean.Level - 12;
+                hi.y = Ocean.Level + 12;
+                mesh.bounds = new Bounds((lo + hi) * .5f, hi - lo);
+                mesh.UploadMeshData(true);
+                var tile = new GameObject(mesh.name) { layer = surface.gameObject.layer };
+                tile.transform.SetParent(surface, false);
+                tile.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = tile.AddComponent<MeshRenderer>();
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.sharedMaterial = ocean;
+            }
         }
 
-        void SetWeather()
+        Vector2 cloudDrift;
+        float lastWeatherTime;
+
+        void SetWeather(Ocean.Frame frame)
         {
             var weather = SeaWind.Current;
             ocean.SetVector("_SeaState", weather.Surface);
             ocean.SetVector("_Air", weather.Air);
+            // Integrate wind changes instead of moving the entire sky when
+            // the bearing changes. Pause with the voyage.
+            cloudDrift += weather.Direction * ((2 + 9*weather.Strength) * Mathf.Max(0, frame.Time-lastWeatherTime));
+            lastWeatherTime = frame.Time;
+            var offset = new Vector4(frame.Origin.x-cloudDrift.x, frame.Origin.z-cloudDrift.y,
+                                     -cloudDrift.x, -cloudDrift.y);
+            sky.SetVector("_CloudOrigin", offset);
+            ocean.SetVector("_CloudOrigin", offset);
         }
 
         void CreateHullMask()
@@ -389,7 +428,7 @@ namespace PirateGame
             surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
-            SetWeather();
+            SetWeather(sea);
             ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
             ocean.SetFloat("_Foundering", state.Foundering);
             var battle=session.ActionAboard;
@@ -426,8 +465,9 @@ namespace PirateGame
             {
                 var materials = mesh.sharedMaterials;
                 bool gun = ShipFinish.IsGun(mesh.name);
+                bool exposed = mesh.name == "Weather deck - hatch opening";
                 for (int i = 0; i < materials.Length; i++)
-                    materials[i] = ShipPaint(materials[i],gun);
+                    materials[i] = ShipPaint(materials[i],gun,exposed);
                 mesh.sharedMaterials = materials;
             }
             Finish.Install(root,kit);
@@ -448,10 +488,23 @@ namespace PirateGame
             }
         }
 
-        internal Material ShipPaint(Material imported, bool gun)
+        internal Material ShipPaint(Material imported, bool gun, bool exposed = false)
         {
             var name = imported.name;
-            if (!gun && Finish.Paint(name) is Material finish) return finish;
+            if (!gun && Finish.Paint(name) is Material finish)
+            {
+                if (!exposed) return finish;
+                // Keep the original grain and relief. Never wet the same
+                // timber in the hold or on the Shipwright inspection model.
+                string key = "Deck " + name;
+                if (!paints.TryGetValue(key, out var wet))
+                {
+                    wet = new Material(finish) { name = key, color = finish.color * new Color(.89f,.89f,.90f) };
+                    wet.SetFloat("_Smoothness", .63f);
+                    paints.Add(key, wet);
+                }
+                return wet;
+            }
             if (paints.TryGetValue(name, out var paint)) return paint;
             var grain = Resources.Load<Texture2D>("JackalPaint/" + name) ?? Resources.Load<Texture2D>("Patrol/" + name);
             if (grain && !gun)
@@ -459,7 +512,9 @@ namespace PirateGame
                 grain.anisoLevel = 4;
                 grain.filterMode = FilterMode.Trilinear;
             }
-            paint = new Material(basePaint) { name = name };
+            bool canvas = name is "Jackal" or "Jib" or "Fore stay" or "Unmarked flax" or "Unmarked flax - topsail" or "Ivory linen";
+            paint = canvas ? new Material(sailcloth) : new Material(basePaint);
+            paint.name = name;
             paint.mainTexture = grain;
             paint.color = grain ? Color.white : imported.color;
             if (name == "Gold" || name == "Brass" || name == "Bronze" || name == "Iron")
@@ -543,7 +598,7 @@ namespace PirateGame
         void LateUpdate()
         {
             bool showSea = !InsideClosedHold();
-            if (seaSurface.enabled != showSea) seaSurface.enabled = showSea;
+            if (surface.gameObject.activeSelf != showSea) surface.gameObject.SetActive(showSea);
             reflection.Align(session.Sea, showSea);
             var health = session.LocalHealth;
             bool active = health.Disabled && !session.Hull.Lost;
@@ -581,7 +636,8 @@ namespace PirateGame
             foreach (var paint in paints.Values) Destroy(paint);
             Destroy(ocean);
             Destroy(sky);
-            Destroy(water);
+            foreach (var tile in water) Destroy(tile);
+            if (surface) Destroy(surface.gameObject);
             Destroy(holdWidths);
         }
     }

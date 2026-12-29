@@ -395,6 +395,8 @@ namespace PirateGame.Gunnery
         void DrawTargets()
         {
             var sea = session.Sea;
+            var cameraPosition = eyes.transform.position;
+            float scale = DeckView.DetailScale(eyes);
             for (int i = 0; i < brigs.Length; i++)
             {
                 var b = brigs[i];
@@ -438,21 +440,26 @@ namespace PirateGame.Gunnery
                     b.reports=new RifleReport[b.hands.Length];
                 }
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
-                fitted?.Draw(state,pos.magnitude);
-                if(fitted!=null && pos.sqrMagnitude<240*240)
+                float distance = Vector3.Distance(cameraPosition,pos);
+                float detailRange = distance * scale;
+                fitted?.Draw(state,detailRange);
+                if(fitted!=null && detailRange<240)
                 {
-                    fitted.Rig.Wave(sea.Time,pose.rotation,state.Speed);
+                    fitted.Rig.Wave(sea.Time,pose.rotation,state.Speed,detailRange);
                     fitted.Rig.Battery(state.Plan,session.Enemy,i/2);
                 }
                 b.rudder.Set(state.Helm);
                 b.anchors?.Moored(pose.rotation);
+                // Keep the crew at their original range. Zoom only changes
+                // ship detail and cannot trigger a whole new watch allocation.
                 bool near=pos.sqrMagnitude<105*105;
-                if (b.stores) b.stores.Renderer.forceRenderingOff = !near;
-                if(near && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores);
-                if (b.near!=near)
+                bool fittings=detailRange < (b.near ? 110 : 100);
+                if (b.stores) b.stores.Renderer.forceRenderingOff = !fittings;
+                if(fittings && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores);
+                if (b.near!=fittings)
                 {
-                    foreach (var part in b.details) part.forceRenderingOff=!near;
-                    b.near=near;
+                    foreach (var part in b.details) part.forceRenderingOff=!fittings;
+                    b.near=fittings;
                 }
                 var eye=b.ship.InverseTransformPoint(eyes.transform.position);
                 for (int j=0;j<b.hands.Length;j++)
@@ -500,8 +507,8 @@ namespace PirateGame.Gunnery
                     if(session.WatchReady(i)) session.Reactions.Observe(model,hand.Health,true,returning);
                 }
                 if(fitted!=null) continue;
-                b.ensign.Wave(sea.Time, pose.rotation, state.Speed);
-                b.pennant.Wave(sea.Time, pose.rotation, state.Speed);
+                b.ensign.Wave(sea.Time, pose.rotation, state.Speed, detailRange);
+                b.pennant.Wave(sea.Time, pose.rotation, state.Speed, detailRange);
                 for (int p = 0; p < b.whole.Length; p++)
                 {
                     if (!b.whole[p]) continue;

@@ -55,6 +55,7 @@ Shader "PirateGame/Warships"
             #pragma fragment Paint
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "../Daylight.hlsl"
             TEXTURE2D_ARRAY(_Cloth);
             SAMPLER(sampler_Cloth);
             half4 Paint(Frag f) : SV_Target
@@ -70,11 +71,7 @@ Shader "PirateGame/Warships"
                 pigment *= Cloth(f).rgb;
                 if (f.uv.z >= 0) pigment *= grain;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(f.world));
-                half3 sky = half3(.35,.39,.44) * (.87 + .32 * n.y);
-                half3 direct = sun.color * (.48 * saturate(dot(n,sun.direction)) * sun.shadowAttenuation);
-                half3 color = pigment * (sky + direct);
-                half haze = .43 * smoothstep(85,740,length(eye));
-                return half4(lerp(color,half3(.50,.67,.76),haze),1);
+                return half4(FleetDaylight(pigment,grain,f.uv.z,f.rest,n,eye,sun),1);
             }
             ENDHLSL
         }

@@ -149,11 +149,11 @@ namespace PirateGame.Shipwright
             paint.SetFloat("_Hoist",height);
         }
 
-        internal void Wave(float time,Quaternion rotation,float speed)
+        internal void Wave(float time,Quaternion rotation,float speed,float detailRange=0)
         {
             bool changed=false;
             for(int i=0;i<flags.Count;i++)
-                changed|=flags[i].Write(time,rotation,speed,wind,i*PatrolFlag.Count);
+                changed|=flags[i].Write(time,rotation,speed,wind,i*PatrolFlag.Count,detailRange);
             if(changed) paint.SetVectorArray("_Streamers",wind);
         }
 

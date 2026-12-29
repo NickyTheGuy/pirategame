@@ -44,8 +44,20 @@ Shader "Windward/Island"
                 float steep=length(n.xz);
                 float broad=field(p*.0047);
                 float patch=field(p*.016+2*broad);
+                float3 haze=float3(.68,.86,.91);
+                float fog=lerp(smoothstep(220,7300,d),smoothstep(1600,34000,d),_Survey);
+                float sun=saturate(dot(n,normalize(float3(.72,.81,.38))));
                 float2 rotated=float2(.8*p.x-.6*p.y,.6*p.x+.8*p.y);
                 float pixel=max(length(ddx(p)),length(ddy(p)));
+                // Keep the actual shoreline, terrain normals and colour bands
+                // once the fine sand, leaves and cliff textures are subpixel.
+                float metresPerPixel=2*d/(_ScaledScreenParams.y*abs(UNITY_MATRIX_P._m11));
+                float farCoast=smoothstep(1.6,4.8,metresPerPixel);
+                float3 distant=lerp(float3(.045,.18,.105),float3(.17,.35,.155),.57*broad+.43*patch);
+                distant=lerp(distant,float3(.28,.24,.19),smoothstep(.34,.76,steep));
+                distant=lerp(float3(.76,.62,.38),distant,smoothstep(.7,5,height+2*steep));
+                float lighting=(.40+.85*sun)*(.75+.50*(.56*broad+.44*patch));
+                UNITY_BRANCH if(farCoast>=1) return half4(lerp(distant*lighting,haze,fog),1);
                 float detail=lerp(field(rotated*.113),.5,smoothstep(2,8,pixel));
                 float mottling=.47*broad+.34*patch+.19*detail;
                 // Two non-aligned sample scales break up obvious repeats on shallow slopes.
@@ -79,10 +91,8 @@ Shader "Windward/Island"
                 float3 ground=lerp(grass,soil,dirt);
                 ground=lerp(ground,sand,beach);
                 ground=lerp(ground,rock*(.68+.68*mottling),exposed);
-                float sun=saturate(dot(n,normalize(float3(.72,.81,.38))));
-                ground*=(.40+.85*sun)*(.75+.50*mottling);
-                float fog=lerp(smoothstep(300,8200,d),smoothstep(1600,34000,d),_Survey);
-                return half4(lerp(ground,float3(.72,.89,.91),fog),1);
+                ground=lerp(ground,distant,farCoast)*lighting;
+                return half4(lerp(ground,haze,fog),1);
             }
             ENDHLSL
         }

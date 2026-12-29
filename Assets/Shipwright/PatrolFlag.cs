@@ -96,10 +96,10 @@ namespace PirateGame.Shipwright
             }
         }
 
-        void Relax()
+        void Relax(int passes)
         {
             // Update in place. Share the correction unless the first end is pinned.
-            for (int pass=0;pass<5;pass++)
+            for (int pass=0;pass<passes;pass++)
             foreach (var link in links)
             {
                 ref var a=ref cloth[link.A];
@@ -113,7 +113,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        bool Advance(float now,Quaternion rotation,float speed)
+        bool Advance(float now,Quaternion rotation,float speed,float detailRange)
         {
             bool first=time<0 || now<time || now-time>.35f;
             if (first)
@@ -152,7 +152,9 @@ namespace PirateGame.Shipwright
                     cloth[k]=origin+Vector3.ClampMagnitude(cloth[k]-origin,length*1.12f);
                 }
                 delta=Quaternion.identity;
-                Relax();
+                // Keep the fixed step and pinned edge. Small flags need
+                // fewer corrections per step, with no catch-up on approach.
+                Relax(detailRange < 40 ? 5 : detailRange < 90 ? 3 : 2);
                 if(!float.IsNegativeInfinity(clearance))
                     for(int k=0;k<Count;k++)
                         if(k%Stride!=0) cloth[k].y=Mathf.Max(clearance,cloth[k].y);
@@ -162,16 +164,16 @@ namespace PirateGame.Shipwright
             return true;
         }
 
-        internal bool Write(float now,Quaternion rotation,float speed,Vector4[] grid,int start)
+        internal bool Write(float now,Quaternion rotation,float speed,Vector4[] grid,int start,float detailRange)
         {
-            if(!Advance(now,rotation,speed)) return false;
+            if(!Advance(now,rotation,speed,detailRange)) return false;
             for(int i=0;i<Count;i++) grid[start+i]=offsets[i];
             return true;
         }
 
-        internal void Wave(float now,Quaternion rotation,float speed)
+        internal void Wave(float now,Quaternion rotation,float speed,float detailRange=0)
         {
-            if(!Advance(now,rotation,speed)) return;
+            if(!Advance(now,rotation,speed,detailRange)) return;
             for (int v=0;v<vertices.Length;v++)
             {
                 var (k,u,w)=samples[v];

@@ -93,6 +93,7 @@ namespace PirateGame
         void ShowDisplays(Ocean.Frame sea)
         {
             var inverse=Quaternion.Inverse(sea.Rotation);
+            float scale=DetailScale(viewer.GetComponent<Camera>());
             foreach (var (ship,mooring,height) in exhibits)
             {
                 var pose=mooring.At(sea.Time);
@@ -101,10 +102,11 @@ namespace PirateGame
                 bool show=session.Playing && session.IsSolo && range<1200;
                 if(ship.Root.gameObject.activeSelf!=show) ship.Root.gameObject.SetActive(show);
                 if (!show) continue;
-                ship.Detail(range);
-                if(range<165) ship.Rig.Wave(sea.Time,pose.rotation,0);
+                float detailRange=range*scale;
+                ship.Detail(detailRange);
+                if(detailRange<165) ship.Rig.Wave(sea.Time,pose.rotation,0,detailRange);
                 ship.Root.SetPositionAndRotation(p,inverse*pose.rotation);
-                exhibition.Show(ship,range);
+                exhibition.Show(ship,detailRange);
             }
         }
 
