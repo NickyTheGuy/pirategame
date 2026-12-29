@@ -12,7 +12,7 @@ namespace PirateGame.Gunnery
         sealed class Mount
         {
             public Transform bed, carriage, pivot, barrel, charge, rammer, ball;
-            public MeshRenderer[] parts;
+            public MeshRenderer[] bore;
             public GunTackle tackle;
             public PatrolTrucks trucks, tackles;
             public Light flash;
@@ -165,6 +165,7 @@ namespace PirateGame.Gunnery
         readonly Vector4[] flashes=new Vector4[MaxLights];
         readonly float[] scores=new float[MaxLights];
         int flashCount;
+        CarriageModel carriages;
         readonly Mount[] starter = new Mount[GunBattery.Count];
         readonly System.Collections.Generic.List<Mount> guns = new();
         Mount[] mounts;
@@ -329,16 +330,15 @@ namespace PirateGame.Gunnery
             gun.bed.rotation = session.Battery.Axis(i,0,0);
             gun.carriage = Node(gun.bed, "Recoil");
             gun.pivot = Node(gun.carriage, "Elevation");
-            var model = Instantiate(Resources.Load<GameObject>("DeckCannon"), gun.carriage).transform;
+            var model = Node(gun.carriage,"DeckCannon");
             model.SetLocalPositionAndRotation(ModelOffset, ModelFacing);
             model.localScale = ModelScale;
-            gun.parts = model.GetComponentsInChildren<MeshRenderer>();
-            gun.tackle=new GunTackle(model,gun.parts,gun.bed,paint);
+            gun.tackle=new GunTackle(model,gun.bed,paint);
             gun.barrel = Node(gun.pivot, "Bore");
             // Preserve the authored trunnion while separating pitch from carriage recoil.
             gun.pivot.localRotation = RestPitch;
-            foreach (var part in gun.parts)
-                if (BarrelPart(part.name)) part.transform.SetParent(gun.barrel,true);
+            carriages ??= new CarriageModel();
+            gun.bore=carriages.Fit(gun.tackle,gun.barrel);
             AddEffects(gun,label);
             AnimateGun(gun, i, default);
             return gun;
@@ -815,8 +815,7 @@ namespace PirateGame.Gunnery
             for (int i=0; i<mounts.Length; i++)
             {
                 if (session.Battery.Guns[i].Owner != 0 || !session.Battery.InRange(i,session.LocalFeet)) continue;
-                foreach (var part in mounts[i].parts)
-                    if (part.bounds.IntersectRay(ray)) return i;
+                if(carriages.Hit(ray,mounts[i].tackle,mounts[i].bore)) return i;
             }
             return -1;
         }
@@ -1232,6 +1231,7 @@ namespace PirateGame.Gunnery
 
                     brig.planks?.Close();
                 }
+            carriages?.Close();
             if (shaftMesh) Destroy(shaftMesh);
             if (dot) Destroy(dot);
             if (hitMarker) Destroy(hitMarker.texture);

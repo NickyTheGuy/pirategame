@@ -6,7 +6,7 @@ namespace PirateGame.Gunnery
     // scaled wheels in deck space would make their contact patches bob.
     internal sealed class GunTackle
     {
-        readonly Transform front,rear;
+        internal readonly Transform Model,Front,Rear;
         readonly Mesh ropes;
         const int Segments=12, Sides=6, Half=(Segments+1)*Sides;
         readonly Vector3[] points=new Vector3[Half*2], normals=new Vector3[Half*2];
@@ -25,25 +25,18 @@ namespace PirateGame.Gunnery
             return circle;
         }
 
-        internal GunTackle(Transform model,MeshRenderer[] pieces,Transform bed,Material paint)
+        internal GunTackle(Transform model,Transform bed,Material paint)
         {
-            Transform Axle(float z)
+            Transform Axle(Vector3 position)
             {
                 var axle=new GameObject("Truck axle").transform;
                 axle.SetParent(model,false);
-                axle.localPosition=new Vector3(0,.678f,z);
+                axle.localPosition=position;
                 return axle;
             }
-            rear=Axle(.014f);
-            front=Axle(-2.686f);
-            foreach(var part in pieces)
-            {
-                var p=part.transform;
-                if(!p.name.StartsWith("Wheel") && !(p.name.StartsWith("Screw") && Mathf.Abs(p.localPosition.x)>1.5f)) continue;
-                var axle=p.localPosition.z < -1.3f ? front : rear;
-                p.SetParent(axle,false);
-                p.localPosition-=axle.localPosition;
-            }
+            Model=model;
+            Rear=Axle(CarriageModel.Rear);
+            Front=Axle(CarriageModel.Front);
 
             // Both ropes share one small opaque mesh. A round section keeps the
             // line lit consistently as the gunner or the camera moves around it.
@@ -80,7 +73,7 @@ namespace PirateGame.Gunnery
             lastRoll=roll;
             lastYaw=yaw;
             // The model faces -Z, so positive local X rotation rolls it inboard.
-            rear.localRotation=front.localRotation=Quaternion.Euler(roll*Mathf.Rad2Deg/(.67f*GunView.ModelScale.y),0,0);
+            Rear.localRotation=Front.localRotation=Quaternion.Euler(roll*Mathf.Rad2Deg/(.67f*GunView.ModelScale.y),0,0);
             var undo=Quaternion.Euler(0,-yaw,0);
             SetLine(0,-1,undo,roll);
             SetLine(Half,1,undo,roll);

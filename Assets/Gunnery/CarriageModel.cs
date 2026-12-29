@@ -1,0 +1,117 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PirateGame.Gunnery
+{
+    // All 53 fittings on DeckCannon use the same material. Share the geometry
+    // of each rigid assembly across the battery. The two barrel pieces still
+    // pivot separately from the carriage and keep their fitted trunnion pose.
+    internal sealed class CarriageModel
+    {
+        internal static readonly Vector3 Rear=new(0,.678f,.014f), Front=new(0,.678f,-2.686f);
+
+        sealed class Assembly
+        {
+            readonly List<CombineInstance> fittings=new();
+            readonly List<Bounds> bounds=new();
+            readonly Mesh mesh=new();
+
+            internal void Add(MeshRenderer part,Vector3 axle)
+            {
+                var t=part.transform;
+                var source=part.GetComponent<MeshFilter>().sharedMesh;
+                var local=Matrix4x4.TRS(t.localPosition-axle,t.localRotation,t.localScale);
+                fittings.Add(new CombineInstance { mesh=source, transform=local });
+                bounds.Add(part.localBounds);
+            }
+
+            internal void Build(string name)
+            {
+                mesh.name=name;
+                mesh.CombineMeshes(fittings.ToArray());
+                mesh.UploadMeshData(true);
+            }
+
+            internal void Draw(Transform parent,Material material)
+            {
+                var item=parent.gameObject;
+                item.AddComponent<MeshFilter>().sharedMesh=mesh;
+                item.AddComponent<MeshRenderer>().sharedMaterial=material;
+            }
+
+            // Target the old per-fitting world AABBs, including the open gaps
+            // between wheels. The drawing bounds alone fill in those gaps.
+            internal bool Hit(Ray ray,Transform parent)
+            {
+                var world=parent.localToWorldMatrix;
+                for(int i=0;i<bounds.Count;i++)
+                {
+                    var box=bounds[i];
+                    var m=world*fittings[i].transform;
+                    var e=box.extents;
+                    box.center=m.MultiplyPoint3x4(box.center);
+                    box.extents=new Vector3(
+                        Mathf.Abs(m.m00)*e.x+Mathf.Abs(m.m01)*e.y+Mathf.Abs(m.m02)*e.z,
+                        Mathf.Abs(m.m10)*e.x+Mathf.Abs(m.m11)*e.y+Mathf.Abs(m.m12)*e.z,
+                        Mathf.Abs(m.m20)*e.x+Mathf.Abs(m.m21)*e.y+Mathf.Abs(m.m22)*e.z);
+                    if(box.IntersectRay(ray))return true;
+                }
+                return false;
+            }
+
+            internal void Close()=>Object.Destroy(mesh);
+        }
+
+        readonly Assembly stock=new(), front=new(), rear=new();
+        readonly List<MeshRenderer> bore=new();
+        readonly Material iron;
+
+        internal CarriageModel()
+        {
+            var parts=Resources.Load<GameObject>("DeckCannon").GetComponentsInChildren<MeshRenderer>();
+            iron=parts[0].sharedMaterial;
+            foreach(var part in parts)
+            {
+                var pos=part.transform.localPosition;
+                if(GunView.BarrelPart(part.name)) bore.Add(part);
+                else if(part.name.StartsWith("Wheel") || (part.name.StartsWith("Screw") && Mathf.Abs(pos.x)>1.5f))
+                {
+                    if(pos.z < -1.3f) front.Add(part,Front);
+                    else rear.Add(part,Rear);
+                }
+                else stock.Add(part,Vector3.zero);
+            }
+            stock.Build("Gun carriage");
+            front.Build("Muzzle trucks");
+            rear.Build("Breech trucks");
+        }
+
+        internal MeshRenderer[] Fit(GunTackle tackle,Transform barrel)
+        {
+            stock.Draw(tackle.Model,iron);
+            front.Draw(tackle.Front,iron);
+            rear.Draw(tackle.Rear,iron);
+            var parts=new MeshRenderer[bore.Count];
+            for(int i=0;i<parts.Length;i++)
+            {
+                parts[i]=Object.Instantiate(bore[i],tackle.Model,false);
+                parts[i].transform.SetParent(barrel,true);
+            }
+            return parts;
+        }
+
+        internal bool Hit(Ray ray,GunTackle tackle,MeshRenderer[] barrel)
+        {
+            foreach(var part in barrel)
+                if(part.bounds.IntersectRay(ray))return true;
+            return stock.Hit(ray,tackle.Model) || front.Hit(ray,tackle.Front) || rear.Hit(ray,tackle.Rear);
+        }
+
+        internal void Close()
+        {
+            stock.Close();
+            front.Close();
+            rear.Close();
+        }
+    }
+}
