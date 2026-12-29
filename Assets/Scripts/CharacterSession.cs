@@ -144,7 +144,7 @@ namespace PirateGame
             public bool Clear(Vector3 from,Vector3 to,bool detour)
             {
                 var fight=session.fight;
-                var crossing=session.crossing;
+                ref readonly var crossing=ref session.crossing;
                 if(guard>=0)
                 {
                     if(fight.Stores.Blocks(from,to,fight.BrokenStores)) return false;
@@ -163,14 +163,15 @@ namespace PirateGame
                 }
                 // Even a straight approach probes the full stride. Detours also
                 // test deck edges and stairs, which authored routes already handle.
-                if(crossing.Away(from))
+                bool away=crossing.Away(from);
+                if(away)
                 {
                     if(fight.Stores.Blocks(crossing.There(from),crossing.There(to),fight.BrokenStores)) return false;
                 }
                 else if(session.Range.JackalHull.Stores.Blocks(from,to,session.Range.JackalHull.BrokenStores)) return false;
                 if(detour)
                 {
-                    if(crossing.Away(from))
+                    if(away)
                     {
                         if(!crossing.Floor(to,out to.y) || Mathf.Abs(to.y-from.y)>.24f) return false;
                     }

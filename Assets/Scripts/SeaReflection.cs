@@ -9,6 +9,7 @@ namespace PirateGame
     internal sealed class SeaReflection
     {
         readonly Camera eye, mirror;
+        internal Camera Mirror => hasView ? mirror : null;
         readonly RenderTexture image;
         readonly Material ocean;
         bool hasView;

@@ -12,6 +12,7 @@ namespace PirateGame.Shipwright
         readonly List<Vector4> tangents = new();
         readonly List<Vector2> uv = new();
         readonly List<List<int>> faces = new();
+        byte[] sides=System.Array.Empty<byte>();
         List<int> result = new();
         readonly List<int> triangle = new(3), lower = new(12), upper = new(12),
             slice = new(12), half = new(12), outside = new(12), waste = new(12);
@@ -20,7 +21,7 @@ namespace PirateGame.Shipwright
         bool visual, bump;
         float thickness;
 
-        internal void Read(Mesh mesh, Matrix4x4 toDeck, float depth, bool render)
+        internal void Read(Mesh mesh, Matrix4x4 toDeck, float depth, bool render, bool resume=false)
         {
             deck = toDeck;
             thickness = depth;
@@ -33,11 +34,15 @@ namespace PirateGame.Shipwright
                 mesh.GetTangents(tangents);
                 bump = tangents.Count > 0;
             }
-            slots = mesh.subMeshCount;
+            // A previously cut visual panel already contains the two grain submeshes.
+            slots = mesh.subMeshCount - (resume && visual ? 2 : 0);
             while (faces.Count < slots + 2) faces.Add(new List<int>());
-            for (int i = 0; i < slots; i++) mesh.GetTriangles(faces[i], i);
-            faces[slots].Clear();
-            faces[slots+1].Clear();
+            for (int i = 0; i < mesh.subMeshCount; i++) mesh.GetTriangles(faces[i], i);
+            if(!resume || !visual)
+            {
+                faces[slots].Clear();
+                faces[slots+1].Clear();
+            }
         }
 
         internal void Write(Mesh mesh)
@@ -99,7 +104,17 @@ namespace PirateGame.Shipwright
             Profile(hole);
             depth=hole.open ? OpenDepth : .34f;
             local.Clear();
-            for (int i = 0; i < points.Count; i++) local.Add(into.MultiplyPoint3x4(points[i]));
+            // Six clipping planes, one bit per plane. Reject an entire triangle
+            // only when all three vertices are outside the same plane.
+            if(sides.Length<points.Count) sides=new byte[Mathf.NextPowerOfTwo(points.Count)];
+            for (int i = 0; i < points.Count; i++)
+            {
+                var p=into.MultiplyPoint3x4(points[i]);
+                local.Add(p);
+                sides[i]=(byte)((p.x>width ? 1 : p.x< -width ? 2 : 0) |
+                    (p.y>height ? 4 : p.y< -height ? 8 : 0) |
+                    (p.z>depth ? 16 : p.z< -depth ? 32 : 0));
+            }
             bool changed = false;
             // Clip earlier exposed grain first, before appending this cut's
             // splinters. Otherwise adjoining hits can leave floating fragments.
@@ -107,16 +122,25 @@ namespace PirateGame.Shipwright
             {
                 var source = faces[slot];
                 result.Clear();
+                bool started=false;
                 for (int i = 0; i < source.Count; i += 3)
                 {
                     int a = source[i], b = source[i+1], c = source[i+2];
-                    var min = Vector3.Min(local[a], Vector3.Min(local[b], local[c]));
-                    var max = Vector3.Max(local[a], Vector3.Max(local[b], local[c]));
-                    if (min.x > width || max.x < -width || min.y > height || max.y < -height ||
-                        min.z > depth || max.z < -depth)
+                    if ((sides[a] & sides[b] & sides[c])!=0)
                     {
-                        result.Add(a); result.Add(b); result.Add(c);
+                        if(started) { result.Add(a); result.Add(b); result.Add(c); }
                         continue;
+                    }
+                    if(!started)
+                    {
+                        // Leave untouched submeshes in place. Copy the prefix
+                        // in bulk once we reach the first possible cut.
+                        if(i>0)
+                        {
+                            result.AddRange(source);
+                            result.RemoveRange(i,source.Count-i);
+                        }
+                        started=true;
                     }
                     int start = result.Count;
                     if (CutFace(a,b,c,visual && slot<slots && thickness>0)) changed = true;
@@ -126,6 +150,7 @@ namespace PirateGame.Shipwright
                         result.Add(a); result.Add(b); result.Add(c);
                     }
                 }
+                if(!started) continue;
                 faces[slot] = result;
                 result = source;
             }

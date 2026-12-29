@@ -28,6 +28,9 @@ public sealed class MasterBendDriver : MonoBehaviour
     }
 
     readonly List<Joint> joints = new List<Joint>(12);
+    readonly Quaternion[] last=new Quaternion[4];
+    int current;
+    void OnEnable() => current=0;
     public IReadOnlyList<Joint> Joints => joints;
     public int Passes { get; private set; }
     public int LastFrame { get; private set; } = -1;
@@ -52,7 +55,14 @@ public sealed class MasterBendDriver : MonoBehaviour
         for (int i = 0; i < joints.Count; i += 3)
         {
             var source = joints[i];
-            var q = Quaternion.Inverse(source.SourceBind) * source.Source.localRotation;
+            // Only the source drives these three helpers. A held pose needs
+            // neither a second solve nor three writes to the skin hierarchy.
+            var rotation=source.Source.localRotation;
+            int group=i/3;
+            if((current & (1<<group))!=0 && rotation.Equals(last[group])) continue;
+            last[group]=rotation;
+            current|=1<<group;
+            var q = Quaternion.Inverse(source.SourceBind) * rotation;
             float r = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z);
             float angle = Mathf.Atan2(r, Mathf.Abs(q.w));
             for (int k = i; k < i + 3; k++)

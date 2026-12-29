@@ -579,8 +579,51 @@ namespace PirateGame
         readonly StunBlur blur = new();
         Vignette edges;
 
+        // The sun can put an off-camera sailor's shadow on deck. Only reject
+        // a sphere when the entire shadow ray also stays outside one plane.
+        // The reflection uses a wider, oblique frustum of its own.
+        internal readonly List<PirateModel> WatchModels=new();
+        readonly Plane[] eyePlanes=new Plane[6],waterPlanes=new Plane[6];
+        Matrix4x4 watchView;
+        bool watchClipped;
+
+        static bool Outside(Plane[] planes,Vector3 centre,Vector3 ray)
+        {
+            const float margin=5f; // Body, bent limbs, falling pose and shadow filtering.
+            foreach(var plane in planes)
+                if(plane.GetDistanceToPoint(centre)< -margin && Vector3.Dot(plane.normal,ray)<=0)
+                    return true;
+            return false;
+        }
+
+        void UpdateWatchVisibility()
+        {
+            if(WatchModels.Count==0) return;
+            watchView=viewCamera.cullingMatrix;
+            GeometryUtility.CalculateFrustumPlanes(watchView,eyePlanes);
+            bool reflected=reflection.Mirror;
+            if(reflected) GeometryUtility.CalculateFrustumPlanes(reflection.Mirror,waterPlanes);
+            var sunlight=daylight.transform.forward;
+            watchClipped=false;
+            foreach(var model in WatchModels)
+            {
+                var centre=model.Root.position+Vector3.up;
+                bool hidden=Outside(eyePlanes,centre,sunlight) &&
+                    (!reflected || Outside(waterPlanes,centre,Vector3.zero));
+                model.Wardrobe.OutsideView(hidden);
+                watchClipped|=hidden;
+            }
+        }
+
         void PlayerEffects(ScriptableRenderContext context, Camera camera)
         {
+            // A manual capture can change the camera after LateUpdate.
+            if(watchClipped && camera!=reflection.Mirror &&
+               (camera!=viewCamera || camera.cullingMatrix!=watchView))
+            {
+                foreach(var model in WatchModels) model.Wardrobe.OutsideView(false);
+                watchClipped=false;
+            }
             if (camera.transform != viewer) return;
             if (blur.Strength > 0)
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
@@ -605,6 +648,7 @@ namespace PirateGame
             bool showSea = !InsideClosedHold();
             if (surface.gameObject.activeSelf != showSea) surface.gameObject.SetActive(showSea);
             reflection.Align(session.Sea, showSea);
+            UpdateWatchVisibility();
             var health = session.LocalHealth;
             bool active = health.Disabled && !session.Hull.Lost;
             if (!active && !injury) return;

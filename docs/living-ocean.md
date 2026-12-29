@@ -62,6 +62,14 @@ The crew ship samples both sides of nine sections across the moving sea. Four sw
 
 The original water and shot changes were reviewed separately on `codex/living-ocean` and `codex/shot-skip`. For the newer bow entry and wake work, see the [hull playtest notes](hull-entry.md). Windows and a non-compute device remain untested.
 
+## Crowded decks and the start of boarding
+
+Keep the same hires and defenders. Test both an immediate order while the harbour is loading and an order after all 18 displays arrive. The last capital ships upload in stages. A hit on a nearby practice ship can also interrupt boarding. New damage on a visual panel continues from its cut mesh only if the existing breaks are unchanged. Check a second strike, a repair and a reset against a fresh rebuild. Collision panels always start from the source.
+
+Compare movement at the ramps and on the far deck. Outside the full range of the moving landings the crew can skip the lane search. On the rail, use the original nearest lane and exact clearance checks. Check the four planks on tier nine in both directions.
+
+The visible wardrobe owns its own sleeves and garment bends. A held bend reuses the last result until the joint changes or the garment is refreshed. The patrol still poses every visible actor at the same rate. Its skin can be excluded only outside both the camera and the water reflection, with room for the entire projected sun shadow. Check quick camera turns, a reflected broadside, clothing changes, close fighting, an interrupted grip, falls and manual captures.
+
 ## Original water checks and reference material
 
 Unity 6000.7.1f1 on Apple silicon passed the gunnery checks on this branch and with the skip changes. The combined player passed the speed and turn captures, coasting, cannon drill and the local server tests with two clients for a broadside and a helm disconnect.

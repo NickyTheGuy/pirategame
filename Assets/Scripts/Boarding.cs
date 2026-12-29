@@ -281,6 +281,7 @@ namespace PirateGame
         internal readonly Boarding Fight;
         readonly Pose pose;
         readonly Quaternion inverse;
+        readonly float beyondPlanks;
         internal readonly Vector3 End;
         internal BoardingDeck(Boarding fight,Ocean.Frame sea,in PatrolBrig brig,BoardingRoutes routes=null)
         {
@@ -289,6 +290,16 @@ namespace PirateGame
             pose=fight.Relative(sea,brig);
             inverse=Quaternion.Inverse(pose.rotation);
             End=pose.position+pose.rotation*fight.Far;
+            // Once a foot is past every landing it cannot be on a ramp.
+            // Recompute the bound for each new relative pitch of the hulls.
+            beyondPlanks=0;
+            if(routes!=null && fight.Bridged)
+                for(int j=0;j<routes.Paths.Length;j++)
+                {
+                    beyondPlanks=Mathf.Max(beyondPlanks,routes.Paths[j].rail);
+                    beyondPlanks=Mathf.Max(beyondPlanks,Far(j).x*fight.Side);
+                    beyondPlanks=Mathf.Max(beyondPlanks,Entry(j).x*fight.Side);
+                }
         }
         internal Vector3 Here(Vector3 local) => pose.position+pose.rotation*local;
         internal Vector3 There(Vector3 feet) => inverse*(feet-pose.position);
@@ -331,8 +342,11 @@ namespace PirateGame
             if(!Fight.Bridged) return false;
             if(Routes!=null)
             {
-                if(Ramp(at,out height)) return true;
-                if(at.x*Fight.Side<Far(PathAt(at)).x*Fight.Side) return false;
+                if(at.x*Fight.Side<=beyondPlanks)
+                {
+                    if(Ramp(at,out height)) return true;
+                    if(at.x*Fight.Side<Far(PathAt(at)).x*Fight.Side) return false;
+                }
             }
             else
             {

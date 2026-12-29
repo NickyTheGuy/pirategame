@@ -518,6 +518,7 @@ namespace PirateGame.Gunnery
 
         void DrawTargets()
         {
+            deckView.WatchModels.Clear();
             var sea = session.Sea;
             var cameraPosition = eyes.transform.position;
             var cameraForward = eyes.transform.forward;
@@ -625,6 +626,7 @@ namespace PirateGame.Gunnery
                         model.Root.localRotation=Quaternion.Euler(0,hand.Facing,0);
                     }
                     if(!model.Root.gameObject.activeSelf) model.Root.gameObject.SetActive(true);
+                    deckView.WatchModels.Add(model);
                     if(returning) model.Stand();
                     model.ShowCuts(hand.Wounds,session.Melee.Blood);
                     if(hand.Health.Dead && model.Settled)

@@ -19,6 +19,7 @@ public sealed class GarmentFlex : MonoBehaviour {
     readonly List<Mesh> lastMesh=new();
     bool dirty=true;
     readonly float[,] values=new float[2,7];
+    readonly Quaternion[] previous=new Quaternion[2];
     void Awake(){
         bends=GetComponent<MasterBendDriver>();
         foreach(var r in GetComponentsInChildren<SkinnedMeshRenderer>(true)){
@@ -61,7 +62,10 @@ public sealed class GarmentFlex : MonoBehaviour {
         }
         for(int side=0;side<2;side++){
             var j=bends.Joints[side*6];
-            float angle=Quaternion.Angle(j.SourceBind,j.Source.localRotation);
+            var rotation=j.Source.localRotation;
+            if(!refresh && rotation.Equals(previous[side]))continue;
+            previous[side]=rotation;
+            float angle=Quaternion.Angle(j.SourceBind,rotation);
             for(int i=1;i<stops.Length;i++){
                 float t=Mathf.InverseLerp(stops[i-1],stops[i],angle);
                 if(i+1<stops.Length)t=Mathf.Min(t,1f-Mathf.InverseLerp(stops[i],stops[i+1],angle));

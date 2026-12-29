@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using PirateGame.Shipwright;
 using UnityEngine;
 
@@ -56,22 +55,27 @@ namespace PirateGame
         readonly List<(DockModel ship,PatrolBrig mooring,float deckHeight)> exhibits=new();
         internal int DisplayCount => exhibits.Count;
         readonly FleetExhibition exhibition=new();
+        DockModel launching;
         internal int DisplayCrew=>exhibition.Total;
 
-        // One pair at a time, decoded off the main thread. A gap straight ahead
-        // leaves the live patrol and its approach lane clear of the displays.
+        // Decode the next display while this one's mesh and texture uploads
+        // are spread over several frames. Only show complete ships and crews.
         IEnumerator LaunchDisplays()
         {
             while(!session.IsSolo) yield return null;
+            var job=DockModel.DecodeDisplay("B1");
             for(int i=0;i<9;i++)
             for(int side=-1;side<=1;side+=2)
             {
                 var key=(side<0 ? "B" : "S")+(i+1);
-                var bytes=DockModel.Source(key);
-                var job=Task.Run(()=>DockModel.Unpack(bytes));
                 while(!job.IsCompleted) yield return null;
-                var model=new DockModel((side<0 ? "British T" : "Spanish T")+(i+1),job.Result,transform,key);
-                model.Root.gameObject.SetActive(false);
+                var model=launching=new DockModel((side<0 ? "British T" : "Spanish T")+(i+1),
+                    job.Result.data,transform,key,prepared:job.Result.rig);
+                job=side<0 ? DockModel.DecodeDisplay("S"+(i+1)) :
+                    i<8 ? DockModel.DecodeDisplay("B"+(i+2)) : null;
+                yield return null;
+                while(!model.Prepare()) yield return null;
+                yield return null;
                 // Display meshes keep the Blender origin. Combat plans put
                 // the waist at zero. Align their waterlines before instancing.
                 var plan = WarshipPlan.Get((side < 0 ? 0 : 10) + i + 1);
@@ -86,6 +90,7 @@ namespace PirateGame
                 exhibition.Muster(model,code,session.Range);
                 float height=mooring.Plan==null ? 0 : model.Waterline-mooring.Plan.water;
                 exhibits.Add((model,mooring,height));
+                launching=null;
                 yield return null;
             }
         }
@@ -134,6 +139,7 @@ namespace PirateGame
 
         void CloseDock()
         {
+            launching?.Dispose();
             Stores?.Dispose();
             foreach(var berth in exhibits) berth.ship.Dispose();
             exhibits.Clear();
