@@ -47,14 +47,14 @@ namespace PirateGame.Shipwright
 
         // Decode the baked vertex edits without touching any Unity objects.
         // A replacement can do this together with decompression on a worker.
-        internal FleetRig(string key,byte[] source,byte[] data,int count)
+        internal FleetRig(string key,byte[] source,byte[] data,int count,Color32[] buffer=null)
         {
             rigKey=key;
             fleet=key[^2];
             tier=key[^1]-'0';
             using var stream=new BinaryReader(new MemoryStream(source));
             if(stream.ReadInt32()!=count) throw new InvalidDataException("Rebake rig "+key);
-            tags=new Color32[count];
+            tags=buffer??new Color32[count];
             int rows=stream.ReadInt32();
             feet=new float[16];
             for(int row=0;row<rows;row++)

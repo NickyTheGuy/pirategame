@@ -62,7 +62,8 @@ namespace PirateGame
         IEnumerator LaunchDisplays()
         {
             while(!session.IsSolo) yield return null;
-            var job=DockModel.DecodeDisplay("B1");
+            var loader=new DockModel.DisplayLoader();
+            var job=loader.Decode("B1");
             for(int i=0;i<9;i++)
             for(int side=-1;side<=1;side+=2)
             {
@@ -70,8 +71,8 @@ namespace PirateGame
                 while(!job.IsCompleted) yield return null;
                 var model=launching=new DockModel((side<0 ? "British T" : "Spanish T")+(i+1),
                     job.Result.data,transform,key,prepared:job.Result.rig);
-                job=side<0 ? DockModel.DecodeDisplay("S"+(i+1)) :
-                    i<8 ? DockModel.DecodeDisplay("B"+(i+2)) : null;
+                job=side<0 ? loader.Decode("S"+(i+1)) :
+                    i<8 ? loader.Decode("B"+(i+2)) : null;
                 yield return null;
                 while(!model.Prepare()) yield return null;
                 yield return null;

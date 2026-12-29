@@ -33,13 +33,17 @@ namespace PirateGame.Shipwright
         bool distant;
         ShipMesh geometry;
 
-        internal static byte[] Unpack(byte[] source)
+        internal static byte[] Unpack(byte[] source)=>Unpack(source,source.Length,null,0);
+
+        static byte[] Unpack(byte[] source,int length,byte[] bytes,int capacity)
         {
-            using var zip = new GZipStream(new MemoryStream(source), CompressionMode.Decompress);
-            var bytes = new byte[BitConverter.ToInt32(source,source.Length-4)];
-            for (int i=0,n; i<bytes.Length; i+=n)
+            using var zip = new GZipStream(new MemoryStream(source,0,length,false), CompressionMode.Decompress);
+            int size=BitConverter.ToInt32(source,length-4);
+            if(size<=0)throw new InvalidDataException("Invalid fleet mesh size");
+            if(bytes==null || bytes.Length<size)bytes=new byte[Math.Max(size,capacity)];
+            for (int i=0,n; i<size; i+=n)
             {
-                n=zip.Read(bytes,i,bytes.Length-i);
+                n=zip.Read(bytes,i,size-i);
                 if (n==0) throw new InvalidDataException("Truncated fleet mesh");
             }
             return bytes;
@@ -54,18 +58,47 @@ namespace PirateGame.Shipwright
             return bytes;
         }
 
-        // Decode the display hull and its vertex bindings together off the
-        // main thread. Both source assets are read on the Unity thread.
-        internal static Task<(byte[] data,FleetRig rig)> DecodeDisplay(string key)
+        // One loader belongs to a single LaunchDisplays enumerator. Read the
+        // next file only after the last decode completes. The display being
+        // uploaded and the display being decoded use opposite buffers.
+        internal sealed class DisplayLoader
         {
-            var compressed=Source(key);
-            string path="Dock/Rig/"+key;
-            var edits=FleetRig.Source(path);
-            return Task.Run(()=>
+            const int MiB=1024*1024;
+            // Initial capacities fit the largest British and Spanish exports.
+            // Use the actual gzip sizes if a future fitting needs more room.
+            readonly byte[][] buffers=new byte[2][];
+            readonly Color32[][] marks=new Color32[2][];
+            byte[] compressed=new byte[12*MiB];
+            int next;
+
+            internal Task<(byte[] data,FleetRig rig)> Decode(string key)
             {
-                var data=Unpack(compressed);
-                return (data,new FleetRig(path,edits,data,BitConverter.ToInt32(data,0)));
-            });
+                var asset=Resources.Load<TextAsset>("Dock/"+key);
+                if(!asset)throw new FileNotFoundException(key);
+                int length;
+                try
+                {
+                    var source=asset.GetData<byte>();
+                    length=source.Length;
+                    if(compressed.Length<length)compressed=new byte[length];
+                    Unity.Collections.NativeArray<byte>.Copy(source,0,compressed,0,length);
+                }
+                finally { Resources.UnloadAsset(asset); }
+
+                int slot=next;
+                next=1-next;
+                string path="Dock/Rig/"+key;
+                var edits=FleetRig.Source(path);
+                return Task.Run(()=>
+                {
+                    var data=buffers[slot]=Unpack(compressed,length,buffers[slot],(slot==0 ? 35 : 41)*MiB);
+                    int count=BitConverter.ToInt32(data,0);
+                    if(marks[slot]==null || marks[slot].Length<count)
+                        marks[slot]=new Color32[Math.Max(720000,count)];
+                    else Array.Clear(marks[slot],0,count);
+                    return (data,new FleetRig(path,edits,data,count,marks[slot]));
+                });
+            }
         }
 
         IEnumerator uploading;

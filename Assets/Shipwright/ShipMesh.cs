@@ -36,7 +36,9 @@ namespace PirateGame.Shipwright
 
         void Pack(Mesh.MeshData target,byte[] data,Color32[] tags,HorizonRig.Layout layout,GateLining gate)
         {
-            int count=tags.Length;
+            // Display tags are a scratch array shared by successive hulls.
+            // Only the current header describes the number of live vertices.
+            int count=System.BitConverter.ToInt32(data,0);
             if(layout.total!=0)layout.Mark(tags);
             target.SetVertexBufferParams(count+(gate?.Corners ?? 0),
                 new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
