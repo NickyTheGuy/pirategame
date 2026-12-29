@@ -2,9 +2,9 @@
 
 ## Try it
 
-Run the Windows client with `-solo -audioDrill -classicPatrol`. The drill starts with two hires beside a brig.
+Run the Windows client with `-solo -patrolBoard B1` to hear British sailors or `-solo -patrolBoard S1` to hear Spanish sailors. The drill starts the Black Kite alongside the target with hired pirates and the captain by a boarding rack.
 
-Stand still for a few seconds. Listen for water along the hull and a seabird overhead. Press **G** to grapple. Can you still pick out the order to charge and a parry over the drums? Listen for the sea again as the winners cheer, before the ships separate.
+Listen for the water and a seabird. Wait about a minute to hear both decks, then press **G** to grapple. Can you still pick out the order to charge and a parry over the drums? Listen for the sea again as the winners cheer, before the ships separate.
 
 - Walk, hold **Shift**, then stop. Jump with **Space**. Listen for the difference between the upper deck, the hold and the boarding plank. Stand still on the captured ship while it rolls.
 - Draw with **5** and make two cuts with left clicks. Press **5** again to stow. Draw with **4** and left click for the shorter bayonet thrust. Compare a miss with a hit. Use **3**, **6** or **7** for a pistol.
@@ -27,25 +27,37 @@ Footfalls follow distance travelled relative to the deck. The crew, other player
 
 The director picked the rasp in the first pirate “Arrr!” and wanted different crew voices in the response. Listen for four layered pirate cheers and three British celebrations. The Queen reigns in the game's setting. British sailors call **“For the Queen!”** both in action and after a win.
 
-British orders come from the far deck when the hooks go out, as the crew lays the plank and during a longer fight. A living defender calls out after the initial rush and then at intervals of six to eight seconds. Each listener cycles through the recordings for a cue in shuffled order. Even across the end of a cycle the same clip can't play twice in succession. Clients can hear different takes of the same event.
+Orders come from the far deck when the hooks go out, as the crew lays the plank and during a longer fight. A living defender calls out after the initial rush and then at intervals of six to eight seconds. Each listener hears all the recordings for a cue in shuffled order. The most recent half of that set stays out of the draw across reshuffles. At least nine other hits from the same crew separate repeats of a wound recording. Clients can hear different takes of the same event.
 
-Each side has ten [wound reactions](flintlocks.md) and six falls. A player who completes a [revival](red-jackal.md#rum-revival) shouts “Up, fool!” A physician says “Got you, Cap’!” on saving a player. Both lines have three takes. The client checks for recovery before speaking. Crew orders, damage and spending rum still use the existing simulation.
+| Crew | Quiet lines | Battle cries in rotation | [Wounds](flintlocks.md#wound-and-landing-sounds) | Falls |
+| --- | ---: | ---: | ---: | ---: |
+| Pirates | 10 | 6 | 18 | 8 |
+| British | 10 | 13 | 18 | 8 |
+| Spanish | 10 | 10 | 19 | 8 |
+
+The director chose dry banter, short battle cries, occasional louder voices and a mix of grunts, gasps, pained words and curses. Repeated lines were distracting in long fights. The counts above include earlier takes. Orders, cheers, laughter and rescue lines have separate sets.
+
+On a quiet deck the first line can start after 12–18 seconds. Leave another 22–38 seconds after a line for the next speaker. When both crews are close enough they take turns. A pirate sometimes laughs instead. A single nearby sailor speaks at a time, even on the largest ships. Orders and warnings interrupt chatter. Wounding the speaker, changing the watch or losing the ship cuts it short. During a gunfight the calls turn to shouts. When boarding, pirates answer in the gaps between defenders' rallies. Timing and levels are initial listening choices.
+
+A player who completes a [revival](red-jackal.md#rum-revival) shouts “Up, fool!” A physician says “Got you, Cap’!” on saving a player. Both lines have three takes. The client checks for recovery before speaking. Crew orders, damage and spending rum still use the existing simulation.
 
 The server resolves every multiplayer strike. It sends each non-player melee outcome with its position and participants. Human swings use the existing weapon report. A flesh hit plays Strike, a block or parry plays Parry and a miss plays Cut or Thrust. Each [melee sound](boarding.md#melee-feedback) can be switched off independently. Only the listener a ball actually passes receives the optional flyby. Playback has no effect on hit tests or AI hearing. Use matching builds to hear all cues.
 
 ### Fleet calls
 
-The director chose British English and Spanish spoken by sailors from Spain. British survivors call “We yield!”, “Mercy!” or “Quarter! For God's sake!” Spanish survivors call “¡Nos rendimos!”, “¡Piedad, por Dios!” or “¡Dadnos cuartel!” One nearby survivor speaks before the pirate cheer. A wiped-out watch makes no plea. The surrender trigger depends on the victory with living disarmed defenders in `codex/boarding-morale`.
+The director chose British English and Spanish spoken by sailors from Spain. British survivors call “We yield!”, “Mercy!” or “Quarter! For God's sake!” Spanish survivors call “¡Nos rendimos!”, “¡Piedad, por Dios!” or “¡Dadnos cuartel!” After a victory with living disarmed defenders, one nearby survivor speaks before the pirate cheer. A wiped-out watch makes no plea.
 
-The Spanish watch also has two warnings, two orders to defend the rail, four rally cries, three victory mixes, three wound cries and three last breaths. The script draws on [Spanish naval history](https://armada.defensa.gob.es/archivo/mardigitalrevistas/rhn/1993/1993n42.pdf#page=11) for “¡Viva el rey!” and “¡Viva España!” and [accounts of naval combat](https://publicaciones.defensa.gob.es/media/downloadable/files/links/r/h/rhn_109.pdf#page=13) for asking for quarter. The lines are original dramatic performances. Modern Peninsular voices approximate the period.
+The Spanish watch also has two warnings, two orders to defend the rail and three victory mixes. The script draws on [Spanish naval history](https://armada.defensa.gob.es/archivo/mardigitalrevistas/rhn/1993/1993n42.pdf#page=11) for “¡Viva el rey!” and “¡Viva España!” and [accounts of naval combat](https://publicaciones.defensa.gob.es/media/downloadable/files/links/r/h/rhn_109.pdf#page=13) for asking for quarter. The lines are original dramatic performances. Modern Peninsular voices approximate the period.
 
-For the Spanish audio drill use `-solo -deckAudioTest -patrolBoard S1 -soundCheck`. For the British drill use `-solo -deckAudioTest -classicPatrol -soundCheck`. Both check orders, injuries, falls and a victory with no survivors. Leave audio enabled for the recording. With boarding morale included, run `-solo -moraleTest -patrolBoard S2 -deckSounds` to hear a surrender and add `-escape` to hear the defenders win instead.
+For the Spanish audio drill use `-solo -deckAudioTest -patrolBoard S1 -soundCheck`. For the British drill use `-solo -deckAudioTest -classicPatrol -soundCheck`. Both check orders, injuries, falls and a victory with no survivors. Leave audio enabled for the recording. Run `-solo -moraleTest -patrolBoard S2 -deckSounds` to hear a surrender and add `-escape` to hear the defenders win instead.
 
 ## Checks
 
-The deck audio test also checks water, a bird call, interruption, pause, resume, a repeat grapple and leaving mid-beat. Run `-solo -boardingTest -mute -deckSounds` to follow both results in the log. Use `-solo -deckAudioTest -classicPatrol -soundCheck` for an offline listener recording. This gives the sea ten seconds before the grapple and stages the final casualties to include the cheer. It writes `Boarding-<rate>-<channels>.f32` in the working directory as interleaved float samples.
+Use `-solo -deckAudioTest -classicPatrol -mute -deckSounds` in a graphical player. The drill checks eight shuffles of each tested set and interrupts a pirate with a gun order. It also checks movement, weapons, flybys, flooding, a bird call, pausing, a second grapple and leaving mid-beat.
 
-Use `-solo -deckAudioTest -mute -deckSounds` in a graphical player to check movement, equipment, distinct attacks, flybys, orders, flooding and leaving the voyage. `-deckSounds` logs emitted cues and distance for other drills too. `-mute` silences this player without changing system settings. Run the [boarding](boarding.md), [cutlass](cutlasses.md), [musket](muskets.md) and [cargo](cargo.md) drills separately. Use a loopback server and two graphical clients for shared combat.
+The `-soundCheck` drills shorten the initial waits so you hear both crews within ten seconds. Listen for a pirate answering a defender during the fight. The drill stages the final casualties so the recording includes the victory cheer. Chatter should stop by then. Each drill writes `Boarding-<rate>-<channels>.f32` in the working directory as interleaved float samples. Use a separate folder for each recording.
+
+Run `-solo -boardingTest -mute -deckSounds` to follow both outcomes in the log. `-deckSounds` logs emitted cues and distance for other drills too. `-mute` silences this player without changing system settings. Run the [boarding](boarding.md), [cutlass](cutlasses.md), [musket](muskets.md) and [cargo](cargo.md) drills separately. Use a loopback server and two graphical clients for shared combat.
 
 The Windows playtest caught two problems. Camera smoothing made standing on the other ship sound like repeated jumps. The chase camera also placed the pilot too far from the rigging. Footfalls now use the simulation deck, and nearby sounds use the pilot's position at the wheel. The repeat solo and two-client boarding tests had no false jumps. Both clients logged the same parry events. The helm drill logged steering and rigging cues.
 
@@ -53,7 +65,11 @@ The earlier Windows pass covered solo audio, helm, boarding, sprint, cargo, cutl
 
 The crew voice pass covered both fleet settings, four consecutive cycles of pirate cheers, solo falls, player and physician revivals and both boarding outcomes. A 32.6 second stereo recording captured the listener from quiet deck through victory. The remaining checks used muted players. On a loopback server both clients passed boarding, revivals, health and distant hits. One client missed the short flinch during overlapping tests. Both passed the same hit check in isolation. Internet play, native Dedicated Server and macOS remain untested. The director can judge the levels on their speakers during a boarding fight.
 
+The Windows banter pass covered nine solo drills, including the classic, B1 and S1 boarding recordings, a crew order cutting in, injuries, falls, surrender and retreat. Two local clients passed shared [pistol and cannon hits](flintlocks.md#wound-and-landing-sounds), boarding with `-bladeTest` and surrender with `-moraleTest`. Both clients heard a rally followed by a pirate answer during combat, with different recordings on each client. The general two-client `-boardingTest` logged one cheer per outcome but failed the defender formation check on both this build and the unchanged baseline. The boarding team still needs to check the perimeter diagnostic. Internet play, a native Dedicated Server build and macOS remain untested.
+
 ## Direction and sources
+
+Codex wrote and edited 89 additional ElevenLabs v4 performances for Pirate Game. Tom, Jack Smith, Gideon Briggs and Silver voiced the pirates. Jase, Matthias and Gideon voiced the British. Fernando, David and Gaspar voiced the Spanish. [DeckAudio](../Assets/Resources/DeckAudio) contains 30 quiet lines and 18 new battle cries. [SailorAudio](../Assets/Resources/SailorAudio) adds 32 hits and nine falls. Editing included selecting and trimming individual reactions, fades, light pitch and timing adjustments and level matching. Gameplay uses local mono 48 kHz PCM WAVs tracked in Git LFS. Project and applicable ElevenLabs terms apply. There is no separate redistribution licence for the sounds. There are no cloned voices, raw sessions, account details or service calls in the game.
 
 Codex wrote and edited 23 additional clips for Pirate Game using ElevenLabs v4. Jase, Matthias and Gideon supplied the British voices. Fernando, David and Gaspar supplied the Spanish voices. The Spanish celebrations layer those calls over the existing nonverbal crew cheer. The files are mono 48 kHz PCM WAVs under DeckAudio, Boarding and SailorAudio. The project and applicable ElevenLabs terms apply. No cloned voices, standalone asset licence or runtime service were added.
 
