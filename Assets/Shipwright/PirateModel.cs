@@ -455,11 +455,13 @@ namespace PirateGame.Shipwright
             // Stagger ordinary motion across the watch. Feet and heading
             // still follow the deck every frame. Changes, hits, guns and
             // attacks take the full pose path immediately at any distance.
+            // Let a distant guard settle the draw before holding the stance.
             if(poseHz>0 && dt>0 && uniform && !transfer.Active && gettingUp<=0 && (firedAt<=0 || time-firedAt>.5f) &&
                !target.Reaction.Active && lastPose==target.Action && lastWeapon==weapon &&
                (target.Action is TaskAtSea.Ready or TaskAtSea.Walk or TaskAtSea.Guard or TaskAtSea.Circle or TaskAtSea.Surrender ||
-                (offscreen && time-target.ActionStart>.6f && ReloadPhase==0 &&
-                 target.Action is TaskAtSea.Block or TaskAtSea.Fence or TaskAtSea.Aim)))
+                (time-target.ActionStart>.6f && ReloadPhase==0 &&
+                 (offscreen && target.Action==TaskAtSea.Aim ||
+                  (offscreen || drawAmount>=1) && target.Action is (TaskAtSea.Block or TaskAtSea.Fence)))))
             {
                 float phase=Mathf.Repeat(Recruit*.618034f,1);
                 if(Mathf.Floor(time*poseHz+phase)==Mathf.Floor((time-dt)*poseHz+phase) &&

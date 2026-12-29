@@ -34,6 +34,10 @@ public sealed class MasterBendDriver : MonoBehaviour
     public IReadOnlyList<Joint> Joints => joints;
     public int Passes { get; private set; }
     public int LastFrame { get; private set; } = -1;
+    // Flex runs after the bend driver. Reuse this frame's local
+    // source samples unless the driver missed the frame on reactivation.
+    internal Quaternion Hip(int side) => LastFrame==Time.frameCount && current!=0
+        ? last[side*2] : joints[side*6].Source.localRotation;
 
     void Awake()
     {
