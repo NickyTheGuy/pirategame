@@ -266,7 +266,7 @@ namespace PirateGame.Gunnery
             float density=Mathf.Clamp01(t*16)*Mathf.Pow(1-t/PowderLife,1.5f);
             float opacity=density*(near ? .57f : .8f)*Mathf.Lerp(1,.29f,clear);
             var wind=PowderDrift(t);
-            var core=origin+Vector3.up*(t*jet*.52f+.40f*clear);
+            var cloud=origin+Vector3.up*(t*jet*.52f+.40f*clear);
             if(density>.008f)
             for(int i=0;i<puffs;i++)
             {
@@ -274,7 +274,7 @@ namespace PirateGame.Gunnery
                 float angle=i*2.4f+.64f*edge+jet*(.6f+edge);
                 var radial=side*Mathf.Cos(angle)+vertical*Mathf.Sin(angle);
                 float spread=jet*(.18f+edge*.72f)+clear*(.72f+edge*.46f);
-                var centre=core+axis*(.11f+jet*(.46f+2.88f*flow))+radial*spread
+                var centre=cloud+axis*(.11f+jet*(.46f+2.88f*flow))+radial*spread
                     +wind*(.64f+.8f*edge);
                 var tint=Color.Lerp(new(.32f,.29f,.24f),new(.98f,.94f,.84f),
                     Mathf.Clamp01(.28f+.32f*flow+.27f*radial.y+.28f*jet));
