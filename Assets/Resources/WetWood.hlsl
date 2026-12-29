@@ -35,29 +35,40 @@ half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half lig
         float4 h=lerp(HullData(first),HullData(first+1),frac(k));
         float2 lines=x<0 ? h.xz : h.yw;
         if(y>lines.y+.27) return paint;
-        float time=meta.w;
-        float u=z+.46*abs(x);
-        float close=1-smoothstep(.022,.088,detail);
-        // Broken rivulets track the grain. Their tips move down with
-        // gravity while the upper edge remains fixed to the planks.
-        float r=sin(9.23*u+.57*y);
-        float strand=sin(43.7*u+1.49*r+.23*y);
-        float fleck=sin(21.8*y+6.43*time+2.87*r);
-        float streak=smoothstep(.51,.996,.84*strand+.24*fleck)*close;
-        float high=lines.y+.048*r+.14*streak+.019*strand;
-        float damp=1-smoothstep(-.23,.10, y-high);
-        float washed=1-smoothstep(-.17,.16,y-lines.x+.027*r);
-        float film=damp*(.49+.22*washed+.19*streak+.07*fleck*close);
-        float edge=1-smoothstep(.009,.065,abs(y-high+.061));
+        float close=1-smoothstep(.011,.044,detail);
+        float u=z+.36*abs(x);
+        float bank=sin(5.71*u+.29*y+.73*sin(13.11*u));
+        float grain=sin(26.83*u+.75*y+2.1*bank);
+
+        // Each trickle follows a fixed track on its board. Give the
+        // drops different spacing, widths and speeds. Fade into the
+        // solid film below the crest instead of tiling down the keel.
+        float cell=11.6*u+.093*grain+.041*sin(9.7*y+bank*5);
+        float3 rnd=frac(floor(cell)*float3(.1031,.1231,.1547));
+        rnd+=dot(rnd,rnd.yzx+33.33);
+        rnd=frac((rnd.xxy+rnd.yzz)*rnd.zyx);
+        float trail=abs(frac(cell)-.24-.52*rnd.x);
+        float width=.024+.081*rnd.y;
+        float flow=frac(.58*y+rnd.z+(.23+.32*rnd.x)*meta.w);
+        float tip=smoothstep(0,.018,flow)*(1-smoothstep(.02,.32,flow));
+        float spread=.043+detail*6;
+        float streak=1-smoothstep(width*.2,width+spread,trail);
+        streak*=close*tip*smoothstep(.18,.67,rnd.y);
+        float high=lines.y+.039*bank+.12*streak+.011*grain;
+        float damp=1-smoothstep(-.29,.12,y-high);
+        float washed=1-smoothstep(-.17,.16,y-lines.x+.027*bank);
+        float film=damp*(.51+.23*washed+.24*streak+.038*grain*close);
+        float edge=1-smoothstep(.009,.083,abs(y-high+.061));
+        float exposed=smoothstep(-.34,.10,y-lines.x);
         half3 view=eye*rsqrt(max(.000001,range2));
-        float3 normal=normalize(n+up.xyz*(.031*r+.051*fleck*close)+side.xyz*(.023*strand));
+        float3 normal=normalize(n+up.xyz*(.031*bank+.051*grain*close)+side.xyz*(.064*streak));
         half3 ray=reflect(-view,normal);
         half gloss=Pow4(1-saturate(dot(n,view)));
         float strip=1-smoothstep(.02,.49,abs(ray.y-.21));
         half catchLight=pow(saturate(dot(ray,_MainLightPosition.xyz)),91)*light;
         half3 reflected=lerp(half3(.012,.079,.072),half3(.125,.228,.264),strip);
-        half3 coat=paint*half3(.65,.712,.745)+reflected*(.21+.51*gloss+.48*streak);
-        coat+=half3(.53,.69,.715)*(.096*edge+.125*streak)+catchLight*half3(.93,.86,.7);
+        half3 coat=paint*half3(.54,.615,.652)+reflected*(.119+.45*gloss);
+        coat+=half3(.53,.69,.715)*(.069*edge+.16*streak)*exposed+catchLight*half3(.93,.86,.7);
         float fade=1-smoothstep(78*78,108*108,range2);
         return lerp(paint,coat,saturate(film*fade));
     }
