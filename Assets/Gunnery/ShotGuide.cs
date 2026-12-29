@@ -6,7 +6,8 @@ namespace PirateGame.Gunnery
     public sealed partial class GunEffects
     {
         // Read-only flights. Never draw random numbers, change reload state or apply a strike.
-        readonly GunCycle probe = new();
+        GunCycle probe;
+        Material overlay;
         static readonly Color Ink = new(.015f,.04f,.065f);
         static readonly Color Ivory = new(1,.95f,.75f);
 
@@ -17,7 +18,14 @@ namespace PirateGame.Gunnery
             var eye = camera.transform;
             right = eye.right;
             up = eye.up;
-            material.SetFloat("_Compare", (float)CompareFunction.Always);
+            if(!overlay)
+            {
+                // Only the optional trajectory guide draws through the hull.
+                overlay=new Material(powder);
+                overlay.SetFloat("_Compare",(float)CompareFunction.Always);
+                this.display.sharedMaterial=overlay;
+                probe=new GunCycle();
+            }
             vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
             float pixel = 2 * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f) / Mathf.Max(540,camera.pixelHeight);
             float Size(Vector3 p) => Mathf.Max(0,Vector3.Dot(p-eye.position,eye.forward))*pixel;

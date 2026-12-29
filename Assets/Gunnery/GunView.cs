@@ -18,7 +18,9 @@ namespace PirateGame.Gunnery
             public Light flash;
             public CannonAudio.Gun sound;
             public GunEffects effects, skipSpray;
-            public uint shot, impact, skip;
+            public uint shot, impact, skip, turn;
+            public WarshipPlan plan;
+            public bool used;
             public bool settled, installed, crewReload;
             public float traverse, elevation;
             public Vector3 scale;
@@ -375,6 +377,7 @@ namespace PirateGame.Gunnery
             Turned("Ferrule",.128f-half,.041f,.045f,"49342A");
             Turned("Butt cap",half-.022f,.031f,.044f,"52301C");
             gun.ball = Part("Round shot", transform, Vector3.zero, Vector3.one*.215f, "191826", true);
+            gun.ball.gameObject.SetActive(false);
             gun.flash = Node(transform, "Muzzle flash").gameObject.AddComponent<Light>();
             gun.flash.enabled = false;
             gun.flash.color = new Color(1,.59f,.215f);
@@ -928,31 +931,37 @@ namespace PirateGame.Gunnery
                 var enemy = patrol[i];
                 var incoming = session.Enemy.Guns[i];
                 var plan=session.Range.Brigs[2*PatrolBattery.Tier(i)+1].Plan;
-                if(plan!=null)
-                {
-                    var port=plan.guns[incoming.Turn%plan.guns.Length];
-                    enemy.bed.localPosition=port.at;
-                    enemy.bed.localRotation=Quaternion.Euler(0,(port.bow ? 0 : port.side*90)+incoming.Traverse,0);
-                    enemy.settled=false;
-                    var loading=GunLoading.Naval(port,incoming);
-                    Tools(enemy,brigs[2*PatrolBattery.Tier(i)+1].ship,loading,session.Range.AtGun(i,session.Enemy));
-                    enemy.carriage.localPosition=Vector3.back*loading.Recoil;
-                    DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach*port.scale,i,true);
-                    continue;
-                }
-                enemy.bed.localPosition=PatrolBattery.Pivot(i);
-                // Most of a broadside is idle. Draw lingering splashes without
-                // resetting every transform on all 22 mounts every frame.
-                if(!enemy.settled || !incoming.Ready || enemy.traverse!=incoming.Traverse ||
-                    enemy.elevation!=incoming.Elevation)
+                // A channel can be reassigned to a different port on the
+                // same hull. Refresh it on a turn, refit, aim or reload.
+                bool move=!enemy.settled || !incoming.Ready || enemy.plan!=plan ||
+                    enemy.turn!=incoming.Turn || enemy.traverse!=incoming.Traverse ||
+                    enemy.elevation!=incoming.Elevation;
+                float reach=GunBattery.Reach;
+                if(plan!=null) reach*=plan.guns[incoming.Turn%plan.guns.Length].scale;
+                if(move)
                 {
                     enemy.settled=incoming.Ready;
+                    enemy.plan=plan;
+                    enemy.turn=incoming.Turn;
                     enemy.traverse=incoming.Traverse;
                     enemy.elevation=incoming.Elevation;
-                    AnimateMount(enemy,PatrolBattery.Facing(i),incoming,GunCycle.Reload,GunBattery.Reach,
-                        session.Range.AtGun(i,session.Enemy),true);
+                    bool staffed=session.Range.AtGun(i,session.Enemy);
+                    if(plan!=null)
+                    {
+                        var port=plan.guns[incoming.Turn%plan.guns.Length];
+                        enemy.bed.SetLocalPositionAndRotation(port.at,
+                            Quaternion.Euler(0,(port.bow ? 0 : port.side*90)+incoming.Traverse,0));
+                        var loading=GunLoading.Naval(port,incoming);
+                        Tools(enemy,brigs[2*PatrolBattery.Tier(i)+1].ship,loading,staffed);
+                        enemy.carriage.localPosition=Vector3.back*loading.Recoil;
+                    }
+                    else
+                    {
+                        enemy.bed.localPosition=PatrolBattery.Pivot(i);
+                        AnimateMount(enemy,PatrolBattery.Facing(i),incoming,GunCycle.Reload,reach,staffed,true);
+                    }
                 }
-                DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach,i,true);
+                DrawShot(enemy,incoming,GunCycle.Reload,reach,i,true);
             }
             if(flashCount>0 || wasLit)
             {
@@ -992,6 +1001,10 @@ namespace PirateGame.Gunnery
 
         void DrawShot(Mount gun, GunBattery.State state, float reload, float reach,int index,bool british)
         {
+            // Once fired, finish the original smoke, splashes and sound even
+            // if a reset or a change of ship clears the replicated counter.
+            if(!gun.used && state.Shot==0 && !state.Flying) return;
+            gun.used=true;
             if (state.Shot==0 && gun.shot!=0)
             {
                 gun.sound?.Stop();

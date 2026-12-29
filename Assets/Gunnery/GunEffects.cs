@@ -8,11 +8,16 @@ namespace PirateGame.Gunnery
     // Cosmetic variation is independent of the shot dispersion RNG.
     public sealed partial class GunEffects : MonoBehaviour
     {
-        readonly List<Vector3> vertices=new(2048), uv=new(2048);
-        readonly List<Color> colors=new(2048);
-        readonly List<int> indices=new(3072);
+        // Draw calls build and upload one mesh synchronously on the main thread.
+        // Share the staging buffers, never the uploaded mesh or its visibility.
+        static readonly List<Vector3> vertices=new(2048), uv=new(2048);
+        static readonly List<Color> colors=new(2048);
+        static readonly List<int> indices=new(3072);
+        static Material powder;
+        static int users;
         Mesh mesh;
-        Material material;
+        MeshRenderer display;
+        bool drawn;
         Vector3 muzzle, axis, contact, incoming, right, up, normal;
         float fired=-10, struck=-10;
         const float FlashSeconds=.128f;
@@ -36,17 +41,25 @@ namespace PirateGame.Gunnery
             mesh=new Mesh { name="Gun effects" };
             mesh.MarkDynamic();
             gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
-            material=new Material(Resources.Load<Shader>("GunEffects"));
-            var renderer=gameObject.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial=material;
-            renderer.shadowCastingMode=ShadowCastingMode.Off;
-            renderer.receiveShadows=false;
+            if(!powder) powder=new Material(Resources.Load<Shader>("GunEffects"));
+            users++;
+            display=gameObject.AddComponent<MeshRenderer>();
+            display.sharedMaterial=powder;
+            display.shadowCastingMode=ShadowCastingMode.Off;
+            display.receiveShadows=false;
+            display.enabled=false;
         }
 
         void OnDestroy()
         {
+            if(!mesh) return;
             Destroy(mesh);
-            Destroy(material);
+            if(overlay) Destroy(overlay);
+            if(--users==0)
+            {
+                Destroy(powder);
+                powder=null;
+            }
         }
 
         public void Fire(Vector3 position,Vector3 direction)
@@ -97,7 +110,7 @@ namespace PirateGame.Gunnery
                 age = sea.Time - skimTime;
                 if (age < 0) { skimTime = -1; struck = -10; age = 10; }
             }
-            if(!flying && t>=PowderLife && age>=2.1f && vertices.Count==0) return;
+            if(!flying && t>=PowderLife && age>=2.1f && !drawn) return;
             right=sea.Rotation*camera.right;
             up=sea.Rotation*camera.up;
             vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
@@ -125,11 +138,19 @@ namespace PirateGame.Gunnery
             Upload();
         }
 
+        void HideMesh()
+        {
+            if(!drawn) return;
+            drawn=false;
+            display.enabled=false;
+        }
+
         void Upload()
         {
+            if(vertices.Count==0) { HideMesh(); return; }
+            if(!drawn) { drawn=true; display.enabled=true; }
             mesh.Clear();
-            if(vertices.Count==0) return;
-            mesh.SetVertices(vertices);
+            mesh.SetVertices(vertices,0,vertices.Count,MeshUpdateFlags.DontRecalculateBounds);
             mesh.SetColors(colors);
             mesh.SetUVs(0,uv);
             mesh.SetTriangles(indices,0);
@@ -155,14 +176,13 @@ namespace PirateGame.Gunnery
             if (reset) { washCount = 0; distanceRun = 0; }
             else distanceRun += speed*dt;
             lastSample = sea.Time;
-            bool clear = vertices.Count > 0;
             vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
             right = camera.right;
             up = camera.up;
             float port = Shoulder(ref portBow, -1);
             float starboard = Shoulder(ref starboardBow, 1);
             if (washCount > 0) DeckSpray(shape, sea.Time);
-            if (clear || vertices.Count > 0) Upload();
+            Upload();
             return new Vector2(port, starboard);
 
             float Shoulder(ref BowSide side, int sign)
@@ -692,7 +712,7 @@ namespace PirateGame.Gunnery
         // against deck gravity and disappear as it reaches the bilge.
         internal void InsideStrike(float age, float waterline)
         {
-            if (age>.68f && vertices.Count==0) return;
+            if (age>.68f && !drawn) return;
             vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
             if (age<=.68f)
             {

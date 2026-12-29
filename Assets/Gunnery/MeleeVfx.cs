@@ -64,7 +64,7 @@ namespace PirateGame.Gunnery
             paths?.Clear();
             clashes?.Clear();
             TrailSegments=0;
-            mesh.Clear();
+            HideMesh();
         }
 
         internal void DrawMelee(Transform eye,bool sparks,bool trails)
@@ -72,7 +72,6 @@ namespace PirateGame.Gunnery
             if(paths==null && clashes==null) return;
             right=eye.right;
             up=eye.up;
-            int previous=vertices.Count;
             vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
             TrailSegments=0;
             if(paths!=null) foreach(var path in paths)
@@ -91,7 +90,7 @@ namespace PirateGame.Gunnery
                 if(!sparks || age>=life) { clashes.RemoveAt(i); continue; }
                 Flash(c.at,age,life,c.parry,c.key,c.facing);
             }
-            if(previous+vertices.Count>0) Upload();
+            Upload();
         }
 
         void Ribbon(BladePath path,Vector3 eye)

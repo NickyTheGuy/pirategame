@@ -88,7 +88,7 @@ namespace PirateGame.Gunnery
         {
             float t=Time.time-fired-FlashAt, age=Time.time-contactTime;
             bool pouring=pourFrame==Time.frameCount && gun;
-            if(t>SmokeLife && age>.65f && vertices.Count==0 && !pouring) return;
+            if(t>SmokeLife && age>.65f && !drawn && !pouring) return;
             vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
             right=eye.right;
             up=eye.up;
