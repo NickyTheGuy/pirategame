@@ -1,6 +1,7 @@
 {
     "name": "PirateGame.WaveMath",
     "rootNamespace": "PirateGame",
+    "allowUnsafeCode": true,
     "references": [
         "Unity.Burst"
     ]
