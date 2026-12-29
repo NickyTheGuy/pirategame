@@ -105,7 +105,7 @@ namespace PirateGame.Shipwright
         {
             internal readonly List<Vector3> vertices=new(), pos=new(), uv=new();
             internal readonly List<BoneWeight> weights=new(), skin=new();
-            internal readonly List<int> faces=new(), indices=new();
+            internal readonly List<int> faces=new(), section=new(), indices=new();
             internal Vector3[] points=System.Array.Empty<Vector3>();
             internal int[] remap=System.Array.Empty<int>();
 
@@ -113,8 +113,14 @@ namespace PirateGame.Shipwright
             {
                 mesh.GetVertices(vertices);
                 mesh.GetBoneWeights(weights);
-                if(mesh.subMeshCount==1) mesh.GetTriangles(faces,0);
-                else { faces.Clear(); faces.AddRange(mesh.triangles); }
+                int count=mesh.subMeshCount;
+                if(count>0) mesh.GetTriangles(faces,0);
+                else faces.Clear();
+                for(int i=1;i<count;i++)
+                {
+                    mesh.GetTriangles(section,i);
+                    faces.AddRange(section);
+                }
                 if(points.Length<vertices.Count)
                 {
                     points=new Vector3[vertices.Count];
@@ -272,7 +278,7 @@ namespace PirateGame.Shipwright
             }
             patch.SetVertices(pos);
             patch.SetUVs(0,uv);
-            patch.bindposes=mesh.bindposes;
+            patch.SetBindposes(mesh.GetBindposes());
             patch.boneWeights=skin.ToArray();
             patch.SetTriangles(indices,0);
             blood.SetFloat("_Seed",mark.Key%137);
