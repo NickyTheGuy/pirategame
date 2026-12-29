@@ -1099,11 +1099,15 @@ namespace PirateGame.Gunnery
                 && gun.traverse == state.Traverse && gun.elevation == state.Elevation) return;
             gun.settled = state.Ready;
             gun.installed = installed;
-            gun.scale = scale;
             gun.traverse = state.Traverse;
             gun.elevation = state.Elevation;
-            gun.bed.gameObject.SetActive(installed);
-            gun.barrel.localScale=BoreScale(scale);
+            // Switching batteries can hide a bed without changing its fittings.
+            if(gun.bed.gameObject.activeSelf!=installed) gun.bed.gameObject.SetActive(installed);
+            if(!gun.scale.Equals(scale))
+            {
+                gun.scale = scale;
+                gun.barrel.localScale=BoreScale(scale);
+            }
             bool hire=state.Owner>=CrewWatch.Id(session.Hands.Limit-1);
             AnimateMount(gun,index,state,battery.ReloadTime,battery.Length(index),hire,false);
         }

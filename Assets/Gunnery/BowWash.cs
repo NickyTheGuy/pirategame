@@ -22,10 +22,30 @@ namespace PirateGame.Gunnery
         static readonly float[] bend={0,Mathf.Sin(.2f*Mathf.PI),Mathf.Sin(.4f*Mathf.PI),
             Mathf.Sin(.6f*Mathf.PI),Mathf.Sin(.8f*Mathf.PI),Mathf.Sin(Mathf.PI)};
 
+        // Port and starboard are written into the same mesh in one draw.
+        // Find the raked stem and the resting half-beams once, then sample
+        // the wave and the exposed planking independently on each side.
+        static readonly (float z,float width,float along)[] sectionsAtBow=new (float,float,float)[Stations+1];
+        Vector3 BowProfile(Pose pose,HullWaterline hull,float time,FleetWater.Profile profile)
+        {
+            float stem=profile.Stem(hull,hull.Level);
+            var tip=pose.position+pose.rotation*new Vector3(0,hull.Level,stem);
+            float head=Ocean.Level+Ocean.Rise(tip,time)-tip.y;
+            stem=profile.Stem(hull,hull.Level+head);
+            int count=hull.PlayerDeck ? Stations : Stations/2;
+            for(int i=0;i<=count;i++)
+            {
+                float u=i/(float)count;
+                float z=Mathf.Lerp(stem,hull.Middle-.095f*hull.Length,u);
+                sectionsAtBow[i]=(z,profile.Width(z,hull.Level),u*hull.Length*.59f-distanceRun*.72f);
+            }
+            return pose.position+pose.rotation*new Vector3(0,hull.Level,stem)-(pose.rotation*Vector3.back)*.35f;
+        }
+
         // Sweep a lip from the stem down each shoulder. Both edges track the
         // travelling surface. Each section dies when the hull clears the water.
         void Cut(Pose pose, HullWaterline hull, int sign, Ocean.Frame sea, float speed, float entry,
-            FleetWater.Profile profile)
+            FleetWater.Profile profile, Vector3 join)
         {
             int stride=hull.PlayerDeck ? 1 : 2;
             int sections=Stations/stride;
@@ -36,21 +56,13 @@ namespace PirateGame.Gunnery
             seed = sign*237;
             var outward = pose.rotation * Vector3.right * sign;
             var aft = pose.rotation * Vector3.back;
-            // The stem rakes aft below the deck. Find its intersection
-            // with this wave instead of assuming the resting draft.
-            float stem=profile.Stem(hull,hull.Level);
-            var tip=pose.position+pose.rotation*new Vector3(0,hull.Level,stem);
-            float head=Ocean.Level+Ocean.Rise(tip,sea.Time)-tip.y;
-            stem=profile.Stem(hull,hull.Level+head);
-            var join=pose.position+pose.rotation*new Vector3(0,hull.Level,stem)-aft*.35f;
             int first = vertices.Count;
             // A submerged leading row rolls the lip into the surface rather
             // than leaving a vertical face at the first visible section.
             for (int i = -1; i <= sections; ++i)
             {
                 float u = Mathf.Max(0,i) / (float)sections;
-                float z = Mathf.Lerp(stem,hull.Middle-.095f*hull.Length,u);
-                float width = profile.Width(z,hull.Level);
+                var (z,width,along) = sectionsAtBow[Mathf.Max(0,i)];
                 var toe = pose.position + pose.rotation * new Vector3(sign*width,hull.Level,z);
                 float surface = Ocean.Level + Ocean.Rise(toe,sea.Time);
                 float gap = surface - toe.y;
@@ -62,7 +74,6 @@ namespace PirateGame.Gunnery
                 // to the shoulder crest over the first metre of the hull.
                 var (opened,arch,rootU)=shoulder[Mathf.Max(0,i)*stride];
                 toe = Vector3.Lerp(join, toe, opened);
-                float along = u*hull.Length*.59f-distanceRun*.72f;
                 float ripple = Mathf.PerlinNoise(along*1.39f,sign*3.7f+sea.Time*.61f);
                 var edge = toe + outward * (.53f + power*(1.33f+.95f*u)*(.6f+.77f*ripple))*(.19f+.81f*opened)
                     + aft * (rootU*drive*1.95f);

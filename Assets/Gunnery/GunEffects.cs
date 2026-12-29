@@ -179,6 +179,8 @@ namespace PirateGame.Gunnery
             vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
             right = camera.right;
             up = camera.up;
+            bool cutting = speed > .25f || shape.PlayerDeck;
+            var join = cutting ? BowProfile(hull,shape,sea.Time,profile) : default;
             float port = Shoulder(ref portBow, -1);
             float starboard = Shoulder(ref starboardBow, 1);
             if (washCount > 0) DeckSpray(shape, sea.Time);
@@ -196,8 +198,7 @@ namespace PirateGame.Gunnery
                 side.Gap = gap;
                 float wet = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.92f, .34f, gap));
                 float entry = wet * Mathf.Clamp01((side.Rate - .38f) / 3.6f);
-                if (speed > .25f || shape.PlayerDeck)
-                    Cut(hull, shape, sign, sea, speed, entry,profile);
+                if (cutting) Cut(hull, shape, sign, sea, speed, entry,profile,join);
                 if (speed > 1.5f)
                 {
                     if (shape.PlayerDeck && side.Rate > 1f && sea.Time - side.Overtop > .91f)
