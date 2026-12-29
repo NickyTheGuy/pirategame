@@ -25,24 +25,11 @@ namespace PirateGame.Shipwright
             hasCloth=true;
             fore=ship.Fore;
             aft=ship.Aft;
-            Damage("_Fore",fore);
-            Damage("_Main",aft);
+            Rig.ShowSheet(1,fore,Color.white);
+            Rig.ShowSheet(0,aft,Color.white);
         }
         bool hasCloth;
         PatrolBrig.Sail fore,aft;
-        readonly Vector4[] holes=new Vector4[4];
-
-        void Damage(string group,PatrolBrig.Sail sail)
-        {
-            for(int i=0;i<holes.Length;i++)
-            {
-                uint mark=sail.Wound(i);
-                holes[i]=mark==0 ? Vector4.zero : (Vector4)TornCanvas.Point(mark);
-                holes[i].w=mark==0 ? 0 : TornCanvas.Naval;
-            }
-            paint.SetVectorArray(group+"Cuts",holes);
-            paint.SetColor(group+"Cloth",sail.Health>0 ? Color.white : Color.clear);
-        }
         Material paint;
         Texture2DArray timber;
         int full, reduced, near;

@@ -20,7 +20,7 @@ namespace PirateGame.Gunnery
 
         bool ICanvasGaps.OpenSheet(int slot,Collider face,Vector3 p,float radius)
         {
-            if(Outfit==null || face.gameObject.layer!=Cloth) return false;
+            if(Outfit==null || hoist<=0 || face.gameObject.layer!=Cloth) return false;
             foreach(var panel in fittedCloth)
             {
                 if(panel.cloth!=face) continue;
@@ -191,7 +191,7 @@ namespace PirateGame.Gunnery
             if(Outfit!=null)
             {
                 Outfit.Tears[i,Outfit.Damage[i].Hits]=p;
-                Outfit.Damage[i].Tear(i,Vector2.zero);
+                Outfit.Damage[i].Tear(TornCanvas.Pack(p));
                 UpdateCanvas();
                 return;
             }

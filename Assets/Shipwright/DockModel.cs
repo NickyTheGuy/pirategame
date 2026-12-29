@@ -23,16 +23,8 @@ namespace PirateGame.Shipwright
             for(int i=0;i<2;i++)
             {
                 var tint=ShipFittings.Canvas(outfit.Sail(i));
-                tint.a=outfit.Sail(i)!=Part.Empty && outfit.Damage[i].Health>0 ? 1 : 0;
-                string key=i==0 ? "_Main" : "_Fore";
-                paint.SetColor(key+"Cloth",tint);
-                var holes=new Vector4[4];
-                for(int j=0;j<outfit.Damage[i].Hits;j++)
-                {
-                    holes[j]=outfit.Tears[i,j];
-                    holes[j].w=TornCanvas.Pirate;
-                }
-                paint.SetVectorArray(key+"Cuts",holes);
+                tint.a=outfit.Sail(i)!=Part.Empty ? 1 : 0;
+                Rig.ShowSheet(i,outfit.Damage[i],tint,outfit.Tears);
             }
         }
         readonly Material paint;

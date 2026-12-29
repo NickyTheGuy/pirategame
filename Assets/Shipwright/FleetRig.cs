@@ -203,6 +203,31 @@ namespace PirateGame.Shipwright
 
         internal void Close()=>splits?.Close();
 
+        static readonly int[] CanvasColour={Shader.PropertyToID("_MainCloth"),Shader.PropertyToID("_ForeCloth")};
+        static readonly int[] CanvasCuts={Shader.PropertyToID("_MainCuts"),Shader.PropertyToID("_ForeCuts")};
+        static readonly int Sheets=Shader.PropertyToID("_Sheets"), Wind=Shader.PropertyToID("_CanvasWind");
+        readonly Vector4[] holes=new Vector4[4];
+        Vector4 sheets=new Vector4(-1,-1,-100,-100);
+
+        internal void ShowSheet(int group,PatrolBrig.Sail sail,Color tint,Vector3[,] tears=null)
+        {
+            int count=tint.a==0 ? -1 : sail.Hits;
+            // Only a live loss releases the sail. A late arrival sees the
+            // ragged head seam immediately, without replaying the volley.
+            if(count==4 && sheets[group]!=4)
+                sheets[group+2]=sheets[group]>=0 ? Shader.GetGlobalVector(Wind).x : -100;
+            sheets[group]=count;
+            for(int i=0;i<4;i++)
+            {
+                if(i>=count) { holes[i]=default; continue; }
+                holes[i]=tears==null ? TornCanvas.Point(sail.Wound(i)) : tears[group,i];
+                holes[i].w=tears==null ? TornCanvas.Naval : TornCanvas.Pirate;
+            }
+            paint.SetVectorArray(CanvasCuts[group],holes);
+            paint.SetColor(CanvasColour[group],tint);
+            paint.SetVector(Sheets,sheets);
+        }
+
         internal void SetSail(float canvas)
         {
             float height=ShipFittings.Hoist(canvas);

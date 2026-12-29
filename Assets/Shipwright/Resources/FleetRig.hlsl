@@ -5,6 +5,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
     float4 _MainCloth, _ForeCloth;
     float4 _MainCuts[4], _ForeCuts[4];
+    float4 _Sheets; // hit counts and release times in voyage seconds
     float _StrikeCount;
     float4 _Streamers[585];
     float4 _Ports[100], _Angles[100];
@@ -21,12 +22,45 @@ float ClothRim(float3 d,float4 cut)
     return dot(d,d)-.24*d.y*d.y+.12*abs(d.y*s)-split-cut.w;
 }
 
-half4 RigCloth(float layer, float3 rest)
+float4 _CanvasWind; // voyage seconds, strength, direction in sea space
+
+// A final blow parts the head seam. Long panels tear away at slightly
+// different times, leaving short loose ends tied to the yard.
+float FallTime(bool fore)
+{
+    return max(0,_CanvasWind.x-(fore ? _Sheets.w : _Sheets.z));
+}
+
+half4 RigCloth(float layer, float3 rest, float2 uv)
 {
     if(layer<63) return 1;
     bool fore=layer>=127;
     half4 tint=fore ? _ForeCloth : _MainCloth;
     clip(tint.a-.5);
+    float count=fore ? _Sheets.y : _Sheets.x;
+    UNITY_BRANCH if(count<=0) return tint;
+    UNITY_BRANCH if(count>3)
+    {
+        float age=FallTime(fore);
+        float warp=uv.x*17.2+rest.z*.052;
+        float strip=floor(warp);
+        float seed=frac(strip*.732+frac(strip*.279)*3.41);
+        float taper=abs(frac(warp)-.5)*2;
+        float fray=abs(frac(warp*4.9+rest.y*.27)-.5);
+        float fringe=.012+seed*seed*.145-.067*taper*taper+.032*fray;
+        float depth=1-uv.y;
+        float shear=depth-fringe;
+        float gone=age*.92+.18*taper+.16*fray+.09*depth;
+        // A widening split just below the stay opens before the loose
+        // sections drop out of sight. Preserve the silhouette in shadows.
+        if(shear>0)
+        {
+            clip(shear-saturate(age*2.28)*(.085+.076*seed));
+            clip(.55+.52*seed+.31*depth-gone);
+            clip(1-saturate(age*1.45)*(.17*fray+.07*seed)-taper);
+        }
+        tint.rgb*=1-.46*saturate(1-abs(shear)*95);
+    }
     float closest=1;
     [unroll] for(int i=0;i<4;i++)
     {
@@ -146,11 +180,55 @@ void TurnedIron(float3 world, int index, inout float3 n, inout half3 colour)
     colour+=half3(.058,.047,.029)*(1-smoothstep(.037,.058,ring))*flank;
 }
 
-float4 _CanvasWind; // voyage seconds, strength, direction in sea space
+float3 CanvasVertex(float3 p, float2 uv, float layer, float foot, float hoist)
+{
+    bool fore=layer>=127;
+    float count=fore ? _Sheets.y : _Sheets.x;
+    float3 rest=p;
+    p.y=lerp(foot,p.y,hoist);
+    float2 inside=saturate(uv*(1-uv)*4);
+    float gust=_CanvasWind.x*(1.64+_CanvasWind.y*1.3);
+    float phase=gust+.48*p.y+.24*p.z;
+    float pull=inside.x*inside.y*hoist*(1-_Distant);
+    float breath=.079*sin(phase)+.029*sin(phase*2.47+uv.x*13.2);
+    float3 air=TransformWorldToObjectDir(float3(_CanvasWind.z,0,_CanvasWind.w),false);
+    p+=pull*(.36+_CanvasWind.y)*breath*(.65*air+float3(.15,0,.75));
+    UNITY_BRANCH if(count>0)
+    {
+        float slack=0;
+        [unroll] for(int i=0;i<4;i++)
+        {
+            float4 cut=fore ? _ForeCuts[i] : _MainCuts[i];
+            float3 d=rest-cut.xyz;
+            if(cut.w>0) slack=max(slack,saturate(1-.154*dot(d,d)));
+        }
+        float slap=sin(phase*3.61+uv.x*17.1+uv.y*11.4);
+        float edge=saturate(2.8*inside.x)*saturate(2.8*inside.y);
+        p+=edge*slack*hoist*((.086+.14*slap)*air+float3(.058*slap,-.095+.045*slap,.076*slap));
+        UNITY_BRANCH if(count>3)
+        {
+            float elapsed=FallTime(fore);
+            float delay=.13*(1+sin(uv.x*14+p.z*.58));
+            float age=clamp(elapsed-delay,0,1.6);
+            float depth=1-uv.y;
+            float loose=smoothstep(.113,.33,depth)*hoist;
+            // Release pressure first. Only the loose portion follows the
+            // arc, with a curl travelling down each strip as it falls.
+            float fall=age*age*(1-.28*age);
+            float fold=sin(uv.x*22+4*depth+phase*1.6);
+            float drape=loose*saturate(9*elapsed);
+            p+=drape*(air*(.38+age*.86+.39*fold)+
+                float3(.16*fold,-3.48*fall-.14*slap,.31*fold));
+        }
+    }
+    return p;
+}
 
-float3 RigVertex(float3 p, float4 tag, float2 uv)
+float3 RigVertex(float3 p, float4 tag, float2 uv, float layer)
 {
     int part = (int)round(tag.x * 255);
+    // Commissioned sails use the fixed rig, the player's yards can reef.
+    if (part==0 && layer>=63) return CanvasVertex(p,uv,layer,0,1);
     if (part == 0 || part == 148) return p;
     if (part >= 200)
     {
@@ -163,14 +241,8 @@ float3 RigVertex(float3 p, float4 tag, float2 uv)
     }
     if (part >= 150)
     {
-        p.y = lerp(_Foot[part-150],p.y,_Hoist);
-        // The yard, bolt ropes and corners remain fast. The belly takes
-        // up the gust, then a much shorter ripple runs out to the leech.
-        float2 inside = saturate(uv*(1-uv)*4);
-        float pull = inside.x*inside.y*_Hoist*(1-_Distant);
-        float phase = _CanvasWind.x*(1.64+_CanvasWind.y*1.3)+.48*p.y+.24*p.z;
-        float breath = .076*sin(phase)+.026*sin(phase*2.47+uv.x*13.2);
-        p.z += pull*(.36+_CanvasWind.y)*breath;
+        if(layer>=63) return CanvasVertex(p,uv,layer,_Foot[part-150],_Hoist);
+        p.y=lerp(_Foot[part-150],p.y,_Hoist);
         return p;
     }
     float4 pose = _Angles[part-1];

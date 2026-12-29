@@ -28,10 +28,11 @@ Shader "PirateGame/CarvedFleet"
             // Static strands carry a spare green byte. Animated canvas
             // and ensigns have their own high part numbers.
             float weld = (v.tag.y>.5 || v.tag.x>.58) ? 0 : _Distant;
-            float3 local = RigVertex(lerp(v.p, round(v.p * 4) * .25, weld),v.tag,v.uv);
+            float layer=round(v.tint.a * 255) - 1;
+            float3 local = RigVertex(lerp(v.p, round(v.p * 4) * .25, weld),v.tag,v.uv,layer);
             f.world = TransformObjectToWorld(local);
             f.p = TransformWorldToHClip(f.world);
-            f.uv = float3(v.uv, round(v.tint.a * 255) - 1);
+            f.uv = float3(v.uv,layer);
             f.tint = half4(v.tint.rgb,round(v.tag.x*255));
             return f;
         }
@@ -57,7 +58,7 @@ Shader "PirateGame/CarvedFleet"
                 pigment = SRGBToLinear(pigment);
                 #endif
                 half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Cloth,sampler_Cloth,f.uv.xy,max(fmod(f.uv.z+1,64)-1,0)).rgb;
-                pigment *= RigCloth(f.uv.z,f.rest).rgb;
+                pigment *= RigCloth(f.uv.z,f.rest,f.uv.xy).rgb;
                 if (f.uv.z >= 0) pigment *= grain;
                 UNITY_BRANCH if (_StrikeCount>0 && f.tint.a<.5 && f.uv.z<63 && f.rest.y<_HullPlan.z+8)
                     pigment = StrikeWood(pigment,f.rest,true);
@@ -78,7 +79,7 @@ Shader "PirateGame/CarvedFleet"
             {
                 UNITY_BRANCH if (_StrikeCount>0 && f.tint.a<.5 && f.uv.z<63 && f.rest.y<_HullPlan.z+8)
                     StrikeWood(1,f.rest,false);
-                return RigCloth(f.uv.z,f.rest);
+                return RigCloth(f.uv.z,f.rest,f.uv.xy);
             }
             ENDHLSL
         }
