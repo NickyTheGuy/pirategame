@@ -36,6 +36,7 @@ Shader "PirateGame/Seascape"
             float4x4 _MirrorVP;
             float4x4 _ToSea;
             float _Reflect, _Archipelago, _Survey, _TitleSea;
+            #include "../Windward/Resources/Swash.hlsl"
             TEXTURE2D(_Sounding);
             SAMPLER(sampler_Sounding);
             float4 _ChartBasis;
@@ -426,7 +427,7 @@ Shader "PirateGame/Seascape"
                 float fog = _Survey>.5 ? smoothstep(3200,36500,dist) : smoothstep(180,7300,dist);
                 float2 basis = _ChartBasis.zw;
                 float2 location = _ChartBasis.xy + float2(dot(basis,p),dot(float2(-basis.y,basis.x),p));
-                float2 chartUV = location / float2(48000,32000);
+                float2 chartUV = (location/16+.5) / float2(3001,2001);
                 float2 track = WakeAt(p);
                 // Project the same bank along the sun direction. A wider
                 // footprint softens the penumbra and suppresses horizon shimmer.
@@ -437,12 +438,16 @@ Shader "PirateGame/Seascape"
                 if (_Archipelago < .5) fog = smoothstep(105,265,dist);
                 float depth = 51;
                 if (_Archipelago>.5)
-                    depth = SAMPLE_TEXTURE2D(_Sounding,sampler_Sounding,float2(chartUV.x,1-chartUV.y)).r * 51;
+                    depth = SAMPLE_TEXTURE2D(_Sounding,sampler_Sounding,float2(chartUV.x,1-chartUV.y)).r * 51 - 5;
                 UNITY_BRANCH if (farMix>0)
                 {
                     offshore = Offshore(p,depth,footprint,d,light)*sunlight;
                     offshore = lerp(offshore,float3(.79,.99,1),saturate(hull.x*hull.x*.87));
-                    if (farMix>=1) return half4(lerp(OldWake(offshore,p,t,footprint,track),haze,fog),1);
+                    if (farMix>=1)
+                    {
+                        offshore=Swash(offshore,location,depth,t,footprint);
+                        return half4(lerp(OldWake(offshore,p,t,footprint,track),haze,fog),1);
+                    }
                 }
                 float2 uv = .5 + (p - _Patch.xy) * _Patch.z;
                 float influence = patchWeight(uv) * step(.00001,_Patch.z);
@@ -686,7 +691,8 @@ Shader "PirateGame/Seascape"
                     }
                     sea+=float3(1.32,.42,.067)*flare;
                 }
-                sea = OldWake(lerp(sea,offshore,farMix),p,t,footprint,track);
+                sea = Swash(lerp(sea,offshore,farMix),location,depth,t,footprint);
+                sea = OldWake(sea,p,t,footprint,track);
                 return half4(lerp(sea,haze,fog),1);
                 #endif
             }

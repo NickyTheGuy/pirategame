@@ -51,7 +51,9 @@ namespace PirateGame
             }
             var banks = new Banks();
             System.Buffer.BlockCopy(bytes,0,banks.Bottom,0,bytes.Length);
-            for(int i=0;i<banks.Bottom.Length;i++) banks.Depths[i]=(byte)Mathf.Clamp(-banks.Bottom[i]/2,0,255);
+            // Preserve five metres above the wet line so bilinear filtering
+            // reaches the actual shoreline. Reef shading saturates below 34m.
+            for(int i=0;i<banks.Bottom.Length;i++) banks.Depths[i]=(byte)Mathf.Clamp(25-banks.Bottom[i]/2,0,255);
             for(int z=0;z<Height-1;z+=Patch)
             for(int x=0;x<Width-1;x+=Patch) BuildPatch(banks,x,z);
             GrowCoast(banks);
@@ -78,7 +80,7 @@ namespace PirateGame
                 InstallPatch(patch.x,patch.z,patch.vertices,patch.normals,patch.faces,i);
             }
             Plant(banks);
-            Debug.Log($"Windward ready: {meshes.Count} coastal patches, starting depth {-Floor(Start):F1} m");
+            Debug.Log($"Windward ready: {banks.Patches.Count} coastal patches, starting depth {-Floor(Start):F1} m");
         }
 
         static float HeightAt(short[] depths,int x,int z) => depths[(Height-1-z)*Width+x]*.1f;

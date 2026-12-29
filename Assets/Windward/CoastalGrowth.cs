@@ -72,7 +72,7 @@ namespace PirateGame
                     var forward=Windward(j*2.4f+phase+Pick(-.23f,.23f));
                     var side=Vector3.Cross(forward,Vector3.up);
                     float length=(.62f+.39f*height)*Pick(.76f,1.1f);
-                    float rise=1.42f-.106f*j+Pick(-.14f,.14f);
+                    float rise=1.51f-.118f*j+Pick(-.21f,.21f);
                     float curl=Pick(.85f,1.21f);
                     float light=Pick(.59f,.99f)*(1-.034f*j);
                     var tint=new Color(.79f+.016f*j,.92f-.019f*j,.67f)*light;
@@ -80,7 +80,7 @@ namespace PirateGame
                     {
                         float t=k/3f;
                         var p=crown+length*t*(forward+Vector3.up*(rise-curl*t));
-                        var width=(side+Vector3.up*(.27f*Mathf.Sin(phase+j+t)))*(.189f*length);
+                        var width=(side+Vector3.up*(.49f*Mathf.Sin(phase+j+t)))*(.218f*length);
                         Strip(p,width,t,4,tint*(.69f+.3f*t),.17f+.83f*t);
                     }
                 }
@@ -88,16 +88,16 @@ namespace PirateGame
 
             void Broadleaf(Vector3 root,float h,bool scrub)
             {
-                float angle=Pick(0,6.28f), r=h*Pick(.43f,.74f);
+                float angle=Pick(0,6.28f), r=h*(scrub ? Pick(.66f,1.28f) : Pick(.44f,.84f));
                 int layer=(scrub ? 2 : 0)+(Pick(0,1)<.5f ? 0 : 1);
                 float season=Pick(.13f,.87f);
                 Color sun=Color.Lerp(new(.31f,.69f,.91f),new(1,.89f,.38f),season)*Pick(.68f,1.15f);
-                root.y-=scrub ? .36f : .86f;
+                root.y-=scrub ? .59f : .73f;
                 for(int i=0;i<3;i++)
                 {
                     var span=Windward(angle+1.0472f*i);
                     float size=h*Pick(.81f,1.12f);
-                    var lean=Vector3.Cross(Vector3.up,span)*(.29f*r*(i%2==0?1:-1));
+                    var lean=Vector3.Cross(Vector3.up,span)*(.52f*r*(i%2==0?1:-1));
                     var tip=root+Vector3.up*size+lean;
                     Strip(root,span*r,0,layer,sun*.41f,0);
                     Strip(tip,span*r,1,layer,sun,.38f);
@@ -147,8 +147,12 @@ namespace PirateGame
                         bool palm=beach && Pick(0,1)<.163f && slope<.24f;
                         bool shrub=beach || k>1 || Pick(0,1)<.19f;
                         if(!palm && p.y<2.9f+Pick(0,1.42f)) continue;
-                        float h=palm ? Pick(7.4f,16.2f) : shrub ? Pick(2.15f,6.3f) : Pick(8.4f,19.7f);
-                        if(palm) Palm(p,h);
+                        float h=palm ? Pick(7.4f,17.2f) : shrub ? Pick(1.7f,5.61f) : Pick(8.4f,18.3f);
+                        if(palm)
+                        {
+                            Palm(p,h);
+                            if(green>.49f) Broadleaf(p,Pick(1.64f,3.8f),true);
+                        }
                         else Broadleaf(p,h,shrub);
                         Shade(all,p,palm ? 4.9f : h*.71f+3,.81f);
                         Shade(all,p-new Vector3(.48f,0,.3f)*h,palm ? h*.42f+2:h*.67f+2,.69f);

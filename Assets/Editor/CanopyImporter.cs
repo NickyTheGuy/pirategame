@@ -9,7 +9,7 @@ namespace PirateGame
 {
     // Original, seeded sea grape, hardwood and coconut foliage. The chart
     // stores no images. Only the baked leaves are needed in a player.
-    [ScriptedImporter(1,"thicket")]
+    [ScriptedImporter(2,"thicket")]
     sealed class CanopyImporter : ScriptedImporter
     {
         const int Size=512,Count=6;
@@ -84,10 +84,11 @@ namespace PirateGame
                     float radius=Sqrt(Pick(0,1));
                     float u=radius*Cos(theta), v=radius*Sin(theta);
                     float centre=(baseY+421)*.5f;
-                    float x=256+171*u+Pick(-15,15);
-                    float y=centre+v*(418-baseY)*.5f+Pick(-12,12)+10*Sin(u*8+layer);
-                    float size=Pick(30,63);
-                    float tint=Pick(.51f,1.22f)*(.83f+.39f*v-.14f*u);
+                    float x=256+u*(layer==1?135:171)+Pick(-19,19);
+                    float exposure=layer==0 ? -36*u : layer==1 ? 33*Cos(u*4.7f) : 22*Sin(u*8+layer);
+                    float y=centre+v*(406-baseY)*.5f+Pick(-21,21)+exposure;
+                    float size=Pick(23,59);
+                    float tint=Pick(.58f,1.17f)*(.89f+.34f*v-.14f*u);
                     if(i<75)tint*=.54f;
                     float sun=Pick(.37f,.76f);
                     for(int j=0;j<435;j++)
@@ -109,8 +110,8 @@ namespace PirateGame
                 {
                     float t=(j+1)/76f;
                     float x=256+7*Sin(t*3);
-                    float span=sign*Pick(154,226)*Pow(Sin(t*PI),.68f);
-                    float reach=Min(Pick(22,112),(1-t)*497);
+                    float span=sign*Pick(176,237)*Pow(Sin(t*PI),.68f);
+                    float reach=Min(Pick(27,95),(1-t)*497);
                     if(Pick(0,1)<.093f)span*=Pick(.21f,.71f);
                     float light=Pick(.29f,.64f)*(.74f+.44f*t);
                     Stroke(x,t*505,span*.68f,reach*.36f,Pick(4,8),.58f*light,light,.184f*light);

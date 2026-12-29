@@ -10,6 +10,8 @@ Shader "Windward/Island"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Swash.hlsl"
+            float4 _CanvasWind;
             struct Varying { float4 clip:SV_POSITION; float3 p:TEXCOORD0; float3 normal:TEXCOORD1; float3 world:TEXCOORD2; float3 shade:TEXCOORD3; };
             Varying Vert(float3 p:POSITION,float3 n:NORMAL,float3 shade:TEXCOORD0)
             {
@@ -85,7 +87,7 @@ Shader "Windward/Island"
                 float3 rock=w.x*SAMPLE_TEXTURE2D(_Rock,sampler_Rock,r.zy).rgb
                            +w.y*SAMPLE_TEXTURE2D(_Rock,sampler_Rock,r.xz).rgb
                            +w.z*SAMPLE_TEXTURE2D(_Rock,sampler_Rock,r.xy).rgb;
-                float wet=1-smoothstep(.35,2.3,height+.55*detail);
+                float wet=1-smoothstep(.18,1.09,height+.31*(detail-.5));
                 sand*=lerp(float3(1.06,1.03,.98),float3(.52,.56,.61),wet);
                 float dry=smoothstep(.32,.82,mottling);
                 grass*=lerp(float3(.235,.67,.67),float3(1.25,1.19,.63),dry);
@@ -99,6 +101,8 @@ Shader "Windward/Island"
                 ground=lerp(ground,rock*(.68+.68*mottling),exposed);
                 ground=lerp(ground,ground*float3(.62,.94,.77),canopy);
                 ground=lerp(ground,distant,farCoast)*lighting;
+                if(_Title<.5 && height<1)
+                    ground=Swash(ground,p,-height,_CanvasWind.x,pixel);
                 return half4(lerp(ground,haze,fog),1);
             }
             ENDHLSL
