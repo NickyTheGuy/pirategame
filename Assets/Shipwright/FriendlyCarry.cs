@@ -17,6 +17,7 @@ namespace PirateGame.Shipwright
         Quaternion restAngle;
         internal Pose LastRest => new(root.TransformPoint(restPoint),root.rotation*restAngle);
         internal bool DrawingBlade;
+        internal bool LostGrip;
         readonly Slot pistol=new(),sword=new(),rifle=new();
         Transform scabbard,holster,sling;
         float carry=-1;
@@ -110,7 +111,7 @@ namespace PirateGame.Shipwright
             {
                 scabbard.SetPositionAndRotation(hips.position+belt*new Vector3(-width,.10f,.08f),
                     belt*Quaternion.Euler(131+25*crouch,9,5));
-                if(Blade && !DrawingBlade) Blade.SetPositionAndRotation(scabbard.position,scabbard.rotation);
+                if(Blade && !DrawingBlade && !LostGrip) Blade.SetPositionAndRotation(scabbard.position,scabbard.rotation);
             }
             AtRest=rifle.prop && !Kit.Busy && free && !DrawingBlade;
             if(!AtRest) lowering=0;

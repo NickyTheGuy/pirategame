@@ -1,3 +1,4 @@
+using PirateGame.Gunnery;
 using UnityEngine;
 
 namespace PirateGame.Shipwright
@@ -341,16 +342,36 @@ namespace PirateGame.Shipwright
 
         // Rotate the posed upper body about the chest joint. The rig's weapons
         // are siblings of the skeleton, so take them with the closed fingers.
-        void Reel(Vector3 local,Vector3 stagger)
+        void Reel(in Blow blow,Vector3 stagger,bool blocking)
         {
             var pivot=chest.bone.position;
             var frame=Root.rotation;
-            var bend=new Vector3(15*local.z,13*local.x,-18*local.x);
-            var tuck=new Vector3(-6*local.z,5*local.x,7*local.x);
-            if(stagger!=Vector3.zero)
+            var line=blow.direction;
+            float snap=blow.snap,give=blow.catchWeight,returning=blow.counter;
+            // A thrust folds the torso around the wound. Cuts turn a
+            // shoulder out of line. The head trails the initial impulse.
+            float side=stagger.x,low=stagger.y;
+            float shear=side*1.07f+line.x*.54f;
+            float jab=struckStroke==PatrolRange.Stroke.Jab ? 1 : 0;
+            float chop=struckStroke==PatrolRange.Stroke.Chop ? 1 : 0;
+            float angle=blocking ? .48f : 1;
+            Vector3 bend,tuck;
+            if(blow.cannon || blow.stock)
             {
-                bend=new Vector3(21*stagger.z+11*stagger.y,16*stagger.x,-24*stagger.x);
-                tuck=new Vector3(12*local.magnitude+6*stagger.y,8*stagger.x,-7*stagger.x);
+                float strength=blow.cannon ? 1 : .64f;
+                float swing=(blow.cannon ? 48 : 33)*snap;
+                bend=new Vector3((swing-9*returning)*line.z+21*give-17*snap,
+                    (21*snap+14*give-9*returning)*line.x,(-swing+13*returning)*line.x)*strength;
+                tuck=new Vector3(16*give-8*snap,-14*line.x*give,12*line.x*snap)*strength;
+            }
+            else
+            {
+                float fold=10*give+19*low+8*chop*give+11*jab*give;
+                bend=angle*new Vector3((16*snap-6*returning)*line.z+fold,
+                    (21-10*jab)*side+12*line.x*snap-9*shear*give,
+                    -19*shear+6*returning*line.x);
+                tuck=angle*new Vector3(10*give-9*line.z*snap+7*low,
+                    -11*shear*snap+5*side,11*shear*snap-5*side);
             }
             var turn=frame*Quaternion.Euler(bend)*Quaternion.Inverse(frame);
             chest.bone.rotation=turn*chest.bone.rotation;
@@ -362,7 +383,19 @@ namespace PirateGame.Shipwright
                     prop.SetPositionAndRotation(pivot+turn*(prop.position-pivot),turn*prop.rotation);
             }
             Carry(musket);
+            if(stock!=musket) Carry(stock);
             Carry(blade);
+            if(blow.cannon)
+            {
+                // The hands fly apart before the forearms fold in to brace.
+                float reach=Mathf.Clamp01(snap+blow.air*.62f+give*.68f);
+                for(int armSide=-1;armSide<=1;armSide+=2)
+                {
+                    float height=1.12f+.18f*armSide-.66f*give;
+                    var at=new Vector3(armSide*(.64f-.19f*give),height,.21f+.33f*give);
+                    Hold(armSide,at,Quaternion.Euler(-61+38*give,armSide*21,armSide*32),.17f,reach);
+                }
+            }
         }
 
         static float ThrustRoom(float gap) => gap>0 ? Ease(gap,1.28f,1.52f) : 1;

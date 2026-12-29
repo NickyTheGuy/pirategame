@@ -19,6 +19,18 @@ namespace PirateGame
                 back ? new(.89f,.46f) : new(-.86f,-.51f);
             var p=Pose.Ready;
             Cut(ref p,t,line,0,chop);
+            // Lead with the shoulder, trail the hilt, then let the wrist
+            // turn through before returning to guard. Do not deflect the
+            // active edge or an edge held on its reported contact.
+            float weight=chop ? 1.14f : .92f;
+            float gather=weight*Pulse(age/hit,.02f,.37f,.46f,.87f);
+            float release=weight*Pulse((age-hit)/recovery,.19f,.58f,.67f,1);
+            float side=back ? -1 : 1;
+            p.Turn+=new Vector3(-6*gather+7*release,side*(8*gather-11*release),-side*(6*gather+3*release));
+            p.Steel.Grip+=new Vector3(side*.046f,chop ? .078f : .039f,-.059f)*gather+
+                new Vector3(-side*.046f,-.041f,-.051f)*release;
+            p.Steel.Turn=Quaternion.Euler(-11*gather+12*release,
+                side*(13*gather-7*release),side*(-9*gather+19*release))*p.Steel.Turn;
             VaryBoarding(ref p,age,hit,recovery,take,back ? -1 : 1);
             return p;
         }
@@ -37,6 +49,13 @@ namespace PirateGame
             var p=Pose.Ready;
             float t=age<hit ? .5f*InverseLerp(0,hit,age) : Lerp(.5f,1,InverseLerp(hit,hit+recovery,age));
             LongArm(ref p,t,stock ? 4 : low ? 1 : 0);
+            float chamber=Pulse(age/hit,.09f,.48f,.67f,.91f);
+            float check=Pulse((age-hit)/recovery,.1f,.46f,.55f,.98f);
+            p.Steel.Grip+=new Vector3(.03f,.024f,-.071f)*chamber+
+                new Vector3(-.043f,low ? .072f : .037f,-.024f)*check;
+            p.Steel.Turn=Quaternion.Euler(-4*chamber+5*check,(stock ? 12 : 5)*chamber,
+                7*chamber-8*check)*p.Steel.Turn;
+            p.Turn+=new Vector3(-4*chamber+5*check,6*chamber-4*check,-4*check);
             VaryBoarding(ref p,age,hit,recovery,take,1);
             return p;
         }
@@ -75,6 +94,16 @@ namespace PirateGame
             hold=pause ? (steel ? MeleeEffects.BladeSeconds : MeleeEffects.HitSeconds) : .001f;
         }
 
+        internal float Pressure
+        {
+            get
+            {
+                if(!Defending || hold==0) return 0;
+                float t=Time.time-start;
+                return Mathf.SmoothStep(0,1,t/.068f)*Mathf.SmoothStep(1,0,(t-hold-.046f)/.217f);
+            }
+        }
+
         internal float Beat=>Defending ? Mathf.Sin(Mathf.PI*Weight) : 0;
         internal bool Fresh=>hold>0 && Time.time-start<=hold;
 
@@ -93,17 +122,35 @@ namespace PirateGame
             float weight=Weight;
             if(weight==0) return;
             Vector3 offset=Point-grip.position;
-            Vector3 edge=tip-heel;
-            float u=Mathf.Clamp01(Vector3.Dot(grip.InverseTransformPoint(Point)-heel,edge)/
-                Mathf.Max(.0001f,edge.sqrMagnitude));
-            var from=grip.TransformVector(heel+edge*u);
-            if((offset-from).sqrMagnitude>.85f*.85f) return;
-            var turn=Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(from,offset),40);
-            // At close measure the contact can be inside the axe head
-            // or socket. Withdraw the hand instead of lengthening the arm.
-            var correction=offset-turn*from;
+            // A perpendicular projection picks a point *before* the wrist
+            // turns. On an oblique block that point is too near the hilt,
+            // forcing the hand to make up the missing reach. Find the place
+            // on the edge at the impact radius first, then limit the turn.
+            var basePoint=grip.TransformVector(heel);
+            var edge=grip.TransformVector(tip-heel);
+            float length=edge.sqrMagnitude;
+            float inv=length>.000001f ? 1/length : 0;
+            float along=Vector3.Dot(offset-basePoint,edge)*inv;
+            var near=basePoint+edge*Mathf.Clamp01(along);
+            if((offset-near).sqrMagnitude>.85f*.85f) return;
+            var from=basePoint;
+            if(inv>0)
+            {
+                float centre=-Vector3.Dot(basePoint,edge)*inv;
+                var foot=basePoint+centre*edge;
+                float span=Mathf.Sqrt(Mathf.Max(0,(offset.sqrMagnitude-foot.sqrMagnitude)*inv));
+                float u=centre+(along<centre ? -span : span);
+                from+=Mathf.Clamp01(u)*edge;
+            }
+            var turn=Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(from,offset),46);
+            // Reproject after a limited turn. At close measure pull the
+            // hand back rather than lengthening the forearm.
+            var turnedBase=turn*basePoint;
+            var turnedEdge=turn*edge;
+            var delta=offset-turnedBase;
+            var correction=delta-turnedEdge*Mathf.Clamp01(Vector3.Dot(delta,turnedEdge)*inv);
             float retreat=Mathf.Clamp(-Vector3.Dot(grip.forward,correction),0,.19f);
-            var shift=Vector3.ClampMagnitude(correction,(heel==tip ? .28f : .22f)+retreat);
+            var shift=Vector3.ClampMagnitude(correction,(inv==0 ? .28f : .25f)+retreat);
             grip.SetPositionAndRotation(grip.position+weight*shift,
                 Quaternion.Slerp(Quaternion.identity,turn,weight)*grip.rotation);
         }

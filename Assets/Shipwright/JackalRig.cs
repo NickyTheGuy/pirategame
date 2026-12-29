@@ -473,6 +473,7 @@ namespace PirateGame.Shipwright
                 link.to.rotation=link.from.rotation*link.offset;
             bool free=!sleeves[0].active && !sleeves[1].active;
             Gait.Apply(free && !LoweringPistol,Face);
+            if(groundWeight>0) SettleOnDeck();
             if(MovingPistol) TurnToBelt();
             if(handsUp>=0)
                 foreach(var sleeve in sleeves) sleeve.Raise(handsUp);

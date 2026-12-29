@@ -532,7 +532,8 @@ namespace PirateGame
             internal Transform body => Rig.Torso;
             internal bool Down { get; private set; }
 
-            internal void Show(Vector3 feet,float yaw,CharacterHealth health,float blend,Vector3 flinch=default,float lowered=0,bool airborne=false)
+            internal void Show(Vector3 feet,float yaw,CharacterHealth health,float blend,Vector3 flinch=default,float lowered=0,bool airborne=false,
+                FirearmView weapon=null)
             {
                 var previous=Root.position;
                 Root.SetPositionAndRotation(health.Dead ? feet : Vector3.Lerp(previous,feet,blend),
@@ -542,12 +543,12 @@ namespace PirateGame
                 {
                     Rig.FreeArm(true);
                     Rig.FreeArm(false);
-                    Rig.Fall(health,Vector3.zero,0,null,-1,Root);
+                    Rig.Fall(health,Vector3.zero,0,null,-1,Root,weapon);
                 }
                 else
                 {
                     Rig.Root.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
-                    Rig.MovePlayer(Root.position-previous,health.Disabled,flinch,lowered,airborne);
+                    Rig.MovePlayer(Root.position-previous,health.Disabled,flinch,lowered,airborne,health);
                 }
             }
         }
@@ -556,7 +557,7 @@ namespace PirateGame
         {
             parent=new GameObject($"Sailor {id}").transform;
             parent.position=feet;
-            var rig=new PirateModel(PirateModel.Player,parent,(int)id);
+            var rig=new PirateModel(PirateModel.Player,parent,(int)id) { HomeDeck=session };
             rig.MovePlayer(Vector3.zero,false);
             return new Shipmate { Root=parent,Rig=rig };
         }

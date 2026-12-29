@@ -117,9 +117,19 @@ namespace PirateGame.Shipwright
                     angle=Quaternion.Slerp(angle,pose.Steel.Turn,wind);
                     turn=Vector3.Lerp(turn,pose.Turn,wind);
                 }
+                if(lift>0)
+                {
+                    float give=Contact.Pressure;
+                    turn+=new Vector3(6-15*give,-11+18*give,6+5*give)*lift;
+                    point+=new Vector3(.055f,.081f,-.064f)*give;
+                    angle=Quaternion.Euler(-12*give,16*give,-13*give)*angle;
+                }
                 if(task==TaskAtSea.Recoil)
                 {
                     float check=1-Ease(age,.17f,.73f);
+                    float beatBack=Beat(age,.03f,.126f,.17f,.42f);
+                    point+=new Vector3(.074f,.055f,-.06f)*beatBack;
+                    angle=Quaternion.Euler(-14*beatBack,11*beatBack,19*beatBack)*angle;
                     point+=new Vector3(.10f,.23f,-.07f)*check;
                     angle=Quaternion.Euler(-24*check,31*check,0)*angle;
                     turn+=new Vector3(-14,18,0)*check;

@@ -42,7 +42,8 @@ namespace PirateGame
     {
         internal const int Maximum = 100, CannonDamage = 90;
         internal const float StunSeconds = 2.5f, RespawnSeconds = 10;
-        const float ThrowMetres = 2, ThrowSeconds = .36f;
+        const float ThrowMetres = 2;
+        internal const float ThrowSeconds = .36f;
         // Keep the old four-byte budget for damage in every crew/fleet snapshot.
         // Damage uses 0..100. The high bit distinguishes a short stagger
         // from a cannon throw without growing every sailor snapshot.
@@ -79,12 +80,17 @@ namespace PirateGame
             direction=(line+new Vector2(line.y,-line.x)*across).normalized*FlinchSeconds;
         }
 
+        // Read the pose phase from the same replicated clock as the shove.
+        // No display state needs to travel with a sailor.
+        internal float ReactionAge => Disabled ?
+            (Staggered ? StaggerSeconds : StunSeconds)-Remaining : FlinchSeconds-direction.magnitude;
+
         internal Vector3 Flinch
         {
             get
             {
                 if(Disabled || direction==Vector2.zero) return default;
-                float age=FlinchSeconds-direction.magnitude;
+                float age=ReactionAge;
                 float weight=Mathf.SmoothStep(0,1,age/.08f)*Mathf.SmoothStep(1,0,(age-.08f)/.24f);
                 return Travel.normalized*weight;
             }

@@ -13,6 +13,7 @@ namespace PirateGame.Shipwright
         int firstCut,secondCut,thirdCut;
         bool showingCuts;
         BulletMark struck;
+        PatrolRange.Stroke struckStroke;
         internal bool Wounded => stain && stain.gameObject.activeSelf && stain.Ready;
         internal int VisibleCuts => (cutA && cutA.Visible ? 1 : 0)+(cutB && cutB.Visible ? 1 : 0)+
             (cutC && cutC.Visible ? 1 : 0);
@@ -52,6 +53,8 @@ namespace PirateGame.Shipwright
             thirdCut=c;
             showingCuts=show;
             struck=cuts.Latest;
+            struckStroke=cuts.Third.Stroke!=PatrolRange.Stroke.None ? cuts.Third.Stroke :
+                cuts.Second.Stroke!=PatrolRange.Stroke.None ? cuts.Second.Stroke : cuts.First.Stroke;
             Cut(ref cutA,cuts.First,show);
             Cut(ref cutB,cuts.Second,show);
             Cut(ref cutC,cuts.Third,show);

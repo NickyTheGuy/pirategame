@@ -23,7 +23,7 @@ namespace PirateGame
                 patient=player.Figure?.Rig;
                 if(patient==null)
                 {
-                    var face=new Casualty(aid.Target,player.Pose.Feet,player.Pose.Yaw,player.Health).Head+Vector3.up*.4f;
+                    var face=new Casualty(this,aid.Target,player.Pose.Feet,player.Pose.Yaw,player.Health).Head+Vector3.up*.4f;
                     return new RumTarget(face,Quaternion.Euler(-90,player.Pose.Yaw,0),helper);
                 }
             }

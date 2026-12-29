@@ -26,6 +26,8 @@ namespace PirateGame
         Item shown;
         float lastShot=-10, raised, draw;
         internal bool Visible=>root.gameObject.activeSelf;
+        internal PG.Enemy1710.EnemyWeapon Carried=>!firstPerson && Visible && model
+            ? model.GetComponent<PG.Enemy1710.EnemyWeapon>() : null;
         internal bool Resting { get; private set; }
         float restWeight,step;
         internal bool HandlingSound=>sound.Handling;

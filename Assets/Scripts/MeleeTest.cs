@@ -7,9 +7,38 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        void ObliqueContact()
+        {
+            var grip=new GameObject("PG-Test angled block").transform;
+            var heel=new GameObject("Crossguard").transform;
+            var tip=new GameObject("Point").transform;
+            heel.SetParent(grip,false);
+            tip.SetParent(grip,false);
+            heel.localPosition=new Vector3(.01f,0,.18f);
+            tip.localPosition=new Vector3(.041f,0,.88f);
+            foreach(float angle in new[]{-57f,-34f,0,35f,56f})
+            {
+                grip.SetPositionAndRotation(new Vector3(3,1.1f,-2),Quaternion.Euler(-18,76,13));
+                var start=grip.position;
+                var aim=Vector3.Lerp(heel.localPosition,tip.localPosition,.81f);
+                var at=grip.TransformPoint(Quaternion.Euler(0,angle,0)*aim);
+                var block=new BladeContact(at,true,true,true);
+                block.Fit(grip,tip.localPosition,heel.localPosition);
+                Verify(block.Gap(heel,tip)<.002f && Vector3.Distance(start,grip.position)<.18f,
+                    "oblique parry meets the edge "+angle);
+            }
+            var before=grip.position;
+            var turn=grip.rotation;
+            var old=new BladeContact(before+grip.right*2,true,true);
+            old.Fit(grip,tip.localPosition,heel.localPosition);
+            Verify(grip.position==before && grip.rotation==turn,"a stale contact cannot pull an arm through the deck");
+            Destroy(grip.gameObject);
+        }
+
         IEnumerator MeleeTest()
         {
             helmTest=true;
+            ObliqueContact();
             Time.captureFramerate=50;
             var me=crew[LocalId];
             var partner=Range.Practice;

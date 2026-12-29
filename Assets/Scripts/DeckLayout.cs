@@ -39,14 +39,15 @@ namespace PirateGame
             return true;
         }
 
-        internal static bool RoomToFall(Vector3 feet,Vector3 direction)
+        internal static bool RoomToFall(Vector3 feet,Vector3 direction,Boarding rig=default,int empty=0,uint broken=0)
         {
             bool below=feet.y<-.5f;
+            float level=Mathf.Max(Floor(feet.z),rig.Footing(feet.x,feet.z));
             for(int i=1;i<=3;i++)
             {
                 var p=feet+direction*(i*.44f);
-                if(!Clear(p.x,p.z,below,0)) return false;
-                if(!below && (Floor(feet.z)!=Floor(p.z) ||
+                if(!Clear(p.x,p.z,below,empty,broken:broken)) return false;
+                if(!below && (Mathf.Abs(level-Mathf.Max(Floor(p.z),rig.Footing(p.x,p.z)))>.08f ||
                     (Mathf.Abs(p.x)<HalfWidth && p.z>Lip && p.z<Rim))) return false;
             }
             return true;

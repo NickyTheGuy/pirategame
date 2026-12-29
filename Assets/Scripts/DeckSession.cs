@@ -1370,10 +1370,14 @@ namespace PirateGame
                     if(pair.Key!=LocalId && player.Model)
                     {
                         var feet=pair.Key==sailing.Ship.Pilot ? PilotStance : player.Pose.Feet;
-                        player.Figure.Rig.Dress(player.Outfit,player.Strap,player.Look,WardrobeItems.PlayerFace(pair.Key));
+                        // Keep the empty scabbard or holster while the actual
+                        // weapon is lying beside its owner. Late arrivals still
+                        // receive the complete packed outfit from the server.
+                        if(!player.Health.Dead || (!player.Figure.Rig.WeaponOnDeck && player.Display?.Visible!=true))
+                            player.Figure.Rig.Dress(player.Outfit,player.Strap,player.Look,WardrobeItems.PlayerFace(pair.Key));
                         player.Figure.Rig.ShowBoarderCuts(player.Health,Melee.Blood);
                         player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
-                            player.Pose.Lowered,player.Steps.Air);
+                            player.Pose.Lowered,player.Steps.Air,player.Display);
                     }
                     DrawFirearm(pair.Key,player);
                     ShowCaptain(pair.Key,player);
