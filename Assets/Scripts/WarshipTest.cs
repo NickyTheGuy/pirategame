@@ -26,7 +26,7 @@ namespace PirateGame
         static bool UseWarships=>PatrolChoice!=0 || HasFlag("-warshipTest") ||
             !HasFlag("-classicPatrol") && !HasFlag("-fleetTest") && !HasFlag("-rifleFireTest") &&
             !HasFlag("-broadsideTest") && !HasFlag("-riflemanTest") && !HasFlag("-patrolTest") &&
-            !HasFlag("-brigTest") && !HasFlag("-boardingTest") && !HasFlag("-grappleTest") && !HasFlag("-sailTest") &&
+            !HasFlag("-inventoryTest") && !HasFlag("-brigTest") && !HasFlag("-boardingTest") && !HasFlag("-grappleTest") && !HasFlag("-sailTest") &&
             !HasFlag("-watchDrill") && !HasFlag("-watchFit") && !HasFlag("-mooredDrill");
 
         void CheckCommission(int slot)

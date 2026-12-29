@@ -289,7 +289,9 @@ namespace PirateGame
         public void Leave()
         {
             ClearCompany();
-            DeveloperOpen = false;
+            // Initialization also calls Leave. Only suppress station input
+            // for the frame of a real panel close, never on an unopened voyage.
+            if(DeveloperOpen) DeveloperOpen = false;
             if(DuelMode) EndDuel();
             cameraKick=Quaternion.identity;
             meleeSuspended=false;

@@ -220,9 +220,17 @@ namespace PirateGame
             InMenu=true;
             var menu=GetComponent<VoyageMenu>();
             menu.OpenSettings();
+            if(Application.isBatchMode)
+            {
+                // Without a back buffer the pause renderer never receives
+                // its first deck image. Drive the same camera offscreen.
+                yield return new WaitForEndOfFrame();
+                view.Capture("PG-Test-Pause",1920);
+            }
             yield return new WaitUntil(() => menu.SettingsWritten);
             yield return new WaitForEndOfFrame();
-            if(Application.isFocused)
+            if(Application.isBatchMode) view.Capture("PG-Test-Settings",1920);
+            else if(Application.isFocused)
             {
                 var image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
                 image.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
