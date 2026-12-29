@@ -11,8 +11,16 @@ CBUFFER_START(UnityPerMaterial)
     float _Foot[16];
 CBUFFER_END
 
-// Colour only the last few fibres on the surviving side of a cut.
-// All passes retain the same spherical clip, including the depth pass.
+// Keep the shape in unreefed coordinates. The same edge is used by the
+// colour and depth passes, the shadow caster and TornCanvas.Clear.
+float ClothRim(float3 d,float4 cut)
+{
+    float s=d.x+.79*d.z+.17*d.y;
+    float4 seam=float4(s*1.73+cut.y,s*5.37+cut.z,s*16.8,d.y*3.9+cut.x);
+    float split=dot(abs(frac(seam)-.5)*4-1,float4(.22,.115,.062,.11));
+    return dot(d,d)-.24*d.y*d.y+.12*abs(d.y*s)-split-cut.w;
+}
+
 half4 RigCloth(float layer, float3 rest)
 {
     if(layer<63) return 1;
@@ -24,18 +32,19 @@ half4 RigCloth(float layer, float3 rest)
     {
         float4 cut=fore ? _ForeCuts[i] : _MainCuts[i];
         float3 d=rest-cut.xyz;
-        float rim=dot(d,d)-cut.w;
-        clip(rim);
-        if(cut.w>0) closest=min(closest,rim);
+        UNITY_BRANCH if(cut.w>0 && dot(d,d)<cut.w*2.4)
+            closest=min(closest,ClothRim(d,cut));
     }
-    // Keep the exact aperture for shots and shadows. Ragged warm warp
-    // fibres and soot extend only into the surviving cloth.
-    if (closest<.57)
+    clip(closest);
+    if(closest<.68)
     {
-        float fibre=sin(155*rest.y+6.17*rest.x)*sin(93*rest.z+44*rest.x);
-        float rim=saturate(1-closest*(2.8+.93*fibre));
-        tint.rgb *= 1-half3(.68h,.81h,.90h)*rim;
-        tint.rgb += half3(.39,.24,.11)*saturate(1-closest*15)*saturate(.44+fibre);
+        float crossing=rest.x+.79*rest.z+.17*rest.y;
+        float fibre=abs(frac(crossing*43)*2-1);
+        float thread=abs(frac(rest.y*56)*2-1);
+        float soot=saturate(1-closest*(1.97+1.51*fibre+.85*thread));
+        tint.rgb *= 1-half3(.73h,.85h,.93h)*soot;
+        tint.rgb += half3(.73h,.57h,.31h)*saturate(1-closest*12)*smoothstep(.38,.9,fibre);
+        tint.rgb *= 1-.31*saturate(1-closest*3)*smoothstep(.84,1,thread);
     }
     return tint;
 }

@@ -21,24 +21,28 @@ namespace PirateGame.Shipwright
         {
             Detail(range);
             Rig.ShowCuts(damage,Root,skin,ship.Plan);
-            if(ship.Fore.Hits==fore && ship.Aft.Hits==aft) return;
-            fore=ship.Fore.Hits;
-            aft=ship.Aft.Hits;
-            void Damage(string name,PatrolBrig.Sail sail)
-            {
-                var holes=new Vector4[4];
-                for(int i=0;i<sail.Hits;i++)
-                {
-                    uint h=sail.Wound(i);
-                    holes[i]=new Vector4((h>>16)-65,(h>>8&255)*.5f-12,(h&255)*.5f-64,1.55f);
-                }
-                paint.SetVectorArray(name+"Cuts",holes);
-                paint.SetColor(name+"Cloth",sail.Health>0 ? Color.white : Color.clear);
-            }
-            Damage("_Fore",ship.Fore);
-            Damage("_Main",ship.Aft);
+            if(hasCloth && ship.Fore.Matches(fore) && ship.Aft.Matches(aft)) return;
+            hasCloth=true;
+            fore=ship.Fore;
+            aft=ship.Aft;
+            Damage("_Fore",fore);
+            Damage("_Main",aft);
         }
-        int fore=-1,aft=-1;
+        bool hasCloth;
+        PatrolBrig.Sail fore,aft;
+        readonly Vector4[] holes=new Vector4[4];
+
+        void Damage(string group,PatrolBrig.Sail sail)
+        {
+            for(int i=0;i<holes.Length;i++)
+            {
+                uint mark=sail.Wound(i);
+                holes[i]=mark==0 ? Vector4.zero : (Vector4)TornCanvas.Point(mark);
+                holes[i].w=mark==0 ? 0 : TornCanvas.Naval;
+            }
+            paint.SetVectorArray(group+"Cuts",holes);
+            paint.SetColor(group+"Cloth",sail.Health>0 ? Color.white : Color.clear);
+        }
         Material paint;
         Texture2DArray timber;
         int full, reduced;

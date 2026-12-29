@@ -73,7 +73,17 @@ namespace PirateGame.Gunnery
             var plan=Brigs[i].Plan;
             // Original brigs have individually recut collision panels.
             return TimberTrace.Trace(geometry,TargetLayers(i),from,direction,distance,radius,
-                plan==null ? null : Timber(i),plan,timberSurface[i],out hit);
+                plan==null ? null : Timber(i),plan,timberSurface[i],out hit,plan==null ? null : this,i);
+        }
+
+        bool ICanvasGaps.OpenSheet(int i,Collider face,Vector3 p,float radius)
+        {
+            ref var ship=ref Brigs[i];
+            if(ship.Aft.Hits+ship.Fore.Hits==0 || !panels.TryGetValue(face,out int panel)) return false;
+            var sail=ship.Cloth(panel);
+            for(int k=0;k<sail.Hits;k++)
+                if(TornCanvas.Clear(p,TornCanvas.Point(sail.Wound(k)),TornCanvas.Naval,radius)) return true;
+            return false;
         }
 
         internal bool ClearDeckShot(int i,Vector3 point,Vector3 direction,float distance)=>

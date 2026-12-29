@@ -143,10 +143,7 @@ namespace PirateGame
                 CheckRail(-1,1);
                 float baseline=Outfit.Drive;
                 int linen=Chest.SupplyCount(Item.Linen);
-                Range.JackalHull.Tear(new PatrolRange.Contact {Panel=0,Kind=GunCycle.Impact.Canvas,
-                    Mark=new PatrolBrig.Mark {Point=new Vector3(0,7,0)}});
-                Verify(Outfit.Drive<baseline && Range.JackalHull.Damaged,"torn sail T"+n);
-                Range.JackalHull.Repair(Chest,true,4.1f);
+                TestSheet(-1,false);
                 Verify(Mathf.Approximately(Outfit.Drive,baseline) && Chest.SupplyCount(Item.Linen)==linen-1,
                     "mend sail T"+n);
                 Debug.Log($"PG-Test T{n} {last+1} working stations, {Hands.Limit} berths, gun, sails, room, return fire, repair");

@@ -30,7 +30,7 @@ namespace PirateGame.Shipwright
                 for(int j=0;j<outfit.Damage[i].Hits;j++)
                 {
                     holes[j]=outfit.Tears[i,j];
-                    holes[j].w=1.4f;
+                    holes[j].w=TornCanvas.Pirate;
                 }
                 paint.SetVectorArray(key+"Cuts",holes);
             }

@@ -7,7 +7,7 @@ namespace PirateGame.Gunnery
 {
     // Keep the query mesh at deck origin, like the British targets. Sweep both
     // ends in their own deck frames so the hull can roll into a passing shot.
-    internal sealed class JackalTarget : ILiveShotTarget
+    internal sealed class JackalTarget : ILiveShotTarget, ICanvasGaps
     {
         const int Planks = 11, Spars = 12, Fittings = 14;
         internal const int Cloth = 13;
@@ -16,7 +16,23 @@ namespace PirateGame.Gunnery
         internal DeckSession Deck;
         internal static bool IsTimber(Collider c)=>c.gameObject.layer==Planks;
         internal bool HullCover(Vector3 eye,Vector3 aim,out RaycastHit hit,float reach) =>
-            TimberTrace.Trace(geometry,PistolMask,eye,aim,reach,0,Deck?.Hull,null,null,out hit);
+            TimberTrace.Trace(geometry,PistolMask,eye,aim,reach,0,Deck?.Hull,null,null,out hit,this);
+
+        bool ICanvasGaps.OpenSheet(int slot,Collider face,Vector3 p,float radius)
+        {
+            if(Outfit==null || face.gameObject.layer!=Cloth) return false;
+            foreach(var panel in fittedCloth)
+            {
+                if(panel.cloth!=face) continue;
+                int group=panel.group, count=Outfit.Damage[group].Hits;
+                if(count==0) return false;
+                Vector3 at=face.transform.InverseTransformPoint(p);
+                for(int i=0;i<count;i++)
+                    if(TornCanvas.Clear(at,Outfit.Tears[group,i],TornCanvas.Pirate,radius/hoist)) return true;
+                break;
+            }
+            return false;
+        }
         internal delegate void CrewQuery(ref CharacterSweep shot);
         internal CrewQuery CheckCrew;
         readonly Transform[] folds = new Transform[2];
@@ -293,7 +309,7 @@ namespace PirateGame.Gunnery
             float length = delta.magnitude;
             if (length < .00001f) return false;
             bool found=TimberTrace.Trace(geometry,(1<<Planks)|(1<<Cloth)|(1<<Spars),from,
-                delta/length,length,PatrolRange.Radius,Deck?.Hull,null,null,out var hit);
+                delta/length,length,PatrolRange.Radius,Deck?.Hull,null,null,out var hit,this);
             var shot = new CharacterSweep(from,delta,found ? hit.distance : float.PositiveInfinity);
             CheckCrew?.Invoke(ref shot);
             if (shot.Found)

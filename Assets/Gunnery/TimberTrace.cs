@@ -3,6 +3,11 @@ using UnityEngine;
 
 namespace PirateGame.Gunnery
 {
+    internal interface ICanvasGaps
+    {
+        bool OpenSheet(int slot,Collider face,Vector3 p,float radius);
+    }
+
     // Re-cooking a 200,000-triangle hull for each ball would stop the
     // simulation mid-volley. Only resolve a gap at an actual timber contact.
     // The next face, crew member or gun behind it still catches the shot.
@@ -22,7 +27,8 @@ namespace PirateGame.Gunnery
         }
 
         internal static bool Trace(PhysicsScene scene,int layers,Vector3 from,Vector3 ray,float length,
-            float radius,HullDamage hull,WarshipPlan plan,Collider wood,out RaycastHit hit)
+            float radius,HullDamage hull,WarshipPlan plan,Collider wood,out RaycastHit hit,
+            ICanvasGaps canvas,int slot=0)
         {
             float skipped=0;
             for(int step=0;;step++)
@@ -33,14 +39,18 @@ namespace PirateGame.Gunnery
                     scene.SphereCast(start,radius,ray,out hit,length-skipped,layers,QueryTriggerInteraction.Ignore);
                 if(!found) return false;
                 hit.distance+=skipped;
-                // On the player's ship the plank layer is shared across
-                // separate FBX pieces. On a fitted patrol only probe 0 cuts.
-                if(hull==null || hull.Revision==0 || step>=48 ||
-                    (plan==null ? !JackalTarget.IsTimber(hit.collider) : hit.collider!=wood)) return true;
+                if(step>=48) return true;
                 // A sphere sweep starting inside a triangle can report zero
                 // instead of the contact. Its centre is already within a bore.
                 Vector3 at=radius>0 && hit.distance==skipped ? start : hit.point;
-                if(!Opening(hull,plan,at,radius)) return true;
+                // Original brigs already have re-cut collision meshes. Fitted
+                // ships have a timber surface and separate canvas colliders.
+                Collider face=hit.collider;
+                if(hull!=null && (plan==null ? JackalTarget.IsTimber(face) : face==wood))
+                {
+                    if(hull.Revision==0 || !Opening(hull,plan,at,radius)) return true;
+                }
+                else if(canvas==null || !canvas.OpenSheet(slot,face,at,radius)) return true;
                 skipped=hit.distance+(radius>0 ? .03125f : .002f);
                 if(skipped>=length) { hit=default; return false; }
             }

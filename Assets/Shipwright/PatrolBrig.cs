@@ -14,7 +14,7 @@ namespace PirateGame.Shipwright
             public Vector3 Point, Normal;
         }
         // Each sail keeps its own four wound locations. Packed
-        // panel and UV travel in snapshots so late joiners can cut the same holes.
+        // panel/UV or fitted XYZ travel in snapshots, including late joins.
         internal struct Sail : INetworkSerializeByMemcpy
         {
             uint first, second, third, fourth;
@@ -24,9 +24,10 @@ namespace PirateGame.Shipwright
             internal bool Matches(Sail other) => first == other.first && second == other.second &&
                 third == other.third && fourth == other.fourth;
 
-            internal void Tear(int panel, Vector2 uv)
+            internal void Tear(int panel, Vector2 uv)=>Tear((uint)((panel + 1) << 16 | Mathf.RoundToInt(uv.x * 255) << 8 | Mathf.RoundToInt(uv.y * 255)));
+
+            internal void Tear(uint wound)
             {
-                uint wound = (uint)((panel + 1) << 16 | Mathf.RoundToInt(uv.x * 255) << 8 | Mathf.RoundToInt(uv.y * 255));
                 switch (Hits)
                 {
                     case 0: first = wound; break;

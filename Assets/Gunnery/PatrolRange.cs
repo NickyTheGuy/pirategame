@@ -9,7 +9,7 @@ namespace PirateGame.Gunnery
 {
     // Each pair shares a stationary copy of its tier's FBX in its own physics scene.
     // Move the shot into target space instead of teleporting colliders on every preview sample.
-    internal sealed partial class PatrolRange : ILiveShotTarget
+    internal sealed partial class PatrolRange : ILiveShotTarget, ICanvasGaps
     {
         internal const float Radius = .1075f;
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
@@ -406,7 +406,7 @@ namespace PirateGame.Gunnery
             if(brig.Plan!=null)
             {
                 var at=hit.Mark.Point;
-                Tear(hit.Index,hit.Panel,new Vector2((at.y+12)/127.5f,(at.z+64)/127.5f),hit.Time);
+                Tear(hit.Index,hit.Panel,default,hit.Time,TornCanvas.Pack(at));
                 return;
             }
 
@@ -442,12 +442,15 @@ namespace PirateGame.Gunnery
             return fitted;
         }
 
-        internal void Tear(int index,int panel,Vector2 uv,float time)
+        internal void Tear(int index,int panel,Vector2 uv,float time,uint point=0)
         {
             ref var ship=ref Brigs[index];
             var sail=ship.Cloth(panel);
             if(!ship.Afloat(time) || sail.Health==0) return;
-            sail.Tear(panel,uv);
+            if(ship.Plan!=null && point==0)
+                point=TornCanvas.Pack(new Vector3(0,uv.x*127.5f-12,uv.y*127.5f-64));
+            if(point==0) sail.Tear(panel,uv);
+            else sail.Tear(point);
             ship.SetCloth(panel,sail);
             if(sail.Health==0 && WorkingSail(index,panel))
                 repairs[index,panel]=new SailRepair { ReadyAt=time+RepairDelaySeconds };

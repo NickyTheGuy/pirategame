@@ -207,32 +207,77 @@ namespace PirateGame
             }
         }
 
-        // Use a real piece of the main canvas. Check that the same shot passes
-        // through empty air after destruction, then hits the replacement sail.
-        void TestMainCanvas(int slot)
+        // Fire across a short section of a real sheet. Check both cannon
+        // and pistol clearance on the first tear, then restore the cloth.
+        void TestSheet(int slot,bool fore)
         {
-            var mesh=Range.Ships[slot].Probes[2];
+            bool own=slot<0;
+            int group=fore ? 1 : 0;
+            int panel=own ? group : fore ? 1 : 3;
+            var model=own ? (view ? view.FittedModel : simulationHull).Probes : Range.Ships[slot].Probes;
+            var mesh=model[2+group];
             var vertices=mesh.vertices;
             var triangles=mesh.triangles;
-            float now=AuthorityFrame.Time;
-            var pose=Range.Brigs[slot].At(now);
+            var frame=AuthorityFrame;
+            float now=frame.Time;
+            var pose=own ? default : Range.Brigs[slot].At(now);
+            string label=(own ? "P"+PirateTier : Range.Brigs[slot].Plan.key)+" sail "+panel;
             for(int i=0;i<triangles.Length;i+=51)
             {
                 var a=vertices[triangles[i]];
                 var b=vertices[triangles[i+1]];
                 var c=vertices[triangles[i+2]];
-                var centre=pose.position+pose.rotation*((a+b+c)/3);
-                var normal=pose.rotation*Vector3.Cross(b-a,c-a).normalized*.45f;
-                bool Hit(out PatrolRange.Contact hit) => Range.Sweep(centre+normal,centre-normal,now,now,out hit) &&
-                    hit.Index==slot && hit.Kind==GunCycle.Impact.Canvas && hit.Panel==3;
-                if(!Hit(out var contact)) continue;
-                for(int n=0;n<4;n++) Range.Apply(contact);
-                Verify(Range.SailsDown(slot) && !Hit(out _),"no invisible main canvas");
-                Range.MendSails(slot,now+185,4);
-                Verify(!Range.SailsDown(slot) && Hit(out _),"restored main canvas");
+                var centre=(a+b+c)/3;
+                var normal=Vector3.Cross(b-a,c-a).normalized*.45f;
+                var from=centre+normal;
+                var to=centre-normal;
+                bool Hit(out PatrolRange.Contact hit) => (own ?
+                    Range.JackalHull.Sweep(frame.ToWorld(from),frame.ToWorld(to),now,now,out hit) :
+                    Range.Sweep(pose.position+pose.rotation*from,pose.position+pose.rotation*to,now,now,out hit)
+                        && hit.Index==slot) && hit.Kind==GunCycle.Impact.Canvas && hit.Panel==panel;
+                bool Open() => own ? !Range.JackalHull.HullCover(from,-normal.normalized,out _,.9f) :
+                    Range.ClearDeckShot(slot,from,-normal.normalized,.9f);
+                if(!Hit(out var contact) || Open()) continue;
+                if(!own)
+                {
+                    // Some panels are furled against a yard. Choose an open
+                    // line through the sheet, clear of the spar behind it.
+                    var missing=new PatrolBrig.Sail();
+                    for(int k=0;k<4;k++) missing.Tear(1);
+                    Range.Brigs[slot].SetCloth(panel,missing);
+                    Range.Sync(slot);
+                    bool clear=Open();
+                    Range.Brigs[slot].SetCloth(panel,default);
+                    Range.Sync(slot);
+                    if(!clear) continue;
+                }
+                if(own)
+                {
+                    float drive=Outfit.Drive;
+                    Range.JackalHull.Tear(contact);
+                    Verify(Outfit.Drive<drive && Range.JackalHull.Damaged,"torn "+label);
+                }
+                else
+                {
+                    Range.Apply(contact);
+                    var sail=Range.Brigs[slot].Cloth(panel);
+                    Verify(sail.Hits==1 && Vector3.Distance(TornCanvas.Point(sail.Wound(0)),
+                        contact.Mark.Point)<.056f,"packed "+label);
+                }
+                bool struck=Hit(out var again);
+                Verify(!struck,"cannon through first rip "+label+" "+contact.Mark.Point+" vs "+again.Mark.Point);
+                Verify(Open(),"pistol through first rip "+label+" at "+contact.Mark.Point);
+                if(own) Range.JackalHull.Repair(Chest,true,4.1f);
+                else
+                {
+                    for(int n=1;n<4;n++) Range.Apply(contact);
+                    Verify(Range.Brigs[slot].Cloth(panel).Health==0 && !Hit(out _),"no invisible "+label);
+                    Range.MendSails(slot,now+185,4);
+                }
+                Verify(Hit(out _) && !Open(),"restored "+label);
                 return;
             }
-            Verify(false,"find main canvas");
+            Verify(false,"find "+label);
         }
 
         void TestWarshipFire(int code)
@@ -315,7 +360,11 @@ namespace PirateGame
                     int sails=0;
                     for(int p=0;p<6;p++) if(Range.WorkingSail(slot,p)) sails++;
                     Verify(sails==(tier>3 ? 2 : f==0 ? 4 : 1),"working sail count "+id);
-                    if(id==12) TestMainCanvas(slot);
+                    if(Range.Brigs[slot].Plan!=null)
+                    {
+                        TestSheet(slot,false);
+                        if(sails>1) TestSheet(slot,true);
+                    }
                     StrikeSails(slot);
                     bool allowed=Boarding.Find(sailing.Ship,Range,out var test);
                     Verify(allowed==(tier<=2) && (!allowed || test.Ship==slot),"Jackal tier limit "+id);
