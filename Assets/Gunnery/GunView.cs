@@ -1069,13 +1069,21 @@ namespace PirateGame.Gunnery
             // shader, so neither the ball nor its light can depend on a call
             // to AnimateMount. They belong to the shot on every class.
             float heat=gun.effects.PowderLight;
-            if(heat>0 && state.Shot!=0) LightPort(gun,heat);
+            if(heat>0 && state.Shot!=0)
+            {
+                LightPort(gun,heat);
+                float length=reach/GunBattery.Reach;
+                float girth=british ? length : gun.scale.z;
+                float pitch=state.Elevation+GunLoading.PitchKick(GunLoading.Clock(state.Remaining,reload));
+                gun.effects.Prime(gun.carriage,session.Sea,pitch,length,girth,british);
+            }
             else if(gun.flash.enabled) gun.flash.enabled=false;
             if(gun.ball.gameObject.activeSelf!=state.Flying)
                 gun.ball.gameObject.SetActive(state.Flying);
             if(state.Flying) gun.ball.position=session.Sea.ToDeck(state.Position);
             gun.sound?.Follow(session.Sea);
-            gun.effects.Draw(eyes.transform,session.Sea,state.Flying,state.Position,state.Velocity);
+            gun.effects.Draw(eyes.transform,session.Sea,state.Flying,state.Position,state.Velocity,
+                selected>=0 && !british);
         }
 
         static void Tools(Mount gun,Transform deck,in GunLoading pose,bool staffed)

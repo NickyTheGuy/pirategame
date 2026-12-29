@@ -12,6 +12,7 @@ Shader "PirateGame/GunEffects"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Resources/Volley.hlsl"
             TEXTURE2D_ARRAY(_GunSmoke);
             SAMPLER(sampler_GunSmoke);
             float4 _CanvasWind;
@@ -22,6 +23,20 @@ Shader "PirateGame/GunEffects"
                 float3 world=TransformObjectToWorld(p);
                 o.pos=TransformWorldToHClip(world);
                 o.tint=tint;
+                // A following gun lights the hanging powder from its side.
+                // Evaluate at the card corners, never per smoke fragment.
+                UNITY_BRANCH if(uv.z>7.5 && uv.z<13.5 && _VolleyCount>0)
+                {
+                    float energy=0;
+                    UNITY_LOOP for(int k=0;k<(int)_VolleyCount;k++)
+                    {
+                        float4 lamp=PortLight(k);
+                        float3 delta=world-lamp.xyz;
+                        float radius=saturate(1-dot(delta,delta)*.039);
+                        energy+=lamp.w*radius*radius;
+                    }
+                    o.tint.rgb+=half3(1.63h,.399h,.037h)*min(1.44,energy);
+                }
                 o.uv=uv;
                 return o;
             }

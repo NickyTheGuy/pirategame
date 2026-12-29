@@ -66,6 +66,8 @@ namespace PirateGame.Gunnery
         public void Fire(Vector3 position,Vector3 direction)
         {
             fired=Time.time;
+            primed=false;
+            calibre=1;
             muzzle=position;
             axis=direction;
             // Capture the breeze in sea space. A helm turn or a new wind
@@ -103,7 +105,7 @@ namespace PirateGame.Gunnery
         }
 
         internal void Draw(Transform camera, Ocean.Frame sea,bool flying=false,
-            Vector3 shot=default,Vector3 velocity=default)
+            Vector3 shot=default,Vector3 velocity=default,bool sighted=false)
         {
             float t=Time.time-fired, age=Time.time-struck;
             if (skimTime >= 0)
@@ -126,7 +128,7 @@ namespace PirateGame.Gunnery
                     Strike(age,sea.Time,Vector3.Distance(contact,sea.ToWorld(camera.position)));
                 seed=current;
             }
-            if(t<PowderLife) Discharge(t,sea.ToWorld(camera.position));
+            if(t<PowderLife) Discharge(t,sea.ToWorld(camera.position),sighted);
             if(flying)
             {
                 // A short, dark shutter streak behind the iron, clipped to the
@@ -287,7 +289,7 @@ namespace PirateGame.Gunnery
         // Sea-space powder. The leading rolls retain the bore's momentum
         // while the trailing bank is caught by the wind. Keep the gunsight
         // open once the first, dense jet has passed the muzzle.
-        void Discharge(float t,Vector3 eye)
+        void Discharge(float t,Vector3 eye,bool sighted)
         {
             var sight=muzzle-eye;
             float distanceSquared=sight.sqrMagnitude;
@@ -302,34 +304,14 @@ namespace PirateGame.Gunnery
             float aiming=distanceSquared<64 ? Mathf.InverseLerp(.79f,.957f,Vector3.Dot(sight.normalized,axis)) : 0;
             float sightLine=1-.976f*aiming*clear;
             float density=Mathf.Clamp01(t*21)*Mathf.Pow(Mathf.Clamp01(1-t/PowderLife),1.57f);
-            var wind=PowderDrift(t)*1.36f;
-            int puffs=near ? 10 : 6;
             if(density>.012f)
-            for(int i=0;i<puffs;i++)
-            {
-                bool head=i<3;
-                float flow=Rand(42+i), edge=Rand(74+i);
-                float angle=i*2.4f+.64f*edge+jet*(.37f+edge)+.44f*t;
-                var radial=side*Mathf.Cos(angle)+vertical*Mathf.Sin(angle);
-                float spread=jet*(.29f+.68f*edge)+clear*(.47f+edge*.56f)+.28f*t;
-                float roll=head ? .46f : 1;
-                float advance=head ? 2.9f+1.94f*flow : .55f+2.49f*flow;
-                var centre=origin+axis*(.145f+jet*advance+.37f*t)+radial*(roll*spread)
-                    +wind*(.76f+.63f*edge)+Vector3.up*(.45f*jet*clear+.56f*t*flow);
-                float light=Mathf.Clamp01(.31f+.38f*flow+.28f*radial.y+.21f*jet);
-                var tint=Color.Lerp(new(.48f,.484f,.50f),new(1.03f,1.018f,.98f),light);
-                tint+=new Color(1.45f,.46f,.075f)*burn*(1-.74f*flow);
-                float size=.18f+jet*((head ? .96f : .55f)+flow*.56f)+t*(.26f+.22f*edge);
-                float opacity=density*(head ? .81f : near ? .48f : .72f)*sightLine;
-                // A nearby cloud should envelop the viewer gradually, never
-                // pop into an opaque screen as its centre crosses the eye.
-                if(near) opacity*=Mathf.Clamp01((centre-eye).sqrMagnitude/(.12f+size*size*.74f));
-                Quad(centre,right*(size*(1+.16f*clear)),up*size,tint,opacity,8+((seed+i*5)&int.MaxValue)%6);
-            }
+                PowderBank(t,eye,origin,side,vertical,jet,burn,clear,density*sightLine,distanceSquared,sighted);
 
             if(near && t<.65f) Cinders(t,origin,side,vertical);
+            if(near) TouchHole(t,eye,side);
             if(burn<=0) return;
-            float swell=.94f+.52f*Mathf.Sin(burn*Mathf.PI);
+            float weight=.51f+.49f*calibre;
+            float swell=weight*(.87f+.57f*Mathf.Sin(burn*Mathf.PI));
             var core=origin+axis*(.47f+t*5.3f);
             var orange=new Color(5.8f,.245f,.011f);
             var white=new Color(7.2f,2.83f,.67f);
@@ -338,11 +320,11 @@ namespace PirateGame.Gunnery
             // white first, then drops to orange before the smoke closes in.
             for(int i=0;i<(near ? 10 : 5);i++)
             {
-                float a=i*2.4f;
-                var plume=axis*(.84f+Rand(i)*1.69f)
+                float a=i*2.4f+jet*.71f;
+                var plume=axis*(.91f+Rand(i)*1.87f)
                     +(side*Mathf.Cos(a)+vertical*Mathf.Sin(a))*(.23f+.76f*Rand(i+30));
                 var tint=Color.Lerp(orange,white,.015f+.16f*Rand(i+15));
-                var tail=plume*(.52f+.22f*jet);
+                var tail=plume*(.5f+.29f*jet)*weight;
                 Streak(origin+tail+axis*(.32f*jet),tail,.246f*swell,tint,burn,14);
             }
             Streak(core+axis*.29f,axis*(.82f*swell),.23f*swell,white,burn,14);
