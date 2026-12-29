@@ -314,24 +314,27 @@ namespace PirateGame.Shipwright
             foreach(var issue in uniform.roster.outfits) issue.cloth=DeckMaterial(issue.cloth);
         }
 
-        static GameObject fleetTemplate;
+        static GameObject fleetTemplate,crewTemplate;
+        static GarmentBones patterns;
         static JackalRig Spawn(bool patrol=false)
         {
+            if(!patterns)patterns=GarmentBones.Create();
             if(patrol && !fleetTemplate)
             {
                 // Build an inactive source once, before any wardrobe Awake runs.
-                var holder=new GameObject("Patrol wardrobe template");
-                holder.SetActive(false);
-                fleetTemplate=Instantiate(Resources.Load<GameObject>("EnemyCrew"),holder.transform,false);
+                fleetTemplate=Instantiate(Resources.Load<GameObject>("EnemyCrew"),patterns.Shelf,false);
                 var outfit=fleetTemplate.GetComponent<PG.Enemy1710.EnemyOutfit>();
                 fleetTemplate.GetComponent<CrewWardrobe>().PrepareUniform(outfit.clothing.name);
+                patterns.Prepare(fleetTemplate,outfit.clothing);
             }
-            var go=patrol ? Instantiate(fleetTemplate,fleetTemplate.transform.parent,false) : Instantiate(Template);
-            if(patrol)
+            if(!patrol && !crewTemplate)
             {
-                go.GetComponent<CrewWardrobe>().UseUniform(fleetTemplate.GetComponent<CrewWardrobe>());
-                go.transform.SetParent(null,false);
+                crewTemplate=Instantiate(Template,patterns.Shelf,false);
+                patterns.Prepare(crewTemplate);
             }
+            var go=Instantiate(patrol ? fleetTemplate : crewTemplate,patterns.Shelf,false);
+            if(patrol)go.GetComponent<CrewWardrobe>().UseUniform(fleetTemplate.GetComponent<CrewWardrobe>());
+            go.transform.SetParent(null,false);
             var rig=go.AddComponent<JackalRig>();
             var w=rig.clothes=go.GetComponent<CrewWardrobe>();
             rig.Parts=go.GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(r=>r.name);
