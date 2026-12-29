@@ -35,6 +35,8 @@ namespace PirateGame.Shipwright
             return bytes;
         }
 
+        readonly char fleet;
+        readonly int tier;
         Color32[] tags;
         float[] feet;
 
@@ -42,6 +44,8 @@ namespace PirateGame.Shipwright
         // A replacement can do this together with decompression on a worker.
         internal FleetRig(string key,byte[] source,byte[] data,int count)
         {
+            fleet=key[^2];
+            tier=key[^1]-'0';
             using var stream=new BinaryReader(new MemoryStream(source));
             if(stream.ReadInt32()!=count) throw new InvalidDataException("Rebake rig "+key);
             tags=new Color32[count];
@@ -135,6 +139,16 @@ namespace PirateGame.Shipwright
         internal void Bind(Material material,Mesh mesh,byte[] data,WarshipPlan plan)
         {
             paint=material;
+            // Dock hulls keep their original keel origin. Ambient contact was
+            // baked at the combat waist, so shift sampling by the same amount.
+            float water=BitConverter.ToSingle(data,20);
+            bool pirate=fleet=='P';
+            var hull=pirate ? PirateHull.At(tier) : null;
+            var navy=pirate ? null : WarshipPlan.Get(tier+(fleet=='S' ? 10 : 0));
+            float waist=navy==null ? 0 : water-navy.water;
+            float quarter=pirate ? hull.QuarterHeight : 2.44f;
+            int slice=pirate ? FleetWater.Player(tier) : (fleet=='S' ? 9 : 0)+tier-1;
+            paint.SetVector("_HullPlan",new Vector4(slice+1,water,waist,pirate ? quarter : -quarter));
             int count=tags.Length;
             mesh.SetVertexBufferParams(count,
                 new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),

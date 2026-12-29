@@ -2,6 +2,7 @@
 // flag simulations supply the transforms. Colour and fabric UVs stay intact.
 CBUFFER_START(UnityPerMaterial)
     float _Distant, _Hoist;
+    float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
     float4 _MainCloth, _ForeCloth;
     float4 _MainCuts[4], _ForeCuts[4];
     float4 _Streamers[585];
@@ -30,7 +31,9 @@ half4 RigCloth(float layer, float3 rest)
     return tint;
 }
 
-float3 RigVertex(float3 p, float4 tag)
+float4 _CanvasWind; // voyage seconds, strength, direction in sea space
+
+float3 RigVertex(float3 p, float4 tag, float2 uv)
 {
     int part = (int)round(tag.x * 255);
     if (part == 0) return p;
@@ -46,6 +49,13 @@ float3 RigVertex(float3 p, float4 tag)
     if (part >= 150)
     {
         p.y = lerp(_Foot[part-150],p.y,_Hoist);
+        // The yard, bolt ropes and corners remain fast. The belly takes
+        // up the gust, then a much shorter ripple runs out to the leech.
+        float2 inside = saturate(uv*(1-uv)*4);
+        float pull = inside.x*inside.y*_Hoist*(1-_Distant);
+        float phase = _CanvasWind.x*(1.64+_CanvasWind.y*1.3)+.48*p.y+.24*p.z;
+        float breath = .076*sin(phase)+.026*sin(phase*2.47+uv.x*13.2);
+        p.z += pull*(.36+_CanvasWind.y)*breath;
         return p;
     }
     float4 pose = _Angles[part-1];

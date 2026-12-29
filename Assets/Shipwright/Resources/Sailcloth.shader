@@ -56,7 +56,7 @@ Shader "PirateGame/Sailcloth"
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
                 float3 eye = _WorldSpaceCameraPos - i.world;
                 float3 n = normalize(i.normal);
-                half3 colour = LitCanvas(pigment,n,normalize(eye),sun);
+                half3 colour = LitCanvas(pigment,n,normalize(eye),sun,i.uv.xy);
                 // Keep local muzzle flashes on both faces of the linen.
                 #if defined(_ADDITIONAL_LIGHTS)
                     InputData inputData = (InputData)0;

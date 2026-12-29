@@ -18,18 +18,18 @@ Shader "PirateGame/Warships"
             float4 p : SV_POSITION;
             float3 world : TEXCOORD0;
             float3 uv : TEXCOORD1;
-            half3 tint : COLOR;
+            half4 tint : COLOR;
             float3 rest : TEXCOORD3;
         };
         Frag Transform(Vertex v)
         {
             Frag f;
             f.rest=v.p;
-            float3 local = RigVertex(lerp(v.p, round(v.p * 4) * .25, _Distant),v.tag);
+            float3 local = RigVertex(lerp(v.p, round(v.p * 4) * .25, _Distant),v.tag,v.uv);
             f.world = TransformObjectToWorld(local);
             f.p = TransformWorldToHClip(f.world);
             f.uv = float3(v.uv, round(v.tint.a * 255) - 1);
-            f.tint = v.tint.rgb;
+            f.tint = half4(v.tint.rgb,round(v.tag.x*255));
             return f;
         }
         ENDHLSL
@@ -49,7 +49,7 @@ Shader "PirateGame/Warships"
                 float3 n = normalize(cross(ddy(f.world), ddx(f.world)));
                 float3 eye = _WorldSpaceCameraPos - f.world;
                 n *= dot(eye,n)<0 ? -1 : 1;
-                half3 pigment = f.tint;
+                half3 pigment = f.tint.rgb;
                 #ifndef UNITY_COLORSPACE_GAMMA
                 pigment = SRGBToLinear(pigment);
                 #endif
@@ -57,7 +57,7 @@ Shader "PirateGame/Warships"
                 pigment *= RigCloth(f.uv.z,f.rest).rgb;
                 if (f.uv.z >= 0) pigment *= grain;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(f.world));
-                return half4(FleetDaylight(pigment,grain,f.uv.z,f.rest,n,eye,sun),1);
+                return half4(FleetDaylight(pigment,grain,f.uv.z,f.uv.xy,f.rest,n,eye,sun,_HullPlan,f.tint.a),1);
             }
             ENDHLSL
         }

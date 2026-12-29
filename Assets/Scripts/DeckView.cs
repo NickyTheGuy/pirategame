@@ -182,6 +182,8 @@ namespace PirateGame
 
             basePaint = Resources.Load<Material>("DeckPaint");
             sailcloth = Resources.Load<Shader>("Sailcloth");
+            Shader.SetGlobalTexture("_Brightwork",Resources.Load<Texture2D>("Brightwork"));
+            Shader.SetGlobalTexture("_DeckShade",Resources.LoadAll<Texture2DArray>("Brightwork")[0]);
             // Unity requires native objects to be created after component construction.
             canvas = new MaterialPropertyBlock();
             CreateSloop();
@@ -293,6 +295,8 @@ namespace PirateGame
             var weather = SeaWind.Current;
             ocean.SetVector("_SeaState", weather.Surface);
             ocean.SetVector("_Air", weather.Air);
+            Shader.SetGlobalVector("_CanvasWind",new Vector4(frame.Time,weather.Strength,
+                weather.Direction.x,weather.Direction.y));
             // Integrate wind changes instead of moving the entire sky when
             // the bearing changes. Pause with the voyage.
             cloudDrift += weather.Direction * ((2 + 9*weather.Strength) * Mathf.Max(0, frame.Time-lastWeatherTime));
