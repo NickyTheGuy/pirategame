@@ -172,7 +172,11 @@ namespace PirateGame
                 present.Add(p.code,id);
                 var ship=Launch(id);
                 ship.crew[id]=ship.JoinDeck(id);
-                if(companyTest) ship.crew[id].Pose.Feet=HelmStance;
+                if(companyTest)
+                {
+                    ship.crew[id].Pose.Feet=HelmStance;
+                    if(id==1) ship.CompanyDamage();
+                }
                 aboard[id]=ship;
                 ship.Announce(++revision);
                 Debug.Log("Co-op captain joined T1, player "+id);
@@ -222,6 +226,7 @@ namespace PirateGame
                     if(ship.owner!=id || code<1 || code>9 || ship.PirateTier==code) return;
                     if(Busy(ship)) { SendFriends(id,2); return; }
                     ship.ChangeVessel(code);
+                    if(companyTest && code==2) ship.CompanyDamage();
                     if(companyTest && code==9)
                     {
                         while(ship.Hands.Roster.Count<ship.Hands.Limit) ship.Hands.Hire(ship.Hands.Offers[0]);

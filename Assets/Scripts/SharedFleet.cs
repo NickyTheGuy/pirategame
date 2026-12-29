@@ -175,7 +175,7 @@ namespace PirateGame
             RemoveNeighbour(captain);
         }
 
-        sealed class Neighbour : IDisposable
+        sealed partial class Neighbour : IDisposable
         {
             internal DockModel Model;
             internal Transform Root;
@@ -200,18 +200,21 @@ namespace PirateGame
                             paints[i]=view.ShipPaint(paints[i],ShipFinish.IsGun(renderer.name),renderer.name=="Weather deck - hatch opening");
                         renderer.sharedMaterials=paints;
                     }
+                    HangJackal(model);
                     Planks=new PlankDamage(Root,view.Finish);
                 }
                 else
                 {
                     Model=new DockModel(PirateHull.At(tier).title,DockModel.Unpack(DockModel.Source("P"+tier)),parent,"P"+tier);
                     Root=Model.Root;
-                    Model.Cloth(new FleetFit(PirateHull.At(tier)));
+                    fit=new FleetFit(PirateHull.At(tier));
+                    Model.Cloth(fit);
                 }
             }
             public void Dispose()
             {
                 Planks?.Close();
+                if(panels!=null) foreach(var p in panels) UnityEngine.Object.Destroy(p.torn);
                 if(Model!=null) Model.Dispose();
                 else if(Root) UnityEngine.Object.Destroy(Root.gameObject);
             }
@@ -238,6 +241,7 @@ namespace PirateGame
                 w.WriteValueSafe(pair.Value.Pose.Feet);
                 w.WriteValueSafe(pair.Value.Pose.Yaw);
             }
+            WriteCanvas(w);
             viewer.ToCrew(Nearby,w,NetworkDelivery.UnreliableSequenced);
             viewer.UpdateNeighbour(owner,PirateTier,Hull);
         }
@@ -271,6 +275,7 @@ namespace PirateGame
                 model.MovePlayer(Vector3.zero,false);
             }
             for(int i=count;i<n.Players.Count;i++) n.Players[i].Root.gameObject.SetActive(false);
+            n.ReceiveCanvas(r);
         }
 
         internal void ShowCompany(FleetWater water)
@@ -290,6 +295,7 @@ namespace PirateGame
                 var local=Sea.ToDeck(frame.Origin);
                 var rotation=Quaternion.Inverse(Sea.Rotation)*frame.Rotation;
                 n.Root.SetPositionAndRotation(local,rotation);
+                n.Trim(Sea.Time,frame.Rotation,ship.Speed,local.sqrMagnitude);
                 if(neighbourScars.TryGetValue(pair.Key,out var scar) && scar.Code==n.Tier)
                 {
                     n.Planks?.Sync(scar.Hull);

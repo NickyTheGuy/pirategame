@@ -1,0 +1,126 @@
+using PirateGame.Gunnery;
+using PirateGame.Shipwright;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        // A ship in sight sends two bytes for intact sails, then four bytes
+        // per actual tear. Next position corrects a missing packet or repair.
+        // No cargo, fittings inventory or crew orders leave their own deck.
+        void WriteCanvas(FastBufferWriter packet)
+        {
+            for(int i=0;i<2;i++)
+            {
+                var sheet=target.State(i);
+                int part=OnJackal ? (int)Part.Merchant : (int)Outfit.Sail(i);
+                packet.WriteValueSafe((byte)(part*8+sheet.Hits));
+                for(int j=0;j<sheet.Hits;j++) packet.WriteValueSafe(sheet.Wound(j));
+            }
+        }
+
+        sealed partial class Neighbour
+        {
+            internal FleetFit fit;
+            internal sealed class Sheet
+            {
+                internal Transform fold;
+                internal Renderer whole,rope,tatters;
+                internal Mesh torn;
+                internal PatrolCanvas grid;
+                internal PatrolBrig.Sail damage;
+            }
+            internal Sheet[] panels;
+            PatrolCanvas.Cutter cutter;
+            float hoist=-1;
+
+            void HangJackal(Transform jackal)
+            {
+                panels=new Sheet[2];
+                for(int i=0;i<2;i++)
+                {
+                    string name=ShipFittings.Sails[i];
+                    var cloth=jackal.Find(name);
+                    var rope=jackal.Find(name+" boltrope");
+                    var panel=panels[i]=new Sheet {
+                        whole=cloth.GetComponent<Renderer>(),
+                        grid=new PatrolCanvas(cloth.GetComponent<MeshFilter>(),i==0 ? 3 : 0),
+                        fold=new GameObject(name+" fold").transform,
+                        torn=new Mesh {name=name+" cut"}
+                    };
+                    var bounds=panel.whole.bounds;
+                    panel.fold.position=Vector3.up*bounds.min.y;
+                    panel.fold.SetParent(Root,true);
+                    cloth.SetParent(panel.fold,true);
+                    if(rope)
+                    {
+                        panel.rope=rope.GetComponent<Renderer>();
+                        rope.SetParent(panel.fold,true);
+                    }
+                    var loose=new GameObject(name+" torn");
+                    loose.transform.SetParent(panel.fold,true);
+                    loose.AddComponent<MeshFilter>().sharedMesh=panel.torn;
+                    panel.tatters=loose.AddComponent<MeshRenderer>();
+                    panel.tatters.sharedMaterial=panel.whole.sharedMaterial;
+                    panel.tatters.enabled=false;
+                }
+            }
+
+            internal void ReceiveCanvas(FastBufferReader r)
+            {
+                bool dress=false;
+                for(int i=0;i<2;i++)
+                {
+                    if(!r.TryBeginRead(1)) return;
+                    r.ReadValueSafe(out byte bits);
+                    var part=(Part)(bits>>3);
+                    int count=bits&7;
+                    if(count>4 || part>Part.Storm || !r.TryBeginRead(4*count)) return;
+                    PatrolBrig.Sail sail=default;
+                    for(int k=0;k<count;k++)
+                    {
+                        r.ReadValueSafe(out uint hole);
+                        sail.Tear(hole);
+                    }
+                    if(fit!=null)
+                    {
+                        if(fit.Damage[i].Matches(sail) && fit.Sail(i)==part) continue;
+                        fit.Parts[fit.Main+i]=part;
+                        fit.Damage[i]=sail;
+                        for(int j=0;j<count;j++) fit.Tears[i,j]=TornCanvas.Point(sail.Wound(j));
+                        dress=true;
+                    }
+                    else
+                    {
+                        var sheet=panels[i];
+                        if(sheet.damage.Matches(sail)) continue;
+                        sheet.damage=sail;
+                        sheet.whole.enabled=count==0;
+                        sheet.tatters.enabled=count!=0;
+                        if(sheet.rope) sheet.rope.enabled=count<3;
+                        if(count>0) (cutter??=new PatrolCanvas.Cutter()).Cut(sheet.grid,sail,sheet.torn);
+                    }
+                }
+                if(dress) Model.Cloth(fit);
+            }
+
+            internal void Trim(float time,Quaternion rotation,float speed,float rangeSquared)
+            {
+                if(Model!=null)
+                {
+                    Model.Rig.SetSail(State.Canvas);
+                    if(rangeSquared<165*165) Model.Rig.Wave(time,rotation,speed,Mathf.Sqrt(rangeSquared));
+                }
+                else
+                {
+                    float scale=ShipFittings.Hoist(State.Canvas);
+                    if(hoist==scale) return;
+                    hoist=scale;
+                    foreach(var sheet in panels) sheet.fold.localScale=new Vector3(1,scale,1);
+                }
+            }
+        }
+    }
+}

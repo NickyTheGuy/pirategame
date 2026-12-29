@@ -228,21 +228,26 @@ float3 RigVertex(float3 p, float4 tag, float2 uv, float layer)
 {
     int part = (int)round(tag.x * 255);
     // Commissioned sails use the fixed rig, the player's yards can reef.
-    if (part==0 && layer>=63) return CanvasVertex(p,uv,layer,0,1);
-    if (part == 0 || part == 148) return p;
+    if(part==0)
+    {
+        if(layer>=63) p=CanvasVertex(p,uv,layer,0,1);
+        return p;
+    }
+    if(part==148) return p;
     if (part >= 200)
     {
-        float2 uv = tag.zw * float2(12,4);
-        int2 cell = min(int2(uv),int2(11,3));
+        float2 flagUV = tag.zw * float2(12,4);
+        int2 cell = min(int2(flagUV),int2(11,3));
         int i = (part-200)*65+cell.y*13+cell.x;
-        float2 f = uv-cell;
+        float2 f = flagUV-cell;
         return p + lerp(lerp(_Streamers[i],_Streamers[i+1],f.x),
                         lerp(_Streamers[i+13],_Streamers[i+14],f.x),f.y).xyz;
     }
     if (part >= 150)
     {
-        if(layer>=63) return CanvasVertex(p,uv,layer,_Foot[part-150],_Hoist);
-        p.y=lerp(_Foot[part-150],p.y,_Hoist);
+        float foot=_Foot[part-150];
+        if(layer>=63) p=CanvasVertex(p,uv,layer,foot,_Hoist);
+        else p.y=lerp(foot,p.y,_Hoist);
         return p;
     }
     float4 pose = _Angles[part-1];
