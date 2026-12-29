@@ -1,4 +1,5 @@
 using System;
+using Unity.Collections;
 using UnityEngine;
 using PirateGame.Shipwright;
 
@@ -11,6 +12,7 @@ namespace PirateGame
     {
         const int Size=64, Heads=Size*Size, Cell=40;
         readonly Material sea;
+        readonly Texture2DArray planking;
         Texture2D table;
         Vector4[] data=new Vector4[Heads+Size*16];
         int cursor;
@@ -19,7 +21,8 @@ namespace PirateGame
         internal FleetWater(Material sea)
         {
             this.sea=sea;
-            sea.SetTexture("_Planking",Resources.Load<Texture2DArray>("Planking"));
+            planking=Resources.Load<Texture2DArray>("Planking");
+            sea.SetTexture("_Planking",planking);
         }
 
         internal void Begin(Vector3 eye)
@@ -29,9 +32,40 @@ namespace PirateGame
             cursor=Heads;
         }
 
-        // Array order matches Planking.waterlines. The Jackal has its own
-        // analytic shell with a different rake at each end.
-        internal static int Player(int tier) => tier==1 ? -1 : 18+tier-2;
+        // The surface and spray sample the same baked half-beams. Keep the
+        // native view for this frame only. The texture owns the memory.
+        internal readonly struct Profile
+        {
+            readonly NativeArray<ushort> pixels;
+            internal Profile(Texture2DArray widths,int slice) => pixels=widths.GetPixelData<ushort>(0,slice);
+
+            internal float Width(float z,float y)
+            {
+                float u=Mathf.Clamp01(.5f+z/60)*511, v=Mathf.Clamp01(-y/14)*127;
+                int x=Mathf.Min(510,(int)u), row=Mathf.Min(126,(int)v);
+                int a=row*512+x;
+                float low=Mathf.Lerp(Mathf.HalfToFloat(pixels[a]),Mathf.HalfToFloat(pixels[a+1]),u-x);
+                float high=Mathf.Lerp(Mathf.HalfToFloat(pixels[a+512]),Mathf.HalfToFloat(pixels[a+513]),u-x);
+                return Mathf.Lerp(low,high,v-row);
+            }
+
+            internal float Stem(HullWaterline hull,float y)
+            {
+                float left=hull.Middle+hull.Length*.27f, right=hull.Middle+hull.Length*.55f;
+                for (int k=0;k<8;k++)
+                {
+                    float z=(left+right)*.5f;
+                    if (Width(z,y)>.08f) left=z;
+                    else right=z;
+                }
+                return left;
+            }
+        }
+        internal Profile Section(int slice) => new(planking,slice);
+        internal void Hide() => sea.SetVector("_HullCells",Vector4.zero);
+
+        // Array order matches Planking.waterlines.
+        internal static int Player(int tier) => 18+tier-1;
         internal static int Navy(in PatrolBrig ship) => (ship.Spanish ? 9 : 0)+ship.ShipTier-1;
 
         int CellAt(float offset) => Mathf.FloorToInt(offset/Cell)+Size/2;

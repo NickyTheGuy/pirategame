@@ -10,7 +10,7 @@ namespace PirateGame
     // Project the intact planking at import time, using the same original
     // surfaces as the gun tests. The array holds metres of half-beam at each
     // station and height, so a heeled ship cuts an asymmetric waterline.
-    [ScriptedImporter(1,"waterlines")]
+    [ScriptedImporter(2,"waterlines")]
     sealed class WaterlineImporter : ScriptedImporter
     {
         const int Columns = 512, Rows = 128;
@@ -47,13 +47,15 @@ namespace PirateGame
 
         static void Classic(AssetImportContext ctx,string name,float[] widths)
         {
-            string path=Root+"Patrol/"+name+".fbx";
+            bool jackal=name=="RedJackal";
+            string path=jackal ? "Assets/Resources/RedJackal.fbx" : Root+"Patrol/"+name+".fbx";
             ctx.DependsOnArtifact(path);
             var root=AssetDatabase.LoadAssetAtPath<GameObject>(path).transform;
-            // The modelling axes vary among these three FBXs. Use the same
-            // two reference marks as PatrolRange.Model without instantiating.
-            var forward=root.Find("BowCheck").position.normalized;
-            var beam=root.Find("BeamCheck").position.normalized;
+            // Same reference marks as ShipFittings.Jackal and PatrolRange.Model.
+            // The width is unsigned so port/starboard mirroring is harmless.
+            var forward=jackal ? -Mathf.Sign(root.Find("Socket_Helm").position.z)*Vector3.forward
+                               : root.Find("BowCheck").position.normalized;
+            var beam=jackal ? Vector3.right : root.Find("BeamCheck").position.normalized;
             foreach (var part in root.GetComponentsInChildren<MeshFilter>())
             {
                 var n=part.name;
@@ -107,7 +109,7 @@ namespace PirateGame
             {
                 string key=keys[index].Trim();
                 var widths=new float[Columns*Rows];
-                if(index<3) Classic(ctx,key,widths);
+                if(index<3 || key=="RedJackal") Classic(ctx,key,widths);
                 else Fitted(ctx,key,widths);
                 // Bridge gunports and seams between planks. Stop at the keel,
                 // leaving the sea visible under a pitching bow or transom.
@@ -130,7 +132,8 @@ namespace PirateGame
                     pixels[i]=Mathf.FloatToHalf(Mathf.Max(0,widths[i]-.042f));
                 texture.SetPixelData(pixels,0,index);
             }
-            texture.Apply(false,true);
+            // The bow spray uses these same cross sections on the CPU.
+            texture.Apply(false,false);
             ctx.AddObjectToAsset("Waterlines",texture);
             ctx.SetMainObject(texture);
         }

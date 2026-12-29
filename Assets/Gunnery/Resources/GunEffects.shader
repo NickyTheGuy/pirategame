@@ -69,16 +69,18 @@ Shader "PirateGame/GunEffects"
                 else if (mode<5.5)
                 {
                     // The outer edge of the bow sheet fragments as it rolls out.
-                    float2 q = float2(p.x,p.y*2.6);
+                    float2 q = float2(p.x-.68*p.y,p.y*3.2);
                     float curl = noise(q+float2(.72*p.y,p.y*p.y));
-                    float froth = noise(q*float2(3.7,2.4)+1.15*curl);
-                    float holes = noise(q*11.3+froth*.8);
-                    float film = .44*curl+.34*froth+.22*holes;
-                    float lip = p.y+.86*(.5-film);
-                    c.a *= (1-smoothstep(.69,1,lip))*smoothstep(.11,.52,film+.28*(1-p.y));
-                    c.a *= smoothstep(0,.09,p.y) * smoothstep(.12,.49,film+.18*holes);
-                    float white = smoothstep(.24,.73,film+.24*p.y+.19*(holes-.5));
-                    c.rgb = lerp(c.rgb,float3(.94,1,1),white);
+                    float froth = noise(q*float2(4.3,3.2)+1.31*curl);
+                    float holes = noise(q*float2(13.1,11.2)+froth*1.08);
+                    float mist = noise(q*float2(37.8,22.3)+holes);
+                    float film = .33*curl+.27*froth+.25*holes+.15*mist;
+                    float lip = p.y+1.17*(.5-film);
+                    float lace = 1-smoothstep(.017,.084,abs(froth+.19*mist-.58));
+                    float breaking = smoothstep(.41,.63,film+.09*p.y+.12*(holes-.5));
+                    c.a *= (1-smoothstep(.51,.96,lip))*smoothstep(.17,.61,film+.19*(1-p.y));
+                    c.a *= smoothstep(.01,.18,p.y)*(.29+.56*breaking+.14*lace);
+                    c.rgb = lerp(c.rgb,float3(.87,1,1.08),saturate(breaking+.39*lace))*(.64+.58*mist);
                 }
                 else
                 {

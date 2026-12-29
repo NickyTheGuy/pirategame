@@ -137,7 +137,8 @@ namespace PirateGame.Gunnery
         BowSide portBow, starboardBow;
         float lastSample = -1, distanceRun;
         Vector3 previousCentre;
-        internal Vector2 BowSpray(Transform camera, Ocean.Frame sea, Pose hull, HullWaterline shape, float speed)
+        internal Vector2 BowSpray(Transform camera, Ocean.Frame sea, Pose hull, HullWaterline shape, float speed,
+            FleetWater.Profile profile)
         {
             float dt = sea.Time - lastSample;
             bool reset = lastSample < 0 || dt < 0 || dt > .25f ||
@@ -168,7 +169,7 @@ namespace PirateGame.Gunnery
                 float wet = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.92f, .34f, gap));
                 float entry = wet * Mathf.Clamp01((side.Rate - .38f) / 3.6f);
                 if (speed > .25f || shape.PlayerDeck)
-                    Cut(hull, shape, sign, sea, speed, entry);
+                    Cut(hull, shape, sign, sea, speed, entry,profile);
                 if (speed > 1.5f)
                 {
                     if (shape.PlayerDeck && side.Rate > 1f && sea.Time - side.Overtop > .91f)

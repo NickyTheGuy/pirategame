@@ -84,13 +84,13 @@ namespace PirateGame
         // Sample each shoulder against the travelling surface in sea space.
         // Spray and the wake solver consume the same port/starboard entry.
         internal void Hull(int i, Pose pose, HullWaterline shape, float speed, float wet,
-            Ocean.Frame seaFrame, Transform viewer, Gunnery.GunEffects spray)
+            Ocean.Frame seaFrame, Transform viewer, Gunnery.GunEffects spray, FleetWater.Profile profile)
         {
             var forward = pose.rotation * Vector3.forward;
             var centreLine = pose.position + pose.rotation * new Vector3(0, shape.Level, shape.Middle);
             hulls[i] = new Vector4(centreLine.x, centreLine.z, forward.x, forward.z);
             bool near = (pose.position - seaFrame.Origin).sqrMagnitude < 14400;
-            var impact = spray.BowSpray(viewer, seaFrame, pose, shape, near ? speed * wet : 0);
+            var impact = spray.BowSpray(viewer, seaFrame, pose, shape, near ? speed * wet : 0,profile);
             loads[i] = new Vector4(speed / Sailing.FullSpeed, wet, impact.x, impact.y);
             var decay = Decay(shape.Length,shape.Beam,speed);
             sections[i] = new Vector4(19 / shape.Length, 5.7f / shape.Beam, 1/decay.x, 1/decay.y);

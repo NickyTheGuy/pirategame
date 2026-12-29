@@ -15,7 +15,6 @@ namespace PirateGame
         Shader sailcloth;
         const int Tiles = 8, Cells = 56;
         readonly Mesh[] water = new Mesh[Tiles * Tiles];
-        Texture2D holdWidths;
         FleetWater fleetWater;
         Transform surface, skyBox;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
@@ -206,7 +205,12 @@ namespace PirateGame
         internal void SurveyWater(Ocean.Frame frame, Vector3 centre, bool title = false)
         {
             skyBox.position = viewer.position;
-            ShowDisplays(frame);
+            if (title)
+            {
+                ShowDisplays(frame);
+                fleetWater.Hide();
+            }
+            else TouchWater(session.SailingSnapshot,frame,false);
             ocean.SetFloat("_Survey", 1);
             ocean.SetFloat("_TitleSea", title ? 1 : 0);
             surface.position = frame.ToDeck(centre);
@@ -231,7 +235,6 @@ namespace PirateGame
             ocean.EnableKeyword("JACKAL_WATER");
             ocean.SetVectorArray("_Waves", Ocean.Waves);
             ocean.SetVectorArray("_WindBands", Ocean.Wind);
-            CreateHullMask();
 
             // Compute shared edges from the same integer grid. Each tile can
             // then be frustum culled independently, even with a zoomed view.
@@ -300,46 +303,6 @@ namespace PirateGame
             ocean.SetVector("_CloudOrigin", offset);
         }
 
-        void CreateHullMask()
-        {
-            // Use the whole shell, not the shorter part covered by the bilge floor.
-            // The mask ends midway through the 105 mm planks and 124 mm end caps.
-            const int columns = 192, rows = 64;
-            var profile = new Vector4[rows * columns];
-            for (int row = 0; row < rows; row++)
-            {
-                float y = DeckLayout.Hold * row / (rows - 1f);
-                float aft = HoldWater.StationAt(DeckLayout.Stern, y, out _) + .062f;
-                float bow = HoldWater.StationAt(DeckLayout.Bow, y, out _) - .062f;
-                for (int col = 0; col < columns; col++)
-                {
-                    float z = Mathf.Lerp(DeckLayout.Stern, DeckLayout.Bow, col / (columns - 1f));
-                    // Invert the rake by bisection. The bilge's short iteration
-                    // loses accuracy near the steeply sloping ends.
-                    float lo = DeckLayout.Stern, hi = DeckLayout.Bow;
-                    for (int step = 0; step < 15; step++)
-                    {
-                        float mid = (lo + hi) * .5f;
-                        if (HoldWater.StationAt(mid, y, out _) < z) lo = mid;
-                        else hi = mid;
-                    }
-                    HoldWater.StationAt(lo, y, out float depth);
-                    float width = HoldWater.HalfBeam(lo, depth) - .0525f;
-                    profile[row * columns + col] = new Vector4(width, aft, bow, 0);
-                }
-            }
-            holdWidths = new Texture2D(columns, rows, TextureFormat.RGBAFloat, false, true)
-            {
-                name = "Red Jackal shell profile", wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-            holdWidths.SetPixelData(profile, 0);
-            holdWidths.Apply(false, true);
-            ocean.SetTexture("_HoldWidths", holdWidths);
-            ocean.SetVector("_ProfileStep", new Vector4(1f / columns, 1f / rows, 0, 0));
-            ocean.SetVector("_HoldBounds", new Vector4(DeckLayout.Stern, DeckLayout.Bow, DeckLayout.Hold, 0));
-        }
-
         Transform wheel;
         PatrolFlag swallowtail;
         Rudder rudder;
@@ -405,8 +368,6 @@ namespace PirateGame
         // Render the ocean around a stable deck frame, including for observers on foot.
         internal void ShowVoyage(Sailing.State state, Ocean.Frame sea, bool piloting = false)
         {
-            fleetWater.Begin(viewer.position);
-            ShowDisplays(sea,fleetWater);
             DressCanvas();
             wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
             rudder.Set(state.Wheel);
@@ -427,28 +388,9 @@ namespace PirateGame
                 torn[i].enabled=hits>0;
                 if(seams[i]) seams[i].enabled=hits<3;
             }
-            var player=HullWaterline.Player(session.Vessel, WaterlineOffset);
-            if(state.Foundering<=0)
-                fleetWater.Add(Vector3.zero,Quaternion.identity,player,FleetWater.Player(session.PirateTier),state.Speed);
-            waves.Hull(0, new Pose(sea.Origin, sea.Rotation), player,
-                state.Speed, Mathf.Clamp01(1 - 3 * state.Foundering), sea, viewer, spray[0]);
-            var inverse = Quaternion.Inverse(sea.Rotation);
-            for (int i = 0; i < session.Range.Brigs.Length; i++)
-            {
-                ref var brig = ref session.Range.Brigs[i];
-                var pose = brig.At(sea.Time);
-                bool afloat=brig.Afloat(sea.Time);
-                float speed = afloat ? brig.Speed : 0;
-                var shape=HullWaterline.Patrol(brig);
-                var centre=sea.ToDeck(pose.position);
-                if(afloat && session.ShowingDeck && centre.sqrMagnitude<400*400)
-                    fleetWater.Add(centre,inverse*pose.rotation,shape,FleetWater.Navy(brig),speed);
-                waves.Hull(i + 1, pose, shape, speed,
-                    Mathf.Clamp01(1 - (sea.Time - brig.FounderedAt) / 3), sea, viewer, spray[i + 1]);
-            }
-            session.ShowCompany(fleetWater);
-            fleetWater.Publish();
+            TouchWater(state,sea,true);
             waves.Advance(sea);
+            var inverse=Quaternion.Inverse(sea.Rotation);
             surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
@@ -460,6 +402,38 @@ namespace PirateGame
                 marks[i].SetPositionAndRotation(sea.ToDeck(sea.Float(moorings[i])), inverse);
                 marks[i].gameObject.SetActive(marks[i].position.sqrMagnitude < 260 * 260);
             }
+        }
+
+        void TouchWater(Sailing.State state, Ocean.Frame sea, bool simulate)
+        {
+            fleetWater.Begin(viewer.position);
+            ShowDisplays(sea,fleetWater);
+            var player=HullWaterline.Player(session.Vessel,WaterlineOffset);
+            int slice=FleetWater.Player(session.PirateTier);
+            if (state.Foundering<=0)
+                fleetWater.Add(Vector3.zero,Quaternion.identity,player,slice,state.Speed);
+            if (simulate)
+                waves.Hull(0,new Pose(sea.Origin,sea.Rotation),player,state.Speed,
+                    Mathf.Clamp01(1-3*state.Foundering),sea,viewer,spray[0],fleetWater.Section(slice));
+
+            var inverse=Quaternion.Inverse(sea.Rotation);
+            for (int i=0;i<session.Range.Brigs.Length;i++)
+            {
+                ref var brig=ref session.Range.Brigs[i];
+                var pose=brig.At(sea.Time);
+                bool afloat=brig.Afloat(sea.Time);
+                float speed=afloat ? brig.Speed : 0;
+                var shape=HullWaterline.Patrol(brig);
+                var centre=sea.ToDeck(pose.position);
+                slice=FleetWater.Navy(brig);
+                if (afloat && session.ShowingDeck && centre.sqrMagnitude<400*400)
+                    fleetWater.Add(centre,inverse*pose.rotation,shape,slice,speed);
+                if (simulate)
+                    waves.Hull(i+1,pose,shape,speed,Mathf.Clamp01(1-(sea.Time-brig.FounderedAt)/3),
+                        sea,viewer,spray[i+1],fleetWater.Section(slice));
+            }
+            session.ShowCompany(fleetWater);
+            fleetWater.Publish();
         }
 
         void CreateSloop()
@@ -683,7 +657,6 @@ namespace PirateGame
             Destroy(sky);
             foreach (var tile in water) Destroy(tile);
             if (surface) Destroy(surface.gameObject);
-            Destroy(holdWidths);
         }
     }
 }
