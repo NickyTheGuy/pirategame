@@ -12,7 +12,7 @@ CBUFFER_END
 float3 RigVertex(float3 p, float4 tag)
 {
     int part = (int)round(tag.x * 255);
-    UNITY_BRANCH if (part == 0) return p;
+    if (part == 0) return p;
     if (part >= 200)
     {
         float2 uv = tag.zw * float2(12,4);
@@ -31,7 +31,7 @@ float3 RigVertex(float3 p, float4 tag)
     int group = (int)round(tag.y * 255);
     // A parked barrel and carriage are already in their authored pose.
     // The falls and breeching still need their slack at rest.
-    UNITY_BRANCH if (group != 2 && group != 3 && all(pose.xyz == 0)) return p;
+    if (group != 2 && group != 3 && all(pose.xyz == 0)) return p;
     float4 pivot = _Ports[part-1];
     float2 forward = float2(pivot.w,1-abs(pivot.w));
     float2 right = float2(forward.y,-forward.x);
