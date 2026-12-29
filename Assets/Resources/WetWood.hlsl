@@ -48,11 +48,11 @@ half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half lig
         rnd+=dot(rnd,rnd.yzx+33.33);
         rnd=frac((rnd.xxy+rnd.yzz)*rnd.zyx);
         float trail=abs(frac(cell)-.24-.52*rnd.x);
-        float width=.024+.081*rnd.y;
+        float radius=.024+.081*rnd.y;
         float flow=frac(.58*y+rnd.z+(.23+.32*rnd.x)*meta.w);
         float tip=smoothstep(0,.018,flow)*(1-smoothstep(.02,.32,flow));
         float spread=.043+detail*6;
-        float streak=1-smoothstep(width*.2,width+spread,trail);
+        float streak=1-smoothstep(radius*.2,radius+spread,trail);
         streak*=close*tip*smoothstep(.18,.67,rnd.y);
         float high=lines.y+.039*bank+.12*streak+.011*grain;
         float damp=1-smoothstep(-.29,.12,y-high);
