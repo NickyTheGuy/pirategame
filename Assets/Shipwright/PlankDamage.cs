@@ -201,7 +201,7 @@ namespace PirateGame.Shipwright
                         var paints = new Material[panel.paint.Length + 2];
                         panel.paint.CopyTo(paints, 0);
                         paints[panel.paint.Length] = finish.Paint("Keel");
-                        paints[panel.paint.Length + 1] = finish.Paint("Oak");
+                        paints[panel.paint.Length + 1] = finish.Paint("Ash");
                         renderer.sharedMaterials = paints;
                     }
                     else renderer.sharedMaterials = panel.paint;

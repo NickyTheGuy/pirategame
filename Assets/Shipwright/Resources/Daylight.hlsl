@@ -22,6 +22,19 @@ half3 FleetDaylight(half3 pigment, half3 grain, float layer, float3 local, float
         colour = LitCanvas(pigment,n,view,sun);
     else
     {
+        // Subdue bright untextured brass behind nearby fighters. Reuse
+        // the surface distance here instead of testing every ship vertex.
+        if (layer < 0 && range < 52)
+        {
+            #ifdef UNITY_COLORSPACE_GAMMA
+            bool brass = pigment.r>.90h && pigment.g>.59h && pigment.b<.60h;
+            half3 reduction = half3(.18h,.24h,.12h);
+            #else
+            bool brass = pigment.r>.787h && pigment.g>.307h && pigment.b<.319h;
+            half3 reduction = half3(.36h,.45h,.24h);
+            #endif
+            if (brass) pigment *= 1-reduction*saturate((52-range)/30);
+        }
         half3 sky = half3(.27,.36,.46) * (.91 + .30 * n.y);
         half3 direct = sun.color * (.52 * saturate(dot(n,sun.direction)) * sun.shadowAttenuation);
         colour = pigment * (sky + direct);

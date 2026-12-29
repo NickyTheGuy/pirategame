@@ -496,20 +496,7 @@ namespace PirateGame
         internal Material ShipPaint(Material imported, bool gun, bool exposed = false)
         {
             var name = imported.name;
-            if (!gun && Finish.Paint(name) is Material finish)
-            {
-                if (!exposed) return finish;
-                // Keep the original grain and relief. Never wet the same
-                // timber in the hold or on the Shipwright inspection model.
-                string key = "Deck " + name;
-                if (!paints.TryGetValue(key, out var wet))
-                {
-                    wet = new Material(finish) { name = key, color = finish.color * new Color(.89f,.89f,.90f) };
-                    wet.SetFloat("_Smoothness", .63f);
-                    paints.Add(key, wet);
-                }
-                return wet;
-            }
+            if (!gun && Finish.Paint(exposed ? "Deck "+name : name) is Material finish) return finish;
             if (paints.TryGetValue(name, out var paint)) return paint;
             var grain = Resources.Load<Texture2D>("JackalPaint/" + name) ?? Resources.Load<Texture2D>("Patrol/" + name);
             if (grain && !gun)

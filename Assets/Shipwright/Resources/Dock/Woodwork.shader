@@ -32,20 +32,6 @@ Shader "PirateGame/CarvedFleet"
             f.tint = v.tint.rgb;
             return f;
         }
-        half4 Cloth(Frag f)
-        {
-            if(f.uv.z<63) return 1;
-            bool fore=f.uv.z>=127;
-            half4 tint=fore ? _ForeCloth : _MainCloth;
-            clip(tint.a-.5);
-            [unroll] for(int i=0;i<4;i++)
-            {
-                float4 cut=fore ? _ForeCuts[i] : _MainCuts[i];
-                float3 d=f.rest-cut.xyz;
-                clip(dot(d,d)-cut.w);
-            }
-            return tint;
-        }
         ENDHLSL
         Pass
         {
@@ -68,7 +54,7 @@ Shader "PirateGame/CarvedFleet"
                 pigment = SRGBToLinear(pigment);
                 #endif
                 half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Cloth,sampler_Cloth,f.uv.xy,max(fmod(f.uv.z+1,64)-1,0)).rgb;
-                pigment *= Cloth(f).rgb;
+                pigment *= RigCloth(f.uv.z,f.rest).rgb;
                 if (f.uv.z >= 0) pigment *= grain;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(f.world));
                 return half4(FleetDaylight(pigment,grain,f.uv.z,f.rest,n,eye,sun),1);
@@ -83,7 +69,7 @@ Shader "PirateGame/CarvedFleet"
             HLSLPROGRAM
             #pragma vertex Transform
             #pragma fragment Depth
-            half4 Depth(Frag f) : SV_Target { return Cloth(f); }
+            half4 Depth(Frag f) : SV_Target { return RigCloth(f.uv.z,f.rest); }
             ENDHLSL
         }
     }

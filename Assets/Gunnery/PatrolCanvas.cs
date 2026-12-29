@@ -78,7 +78,7 @@ namespace PirateGame.Gunnery
         {
             readonly Vector3[] positions = new Vector3[Count * 2];
             readonly Vector3[] normals = new Vector3[Count * 2];
-            readonly Vector2[] tex = new Vector2[Count * 2];
+            readonly Vector3[] tex = new Vector3[Count * 2];
             readonly byte[] cells = new byte[W*H];
             readonly int[] queue = new int[W*H];
             readonly List<int> triangles = new(W*H*12);
@@ -188,7 +188,16 @@ namespace PirateGame.Gunnery
                         point += depth * new Vector3(.21f*fold,-.18f,.32f*fold);
                         if (id == 0) point.y -= depth*depth*(1-v)*2.8f;
                     }
-                    tex[i] = tex[i+Count] = new Vector2(u,v);
+                    // Only shade points on a torn cell boundary. Nothing outside
+                    // the grid counts as a cut. Keep both windings identical.
+                    int c = y*W+x;
+                    bool cut = state.Hits > 0 && (
+                        (x<W && y<H && cells[c]!=2) ||
+                        (x>0 && y<H && cells[c-1]!=2) ||
+                        (x<W && y>0 && cells[c-W]!=2) ||
+                        (x>0 && y>0 && cells[c-W-1]!=2));
+                    float fray = cut ? .70f+.30f*Noise(i+478) : 0;
+                    tex[i] = tex[i+Count] = new Vector3(u,v,fray);
                     positions[i] = positions[i+Count] = point;
                 }
                 for (int y = 0; y <= H; y++)
@@ -214,7 +223,7 @@ namespace PirateGame.Gunnery
                 }
                 output.Clear();
                 output.vertices = positions;
-                output.uv = tex;
+                output.SetUVs(0,tex);
                 output.SetTriangles(triangles,0);
                 output.normals = normals;
             }

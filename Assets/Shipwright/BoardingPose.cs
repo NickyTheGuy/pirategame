@@ -509,6 +509,7 @@ namespace PirateGame.Shipwright
                         bladeSteel=new Material(Resources.Load<Shader>("Pistols/Flintlock")) {
                             name="Boarding steel",hideFlags=HideFlags.HideAndDontSave };
                         bladeSteel.SetTexture("_Grain",Resources.Load<Texture>("Cutlasses/Issue"));
+                        bladeSteel.SetFloat("_Blade",1);
                     }
                     blade=new GameObject("Boarding cutlass").transform;
                     blade.SetParent(Root,false);

@@ -142,6 +142,7 @@ namespace PirateGame
             model=weapon.transform;
             edgeTip=model.Find("EdgeTip");
             edgeBase=model.Find("EdgeBase");
+            finish.SetFloat("_Blade",cutlass ? 1 : 0);
             finish.SetTexture("_Grain",weapon.parts[0].GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_Grain"));
             foreach(var part in weapon.parts)
             {

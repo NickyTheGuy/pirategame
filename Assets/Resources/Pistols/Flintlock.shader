@@ -7,6 +7,7 @@ Shader "PirateGame/Flintlock"
         _HandSkin("Player skin",2D)="white"{}
         _Weave("Sleeves",2D)="white"{}
         _InHand("First person",Float)=0
+        [HideInInspector] _Blade("Cutlass or sabre",Float)=0
         [HideInInspector] _HandDepthBias("First person depth bias",Float)=0
     }
     SubShader
@@ -27,7 +28,7 @@ Shader "PirateGame/Flintlock"
             TEXTURE2D(_Weave);
             SAMPLER(sampler_Weave);
             CBUFFER_START(UnityPerMaterial)
-            float _InHand, _HandDepthBias;
+            float _InHand, _HandDepthBias, _Blade;
             float3 _Pivot;
             float4 _Pull;
             float4 _PanLight, _MuzzleLight;
@@ -134,6 +135,10 @@ Shader "PirateGame/Flintlock"
                 o.color.rgb+=float3(1,.37,.07)*light;
                 // UV1 carries the texture coordinates for the gun hand and sleeve.
                 o.uv=(color.a>.14 && color.a<.2) || (color.a>.06 && color.a<.10) ? weight.zw : uv;
+                // The armoury bakes separate steel and honed facets. These
+                // don't use the stock map, so carry their distance and polish.
+                if(_Blade>0 && color.a>.78)
+                    o.uv=float2(abs(pos.x),smoothstep(.58,.70,color.g));
                 o.clip=TransformWorldToHClip(p);
                 // Reserve a shallow depth range for the player's own hand near walls.
                 #if UNITY_REVERSED_Z
@@ -170,6 +175,15 @@ Shader "PirateGame/Flintlock"
                 half3 reflectance=sky+half3(1,.9,.75)*(band*1.3+spec*2);
                 half3 c=lerp(diffuse,.32*diffuse+paint*reflectance,metal);
                 c+=wood*(spec*.15+.016*band)+(.022+.10*metal+.03*wood)*rim;
+                if(_Blade>0 && metal>0 && i.uv.x>.059 && paint.b>=paint.r*.86 && paint.g>.21)
+                {
+                    // Keep the flat cool against timber. A short reflection
+                    // travels along the bevel as the wrist rolls in the sun.
+                    half glint=saturate(1-abs(r.y+.93*i.uv.x-.67)*4.2);
+                    half3 flat=c*half3(.39,.52,.67)+half3(.024,.044,.064);
+                    half3 edge=half3(.66,.82,.97)+.30*c+glint*glint*half3(.94,.82,.61);
+                    c=lerp(flat,edge,i.uv.y);
+                }
                 return half4(c,1);
             }
             ENDHLSL

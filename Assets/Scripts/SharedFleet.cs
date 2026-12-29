@@ -195,7 +195,8 @@ namespace PirateGame
                     foreach(var renderer in model.GetComponentsInChildren<MeshRenderer>())
                     {
                         var paints=renderer.sharedMaterials;
-                        for(int i=0;i<paints.Length;i++) paints[i]=view.ShipPaint(paints[i],ShipFinish.IsGun(renderer.name));
+                        for(int i=0;i<paints.Length;i++)
+                            paints[i]=view.ShipPaint(paints[i],ShipFinish.IsGun(renderer.name),renderer.name=="Weather deck - hatch opening");
                         renderer.sharedMaterials=paints;
                     }
                 }
