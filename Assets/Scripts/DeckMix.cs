@@ -179,8 +179,14 @@ namespace PirateGame
                 bool stopped=sailor.Health.Disabled || d.sailing.Ship.Pilot==id || d.Battery.Held(id)>=0 || d.WorkingCaptain(id);
                 // Local physics knows whether the player left the deck. Peers
                 // receive only feet. Allow for the skew between fleet snapshots.
-                bool air=d.solo ? sailor.Motion.Airborne :
-                    feet.y-new DeckLayout.Motion{Crossing=deck}.Surface(feet)>(t.Air ? .1f : .28f);
+                bool air;
+                if(d.solo) air=d.OnJackal ? sailor.Motion.Airborne : d.deckWalk.Airborne;
+                else
+                {
+                    float floor=d.deckWalk!=null && !deck.Away(feet) ? d.deckWalk.Surface(feet) :
+                        new DeckLayout.Motion{Crossing=deck}.Surface(feet);
+                    air=feet.y-floor>(t.Air ? .1f : .28f);
+                }
                 Walk(ref t,feet,local,true,stopped,air);
                 var w=sailor.Weapon;
                 Item item=stopped ? Item.Empty : local ? d.InHand : w.Kind;

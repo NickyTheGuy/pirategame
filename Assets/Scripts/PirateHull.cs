@@ -64,6 +64,16 @@ namespace PirateGame
         readonly float q, hatch, foot, command;
         internal BoardingDeck Crossing;
         float floor, vertical;
+        internal float Air { get; private set; }
+        internal bool Airborne=>vertical!=0 || vault.Active;
+        QuarterVault vault;
+        internal System.Func<Vector3,Vector3,bool> Blocked;
+        internal PirateHull Hull=>hull;
+        internal float Command=>command;
+        internal bool OnStairs(Vector3 p) =>
+            Mathf.Abs(p.x)<.6f && p.z>=hatch && p.z<=foot ||
+            Mathf.Abs(p.x+1.336f)<.545f && p.z>=hull.quarter && p.z<=hull.quarter+2.967f ||
+            hull.tier==9 && Mathf.Abs(p.x+1.371f)<.56f && p.z>=command && p.z<=command+3.177f;
         byte pressed;
         internal PirateWalk(PirateHull ship,float? landing=null,Shipwright.FleetFit fittings=null)
         {
@@ -76,7 +86,11 @@ namespace PirateGame
             command=-ship.length*.338f;
         }
 
-        float Height(float x,float z)
+        // Clients have positions for the whole crew, but only the
+        // authority owns their movement state.
+        internal float Surface(Vector3 feet)=>Height(feet.x,feet.z,feet.y);
+
+        float Height(float x,float z,float floor)
         {
             if (Mathf.Abs(x)<.60f && z>=hatch && z<=foot)
                 return Mathf.Lerp(0,Hold,Mathf.InverseLerp(hatch,foot,z));
@@ -149,7 +163,7 @@ namespace PirateGame
                 }
                 if(away && (!span.Home(p) || Mathf.Abs(floor)>.28f)) return;
             }
-            float y=Height(x,z);
+            float y=Height(x,z,floor);
             if(!Clear(x,z,y,new Vector3(p.x,floor,p.z))) return;
             p.x=x;
             p.z=z;
@@ -164,18 +178,26 @@ namespace PirateGame
             float factor=crouch ? DeckLayout.CrouchFactor : (buttons & DeckLayout.Sprint)!=0 ? DeckLayout.SprintFactor : 1;
             var delta=direction*(dt*DeckLayout.Speed*factor)+impulse;
             bool riding=Crossing.Away(p);
-            if(riding && Crossing.Floor(p,out float surface)) floor=surface;
+            if(riding && Crossing.Floor(p-Vector3.up*Air,out float surface)) floor=surface;
             bool grounded=p.y<=floor+.001f || riding && vertical==0;
+            if(vault.Step(ref p,direction,grounded && leap,dt,Crossing,this,Blocked))
+            {
+                floor=p.y;
+                vertical=Air=0;
+                return;
+            }
             Move(ref p,p.x+delta.x,p.z);
             Move(ref p,p.x,p.z+delta.z);
             if(grounded)
             {
                 p.y=floor;
-                vertical=leap && floor>=0 ? 5.2f : 0;
+                bool top=riding ? Crossing.There(p).y>=-.04f : floor>=0;
+                vertical=leap && top ? 5.2f : 0;
             }
             vertical-=20*dt;
             p.y=Mathf.Max(floor,p.y+vertical*dt);
             if(p.y==floor) vertical=0;
+            Air=p.y-floor;
         }
     }
 }

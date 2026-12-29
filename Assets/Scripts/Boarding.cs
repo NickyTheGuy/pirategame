@@ -325,12 +325,18 @@ namespace PirateGame
 
         // Keep a planted foot in its original local frame while the far end
         // pitches. A footprint halfway across inherits half the displacement.
-        internal Vector3 Carry(BoardingDeck previous,Vector3 p)
+        internal Vector3 Carry(BoardingDeck previous,Vector3 p,float air=0)
         {
             if(!previous.Away(p) || previous.Home(p)) return p;
             int lane=previous.PathAt(p);
             var end=previous.Far(lane);
-            if(p.x*Fight.Side>=end.x*Fight.Side) return Here(previous.There(p));
+            if(p.x*Fight.Side>=end.x*Fight.Side)
+            {
+                // Keep the support point planted. Rotating a free jump with
+                // the hull can swing its landing through a rail or a gun.
+                var lift=Vector3.up*air;
+                return Here(previous.There(p-lift))+lift;
+            }
             float t=Mathf.InverseLerp(previous.Near(lane).x,end.x,p.x);
             return p+t*(Far(lane)-end);
         }
@@ -365,7 +371,8 @@ namespace PirateGame
             if(Fight.Plan is WarshipPlan plan)
             {
                 var query=There(at);
-                if(!plan.Floor(query,out float deck,broken:Fight.BrokenStores)) return false;
+                var plumb=(inverse*Vector3.up)/up.y;
+                if(!plan.Floor(query,out float deck,broken:Fight.BrokenStores,plumb:plumb)) return false;
                 height+=deck/up.y;
                 return true;
             }

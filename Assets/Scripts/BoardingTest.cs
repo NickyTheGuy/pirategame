@@ -166,6 +166,7 @@ namespace PirateGame
                 Verify(struck,"boarding cutlass damage");
                 foreach(var pair in crew)
                     if(pair.Key==fight.Captain) pair.Value.Pose.Feet=new Vector3(1.2f,0,Boarding.Lane);
+                if(!solo) StagePeerClimb();
                 // The early exchanges can all be blocked. Give one of the
                 // staged casualties a known finishing cut for both observers.
                 bool finishWithBlade=HasFlag("-meleeTest");
@@ -191,6 +192,11 @@ namespace PirateGame
                     p.Input.Yaw=90;
                     p.LastInput=Time.time;
                 }
+            if(trialStep==3 && !solo && trialClock>3.95f && climber!=0)
+            {
+                crew[climber].Pose.Feet=priorFeet;
+                climber=0;
+            }
             if(trialStep==3 && fight.Recalling)
             {
                 // The release order no longer teleports the captain back.
@@ -453,6 +459,7 @@ namespace PirateGame
 
         void CheckEscorts()
         {
+            CheckHomeEdges();
             PrepareRaid();
             int failures=0;
             for(int fleet=0;fleet<=1;fleet++)
@@ -622,6 +629,7 @@ namespace PirateGame
             float deadline=Time.realtimeSinceStartup+(clip ? 300 : 110);
             bool ordered=false,won=false,lost=false,walked=false,cast=false,haul=false,lay=false,storm=false;
             bool footwork=false,loading=false;
+            bool liftedOff=false,climbed=false,dropped=false;
             var fleetView=view ? GetComponent<GunView>() : null;
             int pistolHands=0,bladeHands=0;
             bool ready=false,volley=false,sternVolley=false,stood=false,rush=false;
@@ -804,6 +812,7 @@ namespace PirateGame
                             CrewPlaytest.Picture(view,"Victory",new Vector3(3,2.66f,3.88f),new Vector3(6.8f,1.04f,Boarding.Lane));
                             won=true;
                         }
+                        if(view && !solo) ObservePeerClimb(ref liftedOff,ref climbed,ref dropped);
                         if(LocalFeet.x>5) walked=true;
                         if(!fight.Recalling && fight.Clock>4.6f && LocalId==fight.Captain)
                         {
@@ -827,6 +836,11 @@ namespace PirateGame
                         var target=Range.Brigs[0];
                         Verify(pumping && heldWater>0 && target.WaterLevel>heldWater,"target floods again after release");
                         Debug.Log($"PG-Test crew pumped 57.5 L to zero, target held {heldWater:P2}, then rose to {target.WaterLevel:P2}");
+                    }
+                    if(view && !solo)
+                    {
+                        Verify(liftedOff && climbed && dropped,$"peer climb {liftedOff} up {climbed} down {dropped}");
+                        Debug.Log("PG-Test observed network quarterdeck ascent and descent");
                     }
                     Verify(won && cast && haul && lifted && lay && storm && (!view || port),"full sequence");
                     Debug.Log($"Boarding perimeter {ready}, opening fire {volley}, stern fire {sternVolley}, rose {stood}, charged {rush}");

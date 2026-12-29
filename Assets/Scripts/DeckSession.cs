@@ -902,6 +902,7 @@ namespace PirateGame
                 {
                     var walk=solo ? deckWalk : sailor.Walk;
                     walk.Crossing=crossing;
+                    walk.Blocked=sailor.Motion.Blocked;
                     walk.Step(ref pose.Feet,direction,input.Buttons,dt,sailor.Health.StepMelee(dt,Melee.Knockback));
                     if(crossing.Away(pose.Feet))
                     {
