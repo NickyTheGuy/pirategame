@@ -34,7 +34,7 @@ namespace PirateGame
         }
 
         // A periodic lattice erodes each shell at four different scales.
-        static float Noise(byte[] table, float x, float y, float z)
+        internal static float Noise(byte[] table, float x, float y, float z)
         {
             int i=(int)x, j=(int)y, k=(int)z;
             x-=i; y-=j; z-=k;

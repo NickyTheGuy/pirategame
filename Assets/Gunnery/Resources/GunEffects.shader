@@ -8,16 +8,19 @@ Shader "PirateGame/GunEffects"
         {
             ZTest [_Compare] Cull Off ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            struct Output { float4 pos:SV_POSITION; float4 tint:COLOR; float3 uv:TEXCOORD0; float y:TEXCOORD1; };
+            TEXTURE2D_ARRAY(_GunSmoke);
+            SAMPLER(sampler_GunSmoke);
+            float4 _CanvasWind;
+            struct Output { float4 pos:SV_POSITION; float4 tint:COLOR; float3 uv:TEXCOORD0; };
             Output Vert(float3 p:POSITION,float4 tint:COLOR,float3 uv:TEXCOORD0)
             {
                 Output o;
                 float3 world=TransformObjectToWorld(p);
                 o.pos=TransformWorldToHClip(world);
-                o.y=world.y;
                 o.tint=tint;
                 o.uv=uv;
                 return o;
@@ -51,6 +54,38 @@ Shader "PirateGame/GunEffects"
                 }
                 else if(mode<2.5) c.a*=1-smoothstep(.5,1,d);
                 else if(mode<3.5) c.a*=1-smoothstep(.78,1,max(abs(p.x+.14*p.y),abs(p.y)));
+                else if(mode>14.5)
+                {
+                    // Motion of the iron during the open shutter.
+                    c.a *= smoothstep(-1,.79,p.y)*(1-smoothstep(.51,1,abs(p.x)));
+                }
+                else if(mode>13.5)
+                {
+                    float2 gas=float2(p.x*2.73,p.y*3.64-_CanvasWind.x*15.2);
+                    float tongues=noise(gas)*.58+noise(gas*2.63)*.42;
+                    float lengthwise=saturate(.5+.5*p.y);
+                    float flame=abs(p.x)+.83*lengthwise-.95*(tongues-.5);
+                    c.a *= (1-smoothstep(.52,1,flame))*smoothstep(-1,-.6,p.y)
+                        *(1-smoothstep(.36,1,p.y+.4*(.5-tongues)));
+                    c.rgb *= lerp(float3(1.2,1.39,1.16),float3(.85,.37,.09),lengthwise);
+                }
+                else if(mode>7.5)
+                {
+                    // Pre-integrated thickness, overhead and opposing side
+                    // light. The small eddies turn independently of the expanding
+                    // billows, and follow voyage time while paused.
+                    float2 drift=float2(3.7*mode+.29*_CanvasWind.x,-.52*_CanvasWind.x);
+                    float2 twist=float2(noise(p*3.71+drift),noise(p.yx*4.19-drift.yx))-.5;
+                    float2 uv=.5+.5*p+.10*twist*saturate(1-d);
+                    half4 mass=SAMPLE_TEXTURE2D_ARRAY(_GunSmoke,sampler_GunSmoke,uv,round(mode)-8);
+                    half3 sun=mul((float3x3)UNITY_MATRIX_V,_MainLightPosition.xyz);
+                    half3 light=mass.rgb/max(.004h,mass.a);
+                    half side=lerp(light.g,light.b,.5h+.5h*sun.x);
+                    half lum=lerp(side,light.r,.39h+.47h*saturate(sun.y));
+                    half lining=saturate(-sun.z)*(1-mass.a);
+                    c.rgb*=half3(.21,.265,.354)+half3(1.12,1.02,.89)*(.13h*sun.z+.98h*lum+.32h*lining);
+                    c.a*=mass.a;
+                }
                 else if(mode<4.5 || mode>6.5)
                 {
                     // Narrow streaks open into white, broken edges towards the lip.

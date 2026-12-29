@@ -18,6 +18,7 @@ Shader "PirateGame/Seascape"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "SeaNoise.hlsl"
+            #include "Volley.hlsl"
             TEXTURE2D(_Clouds);
             SAMPLER(sampler_Clouds);
             TEXTURE2D(_Cumulus);
@@ -665,6 +666,26 @@ Shader "PirateGame/Seascape"
                         sea += energy * diffuse * (.025 + .16*white + .88*highlight*(1-white));
                     LIGHT_LOOP_END
                 #endif
+                // Break each warm reflection into a short path of facets.
+                // Distance here is to the port, independent of camera range.
+                UNITY_BRANCH if (_VolleyCount>0 && dist<164)
+                {
+                    float flare=0;
+                    UNITY_LOOP for (int k=0;k<(int)_VolleyCount;k++)
+                    {
+                        float4 port=PortLight(k);
+                        float3 v=mul((float3x3)_ToSea,port.xyz-local);
+                        float d2=dot(v,v);
+                        float3 axis=v*rsqrt(max(.04,d2));
+                        float crestLight=saturate(dot(ray,axis));
+                        float spread=pow(crestLight,15);
+                        float flecks=spread*spread*spread;
+                        float wash=saturate(1-d2/114);
+                        flare+=port.w*wash*wash*saturate(v.y*1.4)*
+                              (.041+.084*white+(.39*spread+2.42*flecks)*(1-.83*white));
+                    }
+                    sea+=float3(1.32,.42,.067)*flare;
+                }
                 sea = OldWake(lerp(sea,offshore,farMix),p,t,footprint,track);
                 return half4(lerp(sea,haze,fog),1);
                 #endif

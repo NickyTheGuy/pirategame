@@ -158,8 +158,11 @@ namespace PirateGame.Gunnery
 
         readonly Mount[] patrol = new Mount[PatrolBattery.Count];
         static readonly int DeckFlash = Shader.PropertyToID("_DeckFlash");
-        Vector4 flash;
-        float flashScore;
+        static readonly int VolleyLight=Shader.PropertyToID("_VolleyLights"), VolleyCount=Shader.PropertyToID("_VolleyCount");
+        const int MaxLights=6;
+        readonly Vector4[] flashes=new Vector4[MaxLights];
+        readonly float[] scores=new float[MaxLights];
+        int flashCount;
         readonly Mount[] starter = new Mount[GunBattery.Count];
         readonly System.Collections.Generic.List<Mount> guns = new();
         Mount[] mounts;
@@ -374,8 +377,8 @@ namespace PirateGame.Gunnery
             gun.ball = Part("Round shot", transform, Vector3.zero, Vector3.one*.215f, "191826", true);
             gun.flash = Node(transform, "Muzzle flash").gameObject.AddComponent<Light>();
             gun.flash.enabled = false;
-            gun.flash.color = new Color(1,.62f,.23f);
-            gun.flash.range = 5.5f;
+            gun.flash.color = new Color(1,.59f,.215f);
+            gun.flash.range = 6.7f;
             gun.effects = Node(transform, label + " effects").gameObject.AddComponent<GunEffects>();
         }
 
@@ -905,9 +908,8 @@ namespace PirateGame.Gunnery
                 audioPaused=pause;
             }
             if (pause) return;
-            bool wasLit=flash.w>0;
-            flash=default;
-            flashScore=0;
+            bool wasLit=flashCount>0;
+            flashCount=0;
             for (int i = 0; i < mounts.Length; ++i)
             {
                 var state = session.Battery.Guns[i];
@@ -952,7 +954,40 @@ namespace PirateGame.Gunnery
                 }
                 DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach,i,true);
             }
-            if(wasLit || flash.w>0) Shader.SetGlobalVector(DeckFlash,flash);
+            if(flashCount>0 || wasLit)
+            {
+                if(flashCount>1) Shader.SetGlobalVectorArray(VolleyLight,flashes);
+                Shader.SetGlobalVector(DeckFlash,flashCount>0 ? flashes[0] : default);
+                Shader.SetGlobalFloat(VolleyCount,flashCount);
+            }
+        }
+
+        // The same discharge lights the crew through URP, wet timber and
+        // reflections through a small, bounded set of nearby light positions.
+        void LightPort(Mount gun,float heat)
+        {
+            var lamp=gun.flash;
+            var p=lamp.transform.position;
+            float d2=(p-eyes.transform.position).sqrMagnitude;
+            bool lit=d2<55*55;
+            if(lit) lamp.intensity=79*heat*(2-heat);
+            if(lamp.enabled!=lit) lamp.enabled=lit;
+            if(d2>=148*148) return;
+            float score=heat/(24+d2);
+            int insert=flashCount;
+            while(insert>0 && score>scores[insert-1])
+            {
+                if(insert<MaxLights)
+                {
+                    flashes[insert]=flashes[insert-1];
+                    scores[insert]=scores[insert-1];
+                }
+                insert--;
+            }
+            if(insert==MaxLights) return;
+            scores[insert]=score;
+            flashes[insert]=new Vector4(p.x,p.y,p.z,heat);
+            flashCount=Mathf.Min(MaxLights,flashCount+1);
         }
 
         void DrawShot(Mount gun, GunBattery.State state, float reload, float reach,int index,bool british)
@@ -1012,22 +1047,17 @@ namespace PirateGame.Gunnery
                     gun.sound?.Impact(transform,session.Sea,eyes.transform.position,state,false,index);
                 }
             }
-            // The fleet shaders draw a whole ship in one pass. Share the
-            // strongest nearby discharge instead of adding a pass per gun.
+            // Fitted naval rigs animate their whole battery in the vertex
+            // shader, so neither the ball nor its light can depend on a call
+            // to AnimateMount. They belong to the shot on every class.
             float heat=gun.effects.PowderLight;
-            if(heat>0 && state.Shot!=0)
-            {
-                var p=gun.flash.transform.position;
-                float d2=(p-eyes.transform.position).sqrMagnitude;
-                float score=heat/(4+d2);
-                if(d2<32*32 && score>flashScore)
-                {
-                    flashScore=score;
-                    flash=new Vector4(p.x,p.y,p.z,heat);
-                }
-            }
+            if(heat>0 && state.Shot!=0) LightPort(gun,heat);
+            else if(gun.flash.enabled) gun.flash.enabled=false;
+            if(gun.ball.gameObject.activeSelf!=state.Flying)
+                gun.ball.gameObject.SetActive(state.Flying);
+            if(state.Flying) gun.ball.position=session.Sea.ToDeck(state.Position);
             gun.sound?.Follow(session.Sea);
-            gun.effects.Draw(eyes.transform, session.Sea);
+            gun.effects.Draw(eyes.transform,session.Sea,state.Flying,state.Position,state.Velocity);
         }
 
         static void Tools(Mount gun,Transform deck,in GunLoading pose,bool staffed)
@@ -1117,11 +1147,6 @@ namespace PirateGame.Gunnery
                 gun.trucks.Move(travel,yaw);
                 gun.tackles.Move(travel,yaw,Mathf.DeltaAngle(gun.pivot.localEulerAngles.x,-4));
             }
-            bool lit=state.Shot!=0 && t<.135f && (gun.bed.position-eyes.transform.position).sqrMagnitude<32*32;
-            if(lit) gun.flash.intensity=75*(1-Blend(.018f,.135f));
-            if(gun.flash.enabled!=lit) gun.flash.enabled=lit;
-            gun.ball.gameObject.SetActive(state.Flying);
-            if (state.Flying) gun.ball.position = session.Sea.ToDeck(state.Position);
         }
 
         const float SightFov = 43;
@@ -1148,7 +1173,8 @@ namespace PirateGame.Gunnery
         void OnDisable()
         {
             Shader.SetGlobalVector(DeckFlash,Vector4.zero);
-            flash=default;
+            Shader.SetGlobalFloat(VolleyCount,0);
+            flashCount=0;
             foreach(var gun in mounts) gun?.sound?.Stop();
             foreach(var gun in patrol) gun?.sound?.Stop();
             if (selected >= 0) ChangeView(-1);

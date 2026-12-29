@@ -3,7 +3,7 @@ TEXTURE2D(_Brightwork);
 SAMPLER(sampler_Brightwork);
 TEXTURE2D_ARRAY(_DeckShade);
 SAMPLER(sampler_DeckShade);
-float4 _DeckFlash;
+#include "Assets/Resources/Volley.hlsl"
 
 // Light shines through linen. Double cloth along each seam is less
 // translucent. Dissolve stitches smoothly when the spacing is sub-pixel.
@@ -163,14 +163,8 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         colour += reflection*close;
         if (part>=200) colour += .31*pigment*sun.color*saturate(dot(-n,sun.direction));
     }
-    UNITY_BRANCH if (_DeckFlash.w>0 && range<92)
-    {
-        float3 delta = _DeckFlash.xyz-(_WorldSpaceCameraPos-eye);
-        float d2 = dot(delta,delta);
-        half glow = saturate(1-d2/46.24);
-        half facing = saturate(dot(n,delta)*rsqrt(max(.04,d2)));
-        colour += (pigment+.033)*half3(3.8,1.36,.27)*(_DeckFlash.w*glow*glow*facing);
-    }
+    UNITY_BRANCH if (_VolleyCount>0 && range<158)
+        colour += DeckSpill(_WorldSpaceCameraPos-eye,n,pigment);
     half haze = .64*smoothstep(62,560,range);
     return lerp(colour,half3(.548,.779,.905),haze);
 }

@@ -183,6 +183,7 @@ namespace PirateGame
             basePaint = Resources.Load<Material>("DeckPaint");
             sailcloth = Resources.Load<Shader>("Sailcloth");
             Shader.SetGlobalTexture("_Brightwork",Resources.Load<Texture2D>("Brightwork"));
+            Shader.SetGlobalTexture("_GunSmoke",Resources.Load<Texture2DArray>("GunSmoke"));
             Shader.SetGlobalTexture("_DeckShade",Resources.LoadAll<Texture2DArray>("Brightwork")[0]);
             // Unity requires native objects to be created after component construction.
             canvas = new MaterialPropertyBlock();

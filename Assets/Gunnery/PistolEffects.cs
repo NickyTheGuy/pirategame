@@ -150,7 +150,7 @@ namespace PirateGame.Gunnery
             var origin=muzzle+drift*(.42f*(1-Mathf.Exp(-t/.42f)));
             var wind=PowderDrift(t-.15f*spread);
             float fade=Mathf.Clamp01(t*17)*Mathf.Pow(1-t/SmokeLife,musket ? 1.75f : 2);
-            int count=musket ? 24 : 14;
+            int count=musket ? 12 : 8;
             for(int i=0;i<count;i++)
             {
                 float a=i*2.4f+.7f*t;
@@ -160,9 +160,9 @@ namespace PirateGame.Gunnery
                     +size*(axis*(.028f+spread*(.27f+1.62f*k))+
                     radial*(.012f+spread*(.075f+.28f*Rand(i+35))+t*.081f));
                 float radius=size*(.059f+spread*(.19f+.185f*Rand(i+72))+t*.085f);
-                if(musket) radius*=1.07f;
+                if(musket) radius*=1.12f;
                 var tint=Color.Lerp(new(.45f,.445f,.41f),new(1.02f,1.01f,.96f),.27f+.46f*k+.23f*radial.y);
-                Puff(sea.ToDeck(body),radius,tint,fade*(.55f+.15f*k));
+                Puff(sea.ToDeck(body),radius,tint,fade*(.49f+.21f*k),8+((seed+5*i)&int.MaxValue)%6);
             }
 
             // A short, tapered tongue follows the bore. Only the soft sprites
@@ -182,7 +182,7 @@ namespace PirateGame.Gunnery
                 Streak(basePoint+v*t+gravity*(4.9f*t*t),v*.005f,.0026f,Hot,1-t/(.085f+k*.17f));
                 if(burn<=0) continue;
                 var dir=(forward*(.072f+.16f*k)+toDeck*ray*(.023f+.089f*Rand(i+17)))*size;
-                Streak(flame+dir,dir*.96f,size*(.02f+.068f*burn),edge,burn,1);
+                Streak(flame+dir,dir*.96f,size*(.025f+.078f*burn),edge,burn,14);
             }
             if(burn<=0) return;
             Puff(flame+forward*(.12f*size),.37f*size,edge,burn*.88f,0);
