@@ -69,7 +69,8 @@ namespace PirateGame
             for(int i=0;i<=30;i++)
             {
                 float t=i/90f;
-                Verify(hull.Plunge(t,33)==33*t*t,"original foundering through contact "+ship.Code);
+                float delta=Mathf.Abs(hull.Plunge(t,33)-33*t*t);
+                Verify(delta<.000001f,$"early wreck {ship.Code} at {t:F3} changed by {delta:R} m");
             }
             ship.FounderedAt=0;
             ship.WaterLevel=1;
