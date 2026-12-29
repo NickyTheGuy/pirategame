@@ -29,7 +29,7 @@ float Rudder(float4 rates)
 
 Texture2DArray<float> _Planking;
 SamplerState sampler_Planking;
-float4 _CrossSection[7];
+float4 _CrossSection[CRAFT];
 float4 _TraceGrid;
 float2 _TraceStep;
 
