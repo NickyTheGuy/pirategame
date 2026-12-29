@@ -196,6 +196,14 @@ namespace PirateGame
             var pose=ship.At(time);
             for(int side=-1;side<=1;side+=2)
             {
+                if(plan.code is 11 or 12 or 13)
+                {
+                    Vector3 across=Vector3.left*side;
+                    bool Gate(float z)=>Range.ClearDeckShot(slot,
+                        new Vector3(side*(plan.beam*.5f+.64f),.43f,plan.gate+z),across,1.11f);
+                    Verify(Gate(0) && Gate(.7f) && Gate(-.7f) && !Gate(.88f) && !Gate(-.88f),
+                        "gate and jambs "+plan.key+" side "+side);
+                }
                 bool wood=false;
                 for(int i=-3;i<=3 && !wood;i++)
                 {

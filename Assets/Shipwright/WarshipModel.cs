@@ -45,7 +45,7 @@ namespace PirateGame.Shipwright
         }
         Material paint;
         Texture2DArray timber;
-        int full, reduced;
+        int full, reduced, near;
         bool distant;
         int horizon;
 
@@ -104,9 +104,12 @@ namespace PirateGame.Shipwright
             bool graphics=SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null;
             string key="Warships/Rig/"+name;
             var edits=graphics ? FleetRig.Source(key) : null;
+            var plan=WarshipPlan.Get((name[0]=='S' ? 10 : 0)+name[1]-'0');
+            GateLining gate=null;
             (byte[],FleetRig) Decode()
             {
                 var raw=Unpack(bytes);
+                if(plan.code is 11 or 12 or 13) gate=new GateLining(raw,plan,graphics);
                 return (raw,graphics ? new FleetRig(key,edits,raw,BitConverter.ToInt32(raw,0)) : null);
             }
             byte[] data;
@@ -134,13 +137,14 @@ namespace PirateGame.Shipwright
             {
                 mesh=new Mesh {name=name};
                 paint=new Material(Resources.Load<Shader>("Warships/Woodwork"));
-                Rig.Bind(paint,mesh,data,WarshipPlan.Get((name[0]=='S' ? 10 : 0)+name[1]-'0'));
+                Rig.Bind(paint,mesh,data,plan,gate);
                 yield return null;
                 start+=count*20;
-                horizon=Rig.UploadIndices(mesh,data,start,full,reduced);
+                horizon=Rig.UploadIndices(mesh,data,start,full,reduced,gate);
+                near=full+(gate?.Indices ?? 0);
                 start+=(full+reduced)*4;
                 mesh.subMeshCount=1;
-                mesh.SetSubMesh(0,new SubMeshDescriptor(0,full));
+                mesh.SetSubMesh(0,new SubMeshDescriptor(0,near));
                 mesh.RecalculateBounds();
                 // Pay the initial transfer while preparing the relief ship.
                 // Detail switches still need the CPU copy of the indices.
@@ -168,14 +172,17 @@ namespace PirateGame.Shipwright
                 int n=stream.ReadInt32(),indices=stream.ReadInt32();
                 if(n==0) continue;
                 var probe=Probes[i]=new Mesh {name=name+" target "+i};
-                probe.SetVertexBufferParams(n,new VertexAttributeDescriptor(VertexAttribute.Position));
+                var trim=i==0 ? gate : null;
+                probe.SetVertexBufferParams(n+(trim?.Corners ?? 0),new VertexAttributeDescriptor(VertexAttribute.Position));
                 probe.SetVertexBufferData(data,(int)stream.BaseStream.Position,0,n*12);
                 stream.BaseStream.Position+=n*12;
-                probe.SetIndexBufferParams(indices,IndexFormat.UInt32);
+                trim?.AddVertices(probe,n,true);
+                probe.SetIndexBufferParams(indices+(trim?.Indices ?? 0),IndexFormat.UInt32);
                 probe.SetIndexBufferData(data,(int)stream.BaseStream.Position,0,indices*4);
                 stream.BaseStream.Position+=indices*4;
                 probe.subMeshCount=1;
-                probe.SetSubMesh(0,new SubMeshDescriptor(0,indices));
+                trim?.AddIndices(probe,indices);
+                probe.SetSubMesh(0,new SubMeshDescriptor(0,indices+(trim?.Indices ?? 0)));
                 probe.RecalculateBounds();
             }
         }
@@ -185,7 +192,7 @@ namespace PirateGame.Shipwright
             bool far=range>(distant ? 115 : 135);
             if (far==distant) return;
             distant=far;
-            mesh.SetSubMesh(0,far ? new SubMeshDescriptor(full,horizon) : new SubMeshDescriptor(0,full));
+            mesh.SetSubMesh(0,far ? new SubMeshDescriptor(full,horizon) : new SubMeshDescriptor(0,near));
             paint.SetFloat("_Distant",far ? 1 : 0);
         }
 

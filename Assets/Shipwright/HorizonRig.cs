@@ -28,12 +28,16 @@ namespace PirateGame.Shipwright
                 }
             }
 
-            internal int Upload(Mesh mesh,byte[] data,int start,int full,int reduced)
+            internal int Upload(Mesh mesh,byte[] data,int start,int full,int reduced,GateLining gate)
             {
                 if(near!=full || far!=reduced) throw new InvalidDataException("Reimport distant rig "+key);
-                mesh.SetIndexBufferParams(full+total,IndexFormat.UInt32);
+                // Share the gate between both ranges, at the end of the near
+                // indices and the beginning of the distant ones.
+                int shared=gate?.Indices ?? 0;
+                mesh.SetIndexBufferParams(full+shared+total,IndexFormat.UInt32);
                 mesh.SetIndexBufferData(data,start,0,full*4);
-                if(total==0) return 0;
+                gate?.AddIndices(mesh,full);
+                if(total==0) return shared;
                 var indices=ArrayPool<int>.Shared.Rent(total);
                 try
                 {
@@ -44,10 +48,10 @@ namespace PirateGame.Shipwright
                         Buffer.BlockCopy(data,start+triangles[i]*4,indices,offset,size);
                         offset+=size;
                     }
-                    mesh.SetIndexBufferData(indices,0,full,total);
+                    mesh.SetIndexBufferData(indices,0,full+shared,total);
                 }
                 finally { ArrayPool<int>.Shared.Return(indices); }
-                return total;
+                return total+shared;
             }
         }
 

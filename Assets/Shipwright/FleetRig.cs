@@ -139,7 +139,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Bind(Material material,Mesh mesh,byte[] data,WarshipPlan plan)
+        internal void Bind(Material material,Mesh mesh,byte[] data,WarshipPlan plan,GateLining gate=null)
         {
             paint=material;
             // Dock hulls keep their original keel origin. Ambient contact was
@@ -155,13 +155,14 @@ namespace PirateGame.Shipwright
             int count=tags.Length;
             horizon=HorizonRig.Lookup(rigKey,BitConverter.ToInt32(data,4),BitConverter.ToInt32(data,8));
             if(horizon.total!=0) horizon.Mark(tags);
-            mesh.SetVertexBufferParams(count,
+            mesh.SetVertexBufferParams(count+(gate?.Corners ?? 0),
                 new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
                 new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float16,2),
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord1,VertexAttributeFormat.UNorm8,4,1));
             mesh.SetVertexBufferData(data,24,0,count*20);
             mesh.SetVertexBufferData(tags,0,0,count,1);
+            gate?.AddVertices(mesh,count,false);
             tags=null;
             wind=new Vector4[9*PatrolFlag.Count];
             paint.SetVectorArray("_Streamers",wind);
@@ -184,8 +185,8 @@ namespace PirateGame.Shipwright
             paint.SetVectorArray("_Angles",poses);
         }
 
-        internal int UploadIndices(Mesh mesh,byte[] data,int start,int full,int reduced)
-            =>horizon.Upload(mesh,data,start,full,reduced);
+        internal int UploadIndices(Mesh mesh,byte[] data,int start,int full,int reduced,GateLining gate=null)
+            =>horizon.Upload(mesh,data,start,full,reduced,gate);
 
         TimberMap splits;
         HullDamage last;
