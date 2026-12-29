@@ -47,8 +47,29 @@ public sealed class MasterBendDriver : MonoBehaviour
         }
     }
 
-    // Raising the shortest local rotation to a fraction also handles the
-    // small-angle range without switching to a linear interpolation.
+    // Split the shortest rotation at 1/4, 1/2 and 3/4 without evaluating
+    // three separate angle pairs per joint. sin(2a)=2 sin(a) cos(a)
+    // gives the vector scales. These denominators stay well away from
+    // zero through the whole range, including a straight leg.
+    static void Split(Quaternion q,out Quaternion first,out Quaternion half,out Quaternion third)
+    {
+        float r2=q.x*q.x+q.y*q.y+q.z*q.z;
+        if(r2<1e-16f)
+        {
+            first=half=third=Quaternion.identity;
+            return;
+        }
+        float inv=1/Mathf.Sqrt(q.w*q.w+r2);
+        float c2=Mathf.Sqrt(.5f*(1+Mathf.Abs(q.w)*inv));
+        float c4=Mathf.Sqrt(.5f*(1+c2));
+        float t2=Mathf.Sign(q.w)*inv/(2*c2);
+        float t4=t2/(2*c4);
+        float t3=t4*(1+2*c2);
+        first=new Quaternion(q.x*t4,q.y*t4,q.z*t4,c4);
+        half=new Quaternion(q.x*t2,q.y*t2,q.z*t2,c2);
+        third=new Quaternion(q.x*t3,q.y*t3,q.z*t3,c4*(2*c2-1));
+    }
+
     void LateUpdate()
     {
         // Awake adds three helpers per source. Read each leg rotation once.
@@ -62,22 +83,12 @@ public sealed class MasterBendDriver : MonoBehaviour
             if((current & (1<<group))!=0 && rotation.Equals(last[group])) continue;
             last[group]=rotation;
             current|=1<<group;
-            var q = Quaternion.Inverse(source.SourceBind) * rotation;
-            float r = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z);
-            float angle = Mathf.Atan2(r, Mathf.Abs(q.w));
-            for (int k = i; k < i + 3; k++)
-            {
-                var j = joints[k];
-                if (r < 1e-8f)
-                {
-                    j.Helper.localRotation = j.HelperBind;
-                    continue;
-                }
-                float half = angle * j.Fraction;
-                float scale = Mathf.Sign(q.w) * Mathf.Sin(half) / r;
-                j.Helper.localRotation = j.HelperBind *
-                    new Quaternion(q.x * scale, q.y * scale, q.z * scale, Mathf.Cos(half));
-            }
+            Split(Quaternion.Inverse(source.SourceBind)*rotation,out var first,out var half,out var third);
+            var mid=joints[i+1];
+            var far=joints[i+2];
+            source.Helper.localRotation=source.HelperBind*first;
+            mid.Helper.localRotation=mid.HelperBind*half;
+            far.Helper.localRotation=far.HelperBind*third;
         }
         Passes++;
         LastFrame = Time.frameCount;

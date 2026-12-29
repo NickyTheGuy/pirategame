@@ -66,10 +66,17 @@ public sealed class GarmentFlex : MonoBehaviour {
             if(!refresh && rotation.Equals(previous[side]))continue;
             previous[side]=rotation;
             float angle=Quaternion.Angle(j.SourceBind,rotation);
+            // Only the two endpoints of the current interval can contribute.
+            // Still visit every old channel to release it on a large step.
+            int upper=1;
+            while(upper<stops.Length-1 && angle>stops[upper])upper++;
             for(int i=1;i<stops.Length;i++){
-                float t=Mathf.InverseLerp(stops[i-1],stops[i],angle);
-                if(i+1<stops.Length)t=Mathf.Min(t,1f-Mathf.InverseLerp(stops[i],stops[i+1],angle));
-                float weight=t*100f;
+                float weight=0;
+                if(i==upper || i==upper-1){
+                    float t=Mathf.InverseLerp(stops[i-1],stops[i],angle);
+                    if(i+1<stops.Length)t=Mathf.Min(t,1f-Mathf.InverseLerp(stops[i],stops[i+1],angle));
+                    weight=t*100f;
+                }
                 if(!refresh && values[side,i]==weight)continue;
                 values[side,i]=weight;
                 foreach(int item in worn){

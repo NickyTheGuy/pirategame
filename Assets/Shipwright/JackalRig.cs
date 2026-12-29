@@ -104,11 +104,14 @@ namespace PirateGame.Shipwright
                 var reach=target-start;
                 float d=reach.magnitude;
                 if(d<.001f) return;
-                float a=Vector3.Distance(start,fore.position);
-                float b=Vector3.Distance(fore.position,hand.position);
+                var jointAt=fore.position;
+                var arm=jointAt-start;
+                float a=arm.magnitude;
+                float b=Vector3.Distance(jointAt,hand.position);
                 // Use the animated elbow as the bend plane, including during reloads.
                 Vector3 axis=reach/d;
-                var bend=Vector3.Lerp((fore.position-start).normalized,elbowBias.normalized,weight);
+                var bend=weight<=0 ? arm.normalized : weight>=1 ? elbowBias.normalized :
+                    Vector3.Lerp(arm.normalized,elbowBias.normalized,weight);
                 var pole=Vector3.ProjectOnPlane(bend,axis).normalized;
                 if(watchFrame && weight==0)
                 {
@@ -136,7 +139,7 @@ namespace PirateGame.Shipwright
                 if(hold.action.form!=Grasp.None)
                     pole=ClearHead(axis,pole,hold.action.face-pivot,radius);
                 var elbow=pivot+radius*pole;
-                upper.rotation=Quaternion.FromToRotation(fore.position-start,elbow-start)*upper.rotation;
+                upper.rotation=Quaternion.FromToRotation(arm,elbow-start)*upper.rotation;
                 // Share pronation over the arm. Applying the whole turn at
                 // the elbow can collapse the skin when the palm faces up.
                 var lower=target-elbow;
@@ -157,9 +160,9 @@ namespace PirateGame.Shipwright
                 // Slide the joints for overreach. Never stretch gripping fingers.
                 // Keep the lining on the forearm when the palm turns over.
                 // Limit cloth twist without limiting the wrist or its fingers.
-                var roll=watchFrame ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
+                var roll=action.form!=Grasp.None ? Quaternion.AngleAxis(-.12f*twist,lower)*aligned :
+                    watchFrame ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
                     Quaternion.AngleAxis(-.27f*twist,lower)*aligned;
-                if(action.form!=Grasp.None) roll=Quaternion.AngleAxis(-.12f*twist,lower)*aligned;
                 fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
                 adjusted=true;

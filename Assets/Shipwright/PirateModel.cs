@@ -670,22 +670,34 @@ namespace PirateGame.Shipwright
         static void Bend(Transform shoulder,Transform elbow,Joint hand,Vector3 goal,Vector3 pole,
             Quaternion palm,float weight=1)
         {
-            var upper=elbow.position-shoulder.position;
-            var lower=hand.bone.position-elbow.position;
-            var ray=goal-shoulder.position;
-            float d=Mathf.Clamp(ray.magnitude,Mathf.Abs(upper.magnitude-lower.magnitude)+.001f,
-                upper.magnitude+lower.magnitude-.001f);
+            if(weight<=0) return;
+            var start=shoulder.position;
+            var jointAt=elbow.position;
+            var upper=jointAt-start;
+            var lower=hand.bone.position-jointAt;
+            var ray=goal-start;
+            float a=upper.magnitude,b=lower.magnitude;
+            float d=Mathf.Clamp(ray.magnitude,Mathf.Abs(a-b)+.001f,a+b-.001f);
             float along=(upper.sqrMagnitude-lower.sqrMagnitude+d*d)/(2*d);
             float bend=Mathf.Sqrt(Mathf.Max(0,upper.sqrMagnitude-along*along));
-            var joint=ray.normalized*along+Vector3.ProjectOnPlane(pole,ray).normalized*bend;
-            var armRest=shoulder.localRotation;
-            var foreRest=elbow.localRotation;
-            var wristRest=hand.bone.rotation;
+            var aim=ray.normalized;
+            var joint=aim*along+Vector3.ProjectOnPlane(pole,ray).normalized*bend;
+            // Most grips are fully seated. Only a transition needs to
+            // capture the incoming pose and blend back towards it.
+            bool blend=weight<1;
+            var armRest=blend ? shoulder.localRotation : default;
+            var foreRest=blend ? elbow.localRotation : default;
+            var wristRest=blend ? hand.bone.rotation : default;
             shoulder.rotation=Quaternion.FromToRotation(upper,joint)*shoulder.rotation;
-            elbow.rotation=Quaternion.FromToRotation(hand.bone.position-elbow.position,ray.normalized*d-joint)*elbow.rotation;
-            shoulder.localRotation=Quaternion.Slerp(armRest,shoulder.localRotation,weight);
-            elbow.localRotation=Quaternion.Slerp(foreRest,elbow.localRotation,weight);
-            hand.bone.rotation=Quaternion.Slerp(wristRest,palm*hand.RestInModel,weight);
+            elbow.rotation=Quaternion.FromToRotation(hand.bone.position-elbow.position,aim*d-joint)*elbow.rotation;
+            var wrist=palm*hand.RestInModel;
+            if(blend)
+            {
+                shoulder.localRotation=Quaternion.Slerp(armRest,shoulder.localRotation,weight);
+                elbow.localRotation=Quaternion.Slerp(foreRest,elbow.localRotation,weight);
+                wrist=Quaternion.Slerp(wristRest,wrist,weight);
+            }
+            hand.bone.rotation=wrist;
         }
 
         // Bring the elbow up level with the brow and guard the other temple.
