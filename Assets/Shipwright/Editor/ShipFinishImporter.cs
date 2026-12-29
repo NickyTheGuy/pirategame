@@ -49,7 +49,7 @@ namespace PirateGame.Shipwright
         }
 
         // Periodic value noise with independent spacing along and across the cut.
-        static float Noise(float u,float v,int w,int h,int seed)
+        internal static float Noise(float u,float v,int w,int h,int seed)
         {
             float At(int x,int y)
             {
@@ -66,7 +66,7 @@ namespace PirateGame.Shipwright
             return Lerp(Lerp(At(a,b),At(a+1,b),x),Lerp(At(a,b+1),At(a+1,b+1),x),y);
         }
 
-        static float Timber(float u,float v,int seed)
+        internal static float Timber(float u,float v,int seed)
         {
             float cut=v+.018f*Noise(u,v,4,7,seed)+.003f*Noise(u,v,9,16,seed);
             float knot=0;
