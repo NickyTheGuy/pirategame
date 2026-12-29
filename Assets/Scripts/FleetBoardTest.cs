@@ -7,9 +7,13 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        const int FleetBoardSeed=73;
+
         IEnumerator FleetBoardTest()
         {
             Debug.Log("PG-Test fleet boarding");
+            // Repeat the same hires and dispersion for the long pump trip.
+            Hands=new Shipwright.Crew(FleetBoardSeed);
             yield return new WaitForSecondsRealtime(1);
             var me=crew[LocalId];
             int problems=0;
@@ -172,8 +176,14 @@ namespace PirateGame
                     }
                 }
                 for(int j=0;j<required;j++) if(berthAt[j]>=0)
-                    Verify(advance[berthAt[j]]>=.95f || Watch.Poses[berthAt[j]].Health.Disabled,
-                        $"T{tier} carrier {j} progress {advance[berthAt[j]]}");
+                {
+                    int berth=berthAt[j];
+                    var hand=Watch.Poses[berth];
+                    Verify(advance[berth]>=.95f || hand.Health.Disabled,
+                        $"T{tier} carrier {j} progress {advance[berth]} berth {berth} action {hand.Action} at {hand.Feet:F2} "+
+                        $"health {hand.Health.HP} aid {hand.Aid.Target} repair {OnRepairs(berth)} "+
+                        $"stage {fight.Stage} {fight.Clock:F2} captain {me.Health.HP}");
+                }
                 if(tier==9)
                 {
                     for(int j=0;j<185 && !System.Array.Exists(guards,g=>g.Health.HP<100);j++) Simulate(.02f);
