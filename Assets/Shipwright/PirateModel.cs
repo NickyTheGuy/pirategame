@@ -247,7 +247,7 @@ namespace PirateGame.Shipwright
 
         internal float Lowered { get; private set; }
 
-        internal void MovePlayer(Vector3 stride,bool disabled,Vector3 flinch=default,float lowered=0)
+        internal void MovePlayer(Vector3 stride,bool disabled,Vector3 flinch=default,float lowered=0,bool airborne=false)
         {
             Stand();
             float metres=Vector3.ProjectOnPlane(stride,Vector3.up).magnitude;
@@ -255,7 +255,7 @@ namespace PirateGame.Shipwright
             var action=disabled ? TaskAtSea.Stunned : metres>.24f*Time.deltaTime ? TaskAtSea.Walk : TaskAtSea.Ready;
             Pose(action,Time.time,Time.deltaTime,meleeFlinch:flinch,lowered:lowered);
             if(pirate && !disabled && flinch==Vector3.zero && gettingUp<=0)
-                pirate.Gait.Sample(Root.InverseTransformDirection(stride),Time.deltaTime,pace,walk,lowered,WornStrap);
+                pirate.Gait.Sample(Root.InverseTransformDirection(stride),Time.deltaTime,pace,walk,lowered,WornStrap,airborne);
         }
 
         void Tool(ref Transform tool,string name,bool active,float angle)

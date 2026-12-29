@@ -1417,8 +1417,8 @@ namespace PirateGame
                         var feet=pair.Key==sailing.Ship.Pilot ? PilotStance : player.Pose.Feet;
                         player.Figure.Rig.Dress(player.Outfit,player.Strap,player.Look,WardrobeItems.PlayerFace(pair.Key));
                         player.Figure.Rig.ShowBoarderCuts(player.Health,Melee.Blood);
-                    player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
-                            player.Pose.Lowered);
+                        player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
+                            player.Pose.Lowered,player.Steps.Air);
                     }
                     DrawFirearm(pair.Key,player);
                     ShowCaptain(pair.Key,player);

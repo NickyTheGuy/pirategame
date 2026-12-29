@@ -164,6 +164,9 @@ namespace PirateGame
                     }
                 }
                 var feet=span.There(pair.Value.Pose.Feet);
+                if(!lifted && pair.Key!=LocalId && feet.y>fight.QuarterHeight+.35f && t<1.8f)
+                    CrewPlaytest.Picture(view,"PG-Test-Vault",span.Here(new Vector3(-1.62f,2.65f,fight.QuarterFoot+1.75f)),
+                        span.Here(new Vector3(1.02f,1.81f,fight.QuarterRim+.3f)),1920);
                 lifted|=feet.y>fight.QuarterHeight+.35f && t<1.8f;
                 climbed|=lifted && feet.z<fight.QuarterRim && Mathf.Abs(feet.y-fight.QuarterHeight)<.08f;
                 dropped|=climbed && feet.z>fight.QuarterFoot && Mathf.Abs(feet.y)<.08f && t<3.8f;
