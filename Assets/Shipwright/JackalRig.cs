@@ -445,9 +445,30 @@ namespace PirateGame.Shipwright
             sleeves[1].Join(transform.TransformDirection(-1,-.86f,-.52f),1);
         }
 
+        int skinFrames;
+
         void LateUpdate()
         {
             if(resolvedFrame!=Time.frameCount) Resolve();
+            // Prepare the skinned buffers for the worn outfit on its first
+            // active frame, even behind the camera. Otherwise a turn across
+            // a crowded deck can create hundreds of buffers in one draw.
+            if(skinFrames<2 && driverHips)
+            {
+                bool first=skinFrames++==0;
+                foreach(var part in Parts.Values)
+                {
+                    if(first)
+                    {
+                        if(part.enabled)part.updateWhenOffscreen=true;
+                    }
+                    else if(part.updateWhenOffscreen)
+                    {
+                        part.updateWhenOffscreen=false;
+                        part.localBounds=CrewWardrobe.CrewBounds;
+                    }
+                }
+            }
         }
 
         // A watch reactivated in GunView.LateUpdate can miss Unity's current

@@ -48,6 +48,10 @@ public sealed class CrewWardrobe : MonoBehaviour {
     public float Fit {get;private set;}
     public IReadOnlyDictionary<string,string> Worn=>slots;
     public SkinnedMeshRenderer Surface=>skin;
+    // Root carries the 100x FBX import scale. Each 0.025 local half-extent
+    // leaves 2.5 m before actor scale, covering lunges and falls without
+    // pulling off-camera clothes into every shadow cascade.
+    internal static readonly Bounds CrewBounds=new(Vector3.zero,Vector3.one*.05f);
     Dictionary<string,Piece> byId;
     Dictionary<string,SkinnedMeshRenderer> meshes;
     Dictionary<string,string> slots=new Dictionary<string,string>();
@@ -176,6 +180,7 @@ public sealed class CrewWardrobe : MonoBehaviour {
         }else{
             covered=Instantiate(original);covered.name="02U private visibility";skin.sharedMesh=covered;
         }
+        foreach(var part in meshes.Values)part.localBounds=CrewBounds;
         if(!string.IsNullOrEmpty(defaultIdentity))SelectIdentity(defaultIdentity);
         if(!string.IsNullOrEmpty(defaultLook))Preset(defaultLook);
         else UnequipAll();
