@@ -12,7 +12,12 @@ namespace PirateGame.Shipwright
     internal sealed class FleetRig
     {
         readonly List<PatrolFlag> flags=new();
-        Vector4[] wind,poses;
+        Vector4[] wind,poses,trucks,controls;
+        bool[] occupied;
+        List<(int start,int end,int gun)> wheels;
+        internal int TruckVertices {get;private set;}
+        internal Vector4 Rolling(int gun)=>trucks[gun];
+        static readonly int Angles=Shader.PropertyToID("_Angles"),Trucks=Shader.PropertyToID("_Trucks");
         Material paint;
         internal readonly List<(int group,float foot,int indices,float scale,float offset)> Sails=new();
         internal int Flags=>flags.Count;
@@ -69,11 +74,12 @@ namespace PirateGame.Shipwright
                 {
                     // Sparse tackle overrides are applied after the rigid gun
                     // spans. Zero tags are the iron bolts fixed to the hull.
-                    int edits=stream.ReadInt32();
+                    int edits=stream.ReadInt32(),breech=-1;
                     for(int j=0;j<edits;j++)
                     {
                         int i=start+stream.ReadUInt16();
                         tags[i]=new Color32(stream.ReadByte(),stream.ReadByte(),stream.ReadByte(),stream.ReadByte());
+                        if(tags[i].g==2) breech=tags[i].r-1;
                         for(int axis=0;axis<3;axis++)
                         {
                             int p=24+i*20+axis*4;
@@ -81,6 +87,9 @@ namespace PirateGame.Shipwright
                             BitConverter.TryWriteBytes(data.AsSpan(p,4),value);
                         }
                     }
+                    // The artist joined the trucks and the heavy rope. Use
+                    // that span alone, excluding the cheeks and eye bolts.
+                    if(breech>=0) (wheels??=new()).Add((start,start+n,breech));
                     continue;
                 }
                 if(type>=200)
@@ -139,6 +148,29 @@ namespace PirateGame.Shipwright
             }
         }
 
+        void BindTrucks(WarshipPlan plan,byte[] data)
+        {
+            if(wheels==null) return;
+            if(plan!=null)
+            foreach(var span in wheels)
+            {
+                ref var g=ref plan.guns[span.gun];
+                int axis=g.bow ? 8 : 0;
+                float origin=g.bow ? g.at.z : g.at.x;
+                float direction=g.bow ? 1 : g.side;
+                for(int i=span.start;i<span.end;i++)
+                {
+                    ref var tag=ref tags[i];
+                    if(tag.r==0 || tag.g!=0) continue;
+                    int p=24+i*20;
+                    float z=direction*(BitConverter.ToSingle(data,p+axis)-origin);
+                    tag.g=GunLoading.Truck(BitConverter.ToSingle(data,p+4)-g.at.y,z,g.scale);
+                    if(tag.g!=0) TruckVertices++;
+                }
+            }
+            wheels=null;
+        }
+
         internal void Bind(Material material,Mesh mesh,byte[] data,WarshipPlan plan,GateLining gate=null)
         {
             paint=material;
@@ -152,6 +184,7 @@ namespace PirateGame.Shipwright
             float quarter=pirate ? hull.QuarterHeight : 2.44f;
             int slice=pirate ? FleetWater.Player(tier) : (fleet=='S' ? 9 : 0)+tier-1;
             paint.SetVector("_HullPlan",new Vector4(slice+1,water,waist,pirate ? quarter : -quarter));
+            BindTrucks(plan,data);
             int count=tags.Length;
             horizon=HorizonRig.Lookup(rigKey,BitConverter.ToInt32(data,4),BitConverter.ToInt32(data,8));
             if(horizon.total!=0) horizon.Mark(tags);
@@ -174,15 +207,20 @@ namespace PirateGame.Shipwright
             feet=null;
             if(plan==null)return;
             poses=new Vector4[100];
+            trucks=new Vector4[100];
+            controls=new Vector4[plan.guns.Length];
+            occupied=new bool[plan.guns.Length];
             var ports=new Vector4[100];
             for(int i=0;i<plan.guns.Length;i++)
             {
                 var g=plan.guns[i];
                 poses[i].w=g.scale;
+                trucks[i].x=1;
                 ports[i]=new Vector4(g.at.x,g.at.y,g.at.z,g.bow ? 0 : g.side);
             }
             paint.SetVectorArray("_Ports",ports);
-            paint.SetVectorArray("_Angles",poses);
+            paint.SetVectorArray(Angles,poses);
+            paint.SetVectorArray(Trucks,trucks);
         }
 
         internal int UploadIndices(Mesh mesh,byte[] data,int start,int full,int reduced,GateLining gate=null)
@@ -256,18 +294,43 @@ namespace PirateGame.Shipwright
 
         internal void Battery(WarshipPlan plan,PatrolBattery battery,int lane)
         {
-            for(int i=0;i<plan.guns.Length;i++) poses[i]=new Vector4(0,0,0,plan.guns[i].scale);
+            // Only recompute a mount on a new input. A battery slot can
+            // change gun between shots. Restore every vacated port as well.
+            bool angles=false,rolling=false;
             for(int i=PatrolBattery.Start(lane);i<PatrolBattery.Start(lane+1);i++)
             {
                 ref var state=ref battery.Guns[i];
                 if(state.Turn>=plan.guns.Length || state.Shot==0 && state.Ready && state.Traverse==0 && state.Elevation==0) continue;
-                ref var g=ref plan.guns[state.Turn];
+                int port=(int)state.Turn;
+                ref var g=ref plan.guns[port];
                 if(g.side!=PatrolBattery.Side(i))continue;
-                var pose=GunLoading.Naval(g,state);
+                occupied[port]=true;
+                var input=new Vector4(state.Traverse,state.Elevation,state.Remaining,1);
+                if(controls[port].Equals(input)) continue;
+                controls[port]=input;
+                float t=GunLoading.Clock(state.Remaining,GunCycle.Reload);
+                GunLoading.Mount(state,t,GunBattery.Reach*g.scale,out var yaw,out var pitch,out var travel);
                 // The artist's bore is already elevated four degrees at rest.
-                poses[state.Turn]=new Vector4(pose.Traverse*Mathf.Deg2Rad,(pose.Elevation-4)*Mathf.Deg2Rad,pose.Recoil,g.scale);
+                var pose=new Vector4(yaw*Mathf.Deg2Rad,(pitch-4)*Mathf.Deg2Rad,travel,g.scale);
+                angles|=!poses[port].Equals(pose);
+                poses[port]=pose;
+                float spin=-travel/(GunLoading.Radius*g.scale);
+                var snap=GunLoading.Snap(t);
+                var haul=new Vector4(Mathf.Cos(spin),Mathf.Sin(spin),snap.x,snap.y);
+                rolling|=!trucks[port].Equals(haul);
+                trucks[port]=haul;
             }
-            paint.SetVectorArray("_Angles",poses);
+            for(int i=0;i<occupied.Length;i++)
+            {
+                if(occupied[i]) {occupied[i]=false;continue;}
+                if(controls[i].w==0) continue;
+                controls[i]=default;
+                poses[i]=new Vector4(0,0,0,plan.guns[i].scale);
+                trucks[i]=new Vector4(1,0,0,0);
+                angles=rolling=true;
+            }
+            if(angles) paint.SetVectorArray(Angles,poses);
+            if(rolling) paint.SetVectorArray(Trucks,trucks);
         }
     }
 }

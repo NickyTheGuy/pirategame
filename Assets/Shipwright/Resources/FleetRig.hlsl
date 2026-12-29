@@ -8,7 +8,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _Sheets; // hit counts and release times in voyage seconds
     float _StrikeCount;
     float4 _Streamers[585];
-    float4 _Ports[100], _Angles[100];
+    float4 _Ports[100], _Angles[100], _Trucks[100];
     float _Foot[16];
 CBUFFER_END
 
@@ -261,7 +261,17 @@ float3 RigVertex(float3 p, float4 tag, float2 uv, float layer)
     // FleetRig.py assigns the same weight to all six corners of a
     // rope section. Keep the terminal rings rigid at either end.
     float section = round(tag.z * 255);
-    if (group == 1 || group == 4)
+    if (group == 5 || group == 6)
+    {
+        // Groups 5 and 6 are the fore and after trucks. Rotate around
+        // the two axle centres from GunLoading before moving the bed.
+        float2 pivotYZ = float2(-.606,group==5 ? .285 : -.556)*pose.w;
+        float2 wheel = float2(d.y,travel)-pivotYZ;
+        float2 spin = _Trucks[part-1].xy;
+        d.y = pivotYZ.x+dot(wheel,float2(spin.x,-spin.y));
+        travel = pivotYZ.y+dot(wheel,spin.yx);
+    }
+    else if (group == 1 || group == 4)
     {
         float s,c;
         sincos(pose.y,s,c);
@@ -295,7 +305,8 @@ float3 RigVertex(float3 p, float4 tag, float2 uv, float layer)
         float guide = lerp(.405,.654,saturate(u*5)) + radius*hand;
         float bow = (.045+.135*slack)*arc;
         linePos.xz += hand*across*max(bow*size,guide*size-x);
-        linePos.y -= .136*size*slack*arc;
+        float2 snap = _Trucks[part-1].zw;
+        linePos.y += (lerp(snap.x,snap.y,u)-.136*slack)*size*arc;
     }
     else
     {

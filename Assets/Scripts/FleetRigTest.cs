@@ -40,6 +40,7 @@ namespace PirateGame
             var plan=vessel.Plan;
             if(plan==null)return;
             var rig=Range.Ships[slot].Rig;
+            Verify(rig.TruckVertices==616*plan.guns.Length,"four independent trucks per gun "+plan.key);
             var battery=new PatrolBattery();
             int lane=slot/2;
             int start=PatrolBattery.Start(lane);
@@ -51,9 +52,13 @@ namespace PirateGame
                 rig.Battery(plan,battery,lane);
                 for(int p=0;p<plan.guns.Length;p++)
                     Verify(Mathf.Abs(rig.Travel(p)-(p==i ? .71f : 0))<.01f,"separate carriage "+plan.key);
+                var motion=rig.Rolling(i);
+                float roll=-.71f/(GunLoading.Radius*plan.guns[i].scale);
+                Verify(Mathf.Abs(motion.x-Mathf.Cos(roll))<.001f && Mathf.Abs(motion.y-Mathf.Sin(roll))<.001f &&
+                    Mathf.Abs(motion.z-motion.w)>.001f,"trucks roll as the line tightens "+plan.key);
                 gun.Remaining=0;
                 rig.Battery(plan,battery,lane);
-                Verify(rig.Travel(i)==0,"run out "+plan.key);
+                Verify(rig.Travel(i)==0 && rig.Rolling(i)==new Vector4(1,0,0,0),"run out "+plan.key);
             }
             float min=100;
             for(int k=0;k<96;k++)

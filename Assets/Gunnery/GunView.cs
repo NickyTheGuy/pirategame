@@ -1163,10 +1163,11 @@ namespace PirateGame.Gunnery
                     gun.rammer.localPosition=head+axis*Vector3.forward*(GunLoading.RodLength*.5f);
                 }
             }
-            if(!british) gun.tackle.Move(travel,yaw);
+            var snap=GunLoading.Snap(t);
+            if(!british) gun.tackle.Move(travel,yaw,snap);
             else
             {
-                gun.trucks.Move(travel,yaw);
+                gun.trucks.Move(travel,yaw,0,snap);
                 gun.tackles.Move(travel,yaw,Mathf.DeltaAngle(gun.pivot.localEulerAngles.x,-4));
             }
         }
