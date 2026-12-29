@@ -277,6 +277,39 @@ namespace PirateGame.Shipwright
         internal static Texture HandSkin(int face) =>
             Template.GetComponent<CrewWardrobe>().portraits[face].GetTexture("_BaseMap");
 
+        // Share one finish per imported material across every sailor on
+        // deck. Only the spawned wardrobe changes, never the source assets
+        // or the portrait renderer used in the inventory.
+        static readonly Dictionary<Material,Material> fabrics=new();
+        static Shader watch;
+        static Material DeckMaterial(Material source)
+        {
+            if(!source || source.shader==watch) return source;
+            if(fabrics.TryGetValue(source,out var material) && material) return material;
+            if(!source.HasProperty("_BaseMap") || source.shader.name!="Universal Render Pipeline/Lit") return source;
+            material=new Material(watch) {name=source.name, hideFlags=HideFlags.HideAndDontSave};
+            material.CopyPropertiesFromMaterial(source);
+            material.shaderKeywords=null;
+            if(source.IsKeywordEnabled("_NORMALMAP"))
+                material.EnableKeyword(source.IsKeywordEnabled("_OCCLUSIONMAP") ? "_CREW_LINEN" : "_NAVAL_WOOL");
+            fabrics[source]=material;
+            return material;
+        }
+
+        void DeckMaterials(bool patrol)
+        {
+            if(!watch) watch=Resources.Load<Shader>("WatchCloth");
+            if(!watch || !watch.isSupported) return;
+            foreach(var part in Parts.Values) part.sharedMaterial=DeckMaterial(part.sharedMaterial);
+            var skin=clothes.portraits;
+            for(int i=0;i<skin.Length;i++) skin[i]=DeckMaterial(skin[i]);
+            clothes.maleSkin=DeckMaterial(clothes.maleSkin);
+            clothes.femaleSkin=DeckMaterial(clothes.femaleSkin);
+            if(!patrol) return;
+            var uniform=GetComponent<PG.Enemy1710.EnemyOutfit>();
+            foreach(var issue in uniform.roster.outfits) issue.cloth=DeckMaterial(issue.cloth);
+        }
+
         static GameObject fleetTemplate;
         static JackalRig Spawn(bool patrol=false)
         {
@@ -306,6 +339,7 @@ namespace PirateGame.Shipwright
         internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent,bool patrol=false)
         {
             var rig=Spawn(patrol);
+            rig.DeckMaterials(patrol);
             rig.transform.SetParent(parent,false);
             rig.Bind(driver);
             if(patrol)

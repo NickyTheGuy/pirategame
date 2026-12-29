@@ -102,21 +102,29 @@ namespace PirateGame.Gunnery
             for(int i=0;i<points.Count;i++)
             {
                 var p=points[i];
-                float fresh=Mathf.Sqrt(1-(Time.time-p.time)/TrailSeconds);
-                var motion=points[Mathf.Min(i+1,points.Count-1)].tip-points[Mathf.Max(0,i-1)].tip;
+                var next=points[Mathf.Min(i+1,points.Count-1)];
+                var previous=points[Mathf.Max(0,i-1)];
+                var motion=next.tip-previous.tip;
+                // The streak is a brief reflection on a moving edge. Allow a
+                // fast cut to read across a busy deck, but keep an opponent's
+                // face and sword visible through it even at arm's length.
+                float age=Mathf.Clamp01(1-(Time.time-p.time)/TrailSeconds);
+                float speed=motion.magnitude/Mathf.Max(.001f,next.time-previous.time);
+                float fast=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,4.2f,speed));
+                float fresh=age*age*(.08f+.92f*fast);
                 var side=Vector3.Cross(p.tip-eye,motion).normalized;
                 if(Vector3.Dot(side,i>0 ? last : -p.axis)<0) side=-side;
                 last=side;
                 // The tip stays on the bright seam. Widen the translucent part
                 // along the steel on cuts, across the point on a straight jab.
-                var width=side*(jab ? .085f : .115f)*fresh;
-                var inner=jab ? width : width-p.axis*(.43f*fresh);
+                var width=side*(jab ? .028f : .038f)*age;
+                var inner=jab ? width : width-p.axis*(.31f*age);
                 int n=vertices.Count;
                 Edge(p.tip-width,1,0);
-                Edge(p.tip-width*.15f,.27f,.54f*fresh);
-                Edge(p.tip,0,fresh);
-                Edge(p.tip+width*.21f,.14f,.88f*fresh);
-                Edge(p.tip+inner*.44f,.36f,.49f*fresh);
+                Edge(p.tip-width*.16f,.24f,.13f*fresh);
+                Edge(p.tip,0,.42f*fresh);
+                Edge(p.tip+width*.19f,.1f,.27f*fresh);
+                Edge(p.tip+inner*.44f,.4f,.104f*fresh);
                 Edge(p.tip+inner,1,0);
                 if(i==0) continue;
                 TrailSegments++;
@@ -132,27 +140,38 @@ namespace PirateGame.Gunnery
         {
             vertices.Add(point);
             uv.Add(new(distance,0,0));
-            colors.Add(new(1.6f-2*distance,2.05f-1.7f*distance,2.55f,opacity));
+            colors.Add(new(1.42f-.81f*distance,1.64f-.94f*distance,1.92f-.94f*distance,opacity));
         }
 
         void Flash(Vector3 at,float age,float life,bool parry,int key,Quaternion facing)
         {
             float size=parry ? 1.22f : 1;
-            float flash=Mathf.Clamp01(1-age/.085f);
-            Puff(at,.123f*size,Amber,.72f*flash,0);
-            Puff(at,.047f*size,Hot,flash,0);
-            for(int i=0;i<(parry ? 18 : 12);i++)
+            float flash=Mathf.Clamp01(1-age/.063f);
+            var glow=new Color(3.5f,.61f,.08f);
+            var tangent=facing*new Vector3(.82f,.56f,0);
+            if(flash>0)
+            {
+                Puff(at,.119f*size,glow,.45f*flash,0);
+                Streak(at,tangent*(.157f*size),.009f*size,Hot,.9f*flash,0);
+                Puff(at,.034f*size,Hot,flash,0);
+            }
+            // Two glancing fans of filings fall away from the crossing blades.
+            // A clean parry throws a longer, brighter shower.
+            for(int i=0;i<(parry ? 24 : 15);i++)
             {
                 int j=i+key;
-                float burn=1-age/(life*(.55f+.45f*Rand(j+30)));
+                float burn=1-age/(life*(.48f+.52f*Rand(j+30)));
                 if(burn<=0) continue;
-                float angle=i*2.4f+Rand(j)*.84f;
-                var along=facing*new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),Rand(j+80)-.5f);
-                var velocity=along*(1.15f+2.1f*Rand(j+50))+Vector3.up*.5f;
-                var point=at+velocity*(age+.009f)+Vector3.down*(age*age*4.905f);
-                var tail=(velocity-Vector3.up*(9.81f*age))*(.016f*burn);
-                Streak(point,tail,.009f*size,Amber,burn*.72f,0);
-                Streak(point+tail*.28f,tail*.8f,.0034f*size,Color.Lerp(Amber,Hot,burn),Mathf.Min(1,3*burn));
+                float angle=(i%3==1 ? 3.71f : .57f)+(Rand(j)-.5f)*(i%3==2 ? 5.1f : 1.17f);
+                var along=facing*new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),.69f*(Rand(j+80)-.5f));
+                var velocity=along*((.97f+3.37f*Rand(j+50))*size)+Vector3.up*.49f;
+                float time=(1-Mathf.Exp(-3.3f*(age+.004f)))/3.3f;
+                var point=at+velocity*time+Vector3.down*(age*age*4.905f);
+                var tail=(velocity*(1-3.3f*time)-Vector3.up*(9.81f*age))*(.008f+.006f*burn);
+                float width=(.0011f+.0017f*Rand(j+140))*size;
+                Streak(point-tail*.3f,tail*1.28f,width*2.61f,glow,burn*.69f,0);
+                Streak(point,tail,width,Color.Lerp(glow,Hot,burn),Mathf.Min(1,3.7f*burn));
+                if(i<8) Puff(point+tail,2.4f*width,Hot,burn*.76f,0);
             }
         }
     }

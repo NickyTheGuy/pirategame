@@ -42,6 +42,7 @@ Shader "PirateGame/CrewWear"
 
             #include "TrialCloth.hlsl"
             #include "../HandSkin.hlsl"
+            #include "../../Resources/Volley.hlsl"
             // Keep the same URP surface, lights and shadowing. The contact
             // term comes with the skinned vertices, with no extra texture.
             void CrewVertex(Attributes vertex, half4 shade : COLOR, half4 region : TEXCOORD3,
@@ -78,6 +79,7 @@ Shader "PirateGame/CrewWear"
                     colour.rgb*=HandAlbedo(detail)/max(.015h,detail*_BaseColor.rgb);
                 }
                 colour.rgb=TrialColour(colour.rgb,cloth)*contact;
+                colour.rgb+=DeckSpill(data.positionWS,normalize(data.normalWS),colour.rgb);
             }
             ENDHLSL
         }

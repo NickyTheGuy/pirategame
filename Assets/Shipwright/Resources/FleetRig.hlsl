@@ -57,11 +57,11 @@ half3 Gouges(half3 wood,float3 p)
         float radial=length(delta*float3(1,1.56,.91));
         float crack=abs(across+.025*sin(9*along+i))+.21*abs(along);
         float depth=abs(hit.x)<.85 ? abs(delta.z) : abs(delta.x);
-        float feather=1-smoothstep(.11,.42,depth);
-        float cut=min(radial,crack+.069+.56*depth)/abs(hit.w);
+        float feather=(1-smoothstep(.11,.42,depth))*(1-smoothstep(.61,1.01,abs(along)+.12*grain));
+        float cut=min(radial,crack+.069+.56*depth)/max(.1,abs(hit.w));
         float cavity=1-smoothstep(.112,.215,cut-.085*extent);
         float saw=1-smoothstep(.18,.38,cut-.073*grain);
-        float stain=1-smoothstep(.23,.67,radial+.081*grain);
+        float stain=1-smoothstep(.23,.65,radial+.081*grain);
         if(hit.w<0)
         {
             wood*=1-.33*stain;
