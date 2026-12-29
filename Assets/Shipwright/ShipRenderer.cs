@@ -55,7 +55,8 @@ namespace PirateGame.Shipwright
                 for (int i=0;i<mats.Length;i++)
                 {
                     var mat=mats[i];
-                    var finishPaint=ShipFinish.IsGun(r.name) ? null : finish.Paint(mat.name);
+                    var finishPaint=ShipFinish.IsGun(r.name) ? null :
+                        finish.Paint(r.name=="Weather deck - hatch opening" ? "Deck "+mat.name : mat.name);
                     if (finishPaint)
                     {
                         p.maps[i]=finishPaint.mainTexture;

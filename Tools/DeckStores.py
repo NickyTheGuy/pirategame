@@ -208,7 +208,11 @@ def grain(size):
     wood = 216 + 13*np.sin(x*9+np.cos(y)) + 7*np.sin(x*19+2*np.sin(y))
     for f in range(26,59):
         wood += rng.uniform(1,4)*np.cos(f*x+rng.uniform(0,tau)+2*np.sin(y))
-    strand = 206 + 39*np.cos(x*3+y*9)+9*np.cos(x*10-y*31)
+    # One lengthwise repeat spans nine rope radii. Broad plies keep their
+    # rounded shoulders at deck distance while fine fibres mip away.
+    lay = 3*x + 3*y
+    strand = 151 + 83*np.sqrt(.5+.5*np.cos(lay)) - 41*np.maximum(0, -np.cos(lay))**4
+    strand += 10*np.cos(7*lay + y*3) + 6*np.sin(x*13-y*8)
     weave = 237 + 8*np.sin(y*43)+6*np.sin(x*47)+4*np.sin(x*7+y)
     values = np.stack([wood,strand,weave]) + rng.normal(0, 5, (3,size,size))
     rgba = np.full((3,size,size,4),255,np.uint8)

@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     // across a curve, retaining square joints, end caps and opposite faces.
     sealed class ShipNormals : AssetPostprocessor
     {
-        public override uint GetVersion() => 5;
+        public override uint GetVersion() => 6;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -38,6 +38,7 @@ namespace PirateGame.Shipwright
             var local=deck.inverse;
             var mesh=part.sharedMesh;
             var vertices=mesh.vertices;
+            var deckUV=part.name=="Weather deck - hatch opening" ? new Vector2[vertices.Length] : null;
             for(int i=0;i<vertices.Length;i++)
             {
                 var p=deck.MultiplyPoint3x4(vertices[i]);
@@ -72,9 +73,11 @@ namespace PirateGame.Shipwright
                     // and step noses at full thickness.
                     p.x-=side*DeckLayout.HatchInset*(x<.6f ? .5f : 1);
                 }
+                if(deckUV!=null) deckUV[i]=ShipFinishImporter.DeckUV(p);
                 vertices[i]=local.MultiplyPoint3x4(p);
             }
             mesh.vertices=vertices;
+            if(deckUV!=null) mesh.uv=deckUV;
             mesh.RecalculateBounds();
         }
 
