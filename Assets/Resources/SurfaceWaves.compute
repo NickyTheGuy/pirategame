@@ -10,8 +10,9 @@ Texture2D<float4> _Old;
 SamplerState sampler_Old;
 RWTexture2D<float4> _Next;
 float _Cell, _Step, _Acceleration;
-float4 _Grid, _Hulls[7], _Loads[7], _Sections[7], _Strikes[16], _Marks[6];
-int _Hits;
+float4 _Grid, _Hulls[7], _Loads[7], _Sections[7], _Descent[7], _Marks[6];
+float4 _Strikes[96], _Collars[192];
+int _Hits, _Bursts;
 
 Texture2DArray<float> _Planking;
 SamplerState sampler_Planking;
@@ -69,7 +70,8 @@ void Remember(uint3 id : SV_DispatchThreadID)
     [unroll] for (int i=0; i<7; ++i)
     {
         float speed = _Loads[i].x*9;
-        if (speed < .25 || _Loads[i].y <= 0) continue;
+        float sink = _Descent[i].x;
+        if ((speed < .25 || _Loads[i].y <= 0) && (sink<=0 || sink>=.73)) continue;
         float4 section = _Sections[i];
         float hullLength = 19/section.x;
         float beam = 5.7/section.y;
@@ -79,6 +81,21 @@ void Remember(uint3 id : SV_DispatchThreadID)
         float along = dot(delta,forward);
         float across = dot(delta,side)/beam;
         if (abs(along)>.5*hullLength+4 || abs(across)>1.3) continue;
+        // Escaping air breaks through progressively from the lower end
+        // and the low side. Advect this froth even after the hull is gone.
+        if(sink>0)
+        {
+            float plane=_Descent[i].y+dot(_Descent[i].zw,float2(along,across*beam));
+            float pinch=exp2(-.49*plane*plane-11*across*across);
+            float clampEnds=1-smoothstep(.38,.52,abs(along)/hullLength);
+            float turbulence=.66*pinch*clampEnds*smoothstep(0,.11,sink);
+            if(turbulence>track.x)
+            {
+                mv=turbulence*side*sign(across)*1.36;
+                track.xz=float2(turbulence,.38*turbulence);
+            }
+            if(speed<.25 || _Loads[i].y<=0) continue;
+        }
         float froude = speed * rsqrt(9.81*hullLength);
         float energy = smoothstep(.025,.42,froude)*_Loads[i].y;
 
@@ -99,6 +116,22 @@ void Remember(uint3 id : SV_DispatchThreadID)
         float stern = along+.5*hullLength;
         float ribbon = energy*exp2(-.35*stern*stern-38*across*across);
         if (ribbon>track.y) track.yw = float2(ribbon,ribbon*section.w);
+    }
+    // Radial momentum follows each impact, including shots beyond the
+    // 128 m detail grid. The crest disperses with the ordinary wake.
+    [loop] for(int j=0;j<_Bursts;j++)
+    {
+        float4 hit=_Collars[j];
+        float2 r=p-hit.xy;
+        float d2=dot(r,r);
+        if(d2>18*hit.w*hit.w) continue;
+        float mass=min(1.07,hit.z)*exp2(-.51*d2/(hit.w*hit.w));
+        if(mass>track.x)
+        {
+            mv=mass*r*rsqrt(max(.012,d2))*min(3.23,1.56+hit.z);
+            track.xz=float2(mass,mass*(.44/hit.w));
+        }
+        if(mass>track.y) track.yw=float2(mass,mass*.23);
     }
     _NewDrift[id.xy] = float4(mv,0,0);
     _Next[id.xy] = track;
@@ -128,7 +161,8 @@ void Advance(uint3 id : SV_DispatchThreadID)
     [unroll] for (int i = 0; i < 7; ++i)
     {
         float2 r = p - _Hulls[i].xy;
-        if (_Loads[i].y <= 0 || dot(r,r)*_Sections[i].x*_Sections[i].x > 190) continue;
+        float sink=_Descent[i].x;
+        if ((_Loads[i].y<=0 && (sink<=0 || sink>=.79)) || dot(r,r)*_Sections[i].x*_Sections[i].x>190) continue;
         float2 forward = normalize(_Hulls[i].zw);
         float2 side = float2(forward.y,-forward.x);
         float x = dot(side,r)*_Sections[i].y, z = dot(forward,r)*_Sections[i].x;
@@ -145,6 +179,24 @@ void Advance(uint3 id : SV_DispatchThreadID)
         float edge = abs(x)-beam;
         float hull = 1-smoothstep(.87,1.08,abs(b));
         float seam = hull * exp2(-edge*edge*3);
+        if(sink>0)
+        {
+            float plane=_Descent[i].y+dot(_Descent[i].zw,float2(dot(forward,r),dot(side,r)));
+            float flood=exp2(-.31*plane*plane)*smoothstep(.002,.09,sink);
+            float suction=smoothstep(.13,.43,sink)*(1-smoothstep(.43,.75,sink));
+            float keel=exp2(-.051*z*z-.22*x*x);
+            float well=exp2(-.42*edge*edge)*hull;
+            float band=exp2(-.68*(edge-1.1)*(edge-1.1))*hull;
+            // Opposing shoulders displace the surface, then pull the
+            // collapsing water and air back into the footprint.
+            velocity+=_Step*(flood*6.8*(band-.79*well)+suction*2.4*keel*(.44*x*x-1));
+            float tide=flood*well-suction*keel;
+            current+=side*clamp(x,-1,1)*tide*1.66;
+            current+=forward*clamp(x,-1,1)*suction*keel*1.44;
+            foam+=flood*(2.48*well+1.29*band)+.88*suction*keel;
+            churn+=flood*(4.11*well+1.68*band)+2.78*suction*keel;
+            if(_Loads[i].y<=0) continue;
+        }
         float push = exp2(-.39*(z-7.6)*(z-7.6));
         float prop = exp2(-.32*(z+9)*(z+9));
         float stern = prop * exp2(-.36*x*x);
@@ -200,6 +252,9 @@ void Advance(uint3 id : SV_DispatchThreadID)
     {
         float2 offset = p - _Strikes[j].xy;
         float d2 = dot(offset,offset);
+        float span = _Strikes[j].w;
+        if(d2>12*span*span) continue;
+        d2/=span*span;
         float impulse = _Strikes[j].z;
         // Expel a collar around the cavity. The returning wave closes the crater.
         velocity += impulse * (3.8*exp2(-1.5*d2) - 12.6*exp2(-5*d2));

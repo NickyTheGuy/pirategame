@@ -175,9 +175,9 @@ namespace PirateGame
             StartCoroutine(LaunchDisplays());
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = waterLayer;
-            waves = new SurfaceWaves(ocean);
-            fleetWater = new FleetWater(ocean);
             wreckage=new LooseTimber(transform);
+            waves = new SurfaceWaves(ocean,wreckage);
+            fleetWater = new FleetWater(ocean);
             reflection = new SeaReflection(camera, ocean);
             for (int i = 0; i < spray.Length; i++)
             {
@@ -422,12 +422,12 @@ namespace PirateGame
             var player=HullWaterline.Player(session.Vessel,WaterlineOffset);
             int slice=FleetWater.Player(session.PirateTier);
             if(simulate)
-                wreckage.Observe(0,session.PirateTier,session.Hull,new Pose(sea.Origin,sea.Rotation),sea.Velocity,sea.Time);
+                wreckage.Observe(0,session.PirateTier,session.Hull,new Pose(sea.Origin,sea.Rotation),sea.Velocity,sea.Time,state.Foundering>0);
             if (state.Foundering<=0)
                 fleetWater.Add(Vector3.zero,Quaternion.identity,player,slice,state.Speed);
             if (simulate)
                 waves.Hull(0,new Pose(sea.Origin,sea.Rotation),player,state.Speed,
-                    Mathf.Clamp01(1-3*state.Foundering),sea,viewer,spray[0],fleetWater.Section(slice));
+                    state.Foundering,sea,viewer,spray[0],fleetWater.Section(slice));
 
             var inverse=Quaternion.Inverse(sea.Rotation);
             for (int i=0;i<session.Range.Brigs.Length;i++)
@@ -440,12 +440,12 @@ namespace PirateGame
                 var centre=sea.ToDeck(pose.position);
                 if(simulate)
                     wreckage.Observe(i+1,brig.Code,session.Range.Timber(i),pose,
-                        pose.rotation*Vector3.forward*speed,sea.Time);
+                        pose.rotation*Vector3.forward*speed,sea.Time,!afloat);
                 slice=FleetWater.Navy(brig);
                 if (afloat && session.ShowingDeck && centre.sqrMagnitude<400*400)
                     fleetWater.Add(centre,inverse*pose.rotation,shape,slice,speed);
                 if (simulate)
-                    waves.Hull(i+1,pose,shape,speed,Mathf.Clamp01(1-(sea.Time-brig.FounderedAt)/3),
+                    waves.Hull(i+1,pose,shape,speed,Mathf.Clamp01((sea.Time-brig.FounderedAt)/PatrolBrig.SinkSeconds),
                         sea,viewer,spray[i+1],fleetWater.Section(slice));
             }
             wreckage.Draw(sea,this,simulate && session.ShowingDeck);

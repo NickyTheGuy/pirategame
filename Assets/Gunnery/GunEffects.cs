@@ -191,7 +191,7 @@ namespace PirateGame.Gunnery
         float lastSample = -1, distanceRun;
         Vector3 previousCentre;
         internal Vector2 BowSpray(Transform camera, Ocean.Frame sea, Pose hull, HullWaterline shape, float speed,
-            FleetWater.Profile profile)
+            FleetWater.Profile profile,float sinking,SurfaceWaves waves,bool aboard)
         {
             float dt = sea.Time - lastSample;
             bool reset = lastSample < 0 || dt < 0 || dt > .25f ||
@@ -203,11 +203,12 @@ namespace PirateGame.Gunnery
             vertices.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
             right = camera.right;
             up = camera.up;
-            bool cutting = speed > .25f || shape.PlayerDeck;
+            bool cutting = speed > .25f || (aboard && sinking<=0);
             var join = cutting ? BowProfile(hull,shape,sea.Time,profile) : default;
             seawater=Brine;
             float port = Shoulder(ref portBow, -1);
             float starboard = Shoulder(ref starboardBow, 1);
+            if(sinking>0 || plunge!=null) Foundering(hull,shape,profile,sea,sinking,waves,reset);
             seawater=0;
             if (washCount > 0) DeckSpray(shape, sea.Time);
             Upload();
@@ -227,7 +228,7 @@ namespace PirateGame.Gunnery
                 if (cutting) Cut(hull, shape, sign, sea, speed, entry,profile,join);
                 if (speed > 1.5f)
                 {
-                    if (shape.PlayerDeck && side.Rate > 1f && sea.Time - side.Overtop > .91f)
+                    if (aboard && sinking<=0 && side.Rate > 1f && sea.Time - side.Overtop > .91f)
                     {
                         // A portion of the incoming velocity head can reach the rail.
                         float rise = (speed*speed*.36f + side.Rate*side.Rate*.82f) / 19.62f;

@@ -29,6 +29,7 @@ namespace PirateGame.Shipwright
             internal int code;
             internal int[] hits;
             internal float last;
+            internal bool sinking;
         }
 
         readonly Watch[] watches=new Watch[1+PatrolBrig.Count];
@@ -59,12 +60,13 @@ namespace PirateGame.Shipwright
 
         // New boats and late joins acquire old scars, never a replay of
         // their whole battle. Changing crew can resend the full history.
-        internal void Observe(int slot,int code,HullDamage hull,Pose pose,Vector3 velocity,float now)
+        internal void Observe(int slot,int code,HullDamage hull,Pose pose,Vector3 velocity,float now,bool sinking)
         {
             ref var watch=ref watches[slot];
             bool reset=watch.hull==null || code!=watch.code || now<watch.last ||
                 watch.hull!=hull && (slot==0 || watch.revision!=0 || hull.Cuts.Count==0);
             watch.pose=pose;
+            watch.sinking=sinking;
             bool fresh=now-watch.last<.45f && !reset;
             watch.last=now;
             if(watch.hull==hull && watch.revision==hull.Revision && !reset) return;
@@ -134,6 +136,37 @@ namespace PirateGame.Shipwright
             live=true;
         }
 
+        // Rail caps and loose boards surface separately as the deck floods.
+        // They remain in sea space even if the old hull has been replaced.
+        internal void FloatFree(Vector3 p,Vector3 outward,float now,int slice,int seed)
+        {
+            uint state=(uint)(seed*3911+slice*1973+113);
+            float Pick()
+            {
+                state=unchecked(1664525*state+1013904223);
+                return (state>>8)*(1f/16777216);
+            }
+            int amount=1+(int)(Pick()*2.33f);
+            for(int k=0;k<amount;k++)
+            {
+                float length=k==0 ? .38f+.62f*Pick() : .13f+.31f*Pick();
+                float angle=Pick()*360;
+                var radial=Quaternion.Euler(0,angle,0)*Vector3.forward;
+                pieces[next++]=new Board
+                {
+                    ship=-1,birth=now,wet=now,half=length,
+                    width=.045f+.046f*Pick(),thickness=.017f+.023f*Pick(),
+                    p=p+radial*(.32f+.49f*Pick()),
+                    v=outward*(1.03f+Pick())+radial*(1+Pick()*2.14f),
+                    q=Quaternion.Euler(41*Pick()-20,angle,15*Pick()),
+                    colour=k==0 ? Pigment(slice>=18 ? 0 : 1,
+                        slice>=18 ? slice-17 : slice<9 ? slice+1 : slice+2) : k==1 ? Ash : Oak
+                };
+                if(next>=Capacity) next=0;
+            }
+            live=true;
+        }
+
         static Quaternion Flat(Quaternion q)
         {
             var v=q*Vector3.forward;
@@ -196,6 +229,19 @@ namespace PirateGame.Shipwright
                 ref var b=ref pieces[i];
                 if(b.half<=0) continue;
                 if(sea.Time<b.birth-.1f) { b=default;continue; }
+                if(b.aboard && watches[b.ship].sinking)
+                {
+                    var boat=watches[b.ship].pose;
+                    var at=boat.position+boat.rotation*b.p;
+                    if(at.y<=Ocean.Level+Ocean.Rise(at,sea.Time))
+                    {
+                        b.aboard=b.asleep=false;
+                        b.birth=b.wet=sea.Time;
+                        b.p=at;
+                        b.q=boat.rotation*b.q;
+                        b.v=Vector3.ProjectOnPlane(boat.rotation*b.v,Vector3.up);
+                    }
+                }
                 Step(ref b,Mathf.Min(dt,sea.Time-b.birth),sea.Time,owner);
                 if(b.half<=0) continue;
                 live=true;
