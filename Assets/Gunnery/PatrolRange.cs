@@ -627,8 +627,16 @@ namespace PirateGame.Gunnery
             readonly Vector4[] limits = new Vector4[PatrolBrig.Count];
             const int Slots=512;
             struct Sample { internal int Search; internal float Time; internal Pose Pose; }
-            readonly Sample[][] samples=new Sample[PatrolBrig.Count][];
-            readonly Sample[][] planes=new Sample[PatrolBrig.Count][];
+            struct Frame
+            {
+                internal int Search;
+                internal float Time;
+                internal Vector3 Centre, Up;
+                internal Quaternion Inverse;
+                internal Vector3 Local(Vector3 point) => Inverse*(point-Centre);
+            }
+            readonly Frame[][] samples=new Frame[PatrolBrig.Count][];
+            readonly Frame[][] planes=new Frame[PatrolBrig.Count][];
             readonly Bounds[] limits3D=new Bounds[PatrolBrig.Count];
             readonly Sample[][] lead=new Sample[PatrolBrig.Count][];
             int search;
@@ -647,31 +655,31 @@ namespace PirateGame.Gunnery
                 }
             }
 
-            Pose Read(Sample[][] bank,int slot,int key,float time,bool reserve)
+            Frame Read(int slot,float time,bool reserve)
             {
-                // The bucket only selects a cache entry. A different time,
-                // even by one bit, is a miss.
-                var row=bank[slot]??=new Sample[Slots];
-                ref var s=ref row[key & (Slots-1)];
+                // Most segments are 4 or 20 ms long. Share the inverse frame
+                // between the end of one segment and the start of the next,
+                // as well as simultaneous shots. A bucket is never a time test.
+                var bank=reserve ? samples : planes;
+                var row=bank[slot]??=new Frame[Slots];
+                ref var s=ref row[Mathf.RoundToInt(time*250f) & (Slots-1)];
                 if(s.Search!=search || s.Time!=time)
                 {
-                    s.Pose=range.Brigs[slot].Attitude(time,reserve);
+                    var pose=range.Brigs[slot].Attitude(time,reserve);
+                    s.Centre=pose.position;
+                    s.Inverse=Quaternion.Inverse(pose.rotation);
+                    if(!reserve) s.Up=s.Inverse*Vector3.up;
                     s.Time=time;
                     s.Search=search;
                 }
-                return s.Pose;
+                return s;
             }
-
-            // Most segments are 4 or 20 ms long.
-            internal Pose At(int slot,float time) =>
-                Read(samples,slot,Mathf.RoundToInt(time*250f),time,true);
-            Pose Plane(int slot,float time) =>
-                Read(planes,slot,Mathf.RoundToInt(time*250f),time,false);
+            internal Vector3 Local(int slot,float time,Vector3 point) => Read(slot,time,true).Local(point);
 
             // A single watch can try thousands of slightly different flight
             // times. Share a finely sampled track for provisional sighting
             // only. The preview sweep and the live ball both use exact poses.
-            const int SamplesPerSecond=32;
+            const int SamplesPerSecond=16;
             internal Pose Lead(int slot,float time)
             {
                 float phase=time*SamplesPerSecond;
@@ -684,8 +692,15 @@ namespace PirateGame.Gunnery
                     Quaternion.LerpUnclamped(a.rotation,b.rotation,t));
             }
 
-            Pose Knot(int slot,int step) =>
-                Read(lead,slot,step,step*(1f/SamplesPerSecond),true);
+            Pose Knot(int slot,int step)
+            {
+                var row=lead[slot]??=new Sample[Slots];
+                ref var s=ref row[step & (Slots-1)];
+                float time=step*(1f/SamplesPerSecond);
+                if(s.Search!=search || s.Time!=time)
+                    s=new Sample { Pose=range.Brigs[slot].At(time), Time=time, Search=search };
+                return s.Pose;
+            }
 
             // Sweeps use local endpoints on a pitching and rolling ship.
             // Without reserve buoyancy they can only be too high. A segment
@@ -697,15 +712,13 @@ namespace PirateGame.Gunnery
                 if(range.Ships[slot]==null) return false;
                 Gather(slot);
                 var bounds=limits3D[slot];
-                var first=Plane(slot,start);
-                var last=Plane(slot,end);
-                var ia=Quaternion.Inverse(first.rotation);
-                var ib=Quaternion.Inverse(last.rotation);
-                var up=ia*Vector3.up;
-                var other=ib*Vector3.up;
+                var first=Read(slot,start,false);
+                var last=Read(slot,end,false);
+                var up=first.Up;
+                var other=last.Up;
                 if(up.y<.5f || other.y<.5f) return false;
-                var u=ia*(a-first.position);
-                var v=ib*(b-last.position);
+                var u=first.Local(a);
+                var v=last.Local(b);
                 var min=bounds.min;
                 var max=bounds.max;
                 float drop=Mathf.Max(u.y,v.y)-min.y;
@@ -784,8 +797,8 @@ namespace PirateGame.Gunnery
                 Vector3 d = a - brig.Centre(start);
                 if (d.x*d.x + d.z*d.z > (brig.Plan!=null ? 52*52 : 29*29) || !brig.Visible(start)) continue;
                 if (trial!=null && brig.Plan!=null && trial.Outside(i,a,b,start,end)) continue;
-                var from = Local(trial==null ? brig.At(start) : trial.At(i,start), a);
-                var delta = Local(trial==null ? brig.At(end) : trial.At(i,end), b) - from;
+                var from = trial==null ? Local(brig.At(start),a) : trial.Local(i,start,a);
+                var delta = (trial==null ? Local(brig.At(end),b) : trial.Local(i,end,b)) - from;
                 float distance = delta.magnitude;
                 if (distance < .00001f) continue;
                 var direction = delta / distance;
