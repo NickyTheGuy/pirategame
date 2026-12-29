@@ -197,6 +197,8 @@ public sealed class CrewWardrobe : MonoBehaviour {
         TuckInnerLayers();
         meshes["Underlayer"].enabled=(mask&16)==0;
         meshes["BaseTop"].enabled=Fit>0 && (mask&1)==0;
+        // Different outfits can cover the same skin. Notify before the mask shortcut.
+        if(TryGetComponent<GarmentFlex>(out var flex))flex.OutfitChanged();
         int layer=(meshes["BaseTop"].enabled?2:0)|(meshes["Underlayer"].enabled?1:0);
         if(Mask==mask&&lastBase==layer)return;
         lastBase=layer;

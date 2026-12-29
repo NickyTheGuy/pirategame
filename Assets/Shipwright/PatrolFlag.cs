@@ -100,16 +100,25 @@ namespace PirateGame.Shipwright
         {
             // Update in place. Share the correction unless the first end is pinned.
             for (int pass=0;pass<passes;pass++)
-            foreach (var link in links)
+            for (int i=0;i<links.Length;i++)
             {
+                ref readonly var link=ref links[i];
                 ref var a=ref cloth[link.A];
                 ref var b=ref cloth[link.B];
+                // This is the inner loop for every flag on both fleets.
+                // Compute one correction for both endpoints. Preserve the
+                // original correction order and half-pull on free links.
                 var delta=b-a;
                 float distance=delta.magnitude;
                 if (distance<.0001f) continue;
                 var pull=delta*(1-link.Length/distance);
-                if (link.Pinned) b-=pull;
-                else { a+=pull*.5f; b-=pull*.5f; }
+                float x=pull.x, y=pull.y, z=pull.z;
+                if (!link.Pinned)
+                {
+                    x*=.5f; y*=.5f; z*=.5f;
+                    a.x+=x; a.y+=y; a.z+=z;
+                }
+                b.x-=x; b.y-=y; b.z-=z;
             }
         }
 
@@ -124,12 +133,13 @@ namespace PirateGame.Shipwright
                 pattern.CopyTo(last,0);
             }
             if (!first && now-time<Step) return false;
-            var delta=Quaternion.Inverse(rotation)*previous;
+            var inverse=Quaternion.Inverse(rotation);
+            var delta=inverse*previous;
             previous=rotation;
-            var wind=Quaternion.Inverse(rotation)*SeaWind.Current.Velocity-Vector3.forward*speed;
+            var wind=inverse*SeaWind.Current.Velocity-Vector3.forward*speed;
             float flutter = Mathf.Clamp01(wind.magnitude / 8);
             var across=Vector3.Cross(Vector3.up,wind).normalized;
-            var down=Quaternion.Inverse(rotation)*Vector3.down;
+            var down=inverse*Vector3.down;
             // A long model load can reset the clock. Always resolve one step
             // immediately, even if subtracting Step would round the interval down.
             while (first || now-time>=Step)

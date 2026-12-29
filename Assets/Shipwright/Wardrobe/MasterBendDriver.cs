@@ -46,21 +46,28 @@ public sealed class MasterBendDriver : MonoBehaviour
 
     // Raising the shortest local rotation to a fraction also handles the
     // small-angle range without switching to a linear interpolation.
-    static Quaternion Fractional(Quaternion q, float f)
-    {
-        float r = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z);
-        if (r < 1e-8f) return Quaternion.identity;
-        float half = Mathf.Atan2(r, Mathf.Abs(q.w)) * f;
-        float k = Mathf.Sign(q.w) * Mathf.Sin(half) / r;
-        return new Quaternion(q.x * k, q.y * k, q.z * k, Mathf.Cos(half));
-    }
-
     void LateUpdate()
     {
-        foreach (var j in joints)
+        // Awake adds three helpers per source. Read each leg rotation once.
+        for (int i = 0; i < joints.Count; i += 3)
         {
-            var delta = Quaternion.Inverse(j.SourceBind) * j.Source.localRotation;
-            j.Helper.localRotation = j.HelperBind * Fractional(delta, j.Fraction);
+            var source = joints[i];
+            var q = Quaternion.Inverse(source.SourceBind) * source.Source.localRotation;
+            float r = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z);
+            float angle = Mathf.Atan2(r, Mathf.Abs(q.w));
+            for (int k = i; k < i + 3; k++)
+            {
+                var j = joints[k];
+                if (r < 1e-8f)
+                {
+                    j.Helper.localRotation = j.HelperBind;
+                    continue;
+                }
+                float half = angle * j.Fraction;
+                float scale = Mathf.Sign(q.w) * Mathf.Sin(half) / r;
+                j.Helper.localRotation = j.HelperBind *
+                    new Quaternion(q.x * scale, q.y * scale, q.z * scale, Mathf.Cos(half));
+            }
         }
         Passes++;
         LastFrame = Time.frameCount;

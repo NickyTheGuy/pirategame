@@ -85,6 +85,33 @@ namespace PirateGame.Shipwright
     // animation phase. Copy only nearby faces with their original bone weights.
     internal sealed class ShotWound : MonoBehaviour
     {
+        // Wounds are built synchronously on the main thread. Share temporary
+        // geometry buffers across the fleet. Each scar keeps its own patch.
+        sealed class Projection
+        {
+            internal readonly List<Vector3> vertices=new(), pos=new(), uv=new();
+            internal readonly List<BoneWeight> weights=new(), skin=new();
+            internal readonly List<int> faces=new(), indices=new();
+            internal Vector3[] points=System.Array.Empty<Vector3>();
+            internal int[] remap=System.Array.Empty<int>();
+
+            internal void Read(Mesh mesh)
+            {
+                mesh.GetVertices(vertices);
+                mesh.GetBoneWeights(weights);
+                if(mesh.subMeshCount==1) mesh.GetTriangles(faces,0);
+                else { faces.Clear(); faces.AddRange(mesh.triangles); }
+                if(points.Length<vertices.Count)
+                {
+                    points=new Vector3[vertices.Count];
+                    remap=new int[vertices.Count];
+                }
+                else System.Array.Clear(remap,0,vertices.Count);
+                pos.Clear(); uv.Clear(); skin.Clear(); indices.Clear();
+            }
+        }
+        static readonly Projection scratch=new();
+
         Mesh patch;
         Material blood;
         SkinnedMeshRenderer coat;
@@ -156,18 +183,19 @@ namespace PirateGame.Shipwright
                 coat.localBounds=source.localBounds;
             }
             patch.Clear();
-            var vertices=mesh.vertices;
-            var weights=mesh.boneWeights;
-            var faces=mesh.triangles;
+            scratch.Read(mesh);
+            var vertices=scratch.vertices;
+            var weights=scratch.weights;
+            var faces=scratch.faces;
             var local=Matrix4x4.Scale(root.localScale)*root.worldToLocalMatrix*source.transform.localToWorldMatrix;
             var projection=Quaternion.Inverse(Quaternion.LookRotation(mark.Outward));
-            var points=new Vector3[vertices.Length];
-            for(int i=0;i<points.Length;i++)
+            var points=scratch.points;
+            for(int i=0;i<vertices.Count;i++)
                 points[i]=projection*(local.MultiplyPoint3x4(vertices[i])-mark.Centre);
 
             float best=float.MaxValue;
             var centre=Vector3.zero;
-            for(int i=0;i<faces.Length;i+=3)
+            for(int i=0;i<faces.Count;i+=3)
             {
                 var a=points[faces[i]];
                 var b=points[faces[i+1]];
@@ -182,18 +210,22 @@ namespace PirateGame.Shipwright
             }
             // Project across seams, buttons and folds without colouring the
             // opposite side. The fragment shader trims the patch to its edge.
-            var pos=new List<Vector3>();
-            var skin=new List<BoneWeight>();
-            var uv=new List<Vector3>();
-            var indices=new List<int>();
-            var remap=new int[points.Length];
+            var pos=scratch.pos;
+            var skin=scratch.skin;
+            var uv=scratch.uv;
+            var indices=scratch.indices;
+            var remap=scratch.remap;
             var region=new Bounds(centre-Vector3.up*.045f,cut ? new Vector3(.45f,.54f,.28f) :
                 new Vector3(.26f,.36f,.28f));
-            for(int i=0;i<faces.Length;i+=3)
+            var low=region.min-Vector3.one*.001f;
+            var high=region.max+Vector3.one*.001f;
+            for(int i=0;i<faces.Count;i+=3)
             {
                 var a=points[faces[i]];
                 var b=points[faces[i+1]];
                 var c=points[faces[i+2]];
+                if((a.y<low.y && b.y<low.y && c.y<low.y) || (a.y>high.y && b.y>high.y && c.y>high.y) ||
+                   (a.x<low.x && b.x<low.x && c.x<low.x) || (a.x>high.x && b.x>high.x && c.x>high.x)) continue;
                 if(Vector3.Cross(b-a,c-a).z<=0) continue;
                 var bounds=new Bounds(a,Vector3.zero);
                 bounds.Encapsulate(b);

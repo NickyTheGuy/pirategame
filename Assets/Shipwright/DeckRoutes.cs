@@ -314,6 +314,9 @@ namespace PirateGame.Shipwright
                 planAt=frame.Time+SurveySeconds;
                 AssignGuns(battery,range,frame);
             }
+            // The enemy moves before this loop. Firing starts a projectile,
+            // but only a later physics step can change the target or its crew.
+            var trial=deck.BoardingActive ? null : range.PreviewShot();
             for(int i=0;i<team.Length;i++)
             {
                 ref var p=ref Poses[i];
@@ -364,7 +367,7 @@ namespace PirateGame.Shipwright
                     int gun=w.gun;
                     if(Travel(i,routes.posts[gun],dt)) continue;
                     w.check-=dt;
-                    WorkGun(hand,w,ref p,battery,range,frame,gun,dt);
+                    WorkGun(hand,w,ref p,battery,range,frame,gun,dt,trial);
                     continue;
                 }
                 if(w.order==Duty.Shipwright && (hull.Leaks>0 || hull.Water>0))

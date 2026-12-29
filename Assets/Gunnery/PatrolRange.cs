@@ -615,46 +615,71 @@ namespace PirateGame.Gunnery
             }
         }
 
-        // A gunner tests a complete trajectory synchronously. No sailor moves
-        // inside that call, but the hull and crouch still depend on sample time.
-        // Reset before every trial so a real shot never sees a predicted pose.
+        // One synchronous gunnery pass may try several trajectories. Sailors
+        // stay put during that pass, but hulls and crouches vary with time.
+        // Live shots always use the uncached path.
         sealed class Preview : IShotTarget
         {
             readonly PatrolRange range;
             readonly Vector3[][] bodies = new Vector3[PatrolBrig.Count][];
-            readonly Pose[] poses = new Pose[PatrolBrig.Count];
-            readonly float[] times = new float[PatrolBrig.Count];
+            readonly Vector4[] limits = new Vector4[PatrolBrig.Count];
+            const int Slots=512;
+            struct Sample { internal int Search; internal float Time; internal Pose Pose; }
+            readonly Sample[][] samples=new Sample[PatrolBrig.Count][];
+            int search;
             int sampled;
 
             internal Preview(PatrolRange range) => this.range=range;
             internal void Reset()
             {
                 sampled=0;
-                System.Array.Fill(times,float.NaN);
+                if(++search==int.MaxValue)
+                {
+                    System.Array.Clear(samples,0,samples.Length);
+                    search=1;
+                }
             }
 
             internal Pose At(int slot,float time)
             {
-                // The start of one segment is normally the end of the last.
-                if(times[slot]!=time)
+                // Most segments are 4 or 20 ms long. The bucket only selects
+                // a cache entry. A different time, even by one bit, is a miss.
+                var row=samples[slot]??=new Sample[Slots];
+                ref var s=ref row[Mathf.RoundToInt(time*250f)&(Slots-1)];
+                if(s.Search!=search || s.Time!=time)
                 {
-                    poses[slot]=range.Brigs[slot].At(time);
-                    times[slot]=time;
+                    s.Pose=range.Brigs[slot].At(time);
+                    s.Time=time;
+                    s.Search=search;
                 }
-                return poses[slot];
+                return s.Pose;
             }
 
-            internal Vector3[] Bodies(int slot)
+            internal Vector3[] Bodies(int slot,Vector3 from,float reach)
             {
                 if((sampled & (1<<slot))==0)
                 {
                     var watch=range.Watch[slot];
                     if(bodies[slot]==null || bodies[slot].Length<watch.Length)
                         bodies[slot]=new Vector3[watch.Length];
+                    var bounds=new Vector4(float.MaxValue,float.MaxValue,float.MinValue,float.MinValue);
                     for(int j=0;j<watch.Length;j++)
-                        if(watch[j].Combatant) bodies[slot][j]=range.BodyAt(watch[j]);
+                    {
+                        if(!watch[j].Combatant)continue;
+                        var feet=bodies[slot][j]=range.BodyAt(watch[j]);
+                        bounds.x=Mathf.Min(bounds.x,feet.x);
+                        bounds.y=Mathf.Min(bounds.y,feet.z);
+                        bounds.z=Mathf.Max(bounds.z,feet.x);
+                        bounds.w=Mathf.Max(bounds.w,feet.z);
+                    }
+                    limits[slot]=bounds;
                     sampled|=1<<slot;
                 }
+                // A trial enters the hull's broad phase well before it gets
+                // anywhere near a sailor. Use the same reach as the narrow test.
+                var b=limits[slot];
+                if(b.x-from.x>reach || b.y-from.z>reach || from.x-b.z>reach || from.z-b.w>reach)
+                    return System.Array.Empty<Vector3>();
                 return bodies[slot];
             }
 
@@ -710,11 +735,12 @@ namespace PirateGame.Gunnery
                 {
                     var shot = new CharacterSweep(from,delta,found || blade ? hit.distance : float.PositiveInfinity);
                     var watch = Watch[i];
-                    var bodies=trial?.Bodies(i);
                     // A segment cannot reach farther than its length plus both
                     // radii. Keep an extra centimetre for grazing contacts.
                     float reach=distance+CharacterBody.Radius+Radius+.01f;
-                    for (int j=0; j<watch.Length; j++)
+                    var bodies=trial?.Bodies(i,from,reach);
+                    int count=bodies==null ? watch.Length : Mathf.Min(watch.Length,bodies.Length);
+                    for (int j=0; j<count; j++)
                     {
                         if(!watch[j].Combatant) continue;
                         var feet=bodies==null ? BodyAt(watch[j]) : bodies[j];

@@ -50,8 +50,12 @@ namespace PirateGame
         {
             if(fight.Bridged)
             {
-                foreach(var guard in Range.Watch[fight.Ship])
+                var line=Range.Watch[fight.Ship];
+                for(int i=0;i<line.Length;i++)
+                {
+                    ref var guard=ref line[i];
                     if(guard.Combatant && CharacterBody.Blocks(from,to,crossing.Here(guard.Feet))) return true;
+                }
             }
             return CrewBlocks(id,from,to);
         }
