@@ -1,0 +1,129 @@
+// The rendered grid and the lens crossing it use the very same height,
+// including small ripples and water piled up against moving planks.
+#ifndef PIRATE_GAME_SEA_MESH
+#define PIRATE_GAME_SEA_MESH
+#include "SeaNoise.hlsl"
+float4 _Waves[4], _WindBands[5], _Voyage, _Patch;
+float4 _SeaState; // swell, displacement detail, fine normals, strength
+float4 _Air;      // downwind XZ, gale excess, cap coverage
+TEXTURE2D(_Wash);
+SAMPLER(sampler_Wash);
+float _Survey;
+#include "HullContact.hlsl"
+
+// x = rolling foam, y = shoulder lift, z = contact shadow,
+// w = fast breaking sheet. A negative x is inside intact timber.
+float4 HullContact(float3 surfaceWS, bool liftOnly)
+{
+    uint link=ShipsAt(surfaceWS);
+    float4 result = 0;
+    UNITY_LOOP while (link>=4096)
+    {
+        float2 item = HullData(link).rg;
+        uint record = (uint)item.x;
+        link = (uint)item.y;
+        float4 ship = HullData(record+3);
+        float4 p = float4(surfaceWS,1);
+        float z = dot(HullData(record+2),p);
+        float beam = dot(HullData(record),p);
+        float x = abs(beam);
+        if (abs(z)>.5*ship.y+2 || x>.5*ship.z+4) continue;
+        float y = dot(HullData(record+1),p);
+        float width=PlankingAt(ship.x,z,y);
+        if (width<=0) continue;
+        float gap = x-width;
+        if (gap<0 && !liftOnly) return float4(-1,0,0,0);
+        if (gap>3.8 || gap<-.7) continue;
+        // Build a travelling ridge just outside the real hull.
+        // At rest there is wet contact but no propulsive wash.
+        float speed = saturate(ship.w/8);
+        float station = z/ship.y;
+        // The windward side of a roll and the outside of a
+        // turn press into the swell before the opposite side.
+        float4 rates=HullData(record+4);
+        float2 ends=lerp(rates.zw,rates.xy,smoothstep(-.323,.416,station));
+        float load=lerp(ends.x,ends.y,smoothstep(-.37,.37,beam));
+        float heel=max(0,load);
+        float bow = smoothstep(.04,.39,station);
+        float drive = speed*(.29+.71*speed);
+        // Keep the phase continuous as a ship changes speed.
+        float wave = sin(z*1.83+_Voyage.z*4.24+.51*beam);
+        float pulse = sin(z*2.71+_Voyage.z*6.6-1.6*gap+beam);
+        float side = (.24+.17*speed+.11*wave)+max(0,.37-station)*speed*1.45;
+        side+=.29*heel;
+        float lateral = (gap-side)/(.29+speed*(.32+.43*bow)+.18*heel);
+        float sheet = exp2(-1.46*lateral*lateral)*(.81+.19*wave);
+        float edge = 1-smoothstep(.04,.71+.76*speed,gap);
+        float pressure = drive*bow*sheet*(.87+.13*pulse);
+        float hollow = exp2(-3.2*(gap-1.53)*(gap-1.53));
+        float lift = pressure*(.32+.013*ship.z)+drive*(.096*edge-.112*hollow);
+        lift += .037*(1-drive)*edge*pulse;
+        lift+=load*(.096*edge+.165*sheet-.079*hollow);
+        float kick=heel*(.27*edge+.36*sheet)*(.73+.27*pulse);
+        result.y += lift;
+        result.z = max(result.z,edge);
+        result.x=max(result.x,edge*(.24+.24*speed)+sheet*(.095+.29*speed)*(.53+.47*bow)+kick);
+        result.w=max(result.w,pressure+kick*.41);
+    }
+    return result;
+}
+
+// The local solver follows the ship. Fade its contribution over
+// the outer 32 metres, before any side of the square simulation ends.
+float patchWeight(float2 uv)
+{
+    return 1-smoothstep(.24,.49,length(uv-.5));
+}
+
+float SeaVertex(float3 pos,float2 xz,float radius,inout float3 swell,out float3 surface)
+{
+    float rise = 0;
+    [unroll] for (int i=0; i<4; i++)
+    {
+        float4 w = _Waves[i];
+        w.w *= _SeaState.x;
+        float s,c;
+        sincos(dot(w.xy,xz) + w.z*_Voyage.z,s,c);
+        rise += w.w*s;
+        swell.xy += w.xy*(w.w*c);
+        swell.z += w.w*s*length(w.xy)*.48;
+    }
+    // The same domain warp as Ocean.Height. Apply its chain rule
+    // to the slopes so the highlights stay attached to the lips.
+    float2 bend = float2(1.21,-.86);
+    float3 h = 0;
+    [unroll] for (int j=0; j<5; j++)
+    {
+        float reach = 138 - j*25;
+        UNITY_BRANCH if (radius >= reach) continue;
+        float4 band = _WindBands[j];
+        float2 drift = float2(_Voyage.z*band.z + 3.73*j,8.13*j+.49);
+        uint seed = (uint)(j+1)*0x9e3779b9u;
+        float3 layer = WindProfile(SeaBand(xz + bend*h.x,band.xy,.58,drift,seed),j)*band.w;
+        layer *= 1-smoothstep(reach*.57,reach,radius);
+        layer.yz += h.yz*dot(layer.yz,bend);
+        h += layer;
+        swell.z += _SeaState.y * layer.x * length(band.xy) * 2.35;
+    }
+    // Scale after the domain warp so a gust does not move
+    // existing crests sideways. Match Ocean.Height.
+    rise += _SeaState.y * (h.x + .63*h.x*h.x - .031);
+    swell.xy += _SeaState.y * h.yz*(1 + 1.26*h.x);
+    swell.z += _SeaState.y * .26*h.x;
+    float2 uv = .5 + (xz - _Patch.xy) * _Patch.z;
+    float lift = SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv,0).x;
+    // Keep the far survey mesh planar. A crest on the final dense row
+    // otherwise turns into a kilometre-long ridge at altitude.
+    float relief = 1 - _Survey * smoothstep(110,250,radius);
+    lift *= patchWeight(uv) * rsqrt(1+lift*lift/(.24*.24));
+    pos.y = _Voyage.w + relief * (rise + lift);
+    float shoulder = 0;
+    UNITY_BRANCH if (radius < 105 && _Survey<.5)
+    {
+        shoulder = HullContact(TransformObjectToWorld(pos),true).y*(1-smoothstep(65,105,radius));
+        pos.y += shoulder;
+    }
+    surface = float3(xz, rise+shoulder);
+    return pos.y;
+}
+#endif

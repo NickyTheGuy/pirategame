@@ -16,6 +16,7 @@ namespace PirateGame
         const int Tiles = 8, Cells = 56;
         readonly Mesh[] water = new Mesh[Tiles * Tiles];
         FleetWater fleetWater;
+        WaterView crossing;
         LooseTimber wreckage;
         Transform surface, skyBox;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
@@ -178,6 +179,7 @@ namespace PirateGame
             wreckage=new LooseTimber(transform);
             waves = new SurfaceWaves(ocean,wreckage);
             fleetWater = new FleetWater(ocean);
+            crossing = new WaterView(ocean,Tiles*Cells/2);
             reflection = new SeaReflection(camera, ocean);
             for (int i = 0; i < spray.Length; i++)
             {
@@ -257,12 +259,7 @@ namespace PirateGame
                 triangles[k++] = v-n-1; triangles[k++] = v-1; triangles[k++] = v;
                 triangles[k++] = v-n-1; triangles[k++] = v; triangles[k++] = v-n;
             }
-            float Axis(int i)
-            {
-                float f = (i - half) / (float)half;
-                float f4 = f*f*f*f;
-                return f * (44 + 278 * f4*f4*f4);
-            }
+            float Axis(int i) => WaterView.Axis(i-half,half);
             for (int row = 0; row < Tiles; row++)
             for (int col = 0; col < Tiles; col++)
             {
@@ -682,6 +679,10 @@ namespace PirateGame
                 watchClipped=false;
             }
             if (camera.transform != viewer) return;
+            if(session.ShowingDeck && !session.Surveying && surface.gameObject.activeSelf &&
+                (camera.cullingMask & (1<<surface.gameObject.layer))!=0 &&
+                crossing.Touching(surface,viewer.position,session.Sea,fleetWater))
+                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(crossing);
             if (blur.Strength > 0)
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
             if (session.UsingSpyglass)

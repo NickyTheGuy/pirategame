@@ -122,6 +122,26 @@ namespace PirateGame
             }
         }
 
+        // The lens can be below sea level in a perfectly dry hold. Match
+        // HullContact's exclusion even when standing aboard a second ship.
+        internal bool Sheltered(Vector3 eye)
+        {
+            int x=CellAt(eye.x-centre.x),z=CellAt(eye.z-centre.y);
+            if((uint)x>=Size || (uint)z>=Size) return false;
+            var p=new Vector4(eye.x,eye.y,eye.z,1);
+            for(int link=(int)data[z*Size+x].x;link>=Heads;link=(int)data[link].y)
+            {
+                int record=(int)data[link].x;
+                Vector4 hull=data[record+3];
+                float station=Vector4.Dot(data[record+2],p);
+                float beam=Mathf.Abs(Vector4.Dot(data[record],p));
+                if(Mathf.Abs(station)>hull.y*.5f+2 || beam>hull.z*.5f+4) continue;
+                float y=Vector4.Dot(data[record+1],p);
+                if(y>=-14 && beam<Section((int)hull.x).Width(station,y)) return true;
+            }
+            return false;
+        }
+
         internal void Publish()
         {
             if (!table || table.height!=data.Length/Size)
