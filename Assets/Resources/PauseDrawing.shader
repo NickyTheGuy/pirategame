@@ -562,10 +562,10 @@ Shader "Hidden/PirateGame/PauseDrawing"
             return rowInk(paper,p,stepX,stepY,uv,scale,float2(start,localTime),wet,strong,opacity);
         }
 
-        float3 writeLabel(float3 background, float2 p, float2 stepX, float2 stepY, int row, int mark,
+        void writeLabel(inout float3 background, float2 p, float2 stepX, float2 stepY, int row, int mark,
                           bool header, float clock, float wet, float opacity)
         {
-            [branch] if (clock <= 0 || opacity <= 0) return background;
+            [branch] if (clock <= 0 || opacity <= 0) return;
             float4 rect = _InkRect[mark];
             if (mark == 4)
             {
@@ -574,7 +574,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
             }
             if (header && mark == 2) rect.y = _HeaderY;
             float2 local = p - rect.xy;
-            [branch] if (any(local < -8) || any(local > rect.zw + 8)) return background;
+            [branch] if (any(local < -8) || any(local > rect.zw + 8)) return;
 
             float4 mapping = _InkSample[mark];
             float2 scale = mapping.zw * _Quill.xy;
@@ -611,13 +611,13 @@ Shader "Hidden/PirateGame/PauseDrawing"
             }
             // Reduce the spread, keeping the original pen weight under it.
             float load = core.x*1.1 + .75*bleed;
-            if (load < .001) return background;
+            if (load < .001) return;
             float gap = smoothstep(.71,.93,tooth*.62+fibres*.38);
             float strength = saturate(load) * (.96 - gap*.35 - .11*(1-fibres) + .035*bloom);
             float3 ink = float3(.174,.094,.044) * (.71 + .46*pulp + .42*tooth) * (1-.23*bloom);
             // Ink absorbs light directly from the current frame, even before
             // the paper appears. Neither the nib nor its edges can brighten it.
-            return penInk(background,ink,strength*opacity);
+            background = penInk(background,ink,strength*opacity);
         }
 
         // The title and pause views both write the same page over their
@@ -633,7 +633,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
                 bool arrow = at.x < 65;
                 int mark = arrow ? 5 : (_Settings > .5 ? 6 : 2);
                 float draw = arrow ? smoothstep(.22,.85,_Turn) : smoothstep(.25,1,_Turn);
-                background = writeLabel(background,at,stepX,stepY,2,mark,true,gestureClock(draw),_BackHover,1);
+                writeLabel(background,at,stepX,stepY,2,mark,true,gestureClock(draw),_BackHover,1);
             }
             return background;
         }
@@ -654,7 +654,8 @@ Shader "Hidden/PirateGame/PauseDrawing"
             float wet = heading ? 0 : _Hover[row];
             int mark = heading ? 7 : p.x < _InkRect[row].x-5 ? 4 : row;
             if (mark == 4) clock = min(clock,gestureClock(smoothstep(0,1,wet)));
-            return writeLabel(background,p,stepX,stepY,row,mark,false,clock,wet,menu);
+            writeLabel(background,p,stepX,stepY,row,mark,false,clock,wet,menu);
+            return background;
         }
 
         float3 lettering(float3 background, float2 uv)
@@ -682,7 +683,7 @@ Shader "Hidden/PirateGame/PauseDrawing"
                 float wet = row == 10 ? _Waiting.y : 0;
                 int mark = row == 10 && p.x < _InkRect[row].x-5 ? 4 : row;
                 float clock = gestureClock(mark == 4 ? min(_Waiting.x,smoothstep(0,1,wet)) : _Waiting.x);
-                page = writeLabel(page,p,stepX,stepY,row,mark,false,clock,wet,1);
+                writeLabel(page,p,stepX,stepY,row,mark,false,clock,wet,1);
             }
             return page;
         }
