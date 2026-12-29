@@ -222,8 +222,8 @@ namespace PirateGame
                     if(fight.Plan!=null && (!fight.Plan.Floor(at,out var floor) || Mathf.Abs(floor-at.y)>.06f)) continue;
                     player.Pose.Feet=crossing.Here(at);
                     line=player.Pose.Feet+Vector3.up*1.24f-eye;
+                    if(!SightBoarder(slot,eye,ref line)) continue;
                     float gap=line.magnitude;
-                    if(!ClearBarrel(slot,eye,line,gap)) continue;
                     if(FirstPirate(sea,eye,line/gap,gap)!=LocalId) continue;
                     var back=player.Pose.Feet+Vector3.up*EyeHeight;
                     var ray=eye-back;

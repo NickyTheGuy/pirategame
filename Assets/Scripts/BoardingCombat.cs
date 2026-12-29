@@ -1002,6 +1002,27 @@ namespace PirateGame
             return Range.JackalHull.Cover.Trace(fight.Stores,fight.BrokenStores,from,dir,ref distance,out _)==PistolSurface.Air;
         }
 
+        // If the gunwale hides the chest, try a visible shoulder. Commit
+        // to the chosen point for the last part of the wind-up.
+        bool SightBoarder(int slot,Vector3 eye,ref Vector3 ray,bool across=false)
+        {
+            bool Clear(Vector3 aim)
+            {
+                float distance=aim.magnitude;
+                if(!ClearBarrel(slot,eye,aim,distance)) return false;
+                if(!across) return true;
+                var direction=aim/distance;
+                var hull=Range.JackalHull;
+                return !hull.HullCover(eye,direction,out _,distance) &&
+                    hull.Cover.Trace(hull.Stores,hull.BrokenStores,eye,direction,ref distance,out _)==PistolSurface.Air;
+            }
+            if(Clear(ray)) return true;
+            var high=ray+Vector3.up*.28f;
+            if(!Clear(high)) return false;
+            ray=high;
+            return true;
+        }
+
         static byte Measure(float distance) => (byte)Mathf.Clamp(Mathf.RoundToInt(distance*100),1,255);
 
         bool AvoidBlade(int i,Vector3 feet,float now)
@@ -1199,7 +1220,7 @@ namespace PirateGame
                 // Meet the boarders first. A nearer pirate hidden behind
                 // the lip, a mast or a comrade must not pin the sights.
                 float cost=range+(away ? 0 : BoardShotRange*BoardShotRange);
-                if(cost>=score || !ClearBarrel(i,eye,line,Mathf.Sqrt(range))) return;
+                if(cost>=score || !SightBoarder(i,eye,ref line,!away)) return;
                 best=id;
                 ray=line;
                 score=cost;
@@ -1400,9 +1421,7 @@ namespace PirateGame
                     // same blocked line as the two decks rise and fall.
                     if(volleyAim[i]==Vector3.zero && !d.Empty)
                     {
-                        bool clear=ClearBarrel(i,eye,ray,ray.magnitude);
-                        if(!clear) ray.y+=.28f; // Try the visible shoulder above the rail.
-                        if(clear || ClearBarrel(i,eye,ray,ray.magnitude))
+                        if(SightBoarder(i,eye,ref ray))
                         {
                             volleyAim[i]=ray;
                             fire[i]=Mathf.Max(fire[i],now+.22f);
