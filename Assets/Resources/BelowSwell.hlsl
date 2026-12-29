@@ -19,7 +19,7 @@ struct Lens
 
 Lens AcrossWave(uint id : SV_VertexID)
 {
-    Lens o;
+    Lens o=(Lens)0;
     o.clip=GetFullScreenTriangleVertexPosition(id,UNITY_NEAR_CLIP_VALUE);
     o.uv=GetFullScreenTriangleTexCoord(id);
     float4 proj=mul(UNITY_MATRIX_I_P,o.clip);
@@ -27,16 +27,19 @@ Lens AcrossWave(uint id : SV_VertexID)
     o.ray=mul((float3x3)_ToSea,ray);
     // The near plane can straddle a crest. Sample its neighbouring grid
     // vertices three times per frame, never per pixel or via GPU readback.
-    UNITY_LOOP for(int z=0;z<4;z++)
+    // Write to fixed outputs. FXC cannot dynamically index vertex
+    // exports and would otherwise expand all 16 wave evaluations.
+    UNITY_LOOP for(int i=0;i<16;i++)
     {
-        float4 row=0;
-        UNITY_LOOP for(int x=0;x<4;x++)
-        {
-            float3 at=float3(_GridX[x],0,_GridZ[z]);
-            float3 swell=0,water;
-            row[x]=SeaVertex(at,at.xz+_Voyage.xy,length(at.xz),swell,water);
-        }
-        o.heights[z]=row;
+        int x=i&3, z=i>>2;
+        float3 at=float3(_GridX[x],0,_GridZ[z]);
+        float3 swell=0,water;
+        float y=SeaVertex(at,at.xz+_Voyage.xy,length(at.xz),swell,water);
+        float4 row=y*float4(x==0,x==1,x==2,x==3);
+        o.heights[0]+=z==0 ? row : 0;
+        o.heights[1]+=z==1 ? row : 0;
+        o.heights[2]+=z==2 ? row : 0;
+        o.heights[3]+=z==3 ? row : 0;
     }
     return o;
 }
