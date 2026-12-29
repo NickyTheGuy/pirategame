@@ -29,7 +29,9 @@ Only the shooter sees four short strokes around the dot, timed to the flash afte
 
 The authority stores a [position and bearing](../Assets/Scripts/CharacterHealth.cs) with health, so later snapshots carry the mark without replaying the impact. At 100 health a sailor can survive only one bullet. [ShotWound](../Assets/Shipwright/ShotWound.cs) projects onto the nearest surface on one of the three readable British models. It reuses the local bone weights and applies a [procedural stain](../Assets/Gunnery/Resources/ShotWound.shader). The existing capsule determines hits, so a grazing shot or a moving arm can place the mark slightly away from the aim point. The droplets reuse the firearm effects mesh. No outside art or audio was added.
 
-Run `-solo -hitTest` to check cover, damage, a miss, the marker, a finishing shot and respawn. With graphics, add `-allFrames` to capture the shot and approach. Run `-hitTest` on a fresh server and two local clients to check one shared wound and a private marker.
+Run `-solo -hitTest` to check cover, damage, a miss, the marker, a finishing shot and respawn. With graphics, add `-allFrames` to capture the shot and approach.
+
+For a shared wound, one grunt per listener and a shooter-only marker, use `-hitTest -classicPatrol -riflemanTest` on a fresh [loopback server and two local clients](shared-voyages.md#repeatable-checks). The pistol drill expects the players on the same deck. The [shared-deck test list](../Assets/Scripts/SharedFleet.cs) currently omits `-hitTest` on its own. Adding `-riflemanTest` selects that setup. The rifleman exercise itself only runs in solo play.
 
 ## Hit reactions and falls
 
@@ -85,7 +87,7 @@ The [21 mono WAV files](../Assets/Resources/FlintlockAudio) were edited for this
 
 In `-solo -bayonetDrill`, press **3** and fire at the nearby practice sailor. Listen for a short reaction as he pulls back. Wait for him to recover. Press **6** and shoot again. Listen for a breath or a few words as he falls. You should hear a muted knee or hip knock and a heavier thump as he settles on the planks. Try `-riflemanDrill` for the musket-bearing sailor. In a normal voyage listen to a shot on the nearest British vessel. Voices carry farther than the wooden impacts and both fade with distance. A miss or a sailor ducking at a near miss should stay quiet.
 
-The director wanted more varied reactions on deck. Each side has ten short hits and six longer falls, from a sharp intake of breath to a sailor calling out. Each reaction starts just after the crack of the shot.
+The director wanted more varied reactions on deck. Pirates and British sailors each have 18 short hits and Spanish sailors have 19. Each crew has eight falls. The [voice rotation](deck-audio.md#crew-voices) mixes short gasps, grunts, cries and curses. Each reaction starts just after the crack of the shot.
 
 The [client](../Assets/Scripts/SailorAudio.cs) compares consecutive health states and follows the same contact times as the fall animation. It skips past events when a sailor first comes into view. A small pool plays spatial clips at the affected sailor, with the listener’s own reactions centred. This uses the existing shared snapshots and adds no messages or damage rules.
 
@@ -93,7 +95,7 @@ The [crew voices](deck-audio.md#crew-voices) use ElevenLabs performances. The wo
 
 Run `-solo -fallTest -soundMix` with graphics to record the listener output in `Sailors-<sample rate>-<channels>.f32` as interleaved floats. Add `-allFrames` for the gameplay frames. Add `-soundRange` to record three isolated reactions in `Distance-<sample rate>-<channels>.f32`. Listen straight ahead, to the right farther along the deck and to the left across the water. Keep playback gain fixed between all three hits.
 
-Run `-solo -healthTest -soundMix` to hear the local player and a hire take cannon hits in `Pirates-<sample rate>-<channels>.f32`. Use `-hitTest` and `-healthTest` separately on a local server and two graphical clients for shared hits and falls. The practice target respawns. Players and hired pirates stay down until [revived with rum](red-jackal.md#rum-revival).
+Run `-solo -healthTest -soundMix` to hear the local player and a hire take cannon hits in `Pirates-<sample rate>-<channels>.f32`. Use `-healthTest -classicPatrol` on a fresh local server and two graphical clients to check shared cannon hits and falls. The practice target respawns. Players and hired pirates stay down until [revived with rum](red-jackal.md#rum-revival).
 
 ## Art
 

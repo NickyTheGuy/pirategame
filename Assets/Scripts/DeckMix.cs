@@ -69,6 +69,8 @@ namespace PirateGame
                 at=SourcePosition(at);
                 float distance=local ? 0 : Vector3.Distance(d.eyes.transform.position,at);
                 if(distance>=range) return null;
+                // A call for help or a boarding order always wins the voice slot.
+                if(vocal) StopChatter();
                 for(int i=0;i<voices.Length;i++)
                 {
                     var v=voices[i];
@@ -82,6 +84,7 @@ namespace PirateGame
                     }
                     if(v.isPlaying) continue;
                     if(v==speech) speech=null;
+                    if(v==chatter) chatter=null;
                     v.outputAudioMixerGroup=vocal ? VoyageMix.Crew : VoyageMix.World;
                     if(v==guardCall) guardCall=null;
                     v.transform.position=at;

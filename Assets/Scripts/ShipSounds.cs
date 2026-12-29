@@ -13,11 +13,11 @@ namespace PirateGame
             readonly VoiceTakes charge=new("DeckAudio/Charge",5), heave=new("DeckAudio/Heave",4);
             readonly VoiceTakes flood=new("DeckAudio/Flood",4), laughter=new("DeckAudio/Laugh",4);
             readonly VoiceTakes prize=new("DeckAudio/Prize",3), repel=new("DeckAudio/Repel",4);
-            readonly VoiceTakes brace=new("DeckAudio/Brace",4), rally=new("DeckAudio/Rally",7);
+            readonly VoiceTakes brace=new("DeckAudio/Brace",4), rally=new("DeckAudio/Rally",13);
             readonly VoiceTakes cheer=new("Boarding/Cheer",4), hurrah=new("Boarding/Hurrah",3);
             readonly VoiceTakes yieldCalls=new("DeckAudio/Yield",3), rendicion=new("DeckAudio/Rendicion",3);
             readonly VoiceTakes alerta=new("DeckAudio/Alerta",2), defensa=new("DeckAudio/Defensa",2);
-            readonly VoiceTakes animo=new("DeckAudio/Animo",4), victoria=new("Boarding/Victoria",3);
+            readonly VoiceTakes animo=new("DeckAudio/Animo",10), victoria=new("Boarding/Victoria",3);
             float cheerAt=-1;
             AudioSource guardCall;
             Boarding.Phase lastStage;
@@ -27,7 +27,7 @@ namespace PirateGame
             float birdDelay;
             int lastBird;
             int speaker,voiceId;
-            float wheel,nextWheel,nextTimber,nextRope,nextCall,nextFlood,nextLaugh;
+            float wheel,nextWheel,nextTimber,nextRope,nextCall,nextFlood;
             int setting,caller,spokenCarriers;
             bool wet,storm,hauling,anchored;
             Dictionary<int,Stowage> loads=new(),current=new();
@@ -39,6 +39,7 @@ namespace PirateGame
                 if(sail) sail.Stop();
                 if(drums) drums.Stop();
                 speech=null;
+                chatter=null;
                 loads.Clear();
                 current.Clear();
                 nextCall=nextFlood=nextWheel=nextPass=0;
@@ -75,7 +76,7 @@ namespace PirateGame
                 // fight and leave space after the final cheer or a crew call.
                 if(open<.8f || d.fight.Active || d.Hull.Lost || d.Range.Engaged) return;
                 birdDelay-=Time.deltaTime;
-                if(birdDelay>0 || speech) return;
+                if(birdDelay>0 || speech || chatter) return;
                 lastBird=(lastBird+birds.Next(1,4))%4;
                 float angle=(float)birds.NextDouble()*2*Mathf.PI;
                 var overhead=new Vector3(7*Mathf.Sin(angle),5,7*Mathf.Cos(angle));
@@ -130,7 +131,7 @@ namespace PirateGame
                     anchored=state.Anchored;
                     nextTimber=now+2.4f;
                     nextRope=now+6.8f;
-                    nextLaugh=now+28;
+                    ResetChatter();
                 }
                 // Keep the water well behind voices and the existing breach hiss.
                 bool away=deck.Away(d.LocalFeet);
@@ -228,7 +229,7 @@ namespace PirateGame
                 var p=d.Watch.Poses[i];
                 speaker=i;
                 voiceId=p.Recruit;
-                speech=Play(line,p.Feet+Vector3.up*1.51f,lines==laughter ? .105f : .24f,1,false,27);
+                speech=Play(line,p.Feet+Vector3.up*1.51f,.24f,1,false,27);
                 nextCall=Time.time+Mathf.Max(2.7f,line.length+1);
                 caller=(i+1)%hands.Length;
             }
@@ -343,13 +344,8 @@ namespace PirateGame
                     else if(rushing && !storm) Call(available,charge);
                     else if(pull && !hauling) Call(available,heave);
                     else if(reply>=0 && !f.Active) Call(reply,aye);
-                    else if(now>=nextLaugh && !f.Active && d.Hull.Leaks==0 && !d.Range.Engaged &&
-                        d.Watch.Poses[available].Action is TaskAtSea.Walk or TaskAtSea.Ready)
-                    {
-                        Call(available,laughter);
-                        nextLaugh=now+58+12*Mathf.Sin(now);
-                    }
                 }
+                Chatter(f);
                 if(!f.Active) spokenCarriers=0;
                 wet=flooding;
                 storm=rushing;

@@ -8,7 +8,7 @@ namespace PirateGame
     {
         static readonly System.Random random=new();
         readonly AudioClip[] clips;
-        int remaining;
+        int remaining,protectedCount;
 
         internal VoiceTakes(string path,int count)
         {
@@ -24,10 +24,15 @@ namespace PirateGame
 
         internal AudioClip Next()
         {
-            // The previous cycle ends with its last take in slot zero.
-            int first=remaining==0 && clips.Length>1 ? 1 : 0;
-            if(remaining==0) remaining=clips.Length;
-            int index=random.Next(first,remaining);
+            // Played clips end up in reverse order. Protect the most recent
+            // half across the shuffle, releasing the oldest one each draw.
+            if(remaining==0)
+            {
+                remaining=clips.Length;
+                protectedCount=clips.Length/2;
+            }
+            int index=random.Next(protectedCount,remaining);
+            if(protectedCount>0) protectedCount--;
             var clip=clips[index];
             clips[index]=clips[--remaining];
             clips[remaining]=clip;
