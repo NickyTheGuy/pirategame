@@ -24,6 +24,12 @@ Flags keep their fixed step and seam order. Clothing follows the equipped pieces
 
 Use `-solo -fullWatch -gunCrewTest`, `-solo -flagTest -classicPatrol`, `-solo -clothingTest` and `-solo -fleetBoard` for regression checks. Run `-gunCrewNet` on a local server and two graphical clients. For the large boarding comparison use `-solo -patrolBoard B9 -matchBoard`, send the 38 hires across and time the fighting separately from the approach.
 
+### Patrol changes during battle
+
+While a patrol sinks, prepare its replacement off screen. The ship and firing surfaces enter play only when the berth clears on the server. A late join can still finish loading immediately. Keep an eye on the approach at 150 m, the crew coming into view at 105 m and the moment the new ship arrives. Check a second sinking, a reset during the first and both views of a local co-op session. Run `-solo -warshipTest` to check the fleet models and collision surfaces.
+
+For a full gunnery comparison use tier nine with 38 hires against the Spanish tier nine. Check both fleets' uniforms and hands, then board and watch the crew move around intact and broken cargo. The route search now checks the obstacles in the strips of deck a step crosses. The clearance and damage rules stay the same.
+
 ## Sailing wake references
 
 These three aerial photographs guide the silhouette and texture of a sailing wake. The creator credits and Getty Images links come from the supplied JPEG metadata. The project links to the photographs for study. No license to redistribute the images was supplied.

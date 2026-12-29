@@ -160,7 +160,7 @@ namespace PirateGame.Shipwright
                 if(action.form!=Grasp.None) roll=Quaternion.AngleAxis(-.12f*twist,lower)*aligned;
                 fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
-                fingers.Close(hold);
+                fingers.Close(hold,watchFrame);
             }
         }
         readonly Sleeve[] sleeves=new Sleeve[2];
@@ -266,8 +266,21 @@ namespace PirateGame.Shipwright
         static GameObject fleetTemplate;
         static JackalRig Spawn(bool patrol=false)
         {
-            if(patrol && !fleetTemplate) fleetTemplate=Resources.Load<GameObject>("EnemyCrew");
-            var go=Instantiate(patrol ? fleetTemplate : Template);
+            if(patrol && !fleetTemplate)
+            {
+                // Build an inactive source once, before any wardrobe Awake runs.
+                var holder=new GameObject("Patrol wardrobe template");
+                holder.SetActive(false);
+                fleetTemplate=Instantiate(Resources.Load<GameObject>("EnemyCrew"),holder.transform,false);
+                var outfit=fleetTemplate.GetComponent<PG.Enemy1710.EnemyOutfit>();
+                fleetTemplate.GetComponent<CrewWardrobe>().PrepareUniform(outfit.clothing.name);
+            }
+            var go=patrol ? Instantiate(fleetTemplate,fleetTemplate.transform.parent,false) : Instantiate(Template);
+            if(patrol)
+            {
+                go.GetComponent<CrewWardrobe>().UseUniform(fleetTemplate.GetComponent<CrewWardrobe>());
+                go.transform.SetParent(null,false);
+            }
             var rig=go.AddComponent<JackalRig>();
             var w=rig.clothes=go.GetComponent<CrewWardrobe>();
             rig.Parts=go.GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(r=>r.name);

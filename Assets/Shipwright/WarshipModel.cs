@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Threading.Tasks;
 using System.IO;
 using System.IO.Compression;
 using UnityEngine;
@@ -11,10 +13,10 @@ namespace PirateGame.Shipwright
     internal sealed class WarshipModel : IDisposable
     {
         internal readonly Transform Root;
-        internal readonly FleetRig Rig;
-        internal readonly float Waterline;
-        readonly Mesh mesh;
-        internal readonly Mesh[] Probes;
+        internal FleetRig Rig {get;private set;}
+        internal float Waterline {get;private set;}
+        Mesh mesh;
+        internal readonly Mesh[] Probes=new Mesh[4];
         Texture2D exclusion;
         internal void DryHold(Material sea,WarshipPlan plan)
         {
@@ -44,9 +46,9 @@ namespace PirateGame.Shipwright
             Damage("_Main",ship.Aft);
         }
         int fore=-1,aft=-1;
-        readonly Material paint;
-        readonly Texture2DArray timber;
-        readonly int full, reduced;
+        Material paint;
+        Texture2DArray timber;
+        int full, reduced;
         bool distant;
 
         internal static byte[] Unpack(byte[] source)
@@ -61,17 +63,63 @@ namespace PirateGame.Shipwright
             return bytes;
         }
 
-        internal static byte[] Source(string key)
+        IEnumerator building;
+        bool immediate;
+
+        internal WarshipModel(string key)
         {
-            var asset=Resources.Load<TextAsset>("Warships/"+key);
-            if (!asset) throw new FileNotFoundException(key);
-            var bytes=asset.bytes;
-            Resources.UnloadAsset(asset);
-            return bytes;
+            Root=new GameObject(key).transform;
+            Root.gameObject.SetActive(false);
+            building=Build(key);
         }
 
-        internal WarshipModel(string name,byte[] data,Transform parent)
+        internal bool Prepare()
         {
+            if(building==null)return true;
+            if(building.MoveNext())return false;
+            building=null;
+            return true;
+        }
+
+        // Initial deployment, late joins and a missed deadline always bind
+        // synchronously. No partially prepared ship can enter the simulation.
+        internal void Finish()
+        {
+            immediate=true;
+            while(!Prepare()){}
+        }
+
+        IEnumerator Build(string name)
+        {
+            string path="Warships/"+name;
+            TextAsset asset=null;
+            if(!immediate)
+            {
+                var request=Resources.LoadAsync<TextAsset>(path);
+                while(!immediate && !request.isDone)yield return null;
+                if(request.isDone)asset=request.asset as TextAsset;
+            }
+            if(!asset)asset=Resources.Load<TextAsset>(path);
+            if(!asset)throw new FileNotFoundException(path);
+            var bytes=asset.bytes;
+            Resources.UnloadAsset(asset);
+            bool graphics=SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null;
+            string key="Warships/Rig/"+name;
+            var edits=graphics ? FleetRig.Source(key) : null;
+            (byte[],FleetRig) Decode()
+            {
+                var raw=Unpack(bytes);
+                return (raw,graphics ? new FleetRig(key,edits,raw,BitConverter.ToInt32(raw,0)) : null);
+            }
+            byte[] data;
+            if(immediate)(data,Rig)=Decode();
+            else
+            {
+                var decode=Task.Run(Decode);
+                while(!immediate && !decode.IsCompleted)yield return null;
+                (data,Rig)=decode.GetAwaiter().GetResult();
+            }
+            bytes=edits=null;
             using var stream=new BinaryReader(new MemoryStream(data));
             int count=stream.ReadInt32();
             full=stream.ReadInt32();
@@ -79,9 +127,7 @@ namespace PirateGame.Shipwright
             int width=stream.ReadInt32(), layers=stream.ReadInt32();
             Waterline=stream.ReadSingle();
             int start=24;
-            Root=new GameObject(name).transform;
-            Root.SetParent(parent,false);
-            if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)
+            if(!graphics)
             {
                 // The server only needs the four collision surfaces.
                 start+=count*20+(full+reduced)*4+layers*width*width*4;
@@ -90,7 +136,8 @@ namespace PirateGame.Shipwright
             {
                 mesh=new Mesh {name=name};
                 paint=new Material(Resources.Load<Shader>("Warships/Woodwork"));
-                Rig=new FleetRig("Warships/Rig/"+name,paint,mesh,data,count,WarshipPlan.Get((name[0]=='S' ? 10 : 0)+name[1]-'0'));
+                Rig.Bind(paint,mesh,data,WarshipPlan.Get((name[0]=='S' ? 10 : 0)+name[1]-'0'));
+                yield return null;
                 start+=count*20;
                 mesh.SetIndexBufferParams(full+reduced,IndexFormat.UInt32);
                 mesh.SetIndexBufferData(data,start,0,(full+reduced)*4);
@@ -98,13 +145,16 @@ namespace PirateGame.Shipwright
                 mesh.subMeshCount=1;
                 mesh.SetSubMesh(0,new SubMeshDescriptor(0,full));
                 mesh.RecalculateBounds();
+                yield return null;
                 timber=new Texture2DArray(width,width,layers,TextureFormat.RGBA32,true,false)
                     {name=name,anisoLevel=4,wrapMode=TextureWrapMode.Repeat};
                 for(int j=0;j<layers;j++)
                 {
                     timber.SetPixelData(data,0,j,start);
                     start+=width*width*4;
+                    if((j&7)==7)yield return null;
                 }
+                yield return null;
                 timber.Apply(true,true);
                 paint.SetTexture("_Cloth",timber);
                 Root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
@@ -112,16 +162,18 @@ namespace PirateGame.Shipwright
             }
 
             stream.BaseStream.Position=start;
-            Probes=new Mesh[4];
             for(int i=0;i<Probes.Length;i++)
             {
+                yield return null;
                 int n=stream.ReadInt32(),indices=stream.ReadInt32();
                 if(n==0) continue;
                 var probe=Probes[i]=new Mesh {name=name+" target "+i};
                 probe.SetVertexBufferParams(n,new VertexAttributeDescriptor(VertexAttribute.Position));
-                probe.SetVertexBufferData(stream.ReadBytes(n*12),0,0,n*12);
+                probe.SetVertexBufferData(data,(int)stream.BaseStream.Position,0,n*12);
+                stream.BaseStream.Position+=n*12;
                 probe.SetIndexBufferParams(indices,IndexFormat.UInt32);
-                probe.SetIndexBufferData(stream.ReadBytes(indices*4),0,0,indices*4);
+                probe.SetIndexBufferData(data,(int)stream.BaseStream.Position,0,indices*4);
+                stream.BaseStream.Position+=indices*4;
                 probe.subMeshCount=1;
                 probe.SetSubMesh(0,new SubMeshDescriptor(0,indices));
                 probe.RecalculateBounds();
@@ -139,6 +191,8 @@ namespace PirateGame.Shipwright
 
         public void Dispose()
         {
+            (building as IDisposable)?.Dispose();
+            building=null;
             if(Root)
             {
                 Root.gameObject.SetActive(false);

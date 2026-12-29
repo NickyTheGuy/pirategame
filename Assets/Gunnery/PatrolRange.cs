@@ -210,6 +210,7 @@ namespace PirateGame.Gunnery
 
         internal void Close()
         {
+            ClearRelief();
             FinishCooking();
             for(int i=0;i<Brigs.Length;i++) Retire(i);
             foreach (var panel in planks) panel.Close();
@@ -230,6 +231,7 @@ namespace PirateGame.Gunnery
 
         internal void Reset()
         {
+            ClearRelief();
             JackalHull.Reset();
             pilot = new PatrolPilot();
             formation.Reset();

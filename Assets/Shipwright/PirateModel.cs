@@ -69,17 +69,18 @@ namespace PirateGame.Shipwright
         readonly struct Joint
         {
             internal readonly Transform bone;
-            readonly Quaternion basis, rest;
-            internal Quaternion RestInModel => Quaternion.Inverse(basis)*rest;
+            readonly Quaternion basis, inverse, rest;
+            internal Quaternion RestInModel => inverse*rest;
             public Joint(Transform bone,Transform root)
             {
                 this.bone=bone;
                 rest=bone.localRotation;
                 basis=Quaternion.Inverse(bone.parent.rotation)*root.rotation;
+                inverse=Quaternion.Inverse(basis);
             }
             public void Turn(float x,float y=0,float z=0) => Turn(Quaternion.Euler(x,y,z));
             public void Turn(Quaternion turn)
-                => bone.localRotation=basis*turn*Quaternion.Inverse(basis)*rest;
+                => bone.localRotation=basis*turn*inverse*rest;
         }
 
         internal const float BodyScale=.93f;

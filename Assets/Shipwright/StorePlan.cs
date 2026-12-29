@@ -49,6 +49,11 @@ namespace PirateGame.Shipwright
                 reach=half+radius;
             }
 
+            internal float Start=>centre.z-reach-.01f;
+            internal float End=>centre.z+reach+.01f;
+            internal float Height=>centre.y;
+            internal bool Overlaps(float z)=>Mathf.Abs(centre.z-z)<=reach+Strip*.5f+.01f;
+
             internal bool Blocks(Vector3 from,Vector3 to)
             {
                 // Use the walking level, including short steps and jumps. Never
@@ -79,6 +84,9 @@ namespace PirateGame.Shipwright
 
         internal readonly Item[] Items;
         readonly Footprint[] solids;
+        const float Strip=2;
+        readonly Footprint[][] nearby;
+        readonly float low,high,stern;
         StorePlan(BinaryReader file)
         {
             Items=new Item[file.ReadInt32()];
@@ -95,11 +103,37 @@ namespace PirateGame.Shipwright
                 }
             }
             solids=shapes.ToArray();
+            if(solids.Length==0)return;
+            float bow=float.MinValue;
+            stern=low=float.MaxValue;
+            high=float.MinValue;
+            foreach(var shape in solids)
+            {
+                low=Mathf.Min(low,shape.Height-.91f);
+                high=Mathf.Max(high,shape.Height+.91f);
+                stern=Mathf.Min(stern,shape.Start);
+                bow=Mathf.Max(bow,shape.End);
+            }
+            nearby=new Footprint[Mathf.Max(1,Mathf.CeilToInt((bow-stern)/Strip))][];
+            for(int i=0;i<nearby.Length;i++)
+            {
+                float centre=stern+(i+.5f)*Strip;
+                nearby[i]=System.Array.FindAll(solids,s=>s.Overlaps(centre));
+            }
         }
 
         internal bool Blocks(Vector3 from,Vector3 to,uint broken=0)
         {
-            foreach(var shape in solids)
+            if(nearby==null || from.y<low || from.y>high)return false;
+            int row=Mathf.FloorToInt((from.z-stern)/Strip);
+            // Never shortcut a sweep across strip boundaries.
+            var candidates=solids;
+            if(row==Mathf.FloorToInt((to.z-stern)/Strip))
+            {
+                if((uint)row>=nearby.Length)return false;
+                candidates=nearby[row];
+            }
+            foreach(var shape in candidates)
                 if((shape.bit&broken)==0 && shape.Blocks(from,to)) return true;
             return false;
         }

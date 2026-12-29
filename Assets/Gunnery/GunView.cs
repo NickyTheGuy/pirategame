@@ -29,6 +29,9 @@ namespace PirateGame.Gunnery
             internal Rudder rudder;
             internal BowerAnchors anchors;
             internal PirateModel[] hands;
+            internal PirateModel[] replacements;
+            internal WarshipPlan next;
+            internal int prepared, retired, reserve;
             internal Transform classic;
             internal int commission;
             internal WarshipModel fitted;
@@ -395,6 +398,47 @@ namespace PirateGame.Gunnery
             }
         }
 
+        // Preparing a sailor never makes them visible or advances their pose.
+        // Use an active parent for setup even when the old ship is underwater.
+        PirateModel PrepareHand(BrigView b,int slot,int index,WarshipPlan plan)
+        {
+            var role=plan.posts[index].role;
+            var actor=new PirateModel(PirateModel.British(role),transform,slot*16+index,
+                duty:role,shipTier:plan.code%10,fleet:plan.code>10 ? "Spanish" : "British");
+            actor.Root.gameObject.SetActive(false);
+            actor.Root.SetParent(b.ship,false);
+            return actor;
+        }
+
+        void PrepareWatch(BrigView b,int i,WarshipPlan current,bool visible)
+        {
+            var next=session.Range.Upcoming(i);
+            // The new commission can arrive before its first visible frame.
+            if(b.next!=null && b.next==current)return;
+            if(next!=b.next)
+            {
+                if(b.replacements!=null)
+                    foreach(var actor in b.replacements)if(actor!=null)Destroy(actor.Root.gameObject);
+                b.next=next;
+                b.prepared=b.retired=0;
+                b.replacements=next==null ? null : new PirateModel[next.posts.Length];
+            }
+            if(next==null)return;
+            if(b.prepared<b.replacements.Length)
+            {
+                int j=b.prepared++;
+                b.replacements[j]=PrepareHand(b,i,j,next);
+            }
+            // The last four seconds of sinking are already invisible. Spread
+            // teardown over those frames instead of freeing a full watch at once.
+            if(!visible && b.retired<b.hands.Length)
+            {
+                int j=b.retired++;
+                if(b.hands[j]!=null)Destroy(b.hands[j].Root.gameObject);
+                b.hands[j]=null;
+            }
+        }
+
         void DrawTargets()
         {
             var sea = session.Sea;
@@ -408,6 +452,8 @@ namespace PirateGame.Gunnery
                 var pose = state.At(sea.Time);
                 var pos = sea.ToDeck(pose.position);
                 bool visible = session.ShowingDeck && state.Visible(sea.Time) && pos.sqrMagnitude < 400*400;
+                if(b.next!=null || session.Range.Upcoming(i)!=null)
+                    PrepareWatch(b,i,state.Plan,state.Visible(sea.Time));
                 if (visible != b.ship.gameObject.activeSelf) b.ship.gameObject.SetActive(visible);
                 if (!visible) continue;
                 var fitted=session.Range.Ships[i];
@@ -440,7 +486,10 @@ namespace PirateGame.Gunnery
                     foreach(var actor in b.hands)
                         if(actor!=null){actor.Root.gameObject.SetActive(false);Destroy(actor.Root.gameObject);}
                     foreach(var report in b.reports) report?.Retire();
-                    b.hands=new PirateModel[session.Range.Watch[i].Length];
+                    bool prepared=b.next!=null && b.next==state.Plan;
+                    b.hands=prepared ? b.replacements : new PirateModel[session.Range.Watch[i].Length];
+                    if(prepared){b.next=null;b.replacements=null;}
+                    b.reserve=0;
                     b.reports=new RifleReport[b.hands.Length];
                 }
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
@@ -457,6 +506,18 @@ namespace PirateGame.Gunnery
                 // Keep the crew at their original range. Zoom only changes
                 // ship detail and cannot trigger a whole new watch allocation.
                 bool near=pos.sqrMagnitude<105*105;
+                // A ship approaching the 105 m visibility boundary used to
+                // instantiate its whole deck on one frame. Stage one hidden
+                // actor per frame. A sudden arrival still draws everyone now.
+                if(fitted!=null && b.next==null && pos.sqrMagnitude<150*150 && b.reserve<b.hands.Length)
+                {
+                    while(b.reserve<b.hands.Length && b.hands[b.reserve]!=null)b.reserve++;
+                    if(b.reserve<b.hands.Length)
+                    {
+                        int j=b.reserve++;
+                        b.hands[j]=PrepareHand(b,i,j,state.Plan);
+                    }
+                }
                 bool fittings=detailRange < (b.near ? 110 : 100);
                 if (b.stores) b.stores.Renderer.forceRenderingOff = !fittings;
                 if(fittings && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores);

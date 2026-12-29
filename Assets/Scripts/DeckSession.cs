@@ -1251,6 +1251,8 @@ namespace PirateGame
         {
             if(ocean!=null) ocean.Flush();
             else FlushCrew();
+            if(Playing || network && network.IsServer)
+                Range?.PrepareRelief(!solo && network && !network.IsServer);
             if (!Playing) return;
             if (releasePanelKey && Keyboard.current?.dKey.isPressed != true) releasePanelKey = false;
             if(DuelMode) { UpdateDuel(); return; }

@@ -12,8 +12,8 @@ namespace PirateGame.Shipwright
     internal sealed class FleetRig
     {
         readonly List<PatrolFlag> flags=new();
-        readonly Vector4[] wind,poses;
-        readonly Material paint;
+        Vector4[] wind,poses;
+        Material paint;
         internal readonly List<(int group,float foot,int indices,float scale,float offset)> Sails=new();
         internal int Flags=>flags.Count;
         internal float Hoist {get;private set;}=1;
@@ -21,15 +21,32 @@ namespace PirateGame.Shipwright
         internal float Fly=>wind[PatrolFlag.Width].sqrMagnitude;
 
         internal FleetRig(string key,Material paint,Mesh mesh,byte[] data,int count,WarshipPlan plan=null)
+            : this(key,Source(key),data,count)
         {
-            this.paint=paint;
+            if(mesh) Bind(paint,mesh,data,plan);
+            else {tags=null;feet=null;}
+        }
+
+        internal static byte[] Source(string key)
+        {
             var asset=Resources.Load<TextAsset>(key);
-            using var stream=new BinaryReader(new MemoryStream(asset.bytes));
+            var bytes=asset.bytes;
             Resources.UnloadAsset(asset);
+            return bytes;
+        }
+
+        Color32[] tags;
+        float[] feet;
+
+        // Decode the baked vertex edits without touching any Unity objects.
+        // A replacement can do this together with decompression on a worker.
+        internal FleetRig(string key,byte[] source,byte[] data,int count)
+        {
+            using var stream=new BinaryReader(new MemoryStream(source));
             if(stream.ReadInt32()!=count) throw new InvalidDataException("Rebake rig "+key);
-            var tags=new Color32[count];
+            tags=new Color32[count];
             int rows=stream.ReadInt32();
-            var feet=new float[16];
+            feet=new float[16];
             for(int row=0;row<rows;row++)
             {
                 int start=stream.ReadInt32(),n=stream.ReadInt32();
@@ -113,7 +130,12 @@ namespace PirateGame.Shipwright
                 }
                 Array.Fill(tags,new Color32(type,group,0,0),start,n);
             }
-            if(!mesh) return; // Headless hull queries only need sail panel boundaries.
+        }
+
+        internal void Bind(Material material,Mesh mesh,byte[] data,WarshipPlan plan)
+        {
+            paint=material;
+            int count=tags.Length;
             mesh.SetVertexBufferParams(count,
                 new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
                 new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4),
@@ -121,6 +143,7 @@ namespace PirateGame.Shipwright
                 new VertexAttributeDescriptor(VertexAttribute.TexCoord1,VertexAttributeFormat.UNorm8,4,1));
             mesh.SetVertexBufferData(data,24,0,count*20);
             mesh.SetVertexBufferData(tags,0,0,count,1);
+            tags=null;
             wind=new Vector4[9*PatrolFlag.Count];
             paint.SetVectorArray("_Streamers",wind);
             if(Sails.Count>0)
@@ -128,6 +151,7 @@ namespace PirateGame.Shipwright
                 paint.SetFloatArray("_Foot",feet);
                 paint.SetFloat("_Hoist",1);
             }
+            feet=null;
             if(plan==null)return;
             poses=new Vector4[100];
             var ports=new Vector4[100];

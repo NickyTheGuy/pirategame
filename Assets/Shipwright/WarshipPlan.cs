@@ -27,6 +27,22 @@ namespace PirateGame.Shipwright
             public float y,start,end,first,step;
             public float[] width;
             public Box[] boxes;
+            // Routes test thousands of nearby points. Keep the original
+            // obstacle test, but only visit boxes overlapping this deck strip.
+            const float Strip=2;
+            Box[][] obstacles;
+            internal void IndexBoxes()
+            {
+                if(boxes.Length<8)return;
+                obstacles=new Box[Mathf.Max(1,Mathf.CeilToInt((end-start)/Strip))][];
+                for(int i=0;i<obstacles.Length;i++)
+                {
+                    float centre=start+(i+.5f)*Strip;
+                    obstacles[i]=Array.FindAll(boxes,b=>Mathf.Abs(b.z-centre)<=Strip*.5f+b.l*.5f+.07f);
+                }
+            }
+            internal Box[] Nearby(float z)=>obstacles==null ? boxes :
+                obstacles[Mathf.Clamp((int)((z-start)/Strip),0,obstacles.Length-1)];
             internal float Rail(float z)
             {
                 float f=Mathf.Clamp((z-first)/step,0,width.Length-1.001f);
@@ -193,6 +209,7 @@ namespace PirateGame.Shipwright
                     library[p.code]=p;
                     p.Support=new FleetSupport(p);
                     p.waist=Array.Find(p.decks,d=>d.id==1);
+                    foreach(var deck in p.decks)deck.IndexBoxes();
                     p.PlaceCrossings();
                     p.PlaceGunners();
                     p.firstRifle=Array.FindIndex(p.posts,h=>h.role==PatrolRange.WatchRole.Rifleman);
@@ -228,7 +245,7 @@ namespace PirateGame.Shipwright
                 float dist=Mathf.Abs(at.y-d.y);
                 if(dist>=gap || at.z<d.start+.14f || at.z>d.end-.14f || Mathf.Abs(at.x)>d.Rail(at.z)-.29f) continue;
                 bool blocked=false;
-                if(avoid) foreach(var box in d.boxes)
+                if(avoid) foreach(var box in d.Nearby(at.z))
                     if(Mathf.Abs(at.x-box.x)<box.w*.5f+.06f && Mathf.Abs(at.z-box.z)<box.l*.5f+.06f)
                     {blocked=true;break;}
                 if(blocked) continue;
