@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     // across a curve, retaining square joints, end caps and opposite faces.
     sealed class ShipNormals : AssetPostprocessor
     {
-        public override uint GetVersion() => 6;
+        public override uint GetVersion() => 7;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -55,7 +55,11 @@ namespace PirateGame.Shipwright
                 }
                 else if(part.name=="Weather deck - hatch opening")
                 {
-                    if(Mathf.Abs(x-.82f)>.01f || p.z<.59f || p.z>3.34f) continue;
+                    if(Mathf.Abs(x-.82f)>.01f || p.z<.59f || p.z>3.34f)
+                    {
+                        deckUV[i]=ShipFinishImporter.DeckUV(p);
+                        continue;
+                    }
                     // Adjacent strakes have staggered subdivisions. Bring
                     // their two corners together under each end of the rim.
                     if(p.z<.78f) p.z=p.z<.7f ? .7904f : p.z+.062f;
