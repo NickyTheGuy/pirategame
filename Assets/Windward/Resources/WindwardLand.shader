@@ -44,8 +44,9 @@ Shader "Windward/Island"
                 float steep=length(n.xz);
                 float broad=field(p*.0047);
                 float patch=field(p*.016+2*broad);
-                float3 haze=float3(.68,.86,.91);
-                float fog=lerp(smoothstep(220,7300,d),smoothstep(1600,34000,d),_Survey);
+                float3 haze=float3(.58,.828,.988);
+                float mist=.16*smoothstep(160,1460,d);
+                float fog=lerp(lerp(mist,1,smoothstep(600,7300,d)),smoothstep(1600,34000,d),_Survey);
                 float sun=saturate(dot(n,normalize(float3(.72,.81,.38))));
                 float2 rotated=float2(.8*p.x-.6*p.y,.6*p.x+.8*p.y);
                 float pixel=max(length(ddx(p)),length(ddy(p)));
@@ -53,7 +54,7 @@ Shader "Windward/Island"
                 // once the fine sand, leaves and cliff textures are subpixel.
                 float metresPerPixel=2*d/(_ScaledScreenParams.y*abs(UNITY_MATRIX_P._m11));
                 float farCoast=smoothstep(1.6,4.8,metresPerPixel);
-                float3 distant=lerp(float3(.045,.18,.105),float3(.17,.35,.155),.57*broad+.43*patch);
+                float3 distant=lerp(float3(.009,.092,.061),float3(.145,.352,.077),.57*broad+.43*patch);
                 distant=lerp(distant,float3(.28,.24,.19),smoothstep(.34,.76,steep));
                 distant=lerp(float3(.76,.62,.38),distant,smoothstep(.7,5,height+2*steep));
                 float lighting=(.40+.85*sun)*(.75+.50*(.56*broad+.44*patch));
@@ -83,7 +84,8 @@ Shader "Windward/Island"
                 float wet=1-smoothstep(.35,2.3,height+.55*detail);
                 sand*=lerp(float3(1.06,1.03,.98),float3(.52,.56,.61),wet);
                 float dry=smoothstep(.32,.82,mottling);
-                grass*=lerp(float3(.39,.76,.66),float3(1.46,1.21,.79),dry);
+                grass*=lerp(float3(.235,.67,.67),float3(1.25,1.19,.63),dry);
+                sand*=float3(1.22,1.15,1.07);
                 float grain=(field(uv2*.63)*.10+.14*flecks)*(1-smoothstep(80,350,d));
                 float dirt=smoothstep(.58,.83,.66*patch+.34*detail+.41*steep+grain);
                 float beach=1-smoothstep(2.2,5.7,height+4*(mottling-.5)+2.5*steep);

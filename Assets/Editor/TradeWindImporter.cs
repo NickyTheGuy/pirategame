@@ -7,7 +7,7 @@ namespace PirateGame
 {
     // Tileable cloud banks. Bake the billows and the light reaching their
     // undersides once, so the sky needs no volume or ray march at runtime.
-    [ScriptedImporter(1, "cloudbank")]
+    [ScriptedImporter(2, "cloudbank")]
     sealed class TradeWindImporter : ScriptedImporter
     {
         const int Size = 512;
@@ -78,6 +78,13 @@ namespace PirateGame
             map.Apply(true,true);
             ctx.AddObjectToAsset("Clouds", map);
             ctx.SetMainObject(map);
+
+            var horizon = new Texture2D(HorizonClouds.Width,HorizonClouds.Height,TextureFormat.RG16,true,true)
+                { name = "Cumulus", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp,
+                  filterMode = FilterMode.Trilinear };
+            horizon.SetPixelData(HorizonClouds.Bake(seed),0);
+            horizon.Apply(true,true);
+            ctx.AddObjectToAsset("Cumulus",horizon);
         }
     }
 }

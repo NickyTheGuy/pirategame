@@ -136,10 +136,10 @@ namespace PirateGame
             }
             var sun = daylight = FindAnyObjectByType<Light>();
             sun.transform.rotation = Quaternion.Euler(38, -48, 0);
-            sun.color = new Color(1, .90f, .76f);
-            sun.intensity = 2.28f;
+            sun.color = new Color(1, .937f, .836f);
+            sun.intensity = 2.54f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(.55f, .66f, .80f);
+            RenderSettings.ambientLight = new Color(.49f, .635f, .825f);
 
             var horizon = GameObject.CreatePrimitive(PrimitiveType.Cube);
             skyBox = horizon.transform;
@@ -152,9 +152,15 @@ namespace PirateGame
             // Draw both after the hull and rigging so hidden pixels fail the depth test
             // before evaluating the procedural sky. Keep them ahead of smoke and spray.
             sky = new Material(ocean) { renderQueue = (int)UnityEngine.Rendering.RenderQueue.GeometryLast };
-            var clouds = Resources.Load<Texture2D>("TradeWinds");
-            sky.SetTexture("_Clouds", clouds);
-            ocean.SetTexture("_Clouds", clouds);
+            foreach (var map in Resources.LoadAll<Texture2D>("TradeWinds"))
+            {
+                if (map.name == "Cumulus") sky.SetTexture("_Cumulus", map);
+                else
+                {
+                    sky.SetTexture("_Clouds", map);
+                    ocean.SetTexture("_Clouds", map);
+                }
+            }
             renderer.sharedMaterial = sky;
             CreateSurface();
             viewCamera = camera;
