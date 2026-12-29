@@ -29,7 +29,10 @@ Shader "PirateGame/Warships"
             f.world = TransformObjectToWorld(local);
             f.p = TransformWorldToHClip(f.world);
             f.uv = float3(v.uv, round(v.tint.a * 255) - 1);
-            f.tint = half4(v.tint.rgb,round(v.tag.x*255));
+            float part=round(v.tag.x*255);
+            // Encode the barrel group without a further interpolator.
+            if(part>0 && part<=100 && round(v.tag.y*255)==1) part+=.25;
+            f.tint = half4(v.tint.rgb,part);
             return f;
         }
         ENDHLSL
@@ -58,6 +61,8 @@ Shader "PirateGame/Warships"
                 if (f.uv.z >= 0) pigment *= grain;
                 UNITY_BRANCH if (_StrikeCount>0 && f.tint.a<.5 && f.uv.z<63 && f.rest.y<_HullPlan.z+5.4)
                     pigment = Gouges(pigment,f.rest);
+                UNITY_BRANCH if (f.tint.a>=1 && f.tint.a<101 && frac(f.tint.a)>.125 && frac(f.tint.a)<.375 && dot(eye,eye)<36*36)
+                    TurnedIron(f.world,(int)f.tint.a-1,n,pigment);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(f.world));
                 return half4(FleetDaylight(pigment,f.uv.z,f.uv.xy,f.rest,n,eye,sun,_HullPlan,f.tint.a),1);
             }

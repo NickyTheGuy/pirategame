@@ -13,6 +13,9 @@ float _Cell, _Step, _Acceleration;
 float4 _Grid, _Hulls[7], _Loads[7], _Sections[7], _Strikes[16], _Marks[6];
 int _Hits;
 
+Texture2DArray<float> _Planking;
+SamplerState sampler_Planking;
+float4 _CrossSection[7];
 float4 _TraceGrid;
 float2 _TraceStep;
 
@@ -82,7 +85,7 @@ void Remember(uint3 id : SV_DispatchThreadID)
         // Launch at the shoulders. A crest moving normal to an arm has
         // speed V sin(theta). The bright arms narrow at high Froude number.
         float a = along-.26*hullLength;
-        float b = abs(across)-.44;
+        float b = abs(across)-_CrossSection[i].w;
         float wing = energy*exp2(-.32*a*a-16*b*b);
         if (wing>track.x)
         {
@@ -133,7 +136,12 @@ void Advance(uint3 id : SV_DispatchThreadID)
         float drive = speed*speed * _Loads[i].y;
         float bow = lerp(_Loads[i].z,_Loads[i].w,smoothstep(-.6,.6,x));
         float b = z / 9.5;
-        float beam = 2.84 * saturate(1 - .42*b*b - (b>0 ? .56 : .13)*b*b*b*b);
+        // The same sections cut the water surface, set spray origins and
+        // drive these pressure lobes. Normalise the local beam after lookup.
+        float4 profile = _CrossSection[i];
+        float2 coord = saturate(float2(.5+(dot(forward,r)+profile.y)/60,-profile.z/14));
+        coord = (coord*float2(511,127)+.5)/float2(512,128);
+        float beam = _Planking.SampleLevel(sampler_Planking,float3(coord,profile.x),0)*_Sections[i].y;
         float edge = abs(x)-beam;
         float hull = 1-smoothstep(.87,1.08,abs(b));
         float seam = hull * exp2(-edge*edge*3);
@@ -169,7 +177,7 @@ void Advance(uint3 id : SV_DispatchThreadID)
         float width = .42 + speed*(.44+.71*shoulder);
         float lateral = (edge-.16-.21*stream.x)/width;
         float froth = exp2(-1.37*lateral*lateral)*hull*lerp(.32,1,shoulder)*saturate(bow);
-        foam += .084*wetSeam*_Loads[i].y + drive * (.61*wetSeam + 2.1*shoulders + .21*stern + 5*sheet + 6*froth);
+        foam += .08*wetSeam*_Loads[i].y + drive * (.46*wetSeam + 1.26*shoulders + .19*stern + 4*sheet + 3.6*froth);
         churn += (3.6*speed+.17)*froth*_Loads[i].y;
         churn += drive * (.94*wetSeam + .25*stern + 4*sheet);
     }

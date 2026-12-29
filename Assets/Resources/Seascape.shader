@@ -635,7 +635,9 @@ Shader "PirateGame/Seascape"
                 float scour = saturate(.63+.94*lace+.47*froth.x+.39*speck);
                 float brush = hull.x*(.51+.41*scour) + hull.w*(.18+.25*speck);
                 float aerated = saturate(wake*(1-.40*hull.z) + brush + caps);
-                float white = smoothstep(.55,.71,aerated + lace*sqrt(aerated));
+                // A broken network of small bubbles shows the blue-green
+                // water under the crest, even at full sail.
+                float white = smoothstep(.56,.83,aerated + lace*sqrt(aerated));
                 // The nine bubble sites only contribute to visible foam.
                 // Keep screen derivatives outside this conditional.
                 float threads = 0;
@@ -645,16 +647,16 @@ Shader "PirateGame/Seascape"
                     float bubbles = 1 - smoothstep(.018,.105+w,film);
                     threads = (.64*net + .3*bubbles) * smoothstep(.11,.61,aerated) * (1-distant);
                 }
-                white = saturate(threads + white * (.79+.36*speck));
+                white = saturate(threads + white * (.71+.39*speck+.12*froth.x));
                 white *= 1-saturate(.89*hull.x)*(1-scour)*.75;
                 // The pale bubble trails outlive the turquoise upwelling.
                 // Blend into the local sky and water, including in shadow.
                 sea *= 1-.39*hull.z;
-                float pigment = saturate(.67*hull.x + caps + wake*(.10+.78*smoothstep(.02,.76,wake)));
+                float pigment = saturate(.67*hull.x + caps + wake*(.12+.84*smoothstep(.02,.76,wake)));
                 sea = lerp(sea,float3(.019,.53,.49),pigment*.57);
                 // Entrained bubbles scatter indirect light even in the sail's shadow.
                 float3 foamTint = lerp(float3(.47,.68,.81),float3(1.18,1.27,1.18),shadow);
-                sea = lerp(sea,foamTint * (.82+.29*speck+.15*face),white);
+                sea = lerp(sea,foamTint*(.75+.31*speck+.16*face),white);
                 // Local point lights, including gun flashes, have a soft pool
                 // on bubbles and a much tighter reflection on exposed water.
                 #if defined(_ADDITIONAL_LIGHTS)

@@ -97,6 +97,7 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         bool gilt = layer<0 && pigment.r>.56h && pigment.g>.245h && pigment.b<pigment.g*.67h;
         bool iron = layer<0 && max(pigment.r,pigment.g)<.16h && pigment.b>pigment.r*.9h;
         bool metal = gilt || iron;
+        bool barrel = part>=1 && part<101 && frac(part)>.125 && frac(part)<.375;
         half3 mirror = 0;
         UNITY_BRANCH if (close>0 && part<200)
         {
@@ -112,6 +113,8 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
                 // Polished high spots, dark verdigris and cool, oiled iron.
                 half stain = smoothstep(.078,.35,rough-.18*pore);
                 half3 exposed = gilt ? pigment*half3(.83,.73,.61) : half3(.052,.061,.076);
+                if (barrel && iron)
+                    exposed=lerp(exposed,pigment*.83h,.86h);
                 half3 oxide = gilt ? half3(.103,.174,.133) : half3(.135,.066,.038);
                 dry = lerp(exposed,oxide,stain*.57)*(.82+.32*pore+.38*wood.g);
                 spec = (gilt ? .79 : .46)*(1-.65*stain);
@@ -159,6 +162,13 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         half catchLight = saturate(dot(reflect(-view,n),sun.direction));
         half glint = pow(catchLight,metal ? 52 : 72)*sun.shadowAttenuation;
         half3 reflection = mirror*(rim+.047*skyward);
+        if (barrel)
+        {
+            float elevation=reflect(-view,n).y;
+            float skyStrip=saturate(1-abs(elevation-.34)*2.86);
+            half polish=saturate(14*pigment.r);
+            reflection=mirror*polish*(.31h*rim+.093h*skyStrip*skyStrip+.037h*skyward);
+        }
         reflection += sun.color*(glint*spec)*(metal ? mirror : half3(1,.93,.79));
         colour += reflection*close;
         if (part>=200) colour += .31*pigment*sun.color*saturate(dot(-n,sun.direction));

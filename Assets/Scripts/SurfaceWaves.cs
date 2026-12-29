@@ -15,6 +15,7 @@ namespace PirateGame
         readonly Vector4[] hulls = new Vector4[1 + PatrolBrig.Count];
         readonly Vector4[] loads = new Vector4[1 + PatrolBrig.Count];
         readonly Vector4[] sections = new Vector4[1 + PatrolBrig.Count];
+        readonly Vector4[] sectionsAtSea = new Vector4[1 + PatrolBrig.Count];
         readonly Vector4[] strikes = new Vector4[16];
         RenderTexture field, next;
         // Keep fine contact waves at 25 cm. A separate, coarser field
@@ -38,6 +39,7 @@ namespace PirateGame
             solver = Object.Instantiate(Resources.Load<ComputeShader>("SurfaceWaves"));
             advance = solver.FindKernel("Advance");
             remember = solver.FindKernel("Remember");
+            solver.SetTexture(advance,"_Planking",Resources.Load<Texture2DArray>("Planking"));
             trace = Buffer();
             following = Buffer();
             momentum = Buffer();
@@ -94,6 +96,10 @@ namespace PirateGame
             loads[i] = new Vector4(speed / Sailing.FullSpeed, wet, impact.x, impact.y);
             var decay = Decay(shape.Length,shape.Beam,speed);
             sections[i] = new Vector4(19 / shape.Length, 5.7f / shape.Beam, 1/decay.x, 1/decay.y);
+            // The fine disturbance follows the keel section at each station.
+            // Start the older arms on the same hull, a quarter length forward.
+            float shoulder=profile.Width(shape.Middle+shape.Length*.26f,shape.Level);
+            sectionsAtSea[i]=new Vector4(profile.Slice,shape.Middle,shape.Level,shoulder/shape.Beam);
         }
 
         internal void Advance(Ocean.Frame frame)
@@ -123,6 +129,7 @@ namespace PirateGame
             if (now - last < Tick) return;
             solver.SetVectorArray("_Sections", sections);
             solver.SetVectorArray("_Hulls", hulls);
+            solver.SetVectorArray("_CrossSection", sectionsAtSea);
             solver.SetVectorArray("_Loads", loads);
             while (now - traced >= TraceTick)
             {

@@ -14,20 +14,24 @@ float BeachNoise(float2 p)
 
 half3 Swash(half3 surface,float2 chart,float depth,float t,float pixel)
 {
-    UNITY_BRANCH if(depth<-.94 || depth>3.64 || pixel>4.8) return surface;
-    float bay=BeachNoise(chart*.037);
-    float tide=1.22*t+3.9*bay+.0123*chart.x;
-    float p=depth+.27*sin(tide)+.12+.19*(bay-.5);
-    float cap=sin(3.58*depth+tide+1.46*bay);
-    float2 drift=chart*.57+float2(.41*t,-.13*t);
-    float froth=BeachNoise(drift);
-    float beads=lerp(BeachNoise(drift*3.59+froth),.5,smoothstep(.14,.81,pixel));
-    float film=.56*froth+.44*beads;
-    float lip=p+.41*(film-.5);
-    float white=(1-smoothstep(.045,.38+.09*pixel,abs(lip)))*smoothstep(.23,.62,film+.1);
-    float foam=smoothstep(.56,1.23,cap+.83*(film-.44))*(1-smoothstep(.51,3.61,depth))*smoothstep(-.35,.22,p);
-    float wash=(1-smoothstep(.28,.69,p))*smoothstep(-.2,.003,lip);
-    half3 c=lerp(surface,half3(.32,.79,.64),.43*wash);
-    c=lerp(c,half3(.89,1.08,1.09)*(.75+.5*film),saturate(.95*white+.71*foam));
-    return lerp(surface,c,1-smoothstep(2.4,4.8,pixel));
+    half3 result=surface;
+    UNITY_BRANCH if(depth>=-.94 && depth<=3.64 && pixel<=4.8)
+    {
+        float bay=BeachNoise(chart*.037);
+        float tide=1.22*t+3.9*bay+.0123*chart.x;
+        float p=depth+.27*sin(tide)+.12+.19*(bay-.5);
+        float cap=sin(3.58*depth+tide+1.46*bay);
+        float2 drift=chart*.57+float2(.41*t,-.13*t);
+        float froth=BeachNoise(drift);
+        float beads=lerp(BeachNoise(drift*3.59+froth),.5,smoothstep(.14,.81,pixel));
+        float film=.56*froth+.44*beads;
+        float lip=p+.41*(film-.5);
+        float white=(1-smoothstep(.045,.38+.09*pixel,abs(lip)))*smoothstep(.23,.62,film+.1);
+        float foam=smoothstep(.56,1.23,cap+.83*(film-.44))*(1-smoothstep(.51,3.61,depth))*smoothstep(-.35,.22,p);
+        float wash=(1-smoothstep(.28,.69,p))*smoothstep(-.2,.003,lip);
+        half3 c=lerp(surface,half3(.32,.79,.64),.43*wash);
+        c=lerp(c,half3(.89,1.08,1.09)*(.75+.5*film),saturate(.95*white+.71*foam));
+        result=lerp(surface,c,1-smoothstep(2.4,4.8,pixel));
+    }
+    return result;
 }

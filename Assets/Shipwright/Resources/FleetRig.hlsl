@@ -75,6 +75,40 @@ half3 Gouges(half3 wood,float3 p)
     return wood;
 }
 
+// Recover a round normal on the cast barrels without adding vertices to
+// every naval battery. Keep the slope of each tapered section and the flat
+// faces of the raised rings. The axle, trucks and carriage keep their facets.
+void TurnedIron(float3 world, int index, inout float3 n, inout half3 colour)
+{
+    float4 port=_Ports[index];
+    float4 pose=_Angles[index];
+    float2 axis=float2(port.w,1-abs(port.w));
+    float s,c;
+    sincos(pose.x,s,c);
+    float2 forward=axis*c+float2(axis.y,-axis.x)*s;
+    sincos(pose.y+.06981317,s,c); // four degrees already in the source
+    float3 bore=float3(forward.x*c,s,forward.y*c);
+    float3 p=TransformWorldToObject(world)-port.xyz;
+    p.xz+=forward*pose.z;
+    float along=dot(bore,p);
+    float3 radial=p-along*bore;
+    float radius=max(.0001,length(radial));
+    radial/=radius;
+    float3 face=TransformWorldToObjectDir(n);
+    float projection=dot(face,radial);
+    float slope=dot(face,bore);
+    float flank=smoothstep(.74,.94,abs(projection));
+    float3 roundNormal=radial*sign(projection)*sqrt(saturate(1-slope*slope))+bore*slope;
+    n=TransformObjectToWorldDir(lerp(face,roundNormal,.96*flank));
+    // Powder darkens the bore and the flare of the muzzle. The shoulder
+    // either side of each band is rubbed bright during loading.
+    float t=along/max(.1,pose.w);
+    float ring=min(abs(t-.924),min(abs(t-.215),abs(t+.211)));
+    float soot=smoothstep(.84,1.06,t)*(1-smoothstep(.11,.21,radius/max(.1,pose.w)));
+    colour*=1-.82*soot;
+    colour+=half3(.058,.047,.029)*(1-smoothstep(.037,.058,ring))*flank;
+}
+
 float4 _CanvasWind; // voyage seconds, strength, direction in sea space
 
 float3 RigVertex(float3 p, float4 tag, float2 uv)

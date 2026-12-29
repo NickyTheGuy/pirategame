@@ -37,7 +37,12 @@ namespace PirateGame
         internal readonly struct Profile
         {
             readonly NativeArray<ushort> pixels;
-            internal Profile(Texture2DArray widths,int slice) => pixels=widths.GetPixelData<ushort>(0,slice);
+            internal readonly int Slice;
+            internal Profile(Texture2DArray widths,int slice)
+            {
+                Slice=slice;
+                pixels=widths.GetPixelData<ushort>(0,slice);
+            }
 
             internal float Width(float z,float y)
             {
