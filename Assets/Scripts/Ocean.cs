@@ -158,7 +158,7 @@ namespace PirateGame
             // heel in a turn without imparting lateral speed to crew feet.
             target.x -= .018f * ship.Speed * ship.Speed / 9.81f;
             target.z = target.z * .60f + .29f * ship.Speed * ship.TurnRate / 9.81f;
-            target.x -= 1.45f * flooding + 22 * ship.Foundering * ship.Foundering;
+            target.x -= 1.45f * flooding + hull.Plunge(ship.Foundering, 22);
             target.y += 19 * ship.Foundering;
             target.z += heel * flooding + 32 * ship.Foundering;
 

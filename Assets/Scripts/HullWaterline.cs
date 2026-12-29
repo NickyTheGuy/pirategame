@@ -16,6 +16,19 @@ namespace PirateGame
         internal float Entrance => Middle + .416f * Length;
         internal float Shoulder => .185f * Beam;
 
+        // Preserve the first three seconds of flooding and the existing
+        // collision window. Once the deck is lost the tall rigs need room
+        // to clear the troughs before the wreck goes out of view.
+        internal float Plunge(float sink, float depth)
+        {
+            float drop = depth * sink * sink;
+            if (sink <= 1f/3) return drop;
+            // The highest yards and flags extend just over one hull length.
+            // Allow for freeboard, waves and the lag in the crew ship's heave.
+            float extra = Mathf.Max(0, 1.16f * Length + 6 - depth);
+            return drop + extra * Mathf.SmoothStep(0, 1, (3 * sink - 1) * .5f);
+        }
+
         HullWaterline(float length, float beam, float level, float middle = 0,
             bool player = false, PirateHull fitted = null)
         {

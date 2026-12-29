@@ -62,6 +62,33 @@ namespace PirateGame
             Debug.Log($"PG-Test {ship.Fleet} T{ship.ShipTier} {plan?.title} grade {grade} crew {line.Length} C/W/G/R {string.Join("/",count)}");
         }
 
+        void CheckPlunge(int slot)
+        {
+            var ship=Range.Brigs[slot];
+            var hull=HullWaterline.Patrol(ship);
+            for(int i=0;i<=30;i++)
+            {
+                float t=i/90f;
+                Verify(hull.Plunge(t,33)==33*t*t,"original foundering through contact "+ship.Code);
+            }
+            ship.FounderedAt=0;
+            ship.WaterLevel=1;
+            float end=PatrolBrig.SinkSeconds-.1f;
+            Verify(ship.Visible(end) && !ship.Visible(PatrolBrig.SinkSeconds),"wreck lifetime");
+            if(ship.Plan==null) return;
+            var vertices=Range.Ships[slot].Root.GetComponent<MeshFilter>().sharedMesh.vertices;
+            float highest=float.NegativeInfinity;
+            for(int side=-1;side<=1;side+=2)
+            {
+                ship.Heel=side*6;
+                var pose=ship.At(end);
+                var up=Quaternion.Inverse(pose.rotation)*Vector3.up;
+                foreach(var p in vertices) highest=Mathf.Max(highest,pose.position.y+Vector3.Dot(up,p));
+            }
+            Verify(highest<Ocean.Level-3,"rig below the sea before removal "+ship.Code);
+            Debug.Log($"PG-Test wreck {ship.Code} top {Ocean.Level-highest:F2} m below sea");
+        }
+
         void CheckBroadsidePreview(int slot)
         {
             var ship=Range.Brigs[slot];
@@ -217,6 +244,7 @@ namespace PirateGame
                     int id=10*f+tier,slot=PatrolRange.Berth(id);
                     Range.Deploy(id,true);
                     CheckCommission(slot);
+                    CheckPlunge(slot);
                     CheckGunMotion(slot);
                     TestTimber(slot);
                     CheckBroadsidePreview(slot);

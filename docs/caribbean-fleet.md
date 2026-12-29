@@ -17,6 +17,8 @@ The art direction is roughly three parts natural light and materials to one part
 
 When a ship starts to founder, remove its dry interior from the mask. Real leaks, the amount of water in the bilge and the moment of sinking stay with the simulation. This is a waterline approximation with local waves. It does not simulate a sealed volume of fluid. The full trail and individual spray particles run for the player's ship and nearby patrols. Moored ships and other player crews also displace the visible sea.
 
+The first three seconds of a loss still use the original descent. After that, taller rigs sink farther so the last flags pass beneath the waves before removal. The nine-second wreck lifetime and the relief ship’s arrival time stay the same. The solo warship check measures the last visible rig against the sea on both heels.
+
 ## Asset and damage rules
 
 - The sky, timber relief, contact shade, smoke and foliage come from original procedural importers in this repository. They reuse the game's own geometry, chart and colours. No external texture library, new service or separate art licence is required.

@@ -146,7 +146,7 @@ namespace PirateGame.Shipwright
             var wave = Ocean.Surface(centre, yaw, time, Speed, TurnRate, hull);
             float water = WaterLevel;
             float sink = Mathf.Clamp01((time - FounderedAt) / SinkSeconds);
-            float drop = 1.48f * water + 33 * sink * sink;
+            float drop = 1.48f * water + hull.Plunge(sink, 33);
             float kick = Mathf.Max(0, time - LastHit);
             float roll = Heel * (water + Mathf.Sin(kick * 10) * Mathf.Exp(-kick * 3) * .58f);
             float list = Mathf.SmoothStep(0, 1, sink);
