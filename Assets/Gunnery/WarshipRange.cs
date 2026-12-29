@@ -34,6 +34,17 @@ namespace PirateGame.Gunnery
             {
                 int id=i==chosen ? code : Orders(i,0);
                 if(Brigs[i].Code==id) continue;
+                // The berth can be reused by a new commission without
+                // passing through the foundering timer. Don't carry the
+                // previous frame, planks or any leaks into its successor.
+                if(hulls[i].Revision!=0)
+                {
+                    hulls[i]=new HullDamage();
+                    Brigs[i].Scars.Clear();
+                    Brigs[i].Trim=Brigs[i].LastHit=0;
+                    Brigs[i].FounderedAt=float.PositiveInfinity;
+                    Brigs[i].SampleHull(hulls[i],0);
+                }
                 Brigs[i].Commission(i,id);
                 for(int p=0;p<6;p++) Brigs[i].SetCloth(p,default);
                 Muster(i);

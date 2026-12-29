@@ -16,6 +16,7 @@ namespace PirateGame
         const int Tiles = 8, Cells = 56;
         readonly Mesh[] water = new Mesh[Tiles * Tiles];
         FleetWater fleetWater;
+        LooseTimber wreckage;
         Transform surface, skyBox;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
         SurfaceWaves waves;
@@ -176,6 +177,7 @@ namespace PirateGame
             horizon.layer = waterLayer;
             waves = new SurfaceWaves(ocean);
             fleetWater = new FleetWater(ocean);
+            wreckage=new LooseTimber(transform);
             reflection = new SeaReflection(camera, ocean);
             for (int i = 0; i < spray.Length; i++)
             {
@@ -419,6 +421,8 @@ namespace PirateGame
             ShowDisplays(sea,fleetWater);
             var player=HullWaterline.Player(session.Vessel,WaterlineOffset);
             int slice=FleetWater.Player(session.PirateTier);
+            if(simulate)
+                wreckage.Observe(0,session.PirateTier,session.Hull,new Pose(sea.Origin,sea.Rotation),sea.Velocity,sea.Time);
             if (state.Foundering<=0)
                 fleetWater.Add(Vector3.zero,Quaternion.identity,player,slice,state.Speed);
             if (simulate)
@@ -434,6 +438,9 @@ namespace PirateGame
                 float speed=afloat ? brig.Speed : 0;
                 var shape=HullWaterline.Patrol(brig);
                 var centre=sea.ToDeck(pose.position);
+                if(simulate)
+                    wreckage.Observe(i+1,brig.Code,session.Range.Timber(i),pose,
+                        pose.rotation*Vector3.forward*speed,sea.Time);
                 slice=FleetWater.Navy(brig);
                 if (afloat && session.ShowingDeck && centre.sqrMagnitude<400*400)
                     fleetWater.Add(centre,inverse*pose.rotation,shape,slice,speed);
@@ -441,6 +448,7 @@ namespace PirateGame
                     waves.Hull(i+1,pose,shape,speed,Mathf.Clamp01(1-(sea.Time-brig.FounderedAt)/3),
                         sea,viewer,spray[i+1],fleetWater.Section(slice));
             }
+            wreckage.Draw(sea,this,simulate && session.ShowingDeck);
             session.ShowCompany(fleetWater);
             fleetWater.Publish();
         }
@@ -715,6 +723,7 @@ namespace PirateGame
             swallowtail?.Close();
             reflection?.Dispose();
             waves?.Dispose();
+            wreckage?.Close();
             fleetWater?.Dispose();
             foreach (var paint in paints.Values) Destroy(paint);
             Destroy(ocean);

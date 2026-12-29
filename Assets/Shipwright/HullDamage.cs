@@ -52,7 +52,7 @@ namespace PirateGame.Shipwright
                 Cuts[cut.Index] = cut;
             }
             if (cut.Open) Openings[cut.Section].Add(cut);
-            Revision++;
+            cut.Changed=++Revision;
         }
 
         public struct Section

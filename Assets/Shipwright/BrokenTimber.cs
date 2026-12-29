@@ -10,7 +10,7 @@ namespace PirateGame.Shipwright
         internal const int Rows=16;
         internal readonly Vector3 Point,Face,Along;
         internal readonly int Seed;
-        internal readonly float Low,High,Depth;
+        internal readonly float Low,High,Depth,Deck;
         internal readonly bool Rail,Patched,Repeated,Open;
         internal bool Through=>!Patched && (Rail || Repeated);
         internal bool Hole=>!Patched && (Rail || Open || Repeated);
@@ -46,10 +46,12 @@ namespace PirateGame.Shipwright
                 if(hit.Z<-7.22f) deck=.45f;
                 width=2.82f;
             }
+            Deck=deck;
             var normal=new Vector3(hit.Nx,0,hit.Nz);
             float side=hit.X<0 ? -1 : 1;
             bool outside=Mathf.Abs(hit.X)>Mathf.Max(.84f,width*.68f);
-            Rail=outside && hit.Y>deck+.23f && hit.Y<deck+1.69f;
+            // The lower sill is backed by the deck beams. It takes two hits.
+            Rail=outside && hit.Y>deck+.46f && hit.Y<deck+1.69f;
             // Don't aim a cutter straight through the deck when the ball
             // strikes a cap or a bevel. Follow the rake on the flanks.
             if(normal.sqrMagnitude<.22f || Rail && Mathf.Abs(normal.x)<.57f)
