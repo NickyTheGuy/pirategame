@@ -150,10 +150,13 @@ namespace PirateGame.Gunnery
             if(vertices.Count==0) { HideMesh(); return; }
             if(!drawn) { drawn=true; display.enabled=true; }
             mesh.Clear();
-            mesh.SetVertices(vertices,0,vertices.Count,MeshUpdateFlags.DontRecalculateBounds);
+            mesh.SetVertices(vertices);
             mesh.SetColors(colors);
             mesh.SetUVs(0,uv);
-            mesh.SetTriangles(indices,0);
+            // A pooled cloud can move to a different ship on the next
+            // shot. Cull the current vertices, never the emitter at zero.
+            mesh.SetTriangles(indices,0,false);
+            mesh.RecalculateBounds();
         }
 
         // A separate instance reuses the translucent spray mesh for bow impacts.

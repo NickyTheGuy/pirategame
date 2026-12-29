@@ -6,6 +6,20 @@ namespace PirateGame
 {
     internal sealed partial class FirearmView
     {
+        // A live report shares its mesh builder with the stern watch,
+        // broadsides and bow spray. A zero box at the world origin can
+        // hide all of them when the camera looks away from midships.
+        internal bool PowderInBounds()
+        {
+            var mesh=effects.GetComponent<MeshFilter>().sharedMesh;
+            var box=effects.GetComponent<MeshRenderer>().bounds;
+            if(mesh.vertexCount==0 || box.extents.sqrMagnitude<.001f) return false;
+            box.Expand(.002f);
+            foreach(var point in mesh.vertices)
+                if(!box.Contains(effects.transform.TransformPoint(point))) return false;
+            return true;
+        }
+
         // Camera drill only. Sweep the cuffs and linen against the stock,
         // guard, lock, barrel and each other in the musket's local frame.
         // Exclude the grasping fingers, which must touch the weapon.
@@ -204,6 +218,7 @@ namespace PirateGame
                 yield return new WaitForEndOfFrame();
                 view.Capture("MusketFire");
                 yield return new WaitForSeconds(.17f);
+                Verify(me.Display.PowderInBounds(),"musket smoke has visible bounds");
                 view.Capture("MusketSmoke");
             }
             yield return new WaitForSeconds(.35f);
