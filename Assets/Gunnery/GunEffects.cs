@@ -190,12 +190,57 @@ namespace PirateGame.Gunnery
         BowSide portBow, starboardBow;
         float lastSample = -1, distanceRun;
         Vector3 previousCentre;
+        // Signed relative entry speeds in order port bow, starboard bow,
+        // port quarter, starboard quarter. A turning stern swings out.
+        internal Vector4 Press { get; private set; }
+        Vector2 lastHeading,sternGap,sternRate;
+        float yawSpeed;
+        int lastHull=-1;
+        bool measured;
+
+        void EntrySpeeds(Pose pose,HullWaterline shape,FleetWater.Profile profile,
+            float time,float dt,bool reset)
+        {
+            Vector3 fore=pose.rotation*Vector3.forward;
+            var axis=new Vector2(fore.x,fore.z).normalized;
+            float z=shape.Middle-.323f*shape.Length;
+            float x=profile.Width(z,shape.Level);
+            var keel=pose.position+pose.rotation*new Vector3(0,shape.Level,z);
+            var side=pose.rotation*Vector3.right*x;
+            var a=keel-side;
+            var b=keel+side;
+            var gaps=new Vector2(Ocean.Level+Ocean.Rise(a,time)-a.y,Ocean.Level+Ocean.Rise(b,time)-b.y);
+            if(reset || !measured)
+            {
+                yawSpeed=0;
+                sternRate=default;
+            }
+            else if(dt>.00001f)
+            {
+                float blend=1-Mathf.Exp(-11*dt);
+                float turn=lastHeading.y*axis.x-lastHeading.x*axis.y;
+                yawSpeed=Mathf.Lerp(yawSpeed,Mathf.Clamp(.34f*shape.Length*turn/dt,-4,4),blend);
+                sternRate=Vector2.Lerp(sternRate,(gaps-sternGap)/dt,blend);
+            }
+            measured=true;
+            lastHeading=axis;
+            sternGap=gaps;
+            float Load(float immersion,float rate)
+            {
+                float wet=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.88f,.12f,immersion));
+                return wet*Mathf.Clamp(rate*.38f,-1,1);
+            }
+            Press=new Vector4(Load(portBow.Gap,portBow.Rate-yawSpeed),
+                Load(starboardBow.Gap,starboardBow.Rate+yawSpeed),
+                Load(gaps.x,sternRate.x+yawSpeed),Load(gaps.y,sternRate.y-yawSpeed));
+        }
         internal Vector2 BowSpray(Transform camera, Ocean.Frame sea, Pose hull, HullWaterline shape, float speed,
             FleetWater.Profile profile,float sinking,SurfaceWaves waves,bool aboard)
         {
             float dt = sea.Time - lastSample;
-            bool reset = lastSample < 0 || dt < 0 || dt > .25f ||
+            bool reset = lastHull!=profile.Slice || lastSample < 0 || dt < 0 || dt > .25f ||
                 (previousCentre - hull.position).sqrMagnitude > 16;
+            lastHull=profile.Slice;
             previousCentre = hull.position;
             if (reset) { washCount = 0; distanceRun = 0; }
             else distanceRun += speed*dt;
@@ -208,6 +253,9 @@ namespace PirateGame.Gunnery
             seawater=Brine;
             float port = Shoulder(ref portBow, -1);
             float starboard = Shoulder(ref starboardBow, 1);
+            if(sinking<=0 && (aboard || (hull.position-sea.Origin).sqrMagnitude<142*142))
+                EntrySpeeds(hull,shape,profile,sea.Time,dt,reset);
+            else { Press=default;measured=false; }
             if(sinking>0 || plunge!=null) Foundering(hull,shape,profile,sea,sinking,waves,reset);
             seawater=0;
             if (washCount > 0) DeckSpray(shape, sea.Time);

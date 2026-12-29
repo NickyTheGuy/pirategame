@@ -179,6 +179,7 @@ namespace PirateGame
         {
             internal DockModel Model;
             internal Transform Root;
+            internal GunEffects Spray;
             internal Sailing.State State;
             internal int Tier;
             internal float At;
@@ -214,6 +215,7 @@ namespace PirateGame
             public void Dispose()
             {
                 Planks?.Close();
+                if(Spray) UnityEngine.Object.Destroy(Spray.gameObject);
                 if(panels!=null) foreach(var p in panels) UnityEngine.Object.Destroy(p.torn);
                 if(Model!=null) Model.Dispose();
                 else if(Root) UnityEngine.Object.Destroy(Root.gameObject);
@@ -278,7 +280,7 @@ namespace PirateGame
             n.ReceiveCanvas(r);
         }
 
-        internal void ShowCompany(FleetWater water)
+        internal void ShowCompany(FleetWater water,SurfaceWaves waves,Transform viewer)
         {
             stale.Clear();
             foreach(var pair in neighbours)
@@ -290,7 +292,8 @@ namespace PirateGame
                 float dt=Mathf.Min(age,.15f);
                 ship.Position+=PatrolBrig.Forward(ship.Heading)*ship.Speed*dt;
                 ship.Heading+=ship.TurnRate*dt;
-                ship.Motion.x+=n.Model==null ? 0 : Ocean.Level-n.Model.Waterline;
+                float offset=n.Model==null ? 0 : Ocean.Level-n.Model.Waterline;
+                ship.Motion.x+=offset;
                 var frame=new Ocean.Frame(ship);
                 var local=Sea.ToDeck(frame.Origin);
                 var rotation=Quaternion.Inverse(Sea.Rotation)*frame.Rotation;
@@ -301,9 +304,21 @@ namespace PirateGame
                     n.Planks?.Sync(scar.Hull);
                     n.Model?.Rig.ShowCuts(scar.Hull,n.Model.Root,null);
                 }
+                var shape=HullWaterline.Player(n.Tier==1 ? null : PirateHull.At(n.Tier),offset);
+                int slice=FleetWater.Player(n.Tier);
+                if(waves!=null)
+                {
+                    if(!n.Spray)
+                    {
+                        n.Spray=new GameObject("Company bow spray").AddComponent<GunEffects>();
+                        // GunEffects writes in the observer's deck space.
+                        n.Spray.transform.SetParent(view.transform,false);
+                    }
+                    waves.Hull(false,new UnityEngine.Pose(frame.Origin,frame.Rotation),shape,ship.Speed,
+                        ship.Foundering,Sea,viewer,n.Spray,water.Section(slice));
+                }
                 if(ship.Foundering<=0)
-                    water.Add(local,rotation,HullWaterline.Player(n.Tier==1 ? null : PirateHull.At(n.Tier)),
-                        FleetWater.Player(n.Tier),ship.Speed);
+                    water.Add(local,rotation,shape,slice,ship.Speed,n.Spray ? n.Spray.Press : default);
             }
             foreach(var id in stale) RemoveNeighbour(id);
         }

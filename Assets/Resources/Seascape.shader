@@ -72,23 +72,32 @@ Shader "PirateGame/Seascape"
                     // At rest there is wet contact but no propulsive wash.
                     float speed = saturate(ship.w/8);
                     float station = z/ship.y;
+                    // The windward side of a roll and the outside of a
+                    // turn press into the swell before the opposite side.
+                    float4 rates=HullData(record+4);
+                    float2 ends=lerp(rates.zw,rates.xy,smoothstep(-.323,.416,station));
+                    float load=lerp(ends.x,ends.y,smoothstep(-.37,.37,beam));
+                    float heel=max(0,load);
                     float bow = smoothstep(.04,.39,station);
                     float drive = speed*(.29+.71*speed);
                     // Keep the phase continuous as a ship changes speed.
                     float wave = sin(z*1.83+_Voyage.z*4.24+.51*beam);
                     float pulse = sin(z*2.71+_Voyage.z*6.6-1.6*gap+beam);
                     float side = (.24+.17*speed+.11*wave)+max(0,.37-station)*speed*1.45;
-                    float lateral = (gap-side)/(.29+speed*(.32+.43*bow));
+                    side+=.29*heel;
+                    float lateral = (gap-side)/(.29+speed*(.32+.43*bow)+.18*heel);
                     float sheet = exp2(-1.46*lateral*lateral)*(.81+.19*wave);
                     float edge = 1-smoothstep(.04,.71+.76*speed,gap);
                     float pressure = drive*bow*sheet*(.87+.13*pulse);
                     float hollow = exp2(-3.2*(gap-1.53)*(gap-1.53));
                     float lift = pressure*(.32+.013*ship.z)+drive*(.096*edge-.112*hollow);
                     lift += .037*(1-drive)*edge*pulse;
+                    lift+=load*(.096*edge+.165*sheet-.079*hollow);
+                    float kick=heel*(.27*edge+.36*sheet)*(.73+.27*pulse);
                     result.y += lift;
                     result.z = max(result.z,edge);
-                    result.x = max(result.x,edge*(.24+.26*speed)+sheet*(.095+.34*speed)*(.53+.47*bow));
-                    result.w = max(result.w,pressure);
+                    result.x=max(result.x,edge*(.24+.24*speed)+sheet*(.095+.29*speed)*(.53+.47*bow)+kick);
+                    result.w=max(result.w,pressure+kick*.41);
                 }
                 return result;
             }

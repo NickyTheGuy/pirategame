@@ -13,11 +13,16 @@ namespace PirateGame
         readonly Material sea;
         internal readonly Shipwright.LooseTimber Wreckage;
         readonly ComputeShader solver;
-        readonly Vector4[] hulls = new Vector4[1 + PatrolBrig.Count];
-        readonly Vector4[] loads = new Vector4[1 + PatrolBrig.Count];
-        readonly Vector4[] sections = new Vector4[1 + PatrolBrig.Count];
-        readonly Vector4[] sectionsAtSea = new Vector4[1 + PatrolBrig.Count];
-        readonly Vector4[] descent = new Vector4[1 + PatrolBrig.Count];
+        // Each company supplies its own motion history and spray.
+        // Keep the closest sources if a crowded port fills the GPU table.
+        const int Slots=32;
+        readonly Vector4[] hulls = new Vector4[Slots];
+        readonly Vector4[] loads = new Vector4[Slots];
+        readonly Vector4[] sections = new Vector4[Slots];
+        readonly Vector4[] sectionsAtSea = new Vector4[Slots];
+        readonly Vector4[] descent = new Vector4[Slots],press = new Vector4[Slots];
+        readonly float[] range=new float[Slots];
+        int active;
         // A broadside can put dozens of balls into the same area between
         // steps. The two solvers must consume their own batch exactly once.
         readonly Vector4[] strikes = new Vector4[96], collars = new Vector4[192];
@@ -95,20 +100,36 @@ namespace PirateGame
             return new Vector2(foam,1.8f*foam);
         }
 
+        internal void Begin() => active=0;
+
+        int Reserve(float distance)
+        {
+            if(active<Slots) return active++;
+            int far=0;
+            for(int i=1;i<Slots;i++) if(range[i]>range[far]) far=i;
+            return distance<range[far] ? far : -1;
+        }
+
         // Sample each shoulder against the travelling surface in sea space.
         // Spray and the wake solver consume the same port/starboard entry.
-        internal void Hull(int i, Pose pose, HullWaterline shape, float speed, float sinking,
+        internal void Hull(bool aboard, Pose pose, HullWaterline shape, float speed, float sinking,
             Ocean.Frame seaFrame, Transform viewer, Gunnery.GunEffects spray, FleetWater.Profile profile)
         {
-            var forward = pose.rotation * Vector3.forward;
-            var centreLine = pose.position + pose.rotation * new Vector3(0, shape.Level, shape.Middle);
-            hulls[i] = new Vector4(centreLine.x, centreLine.z, forward.x, forward.z);
-            bool near = (pose.position - seaFrame.Origin).sqrMagnitude < 14400;
+            float distance=(pose.position-seaFrame.Origin).sqrMagnitude;
             float wet=Mathf.Clamp01(1-3*sinking);
+            var impact=spray.BowSpray(viewer,seaFrame,pose,shape,distance<14400 ? speed*wet : 0,
+                profile,sinking,this,aboard);
+            if(!solver || distance>442*442 || sinking>=.79f) return;
+            int i=Reserve(distance);
+            if(i<0) return;
+            range[i]=distance;
+            var forward=pose.rotation*Vector3.forward;
+            var centreLine=pose.position+pose.rotation*new Vector3(0,shape.Level,shape.Middle);
+            hulls[i]=new Vector4(centreLine.x,centreLine.z,forward.x,forward.z);
             descent[i]=new Vector4(sinking,pose.position.y-Ocean.Level,forward.y,
                 (pose.rotation*Vector3.right).y);
-            var impact = spray.BowSpray(viewer,seaFrame,pose,shape,near ? speed*wet : 0,profile,sinking,this,i==0);
-            loads[i] = new Vector4(speed / Sailing.FullSpeed, wet, impact.x, impact.y);
+            press[i]=spray.Press;
+            loads[i]=new Vector4(speed/Sailing.FullSpeed,wet,impact.x,impact.y);
             var decay = Decay(shape.Length,shape.Beam,speed);
             sections[i] = new Vector4(19 / shape.Length, 5.7f / shape.Beam, 1/decay.x, 1/decay.y);
             // The fine disturbance follows the keel section at each station.
@@ -142,6 +163,8 @@ namespace PirateGame
                 BindField();
             }
             if (now - last < Tick) return;
+            solver.SetInt("_Craft",active);
+            solver.SetVectorArray("_Press",press);
             solver.SetVectorArray("_Sections", sections);
             solver.SetVectorArray("_Hulls", hulls);
             solver.SetVectorArray("_CrossSection", sectionsAtSea);

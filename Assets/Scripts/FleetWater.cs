@@ -80,7 +80,8 @@ namespace PirateGame
 
         int CellAt(float offset) => Mathf.FloorToInt(offset/Cell)+Size/2;
 
-        internal void Add(Vector3 position,Quaternion rotation,HullWaterline hull,int slice,float speed)
+        internal void Add(Vector3 position,Quaternion rotation,HullWaterline hull,int slice,float speed,
+            Vector4 entry=default)
         {
             var at=new Vector2(position.x,position.z)-centre;
             // Allow for pitch, heel, the lifted bow and the diverging sheet.
@@ -88,15 +89,17 @@ namespace PirateGame
             int x0=Mathf.Max(0,CellAt(at.x-reach)), x1=Mathf.Min(Size-1,CellAt(at.x+reach));
             int y0=Mathf.Max(0,CellAt(at.y-reach)), y1=Mathf.Min(Size-1,CellAt(at.y+reach));
             if (x0>x1 || y0>y1) return;
-            if (cursor+4+(x1-x0+1)*(y1-y0+1)>data.Length)
+            if (cursor+5+(x1-x0+1)*(y1-y0+1)>data.Length)
                 Array.Resize(ref data,data.Length*2);
 
             // A record has three rows of the inverse pose followed by the
-            // hull parameters. Cell links store the record and previous link.
+            // dimensions and the four signed entry rates. Cell links store
+            // the record and previous link.
             int record=cursor;
             var inverse=Matrix4x4.TRS(position,rotation,Vector3.one).inverse;
             for (int row=0;row<3;row++) data[cursor++]=inverse.GetRow(row);
             data[cursor++]=new Vector4(slice,hull.Length,hull.Beam,Mathf.Max(0,speed));
+            data[cursor++]=entry;
             for (int y=y0;y<=y1;y++)
             for (int x=x0;x<=x1;x++)
             {

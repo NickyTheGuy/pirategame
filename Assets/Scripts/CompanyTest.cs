@@ -93,6 +93,18 @@ namespace PirateGame
                 while(Time.realtimeSinceStartup<until && (sailing.Ship.Position.y<1 ||
                     !neighbours.TryGetValue(peer,out var other) || other.State.Position.y<1)) yield return null;
                 Verify(sailing.Ship.Position.y>=1 && neighbours[peer].State.Position.y>=1,"both vessels moved");
+                if(view)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var otherShip=neighbours[peer];
+                    var bow=otherShip.Spray;
+                    Verify(bow && bow.transform.parent==view.transform,"spray in the observer's deck frame");
+                    var mesh=bow.GetComponent<MeshFilter>().sharedMesh;
+                    Verify(bow.GetComponent<Renderer>().enabled && mesh.vertexCount>0 &&
+                        mesh.bounds.SqrDistance(otherShip.Root.position)<25,"other captain's moving bow");
+                    Debug.Log($"PG-Test company spray {mesh.vertexCount} vertices at {otherShip.State.Speed:F2} m/s, entry {bow.Press:F2}");
+                    view.Capture("PG-Test-Alongside");
+                }
                 OrderHelm(Sailing.Order.Lower);
                 OrderHelm(Sailing.Order.Release);
                 while(Piloting && Time.realtimeSinceStartup<until) yield return null;
