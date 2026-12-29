@@ -11,6 +11,16 @@ namespace PirateGame
     [BurstCompile]
     internal static class WindWaves
     {
+        // Gun strikes and the water surface share the complete wave field.
+        // X/Z wave number (rad/m), angular frequency (rad/s), amplitude (m).
+        internal static readonly Vector4[] Waves =
+        {
+            new(.057f, .116f, 1.13f, 1.32f),
+            new(-.16f, .082f, 1.33f, .62f),
+            new(.25f, -.102f, 1.63f, .31f),
+            new(-.29f, -.34f, 2.1f, .14f)
+        };
+
         // Wind bands in sea space. XY is the oriented noise frequency (cells/m),
         // Z the drift (cells/s), W the vertical scale (m). Match Seascape.Vert.
         internal static readonly Vector4[] Wind =
@@ -52,12 +62,47 @@ namespace PirateGame
             return Lerp(a, b, Fade(z));
         }
 
-        // The four long swells are evaluated by the caller. Keep their
-        // original trig and evaluate the short waves in strict order so
-        // a shot just grazing a crest meets the same side of the surface.
+        // Keep the argument and result of the original sine at single
+        // precision, including the intermediate sum after each wave.
         [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.High)]
-        internal static float Height(float x,float z,float time,float y,float chop,float floor)
+        internal static float Swell(float x,float z,float time,float strength)
         {
+            float y=0;
+            for(int i=0;i<Waves.Length;i++)
+            {
+                var wave=Waves[i];
+                float phase=(float)((double)wave.x*x+(double)wave.y*z+(double)wave.z*time);
+                float sine=(float)System.Math.Sin(phase);
+                y=(float)(y+(double)wave.w*sine);
+            }
+            return y*strength;
+        }
+
+        // The lower ports share a weather sample. Evaluate a whole row in
+        // one native call, still raising the cutoff after each port.
+        internal static unsafe float Reserve(Vector3[] row,float time,float swell,float chop,float level)
+        {
+            fixed(Vector3* ports=row)return Lift(ports,row.Length,time,swell,chop,level);
+        }
+
+        [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.High)]
+        static unsafe float Lift(Vector3* ports,int count,float time,float swell,float chop,float level)
+        {
+            float rise=0;
+            for(int i=0;i<count;i++)
+            {
+                var p=ports[i];
+                float floor=(float)((double)rise+p.y-level-.71f);
+                float wave=Height(p.x,p.z,time,swell,chop,floor);
+                rise=Mathf.Max(rise,(float)((double)level+wave+.71f-p.y));
+            }
+            return rise;
+        }
+
+        [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.High)]
+        internal static float Height(float x,float z,float time,float swell,float chop,float floor)
+        {
+            float y=Swell(x,z,time,swell);
             float h = 0;
             for (int i = 0; i < Wind.Length; i++)
             {

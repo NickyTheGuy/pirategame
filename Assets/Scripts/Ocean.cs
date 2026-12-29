@@ -29,15 +29,7 @@ namespace PirateGame
             }
         }
 
-        // Gun strikes and the water surface share the complete wave field.
-        // X/Z wave number (rad/m), angular frequency (rad/s), amplitude (m).
-        internal static readonly Vector4[] Waves =
-        {
-            new(.057f, .116f, 1.13f, 1.32f),
-            new(-.16f, .082f, 1.33f, .62f),
-            new(.25f, -.102f, 1.63f, .31f),
-            new(-.29f, -.34f, 2.1f, .14f)
-        };
+        internal static Vector4[] Waves => WindWaves.Waves;
 
         internal static Vector4[] Wind => WindWaves.Wind;
 
@@ -50,11 +42,8 @@ namespace PirateGame
         static float Height(Vector3 point, float time, bool wind,float floor=float.NegativeInfinity)
         {
             var weather = SeaWind.Current;
-            float y = 0;
-            foreach (var wave in Waves)
-                y += wave.w * Mathf.Sin(wave.x * point.x + wave.y * point.z + wave.z * time);
-            y *= weather.Swell;
-            return wind ? WindWaves.Height(point.x,point.z,time,y,weather.Chop,floor) : y;
+            return wind ? WindWaves.Height(point.x,point.z,time,weather.Swell,weather.Chop,floor)
+                : WindWaves.Swell(point.x,point.z,time,weather.Swell);
         }
 
         // Spatial gradient and vertical speed of the same waves used by Rise.
