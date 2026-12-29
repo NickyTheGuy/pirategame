@@ -362,6 +362,8 @@ namespace PirateGame.Shipwright
         }
 
         int resolvedFrame=-1;
+        internal void HoldPose() => resolvedFrame=Time.frameCount;
+
         // One deterministic solve per rehearsal sample, including paused scrubbing.
         internal void BeginRehearsal(in CombatMotion.Pose pose)
         {

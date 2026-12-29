@@ -23,6 +23,7 @@ namespace PirateGame
         DeckSession session;
         internal void Splash(Vector3 contact, float strength) => waves.Strike(contact, strength);
         Transform viewer;
+        Camera viewCamera;
         Transform parent;
         public Transform Ship { get; private set; }
         internal BowerAnchors Anchors { get; set; }
@@ -32,9 +33,12 @@ namespace PirateGame
 
         // Distance at a reference 1080p, 65 degree view. The spyglass and
         // higher pixel densities keep the finer mesh further out.
-        internal static float DetailScale(Camera camera) => Mathf.Clamp(
-            Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad) * (1080f / .637f) /
-            Mathf.Max(1, camera.pixelHeight), .30f, 1.35f);
+        internal static float DetailScale(Camera camera)
+        {
+            const float reference = 1080f / .63707f; // tan(65° / 2)
+            float angle = Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad);
+            return Mathf.Clamp(angle * reference / Mathf.Max(1, camera.pixelHeight), .30f, 1.35f);
+        }
 
         public void Fit(Refit plan)
         {
@@ -153,6 +157,7 @@ namespace PirateGame
             ocean.SetTexture("_Clouds", clouds);
             renderer.sharedMaterial = sky;
             CreateSurface();
+            viewCamera = camera;
             viewer = camera.transform;
             RenderPipelineManager.beginCameraRendering += PlayerEffects;
             session = GetComponent<DeckSession>();
@@ -185,7 +190,7 @@ namespace PirateGame
                 ocean.SetVector("_ChartBasis", WindwardMap.ChartBasis);
             }
 
-            viewer.GetComponent<Camera>().farClipPlane = active ? 12000 : 700;
+            viewCamera.farClipPlane = active ? 12000 : 700;
             sky.SetFloat("_Archipelago", active ? 1 : 0);
             ocean.SetFloat("_Archipelago", active ? 1 : 0);
         }
@@ -345,7 +350,7 @@ namespace PirateGame
             wheel = Ship.Find("Wheel - spin Y");
             rudder = new Rudder(Ship);
             swallowtail=new PatrolFlag(Ship.Find("Swallowtail").GetComponent<MeshFilter>(),transform,6,true);
-            dial = RudderDial.Create(viewer.GetComponent<Camera>(), transform);
+            dial = RudderDial.Create(viewCamera, transform);
             wheelRest = wheel.rotation;
             rim = wheel.GetComponent<Renderer>();
             for (int i = 0; i < folds.Length; i++)

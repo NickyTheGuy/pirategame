@@ -158,22 +158,25 @@ Shader "PirateGame/Seascape"
                 float3 tower = SAMPLE_TEXTURE2D(_Clouds,sampler_Clouds,uv + ray*.24).rgb;
                 float3 veil = SAMPLE_TEXTURE2D(_Clouds,sampler_Clouds,
                     origin*.63 + ray*float2(.63,1.22) + .31).rgb;
-                float3 sky = lerp(float3(.10,.56,.88),float3(.012,.17,.51),smoothstep(.04,.86,elevation));
+                float3 sky = lerp(float3(.073,.46,.85),float3(.009,.135,.44),smoothstep(.04,.86,elevation));
                 float glow = pow(sun,12);
                 sky += float3(.92,.63,.32)*(.48*glow+.62*pow(sun,100));
                 sky = lerp(sky,float3(.87,.92,1),.30*smoothstep(.46,.76,veil.r+.19*veil.b));
 
-                float mass = bank.r + .089*(bank.b-.5);
-                float base = smoothstep(.45,.54,mass);
-                float top = smoothstep(.56,.65,tower.r+.07*(tower.b-.5));
-                float shade = saturate(.72*bank.g + .55*mass - .22);
-                float silver = saturate(1.3 - 1.55*shade + .31*(bank.b-.5));
-                float3 cloud = lerp(float3(.31,.43,.62),float3(1.39,1.29,1.10),silver);
-                float3 cap = lerp(float3(.72,.80,.93),float3(1.72,1.56,1.24),
-                                  saturate(1.54 - 1.64*tower.g + .34*(tower.b-.5)));
+                // A finer octave breaks up the belly of a large bank. Shape
+                // the sunward edges using the baked thickness toward the sun.
+                float3 detail = SAMPLE_TEXTURE2D(_Clouds,sampler_Clouds,uv*3.6).rgb;
+                float mass = bank.r + .075*(bank.b-.5) + .095*(detail.r-.5);
+                float base = smoothstep(.43,.63,mass);
+                float top = smoothstep(.55,.75,tower.r+.07*(tower.b-.5));
+                float shade = .53*bank.g + .27*mass + .20*detail.g;
+                float silver = saturate(1.25 - 1.21*shade + .23*(bank.b-.5) + .31*(detail.r-detail.g));
+                float3 cloud = lerp(float3(.22,.33,.55),float3(1.36,1.28,1.19),silver*silver);
+                float3 cap = lerp(float3(.57,.69,.90),float3(1.69,1.54,1.30),
+                                  saturate(1.36 - 1.29*tower.g + .34*(tower.b-.5)));
                 sky = lerp(lerp(sky,cap,top),cloud,base);
                 sky += float3(1,.78,.44) * (glow*.30 + 3.3*smoothstep(.99935,.99984,sun)*(1-.8*base));
-                return lerp(haze,sky,smoothstep(0,.22,elevation)*.62 + .38*smoothstep(0,.065,elevation));
+                return lerp(haze,sky,smoothstep(0,.30,elevation)*.67 + .33*smoothstep(0,.095,elevation));
             }
 
             // In light air, long low folds carry patches of much shorter ripples.

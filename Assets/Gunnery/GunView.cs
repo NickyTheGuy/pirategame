@@ -396,6 +396,7 @@ namespace PirateGame.Gunnery
         {
             var sea = session.Sea;
             var cameraPosition = eyes.transform.position;
+            var cameraForward = eyes.transform.forward;
             float scale = DeckView.DetailScale(eyes);
             for (int i = 0; i < brigs.Length; i++)
             {
@@ -461,7 +462,8 @@ namespace PirateGame.Gunnery
                     foreach (var part in b.details) part.forceRenderingOff=!fittings;
                     b.near=fittings;
                 }
-                var eye=b.ship.InverseTransformPoint(eyes.transform.position);
+                var eye=b.ship.InverseTransformPoint(cameraPosition);
+                var forward=b.ship.InverseTransformDirection(cameraForward);
                 for (int j=0;j<b.hands.Length;j++)
                 {
                     ref var hand=ref session.Range.Watch[i][j];
@@ -496,9 +498,15 @@ namespace PirateGame.Gunnery
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
                         ? session.Range.Loading(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
-                    model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
-                        hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions);
-                    model.Wardrobe.Resolve();
+                    // A generous margin includes weapons, leaning sailors and
+                    // the camera's next step. Keep nearby shadows moving too.
+                    var offset = hand.Feet - eye;
+                    float sizeRangeSq = offset.sqrMagnitude * scale * scale;
+                    bool behind = Vector3.Dot(offset,forward) < -4 && offset.sqrMagnitude > 8*8;
+                    int poseHz = behind || sizeRangeSq > 62*62 ? 12 : sizeRangeSq > 30*30 ? 20 : 0;
+                    if(model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
+                        hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions,poseHz))
+                        model.Wardrobe.Resolve();
                     var held=model.GunDrawn ? model.DeckGun : null;
                     if(hand.FiredAt>0 && held && !returning && sea.Time-hand.FiredAt<.5f)
                         b.reports[j]??=new RifleReport(transform,held);

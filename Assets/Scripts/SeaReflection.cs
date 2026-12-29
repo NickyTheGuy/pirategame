@@ -55,7 +55,7 @@ namespace PirateGame
             }
             // Reproject with the exact VP that produced the retained texture.
             // Refresh immediately on a turn, zoom, large swell or return to deck.
-            // Never skip two consecutive draws at low frame rates.
+            // Below 32 fps every frame is due for a new reflection.
             var position = view.position - 2 * altitude * up;
             var rotation = Quaternion.LookRotation(Vector3.Reflect(view.forward, up), Vector3.Reflect(view.up, up));
             double now = Time.unscaledTimeAsDouble;
