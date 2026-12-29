@@ -31,7 +31,7 @@ namespace PirateGame.Shipwright
         Texture2DArray timber;
         readonly int full, reduced;
         bool distant;
-        int horizon;
+        ShipMesh geometry;
 
         internal static byte[] Unpack(byte[] source)
         {
@@ -88,7 +88,7 @@ namespace PirateGame.Shipwright
             int start=24;
             if(collisionOnly)
             {
-                Rig=new FleetRig("Dock/Rig/"+key,null,null,data,count);
+                Rig=new FleetRig("Dock/Rig/"+key,data,count);
                 // Skip the display vertices, triangles and textures on a dedicated server.
                 stream.BaseStream.Position=start+count*20+(full+reduced)*4+width*width*4*layers;
                 Probes=ReadProbes(stream,name);
@@ -99,7 +99,7 @@ namespace PirateGame.Shipwright
             Rig=prepared ?? new FleetRig("Dock/Rig/"+key,FleetRig.Source("Dock/Rig/"+key),data,count);
             Root=new GameObject(name).transform;
             Root.SetParent(parent,false);
-            uploading=Upload(data,count,width,layers,name);
+            uploading=Upload(data,count,width,layers,name,prepared!=null);
             if(prepared!=null)
             {
                 Root.gameObject.SetActive(false);
@@ -113,21 +113,12 @@ namespace PirateGame.Shipwright
             Probes=ReadProbes(stream,name);
         }
 
-        IEnumerator Upload(byte[] data,int count,int width,int layers,string name)
+        IEnumerator Upload(byte[] data,int count,int width,int layers,string name,bool background)
         {
-            int start=24;
-            Rig.Bind(paint,mesh,data,null);
-            // On smaller ships the two buffers fit into one frame together.
-            bool large=count>300000;
-            if(large) yield return null;
-            start+=count*20;
-            horizon=Rig.UploadIndices(mesh,data,start,full,reduced);
-            yield return null;
-            start+=(full+reduced)*4;
-            mesh.subMeshCount=1;
-            mesh.SetSubMesh(0,new SubMeshDescriptor(0,full));
-            if(large) yield return null;
-            mesh.RecalculateBounds();
+            int start=24+count*20+(full+reduced)*4;
+            geometry=Rig.Bind(paint,data,null,background);
+            while(!geometry.Ready)yield return null;
+            geometry.Apply(mesh);
             // Transfer the moored ship during its staged preparation. Several
             // berths can enter the view together on a turn while boarding.
             // Keep the buffers readable for subsequent detail changes.
@@ -171,7 +162,7 @@ namespace PirateGame.Shipwright
             if (far==distant) return;
             distant=far;
             if(Stores) Stores.forceRenderingOff = far;
-            mesh.SetSubMesh(0,far ? new SubMeshDescriptor(full,horizon) : new SubMeshDescriptor(0,full));
+            geometry.Detail(mesh,far);
             paint.SetFloat("_Distant",far ? 1 : 0);
         }
 
@@ -183,6 +174,7 @@ namespace PirateGame.Shipwright
                 Root.gameObject.SetActive(false);
                 Object.Destroy(Root.gameObject);
             }
+            geometry?.Dispose();
             Rig?.Close();
             Object.Destroy(mesh);
             if(Probes!=null) foreach(var probe in Probes) Object.Destroy(probe);

@@ -1,5 +1,5 @@
 using System;
-using System.Buffers;
+using Unity.Collections;
 using System.IO;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -28,30 +28,20 @@ namespace PirateGame.Shipwright
                 }
             }
 
-            internal int Upload(Mesh mesh,byte[] data,int start,int full,int reduced,GateLining gate)
+            internal void Upload(Mesh.MeshData mesh,byte[] data,int start,int shared)
             {
-                if(near!=full || far!=reduced) throw new InvalidDataException("Reimport distant rig "+key);
-                // Share the gate between both ranges, at the end of the near
-                // indices and the beginning of the distant ones.
-                int shared=gate?.Indices ?? 0;
-                mesh.SetIndexBufferParams(full+shared+total,IndexFormat.UInt32);
-                mesh.SetIndexBufferData(data,start,0,full*4);
-                gate?.AddIndices(mesh,full);
-                if(total==0) return shared;
-                var indices=ArrayPool<int>.Shared.Rent(total);
-                try
+                // Reserve a common span for the gate between the two fitted views.
+                mesh.SetIndexBufferParams(near+shared+total,IndexFormat.UInt32);
+                var indices=mesh.GetIndexData<byte>();
+                NativeArray<byte>.Copy(data,start,indices,0,near*4);
+                if(total==0)return;
+                int offset=(near+shared)*4;
+                for(int i=0;i<triangles.Length;i+=2)
                 {
-                    int offset=0;
-                    for(int i=0;i<triangles.Length;i+=2)
-                    {
-                        int size=triangles[i+1]*4;
-                        Buffer.BlockCopy(data,start+triangles[i]*4,indices,offset,size);
-                        offset+=size;
-                    }
-                    mesh.SetIndexBufferData(indices,0,full+shared,total);
+                    int size=triangles[i+1]*4;
+                    NativeArray<byte>.Copy(data,start+triangles[i]*4,indices,offset,size);
+                    offset+=size;
                 }
-                finally { ArrayPool<int>.Shared.Return(indices); }
-                return total+shared;
             }
         }
 
@@ -63,7 +53,12 @@ namespace PirateGame.Shipwright
             if(reduced==0) return new Layout{near=full};
             if(!book) book=Resources.Load<HorizonRig>("Rigging");
             foreach(var entry in book.ships)
-                if(entry.key==key) return entry;
+                if(entry.key==key)
+                {
+                    if(entry.near!=full || entry.far!=reduced)
+                        throw new InvalidDataException("Reimport distant rig "+key);
+                    return entry;
+                }
             throw new InvalidDataException("Missing distant rig "+key);
         }
     }

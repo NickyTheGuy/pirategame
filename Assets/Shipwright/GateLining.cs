@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 
 namespace PirateGame.Shipwright
@@ -118,19 +119,20 @@ namespace PirateGame.Shipwright
                 }
         }
 
-        internal void AddVertices(Mesh mesh,int start,bool probe)
+        internal void Append(Mesh.MeshData mesh,int start,int offset)
         {
-            if(probe)
-            {
-                var points=new Vector3[Corners];
-                for(int i=0;i<Corners;i++) points[i]=vertices[i].p;
-                mesh.SetVertexBufferData(points,0,start,Corners);
-                return;
-            }
-            mesh.SetVertexBufferData(vertices,0,start,Corners);
-            var tags=new Color32[Corners];
-            Array.Fill(tags,new Color32(0,255,0,0));
-            mesh.SetVertexBufferData(tags,0,start,Corners,1);
+            NativeArray<Vertex>.Copy(vertices,0,mesh.GetVertexData<Vertex>(),start,Corners);
+            var tags=mesh.GetVertexData<Color32>(1);
+            for(int i=0;i<Corners;i++)tags[start+i]=new Color32(0,255,0,0);
+            var items=mesh.GetIndexData<int>();
+            for(int i=0;i<triangles.Length;i++)items[offset+i]=start+triangles[i];
+        }
+
+        internal void AddProbeVertices(Mesh mesh,int start)
+        {
+            var points=new Vector3[Corners];
+            for(int i=0;i<Corners;i++) points[i]=vertices[i].p;
+            mesh.SetVertexBufferData(points,0,start,Corners);
         }
 
         internal void AddIndices(Mesh mesh,int start)
