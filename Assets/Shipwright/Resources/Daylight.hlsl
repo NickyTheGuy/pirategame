@@ -52,23 +52,27 @@ half3 DeckFinish(half3 pigment, float3 p, half4 wood, float4 plan,
     float seam = 1-smoothstep(.002,.009+detail*.37,distanceToSeam+.0015*(wood.g-.5));
     float lip = 1-smoothstep(.003,.009+detail*.32,abs(distanceToSeam-.014));
     float bevel = (1-smoothstep(.003,.018,edge))*(width>.5 ? -1 : 1);
+    // Streaks of salt in the grain and heel marks across the walked lanes.
+    half4 scuff = SAMPLE_TEXTURE2D(_Brightwork,sampler_Brightwork,p.zx*float2(.121,.19)+float2(.17,.41));
     float2 offset = float2(edge-.052,joint-.058);
     float screw = 1-smoothstep(.006,.011+detail*.4,length(offset));
     float clarity = 1-smoothstep(.021,.078,detail);
     float fixings = screw*(1-smoothstep(.006,.031,detail));
-    half pressure = saturate(.71-abs(abs(p.x)-1.18)*.94+.32*(wood.g-.5));
+    half pressure = saturate(.77-abs(abs(p.x)-1.18+.38*(scuff.g-.5))*.88
+        +.57*(wood.g-.5)+1.14*(scuff.g-.5));
     half shade = dot(contact,deck);
     half border = 1-smoothstep(.0,.051,edge);
-    wet = saturate(.25+.56*border+1.14*(wood.g-.48)+.54*shade-.39*pressure);
+    wet = saturate(.19+.46*border+.85*(wood.g-.48)+.83*shade-.36*pressure+.53*(scuff.r-.51));
     relative.x += (.135*bevel+.12*(wood.a-.5))*clarity;
     relative.z += .114*(wood.b-.5)*clarity;
     half3 bleached = lerp(half3(.057,.038,.028),half3(.13,.142,.153),pressure);
-    pigment = pigment*half3(.92,.94,.928)+bleached*(.47+.56*wood.g);
+    pigment = pigment*half3(.945,.931,.90)+bleached*(.24+.54*wood.g);
+    pigment *= 1+.28*(scuff.r-.5)+.27*(scuff.g-.5);
     pigment *= (1-.15*border-.135*wet+clarity*(.126*lip-.64*seam)-.71*fixings);
-    return pigment*(1-.71*shade);
+    return pigment*(1-.76*shade);
 }
 
-half3 FleetDaylight(half3 pigment, half3 grain, float layer, float2 uv, float3 local,
+half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
     float3 n, float3 eye, Light sun, float4 plan, half part)
 {
     float range = max(.001,length(eye));
@@ -138,8 +142,8 @@ half3 FleetDaylight(half3 pigment, half3 grain, float layer, float2 uv, float3 l
                     relative.y += .087*(wood.a-.5)*(1-axes.y);
                     relative.xz += float2(.08,.073)*(wood.b-.5)*axes.zx;
                 }
-                mirror = half3(.165,.31,.41)*(.3+.7*wet);
-                spec = .056+.29*wet;
+                mirror = half3(.145,.245,.324)*(.26+.74*wet);
+                spec = .049+.265*wet;
             }
             pigment = lerp(pigment,max(.002,dry),close);
             n = TransformObjectToWorldDir(relative);

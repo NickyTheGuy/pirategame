@@ -7,7 +7,7 @@ using static UnityEngine.Mathf;
 namespace PirateGame.Shipwright
 {
     // Bake the wear into the same colour and normal samples as the grain.
-    [ScriptedImporter(5,"rigfinish")]
+    [ScriptedImporter(6,"rigfinish")]
     sealed class ShipFinishImporter : ScriptedImporter
     {
         [System.Serializable]
@@ -39,12 +39,16 @@ namespace PirateGame.Shipwright
             for(int i=0;i<fibres.Length;i++)
             {
                 float u=(i%size)/(float)size, v=(i/size)/(float)size;
-                float lay=Cos(2*PI*(u*31+v*11));
-                float value=.78f+.16f*lay+.065f*Noise(u,v,98,121,seed);
-                fibres[i]=new Color(value,.762f*value,.49f*value);
+                float turn=2*PI*(u*31+v*11);
+                float lay=Cos(turn);
+                float fibre=Sin(turn*3+.72f*Sin(v*2*PI)+.33f*Sin(u*2*PI));
+                float fleck=Noise(u,v,98,121,seed);
+                float value=.735f+.16f*lay+.056f*fibre+.075f*fleck;
+                fibres[i]=new Color(value,.794f*value,.55f*value);
             }
             var rope=new Material(source) { name="Cord",color=Color.white,
                 mainTexture=Map(ctx,"Hemp",fibres,size,size,false) };
+            rope.SetFloat("_Smoothness",.175f);
             ctx.AddObjectToAsset(rope.name,rope);
         }
 
@@ -120,11 +124,21 @@ namespace PirateGame.Shipwright
             float step=Max(0,Sqrt(x*x+z*z)-.46f);
             float hatch=Max(0,Max(side-.808f,Abs(z-1.96f)-1.159f));
             float joint=Min(hatch,step);
+            // The matching fasteners sit just inside the seams. Round the
+            // patch from a head down to the dark ring in the wood.
+            float end=Repeat(z+11+board*1.11f,4.08f);
+            end=Min(end,4.08f-end);
+            float radius=Sqrt((seam-.049f)*(seam-.049f)+(end-.054f)*(end-.054f));
+            float head=1-SmoothStep(0,1,InverseLerp(.006f,.012f,radius));
+            float ring=1-SmoothStep(0,1,InverseLerp(.009f,.017f,radius));
+            float butt=1-SmoothStep(0,1,InverseLerp(.001f,.009f,end));
             float shade=(1-.55f*Exp(-joint*19)-.18f*Exp(-joint*4))*(1-.59f*Exp(-rim*4.5f));
             float split=Clamp01((-streak-.45f)*2.7f)*Clamp01(.43f+salt+fleck);
-            height=.75f*grain-.135f*caulk+.044f*lip+.04f*streak-.034f*split;
+            height=.75f*grain-.135f*caulk+.044f*lip+.04f*streak-.034f*split
+                  -.035f*ring+.089f*head-.13f*butt;
             float value=.825f+1.5f*(grain-.92f)+.061f*streak+.032f*fleck+.054f*salt
-                +.088f*lip-.16f*run-.52f*caulk-.17f*split-.13f*wet;
+                +.088f*lip-.16f*run-.52f*caulk-.17f*split-.13f*wet
+                -.52f*ring+.19f*head-.44f*butt;
             var worn=Color.Lerp(new Color(1,.93f,.88f),new Color(1.06f,1.145f,1.25f),foot);
             Color pigment=worn*(Max(.19f,value)*shade);
             pigment.a=Clamp01(.52f+.33f*wet+.19f*streak-.17f*foot-.24f*caulk);
@@ -146,14 +160,19 @@ namespace PirateGame.Shipwright
                 {
                     float polish=Noise(u,v,6,7,seed)+.62f*Noise(u,v,24,24,seed);
                     float pits=Noise(u,v,118,96,seed)+.75f*Noise(u,v,400,380,seed);
-                    float l=values[i]=.845f+.115f*polish+.057f*pits;
-                    pixels[i]=new Color(l,l,l,Clamp01(.79f+.2f*polish+.1f*pits));
+                    float oxide=Clamp01(.04f+.43f*polish+.78f*pits);
+                    float l=values[i]=.87f+.135f*polish+.068f*pits-.13f*oxide;
+                    // Discoloured crevices and greener patches in the bronze.
+                    pixels[i]=new Color(l-.28f*oxide,l-.068f*oxide,l-.02f*oxide,
+                        Clamp01(.85f+.21f*polish+.085f*pits-.46f*oxide));
                 }
                 else
                 {
                     float worn=Noise(u,v,12,38,seed+4)+.56f*Noise(u,v,58,113,seed+3);
-                    float l=values[i]=.87f+1.65f*(Timber(u,v,seed)-.92f)+.052f*worn;
-                    pixels[i]=new Color(l,l,l,1);
+                    float split=Clamp01(-.46f-.71f*worn+.21f*Noise(u,v,43,392,seed+17));
+                    float salt=Clamp01(.62f*worn+.48f*Noise(u,v,151,117,seed+13));
+                    float l=values[i]=.862f+1.84f*(Timber(u,v,seed)-.917f)+.068f*worn-.21f*split;
+                    pixels[i]=new Color(l-.035f*salt,l+.026f*salt,l+.097f*salt,1);
                 }
             }
             var color=Map(ctx,label,pixels,width,height,false,deck||metal);
@@ -188,7 +207,7 @@ namespace PirateGame.Shipwright
                     material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
                 }
                 material.SetFloat("_Smoothness",deck ? .85f : !metal ? .265f : material.name=="Iron" ? .49f : .81f);
-                material.SetFloat("_Metallic",metal ? .57f : 0);
+                material.SetFloat("_Metallic",metal ? .65f : 0);
                 ctx.AddObjectToAsset(material.name,material);
             }
         }

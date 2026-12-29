@@ -57,7 +57,7 @@ Shader "PirateGame/CarvedFleet"
                 pigment *= RigCloth(f.uv.z,f.rest).rgb;
                 if (f.uv.z >= 0) pigment *= grain;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(f.world));
-                return half4(FleetDaylight(pigment,grain,f.uv.z,f.uv.xy,f.rest,n,eye,sun,_HullPlan,f.tint.a),1);
+                return half4(FleetDaylight(pigment,f.uv.z,f.uv.xy,f.rest,n,eye,sun,_HullPlan,f.tint.a),1);
             }
             ENDHLSL
         }
