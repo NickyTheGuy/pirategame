@@ -128,7 +128,7 @@ namespace PirateGame.Gunnery
         }
 
         internal void Draw(Transform camera, Ocean.Frame sea,bool flying=false,
-            Vector3 shot=default,Vector3 velocity=default,bool sighted=false)
+            Vector3 shot=default,Vector3 velocity=default,bool sighted=false,PowderShade shadow=null)
         {
             float t=Time.time-fired, age=Time.time-struck;
             if (skimTime >= 0)
@@ -153,7 +153,7 @@ namespace PirateGame.Gunnery
                 seawater=0;
                 seed=current;
             }
-            if(t<PowderLife) Discharge(t,sea.ToWorld(camera.position),sighted);
+            if(t<PowderLife) Discharge(t,sea.ToWorld(camera.position),sighted,shadow);
             if(flying)
             {
                 // A short, dark shutter streak behind the iron, clipped to the
@@ -372,7 +372,7 @@ namespace PirateGame.Gunnery
         // Sea-space powder. The leading rolls retain the bore's momentum
         // while the trailing bank is caught by the wind. Keep the gunsight
         // open once the first, dense jet has passed the muzzle.
-        void Discharge(float t,Vector3 eye,bool sighted)
+        void Discharge(float t,Vector3 eye,bool sighted,PowderShade shadow)
         {
             var sight=muzzle-eye;
             float distanceSquared=sight.sqrMagnitude;
@@ -388,7 +388,7 @@ namespace PirateGame.Gunnery
             float sightLine=1-.976f*aiming*clear;
             float density=Mathf.Clamp01(t*21)*Mathf.Pow(Mathf.Clamp01(1-t/PowderLife),1.57f);
             if(density>.012f)
-                PowderBank(t,eye,origin,side,vertical,jet,burn,clear,density*sightLine,distanceSquared,sighted);
+                PowderBank(t,eye,origin,side,vertical,jet,burn,clear,density,sightLine,distanceSquared,sighted,shadow);
 
             if(near && t<.65f) Cinders(t,origin,side,vertical);
             if(near) TouchHole(t,eye,side);

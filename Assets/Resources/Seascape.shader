@@ -425,7 +425,7 @@ Shader "PirateGame/Seascape"
                 float openSky = smoothstep(-.07-.17*blur,.105+.14*blur,ray.y);
                 float sheen = (.035 + .965*pow(1-facing,5)) * openSky;
                 float shadow = MainLightRealtimeShadow(TransformWorldToShadowCoord(local));
-                shadow = lerp(shadow,1,GetMainLightShadowFade(local)) * sunlight;
+                shadow = lerp(shadow,1,GetMainLightShadowFade(local)) * sunlight * PowderSun(local);
                 // Looking up from the keel, the open sky only reaches the
                 // eye within Snell's window. Beyond it we see deep water
                 // reflected from the underside of the rolling surface.

@@ -327,6 +327,7 @@ namespace PirateGame
         readonly Transform[] marks = new Transform[6];
         readonly Vector3[] moorings = new Vector3[6];
         Light daylight;
+        internal Vector3 ToSun => -daylight.transform.forward;
 
         void SetupRig()
         {

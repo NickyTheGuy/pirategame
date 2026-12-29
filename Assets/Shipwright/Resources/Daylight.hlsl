@@ -76,6 +76,7 @@ half3 DeckFinish(half3 pigment, float3 p, half4 wood, float4 plan,
 half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
     float3 n, float3 eye, Light sun, float4 plan, half part)
 {
+    sun.shadowAttenuation*=PowderSun(_WorldSpaceCameraPos-eye);
     float range = max(.001,length(eye));
     float3 view = eye/range;
     float3 relative = TransformWorldToObjectDir(n);

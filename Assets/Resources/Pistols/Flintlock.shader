@@ -168,6 +168,7 @@ Shader "PirateGame/Flintlock"
                 half3 n=normalize(i.normal),v=normalize(i.eye),r=reflect(-v,n);
                 float3 world=GetCameraPositionWS()-i.eye;
                 Light sun=GetMainLight(TransformWorldToShadowCoord(world));
+                sun.shadowAttenuation*=PowderSun(world);
                 half metal=step(.78,i.color.a);
                 half wood=step(.25,i.color.a)-metal;
                 half3 paint=i.color.rgb*lerp(1,SAMPLE_TEXTURE2D(_Grain,sampler_Grain,i.uv).rgb,wood);

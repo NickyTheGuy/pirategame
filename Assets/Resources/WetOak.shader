@@ -42,6 +42,7 @@ Shader "PirateGame/Wet Oak"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
             #include "WetWood.hlsl"
+            #include "PowderSun.hlsl"
 
             // Keep the normal maps, sun, shadows and lanterns of the
             // original four imports. Only modify the final damp surface.
@@ -53,7 +54,10 @@ Shader "PirateGame/Wet Oak"
                 float3 eye=_WorldSpaceCameraPos-p;
                 float span=max(length(ddx(p)),length(ddy(p)));
                 half light=GetMainLight(TransformWorldToShadowCoord(p)).shadowAttenuation;
-                colour.rgb=WetWood(colour.rgb,p,normalize(v.normalWS),eye,span,light);
+                half sun=PowderSun(p);
+                half3 n=normalize(v.normalWS);
+                colour.rgb*=1-(1-sun)*light*(.12h+.64h*saturate(dot(n,_MainLightPosition.xyz)));
+                colour.rgb=WetWood(colour.rgb,p,n,eye,span,light*sun);
                 return colour;
             }
             ENDHLSL

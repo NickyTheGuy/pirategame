@@ -34,6 +34,7 @@ Shader "PirateGame/Driftwood"
                 float3 n=normalize(cross(ddy(f.world),ddx(f.world)));
                 if(dot(n,_WorldSpaceCameraPos-f.world)<0) n=-n;
                 Light sun=GetMainLight(TransformWorldToShadowCoord(f.world));
+                sun.shadowAttenuation*=PowderSun(f.world);
                 half3 dye=f.dye;
                 #ifndef UNITY_COLORSPACE_GAMMA
                     dye=SRGBToLinear(dye);

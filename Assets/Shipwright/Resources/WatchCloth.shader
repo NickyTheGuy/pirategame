@@ -87,6 +87,8 @@ Shader "PirateGame/WatchCloth"
                     c+=rim*wrap*half3(.041,.036,.027);
                 #endif
                 colour.rgb=lerp(colour.rgb,max(0,c),close);
+                half veil=1-PowderSun(i.positionWS);
+                colour.rgb*=1-veil*(.13h+.63h*saturate(dot(n,light)));
                 colour.rgb+=DeckSpill(i.positionWS,n,colour.rgb);
             }
             ENDHLSL

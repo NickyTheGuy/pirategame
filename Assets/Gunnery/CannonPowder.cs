@@ -35,7 +35,7 @@ namespace PirateGame.Gunnery
         static readonly Roll[] smoke=new Roll[10];
 
         void PowderBank(float t,Vector3 eye,Vector3 origin,Vector3 side,Vector3 vertical,
-            float jet,float burn,float clear,float density,float distanceSquared,bool sighted)
+            float jet,float burn,float clear,float density,float sightLine,float distanceSquared,bool sighted,PowderShade shadow)
         {
             float strength=.55f+.45f*calibre;
             float close=Mathf.Clamp01((64*64-distanceSquared)/(64*64-52*52));
@@ -66,6 +66,11 @@ namespace PirateGame.Gunnery
                 colour+=new Color(1.59f,.375f,.045f)*heat*(1-.68f*flow);
                 float size=strength*(.157f+jet*((head ? 1.06f : .59f)+flow*.61f)+t*(.3f+.167f*edge));
                 float alpha=density*(head ? .84f : .73f-.2f*close)*(i<6 ? 1 : close);
+                int shape=8+((seed+i*5)&int.MaxValue)%6;
+                // Opening the player's sight line does not disperse the
+                // physical bank or drag its shadow around the muzzle.
+                shadow?.Roll(centre,size,alpha,shape);
+                alpha*=sightLine;
                 // Do not let a passing cloud turn into a solid rectangle
                 // when its centre arrives at the eye.
                 if(close>0) alpha*=Mathf.Clamp01((centre-eye).sqrMagnitude/(.12f+size*size*.74f));
@@ -94,7 +99,7 @@ namespace PirateGame.Gunnery
                     k--;
                 }
                 smoke[k]=new Roll{centre=centre,depth=depth,size=size,colour=colour,
-                    alpha=alpha,shape=8+((seed+i*5)&int.MaxValue)%6};
+                    alpha=alpha,shape=shape};
             }
             for(int i=0;i<n;i++)
             {

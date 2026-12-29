@@ -210,6 +210,7 @@ namespace PirateGame.Gunnery
             }
         }
         readonly BrigView[] brigs = new BrigView[PatrolBrig.Count];
+        readonly PowderShade shadow=new();
         DeckStores deckStores;
         DeckView deckView;
         readonly GunEffects[] storeHits=new GunEffects[4];
@@ -921,6 +922,7 @@ namespace PirateGame.Gunnery
                 audioPaused=pause;
             }
             if (pause) return;
+            shadow.Begin(session.Sea,deckView.ToSun);
             bool wasLit=flashCount>0;
             flashCount=0;
             for (int i = 0; i < mounts.Length; ++i)
@@ -973,6 +975,7 @@ namespace PirateGame.Gunnery
                 }
                 DrawShot(enemy,incoming,GunCycle.Reload,reach,i,true);
             }
+            shadow.Project();
             if(flashCount>0 || wasLit)
             {
                 if(flashCount>1) Shader.SetGlobalVectorArray(VolleyLight,flashes);
@@ -1151,7 +1154,7 @@ namespace PirateGame.Gunnery
             if(state.Flying) gun.ball.position=session.Sea.ToDeck(state.Position);
             gun.sound?.Follow(session.Sea);
             gun.effects.Draw(eyes.transform,session.Sea,state.Flying,state.Position,state.Velocity,
-                selected>=0 && !british);
+                selected>=0 && !british,shadow);
         }
 
         static void Tools(Mount gun,Transform deck,in GunLoading pose,bool staffed)
@@ -1271,6 +1274,7 @@ namespace PirateGame.Gunnery
 
         void OnDisable()
         {
+            shadow.Hide();
             Shader.SetGlobalVector(DeckFlash,Vector4.zero);
             Shader.SetGlobalFloat(VolleyCount,0);
             flashCount=0;
@@ -1283,6 +1287,7 @@ namespace PirateGame.Gunnery
 
         void OnDestroy()
         {
+            shadow.Close();
             foreach(var mount in starter) mount?.tackle?.Close();
             foreach(var mount in guns) mount.tackle.Close();
             foreach(var mount in patrol)

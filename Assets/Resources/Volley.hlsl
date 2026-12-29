@@ -1,3 +1,5 @@
+#include "PowderSun.hlsl"
+
 // GunView sends the hottest visible discharges in camera priority order.
 // Keep the lead lamp available to the close gun effects independently.
 float4 _DeckFlash, _VolleyLights[6];
