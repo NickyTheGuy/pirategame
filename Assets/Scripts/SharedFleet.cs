@@ -16,7 +16,7 @@ namespace PirateGame
         // Original automated fixtures start on a specific ship with assigned stations.
         static bool LegacyServer => Array.Exists(Environment.GetCommandLineArgs(),a=>a is
             "-gunCrewNet" or "-coverTest" or "-anchorTest" or "-boardingTest" or "-broadsideTest" or "-cannonTest" or "-clothingTest" or
-            "-crewTest" or "-crouchTest" or "-cutlassTest" or "-damageTest" or "-deliveryTest" or
+            "-crewTest" or "-crouchTest" or "-cutlassTest" or "-damageTest" or "-repairPreview" or "-deliveryTest" or
             "-fleetTest" or "-healthTest" or "-helmTest" or "-inventoryTest" or "-lootTest" or
             "-musketTest" or "-pairedBoardingTest" or "-patrolTest" or "-pistolTest" or "-reviveTest" or
             "-rifleFireTest" or "-riflemanTest" or "-sailTest" or "-soloBoardingTest" or "-splinterTest" or
