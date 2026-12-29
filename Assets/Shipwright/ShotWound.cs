@@ -190,16 +190,26 @@ namespace PirateGame.Shipwright
             var local=Matrix4x4.Scale(root.localScale)*root.worldToLocalMatrix*source.transform.localToWorldMatrix;
             var projection=Quaternion.Inverse(Quaternion.LookRotation(mark.Outward));
             var points=scratch.points;
+            float front=float.NegativeInfinity;
             for(int i=0;i<vertices.Count;i++)
-                points[i]=projection*(local.MultiplyPoint3x4(vertices[i])-mark.Centre);
+            {
+                var point=projection*(local.MultiplyPoint3x4(vertices[i])-mark.Centre);
+                points[i]=point;
+                if(point.z>front) front=point.z;
+            }
 
             float best=float.MaxValue;
+            float reach=float.PositiveInfinity;
             var centre=Vector3.zero;
             for(int i=0;i<faces.Count;i+=3)
             {
                 var a=points[faces[i]];
                 var b=points[faces[i+1]];
                 var c=points[faces[i+2]];
+                // Even the frontmost point cannot beat the current contact
+                // outside this square. Keep crossing edges and grazing hits.
+                if((a.y>reach && b.y>reach && c.y>reach) || (a.y< -reach && b.y< -reach && c.y< -reach) ||
+                   (a.x>reach && b.x>reach && c.x>reach) || (a.x< -reach && b.x< -reach && c.x< -reach)) continue;
                 var n=Vector3.Cross(b-a,c-a);
                 if(n.z<1e-9f) continue;
                 var p=Contact(a,b,c,n);
@@ -207,6 +217,7 @@ namespace PirateGame.Shipwright
                 if(distance>=best) continue;
                 best=distance;
                 centre=p;
+                reach=Mathf.Sqrt(Mathf.Max(0,best+.001f*(front-.3f)))+.002f;
             }
             // Project across seams, buttons and folds without colouring the
             // opposite side. The fragment shader trims the patch to its edge.

@@ -30,6 +30,12 @@ While a patrol sinks, prepare its replacement off screen. The ship and firing su
 
 For a full gunnery comparison use tier nine with 38 hires against the Spanish tier nine. Check both fleets' uniforms and hands, then board and watch the crew move around intact and broken cargo. The route search now checks the obstacles in the strips of deck a step crosses. The clearance and damage rules stay the same.
 
+### Timing a full boarding
+
+Compare the last seconds of laying the planks with the fight on the other deck. Report the Storm phase separately. Keep the same camera, resolution, hire count and opponent. Check the first volley, several simultaneous cuts, victory and recall. Repeat with 19 and 38 hires and time a close sailing pass as a control.
+
+During the hires’ movement step, defenders stay in place. A snapshot of their positions in the player’s deck coordinates narrows each stride check to nearby strips. Death and surrender still take effect immediately. Wounds use a conservative search around the best contact found so far. Each patrol ship solves its own flags in parallel with crew posing. Unity uploads the results on the main thread before drawing that frame. Run the flag, spacing, boarding blade and fleet boarding checks after changes to these paths.
+
 ## Sailing wake references
 
 These three aerial photographs guide the silhouette and texture of a sailing wake. The creator credits and Getty Images links come from the supplied JPEG metadata. The project links to the photographs for study. No license to redistribute the images was supplied.

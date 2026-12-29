@@ -122,6 +122,8 @@ namespace PirateGame.Shipwright
             }
         }
 
+        internal bool Due(float now)=>time<0 || now<time || now-time>=Step;
+
         bool Advance(float now,Quaternion rotation,float speed,float detailRange)
         {
             bool first=time<0 || now<time || now-time>.35f;
@@ -183,7 +185,12 @@ namespace PirateGame.Shipwright
 
         internal void Wave(float now,Quaternion rotation,float speed,float detailRange=0)
         {
-            if(!Advance(now,rotation,speed,detailRange)) return;
+            if(Prepare(now,rotation,speed,detailRange)) Upload();
+        }
+
+        internal bool Prepare(float now,Quaternion rotation,float speed,float detailRange)
+        {
+            if(!Advance(now,rotation,speed,detailRange)) return false;
             for (int v=0;v<vertices.Length;v++)
             {
                 var (k,u,w)=samples[v];
@@ -191,6 +198,11 @@ namespace PirateGame.Shipwright
                 var b=Vector3.Lerp(offsets[k+Stride],offsets[k+Stride+1],u);
                 vertices[v]=rest[v]+local.MultiplyVector(Vector3.Lerp(a,b,w));
             }
+            return true;
+        }
+
+        internal void Upload()
+        {
             mesh.vertices=vertices;
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();

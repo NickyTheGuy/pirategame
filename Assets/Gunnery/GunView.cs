@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Threading;
 using PirateGame.Shipwright;
 using UnityEngine.InputSystem;
 using Action = PirateGame.Gunnery.GunBattery.Action;
@@ -25,6 +26,7 @@ namespace PirateGame.Gunnery
 
         sealed class BrigView
         {
+            internal readonly FlagWork flags=new();
             internal Transform ship;
             internal Rudder rudder;
             internal BowerAnchors anchors;
@@ -43,6 +45,81 @@ namespace PirateGame.Gunnery
             internal bool near=true;
             internal readonly MeshRenderer[] whole = new MeshRenderer[6], torn = new MeshRenderer[6];
             internal PlankDamage planks;
+        }
+
+        // Each ship has its own cloth and scratch arrays. Run the same solver
+        // while the main thread poses the crew. Finish before this frame draws.
+        sealed class FlagWork
+        {
+            readonly AutoResetEvent done=new(false);
+            readonly WaitCallback solve;
+            FleetRig rig;
+            PatrolFlag ensign,pennant;
+            Quaternion rotation;
+            float time,speed,range;
+            bool pending,first,second;
+            System.Exception failure;
+
+            internal FlagWork()=>solve=Solve;
+
+            internal void Start(BrigView ship,float now,Quaternion turn,float shipSpeed,float detail)
+            {
+                // Do not enqueue a worker on the frames between cloth ticks.
+                if(pending) Finish();
+                rig=ship.fitted?.Rig;
+                ensign=ship.ensign;
+                pennant=ship.pennant;
+                if(!(rig!=null ? rig.FlagsDue(now) : ensign.Due(now) || pennant.Due(now)))return;
+                time=now;
+                rotation=turn;
+                speed=shipSpeed;
+                range=detail;
+                if(!ThreadPool.QueueUserWorkItem(solve)) Solve(null);
+                pending=true;
+            }
+
+            void Solve(object unused)
+            {
+                try
+                {
+                    if(rig!=null) first=rig.PrepareFlags(time,rotation,speed,range);
+                    else
+                    {
+                        first=ensign.Prepare(time,rotation,speed,range);
+                        second=pennant.Prepare(time,rotation,speed,range);
+                    }
+                }
+                catch(System.Exception e){failure=e;}
+                finally { done.Set(); }
+            }
+
+            internal void Finish()
+            {
+                if(!pending)return;
+                done.WaitOne();
+                pending=false;
+                if(failure!=null)
+                {
+                    var error=failure;
+                    failure=null;
+                    throw error;
+                }
+                if(rig!=null)
+                {
+                    if(first)rig.UploadFlags();
+                }
+                else
+                {
+                    if(first)ensign.Upload();
+                    if(second)pennant.Upload();
+                }
+            }
+
+            internal void Close()
+            {
+                if(pending)done.WaitOne();
+                done.Dispose();
+            }
         }
 
         // The shot stamp persists across lost fleet packets. Only produce one
@@ -496,10 +573,10 @@ namespace PirateGame.Gunnery
                 float distance = Vector3.Distance(cameraPosition,pos);
                 float detailRange = distance * scale;
                 fitted?.Draw(state,detailRange);
-                if(fitted!=null && detailRange<240)
+                if(fitted==null || detailRange<240)
                 {
-                    fitted.Rig.Wave(sea.Time,pose.rotation,state.Speed,detailRange);
-                    fitted.Rig.Battery(state.Plan,session.Enemy,i/2);
+                    b.flags.Start(b,sea.Time,pose.rotation,state.Speed,detailRange);
+                    fitted?.Rig.Battery(state.Plan,session.Enemy,i/2);
                 }
                 b.rudder.Set(state.Helm);
                 b.anchors?.Moored(pose.rotation);
@@ -579,8 +656,6 @@ namespace PirateGame.Gunnery
                     if(session.WatchReady(i)) session.Reactions.Observe(model,hand.Health,true,returning);
                 }
                 if(fitted!=null) continue;
-                b.ensign.Wave(sea.Time, pose.rotation, state.Speed, detailRange);
-                b.pennant.Wave(sea.Time, pose.rotation, state.Speed, detailRange);
                 for (int p = 0; p < b.whole.Length; p++)
                 {
                     if (!b.whole[p]) continue;
@@ -798,7 +873,8 @@ namespace PirateGame.Gunnery
         {
             if (!session || !eyes) return;
             if (session.LocalGun != selected) ChangeView(session.LocalGun);
-            DrawTargets();
+            try { DrawTargets(); }
+            finally { foreach(var b in brigs)b?.flags.Finish(); }
             bool active = session.Playing && !session.MenuVisible && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
             reticle.enabled = active && !session.UsingSpyglass && !session.FramingRevive && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
@@ -1090,6 +1166,7 @@ namespace PirateGame.Gunnery
             foreach (var brig in brigs)
                 if (brig != null)
                 {
+                    brig.flags.Close();
                     brig.ensign?.Close();
                     brig.anchors?.Close();
                     brig.pennant?.Close();

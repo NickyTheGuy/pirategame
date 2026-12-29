@@ -175,11 +175,21 @@ namespace PirateGame.Shipwright
 
         internal void Wave(float time,Quaternion rotation,float speed,float detailRange=0)
         {
+            if(PrepareFlags(time,rotation,speed,detailRange)) UploadFlags();
+        }
+
+        // All flags on a rig share the same start time and fixed step.
+        internal bool FlagsDue(float time)=>flags.Count!=0 && flags[0].Due(time);
+
+        internal bool PrepareFlags(float time,Quaternion rotation,float speed,float detailRange)
+        {
             bool changed=false;
             for(int i=0;i<flags.Count;i++)
                 changed|=flags[i].Write(time,rotation,speed,wind,i*PatrolFlag.Count,detailRange);
-            if(changed) paint.SetVectorArray("_Streamers",wind);
+            return changed;
         }
+
+        internal void UploadFlags()=>paint.SetVectorArray("_Streamers",wind);
 
         internal void Battery(WarshipPlan plan,PatrolBattery battery,int lane)
         {
