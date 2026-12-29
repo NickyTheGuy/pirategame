@@ -138,6 +138,9 @@ namespace PirateGame.Shipwright
                 mesh.subMeshCount=1;
                 mesh.SetSubMesh(0,new SubMeshDescriptor(0,full));
                 mesh.RecalculateBounds();
+                // Pay the initial transfer while preparing the relief ship.
+                // Detail switches still need the CPU copy of the indices.
+                mesh.UploadMeshData(false);
                 yield return null;
                 timber=new Texture2DArray(width,width,layers,TextureFormat.RGBA32,true,false)
                     {name=name,anisoLevel=4,wrapMode=TextureWrapMode.Repeat};

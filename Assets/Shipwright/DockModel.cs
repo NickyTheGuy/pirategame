@@ -136,6 +136,10 @@ namespace PirateGame.Shipwright
             mesh.SetSubMesh(0,new SubMeshDescriptor(0,full));
             if(large) yield return null;
             mesh.RecalculateBounds();
+            // Transfer the moored ship during its staged preparation. Several
+            // berths can enter the view together on a turn while boarding.
+            // Keep the buffers readable for subsequent detail changes.
+            if(reduced!=0) mesh.UploadMeshData(false);
             yield return null;
             timber=new Texture2DArray(width,width,layers,TextureFormat.RGBA32,true,false)
                 {name=name,anisoLevel=4,wrapMode=TextureWrapMode.Repeat};
