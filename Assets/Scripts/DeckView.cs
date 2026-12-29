@@ -130,7 +130,10 @@ namespace PirateGame
             if (camera.TryGetComponent<UniversalAdditionalCameraData>(out var data))
             {
                 if (data.renderPostProcessing && data.antialiasing == AntialiasingMode.None)
-                    data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+                {
+                    data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                    data.antialiasingQuality = AntialiasingQuality.High;
+                }
                 // The sea, spray and inspection shaders never sample a copy of the opaque scene.
                 data.requiresColorTexture = false;
             }
@@ -382,6 +385,7 @@ namespace PirateGame
             {
                 fitted.Rig.Wave(sea.Time,sea.Rotation,state.Speed);
                 fitted.Rig.SetSail(state.Canvas);
+                fitted.Rig.ShowCuts(session.Hull);
             }
             dial.Show(piloting, state.Wheel, state.Anchored);
             foreach (var fold in folds)

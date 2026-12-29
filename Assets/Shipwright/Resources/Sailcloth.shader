@@ -52,7 +52,9 @@ Shader "PirateGame/Sailcloth"
             half4 Frag(Varyings i) : SV_Target
             {
                 half3 pigment = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv.xy).rgb * _BaseColor.rgb;
+                half fibre = sin(451*i.uv.y+6.1*i.uv.x)*sin(682*i.uv.x);
                 pigment *= 1 - half3(.68h,.81h,.90h)*i.uv.z;
+                pigment += half3(.125h,.079h,.025h)*saturate(1.8h*fibre-.17h)*i.uv.z;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
                 float3 eye = _WorldSpaceCameraPos - i.world;
                 float3 n = normalize(i.normal);

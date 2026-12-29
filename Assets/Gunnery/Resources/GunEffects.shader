@@ -54,6 +54,35 @@ Shader "PirateGame/GunEffects"
                 }
                 else if(mode<2.5) c.a*=1-smoothstep(.5,1,d);
                 else if(mode<3.5) c.a*=1-smoothstep(.78,1,max(abs(p.x+.14*p.y),abs(p.y)));
+                else if(mode>17.5)
+                {
+                    float grain=noise(p*float2(9.51,1.36));
+                    float scar=smoothstep(.57,.79,abs(p.x)+.29*grain+.17*p.y);
+                    c.rgb*=.57+.73*grain;
+                    c.rgb+=float3(.38,.25,.105)*scar;
+                }
+                else if(mode>16.5)
+                {
+                    float threads=noise(p*float2(15.3,3.41));
+                    float cut=abs(p.y+.34*(threads-.5))+.12*noise(p*2.46);
+                    c.a*=1-smoothstep(.8,1,cut);
+                    c.rgb*=.74+.51*threads;
+                }
+                else if(mode>15.5)
+                {
+                    // A thin translucent cavity wall turning to opaque
+                    // bubbles at the crest and torn edges of the sheet.
+                    float2 q=p*float2(2.36,3.2)-float2(0,_CanvasWind.x*1.85);
+                    float curl=noise(q);
+                    float bubbles=noise(q*3.24+curl);
+                    float grit=noise(q*9.45+bubbles);
+                    float lace=1-smoothstep(.045,.157,abs(bubbles+.14*grit-.59));
+                    float broken=.46*curl+.38*bubbles+.16*grit;
+                    float foam=smoothstep(.44,.82,broken+.32*p.y+.17*lace);
+                    c.rgb=lerp(c.rgb,float3(.89,1.09,1.15),foam)*(.67+.71*grit);
+                    c.a*=smoothstep(.17,.64,broken+.13*(1-p.y))
+                        *(1-smoothstep(.62,1,p.y+.83*(.51-broken)))*(.48+.52*foam);
+                }
                 else if(mode>14.5)
                 {
                     // Motion of the iron during the open shutter.

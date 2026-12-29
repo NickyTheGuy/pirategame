@@ -20,6 +20,7 @@ namespace PirateGame.Shipwright
         internal void Draw(in PatrolBrig ship,float range)
         {
             Detail(range);
+            Rig.ShowCuts(ship);
             if(ship.Fore.Hits==fore && ship.Aft.Hits==aft) return;
             fore=ship.Fore.Hits;
             aft=ship.Aft.Hits;

@@ -56,6 +56,8 @@ Shader "PirateGame/CarvedFleet"
                 half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Cloth,sampler_Cloth,f.uv.xy,max(fmod(f.uv.z+1,64)-1,0)).rgb;
                 pigment *= RigCloth(f.uv.z,f.rest).rgb;
                 if (f.uv.z >= 0) pigment *= grain;
+                UNITY_BRANCH if (_StrikeCount>0 && f.tint.a<.5 && f.uv.z<63 && f.rest.y<_HullPlan.z+5.4)
+                    pigment = Gouges(pigment,f.rest);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(f.world));
                 return half4(FleetDaylight(pigment,f.uv.z,f.uv.xy,f.rest,n,eye,sun,_HullPlan,f.tint.a),1);
             }

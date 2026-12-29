@@ -273,9 +273,9 @@ namespace PirateGame.Gunnery
             var origin=muzzle+shipMotion*(.42f*(1-Mathf.Exp(-t/.42f)));
             float jet=1-Mathf.Exp(-6.8f*t);
             float burn=Mathf.Clamp01(1-t/FlashSeconds);
-            float clear=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.69f,t));
+            float clear=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.1f,.49f,t));
             float aiming=distanceSquared<64 ? Mathf.InverseLerp(.79f,.957f,Vector3.Dot(sight.normalized,axis)) : 0;
-            float sightLine=1-.91f*aiming*clear;
+            float sightLine=1-.976f*aiming*clear;
             float density=Mathf.Clamp01(t*21)*Mathf.Pow(Mathf.Clamp01(1-t/PowderLife),1.57f);
             var wind=PowderDrift(t)*1.36f;
             int puffs=near ? 10 : 6;
@@ -299,16 +299,16 @@ namespace PirateGame.Gunnery
                 // A nearby cloud should envelop the viewer gradually, never
                 // pop into an opaque screen as its centre crosses the eye.
                 if(near) opacity*=Mathf.Clamp01((centre-eye).sqrMagnitude/(.12f+size*size*.74f));
-                Quad(centre,right*(size*(1+.16f*clear)),up*size,tint,opacity,8+(seed+i*5 & int.MaxValue)%6);
+                Quad(centre,right*(size*(1+.16f*clear)),up*size,tint,opacity,8+((seed+i*5)&int.MaxValue)%6);
             }
 
             if(near && t<.65f) Cinders(t,origin,side,vertical);
             if(burn<=0) return;
             float swell=.94f+.52f*Mathf.Sin(burn*Mathf.PI);
             var core=origin+axis*(.47f+t*5.3f);
-            var orange=new Color(5.7f,.63f,.039f);
-            var white=new Color(7.1f,3.91f,1.03f);
-            Puff(core,1.68f*swell,orange,.49f*burn,0);
+            var orange=new Color(5.8f,.245f,.011f);
+            var white=new Color(7.2f,2.83f,.67f);
+            Puff(core,1.62f*swell,orange,.39f*burn,0);
             // Long, ragged tongues along the bore. The hollow centre goes
             // white first, then drops to orange before the smoke closes in.
             for(int i=0;i<(near ? 10 : 5);i++)
@@ -316,12 +316,12 @@ namespace PirateGame.Gunnery
                 float a=i*2.4f;
                 var plume=axis*(.84f+Rand(i)*1.69f)
                     +(side*Mathf.Cos(a)+vertical*Mathf.Sin(a))*(.23f+.76f*Rand(i+30));
-                var tint=Color.Lerp(orange,white,.07f+.44f*Rand(i+15));
+                var tint=Color.Lerp(orange,white,.015f+.16f*Rand(i+15));
                 var tail=plume*(.52f+.22f*jet);
-                Streak(origin+tail+axis*(.32f*jet),tail,.205f*swell,tint,burn,14);
+                Streak(origin+tail+axis*(.32f*jet),tail,.246f*swell,tint,burn,14);
             }
-            Streak(core+axis*.29f,axis*(.87f*swell),.32f*swell,white,burn,14);
-            Puff(core,.60f*swell,white,Mathf.Min(1,1.91f*burn),0);
+            Streak(core+axis*.29f,axis*(.82f*swell),.23f*swell,white,burn,14);
+            Puff(core,.47f*swell,white,Mathf.Min(1,1.6f*burn),0);
             Puff(origin,.31f*swell,Hot,burn,0);
         }
 
@@ -346,7 +346,7 @@ namespace PirateGame.Gunnery
                 else
                 {
                     var tail=(v*(1-carried*3.2f)+Vector3.down*9.81f*t)*.008f;
-                    Streak(p,tail,.009f+.012f*Rand(i+189),Color.Lerp(Amber,Hot,fade),fade);
+                    Streak(p,tail,.01f+.015f*Rand(i+189),Color.Lerp(Amber,Hot,fade),fade);
                     if(i<14) Puff(p,.039f,Amber,fade*.52f,0);
                 }
             }
@@ -357,6 +357,18 @@ namespace PirateGame.Gunnery
             if (t > 1.15f) return;
             var course = Vector3.ProjectOnPlane(incoming,Vector3.up).normalized;
             var side = Vector3.Cross(Vector3.up,course);
+            // The skip cuts a trough in the direction of travel. The two
+            // shoulders of spray come up in sequence, then collapse.
+            for(int i=0;i<12;i++)
+            {
+                float age=t-.022f*(i/2);
+                if(age<=0 || age>.68f) continue;
+                var foot=contact+course*((i/2)*.47f);
+                foot.y=Ocean.Level+Ocean.Rise(foot,seconds)-.09f;
+                var crest=course*(2.2f*age)+side*((i%2==0?1:-1)*age*(1.5f+Rand(i+67)*1.5f));
+                crest.y=age*(4.6f-.19f*(i/2)-4.905f*age+1.6f*Rand(i+45));
+                Streak(foot+crest*.5f,crest*.61f,.48f,new(.16f,.72f,.82f),.93f*(1-age/.68f),4);
+            }
             for (int i=0; i<104; i++)
             {
                 float age = t - .055f*Rand(i);
@@ -369,6 +381,43 @@ namespace PirateGame.Gunnery
                 var foam = new Color(.74f,1,1.05f);
                 if (i<32) Puff(p,.15f+.13f*age,foam,fade*.72f);
                 else Streak(p,(v+Vector3.down*(9.81f*age))*.031f,.028f,foam,fade);
+            }
+        }
+
+        // The cavity throws out a hollow skirt of water. Its foot expands
+        // on the swell, the lip follows a free trajectory, and fingers of
+        // foam peel off the rim. The shape is independent of the observer.
+        void Crown(float t,Vector3 root,Vector3 drift,Vector3 lift)
+        {
+            if(t>.89f || t<=0) return;
+            const int ribs=24, steps=4;
+            float fade=Mathf.Clamp01((.89f-t)*2.24f);
+            float radius=.12f+1.14f*Mathf.Sqrt(t);
+            float rise=1-Mathf.Exp(-18*t);
+            var off=drift*t;
+            for(int i=0;i<=ribs;i++)
+            {
+                int k=i%ribs;
+                float a=k*(2*Mathf.PI/ribs);
+                var radial=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+                var basePoint=root+radial*radius+off*.37f-Vector3.up*.23f;
+                float speed=4+Rand(k+452)*3.65f;
+                var v=lift*speed+radial*(1.78f+Rand(k+520)*1.45f)+drift;
+                var tip=contact+v*t-Vector3.up*(4.905f*t*t)+radial*.27f*rise;
+                var arch=(Vector3.up*.49f-radial*.61f)*(rise*fade);
+                var strength=fade*rise*Mathf.Clamp01((tip.y-basePoint.y)*1.4f);
+                for(int j=0;j<=steps;j++)
+                {
+                    float h=j/(float)steps;
+                    int n=vertices.Count;
+                    vertices.Add(Vector3.LerpUnclamped(basePoint,tip,h)+arch*(h*(1-h)*4));
+                    uv.Add(new(i*.49f,h,16));
+                    colors.Add(new(.044f,.47f,.56f,strength));
+                    if(j==0 || i==0) continue;
+                    int prev=n-steps-1;
+                    indices.Add(prev-1); indices.Add(n-1); indices.Add(n);
+                    indices.Add(prev-1); indices.Add(n); indices.Add(prev);
+                }
             }
         }
 
@@ -387,6 +436,7 @@ namespace PirateGame.Gunnery
             float rise=1-Mathf.Exp(-14*t);
             float peel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.23f,1.18f,t));
             var liftAxis=Vector3.Lerp(Vector3.up,surface,.42f)*strength;
+            Crown(t,root,drift,liftAxis);
             for(int i=0;i<11 && t<1.4f;i++)
             {
                 float a=2.4f*i+.7f*Rand(i+41);
@@ -401,7 +451,7 @@ namespace PirateGame.Gunnery
                 float fade=(1-peel)*Mathf.Clamp01(height*2);
                 var foot=root+radial*(rise*(crown ? .55f : .17f));
                 var stem=tip-foot;
-                float width=(crown ? .23f : .38f)*rise*(.69f+Rand(i+73)*.62f);
+                float width=(crown ? .31f : .62f)*rise*(.69f+Rand(i+73)*.62f);
                 var tint=crown ? Color.Lerp(water,foam,.48f) : water;
                 Streak(foot+.49f*stem,.56f*stem,width,tint,fade*.94f,4);
                 // Break the top into detached wisps before the heavier drops fall.
@@ -409,7 +459,9 @@ namespace PirateGame.Gunnery
                 {
                     float scatter=Rand(i*4+j+550);
                     var puff=foot+stem*(.79f+.18f*j)+radial*((scatter-.5f)*rise*(.35f+t));
-                    Puff(puff,rise*(.06f+.13f*scatter)+.035f*t,foam,fade*(.38f+.5f*scatter));
+                    Puff(puff,rise*(.095f+.24f*scatter)+.08f*t,foam,fade*(.51f+.49f*scatter));
+                    if(!crown)
+                        Puff(puff+drift*t*.09f,.29f*rise+t*.31f,foam,fade*.68f,8+i);
                 }
             }
             // Let the foam follow the passing wave.
@@ -443,7 +495,7 @@ namespace PirateGame.Gunnery
                 if(p.y<Ocean.Level + Ocean.Rise(p, seconds)) continue;
                 var tail=v+Vector3.down*(9.81f*age);
                 float fade=Mathf.Clamp01((1.91f-age)*2.4f);
-                if(mist) Streak(p,tail*.019f,.019f+Rand(i)*.032f,foam,fade);
+                if(mist) Streak(p,tail*.019f,.021f+Rand(i)*.045f,foam,fade);
                 else
                 {
                     float size=(jet?.123f:.115f)*(.6f+Rand(i+110))*(1-.42f*age);
@@ -469,17 +521,38 @@ namespace PirateGame.Gunnery
             float fade = Mathf.Clamp01(1-t/1.9f);
             float carried=1-Mathf.Exp(-4*t);
             var centre=contact+clothWind*(t-.25f*carried)+Vector3.up*(.92f*carried-1.12f*t*t);
+            if(fade<=0) return;
             var direction=incoming.normalized;
+            var lateral=Vector3.Cross(direction,Mathf.Abs(direction.y)>.97f ? Vector3.forward : Vector3.up).normalized;
+            var vertical=Vector3.Cross(lateral,direction);
             for (int i=0; i<26; i++)
             {
-                float a = 2.4f*i, spin = a+t*(6+Rand(i+101)*11);
-                var radial = up*Mathf.Cos(a)+right*Mathf.Sin(a);
-                var flutter = up*Mathf.Sin(spin)+right*Mathf.Cos(spin);
-                var burst = direction*(Rand(i+71)-.45f) + radial*(.22f+Rand(i));
-                var p = centre + burst*carried*1.8f + flutter*(t*.19f);
-                Color linen = i%8==0 ? new(.09f,.16f,.29f) : Color.Lerp(new(.77f,.51f,.23f),Ivory,Rand(i+150));
-                Streak(p, flutter*(.09f+.24f*Rand(i+211)), .035f+.073f*Rand(i+19), linen, fade, 3);
-                if (i<4 && t<.3f) Puff(p,.28f+t,Ivory,.3f-t);
+                float a=2.4f*i, spin=a+t*(6+Rand(i+101)*11);
+                var radial=vertical*Mathf.Cos(a)+lateral*Mathf.Sin(a);
+                var edge=Vector3.Cross(direction,radial);
+                var along=radial*Mathf.Cos(spin)+direction*Mathf.Sin(spin);
+                var curl=Vector3.Cross(edge,along);
+                var burst=direction*(Rand(i+71)-.38f)+radial*(.22f+Rand(i));
+                var p=centre+burst*carried*1.8f+along*(t*.17f);
+                Color linen=i%8==0 ? new(.09f,.16f,.29f) : Color.Lerp(new(.77f,.51f,.23f),Ivory,Rand(i+150));
+                float length=.085f+.31f*Rand(i+211), width=.027f+.078f*Rand(i+19);
+                for(int j=0;j<4;j++)
+                {
+                    float h=j*(2f/3)-1;
+                    float wave=spin+1.31f*j;
+                    var strip=p+along*(length*h)+curl*(length*.28f*Mathf.Sin(wave));
+                    var span=edge*width+curl*(width*.79f*Mathf.Cos(wave));
+                    var shade=linen*(.72f+.24f*Mathf.Sin(wave));
+                    shade.a=fade;
+                    int n=vertices.Count;
+                    vertices.Add(strip-span); vertices.Add(strip+span);
+                    uv.Add(new(-1,h,17)); uv.Add(new(1,h,17));
+                    colors.Add(shade); colors.Add(shade);
+                    if(j==0) continue;
+                    indices.Add(n-2); indices.Add(n-1); indices.Add(n);
+                    indices.Add(n); indices.Add(n-1); indices.Add(n+1);
+                }
+                if(i<4 && t<.3f) Puff(p,.28f+t,Ivory,.39f*(1-t/.3f),8+i);
             }
         }
 
@@ -499,7 +572,9 @@ namespace PirateGame.Gunnery
                 vertices.Add(p); vertices.Add(q); vertices.Add(r); vertices.Add(s);
                 var color=tint*value;
                 color.a=alpha;
-                for (int j=0;j<4;j++) { colors.Add(color); uv.Add(Vector3.zero); }
+                for (int j=0;j<4;j++) colors.Add(color);
+                uv.Add(new(-1,-1,18)); uv.Add(new(1,-1,18));
+                uv.Add(new(1,1,18)); uv.Add(new(-1,1,18));
                 indices.Add(i); indices.Add(i+1); indices.Add(i+2);
                 indices.Add(i); indices.Add(i+2); indices.Add(i+3);
             }
@@ -538,9 +613,13 @@ namespace PirateGame.Gunnery
                     v.y=Mathf.Max(v.y,3.4f+3.6f*Rand(i+47)+wet*.83f);
                     if(i%3!=0) tint=Color.Lerp(tint,new(1.22f,.81f,.42f),.82f);
                 }
-                if(i<6 && t<.36f)
-                    Puff(start+v*(drag*.52f),.18f+drag*1.62f,
-                        new(.74f,.49f,.25f),(.42f-.29f*wet)*(1-t/.36f));
+                if(i<9 && t<.72f)
+                {
+                    var dust=Color.Lerp(new(.33f,.16f,.058f),new(1.08f,.79f,.5f),Rand(i+506));
+                    var centre=start+v*(drag*.61f)+PowderDrift(t)*.53f;
+                    Puff(centre,.23f+drag*1.87f+t*.62f,dust,
+                        (.61f-.39f*wet)*(1-t/.72f),8+i%6);
+                }
                 bool fibre=i>=26;
                 float life=fibre ? .38f+.26f*Rand(i+361) : .89f+.55f*Rand(i+375);
                 if(t>=life) continue;

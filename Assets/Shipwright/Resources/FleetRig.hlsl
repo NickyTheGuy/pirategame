@@ -5,6 +5,8 @@ CBUFFER_START(UnityPerMaterial)
     float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
     float4 _MainCloth, _ForeCloth;
     float4 _MainCuts[4], _ForeCuts[4];
+    float4 _Strikes[5];
+    float _StrikeCount;
     float4 _Streamers[585];
     float4 _Ports[100], _Angles[100];
     float _Foot[16];
@@ -27,8 +29,50 @@ half4 RigCloth(float layer, float3 rest)
         clip(rim);
         if(cut.w>0) closest=min(closest,rim);
     }
-    tint.rgb *= 1 - half3(.68h,.81h,.90h)*saturate(1-closest*2.7);
+    // Keep the exact aperture for shots and shadows. Ragged warm warp
+    // fibres and soot extend only into the surviving cloth.
+    if (closest<.57)
+    {
+        float fibre=sin(155*rest.y+6.17*rest.x)*sin(93*rest.z+44*rest.x);
+        float rim=saturate(1-closest*(2.8+.93*fibre));
+        tint.rgb *= 1-half3(.68h,.81h,.90h)*rim;
+        tint.rgb += half3(.39,.24,.11)*saturate(1-closest*15)*saturate(.44+fibre);
+    }
     return tint;
+}
+
+// An oblique gouge runs along the timber grain. Keep the damage on the
+// struck planks and away from the animated sails, guns and flags.
+half3 Gouges(half3 wood,float3 p)
+{
+    UNITY_LOOP for(int i=0;i<(int)_StrikeCount;i++)
+    {
+        float4 hit=_Strikes[i];
+        float3 delta=p-hit.xyz;
+        if(dot(delta,delta)>1.12) continue;
+        float along=abs(hit.x)<.85 ? delta.x : delta.z;
+        float across=delta.y;
+        float grain=sin(87*across+3*along+5*i)+.61*sin(133*across-11*along);
+        float extent=saturate(.47+.28*grain+.17*sin(54*along+29*across));
+        float radial=length(delta*float3(1,1.56,.91));
+        float crack=abs(across+.025*sin(9*along+i))+.21*abs(along);
+        float depth=abs(hit.x)<.85 ? abs(delta.z) : abs(delta.x);
+        float feather=1-smoothstep(.11,.42,depth);
+        float cut=min(radial,crack+.069+.56*depth)/abs(hit.w);
+        float cavity=1-smoothstep(.112,.215,cut-.085*extent);
+        float saw=1-smoothstep(.18,.38,cut-.073*grain);
+        float stain=1-smoothstep(.23,.67,radial+.081*grain);
+        if(hit.w<0)
+        {
+            wood*=1-.33*stain;
+            continue;
+        }
+        half3 oak=lerp(half3(.154,.045,.011),half3(.89,.49,.195),extent);
+        wood*=1-.54*stain;
+        wood=lerp(wood,oak,.86*saw*feather);
+        wood=lerp(wood,half3(.012,.006,.005),feather*cavity);
+    }
+    return wood;
 }
 
 float4 _CanvasWind; // voyage seconds, strength, direction in sea space
