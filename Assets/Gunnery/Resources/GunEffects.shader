@@ -17,7 +17,7 @@ Shader "PirateGame/GunEffects"
             TEXTURE2D_ARRAY(_GunSmoke);
             SAMPLER(sampler_GunSmoke);
             float4 _CanvasWind;
-            struct Output { float4 pos:SV_POSITION; float4 tint:COLOR; float3 uv:TEXCOORD0; float3 world:TEXCOORD1; };
+            struct Output { float4 pos:SV_POSITION; float4 tint:COLOR; float3 uv:TEXCOORD0; float3 world:TEXCOORD1; half3 sunlight:TEXCOORD2; };
             Output Vert(float3 p:POSITION,float4 tint:COLOR,float3 uv:TEXCOORD0)
             {
                 Output o;
@@ -28,6 +28,17 @@ Shader "PirateGame/GunEffects"
                 // A following gun lights the hanging powder from its side.
                 // Evaluate at the card corners, never per smoke fragment.
                 float mode=uv.z>31.5 ? uv.z-32 : uv.z;
+                o.sunlight=0;
+                UNITY_BRANCH if(mode>7.5 && mode<13.5)
+                {
+                    float s=(mode-round(mode))*(1/.375);
+                    float c=sqrt(saturate(1-s*s));
+                    half3 sun=mul((float3x3)UNITY_MATRIX_V,_MainLightPosition.xyz);
+                    o.sunlight=half3(c*sun.x+s*sun.y,c*sun.y-s*sun.x,sun.z);
+                    // Shadow neighbouring folds before adding hot flashes.
+                    half veil=1-PowderSun(world+_MainLightPosition.xyz*.77);
+                    o.tint.rgb*=1-half3(.48,.41,.32)*veil;
+                }
                 UNITY_BRANCH if(mode>7.5 && mode<13.5 && _VolleyCount>0)
                 {
                     float energy=0;
@@ -126,11 +137,11 @@ Shader "PirateGame/GunEffects"
                     // Pre-integrated thickness, overhead and opposing side
                     // light. The small eddies turn independently of the expanding
                     // billows, and follow voyage time while paused.
-                    float2 drift=float2(3.7*mode+.29*_CanvasWind.x,-.52*_CanvasWind.x);
+                    float2 drift=float2(3.7*round(mode)+.29*_CanvasWind.x,-.52*_CanvasWind.x);
                     float2 twist=float2(noise(p*3.71+drift),noise(p.yx*4.19-drift.yx))-.5;
                     float2 uv=.5+.5*p+.10*twist*saturate(1-d);
                     half4 mass=SAMPLE_TEXTURE2D_ARRAY(_GunSmoke,sampler_GunSmoke,uv,round(mode)-8);
-                    half3 sun=mul((float3x3)UNITY_MATRIX_V,_MainLightPosition.xyz);
+                    half3 sun=i.sunlight;
                     half3 light=mass.rgb/max(.004h,mass.a);
                     half side=lerp(light.g,light.b,.5h+.5h*sun.x);
                     half lum=lerp(side,light.r,.39h+.47h*saturate(sun.y));

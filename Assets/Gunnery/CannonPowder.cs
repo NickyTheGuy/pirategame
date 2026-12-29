@@ -25,7 +25,7 @@ namespace PirateGame.Gunnery
         struct Roll
         {
             internal Vector3 centre;
-            internal float depth,size,alpha;
+            internal float depth,size,alpha,tilt,stretch;
             internal Color colour;
             internal int shape;
         }
@@ -99,12 +99,21 @@ namespace PirateGame.Gunnery
                     k--;
                 }
                 smoke[k]=new Roll{centre=centre,depth=depth,size=size,colour=colour,
-                    alpha=alpha,shape=shape};
+                    alpha=alpha,shape=shape,
+                    // Spin about each roll, strongest as the front folds
+                    // back, then let wind shear stretch the fraying edges.
+                    tilt=.82f*Mathf.Sin(phi+phase*(head ? .84f : -.56f)),
+                    stretch=.24f*(2*flow-1)+.1f*clear};
             }
             for(int i=0;i<n;i++)
             {
                 ref var roll=ref smoke[i];
-                Quad(roll.centre,right*(roll.size*(1+.16f*clear)),up*roll.size,roll.colour,roll.alpha,roll.shape);
+                float s=roll.tilt,c=Mathf.Sqrt(1-s*s);
+                var x=(right*c+up*s)*(roll.size*(1+.16f*clear+roll.stretch));
+                var y=(up*c-right*s)*(roll.size*(1-.72f*roll.stretch));
+                // Carry the in-plane rotation with the atlas slice. The
+                // light sampled by the billow stays fixed to the sky.
+                Quad(roll.centre,x,y,roll.colour,roll.alpha,roll.shape+.375f*s);
             }
         }
 

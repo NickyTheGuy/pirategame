@@ -347,7 +347,7 @@ namespace PirateGame.Gunnery
             return (n&65535)/65535f;
         }
 
-        void Quad(Vector3 p,Vector3 x,Vector3 y,Color tint,float opacity,int mode)
+        void Quad(Vector3 p,Vector3 x,Vector3 y,Color tint,float opacity,float mode)
         {
             if(opacity<=0) return;
             tint.a=Mathf.Min(1,opacity);
