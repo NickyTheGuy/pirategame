@@ -275,7 +275,7 @@ Shader "PirateGame/Seascape"
                 return lerp(ink, .045+.43*offshore, smoothstep(50,115,dist));
             }
 
-            half4 Frag(Varyings input) : SV_Target
+            half4 Frag(Varyings input, FRONT_FACE_TYPE upper : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 float3 d = normalize(mul((float3x3)_ToSea,input.ray));
                 float3 haze = float3(.58,.828,.988);
@@ -426,6 +426,24 @@ Shader "PirateGame/Seascape"
                 float sheen = (.035 + .965*pow(1-facing,5)) * openSky;
                 float shadow = MainLightRealtimeShadow(TransformWorldToShadowCoord(local));
                 shadow = lerp(shadow,1,GetMainLightShadowFade(local)) * sunlight;
+                // Looking up from the keel, the open sky only reaches the
+                // eye within Snell's window. Beyond it we see deep water
+                // reflected from the underside of the rolling surface.
+                UNITY_BRANCH if (IS_FRONT_VFACE(upper,false,true))
+                {
+                    float cosine=saturate(dot(n,d));
+                    float transmission=smoothstep(.616,.744,cosine);
+                    float3 refracted=(d-n*cosine)*1.333+n*sqrt(max(0,1-1.777*(1-cosine*cosine)));
+                    float glitter=pow(saturate(dot(refracted,light)),148)*shadow;
+                    float3 under=lerp(float3(.002,.048,.087),float3(.022,.253,.251),
+                                      saturate(.31-.49*ray.y+.22*ridges));
+                    float3 skylight=lerp(float3(.157,.654,.696),float3(.059,.416,.762),saturate(refracted.y));
+                    skylight+=float3(2.87,2.51,1.65)*glitter;
+                    float3 colour=lerp(under,skylight,transmission);
+                    float brine=saturate(wash.z*.95+wash.w*.37+hull.x*.45);
+                    colour=lerp(colour,float3(.37,.725,.708),brine*(.51+.37*grain.x));
+                    return half4(colour*(.27+.73*shadow),1);
+                }
                 float lit = dot(n,light) - light.y;
                 float face = smoothstep(-.36,.31,lit);
                 float scatter = saturate(.26 + .052*input.sea.z + .38*ridges

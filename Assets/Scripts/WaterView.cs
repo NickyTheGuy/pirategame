@@ -70,7 +70,13 @@ namespace PirateGame
         public override void RecordRenderGraph(RenderGraph graph,ContextContainer context)
         {
             var resources=context.Get<UniversalResourceData>();
-            if(resources.isActiveTargetBackBuffer || !resources.cameraDepthTexture.IsValid()) return;
+            if(resources.isActiveTargetBackBuffer) return;
+            // A prepass can miss custom forward materials like the hull and
+            // the sea. The main depth buffer includes both, right up to the lens.
+            var depth=resources.activeDepthTexture;
+            if(!depth.IsValid() || graph.GetTextureDesc(depth).msaaSamples!=MSAASamples.None)
+                depth=resources.cameraDepthTexture;
+            if(!depth.IsValid()) return;
             var source=resources.activeColorTexture;
             var desc=graph.GetTextureDesc(source);
             desc.clearBuffer=false;
@@ -79,7 +85,7 @@ namespace PirateGame
             var result=graph.CreateTexture(desc);
             using var pass=graph.AddRasterRenderPass<WaterData>("Wave crossing the lens",out var data);
             data.source=source;
-            data.depth=resources.cameraDepthTexture;
+            data.depth=depth;
             data.paint=ocean;
             data.toDeck=toDeck;
             data.x=x;
