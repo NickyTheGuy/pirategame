@@ -8,6 +8,33 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        sealed partial class DeckMix
+        {
+            // Shorten the wait in the existing audio drill. Leave eligibility,
+            // position, mixing and interruption to the normal playback path.
+            internal void DueForCheck(bool navy)
+            {
+                delay=0;
+                preferWatch=navy;
+            }
+            internal bool Chatting => chatter && chatter.isPlaying;
+        }
+
+        static void CheckShuffle(string path,int size)
+        {
+            var takes=new VoiceTakes(path,size);
+            var cycle=new HashSet<AudioClip>();
+            var recent=new Queue<AudioClip>();
+            for(int i=0;i<8*size;i++)
+            {
+                if(i%size==0) cycle.Clear();
+                var clip=takes.Next();
+                Verify(clip && !recent.Contains(clip) && cycle.Add(clip),"voice spacing "+path);
+                recent.Enqueue(clip);
+                if(recent.Count>size/2) recent.Dequeue();
+            }
+        }
+
         // Run on a fresh graphical solo client. Mute does not disable play requests.
         IEnumerator CheckDeckSounds()
         {
@@ -16,7 +43,9 @@ namespace PirateGame
             int Count(string name) => heard.TryGetValue(name,out var n) ? n : 0;
             deckMix.Heard=name=>{
                 heard[name]=Count(name)+1;
-                if(!name.StartsWith("Aye") && !name.StartsWith("Flood") && name is not ("Cut" or "Whiz")) return;
+                if(!name.StartsWith("Aye") && !name.StartsWith("Flood") && !name.StartsWith("PirateBanter") &&
+                   !name.StartsWith("WatchTalk") && !name.StartsWith("Charla") && !name.StartsWith("RaidCry") &&
+                   name is not ("Cut" or "Whiz")) return;
                 var group=name is "Cut" or "Whiz" ? VoyageMix.World : VoyageMix.Crew;
                 Verify(System.Array.Exists(GetComponentsInChildren<AudioSource>(),
                     source=>source.clip && source.clip.name==name && source.outputAudioMixerGroup==group),
@@ -29,16 +58,13 @@ namespace PirateGame
                     if(pair.Key.StartsWith(prefix,System.StringComparison.Ordinal)) total+=pair.Value;
                 return total;
             }
-            var takes=new VoiceTakes("Boarding/Cheer",4);
-            var cycle=new HashSet<AudioClip>();
-            AudioClip last=null;
-            for(int i=0;i<16;i++)
-            {
-                if(i%4==0) cycle.Clear();
-                var clip=takes.Next();
-                Verify(clip!=last && cycle.Add(clip),"fresh crew voices through each cycle");
-                last=clip;
-            }
+            CheckShuffle("Boarding/Cheer",4);
+            CheckShuffle("DeckAudio/PirateBanter",10);
+            CheckShuffle("DeckAudio/RaidCry",6);
+            CheckShuffle("SailorAudio/PirateHurt",SailorAudio.Hits);
+            CheckShuffle("SailorAudio/Hurt",SailorAudio.Hits);
+            CheckShuffle("SailorAudio/Herida",SailorAudio.SpanishHits);
+            CheckShuffle("SailorAudio/Aliento",SailorAudio.Falls);
             if(!PatrolBoard && !HasFlag("-boardingDrill") && !HasFlag("-pairedBoardingDrill") &&
                !HasFlag("-soloBoardingDrill")) SetBoardingDrill();
             bool StartAudioFight() => OnJackal ? FixtureGrapple(LocalId) : ApplyGrapple(LocalId,false);
@@ -54,6 +80,7 @@ namespace PirateGame
                 using var mix=new CannonPlaytest.Mix("Boarding");
                 for(int frame=0;frame<1500;frame++)
                 {
+                    if(frame==52 || frame==186) deckMix.DueForCheck(frame==186);
                     if(frame==300) Verify(StartAudioFight(),"start recorded boarding");
                     if(!wounded && fight.Stage==Boarding.Phase.Storm && fight.Clock>=1)
                     {
@@ -72,6 +99,9 @@ namespace PirateGame
                 Verify(fight.Finished && Count("BoardingDrums")==1 &&
                     !transform.Find("BoardingDrums").GetComponent<AudioSource>().isPlaying,"one beat through boarding");
                 bool spanish=Range.Brigs[fight.Ship].Spanish;
+                Verify(Calls("PirateBanter")==1 && Calls("Charla")== (spanish ? 1 : 0) &&
+                    Calls("WatchTalk")== (spanish ? 0 : 1),"one quiet line from each crew");
+                Verify(Calls("RaidCry")==1 && !deckMix.Chatting,"pirate reply ends by victory");
                 void CheckWatch(bool active,string warning,string order,string rally,string hurt,string fall)
                 {
                     int count=active ? 1 : 0;
@@ -118,9 +148,12 @@ namespace PirateGame
             command.Buttons=DeckLayout.Jump;
             yield return new WaitForSeconds(1.1f);
             Verify(Count("Scuff")==1 && Count("Land")==1,"jump takeoff and landing");
+            deckMix.DueForCheck(false);
+            yield return new WaitForSeconds(.2f);
+            Verify(Calls("PirateBanter")==1 && deckMix.Chatting,"one nearby pirate speaking");
             GiveOrder(CrewAction.Fire,Watch.Poses[0].Recruit);
             yield return new WaitForSeconds(.2f);
-            Verify(Calls("Aye")==1,"order acknowledged once");
+            Verify(Calls("Aye")==1 && !deckMix.Chatting,"order interrupts chatter and gets one reply");
             yield return new WaitForSeconds(2.9f);
             // Use the same simulated leak as H in a solo voyage. A swell can
             // lift that opening above the waterline before the first inflow.

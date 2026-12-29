@@ -43,9 +43,10 @@ namespace PirateGame
         }
 
         readonly Transform listener;
-        readonly VoiceTakes hurt=new("SailorAudio/Hurt",10), pirateHurt=new("SailorAudio/PirateHurt",10);
-        readonly VoiceTakes lastBreath=new("SailorAudio/LastBreath",6), pirateBreath=new("SailorAudio/PirateBreath",6);
-        readonly VoiceTakes herida=new("SailorAudio/Herida",3), aliento=new("SailorAudio/Aliento",3);
+        internal const int Hits=18, SpanishHits=19, Falls=8;
+        readonly VoiceTakes hurt=new("SailorAudio/Hurt",Hits), pirateHurt=new("SailorAudio/PirateHurt",Hits);
+        readonly VoiceTakes lastBreath=new("SailorAudio/LastBreath",Falls), pirateBreath=new("SailorAudio/PirateBreath",Falls);
+        readonly VoiceTakes herida=new("SailorAudio/Herida",SpanishHits), aliento=new("SailorAudio/Aliento",Falls);
         readonly VoiceTakes upFool=new("ReviveAudio/UpFool",3), gotYouCap=new("ReviveAudio/GotYouCap",3);
         readonly AudioClip contact, weight, pour, slap;
         // Only audible impacts need sources. Allow the breath and both
