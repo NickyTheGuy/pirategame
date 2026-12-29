@@ -22,7 +22,11 @@ namespace PirateGame
             new(.397f, 1.15f, 1.56f, .112f)
         };
 
-        // Match SeaNoise.hlsl so shot contacts follow the visible wind crests.
+        // The Windows Mono player evaluates float expressions at double
+        // precision, rounding at stores and call boundaries. Make those
+        // boundaries explicit here so Burst produces the same contacts.
+        static float Lerp(double a,double b,double t)=>(float)(a+(b-a)*t);
+        static float Fade(double f)=>(float)(f*f*f*(f*(f*6-15)+10));
         static float Gradient(int x, int z, float dx, float dz, uint seed)
         {
             unchecked
@@ -33,7 +37,7 @@ namespace PirateGame
                 h ^= h >> 15;
                 h *= 0x846ca68bu;
                 h ^= h >> 16;
-                return ((h & 65535) / 32768f - 1) * dx + ((h >> 16) / 32768f - 1) * dz;
+                return (float)(((h & 65535) / 32768.0 - 1) * dx + ((h >> 16) / 32768.0 - 1) * dz);
             }
         }
 
@@ -42,11 +46,10 @@ namespace PirateGame
             int i = Mathf.FloorToInt(x), j = Mathf.FloorToInt(z);
             x -= i;
             z -= j;
-            static float Fade(float f) => f*f*f*(f*(f*6-15)+10);
             float u = Fade(x);
-            float a = Mathf.LerpUnclamped(Gradient(i,j,x,z,seed), Gradient(i+1,j,x-1,z,seed), u);
-            float b = Mathf.LerpUnclamped(Gradient(i,j+1,x,z-1,seed), Gradient(i+1,j+1,x-1,z-1,seed), u);
-            return Mathf.LerpUnclamped(a, b, Fade(z));
+            float a = Lerp(Gradient(i,j,x,z,seed), Gradient(i+1,j,x-1,z,seed), u);
+            float b = Lerp(Gradient(i,j+1,x,z-1,seed), Gradient(i+1,j+1,x-1,z-1,seed), u);
+            return Lerp(a, b, Fade(z));
         }
 
         // The four long swells are evaluated by the caller. Keep their
@@ -59,19 +62,20 @@ namespace PirateGame
             for (int i = 0; i < Wind.Length; i++)
             {
                 var band = Wind[i];
-                float u = x * band.x + z * band.y + time * band.z + 3.73f * i;
-                float v = (z * band.x - x * band.y) * .58f + 8.13f * i + .49f;
-                float n = Perlin(u, v, unchecked((uint)(i+1) * 0x9e3779b9u));
-                // Separate the long undulation, steep backs, wind ribs,
-                // pinched lips and flattened capillaries. Match WindProfile.
-                float layer = band.w * (i switch
+                double px=x, pz=z, t=time;
+                float u = (float)(px*band.x + pz*band.y + t*band.z + (double)3.73f*i);
+                float v = (float)((pz*band.x - px*band.y)*.58f + (double)8.13f*i + .49f);
+                double n = Perlin(u, v, unchecked((uint)(i+1) * 0x9e3779b9u));
+                // Match the wind profile in SeaNoise.hlsl.
+                float noise = (float)(i switch
                 {
                     1 => n + .64f*(n*n - .041f),
                     2 => n*(.76f + 2.1f*n*n),
-                    3 => .7f*n + .83f*(Mathf.Sqrt(n*n+.009f) - .196f),
-                    4 => n/(.69f + Mathf.Abs(n)),
+                    3 => .7f*n + .83f*(Mathf.Sqrt((float)(n*n+.009f)) - (double).196f),
+                    4 => n/(.69f + System.Math.Abs(n)),
                     _ => n
                 });
+                float layer = band.w * noise;
                 h += layer;
                 if (i==2 && floor>float.NegativeInfinity)
                 {
@@ -80,16 +84,17 @@ namespace PirateGame
                     // hence |n|<=1. The final two bands add at most
                     // .323 + .067 m either way. Bound the convex crest
                     // function at both ends with room for roundoff.
-                    float top=h+.63f*h*h-.031f+.4f*(Mathf.Abs(1+1.26f*h)+.252f);
-                    if(y+chop*top+.0001f<floor) return float.NegativeInfinity;
+                    double d=h;
+                    float top=(float)(d+.63f*d*d-.031f+.4f*(Mathf.Abs((float)(1+1.26f*d))+(double).252f));
+                    if(y+(double)chop*top+.0001f<floor) return float.NegativeInfinity;
                 }
                 // Long waves bend the following, shorter wave fronts.
-                x += 1.21f * layer;
-                z -= .86f * layer;
+                x = (float)(px + (double)1.21f * layer);
+                z = (float)(pz - (double).86f * layer);
             }
             // Steepen only the combined crest and offset the mean rise.
-            y += chop * (h + .63f * h * h - .031f);
-            return y;
+            double sum=h;
+            return (float)(y + chop * (sum + .63f * sum * sum - .031f));
         }
     }
 }
