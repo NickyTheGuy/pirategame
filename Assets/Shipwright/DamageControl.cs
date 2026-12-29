@@ -141,6 +141,7 @@ namespace PirateGame.Shipwright
                 voyage = Hull;
                 lost = false;
                 previousWater = clock = 0;
+                water.ResetHold(deck.Vessel);
                 hold.gameObject.SetActive(false);
             }
             if (Hull.Lost && !lost)
@@ -157,10 +158,7 @@ namespace PirateGame.Shipwright
             if (!quiet) clock += Time.deltaTime;
             if (Hull.Water < previousWater && !quiet) bucket.PlayOneShot(kit.Splash,.8f);
             previousWater = Hull.Water;
-            water.transform.localScale=deck.OnJackal ? Vector3.one :
-                new Vector3(deck.Vessel.beam/6.3f,1,deck.Vessel.length/22);
-            water.transform.localPosition=deck.OnJackal ? Vector3.zero : Vector3.down*.17f;
-            water.Show(Hull.Water / HullDamage.Capacity,clock);
+            water.Show(Hull.Water / HullDamage.Capacity,clock,deck.Sea.Rotation,deck.Vessel);
             if (Hull.Leaks > 0) GeometryUtility.CalculateFrustumPlanes(eyes,frustum);
             float patch = 0;
             foreach (var cut in Hull.Cuts)
@@ -178,6 +176,7 @@ namespace PirateGame.Shipwright
                 float work = section.RepairIndex == cut.Index ? section.Progress : 0;
                 breaches[cut.Index].Show(cut,work,clock,quiet,water,frustum);
             }
+            water.Spread();
             tools.Animate(quiet ? 0 : patch,quiet ? 0 : Stroke);
         }
 

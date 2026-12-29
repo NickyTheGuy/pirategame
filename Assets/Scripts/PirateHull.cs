@@ -58,7 +58,7 @@ namespace PirateGame
     // the quarterdeck on the larger hulls, and T9 has another flight on top.
     internal sealed class PirateWalk
     {
-        const float Hold=-2.49f;
+        internal const float Hold=-2.49f;
         readonly PirateHull hull;
         readonly Shipwright.FleetFit fit;
         readonly float q, hatch, foot, command;

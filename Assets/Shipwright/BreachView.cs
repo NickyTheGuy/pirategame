@@ -175,7 +175,7 @@ namespace PirateGame.Shipwright
             beat = next;
             previousHits = cut.Hits;
             patched = cut.Patched;
-            if (leaking) jet.Draw(time,severity,water,cut.Fill,cut.Radius,frustum);
+            if (leaking) jet.Draw(time,severity,water,cut.Fill,cut.Radius,frustum,cut.Index);
             if (!leaking || paused)
             {
                 if (rush.isPlaying) rush.Stop();

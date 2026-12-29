@@ -48,7 +48,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void Draw(float time,float severity,HoldWater water,float fill,float opening,Plane[] frustum)
+        internal void Draw(float time,float severity,HoldWater water,float fill,float opening,Plane[] frustum,int index)
         {
             // The mouth spans the wet portion only. Its centre rises from the bottom lip.
             var start=origin.position-origin.up*(opening*(1-fill));
@@ -56,6 +56,7 @@ namespace PirateGame.Shipwright
             float exposed = start.y + opening*fill - water.Height(start);
             if (exposed <= 0)
             {
+                water.Feed(index,start,0);
                 renderer.enabled = false;
                 return;
             }
@@ -64,15 +65,17 @@ namespace PirateGame.Shipwright
             Vector3 Path(float t) => start+velocity*t-Vector3.up*(4.905f*t*t);
             float Flight(float drop) => drop>0 ? (lift+Mathf.Sqrt(lift*lift+19.62f*drop))/9.81f : 0;
             float duration=Flight(start.y-water.Level);
-            var bounds = new Bounds(start,Vector3.one*(opening*3.2f));
-            bounds.Encapsulate(new Bounds(Path(duration),Vector3.one*.8f));
-            renderer.enabled = GeometryUtility.TestPlanesAABB(frustum,bounds);
-            if (!renderer.enabled) return;
+            // Keep the point of entry even when nobody is looking at
+            // the leak. Only the visible spray needs a dynamic mesh.
+            duration=Flight(start.y-water.Height(Path(duration))+.025f);
+            var splash=Path(duration);
+            water.Feed(index,splash,severity*severity);
+            var bounds=new Bounds(start,Vector3.one*(opening*3.2f));
+            bounds.Encapsulate(new Bounds(splash,Vector3.one*.8f));
+            renderer.enabled=GeometryUtility.TestPlanesAABB(frustum,bounds);
+            if(!renderer.enabled) return;
 
             vertices.Clear(); uv.Clear(); body.Clear(); foam.Clear();
-            // Intersect the animated ripple at the landing point. Sink the final ring
-            // slightly so the edge never hangs in the air over a trough.
-            duration = Flight(start.y-water.Height(Path(duration))+.025f);
             var toLocal=origin.worldToLocalMatrix;
             for (int j=0;j<Rings;j++)
             {
@@ -97,7 +100,6 @@ namespace PirateGame.Shipwright
                     Tri(faces,k,l,l+Sides); Tri(faces,k,l+Sides,k+Sides);
                 }
             }
-            var splash=Path(duration);
             float spray=Mathf.Min(1,severity)*Mathf.Clamp01(exposed/.1f);
             for(int i=0;i<42;i++)
             {
