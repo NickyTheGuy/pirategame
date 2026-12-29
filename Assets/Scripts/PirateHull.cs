@@ -116,6 +116,15 @@ namespace PirateGame
         // the captain. Use that sailor's level, independent of the camera.
         internal bool ClearOnLevel(float x,float z,float y,Vector3? from=null)
         {
+            if(!ClearFittings(x,z,y)) return false;
+            var at=new Vector3(x,y,z);
+            return !Shipwright.StorePlan.Pirate(hull.tier).Blocks(from ?? at,at,fit?.BrokenStores ?? 0);
+        }
+
+        // Static for a given outfit. A broadside can still open passages
+        // through the breakable stores without moving a mast or a carriage.
+        internal bool ClearFittings(float x,float z,float y)
+        {
             if (z<-.5f*hull.length+.38f || z>.46f*hull.length ||
                 Mathf.Abs(x)>hull.HalfWidth(z,y)-(y<0 ? 1.04f : .48f)) return false;
             if (y<0)
@@ -140,8 +149,7 @@ namespace PirateGame
                     x*Mathf.Sign(cannon.x)>Mathf.Abs(cannon.x)-.75f) return false;
             }
             if(Mathf.Abs(y-hull.helm.y)<=.1f && Mathf.Abs(x)<=.72f && Mathf.Abs(z-hull.Wheel.z)<=.39f) return false;
-            var at=new Vector3(x,y,z);
-            return !Shipwright.StorePlan.Pirate(hull.tier).Blocks(from ?? at,at,fit?.BrokenStores ?? 0);
+            return true;
         }
 
         void Move(ref Vector3 p,float x,float z)

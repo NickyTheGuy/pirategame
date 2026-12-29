@@ -55,6 +55,15 @@ namespace PirateGame
                 int last=spec.guns-1;
                 var routes=new DeckRoutes(Outfit);
                 var path=new System.Collections.Generic.List<Vector3>();
+                // Check the retained graph after both removing and restoring
+                // every store. Intact paths below must respect cover again.
+                routes.Refresh(uint.MaxValue);
+                for(int g=0;g<=last;g++)
+                {
+                    routes.Route(path,spec.spawn,routes.posts[g]);
+                    Verify(path.Count>0,$"open crew route T{n} gun {g+1}");
+                }
+                routes.Refresh(Outfit.BrokenStores);
                 var gunView=GetComponent<GunView>();
                 Verify(gunView.CheckRopes(false),"pirate breeching T"+n);
                 var me=crew[LocalId];

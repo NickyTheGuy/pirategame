@@ -5,45 +5,69 @@ using UnityEngine;
 namespace PirateGame.Shipwright
 {
     // A walk graph in deck coordinates. Separate overlapping floors are joined
-    // only at the actual companionways. Paths are rebuilt when fittings change.
+    // only at the actual companionways. Keep the fitted grid until a refit.
+    // Breaking cargo only needs another pass over the store footprints.
     internal sealed class DeckRoutes
     {
         readonly List<Vector3> nodes=new();
-        readonly List<List<int>> edges=new();
-        readonly int[] via,queue;
+        readonly int[] via,queue,edges,degree;
+        readonly int stride;
+        readonly PirateHull hull;
+        readonly StorePlan stores;
+        readonly List<(Vector3 at,int back,int left)> cells=new();
+        readonly List<(Vector3 top,Vector3 foot)> stairs=new();
+        readonly List<(int first,int end)> rows=new();
         const float Grid=.36f;
+        const int HalfSpan=18, Steps=11;
         internal readonly Vector3[] posts;
         int Node(Vector3 p)
         {
+            degree[nodes.Count]=0;
             nodes.Add(p);
-            edges.Add(new List<int>(6));
             return nodes.Count-1;
         }
         void Link(int a,int b)
         {
-            edges[a].Add(b);
-            edges[b].Add(a);
+            edges[a*stride+degree[a]++]=b;
+            edges[b*stride+degree[b]++]=a;
         }
         int Closest(Vector3 p)
         {
             float best=float.PositiveInfinity;
             int nearest=0;
-            for(int i=0;i<nodes.Count;i++)
+            foreach(var row in rows)
             {
-                var v=nodes[i]-p;
-                float score=v.sqrMagnitude+v.y*v.y*20;
-                if(score>=best) continue;
-                nearest=i;
-                best=score;
+                // All points on a row share height and distance along
+                // the keel. Preserve the original order for ties.
+                var offset=nodes[row.first]-p;
+                if(offset.z*offset.z+offset.y*offset.y*20>=best) continue;
+                int left=row.first, right=row.end;
+                while(left<right)
+                {
+                    int mid=(left+right)/2;
+                    if(nodes[mid].x<p.x) left=mid+1;
+                    else right=mid;
+                }
+                // Rows run from port to starboard. Only the points either
+                // side of the requested x can be closest.
+                for(int i=Mathf.Max(row.first,left-1);i<=left && i<row.end;i++)
+                {
+                    var v=nodes[i]-p;
+                    float score=v.sqrMagnitude+v.y*v.y*20;
+                    if(score>=best) continue;
+                    nearest=i;
+                    best=score;
+                }
             }
             return nearest;
         }
         void Stairs(Vector3 a,Vector3 b)
         {
             int start=Closest(a),end=Closest(b);
-            for(int i=0;i<=10;i++)
+            for(int i=0;i<Steps;i++)
             {
-                int step=Node(Vector3.Lerp(a,b,i*.1f));
+                int step=Node(Vector3.Lerp(a,b,i*(1f/(Steps-1))));
+                rows.Add((step,step+1));
                 Link(start,step);
                 start=step;
             }
@@ -52,25 +76,34 @@ namespace PirateGame.Shipwright
 
         internal DeckRoutes(FleetFit fit)
         {
-            var h=fit.Hull;
-            var stores=StorePlan.Pirate(h.tier);
+            hull=fit.Hull;
+            var h=hull;
+            stores=StorePlan.Pirate(h.tier);
             float q=h.QuarterHeight;
             float head=h.tier==2 ? -4.788f : h.tier<6 ? -1.435f : .029f*h.length;
             float foot=head+(h.tier==2 ? 3.277f : h.tier<6 ? 3.28f : 3.328f);
             void Level(float y,float low,float high)
             {
                 var mask=new PirateWalk(h,y,fit);
-                var layer=new Dictionary<(int,int),int>();
+                // Keep the previous row's cell at each x, with -1 for
+                // gaps left by fixed obstacles.
+                int[] last=new int[2*HalfSpan+1];
+                System.Array.Fill(last,-1);
                 for(int z=Mathf.CeilToInt(low/Grid);z<=Mathf.FloorToInt(high/Grid);z++)
-                for(int x=-18;x<=18;x++)
                 {
-                    var p=new Vector3(x*Grid,y,z*Grid);
-                    if(!mask.Clear(p.x,p.z,y)) continue;
-                    if(y==0 && Mathf.Abs(p.x)<.78f && p.z>head && p.z<foot) continue;
-                    int point=Node(p);
-                    layer[(x,z)]=point;
-                    if(layer.TryGetValue((x,z-1),out int back) && !stores.Blocks(p,nodes[back],fit.BrokenStores)) Link(point,back);
-                    if(layer.TryGetValue((x-1,z),out int left) && !stores.Blocks(p,nodes[left],fit.BrokenStores)) Link(point,left);
+                    int left=-1;
+                    for(int x=-HalfSpan;x<=HalfSpan;x++)
+                    {
+                        var p=new Vector3(x*Grid,y,z*Grid);
+                        int index=-1;
+                        if(mask.ClearFittings(p.x,p.z,y) &&
+                            !(y==0 && Mathf.Abs(p.x)<.78f && p.z>head && p.z<foot))
+                        {
+                            index=cells.Count;
+                            cells.Add((p,last[x+HalfSpan],left));
+                        }
+                        last[x+HalfSpan]=left=index;
+                    }
                 }
             }
             Level(0,h.tier<5 ? h.quarter : -.5f*h.length,.5f*h.length);
@@ -78,14 +111,45 @@ namespace PirateGame.Shipwright
             Level(q,-.5f*h.length,h.quarter);
             if(h.tier>=8) Level(q,h.forecastle,.5f*h.length);
             if(h.tier==9) Level(2*q,-.5f*h.length,-.338f*h.length);
-            Stairs(new(0,0,head),new(0,-2.49f,foot));
-            if(h.tier<5) Stairs(new(0,q,h.quarter),new(0,0,h.quarter+1.075f));
-            else Stairs(new(-1.336f,q,h.quarter),new(-1.336f,0,h.quarter+2.967f));
-            if(h.tier>=8) Stairs(new(1.34f,0,h.forecastle-2.967f),new(1.34f,q,h.forecastle));
-            if(h.tier==9) Stairs(new(-1.371f,2*q,-.338f*h.length),new(-1.371f,q,-.338f*h.length+3.177f));
-            via=new int[nodes.Count];
-            queue=new int[nodes.Count];
+            stairs.Add((new(0,0,head),new(0,-2.49f,foot)));
+            if(h.tier<5) stairs.Add((new(0,q,h.quarter),new(0,0,h.quarter+1.075f)));
+            else stairs.Add((new(-1.336f,q,h.quarter),new(-1.336f,0,h.quarter+2.967f)));
+            if(h.tier>=8) stairs.Add((new(1.34f,0,h.forecastle-2.967f),new(1.34f,q,h.forecastle)));
+            if(h.tier==9) stairs.Add((new(-1.371f,2*q,-.338f*h.length),new(-1.371f,q,-.338f*h.length+3.177f)));
+            via=new int[cells.Count+stairs.Count*Steps];
+            queue=new int[via.Length];
+            // Four grid neighbours and at most both ends of each stair.
+            // Fixed storage avoids allocating a list per node on a big ship.
+            stride=4+2*stairs.Count;
+            degree=new int[via.Length];
+            edges=new int[via.Length*stride];
             posts=new Vector3[h.guns];
+            Refresh(fit.BrokenStores);
+        }
+
+        internal void Refresh(uint broken)
+        {
+            nodes.Clear();
+            rows.Clear();
+            int first=0;
+            for(int i=0;i<cells.Count;i++)
+            {
+                var (p,back,left)=cells[i];
+                // Reuse the path search scratch space for the cell-to-node
+                // mapping. Both neighbours have already been visited.
+                if(stores.Blocks(p,p,broken)) { via[i]=-1; continue; }
+                int point=via[i]=Node(p);
+                if(point>first && (p.y!=nodes[first].y || p.z!=nodes[first].z))
+                {
+                    rows.Add((first,point));
+                    first=point;
+                }
+                if(back>=0 && via[back]>=0 && !stores.Blocks(p,nodes[via[back]],broken)) Link(point,via[back]);
+                if(left>=0 && via[left]>=0 && !stores.Blocks(p,nodes[via[left]],broken)) Link(point,via[left]);
+            }
+            if(nodes.Count>first) rows.Add((first,nodes.Count));
+            foreach(var stair in stairs) Stairs(stair.top,stair.foot);
+            var h=hull;
             for(int i=0;i<posts.Length;i++)
             {
                 var gun=h.cannons[i];
@@ -96,6 +160,7 @@ namespace PirateGame.Shipwright
         internal const float RackApproach=1.1f;
         internal void Route(List<Vector3> path,Vector3 from,Vector3 to,DeckSession deck=null,ulong id=0)
         {
+            bool avoidCrew=deck;
             int a=Closest(from),b=Closest(to);
             System.Array.Fill(via,-1);
             int start=0,end=0,approach=-1;
@@ -107,12 +172,14 @@ namespace PirateGame.Shipwright
                 // If the nearest cell is inaccessible, let StepPast finish
                 // from a reachable spot beside the rack. The last step may
                 // itself need to curve around the carrier at the other hook.
-                if(deck && approach<0 && next!=a && (nodes[next]-to).sqrMagnitude<=RackApproach*RackApproach)
+                if(avoidCrew && approach<0 && next!=a && (nodes[next]-to).sqrMagnitude<=RackApproach*RackApproach)
                     approach=next;
-                foreach(int j in edges[next])
+                int offset=next*stride;
+                for(int i=0;i<degree[next];i++)
                 {
+                    int j=edges[offset+i];
                     if(via[j]>=0) continue;
-                    if(deck && deck.Blocked(id,next==a ? from : nodes[next],j==b ? to : nodes[j])) continue;
+                    if(avoidCrew && deck.Blocked(id,next==a ? from : nodes[next],j==b ? to : nodes[j])) continue;
                     via[j]=next;
                     queue[end++]=j;
                 }
@@ -146,6 +213,11 @@ namespace PirateGame.Shipwright
             routes=new DeckRoutes(fit);
             aimCost=new float[fit.Hull.guns];
             claimed=new int[fit.Hull.guns];
+            PlanRoutes();
+        }
+
+        void PlanRoutes()
+        {
             planAt=0;
             foreach(var worker in team) worker.routed=false;
         }
@@ -310,7 +382,12 @@ namespace PirateGame.Shipwright
 
         void FleetStep(Crew crew,HullDamage hull,Inventory stores,GunBattery battery,PatrolRange range,Ocean.Frame frame,float dt)
         {
-            if(brokenStores!=deck.Outfit.BrokenStores) Stations(deck.Outfit);
+            if(brokenStores!=deck.Outfit.BrokenStores)
+            {
+                brokenStores=deck.Outfit.BrokenStores;
+                routes.Refresh(brokenStores);
+                PlanRoutes();
+            }
             // The survey and all gunners see the same fleet this tick.
             // Only a later physics step can change the target or its crew.
             var trial=deck.BoardingActive ? null : range.PreviewShot();
