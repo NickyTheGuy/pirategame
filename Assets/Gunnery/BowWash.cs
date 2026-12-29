@@ -99,7 +99,7 @@ namespace PirateGame.Gunnery
                     }
                     int n = vertices.Count;
                     vertices.Add(inverse*(p-sea.Origin));
-                    uv.Add(new Vector3(along, v, 5));
+                    uv.Add(new Vector3(along, v, Brine+5));
                     float alpha = i < 0 ? 0 : Mathf.Clamp01((.38f+drive*1.85f)*arch)*wet;
                     colors.Add(new Color(.042f,.47f,.52f,alpha));
                     if (j == 0 || i < 0) continue;

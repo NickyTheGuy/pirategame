@@ -46,37 +46,41 @@ Shader "PirateGame/Bilge"
 
             // Same cross section as HoldWater.HalfBeam and StationAt. Land inside the
             // 105 mm planks and 124 mm end caps, even on the high side of a ripple.
-            float2 Section(float3 grid, float2 loft, float height, out float width)
+            float3 Section(float3 grid, float2 loft, float height)
             {
+                float z=grid.z;
+                float width=0;
                 UNITY_BRANCH if(_Keel.z>=0)
                 {
-                    float station=((grid.z+10.5)/19-.5)*_Keel.y;
-                    width=max(0,Timber(station,height)-.042);
-                    return float2(grid.x*width,station);
+                    z=((z+10.5)/19-.5)*_Keel.y;
+                    width=max(0,Timber(z,height)-.042);
                 }
-                float depth = saturate(-height * grid.y);
-                width = max(0, loft.x * (1 - .97 * pow(depth, 3.15)) + .06 * sin(PI * depth) - .0525);
-                float z = grid.z + loft.y * pow(depth, 1.7);
-                if (grid.z <= -10.5) z += .05;
-                if (grid.z >= 8.5) z -= .05;
-                return float2(grid.x * width, z);
+                else
+                {
+                    float depth=saturate(-height*grid.y);
+                    width=max(0,loft.x*(1-.97*pow(depth,3.15))+.06*sin(PI*depth)-.0525);
+                    z+=loft.y*pow(depth,1.7);
+                    if(grid.z<=-10.5) z+=.05;
+                    if(grid.z>=8.5) z-=.05;
+                }
+                return float3(grid.x*width,z,width);
             }
 
             Varyings Vert(float3 grid : POSITION, float2 loft : TEXCOORD0)
             {
-                float width;
-                float2 xz = Section(grid, loft, _Water.x, width);
+                float2 xz = Section(grid, loft, _Water.x).xy;
                 float2 phase = float2(dot(xz, float2(3.2,2)), dot(xz, float2(2.6,-4))) + _Water.z * float2(2,3);
                 float2 s, c;
                 sincos(phase, s, c);
                 float height = _Water.x + dot(_Flow.xy,xz) + _Water.y * (.61*s.x + .39*c.y);
                 float2 slope = _Flow.xy + _Water.y * (.61*c.x*float2(3.2,2) - .39*s.y*float2(2.6,-4));
-                xz = Section(grid, loft, height, width);
+                float3 station=Section(grid,loft,height);
+                xz=station.xy;
                 Varyings o;
                 o.world = TransformObjectToWorld(float3(xz.x, height, xz.y));
                 o.clipPos = TransformWorldToHClip(o.world);
                 o.normal = float3(-slope.x, 1, -slope.y);
-                o.wall = width - abs(xz.x);
+                o.wall = station.z - abs(xz.x);
                 return o;
             }
 
@@ -98,9 +102,11 @@ Shader "PirateGame/Bilge"
                 float reach=contact.x+.82*flood-.226+clamp(.47*(plank.g-.167)+.18*(a.g-.17),-.17,.19);
                 float film=smoothstep(.01,.172,reach);
                 clip(film-.016);
-                float wave=contact.y*37-_Water.z*16;
+                // Broad, broken ripples follow the falling water. Cut the
+                // foam back to a few irregular flecks at the impact.
+                float wave=contact.y*30-_Water.z*13+1.6*(a.r-b.g)+.89*sin(p.x*6.3+p.y*4.7+_Water.z*2);
                 half strike=contact.z*contact.z;
-                half ring=sin(wave)*strike;
+                half ring=sin(wave)*strike*(.48h+.46h*plank.g+.65h*a.g);
                 half3 n=normalize(input.normal+float3(.34*(a.g-.18)+.19*ring,0,.32*(b.g-.18)-.16*ring));
                 half3 view=GetWorldSpaceNormalizeViewDir(input.world);
                 half fresnel=Pow4(1-saturate(dot(view,n)));
@@ -114,8 +120,8 @@ Shader "PirateGame/Bilge"
                 water=lerp(water,reflected,.76*fresnel);
                 water*=1-.47*edge;
                 water+=half3(.029,.079,.081)*edge*smoothstep(.19,.44,a.g+b.g*.4);
-                half fizz=strike*smoothstep(.32,.72,.47+.41*sin(wave)+.7*(b.g-.18));
-                water+=half3(.083,.152,.162)*max(0,ring)+half3(.39,.59,.56)*fizz;
+                half fizz=strike*strike*smoothstep(.23,.61,.59*a.g+.92*b.g+.09*sin(wave));
+                water+=half3(.021,.043,.05)*max(0,ring)+half3(.31,.48,.46)*fizz;
                 water+=half3(.171,.204,.163)*film*(1-film)*3.2;
                 half alpha=film*saturate(.41+.37*flood+.28*depth+.26*fresnel+.23*strike);
                 #if defined(_ADDITIONAL_LIGHTS)

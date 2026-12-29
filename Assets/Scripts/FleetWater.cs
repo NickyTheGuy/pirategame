@@ -67,7 +67,12 @@ namespace PirateGame
             }
         }
         internal Profile Section(int slice) => new(planking,slice);
-        internal void Hide() => sea.SetVector("_HullCells",Vector4.zero);
+        void Bind(Vector4 cells)
+        {
+            sea.SetVector("_HullCells",cells);
+            Gunnery.GunEffects.SprayMask(table,planking,cells);
+        }
+        internal void Hide() => Bind(Vector4.zero);
 
         // Array order matches Planking.waterlines.
         internal static int Player(int tier) => 18+tier-1;
@@ -112,7 +117,7 @@ namespace PirateGame
             }
             table.SetPixelData(data,0);
             table.Apply(false,false);
-            sea.SetVector("_HullCells",new Vector4(centre.x,centre.y,1f/Cell,Size/2));
+            Bind(new Vector4(centre.x,centre.y,1f/Cell,Size/2));
         }
 
         public void Dispose() => UnityEngine.Object.Destroy(table);

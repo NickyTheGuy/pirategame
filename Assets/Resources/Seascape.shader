@@ -43,23 +43,13 @@ Shader "PirateGame/Seascape"
             TEXTURE2D(_Trail);
             SAMPLER(sampler_Trail);
             float4 _TracePatch;
-            TEXTURE2D(_HullGrid);
-            TEXTURE2D_ARRAY(_Planking);
-            float4 _HullCells;
-            SAMPLER(sampler_Planking);
-
-            float4 HullData(uint i)
-            {
-                return LOAD_TEXTURE2D(_HullGrid,uint2(i&63,i>>6));
-            }
+            #include "HullContact.hlsl"
 
             // x = rolling foam, y = shoulder lift, z = contact shadow,
             // w = fast breaking sheet. A negative x is inside intact timber.
             float4 HullContact(float3 surfaceWS, bool liftOnly)
             {
-                float2 grid = (surfaceWS.xz-_HullCells.xy)*_HullCells.z + _HullCells.w;
-                if (_HullCells.z<=0 || any(grid<0) || any(grid>=64)) return 0;
-                uint link = (uint)LOAD_TEXTURE2D(_HullGrid,int2(grid)).r;
+                uint link=ShipsAt(surfaceWS);
                 float4 result = 0;
                 UNITY_LOOP while (link>=4096)
                 {
@@ -73,10 +63,7 @@ Shader "PirateGame/Seascape"
                     float x = abs(beam);
                     if (abs(z)>.5*ship.y+2 || x>.5*ship.z+4) continue;
                     float y = dot(HullData(record+1),p);
-                    // Above the waist keep the highest continuous course.
-                    float2 uv = saturate(float2(.5+z/60,-y/14));
-                    uv = (uv*float2(511,127)+.5)/float2(512,128);
-                    float width = SAMPLE_TEXTURE2D_ARRAY_LOD(_Planking,sampler_Planking,uv,ship.x,0).r;
+                    float width=PlankingAt(ship.x,z,y);
                     if (width<=0) continue;
                     float gap = x-width;
                     if (gap<0 && !liftOnly) return float4(-1,0,0,0);

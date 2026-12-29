@@ -243,6 +243,7 @@ namespace PirateGame.Gunnery
             var point=contact;
             if(water)
             {
+                seawater=Brine;
                 point.y=Ocean.Level+Ocean.Rise(point,sea.Time);
                 point=sea.ToDeck(point);
                 // A short crest of foam remains visible against bright wave tops.
@@ -269,6 +270,7 @@ namespace PirateGame.Gunnery
                 float width=metal ? .006f : water ? .028f : .013f;
                 Streak(at,v*length,width,color,fade,metal||water ? 2 : 3);
             }
+            seawater=0;
         }
     }
 }

@@ -13,19 +13,22 @@ Shader "PirateGame/GunEffects"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../../Resources/Volley.hlsl"
+            #include "../../Resources/HullContact.hlsl"
             TEXTURE2D_ARRAY(_GunSmoke);
             SAMPLER(sampler_GunSmoke);
             float4 _CanvasWind;
-            struct Output { float4 pos:SV_POSITION; float4 tint:COLOR; float3 uv:TEXCOORD0; };
+            struct Output { float4 pos:SV_POSITION; float4 tint:COLOR; float3 uv:TEXCOORD0; float3 world:TEXCOORD1; };
             Output Vert(float3 p:POSITION,float4 tint:COLOR,float3 uv:TEXCOORD0)
             {
                 Output o;
                 float3 world=TransformObjectToWorld(p);
                 o.pos=TransformWorldToHClip(world);
+                o.world=world;
                 o.tint=tint;
                 // A following gun lights the hanging powder from its side.
                 // Evaluate at the card corners, never per smoke fragment.
-                UNITY_BRANCH if(uv.z>7.5 && uv.z<13.5 && _VolleyCount>0)
+                float mode=uv.z>31.5 ? uv.z-32 : uv.z;
+                UNITY_BRANCH if(mode>7.5 && mode<13.5 && _VolleyCount>0)
                 {
                     float energy=0;
                     UNITY_LOOP for(int k=0;k<(int)_VolleyCount;k++)
@@ -58,6 +61,11 @@ Shader "PirateGame/GunEffects"
                 float2 p=i.uv.xy;
                 float d=dot(p,p);
                 float mode=i.uv.z;
+                UNITY_BRANCH if(mode>31.5)
+                {
+                    if(BelowDeck(i.world)) discard;
+                    mode-=32;
+                }
                 float4 c=i.tint;
                 if(mode<.5) c.a*=pow(saturate(1-d),3);
                 else if(mode<1.5)

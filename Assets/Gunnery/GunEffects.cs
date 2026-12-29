@@ -14,6 +14,21 @@ namespace PirateGame.Gunnery
         static readonly List<Color> colors=new(2048);
         static readonly List<int> indices=new(3072);
         static Material powder;
+        static Texture2D boundGrid;
+        const int Brine=32;
+        int seawater;
+
+        internal static void SprayMask(Texture2D grid,Texture2DArray planks,Vector4 cells)
+        {
+            if(!powder) return;
+            if(boundGrid!=grid)
+            {
+                powder.SetTexture("_HullGrid",grid);
+                powder.SetTexture("_Planking",planks);
+                boundGrid=grid;
+            }
+            powder.SetVector("_HullCells",cells);
+        }
         static int users;
         Mesh mesh;
         MeshRenderer display;
@@ -60,6 +75,7 @@ namespace PirateGame.Gunnery
             {
                 Destroy(powder);
                 powder=null;
+                boundGrid=null;
             }
         }
 
@@ -121,11 +137,13 @@ namespace PirateGame.Gunnery
             {
                 int current=seed;
                 seed=impactSeed;
+                if(skimTime>=0 || impact==GunCycle.Impact.Water) seawater=Brine;
                 if (skimTime >= 0) Fan(age, sea.Time);
                 else if (impact == GunCycle.Impact.Canvas) Shreds(age);
                 else if (impact == GunCycle.Impact.Water) Splash(age, sea.Time);
                 else if (impact==GunCycle.Impact.Wood || impact==GunCycle.Impact.Spar)
                     Strike(age,sea.Time,Vector3.Distance(contact,sea.ToWorld(camera.position)));
+                seawater=0;
                 seed=current;
             }
             if(t<PowderLife) Discharge(t,sea.ToWorld(camera.position),sighted);
@@ -187,8 +205,10 @@ namespace PirateGame.Gunnery
             up = camera.up;
             bool cutting = speed > .25f || shape.PlayerDeck;
             var join = cutting ? BowProfile(hull,shape,sea.Time,profile) : default;
+            seawater=Brine;
             float port = Shoulder(ref portBow, -1);
             float starboard = Shoulder(ref starboardBow, 1);
+            seawater=0;
             if (washCount > 0) DeckSpray(shape, sea.Time);
             Upload();
             return new Vector2(port, starboard);
@@ -271,6 +291,7 @@ namespace PirateGame.Gunnery
             tint.a=Mathf.Min(1,opacity);
             int n=vertices.Count;
             vertices.Add(p-x-y); vertices.Add(p+x-y); vertices.Add(p+x+y); vertices.Add(p-x+y);
+            mode+=seawater;
             uv.Add(new(-1,-1,mode)); uv.Add(new(1,-1,mode)); uv.Add(new(1,1,mode)); uv.Add(new(-1,1,mode));
             for(int i=0;i<4;i++) colors.Add(tint);
             indices.Add(n); indices.Add(n+1); indices.Add(n+2);
@@ -418,7 +439,7 @@ namespace PirateGame.Gunnery
                     float h=j/(float)steps;
                     int n=vertices.Count;
                     vertices.Add(Vector3.LerpUnclamped(basePoint,tip,h)+arch*(h*(1-h)*4));
-                    uv.Add(new(i*.49f,h,16));
+                    uv.Add(new(i*.49f,h,Brine+16));
                     colors.Add(new(.044f,.47f,.56f,strength));
                     if(j==0 || i==0) continue;
                     int prev=n-steps-1;
@@ -681,6 +702,7 @@ namespace PirateGame.Gunnery
                 Chip(pos,axis*length,edge,length*(.2f+.16f*Rand(i+300)),tint,fade);
             }
             if(wet<=0 || t>.85f) return;
+            seawater=Brine;
             for(int i=0;i<32;i++)
             {
                 float age=t-Rand(i+445)*.08f;
