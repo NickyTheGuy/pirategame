@@ -29,13 +29,15 @@ namespace PirateGame
         }
 
         // A broadside queries the same pose repeatedly, including the previous tick.
-        readonly (float time,Vector3 centre,Quaternion rotation,float value)[] cache=
-            new (float,Vector3,Quaternion,float)[4];
+        readonly (float time,float roughness,Vector3 centre,Quaternion rotation,float value)[] cache=
+            new (float,float,Vector3,Quaternion,float)[4];
         int cursor;
         internal float Lift(Vector3 centre,Quaternion rotation,float time)
         {
+            float roughness=SeaWind.Current.Roughness;
             foreach(var hit in cache)
-                if(hit.time==time && hit.centre.Equals(centre) && hit.rotation.Equals(rotation)) return hit.value;
+                if(hit.time==time && hit.roughness==roughness &&
+                    hit.centre.Equals(centre) && hit.rotation.Equals(rotation)) return hit.value;
             float rise=0;
             foreach(var local in row)
             {
@@ -43,7 +45,7 @@ namespace PirateGame
                 // Allow for barrel diameter, a depressed bore and the crest of the wake.
                 rise=Mathf.Max(rise,Ocean.Level+Ocean.Rise(p,time)+.71f-p.y);
             }
-            cache[cursor++ & 3]=(time,centre,rotation,rise);
+            cache[cursor++ & 3]=(time,roughness,centre,rotation,rise);
             return rise;
         }
         internal static bool Clear(Vector3 muzzle,float time)=>muzzle.y>Ocean.Level+Ocean.Rise(muzzle,time)+.14f;

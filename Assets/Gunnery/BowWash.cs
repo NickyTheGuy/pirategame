@@ -4,13 +4,33 @@ namespace PirateGame.Gunnery
 {
     public sealed partial class GunEffects
     {
+        // Both sides sweep the same 34-sample profile. The patrols
+        // take every second station. Only the water height changes.
+        const int Stations=34;
+        static readonly (float open,float arch,float root)[] shoulder=ShoulderCurve();
+        static (float,float,float)[] ShoulderCurve()
+        {
+            var points=new (float,float,float)[Stations+1];
+            for(int i=0;i<=Stations;i++)
+            {
+                float u=i/(float)Stations;
+                points[i]=(Mathf.SmoothStep(0,1,u*16),
+                    (.21f+.79f*Mathf.SmoothStep(0,1,u*10))*Mathf.Pow(1-u,1.65f),Mathf.Sqrt(u));
+            }
+            return points;
+        }
+        static readonly float[] bend={0,Mathf.Sin(.2f*Mathf.PI),Mathf.Sin(.4f*Mathf.PI),
+            Mathf.Sin(.6f*Mathf.PI),Mathf.Sin(.8f*Mathf.PI),Mathf.Sin(Mathf.PI)};
+
         // Sweep a lip from the stem down each shoulder. Both edges track the
         // travelling surface. Each section dies when the hull clears the water.
         void Cut(Pose pose, HullWaterline hull, int sign, Ocean.Frame sea, float speed, float entry,
             FleetWater.Profile profile)
         {
-            int sections = hull.PlayerDeck ? 34 : 17;
-            const int across = 6;
+            int stride=hull.PlayerDeck ? 1 : 2;
+            int sections=Stations/stride;
+            const int across=6;
+            var inverse=Quaternion.Inverse(sea.Rotation);
             float drive = Mathf.Clamp01(speed / 8);
             float power = drive * (.76f + .63f*entry);
             seed = sign*237;
@@ -22,6 +42,7 @@ namespace PirateGame.Gunnery
             var tip=pose.position+pose.rotation*new Vector3(0,hull.Level,stem);
             float head=Ocean.Level+Ocean.Rise(tip,sea.Time)-tip.y;
             stem=profile.Stem(hull,hull.Level+head);
+            var join=pose.position+pose.rotation*new Vector3(0,hull.Level,stem)-aft*.35f;
             int first = vertices.Count;
             // A submerged leading row rolls the lip into the surface rather
             // than leaving a vertical face at the first visible section.
@@ -39,14 +60,12 @@ namespace PirateGame.Gunnery
                 wet *= Mathf.Clamp01(shell*9);
                 // Join the lips just in front of the stem, then build up
                 // to the shoulder crest over the first metre of the hull.
-                float opened = Mathf.SmoothStep(0,1,u*16);
-                toe = Vector3.Lerp(pose.position + pose.rotation*new Vector3(0,hull.Level,stem)
-                    - aft*.35f, toe, opened);
-                float arch = (.21f+.79f*Mathf.SmoothStep(0,1,u*10))*Mathf.Pow(1-u,1.65f);
+                var (opened,arch,rootU)=shoulder[Mathf.Max(0,i)*stride];
+                toe = Vector3.Lerp(join, toe, opened);
                 float along = u*hull.Length*.59f-distanceRun*.72f;
                 float ripple = Mathf.PerlinNoise(along*1.39f,sign*3.7f+sea.Time*.61f);
                 var edge = toe + outward * (.53f + power*(1.33f+.95f*u)*(.6f+.77f*ripple))*(.19f+.81f*opened)
-                    + aft * (Mathf.Sqrt(u)*drive*1.95f);
+                    + aft * (rootU*drive*1.95f);
                 toe.y = surface - .04f + .08f*(1-opened)*wet;
                 edge += aft*.27f*(1-opened);
                 toe -= outward*.12f;
@@ -59,7 +78,7 @@ namespace PirateGame.Gunnery
                     var p = Vector3.Lerp(toe,edge,v);
                     // Curl away from the planking and release above the
                     // displaced sea. The descending edge blends back into it.
-                    p += outward*lift*.21f*Mathf.Sin(v*Mathf.PI);
+                    p += outward*lift*.21f*bend[j];
                     p.y += lift * (1-v)*(2.97f*v+.43f);
                     p.y += .055f * wet * Mathf.Sin(5.7f*along+6*v);
                     if (i < 0)
@@ -68,7 +87,7 @@ namespace PirateGame.Gunnery
                         p.y = surface - .055f;
                     }
                     int n = vertices.Count;
-                    vertices.Add(sea.ToDeck(p));
+                    vertices.Add(inverse*(p-sea.Origin));
                     uv.Add(new Vector3(along, v, 5));
                     float alpha = i < 0 ? 0 : Mathf.Clamp01((.38f+drive*1.85f)*arch)*wet;
                     colors.Add(new Color(.042f,.47f,.52f,alpha));
@@ -83,14 +102,14 @@ namespace PirateGame.Gunnery
                 int root = first+(i+1)*across;
                 float lift = vertices[root+1].y - vertices[root+across-1].y;
                 if (lift > .18f && colors[root].a > .3f)
-                    ThrowSpray(sea,sea.ToWorld(vertices[root+1]),outward,aft,
+                    ThrowSpray(sea,inverse,sea.ToWorld(vertices[root+1]),outward,aft,
                         Mathf.Min(.94f,lift)*drive,speed,i);
             }
         }
 
         // Short arcs leave the lip along the running waterline. Fade both
         // ends of each cycle as drops leave and rejoin the spray.
-        void ThrowSpray(Ocean.Frame sea, Vector3 basePoint, Vector3 outward, Vector3 aft,
+        void ThrowSpray(Ocean.Frame sea, Quaternion inverse, Vector3 basePoint, Vector3 outward, Vector3 aft,
             float lift, float speed, int section)
         {
             var foam = new Color(.82f,.96f,.99f);
@@ -105,11 +124,11 @@ namespace PirateGame.Gunnery
                 p.y += -.10f + 4.905f*t*(duration-t);
                 float fade = Mathf.Clamp01(lift*2.6f) * phase*(1-phase)*4;
                 if (j < 3)
-                    Puff(sea.ToDeck(p),.073f+.093f*Rand(key+1279),foam,fade*.41f);
+                    Puff(inverse*(p-sea.Origin),.073f+.093f*Rand(key+1279),foam,fade*.41f);
                 else
                 {
                     var tangent = outward*1.85f + aft*(speed*.49f) + Vector3.up*(4.905f*(duration-2*t));
-                    Streak(sea.ToDeck(p), Quaternion.Inverse(sea.Rotation)*tangent*.018f,
+                    Streak(inverse*(p-sea.Origin),inverse*tangent*.018f,
                         .005f+.014f*Rand(key+1279),foam,fade*.96f);
                 }
             }
