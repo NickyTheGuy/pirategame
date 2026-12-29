@@ -91,7 +91,7 @@ namespace PirateGame.Shipwright
 
         // Skip every moving span of FleetRig, including the carriages and
         // breeching. Their contact must leave the planks when the guns run in.
-        static bool[] Movable(string path,int count)
+        internal static bool[] Movable(string path,int count,bool[] cloth=null)
         {
             var moving=new bool[count];
             using var rig=new BinaryReader(File.OpenRead(path));
@@ -109,6 +109,7 @@ namespace PirateGame.Shipwright
                 else if(part>=200) rig.BaseStream.Position+=2*n;
                 else if(part>=149) rig.BaseStream.Position+=part>=150 && part<170 ? 12 : 8;
                 Array.Fill(moving,true,start,n);
+                if(cloth!=null && part>=149) Array.Fill(cloth,true,start,n);
             }
             return moving;
         }

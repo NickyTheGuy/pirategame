@@ -39,6 +39,7 @@ namespace PirateGame.Shipwright
         Texture2DArray timber;
         readonly int full, reduced;
         bool distant;
+        int horizon;
 
         internal static byte[] Unpack(byte[] source)
         {
@@ -128,8 +129,7 @@ namespace PirateGame.Shipwright
             bool large=count>300000;
             if(large) yield return null;
             start+=count*20;
-            mesh.SetIndexBufferParams(full+reduced,IndexFormat.UInt32);
-            mesh.SetIndexBufferData(data,start,0,(full+reduced)*4);
+            horizon=Rig.UploadIndices(mesh,data,start,full,reduced);
             yield return null;
             start+=(full+reduced)*4;
             mesh.subMeshCount=1;
@@ -175,7 +175,7 @@ namespace PirateGame.Shipwright
             if (far==distant) return;
             distant=far;
             if(Stores) Stores.forceRenderingOff = far;
-            mesh.SetSubMesh(0,far ? new SubMeshDescriptor(full,reduced) : new SubMeshDescriptor(0,full));
+            mesh.SetSubMesh(0,far ? new SubMeshDescriptor(full,horizon) : new SubMeshDescriptor(0,full));
             paint.SetFloat("_Distant",far ? 1 : 0);
         }
 

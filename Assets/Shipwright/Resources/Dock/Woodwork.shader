@@ -25,7 +25,10 @@ Shader "PirateGame/CarvedFleet"
         {
             Frag f;
             f.rest=v.p;
-            float3 local = RigVertex(lerp(v.p, round(v.p * 4) * .25, _Distant),v.tag,v.uv);
+            // Static strands carry a spare green byte. Animated canvas
+            // and ensigns have their own high part numbers.
+            float weld = (v.tag.y>.5 || v.tag.x>.58) ? 0 : _Distant;
+            float3 local = RigVertex(lerp(v.p, round(v.p * 4) * .25, weld),v.tag,v.uv);
             f.world = TransformObjectToWorld(local);
             f.p = TransformWorldToHClip(f.world);
             f.uv = float3(v.uv, round(v.tint.a * 255) - 1);

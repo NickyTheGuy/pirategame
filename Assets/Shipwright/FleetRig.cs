@@ -36,6 +36,8 @@ namespace PirateGame.Shipwright
         }
 
         readonly char fleet;
+        readonly string rigKey;
+        HorizonRig.Layout horizon;
         readonly int tier;
         Color32[] tags;
         float[] feet;
@@ -44,6 +46,7 @@ namespace PirateGame.Shipwright
         // A replacement can do this together with decompression on a worker.
         internal FleetRig(string key,byte[] source,byte[] data,int count)
         {
+            rigKey=key;
             fleet=key[^2];
             tier=key[^1]-'0';
             using var stream=new BinaryReader(new MemoryStream(source));
@@ -150,6 +153,8 @@ namespace PirateGame.Shipwright
             int slice=pirate ? FleetWater.Player(tier) : (fleet=='S' ? 9 : 0)+tier-1;
             paint.SetVector("_HullPlan",new Vector4(slice+1,water,waist,pirate ? quarter : -quarter));
             int count=tags.Length;
+            horizon=HorizonRig.Lookup(rigKey,BitConverter.ToInt32(data,4),BitConverter.ToInt32(data,8));
+            if(horizon.total!=0) horizon.Mark(tags);
             mesh.SetVertexBufferParams(count,
                 new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
                 new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4),
@@ -178,6 +183,9 @@ namespace PirateGame.Shipwright
             paint.SetVectorArray("_Ports",ports);
             paint.SetVectorArray("_Angles",poses);
         }
+
+        internal int UploadIndices(Mesh mesh,byte[] data,int start,int full,int reduced)
+            =>horizon.Upload(mesh,data,start,full,reduced);
 
         // Match the five marks a naval snapshot retains. Small dents, torn
         // edges and repair stains are cosmetic. The intact collision surface,
