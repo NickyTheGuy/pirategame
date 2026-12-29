@@ -88,11 +88,16 @@ namespace PirateGame.Gunnery
             var motion = (Muzzle(pose,index,axis)-Muzzle(prior,index,axis))/dt;
             var velocity = jackal.Velocity;
             velocity.y = 0;
-            Vector3 Aim(float t) => offset + velocity*t - motion*GunCycle.Travel(t) + Vector3.up*GunCycle.Drop(t);
+            Vector3 Aim(float t,out float travel)
+            {
+                travel=GunCycle.Travel(t,out float drop);
+                return offset + velocity*t - motion*travel + Vector3.up*drop;
+            }
             bool InReach(float t)
             {
-                float distance = reach[index] + GunCycle.Speed*GunCycle.Travel(t);
-                return Aim(t).sqrMagnitude <= distance*distance;
+                var aim=Aim(t,out float travel);
+                float distance = reach[index] + GunCycle.Speed*travel;
+                return aim.sqrMagnitude <= distance*distance;
             }
 
             float high = .1f;
@@ -109,7 +114,7 @@ namespace PirateGame.Gunnery
                 if (InReach(mid)) high = mid;
                 else low = mid;
             }
-            var local = Quaternion.Inverse(pose.rotation)*Aim(high).normalized;
+            var local = Quaternion.Inverse(pose.rotation)*Aim(high,out _).normalized;
             float yaw = Mathf.DeltaAngle(bearings[index], Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg);
             // A friendly hull can block a bow or stern gun even with a clear view amidships.
             int shooter = Tier(index)*2+1;

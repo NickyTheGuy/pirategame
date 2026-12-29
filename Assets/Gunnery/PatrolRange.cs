@@ -777,6 +777,10 @@ namespace PirateGame.Gunnery
             for (int i = 0; i < Brigs.Length; i++)
             {
                 ref var brig = ref Brigs[i];
+                // Bound the ship's travel since the replicated sample
+                // before evaluating the curved track or looking up the plan.
+                float reachXZ=52.01f+Mathf.Abs(brig.Speed*(Mathf.Min(start,brig.FounderedAt)-brig.SampleTime));
+                if(Mathf.Abs(a.x-brig.Position.x)>reachXZ || Mathf.Abs(a.z-brig.Position.y)>reachXZ) continue;
                 Vector3 d = a - brig.Centre(start);
                 if (d.x*d.x + d.z*d.z > (brig.Plan!=null ? 52*52 : 29*29) || !brig.Visible(start)) continue;
                 if (trial!=null && brig.Plan!=null && trial.Outside(i,a,b,start,end)) continue;

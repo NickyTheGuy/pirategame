@@ -127,6 +127,7 @@ namespace PirateGame.Shipwright
 
         internal Vector3 Centre(float time)
         {
+            if(Speed==0) return new Vector3(Position.x,0,Position.y);
             float dt = Mathf.Min(time, FounderedAt) - SampleTime;
             var p = Position + Forward(Heading + .5f * TurnRate * dt) * (Speed * dt);
             return new Vector3(p.x, 0, p.y);

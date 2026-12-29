@@ -62,7 +62,8 @@ namespace PirateGame.Gunnery
                     // Aim at the facing edge of this waterline section, even end-on.
                     var edge = new Vector2(observer.x, observer.z - section.x).normalized * section.y;
                     var point = new Vector3(edge.x, waterline, section.x + edge.y);
-                    if (!Solve(battery, gun, sea, brig, start, inverse, origin, point, flight, pose, track, i, out var angles)) continue;
+                    float budget=best.Canvas ? float.MaxValue : best.Cost-distance*.012f-offsetCost;
+                    if (!Solve(battery, gun, sea, brig, start, inverse, origin, point, flight, pose, track, i, out var angles,budget)) continue;
                     float turn = Mathf.Abs(angles.x - state.Traverse) / GunCycle.TraverseRate;
                     float lift = Mathf.Abs(angles.y - state.Elevation) / GunCycle.ElevationRate;
                     // Compare time to line up, range and how close the barrel is to its stop.
@@ -87,7 +88,7 @@ namespace PirateGame.Gunnery
                     foreach (var uv in ClothPoints)
                     {
                         var point = range.Canvas(panel,i).Sample(uv.x, uv.y);
-                        if (!Solve(battery, gun, sea, brig, start, inverse, origin, point, flight, pose, track, i, out var angles)) continue;
+                        if (!Solve(battery, gun, sea, brig, start, inverse, origin, point, flight, pose, track, i, out var angles,best.Cost-distance*.012f)) continue;
                         float cost = Mathf.Abs(angles.x - state.Traverse) / GunCycle.TraverseRate +
                             Mathf.Abs(angles.y - state.Elevation) / GunCycle.ElevationRate + distance * .012f;
                         if (cost >= best.Cost) continue;
@@ -101,18 +102,18 @@ namespace PirateGame.Gunnery
 
         static bool Solve(GunBattery battery, int gun, Ocean.Frame sea, in PatrolBrig brig, float start,
             Quaternion inverse, Vector3 origin, Vector3 point, float time, Pose first,
-            PatrolRange.Preview track, int slot, out Vector2 angles)
+            PatrolRange.Preview track, int slot, out Vector2 angles,float budget=float.MaxValue)
         {
             // Cheap screening pass for off-axis sections. Recompute the full
             // solution from the exact initial pose before ranking or firing.
-            if (track!=null && !Estimate(battery,gun,sea,brig,start,inverse,origin,point,time,first,track,slot,out angles))
+            if (track!=null && !Estimate(battery,gun,sea,brig,start,inverse,origin,point,time,first,track,slot,out angles,budget))
                 return false;
             return Estimate(battery,gun,sea,brig,start,inverse,origin,point,time,first,null,slot,out angles);
         }
 
         static bool Estimate(GunBattery battery, int gun, Ocean.Frame sea, in PatrolBrig brig, float start,
             Quaternion inverse, Vector3 origin, Vector3 point, float time, Pose first,
-            PatrolRange.Preview track, int slot, out Vector2 angles)
+            PatrolRange.Preview track, int slot, out Vector2 angles,float budget=float.MaxValue)
         {
             angles = default;
             var pivot = battery.Centre(gun);
@@ -123,15 +124,17 @@ namespace PirateGame.Gunnery
             for (int j = 0; j < 6; j++)
             {
                 var future = j == 0 ? first : track==null ? brig.At(start + time) : track.Lead(slot,start + time);
+                float travel=GunCycle.Travel(time,out float drop);
                 var aim = future.position + future.rotation * point - origin +
-                    Vector3.up * GunCycle.Drop(time) - velocity * GunCycle.Travel(time);
+                    Vector3.up * drop - velocity * travel;
                 float previousTime = time;
                 time = GunCycle.Duration(Mathf.Max(.1f, aim.magnitude - length), battery.Speed(gun));
                 if (!(time < 4)) return track!=null && time<4.05f;
                 var previousDirection = direction;
                 direction = inverse * aim.normalized;
-                // Vector3.Equals compares the components exactly. Only leave
-                // once another iteration would repeat the same inputs.
+                // A millisecond is enough for the screening pass. The exact
+                // solve can only stop early when its next inputs are identical.
+                if (track!=null && j>=2 && Mathf.Abs(time-previousTime)<.001f) break;
                 if (j > 0 && time == previousTime && direction.Equals(previousDirection)) break;
                 velocity = sea.AtMuzzle(pivot + direction * length);
             }
@@ -139,7 +142,20 @@ namespace PirateGame.Gunnery
             float yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
             yaw = Mathf.DeltaAngle(battery.Facing(gun) * 90, yaw);
             float pitch = Mathf.Asin(Mathf.Clamp(direction.y, -1, 1)) * Mathf.Rad2Deg;
-            if (track!=null) return Mathf.Abs(yaw)<=GunCycle.MaxTraverse+3 && pitch>=-3 && pitch<=GunCycle.MaxElevation+3;
+            if (track!=null)
+            {
+                // Allow an extra degree at the stops and on both drives.
+                const float tolerance=1;
+                if(Mathf.Abs(yaw)>GunCycle.MaxTraverse+2+tolerance || pitch< -2-tolerance ||
+                    pitch>GunCycle.MaxElevation+2+tolerance) return false;
+                if(budget==float.MaxValue) return true;
+                // Neither ranking rule can beat the slower of the two drives.
+                // Keep close calls for the exact solve, including at the stops.
+                ref var gunner=ref battery.Guns[gun];
+                float turn=Mathf.Abs(Mathf.Clamp(yaw,-GunCycle.MaxTraverse,GunCycle.MaxTraverse)-gunner.Traverse);
+                float lift=Mathf.Abs(Mathf.Clamp(pitch,0,GunCycle.MaxElevation)-gunner.Elevation);
+                return turn<=budget*GunCycle.TraverseRate+tolerance && lift<=budget*GunCycle.ElevationRate+tolerance;
+            }
             // Near a stop the bore can still intersect adjacent timber.
             if (Mathf.Abs(yaw) > GunCycle.MaxTraverse + 2 || pitch < -2 || pitch > GunCycle.MaxElevation + 2) return false;
             angles = new Vector2(Mathf.Clamp(yaw, -GunCycle.MaxTraverse, GunCycle.MaxTraverse),

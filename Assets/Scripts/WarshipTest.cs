@@ -62,6 +62,46 @@ namespace PirateGame
             Debug.Log($"PG-Test {ship.Fleet} T{ship.ShipTier} {plan?.title} grade {grade} crew {line.Length} C/W/G/R {string.Join("/",count)}");
         }
 
+        void CheckBroadsidePreview(int slot)
+        {
+            var ship=Range.Brigs[slot];
+            var frame=AuthorityFrame;
+            var trial=Range.PreviewShot();
+            var battery=new GunBattery(Range,ship.ShipTier==1 ? null : PirateHull.At(ship.ShipTier));
+            // Compare the shared survey against an independent solution for
+            // each gun before the watch moves or fires.
+            for(int gun=0;gun<battery.Guns.Length;gun++)
+            {
+                bool exact=CrewAim.Find(battery,Range,frame,gun,.9f,out var aim);
+                bool shared=CrewAim.Find(battery,Range,frame,gun,.9f,out var other,trial:trial);
+                Verify(exact==shared && (!exact || aim.Canvas==other.Canvas &&
+                    aim.Angles.Equals(other.Angles) && aim.Cost==other.Cost),"gun survey "+ship.Code+" "+gun);
+            }
+            // Sample through the waist, at the crew and well clear of the hull,
+            // including adjacent segments which reuse an endpoint.
+            float beam=ship.Plan?.beam ?? 7;
+            var watch=Range.Watch[slot];
+            for(int i=0;i<24;i++)
+            {
+                float t=frame.Time+i*.02f;
+                var pose=ship.At(t);
+                var end=ship.At(t+.02f);
+                var post=Range.BodyAt(watch[i%watch.Length]);
+                var point=i%3==0 ? post+Vector3.up : new Vector3(i%3==1 ? 0 : 2*beam,
+                    (ship.Plan?.water ?? -1.4f)+.2f,i*.37f-4);
+                var a=pose.position+pose.rotation*(point+Vector3.right*(beam+1));
+                var b=end.position+end.rotation*point;
+                bool exact=Range.Sweep(a,b,t,t+.02f,out var hit);
+                bool shared=trial.Sweep(a,b,t,t+.02f,out var predicted);
+                Verify(exact==shared && (!exact || hit.Kind==predicted.Kind && hit.Index==predicted.Index &&
+                    hit.Sailor==predicted.Sailor && hit.Time==predicted.Time && hit.Point.Equals(predicted.Point)),
+                    "preview contact "+ship.Code+" "+i);
+                float wave=Ocean.Rise(b,t);
+                Verify(Ocean.RiseAbove(b,t,wave)==wave && Ocean.RiseAbove(b,t,wave+.01f)<wave+.01f,
+                    "wave cutoff "+ship.Code+" "+i);
+            }
+        }
+
         void TestTimber(int slot)
         {
             var ship=Range.Brigs[slot];
@@ -179,6 +219,7 @@ namespace PirateGame
                     CheckCommission(slot);
                     CheckGunMotion(slot);
                     TestTimber(slot);
+                    CheckBroadsidePreview(slot);
                     int sails=0;
                     for(int p=0;p<6;p++) if(Range.WorkingSail(slot,p)) sails++;
                     Verify(sails==(tier>3 ? 2 : f==0 ? 4 : 1),"working sail count "+id);

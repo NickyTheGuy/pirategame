@@ -79,11 +79,20 @@ namespace PirateGame.Gunnery
         const float MinSkimSpeed = 20, MaxSkimAngle = 8, TangentRetention = .76f, Restitution = .68f;
 
         // Closed form for linear drag and gravity, evaluated from launch to avoid tick drift.
-        internal static float Travel(double seconds) => (float)((1 - System.Math.Exp(-Drag * seconds)) / Drag);
+        static double Motion(double seconds) => (1 - System.Math.Exp(-Drag * seconds)) / Drag;
+        internal static float Travel(double seconds) => (float)Motion(seconds);
+        internal static float Travel(double seconds,out float drop)
+        {
+            // Both components depend on the same drag integral. Keep it at
+            // double precision until after the small difference for gravity.
+            double motion=Motion(seconds);
+            drop=(float)(Gravity*(seconds-motion)/Drag);
+            return (float)motion;
+        }
         internal static float Duration(float distance, float speed) =>
             (float)(-System.Math.Log(1 - distance * Drag / speed) / Drag);
         internal static float Drop(double seconds) =>
-            (float)(Gravity * (seconds - (1 - System.Math.Exp(-Drag * seconds)) / Drag) / Drag);
+            (float)(Gravity * (seconds - Motion(seconds)) / Drag);
 
         // Keep both arcs so the debug guide can sample either side of the contact.
         Vector3 At(double seconds)
@@ -95,7 +104,8 @@ namespace PirateGame.Gunnery
             }
             bool second = seconds >= skip;
             double t = second ? seconds - skip : seconds;
-            return (second ? touch : launch) + (second ? outgoing : initial) * Travel(t) - Vector3.up * Drop(t);
+            float travel=Travel(t,out float drop);
+            return (second ? touch : launch) + (second ? outgoing : initial) * travel - Vector3.up * drop;
         }
 
         Vector3 SpeedAt(double seconds)
