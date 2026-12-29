@@ -105,7 +105,7 @@ namespace PirateGame
         void Announce(int revision,ulong departed=0)
         {
             deckRevision=revision;
-            sentRevision=0;
+            RestartTimber();
             nextSend=nextRoster=0;
             using var w=new FastBufferWriter(32,Allocator.Temp);
             w.WriteValueSafe(revision);
@@ -182,6 +182,7 @@ namespace PirateGame
             internal Sailing.State State;
             internal int Tier;
             internal float At;
+            internal PlankDamage Planks;
             internal readonly List<PirateModel> Players=new();
             internal void SetHull(int tier,Transform parent,DeckView view)
             {
@@ -199,6 +200,7 @@ namespace PirateGame
                             paints[i]=view.ShipPaint(paints[i],ShipFinish.IsGun(renderer.name),renderer.name=="Weather deck - hatch opening");
                         renderer.sharedMaterials=paints;
                     }
+                    Planks=new PlankDamage(Root,view.Finish);
                 }
                 else
                 {
@@ -209,6 +211,7 @@ namespace PirateGame
             }
             public void Dispose()
             {
+                Planks?.Close();
                 if(Model!=null) Model.Dispose();
                 else if(Root) UnityEngine.Object.Destroy(Root.gameObject);
             }
@@ -236,6 +239,7 @@ namespace PirateGame
                 w.WriteValueSafe(pair.Value.Pose.Yaw);
             }
             viewer.ToCrew(Nearby,w,NetworkDelivery.UnreliableSequenced);
+            viewer.UpdateNeighbour(owner,PirateTier,Hull);
         }
 
         void ReceiveNearby(ulong sender,FastBufferReader r)
@@ -286,6 +290,11 @@ namespace PirateGame
                 var local=Sea.ToDeck(frame.Origin);
                 var rotation=Quaternion.Inverse(Sea.Rotation)*frame.Rotation;
                 n.Root.SetPositionAndRotation(local,rotation);
+                if(neighbourScars.TryGetValue(pair.Key,out var scar) && scar.Code==n.Tier)
+                {
+                    n.Planks?.Sync(scar.Hull);
+                    n.Model?.Rig.ShowCuts(scar.Hull,n.Model.Root,null);
+                }
                 if(ship.Foundering<=0)
                     water.Add(local,rotation,HullWaterline.Player(n.Tier==1 ? null : PirateHull.At(n.Tier)),
                         FleetWater.Player(n.Tier),ship.Speed);
@@ -297,6 +306,7 @@ namespace PirateGame
         {
             foreach(var n in neighbours.Values) n.Dispose();
             neighbours.Clear();
+            neighbourScars.Clear();
             owner=0;
             deckRevision=0;
             friendCode=0;

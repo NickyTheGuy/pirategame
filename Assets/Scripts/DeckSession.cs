@@ -213,6 +213,7 @@ namespace PirateGame
                 HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest") || HasFlag("-fleetBoard") || liveBoardTest);
             foreach (var step in Range.Build(opening)) yield return step;
             Range.JackalHull.CheckCrew = CheckCrew;
+            Range.JackalHull.Deck=this;
             Battery = new GunBattery(Range);
             Watch = new CrewWatch(this);
             Enemy = new PatrolBattery();
@@ -281,6 +282,7 @@ namespace PirateGame
                 network.CustomMessagingManager.RegisterNamedMessageHandler(StateMessage, ReceiveCrew);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(FleetMessage,ReceiveFleet);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(CutMessage, ReceiveCuts);
+                network.CustomMessagingManager.RegisterNamedMessageHandler(TimberMessage,ReceiveTimber);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(PatrolMessage, ReceivePatrol);
                 RegisterFleetClient();
             }
@@ -325,6 +327,7 @@ namespace PirateGame
             Reactions?.Clear();
             deckMix?.Clear();
             receivedWatch=0;
+            RestartTimber();
             EndPractice();
             Range.Reset();
             Enemy = new PatrolBattery();
@@ -645,7 +648,7 @@ namespace PirateGame
                     drillZone = 4;
                     nextDrill = 0;
                 }
-                sentRevision = 0; // Include the complete plank history for a new sailor.
+                RestartTimber(); // Include the complete plank history for a new sailor.
                 nextRoster=0;
                 crew[e.ClientId] = JoinDeck(e.ClientId);
                 crew[e.ClientId].LastContact=Time.realtimeSinceStartupAsDouble;
@@ -961,55 +964,6 @@ namespace PirateGame
                 sailing.Release(id);
                 Battery.Release(id);
                 Hull.Release(id);
-            }
-        }
-
-        // Reliable changes travel separately from the frequent, size-limited crew snapshots.
-        void SendCuts()
-        {
-            if (sentRevision == Hull.Revision) return;
-            const int batch = 24;
-            using var packet = new FastBufferWriter(batch * 38, Allocator.Temp);
-            for (int i = 0; i < Hull.Cuts.Count;)
-            {
-                packet.Seek(0);
-                int written = 0;
-                while (i < Hull.Cuts.Count && written < batch)
-                {
-                    var cut = Hull.Cuts[i++];
-                    if (cut.Changed <= sentRevision) continue;
-                    packet.WriteValueSafe(cut.Index);
-                    packet.WriteValueSafe(cut.Section);
-                    packet.WriteValueSafe(cut.Hits);
-                    packet.WriteValueSafe(cut.Open);
-                    packet.WriteValueSafe(cut.Patched);
-                    packet.WriteValueSafe(new Vector3(cut.X,cut.Y,cut.Z));
-                    packet.WriteValueSafe(new Vector3(cut.Nx,cut.Ny,cut.Nz));
-                    written++;
-                }
-                if (written == 0) continue;
-                packet.Truncate();
-                ToCrew(CutMessage,packet,NetworkDelivery.ReliableSequenced);
-            }
-            sentRevision = Hull.Revision;
-        }
-
-        void ReceiveCuts(ulong sender, FastBufferReader reader)
-        {
-            if (!Playing || solo || sender != NetworkManager.ServerClientId) return;
-            while (reader.Position < reader.Length)
-            {
-                var cut = new HullDamage.Hole();
-                reader.ReadValueSafe(out cut.Index);
-                reader.ReadValueSafe(out cut.Section);
-                reader.ReadValueSafe(out cut.Hits);
-                reader.ReadValueSafe(out cut.Open);
-                reader.ReadValueSafe(out cut.Patched);
-                reader.ReadValueSafe(out Vector3 point);
-                reader.ReadValueSafe(out Vector3 normal);
-                (cut.X,cut.Y,cut.Z) = (point.x,point.y,point.z);
-                (cut.Nx,cut.Ny,cut.Nz) = (normal.x,normal.y,normal.z);
-                Hull.ReceiveCut(cut);
             }
         }
 

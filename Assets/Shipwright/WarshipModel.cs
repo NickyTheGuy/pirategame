@@ -17,10 +17,10 @@ namespace PirateGame.Shipwright
         internal float Waterline {get;private set;}
         Mesh mesh;
         internal readonly Mesh[] Probes=new Mesh[4];
-        internal void Draw(in PatrolBrig ship,float range)
+        internal void Draw(in PatrolBrig ship,float range,HullDamage damage,Collider skin)
         {
             Detail(range);
-            Rig.ShowCuts(ship);
+            Rig.ShowCuts(damage,Root,skin,ship.Plan);
             if(ship.Fore.Hits==fore && ship.Aft.Hits==aft) return;
             fore=ship.Fore.Hits;
             aft=ship.Aft.Hits;
@@ -194,6 +194,7 @@ namespace PirateGame.Shipwright
                 Root.gameObject.SetActive(false);
                 Object.Destroy(Root.gameObject);
             }
+            Rig?.Close();
             Object.Destroy(mesh);
             if(Probes!=null) foreach(var probe in Probes) Object.Destroy(probe);
             Object.Destroy(paint);

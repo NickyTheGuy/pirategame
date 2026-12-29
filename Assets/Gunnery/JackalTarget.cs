@@ -13,8 +13,10 @@ namespace PirateGame.Gunnery
         internal const int Cloth = 13;
         internal const int PistolMask = (1<<Planks)|(1<<Spars)|(1<<Cloth)|(1<<Fittings);
         readonly PhysicsScene geometry;
+        internal DeckSession Deck;
+        internal static bool IsTimber(Collider c)=>c.gameObject.layer==Planks;
         internal bool HullCover(Vector3 eye,Vector3 aim,out RaycastHit hit,float reach) =>
-            geometry.Raycast(eye,aim,out hit,reach,PistolMask,QueryTriggerInteraction.Ignore);
+            TimberTrace.Trace(geometry,PistolMask,eye,aim,reach,0,Deck?.Hull,null,null,out hit);
         internal delegate void CrewQuery(ref CharacterSweep shot);
         internal CrewQuery CheckCrew;
         readonly Transform[] folds = new Transform[2];
@@ -31,6 +33,7 @@ namespace PirateGame.Gunnery
         internal Mesh Surface(int i) => surfaces[i];
         internal PatrolBrig.Sail State(int i) => Outfit?.Damage[i] ?? damage[i];
         GameObject jackal, fitted;
+        internal Collider Skin {get;private set;}
         readonly List<(MeshCollider cloth,int group,float foot)> fittedCloth=new();
         internal int Panels=>fittedCloth.Count;
         internal float PanelScale=>hoist;
@@ -63,6 +66,7 @@ namespace PirateGame.Gunnery
                 fitted.SetActive(false);
                 Object.Destroy(fitted);
             }
+            Skin=null;
             Outfit=fit;
             Progress=0;
             jackal.SetActive(fit==null);
@@ -78,7 +82,7 @@ namespace PirateGame.Gunnery
                     collider.sharedMesh=mesh;
                     return collider;
                 }
-                Surface(model.Probes[0],Planks);
+                Skin=Surface(model.Probes[0],Planks);
                 Surface(model.Probes[1],Fittings);
                 // Split the two damage groups at the original panel boundaries.
                 // Transform the colliders instead of cooking them every frame.
@@ -288,8 +292,8 @@ namespace PirateGame.Gunnery
             var delta = Local(At(end),b)-from;
             float length = delta.magnitude;
             if (length < .00001f) return false;
-            bool found = geometry.SphereCast(from,PatrolRange.Radius,delta/length,out var hit,
-                length,(1<<Planks)|(1<<Cloth)|(1<<Spars),QueryTriggerInteraction.Ignore);
+            bool found=TimberTrace.Trace(geometry,(1<<Planks)|(1<<Cloth)|(1<<Spars),from,
+                delta/length,length,PatrolRange.Radius,Deck?.Hull,null,null,out var hit);
             var shot = new CharacterSweep(from,delta,found ? hit.distance : float.PositiveInfinity);
             CheckCrew?.Invoke(ref shot);
             if (shot.Found)

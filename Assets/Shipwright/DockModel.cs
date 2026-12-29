@@ -191,6 +191,7 @@ namespace PirateGame.Shipwright
                 Root.gameObject.SetActive(false);
                 Object.Destroy(Root.gameObject);
             }
+            Rig?.Close();
             Object.Destroy(mesh);
             if(Probes!=null) foreach(var probe in Probes) Object.Destroy(probe);
             Object.Destroy(paint);

@@ -15,6 +15,22 @@ namespace PirateGame.Gunnery
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
         internal readonly Inventory[] Stores = new Inventory[PatrolBrig.Count];
         readonly HullDamage[] hulls = new HullDamage[PatrolBrig.Count];
+        // A reliable delta may arrive before the first pose of a replacement.
+        // Hold it until both commission and generation agree. The authority
+        // always uses the actual damage model, never a received copy.
+        readonly (int Code,int Life,HullDamage Hull)[] copies=new (int,int,HullDamage)[PatrolBrig.Count];
+        internal HullDamage Timber(int i)
+        {
+            ref var c=ref copies[i];
+            return c.Hull!=null && c.Life==Brigs[i].Generation && c.Code==Brigs[i].Code ? c.Hull : hulls[i];
+        }
+
+        internal HullDamage ReplicateTimber(int slot,int code,int life,bool reset)
+        {
+            ref var c=ref copies[slot];
+            if(reset) c=(code,life,new HullDamage());
+            return c.Code==code && c.Life==life ? c.Hull : null;
+        }
         ulong impactId;
         bool mooredDrill;
         // Set before Reset so the new session spawns the correct berths.
@@ -239,6 +255,7 @@ namespace PirateGame.Gunnery
             underFire = false;
             for (int i = 0; i < Brigs.Length; i++)
             {
+                copies[i]=default;
                 hulls[i] = new HullDamage();
                 Brigs[i] = Spawn(i, 0);
                 Muster(i);
@@ -264,7 +281,7 @@ namespace PirateGame.Gunnery
                     if(warshipCloth[index,p]) warshipCloth[index,p].enabled=Brigs[index].Cloth(p).Health>0;
                 return;
             }
-            planks[index].Sync(Brigs[index]);
+            planks[index].Sync(Brigs[index],Timber(index));
             for (int panel = 0; panel < 6; panel++)
             {
                 if (Canvas(panel,index)==null) continue;
@@ -383,7 +400,7 @@ namespace PirateGame.Gunnery
                     point.y,normalPower,hit.AboveSea,n.x,n.y,n.z);
                 brig.SampleHull(damage, hit.Time);
                 brig.Scar(hit.Mark, hit.Time);
-                if(brig.Plan==null) planks[hit.Index].Sync(brig);
+                if(brig.Plan==null) planks[hit.Index].Sync(brig,damage);
             }
             if (hit.Kind != GunCycle.Impact.Canvas || !brig.Afloat(hit.Time)) return;
             if(brig.Plan!=null)
@@ -802,8 +819,7 @@ namespace PirateGame.Gunnery
                 float distance = delta.magnitude;
                 if (distance < .00001f) continue;
                 var direction = delta / distance;
-                bool found = geometry.SphereCast(from, Radius, direction, out var hit, distance,
-                    TargetLayers(i), QueryTriggerInteraction.Ignore);
+                bool found=ShipTrace(i,from,direction,distance,Radius,out var hit);
                 // Both brigs share a stationary collision model. Transform the
                 // sweep near the stern into this vessel's blade frame only.
                 var bearing = RudderBearing(i);

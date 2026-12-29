@@ -5,7 +5,6 @@ CBUFFER_START(UnityPerMaterial)
     float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
     float4 _MainCloth, _ForeCloth;
     float4 _MainCuts[4], _ForeCuts[4];
-    float4 _Strikes[5];
     float _StrikeCount;
     float4 _Streamers[585];
     float4 _Ports[100], _Angles[100];
@@ -41,36 +40,65 @@ half4 RigCloth(float layer, float3 rest)
     return tint;
 }
 
-// An oblique gouge runs along the timber grain. Keep the damage on the
-// struck planks and away from the animated sails, guns and flags.
-half3 Gouges(half3 wood,float3 p)
+// A link and its neighbours lie in one two-metre cell of the hull.
+// Only stationary timber uses this look-up. Each row stores two samples
+// of the torn edge from BrokenTimber, in metres along the plank.
+TEXTURE2D(_TimberCuts);
+float4 CutTex(int index)
 {
-    UNITY_LOOP for(int i=0;i<(int)_StrikeCount;i++)
+    return LOAD_TEXTURE2D(_TimberCuts, int2(index&63,index>>6));
+}
+
+half3 StrikeWood(half3 wood,float3 p,bool shade)
+{
+    int station=clamp((int)floor(p.z*.5)+16,0,31);
+    int height=clamp((int)floor(p.y*.5)+7,0,11);
+    int cell=station+32*(height+(p.x<0 ? 0 : 12));
+    int link=(int)CutTex(cell).x;
+    UNITY_LOOP while(link!=0)
     {
-        float4 hit=_Strikes[i];
-        float3 delta=p-hit.xyz;
-        if(dot(delta,delta)>1.12) continue;
-        float along=abs(hit.x)<.85 ? delta.x : delta.z;
-        float across=delta.y;
-        float grain=sin(87*across+3*along+5*i)+.61*sin(133*across-11*along);
-        float extent=saturate(.47+.28*grain+.17*sin(54*along+29*across));
-        float radial=length(delta*float3(1,1.56,.91));
-        float crack=abs(across+.025*sin(9*along+i))+.21*abs(along);
-        float depth=abs(hit.x)<.85 ? abs(delta.z) : abs(delta.x);
-        float feather=(1-smoothstep(.11,.42,depth))*(1-smoothstep(.61,1.01,abs(along)+.12*grain));
-        float cut=min(radial,crack+.069+.56*depth)/max(.1,abs(hit.w));
-        float cavity=1-smoothstep(.112,.215,cut-.085*extent);
-        float saw=1-smoothstep(.18,.38,cut-.073*grain);
-        float stain=1-smoothstep(.23,.65,radial+.081*grain);
+        int2 refCut=(int2)CutTex(link).xy;
+        link=refCut.y;
+        int i=refCut.x;
+        float4 hit=CutTex(i);
+        float3 d=p-hit.xyz;
+        if(dot(d,d)>4.8) continue;
+        float4 axis=CutTex(i+1);
+        float depth=abs(dot(d.xz,axis.xy));
+        float along=dot(d.xz,float2(axis.y,-axis.x));
+        float through=hit.w>2 ? .74 : .62;
+        if(depth>through+.05 || abs(along)>1.29) continue;
+        float y=(d.y-axis.z)*axis.w;
+        float t=clamp(y,0,15.9999);
+        int step=(int)t;
+        float4 ab=CutTex(i+2+(step>>1));
+        float2 rim=(step&1) ? lerp(ab.zw,CutTex(i+3+(step>>1)).xy,frac(t)) : lerp(ab.xy,ab.zw,frac(t));
+        float outside=max(rim.x-along,along-rim.y);
+        float end=max(0,max(-y,y-16))/axis.w;
+        float edge=outside+end;
+        if(hit.w>=2 && y>0 && y<16 && depth<through) clip(outside);
+        if(!shade || end>.33 || edge>.58) continue;
+
+        float ash=sin(137*d.y+1.7*along)*sin(89*d.y-7*along);
+        float fibre=sin(211*d.y+9*along+5*i)+.61*sin(133*d.y-11*along);
+        float grey=1-smoothstep(.025,.51,edge+.07*ash);
         if(hit.w<0)
         {
-            wood*=1-.33*stain;
+            wood*=1-.38*grey;
             continue;
         }
-        half3 oak=lerp(half3(.154,.045,.011),half3(.89,.49,.195),extent);
-        wood*=1-.54*stain;
-        wood=lerp(wood,oak,.86*saw*feather);
-        wood=lerp(wood,half3(.012,.006,.005),feather*cavity);
+        float split=abs(d.y+.019*sin(along*6+4*i)+.009*ash)+.087*abs(along);
+        float tear=min(edge+.053*fibre,split+.07*abs(along));
+        float coal=(1-smoothstep(-.02,.17,tear))*(1-smoothstep(.47,.68,depth));
+        float saw=(1-smoothstep(.004,.112,tear+.026*ash))*(1-smoothstep(.65,1.21,abs(along)));
+        float raw=saturate(.43+.31*fibre+.19*ash);
+        half3 oak=lerp(half3(.153,.051,.015),half3(.91,.49,.179),raw);
+        wood=lerp(wood*(1-.26*grey-.5*coal),oak,saw);
+        if(hit.w<2)
+        {
+            float cavity=1-smoothstep(-.051,.026,edge+.018*ash);
+            wood=lerp(wood,half3(.011,.005,.003),cavity*saturate(.87+.11*raw));
+        }
     }
     return wood;
 }
@@ -114,7 +142,7 @@ float4 _CanvasWind; // voyage seconds, strength, direction in sea space
 float3 RigVertex(float3 p, float4 tag, float2 uv)
 {
     int part = (int)round(tag.x * 255);
-    if (part == 0) return p;
+    if (part == 0 || part == 148) return p;
     if (part >= 200)
     {
         float2 uv = tag.zw * float2(12,4);

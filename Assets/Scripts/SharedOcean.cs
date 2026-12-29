@@ -86,7 +86,7 @@ namespace PirateGame
                 ship.Range=root.Range;
                 ship.Enemy=root.Enemy;
                 ship.shotScene=SceneManager.CreateScene("Pirate "+id,new CreateSceneParameters(LocalPhysicsMode.Physics3D));
-                ship.target=new JackalTarget(ship.shotScene){CheckCrew=ship.CheckCrew};
+                ship.target=new JackalTarget(ship.shotScene){Deck=ship,CheckCrew=ship.CheckCrew};
                 ship.Battery=new GunBattery(root.Range);
                 ship.Watch=new CrewWatch(ship);
                 ship.Melee.Knockback=root.Melee.Knockback;

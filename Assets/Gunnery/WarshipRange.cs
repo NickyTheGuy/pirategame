@@ -54,8 +54,19 @@ namespace PirateGame.Gunnery
         internal static System.ReadOnlySpan<Vector2> Sections(in PatrolBrig b) =>
             b.Plan!=null ? b.Plan.sections : Waterline(b.HullIndex);
         int TargetLayers(int i)=>Brigs[i].Plan!=null ? 1<<(5+i/2) : 1<<SparLayer(i/2) | 1<<ShipLayer(i);
+        readonly MeshCollider[] timberSurface=new MeshCollider[PatrolBrig.Count];
+        internal Collider Skin(int slot)=>timberSurface[slot];
+
+        bool ShipTrace(int i,Vector3 from,Vector3 direction,float distance,float radius,out RaycastHit hit)
+        {
+            var plan=Brigs[i].Plan;
+            // Original brigs have individually recut collision panels.
+            return TimberTrace.Trace(geometry,TargetLayers(i),from,direction,distance,radius,
+                plan==null ? null : Timber(i),plan,timberSurface[i],out hit);
+        }
+
         internal bool ClearDeckShot(int i,Vector3 point,Vector3 direction,float distance)=>
-            !geometry.Raycast(point,direction,out _,distance,TargetLayers(i),QueryTriggerInteraction.Ignore);
+            !ShipTrace(i,point,direction,distance,0,out _);
 
         // The next commission is fixed as soon as a ship founders. Use the
         // sinking interval to load it, but attach no collider or visible hull
@@ -139,6 +150,7 @@ namespace PirateGame.Gunnery
                 }
                 Object.Destroy(probes[i]);
                 probes[i]=null;
+                timberSurface[i]=null;
                 warshipCloth[i,1]=warshipCloth[i,3]=null;
             }
             Ships[i]?.Dispose();
@@ -163,7 +175,7 @@ namespace PirateGame.Gunnery
                 if(!m.Probes[k]) continue;
                 var surface=root.AddComponent<MeshCollider>();
                 surface.sharedMesh=m.Probes[k];
-                if(k==0) hull.Add(surface);
+                if(k==0) { hull.Add(surface); timberSurface[i]=surface; }
                 if(k>=2)
                 {
                     int panel=k==3 ? 1 : 3;

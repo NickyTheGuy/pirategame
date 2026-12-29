@@ -62,7 +62,7 @@ namespace PirateGame.Shipwright
             mesh.RecalculateBounds();
         }
 
-        const int Rows = 16;
+        const int Rows = BrokenTimber.Rows;
         readonly Vector3[] profile = new Vector3[Rows + 1];
         float width, height, bite, depth;
         // A second hit clears the deep bulwarks on the larger navy hulls.
@@ -70,6 +70,20 @@ namespace PirateGame.Shipwright
 
         void Profile(PlankDamage.Break hole)
         {
+            if(hole.notch.Rail)
+            {
+                var notch=hole.notch;
+                height=Mathf.Max(-notch.Low,notch.High);
+                width=0;
+                bite=.026f;
+                for(int row=0;row<=Rows;row++)
+                {
+                    var rim=notch.Rim(row);
+                    width=Mathf.Max(width,Mathf.Max(-rim.x,rim.y));
+                    profile[row]=new Vector3(rim.x,rim.y,Mathf.Lerp(notch.Low,notch.High,row/(float)Rows));
+                }
+                return;
+            }
             float phase = hole.seed * 2.4f;
             height = (hole.open ? HullDamage.LargeRadius : HullDamage.SmallRadius) * hole.size;
             float radius = (hole.open ? .321f : .185f) * hole.size;
@@ -102,7 +116,7 @@ namespace PirateGame.Shipwright
             into = Matrix4x4.TRS(hole.point, hole.axes, Vector3.one).inverse * deck;
             back = into.inverse;
             Profile(hole);
-            depth=hole.open ? OpenDepth : .34f;
+            depth=hole.notch.Rail ? hole.notch.Depth : hole.open ? OpenDepth : .34f;
             local.Clear();
             // Six clipping planes, one bit per plane. Reject an entire triangle
             // only when all three vertices are outside the same plane.
@@ -205,7 +219,7 @@ namespace PirateGame.Shipwright
             Keep(outside);
             Split(lower, Vector3.forward, depth, upper, outside);
             Keep(outside);
-            Split(upper, Vector3.up, -height, outside, lower);
+            Split(upper, Vector3.up, profile[0].z, outside, lower);
             Keep(outside);
             bool cut = false;
             var rest = lower;

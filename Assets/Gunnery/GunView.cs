@@ -579,7 +579,7 @@ namespace PirateGame.Gunnery
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
                 float distance = Vector3.Distance(cameraPosition,pos);
                 float detailRange = distance * scale;
-                fitted?.Draw(state,detailRange);
+                fitted?.Draw(state,detailRange,session.Range.Timber(i),session.Range.Skin(i));
                 if(fitted==null || detailRange<240)
                 {
                     b.flags.Start(b,sea.Time,pose.rotation,state.Speed,detailRange);
@@ -678,7 +678,7 @@ namespace PirateGame.Gunnery
                     if (b.lines[p]!=null)
                         foreach (var line in b.lines[p]) line.enabled=state.Cloth(p).Hits<3;
                 }
-                b.planks.Sync(state);
+                b.planks.Sync(state,session.Range.Timber(i));
             }
             if(session.Playing && session.DeckReady) DrawStores(deckView.ActiveStores,session.Range.JackalHull.BrokenStores);
             foreach(var hit in storeHits) if(hit) hit.Draw(eyes.transform,sea);

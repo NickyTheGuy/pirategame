@@ -178,7 +178,6 @@ namespace PirateGame.Gunnery
                 if(!brig.Visible(sea.Time) || (brig.Centre(sea.Time)-world).sqrMagnitude>(reach+35)*(reach+35)) continue;
                 var pose=brig.At(sea.Time);
                 var local=Local(pose,world);
-                int layers=TargetLayers(i);
                 var line=Quaternion.Inverse(pose.rotation)*direction;
                 if(stores)
                 {
@@ -190,8 +189,7 @@ namespace PirateGame.Gunnery
                         normal=Quaternion.Inverse(sea.Rotation)*(pose.rotation*face);
                     }
                 }
-                if(!geometry.Raycast(local,line,out var hit,reach,
-                    layers,QueryTriggerInteraction.Ignore)) continue;
+                if(!ShipTrace(i,local,line,reach,0,out var hit)) continue;
                 string name=hit.collider.name;
                 kind=panels.ContainsKey(hit.collider) ? PistolSurface.Cloth :
                     name.EndsWith("barrel pitch") || name.Contains("chainplates") ? PistolSurface.Metal : PistolSurface.Wood;

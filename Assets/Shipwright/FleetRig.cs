@@ -187,50 +187,20 @@ namespace PirateGame.Shipwright
         internal int UploadIndices(Mesh mesh,byte[] data,int start,int full,int reduced)
             =>horizon.Upload(mesh,data,start,full,reduced);
 
-        // Match the five marks a naval snapshot retains. Small dents, torn
-        // edges and repair stains are cosmetic. The intact collision surface,
-        // the leak simulation and the sail cuts stay with their owners.
-        readonly Vector4[] strikes=new Vector4[5];
-        int strikeCount;
-        HullDamage voyage;
+        TimberMap splits;
+        HullDamage last;
         int revision=-1;
-
-        internal void ShowCuts(in PatrolBrig ship)
+        internal void ShowCuts(HullDamage damage,Transform parent,Collider skin,WarshipPlan plan=null)
         {
-            int count=ship.Scars.Length;
-            bool changed=count!=strikeCount;
-            for(int i=0;i<count;i++)
-            {
-                var p=ship.Scars[i].Point;
-                var hit=new Vector4(p.x,p.y,p.z,1);
-                changed|=!strikes[i].Equals(hit);
-                strikes[i]=hit;
-            }
-            if(changed) UploadCuts(count);
+            if(last==damage && revision==damage.Revision) return;
+            last=damage;
+            revision=damage.Revision;
+            if(splits==null && revision==0) return;
+            splits??=new TimberMap(parent,paint);
+            splits.Show(damage,plan,skin);
         }
 
-        internal void ShowCuts(HullDamage hull)
-        {
-            if(voyage==hull && revision==hull.Revision) return;
-            voyage=hull;
-            revision=hull.Revision;
-            int count=0;
-            for(int i=hull.Cuts.Count-1;i>=0 && count<strikes.Length;i--)
-            {
-                var hit=hull.Cuts[i];
-                if(hit.Hits==0) continue;
-                float size=hit.Patched ? -1 : hit.Open ? 1 : .69f;
-                strikes[count++]=new Vector4(hit.X,hit.Y,hit.Z,size);
-            }
-            UploadCuts(count);
-        }
-
-        void UploadCuts(int count)
-        {
-            strikeCount=count;
-            if(count>0) paint.SetVectorArray("_Strikes",strikes);
-            paint.SetFloat("_StrikeCount",count);
-        }
+        internal void Close()=>splits?.Close();
 
         internal void SetSail(float canvas)
         {

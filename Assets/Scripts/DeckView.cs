@@ -385,7 +385,7 @@ namespace PirateGame
             {
                 fitted.Rig.Wave(sea.Time,sea.Rotation,state.Speed);
                 fitted.Rig.SetSail(state.Canvas);
-                fitted.Rig.ShowCuts(session.Hull);
+                fitted.Rig.ShowCuts(session.Hull,fitted.Root,session.Range.JackalHull.Skin);
             }
             dial.Show(piloting, state.Wheel, state.Anchored);
             foreach (var fold in folds)
