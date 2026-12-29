@@ -130,7 +130,7 @@ namespace PirateGame.Gunnery
         }
 
         float Rise(Vector3 p, double seconds) => LaunchTime.HasValue
-            ? Ocean.Rise(p, LaunchTime.Value + (float)seconds) : 0;
+            ? Ocean.RiseAbove(p, LaunchTime.Value + (float)seconds, p.y-Sea) : 0;
 
         Impact Finish(double seconds, Impact result)
         {
@@ -166,11 +166,11 @@ namespace PirateGame.Gunnery
             if (age == 0) { launch = Position; initial = Velocity; }
             double end = age + dt;
             float clock = LaunchTime ?? 0;
+            var a = At(age);
             for (double lo = age; lo < end;)
             {
                 // At muzzle speed sample about every 12 cm near the water,
                 // so a narrow crest cannot slip between ordinary physics ticks.
-                var a = At(lo);
                 double hi = System.Math.Min(end, lo + (a.y < Sea + 4 ? .004 : .02));
                 bool submerged = lo >= waterAt;
                 if (submerged) hi = System.Math.Min(hi, waterAt + waterDuration);
@@ -218,6 +218,7 @@ namespace PirateGame.Gunnery
                 }
                 // A miss has one splash at first contact, never a second impact below the surface.
                 if (submerged && hi >= waterAt + waterDuration) return Finish(waterAt, Impact.Water);
+                a = enters ? At(hi) : b;
                 lo = hi;
             }
             return Finish(end, Impact.None);

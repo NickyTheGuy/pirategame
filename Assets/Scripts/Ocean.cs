@@ -79,7 +79,11 @@ namespace PirateGame
 
         internal static float Rise(Vector3 point, float time) => Height(point, time, true);
 
-        static float Height(Vector3 point, float time, bool wind)
+        // Only heights at or above the cutoff matter to the caller.
+        // An early out reports a trough as negative infinity.
+        internal static float RiseAbove(Vector3 point,float time,float floor) => Height(point,time,true,floor);
+
+        static float Height(Vector3 point, float time, bool wind,float floor=float.NegativeInfinity)
         {
             var weather = SeaWind.Current;
             float y = 0;
@@ -106,6 +110,16 @@ namespace PirateGame
                         _ => n
                     });
                     h += layer;
+                    if (i==2 && floor>float.NegativeInfinity)
+                    {
+                        // Gradient components are bounded by 1. The fade
+                        // weights give mean absolute offset <= .5 per axis,
+                        // hence |n|<=1. The final two bands add at most
+                        // .323 + .067 m either way. Bound the convex crest
+                        // function at both ends with room for roundoff.
+                        float top=h+.63f*h*h-.031f+.4f*(Mathf.Abs(1+1.26f*h)+.252f);
+                        if(y+weather.Chop*top+.0001f<floor) return float.NegativeInfinity;
+                    }
                     // Long waves bend the following, shorter wave fronts.
                     x += 1.21f * layer;
                     z -= .86f * layer;

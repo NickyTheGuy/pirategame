@@ -43,7 +43,8 @@ namespace PirateGame
             {
                 var p=centre+rotation*local;
                 // Allow for barrel diameter, a depressed bore and the crest of the wake.
-                rise=Mathf.Max(rise,Ocean.Level+Ocean.Rise(p,time)+.71f-p.y);
+                float wave=Ocean.RiseAbove(p,time,rise+p.y-Ocean.Level-.71f);
+                rise=Mathf.Max(rise,Ocean.Level+wave+.71f-p.y);
             }
             cache[cursor++ & 3]=(time,roughness,centre,rotation,rise);
             return rise;
