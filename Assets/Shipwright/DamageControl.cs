@@ -86,6 +86,10 @@ namespace PirateGame.Shipwright
             eyes = Camera.main;
             var view = session.GetComponent<DeckView>();
             planks = new PlankDamage(view.Ship,view.Finish);
+            // Generate ripple pixels and repair sounds during loading. Keep
+            // the hold asleep until the first hit, including on a new voyage.
+            CreateEffects();
+            hold.gameObject.SetActive(false);
         }
 
         void CreateEffects()
@@ -137,15 +141,18 @@ namespace PirateGame.Shipwright
                 voyage = Hull;
                 lost = false;
                 previousWater = clock = 0;
-                if (hold) hold.gameObject.SetActive(true);
+                hold.gameObject.SetActive(false);
             }
             if (Hull.Lost && !lost)
             {
                 lost = true;
                 deck.RefreshCursor();
             }
-            if (!hold && Hull.Integrity == 100 && Hull.Water == 0) return;
-            if (!hold) CreateEffects();
+            if (!hold.gameObject.activeSelf)
+            {
+                if (Hull.Integrity == 100 && Hull.Water == 0) return;
+                hold.gameObject.SetActive(true);
+            }
             bool quiet = deck.InMenu || deck.Shipyard.IsOpen || Hull.Lost;
             if (!quiet) clock += Time.deltaTime;
             if (Hull.Water < previousWater && !quiet) bucket.PlayOneShot(kit.Splash,.8f);
