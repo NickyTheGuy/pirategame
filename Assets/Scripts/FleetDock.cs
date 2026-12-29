@@ -50,7 +50,6 @@ namespace PirateGame
         DockModel fitted;
         StoreBatch jackalStores, fittedStores;
         internal StoreBatch ActiveStores => fitted==null ? jackalStores : fittedStores;
-        Texture2D fittedMask;
         internal float WaterlineOffset => fitted==null ? 0 : Ocean.Level-fitted.Waterline;
         readonly List<(DockModel ship,PatrolBrig mooring,float deckHeight)> exhibits=new();
         internal int DisplayCount => exhibits.Count;
@@ -95,7 +94,7 @@ namespace PirateGame
             }
         }
 
-        void ShowDisplays(Ocean.Frame sea)
+        void ShowDisplays(Ocean.Frame sea,FleetWater contacts=null)
         {
             var inverse=Quaternion.Inverse(sea.Rotation);
             float scale=DetailScale(viewCamera);
@@ -111,6 +110,10 @@ namespace PirateGame
                 ship.Detail(detailRange);
                 if(detailRange<165) ship.Rig.Wave(sea.Time,pose.rotation,0,detailRange);
                 ship.Root.SetPositionAndRotation(p,inverse*pose.rotation);
+                // The shell is in the combat plan's axes, before the display
+                // mesh's vertical origin correction.
+                contacts?.Add(sea.ToDeck(pose.position),inverse*pose.rotation,
+                    HullWaterline.Patrol(mooring),FleetWater.Navy(mooring),0);
                 exhibition.Show(ship,range);
             }
         }
@@ -124,17 +127,6 @@ namespace PirateGame
             fitted?.Dispose();
             fitted=next;
             Ship.gameObject.SetActive(ship==null);
-            if (fittedMask) Destroy(fittedMask);
-            if (ship==null)
-            {
-                ocean.SetTexture("_HoldWidths",holdWidths);
-                ocean.SetVector("_ProfileStep",new Vector4(1f/holdWidths.width,1f/holdWidths.height,0,0));
-                ocean.SetVector("_HoldBounds",new Vector4(DeckLayout.Stern,DeckLayout.Bow,DeckLayout.Hold,0));
-                return;
-            }
-            fittedMask=FleetWater.Shell(fitted.Probes[0],ship.length,-2.69f);
-            FleetWater.Bind(ocean,fittedMask,"_HoldWidths","_HoldBounds",ship.length,-2.69f);
-            ocean.SetVector("_ProfileStep",new Vector4(1f/fittedMask.width,1f/fittedMask.height,0,0));
         }
 
         void CloseDock()
@@ -145,7 +137,6 @@ namespace PirateGame
             exhibits.Clear();
             exhibition.Dispose();
             fitted?.Dispose();
-            if(fittedMask) Destroy(fittedMask);
         }
     }
 }

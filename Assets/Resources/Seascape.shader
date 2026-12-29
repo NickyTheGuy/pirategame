@@ -34,7 +34,7 @@ Shader "PirateGame/Seascape"
             SAMPLER(sampler_Mirror);
             float4x4 _MirrorVP;
             float4x4 _ToSea;
-            float _Reflect, _Foundering, _Archipelago, _Survey, _TitleSea;
+            float _Reflect, _Archipelago, _Survey, _TitleSea;
             TEXTURE2D(_Sounding);
             SAMPLER(sampler_Sounding);
             float4 _ChartBasis;
@@ -42,12 +42,78 @@ Shader "PirateGame/Seascape"
             SAMPLER(sampler_Trail);
             float4 _TracePatch;
             float4 _HoldBounds, _ProfileStep;
-            float _Boarded;
-            float4x4 _ToPrize;
-            float4 _PrizeBounds, _PrizeWidths_TexelSize;
-            TEXTURE2D(_PrizeWidths);
+            TEXTURE2D(_HullGrid);
+            TEXTURE2D_ARRAY(_Planking);
+            float4 _HullCells;
             TEXTURE2D(_HoldWidths);
             SAMPLER(sampler_HoldWidths);
+
+            float4 HullData(uint i)
+            {
+                return LOAD_TEXTURE2D(_HullGrid,uint2(i&63,i>>6));
+            }
+
+            // x = rolling foam, y = shoulder lift, z = contact shadow,
+            // w = fast breaking sheet. A negative x is inside intact timber.
+            float4 HullContact(float3 surfaceWS, bool liftOnly)
+            {
+                float2 grid = (surfaceWS.xz-_HullCells.xy)*_HullCells.z + _HullCells.w;
+                if (_HullCells.z<=0 || any(grid<0) || any(grid>=64)) return 0;
+                uint link = (uint)LOAD_TEXTURE2D(_HullGrid,int2(grid)).r;
+                float4 result = 0;
+                UNITY_LOOP while (link>=4096)
+                {
+                    float2 item = HullData(link).rg;
+                    uint record = (uint)item.x;
+                    link = (uint)item.y;
+                    float4 ship = HullData(record+3);
+                    float4 p = float4(surfaceWS,1);
+                    float z = dot(HullData(record+2),p);
+                    float x = abs(dot(HullData(record),p));
+                    if (abs(z)>.5*ship.y+2 || x>.5*ship.z+4) continue;
+                    float y = dot(HullData(record+1),p);
+                    float width;
+                    if (ship.x<0)
+                    {
+                        float2 uv = saturate(float2((z-_HoldBounds.x)/(_HoldBounds.y-_HoldBounds.x),y/_HoldBounds.z));
+                        uv = uv*(1-_ProfileStep.xy)+.5*_ProfileStep.xy;
+                        float3 shell = SAMPLE_TEXTURE2D_LOD(_HoldWidths,sampler_HoldWidths,uv,0).rgb;
+                        if (z<shell.y || z>shell.z || y<_HoldBounds.z) continue;
+                        width = shell.x;
+                    }
+                    else
+                    {
+                        // Centre each sample on a shell texel. Above the waist
+                        // clamp to the top course, even in a breaking wave.
+                        float2 uv = saturate(float2(.5+z/60,-y/14));
+                        uv = (uv*float2(511,127)+.5)/float2(512,128);
+                        width = SAMPLE_TEXTURE2D_ARRAY_LOD(_Planking,sampler_HoldWidths,uv,ship.x,0).r;
+                    }
+                    if (width<=0) continue;
+                    float gap = x-width;
+                    if (gap<0 && !liftOnly) return float4(-1,0,0,0);
+                    if (gap>3.8 || gap<-.7) continue;
+                    // Build a travelling ridge just outside the real hull.
+                    // At rest there is wet contact but no propulsive wash.
+                    float speed = saturate(ship.w/8);
+                    float station = z/ship.y;
+                    float bow = smoothstep(.04,.39,station);
+                    float drive = speed*(.29+.71*speed);
+                    float wave = sin(z*1.83+_Voyage.z*(2.1+.94*ship.w));
+                    float side = (.24+.17*speed+.11*wave)+max(0,.37-station)*speed*1.45;
+                    float lateral = (gap-side)/(.29+speed*(.32+.43*bow));
+                    float sheet = exp2(-1.46*lateral*lateral)*(.81+.19*wave);
+                    float edge = 1-smoothstep(.04,.71+.76*speed,gap);
+                    float pressure = drive*bow*sheet;
+                    float hollow = exp2(-3.2*(gap-1.53)*(gap-1.53));
+                    float lift = pressure*(.43+.016*ship.z)+drive*(.095*edge-.108*hollow);
+                    result.y += lift;
+                    result.z = max(result.z,edge);
+                    result.x = max(result.x,edge*(.26+.40*speed)+sheet*(.12+.56*speed)*(.53+.47*bow));
+                    result.w = max(result.w,pressure);
+                }
+                return result;
+            }
             float2 Swirl(float2 p, float t)
             {
                 float2 origin = p - t*float2(.27,-.19);
@@ -135,7 +201,13 @@ Shader "PirateGame/Seascape"
                     float relief = 1 - _Survey * smoothstep(110,250,radius);
                     lift *= patchWeight(uv) * rsqrt(1+lift*lift/(.24*.24));
                     pos.y = _Voyage.w + relief * (rise + lift);
-                    o.sea = float3(xz, rise);
+                    float shoulder = 0;
+                    UNITY_BRANCH if (radius < 105 && _Survey<.5)
+                    {
+                        shoulder = HullContact(TransformObjectToWorld(pos),true).y*(1-smoothstep(65,105,radius));
+                        pos.y += shoulder;
+                    }
+                    o.sea = float3(xz, rise+shoulder);
                 }
                 #endif
                 float3 p = TransformObjectToWorld(pos);
@@ -190,7 +262,8 @@ Shader "PirateGame/Seascape"
                     belt += (detail.rb-.5)*float2(.0018,.019);
                     float2 cl = SAMPLE_TEXTURE2D_LOD(_Cumulus,sampler_Cumulus,belt,
                         max(0,log2(max(.001,pixel*652)))).rg;
-                    float3 lit = float3(.245,.38,.61)*cl.r + float3(1.48,1.31,1.11)*cl.g;
+                    float3 lit = float3(.19,.318,.55)*cl.r
+                               + float3(1.21,1.058,.858)*cl.g*cl.g/max(.001,cl.r);
                     float visibility = smoothstep(.003,.094,elevation)*(1-smoothstep(.49,.56,elevation));
                     sky += visibility*(lit+.29*cl.r*glow-sky*cl.r);
                 }
@@ -343,43 +416,10 @@ Shader "PirateGame/Seascape"
 
                 #else
                 float3 local = _WorldSpaceCameraPos + input.ray;
-                // The second hull moves independently through the entire fight.
-                if (_Boarded > .5)
-                {
-                    float3 prize = mul(_ToPrize,float4(local,1)).xyz;
-                    if (_Boarded > 1.5 && prize.y >= _PrizeBounds.z && abs(prize.z)<_PrizeBounds.y)
-                    {
-                        float2 uv = float2(.5+prize.z/(_PrizeBounds.y*2),saturate(prize.y/_PrizeBounds.z));
-                        uv = uv*(1-_PrizeWidths_TexelSize.xy)+.5*_PrizeWidths_TexelSize.xy;
-                        float wide = SAMPLE_TEXTURE2D_LOD(_PrizeWidths,sampler_HoldWidths,uv,0).r;
-                        if (abs(prize.x)<wide) { discard; return 0; }
-                    }
-                    else if (_Boarded < 1.5 && abs(prize.x)<1.75 && prize.z> -4.5 && prize.z<2.9 && prize.y> -2.47)
-                        { discard; return 0; }
-                }
-                float contact = 0;
-                // Clip the sea only inside the hold, independent of the observer.
-                // The damage system draws its own water there when a breach leaks.
-                if (_Foundering < .08 && local.z >= _HoldBounds.x && local.z <= _HoldBounds.y && local.y >= _HoldBounds.z)
-                {
-                    float2 uv = float2((local.z-_HoldBounds.x)/(_HoldBounds.y-_HoldBounds.x),
-                                       saturate(local.y/_HoldBounds.z));
-                    uv = uv * (1 - _ProfileStep.xy) + .5 * _ProfileStep.xy;
-                    float3 shell = SAMPLE_TEXTURE2D_LOD(_HoldWidths,sampler_HoldWidths,uv,0).rgb;
-                    if (local.z > shell.y && local.z < shell.z)
-                    {
-                        float gap = abs(local.x) - shell.x;
-                        // End this lane before any derivatives or light loops.
-                        // A conditional clip followed by those operations left
-                        // black water-shaped holes over the deck on Metal.
-                        if (gap < 0)
-                        {
-                            discard;
-                            return 0;
-                        }
-                        contact = 1 - smoothstep(0,.85,gap);
-                    }
-                }
+                // End this lane before derivatives and light loops on Metal.
+                // Breaches and bilge water have their own independent draw.
+                float4 hull = HullContact(local,false);
+                if (hull.x<0) { discard; return 0; }
                 float dist = length(input.ray);
                 // Blue identifies water to the paper pass, green carries the
                 // amount of unmarked paper between crests.
@@ -411,6 +451,7 @@ Shader "PirateGame/Seascape"
                 UNITY_BRANCH if (farMix>0)
                 {
                     offshore = Offshore(p,depth,footprint,d,light)*sunlight;
+                    offshore = lerp(offshore,float3(.79,.99,1),saturate(hull.x*hull.x*.87));
                     if (farMix>=1) return half4(lerp(OldWake(offshore,p,t,footprint,track),haze,fog),1);
                 }
                 float2 uv = .5 + (p - _Patch.xy) * _Patch.z;
@@ -482,6 +523,12 @@ Shader "PirateGame/Seascape"
                     textureSlope = lerp(textureSlope,QuietSlope(p,t,swirl,dxSea,dySea)
                         + (.012*crossSea.yz + .013*chop.yz)*(1-smoothstep(.085,.34,pixel)),quiet*(1-.85*disturbed));
                 float2 slope = input.swell.xy + clamp(tilt,-.55,.55) + textureSlope;
+                // Recover the sloping faces of the pushed-up sheet in sea
+                // coordinates. Retain short chop on top of the displaced mesh.
+                float3 surface = float3(p.x,input.sea.z,p.y);
+                float3 sheetN = cross(ddy(surface),ddx(surface));
+                float2 actual = -sheetN.xz*sign(sheetN.y)/max(.000001,abs(sheetN.y));
+                slope += saturate(3.5*hull.w)*clamp(actual-input.swell.xy,-.68,.68);
                 float ridges = input.swell.z + detail*(.36*roll.x + .39*crossSea.x + .32*wavelet.x);
                 float3 n = normalize(float3(-slope.x,1,-slope.y));
                 float3 ray = reflect(d,n);
@@ -588,7 +635,7 @@ Shader "PirateGame/Seascape"
                                * smoothstep(.08,.56,ridges + .26*roll.x) * (1-distant*.75);
                 }
                 float caps = _Air.w * ((.77 + .18*_Air.z)*crest + .64*rapid) + .72*spindrift;
-                float aerated = saturate(wake + .34*contact + caps);
+                float aerated = saturate(wake + hull.x*(.91+.31*drift.x) + .41*hull.w + caps);
                 float white = smoothstep(.55,.71,aerated + lace*sqrt(aerated));
                 // The nine bubble sites only contribute to visible foam.
                 // Keep screen derivatives outside this conditional.
@@ -602,7 +649,8 @@ Shader "PirateGame/Seascape"
                 white = saturate(threads + white * (.79+.36*speck));
                 // The pale bubble trails outlive the turquoise upwelling.
                 // Blend into the local sky and water, including in shadow.
-                float pigment = saturate(.21*contact + caps + wake*(.10+.78*smoothstep(.02,.76,wake)));
+                sea *= 1-.29*hull.z;
+                float pigment = saturate(.67*hull.x + caps + wake*(.10+.78*smoothstep(.02,.76,wake)));
                 sea = lerp(sea,float3(.024,.65,.528),pigment*.66);
                 // Entrained bubbles scatter indirect light even in the sail's shadow.
                 float3 foamTint = lerp(float3(.47,.68,.81),float3(1.18,1.27,1.18),shadow);

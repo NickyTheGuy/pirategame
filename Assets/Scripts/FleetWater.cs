@@ -1,72 +1,81 @@
+using System;
 using UnityEngine;
+using PirateGame.Shipwright;
 
 namespace PirateGame
 {
-    // Rasterise the same physical planking that stops a cannonball. In each
-    // longitudinal section the outer face encloses the hold, not a fixed box.
-    internal static class FleetWater
+    // Sea-space contact is visual only. A small grid in the viewing deck's
+    // frame lets a fragment check just the ships in its cell, including a
+    // neighbour, a moored display, or both hulls at a boarding.
+    internal sealed class FleetWater : IDisposable
     {
-        const int Columns=256,Rows=96;
-        internal static Texture2D Shell(Mesh hull,float length,float bottom)
+        const int Size=64, Heads=Size*Size, Cell=40;
+        readonly Material sea;
+        Texture2D table;
+        Vector4[] data=new Vector4[Heads+Size*16];
+        int cursor;
+        Vector2 centre;
+
+        internal FleetWater(Material sea)
         {
-            var profile=new Vector4[Columns*Rows];
-            var v=hull.vertices;
-            var tris=hull.triangles;
-            for(int i=0;i<v.Length;i++)
-                v[i]=new Vector3((v[i].z/length+.5f)*(Columns-1),v[i].y/bottom*(Rows-1),v[i].x);
-            for(int i=0;i<tris.Length;i+=3)
-            {
-                var a=v[tris[i]];
-                var b=v[tris[i+1]];
-                var c=v[tris[i+2]];
-                if(a.z<=0 && b.z<=0 && c.z<=0)continue;
-                int left=Mathf.Max(0,Mathf.CeilToInt(Mathf.Min(a.x,Mathf.Min(b.x,c.x))));
-                int right=Mathf.Min(Columns-1,Mathf.FloorToInt(Mathf.Max(a.x,Mathf.Max(b.x,c.x))));
-                int top=Mathf.Max(0,Mathf.CeilToInt(Mathf.Min(a.y,Mathf.Min(b.y,c.y))));
-                int low=Mathf.Min(Rows-1,Mathf.FloorToInt(Mathf.Max(a.y,Mathf.Max(b.y,c.y))));
-                b-=a;c-=a;
-                float area=b.x*c.y-b.y*c.x;
-                if(Mathf.Abs(area)<.00001f)continue;
-                for(int y=top;y<=low;y++)
-                for(int x=left;x<=right;x++)
-                {
-                    float u=((x-a.x)*c.y-(y-a.y)*c.x)/area;
-                    float w=((y-a.y)*b.x-(x-a.x)*b.y)/area;
-                    if(u<-.0001f || w<-.0001f || u+w>1.0001f)continue;
-                    ref var p=ref profile[y*Columns+x];
-                    p.x=Mathf.Max(p.x,a.z+b.z*u+c.z*w);
-                }
-            }
-            for(int x=0;x<Columns;x++)
-            {
-                // Interpolate past gunports and the seams between plank courses.
-                int previous=-1;
-                for(int y=0;y<Rows;y++)
-                {
-                    ref var p=ref profile[y*Columns+x];
-                    if(p.x<=.14f)continue;
-                    float from=previous<0 ? p.x : profile[previous*Columns+x].x;
-                    for(int k=previous+1;k<y;k++)
-                        profile[k*Columns+x].x=Mathf.Lerp(from,p.x,(k-previous)/(float)(y-previous));
-                    previous=y;
-                }
-            }
-            for(int i=0;i<profile.Length;i++)
-            {
-                profile[i].x=Mathf.Max(0,profile[i].x-.035f);
-                profile[i].y=-length*.5f+.03f;
-                profile[i].z=length*.5f-.03f;
-            }
-            var map=new Texture2D(Columns,Rows,TextureFormat.RGBAFloat,false,true){
-                name=hull.name+" water exclusion",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
-            map.SetPixelData(profile,0);
-            map.Apply(false,true);
-            return map;
+            this.sea=sea;
+            sea.SetTexture("_Planking",Resources.Load<Texture2DArray>("Planking"));
         }
-        internal static void Bind(Material sea,Texture2D texture,string widths,string bounds,float length,float bottom)
+
+        internal void Begin(Vector3 eye)
         {
-            sea.SetTexture(widths,texture);
-            sea.SetVector(bounds,new Vector4(-length*.5f,length*.5f,bottom,0));
+            centre=new Vector2(eye.x,eye.z);
+            Array.Clear(data,0,Heads);
+            cursor=Heads;
         }
+
+        // Array order matches Planking.waterlines. The Jackal has its own
+        // analytic shell with a different rake at each end.
+        internal static int Player(int tier) => tier==1 ? -1 : 18+tier-2;
+        internal static int Navy(in PatrolBrig ship) => (ship.Spanish ? 9 : 0)+ship.ShipTier-1;
+
+        int CellAt(float offset) => Mathf.FloorToInt(offset/Cell)+Size/2;
+
+        internal void Add(Vector3 position,Quaternion rotation,HullWaterline hull,int slice,float speed)
+        {
+            var at=new Vector2(position.x,position.z)-centre;
+            // Allow for pitch, heel, the lifted bow and the diverging sheet.
+            float reach=hull.Length*.55f+5;
+            int x0=Mathf.Max(0,CellAt(at.x-reach)), x1=Mathf.Min(Size-1,CellAt(at.x+reach));
+            int y0=Mathf.Max(0,CellAt(at.y-reach)), y1=Mathf.Min(Size-1,CellAt(at.y+reach));
+            if (x0>x1 || y0>y1) return;
+            if (cursor+4+(x1-x0+1)*(y1-y0+1)>data.Length)
+                Array.Resize(ref data,data.Length*2);
+
+            // A record has three rows of the inverse pose followed by the
+            // hull parameters. Cell links store the record and previous link.
+            int record=cursor;
+            var inverse=Matrix4x4.TRS(position,rotation,Vector3.one).inverse;
+            for (int row=0;row<3;row++) data[cursor++]=inverse.GetRow(row);
+            data[cursor++]=new Vector4(slice,hull.Length,hull.Beam,Mathf.Max(0,speed));
+            for (int y=y0;y<=y1;y++)
+            for (int x=x0;x<=x1;x++)
+            {
+                ref var head=ref data[y*Size+x];
+                data[cursor]=new Vector4(record,head.x,0,0);
+                head.x=cursor++;
+            }
+        }
+
+        internal void Publish()
+        {
+            if (!table || table.height!=data.Length/Size)
+            {
+                if (table) UnityEngine.Object.Destroy(table);
+                table=new Texture2D(Size,data.Length/Size,TextureFormat.RGBAFloat,false,true)
+                    {name="Ships touching the sea",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
+                sea.SetTexture("_HullGrid",table);
+            }
+            table.SetPixelData(data,0);
+            table.Apply(false,false);
+            sea.SetVector("_HullCells",new Vector4(centre.x,centre.y,1f/Cell,Size/2));
+        }
+
+        public void Dispose() => UnityEngine.Object.Destroy(table);
     }
 }

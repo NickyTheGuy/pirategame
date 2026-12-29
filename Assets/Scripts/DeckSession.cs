@@ -1421,7 +1421,6 @@ namespace PirateGame
                     ShowCaptain(pair.Key,player);
                     Reactions.Player(ref player.Sounds,player.Health,player.Figure?.body,(int)pair.Key,pair.Key==LocalId);
                 }
-                ShowCompany();
                 DrawSteel();
                 ShowRevives();
                 DrawCargo();

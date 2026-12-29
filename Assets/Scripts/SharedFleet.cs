@@ -269,7 +269,7 @@ namespace PirateGame
             for(int i=count;i<n.Players.Count;i++) n.Players[i].Root.gameObject.SetActive(false);
         }
 
-        void ShowCompany()
+        internal void ShowCompany(FleetWater water)
         {
             stale.Clear();
             foreach(var pair in neighbours)
@@ -283,7 +283,12 @@ namespace PirateGame
                 ship.Heading+=ship.TurnRate*dt;
                 ship.Motion.x+=n.Model==null ? 0 : Ocean.Level-n.Model.Waterline;
                 var frame=new Ocean.Frame(ship);
-                n.Root.SetPositionAndRotation(Sea.ToDeck(frame.Origin),Quaternion.Inverse(Sea.Rotation)*frame.Rotation);
+                var local=Sea.ToDeck(frame.Origin);
+                var rotation=Quaternion.Inverse(Sea.Rotation)*frame.Rotation;
+                n.Root.SetPositionAndRotation(local,rotation);
+                if(ship.Foundering<=0)
+                    water.Add(local,rotation,HullWaterline.Player(n.Tier==1 ? null : PirateHull.At(n.Tier)),
+                        FleetWater.Player(n.Tier),ship.Speed);
             }
             foreach(var id in stale) RemoveNeighbour(id);
         }

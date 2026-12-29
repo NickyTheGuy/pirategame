@@ -16,6 +16,7 @@ namespace PirateGame
         const int Tiles = 8, Cells = 56;
         readonly Mesh[] water = new Mesh[Tiles * Tiles];
         Texture2D holdWidths;
+        FleetWater fleetWater;
         Transform surface, skyBox;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
         SurfaceWaves waves;
@@ -172,6 +173,7 @@ namespace PirateGame
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = waterLayer;
             waves = new SurfaceWaves(ocean);
+            fleetWater = new FleetWater(ocean);
             reflection = new SeaReflection(camera, ocean);
             for (int i = 0; i < spray.Length; i++)
             {
@@ -403,7 +405,8 @@ namespace PirateGame
         // Render the ocean around a stable deck frame, including for observers on foot.
         internal void ShowVoyage(Sailing.State state, Ocean.Frame sea, bool piloting = false)
         {
-            ShowDisplays(sea);
+            fleetWater.Begin(viewer.position);
+            ShowDisplays(sea,fleetWater);
             DressCanvas();
             wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
             rudder.Set(state.Wheel);
@@ -424,34 +427,33 @@ namespace PirateGame
                 torn[i].enabled=hits>0;
                 if(seams[i]) seams[i].enabled=hits<3;
             }
-            waves.Hull(0, new Pose(sea.Origin, sea.Rotation), HullWaterline.Player(session.Vessel, WaterlineOffset),
+            var player=HullWaterline.Player(session.Vessel, WaterlineOffset);
+            if(state.Foundering<=0)
+                fleetWater.Add(Vector3.zero,Quaternion.identity,player,FleetWater.Player(session.PirateTier),state.Speed);
+            waves.Hull(0, new Pose(sea.Origin, sea.Rotation), player,
                 state.Speed, Mathf.Clamp01(1 - 3 * state.Foundering), sea, viewer, spray[0]);
+            var inverse = Quaternion.Inverse(sea.Rotation);
             for (int i = 0; i < session.Range.Brigs.Length; i++)
             {
                 ref var brig = ref session.Range.Brigs[i];
                 var pose = brig.At(sea.Time);
-                float speed = brig.Afloat(sea.Time) ? brig.Speed : 0;
-                waves.Hull(i + 1, pose, HullWaterline.Patrol(brig), speed,
+                bool afloat=brig.Afloat(sea.Time);
+                float speed = afloat ? brig.Speed : 0;
+                var shape=HullWaterline.Patrol(brig);
+                var centre=sea.ToDeck(pose.position);
+                if(afloat && session.ShowingDeck && centre.sqrMagnitude<400*400)
+                    fleetWater.Add(centre,inverse*pose.rotation,shape,FleetWater.Navy(brig),speed);
+                waves.Hull(i + 1, pose, shape, speed,
                     Mathf.Clamp01(1 - (sea.Time - brig.FounderedAt) / 3), sea, viewer, spray[i + 1]);
             }
+            session.ShowCompany(fleetWater);
+            fleetWater.Publish();
             waves.Advance(sea);
-            var inverse = Quaternion.Inverse(sea.Rotation);
             surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             SetWeather(sea);
             ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
-            ocean.SetFloat("_Foundering", state.Foundering);
-            var battle=session.ActionAboard;
-            bool aboard=battle.Active && session.Range.Brigs[battle.Ship].Afloat(sea.Time);
-            var boarded=aboard ? session.Range.Ships[battle.Ship] : null;
-            ocean.SetFloat("_Boarded",!aboard ? 0 : boarded==null ? 1 : 2);
-            if(aboard)
-            {
-                boarded?.DryHold(ocean,session.Range.Brigs[battle.Ship].Plan);
-                var pose=battle.Relative(sea,session.Range.Brigs[battle.Ship]);
-                ocean.SetMatrix("_ToPrize",Matrix4x4.TRS(pose.position,pose.rotation,Vector3.one).inverse);
-            }
             daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
             for (int i = 0; i < marks.Length; i++)
             {
@@ -675,6 +677,7 @@ namespace PirateGame
             swallowtail?.Close();
             reflection?.Dispose();
             waves?.Dispose();
+            fleetWater?.Dispose();
             foreach (var paint in paints.Values) Destroy(paint);
             Destroy(ocean);
             Destroy(sky);

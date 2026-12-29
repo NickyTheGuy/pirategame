@@ -17,14 +17,6 @@ namespace PirateGame.Shipwright
         internal float Waterline {get;private set;}
         Mesh mesh;
         internal readonly Mesh[] Probes=new Mesh[4];
-        Texture2D exclusion;
-        internal void DryHold(Material sea,WarshipPlan plan)
-        {
-            float bottom=-.25f;
-            foreach(var deck in plan.decks) bottom=Mathf.Min(bottom,deck.y-.25f);
-            if(!exclusion) exclusion=FleetWater.Shell(Probes[0],plan.length,bottom);
-            FleetWater.Bind(sea,exclusion,"_PrizeWidths","_PrizeBounds",plan.length,bottom);
-        }
         internal void Draw(in PatrolBrig ship,float range)
         {
             Detail(range);
@@ -199,7 +191,6 @@ namespace PirateGame.Shipwright
                 Object.Destroy(Root.gameObject);
             }
             Object.Destroy(mesh);
-            Object.Destroy(exclusion);
             if(Probes!=null) foreach(var probe in Probes) Object.Destroy(probe);
             Object.Destroy(paint);
             Object.Destroy(timber);
