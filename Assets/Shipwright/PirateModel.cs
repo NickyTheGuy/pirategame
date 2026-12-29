@@ -179,7 +179,7 @@ namespace PirateGame.Shipwright
             if(!armsOnly && (Jackal(type) || duty.HasValue))
             {
                 body.enabled=false;
-                pirate=JackalRig.Create(body,Root,duty.HasValue);
+                pirate=JackalRig.Create(body,Root,duty.HasValue,type!=Player);
                 if(duty.HasValue) FitWatch(duty.Value,shipTier,fleet);
                 grips=new float[body.sharedMesh.blendShapeCount];
                 for(int i=0;i<grips.Length;i++) grips[i]=body.GetBlendShapeWeight(i);

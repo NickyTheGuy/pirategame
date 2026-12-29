@@ -316,7 +316,7 @@ namespace PirateGame.Shipwright
 
         static GameObject fleetTemplate,crewTemplate;
         static GarmentBones patterns;
-        static JackalRig Spawn(bool patrol=false)
+        static JackalRig Spawn(bool patrol=false,bool crew=false)
         {
             if(!patterns)patterns=GarmentBones.Create();
             if(patrol && !fleetTemplate)
@@ -333,19 +333,21 @@ namespace PirateGame.Shipwright
                 patterns.Prepare(crewTemplate);
             }
             var go=Instantiate(patrol ? fleetTemplate : crewTemplate,patterns.Shelf,false);
-            if(patrol)go.GetComponent<CrewWardrobe>().UseUniform(fleetTemplate.GetComponent<CrewWardrobe>());
+            var w=go.GetComponent<CrewWardrobe>();
+            if(patrol)w.UseUniform(fleetTemplate.GetComponent<CrewWardrobe>());
+            w.ShareBody=crew;
             go.transform.SetParent(null,false);
             var rig=go.AddComponent<JackalRig>();
-            var w=rig.clothes=go.GetComponent<CrewWardrobe>();
+            rig.clothes=w;
             rig.Parts=go.GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(r=>r.name);
             rig.items=w.Library.items.ToDictionary(x=>x.id);
             rig.looks=w.Library.looks.ToDictionary(x=>x.id);
             return rig;
         }
 
-        internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent,bool patrol=false)
+        internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent,bool patrol,bool crew)
         {
-            var rig=Spawn(patrol);
+            var rig=Spawn(patrol,crew);
             rig.DeckMaterials(patrol);
             rig.transform.SetParent(parent,false);
             rig.Bind(driver);

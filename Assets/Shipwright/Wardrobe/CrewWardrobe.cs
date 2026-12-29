@@ -59,28 +59,28 @@ public sealed class CrewWardrobe : MonoBehaviour {
     SkinnedMeshRenderer skin;
     Mesh original,covered;
     // Many sailors share the same imported body. Validate its masks once,
-    // then share index data. Uniforms can also share a read-only masked mesh.
+    // then share the visible parts between sailors in the same outfit.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh,Topology> topologies=new();
     Topology visibility;
-    Topology uniformSkin;
+    Topology sharedSkin;
+    internal bool ShareBody {get;set;}
 
     sealed class Topology {
         readonly int[] indices,zones,foundation;
         readonly Dictionary<(int mask,int layer),int[]> cuts=new();
-        readonly Dictionary<(int mask,int layer),Mesh> uniforms=new();
+        readonly Dictionary<(int mask,int layer),Mesh> patterns=new();
         internal int wearers;
 
-        internal Mesh Uniform(Mesh original,int mask,int layer){
-            if(uniforms.TryGetValue((mask,layer),out var mesh))return mesh;
-            mesh=Instantiate(original);
-            mesh.name="Patrol skin";
-            mesh.SetTriangles(Faces(mask,layer),0,false);
-            return uniforms[(mask,layer)]=mesh;
+        internal Mesh Outfit(Mesh original,int mask,int layer){
+            if(patterns.TryGetValue((mask,layer),out var mesh))return mesh;
+            mesh=BodyCut.Make(original,Faces(mask,layer));
+            mesh.name="Crew skin";
+            return patterns[(mask,layer)]=mesh;
         }
         internal void Release(){
             if(--wearers!=0)return;
-            foreach(var skin in uniforms.Values)Destroy(skin);
-            uniforms.Clear();
+            foreach(var skin in patterns.Values)Destroy(skin);
+            patterns.Clear();
         }
 
         internal Topology(Mesh original){
@@ -174,9 +174,9 @@ public sealed class CrewWardrobe : MonoBehaviour {
         skin=meshes["Body"]; original=skin.sharedMesh;
         if(original.subMeshCount!=1)throw new InvalidOperationException("Expected one source skin");
         visibility=Application.isPlaying ? topologies.GetValue(original,m=>new Topology(m)) : new Topology(original);
-        if(!string.IsNullOrEmpty(uniformPiece)){
-            uniformSkin=visibility;
-            uniformSkin.wearers++;
+        if(ShareBody || !string.IsNullOrEmpty(uniformPiece)){
+            sharedSkin=visibility;
+            sharedSkin.wearers++;
         }else{
             covered=Instantiate(original);covered.name="02U private visibility";skin.sharedMesh=covered;
         }
@@ -222,13 +222,13 @@ public sealed class CrewWardrobe : MonoBehaviour {
     // beneath the moving hem, including the far side of a rolled wrist.
     internal void AllowGatheredSleeves(){
         // The rehearsal adjusts just this actor's mask.
-        if(uniformSkin!=null){
+        if(sharedSkin!=null){
             covered=Instantiate(original);
             skin.sharedMesh=covered;
             skin.SetBlendShapeWeight(shapes["Body"],100*Fit);
             ApplyPortrait();
-            uniformSkin.Release();
-            uniformSkin=null;
+            sharedSkin.Release();
+            sharedSkin=null;
         }
         visibility=visibility.ForSleeves();
         var bones=skin.bones;
@@ -269,14 +269,14 @@ public sealed class CrewWardrobe : MonoBehaviour {
         if(Mask==mask&&lastBase==layer)return;
         lastBase=layer;
         Mask=mask;
-        if(uniformSkin!=null){
+        if(sharedSkin!=null){
             // Bones, facial blend weights and materials remain per renderer.
-            skin.sharedMesh=uniformSkin.Uniform(original,mask,layer);
+            skin.sharedMesh=sharedSkin.Outfit(original,mask,layer);
             skin.SetBlendShapeWeight(shapes["Body"],100*Fit);
             ApplyPortrait();
         }else covered.SetTriangles(visibility.Faces(mask,layer),0,false);
     }
-    void OnDestroy(){uniformSkin?.Release();if(covered)Destroy(covered);foreach(var m in innerLayer.Values)Destroy(m);}
+    void OnDestroy(){sharedSkin?.Release();if(covered)Destroy(covered);foreach(var m in innerLayer.Values)Destroy(m);}
 }
 
 }
