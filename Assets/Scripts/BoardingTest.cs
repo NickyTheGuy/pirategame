@@ -489,18 +489,23 @@ namespace PirateGame
                     Debug.Log($"PG-Test post missed {code} slot {i} {g.Action} {g.Feet:F2} goal {Perimeter(i):F2}");
                     failures++;
                 }
+                CheckSternSights(code);
                 float landed=AuthorityFrame.Time;
-                int idle=0,shots=0;
+                int idle=0,shots=0,sternShots=0;
                 // Span length varies with hull class. Allow the leading
                 // files on the widest ships to reach the defenders.
                 for(int tick=0;tick<200;tick++) Simulate(.02f);
                 for(int i=0;i<guards.Length;i++)
                 {
-                    if(guards[i].FiredAt>landed) shots++;
+                    if(guards[i].FiredAt>landed)
+                    {
+                        shots++;
+                        if(AtStern(i) || OnQuarterdeck(i)) sternShots++;
+                    }
                     if(!guards[i].Health.Disabled && guards[i].Action==TaskAtSea.Ready) idle++;
                 }
-                Debug.Log($"PG-Test escort {code} captain {guards[watchCaptain].Feet:F2} pair {guards[portEscort].Feet:F2} {guards[starboardEscort].Feet:F2}, shots {shots}, idle {idle}");
-                Verify(shots>0 && idle==0,"opening volley and active watch "+code);
+                Debug.Log($"PG-Test escort {code} captain {guards[watchCaptain].Feet:F2} pair {guards[portEscort].Feet:F2} {guards[starboardEscort].Feet:F2}, shots {shots}, aft {sternShots}, idle {idle}");
+                Verify(shots>0 && sternShots>0 && idle==0,"opening volley, stern fire and active watch "+code);
                 CastOff();
             }
             Verify(failures==0,$"{failures} stern posts missed");
@@ -619,7 +624,7 @@ namespace PirateGame
             bool footwork=false,loading=false;
             var fleetView=view ? GetComponent<GunView>() : null;
             int pistolHands=0,bladeHands=0;
-            bool ready=false,volley=false,stood=false,rush=false;
+            bool ready=false,volley=false,sternVolley=false,stood=false,rush=false;
             bool lifted=false,port=false;
             float heldWater=-1;
             bool pumping=false;
@@ -753,8 +758,15 @@ namespace PirateGame
                             loading|=g.Action==TaskAtSea.LoadMusket;
                             if(g.Action==TaskAtSea.Kneel && g.Crouch(AuthorityFrame.Time)>.95f &&
                                 (g.Feet-Perimeter(j)).sqrMagnitude<.03f) kneeling++;
-                            if(AtStern(j) && g.Action is TaskAtSea.Aim or TaskAtSea.Block) stern++;
-                            volley|=g.FiredAt>0;
+                            // Only the authority owns the escort indices. Check
+                            // the three actual poses that reached this client.
+                            bool aft=g.Feet.z<=fight.QuarterRim && Mathf.Abs(g.Feet.y-fight.QuarterHeight)<.1f;
+                            if(aft && g.Action==(g.Rifle ? TaskAtSea.Aim : TaskAtSea.Block)) stern++;
+                            if(g.FiredAt>0 && fight.Stage==Phase.Storm)
+                            {
+                                if(aft) sternVolley=true;
+                                else volley=true;
+                            }
                             stood|=g.Action==TaskAtSea.Rise;
                             if(g.Action==TaskAtSea.Rush && !rush)
                             {
@@ -817,9 +829,9 @@ namespace PirateGame
                         Debug.Log($"PG-Test crew pumped 57.5 L to zero, target held {heldWater:P2}, then rose to {target.WaterLevel:P2}");
                     }
                     Verify(won && cast && haul && lifted && lay && storm && (!view || port),"full sequence");
-                    Debug.Log($"Boarding perimeter {ready}, opening fire {volley}, rose {stood}, charged {rush}");
+                    Debug.Log($"Boarding perimeter {ready}, opening fire {volley}, stern fire {sternVolley}, rose {stood}, charged {rush}");
                     Debug.Log($"Boarding footwork {footwork}, loading behind the line {loading}");
-                    Verify(ready && volley && stood && rush,"kneeling fire and charge");
+                    Verify(ready && volley && sternVolley && stood && rush,"kneeling file, stern fire and charge");
                     if(fleetView)
                     {
                         Debug.Log($"PG-Test guard masks after fire {pistolHands}, melee {bladeHands}");
