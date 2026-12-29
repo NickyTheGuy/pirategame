@@ -548,6 +548,14 @@ Shader "PirateGame/Seascape"
                 }
                 white = saturate(threads + white * (.71+.39*speck+.12*froth.x));
                 white *= 1-saturate(.89*hull.x)*(1-scour)*.75;
+                // In a thick raft the foam gathers into ridges. Let water
+                // show through the swirling hollows instead of saturating
+                // the whole shoulder white when several sources overlap.
+                float raft=smoothstep(.34,.96,aerated)*(1-distant);
+                float eddy=.82*froth.x-.63*drift.x+.32*speck+.32*chop.x;
+                float gaps=1-smoothstep(-.36,.09,eddy-.17*wash.y);
+                float pore=smoothstep(.22,.53,speck-.41*grain.x);
+                white*=1-raft*(.54*gaps+.27*pore)*(1-.63*threads);
                 // The pale bubble trails outlive the turquoise upwelling.
                 // Blend into the local sky and water, including in shadow.
                 sea *= 1-.39*hull.z;
@@ -555,6 +563,9 @@ Shader "PirateGame/Seascape"
                 sea = lerp(sea,float3(.019,.53,.49),pigment*.57);
                 // Entrained bubbles scatter indirect light even in the sail's shadow.
                 float3 foamTint = lerp(float3(.47,.68,.81),float3(1.18,1.27,1.18),shadow);
+                float raised=saturate(.37+.62*eddy+.25*grain.x+.35*wash.y);
+                float3 frothLight=lerp(float3(.49,.74,.83),float3(1.11,1.06,1),raised);
+                foamTint*=lerp(float3(1,1,1),frothLight,.73*raft);
                 sea = lerp(sea,foamTint*(.75+.31*speck+.16*face),white);
                 // Local point lights, including gun flashes, have a soft pool
                 // on bubbles and a much tighter reflection on exposed water.
