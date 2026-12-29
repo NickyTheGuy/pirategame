@@ -106,7 +106,13 @@ namespace PirateGame.Gunnery
             if (hit == GunCycle.Impact.Water)
                 GetComponentInParent<DeckView>()?.Splash(position, Mathf.Clamp(velocity.magnitude / GunCycle.Speed, .4f, 1.3f));
             contact=position;
-            if(hit==GunCycle.Impact.Canvas) clothWind=SeaWind.Current.Velocity*.22f;
+            sparGrain=Vector3.zero;
+            if(hit==GunCycle.Impact.Spar)sparWind=SeaWind.Current.Velocity*.19f;
+            if(hit==GunCycle.Impact.Canvas)
+            {
+                sailColour=Ivory;
+                clothWind=SeaWind.Current.Velocity*.22f;
+            }
             normal=surfaceNormal;
             incoming=velocity;
             struck=Time.time;
@@ -618,7 +624,8 @@ namespace PirateGame.Gunnery
                 var curl=Vector3.Cross(edge,along);
                 var burst=direction*(Rand(i+71)-.38f)+radial*(.22f+Rand(i));
                 var p=centre+burst*carried*1.8f+along*(t*.17f);
-                Color linen=i%8==0 ? new(.09f,.16f,.29f) : Color.Lerp(new(.77f,.51f,.23f),Ivory,Rand(i+150));
+                // Flecks of pale warp show through the dye along a fresh tear.
+                Color linen=Color.Lerp(sailColour,Ivory,i%9==0 ? .42f : .035f*Rand(i+150));
                 float length=.085f+.31f*Rand(i+211), width=.027f+.078f*Rand(i+19);
                 for(int j=0;j<4;j++)
                 {
@@ -636,7 +643,12 @@ namespace PirateGame.Gunnery
                     indices.Add(n-2); indices.Add(n-1); indices.Add(n);
                     indices.Add(n); indices.Add(n-1); indices.Add(n+1);
                 }
-                if(i<4 && t<.3f) Puff(p,.28f+t,Ivory,.39f*(1-t/.3f),8+i);
+                if(i<6)
+                {
+                    var end=p+along*length+curl*(length*.28f*Mathf.Sin(spin+3.93f));
+                    Fray(end,along,curl,spin,.14f+width*3,.008f,linen,fade);
+                }
+                if(i<4 && t<.3f) Puff(p,.28f+t,Color.Lerp(linen,Ivory,.51f),.39f*(1-t/.3f),8+i);
             }
         }
 
@@ -727,6 +739,11 @@ namespace PirateGame.Gunnery
 
         void Strike(float t,float seconds,float distance)
         {
+            if(sparGrain.sqrMagnitude>.5f)
+            {
+                RakeSpar(t,seconds,distance);
+                return;
+            }
             bool hull=impact==GunCycle.Impact.Wood;
             if(t>(hull ? 1.45f : .85f)) return;
             var tangent = Vector3.Cross(Mathf.Abs(normal.y) > .95f ? Vector3.right : Vector3.up, normal).normalized;

@@ -287,6 +287,12 @@ namespace PirateGame.Gunnery
             Physics.SyncTransforms();
         }
 
+        // A network snapshot or a delayed effect can arrive outside the last
+        // physics step. The presented ship is the safe fallback in that case.
+        internal Pose ImpactPose(float time, Ocean.Frame sea) =>
+            current.Time>0 && previous.Time<=time && time<=current.Time
+                ? At(time) : new Pose(sea.Origin,sea.Rotation);
+
         Pose At(float time)
         {
             float t = Mathf.InverseLerp(previous.Time,current.Time,time);

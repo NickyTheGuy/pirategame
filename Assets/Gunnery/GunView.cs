@@ -1060,7 +1060,7 @@ namespace PirateGame.Gunnery
                     ? (float)GunCycle.WaterTransit(state.Velocity.magnitude) : 0;
                 if (session.Sea.Time - state.ImpactTime <= .4f+delay)
                 {
-                    gun.effects.Impact(state.Position,state.Velocity,state.Impact,state.Normal);
+                    gun.effects.ShotImpact(session,deckView,state,british);
                     gun.sound?.Impact(transform,session.Sea,eyes.transform.position,state,false,index);
                 }
             }

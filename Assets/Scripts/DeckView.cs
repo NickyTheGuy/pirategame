@@ -33,6 +33,8 @@ namespace PirateGame
         Transform kit;
         internal ShipFinish Finish { get; private set; }
         MaterialPropertyBlock canvas;
+        Color mainCloth=Color.white,jibCloth=Color.white;
+        internal Color JackalCloth(float z)=>z>0 ? jibCloth : mainCloth;
 
         // Distance at a reference 1080p, 65 degree view. The spyglass and
         // higher pixel densities keep the finer mesh further out.
@@ -58,7 +60,9 @@ namespace PirateGame
                 cloth.gameObject.SetActive(fitted);
                 var edging=source.Find(name+" boltrope");
                 if (edging) edging.gameObject.SetActive(fitted);
-                canvas.SetColor("_BaseColor",ShipFittings.Canvas(sail));
+                var dye=ShipFittings.Canvas(sail);
+                if(i==0) mainCloth=dye; else jibCloth=dye;
+                canvas.SetColor("_BaseColor",dye);
                 cloth.GetComponent<Renderer>().SetPropertyBlock(canvas);
                 if (torn[i]) torn[i].SetPropertyBlock(canvas);
             }

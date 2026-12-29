@@ -110,7 +110,7 @@ namespace PirateGame.Shipwright
             return true;
         }
 
-        internal DockModel(string name,byte[] data,Transform parent,string key,bool collisionOnly=false,FleetRig prepared=null)
+        internal DockModel(string name,byte[] data,Transform parent,string key,bool collisionOnly=false,FleetRig prepared=null,bool sampleCloth=false)
         {
             using var stream=new BinaryReader(new MemoryStream(data));
             int count=stream.ReadInt32();
@@ -129,7 +129,7 @@ namespace PirateGame.Shipwright
             }
             mesh=new Mesh {name=name};
             paint=new Material(Resources.Load<Shader>("Dock/Woodwork"));
-            Rig=prepared ?? new FleetRig("Dock/Rig/"+key,FleetRig.Source("Dock/Rig/"+key),data,count);
+            Rig=prepared ?? new FleetRig("Dock/Rig/"+key,FleetRig.Source("Dock/Rig/"+key),data,count,sampleCloth:sampleCloth);
             Root=new GameObject(name).transform;
             Root.SetParent(parent,false);
             uploading=Upload(data,count,width,layers,name,prepared!=null);

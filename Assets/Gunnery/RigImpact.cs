@@ -1,0 +1,151 @@
+using PirateGame.Shipwright;
+using UnityEngine;
+
+namespace PirateGame.Gunnery
+{
+    public sealed partial class GunEffects
+    {
+        Color sailColour;
+        Vector3 sparGrain,sparWind;
+
+        // The battery has already resolved this hit. Find a nearby spar or
+        // cloth swatch for the debris only, without casting another shot.
+        internal void ShotImpact(DeckSession deck,DeckView view,in GunBattery.State shot,bool fromNavy)
+        {
+            Impact(shot.Position,shot.Velocity,shot.Impact,shot.Normal);
+            bool cloth=impact==GunCycle.Impact.Canvas;
+            if(!cloth && impact!=GunCycle.Impact.Spar)return;
+            float best=float.PositiveInfinity;
+            int target=-1;
+            Vector3 local=default;
+            var range=deck.Range;
+            void Rig(int slot,Pose pose,int slice)
+            {
+                var p=Quaternion.Inverse(pose.rotation)*(contact-pose.position);
+                if(!cloth && p.y<2.35f)return; // Keep the small chips on deck fittings.
+                void Line(Vector3 a,Vector3 b)
+                {
+                    var span=b-a;
+                    float along=Mathf.Clamp01(Vector3.Dot(p-a,span)/span.sqrMagnitude);
+                    float gap=(p-(a+along*span)).sqrMagnitude;
+                    if(gap>=best)return;
+                    best=gap;
+                    local=p;
+                    target=slot;
+                    if(!cloth)sparGrain=pose.rotation*span.normalized;
+                }
+                foreach(var spar in FleetSpars.On(slice))
+                {
+                    Line(spar.Foot,spar.Head);
+                    var y=spar.Yard;
+                    if(y.x>0)Line(new(-y.x,y.y,y.z+.26f*y.x),new(y.x,y.y,y.z-.26f*y.x));
+                }
+            }
+
+            if(fromNavy)
+            {
+                var sea=deck.Sea;
+                Rig(-1,range.JackalHull.ImpactPose(shot.ImpactTime,sea),FleetWater.Player(deck.PirateTier));
+            }
+            else for(int i=0;i<range.Brigs.Length;i++)
+            {
+                ref var ship=ref range.Brigs[i];
+                if(ship.Visible(shot.ImpactTime)) Rig(i,ship.At(shot.ImpactTime),FleetWater.Navy(ship));
+            }
+            if(!cloth)
+            {
+                if(best>2.25f)sparGrain=Vector3.zero;
+                return;
+            }
+            if(fromNavy && deck.OnJackal) sailColour=Ivory*view.JackalCloth(local.z);
+            else
+            {
+                var rig=fromNavy ? view.FittedModel?.Rig : target>=0 ? range.Ships[target]?.Rig : null;
+                if(rig!=null)sailColour=rig.SailColour(local);
+            }
+        }
+
+        // Follow the loose yarn back to its parent strip. A thin facing
+        // ribbon keeps its width on a turn, with a taper at the free end.
+        void Fray(Vector3 root,Vector3 along,Vector3 curl,float phase,float length,float width,Color dye,float opacity)
+        {
+            const int steps=8;
+            var point=root;
+            for(int j=0;j<=steps;j++)
+            {
+                float u=j*(1f/steps);
+                float swing=phase+u*6.8f;
+                float s=Mathf.Sin(swing)*(.36f+.52f*u);
+                var dir=(along+curl*s).normalized;
+                if(j>0)point+=dir*(length/steps);
+                var normal=right*Vector3.Dot(up,dir)-up*Vector3.Dot(right,dir);
+                var edge=normal.normalized*(width*(1-.77f*u));
+                var tint=dye*(.9f+.23f*Mathf.Cos(swing));
+                tint.a=opacity;
+                int n=vertices.Count;
+                vertices.Add(point-edge); vertices.Add(point+edge);
+                uv.Add(new(-1,1.16f*u-.49f,17)); uv.Add(new(1,1.16f*u-.49f,17));
+                colors.Add(tint); colors.Add(tint);
+                if(j==0)continue;
+                indices.Add(n-2); indices.Add(n-1); indices.Add(n);
+                indices.Add(n); indices.Add(n-1); indices.Add(n+1);
+            }
+        }
+
+        void RakeSpar(float t,float seconds,float distance)
+        {
+            // Long splinters open in the direction of the timber. Short
+            // chips take more of the ball's momentum and slow down faster.
+            float range=Mathf.InverseLerp(9,56,distance);
+            var grain=sparGrain;
+            var outwards=Vector3.ProjectOnPlane(normal,grain);
+            if(outwards.sqrMagnitude<.01f)outwards=Vector3.Cross(grain,Mathf.Abs(grain.y)<.8f ? Vector3.up : Vector3.right);
+            outwards.Normalize();
+            var side=Vector3.Cross(grain,outwards);
+            var wind=sparWind;
+            float strength=Mathf.Lerp(.61f,1,Mathf.Clamp01(incoming.magnitude/GunCycle.Speed));
+            float hard=(1-Mathf.Exp(-.59f*t))/.59f;
+            float soft=(1-Mathf.Exp(-3.24f*t))/3.24f;
+            for(int i=0;i<32;i++)
+            {
+                bool longChip=i<8,cord=i>=8 && i<12;
+                float life=longChip || cord ? 1.47f+.61f*Rand(261+i) : .52f+.49f*Rand(381+i);
+                if(t>=life)continue;
+                float fade=Mathf.Min(1,(life-t)*3.8f);
+                float sign=i%2==0 ? 1 : -1;
+                float radial=(Rand(i+18)-.5f)*2;
+                var v=side*(radial*6.8f)+outwards*(.88f+3.3f*Rand(i+215))
+                    +grain*(sign*(1.1f+3.4f*Rand(i+312)))+Vector3.up*1.84f;
+                if(i>=12 && i%3==1)v+=incoming*.075f;
+                float carry=longChip ? hard : soft;
+                float drag=longChip ? .59f : 3.24f;
+                var p=contact+v*(strength*carry)+(wind+Vector3.down*(9.81f/drag))*(t-carry);
+                float y=p.y-Ocean.Level;
+                if(Ocean.RiseAbove(p,seconds,y)>y) continue;
+                float a=Rand(i+110)*6.28f;
+                var cross=outwards*Mathf.Cos(a)+side*Mathf.Sin(a);
+                float spin=sign*t*(3.6f+7*Rand(i+52))+(longChip ? .15f : a);
+                var axis=grain*Mathf.Cos(spin)+cross*Mathf.Sin(spin);
+                var edge=cross*Mathf.Cos(spin)-grain*Mathf.Sin(spin);
+                if(cord)
+                {
+                    // Fragments of tarred lashing with pale unwound ends.
+                    var hemp=Color.Lerp(new(.08f,.043f,.018f),new(.51f,.266f,.089f),Rand(i+59));
+                    float width=.016f+.016f*range;
+                    Fray(p,axis,edge,spin,.32f+.49f*Rand(i+138),width,hemp,fade);
+                    Fray(p,-axis+edge*.47f,edge,a+1.7f*spin,.27f,width*.58f,hemp*1.68f,fade);
+                    Fray(p,-axis-edge*.34f,edge,a-1.5f*spin,.21f,width*.5f,hemp*1.37f,fade);
+                    continue;
+                }
+                var wood=Color.Lerp(new(.195f,.059f,.017f),new(1.19f,.76f,.31f),Rand(i+62));
+                float length=(longChip ? .27f+.31f*Rand(i+157) : .047f+.093f*Rand(i+171))*(1+.48f*range);
+                Chip(p,axis*length,edge,(longChip ? .041f : .017f)*(1+.73f*range),wood,fade,true);
+                if(longChip && t<.58f)
+                {
+                    var dust=contact+v*(.53f*soft)+wind*(t-soft);
+                    Puff(dust,.097f+soft*1.47f+t*.66f,Color.Lerp(wood,Ivory,.36f),.54f*(1-t/.58f),8+i%6);
+                }
+            }
+        }
+    }
+}
