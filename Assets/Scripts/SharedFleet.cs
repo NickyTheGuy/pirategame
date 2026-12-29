@@ -197,8 +197,9 @@ namespace PirateGame
                     foreach(var renderer in model.GetComponentsInChildren<MeshRenderer>())
                     {
                         var paints=renderer.sharedMaterials;
+                        string part=renderer.name;
                         for(int i=0;i<paints.Length;i++)
-                            paints[i]=view.ShipPaint(paints[i],ShipFinish.IsGun(renderer.name),renderer.name=="Weather deck - hatch opening");
+                            paints[i]=view.ShipPaint(paints[i],part);
                         renderer.sharedMaterials=paints;
                     }
                     HangJackal(model);
@@ -318,7 +319,7 @@ namespace PirateGame
                         ship.Foundering,Sea,viewer,n.Spray,water.Section(slice));
                 }
                 if(ship.Foundering<=0)
-                    water.Add(local,rotation,shape,slice,ship.Speed,n.Spray ? n.Spray.Press : default);
+                    water.Add(local,rotation,shape,slice,ship.Speed,n.Spray);
             }
             foreach(var id in stale) RemoveNeighbour(id);
         }

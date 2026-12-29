@@ -193,6 +193,7 @@ namespace PirateGame.Gunnery
         // Signed relative entry speeds in order port bow, starboard bow,
         // port quarter, starboard quarter. A turning stern swings out.
         internal Vector4 Press { get; private set; }
+        internal WetPlanks Film { get; private set; }
         Vector2 lastHeading,sternGap,sternRate;
         float yawSpeed;
         int lastHull=-1;
@@ -256,6 +257,11 @@ namespace PirateGame.Gunnery
             if(sinking<=0 && (aboard || (hull.position-sea.Origin).sqrMagnitude<142*142))
                 EntrySpeeds(hull,shape,profile,sea.Time,dt,reset);
             else { Press=default;measured=false; }
+            if(Film!=null || (hull.position-sea.Origin).sqrMagnitude<=115*115)
+            {
+                Film??=new WetPlanks();
+                Film.Sample(hull,shape,profile,Press,sea.Time,speed,(hull.position-sea.Origin).sqrMagnitude,sinking);
+            }
             if(sinking>0 || plunge!=null) Foundering(hull,shape,profile,sea,sinking,waves,reset);
             seawater=0;
             if (washCount > 0) DeckSpray(shape, sea.Time);

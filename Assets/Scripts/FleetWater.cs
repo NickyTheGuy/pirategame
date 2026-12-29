@@ -69,6 +69,8 @@ namespace PirateGame
         internal Profile Section(int slice) => new(planking,slice);
         void Bind(Vector4 cells)
         {
+            // Brightwork on both ship families reads these same records.
+            Shader.SetGlobalVector("_HullCells",cells);
             sea.SetVector("_HullCells",cells);
             Gunnery.GunEffects.SprayMask(table,planking,cells);
         }
@@ -81,7 +83,7 @@ namespace PirateGame
         int CellAt(float offset) => Mathf.FloorToInt(offset/Cell)+Size/2;
 
         internal void Add(Vector3 position,Quaternion rotation,HullWaterline hull,int slice,float speed,
-            Vector4 entry=default)
+            Gunnery.GunEffects spray=null)
         {
             var at=new Vector2(position.x,position.z)-centre;
             // Allow for pitch, heel, the lifted bow and the diverging sheet.
@@ -89,7 +91,9 @@ namespace PirateGame
             int x0=Mathf.Max(0,CellAt(at.x-reach)), x1=Mathf.Min(Size-1,CellAt(at.x+reach));
             int y0=Mathf.Max(0,CellAt(at.y-reach)), y1=Mathf.Min(Size-1,CellAt(at.y+reach));
             if (x0>x1 || y0>y1) return;
-            if (cursor+5+(x1-x0+1)*(y1-y0+1)>data.Length)
+            var film=spray ? spray.Film : null;
+            int rows=film!=null && film.Visible ? film.Lines.Length : 0;
+            if (cursor+6+rows+(x1-x0+1)*(y1-y0+1)>data.Length)
                 Array.Resize(ref data,data.Length*2);
 
             // A record has three rows of the inverse pose followed by the
@@ -99,12 +103,21 @@ namespace PirateGame
             var inverse=Matrix4x4.TRS(position,rotation,Vector3.one).inverse;
             for (int row=0;row<3;row++) data[cursor++]=inverse.GetRow(row);
             data[cursor++]=new Vector4(slice,hull.Length,hull.Beam,Mathf.Max(0,speed));
-            data[cursor++]=entry;
+            data[cursor++]=spray ? spray.Press : default;
+            int stain=0;
+            if(rows>0)
+            {
+                stain=cursor;
+                float pitch=(rows-1)/hull.Length;
+                data[cursor++]=new Vector4(pitch,(rows-1)*.5f-hull.Middle*pitch,rows-1,film.Time);
+                Array.Copy(film.Lines,0,data,cursor,rows);
+                cursor+=rows;
+            }
             for (int y=y0;y<=y1;y++)
             for (int x=x0;x<=x1;x++)
             {
                 ref var head=ref data[y*Size+x];
-                data[cursor]=new Vector4(record,head.x,0,0);
+                data[cursor]=new Vector4(record,head.x,stain,0);
                 head.x=cursor++;
             }
         }
@@ -117,12 +130,23 @@ namespace PirateGame
                 table=new Texture2D(Size,data.Length/Size,TextureFormat.RGBAFloat,false,true)
                     {name="Ships touching the sea",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
                 sea.SetTexture("_HullGrid",table);
+                Shader.SetGlobalTexture("_HullGrid",table);
+                Shader.SetGlobalTexture("_Planking",planking);
             }
             table.SetPixelData(data,0);
             table.Apply(false,false);
             Bind(new Vector4(centre.x,centre.y,1f/Cell,Size/2));
         }
 
-        public void Dispose() => UnityEngine.Object.Destroy(table);
+        public void Dispose()
+        {
+            if(table && Shader.GetGlobalTexture("_HullGrid")==table)
+            {
+                Shader.SetGlobalVector("_HullCells",Vector4.zero);
+                Shader.SetGlobalTexture("_HullGrid",null);
+                Shader.SetGlobalTexture("_Planking",null);
+            }
+            UnityEngine.Object.Destroy(table);
+        }
     }
 }

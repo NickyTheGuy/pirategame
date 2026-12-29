@@ -428,7 +428,7 @@ namespace PirateGame
                 waves.Hull(true,new Pose(sea.Origin,sea.Rotation),player,state.Speed,
                     state.Foundering,sea,viewer,spray[0],fleetWater.Section(slice));
             if (state.Foundering<=0)
-                fleetWater.Add(Vector3.zero,Quaternion.identity,player,slice,state.Speed,spray[0].Press);
+                fleetWater.Add(Vector3.zero,Quaternion.identity,player,slice,state.Speed,spray[0]);
 
             var inverse=Quaternion.Inverse(sea.Rotation);
             for (int i=0;i<session.Range.Brigs.Length;i++)
@@ -447,7 +447,7 @@ namespace PirateGame
                     waves.Hull(false,pose,shape,speed,Mathf.Clamp01((sea.Time-brig.FounderedAt)/PatrolBrig.SinkSeconds),
                         sea,viewer,spray[i+1],fleetWater.Section(slice));
                 if (afloat && session.ShowingDeck && centre.sqrMagnitude<400*400)
-                    fleetWater.Add(centre,inverse*pose.rotation,shape,slice,speed,spray[i+1].Press);
+                    fleetWater.Add(centre,inverse*pose.rotation,shape,slice,speed,spray[i+1]);
             }
             wreckage.Draw(sea,this,simulate && session.ShowingDeck);
             session.ShowCompany(fleetWater,simulate ? waves : null,viewer);
@@ -469,10 +469,9 @@ namespace PirateGame
             foreach (var mesh in ship.GetComponentsInChildren<MeshRenderer>())
             {
                 var materials = mesh.sharedMaterials;
-                bool gun = ShipFinish.IsGun(mesh.name);
-                bool exposed = mesh.name == "Weather deck - hatch opening";
+                string part=mesh.name;
                 for (int i = 0; i < materials.Length; i++)
-                    materials[i] = ShipPaint(materials[i],gun,exposed);
+                    materials[i] = ShipPaint(materials[i],part);
                 mesh.sharedMaterials = materials;
             }
             Finish.Install(root,kit);
@@ -493,7 +492,22 @@ namespace PirateGame
             }
         }
 
-        internal Material ShipPaint(Material imported, bool gun, bool exposed = false)
+        readonly Dictionary<Material,Material> weathered=new();
+        Shader wetOak;
+        internal Material ShipPaint(Material imported,string part)
+        {
+            var dry=PaintShip(imported,ShipFinish.IsGun(part),part=="Weather deck - hatch opening");
+            if(!part.EndsWith("strakes") && !part.EndsWith("shell") && !part.EndsWith("open gunports") &&
+                !part.EndsWith("bulwarks") && !part.EndsWith("rubbing wales") && !part.EndsWith("wales and gilding") &&
+                !part.StartsWith("Transom") && !part.Contains("solid stern")) return dry;
+            if(weathered.TryGetValue(dry,out var wet)) return wet;
+            if(!wetOak) wetOak=Resources.Load<Shader>("WetOak");
+            wet=new Material(wetOak){name=dry.name};
+            wet.CopyPropertiesFromMaterial(dry);
+            return weathered[dry]=wet;
+        }
+
+        Material PaintShip(Material imported,bool gun,bool exposed)
         {
             var name = imported.name;
             if (!gun && Finish.Paint(exposed ? "Deck "+name : name) is Material finish) return finish;
@@ -728,6 +742,7 @@ namespace PirateGame
             wreckage?.Close();
             fleetWater?.Dispose();
             foreach (var paint in paints.Values) Destroy(paint);
+            foreach (var paint in weathered.Values) Destroy(paint);
             Destroy(ocean);
             Destroy(sky);
             foreach (var tile in water) Destroy(tile);

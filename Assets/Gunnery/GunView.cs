@@ -422,8 +422,8 @@ namespace PirateGame.Gunnery
             foreach (var mesh in model.GetComponentsInChildren<MeshRenderer>())
             {
                 var paints = mesh.sharedMaterials;
-                bool gun = ShipFinish.IsGun(mesh.name);
-                for (int i = 0; i < paints.Length; i++) paints[i] = view.ShipPaint(paints[i],gun);
+                string part=mesh.name;
+                for (int i = 0; i < paints.Length; i++) paints[i] = view.ShipPaint(paints[i],part);
                 mesh.sharedMaterials = paints;
                 if (mesh.name.StartsWith("Bower anchors") && session.Range.Moored(index))
                 {
