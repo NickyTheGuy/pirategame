@@ -42,8 +42,13 @@ namespace PirateGame
         static float Height(Vector3 point, float time, bool wind,float floor=float.NegativeInfinity)
         {
             var weather = SeaWind.Current;
-            return wind ? WindWaves.Height(point.x,point.z,time,weather.Swell,weather.Chop,floor)
-                : WindWaves.Swell(point.x,point.z,time,weather.Swell);
+            // At the muzzle and the six hull stations it is cheaper to
+            // evaluate the long waves here, one point at a time.
+            float y = 0;
+            foreach (var wave in Waves)
+                y += wave.w * Mathf.Sin(wave.x * point.x + wave.y * point.z + wave.z * time);
+            y *= weather.Swell;
+            return wind ? WindWaves.Height(point.x,point.z,time,y,weather.Chop,floor) : y;
         }
 
         // Spatial gradient and vertical speed of the same waves used by Rise.

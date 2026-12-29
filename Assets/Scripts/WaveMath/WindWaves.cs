@@ -93,16 +93,16 @@ namespace PirateGame
             {
                 var p=ports[i];
                 float floor=(float)((double)rise+p.y-level-.71f);
-                float wave=Height(p.x,p.z,time,swell,chop,floor);
+                float y=Swell(p.x,p.z,time,swell);
+                float wave=Height(p.x,p.z,time,y,chop,floor);
                 rise=Mathf.Max(rise,(float)((double)level+wave+.71f-p.y));
             }
             return rise;
         }
 
         [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.High)]
-        internal static float Height(float x,float z,float time,float swell,float chop,float floor)
+        internal static float Height(float x,float z,float time,float y,float chop,float floor)
         {
-            float y=Swell(x,z,time,swell);
             float h = 0;
             for (int i = 0; i < Wind.Length; i++)
             {
