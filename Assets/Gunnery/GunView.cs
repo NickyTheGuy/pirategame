@@ -524,7 +524,7 @@ namespace PirateGame.Gunnery
 
         void DrawTargets()
         {
-            deckView.WatchModels.Clear();
+            deckView.BeginWatchFrame();
             var sea = session.Sea;
             var cameraPosition = eyes.transform.position;
             var cameraForward = eyes.transform.forward;
@@ -653,8 +653,13 @@ namespace PirateGame.Gunnery
                     float sizeRangeSq = offset.sqrMagnitude * scale * scale;
                     bool behind = Vector3.Dot(offset,forward) < -4 && offset.sqrMagnitude > 8*8;
                     int poseHz = behind || sizeRangeSq > 62*62 ? 12 : sizeRangeSq > 30*30 ? 20 : 0;
+                    // A settled guard outside both views can share the distant
+                    // idle cadence. Shots and weapon changes still interrupt it.
+                    bool offscreen=offset.sqrMagnitude>8*8 && deckView.StillOutside(model);
+                    if(offscreen) poseHz=12;
+                    else if(model.Wardrobe.Hidden) poseHz=0; // First frame back in sight.
                     if(model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
-                        hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions,poseHz))
+                        hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions,poseHz,offscreen))
                         model.Wardrobe.Resolve();
                     var held=model.GunDrawn ? model.DeckGun : null;
                     if(hand.FiredAt>0 && held && !returning && sea.Time-hand.FiredAt<.5f)

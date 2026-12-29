@@ -10,6 +10,8 @@ namespace PirateGame.Shipwright
         SkinnedMeshRenderer Surface => uniform ? uniform.clothing : pirate ? pirate.Clothes.Surface : body;
         ShotWound stain;
         ShotWound cutA,cutB,cutC;
+        int firstCut,secondCut,thirdCut;
+        bool showingCuts;
         BulletMark struck;
         internal bool Wounded => stain && stain.gameObject.activeSelf && stain.Ready;
         internal int VisibleCuts => (cutA && cutA.Visible ? 1 : 0)+(cutB && cutB.Visible ? 1 : 0)+
@@ -40,6 +42,15 @@ namespace PirateGame.Shipwright
 
         internal void ShowCuts(in PatrolRange.BladeWounds cuts,bool show)
         {
+            // Most of the watch has no new wounds this frame. Check all
+            // three identities since the last slot can be overwritten.
+            static int Key(PatrolRange.BladeMark mark) => mark.Line.Key | ((int)mark.Stroke<<24);
+            int a=Key(cuts.First),b=Key(cuts.Second),c=Key(cuts.Third);
+            if(firstCut==a && secondCut==b && thirdCut==c && showingCuts==show) return;
+            firstCut=a;
+            secondCut=b;
+            thirdCut=c;
+            showingCuts=show;
             struck=cuts.Latest;
             Cut(ref cutA,cuts.First,show);
             Cut(ref cutB,cuts.Second,show);
@@ -189,11 +200,12 @@ namespace PirateGame.Shipwright
             var faces=scratch.faces;
             var local=Matrix4x4.Scale(root.localScale)*root.worldToLocalMatrix*source.transform.localToWorldMatrix;
             var projection=Quaternion.Inverse(Quaternion.LookRotation(mark.Outward));
+            var impact=mark.Centre;
             var points=scratch.points;
             float front=float.NegativeInfinity;
             for(int i=0;i<vertices.Count;i++)
             {
-                var point=projection*(local.MultiplyPoint3x4(vertices[i])-mark.Centre);
+                var point=projection*(local.MultiplyPoint3x4(vertices[i])-impact);
                 points[i]=point;
                 if(point.z>front) front=point.z;
             }

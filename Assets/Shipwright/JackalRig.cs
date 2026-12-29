@@ -262,6 +262,7 @@ namespace PirateGame.Shipwright
         internal CrewWardrobe Clothes => clothes;
         internal Dictionary<string,SkinnedMeshRenderer> Parts {get;private set;}
         bool outside;
+        internal bool Hidden => outside;
 
         // A patrol wardrobe owns these renderers. Keep the outfit, wounds,
         // animation and hand targets live even while the skin is out of frame.

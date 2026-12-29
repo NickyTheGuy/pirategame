@@ -67,7 +67,7 @@ namespace PirateGame.Shipwright
         void BeginWatchPose(Item item)
         {
             if(item==Item.Empty) { StandDown(); return; }
-            if(musket) stock.gameObject.SetActive(true);
+            if(musket && !stock.gameObject.activeSelf) stock.gameObject.SetActive(true);
         }
 
         void WatchPose(Item item,TaskAtSea task,float age,float since,float elevation,float kneel,float kick,float dt)
@@ -127,10 +127,14 @@ namespace PirateGame.Shipwright
                 chest.Turn(turn.x,turn.y,turn.z);
                 neck.Turn(-4,-turn.y*.85f);
                 // Start the hilt at the same anatomical wrist as the returned pistol.
-                var down=low*HandShape.Pistol.turn*Quaternion.Inverse(HandShape.Load.turn);
-                var meet=belt+low*HandShape.Pistol.wrist-down*HandShape.Load.wrist;
-                blade.SetLocalPositionAndRotation(Vector3.Lerp(meet,point,raise),
-                    Quaternion.Slerp(down*Quaternion.Euler(-90,0,0),angle,raise));
+                if(raise>=1) blade.SetLocalPositionAndRotation(point,angle);
+                else
+                {
+                    var down=low*HandShape.Pistol.turn*Quaternion.Inverse(HandShape.Load.turn);
+                    var meet=belt+low*HandShape.Pistol.wrist-down*HandShape.Load.wrist;
+                    blade.SetLocalPositionAndRotation(Vector3.Lerp(meet,point,raise),
+                        Quaternion.Slerp(down*Quaternion.Euler(-90,0,0),angle,raise));
+                }
                 pirate.FreeArm(false);
                 return;
             }

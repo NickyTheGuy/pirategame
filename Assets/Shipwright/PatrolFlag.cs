@@ -108,11 +108,11 @@ namespace PirateGame.Shipwright
                 // This is the inner loop for every flag on both fleets.
                 // Compute one correction for both endpoints. Preserve the
                 // original correction order and half-pull on free links.
-                var delta=b-a;
-                float distance=delta.magnitude;
+                float x=b.x-a.x,y=b.y-a.y,z=b.z-a.z;
+                float distance=Mathf.Sqrt(x*x+y*y+z*z);
                 if (distance<.0001f) continue;
-                var pull=delta*(1-link.Length/distance);
-                float x=pull.x, y=pull.y, z=pull.z;
+                float pull=1-link.Length/distance;
+                x*=pull; y*=pull; z*=pull;
                 if (!link.Pinned)
                 {
                     x*=.5f; y*=.5f; z*=.5f;

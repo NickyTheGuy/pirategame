@@ -379,7 +379,7 @@ namespace PirateGame.Shipwright
         // Return false when we can reuse the last joint pose this frame.
         internal bool Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false,
             PatrolRange range=null,int ship=-1,Item weapon=Item.Empty,float firedAt=0,float elevation=0,float bladeSpace=0,bool react=true,
-            int poseHz=0)
+            int poseHz=0,bool offscreen=false)
         {
             if(target.Health.Dead)
             {
@@ -457,7 +457,9 @@ namespace PirateGame.Shipwright
             // attacks take the full pose path immediately at any distance.
             if(poseHz>0 && dt>0 && uniform && !transfer.Active && gettingUp<=0 && (firedAt<=0 || time-firedAt>.5f) &&
                !target.Reaction.Active && lastPose==target.Action && lastWeapon==weapon &&
-               target.Action is TaskAtSea.Ready or TaskAtSea.Walk or TaskAtSea.Guard or TaskAtSea.Circle or TaskAtSea.Surrender)
+               (target.Action is TaskAtSea.Ready or TaskAtSea.Walk or TaskAtSea.Guard or TaskAtSea.Circle or TaskAtSea.Surrender ||
+                (offscreen && time-target.ActionStart>.6f && ReloadPhase==0 &&
+                 target.Action is TaskAtSea.Block or TaskAtSea.Fence or TaskAtSea.Aim)))
             {
                 float phase=Mathf.Repeat(Recruit*.618034f,1);
                 if(Mathf.Floor(time*poseHz+phase)==Mathf.Floor((time-dt)*poseHz+phase) &&

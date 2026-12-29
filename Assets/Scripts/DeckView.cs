@@ -557,21 +557,63 @@ namespace PirateGame
         readonly StunBlur blur = new();
         Vignette edges;
 
-        // The sun can put an off-camera sailor's shadow on deck. Only reject
-        // a sphere when the entire shadow ray also stays outside one plane.
-        // The reflection uses a wider, oblique frustum of its own.
+        // A sailor behind the camera can still cast a shadow onto the deck.
+        // Clip the swept sphere against all planes along the same ray. The
+        // reflection has its own oblique frustum and never renders shadows.
         internal readonly List<PirateModel> WatchModels=new();
         readonly Plane[] eyePlanes=new Plane[6],waterPlanes=new Plane[6];
         Matrix4x4 watchView;
-        bool watchClipped;
+        bool watchClipped,steadyView;
+        Vector3 watchEye,watchSun,watchUp,watchForward;
+        float deepestReceiver,lightFall,shadowRange;
+        Quaternion watchLook;
+        float watchFov,watchAspect;
 
-        static bool Outside(Plane[] planes,Vector3 centre,Vector3 ray)
+        // Five metres covers bent limbs, a falling body and shadow filtering.
+        bool Outside(Plane[] planes,Vector3 centre,Vector3 ray,float margin=5)
         {
-            const float margin=5f; // Body, bent limbs, falling pose and shadow filtering.
+            float enter=0,leave=float.PositiveInfinity;
             foreach(var plane in planes)
-                if(plane.GetDistanceToPoint(centre)< -margin && Vector3.Dot(plane.normal,ray)<=0)
-                    return true;
-            return false;
+            {
+                float distance=plane.GetDistanceToPoint(centre)+margin;
+                float rate=Vector3.Dot(plane.normal,ray);
+                if(distance<0)
+                {
+                    if(rate<=0) return true;
+                    enter=Mathf.Max(enter,-distance/rate);
+                }
+                else if(rate<0) leave=Mathf.Min(leave,-distance/rate);
+                // For example, a shadow may drop through the lower edge
+                // long before it could cross a side of the view.
+                if(enter>leave) return true;
+            }
+            if(enter<=0) return false; // The sailor can be seen directly.
+            // Only the shadow could still enter the view. Its first
+            // possible contact must be above the submerged hulls and in
+            // reach of the active pipeline's last shadow cascade.
+            var first=centre+enter*ray;
+            if(lightFall>0 && Vector3.Dot(first,watchUp)<deepestReceiver-margin) return true;
+            return Vector3.Dot(watchForward,ray)>=0 &&
+                Vector3.Dot(first-watchEye,watchForward)>shadowRange+margin;
+        }
+
+        internal void BeginWatchFrame()
+        {
+            WatchModels.Clear();
+            steadyView=watchClipped && (viewer.position-watchEye).sqrMagnitude<.16f &&
+                Mathf.Abs(Quaternion.Dot(viewer.rotation,watchLook))>.99996f &&
+                viewCamera.fieldOfView==watchFov && viewCamera.aspect==watchAspect;
+        }
+
+        // Hold a settled stance only if the last complete view also ruled
+        // out shadows and reflections, with room for movement before the
+        // next camera draw. A turn, zoom or camera cut forces a fresh pose.
+        internal bool StillOutside(PirateModel model)
+        {
+            if(!steadyView || !model.Wardrobe.Hidden) return false;
+            var centre=model.Root.position+Vector3.up;
+            return Outside(eyePlanes,centre,watchSun,8) &&
+                (!reflection.Mirror || Outside(waterPlanes,centre,Vector3.zero,8));
         }
 
         void UpdateWatchVisibility()
@@ -581,12 +623,25 @@ namespace PirateGame
             GeometryUtility.CalculateFrustumPlanes(watchView,eyePlanes);
             bool reflected=reflection.Mirror;
             if(reflected) GeometryUtility.CalculateFrustumPlanes(reflection.Mirror,waterPlanes);
-            var sunlight=daylight.transform.forward;
+            watchEye=viewer.position;
+            watchLook=viewer.rotation;
+            watchFov=viewCamera.fieldOfView;
+            watchAspect=viewCamera.aspect;
+            watchSun=daylight.transform.forward;
+            watchForward=viewer.forward;
+            var sea=session.Sea;
+            watchUp=Quaternion.Inverse(sea.Rotation)*Vector3.up;
+            // This is below the full 14 m planking depth, including the
+            // bilge and storm troughs. Sky and distant seabed cast no deck shadows.
+            deepestReceiver=Ocean.Level-sea.Origin.y-16;
+            lightFall=-Vector3.Dot(watchSun,watchUp);
+            shadowRange=GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset active
+                ? active.shadowDistance : float.PositiveInfinity;
             watchClipped=false;
             foreach(var model in WatchModels)
             {
                 var centre=model.Root.position+Vector3.up;
-                bool hidden=Outside(eyePlanes,centre,sunlight) &&
+                bool hidden=Outside(eyePlanes,centre,watchSun) &&
                     (!reflected || Outside(waterPlanes,centre,Vector3.zero));
                 model.Wardrobe.OutsideView(hidden);
                 watchClipped|=hidden;
