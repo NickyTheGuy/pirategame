@@ -558,7 +558,8 @@ namespace PirateGame.Shipwright
             WorkGun(h,w,ref pose,battery,range,sea,gun,dt);
         }
 
-        static void WorkGun(Hand h,Worker w,ref WatchPose pose,GunBattery battery,PatrolRange range,Ocean.Frame sea,int gun,float dt)
+        static void WorkGun(Hand h,Worker w,ref WatchPose pose,GunBattery battery,PatrolRange range,Ocean.Frame sea,int gun,float dt,
+            IShotTarget trial=null)
         {
             ref var state = ref battery.Guns[gun];
             if (state.Owner == 0)
@@ -576,7 +577,7 @@ namespace PirateGame.Shipwright
             {
                 w.check = AimSeconds;
                 w.tracking = CrewAim.Find(battery, range, sea, gun, 0, out w.aim,
-                    state.Ready || state.Remaining < .45f ? w.forecast : null);
+                    state.Ready || state.Remaining < .45f ? w.forecast : null,trial);
             }
             if (!w.tracking) return;
 

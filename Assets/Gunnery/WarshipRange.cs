@@ -1,4 +1,6 @@
 using PirateGame.Shipwright;
+using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -19,9 +21,9 @@ namespace PirateGame.Gunnery
         internal int Orders(int slot,int generation)
         {
             int lane=slot/2;
-            return !deployed || Moored(slot) ? lane+1 :
-                commissions[lane][generation%commissions[lane].Length];
+            return !deployed || Moored(slot) ? lane+1 : Commission(lane,generation);
         }
+        static int Commission(int lane,int generation)=>commissions[lane][generation%commissions[lane].Length];
 
         internal static int Berth(int code)=>code<=3 ? 2*code-1 : 1+2*((code%10-1)/3);
         internal void Deploy(int code=0,bool bridge=false)
@@ -55,6 +57,77 @@ namespace PirateGame.Gunnery
         internal bool ClearDeckShot(int i,Vector3 point,Vector3 direction,float distance)=>
             !geometry.Raycast(point,direction,out _,distance,TargetLayers(i),QueryTriggerInteraction.Ignore);
 
+        // The next commission is fixed as soon as a ship founders. Use the
+        // sinking interval to load it, but attach no collider or visible hull
+        // until the normal clear-berth check or an authoritative snapshot.
+        sealed class Relief
+        {
+            internal readonly WarshipPlan plan;
+            internal readonly WarshipModel model;
+            NativeArray<EntityId> ids;
+            JobHandle bake;
+            internal Relief(WarshipPlan plan)
+            {
+                this.plan=plan;
+                model=new WarshipModel(plan.key);
+            }
+
+            internal void Advance()
+            {
+                if(ids.IsCreated || !model.Prepare())return;
+                int count=0;
+                foreach(var mesh in model.Probes)if(mesh)count++;
+                ids=new NativeArray<EntityId>(count,Allocator.Persistent);
+                int index=0;
+                foreach(var mesh in model.Probes)if(mesh)ids[index++]=mesh.GetEntityId();
+                bake=new CookMeshes {Meshes=ids}.Schedule(count,1);
+                JobHandle.ScheduleBatchedJobs();
+            }
+
+            internal void Release(bool keep)
+            {
+                if(ids.IsCreated)
+                {
+                    bake.Complete();
+                    ids.Dispose();
+                }
+                if(!keep)model.Dispose();
+            }
+        }
+
+        readonly Relief[] relief=new Relief[PatrolBrig.Count];
+        internal WarshipPlan Upcoming(int i)=>relief[i]?.plan;
+
+        void ClearRelief()
+        {
+            for(int i=1;i<relief.Length;i+=2)
+            {
+                relief[i]?.Release(false);
+                relief[i]=null;
+            }
+        }
+
+        internal void PrepareRelief(bool remote)
+        {
+            // Clients receive commissions in snapshots rather than Deploy.
+            // Predict assets only. Bind checks the actual plan on arrival.
+            if(!deployed && !(remote && (Ships[1]!=null || Ships[3]!=null || Ships[5]!=null)))return;
+            for(int i=1;i<Brigs.Length;i+=2)
+            {
+                ref var ship=ref Brigs[i];
+                if(relief[i]==null && float.IsPositiveInfinity(ship.FounderedAt))continue;
+                var plan=Moored(i) || float.IsPositiveInfinity(ship.FounderedAt) ? null :
+                    WarshipPlan.Get(Commission(i/2,ship.Generation+1));
+                if(plan==ship.Plan)plan=null;
+                if(relief[i]?.plan!=plan)
+                {
+                    relief[i]?.Release(false);
+                    relief[i]=plan==null ? null : new Relief(plan);
+                }
+                relief[i]?.Advance();
+            }
+        }
+
         void Retire(int i)
         {
             if(probes[i])
@@ -76,10 +149,13 @@ namespace PirateGame.Gunnery
         {
             var p=Brigs[i].Plan;
             if(p!=null && Ships[i]?.Root.name==p.key) return;
+            var ready=relief[i];
+            relief[i]=null;
+            ready?.Release(ready.plan==p);
             Retire(i);
             if(p==null) return;
-            var m=Ships[i]=new WarshipModel(p.key,WarshipModel.Unpack(WarshipModel.Source(p.key)),null);
-            m.Root.gameObject.SetActive(false);
+            var m=Ships[i]=ready?.plan==p ? ready.model : new WarshipModel(p.key);
+            m.Finish();
             var root=probes[i]=new GameObject(p.title+" firing surfaces"){layer=5+i/2};
             SceneManager.MoveGameObjectToScene(root,scene);
             for(int k=0;k<4;k++)
@@ -245,14 +321,16 @@ namespace PirateGame.Gunnery
             while(start<end)
             {
                 int k=openGun[start++];
-                if((Cell(k)-goal).sqrMagnitude<.27f*.27f){last=k;break;}
+                var here=Cell(k);
+                if((here-goal).sqrMagnitude<.27f*.27f){last=k;break;}
                 foreach(int step in Steps)
                 {
                     int j=k+step;
                     if(j<0 || j>=Cells || viaGun[j]!=-1 || Mathf.Abs(k%Width-j%Width)>1) continue;
-                    if(!plan.Floor(Cell(j),out float y,broken:broken) || Mathf.Abs(y-from.y)>.02f)
+                    var there=Cell(j);
+                    if(!plan.Floor(there,out float y,broken:broken) || Mathf.Abs(y-from.y)>.02f)
                     {viaGun[j]=-2;continue;}
-                    if(stores.Blocks(Cell(k),Cell(j),broken)) continue;
+                    if(stores.Blocks(here,there,broken)) continue;
                     viaGun[j]=k;
                     openGun[end++]=j;
                 }

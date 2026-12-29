@@ -18,6 +18,11 @@ Shader "PirateGame/Seascape"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "SeaNoise.hlsl"
+            TEXTURE2D(_Clouds);
+            SAMPLER(sampler_Clouds);
+            float4 _CloudOrigin; // deck origin minus drift, negative drift
+            static const float CloudHeight = 365;
+            static const float CloudPeriod = 2200;
             float4 _Waves[4], _WindBands[5], _Voyage, _Patch;
             float4 _SeaState; // swell, displacement detail, fine normals, strength
             float4 _Air;      // downwind XZ, gale excess, cap coverage
@@ -80,8 +85,14 @@ Shader "PirateGame/Seascape"
                     float2 xz = pos.xz + _Voyage.xy;
                     // Nearby vertices are 20 cm apart. Interpolate only the
                     // multi-metre flow here, keeping short wave normals per pixel.
-                    o.current = SeaCurrent(xz,_Voyage.z);
-                    o.swirl = Swirl(xz,_Voyage.z);
+                    float radius = length(pos.xz);
+                    // Past 34 m these are evaluated per pixel instead. Keep
+                    // one extra row for the transition at the grid boundary.
+                    UNITY_BRANCH if (radius < 36)
+                    {
+                        o.current = SeaCurrent(xz,_Voyage.z);
+                        o.swirl = Swirl(xz,_Voyage.z);
+                    }
                     float rise = 0;
                     [unroll] for (int i=0; i<4; i++)
                     {
@@ -96,15 +107,15 @@ Shader "PirateGame/Seascape"
                     // The same domain warp as Ocean.Height. Apply its chain rule
                     // to the slopes so the highlights stay attached to the lips.
                     float2 bend = float2(1.21,-.86);
-                    float radius = length(pos.xz);
                     float3 h = 0;
                     [unroll] for (int j=0; j<5; j++)
                     {
+                        float reach = 138 - j*25;
+                        UNITY_BRANCH if (radius >= reach) continue;
                         float4 band = _WindBands[j];
                         float2 drift = float2(_Voyage.z*band.z + 3.73*j,8.13*j+.49);
                         uint seed = (uint)(j+1)*0x9e3779b9u;
                         float3 layer = WindProfile(SeaBand(xz + bend*h.x,band.xy,.58,drift,seed),j)*band.w;
-                        float reach = 138 - j*25;
                         layer *= 1-smoothstep(reach*.57,reach,radius);
                         layer.yz += h.yz*dot(layer.yz,bend);
                         h += layer;
@@ -134,18 +145,38 @@ Shader "PirateGame/Seascape"
                 return o;
             }
 
-            float hash(float2 p)
+            float3 DaySky(float3 d, float sun, float3 haze)
             {
-                float3 q = frac(p.xyx * .1031);
-                q += dot(q, q.yzx + 33.33);
-                return frac((q.x+q.y)*q.z);
-            }
-            float noise(float2 p)
-            {
-                float2 i = floor(p), f = frac(p);
-                f = f*f*(3-2*f);
-                return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),
-                            lerp(hash(i+float2(0,1)),hash(i+1),f.x), f.y);
+                float elevation = saturate(d.y);
+                float3 eye = mul((float3x3)_ToSea,_WorldSpaceCameraPos);
+                float2 origin = (_CloudOrigin.xy + eye.xz) / CloudPeriod;
+                // Bend the apparent layers into the haze. No singularity or
+                // rapidly repeating pattern where the ray meets the horizon.
+                float2 ray = d.xz * (CloudHeight / CloudPeriod) / sqrt(elevation*elevation+.009);
+                float2 uv = origin + ray;
+                float3 bank = SAMPLE_TEXTURE2D(_Clouds,sampler_Clouds,uv).rgb;
+                float3 tower = SAMPLE_TEXTURE2D(_Clouds,sampler_Clouds,uv + ray*.24).rgb;
+                float3 veil = SAMPLE_TEXTURE2D(_Clouds,sampler_Clouds,
+                    origin*.63 + ray*float2(.63,1.22) + .31).rgb;
+                float3 sky = lerp(float3(.073,.46,.85),float3(.009,.135,.44),smoothstep(.04,.86,elevation));
+                float glow = pow(sun,12);
+                sky += float3(.92,.63,.32)*(.48*glow+.62*pow(sun,100));
+                sky = lerp(sky,float3(.87,.92,1),.30*smoothstep(.46,.76,veil.r+.19*veil.b));
+
+                // A finer octave breaks up the belly of a large bank. Shape
+                // the sunward edges using the baked thickness toward the sun.
+                float3 detail = SAMPLE_TEXTURE2D(_Clouds,sampler_Clouds,uv*3.6).rgb;
+                float mass = bank.r + .075*(bank.b-.5) + .095*(detail.r-.5);
+                float base = smoothstep(.43,.63,mass);
+                float top = smoothstep(.55,.75,tower.r+.07*(tower.b-.5));
+                float shade = .53*bank.g + .27*mass + .20*detail.g;
+                float silver = saturate(1.25 - 1.21*shade + .23*(bank.b-.5) + .31*(detail.r-detail.g));
+                float3 cloud = lerp(float3(.22,.33,.55),float3(1.36,1.28,1.19),silver*silver);
+                float3 cap = lerp(float3(.57,.69,.90),float3(1.69,1.54,1.30),
+                                  saturate(1.36 - 1.29*tower.g + .34*(tower.b-.5)));
+                sky = lerp(lerp(sky,cap,top),cloud,base);
+                sky += float3(1,.78,.44) * (glow*.30 + 3.3*smoothstep(.99935,.99984,sun)*(1-.8*base));
+                return lerp(haze,sky,smoothstep(0,.30,elevation)*.67 + .33*smoothstep(0,.095,elevation));
             }
 
             // In light air, long low folds carry patches of much shorter ripples.
@@ -269,18 +300,12 @@ Shader "PirateGame/Seascape"
             half4 Frag(Varyings input) : SV_Target
             {
                 float3 d = normalize(mul((float3x3)_ToSea,input.ray));
-                float3 haze = float3(.72,.89,.91);
+                float3 haze = float3(.68,.86,.91);
                 float3 light = normalize(mul((float3x3)_ToSea,_MainLightPosition.xyz));
                 float sun = saturate(dot(d,light));
                 #if !defined(JACKAL_WATER)
                 {
-                    if (d.y <= 0) return half4(haze,1);
-                    float3 sky = lerp(haze, float3(.045,.39,.78), saturate(pow(abs(d.y),.58)*1.4));
-                    float2 uv = d.xz / (d.y+.045) + _Time.y*.01;
-                    float cloud = noise(uv*.7) + .42*noise(uv*1.9) + .18*noise(uv*4.8);
-                    sky = lerp(sky, float3(1,.96,.84), smoothstep(.88,1.06,cloud)*smoothstep(.01,.15,d.y));
-                    sky += float3(1,.78,.42)*(pow(sun,32)*.53+smoothstep(.9987,.999,sun)*3);
-                    return half4(sky,1);
+                    return half4(DaySky(d,sun,haze),1);
                 }
 
                 #else
@@ -332,7 +357,7 @@ Shader "PirateGame/Seascape"
                 // The last strip spans kilometres in the archipelago. Finish
                 // the transition before a single triangle stretches a crest
                 // into a long, straight stripe all the way to the horizon.
-                float farMix = _Archipelago * smoothstep(118,265,dist);
+                float farMix = smoothstep(105,205,dist);
                 float footprint = max(length(ddx(p)),length(ddy(p)));
                 float3 offshore = 0;
                 float fog = _Survey>.5 ? smoothstep(3200,36500,dist) : smoothstep(180,7300,dist);
@@ -340,27 +365,38 @@ Shader "PirateGame/Seascape"
                 float2 location = _ChartBasis.xy + float2(dot(basis,p),dot(float2(-basis.y,basis.x),p));
                 float2 chartUV = location / float2(48000,32000);
                 float2 track = WakeAt(p);
+                // Project the same bank along the sun direction. A wider
+                // footprint softens the penumbra and suppresses horizon shimmer.
+                float2 sunUV = (p + _CloudOrigin.zw + light.xz*(CloudHeight/max(.2,light.y))) / CloudPeriod;
+                float cover = SAMPLE_TEXTURE2D_LOD(_Clouds,sampler_Clouds,sunUV,
+                                                   max(2.6,log2(max(1,footprint*.24)))).r;
+                float sunlight = 1 - .36*smoothstep(.43,.68,cover);
+                if (_Archipelago < .5) fog = smoothstep(105,265,dist);
                 float depth = 51;
                 if (_Archipelago>.5)
                     depth = SAMPLE_TEXTURE2D(_Sounding,sampler_Sounding,float2(chartUV.x,1-chartUV.y)).r * 51;
                 UNITY_BRANCH if (farMix>0)
                 {
-                    offshore = Offshore(p,depth,footprint,d,light);
+                    offshore = Offshore(p,depth,footprint,d,light)*sunlight;
                     if (farMix>=1) return half4(lerp(OldWake(offshore,p,t,footprint,track),haze,fog),1);
                 }
                 float2 uv = .5 + (p - _Patch.xy) * _Patch.z;
-                float4 wash = SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv,0);
                 float influence = patchWeight(uv) * step(.00001,_Patch.z);
-                float compression = rsqrt(1+wash.x*wash.x/(.24*.24));
-                wash *= influence;
-                float2 dx = float2(_Patch.w,0);
-                float2 tilt = float2(
-                    SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+dx,0).r - SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv-dx,0).r,
-                    SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+dx.yx,0).r - SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv-dx.yx,0).r);
-                // Differentiate the smooth height limit too. Carrying the
-                // raw slope over a flattened lip left a dark line at the tail.
-                tilt *= .5 * _Patch.z / max(_Patch.w,.0001);
-                tilt *= influence * compression * compression * compression;
+                float4 wash = 0;
+                float2 tilt = 0;
+                UNITY_BRANCH if (influence > 0)
+                {
+                    wash = SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv,0);
+                    float compression = rsqrt(1+wash.x*wash.x/(.24*.24));
+                    wash *= influence;
+                    float2 dx = float2(_Patch.w,0);
+                    tilt = float2(
+                        SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+dx,0).r - SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv-dx,0).r,
+                        SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+dx.yx,0).r - SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv-dx.yx,0).r);
+                    // Differentiate the smooth height limit too.
+                    tilt *= .5 * _Patch.z / max(_Patch.w,.0001);
+                    tilt *= influence * compression * compression * compression;
+                }
 
                 float3 current = input.current;
                 float2 swirl = input.swirl;
@@ -391,7 +427,9 @@ Shader "PirateGame/Seascape"
                 // Short wind chop and the finest glints have independent
                 // directions, phases and envelopes.
                 float3 chop = SeaSimplex(warped*2.18 + float2(-.84,1.37)*t,0x3810c19bu);
-                float3 grain = SeaBand(warped+.025*chop.x,float2(7.12,6.39),.62,float2(4.56*t,1.2),0xc57bef49u);
+                float3 grain = 0;
+                UNITY_BRANCH if (pixel < .09)
+                    grain = SeaBand(warped+.025*chop.x,float2(7.12,6.39),.62,float2(4.56*t,1.2),0xc57bef49u);
                 wavelet *= 1 - smoothstep(.13,.38,pixel);
                 chop *= 1 - smoothstep(.066,.19,pixel);
                 grain *= 1 - smoothstep(.019,.09,pixel);
@@ -431,7 +469,7 @@ Shader "PirateGame/Seascape"
                 float openSky = smoothstep(-.07-.17*blur,.105+.14*blur,ray.y);
                 float sheen = (.035 + .965*pow(1-facing,5)) * openSky;
                 float shadow = MainLightRealtimeShadow(TransformWorldToShadowCoord(local));
-                shadow = lerp(shadow,1,GetMainLightShadowFade(local));
+                shadow = lerp(shadow,1,GetMainLightShadowFade(local)) * sunlight;
                 float lit = dot(n,light) - light.y;
                 float face = smoothstep(-.36,.31,lit);
                 float scatter = saturate(.26 + .052*input.sea.z + .38*ridges
@@ -554,7 +592,7 @@ Shader "PirateGame/Seascape"
                     sea = lerp(sea,float3(.05,.59,.53),.55*(1-smoothstep(2,20,depth)));
                 }
                 sea = OldWake(lerp(sea,offshore,farMix),p,t,footprint,track);
-                return half4(lerp(sea,haze,(_Archipelago > .5 ? fog : smoothstep(105,265,dist))),1);
+                return half4(lerp(sea,haze,fog),1);
                 #endif
             }
             ENDHLSL

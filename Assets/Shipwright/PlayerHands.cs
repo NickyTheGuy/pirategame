@@ -116,6 +116,8 @@ namespace PirateGame.Shipwright
         readonly Quaternion[] open=new Quaternion[15];
         readonly Quaternion[] pistol,musket,carry,load;
         bool atRest;
+        bool held;
+        HandHold last;
 
         internal PlayerHand(Dictionary<string,Transform> rig,string side)
         {
@@ -158,6 +160,7 @@ namespace PirateGame.Shipwright
 
         internal void Relax()
         {
+            held=false;
             if(atRest) return;
             for(int i=0;i<bones.Length;i++) bones[i].localRotation=relaxed[i];
             atRest=true;
@@ -165,13 +168,27 @@ namespace PirateGame.Shipwright
 
         internal void Open(float amount)
         {
+            held=false;
             for(int i=0;i<bones.Length;i++)
                 bones[i].localRotation=Quaternion.Slerp(relaxed[i],open[i],amount);
             atRest=false;
         }
 
-        internal void Close(HandHold hold)
+        internal void Close(HandHold hold,bool watch)
         {
+            // Only the navy rig gives these joints exclusively to PlayerHand.
+            // Its wrist follows the weapon every frame, even during a steady grip.
+            if(watch)
+            {
+                var a=hold.action;
+                if(held && last.shape==hold.shape && last.action.form==a.form &&
+                    last.open==hold.open && last.pull==hold.pull && last.load==hold.load &&
+                    last.pinch==hold.pinch && last.cradle==hold.cradle &&
+                    last.action.pressure==a.pressure && last.action.hook==a.hook &&
+                    last.action.spread==a.spread && last.action.pinch==a.pinch)return;
+                last=hold;
+                held=true;
+            }
             if(hold.action.form!=Grasp.None) { Articulate(hold); return; }
             var grip=hold.shape==HandShape.Pistol ? pistol : hold.shape==HandShape.Carry ? carry : musket;
             for(int i=0;i<bones.Length;i++)

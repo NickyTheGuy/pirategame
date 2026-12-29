@@ -1,6 +1,8 @@
 using System;
+using System.Collections;
 using System.IO;
 using System.IO.Compression;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -34,7 +36,7 @@ namespace PirateGame.Shipwright
             }
         }
         readonly Material paint;
-        readonly Texture2DArray timber;
+        Texture2DArray timber;
         readonly int full, reduced;
         bool distant;
 
@@ -59,7 +61,30 @@ namespace PirateGame.Shipwright
             return bytes;
         }
 
-        internal DockModel(string name,byte[] data,Transform parent,string key,bool collisionOnly=false)
+        // Decode the display hull and its vertex bindings together off the
+        // main thread. Both source assets are read on the Unity thread.
+        internal static Task<(byte[] data,FleetRig rig)> DecodeDisplay(string key)
+        {
+            var compressed=Source(key);
+            string path="Dock/Rig/"+key;
+            var edits=FleetRig.Source(path);
+            return Task.Run(()=>
+            {
+                var data=Unpack(compressed);
+                return (data,new FleetRig(path,edits,data,BitConverter.ToInt32(data,0)));
+            });
+        }
+
+        IEnumerator uploading;
+        internal bool Prepare()
+        {
+            if(uploading==null) return true;
+            if(uploading.MoveNext()) return false;
+            uploading=null;
+            return true;
+        }
+
+        internal DockModel(string name,byte[] data,Transform parent,string key,bool collisionOnly=false,FleetRig prepared=null)
         {
             using var stream=new BinaryReader(new MemoryStream(data));
             int count=stream.ReadInt32();
@@ -78,14 +103,40 @@ namespace PirateGame.Shipwright
             }
             mesh=new Mesh {name=name};
             paint=new Material(Resources.Load<Shader>("Dock/Woodwork"));
-            Rig=new FleetRig("Dock/Rig/"+key,paint,mesh,data,count);
+            Rig=prepared ?? new FleetRig("Dock/Rig/"+key,FleetRig.Source("Dock/Rig/"+key),data,count);
+            Root=new GameObject(name).transform;
+            Root.SetParent(parent,false);
+            uploading=Upload(data,count,width,layers,name);
+            if(prepared!=null)
+            {
+                Root.gameObject.SetActive(false);
+                return;
+            }
+            // Player ships need the whole deck, guns and probes immediately.
+            while(!Prepare()){}
+            if(reduced!=0) return;
+            mesh.UploadMeshData(true);
+            stream.BaseStream.Position=start+count*20+full*4+width*width*4*layers;
+            Probes=ReadProbes(stream,name);
+        }
+
+        IEnumerator Upload(byte[] data,int count,int width,int layers,string name)
+        {
+            int start=24;
+            Rig.Bind(paint,mesh,data,null);
+            // On smaller ships the two buffers fit into one frame together.
+            bool large=count>300000;
+            if(large) yield return null;
             start+=count*20;
             mesh.SetIndexBufferParams(full+reduced,IndexFormat.UInt32);
             mesh.SetIndexBufferData(data,start,0,(full+reduced)*4);
+            yield return null;
             start+=(full+reduced)*4;
             mesh.subMeshCount=1;
             mesh.SetSubMesh(0,new SubMeshDescriptor(0,full));
+            if(large) yield return null;
             mesh.RecalculateBounds();
+            yield return null;
             timber=new Texture2DArray(width,width,layers,TextureFormat.RGBA32,true,false)
                 {name=name,anisoLevel=4,wrapMode=TextureWrapMode.Repeat};
             for(int j=0;j<layers;j++)
@@ -93,16 +144,11 @@ namespace PirateGame.Shipwright
                 timber.SetPixelData(data,0,j,start);
                 start+=width*width*4;
             }
+            yield return null;
             timber.Apply(true,true);
             paint.SetTexture("_Cloth",timber);
-            Root=new GameObject(name).transform;
-            Root.SetParent(parent,false);
             Root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
             Root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paint;
-            if(reduced!=0) return;
-            mesh.UploadMeshData(true);
-            stream.BaseStream.Position=start;
-            Probes=ReadProbes(stream,name);
         }
 
         static Mesh[] ReadProbes(BinaryReader stream,string name)
@@ -135,6 +181,7 @@ namespace PirateGame.Shipwright
 
         public void Dispose()
         {
+            uploading=null;
             if(Root)
             {
                 Root.gameObject.SetActive(false);

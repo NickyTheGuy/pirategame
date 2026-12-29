@@ -13,36 +13,48 @@ public sealed class GarmentFlex : MonoBehaviour {
     MasterBendDriver bends;
     // This driver owns the FlexL / FlexR channels. Group them by bend
     // angle so unchanged stops need no renderer calls.
-    readonly List<(SkinnedMeshRenderer render,int index)>[,] keys=new List<(SkinnedMeshRenderer,int)>[2,7];
+    readonly List<int[]> channels=new();
     readonly List<SkinnedMeshRenderer> garments=new();
+    readonly List<int> worn=new();
     readonly List<Mesh> lastMesh=new();
+    bool dirty=true;
     readonly float[,] values=new float[2,7];
+    readonly Quaternion[] previous=new Quaternion[2];
     void Awake(){
         bends=GetComponent<MasterBendDriver>();
         foreach(var r in GetComponentsInChildren<SkinnedMeshRenderer>(true)){
-            var m=r.sharedMesh;bool flex=false;
+            var m=r.sharedMesh;int[] map=null;
             for(int side=0;side<2;side++){
                 string prefix=side==0?"FlexL":"FlexR";
                 for(int i=1;i<stops.Length;i++){
                     int k=m.GetBlendShapeIndex(prefix+(int)stops[i]);
                     if(k<0)continue;
-                    (keys[side,i]??=new()).Add((r,k));
-                    flex=true;
+                    // Zero denotes an absent channel, including on one-sided items.
+                    (map??=new int[2*stops.Length])[side*stops.Length+i]=k+1;
                 }
             }
-            if(!flex)continue;
+            if(map==null)continue;
+            channels.Add(map);
             garments.Add(r);
             lastMesh.Add(null);
             GarmentCount++;
         }
     }
-    void OnEnable(){
-        for(int i=0;i<garments.Count;i++)lastMesh[i]=null;
-    }
+    void OnEnable()=>OutfitChanged();
+    internal void OutfitChanged()=>dirty=true;
     void LateUpdate(){
-        // Wardrobe changes and near/far mesh swaps can reset weights.
-        bool refresh=false;
-        for(int i=0;i<garments.Count;i++){
+        // Keep the catalogue for a future outfit, but only animate worn pieces.
+        // Reapply every channel on equip, including zeroes from a previous pose.
+        bool refresh=dirty;
+        if(dirty){
+            worn.Clear();
+            for(int i=0;i<garments.Count;i++)
+                if(garments[i].enabled)worn.Add(i);
+            dirty=false;
+        }
+        LastFrame=Time.frameCount;
+        if(worn.Count==0)return;
+        foreach(int i in worn){
             var current=garments[i].sharedMesh;
             if(current==lastMesh[i])continue;
             lastMesh[i]=current;
@@ -50,21 +62,24 @@ public sealed class GarmentFlex : MonoBehaviour {
         }
         for(int side=0;side<2;side++){
             var j=bends.Joints[side*6];
-            float angle=Quaternion.Angle(j.SourceBind,j.Source.localRotation);
+            var rotation=j.Source.localRotation;
+            if(!refresh && rotation.Equals(previous[side]))continue;
+            previous[side]=rotation;
+            float angle=Quaternion.Angle(j.SourceBind,rotation);
             for(int i=1;i<stops.Length;i++){
                 float t=Mathf.InverseLerp(stops[i-1],stops[i],angle);
                 if(i+1<stops.Length)t=Mathf.Min(t,1f-Mathf.InverseLerp(stops[i],stops[i+1],angle));
                 float weight=t*100f;
                 if(!refresh && values[side,i]==weight)continue;
                 values[side,i]=weight;
-                var group=keys[side,i];
-                if(group==null)continue;
-                foreach(var k in group)
-                    if(Mathf.Abs(k.render.GetBlendShapeWeight(k.index)-weight)>.0001f)
-                        k.render.SetBlendShapeWeight(k.index,weight);
+                foreach(int item in worn){
+                    int index=channels[item][side*stops.Length+i]-1;
+                    var render=garments[item];
+                    if(index>=0 && Mathf.Abs(render.GetBlendShapeWeight(index)-weight)>.0001f)
+                        render.SetBlendShapeWeight(index,weight);
+                }
             }
         }
-        LastFrame=Time.frameCount;
     }
 }
 

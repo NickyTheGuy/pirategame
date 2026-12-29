@@ -46,12 +46,13 @@ namespace PirateGame.Shipwright
             internal Material[] paint;
             internal float thickness;
 
-            internal bool NeedsCut(List<Break> breaks)
+            internal bool NeedsCut(List<Break> breaks,out int start)
             {
                 // Only rebuild panels in reach of a changed impact. In
                 // particular, a single hit never recooks an existing bore.
                 int count=0;
                 bool changed=false;
+                start=cut && visible ? applied.Count : 0;
                 foreach (var hole in breaks)
                 {
                     if (solid && !hole.open || bounds.SqrDistance(hole.point)>1) continue;
@@ -63,13 +64,18 @@ namespace PirateGame.Shipwright
                     else
                     {
                         var old=applied[count];
-                        changed |= !old.point.Equals(hole.point) || !old.axes.Equals(hole.axes) ||
-                            old.seed!=hole.seed || old.open!=hole.open || old.size!=hole.size;
+                        if(!old.point.Equals(hole.point) || !old.axes.Equals(hole.axes) ||
+                            old.seed!=hole.seed || old.open!=hole.open || old.size!=hole.size)
+                        {
+                            start=0;
+                            changed=true;
+                        }
                         applied[count]=hole;
                     }
                     count++;
                 }
                 if (count==applied.Count) return changed;
+                start=0;
                 applied.RemoveRange(count,applied.Count-count);
                 return true;
             }
@@ -169,10 +175,14 @@ namespace PirateGame.Shipwright
         {
             foreach (var panel in panels)
             {
-                if (!panel.NeedsCut(damage)) continue;
-                bool modified = false;
-                if (panel.applied.Count>0) cutter.Read(panel.original, panel.toDeck, panel.thickness, panel.visible);
-                foreach (var hole in panel.applied) modified |= cutter.Carve(hole);
+                if (!panel.NeedsCut(damage,out int start)) continue;
+                // Successive impacts can continue from the exact previous mesh.
+                // A repair, changed bore, reset or physics panel replays from source.
+                bool resume=start>0;
+                bool modified=resume;
+                if (panel.applied.Count>0) cutter.Read(resume ? panel.cut : panel.original,
+                    panel.toDeck, panel.thickness, panel.visible, resume);
+                for(int i=start;i<panel.applied.Count;i++) modified |= cutter.Carve(panel.applied[i]);
                 if (!modified && !panel.cut) continue;
                 if (panel.solid) panel.solid.sharedMesh = null;
                 if (modified)

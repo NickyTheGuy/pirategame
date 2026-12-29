@@ -7,7 +7,10 @@ using UnityEngine;
 /// Render-side adapter. Feed only server-approved equipped cosmetics. Never scans a backpack.
 [DisallowMultipleComponent]
 public sealed class CrewWardrobe : MonoBehaviour {
-    [Serializable] public sealed class Piece { public string id,slot,socket; public int mask,bundle,triangles; public string[] materials; }
+    [Serializable] public sealed class Piece {
+        public string id,slot,socket; public int mask,bundle,triangles; public string[] materials;
+        internal Piece Copy()=>(Piece)MemberwiseClone();
+    }
     [Serializable] public sealed class Look { public string id; public bool female,study; public string[] items; }
     [Serializable] public sealed class Dye { public string id,color; public bool metal; }
     [Serializable] public sealed class Identity { public string id,hair,beard; public bool female; }
@@ -52,13 +55,29 @@ public sealed class CrewWardrobe : MonoBehaviour {
     SkinnedMeshRenderer skin;
     Mesh original,covered;
     // Many sailors share the same imported body. Validate its masks once,
-    // then reuse only index data. Each renderer owns its private skin mesh.
+    // then share index data. Uniforms can also share a read-only masked mesh.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh,Topology> topologies=new();
     Topology visibility;
+    Topology uniformSkin;
 
     sealed class Topology {
         readonly int[] indices,zones,foundation;
         readonly Dictionary<(int mask,int layer),int[]> cuts=new();
+        readonly Dictionary<(int mask,int layer),Mesh> uniforms=new();
+        internal int wearers;
+
+        internal Mesh Uniform(Mesh original,int mask,int layer){
+            if(uniforms.TryGetValue((mask,layer),out var mesh))return mesh;
+            mesh=Instantiate(original);
+            mesh.name="Patrol skin";
+            mesh.SetTriangles(Faces(mask,layer),0,false);
+            return uniforms[(mask,layer)]=mesh;
+        }
+        internal void Release(){
+            if(--wearers!=0)return;
+            foreach(var skin in uniforms.Values)Destroy(skin);
+            uniforms.Clear();
+        }
 
         internal Topology(Mesh original){
             indices=original.triangles;zones=original.uv2.Select(p=>Mathf.RoundToInt(p.x*256)).ToArray();
@@ -116,8 +135,34 @@ public sealed class CrewWardrobe : MonoBehaviour {
         }
     }
     static readonly string[] lining={"Linen-Rolled","Linen-Cropped","Surgery-Waistcoat","Verdant"};
+    // Only the patrol template issues a single uniform. Keep every hairstyle
+    // and beard, but don't clone the player's unequipped inventory per guard.
+    string uniformPiece;
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextAsset,Catalog> catalogues=new();
+    Catalog Catalogue()=>catalogues.GetValue(source,s=>JsonUtility.FromJson<Catalog>(s.text));
+    bool Issued(Piece p)=>p.id==uniformPiece || p.slot=="Hair" || p.slot=="FacialHair";
+
+    internal void PrepareUniform(string id){
+        uniformPiece=id;
+        var omit=new HashSet<string>(Catalogue().items.Where(p=>!Issued(p)).Select(p=>p.id));
+        foreach(var r in GetComponentsInChildren<SkinnedMeshRenderer>(true)){
+            if(!omit.Contains(r.name))continue;
+            // Detach immediately so even the first clone has the smaller hierarchy.
+            r.transform.SetParent(transform.parent,false);
+            Destroy(r.gameObject);
+        }
+    }
+
+    internal void UseUniform(CrewWardrobe template)=>uniformPiece=template.uniformPiece;
+
     void Awake(){
-        Library=JsonUtility.FromJson<Catalog>(source.text);
+        if(string.IsNullOrEmpty(uniformPiece)) Library=JsonUtility.FromJson<Catalog>(source.text);
+        else {
+            var book=Catalogue();
+            // EnemyOutfit writes the mask and slot on its own uniform.
+            Library=new Catalog {identities=book.identities,dyes=book.dyes,looks=book.looks,
+                items=book.items.Where(Issued).Select(p=>p.Copy()).ToArray()};
+        }
         meshes=GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(x=>x.name);
         byId=Library.items.ToDictionary(x=>x.id);
         shapes=meshes.ToDictionary(x=>x.Key,x=>x.Value.sharedMesh.GetBlendShapeIndex("FemaleFit"));
@@ -125,7 +170,12 @@ public sealed class CrewWardrobe : MonoBehaviour {
         skin=meshes["Body"]; original=skin.sharedMesh;
         if(original.subMeshCount!=1)throw new InvalidOperationException("Expected one source skin");
         visibility=Application.isPlaying ? topologies.GetValue(original,m=>new Topology(m)) : new Topology(original);
-        covered=Instantiate(original);covered.name="02U private visibility";skin.sharedMesh=covered;
+        if(!string.IsNullOrEmpty(uniformPiece)){
+            uniformSkin=visibility;
+            uniformSkin.wearers++;
+        }else{
+            covered=Instantiate(original);covered.name="02U private visibility";skin.sharedMesh=covered;
+        }
         if(!string.IsNullOrEmpty(defaultIdentity))SelectIdentity(defaultIdentity);
         if(!string.IsNullOrEmpty(defaultLook))Preset(defaultLook);
         else UnequipAll();
@@ -152,18 +202,29 @@ public sealed class CrewWardrobe : MonoBehaviour {
         if(!float.IsFinite(fit))throw new ArgumentOutOfRangeException(nameof(fit));
         Fit=Mathf.Clamp01(fit);
         foreach(var q in meshes)q.Value.SetBlendShapeWeight(shapes[q.Key],100*Fit);
+        ApplyPortrait();
+        skin.sharedMaterial=portrait>=0?portraits[portrait]:Fit>=.5f?femaleSkin:maleSkin;
+        Refresh();
+    }
+    void ApplyPortrait(){
         for(int i=0;i<Library.identities.Length;i++){
             var j=original.GetBlendShapeIndex("Face_"+Library.identities[i].id);
             skin.SetBlendShapeWeight(j,portrait==i?100:0);
         }
-        skin.sharedMaterial=portrait>=0?portraits[portrait]:Fit>=.5f?femaleSkin:maleSkin;
-        Refresh();
     }
     // Long coats normally hide the skin under the cuff. The rehearsal
     // gathers those sleeves when a wrist bends. Keep the original skin
     // beneath the moving hem, including the far side of a rolled wrist.
     internal void AllowGatheredSleeves(){
         // The rehearsal adjusts just this actor's mask.
+        if(uniformSkin!=null){
+            covered=Instantiate(original);
+            skin.sharedMesh=covered;
+            skin.SetBlendShapeWeight(shapes["Body"],100*Fit);
+            ApplyPortrait();
+            uniformSkin.Release();
+            uniformSkin=null;
+        }
         visibility=visibility.ForSleeves();
         var bones=skin.bones;
         var bind=original.bindposes;
@@ -194,16 +255,23 @@ public sealed class CrewWardrobe : MonoBehaviour {
                 }
             }
         }
-        TuckInnerLayers();
+        if(string.IsNullOrEmpty(uniformPiece))TuckInnerLayers();
         meshes["Underlayer"].enabled=(mask&16)==0;
         meshes["BaseTop"].enabled=Fit>0 && (mask&1)==0;
+        // Different outfits can cover the same skin. Notify before the mask shortcut.
+        if(TryGetComponent<GarmentFlex>(out var flex))flex.OutfitChanged();
         int layer=(meshes["BaseTop"].enabled?2:0)|(meshes["Underlayer"].enabled?1:0);
         if(Mask==mask&&lastBase==layer)return;
         lastBase=layer;
         Mask=mask;
-        covered.SetTriangles(visibility.Faces(mask,layer),0,false);
+        if(uniformSkin!=null){
+            // Bones, facial blend weights and materials remain per renderer.
+            skin.sharedMesh=uniformSkin.Uniform(original,mask,layer);
+            skin.SetBlendShapeWeight(shapes["Body"],100*Fit);
+            ApplyPortrait();
+        }else covered.SetTriangles(visibility.Faces(mask,layer),0,false);
     }
-    void OnDestroy(){if(covered)Destroy(covered);foreach(var m in innerLayer.Values)Destroy(m);}
+    void OnDestroy(){uniformSkin?.Release();if(covered)Destroy(covered);foreach(var m in innerLayer.Values)Destroy(m);}
 }
 
 }

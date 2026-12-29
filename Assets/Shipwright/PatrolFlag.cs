@@ -96,24 +96,35 @@ namespace PirateGame.Shipwright
             }
         }
 
-        void Relax()
+        void Relax(int passes)
         {
             // Update in place. Share the correction unless the first end is pinned.
-            for (int pass=0;pass<5;pass++)
-            foreach (var link in links)
+            for (int pass=0;pass<passes;pass++)
+            for (int i=0;i<links.Length;i++)
             {
+                ref readonly var link=ref links[i];
                 ref var a=ref cloth[link.A];
                 ref var b=ref cloth[link.B];
+                // This is the inner loop for every flag on both fleets.
+                // Compute one correction for both endpoints. Preserve the
+                // original correction order and half-pull on free links.
                 var delta=b-a;
                 float distance=delta.magnitude;
                 if (distance<.0001f) continue;
                 var pull=delta*(1-link.Length/distance);
-                if (link.Pinned) b-=pull;
-                else { a+=pull*.5f; b-=pull*.5f; }
+                float x=pull.x, y=pull.y, z=pull.z;
+                if (!link.Pinned)
+                {
+                    x*=.5f; y*=.5f; z*=.5f;
+                    a.x+=x; a.y+=y; a.z+=z;
+                }
+                b.x-=x; b.y-=y; b.z-=z;
             }
         }
 
-        bool Advance(float now,Quaternion rotation,float speed)
+        internal bool Due(float now)=>time<0 || now<time || now-time>=Step;
+
+        bool Advance(float now,Quaternion rotation,float speed,float detailRange)
         {
             bool first=time<0 || now<time || now-time>.35f;
             if (first)
@@ -124,12 +135,13 @@ namespace PirateGame.Shipwright
                 pattern.CopyTo(last,0);
             }
             if (!first && now-time<Step) return false;
-            var delta=Quaternion.Inverse(rotation)*previous;
+            var inverse=Quaternion.Inverse(rotation);
+            var delta=inverse*previous;
             previous=rotation;
-            var wind=Quaternion.Inverse(rotation)*SeaWind.Current.Velocity-Vector3.forward*speed;
+            var wind=inverse*SeaWind.Current.Velocity-Vector3.forward*speed;
             float flutter = Mathf.Clamp01(wind.magnitude / 8);
             var across=Vector3.Cross(Vector3.up,wind).normalized;
-            var down=Quaternion.Inverse(rotation)*Vector3.down;
+            var down=inverse*Vector3.down;
             // A long model load can reset the clock. Always resolve one step
             // immediately, even if subtracting Step would round the interval down.
             while (first || now-time>=Step)
@@ -152,7 +164,9 @@ namespace PirateGame.Shipwright
                     cloth[k]=origin+Vector3.ClampMagnitude(cloth[k]-origin,length*1.12f);
                 }
                 delta=Quaternion.identity;
-                Relax();
+                // Keep the fixed step and pinned edge. Small flags need
+                // fewer corrections per step, with no catch-up on approach.
+                Relax(detailRange < 40 ? 5 : detailRange < 90 ? 3 : 2);
                 if(!float.IsNegativeInfinity(clearance))
                     for(int k=0;k<Count;k++)
                         if(k%Stride!=0) cloth[k].y=Mathf.Max(clearance,cloth[k].y);
@@ -162,16 +176,21 @@ namespace PirateGame.Shipwright
             return true;
         }
 
-        internal bool Write(float now,Quaternion rotation,float speed,Vector4[] grid,int start)
+        internal bool Write(float now,Quaternion rotation,float speed,Vector4[] grid,int start,float detailRange)
         {
-            if(!Advance(now,rotation,speed)) return false;
+            if(!Advance(now,rotation,speed,detailRange)) return false;
             for(int i=0;i<Count;i++) grid[start+i]=offsets[i];
             return true;
         }
 
-        internal void Wave(float now,Quaternion rotation,float speed)
+        internal void Wave(float now,Quaternion rotation,float speed,float detailRange=0)
         {
-            if(!Advance(now,rotation,speed)) return;
+            if(Prepare(now,rotation,speed,detailRange)) Upload();
+        }
+
+        internal bool Prepare(float now,Quaternion rotation,float speed,float detailRange)
+        {
+            if(!Advance(now,rotation,speed,detailRange)) return false;
             for (int v=0;v<vertices.Length;v++)
             {
                 var (k,u,w)=samples[v];
@@ -179,6 +198,11 @@ namespace PirateGame.Shipwright
                 var b=Vector3.Lerp(offsets[k+Stride],offsets[k+Stride+1],u);
                 vertices[v]=rest[v]+local.MultiplyVector(Vector3.Lerp(a,b,w));
             }
+            return true;
+        }
+
+        internal void Upload()
+        {
             mesh.vertices=vertices;
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();

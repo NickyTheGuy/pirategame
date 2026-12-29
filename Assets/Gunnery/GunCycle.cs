@@ -170,7 +170,8 @@ namespace PirateGame.Gunnery
             {
                 // At muzzle speed sample about every 12 cm near the water,
                 // so a narrow crest cannot slip between ordinary physics ticks.
-                double hi = System.Math.Min(end, lo + (At(lo).y < Sea + 4 ? .004 : .02));
+                var a = At(lo);
+                double hi = System.Math.Min(end, lo + (a.y < Sea + 4 ? .004 : .02));
                 bool submerged = lo >= waterAt;
                 if (submerged) hi = System.Math.Min(hi, waterAt + waterDuration);
                 var p = At(hi);
@@ -187,8 +188,8 @@ namespace PirateGame.Gunnery
                     }
                 }
                 // Sweep up to entry first, then continue on the slower leg across ticks.
-                var a = At(lo);
-                var b = At(hi);
+                // Only the bisection can change the end of this segment.
+                var b = enters ? At(hi) : p;
                 float startTime = clock + (float)lo, endTime = clock + (float)hi;
                 bool stopped = range != null && range.Sweep(a, b, startTime, endTime, out Contact);
                 // Only a fired ball clears cover. Clip the centre of the ball to its
@@ -212,8 +213,7 @@ namespace PirateGame.Gunnery
                 // hull strike. Only the terminal contact may apply damage.
                 if (enters)
                 {
-                    var start = At(lo);
-                    if (start.y <= Sea + Rise(start, lo) || !TrySkip(hi))
+                    if (a.y <= Sea + Rise(a, lo) || !TrySkip(hi))
                         EnterWater(hi);
                 }
                 // A miss has one splash at first contact, never a second impact below the surface.

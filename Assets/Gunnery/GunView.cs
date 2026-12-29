@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Threading;
 using PirateGame.Shipwright;
 using UnityEngine.InputSystem;
 using Action = PirateGame.Gunnery.GunBattery.Action;
@@ -25,10 +26,14 @@ namespace PirateGame.Gunnery
 
         sealed class BrigView
         {
+            internal readonly FlagWork flags=new();
             internal Transform ship;
             internal Rudder rudder;
             internal BowerAnchors anchors;
             internal PirateModel[] hands;
+            internal PirateModel[] replacements;
+            internal WarshipPlan next;
+            internal int prepared, retired, reserve;
             internal Transform classic;
             internal int commission;
             internal WarshipModel fitted;
@@ -40,6 +45,81 @@ namespace PirateGame.Gunnery
             internal bool near=true;
             internal readonly MeshRenderer[] whole = new MeshRenderer[6], torn = new MeshRenderer[6];
             internal PlankDamage planks;
+        }
+
+        // Each ship has its own cloth and scratch arrays. Run the same solver
+        // while the main thread poses the crew. Finish before this frame draws.
+        sealed class FlagWork
+        {
+            readonly AutoResetEvent done=new(false);
+            readonly WaitCallback solve;
+            FleetRig rig;
+            PatrolFlag ensign,pennant;
+            Quaternion rotation;
+            float time,speed,range;
+            bool pending,first,second;
+            System.Exception failure;
+
+            internal FlagWork()=>solve=Solve;
+
+            internal void Start(BrigView ship,float now,Quaternion turn,float shipSpeed,float detail)
+            {
+                // Do not enqueue a worker on the frames between cloth ticks.
+                if(pending) Finish();
+                rig=ship.fitted?.Rig;
+                ensign=ship.ensign;
+                pennant=ship.pennant;
+                if(!(rig!=null ? rig.FlagsDue(now) : ensign.Due(now) || pennant.Due(now)))return;
+                time=now;
+                rotation=turn;
+                speed=shipSpeed;
+                range=detail;
+                if(!ThreadPool.QueueUserWorkItem(solve)) Solve(null);
+                pending=true;
+            }
+
+            void Solve(object unused)
+            {
+                try
+                {
+                    if(rig!=null) first=rig.PrepareFlags(time,rotation,speed,range);
+                    else
+                    {
+                        first=ensign.Prepare(time,rotation,speed,range);
+                        second=pennant.Prepare(time,rotation,speed,range);
+                    }
+                }
+                catch(System.Exception e){failure=e;}
+                finally { done.Set(); }
+            }
+
+            internal void Finish()
+            {
+                if(!pending)return;
+                done.WaitOne();
+                pending=false;
+                if(failure!=null)
+                {
+                    var error=failure;
+                    failure=null;
+                    throw error;
+                }
+                if(rig!=null)
+                {
+                    if(first)rig.UploadFlags();
+                }
+                else
+                {
+                    if(first)ensign.Upload();
+                    if(second)pennant.Upload();
+                }
+            }
+
+            internal void Close()
+            {
+                if(pending)done.WaitOne();
+                done.Dispose();
+            }
         }
 
         // The shot stamp persists across lost fleet packets. Only produce one
@@ -77,6 +157,9 @@ namespace PirateGame.Gunnery
         }
 
         readonly Mount[] patrol = new Mount[PatrolBattery.Count];
+        static readonly int DeckFlash = Shader.PropertyToID("_DeckFlash");
+        Vector4 flash;
+        float flashScore;
         readonly Mount[] starter = new Mount[GunBattery.Count];
         readonly System.Collections.Generic.List<Mount> guns = new();
         Mount[] mounts;
@@ -392,9 +475,54 @@ namespace PirateGame.Gunnery
             }
         }
 
+        // Preparing a sailor never makes them visible or advances their pose.
+        // Use an active parent for setup even when the old ship is underwater.
+        PirateModel PrepareHand(BrigView b,int slot,int index,WarshipPlan plan)
+        {
+            var role=plan.posts[index].role;
+            var actor=new PirateModel(PirateModel.British(role),transform,slot*16+index,
+                duty:role,shipTier:plan.code%10,fleet:plan.code>10 ? "Spanish" : "British");
+            actor.Root.gameObject.SetActive(false);
+            actor.Root.SetParent(b.ship,false);
+            return actor;
+        }
+
+        void PrepareWatch(BrigView b,int i,WarshipPlan current,bool visible)
+        {
+            var next=session.Range.Upcoming(i);
+            // The new commission can arrive before its first visible frame.
+            if(b.next!=null && b.next==current)return;
+            if(next!=b.next)
+            {
+                if(b.replacements!=null)
+                    foreach(var actor in b.replacements)if(actor!=null)Destroy(actor.Root.gameObject);
+                b.next=next;
+                b.prepared=b.retired=0;
+                b.replacements=next==null ? null : new PirateModel[next.posts.Length];
+            }
+            if(next==null)return;
+            if(b.prepared<b.replacements.Length)
+            {
+                int j=b.prepared++;
+                b.replacements[j]=PrepareHand(b,i,j,next);
+            }
+            // The last four seconds of sinking are already invisible. Spread
+            // teardown over those frames instead of freeing a full watch at once.
+            if(!visible && b.retired<b.hands.Length)
+            {
+                int j=b.retired++;
+                if(b.hands[j]!=null)Destroy(b.hands[j].Root.gameObject);
+                b.hands[j]=null;
+            }
+        }
+
         void DrawTargets()
         {
+            deckView.WatchModels.Clear();
             var sea = session.Sea;
+            var cameraPosition = eyes.transform.position;
+            var cameraForward = eyes.transform.forward;
+            float scale = DeckView.DetailScale(eyes);
             for (int i = 0; i < brigs.Length; i++)
             {
                 var b = brigs[i];
@@ -402,6 +530,8 @@ namespace PirateGame.Gunnery
                 var pose = state.At(sea.Time);
                 var pos = sea.ToDeck(pose.position);
                 bool visible = session.ShowingDeck && state.Visible(sea.Time) && pos.sqrMagnitude < 400*400;
+                if(b.next!=null || session.Range.Upcoming(i)!=null)
+                    PrepareWatch(b,i,state.Plan,state.Visible(sea.Time));
                 if (visible != b.ship.gameObject.activeSelf) b.ship.gameObject.SetActive(visible);
                 if (!visible) continue;
                 var fitted=session.Range.Ships[i];
@@ -434,27 +564,48 @@ namespace PirateGame.Gunnery
                     foreach(var actor in b.hands)
                         if(actor!=null){actor.Root.gameObject.SetActive(false);Destroy(actor.Root.gameObject);}
                     foreach(var report in b.reports) report?.Retire();
-                    b.hands=new PirateModel[session.Range.Watch[i].Length];
+                    bool prepared=b.next!=null && b.next==state.Plan;
+                    b.hands=prepared ? b.replacements : new PirateModel[session.Range.Watch[i].Length];
+                    if(prepared){b.next=null;b.replacements=null;}
+                    b.reserve=0;
                     b.reports=new RifleReport[b.hands.Length];
                 }
                 b.ship.SetPositionAndRotation(pos, Quaternion.Inverse(sea.Rotation) * pose.rotation);
-                fitted?.Draw(state,pos.magnitude);
-                if(fitted!=null && pos.sqrMagnitude<240*240)
+                float distance = Vector3.Distance(cameraPosition,pos);
+                float detailRange = distance * scale;
+                fitted?.Draw(state,detailRange);
+                if(fitted==null || detailRange<240)
                 {
-                    fitted.Rig.Wave(sea.Time,pose.rotation,state.Speed);
-                    fitted.Rig.Battery(state.Plan,session.Enemy,i/2);
+                    b.flags.Start(b,sea.Time,pose.rotation,state.Speed,detailRange);
+                    fitted?.Rig.Battery(state.Plan,session.Enemy,i/2);
                 }
                 b.rudder.Set(state.Helm);
                 b.anchors?.Moored(pose.rotation);
+                // Keep the crew at their original range. Zoom only changes
+                // ship detail and cannot trigger a whole new watch allocation.
                 bool near=pos.sqrMagnitude<105*105;
-                if (b.stores) b.stores.Renderer.forceRenderingOff = !near;
-                if(near && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores);
-                if (b.near!=near)
+                // A ship approaching the 105 m visibility boundary used to
+                // instantiate its whole deck on one frame. Stage one hidden
+                // actor per frame. A sudden arrival still draws everyone now.
+                if(fitted!=null && b.next==null && pos.sqrMagnitude<150*150 && b.reserve<b.hands.Length)
                 {
-                    foreach (var part in b.details) part.forceRenderingOff=!near;
-                    b.near=near;
+                    while(b.reserve<b.hands.Length && b.hands[b.reserve]!=null)b.reserve++;
+                    if(b.reserve<b.hands.Length)
+                    {
+                        int j=b.reserve++;
+                        b.hands[j]=PrepareHand(b,i,j,state.Plan);
+                    }
                 }
-                var eye=b.ship.InverseTransformPoint(eyes.transform.position);
+                bool fittings=detailRange < (b.near ? 110 : 100);
+                if (b.stores) b.stores.Renderer.forceRenderingOff = !fittings;
+                if(fittings && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores);
+                if (b.near!=fittings)
+                {
+                    foreach (var part in b.details) part.forceRenderingOff=!fittings;
+                    b.near=fittings;
+                }
+                var eye=b.ship.InverseTransformPoint(cameraPosition);
+                var forward=b.ship.InverseTransformDirection(cameraForward);
                 for (int j=0;j<b.hands.Length;j++)
                 {
                     ref var hand=ref session.Range.Watch[i][j];
@@ -475,6 +626,7 @@ namespace PirateGame.Gunnery
                         model.Root.localRotation=Quaternion.Euler(0,hand.Facing,0);
                     }
                     if(!model.Root.gameObject.activeSelf) model.Root.gameObject.SetActive(true);
+                    deckView.WatchModels.Add(model);
                     if(returning) model.Stand();
                     model.ShowCuts(hand.Wounds,session.Melee.Blood);
                     if(hand.Health.Dead && model.Settled)
@@ -489,9 +641,15 @@ namespace PirateGame.Gunnery
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
                         ? session.Range.Loading(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
-                    model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
-                        hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions);
-                    model.Wardrobe.Resolve();
+                    // A generous margin includes weapons, leaning sailors and
+                    // the camera's next step. Keep nearby shadows moving too.
+                    var offset = hand.Feet - eye;
+                    float sizeRangeSq = offset.sqrMagnitude * scale * scale;
+                    bool behind = Vector3.Dot(offset,forward) < -4 && offset.sqrMagnitude > 8*8;
+                    int poseHz = behind || sizeRangeSq > 62*62 ? 12 : sizeRangeSq > 30*30 ? 20 : 0;
+                    if(model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
+                        hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions,poseHz))
+                        model.Wardrobe.Resolve();
                     var held=model.GunDrawn ? model.DeckGun : null;
                     if(hand.FiredAt>0 && held && !returning && sea.Time-hand.FiredAt<.5f)
                         b.reports[j]??=new RifleReport(transform,held);
@@ -500,8 +658,6 @@ namespace PirateGame.Gunnery
                     if(session.WatchReady(i)) session.Reactions.Observe(model,hand.Health,true,returning);
                 }
                 if(fitted!=null) continue;
-                b.ensign.Wave(sea.Time, pose.rotation, state.Speed);
-                b.pennant.Wave(sea.Time, pose.rotation, state.Speed);
                 for (int p = 0; p < b.whole.Length; p++)
                 {
                     if (!b.whole[p]) continue;
@@ -719,7 +875,8 @@ namespace PirateGame.Gunnery
         {
             if (!session || !eyes) return;
             if (session.LocalGun != selected) ChangeView(session.LocalGun);
-            DrawTargets();
+            try { DrawTargets(); }
+            finally { foreach(var b in brigs)b?.flags.Finish(); }
             bool active = session.Playing && !session.MenuVisible && !session.Shipyard.IsOpen && !session.Hull.Lost;
             guide.gameObject.SetActive(active && selected >= 0 && session.DebugShotGuide);
             reticle.enabled = active && !session.UsingSpyglass && !session.FramingRevive && !session.Surveying && !session.LocalHealth.Disabled && !session.Piloting && !GuideVisible;
@@ -748,6 +905,9 @@ namespace PirateGame.Gunnery
                 audioPaused=pause;
             }
             if (pause) return;
+            bool wasLit=flash.w>0;
+            flash=default;
+            flashScore=0;
             for (int i = 0; i < mounts.Length; ++i)
             {
                 var state = session.Battery.Guns[i];
@@ -792,6 +952,7 @@ namespace PirateGame.Gunnery
                 }
                 DrawShot(enemy,incoming,GunCycle.Reload,GunBattery.Reach,i,true);
             }
+            if(wasLit || flash.w>0) Shader.SetGlobalVector(DeckFlash,flash);
         }
 
         void DrawShot(Mount gun, GunBattery.State state, float reload, float reach,int index,bool british)
@@ -849,6 +1010,20 @@ namespace PirateGame.Gunnery
                 {
                     gun.effects.Impact(state.Position,state.Velocity,state.Impact,state.Normal);
                     gun.sound?.Impact(transform,session.Sea,eyes.transform.position,state,false,index);
+                }
+            }
+            // The fleet shaders draw a whole ship in one pass. Share the
+            // strongest nearby discharge instead of adding a pass per gun.
+            float heat=gun.effects.PowderLight;
+            if(heat>0 && state.Shot!=0)
+            {
+                var p=gun.flash.transform.position;
+                float d2=(p-eyes.transform.position).sqrMagnitude;
+                float score=heat/(4+d2);
+                if(d2<32*32 && score>flashScore)
+                {
+                    flashScore=score;
+                    flash=new Vector4(p.x,p.y,p.z,heat);
                 }
             }
             gun.sound?.Follow(session.Sea);
@@ -972,6 +1147,8 @@ namespace PirateGame.Gunnery
 
         void OnDisable()
         {
+            Shader.SetGlobalVector(DeckFlash,Vector4.zero);
+            flash=default;
             foreach(var gun in mounts) gun?.sound?.Stop();
             foreach(var gun in patrol) gun?.sound?.Stop();
             if (selected >= 0) ChangeView(-1);
@@ -991,6 +1168,7 @@ namespace PirateGame.Gunnery
             foreach (var brig in brigs)
                 if (brig != null)
                 {
+                    brig.flags.Close();
                     brig.ensign?.Close();
                     brig.anchors?.Close();
                     brig.pennant?.Close();

@@ -28,6 +28,10 @@ namespace PirateGame.Shipwright
 
         void Drape(float dt)
         {
+            // A clothed crew member keeps the old skeleton as a motion driver.
+            // Its rendered replacement has its own cuffs and garment bends.
+            // The old roll bones and hem are not part of the retargeted pose.
+            if(grips!=null) return;
             Sleeves();
             if(!hemR.bone) return;
 

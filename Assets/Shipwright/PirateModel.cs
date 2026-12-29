@@ -69,17 +69,18 @@ namespace PirateGame.Shipwright
         readonly struct Joint
         {
             internal readonly Transform bone;
-            readonly Quaternion basis, rest;
-            internal Quaternion RestInModel => Quaternion.Inverse(basis)*rest;
+            readonly Quaternion basis, inverse, rest;
+            internal Quaternion RestInModel => inverse*rest;
             public Joint(Transform bone,Transform root)
             {
                 this.bone=bone;
                 rest=bone.localRotation;
                 basis=Quaternion.Inverse(bone.parent.rotation)*root.rotation;
+                inverse=Quaternion.Inverse(basis);
             }
             public void Turn(float x,float y=0,float z=0) => Turn(Quaternion.Euler(x,y,z));
             public void Turn(Quaternion turn)
-                => bone.localRotation=basis*turn*Quaternion.Inverse(basis)*rest;
+                => bone.localRotation=basis*turn*inverse*rest;
         }
 
         internal const float BodyScale=.93f;
@@ -370,22 +371,30 @@ namespace PirateGame.Shipwright
         GunTransfer transfer;
         bool onStation;
         GunLoading previousLoad;
+        float heldSeconds;
+        TaskAtSea lastPose;
+        Item lastWeapon;
 
         // Stride advances by deck distance, independent of swell and render rate.
-        internal void Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false,
-            PatrolRange range=null,int ship=-1,Item weapon=Item.Empty,float firedAt=0,float elevation=0,float bladeSpace=0,bool react=true)
+        // Return false when we can reuse the last joint pose this frame.
+        internal bool Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false,
+            PatrolRange range=null,int ship=-1,Item weapon=Item.Empty,float firedAt=0,float elevation=0,float bladeSpace=0,bool react=true,
+            int poseHz=0)
         {
             if(target.Health.Dead)
             {
+                heldSeconds=0;
                 if(uniform) StandDown();
                 Fall(target.Health,target.Feet,target.Facing,range,ship);
-                return;
+                return true;
             }
             Stand();
             bool working=target.Action==TaskAtSea.Gun;
             var from=Root.localPosition;
             if(!placed || reset || (post-target.Feet).sqrMagnitude>9)
             {
+                heldSeconds=0;
+                poseHz=0;
                 transfer=default;
                 onStation=working;
                 from=post=target.Feet;
@@ -443,12 +452,33 @@ namespace PirateGame.Shipwright
             if(Walking(target.Action) && delta.sqrMagnitude>.000001f)
                 stepDirection=Quaternion.Inverse(forward)*delta.normalized;
             Root.localRotation=working ? Quaternion.Slerp(forward,load.Facing,load.Step) : forward;
+            // Stagger ordinary motion across the watch. Feet and heading
+            // still follow the deck every frame. Changes, hits, guns and
+            // attacks take the full pose path immediately at any distance.
+            if(poseHz>0 && dt>0 && uniform && !transfer.Active && gettingUp<=0 && (firedAt<=0 || time-firedAt>.5f) &&
+               !target.Reaction.Active && lastPose==target.Action && lastWeapon==weapon &&
+               target.Action is TaskAtSea.Ready or TaskAtSea.Walk or TaskAtSea.Guard or TaskAtSea.Circle or TaskAtSea.Surrender)
+            {
+                float phase=Mathf.Repeat(Recruit*.618034f,1);
+                if(Mathf.Floor(time*poseHz+phase)==Mathf.Floor((time-dt)*poseHz+phase) &&
+                   heldSeconds+dt<1f/poseHz)
+                {
+                    heldSeconds+=dt;
+                    pirate.HoldPose();
+                    return false;
+                }
+            }
+            lastPose=target.Action;
+            lastWeapon=weapon;
+            dt+=heldSeconds;
+            heldSeconds=0;
             boardingTake=target.Take;
             var flinch=react ? Quaternion.Inverse(Root.localRotation)*CombatMotion.BoardingFlinch(target.Health) : default;
             Pose(target.Action,time,dt,target.Reaction,working ? load : default,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch,target.Lowered);
             if(pirate && !uniform && target.Action is TaskAtSea.Walk or TaskAtSea.Ready && !target.Reaction.Active &&
                 weapon==Item.Empty && flinch==Vector3.zero && gettingUp<=0 && Mathf.Abs(stairs)<.08f)
                 pirate.Gait.Sample(Quaternion.Inverse(forward)*delta,dt,pace,walk,target.Lowered,WornStrap);
+            return true;
         }
 
         // Rig-space point inside the curled fingers authored in JackalGunner.py.

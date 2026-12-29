@@ -27,14 +27,18 @@ float3 RigVertex(float3 p, float4 tag)
         p.y = lerp(_Foot[part-150],p.y,_Hoist);
         return p;
     }
-    float4 pivot = _Ports[part-1], pose = _Angles[part-1];
+    float4 pose = _Angles[part-1];
+    int group = (int)round(tag.y * 255);
+    // A parked barrel and carriage are already in their authored pose.
+    // The falls and breeching still need their slack at rest.
+    if (group != 2 && group != 3 && all(pose.xyz == 0)) return p;
+    float4 pivot = _Ports[part-1];
     float2 forward = float2(pivot.w,1-abs(pivot.w));
     float2 right = float2(forward.y,-forward.x);
     float3 d = p - pivot.xyz;
     float travel = dot(d.xz,forward);
     // FleetRig.py assigns the same weight to all six corners of a
     // rope section. Keep the terminal rings rigid at either end.
-    int group = (int)round(tag.y * 255);
     float section = round(tag.z * 255);
     if (group == 1 || group == 4)
     {

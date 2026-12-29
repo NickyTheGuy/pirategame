@@ -39,6 +39,7 @@ namespace PirateGame
                     z+Boarding.CarrierEdge(end)*(Boarding.Handle+lift.Reach));
         }
         internal readonly Path[] Paths;
+        internal readonly float NearestBase,OutermostRail;
         internal readonly int Tier;
         internal int Hands => Paths.Length*2;
 
@@ -61,10 +62,13 @@ namespace PirateGame
                 error=score;
             }
             Paths=new Path[hull.Planks];
+            NearestBase=float.PositiveInfinity;
             for(int j=0;j<Paths.Length;j++)
             {
                 int at=gap+j-Paths.Length/2;
                 Paths[j]=new Path(hull,at,at==gap);
+                NearestBase=Mathf.Min(NearestBase,Paths[j].rail-1.64f);
+                OutermostRail=Mathf.Max(OutermostRail,Paths[j].rail-.42f);
             }
         }
 
@@ -131,8 +135,10 @@ namespace PirateGame
             int lane=0;
             for(int j=0;j<Routes.Paths.Length;j++)
             {
-                float t=Mathf.InverseLerp(Near(j).x,Far(j).x,feet.x);
-                float d=Mathf.Abs(feet.z-Plank(t,j).z);
+                var near=Near(j);
+                var far=Far(j);
+                float t=Mathf.InverseLerp(near.x,far.x,feet.x);
+                float d=Mathf.Abs(feet.z-Vector3.Lerp(near,far,t).z);
                 if(d<best) { lane=j; best=d; }
             }
             return lane;
@@ -141,8 +147,11 @@ namespace PirateGame
             feet.x*Fight.Side<=Near(PathAt(feet)).x*Fight.Side;
         bool FleetAway(Vector3 feet)
         {
-            var path=Routes.Paths[PathAt(feet)];
             float x=feet.x*Fight.Side;
+            // Everywhere except the rail itself, every lane gives the same answer.
+            if(x>Routes.OutermostRail) return true;
+            if(x<=Routes.NearestBase) return false;
+            var path=Routes.Paths[PathAt(feet)];
             return x>path.rail-.42f || x>path.rail-1.64f && feet.y>.01f &&
                 Mathf.Abs(feet.z-path.z)<=Boarding.HalfWidth;
         }

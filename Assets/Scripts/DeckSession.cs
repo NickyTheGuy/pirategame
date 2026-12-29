@@ -927,7 +927,16 @@ namespace PirateGame
                     BetweenDecks(sailor.Pose.Feet) ? (byte)0 : input.Buttons,dt,input.RepairTarget);
             }
             Range.JackalHull.Repair(Chest,mending,dt);
-            if(Hands.Roster.Count>0 && crew.Count>0) Watch.Step(Hands,Hull,Chest,Battery,Range,AuthorityFrame,dt);
+            if(Hands.Roster.Count>0 && crew.Count>0)
+            {
+                if(fight.Bridged)
+                {
+                    guardPositions.Place(Range.Watch[fight.Ship],crossing);
+                    steppingBoarders=true;
+                }
+                try { Watch.Step(Hands,Hull,Chest,Battery,Range,AuthorityFrame,dt); }
+                finally { steppingBoarders=false; }
+            }
             var frame = AuthorityFrame;
             if(leadShip) StepRifles(frame,dt);
             if(BoardingActive) StepBoarding(dt);
@@ -1251,6 +1260,8 @@ namespace PirateGame
         {
             if(ocean!=null) ocean.Flush();
             else FlushCrew();
+            if(Playing || network && network.IsServer)
+                Range?.PrepareRelief(!solo && network && !network.IsServer);
             if (!Playing) return;
             if (releasePanelKey && Keyboard.current?.dKey.isPressed != true) releasePanelKey = false;
             if(DuelMode) { UpdateDuel(); return; }

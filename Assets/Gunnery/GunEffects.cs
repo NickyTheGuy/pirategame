@@ -15,11 +15,13 @@ namespace PirateGame.Gunnery
         Material material;
         Vector3 muzzle, axis, contact, incoming, right, up, normal;
         float fired=-10, struck=-10;
+        const float FlashSeconds=.128f;
+        internal float PowderLight => Mathf.Clamp01(1-(Time.time-fired)/FlashSeconds);
         GunCycle.Impact impact;
         int seed, impactSeed;
         float skimTime = -1;
         const float PowderLife=2.45f;
-        Vector3 shipMotion;
+        Vector3 shipMotion, powderWind;
 
         // Keep the cloud in sea space as the deck rolls and sails past it.
         internal void CannonShot(Vector3 at,Vector3 bore,Vector3 motion,Ocean.Frame sea,int gun)
@@ -52,7 +54,18 @@ namespace PirateGame.Gunnery
             fired=Time.time;
             muzzle=position;
             axis=direction;
+            // Capture the breeze in sea space. A helm turn or a new wind
+            // setting must not swing an airborne cloud around the muzzle.
+            powderWind=SeaWind.Current.Velocity*.10f;
             seed+=173;
+        }
+
+        Vector3 PowderDrift(float age)
+        {
+            // The hot core rises immediately. As it disperses, let the wind
+            // take over from the inherited motion of the gun.
+            float carried=age-.42f*(1-Mathf.Exp(-age/.42f));
+            return powderWind*carried+Vector3.up*(.51f*age);
         }
 
         public void Impact(Vector3 position,Vector3 velocity,GunCycle.Impact hit,Vector3 surfaceNormal)
@@ -244,13 +257,13 @@ namespace PirateGame.Gunnery
             var vertical=Vector3.Cross(axis,side);
             var origin=muzzle+shipMotion*(.42f*(1-Mathf.Exp(-t/.42f)));
             float jet=1-Mathf.Exp(-5*t);
-            float burn=Mathf.Clamp01(1-t/.128f);
+            float burn=Mathf.Clamp01(1-t/FlashSeconds);
             // A dense, fast jet rolls out into billows. Thin the centre first so
             // the gunner can see a water strike through the clearing smoke.
             int puffs=near ? 14 : 6;
             float clear=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.28f,1.14f,t));
             float density=Mathf.Clamp01(t*16)*Mathf.Pow(1-t/PowderLife,1.5f);
-            var wind=new Vector3(.68f,.51f,.29f)*t;
+            var wind=PowderDrift(t);
             if(density>.008f)
             for(int i=0;i<puffs;i++)
             {

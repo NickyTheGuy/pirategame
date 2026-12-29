@@ -190,15 +190,21 @@ namespace PirateGame
 
         internal static bool Blocks(Vector3 from, Vector3 to, Vector3 feet,float clearance=Spacing)
         {
+            // Most pairs on crowded decks are nowhere near this stride.
+            // Reject only beyond both endpoints, with slack for roundoff.
+            float pad=clearance+.01f;
+            if ((from.z>feet.z+pad && to.z>feet.z+pad) || (from.z<feet.z-pad && to.z<feet.z-pad) ||
+                (from.x>feet.x+pad && to.x>feet.x+pad) || (from.x<feet.x-pad && to.x<feet.x-pad)) return false;
             if(Mathf.Min(from.y,to.y)>=feet.y+Height || Mathf.Max(from.y,to.y)<=feet.y-Height) return false;
             var offset=new Vector2(from.x-feet.x,from.z-feet.z);
             var step=new Vector2(to.x-from.x,to.z-from.z);
-            if(step.sqrMagnitude<1e-10f) return offset.sqrMagnitude<clearance*clearance;
+            float lengthSquared=step.sqrMagnitude;
+            if(lengthSquared<1e-10f) return offset.sqrMagnitude<clearance*clearance;
             // Sweep the whole step, including throws. An overlapping spawn
             // may move out, but never through the other sailor to get out.
             float approach=-Vector2.Dot(offset,step);
             if(approach<=0) return false;
-            var nearest=offset+step*Mathf.Min(1,approach/step.sqrMagnitude);
+            var nearest=offset+step*Mathf.Min(1,approach/lengthSquared);
             return nearest.sqrMagnitude<clearance*clearance;
         }
     }

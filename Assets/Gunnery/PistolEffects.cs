@@ -148,7 +148,7 @@ namespace PirateGame.Gunnery
             float size=musket ? 1 : .71f;
             float spread=1-Mathf.Exp(-t*4.7f);
             var origin=muzzle+drift*(.42f*(1-Mathf.Exp(-t/.42f)));
-            var wind=new Vector3(.68f,.51f,.29f)*(t-.15f*spread);
+            var wind=PowderDrift(t-.15f*spread);
             float fade=Mathf.Clamp01(t*17)*Mathf.Pow(1-t/SmokeLife,musket ? 1.75f : 2);
             int count=musket ? 24 : 14;
             for(int i=0;i<count;i++)

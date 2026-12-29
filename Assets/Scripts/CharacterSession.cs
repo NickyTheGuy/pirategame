@@ -46,12 +46,62 @@ namespace PirateGame
             Hull.Release(id);
         }
 
+        // During Watch.Step only hires move. Transform defenders into the
+        // player's deck once, before a crowd tries dozens of detours each.
+        // A successful cut can still remove a blocker midway through a step.
+        sealed class GuardPositions
+        {
+            readonly int[] first=new int[64];
+            int[] next;
+            Vector3[] feet;
+
+            // Two-metre strips. Collect positions outside the usual deck
+            // length in the end strips so long sweeps remain conservative.
+            static int Strip(float z)=>Mathf.Clamp(Mathf.FloorToInt(z*.5f)+32,0,63);
+
+            internal void Place(PatrolRange.Watchman[] line,in BoardingDeck crossing)
+            {
+                if(feet==null || feet.Length<line.Length)
+                {
+                    feet=new Vector3[line.Length];
+                    next=new int[line.Length];
+                }
+                System.Array.Fill(first,-1);
+                for(int i=0;i<line.Length;i++)
+                {
+                    var p=feet[i]=crossing.Here(line[i].Feet);
+                    int strip=Strip(p.z);
+                    next[i]=first[strip];
+                    first[strip]=i;
+                }
+            }
+
+            internal bool Blocks(PatrolRange.Watchman[] line,Vector3 from,Vector3 to)
+            {
+                const float pad=CharacterBody.Spacing+.02f;
+                int end=Strip(Mathf.Max(from.z,to.z)+pad);
+                for(int z=Strip(Mathf.Min(from.z,to.z)-pad);z<=end;z++)
+                    for(int i=first[z];i>=0;i=next[i])
+                        if(line[i].Combatant && CharacterBody.Blocks(from,to,feet[i]))return true;
+                return false;
+            }
+        }
+
+        readonly GuardPositions guardPositions=new();
+        bool steppingBoarders;
+
         internal bool Blocked(ulong id, Vector3 from, Vector3 to)
         {
             if(fight.Bridged)
             {
-                foreach(var guard in Range.Watch[fight.Ship])
+                var line=Range.Watch[fight.Ship];
+                if(steppingBoarders)
+                    return guardPositions.Blocks(line,from,to) || CrewBlocks(id,from,to);
+                for(int i=0;i<line.Length;i++)
+                {
+                    ref var guard=ref line[i];
                     if(guard.Combatant && CharacterBody.Blocks(from,to,crossing.Here(guard.Feet))) return true;
+                }
             }
             return CrewBlocks(id,from,to);
         }
@@ -94,7 +144,7 @@ namespace PirateGame
             public bool Clear(Vector3 from,Vector3 to,bool detour)
             {
                 var fight=session.fight;
-                var crossing=session.crossing;
+                ref readonly var crossing=ref session.crossing;
                 if(guard>=0)
                 {
                     if(fight.Stores.Blocks(from,to,fight.BrokenStores)) return false;
@@ -113,14 +163,15 @@ namespace PirateGame
                 }
                 // Even a straight approach probes the full stride. Detours also
                 // test deck edges and stairs, which authored routes already handle.
-                if(crossing.Away(from))
+                bool away=crossing.Away(from);
+                if(away)
                 {
                     if(fight.Stores.Blocks(crossing.There(from),crossing.There(to),fight.BrokenStores)) return false;
                 }
                 else if(session.Range.JackalHull.Stores.Blocks(from,to,session.Range.JackalHull.BrokenStores)) return false;
                 if(detour)
                 {
-                    if(crossing.Away(from))
+                    if(away)
                     {
                         if(!crossing.Floor(to,out to.y) || Mathf.Abs(to.y-from.y)>.24f) return false;
                     }

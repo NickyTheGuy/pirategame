@@ -387,12 +387,17 @@ namespace PirateGame
                         elevation = 46;
                         yield return MeasureView("wake");
                         Verify(Piloting && sailing.Ship.Speed > 8 && sailing.Ship.Wheel > .5f, "turn under load");
-                        // Read back the actual game surface outside the timing window.
+                        // A batch player has no window back buffer. Render the
+                        // same camera at native size outside the timing window.
                         yield return new WaitForEndOfFrame();
-                        var frame = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
-                        frame.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
-                        System.IO.File.WriteAllBytes("Builds/WakeNative.png", frame.EncodeToPNG());
-                        Destroy(frame);
+                        if (Application.isBatchMode) view.Capture("WakeNative",Screen.width,Screen.height);
+                        else
+                        {
+                            var frame = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+                            frame.ReadPixels(new Rect(0, 0, frame.width, frame.height), 0, 0);
+                            System.IO.File.WriteAllBytes("Builds/WakeNative.png", frame.EncodeToPNG());
+                            Destroy(frame);
+                        }
                     }
                     if (solo && HasFlag("-wakeClip"))
                     {

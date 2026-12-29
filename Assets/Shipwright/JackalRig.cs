@@ -74,6 +74,7 @@ namespace PirateGame.Shipwright
             internal HandHold hold;
             internal Quaternion foreInHand;
             internal Vector3 target,restFore,restHand;
+            bool adjusted;
             internal bool active;
             internal Quaternion startUpper,startFore,startHand;
             internal void RememberArm()
@@ -91,9 +92,10 @@ namespace PirateGame.Shipwright
             }
             internal void Restore()
             {
+                if(!adjusted) return;
                 fore.localPosition=restFore;
                 hand.localPosition=restHand;
-                upper.localScale=fore.localScale=hand.localScale=Vector3.one;
+                adjusted=false;
             }
             internal void Join(Vector3 elbowBias,float weight=1)
             {
@@ -160,7 +162,8 @@ namespace PirateGame.Shipwright
                 if(action.form!=Grasp.None) roll=Quaternion.AngleAxis(-.12f*twist,lower)*aligned;
                 fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
-                fingers.Close(hold);
+                adjusted=true;
+                fingers.Close(hold,watchFrame);
             }
         }
         readonly Sleeve[] sleeves=new Sleeve[2];
@@ -255,6 +258,17 @@ namespace PirateGame.Shipwright
         internal int Face { get; private set; }=-1;
         internal CrewWardrobe Clothes => clothes;
         internal Dictionary<string,SkinnedMeshRenderer> Parts {get;private set;}
+        bool outside;
+
+        // A patrol wardrobe owns these renderers. Keep the outfit, wounds,
+        // animation and hand targets live even while the skin is out of frame.
+        internal void OutsideView(bool hidden)
+        {
+            if(outside==hidden) return;
+            outside=hidden;
+            foreach(var part in Parts.Values)
+                if(!hidden || part.enabled) part.forceRenderingOff=hidden;
+        }
         Dictionary<string,CrewWardrobe.Piece> items;
         Dictionary<string,CrewWardrobe.Look> looks;
         readonly List<string> worn=new();
@@ -266,8 +280,21 @@ namespace PirateGame.Shipwright
         static GameObject fleetTemplate;
         static JackalRig Spawn(bool patrol=false)
         {
-            if(patrol && !fleetTemplate) fleetTemplate=Resources.Load<GameObject>("EnemyCrew");
-            var go=Instantiate(patrol ? fleetTemplate : Template);
+            if(patrol && !fleetTemplate)
+            {
+                // Build an inactive source once, before any wardrobe Awake runs.
+                var holder=new GameObject("Patrol wardrobe template");
+                holder.SetActive(false);
+                fleetTemplate=Instantiate(Resources.Load<GameObject>("EnemyCrew"),holder.transform,false);
+                var outfit=fleetTemplate.GetComponent<PG.Enemy1710.EnemyOutfit>();
+                fleetTemplate.GetComponent<CrewWardrobe>().PrepareUniform(outfit.clothing.name);
+            }
+            var go=patrol ? Instantiate(fleetTemplate,fleetTemplate.transform.parent,false) : Instantiate(Template);
+            if(patrol)
+            {
+                go.GetComponent<CrewWardrobe>().UseUniform(fleetTemplate.GetComponent<CrewWardrobe>());
+                go.transform.SetParent(null,false);
+            }
             var rig=go.AddComponent<JackalRig>();
             var w=rig.clothes=go.GetComponent<CrewWardrobe>();
             rig.Parts=go.GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(r=>r.name);
@@ -353,6 +380,8 @@ namespace PirateGame.Shipwright
                     restFore=fore.localPosition,restHand=hand.localPosition};
                 sleeves[arm=="L" ? 0 : 1].FitPalm(dst[side+"MiddleProximal"],dst[side+"IndexProximal"],
                     dst[side+"LittleProximal"],side=="Right");
+                // IK slides joints for reach. It never scales them.
+                dst[side+"UpperArm"].localScale=fore.localScale=hand.localScale=Vector3.one;
                 var wrist=src["Hand"+arm];
                 joints.Add((wrist,hand,Quaternion.Inverse(wrist.rotation)*align*hand.rotation));
                 Track("Leg"+arm,side+"UpperLeg","Shin"+arm,side+"LowerLeg");
@@ -362,6 +391,8 @@ namespace PirateGame.Shipwright
         }
 
         int resolvedFrame=-1;
+        internal void HoldPose() => resolvedFrame=Time.frameCount;
+
         // One deterministic solve per rehearsal sample, including paused scrubbing.
         internal void BeginRehearsal(in CombatMotion.Pose pose)
         {

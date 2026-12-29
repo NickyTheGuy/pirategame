@@ -9,8 +9,14 @@ namespace PirateGame
     internal sealed class SeaReflection
     {
         readonly Camera eye, mirror;
+        internal Camera Mirror => hasView ? mirror : null;
         readonly RenderTexture image;
         readonly Material ocean;
+        bool hasView;
+        double lastDraw;
+        Vector3 lastPosition;
+        Quaternion lastRotation;
+        float lastFov, lastAspect;
 
         internal SeaReflection(Camera viewer, Material surface)
         {
@@ -41,11 +47,32 @@ namespace PirateGame
             float level = Ocean.Level - frame.Origin.y;
             Transform view = eye.transform;
             float altitude = Vector3.Dot(view.position, up) - level;
-            mirror.enabled = visible && altitude > .08f;
-            ocean.SetFloat("_Reflect", mirror.enabled ? 1 : 0);
-            if (!mirror.enabled) return;
-            mirror.transform.SetPositionAndRotation(view.position - 2 * altitude * up,
-                Quaternion.LookRotation(Vector3.Reflect(view.forward, up), Vector3.Reflect(view.up, up)));
+            bool reflect = visible && altitude > .08f;
+            ocean.SetFloat("_Reflect", reflect ? 1 : 0);
+            if (!reflect)
+            {
+                mirror.enabled = hasView = false;
+                return;
+            }
+            // Reproject with the exact VP that produced the retained texture.
+            // Refresh immediately on a turn, zoom, large swell or return to deck.
+            // Below 32 fps every frame is due for a new reflection.
+            var position = view.position - 2 * altitude * up;
+            var rotation = Quaternion.LookRotation(Vector3.Reflect(view.forward, up), Vector3.Reflect(view.up, up));
+            double now = Time.unscaledTimeAsDouble;
+            bool reuse = hasView && image.IsCreated() && now-lastDraw < 1.0/32 &&
+                         (position-lastPosition).sqrMagnitude < .20f*.20f &&
+                         Mathf.Abs(Quaternion.Dot(rotation,lastRotation)) > .99997f &&
+                         eye.fieldOfView == lastFov && eye.aspect == lastAspect;
+            mirror.enabled = !reuse;
+            if (reuse) return;
+            hasView = true;
+            lastDraw = now;
+            lastPosition = position;
+            lastRotation = rotation;
+            lastFov = eye.fieldOfView;
+            lastAspect = eye.aspect;
+            mirror.transform.SetPositionAndRotation(position,rotation);
             mirror.fieldOfView = Mathf.Min(115, eye.fieldOfView + 12);
             mirror.aspect = eye.aspect;
             mirror.ResetProjectionMatrix();
