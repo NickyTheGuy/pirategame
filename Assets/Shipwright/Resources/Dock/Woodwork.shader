@@ -29,7 +29,7 @@ Shader "PirateGame/CarvedFleet"
             f.world = TransformObjectToWorld(local);
             f.p = TransformWorldToHClip(f.world);
             f.uv = float3(v.uv, round(v.tint.a * 255) - 1);
-            f.tint = v.tint.rgb;
+            f.tint = RigTint(v.tint,f.p.w);
             return f;
         }
         ENDHLSL
