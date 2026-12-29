@@ -1034,7 +1034,7 @@ namespace PirateGame.Gunnery
                         var brig=session.Range.Brigs[2*PatrolBattery.Tier(index)+1];
                         motion=Quaternion.Euler(0,brig.Heading,0)*Vector3.forward*brig.Speed;
                     }
-                    gun.effects.CannonShot(muzzle,bore,motion,sea,british ? index+GunBattery.Count : index);
+                    gun.effects.CannonShot(muzzle,bore,motion,sea,british ? index+GunBattery.Count : index,deckView);
                     gun.flash.transform.position=muzzle+bore*.15f;
                 }
             }

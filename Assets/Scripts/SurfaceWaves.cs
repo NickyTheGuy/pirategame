@@ -34,7 +34,8 @@ namespace PirateGame
         float traced;
         Vector2 traceCentre;
         readonly int advance, remember;
-        int count,delayed;
+        readonly Vector4[] mouths=new Vector4[96];
+        int count,delayed,blasts;
         float last = -1;
         Vector2 centre;
 
@@ -76,6 +77,20 @@ namespace PirateGame
         internal void Markers(Vector4[] positions)
         {
             if (solver) solver.SetVectorArray("_Marks", positions);
+        }
+
+        // A low discharge loads the wave in front of the muzzle. The
+        // impulse lives in sea space, independent of the later ball entry.
+        internal void Blast(Vector3 muzzle,Vector3 bore,float time)
+        {
+            if(!solver || blasts==mouths.Length) return;
+            Vector3 at=muzzle+1.94f*bore;
+            if(Mathf.Abs(at.x-centre.x)>69 || Mathf.Abs(at.z-centre.y)>69) return;
+            float height=at.y-Ocean.Level-Ocean.Rise(at,time);
+            if(height>=4.85f) return;
+            float load=1-Mathf.SmoothStep(0,1,(height-.27f)/4.58f);
+            var axis=new Vector2(bore.x,bore.z).normalized*load;
+            mouths[blasts++]=new Vector4(at.x,at.z,axis.x,axis.y);
         }
 
         internal void Strike(Vector3 point,float impulse,float span=1)
@@ -159,7 +174,7 @@ namespace PirateGame
                 traced = now;
                 centre = focus;
                 last = now;
-                count = delayed = 0;
+                count = delayed = blasts = 0;
                 BindField();
             }
             if (now - last < Tick) return;
@@ -188,11 +203,13 @@ namespace PirateGame
                 traced += TraceTick;
             }
             if (count > 0) solver.SetVectorArray("_Strikes", strikes);
+            if(blasts>0) solver.SetVectorArray("_Mouths",mouths);
             while (now - last >= Tick)
             {
                 Vector2 shift = (focus - centre) / Cell;
                 solver.SetVector("_Grid", new Vector4(focus.x, focus.y, shift.x, shift.y));
                 solver.SetInt("_Hits", count);
+                solver.SetInt("_Blasts",blasts);
                 solver.SetFloat("_Seconds", last + Tick);
                 solver.SetTexture(advance, "_Old", field);
                 solver.SetTexture(advance, "_Next", next);
@@ -200,7 +217,7 @@ namespace PirateGame
                 (field, next) = (next, field);
                 last += Tick;
                 centre = focus;
-                count = 0;
+                count = blasts = 0;
             }
             BindField();
         }

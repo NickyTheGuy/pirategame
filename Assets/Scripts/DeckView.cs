@@ -24,6 +24,7 @@ namespace PirateGame
         SeaReflection reflection;
         DeckSession session;
         internal void Splash(Vector3 contact, float strength) => waves.Strike(contact, strength);
+        internal void MuzzleWash(Vector3 muzzle,Vector3 bore,float time) => waves.Blast(muzzle,bore,time);
         Transform viewer;
         Camera viewCamera;
         Transform parent;

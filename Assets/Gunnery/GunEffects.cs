@@ -44,9 +44,10 @@ namespace PirateGame.Gunnery
         Vector3 shipMotion, powderWind, clothWind;
 
         // Keep the cloud in sea space as the deck rolls and sails past it.
-        internal void CannonShot(Vector3 at,Vector3 bore,Vector3 motion,Ocean.Frame sea,int gun)
+        internal void CannonShot(Vector3 at,Vector3 bore,Vector3 motion,Ocean.Frame sea,int gun,DeckView view)
         {
             Fire(sea.ToWorld(at),sea.Rotation*bore);
+            view.MuzzleWash(muzzle,axis,sea.Time);
             shipMotion=motion;
             seed+=gun*29;
         }

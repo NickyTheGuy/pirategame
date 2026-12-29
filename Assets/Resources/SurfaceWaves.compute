@@ -14,7 +14,8 @@ float _Cell, _Step, _Acceleration;
 #define CRAFT 32
 float4 _Grid, _Hulls[CRAFT], _Loads[CRAFT], _Sections[CRAFT], _Descent[CRAFT], _Marks[6];
 float4 _Press[CRAFT], _Strikes[96], _Collars[192];
-int _Hits, _Bursts, _Craft;
+float4 _Mouths[96];
+int _Hits, _Bursts, _Craft, _Blasts;
 
 float EntryAt(float4 rates,float across,float station)
 {
@@ -291,6 +292,28 @@ void Advance(uint3 id : SV_DispatchThreadID)
         velocity *= smoothstep(-.4,.08,gap);
         current -= radial * dot(current,radial) * contact;
         foam += (.19 + 2*abs(velocity) + 1.9*stream.z)*contact;
+    }
+    // The powder blast drives a widening, short-lived fan across the
+    // surface. A thin lateral crest returns the water displaced at centre.
+    [loop] for(int flash=0;flash<_Blasts;flash++)
+    {
+        float2 delta=p-_Mouths[flash].xy;
+        if(dot(delta,delta)>18) continue;
+        float2 bore=_Mouths[flash].zw;
+        float load=length(bore);
+        bore/=max(.00001,load);
+        float along=dot(delta,bore);
+        if(along< -2 || along>4) continue;
+        float width=.78+.235*along;
+        float side=dot(delta,float2(-bore.y,bore.x))/width;
+        float front=along*(along<0 ? .84 : .55);
+        float r2=side*side+front*front;
+        float lip=exp2(-.94*r2);
+        float core=exp2(-3.1*r2);
+        float air=load*smoothstep(-2,-.48,along)*(1-smoothstep(2.5,4,along));
+        velocity+=air*(.77*lip-2.54*core);
+        foam+=air*17*(lip-core);
+        churn+=air*(24*lip+7*core);
     }
     [loop] for (int j = 0; j < _Hits; ++j)
     {
