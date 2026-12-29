@@ -137,7 +137,6 @@ namespace PirateGame.Shipwright
         DeckRoutes routes;
         uint brokenStores;
         float planAt;
-        bool[] available;
         float[] aimCost;
         const float SurveySeconds=.48f;
         int[] claimed;
@@ -145,7 +144,6 @@ namespace PirateGame.Shipwright
         {
             brokenStores=fit.BrokenStores;
             routes=new DeckRoutes(fit);
-            available=new bool[fit.Hull.guns];
             aimCost=new float[fit.Hull.guns];
             claimed=new int[fit.Hull.guns];
             planAt=0;
@@ -233,20 +231,23 @@ namespace PirateGame.Shipwright
             return true;
         }
 
-        void AssignGuns(GunBattery battery,PatrolRange range,Ocean.Frame frame)
+        void AssignGuns(GunBattery battery,PatrolRange range,Ocean.Frame frame,PatrolRange.Preview trial)
         {
             var active=false;
             foreach(var w in team) active|=w.order==Duty.Gunner && Poses[w.home-1].Recruit!=0;
             if(!active) return;
-            // One survey per gun for the whole crew, then one reservation per worker.
-            System.Array.Fill(claimed,-1);
-            for(int g=0;g<available.Length;g++)
+            // Only survey guns a hand could take. Keep the result (including
+            // a miss) for every other gunner in this watch.
+            System.Array.Fill(aimCost,-1f);
+            float Survey(int g)
             {
-                available[g]=false;
-                if(!battery.Installed(g) || !CrewAim.Find(battery,range,frame,g,.9f,out var aim)) continue;
-                available[g]=true;
-                aimCost[g]=aim.Cost+(aim.Canvas ? CanvasPenalty : 0);
+                if(aimCost[g]<0)
+                    aimCost[g]=battery.Installed(g) && CrewAim.Find(battery,range,frame,g,.9f,out var aim,trial:trial)
+                        ? aim.Cost+(aim.Canvas ? CanvasPenalty : 0) : float.PositiveInfinity;
+                return aimCost[g];
             }
+
+            System.Array.Fill(claimed,-1);
             for(int i=0;i<team.Length;i++)
             {
                 var w=team[i];
@@ -263,22 +264,23 @@ namespace PirateGame.Shipwright
                 if(p.Recruit==0 || p.Health.Disabled || p.Aid.Target!=0 || w.order!=Duty.Gunner) continue;
                 int old=w.gun;
                 bool loading=old>=0 && !battery.Guns[old].Ready;
-                if(old>=0 && (available[old] || w.tracking))
+                if(old>=0 && (w.tracking || Survey(old)<float.PositiveInfinity))
                 {
                     w.gap=0;
                     continue;
                 }
                 int pick=-1;
                 float best=float.PositiveInfinity;
-                for(int g=0;g<available.Length;g++)
+                for(int g=0;g<aimCost.Length;g++)
                 {
-                    if(!available[g] || claimed[g]>=0 || battery.Guns[g].Owner!=0) continue;
+                    if(claimed[g]>=0 || battery.Guns[g].Owner!=0) continue;
                     if(loading && battery.Facing(g)==battery.Facing(old)) continue;
                     var delta=routes.posts[g]-p.Feet;
                     float walk=(delta.magnitude+4*Mathf.Abs(delta.y))/SprintSpeed;
                     float ready=Mathf.Max(walk+SettleSeconds,battery.Guns[g].Remaining);
                     if(loading && ready+SwitchAdvantage>=battery.Guns[old].Remaining) continue;
-                    float cost=ready+aimCost[g];
+                    if(ready>=best) continue;
+                    float cost=ready+Survey(g);
                     if(cost>=best) continue;
                     best=cost;
                     pick=g;
@@ -295,7 +297,7 @@ namespace PirateGame.Shipwright
                     if(loading)
                     {
                         if(pick<0 || !GunLoading.CanCross(battery.Guns[old].Remaining,battery.ReloadTime) ||
-                            !CrewAim.Find(battery,range,frame,pick,0,out _)) continue;
+                            !CrewAim.Find(battery,range,frame,pick,0,out _,trial:trial)) continue;
                         battery.CrossDeck(old);
                     }
                     claimed[old]=-1;
@@ -309,14 +311,14 @@ namespace PirateGame.Shipwright
         void FleetStep(Crew crew,HullDamage hull,Inventory stores,GunBattery battery,PatrolRange range,Ocean.Frame frame,float dt)
         {
             if(brokenStores!=deck.Outfit.BrokenStores) Stations(deck.Outfit);
+            // The survey and all gunners see the same fleet this tick.
+            // Only a later physics step can change the target or its crew.
+            var trial=deck.BoardingActive ? null : range.PreviewShot();
             if(!deck.BoardingActive && frame.Time>=planAt)
             {
                 planAt=frame.Time+SurveySeconds;
-                AssignGuns(battery,range,frame);
+                AssignGuns(battery,range,frame,trial);
             }
-            // The enemy moves before this loop. Firing starts a projectile,
-            // but only a later physics step can change the target or its crew.
-            var trial=deck.BoardingActive ? null : range.PreviewShot();
             for(int i=0;i<team.Length;i++)
             {
                 ref var p=ref Poses[i];

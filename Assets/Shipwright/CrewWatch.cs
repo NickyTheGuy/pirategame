@@ -559,7 +559,7 @@ namespace PirateGame.Shipwright
         }
 
         static void WorkGun(Hand h,Worker w,ref WatchPose pose,GunBattery battery,PatrolRange range,Ocean.Frame sea,int gun,float dt,
-            IShotTarget trial=null)
+            PatrolRange.Preview trial=null)
         {
             ref var state = ref battery.Guns[gun];
             if (state.Owner == 0)

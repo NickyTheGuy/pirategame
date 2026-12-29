@@ -132,7 +132,11 @@ namespace PirateGame.Shipwright
             return new Vector3(p.x, 0, p.y);
         }
 
-        internal Pose At(float time)
+        internal Pose At(float time) => Attitude(time,true);
+
+        // Port reserve is a non-negative translation along world up. The
+        // pitch, roll and centre line are identical before applying it.
+        internal Pose Attitude(float time, bool reserve)
         {
             Vector3 centre = Centre(time);
             float heading = Heading + TurnRate * (Mathf.Min(time, FounderedAt) - SampleTime);
@@ -151,7 +155,7 @@ namespace PirateGame.Shipwright
             // The wake pass fits the silhouette to the wave. The lower
             // battery still needs the same reserve buoyancy as a crew ship.
             // Let deliberate flooding and the final plunge take it away.
-            if(Plan is WarshipPlan plan && sink==0)
+            if(reserve && Plan is WarshipPlan plan && sink==0)
                 freeboard+=plan.Support.Lift(centre+Vector3.up*(wave.x+freeboard),rotation,time)*Mathf.Clamp01(1-water);
             return new Pose(centre + Vector3.up * (wave.x - drop + freeboard), rotation);
         }
