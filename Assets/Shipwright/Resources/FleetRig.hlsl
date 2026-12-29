@@ -9,6 +9,27 @@ CBUFFER_START(UnityPerMaterial)
     float _Foot[16];
 CBUFFER_END
 
+// Colour only the last few fibres on the surviving side of a cut.
+// All passes retain the same spherical clip, including the depth pass.
+half4 RigCloth(float layer, float3 rest)
+{
+    if(layer<63) return 1;
+    bool fore=layer>=127;
+    half4 tint=fore ? _ForeCloth : _MainCloth;
+    clip(tint.a-.5);
+    float closest=1;
+    [unroll] for(int i=0;i<4;i++)
+    {
+        float4 cut=fore ? _ForeCuts[i] : _MainCuts[i];
+        float3 d=rest-cut.xyz;
+        float rim=dot(d,d)-cut.w;
+        clip(rim);
+        if(cut.w>0) closest=min(closest,rim);
+    }
+    tint.rgb *= 1 - half3(.68h,.81h,.90h)*saturate(1-closest*2.7);
+    return tint;
+}
+
 float3 RigVertex(float3 p, float4 tag)
 {
     int part = (int)round(tag.x * 255);
