@@ -11,7 +11,7 @@ namespace PirateGame.Shipwright
         const int Width=64, Height=192;
         struct Source
         {
-            internal Vector2 centre,jet;
+            internal Vector2 centre,jet,stream;
             internal float weight,hit,flow;
         }
         readonly List<Source> pools=new();
@@ -39,7 +39,7 @@ namespace PirateGame.Shipwright
             span=length;
         }
 
-        internal void Feed(int index,Vector3 point,float flow)
+        internal void Feed(int index,Vector3 point,float flow,Vector2 stream)
         {
             while(pools.Count<=index) pools.Add(default);
             var source=pools[index];
@@ -50,6 +50,7 @@ namespace PirateGame.Shipwright
             source.weight=Mathf.Min(12,Mathf.Max(.025f,source.weight+step*flow));
             source.hit=clock;
             source.flow=flow;
+            source.stream=stream;
             pools[index]=source;
         }
 
@@ -74,14 +75,14 @@ namespace PirateGame.Shipwright
                     var s=pools[i];
                     if(s.weight<=0) continue;
                     float flow=s.flow*Mathf.Clamp01(1-(clock-s.hit)*2.25f);
-                    Spread(s.centre,s.jet,fraction*(s.weight/sum),flow,fall);
+                    Spread(s.centre,s.jet,fraction*(s.weight/sum),flow,fall,s.stream);
                 }
             }
             map.SetPixelData(pixels,0);
             map.Apply(false,false);
         }
 
-        void Spread(Vector2 centre,Vector2 jet,float share,float flow,Vector2 fall)
+        void Spread(Vector2 centre,Vector2 jet,float share,float flow,Vector2 fall,Vector2 stream=default)
         {
             // Puddles spread preferentially along the run of the boards.
             float r=.44f+3.46f*Mathf.Sqrt(Mathf.Min(1,share*8));
@@ -90,7 +91,11 @@ namespace PirateGame.Shipwright
             float x=centre.x*u+Width*.5f-.5f, y=centre.y*v+Height*.5f-.5f;
             float rx=r*u,ry=1.55f*r*v;
             float sx=1/rx,sy=1/ry;
-            float reach=Mathf.Max(1.45f,r*1.96f);
+            // Below the surface the jet carries air inward along a short
+            // streak. Record the swept area in the unused alpha channel.
+            float len2=stream.sqrMagnitude;
+            float inv=len2>.0001f ? 1/len2 : 0;
+            float reach=Mathf.Max(inv>0 ? 3.4f : 1.45f,r*1.96f);
             int x0=Mathf.Max(0,Mathf.FloorToInt(x-u*reach)),x1=Mathf.Min(Width-1,Mathf.CeilToInt(x+u*reach));
             int y0=Mathf.Max(0,Mathf.FloorToInt(y-v*reach)),y1=Mathf.Min(Height-1,Mathf.CeilToInt(y+v*reach));
             for(int i=y0;i<=y1;i++)
@@ -105,6 +110,17 @@ namespace PirateGame.Shipwright
                     if(wet>0) p.r=(byte)Mathf.Max(p.r,Mathf.RoundToInt(wet*255));
                     if(flow<=0) continue;
                     float side=(j+.5f-Width*.5f)/u-jet.x;
+                    if(inv>0)
+                    {
+                        float t=Mathf.Clamp01((side*stream.x+off*stream.y)*inv);
+                        float a=side-t*stream.x,b=off-t*stream.y;
+                        float foam=flow*(1-t*.69f)*(1-(a*a+b*b)/(t*.18f+.104f));
+                        if(foam>0)
+                        {
+                            p.a=(byte)Mathf.Max(p.a,Mathf.RoundToInt(255*foam));
+                            p.r=(byte)Mathf.Max(p.r,Mathf.RoundToInt(255*Mathf.Min(1,foam*2.5f)));
+                        }
+                    }
                     float d2=off*off+side*side;
                     if(d2>=1.44f) continue;
                     float distance=Mathf.Sqrt(d2)/1.2f;

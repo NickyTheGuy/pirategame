@@ -161,9 +161,9 @@ namespace PirateGame.Shipwright
             bilge.SetVector(Flow,new Vector4(slope.x,slope.y,shown,0));
         }
 
-        internal void Feed(int index,Vector3 splash,float flow)
+        internal void Feed(int index,Vector3 splash,float flow,Vector2 stream=default)
         {
-            if(shown>0) pools.Feed(index,splash,flow);
+            if(shown>0) pools.Feed(index,splash,flow,stream);
         }
 
         internal void Spread()

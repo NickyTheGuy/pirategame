@@ -84,6 +84,25 @@ Shader "PirateGame/Bilge"
                 return o;
             }
 
+            // Air from a submerged opening catches the light in sliding,
+            // expanding crescents. Fade the small cells before they alias.
+            float Beads(float2 q,float age,float pixel)
+            {
+                float2 key=floor(q);
+                float3 n=frac(key.xyx*float3(.1373,.1631,.2119));
+                n+=dot(n,n.yzx+17.47);
+                n=frac((n.xxy+n.yzz)*n.zyx);
+                float life=frac(age+n.z);
+                float2 c=frac(q)-.5+.42*(n.xy-.5);
+                c.x+=.19*(life-.5);
+                float radius=(.073+.207*n.y)*(.53+.47*life);
+                float rim=length(c)-radius;
+                float fleck=1-smoothstep(.014,.059+pixel,abs(rim));
+                float width=saturate(.53-.75*(c.x+c.y)/radius);
+                return fleck*width*smoothstep(.04,.29,life)*(1-smoothstep(.61,.93,life))*
+                    (1-smoothstep(.095,.49,pixel));
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 float2 p = input.world.xz;
@@ -91,7 +110,8 @@ Shader "PirateGame/Bilge"
                 // narrow stem. Flooding must not paint the outside of a ship.
                 UNITY_BRANCH if(_Keel.z>=0 && input.wall<.46)
                     clip(Timber(p.y,input.world.y)-abs(p.x)-.012);
-                float3 contact=SAMPLE_TEXTURE2D(_Pools,sampler_Pools,.5+p/_Keel.xy).rgb;
+                float4 contact=SAMPLE_TEXTURE2D(_Pools,sampler_Pools,.5+p/_Keel.xy);
+                float pixel=max(length(ddx(p)),length(ddy(p)));
                 float2 drift = float2(_Water.z * .035, _Water.w);
                 half3 a = SAMPLE_TEXTURE2D(_Ripples, sampler_Ripples, p * .31 + drift).rgb;
                 half3 b = SAMPLE_TEXTURE2D(_Ripples, sampler_Ripples, p.yx * float2(.49,-.43) - drift.yx).rgb;
@@ -99,7 +119,7 @@ Shader "PirateGame/Bilge"
                 // with the same surface ripples used by the falling jets.
                 float flood=smoothstep(.042,.122,_Flow.z);
                 float3 plank=SAMPLE_TEXTURE2D(_Ripples,sampler_Ripples,p*float2(.83,.123)).rgb;
-                float reach=contact.x+.82*flood-.226+clamp(.47*(plank.g-.167)+.18*(a.g-.17),-.17,.19);
+                float reach=contact.x+.82*flood-.226+.43*contact.w+clamp(.47*(plank.g-.167)+.18*(a.g-.17),-.17,.19);
                 float film=smoothstep(.01,.172,reach);
                 clip(film-.016);
                 // Broad, broken ripples follow the falling water. Cut the
@@ -124,6 +144,16 @@ Shader "PirateGame/Bilge"
                 water+=half3(.021,.043,.05)*max(0,ring)+half3(.31,.48,.46)*fizz;
                 water+=half3(.171,.204,.163)*film*(1-film)*3.2;
                 half alpha=film*saturate(.41+.37*flood+.28*depth+.26*fresnel+.23*strike);
+                UNITY_BRANCH if(contact.w>.014)
+                {
+                    float2 q=p+float2(a.g-.16,b.g-.21)*.075;
+                    float bubbles=Beads(q*8.3,_Water.z*1.15,pixel*8.3)+.72*
+                        Beads(q.yx*15.7+4.02,_Water.z*1.86,pixel*15.7);
+                    float mixAir=saturate(contact.w*(1.18+.37*sin(wave)+.84*b.g));
+                    water+=half3(.078,.172,.162)*mixAir*(.47+a.g+b.g);
+                    water+=half3(.71,.86,.81)*saturate(bubbles*2.68*mixAir);
+                    alpha=saturate(alpha+.56*mixAir);
+                }
                 #if defined(_ADDITIONAL_LIGHTS)
                     InputData inputData = (InputData)0;
                     inputData.positionWS = input.world;

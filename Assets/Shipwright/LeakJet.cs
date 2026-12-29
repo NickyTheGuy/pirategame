@@ -73,10 +73,19 @@ namespace PirateGame.Shipwright
         {
             float fill=cut.Fill,opening=cut.Radius;
             var start=origin.position-origin.up*(opening*(1-fill));
-            float exposed=start.y+opening*fill-water.Height(start);
-            if(exposed<=0)
+            float gap=start.y-water.Height(start);
+            float exposed=gap+opening*fill;
+            var normal=origin.forward;
+            float head=Mathf.Max(0,cut.Depth+opening*(1-fill));
+            var stream=Vector2.zero;
+            if(gap<.28f)
             {
-                water.Feed(cut.Index,start,0);
+                float spread=Mathf.Clamp(.38f+1.28f*severity+.53f*Mathf.Sqrt(head)+.38f*gap,.31f,2.48f);
+                stream=new Vector2(normal.x,normal.z).normalized*(spread*Mathf.Clamp01(1-gap/.28f));
+            }
+            if(gap<=0)
+            {
+                water.Feed(cut.Index,start,severity*severity,stream);
                 renderer.enabled=false;
                 return;
             }
@@ -84,10 +93,9 @@ namespace PirateGame.Shipwright
             // Use the pressure head over the centre of the submerged part.
             // The leak, repair, damage and water amounts remain authoritative.
             var vertical=water.Vertical;
-            float head=Mathf.Max(0,cut.Depth+opening*(1-fill));
             float speed=.58f*severity+Mathf.Min(2.67f,Mathf.Sqrt(19.62f*head)*.84f);
-            float rise=Mathf.Clamp(origin.forward.y,-.31f,.18f)+.05f;
-            var velocity=(Vector3.ProjectOnPlane(origin.forward,Vector3.up).normalized+Vector3.up*rise)*speed;
+            float rise=Mathf.Clamp(normal.y,-.31f,.18f)+.05f;
+            var velocity=(Vector3.ProjectOnPlane(normal,Vector3.up).normalized+Vector3.up*rise)*speed;
             var g=vertical*4.905f;
             // Use the same sloping, heaving surface as the bilge shader.
             Vector3 Path(float t) => start+(velocity-g*t)*t;
@@ -100,7 +108,7 @@ namespace PirateGame.Shipwright
             duration=Flight(water.Height(Path(duration)));
             duration=Flight(water.Height(Path(duration)));
             var splash=Path(duration);
-            water.Feed(cut.Index,splash,severity*severity);
+            water.Feed(cut.Index,splash,severity*severity,stream);
             var bounds=new Bounds(start,Vector3.one*(opening*3.2f));
             bounds.Encapsulate(new Bounds(splash,Vector3.one*.95f));
             renderer.enabled=GeometryUtility.TestPlanesAABB(frustum,bounds);

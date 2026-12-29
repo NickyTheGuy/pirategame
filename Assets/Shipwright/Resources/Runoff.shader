@@ -62,9 +62,9 @@ Shader "PirateGame/Runoff"
                 half air=saturate(-s.flow.w);
                 half bubbles=saturate(air+(.28+.53*saturate(s.flow.w))*streak);
                 half3 water=lerp(half3(.024,.098,.104),half3(.132,.32,.328),saturate(.78*b+.62*c));
-                half3 reflected=lerp(half3(.211,.122,.059),half3(.43,.72,.82),glint);
+                half3 reflected=lerp(half3(.086,.117,.112),half3(.41,.683,.771),glint);
                 water=lerp(water,reflected,saturate(.85*fresnel+.38*glint));
-                water=lerp(water,half3(.59,.807,.815),bubbles);
+                water=lerp(water,half3(.371,.628,.666),bubbles);
                 half alpha=saturate(.243+.34*a+.24*b+.43*glint+.48*fresnel+.73*bubbles);
                 #if defined(_ADDITIONAL_LIGHTS)
                     InputData inputData = (InputData)0;
