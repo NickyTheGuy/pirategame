@@ -3,6 +3,103 @@ using UnityEngine;
 
 namespace PirateGame.Gunnery
 {
+    internal readonly struct SparStrike
+    {
+        internal readonly int Slot;
+        internal readonly Vector3 Point,Normal,Grain;
+        internal readonly float Radius;
+
+        internal SparStrike(int slot,Vector3 point,Vector3 normal,Vector3 grain,float radius=0)
+        {
+            Slot=slot;
+            Point=point;
+            Normal=normal;
+            Grain=grain;
+            Radius=radius;
+        }
+
+        // The fitted ships have deck-height cover meshes. Check their
+        // visible masts independently, without adding any physics layers.
+        // The two turned sections overlap by .886 m at each trestletree.
+        internal static bool MastGraze(int tier,Vector3 a,Vector3 b,out SparStrike strike)
+        {
+            strike=default;
+            if(tier<=1 || (a.y<2.35f && b.y<2.35f)
+                || (a.x>.5f && b.x>.5f) || (a.x<-.5f && b.x<-.5f))return false;
+            var motion=b-a;
+            if(motion.sqrMagnitude<.0000001f)return false;
+            SparStrike closest=default;
+            float first=1;
+            foreach(var mast in FleetSpars.On(FleetWater.Player(tier)))
+            {
+                var wood=mast.Head-mast.Foot;
+                float length=wood.magnitude;
+                var axis=wood/length;
+                float rise=Vector3.Dot(axis,motion);
+                float h=Vector3.Dot(a-mast.Foot,axis);
+                var begin=a-mast.Foot-h*axis;
+                var delta=motion-rise*axis;
+                float join=mast.Join/axis.y;
+                float foot=mast.Radius;
+                Taper(0,join,foot,foot*.707f);
+                Taper(join-.886f/axis.y,length,foot*.73f,.077f);
+
+                void Taper(float lo,float hi,float lower,float upper)
+                {
+                    if(Mathf.Max(h,h+rise)<lo || Mathf.Min(h,h+rise)>hi)return;
+                    // Solve |begin + t delta| = radius(h + t rise) + ball.
+                    float slope=(upper-lower)/(hi-lo);
+                    float r=lower+(h-lo)*slope+PatrolRange.Radius;
+                    float rate=rise*slope;
+                    float cc=begin.sqrMagnitude-r*r;
+                    float bb=Vector3.Dot(begin,delta)-r*rate;
+                    float aa=delta.sqrMagnitude-rate*rate;
+                    float disc=bb*bb-aa*cc;
+                    if(cc<=0 || disc<0)return;
+                    float divide=Mathf.Sqrt(disc)-bb;
+                    if(divide<=0 || cc>divide*first)return;
+                    float t=cc/divide;
+                    float along=h+rise*t;
+                    if(along<lo || along>hi)return;
+                    var radial=(begin+t*delta).normalized;
+                    float width=r+t*rate-PatrolRange.Radius;
+                    var p=mast.Foot+along*axis+width*radial;
+                    if(p.y<2.35f)return;
+                    first=t;
+                    closest=new SparStrike(-1,p,(radial-slope*axis).normalized,axis,width);
+                }
+            }
+            strike=closest;
+            return strike.Radius>0;
+        }
+
+        // Compare against the loaded hull's actual rake and yard spans.
+        // The same axes also drive the wash on a foundering ship.
+        internal static float DistanceSquared(int slice,Vector3 p,out Vector3 grain)
+        {
+            float best=float.PositiveInfinity;
+            Vector3 wood=default;
+            void Line(Vector3 a,Vector3 b)
+            {
+                var span=b-a;
+                if(span.sqrMagnitude<.01f)return;
+                float along=Mathf.Clamp01(Vector3.Dot(p-a,span)/span.sqrMagnitude);
+                float gap=(p-(a+along*span)).sqrMagnitude;
+                if(gap>=best)return;
+                best=gap;
+                wood=span;
+            }
+            foreach(var spar in FleetSpars.On(slice))
+            {
+                Line(spar.Foot,spar.Head);
+                var y=spar.Yard;
+                if(y.x>0)Line(new(-y.x,y.y,y.z+.26f*y.x),new(y.x,y.y,y.z-.26f*y.x));
+            }
+            grain=wood.normalized;
+            return best;
+        }
+    }
+
     public sealed partial class GunEffects
     {
         Color sailColour;
@@ -10,43 +107,28 @@ namespace PirateGame.Gunnery
 
         // The battery has already resolved this hit. Find a nearby spar or
         // cloth swatch for the debris only, without casting another shot.
-        internal void ShotImpact(DeckSession deck,DeckView view,in GunBattery.State shot,bool fromNavy)
+        internal SparStrike ShotImpact(DeckSession deck,DeckView view,in GunBattery.State shot,bool fromNavy)
         {
             Impact(shot.Position,shot.Velocity,shot.Impact,shot.Normal);
             bool cloth=impact==GunCycle.Impact.Canvas;
-            if(!cloth && impact!=GunCycle.Impact.Spar)return;
+            if(!cloth && impact!=GunCycle.Impact.Spar)return default;
             float best=float.PositiveInfinity;
-            int target=-1;
-            Vector3 local=default;
+            SparStrike hit=default;
             var range=deck.Range;
             void Rig(int slot,Pose pose,int slice)
             {
-                var p=Quaternion.Inverse(pose.rotation)*(contact-pose.position);
+                var inverse=Quaternion.Inverse(pose.rotation);
+                var p=inverse*(contact-pose.position);
                 if(!cloth && p.y<2.35f)return; // Keep the small chips on deck fittings.
-                void Line(Vector3 a,Vector3 b)
-                {
-                    var span=b-a;
-                    float along=Mathf.Clamp01(Vector3.Dot(p-a,span)/span.sqrMagnitude);
-                    float gap=(p-(a+along*span)).sqrMagnitude;
-                    if(gap>=best)return;
-                    best=gap;
-                    local=p;
-                    target=slot;
-                    if(!cloth)sparGrain=pose.rotation*span.normalized;
-                }
-                foreach(var spar in FleetSpars.On(slice))
-                {
-                    Line(spar.Foot,spar.Head);
-                    var y=spar.Yard;
-                    if(y.x>0)Line(new(-y.x,y.y,y.z+.26f*y.x),new(y.x,y.y,y.z-.26f*y.x));
-                }
+                float gap=SparStrike.DistanceSquared(slice,p,out var wood);
+                if(gap>=best)return;
+                best=gap;
+                hit=new SparStrike(slot,p,inverse*normal,wood);
+                if(!cloth)sparGrain=pose.rotation*wood;
             }
 
             if(fromNavy)
-            {
-                var sea=deck.Sea;
-                Rig(-1,range.JackalHull.ImpactPose(shot.ImpactTime,sea),FleetWater.Player(deck.PirateTier));
-            }
+                Rig(-1,range.JackalHull.ImpactPose(shot.ImpactTime,deck.Sea),FleetWater.Player(deck.PirateTier));
             else for(int i=0;i<range.Brigs.Length;i++)
             {
                 ref var ship=ref range.Brigs[i];
@@ -54,15 +136,24 @@ namespace PirateGame.Gunnery
             }
             if(!cloth)
             {
-                if(best>2.25f)sparGrain=Vector3.zero;
-                return;
+                if(best<=2.25f)return hit;
+                sparGrain=Vector3.zero;
+                return default;
             }
-            if(fromNavy && deck.OnJackal) sailColour=Ivory*view.JackalCloth(local.z);
+            if(fromNavy && deck.OnJackal) sailColour=Ivory*view.JackalCloth(hit.Point.z);
             else
             {
-                var rig=fromNavy ? view.FittedModel?.Rig : target>=0 ? range.Ships[target]?.Rig : null;
-                if(rig!=null)sailColour=rig.SailColour(local);
+                var rig=fromNavy ? view.FittedModel?.Rig :
+                    best<float.PositiveInfinity ? range.Ships[hit.Slot]?.Rig : null;
+                if(rig!=null)sailColour=rig.SailColour(hit.Point);
             }
+            return default;
+        }
+
+        internal void Graze(Ocean.Frame sea, in SparStrike hit,Vector3 velocity)
+        {
+            Impact(sea.ToWorld(hit.Point),velocity,GunCycle.Impact.Spar,sea.Rotation*hit.Normal);
+            sparGrain=sea.Rotation*hit.Grain;
         }
 
         // Follow the loose yarn back to its parent strip. A thin facing

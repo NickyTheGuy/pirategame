@@ -15,6 +15,9 @@ namespace PirateGame.Gunnery
         readonly PhysicsScene geometry;
         internal DeckSession Deck;
         internal static bool IsTimber(Collider c)=>c.gameObject.layer==Planks;
+        internal bool SparSurface(Vector3 from,Vector3 direction,out RaycastHit hit) =>
+            geometry.Raycast(from,direction,out hit,.56f,1<<Spars,QueryTriggerInteraction.Ignore);
+
         internal bool HullCover(Vector3 eye,Vector3 aim,out RaycastHit hit,float reach) =>
             TimberTrace.Trace(geometry,PistolMask,eye,aim,reach,0,Deck?.Hull,null,null,out hit,this);
 

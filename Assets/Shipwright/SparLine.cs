@@ -9,11 +9,17 @@ namespace PirateGame.Shipwright
     internal readonly struct SparLine
     {
         internal readonly Vector3 Foot,Head,Yard;
-        internal SparLine(float foot,float height,float tip,float span=0,float y=0,float z=0)
+        // The fitted pirate ships have a tapered lower mast and topmast.
+        // Join is the deck height of the lower mast's head. Radius at the foot.
+        internal readonly float Join,Radius;
+        internal SparLine(float foot,float height,float tip,float span=0,float y=0,float z=0,
+            float join=0,float radius=0)
         {
             Foot=new Vector3(0,0,foot);
             Head=new Vector3(0,height,tip);
             Yard=new Vector3(span,y,z);
+            Join=join;
+            Radius=radius;
         }
     }
 
@@ -42,14 +48,14 @@ namespace PirateGame.Shipwright
             new SparLine[] { new(-16.3f, 31, -18.8f, 5.8f, 13.4f, -16.5f), new(-2.9f, 43.5f, -4.6f, 13.1f, 18.3f, -2.9f), new(14.9f, 40.1f, 14.1f, 11.8f, 17, 15.3f) }, // S8
             new SparLine[] { new(-17.9f, 35.7f, -20.8f, 6.3f, 15.8f, -18.4f), new(-3.2f, 55.7f, -5.3f, 10.1f, 22.6f, -3.6f), new(16.7f, 51.2f, 15.7f, 12.8f, 20.1f, 17) }, // S9
             new SparLine[] { new(0, 16, 0) }, // P1
-            new SparLine[] { new(2.4f, 21.9f, -0.3f) }, // P2
-            new SparLine[] { new(-3.9f, 22.4f, -5.7f), new(5.8f, 18.7f, 4.3f) }, // P3
-            new SparLine[] { new(-4.4f, 26, -5.4f), new(7.5f, 23.3f, 7.1f, 6.4f, 11.7f, 7.8f) }, // P4
-            new SparLine[] { new(-5.4f, 28.5f, -6.3f, 7.1f, 14.3f, -5.2f), new(7.6f, 25.7f, 7.2f) }, // P5
-            new SparLine[] { new(-11.3f, 21.9f, -13.4f), new(-2.1f, 31.4f, -3.3f, 8.1f, 15.8f, -2.2f), new(10.2f, 26.4f, 9.7f, 7.5f, 13.3f, 10.4f) }, // P6
-            new SparLine[] { new(-12.9f, 22.2f, -16), new(-3.4f, 32.9f, -7.9f), new(10.5f, 29, 6.5f) }, // P7
-            new SparLine[] { new(-15.6f, 26.2f, -18.1f), new(-3.4f, 35.5f, -4.8f), new(13.4f, 33.1f, 12.9f, 10.1f, 16.6f, 13.7f) }, // P8
-            new SparLine[] { new(-17, 33.3f, -20.3f), new(-2.7f, 46.2f, -4.5f, 12.4f, 21.1f, -3), new(16.5f, 42.5f, 15.8f, 11.4f, 19.4f, 16.7f) }, // P9
+            new SparLine[] { new(2.436f, 21.876f, -0.277f, join:15.415f, radius:0.184f) }, // P2
+            new SparLine[] { new(-3.886f, 22.396f, -5.655f, join:15.771f, radius:0.184f), new(5.767f, 18.703f, 4.289f, join:13.242f, radius:0.184f) }, // P3
+            new SparLine[] { new(-4.362f, 25.991f, -5.376f, join:18.234f, radius:0.244f), new(7.462f, 23.298f, 7.066f, 6.4f, 11.7f, 7.8f, join:12.498f, radius:0.244f) }, // P4
+            new SparLine[] { new(-5.191f, 28.513f, -6.303f, 7.1f, 14.3f, -5.2f, join:15.2f, radius:0.255f), new(7.632f, 25.745f, 7.195f, join:13.766f, radius:0.255f) }, // P5
+            new SparLine[] { new(-11.31f, 21.876f, -13.432f, join:11.762f, radius:0.265f), new(-2.123f, 31.381f, -3.347f, 8.1f, 15.8f, -2.2f, join:16.685f, radius:0.265f), new(10.162f, 26.401f, 9.713f, 7.5f, 13.3f, 10.4f, join:14.106f, radius:0.265f) }, // P6
+            new SparLine[] { new(-12.936f, 22.2f, -15.977f, join:11.93f, radius:0.276f), new(-3.371f, 32.87f, -7.874f, join:17.457f, radius:0.276f), new(10.506f, 29.03f, 6.528f, join:15.468f, radius:0.276f) }, // P7
+            new SparLine[] { new(-15.59f, 26.23f, -18.135f, join:14.017f, radius:0.286f), new(-3.405f, 35.46f, -4.788f, join:18.798f, radius:0.286f), new(13.44f, 33.111f, 12.877f, 10.1f, 16.6f, 13.7f, join:17.581f, radius:0.286f) }, // P8
+            new SparLine[] { new(-17.03f, 33.296f, -20.26f, join:17.677f, radius:0.297f), new(-2.725f, 46.193f, -4.526f, 12.4f, 21.1f, -3, join:24.358f, radius:0.297f), new(16.506f, 42.491f, 15.784f, 11.4f, 19.4f, 16.7f, join:22.44f, radius:0.297f) }, // P9
         };
     }
 }
