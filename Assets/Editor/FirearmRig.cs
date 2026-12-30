@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 11;
+    public override uint GetVersion() => 12;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -87,6 +87,18 @@ sealed class FirearmRig : AssetPostprocessor
         // two facing surfaces where they nearly meet at the knuckle.
         float web=Ramp(.673f,.711f,skin.w)*Ramp(40,50,p.y)*Ramp(71,58,p.y)*Ramp(44,31,p.x);
         return pad*new Vector3(8*tip-4*Ramp(0,24,p.x),-4-10.5f*arch+.65f*web,6-tip);
+    }
+
+    // The lower fingers follow the pommel as the pistol grip flares.
+    // Cup the tip of the index against the moving face inside the guard.
+    static Vector3 PistolPads(Vector3 p,Vector4 skin)
+    {
+        float x=p.x,y=p.y,z=p.z;
+        float heel=Ramp(23,-26,y)*Ramp(-89,-53,y)*Ramp(55,24,z)*Ramp(-51,-20,z)*Ramp(52,27,Mathf.Abs(x));
+        float crest=Ramp(32,8,Mathf.Abs(x))*Ramp(-28,0,z);
+        float tip=Ramp(.16f,.7f,skin.x)*Ramp(18,6,Mathf.Abs(x));
+        return PistolThumb(p,skin)+new Vector3(.19f*x*heel,-1.8f*heel+(7.4f-.32f*(y-7))*tip,
+            (1+6.7f*crest)*heel-(2.83f+4.52f*Ramp(79,101,z))*tip);
     }
 
     // Fit the ready key to the common naval lock, trigger bow and fore-end
@@ -176,7 +188,7 @@ sealed class FirearmRig : AssetPostprocessor
             if(nearMusket || !musket)
             {
                 var at=points[i]+basis*body.TransformVector(ready)*(1000/scale);
-                var pads=nearMusket ? MusketPads(at-Vector3.up*41,pose.skin) : PistolThumb(at,pose.skin);
+                var pads=nearMusket ? MusketPads(at-Vector3.up*41,pose.skin) : PistolPads(at,pose.skin);
                 ready+=body.InverseTransformVector(Quaternion.Inverse(basis)*pads*(scale*.001f));
             }
             // Preserve the three absolute loading keys, including the hand
