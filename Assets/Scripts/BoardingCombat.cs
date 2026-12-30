@@ -142,6 +142,15 @@ namespace PirateGame
             return false;
         }
 
+        // A detour is measured on a horizontal plane. After a sailor
+        // reaches the prize, a sideways stride still climbs or falls with
+        // that hull. Otherwise each sidestep accumulates another few mm.
+        void PrizeFooting(ref Vector3 at)
+        {
+            if(fight.Plan==null) at.y=fight.QuarterFloor(at.z);
+            else if(fight.Plan.Floor(at,out float level,avoid:false) && Mathf.Abs(level-at.y)<.34f) at.y=level;
+        }
+
         bool TakeStep(ref Footwork foot,ref Vector3 feet,ref TaskAtSea action,int slot,float now,float dt,bool british)
         {
             if(now>=foot.Until) return false;
@@ -151,7 +160,7 @@ namespace PirateGame
             var next=distance<=dt*foot.Speed ? foot.Goal : !foot.Orbit
                 ? Vector3.MoveTowards(here,foot.Goal,dt*foot.Speed)
                 : AlongArc(here,foot.Goal,foot.Pivot,dt*foot.Speed/distance);
-            if(fight.Plan==null) next.y=fight.QuarterFloor(next.z);
+            PrizeFooting(ref next);
             var point=british ? next : crossing.Here(next);
             var passage=new Passage(this,british ? 0 : CrewWatch.Id(slot),british ? slot : -1);
             if(!fight.OpenDeck(next) || !passage.Clear(feet,point,false))
@@ -503,7 +512,7 @@ namespace PirateGame
             ref var pirate=ref Watch.Poses[slot];
             var guards=Range.Watch[fight.Ship];
             var here=crossing.There(pirate.Feet);
-            if(fight.Plan==null) here.y=fight.QuarterFloor(here.z);
+            PrizeFooting(ref here);
             pirate.Feet=crossing.Here(here);
             float now=AuthorityFrame.Time;
             ref var foot=ref swords[slot];

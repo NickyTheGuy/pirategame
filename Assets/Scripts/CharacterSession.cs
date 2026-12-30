@@ -90,6 +90,18 @@ namespace PirateGame
         readonly GuardPositions guardPositions=new();
         bool steppingBoarders;
 
+        internal bool ClearLandingStep(ulong id,Vector3 from,Vector3 to)
+        {
+            if(deckWalk==null || Mathf.Abs(from.y-to.y)>.01f || (to-from).sqrMagnitude>.55f*.55f ||
+                Blocked(id,from,to)) return false;
+            for(int i=1;i<=4;i++)
+            {
+                var p=Vector3.Lerp(from,to,i*.25f);
+                if(!deckWalk.ClearOnLevel(p.x,p.z,from.y,from)) return false;
+            }
+            return true;
+        }
+
         internal bool Blocked(ulong id, Vector3 from, Vector3 to)
         {
             if(fight.Bridged)
@@ -155,6 +167,7 @@ namespace PirateGame
                     if(fight.Plan!=null)
                     {
                         if(!fight.Plan.Floor(to,out float floor,broken:fight.BrokenStores) || Mathf.Abs(floor-from.y)>.32f) return false;
+                        if(fight.Stage==Boarding.Phase.Storm && fight.Plan.CrossesCompanionway(from,to)) return false;
                     }
                     else if(detour && !fight.OpenDeck(to)) return false;
                     var line=session.Range.Watch[fight.Ship];
@@ -170,7 +183,15 @@ namespace PirateGame
                 {
                     if(id!=fight.Captain && (session.ClosesLanding(crossing.There(from),crossing.There(to),false) ||
                         session.ClosesSwing(CrewWatch.Berth(id),false,crossing.There(from),crossing.There(to)))) return false;
-                    if(fight.Stores.Blocks(crossing.There(from),crossing.There(to),fight.BrokenStores)) return false;
+                    var here=crossing.There(from);
+                    var next=crossing.There(to);
+                    if(fight.Stores.Blocks(here,next,fight.BrokenStores)) return false;
+                    // A flank around another fighter is a same-deck step.
+                    // Do not divert it down an open hatch into the hold.
+                    // A deliberate change of deck uses the stair navigator.
+                    if(fight.Plan!=null && fight.Stage==Boarding.Phase.Storm &&
+                        id!=fight.Captain && session.advance[CrewWatch.Berth(id)]>=1 &&
+                        fight.Plan.CrossesCompanionway(here,next)) return false;
                 }
                 else if(session.Range.JackalHull.Stores.Blocks(from,to,session.Range.JackalHull.BrokenStores)) return false;
                 if(detour)

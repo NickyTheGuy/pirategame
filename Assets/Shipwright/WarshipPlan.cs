@@ -227,6 +227,32 @@ namespace PirateGame.Shipwright
 
         // Follow the nearest continuous floor. Repeated flights go down at
         // the same longitudinal position, so never choose by x/z alone.
+        // Same-level combat movement must not shortcut the stair rail.
+        // Sweep the actual stride, including a diagonal with both endpoints
+        // clear of the aperture. A sailor on the lip can still step out.
+        internal bool CrossesCompanionway(Vector3 from,Vector3 to)
+        {
+            if(from.y<-.05f || from.y>.24f) return false;
+            foreach(var stair in stairs)
+            {
+                if(stair.top!=0 || stair.bottom>=0) continue;
+                float mid=(stair.start+stair.end)*.5f;
+                float reach=Mathf.Abs(stair.start-stair.end)*.5f+.25f;
+                float Edge(Vector3 p)=>Mathf.Max(Mathf.Abs(p.x-stair.x)-.907f,Mathf.Abs(p.z-mid)-reach);
+                float outside=Edge(from);
+                if(outside<=0)
+                {
+                    if(Edge(to)<outside-.00001f) return true;
+                    continue;
+                }
+                var delta=to-from;
+                if(outside>Mathf.Max(Mathf.Abs(delta.x),Mathf.Abs(delta.z))) continue;
+                var rail=new Bounds(new Vector3(stair.x,0,mid),new Vector3(1.814f,2,reach*2));
+                if(rail.IntersectRay(new Ray(from,delta),out float distance) && distance<=delta.magnitude) return true;
+            }
+            return false;
+        }
+
         internal bool Floor(Vector3 at,out float y,bool avoid=true,uint broken=0,Vector3 plumb=default)
         {
             float gap=1.14f;
