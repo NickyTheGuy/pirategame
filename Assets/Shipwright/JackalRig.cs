@@ -182,7 +182,7 @@ namespace PirateGame.Shipwright
             }
             internal void Join(Vector3 elbowBias,float weight=1,float strike=0,float cycle=0,
                 Vector3 chest=default,Vector3 face=default,float elbowTurn=0,Vector3 rodPole=default,float highRod=0,
-                VoyageMotion watch=null)
+                VoyageMotion watch=null,float unstrap=0)
             {
                 if(!active) return;
                 if(lead) Lead();
@@ -249,6 +249,15 @@ namespace PirateGame.Shipwright
                 }
                 if(cycle>0 || strike>0)
                     pole=Guide(axis,pivot,radius,pole,strike,cycle,chest,face);
+                else if(unstrap>0)
+                {
+                    // Bring this elbow under the passing stock before
+                    // pronation. The first and last samples return to
+                    // the gait without crossing the opposite bend plane.
+                    var down=Vector3.ProjectOnPlane(elbowBias,axis);
+                    if(down.sqrMagnitude>.025f)
+                        pole=Vector3.Slerp(pole,down.normalized,unstrap).normalized;
+                }
                 // Keeping the rammer high opens the right elbow. Carry
                 // it to the far side of the hand before driving the rod.
                 if(highRod>0)
@@ -258,7 +267,9 @@ namespace PirateGame.Shipwright
                         pole=Quaternion.AngleAxis(highRod*Vector3.SignedAngle(pole,outside,axis),axis)*pole;
                 }
                 if(elbowTurn!=0) pole=Quaternion.AngleAxis(elbowTurn,axis)*pole;
-                if(watch && watchFrame) pole=watch.StockBend(axis,pivot,radius,pole,target,hold.turn);
+                if(watch && watchFrame)
+                    pole=side>0 ? watch.StockBend(axis,pivot,radius,pole,target,hold.turn)
+                        : watch.SupportBend(axis,pivot,radius,pole,target,hold.turn);
                 if(hold.action.form!=Grasp.None)
                     pole=ClearHead(axis,pole,hold.action.face-pivot,radius);
                 var elbow=pivot+radius*pole;
@@ -267,6 +278,33 @@ namespace PirateGame.Shipwright
                 // the elbow can collapse the skin when the palm faces up.
                 var lower=target-elbow;
                 var action=hold.action;
+                if(unstrap>0 && hold.open>.001f)
+                {
+                    // Turn a free hand with its forearm right up to the
+                    // catch. On contact it uses the actual grip unchanged.
+                    var facing=hold.turn*Vector3.up;
+                    float bendAngle=Vector3.Angle(facing,lower);
+                    if(bendAngle>61)
+                    {
+                        var trial=Quaternion.FromToRotation(facing,lower)*hold.turn;
+                        var weightOff=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.001f,.051f,hold.open));
+                        hold.turn=Quaternion.Slerp(hold.turn,trial,weightOff*(1-61/bendAngle));
+                    }
+                }
+                if(watch && watchFrame && side>0 && watch.FreeTrigger>0)
+                {
+                    // On an interrupted charge the firing palm is clear
+                    // of the gun. Let it follow the forearm until it is
+                    // time to close on the trigger again.
+                    var facing=hold.turn*Vector3.up;
+                    float bendAngle=Vector3.Angle(facing,lower);
+                    if(bendAngle>64)
+                    {
+                        var neutralHand=Quaternion.FromToRotation(facing,lower)*hold.turn;
+                        float amount=watch.FreeTrigger*(1-64/bendAngle);
+                        hold.turn=Quaternion.Slerp(hold.turn,neutralHand,amount);
+                    }
+                }
                 if(action.form==Grasp.Free || hold.open>0 && action.form!=Grasp.None)
                 {
                     var alignedHand=Quaternion.FromToRotation(hold.turn*Vector3.up,lower)*hold.turn;
@@ -766,7 +804,7 @@ namespace PirateGame.Shipwright
                 float Catch(bool right)
                 {
                     float u=Gear.Unslung;
-                    float t=right ? EaseBelt(.009f,FriendlyCarry.CatchStock,u) : EaseBelt(.526f,.962f,u);
+                    float t=right ? EaseBelt(.089f,FriendlyCarry.CatchStock,u) : EaseBelt(.526f,.962f,u);
                     var arm=sleeves[right ? 0 : 1];
                     var hold=Gear.Hold(right);
                     if(t<1)
@@ -774,7 +812,17 @@ namespace PirateGame.Shipwright
                         var lift=transform.TransformDirection(right ? new Vector3(.063f,.011f,.086f) :
                             new Vector3(-.046f,.038f,.095f));
                         hold.wrist=Vector3.Lerp(arm.hand.position,hold.wrist,t)+lift*(4*t*(1-t));
-                        hold.turn=Quaternion.Slerp(arm.hand.rotation,hold.turn,t);
+                        if(right && hold.shape==HandShape.Carry)
+                        {
+                            // The stock sweeps through the antipode of
+                            // the idle hand. Lead with the thumb as the
+                            // elbow goes out. Finish on the exact socket.
+                            var outboard=transform.rotation*Quaternion.LookRotation(
+                                new Vector3(-.43f,.327f,-.61f),new Vector3(.38f,-.706f,.52f));
+                            var opening=Quaternion.Slerp(arm.hand.rotation,outboard,EaseBelt(.082f,.322f,u));
+                            hold.turn=Quaternion.Slerp(opening,hold.turn,EaseBelt(.293f,FriendlyCarry.CatchStock,u));
+                        }
+                        else hold.turn=Quaternion.Slerp(arm.hand.rotation,hold.turn,t);
                         hold.load=hold.open=1-t;
                     }
                     if(t>0) JoinWeapon(right,hold);
@@ -824,17 +872,22 @@ namespace PirateGame.Shipwright
             float bias=Gear.Reaching ? 1 : seated;
             float strike=authored && Motion.RifleGrip ? Motion.StockBlow : 0;
             float cycle=authored ? Motion.LoadRelief : 0;
+            float unstrap=authored && Gear.Reaching && sleeves[0].active &&
+                sleeves[0].hold.shape==HandShape.Carry ?
+                EaseBelt(.161f,.34f,Gear.Unslung)*(1-EaseBelt(.486f,.728f,Gear.Unslung)) : 0;
             var chestAt=cycle+strike>0 ? Motion.ChestPoint : default;
             var faceAt=cycle+strike>0 ? Motion.FacePoint : default;
+            var rightPlane=Vector3.Lerp(new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry);
+            rightPlane=Vector3.Lerp(rightPlane,new Vector3(.085f,-.41f,-1),unstrap);
             if(sleeves[0].active)
-                sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),
+                sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(rightPlane),
                     bias*rightCatch,strike,cycle,chestAt,faceAt,authored ? Motion.OpenElbow : 0,
                     authored ? transform.TransformDirection(Motion.RodDirection) : default,authored ? Motion.HighRod : 0,
-                    authored && Motion.RifleGrip ? Motion : null);
+                    authored && Motion.RifleGrip ? Motion : null,unstrap);
             if(sleeves[1].active)
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike,cycle,chestAt,faceAt);
+                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike,cycle,chestAt,faceAt,
+                    watch:authored && Motion.RifleGrip ? Motion : null);
             if(authored) Motion.RecordGrip();
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching || Gear.DrawingBlade && RightBlade || temporaryRight) FreeArm(true);

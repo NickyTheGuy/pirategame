@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     internal sealed class FriendlyCarry
     {
         readonly Transform root,hips,chest,shoulderPin;
-        internal const float CatchStock=.369f;
+        internal const float CatchStock=.472f;
         readonly Quaternion beltBind,strapBind;
         readonly float scale;
         internal WeaponKit Kit { get; private set; }
@@ -163,6 +163,13 @@ namespace PirateGame.Shipwright
             float settle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.526f,.99f,carry));
             angle=Quaternion.Slerp(angle,low,settle);
             point-=across*Vector3.forward*(.139f*4*turn*(1-turn));
+            // Lift the swivel over the outside shoulder. Reaching behind
+            // the waist while the sling is still taut folds the wrist
+            // back under the small of the stock. The keeper takes the
+            // weight until the trigger hand comes around the side.
+            float hoist=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.149f,.461f,carry))*
+                Mathf.SmoothStep(1,0,Mathf.InverseLerp(.461f,.774f,carry));
+            point+=frame*new Vector3(.024f,.134f,.072f)*hoist;
             if(Reaching)
             {
                 lowering=Mathf.MoveTowards(lowering,0,Time.deltaTime/LowerSeconds);
@@ -203,7 +210,7 @@ namespace PirateGame.Shipwright
                 // leaving the rest of the lift to the trigger hand.
                 var swivel=point+angle*new Vector3(0,-.012f,.498f);
                 var pin=shoulderPin.position+across*new Vector3(-.056f,.077f,-.069f);
-                float loose=Mathf.SmoothStep(1,0,Mathf.InverseLerp(CatchStock,.477f,carry));
+                float loose=Mathf.SmoothStep(1,0,Mathf.InverseLerp(CatchStock,.528f,carry));
                 // The two keepers fold flush along the wood as the sling
                 // goes slack. Do not pop both brass bands out of the shot.
                 float band=Mathf.SmoothStep(1,.011f,Mathf.InverseLerp(.422f,.532f,carry));

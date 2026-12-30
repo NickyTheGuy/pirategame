@@ -28,7 +28,9 @@ namespace PirateGame.Shipwright
 
     internal sealed partial class VoyageMotion
     {
-        bool atWheel;
+        bool atWheel,steering;
+        int wheelChange=-1;
+        const float LetGo=.38f;
         float routeAge,routeLength,routeYaw,atRim,lastWheel,transferAge;
         float shoulderIn,shoulderOut;
         Vector3 approach,corner;
@@ -66,7 +68,7 @@ namespace PirateGame.Shipwright
             if(pilot) yaw=0;
             if(routeLength<=0) return;
             routeAge+=Time.deltaTime;
-            float t=(routeAge-(pilot ? 0 : .225f))/routeLength;
+            float t=(routeAge-(pilot ? 0 : LetGo-.035f))/routeLength;
             if(t>=1) { routeLength=0; return; }
             t=Mathf.Clamp01(t);
             float f=(corner-approach).magnitude;
@@ -131,6 +133,7 @@ namespace PirateGame.Shipwright
         {
             if(glass) glass.gameObject.SetActive(false);
             glassLift=scan=atRim=0;
+            steering=false;
             lifting=0;
         }
 
@@ -150,7 +153,11 @@ namespace PirateGame.Shipwright
             }
             float speed=Mathf.Clamp((angle-lastWheel)/Mathf.Max(.001f,dt),-176,176);
             lastWheel=angle;
-            atRim=Mathf.MoveTowards(atRim,pilot ? 1 : 0,dt/(pilot ? .378f : .228f));
+            // Blend out of the actual steering pose, even mid-transfer.
+            // The left palm loosens before the right clears its peg.
+            if(pilot!=steering) wheelChange=serial;
+            steering=pilot;
+            atRim=Mathf.MoveTowards(atRim,pilot ? 1 : 0,dt/(pilot ? .378f : LetGo));
             float take=Ramp(.16f,.93f,atRim);
             if(lifting!=0)
             {
@@ -170,8 +177,11 @@ namespace PirateGame.Shipwright
                 }
             }
             float cycle=.5f+.5f*Mathf.Sin((angle+.01f)*Mathf.Deg2Rad*5);
+            // The keyed release already eases both hands. A second
+            // smoothstep compresses most of that travel into four frames.
+            float release=1-atRim;
             Work(58,pilot ? Mathf.Lerp(.22f*atRim,.22f+.59f*cycle,Ramp(.85f,1,atRim)) :
-                1-.19f*atRim);
+                .81f+.19f*release*(1+.25f*atRim));
             for(int i=0;i<2;i++)
             {
                 int side=2*i-1;
@@ -180,7 +190,8 @@ namespace PirateGame.Shipwright
                 float lift=4*u*(1-u);
                 var radial=Quaternion.AngleAxis(-angle-peg,Vector3.forward)*Vector3.up;
                 var contact=hub+radial*.565f-Vector3.forward*(.117f*lift);
-                float close=side<0 ? take : Ramp(.22f,1,atRim);
+                float close=pilot ? (side<0 ? take : Ramp(.22f,1,atRim)) :
+                    side<0 ? Ramp(.063f,1,atRim) : Ramp(0,.94f,atRim);
                 Wrap(side>0,contact,radial,Vector3.forward,close,lift,HandShape.Spoke);
             }
         }

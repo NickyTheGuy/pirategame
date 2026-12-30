@@ -265,12 +265,13 @@ namespace PirateGame.Shipwright
             }
             if(!clips[layer]) layer=0;
             int next=layer==0 ? id : layer;
-            bool enter=fresh || id!=Id || next!=feetId;
+            bool wheel=id==58 && Id==58 && wheelChange==serial;
+            bool enter=fresh || id!=Id || next!=feetId || wheel;
             PrepareLanding(next);
             if(feetId==34 && next==37) GatherAfterStun();
             if(enter)
             {
-                blendSeconds=Transition(Id,id);
+                blendSeconds=wheel ? .117f : Transition(Id,id);
                 if(ladder && next is 10 or Down && Mathf.Abs((Quaternion.Inverse(deck.rotation)*root.forward).z)<.65f)
                     blendSeconds=.124f;
                 bool leaving=cutExit==Time.frameCount;
