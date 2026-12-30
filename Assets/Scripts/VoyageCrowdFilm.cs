@@ -292,30 +292,91 @@ namespace PirateGame
         // Only its real eye is logged, with absent bones left blank.
         sealed partial class FilmSpace
         {
-            StreamWriter figures,tide,soles;
+            StreamWriter figures,tide,soles,held;
+#if !PG_TEST_PRE_VOYAGE
+            readonly Plane[] eyePlanes=new Plane[6],screenPlanes=new Plane[6];
+            readonly System.Collections.Generic.List<Renderer> parts=new(56);
+#endif
             internal void StartCrowd()
             {
                 if(!HasFlag("-voyageCrowd")) return;
 #if !PG_TEST_PRE_VOYAGE
+                held=new StreamWriter("PG-Test-held-poses.csv");
+                held.WriteLine("frame,actor,active,action,motion,lag,replay,u,v,depth,margin,parts,skins,props,firstSkin,firstProp,eyeSkins,eyeProps");
                 if(HasFlag("-voyageSoles"))
                 {
                     soles=new StreamWriter("PG-Test-soles.csv");
                     soles.WriteLine("frame,actor,motion,footwork,u,support,mix,plants,driftMM,stretchMM,dx,dy,dz,qx,qy,qz,qw,"+
                         "rx,ry,rz,upX,upY,upZ,leftX,leftY,leftZ,leftHeelX,leftHeelY,leftHeelZ,leftToeX,leftToeY,leftToeZ,"+
                         "rightX,rightY,rightZ,rightHeelX,rightHeelY,rightHeelZ,rightToeX,rightToeY,rightToeZ,"+
-                        "rootX,rootY,rootZ,leftTimberMM,rightTimberMM");
+                        "rootX,rootY,rootZ,leftTimberMM,rightTimberMM,poseLag");
                 }
 #endif
                 figures=new StreamWriter("PG-Test-figures.csv");
-                figures.WriteLine("frame,stage,actor,active,action,age,kind,motion,x,y,z,low,hx,hy,hz,nx,ny,nz,ex,ey,ez,rx,ry,rz,lx,ly,lz,deck");
+                figures.WriteLine("frame,stage,actor,active,action,age,kind,motion,x,y,z,low,hx,hy,hz,nx,ny,nz,ex,ey,ez,rx,ry,rz,lx,ly,lz,deck,poseLag");
                 tide=new StreamWriter("PG-Test-tide.csv");
                 tide.WriteLine("frame,stage,time,cx,cy,cz,fx,fy,fz,ux,uy,uz,fov,farX,farY,farZ,bowX,bowY,bowZ,upX,upY,upZ,nearX,nearY,nearZ,endX,endY,endZ,moveX,moveZ,buttons");
             }
 
             static string XYZ(Vector3 p)=>FormattableString.Invariant($",{p.x:F5},{p.y:F5},{p.z:F5}");
+
+            // The patrol can hold distant poses behind the player's back.
+            // An observer camera can still include them. Compare the view
+            // used during LateUpdate with the actual requested exposure.
+            // Renderer bounds give candidates, including partial props,
+            // without claiming the pixels survive depth tests or occlusion.
+            internal void Screen(int frame,Camera eyes,bool replay)
+            {
+#if !PG_TEST_PRE_VOYAGE
+                if(held==null) return;
+                bool found=false;
+                foreach(var a in actors)
+                {
+                    var model=a.Body ?? a.Player?.Figure?.Rig;
+                    if(model==null || !model.Root || !model.Root.gameObject.activeInHierarchy ||
+                        !model.Wardrobe || !model.Wardrobe.Motion || !model.Wardrobe.Motion.Active) continue;
+                    int lag=Time.frameCount-model.Wardrobe.Motion.LastSample;
+                    if(lag<=0) continue;
+                    if(!found)
+                    {
+                        GeometryUtility.CalculateFrustumPlanes(eyes,screenPlanes);
+                        found=true;
+                    }
+                    var p=model.Root.position+Vector3.up*1.1f;
+                    var uv=eyes.WorldToViewportPoint(p);
+                    float margin=float.PositiveInfinity;
+                    foreach(var plane in screenPlanes) margin=Mathf.Min(margin,plane.GetDistanceToPoint(p));
+                    int count=0,skin=0,prop=0,eyeSkin=0,eyeProp=0;
+                    string firstSkin="",firstProp="";
+                    model.Root.GetComponentsInChildren<Renderer>(false,parts);
+                    foreach(var r in parts)
+                    {
+                        if(!r.enabled || r.forceRenderingOff || (eyes.cullingMask & (1<<r.gameObject.layer))==0) continue;
+                        bool skinned=r is SkinnedMeshRenderer;
+                        if(!skinned && !(r is MeshRenderer)) continue;
+                        count++;
+                        var bounds=r.bounds;
+                        if(GeometryUtility.TestPlanesAABB(eyePlanes,bounds))
+                        {
+                            if(skinned) eyeSkin++;
+                            else eyeProp++;
+                        }
+                        if(!GeometryUtility.TestPlanesAABB(screenPlanes,bounds)) continue;
+                        if(skinned) { if(skin++==0) firstSkin=r.name.Replace(',',' '); }
+                        else if(prop++==0) firstProp=r.name.Replace(',',' ');
+                    }
+                    held.Write(FormattableString.Invariant($"{frame},{a.Name},{(a.Active ? 1 : 0)},{Move(a)},{model.Wardrobe.Motion.Id},{lag},{(replay ? 1 : 0)}"));
+                    held.Write(XYZ(uv));
+                    held.WriteLine(FormattableString.Invariant($",{margin:F4},{count},{skin},{prop},{firstSkin},{firstProp},{eyeSkin},{eyeProp}"));
+                }
+#endif
+            }
             void SampleCrowd(int frame)
             {
                 if(figures==null) return;
+#if !PG_TEST_PRE_VOYAGE
+                GeometryUtility.CalculateFrustumPlanes(deck.eyes,eyePlanes);
+#endif
                 var state=deck.fight.Stage.ToString();
                 var eye=deck.eyes.transform;
                 tide.Write(FormattableString.Invariant($"{frame},{state},{deck.sailing.Ship.Seconds:F5}"));
@@ -337,11 +398,12 @@ namespace PirateGame
                     bool first=a.Player!=null && a.Id==(int)deck.LocalId;
                     var where=first ? "eye" : model==null || !model.Root || !model.Root.gameObject.activeInHierarchy ?
                         "absent" : model.Wardrobe ? "rig" : "driver";
-                    int clip=0;
+                    int clip=0,lag=-1;
 #if !PG_TEST_PRE_VOYAGE
                     if(model!=null && model.Wardrobe && model.Wardrobe.Motion)
                     {
                         clip=model.Wardrobe.Motion.Id;
+                        if(clip>0) lag=Time.frameCount-model.Wardrobe.Motion.LastSample;
                         if(soles!=null && where=="rig" && (a.Team!='W' || deck.fight.Bridged &&
                             Mathf.Abs(a.At.x-deck.crossing.Far(deck.crossing.PathAt(a.At)).x)<2.85f))
                             model.Wardrobe.Motion.FilmSoles(soles,frame,a.Name);
@@ -362,7 +424,7 @@ namespace PirateGame
                     var span=deck.crossing;
                     var station=a.Team=='W' ? "patrol" : !deck.fight.Bridged || span.Home(a.At) ?
                         "home" : (a.At.x-span.Far(span.PathAt(a.At)).x)*deck.fight.Side>=0 ? "patrol" : "plank";
-                    figures.WriteLine(","+station);
+                    figures.WriteLine(","+station+","+lag);
                 }
             }
         }
@@ -407,7 +469,9 @@ namespace PirateGame.Shipwright
                 writer.Write(FormattableString.Invariant($",{Millimetres(left):F4},{Millimetres(right):F4}"));
             }
             else writer.Write(",,");
-            writer.WriteLine();
+            // A watchman far behind the game camera may follow its hull
+            // while holding a previous pose. Keep those flags identifiable.
+            writer.WriteLine(","+(Time.frameCount-LastSample));
         }
     }
 #endif

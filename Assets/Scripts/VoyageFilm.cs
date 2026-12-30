@@ -120,7 +120,7 @@ namespace PirateGame
                             if(post>=0 && model!=null && model.Wardrobe)
                                 model.Wardrobe.FilmPalms(palms,n-1,post,model.Root.parent);
                         }
-                        WriteFilmFrame(scene,n-1,film,cast);
+                        WriteFilmFrame(scene,n-1,film,cast,space);
                         if(finished?.Invoke()==true) break;
                     }
                 }
@@ -231,7 +231,7 @@ namespace PirateGame
             Application.Quit();
         }
 
-        void WriteFilmFrame(string shot,int frame,GunnerFrames film,StreamWriter cast)
+        void WriteFilmFrame(string shot,int frame,GunnerFrames film,StreamWriter cast,FilmSpace space)
         {
             bool partner=shot is "Edge" or "Cross" or "Point" or "Sidearm" or "Longarm" or "Wound" or "Profile" or "Heel"
                 or "Scope" or "PortGlass" or "PortPistol" or "PortRifle" or "Spokes" or "PortWheel" or "Strap" or "GuardWatchman";
@@ -242,6 +242,7 @@ namespace PirateGame
                 or "Return" || shot=="Delivery" && filmFocus>=0;
             if(!partner && !work && !board)
             {
+                space.Screen(frame,eyes,false);
                 FilmCast(cast,frame);
                 film?.Write();
                 return;
@@ -260,6 +261,7 @@ namespace PirateGame
                 if(partner) FilmPartnerCamera(shot,frame);
                 else if(work) FilmWorkCamera(shot,frame);
                 else FilmBoardCamera(shot,frame);
+                space.Screen(frame,eyes,true);
                 FilmCast(cast,frame);
                 film?.Write();
             }
