@@ -181,7 +181,8 @@ namespace PirateGame.Shipwright
                 return pole;
             }
             internal void Join(Vector3 elbowBias,float weight=1,float strike=0,float cycle=0,
-                Vector3 chest=default,Vector3 face=default,float elbowTurn=0,Vector3 rodPole=default,float highRod=0)
+                Vector3 chest=default,Vector3 face=default,float elbowTurn=0,Vector3 rodPole=default,float highRod=0,
+                VoyageMotion watch=null)
             {
                 if(!active) return;
                 if(lead) Lead();
@@ -257,6 +258,7 @@ namespace PirateGame.Shipwright
                         pole=Quaternion.AngleAxis(highRod*Vector3.SignedAngle(pole,outside,axis),axis)*pole;
                 }
                 if(elbowTurn!=0) pole=Quaternion.AngleAxis(elbowTurn,axis)*pole;
+                if(watch && watchFrame) pole=watch.StockBend(axis,pivot,radius,pole,target,hold.turn);
                 if(hold.action.form!=Grasp.None)
                     pole=ClearHead(axis,pole,hold.action.face-pivot,radius);
                 var elbow=pivot+radius*pole;
@@ -828,7 +830,8 @@ namespace PirateGame.Shipwright
                 sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
                     new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),
                     bias*rightCatch,strike,cycle,chestAt,faceAt,authored ? Motion.OpenElbow : 0,
-                    authored ? transform.TransformDirection(Motion.RodDirection) : default,authored ? Motion.HighRod : 0);
+                    authored ? transform.TransformDirection(Motion.RodDirection) : default,authored ? Motion.HighRod : 0,
+                    authored && Motion.RifleGrip ? Motion : null);
             if(sleeves[1].active)
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
                     new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike,cycle,chestAt,faceAt);

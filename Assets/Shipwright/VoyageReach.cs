@@ -31,6 +31,15 @@ namespace PirateGame.Shipwright
         {
             if(!sleeves[0].active && !sleeves[1].active) return;
             var rifle=Motion.RifleGrip && sleeves[1].active ? Motion.GrippedGun : null;
+            if(rifle && seated<=0 && sleeves[0].active)
+            {
+                var allowance=Motion.SetWatchStock(rifle,sleeves[0].upper.position);
+                if(allowance!=Vector3.zero)
+                {
+                    rifle.position+=allowance;
+                    foreach(var arm in sleeves) arm.target+=allowance;
+                }
+            }
             void Slide()
             {
                 if(!rifle) return;
@@ -38,7 +47,7 @@ namespace PirateGame.Shipwright
                 // between the firing grip and the first barrel band.
                 float along=Vector3.Dot(sleeves[1].target-rifle.position,rifle.forward);
                 float right=Vector3.Dot(sleeves[0].target-rifle.position,rifle.forward);
-                SlideSupport(rifle.forward,1,Mathf.Clamp(along-Mathf.Max(.145f,right+.128f),0,.29f));
+                SlideSupport(rifle.forward,1,Mathf.Clamp(along-Mathf.Max(Motion.SupportStop,right+.128f),0,.29f));
             }
             void FitForeEnd()
             {
@@ -123,6 +132,8 @@ namespace PirateGame.Shipwright
                 sleeves[1].target+=rifle.forward*((Motion.Observer ? .102f : .068f)*reach);
             }
             Slide();
+            if(rifle && sleeves[0].active)
+                Motion.EvadeStock(sleeves[0].upper,sleeves[0].target);
             foreach(var arm in sleeves)
             {
                 arm.lead=false;
@@ -223,6 +234,7 @@ namespace PirateGame.Shipwright
         {
             get
             {
+                if(watchFit==serial) return watchPole;
                 if(drawnOn==requested && stock && attack>0)
                 {
                     float t=blow.PoseAge(DeckSession.ThrustSeconds-attack,DeckSession.ContactDelay);
