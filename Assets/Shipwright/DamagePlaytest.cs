@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace PirateGame.Shipwright
@@ -9,7 +10,7 @@ namespace PirateGame.Shipwright
     {
         readonly DeckSession deck;
         readonly DeckView view;
-        bool navigate, atHole;
+        bool navigate, atHole, relief;
         byte held;
         int stage;
         internal int RepairTarget;
@@ -18,6 +19,11 @@ namespace PirateGame.Shipwright
             deck = session;
             view = cameraView;
         }
+
+        // Ease off before a stop to allow for a delayed position update at
+        // the lower landing and the end of the repair station.
+        static float Approach(float metres, float limit) =>
+            Mathf.Clamp(metres / (DeckLayout.Speed * .42f), .16f, limit);
 
         public void Input(ref Vector2 move, ref byte buttons, ref float yaw, ref float pitch)
         {
@@ -29,22 +35,30 @@ namespace PirateGame.Shipwright
             switch (stage)
             {
                 case 0:
-                    if (feet.z < 1.08f) move.y = feet.z < .65f ? 1 : .35f;
-                    else stage++;
+                    if (feet.z < 1.08f)
+                        move.y = deck.IsSolo ? (feet.z < .65f ? 1 : .35f) : Approach(1.08f - feet.z, 1);
+                    // Wait on deck until the first sailor has crossed the narrow
+                    // landing and started the patch. Then commit to the drop even
+                    // if the worker disconnects before we reach the opening.
+                    else if (!relief || deck.Hull.Sections[4].Worker != 0) stage++;
                     break;
                 case 1:
                     if (feet.y == 0) move.x = feet.x > 0 ? -.6f : .6f;
                     else if (feet.y == DeckLayout.Hold) stage++;
                     break;
                 case 2:
-                    if (feet.x < .84f) move.x = .75f;
-                    else stage++;
-                    break;
                 case 3:
-                    // Approach from the other side of an occupied opening.
-                    float stop=!deck.IsSolo && deck.Hull.Sections[4].Worker!=0 ? .48f : -.68f;
-                    if (feet.z > stop) move.y = -.65f;
-                    else atHole = true;
+                    if (stage == 2)
+                    {
+                        if (feet.x < .84f) move.x = .75f;
+                        else stage++;
+                        // The port sailor walks around the mast. The relief
+                        // can move diagonally towards the nearer end.
+                        if (!relief) break;
+                    }
+                    float stop = relief ? .48f : -.68f;
+                    if (feet.z > stop) move.y = deck.IsSolo ? -.65f : -Approach(feet.z - stop, .65f);
+                    else atHole = stage == 3;
                     break;
             }
         }
@@ -119,12 +133,21 @@ namespace PirateGame.Shipwright
             }
             else Debug.Log("Received breach and bilge level " + hull.Water);
             held = 0;
+            // The two clients spawn port and starboard. The port sailor goes
+            // first and works from aft. Keep the forward side for the relief.
+            relief = !deck.IsSolo && deck.LocalFeet.x > 0 && NetworkManager.Singleton.ConnectedClientsIds.Count > 1;
             navigate = true;
             float deadline = Time.time + 15;
             while (!atHole && Time.time < deadline) yield return null;
-            Check(atHole,"reachable repair " + deck.LocalFeet);
+            Check(atHole,$"reachable repair {deck.LocalFeet} stage={stage} relief={relief} worker={hull.Sections[4].Worker}");
             Debug.Log("At leak " + deck.LocalFeet);
             Check(hull.Cuts.Count == 1 && hull.Cuts[0].Open, "initial breach position received");
+            if (!deck.IsSolo)
+            {
+                var at = deck.LocalFeet;
+                Check(HullDamage.WithinReach(at.x,at.y,at.z) == 4 &&
+                    hull.Reach(hull.Cuts[0],at.x,at.y,at.z), "within reach of starboard breach");
+            }
             RepairTarget = 1;
             held = HullDamage.Repair;
             if (deck.IsSolo)
@@ -163,6 +186,7 @@ namespace PirateGame.Shipwright
             Check(hull.Water > 0 && hull.Integrity < 100 && hull.Leaks == 0 && hull.Sections[4].Patched,"patch");
             RepairTarget = 0;
             Check(hull.Cuts[0].Patched && deck.ShipPlanks==19 && deck.ShipLinen==20, "board on repaired opening");
+            if (relief) Check(contested, "relief reached the occupied opening");
             Debug.Log("Patch confirmed. Contested=" + contested + " Acquired=" + acquired);
             if (deck.IsSolo) yield return Capture("HullPatched");
             held = HullDamage.Bail;
