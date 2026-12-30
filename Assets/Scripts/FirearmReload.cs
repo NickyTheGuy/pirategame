@@ -114,7 +114,7 @@ namespace PirateGame
             float open=sweep*(right ? Mathf.Lerp(.252f,.695f,cap) : Mathf.Lerp(.214f,.676f,cap));
             pinch=(right ? .545f : .713f)*cap*(1-open);
             wrap=1-open-pinch;
-            var seat=right ? new Vector3(.01478f,0,.00836f) : new Vector3(-.0071f,0,.00682f);
+            var seat=right ? new Vector3(.01549f,0,.00841f) : new Vector3(-.0071f,0,.00682f);
             var arc=right ? new Vector3(Mathf.Lerp(-.0207f,.0103f,cap),0,-.0071f)
                 : new Vector3(Mathf.Lerp(.0202f,-.0135f,cap),0,Mathf.Lerp(-.0025f,-.0065f,cap));
             return Vector3.Lerp(CartridgeCentre(right),RodCentre(right),wrap)
@@ -127,7 +127,8 @@ namespace PirateGame
         {
             float fall=Mathf.Lerp(1,.48f,Ease(t,.056f,.093f))*(1-Ease(t,.924f,.966f));
             var hinge=Quaternion.Euler(Mathf.Lerp(-12,23,fall),0,0);
-            var seat=right ? new Vector3(.02475f,.0528f,.0077f) : new Vector3(-.00646f,.059f,.00826f);
+            float nearScrew=shown==Item.OfficerMusket ? .0265f : .02475f;
+            var seat=right ? new Vector3(nearScrew,.0528f,.0077f) : new Vector3(-.00646f,.059f,.00826f);
             var face=right
                 ? Quaternion.LookRotation(new(.0122f,-.4326f,.9015f),new(.1935f,.8856f,.4223f))
                 : Quaternion.LookRotation(new(.0528f,-.11f,.9925f),new(.7906f,.6118f,.0257f));
@@ -201,10 +202,10 @@ namespace PirateGame
             return elbow;
         }
 
-        void Grip(float pinch,float wrap,float reach,bool longArm,float closed,float slide,float lift,Vector3 palm,float t)
+        void Grip(Vector4 shape,float reach,bool longArm,float closed,float slide,float lift,Vector3 palm,float t)
         {
             bend.Clear();
-            bend.SetVector("_Pose",new Vector3(1-pinch-wrap,pinch,wrap)*reach);
+            bend.SetVector("_Pose",shape);
             if(closed>0)
             {
                 var centre=handPivot.TransformPoint(palm);
@@ -214,7 +215,7 @@ namespace PirateGame
             }
             // The musket also uses a partial curl to work the lock. Match
             // the wrist plane to that shape so the skin stays in the cuff.
-            elbow=Sleeve(bend,handPivot,longArm,reach,longArm ? wrap : closed,lift);
+            elbow=Sleeve(bend,handPivot,longArm,reach,longArm ? shape.z : closed,lift);
             loadingHand.SetPropertyBlock(bend);
             if(support)
             {
@@ -483,7 +484,8 @@ namespace PirateGame
                 var centre=Arc(pocket,pull-Vector3.up*.05f,bite,outward*.043f+Vector3.forward*.065f);
                 var axis=Quaternion.AngleAxis(-side*23*twist,Vector3.forward)*
                     Quaternion.AngleAxis(180*(twist-1),Vector3.right)*Vector3.up;
-                var tip=Arc(centre-axis*.05f,atPan+Vector3.up*.043f,lower,outward*.034f);
+                float overPan=firstPerson && !longArm ? .047f : .043f;
+                var tip=Arc(centre-axis*.05f,atPan+Vector3.up*overPan,lower,outward*.034f);
                 // Rock the torn end back up before the cast. The elbow leads,
                 // leaving the barrel in view between the arms.
                 float tipBack=Ease(t,.264f,.305f)-Ease(t,.328f,.389f);
@@ -581,7 +583,7 @@ namespace PirateGame
                 {
                     // Pull off to the left of the barrel first, then cross
                     // above the lock as the pistol rolls back into the palm.
-                    var away=Vector3.Lerp(new(-.145f,.15f,-.02f),new(-.138f,-.102f,.035f),grab);
+                    var away=Vector3.Lerp(new(-.145f,.15f,-.02f),new(-.138f,-.102f,.093f),grab);
                     hand=Arc(hand,hold,grab,root.localRotation*away);
                 }
                 else hand=Arc(hand,hold,grab,outward*.053f+Vector3.up*.037f);
@@ -593,8 +595,22 @@ namespace PirateGame
                 pinch=Mathf.Lerp(pinch,pinched,closed);
             }
             else rammer.SetPositionAndRotation(root.TransformPoint(rodTip),root.rotation);
+            var shape=new Vector4(1-pinch-wrap,pinch,wrap,0)*reach;
+            if(firstPerson && longArm && reach<1)
+            {
+                // Unfold under the stock and withdraw the trigger finger
+                // before lifting. Reverse the same path to take the weight.
+                float phase=Mathf.Min(t/.059f,(1-t)/.037f);
+                float across=Ease(phase,.29f,.62f);
+                float outboard=Ease(phase,.53f,.79f);
+                hand=Vector3.Lerp(At(Vector3.right*(.094f*across)),hand,outboard);
+                pose=Quaternion.Slerp(root.localRotation,pose,outboard);
+                palm*=outboard;
+                shape*=outboard;
+                shape.w=Ease(phase,0,.33f)*(1-outboard);
+            }
             handPivot.SetPositionAndRotation(root.parent.TransformPoint(hand-pose*palm),root.parent.rotation*pose);
-            if(firstPerson) Grip(pinch,wrap,reach,longArm,closed,slide,elbowLift,palm,t);
+            if(firstPerson) Grip(shape,reach,longArm,closed,slide,elbowLift,palm,t);
             else
             {
                 toolCentre=palm;
