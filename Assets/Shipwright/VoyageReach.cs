@@ -15,7 +15,7 @@ namespace PirateGame.Shipwright
             FindEdge();
             if(!stockEnd) return;
             var point=Root.position+Root.up*1.25f+Root.forward*Mathf.Clamp(distance-.21f,.48f,1.08f);
-            var heel=stock.TransformVector(stockEnd.localPosition);
+            var heel=stockEnd.position-stock.position;
             var angle=Quaternion.FromToRotation(heel,point-stock.position);
             var turn=Quaternion.RotateTowards(Quaternion.identity,angle,39*reach);
             var delta=point-(stock.position+turn*heel);
@@ -38,7 +38,20 @@ namespace PirateGame.Shipwright
                 // between the firing grip and the first barrel band.
                 float along=Vector3.Dot(sleeves[1].target-rifle.position,rifle.forward);
                 float right=Vector3.Dot(sleeves[0].target-rifle.position,rifle.forward);
-                SlideSupport(rifle.forward,1,Mathf.Clamp(along-Mathf.Max(.109f,right+.128f),0,.29f));
+                SlideSupport(rifle.forward,1,Mathf.Clamp(along-Mathf.Max(.145f,right+.128f),0,.29f));
+            }
+            void FitForeEnd()
+            {
+                var support=sleeves[1];
+                if(!rifle || support.hold.shape!=HandShape.Support) return;
+                // The timber changes section at the pan. Keep the heel clear
+                // of the brass and retain the thumb as the stock slides.
+                float along=Vector3.Dot(support.target-rifle.position,rifle.forward);
+                float k=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.185f,.145f,along));
+                if(k<=0) return;
+                support.target+=rifle.rotation*((HandShape.Lock.wrist-HandShape.Support.wrist)*k);
+                support.hold.turn=rifle.rotation*Quaternion.Slerp(HandShape.Support.turn,HandShape.Lock.turn,k);
+                support.hold.nearLock=k;
             }
             if(seated>=.975f && gun)
             {
@@ -60,6 +73,7 @@ namespace PirateGame.Shipwright
                     }
                 }
                 else SlideSupport(gun.forward,seated);
+                FitForeEnd();
                 return;
             }
             if(rifle && Motion.StockBlow>0)
@@ -67,7 +81,7 @@ namespace PirateGame.Shipwright
                 // Release the trigger to strike with the heel. Slide both
                 // palms towards the barrel before the heel comes forward.
                 var reach=Motion.StockBlow;
-                sleeves[0].target+=rifle.forward*((Motion.Observer ? .206f : .186f)*reach);
+                sleeves[0].target+=rifle.forward*((Motion.Observer ? .206f : .196f)*reach);
                 sleeves[1].target+=rifle.forward*((Motion.Observer ? .102f : .068f)*reach);
             }
             Slide();
@@ -92,7 +106,7 @@ namespace PirateGame.Shipwright
                 return count>0 ? centre/count : Vector3.zero;
             }
             Vector3 missing=Needed();
-            if(missing.sqrMagnitude<.000001f) return;
+            if(missing.sqrMagnitude<.000001f) { FitForeEnd(); return; }
             var centre=.5f*(sleeves[0].upper.position+sleeves[1].upper.position);
             Motion.Lean(centre,missing);
             Motion.WeightShift(Needed());
@@ -119,6 +133,7 @@ namespace PirateGame.Shipwright
                     if(arm.active) arm.target+=shift;
                 Slide();
             }
+            FitForeEnd();
         }
     }
 
