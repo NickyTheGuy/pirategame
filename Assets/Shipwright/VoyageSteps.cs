@@ -296,6 +296,12 @@ namespace PirateGame.Shipwright
         // The toe bends up under the vamp. A single heel point misses both
         // the toe on push-off and the midsole on a changing slope.
         static readonly Vector3 sole=new(0,.0564255f,-.1024947f);
+        // The boot's local Y follows the ankle-to-toe bone, tilted up
+        // relative to the leather sole. Seat the measured sole and forefoot
+        // on one plane before adding any deliberate roll or splay.
+        static readonly Quaternion bootPitch=Quaternion.Euler(
+            Mathf.Atan2(-.0295318f-sole.z,.1868862f-sole.y)*-Mathf.Rad2Deg,0,0);
+        static Quaternion StandOn(Vector3 up,Vector3 ahead) => Quaternion.LookRotation(up,ahead)*bootPitch;
         static float Clearance(Foot foot,Vector3 offset,Quaternion turn,float scale,Vector3 up)
         {
             float Height(Vector3 p) => Vector3.Dot(turn*p,up);
@@ -667,7 +673,7 @@ namespace PirateGame.Shipwright
             var face=Quaternion.Slerp(Quaternion.identity,yaw,u)*root.rotation;
             bool shelf=liftStamp==serial && shelving;
             var centre=face*new Vector3(leg.side*(shelf ? .206f : .156f),0,-.052f-leg.side*.044f);
-            turn=Quaternion.LookRotation(up,face*Quaternion.Euler(0,leg.side*11,0)*Vector3.forward);
+            turn=StandOn(up,face*Quaternion.Euler(0,leg.side*11,0)*Vector3.forward);
             target=root.position+origin+centre+Vector3.ProjectOnPlane(travel,up)*u;
             target+=up*(lift*.067f+.0015f-Clearance(leg,target-root.position,turn,scale,up));
             down=lift<.002f;

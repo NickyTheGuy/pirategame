@@ -71,7 +71,7 @@ namespace PirateGame.Shipwright
                 // Heel down, toes splayed slightly to resist the heave.
                 var foot=stance.rotation*Quaternion.Euler(0,leg.side*(8+7*heave),0);
                 return new Pose(deck.position+deck.rotation*centre,
-                    Quaternion.LookRotation(up,deck.rotation*foot*Vector3.forward));
+                    StandOn(up,deck.rotation*foot*Vector3.forward));
             }
             var heel=At(a);
             var toe=down ? heel : At(b);
@@ -81,7 +81,7 @@ namespace PirateGame.Shipwright
             float lift=roll*Mathf.Min(.107f,.026f+.114f*gap);
             var point=Vector3.Lerp(heel.position,toe.position,x);
             var rotation=Quaternion.Slerp(heel.rotation,toe.rotation,x);
-            var forward=rotation*Vector3.up;
+            var forward=Vector3.ProjectOnPlane(rotation*Vector3.up,up).normalized;
             rotation=Quaternion.AngleAxis(-roll*(17-26*x),Vector3.Cross(up,forward))*rotation;
             var floor=root.position;
             point+=up*(lift+.0015f-Clearance(leg,point-floor,rotation,scale,up));
