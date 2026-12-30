@@ -45,7 +45,8 @@ namespace PirateGame
                     cradle=new StreamWriter("PG-Test-cradle.csv");
                     cradle.WriteLine("frame,actor,side,atRest,carry,weight,active,motion,rawMM,holdMM,turn,rawTurn,"+
                         "wristX,wristY,wristZ,requestedX,requestedY,requestedZ,aimX,aimY,aimZ,reach,catch,"+
-                        "slideMM,sideMM,targetMM,gripX,gripY,gripZ,forwardX,forwardY,forwardZ");
+                        "slideMM,sideMM,targetMM,gripX,gripY,gripZ,forwardX,forwardY,forwardZ,"+
+                        "upperX,upperY,upperZ,elbowX,elbowY,elbowZ,palmX,palmY,palmZ");
                 }
                 steel=new StreamWriter("PG-Test-steel.csv");
                 angles=new StreamWriter("PG-Test-angle.csv");
@@ -323,7 +324,12 @@ namespace PirateGame.Shipwright
                 csv.Write(FormattableString.Invariant($",{first:F3},{second:F3},{turn:F3},{start:F3},{actual.x:F5},{actual.y:F5},{actual.z:F5}"));
                 csv.Write(FormattableString.Invariant($",{final.x:F5},{final.y:F5},{final.z:F5},{raw.x:F5},{raw.y:F5},{raw.z:F5}"));
                 csv.Write(FormattableString.Invariant($",{Gear.Reaching},{grasp:F5},{slide*1000:F3},{side:F3},{distance:F3}"));
-                csv.WriteLine(FormattableString.Invariant($",{grip.x:F5},{grip.y:F5},{grip.z:F5},{forward.x:F5},{forward.y:F5},{forward.z:F5}"));
+                csv.Write(FormattableString.Invariant($",{grip.x:F5},{grip.y:F5},{grip.z:F5},{forward.x:F5},{forward.y:F5},{forward.z:F5}"));
+                var palm=actual+arm.hand.rotation*arm.pad;
+                var upper=arm.upper.position;
+                var elbow=arm.fore.position;
+                csv.Write(FormattableString.Invariant($",{upper.x:F5},{upper.y:F5},{upper.z:F5},{elbow.x:F5},{elbow.y:F5},{elbow.z:F5}"));
+                csv.WriteLine(FormattableString.Invariant($",{palm.x:F5},{palm.y:F5},{palm.z:F5}"));
             }
         }
     }
