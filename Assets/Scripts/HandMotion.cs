@@ -37,9 +37,11 @@ namespace PirateGame
             float step=(track.Count&1)+track.Distance/1.56f;
             bool walking=track.Ready && Time.time-track.LastMove<.095f && !StationLocked &&
                 !player.Health.Disabled && !InMenu && !track.Air;
-            float speed=walking ? command.Move.magnitude : 0;
+            var movement=walking ? Vector2.ClampMagnitude(command.Move,1) : Vector2.zero;
+            bool sprint=walking && (command.Buttons&DeckLayout.Sprint)!=0;
             var upright=Quaternion.Inverse(Sea.Rotation*Quaternion.Euler(0,player.Pose.Yaw,0))*Vector3.up;
-            handMotion.Sample(step,speed,track.Air,player.Pose.Lowered,upright.x);
+            handMotion.Sample(step,movement,sprint,track.Air,player.Pose.Lowered,upright.x,
+                player.Pose.Feet.y,command.Yaw);
         }
     }
 
@@ -48,19 +50,23 @@ namespace PirateGame
     internal struct HandMotion
     {
         float phase,weight,lean,landedAt,airWeight;
+        float lastHeight,lastFacing,climb,side,back,turn,run,breath;
         int frame;
         bool airborne,landed;
         internal Vector3 Offset { get; private set; }
         internal Vector3 Angle { get; private set; }
 
-        internal void Sample(float step,float speed,bool air,float crouch,float heel)
+        internal void Sample(float step,Vector2 movement,bool sprint,bool air,float crouch,float heel,
+            float height,float facing)
         {
             if(frame==Time.frameCount) return;
             float dt=Time.deltaTime;
             if(frame+1!=Time.frameCount)
             {
                 phase=step*180;
-                weight=airWeight=lean=0;
+                weight=airWeight=lean=climb=side=back=turn=run=0;
+                lastHeight=height;
+                lastFacing=facing;
                 landed=false;
                 airborne=air;
             }
@@ -70,6 +76,14 @@ namespace PirateGame
                 landedAt=Time.time;
                 landed=true;
             }
+            float rise=height-lastHeight,delta=Mathf.DeltaAngle(lastFacing,facing);
+            lastHeight=height;
+            lastFacing=facing;
+            // The load lags a change of level or direction. Ignore spawn
+            // corrections, snaps to stations and vertical travel in the air.
+            float stairs=air || airborne || Mathf.Abs(rise)>.22f || dt<=0 ? 0 :
+                Mathf.Clamp(rise/(2.1f*dt),-1,1);
+            float yaw=Mathf.Abs(delta)>45 || dt<=0 ? 0 : Mathf.Clamp(delta/(175*dt),-1,1);
             airborne=air;
             float age=Time.time-landedAt;
             if(age>.32f) landed=false;
@@ -77,7 +91,12 @@ namespace PirateGame
                 Mathf.SmoothStep(1,0,(age-.078f)/.242f) : 0;
             float low=Mathf.Clamp01(crouch/DeckLayout.CrouchDrop);
             float lag=1-Mathf.Exp(-13*dt);
-            weight=Mathf.Lerp(weight,Mathf.Clamp01(speed),lag);
+            weight=Mathf.Lerp(weight,movement.magnitude,lag);
+            run=Mathf.Lerp(run,sprint ? movement.magnitude : 0,lag);
+            side=Mathf.Lerp(side,movement.x,lag);
+            back=Mathf.Lerp(back,Mathf.Max(0,-movement.y),lag);
+            turn=Mathf.Lerp(turn,yaw,lag);
+            climb=Mathf.Lerp(climb,stairs,1-Mathf.Exp(-8*dt));
             airWeight=Mathf.Lerp(airWeight,air ? 1 : 0,lag);
             lean=Mathf.Lerp(lean,Mathf.Clamp(heel*4,-1,1),lag);
             phase=Mathf.LerpAngle(phase,step*180,1-Mathf.Exp(-32*dt));
@@ -85,11 +104,13 @@ namespace PirateGame
             float effort=weight*(1-.38f*low);
             float cross=effort*Mathf.Sin(phase*Mathf.Deg2Rad-.42f);
             float drop=effort*Mathf.Cos(phase*2*Mathf.Deg2Rad-.31f);
-            Offset=new Vector3(.011f*cross+.006f*lean,
-                -.0065f*drop-.016f*weight+.014f*airWeight-.033f*absorb-.009f*low,
-                -.012f*weight+.005f*drop-.019f*absorb);
-            Angle=new Vector3(1.15f*drop+2.2f*weight-2.8f*airWeight+5*absorb,
-                -1.2f*cross,.8f*cross+1.7f*lean+low);
+            breath=Mathf.Repeat(breath+dt*1.74f,2*Mathf.PI);
+            float idle=(1-weight)*(1-airWeight)*Mathf.Sin(breath);
+            Offset=new Vector3(.011f*cross+.006f*lean+.0025f*idle-.011f*side-.009f*turn,
+                -.0065f*drop-.016f*weight+.014f*airWeight-.033f*absorb-.009f*low-.008f*climb-.013f*run,
+                -.012f*weight+.005f*drop-.019f*absorb-.017f*back-.014f*Mathf.Abs(climb)+.002f*idle);
+            Angle=new Vector3(1.15f*drop+2.2f*weight-2.8f*airWeight+5*absorb+1.6f*climb+2.4f*run,
+                -1.2f*cross-1.45f*turn-.75f*side,.8f*cross+1.7f*lean+low-1.3f*side+.42f*idle);
         }
     }
 
