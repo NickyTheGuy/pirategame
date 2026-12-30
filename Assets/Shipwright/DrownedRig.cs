@@ -150,50 +150,56 @@ namespace PirateGame.Shipwright
             Vector3 Deck(Vector3 p)=>back*(p-sea.Origin);
             float Surface(Vector3 p)=>Ocean.Level+Ocean.Rise(p,sea.Time)-sink;
 
-            // Each torn strip has a different reach. Leave the binding
-            // edge on the wood while the other edge trails on the waves.
-            // Share points between adjacent panels of the wet cloth.
-            const int rows=6;
-            System.Span<Vector3> last=stackalloc Vector3[rows+1];
-            for(int col=0;col<=6;col++)
+            // A torn hem, damp folds and narrow yarns at the ends.
+            // Pin the first row to the timber. Share points across the
+            // fabric so that a fold and its stitching bend together.
+            const int cols=12,rows=7,stride=rows+1;
+            int first=positions.Count;
+            var drift=across*length+along*(.17f*length*Mathf.Cos(phase*.61f));
+            var tint=part.cloth;
+            for(int col=0;col<=cols;col++)
             {
-                float u=col*(1f/6);
+                float u=col*(1f/cols);
                 var start=foot+arm*(u-.54f);
-                float looseness=col switch {0=>.62f,1=>.91f,2=>.77f,3=>1,4=>.51f,5=>.73f,_=>.57f};
-                var drift=across*length+along*(.17f*length*Mathf.Cos(phase*.61f));
-                var middle=start+drift*.46f;
-                var end=start+drift*looseness;
-                float centre=Surface(middle)+.034f;
-                end.y=Surface(end)+.012f;
-                Vector3 above=default,prior=default;
+                float reach=col switch
+                {
+                    0=>.65f, 1=>.89f, 2=>.93f, 3=>.79f, 4=>.83f,
+                    5=>.46f, 6=>1, 7=>.97f, 8=>.73f, 9=>.51f,
+                    10=>.78f, 11=>.74f, _=>.53f
+                };
+                reach+=.037f*Mathf.Sin(3.84f*col+part.phase);
+                float centre=Surface(start+drift*(reach*.5f))+.023f;
+                float tip=Surface(start+drift*reach)+.012f;
                 for(int j=0;j<=rows;j++)
                 {
                     float v=j*(1f/rows);
-                    float free=v*(.41f+v*(looseness-.41f));
-                    float wave=phase+1.76f*col-4.3f*v;
-                    var pos=start+drift*free+along*(.049f*Mathf.Sin(wave)*v);
-                    float y=free<.46f ? Mathf.Lerp(start.y,centre,free/.46f) :
-                        Mathf.Lerp(centre,end.y,(free-.46f)/(looseness-.46f));
-                    float fold=v*(.083f*Mathf.Cos(wave)+.036f*Mathf.Sin(2*wave));
-                    float loose=start.y+v*(.12f-.29f*v)+fold*2;
+                    float free=v*(.56f+v*v*(reach-.56f));
+                    float wave=phase+.84f*col-3.82f*free;
+                    float tuck=Mathf.Sin(wave);
+                    var pos=start+drift*free+along*(.029f*v*tuck);
+                    float f=free/reach;
+                    float y=f<.5f ? Mathf.Lerp(start.y,centre,2*f) : Mathf.Lerp(centre,tip,2*f-1);
+                    float fold=v*(.058f*Mathf.Cos(wave)+.027f*Mathf.Sin(2*wave+f));
+                    float loose=start.y+v*(.12f-.29f*v)+fold*2.41f;
                     pos.y=Mathf.Lerp(loose,y+fold,wet);
-                    pos=Deck(pos);
-                    var old=col==0 ? default : last[j];
-                    if(j>0 && col>0)
-                    {
-                        var tint=j==1 ? Flax : part.cloth;
-                        Swatch(prior,above,pos,old,tint,j==1 ? binding : (byte)0);
-                        if(j==rows && col!=5)
-                        {
-                            // A few untwisted threads extend past the tear.
-                            var tail=back*(across*(.064f+.04f*Mathf.Sin(wave))+along*.027f);
-                            Swatch(pos,Vector3.Lerp(pos,old,.11f),pos+tail,pos+tail*.91f,tint);
-                        }
-                    }
-                    last[j]=pos;
-                    above=pos;
-                    prior=old;
+                    int k=positions.Count;
+                    positions.Add(Deck(pos));
+                    tint.a=j==0 ? binding : Flexible;
+                    dye.Add(tint);
+                    uv.Add(new Vector2(2+.149f*u*b.half,.026f+.24f*free*length));
+                    if(j==0 || col==0)continue;
+                    faces.Add(k-stride-1); faces.Add(k-1); faces.Add(k);
+                    faces.Add(k-stride-1); faces.Add(k); faces.Add(k-stride);
                 }
+            }
+            for(int j=1;j<cols;j++)
+            {
+                if(j==5 || j==9)continue;
+                int k=first+j*stride+rows;
+                var pos=positions[k];
+                var acrossHem=(positions[k-stride]-pos)*.12f;
+                var end=pos+back*(across*(.042f+.027f*Mathf.Sin(j+phase))+along*.013f);
+                Swatch(pos,pos+acrossHem,end+acrossHem*.14f,end,tint);
             }
 
             // A free sheet drops away from the other binding. The slack

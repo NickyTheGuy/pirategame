@@ -40,7 +40,8 @@ namespace PirateGame.Shipwright
         readonly List<Vector3> positions=new(Points);
         readonly List<Vector2> uv=new(Points);
         readonly List<Color32> dye=new(Points);
-        readonly List<int> faces=new(Points*3/2);
+        const int IndexLimit=36*Capacity+1008*RigLimit;
+        readonly List<int> faces=new(IndexLimit);
         readonly Mesh mesh;
         readonly Material timber;
         readonly Renderer display;
