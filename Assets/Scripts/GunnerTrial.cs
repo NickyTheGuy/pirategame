@@ -18,7 +18,7 @@ namespace PirateGame
         internal long GunnerTicks;
         int attacks;
         float lastStart;
-        static Vector3 Observer(float z)=>new(1.62f,0,z-2.47f);
+        static Vector3 Observer(float z)=>new(1.94f,0,z-2.16f);
 
         void StageGunner()
         {
@@ -42,13 +42,13 @@ namespace PirateGame
             }
             float Ramp(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             float run=.96f*PirateModel.BodyScale;
-            var end=new Vector3(-.26f,0,z);
+            var end=new Vector3(.62f,0,z+.30f);
             g.Feet=end-Vector3.forward*(run*(1-Ramp(.6f+8/30f,.6f+50/30f)));
             g.Facing=(short)Mathf.RoundToInt(90*Ramp(.6f+37/30f,.6f+60/30f));
             // The first strike lands. The second loses range. Cancel the third
             // before the edge descends. Two short advances brake on opposite feet.
-            float retreat=1.12f*(Ramp(4.53f,4.83f)-Ramp(5.24f,5.64f));
-            hire.Feet=crossing.Here(end+Vector3.right*(1.22f+retreat));
+            float retreat=.45f*(Ramp(4.53f,4.83f)-Ramp(5.24f,5.64f));
+            hire.Feet=crossing.Here(end+Vector3.right*(1.22f+retreat)+Vector3.forward*retreat);
             hire.Facing=Bearing(crossing.Here(end)-hire.Feet);
             hire.Action=TaskAtSea.Fence;
             if(attacks==0 && t>=3.17f || attacks==1 && t>=4.48f || attacks==2 && t>=5.79f)
@@ -105,13 +105,13 @@ namespace PirateGame
                 if(!ordered && sailing.Ship.Seconds>1 && Range.Brigs[0].Position.x>0)
                 {
                     ordered=true;
-                    if(LocalId==1) OrderGrapple();
+                    if(LocalId==1) { Equip(0); OrderGrapple(); }
                 }
                 if(!fight.Bridged) continue;
                 float t=fight.Clock,z=fight.Gate;
                 var deck=new BoardingDeck(fight,Sea,Range.Brigs[0]);
                 var eye=LocalId==1 ? Observer(z) : new Vector3(-1.45f,0,z-2.41f);
-                command.Yaw=Bearing(deck.Here(new Vector3(.26f,0,z-.21f))-deck.Here(eye));
+                command.Yaw=Bearing(deck.Here(new Vector3(1.06f,0,z+.06f))-deck.Here(eye));
                 pitch=14;
                 var actor=guns.WatchModel(0,2);
                 if(actor==null) continue;
@@ -140,10 +140,10 @@ namespace PirateGame
                 passes=bend.Passes;
                 double now=Time.realtimeSinceStartupAsDouble;
                 double cost=GunnerTicks*1e6/System.Diagnostics.Stopwatch.Frequency;
-                csv.WriteLine(System.FormattableString.Invariant($"{revision},{f},{t:F5},{Sea.Time-g.ActionStart:F5},{g.Action},{(active?p.Clip:-1)},{(active?p.Frame:-1):F4},{(active?p.Plants:0)},{l.x:F6},{l.y:F6},{l.z:F6},{r.x:F6},{r.y:F6},{r.z:F6},{(active?p.GripGap*1000:-1):F6},{(active?p.Adjustment*1000:0):F5},{edge.x:F6},{(tip?root.InverseTransformPoint(tip.position).y:0):F5},{h.Health.HP},{(fresh?1:0)},{(fresh?actor.EdgeGap:-1):F5},{(helpers?1:0)},{view.WatchModels.Count},{cost:F3},{(now-last)*1000:F3},{root.localPosition.x:F5},{root.localPosition.z:F5},{root.localEulerAngles.y:F3}"));
+                csv.WriteLine(System.FormattableString.Invariant($"{revision},{f},{t:F5},{sailing.Ship.Seconds-g.ActionStart:F5},{g.Action},{(active?p.Clip:-1)},{(active?p.Frame:-1):F4},{(active?p.Plants:0)},{l.x:F6},{l.y:F6},{l.z:F6},{r.x:F6},{r.y:F6},{r.z:F6},{(active?p.GripGap*1000:-1):F6},{(active?p.Adjustment*1000:0):F5},{edge.x:F6},{(tip?root.InverseTransformPoint(tip.position).y:0):F5},{h.Health.HP},{(fresh?1:0)},{(fresh?actor.EdgeGap:-1):F5},{(helpers?1:0)},{view.WatchModels.Count},{cost:F3},{(now-last)*1000:F3},{root.localPosition.x:F5},{root.localPosition.z:F5},{root.localEulerAngles.y:F3}"));
                 last=now;
                 if(record && t>=.48f && t<6.65f) movie.Write();
-                if(!record && solo && (f==75 || f==212 || f==222 || f==371))
+                if(!record && solo && (f==75 || f==215 || f==222 || f==371))
                     view.Capture("PG-Test-"+f,1920);
                 f++;
                 if(t<10.8f) continue;

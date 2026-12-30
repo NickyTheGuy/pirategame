@@ -14,6 +14,14 @@ Each destroyed sail starts its own three-minute wait. After that, the enemy watc
 
 Come alongside with the ships roughly parallel in either direction. Align the waists until the hooks glow. Press **G**. The crew casts the hooks, hauls the ships together and lays the planks. Each [plank](fleet-dock.md#arm-and-crew-your-ship) needs two carriers. With one fewer hire, release the wheel and stand beside the facing rack before giving the order. Losing a carrier during the lift interrupts the attempt.
 
+### PG-Test gunner pilot
+
+This local build can play three Generic clips on the first moored brig’s EC-BG1 gunner. The review copy carries `PG-Test.gunner` beside the executable. Without this local asset the usual animation runs. No crew assets or motion downloads are included in Git. Animation generated with Uthana (uthana.com).
+
+Try the Boarding Drill above. Watch the service cutlass as the gunner closes to slash. The simulation still chooses travel, facing, hits and interruptions. The exact two steps and right turn depend on the path taken. Long pursuits, blocks, parries, other strokes, wounds and falls keep their existing animations.
+
+For the automated comparison run `-solo -boardingTest -bladeTest -gunnerTest` from an empty results folder. The normal plank lands before the test positions the fighters. The existing strike test resolves the hit and miss. A cancelled wind-up, two different braking steps and a return to patrol follow. Add `-gunnerBaseline` to measure the existing playback. Use separate working directories for a loopback server and two clients with the same test flags and no `-solo`. Set `PG_TEST_REVISION` to the build revision for the CSV. For offscreen solo recording only, supply a local FFmpeg executable through `PG_TEST_FFMPEG` and add `-boardingClip`. The resulting silent review uses the gameplay camera.
+
 Use four carriers for T2 to T4, six for T5 to T7 and eight for T8 to T9. The captain can fill one position. Both ships suspend cannon fire during boarding. Shot already in flight can still hit. Other patrol ships can fire. Assigned damage control hands keep working until the hold is dry. A carrier needed for repairs can delay the lift.
 
 Defenders spread along both gun lanes as the hooks fly. They drop to one knee and cover the two chains. The first pirate stepping onto the crossing triggers a staggered volley. The defenders commit to their aim just before firing, so a moving pirate can dodge. The [enemy watch](enemy-watch.md) draws role-specific blades and axes at close range. Riflemen keep the bayonet on their muskets. The second fighter looks for a flank. Surplus defenders hold back, riflemen look for a clear line and the captain commits when the line thins or the fight reaches them. If the boarding party retreats, they hold the entry.
