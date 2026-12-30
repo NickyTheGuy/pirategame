@@ -1013,7 +1013,7 @@ namespace PirateGame
                 packet.WriteValueSafe(pair.Value.Pose.Lowered);
                 packet.WriteValueSafe(Hull.Stroke(pair.Key));
                 packet.WriteValueSafe(pair.Value.Health);
-                packet.WriteValueSafe(pair.Value.Weapon);
+                packet.WriteValueSafe(PresentedWeapon(pair.Key,pair.Value));
                 packet.WriteValueSafe(pair.Value.Aid);
                 packet.WriteValueSafe(pair.Value.Bag.Outfit);
                 bool working=HandsBusy(pair.Key,pair.Value);
@@ -1368,7 +1368,8 @@ namespace PirateGame
                     var player=pair.Value;
                     // Pose the body and both weapon arms together. Cameras that
                     // render between Update and LateUpdate see the last complete pose.
-                    if(pair.Key!=LocalId && player.Model)
+                    bool helm=pair.Key==sailing.Ship.Pilot;
+                    if((pair.Key!=LocalId || helm && VoyageMotion.Available) && player.Model)
                     {
                         var feet=pair.Key==sailing.Ship.Pilot ? PilotStance : player.Pose.Feet;
                         // Keep the empty scabbard or holster while the actual
@@ -1377,11 +1378,15 @@ namespace PirateGame
                         if(!player.Health.Dead || (!player.Figure.Rig.WeaponOnDeck && player.Display?.Visible!=true))
                             player.Figure.Rig.Dress(player.Outfit,player.Strap,player.Look,WardrobeItems.PlayerFace(pair.Key));
                         player.Figure.Rig.ShowBoarderCuts(player.Health,Melee.Blood);
-                        player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
+                        float heading=player.Pose.Yaw;
+                        if(player.Figure.Rig.Wardrobe && player.Figure.Rig.Wardrobe.Motion)
+                            player.Figure.Rig.Wardrobe.Motion.PilotRoute(helm,ref feet,ref heading,PilotStance);
+                        player.Figure.Show(feet,heading,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
                             player.Pose.Lowered,player.Steps.Air,player.Display);
                     }
                     DrawFirearm(pair.Key,player);
                     ShowCaptain(pair.Key,player);
+                    ShowInstruments(pair.Key,player,helm);
                     Reactions.Player(ref player.Sounds,player.Health,player.Figure?.body,(int)pair.Key,pair.Key==LocalId);
                 }
                 DrawSteel();
@@ -1430,6 +1435,7 @@ namespace PirateGame
             if (keys.spaceKey.wasPressedThisFrame) command.Buttons |= DeckLayout.Jump;
             if (!solo && CanDrill && keys.hKey.wasPressedThisFrame) command.Buttons |= HullDamage.Drill;
             FirearmControls(keys,mouse);
+            if(InHand==Item.Spyglass && RightHeld) command.Buttons|=GuardButton;
             bool repairKey=!WeaponDrawn && keys.rKey.isPressed;
             bool aimed = !repairKey && (keys.eKey.isPressed || (!WeaponDrawn && mouse.leftButton.isPressed));
             if(aimed && FocusedRevive)

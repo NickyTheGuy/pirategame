@@ -1,0 +1,179 @@
+using UnityEngine;
+
+namespace PirateGame.Shipwright
+{
+    internal sealed partial class VoyageMotion
+    {
+        bool atWheel;
+        float routeAge,routeLength,routeYaw,atRim,lastWheel,transferAge;
+        Vector3 approach,corner;
+        int lifting;
+        float[] spokes=new float[2];
+        float departed;
+        // The observed pilot walks around the solid wheel. The authoritative
+        // station, navigation, colliders and local chase camera stay put.
+        internal void PilotRoute(bool pilot,ref Vector3 feet,ref float yaw,Vector3 stance)
+        {
+            if(!clips[58] || !root || !root.parent) return;
+            if(pilot!=atWheel)
+            {
+                routeAge=0;
+                approach=root.parent.position;
+                routeYaw=root.parent.eulerAngles.y;
+                atWheel=pilot;
+                var outer=pilot ? approach : feet;
+                var delta=outer-stance;
+                bool around=delta.z>.49f && Mathf.Abs(delta.x)<1.78f;
+                var side=Mathf.Sign(delta.x);
+                corner=around ? stance+new Vector3(side*.924f,0,.127f) :
+                    Vector3.Lerp(approach,feet,.5f);
+                routeLength=Mathf.Min(.74f,((corner-approach).magnitude+(feet-corner).magnitude)/3.94f);
+                if(Mathf.Abs(delta.y)>.32f || delta.sqrMagnitude>7) routeLength=0;
+            }
+            if(pilot) yaw=0;
+            if(routeLength<=0) return;
+            routeAge+=Time.deltaTime;
+            float t=(routeAge-(pilot ? 0 : .225f))/routeLength;
+            if(t>=1) { routeLength=0; return; }
+            t=Mathf.Clamp01(t);
+            float f=(corner-approach).magnitude;
+            float k=Mathf.Clamp(f/(f+(feet-corner).magnitude+.0001f),.18f,.82f);
+            var walk=t<k ? Vector3.Lerp(approach,corner,t/k) :
+                Vector3.Lerp(corner,feet,(t-k)/(1-k));
+            Vector3 heading=(t<k ? corner-approach : feet-corner);
+            float turn=Mathf.Atan2(heading.x,heading.z)*Mathf.Rad2Deg;
+            float swing=Mathf.LerpAngle(routeYaw,turn,Ramp(0,.33f,t));
+            yaw=Mathf.LerpAngle(swing,yaw,Ramp(.46f,.98f,t));
+            feet=walk;
+        }
+
+        float glassLift,glassPitch,scan;
+        Transform glass;
+        static Mesh instrument;
+        static Material brass;
+        Quaternion headBasis;
+        void MakeGlass()
+        {
+            if(!instrument) instrument=SpyglassModel.Build();
+            if(!brass) brass=FirearmView.HandMaterial(model.Wardrobe.Face,false);
+            glass=new GameObject("Lookout • brass and hide").transform;
+            glass.SetParent(root,false);
+            glass.localScale=Vector3.one/root.lossyScale.x;
+            glass.gameObject.AddComponent<MeshFilter>().sharedMesh=instrument;
+            glass.gameObject.AddComponent<MeshRenderer>().sharedMaterials=new[] { brass,brass };
+        }
+
+        internal void Instruments(bool pilot,Vector3 hub,float wheel,bool busy,bool heldGlass,float tilt,bool armed)
+        {
+            if(busy || !pilot && armed)
+            {
+                ResetInstruments();
+                return;
+            }
+            if(clips[58] && (pilot || atRim>0))
+            {
+                if(glass) glass.gameObject.SetActive(false);
+                glassLift=0;
+                if(pilot && routeLength>0 && routeAge<routeLength-.065f) return;
+                Steer(pilot,hub,wheel*270);
+                return;
+            }
+            if(!clips[59] || !heldGlass && glassLift<=0) return;
+            glassLift=Mathf.MoveTowards(glassLift,heldGlass ? 1 : 0,
+                dt/(heldGlass ? SpyglassView.RaiseSeconds : SpyglassView.LowerSeconds));
+            if(heldGlass)
+            {
+                if(glassLift<.1f) glassPitch=tilt;
+                glassPitch=Mathf.Lerp(glassPitch,Mathf.Clamp(tilt,-52,52),1-Mathf.Exp(-18*dt));
+            }
+            if(glassLift<=0) { ResetInstruments(); return; }
+            if(!glass) MakeGlass();
+            glass.gameObject.SetActive(glassLift>.055f);
+            if(glassLift>=1) scan+=dt;
+            float u=heldGlass ? .33f*glassLift+.37f*(.5f-.5f*Mathf.Cos(scan*1.43f)) :
+                1-.30f*glassLift;
+            Work(59,u);
+        }
+
+        void ResetInstruments()
+        {
+            if(glass) glass.gameObject.SetActive(false);
+            glassLift=scan=atRim=0;
+            lifting=0;
+        }
+
+        // Spokes in RedJackal.fbx are 36 degrees apart. Keep a physical
+        // spoke until its mate has closed, then peel back over the next one.
+        static float Peg(float side,float angle)=>
+            Mathf.Round((side*43-angle-18)/36)*36+18;
+        void Steer(bool pilot,Vector3 hub,float angle)
+        {
+            if(atRim<=0)
+            {
+                lastWheel=angle;
+                spokes[0]=Peg(-1,angle);
+                spokes[1]=Peg(1,angle);
+                lifting=0;
+            }
+            float speed=Mathf.Clamp((angle-lastWheel)/Mathf.Max(.001f,dt),-176,176);
+            lastWheel=angle;
+            atRim=Mathf.MoveTowards(atRim,pilot ? 1 : 0,dt/(pilot ? .378f : .228f));
+            float take=Ramp(.16f,.93f,atRim);
+            if(lifting!=0)
+            {
+                transferAge+=dt;
+                if(transferAge>=.173f) lifting=0;
+            }
+            if(pilot && lifting==0 && atRim>.65f)
+            {
+                int worst=Mathf.Abs(spokes[0]+angle+43)>Mathf.Abs(spokes[1]+angle-43) ? 0 : 1;
+                int side=2*worst-1;
+                if(Mathf.Abs(spokes[worst]+angle-side*43)>24)
+                {
+                    lifting=side;
+                    transferAge=0;
+                    departed=spokes[worst];
+                    spokes[worst]=Peg(side,angle+.16f*speed);
+                }
+            }
+            float cycle=.5f+.5f*Mathf.Sin((angle+.01f)*Mathf.Deg2Rad*5);
+            Work(58,pilot ? Mathf.Lerp(.22f*atRim,.22f+.59f*cycle,Ramp(.85f,1,atRim)) :
+                1-.19f*atRim);
+            for(int i=0;i<2;i++)
+            {
+                int side=2*i-1;
+                float u=lifting==side ? Ramp(.006f,.17f,transferAge) : 1;
+                float peg=Mathf.Lerp(departed,spokes[i],u);
+                float lift=4*u*(1-u);
+                var radial=Quaternion.AngleAxis(-angle-peg,Vector3.forward)*Vector3.up;
+                var contact=hub+radial*.565f-Vector3.forward*(.117f*lift);
+                float close=side<0 ? take : Ramp(.22f,1,atRim);
+                Wrap(side>0,contact,radial,Vector3.forward,close,.21f+.79f*lift);
+            }
+        }
+
+        // Locate the eyecup from the dressed head once the gaze and turning
+        // step have been evaluated. Both hands follow the same rigid tube.
+        void Lookout()
+        {
+            if(!glass || !glass.gameObject.activeSelf) return;
+            float lift=Ramp(.112f,.763f,glassLift);
+            var sight=root.rotation*Quaternion.Euler(glassPitch,0,0);
+            var need=sight*Quaternion.Inverse(head.rotation*headBasis);
+            var share=Quaternion.Slerp(Quaternion.identity,need,lift);
+            spine.rotation=Quaternion.Slerp(Quaternion.identity,share,.26f)*spine.rotation;
+            neck.rotation=Quaternion.Slerp(Quaternion.identity,share,.34f)*neck.rotation;
+            head.rotation=Quaternion.Slerp(Quaternion.identity,share,.4f)*head.rotation;
+            // Right pupil measured on the 02U face before crew scaling.
+            var eye=head.position+sight*(new Vector3(.032f,.107f,.09128f)*root.lossyScale.y);
+            var rest=root.position+root.rotation*new Vector3(.254f,.92f,.306f);
+            var point=Vector3.Lerp(rest,eye+sight*Vector3.forward*(SpyglassModel.EyeOffset+.016f),lift);
+            point+=root.rotation*new Vector3(.052f,.03f,.137f)*(4*lift*(1-lift));
+            var tube=Quaternion.Slerp(root.rotation*Quaternion.Euler(22,-16,5),sight,lift);
+            glass.SetPositionAndRotation(point,tube);
+            var aim=tube*Vector3.forward;
+            Wrap(true,point,aim,-(tube*Vector3.right),Ramp(0,.147f,glassLift));
+            Wrap(false,point+aim*.115f,aim,tube*Vector3.up,Ramp(.28f,.70f,glassLift),.13f);
+        }
+    }
+}

@@ -132,6 +132,7 @@ namespace PirateGame.Shipwright
             map=owner.Wardrobe.Clothes.Surface.bones.ToDictionary(b=>b.name);
             hips=map["Hips"]; spine=map["Spine"]; chest=map["UpperChest"];
             head=map["Head"]; neck=map["Neck"];
+            headBasis=Quaternion.Inverse(head.rotation)*root.rotation;
             left=new Foot(map["LeftFoot"],-1);
             right=new Foot(map["RightFoot"],1);
             // Exclude sockets and all 12 bend drivers. They run once after the last grip.
@@ -178,7 +179,7 @@ namespace PirateGame.Shipwright
             graph.Evaluate(0);
         }
 
-        void OnDisable() => Release();
+        void OnDisable() { ResetInstruments(); atWheel=false; routeLength=0; Release(); }
         void OnDestroy(){ if(graph.IsValid()) graph.Destroy(); }
 
         internal void Release()
@@ -293,6 +294,7 @@ namespace PirateGame.Shipwright
             }
             if(OnDeck) { Plants=0; sink=Stretch=Drift=0; }
             else CorrectFeet();
+            if(id==59) Lookout();
             return true;
         }
 
