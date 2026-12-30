@@ -9,7 +9,7 @@ namespace PirateGame.Shipwright
     {
         internal void FrameWork(Transform eye,Vector3 right,Quaternion rightPalm,float rightCurl,
             Vector3 left,Quaternion leftPalm,float leftCurl,float rightTight=1,float leftTight=1,
-            float spread=0,float brace=0)
+            float spread=0,float brace=0,float lean=0)
         {
             Root.SetPositionAndRotation(eye.TransformPoint(0,-1.48f,0),eye.rotation);
             if(freeHands>=0) SetGrip(freeHands,100);
@@ -23,12 +23,12 @@ namespace PirateGame.Shipwright
             }
             Put(1,handL,right,rightPalm,rightCurl);
             Put(-1,handR,left,leftPalm,leftCurl);
-            FitWorkSleeves(eye,spread,brace);
+            FitWorkSleeves(eye,spread,brace,lean);
         }
 
-        void FitWorkSleeves(Transform eye,float spread=0,float brace=0)
+        void FitWorkSleeves(Transform eye,float spread=0,float brace=0,float lean=0)
         {
-            FrameSleeves(eye,spread,brace:brace);
+            FrameSleeves(eye,spread,brace:brace,lean:lean);
             void Gather(int index,Transform upper,Transform lower,Transform wrist)
             {
                 var before=lower.position-upper.position;

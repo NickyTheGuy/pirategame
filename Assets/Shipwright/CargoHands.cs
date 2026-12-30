@@ -327,7 +327,12 @@ namespace PirateGame
             float depth=Vector3.Dot(eye.up,eye.position-centre);
             float brace=small ? 0 : (2.12f*EaseParcel(depth,.38f,.475f)+1.25f*EaseParcel(depth,.475f,.53f))
                 *(puttingDown ? 1-EaseParcel(parcelAge,.046f,.227f) : EaseParcel(parcelAge,.61f,.83f));
-            sleeves.FrameWork(eye,right,rTurn,rCurl,left,lTurn,lCurl,small ? 1 : .45f,small ? 1 : .45f,spread,brace);
+            // A tilted berth can push the load across the waist. Shift
+            // both shoulders with it to keep the sleeves clear of the lid.
+            float across=Vector3.Dot(eye.right,centre-eye.position);
+            float lean=small ? 0 : Mathf.Clamp(across,-.12f,.12f)*EaseParcel(Mathf.Abs(across),.012f,.042f)
+                *EaseParcel(depth,.46f,.51f)*Mathf.Clamp01(.5f*brace);
+            sleeves.FrameWork(eye,right,rTurn,rCurl,left,lTurn,lCurl,small ? 1 : .45f,small ? 1 : .45f,spread,brace,lean);
         }
     }
 }
