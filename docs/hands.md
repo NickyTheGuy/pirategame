@@ -2,6 +2,17 @@
 
 Start a Windows player with `-solo -pairedBoardingDrill`. Press **G** at the rack. Watch the fingers open after the throw, curl around the chain, and rise together under the tilted plank. After it lands, draw the cutlass with **5**. Alternate single left clicks and tap right click to parry. See [boarding](boarding.md) and [cutlasses](cutlasses.md) for the drills.
 
+## First-person checks
+
+- Hold a full guard before a backhand, then try a half-raised guard. The wrist starts across the chest as the guard opens. Turn through a close opponent who is already blocking. The point starts turning before the hilt draws across. If the opponent leaves, the stroke follows through without a pause. The hit test stays at 0.23 seconds.
+- On the scoop and throw, follow the pail rim and both cuffs. Repair a leak first at arm’s length, then at the far edge of the prompt. A nearby patch reaches the hull. Farther away the hands brace the board in front of the player. Turn aside before finishing and check that the mallet clears the returning hand.
+- Try the rope handles on a crate and the metal rings on a chest. Put the load down, pick it up during the release, then try a lower shelf while backing away. The hands lower the load before sliding it under the shelf. The latch stays on its original side as the carrier turns.
+- During a revival, watch the fingers hold the bottle neck, the pour meet the mouth, then the open palm meet the near cheek. The patient can still be revived in five seconds.
+
+The [first-person guard approach](../Assets/Scripts/CutlassApproach.cs) reads displayed guards on the bridged decks. Two guards contesting the same line leave the stroke free. A confirmed report takes precedence over the approach. [BladeContact](../Assets/Scripts/BoardingMotion.cs) fits the edge to the report, then [FirearmView](../Assets/Scripts/FirearmView.cs) carries the fitted offset into the release. The camera and attack clocks stay independent of the wrist motion.
+
+The [camera rig](../Assets/Editor/FirearmRig.cs) shapes the trigger thumb and thumb pad during import. Reimport the matching grip assets when testing importer changes. For each weapon finish, check the knuckle, wrist seam and sleeve at full and minimum internal resolution. Compare the lit silhouette with the pressure points. Skin folds can touch inside a curled hand.
+
 ## Movement references
 
 - [Forearm rotation and wrist motion](https://pubmed.ncbi.nlm.nih.gov/25097812/) informed the separate roll at the cuff. The palm can bend while the forearm turns.
