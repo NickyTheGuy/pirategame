@@ -13,7 +13,7 @@ namespace PirateGame.Shipwright
         bool shelving,upperRow;
         float slide;
 
-        internal bool Hoist(Transform item,bool small,bool seen,bool rack,Pose stored,bool upper)
+        internal bool Hoist(Transform item,bool small,bool seen,bool rack,Pose stored,bool upper,bool outward)
         {
             if(!clips[64] || !clips[65] || !clips[66] || health.Disabled) return false;
             if(parcel!=item || deposit || liftStamp<serial-1)
@@ -22,8 +22,7 @@ namespace PirateGame.Shipwright
                 fromLoad=new Pose(item.position,item.rotation);
                 bool nearby=seen && (item.position-root.position).sqrMagnitude<9;
                 loadAge=nearby ? 0 : 1;
-                towardLoad=nearby && Vector3.Dot(item.forward,root.forward)>0 ?
-                    Quaternion.identity : Quaternion.Euler(0,180,0);
+                towardLoad=outward ? Quaternion.identity : Quaternion.Euler(0,180,0);
                 parcel=item;
                 deposit=false;
                 shelving=rack && nearby;
@@ -102,7 +101,9 @@ namespace PirateGame.Shipwright
             if(shelving && (deposit || loadAge<1))
             {
                 var rack=deposit ? berth : fromLoad;
-                var low=rack.position+rack.rotation*Vector3.forward*DeckSession.SlideLength(little);
+                // Both latch orientations enter the same slot from its open face.
+                var outboard=deposit ? -(rack.rotation*towardLoad*Vector3.forward) : rack.rotation*Vector3.forward;
+                var low=rack.position+outboard*DeckSession.SlideLength(little);
                 var carry=root.position+frame*new Vector3(0,little ? .951f : .746f,little ? .325f : .473f);
                 var suspended=deposit ? fromLoad : new Pose(carry,frame*towardLoad);
                 // First clear the lip with the entire footprint parallel to

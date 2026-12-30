@@ -109,7 +109,7 @@ namespace PirateGame
                 bool here=known && item.gameObject.activeSelf;
                 item.gameObject.SetActive(model!=null);
                 if(model!=null && model.Wardrobe && model.Wardrobe.Motion &&
-                    model.Wardrobe.Motion.Hoist(item,box.Small,here,rack,stored,b.Source>=3))
+                    model.Wardrobe.Motion.Hoist(item,box.Small,here,rack,stored,b.Source>=3,b.Outward))
                     porters[b.Id]=model.Wardrobe.Motion;
                 else
                 {

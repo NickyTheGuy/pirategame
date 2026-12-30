@@ -124,6 +124,14 @@ namespace PirateGame
             }
         }
 
+        bool Outward(Parcel box,float facing)
+        {
+            if(box==null) return false;
+            float yaw=box.Data.Yaw;
+            if((box.Data.Place is Stowage.Enemy or Stowage.Foreign) && fight.Ahead<0) yaw+=180;
+            return Mathf.Abs(Mathf.DeltaAngle(facing,yaw))<90;
+        }
+
         bool ApplyCargo(ulong id,CargoRequest action)
         {
             if(!crew.TryGetValue(id,out var sailor) || sailor.Health.Disabled || Hull.Lost ||
@@ -133,7 +141,7 @@ namespace PirateGame
             var feet=sailor.Pose.Feet;
             if(!action.SetDown)
             {
-                if(!Reachable(box,feet,crossing) || !cargo.Take(box,id)) return false;
+                if(!Reachable(box,feet,crossing) || !cargo.Take(box,id,outward:Outward(box,sailor.Pose.Yaw))) return false;
                 Hull.Release(id);
                 SelectFirearm(sailor,-1);
                 if(solo) Equipped=-1;
@@ -145,7 +153,7 @@ namespace PirateGame
                 if(!cargo.NearShelf(feet)) return false;
                 var exchange=cargo.Find(action.Exchange);
                 if(exchange!=null && exchange.Data.Revision!=action.OtherRevision) return false;
-                return cargo.Shelve(box,exchange);
+                return cargo.Shelve(box,exchange,Outward(exchange,sailor.Pose.Yaw));
             }
             SetDown(box,feet,sailor.Pose.Yaw);
             return true;
@@ -154,6 +162,7 @@ namespace PirateGame
         void SetDown(Parcel box,Vector3 feet,float yaw)
         {
             if(box==null) return;
+            if(!box.Data.Outward) yaw=Mathf.DeltaAngle(0,yaw+180);
             if(Across(crossing,feet))
                 cargo.Drop(box,feet,yaw,true);
             else

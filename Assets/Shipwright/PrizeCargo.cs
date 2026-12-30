@@ -16,6 +16,9 @@ namespace PirateGame.Shipwright
             internal int Id, Origin, Source, Slot, Revision;
             internal Freight Kind;
             internal Stowage Place;
+            // Which face the sailor picked up. Kept through carry and
+            // set-down, including on peers that missed the original lift.
+            internal bool Outward;
             internal ulong Carrier;
             internal Vector3 Feet;
             internal float Yaw;
@@ -203,7 +206,7 @@ namespace PirateGame.Shipwright
             return null;
         }
 
-        internal bool Take(Parcel box,ulong id,Vector3? near=null)
+        internal bool Take(Parcel box,ulong id,Vector3? near=null,bool outward=false)
         {
             if(id==0 || box==null || box.Held || box.Data.Place==Stowage.Rack || Load(id)!=null) return false;
             int slot=Space(box,near);
@@ -212,6 +215,7 @@ namespace PirateGame.Shipwright
             ref var b=ref box.Data;
             b.Slot=slot;
             b.Carrier=id;
+            b.Outward=outward;
             b.Place=Stowage.Held;
             b.Revision=++Revision;
             return true;
@@ -235,7 +239,7 @@ namespace PirateGame.Shipwright
         }
         // Exchange the carrier's overflow reservation for one occupied berth.
         // The displaced parcel stays sealed and in that same sailor's hands.
-        internal bool Shelve(Parcel box,Parcel exchange)
+        internal bool Shelve(Parcel box,Parcel exchange,bool outward=false)
         {
             if(!box.Held) return false;
             int slot=Space(box);
@@ -245,6 +249,7 @@ namespace PirateGame.Shipwright
                 if(exchange==null || exchange.Data.Place!=Stowage.Rack) return false;
                 exchange.Data.Place=Stowage.Held;
                 exchange.Data.Carrier=box.Data.Carrier;
+                exchange.Data.Outward=outward;
                 exchange.Data.Revision=++Revision;
                 (box.Data.Slot,exchange.Data.Slot)=(exchange.Data.Slot,box.Data.Slot);
             }
@@ -258,7 +263,7 @@ namespace PirateGame.Shipwright
             ref var b=ref box.Data;
             b.Place=b.Slot<Shelves ? Stowage.Rack : Stowage.Deck;
             b.Feet=Berth(b.Slot);
-            b.Yaw=b.Slot<Shelves ? -90 : 180;
+            b.Yaw=b.Slot<Shelves ? (b.Outward ? 90 : -90) : 180;
         }
         internal void Drop(Parcel box,Vector3 point,float yaw,bool aboard,bool plank=false)
         {
