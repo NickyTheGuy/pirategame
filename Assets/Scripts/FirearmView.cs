@@ -573,7 +573,7 @@ namespace PirateGame
                     // only after the game confirms an actual obstruction.
                     var strike=rotation*Quaternion.Euler(25,-145,6);
                     var heel=root.InverseTransformPoint(butt.position);
-                    var point=new Vector3(.016f,1.432f,0)+rotation*Vector3.forward*.89f;
+                    var point=new Vector3(.006f,1.496f,0)+rotation*Vector3.forward*.935f;
                     var prepared=new Vector3(.19f,1.173f,0)+rotation*Vector3.forward*.284f;
                     var hold=Vector3.Lerp(prepared,point-strike*heel,drive);
                     var roll=Quaternion.Slerp(rotation*Quaternion.Euler(7,-80,6),strike,drive);

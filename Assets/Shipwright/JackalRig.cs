@@ -84,6 +84,8 @@ namespace PirateGame.Shipwright
             internal bool active;
             internal int joinedFrame=-1;
             internal bool lead,tool;
+            int guidedFrame=-1;
+            Vector3 guidedElbow;
             internal float Span => (upper.position-fore.position).magnitude+(fore.position-hand.position).magnitude;
             // Rotate the clavicle through its natural arc before the elbow
             // goes straight. Fade in before the nominal span is exhausted.
@@ -121,7 +123,60 @@ namespace PirateGame.Shipwright
                 hand.localPosition=restHand;
                 adjusted=false;
             }
-            internal void Join(Vector3 elbowBias,float weight=1,float strike=0)
+            // Select the free elbow angle on a two-link arm without
+            // changing either bone length or moving the grip. Stay on the
+            // previous side of the bend circle through a rod inversion.
+            Vector3 Guide(Vector3 axis,Vector3 pivot,float radius,Vector3 desired,float strike,
+                float cycle,Vector3 chest,Vector3 face)
+            {
+                var parent=upper.parent.parent;
+                Vector3 pole=desired;
+                if(radius>.008f)
+                {
+                    Vector3 reference=desired;
+                    bool continuous=guidedFrame==Time.frameCount-1;
+                    if(continuous)
+                    {
+                        var previous=parent.TransformPoint(guidedElbow)-pivot;
+                        var along=Vector3.ProjectOnPlane(previous,axis);
+                        if(along.sqrMagnitude>.0001f) reference=along.normalized;
+                        else continuous=false;
+                    }
+                    var across=Vector3.Cross(axis,reference);
+                    float step=continuous ? Mathf.Min(160,Mathf.Max(3,Time.deltaTime*(strike>0 ? 1280 : 644))) : 180;
+                    var palm=hold.turn*Vector3.up;
+                    float score=float.MaxValue;
+                    float limit=cycle>0 ? .203f : .185f;
+                    for(int i=-10;i<=10;i++)
+                    {
+                        float angle=step*(i*.1f)*Mathf.Deg2Rad;
+                        var candidate=reference*Mathf.Cos(angle)+across*Mathf.Sin(angle);
+                        var mid=pivot+candidate*radius;
+                        var lower=target-mid;
+                        float flex=Vector3.Dot(palm,lower.normalized);
+                        float Clearance(Vector3 centre,float safe)
+                        {
+                            float where=Vector3.Dot(centre-mid,lower)/Mathf.Max(.001f,lower.sqrMagnitude);
+                            var close=mid+lower*Mathf.Clamp(where,0,.83f);
+                            return Mathf.Max(0,safe-Vector3.Distance(close,centre));
+                        }
+                        float jacket=Clearance(chest,limit);
+                        float cheek=Clearance(face,.181f);
+                        float wrist=Mathf.Max(0,.61f-flex);
+                        float effort=.195f*(1-Vector3.Dot(candidate,desired))+.067f*(1-flex)+
+                            1.21f*wrist*wrist+152*jacket*jacket+281*cheek*cheek;
+                        if(continuous) effort+=.072f*(1-Vector3.Dot(reference,candidate));
+                        if(effort>=score) continue;
+                        score=effort;
+                        pole=candidate;
+                    }
+                }
+                guidedElbow=parent.InverseTransformPoint(pivot+pole*radius);
+                guidedFrame=Time.frameCount;
+                return pole;
+            }
+            internal void Join(Vector3 elbowBias,float weight=1,float strike=0,float cycle=0,
+                Vector3 chest=default,Vector3 face=default)
             {
                 if(!active) return;
                 if(lead) Lead();
@@ -161,7 +216,7 @@ namespace PirateGame.Shipwright
                 float along=Mathf.Clamp((a*a-b*b+d*d)/(2*d),-a,a);
                 var pivot=start+along*axis;
                 float radius=Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
-                if((tool || strike>0) && radius>.012f)
+                if((tool || strike>0 || cycle>0) && radius>.012f)
                 {
                     // A tool fixes the palm. Move the elbow along its
                     // anatomical circle if the wrist would fold backwards.
@@ -180,12 +235,14 @@ namespace PirateGame.Shipwright
                                 // pole can wrap through 180 degrees. Avoid a
                                 // change of elbow side at the antipode.
                                 float across=Mathf.InverseLerp(180,146,Mathf.Abs(angleToPalm));
-                                relief*=strike*Mathf.SmoothStep(0,1,across);
+                                relief*=Mathf.Max(strike,cycle)*Mathf.SmoothStep(0,1,across);
                             }
                             pole=Quaternion.AngleAxis(Mathf.Clamp(angleToPalm,-71,71)*relief,axis)*pole;
                         }
                     }
                 }
+                if(cycle>0 || strike>0)
+                    pole=Guide(axis,pivot,radius,pole,strike,cycle,chest,face);
                 if(hold.action.form!=Grasp.None)
                     pole=ClearHead(axis,pole,hold.action.face-pivot,radius);
                 var elbow=pivot+radius*pole;
@@ -696,12 +753,15 @@ namespace PirateGame.Shipwright
             if(authored && Motion.Id==40) SeatGrapple();
             float bias=Gear.Reaching ? 1 : seated;
             float strike=authored && Motion.RifleGrip ? Motion.StockBlow : 0;
+            float cycle=authored ? Motion.LoadRelief : 0;
+            var chestAt=cycle+strike>0 ? Motion.ChestPoint : default;
+            var faceAt=cycle+strike>0 ? Motion.FacePoint : default;
             if(sleeves[0].active)
                 sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),bias*rightCatch,strike);
+                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),bias*rightCatch,strike,cycle,chestAt,faceAt);
             if(sleeves[1].active)
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike);
+                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike,cycle,chestAt,faceAt);
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching || Gear.DrawingBlade && RightBlade || temporaryRight) FreeArm(true);
             if(Gear.Reaching || Gear.DrawingBlade && !RightBlade || working || temporaryLeft) FreeArm(false);

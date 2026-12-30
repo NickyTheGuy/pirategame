@@ -49,8 +49,9 @@ namespace PirateGame.Shipwright
                 float along=Vector3.Dot(support.target-rifle.position,rifle.forward);
                 float k=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.185f,.145f,along));
                 if(k<=0) return;
-                support.target+=rifle.rotation*((HandShape.Lock.wrist-HandShape.Support.wrist)*k);
-                support.hold.turn=rifle.rotation*Quaternion.Slerp(HandShape.Support.turn,HandShape.Lock.turn,k);
+                var basis=support.hold.turn*Quaternion.Inverse(HandShape.Support.turn);
+                support.target+=basis*((HandShape.Lock.wrist-HandShape.Support.wrist)*k);
+                support.hold.turn=basis*Quaternion.Slerp(HandShape.Support.turn,HandShape.Lock.turn,k);
                 support.hold.nearLock=k;
             }
             if(seated>=.975f && gun)
@@ -107,6 +108,20 @@ namespace PirateGame.Shipwright
             {
                 arm.lead=false;
                 if(arm.active) arm.Lead();
+            }
+            if(rifle && Motion.Observer && Motion.StockBlow>0)
+            {
+                // Let the collarbone follow the butt as it rolls past the
+                // cheek. In the compressed side of the strike there is barely
+                // a forearm between the support hand and its own shoulder.
+                var across=sleeves[1];
+                float gap=Vector3.Distance(across.target,across.upper.position);
+                float crowd=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.281f,.19f,gap));
+                var turn=Motion.StockShoulders;
+                var left=across.upper.parent;
+                var right=sleeves[0].upper.parent;
+                left.rotation=Quaternion.AngleAxis(crowd*turn.y,transform.up)*left.rotation;
+                right.rotation=Quaternion.AngleAxis(-turn.x,transform.up)*right.rotation;
             }
             Vector3 Needed()
             {
@@ -177,6 +192,19 @@ namespace PirateGame.Shipwright
             }
         }
         internal bool Observer=>drawnOn==requested;
+        internal Vector2 StockShoulders
+        {
+            get
+            {
+                float t=blow.PoseAge(DeckSession.ThrustSeconds-attack,DeckSession.ContactDelay);
+                return new Vector2(16*Ramp(.058f,.102f,t)*Ramp(.158f,.121f,t),
+                    18*Ramp(.125f,.16f,t)*Ramp(.31f,.19f,t));
+            }
+        }
+        internal float LoadRelief=>reload>0 && Stack.IsFirearm(held) ?
+            Ramp(.024f,.095f,reload)*Ramp(.98f,.925f,reload) : 0;
+        internal Vector3 ChestPoint=>chest.position;
+        internal Vector3 FacePoint=>head.position+root.forward*.062f;
         internal void AimAcross(float gap)
         {
             // Advance the support side while the firing shoulder gives
