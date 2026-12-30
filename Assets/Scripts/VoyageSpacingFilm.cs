@@ -240,7 +240,18 @@ namespace PirateGame
                 return Mathf.Min(FromPoint(p,low,high),Mathf.Min(FromPoint(low,hilt,tip),FromPoint(high,hilt,tip)));
             }
 
-            public void Dispose(){spacing.Dispose();sweeps.Dispose();figures?.Dispose();tide?.Dispose();soles?.Dispose();held?.Dispose();}
+            public void Dispose()
+            {
+                spacing.Dispose();
+                sweeps.Dispose();
+                figures?.Dispose();
+                tide?.Dispose();
+                soles?.Dispose();
+                held?.Dispose();
+#if !PG_TEST_PRE_VOYAGE
+                EndRoutes();
+#endif
+            }
         }
     }
 

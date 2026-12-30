@@ -299,6 +299,9 @@ namespace PirateGame
 #endif
             internal void StartCrowd()
             {
+#if !PG_TEST_PRE_VOYAGE
+                StartRoutes();
+#endif
                 if(!HasFlag("-voyageCrowd")) return;
 #if !PG_TEST_PRE_VOYAGE
                 held=new StreamWriter("PG-Test-held-poses.csv");
@@ -373,6 +376,9 @@ namespace PirateGame
             }
             void SampleCrowd(int frame)
             {
+#if !PG_TEST_PRE_VOYAGE
+                ObserveRoutes(frame);
+#endif
                 if(figures==null) return;
 #if !PG_TEST_PRE_VOYAGE
                 GeometryUtility.CalculateFrustumPlanes(deck.eyes,eyePlanes);
