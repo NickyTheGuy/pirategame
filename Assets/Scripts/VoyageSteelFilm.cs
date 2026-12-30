@@ -30,7 +30,7 @@ namespace PirateGame
             }
             readonly Dictionary<Transform,Steel> edges=new(90);
             readonly List<(string owner,string section,Vector3 start,Vector3 end)> lines=new(20);
-            StreamWriter steel,surfaces,crosses,angles,cradle;
+            StreamWriter steel,surfaces,crosses,angles,cradle,faces;
             readonly List<(string name,int start,int end)> windows=new();
             readonly List<(string name,PirateModel body)> targets=new();
             bool hazards;
@@ -74,6 +74,8 @@ namespace PirateGame
                 snapshot=new Mesh {name="PG-Test posed surface",hideFlags=HideFlags.DontSave};
                 surfaces=new StreamWriter("PG-Test-surfaces.csv");
                 surfaces.WriteLine("frame,actor,part,skinned,readable,vertices,minimumX,minimumY,minimumZ,maximumX,maximumY,maximumZ");
+                faces=new StreamWriter("PG-Test-faces.csv");
+                faces.WriteLine("frame,actor,part,owner,section,mm,sub,triangle,v0,v1,v2,boneA,boneB,boneC,nearest,spanMM,x,y,z");
                 crosses=new StreamWriter("PG-Test-intersections.csv");
                 crosses.WriteLine("frame,actor,part,owner,section,metres,faces,firstMM,lastMM,entryX,entryY,entryZ,exitX,exitY,exitZ");
             }
@@ -158,8 +160,7 @@ namespace PirateGame
                 body.FilmBody(out var hip,out var neck,out var head,out var right,out var left);
                 foreach(var line in lines)
                 {
-                    if((line.owner[0]=='W')!=(subject[0]=='W') ||
-                        line.owner==subject && line.section=="stock") continue;
+                    if((line.owner[0]=='W')!=(subject[0]=='W')) continue;
                     var a=line.start;
                     var b=line.end;
                     if((a-hip).sqrMagnitude>9f) continue;
@@ -170,6 +171,12 @@ namespace PirateGame
                         var v=p-a;
                         float t=Mathf.Clamp01(Vector3.Dot(v,u)*inverse);
                         return (v-t*u).sqrMagnitude<radius*radius;
+                    }
+                    if(line.owner==subject && line.section=="stock")
+                    {
+                        if(Near(head,.202f) || Near(neck,.166f) || Near(hip,.187f) ||
+                            Near((2*hip+neck)/3,.165f) || Near((hip+2*neck)/3,.172f)) return true;
+                        continue;
                     }
                     if(Near(head,.19f) || Near(neck,.18f) || Near(hip,.20f) ||
                         Near((2*hip+neck)/3,.21f) || Near((hip+2*neck)/3,.21f) ||
@@ -220,6 +227,45 @@ namespace PirateGame
                         bounds.Encapsulate(p);
                     }
                     surfaces.WriteLine(XYZ(bounds.min)+XYZ(bounds.max));
+                    // Save individual hits. Two hands enclosing the same tool
+                    // can bracket a long empty span. Label a readable skin by
+                    // actual dominant weights and keep nearest joint separate
+                    // for imported parts without CPU-readable weight data.
+                    Transform[] bones=null;
+                    BoneWeight[] weights=null;
+                    void Face(string owner,string section,Vector3 point,float mm,int sub,int index)
+                    {
+                        if(bones==null && r is SkinnedMeshRenderer body)
+                        {
+                            bones=body.bones;
+                            if(body.sharedMesh.isReadable) weights=body.sharedMesh.boneWeights;
+                        }
+                        string Label(Transform bone)=>bone ? bone.name.Replace(',',' ') : "";
+                        string Bone(int j)
+                        {
+                            if(weights==null || j>=weights.Length) return "";
+                            var bw=weights[j];
+                            return bw.weight0>0 && (uint)bw.boneIndex0<bones.Length ? Label(bones[bw.boneIndex0]) : "";
+                        }
+                        var nearest=r.transform;
+                        float gap=Vector3.Distance(nearest.position,point);
+                        if(bones!=null)
+                        {
+                            gap=float.MaxValue;
+                            foreach(var bone in bones)
+                            {
+                                if(!bone) continue;
+                                float d=Vector3.Distance(bone.position,point);
+                                if(d>=gap) continue;
+                                gap=d;
+                                nearest=bone;
+                            }
+                        }
+                        int x=indices[index],y=indices[index+1],z=indices[index+2];
+                        faces.Write(FormattableString.Invariant($"{frame},{subject},{part},{owner},{section},{mm:F3},{sub},{index/3},{x},{y},{z},"));
+                        faces.Write(FormattableString.Invariant($"{Bone(x)},{Bone(y)},{Bone(z)},{Label(nearest)},{gap*1000:F3}"));
+                        faces.WriteLine(XYZ(point));
+                    }
                     foreach(var line in lines)
                     {
                         var delta=line.end-line.start;
@@ -240,6 +286,7 @@ namespace PirateGame
                                 var c=surfacePoints[indices[i+2]];
                                 float hit=Triangle(ray,a,b,c);
                                 if(hit<0 || hit>length) continue;
+                                Face(line.owner,line.section,ray.GetPoint(hit),hit*1000,sub,i);
                                 contacts++;
                                 first=Mathf.Min(first,hit);
                                 last=Mathf.Max(last,hit);
@@ -280,6 +327,7 @@ namespace PirateGame
                 angles?.Dispose();
                 surfaces?.Dispose();
                 crosses?.Dispose();
+                faces?.Dispose();
                 if(snapshot) UnityEngine.Object.Destroy(snapshot);
             }
         }
