@@ -330,8 +330,8 @@ namespace PirateGame
             }
             bool unavailable=HandsBusy(id,player) ||
                 local && (InventoryOpen || StationLocked && !player.Health.Staggered || Shipyard.IsOpen ||
-                    WorkingByHand && state.Thrust==0 && state.Remaining==0);
-            bool rest=local && !unavailable && InHand==Item.Empty && Bag!=null &&
+                    UsingWorkHands);
+            bool rest=local && !unavailable && handParcel==0 && InHand==Item.Empty && Bag!=null &&
                 Stack.IsMusket(Bag[Inventory.Rifle].Kind) && !player.Health.Disabled &&
                 (command.Buttons&(HullDamage.Repair|HullDamage.Bail|ReviveButton))==0;
             if(rest)

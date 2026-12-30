@@ -9,7 +9,7 @@ namespace PirateGame
 
         // Use accepted work rather than a held key. A failed request must not
         // take the captain's weapon away. Strokes also arrive via snapshots.
-        internal bool WorkingByHand
+        bool WorkingByHand
         {
             get
             {
@@ -19,6 +19,15 @@ namespace PirateGame
                 return false;
             }
         }
+
+        // A tool can finish lowering after the action ends. The idle gun or
+        // bottle waits for that hand, but an accepted attack or treatment
+        // always takes precedence. Do not predict a repair from a held key.
+        internal bool UsingWorkHands =>
+            (WorkingByHand || damage && damage.HasTools) && !StationLocked && !InventoryOpen &&
+            !Shipyard.IsOpen && !Carrying && !UsingSpyglass && crew.TryGetValue(LocalId,out var actor) &&
+            actor.Aid.Target==0 &&
+            (actor.Weapon.Kind!=InHand || actor.Weapon.Thrust==0 && actor.Weapon.Remaining==0);
 
         void FollowFootfalls(Sailor player)
         {

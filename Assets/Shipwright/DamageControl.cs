@@ -13,6 +13,7 @@ namespace PirateGame.Shipwright
         internal int Linen => deck.ShipLinen;
         internal bool AimingAtHole => deck.AimedCut!=0;
         internal bool AtRigging => Canvas.NearMast(deck.LocalFeet);
+        internal bool HasTools => tools?.Active==true;
         internal int Nearby
         {
             get
@@ -124,6 +125,7 @@ namespace PirateGame.Shipwright
             if(deck.OnJackal) planks.Sync(Hull);
             if (voyage != Hull)
             {
+                tools.Reset();
                 foreach (var breach in breaches)
                 {
                     breach.gameObject.SetActive(false);
@@ -161,6 +163,8 @@ namespace PirateGame.Shipwright
             water.Show(Hull.Water / HullDamage.Capacity,clock,deck.Sea.Rotation,deck.Vessel);
             if (Hull.Leaks > 0) GeometryUtility.CalculateFrustumPlanes(eyes,frustum);
             float patch = 0;
+            Transform target=null;
+            HullDamage.Hole active=null;
             foreach (var cut in Hull.Cuts)
             {
                 if (cut.Index == breaches.Count)
@@ -172,12 +176,17 @@ namespace PirateGame.Shipwright
                     breaches.Add(breach);
                 }
                 var section = Hull.Sections[cut.Section];
-                if (deck.Working(cut.Section)) patch = section.Progress;
                 float work = section.RepairIndex == cut.Index ? section.Progress : 0;
+                if(work>0 && deck.Working(cut.Section))
+                {
+                    patch=work;
+                    active=cut;
+                    target=breaches[cut.Index].transform;
+                }
                 breaches[cut.Index].Show(cut,work,clock,quiet,water,frustum);
             }
             water.Spread();
-            tools.Animate(quiet ? 0 : patch,quiet ? 0 : Stroke);
+            tools.Animate(deck,quiet,patch,Stroke,target,active);
         }
 
         void OnGUI()
@@ -198,19 +207,19 @@ namespace PirateGame.Shipwright
     }
 
     // First-person tools follow the real patch and bailing progress.
-    internal sealed class RepairTools
+    internal sealed partial class RepairTools
     {
         readonly Transform mallet, pail, load;
         readonly Transform eyes;
         readonly Mesh[] bucketParts = new Mesh[3];
-        float displayedStroke;
 
         public RepairTools(Transform parent, BreachView.Kit kit)
         {
             eyes = Camera.main.transform;
             mallet = new GameObject("Shipwright's mallet").transform;
             mallet.SetParent(parent,false);
-            BreachView.Piece(mallet,"Ash handle",kit.Plank,new Vector3(0,.06f,0),new Vector3(.042f,.41f,.046f));
+            BreachView.Piece(mallet,"Ash handle",kit.Plank,new Vector3(0,.06f,0),
+                new Vector3(.035f,.205f,.035f),0,PrimitiveType.Cylinder);
             var head = BreachView.Piece(mallet,"Head",kit.Plank,new Vector3(0,.27f,0),new Vector3(.096f,.094f,.185f));
             foreach (int k in new[]{-1,1})
                 BreachView.Piece(mallet,"Iron collar",kit.Iron,new Vector3(0,.27f,k*.067f),new Vector3(.1f,.1f,.022f));
@@ -251,6 +260,7 @@ namespace PirateGame.Shipwright
             Batch(2,"Hoops",bands,kit.Iron);
             BreachView.Piece(pail,"Bottom",kit.Shadow,new Vector3(0,-.105f,0),new Vector3(.22f,.008f,.22f),0,PrimitiveType.Cylinder);
             load = BreachView.Piece(pail,"Seawater",kit.Water,Vector3.zero,new Vector3(.215f,.007f,.215f),0,PrimitiveType.Cylinder);
+            FitTools(parent,kit);
             foreach (Transform piece in pail) piece.gameObject.layer = LayerMask.NameToLayer("Water");
             mallet.gameObject.SetActive(false);
             pail.gameObject.SetActive(false);
@@ -258,32 +268,10 @@ namespace PirateGame.Shipwright
 
         public void Dispose()
         {
+            if(armMesh) Object.Destroy(armMesh);
+            if(surface) Object.Destroy(surface);
+            if(stream) Object.Destroy(stream);
             foreach (var part in bucketParts) Object.Destroy(part);
-        }
-
-        public void Animate(float patch, float stroke)
-        {
-            mallet.gameObject.SetActive(patch > 0);
-            pail.gameObject.SetActive(stroke > 0);
-            if (patch > 0)
-            {
-                float swing = Mathf.Sin(patch * 5 * Mathf.PI);
-                mallet.SetPositionAndRotation(eyes.TransformPoint(.25f,-.405f,.47f),
-                    eyes.rotation * Quaternion.Euler(50 - 72*swing*swing, -20, 14));
-            }
-            // Interpolate between simulation ticks, never backwards through a new scoop.
-            displayedStroke = stroke < displayedStroke ? stroke :
-                Mathf.Lerp(displayedStroke, stroke, 1 - Mathf.Exp(-32 * Time.deltaTime));
-            if (stroke > 0)
-            {
-                stroke = displayedStroke;
-                float lift = Mathf.Sin(Mathf.PI*stroke);
-                float tip = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,.91f,stroke));
-                pail.SetPositionAndRotation(eyes.TransformPoint(.235f,-.66f+.43f*lift,.53f),
-                    eyes.rotation * Quaternion.Euler(-12 - 32*(1-lift),0,9+94*tip));
-                load.localPosition = Vector3.up*Mathf.Lerp(-.089f,.065f, Mathf.Clamp01(stroke*3));
-                load.gameObject.SetActive(tip < .62f);
-            }
         }
     }
 }

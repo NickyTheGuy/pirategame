@@ -78,7 +78,7 @@ namespace PirateGame
                 bool visible=(local ? InHand : player.Weapon.Kind)==Item.RumBottle && !Hull.Lost &&
                     !player.Health.Disabled && !WorkingCaptain(pair.Key) && cargo.Load(pair.Key)==null &&
                     sailing.Ship.Pilot!=pair.Key && Battery.Held(pair.Key)<0 &&
-                    (!local || !StationLocked && !InventoryOpen && !Shipyard.IsOpen);
+                    (!local || !StationLocked && !InventoryOpen && !Shipyard.IsOpen && !UsingWorkHands);
                 var model=local ? firstPerson : player.Figure?.Rig;
                 var line=RecoveryLine(player.Sounds.lastAid,player.Aid,physician:false);
                 Reactions.Revive(ref player.Sounds,player.Aid,model?.Throat,line,local);

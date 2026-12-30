@@ -17,6 +17,7 @@ namespace PirateGame
             if(homeShelf) homeShelf.gameObject.SetActive(false);
             if(enemyShelf) enemyShelf.gameObject.SetActive(false);
             if(sleeves!=null) sleeves.Root.gameObject.SetActive(false);
+            handParcel=0;
             foreach(var item in parcels.Values) Destroy(item.gameObject);
             parcels.Clear();
         }
@@ -47,7 +48,13 @@ namespace PirateGame
                 enemyShelf.SetPositionAndRotation(span.Here(fight.Hold.Station),tilt);
             }
             if(enemyShelf) enemyShelf.gameObject.SetActive(span.Won);
-            if(sleeves!=null) sleeves.Root.gameObject.SetActive(Carrying && !Surveying);
+            if(handParcel!=0)
+            {
+                var previous=cargo.Find(handParcel);
+                if(previous==null || Surveying || (previous.Held ? previous.Data.Carrier!=LocalId :
+                    Carrying || StationLocked || InventoryOpen || WorkingByHand || InHand!=Item.Empty))
+                    ReleaseParcel();
+            }
             departed.Clear();
             foreach(var pair in parcels)
                 if(cargo.Find(pair.Key)==null) departed.Add(pair.Key);
@@ -59,7 +66,8 @@ namespace PirateGame
             foreach(var box in cargo.Items)
             {
                 var b=box.Data;
-                if(!parcels.TryGetValue(b.Id,out var item))
+                bool known=parcels.TryGetValue(b.Id,out var item);
+                if(!known)
                 {
                     item=parcels[b.Id]=new GameObject(b.Kind.ToString()).transform;
                     item.SetParent(transform,false);
@@ -70,22 +78,21 @@ namespace PirateGame
                     bool away=b.Place is Stowage.Foreign or Stowage.Enemy;
                     item.gameObject.SetActive(span.Won || !away && b.Place!=Stowage.Plank);
                     var basis=away ? tilt : Quaternion.identity;
-                    item.SetPositionAndRotation(Location(box,span),basis*Quaternion.Euler(0,b.Yaw,0));
+                    var pose=new UnityEngine.Pose(Location(box,span),basis*Quaternion.Euler(0,b.Yaw,0));
+                    if(b.Id==handParcel && item.gameObject.activeSelf)
+                        PutDown(box.Small,item,pose);
+                    else
+                    {
+                        if(b.Id==handParcel) ReleaseParcel();
+                        item.SetPositionAndRotation(pose.position,pose.rotation);
+                    }
                     continue;
                 }
                 PirateModel model=null;
                 if(b.Carrier==LocalId && !Surveying)
                 {
-                    if(sleeves==null)
-                    {
-                        sleeves=new PirateModel(PirateModel.Player,eyes.transform,armsOnly:true);
-                        carryMesh=sleeves.CarrySleeves();
-                    }
-                    sleeves.Dress(Bag?.Outfit ?? 0,face:LocalFace);
-                    sleeves.Root.localPosition=new Vector3(0,-EyeHeight+.095f,.065f);
-                    sleeves.Root.localRotation=Quaternion.identity;
-                    sleeves.Pose(TaskAtSea.Ready,Time.time,Time.deltaTime);
-                    model=sleeves;
+                    LiftLocal(box,item,known && item.gameObject.activeSelf);
+                    continue;
                 }
                 else if(crew.TryGetValue(b.Carrier,out var sailor)) model=sailor.Figure?.Rig;
                 else for(int i=0;i<Watch.Poses.Length;i++)
