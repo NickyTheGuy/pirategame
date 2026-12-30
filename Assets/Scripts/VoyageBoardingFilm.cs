@@ -15,13 +15,16 @@ namespace PirateGame
         {
             var me=crew[LocalId];
             bool captain=shot=="Chain";
+            bool push=shot=="Press";
+            bool spectator=shot=="Return";
             bool close=shot=="Pair";
             bool orders=shot=="Board" || shot=="Hooks" || shot=="Passage" || captain || close;
             bool rally=shot=="Rally";
             bool stern=shot=="Quarterdeck";
+            bool period=stern && HasFlag("-voyageWindow");
             bool below=shot=="Axe" || shot=="Hatch";
             bool lead=shot=="Finish" || shot=="Lead" || stern || below;
-            if(!orders && !rally && !lead && shot!="Rush" && shot!="Skirmish" && shot!="Volley")
+            if(!orders && !rally && !lead && !push && !spectator && shot!="Rush" && shot!="Skirmish" && shot!="Volley")
                 throw new ArgumentException("Unknown automated voyage take "+shot);
             if(captain || close)
             {
@@ -31,7 +34,8 @@ namespace PirateGame
             Verify(!OnJackal && gangways!=null,"working party aboard");
             int lane=gangways.Paths.Length/2;
             var path=gangways.Paths[lane];
-            if(!captain)
+            if(push) FilmStartingStep(path.Base(1));
+            if(!captain && !push)
             {
                 me.Pose.Feet=new Vector3(close ? -.31f : .62f,0,path.z-(close ? 1.66f : 2.83f));
                 FilmLook(path.Base(1)+Vector3.up);
@@ -79,10 +83,20 @@ namespace PirateGame
             }
 
             var end=new WaitForEndOfFrame();
-            for(int f=0;f<65;f++) yield return end;
+            for(int f=0;f<65+filmOffset;f++) yield return end;
             Order();
             for(int f=0;f<1800 && !fight.Bridged;f++) yield return end;
             Verify(fight.Bridged,"bridged before action");
+            if(push)
+            {
+                yield return FilmPlayerPush(shoot,lane);
+                yield break;
+            }
+            if(spectator)
+            {
+                yield return FilmHomeward(shoot,lane);
+                yield break;
+            }
             // Rush is seen through the captain's eyes. Finish and Lead leave
             // the observing captain at home and send a second player forward.
             var spot=gangways.Entry(fight,lane);
@@ -117,7 +131,7 @@ namespace PirateGame
                 }
                 Debug.Log($"PG-Test quarterdeck watch {guards[0].Feet}, centre {guards[0].Facing} after {warmup}");
             }
-            yield return shoot(rally ? 1020 : shot=="Rush" ? 1310 : below ? 468 : lead ? 2830 : 1070,f=>
+            yield return shoot(rally ? 1020 : shot=="Rush" ? 1310 : below ? 468 : period ? 1872 : lead ? 2830 : 1070,f=>
             {
                 if(lead) FilmLead(mate,warmup+f,guards);
                 if(below && f%60==0)
@@ -143,17 +157,14 @@ namespace PirateGame
                     }
                 }
                 if(wonAt<0 && fight.Stage==Phase.Victory) wonAt=f;
-                if(stern)
-                {
-                    if(retreatAt<0 && fight.Stage==Phase.Retreat) retreatAt=f;
-                    if(defeatAt<0 && fight.Stage==Phase.Defeat) defeatAt=f;
-                    if(surrenderAt<0 && guards[0].Action==TaskAtSea.Surrender) surrenderAt=f;
-                }
+                if(retreatAt<0 && fight.Stage==Phase.Retreat) retreatAt=f;
+                if(defeatAt<0 && fight.Stage==Phase.Defeat) defeatAt=f;
+                if(stern && surrenderAt<0 && guards[0].Action==TaskAtSea.Surrender) surrenderAt=f;
                 if(!fight.Active) return;
                 var point=centre;
                 point.y-=wonAt>=0 ? .36f*Fade(wonAt,wonAt+91,f) : 0;
                 FilmLook(crossing.Here(point));
-            },0,()=>wonAt>=0 && fight.Clock>4.5f || stern && (retreatAt>=0 || defeatAt>=0) &&
+            },0,()=>wonAt>=0 && fight.Clock>4.5f || lead && (retreatAt>=0 || defeatAt>=0) &&
                 (!fight.Active || fight.Stage==Phase.Defeat || fight.Clock>4.5f));
             Debug.Log($"PG-Test battle {shot} {fight.Stage}, victory {wonAt}, {injuries} staged distant casualties, HP {me.Health.HP}, morale {fight.PirateMorale}/{fight.EnemyMorale}");
             if(rally) Verify(wonAt>=0 && wonAt<840,"witnessed surrender");
@@ -164,6 +175,11 @@ namespace PirateGame
                 Debug.Log($"PG-Test quarterdeck result victory {wonAt}, retreat {retreatAt}, defeat {defeatAt}, surrender {surrenderAt}, captain HP {guards[0].Health.HP}");
                 if(wonAt>=0)
                     Verify(surrenderAt>=wonAt || guards[0].Health.Dead,"captain surrendered or fell");
+                else if(period && fight.Stage==Phase.Storm)
+                {
+                    Verify(surrenderAt<0,"patrol still defending");
+                    Debug.Log("PG-Test battle still in progress at the end of the observation window");
+                }
                 else Verify((retreatAt>=0 || defeatAt>=0) && surrenderAt<0,"natural retreat or loss");
             }
         }
@@ -207,6 +223,12 @@ namespace PirateGame
 
         void FilmBoardCamera(string shot,int frame)
         {
+            if(FilmFocus()) return;
+            if(shot=="Return")
+            {
+                FilmDeckReturn();
+                return;
+            }
             Vector3 from,at;
             float fov;
             if(shot=="Passage")
@@ -245,9 +267,9 @@ namespace PirateGame
                     var centre=Range.Watch[fight.Ship][0].Feet;
                     float close=Fade(0,729,frame);
                     // Along the transom, clear of the wheel and pin rail.
-                    from=centre+new Vector3(3.32f-.45f*close,1.46f-.33f*resolve,.16f+.44f*close);
+                    from=centre+new Vector3(2.77f-.27f*close,1.43f-.33f*resolve,.33f+.38f*close);
                     at=centre+new Vector3(0,1.01f-.35f*resolve,.07f);
-                    fov=47;
+                    fov=51;
                     if(PatrolChoice%10<=3)
                     {
                         // Stand inboard of the narrower transom's shrouds.

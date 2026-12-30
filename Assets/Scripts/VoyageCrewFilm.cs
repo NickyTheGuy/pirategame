@@ -154,6 +154,7 @@ namespace PirateGame
             {
                 case "Prize":
                 case "Ashore":
+                case "Delivery":
                 {
                     // The existing delivery test starts one tick before a
                     // staged victory. Let real porters choose both loads and
@@ -172,6 +173,11 @@ namespace PirateGame
                     var crate=cargo.Items[0];
                     cargo.Items[4]=cargo.Items[1];
                     cargo.Items[1]=chest;
+                    if(shot=="Delivery")
+                    {
+                        yield return FilmDelivery(shoot);
+                        break;
+                    }
                     bool above=shot=="Ashore";
                     bool Ready()=>above ? crate.Held && chest.Held && trips[0].Goal<=Stop.Gate :
                         trips[0].Goal>=Stop.Bottom && advance[0]>=1;

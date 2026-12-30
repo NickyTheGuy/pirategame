@@ -310,6 +310,7 @@ namespace PirateGame
                 case "Cradle":
                 case "Prize":
                 case "Ashore":
+                case "Delivery":
                 case "Doctor":
                 case "Splinters":
                 case "Shock":

@@ -11,7 +11,7 @@ namespace PirateGame
     {
         // Measurements beside the film. Never change an input, collider or pose.
         // The camera may move for the replay, so sample before that camera moves.
-        sealed class FilmSpace : IDisposable
+        sealed partial class FilmSpace : IDisposable
         {
             struct Actor
             {
@@ -43,6 +43,7 @@ namespace PirateGame
             {
                 deck=session;
                 guns=session.GetComponent<GunView>();
+                StartCrowd();
                 spacing.WriteLine("frame,stage,group,pairs,below,minimum,first,moveA,ageA,ax,ay,az,second,moveB,ageB,bx,by,bz");
                 sweeps.WriteLine("frame,stage,actor,action,age,weapon,mode,contact,impactGap,x,y,z,edgeX,edgeY,edgeZ,tipX,tipY,tipZ,ally,moveB,clearance,bx,by,bz,stroke,trail,relative,markX,markY,markZ,nearestLivingEnemy,markClearance,edgeClearance,enemyX,enemyY,enemyZ,pilotPosing,pilotClip,pilotFrame,recruit,rootX,rootY,rootZ,forwardX,forwardY,forwardZ,motionId,motionProgress");
             }
@@ -81,6 +82,7 @@ namespace PirateGame
                             Action=g.Action,Age=deck.sailing.Ship.Seconds-g.ActionStart});
                     }
                 }
+                SampleCrowd(frame);
                 Array.Clear(nearest,0,nearest.Length);
                 for(int i=0;i<actors.Count;i++)
                 {
@@ -238,7 +240,7 @@ namespace PirateGame
                 return Mathf.Min(FromPoint(p,low,high),Mathf.Min(FromPoint(low,hilt,tip),FromPoint(high,hilt,tip)));
             }
 
-            public void Dispose(){spacing.Dispose();sweeps.Dispose();}
+            public void Dispose(){spacing.Dispose();sweeps.Dispose();figures?.Dispose();tide?.Dispose();soles?.Dispose();}
         }
     }
 

@@ -62,6 +62,7 @@ namespace PirateGame
         {
             string[] args=Environment.GetCommandLineArgs();
             string shot=args[Array.IndexOf(args,"-voyageFilm")+1];
+            FilmFocusArgs(args);
             bool measure=HasFlag("-voyageMeasure");
             bool sentry=shot.EndsWith("Watch",StringComparison.Ordinal);
             string scene=sentry ? shot.Substring(0,shot.Length-5) : shot;
@@ -82,7 +83,7 @@ namespace PirateGame
             using(var cast=new StreamWriter("PG-Test-players.csv"))
             using(var work=PatrolBoard ? null : new StreamWriter("PG-Test-work.csv"))
             using(var patch=scene is "Caulk" or "Damage" or "Carpenter" ? new StreamWriter("PG-Test-brace.csv") : null)
-            using(var goods=scene is "Chest" or "Cargo" or "Porter" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore"
+            using(var goods=scene is "Chest" or "Cargo" or "Porter" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore" or "Delivery"
                 or "Locker" or "Bay" or "Rings" or "Cradle" ?
                 new StreamWriter("PG-Test-goods.csv") : null)
             using(var palms=scene is "Gunner" or "Larboard" or "Battery" or "Heave" or "Breech" or "Cheeks" ?
@@ -237,7 +238,8 @@ namespace PirateGame
             bool work=shot is "Surgeon" or "Damage" or "Battery" or "Breech" or "Heave" or "Cheeks"
                 or "Brace" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore" or "Bunk" or "Rouse"
                 or "Locker" or "Bay" or "Rings" or "Cradle" or "Caulk" or "Roll";
-            bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage" or "Axe" or "Hatch";
+            bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage" or "Axe" or "Hatch"
+                or "Return" || shot=="Delivery" && filmFocus>=0;
             if(!partner && !work && !board)
             {
                 FilmCast(cast,frame);
