@@ -259,7 +259,9 @@ namespace PirateGame
                     {
                         var cock=m.Kit.Held.transform.Find("Cock").localRotation;
                         if(t>1.35f && t<1.96f) Verify(m.TriggerGap<.002f,"hand on authored trigger wrist");
-                        if(t>1.35f && t<17.74f)
+                        // The rifleman keeps the stock for the block, thrust
+                        // and recovery while the others switch to a blade.
+                        if(t>1.35f && (t<17.74f || i==3))
                         {
                             m.Wardrobe.MeasureWrist(true,ref bend,ref twist);
                             m.Wardrobe.MeasureWrist(false,ref bend,ref twist);

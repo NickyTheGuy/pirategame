@@ -467,6 +467,7 @@ namespace PirateGame.Shipwright
             else if(task==TaskAtSea.Cast) CastHook(age);
             else if(Fighting(task) && armed && musket)
             {
+                shortGrip=0;
                 float recoil=task==TaskAtSea.Recoil ? 1-Ease(age,.28f,.8f) : 0;
                 if(!DeckSession.Stabbing(task)) age=-1;
                 float contact=DeckSession.ContactTime(task);
@@ -479,15 +480,15 @@ namespace PirateGame.Shipwright
                 float wind=(Ease(age,0,contact-.21f)-Ease(age,contact-.21f,contact))*roomToThrust;
                 float low=task==TaskAtSea.LowThrust ? push+wind : 0;
                 float extended=bladeSpace>0 ? Ease(bladeSpace,1.35f,1.87f) : 1;
-                float twist=(27+20*wind-15*push*extended+27*recoil)*TriggerSide;
+                float twist=(27+20*wind-15*push*extended+(uniform ? 7 : 27)*recoil)*TriggerSide;
                 twist+=11*turn-47*drive;
-                chest.Turn(9+6*walk+14*push*extended-12*wind-32*recoil+8*low*extended+13*drive,twist,lean);
+                chest.Turn(9+6*walk+14*push*extended-12*wind-(uniform ? 20 : 32)*recoil+8*low*extended+13*drive,twist,lean);
                 neck.Turn(-4-10*push,-.78f*twist,-lean*.42f);
                 // Middle guard. Right fist near the waist, support hand ahead
                 // of it. Withdraw the whole stock when the target closes.
                 float pitch=Mathf.Lerp(3*breath-7,-16,blockWeight);
                 pitch=Mathf.Lerp(pitch,-4,push)-25*recoil-5*low;
-                float yaw=30*recoil+(6*wind-5.6f)*TriggerSide;
+                float yaw=(uniform ? -10 : 30)*recoil+(6*wind-5.6f)*TriggerSide;
                 float z=.08f+.33f*push-.15f*wind;
                 if(bladeSpace>0)
                 {
@@ -498,6 +499,14 @@ namespace PirateGame.Shipwright
                     shortGrip=1-Ease(bladeSpace,1.03f,1.64f);
                     float across=1-Ease(bladeSpace,1.13f,1.87f);
                     yaw=Mathf.Lerp(yaw,-85,Mathf.Lerp(across,shortGrip,push));
+                    if(uniform)
+                    {
+                        // Point the bayonet past a closing opponent before
+                        // the lock would have to pass behind the elbow.
+                        float roomAtHip=room-.084f;
+                        float level=length*Mathf.Cos(pitch*Mathf.Deg2Rad);
+                        yaw=Mathf.Min(yaw,-Mathf.Acos(Mathf.Clamp01(roomAtHip/level))*Mathf.Rad2Deg);
+                    }
                     float reach=length*Mathf.Cos(pitch*Mathf.Deg2Rad)*Mathf.Cos(yaw*Mathf.Deg2Rad);
                     z=Mathf.Clamp((room-reach)/Root.localScale.x,-.155f,z-.08f*shortGrip*push);
                     // As the gun turns broadside, carry it clear of the ribs
@@ -512,7 +521,8 @@ namespace PirateGame.Shipwright
                 z=Mathf.Lerp(z,.275f+.285f*drive,turn);
                 var point=Root.TransformPoint(.16f*TriggerSide-.205f*drive,
                     1.15f+bob-.16f*low-.04f*blockWeight+.13f*drive,z);
-                point+=Root.rotation*new Vector3(recoil*.17f,recoil*.16f,0);
+                if(uniform) point+=Root.rotation*new Vector3(.061f*push,-.049f*push,0);
+                point+=Root.rotation*(uniform ? new Vector3(.041f,.122f,-.047f) : new Vector3(.17f,.16f,0))*recoil;
                 var rotation=Root.rotation*Quaternion.Euler(pitch,yaw,lean*.4f+21*blockWeight);
                 if(age>=0)
                 {

@@ -310,6 +310,7 @@ namespace PirateGame.Shipwright
         }
         internal void JoinWeapon(bool right,HandHold hold)
         {
+            if(right) braceWeight=0;
             var sleeve=sleeves[right ? 0 : 1];
             sleeve.target=hold.wrist;
             sleeve.hold=hold;
@@ -381,6 +382,7 @@ namespace PirateGame.Shipwright
         }
         internal void FreeArm(bool right)
         {
+            braceWeight=0;
             sleeves[right ? 0 : 1].active=false;
             seated=0;
         }
@@ -395,7 +397,13 @@ namespace PirateGame.Shipwright
             Vector3 shift=(ShoulderPocket-pocketAtDraw)*seated;
             gun.position=gripAtDraw+shift;
             foreach(var arm in sleeves) arm.target=arm.hold.wrist+shift;
+            // The transition to guard also uses this stock. Slide just
+            // once so the support grip never jumps back to the lock.
+            if(braceWeight>0) return;
             SlideSupport(gun.forward,1);
+            // When sighting overhead, follow the barrel with the front
+            // shoulder once the support hand reaches the end of its slide.
+            LeadArm(sleeves[1],torso[6],seated,true);
         }
 
         void SlideSupport(Vector3 forward,float amount)
@@ -687,6 +695,7 @@ namespace PirateGame.Shipwright
             EaseLoadingHand();
             LiftCollar(sleeves[0],torso[5]);
             LiftCollar(sleeves[1],torso[6]);
+            if(braceWeight>0) FitGuard();
             float carry=Gear.CarryWeight;
             if(Gear.Reaching)
             {

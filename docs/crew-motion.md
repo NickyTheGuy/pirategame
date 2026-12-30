@@ -40,3 +40,9 @@ For a repeatable check run `-solo -classicPatrol -watchFit` and `-solo -classicP
 Watch both the right-handed fleet and a left-handed hire. The first guard covers the chest. A descending cut lifts the elbow, a backcut rolls the grip over and the shoulder follows the hilt. The axe has a round haft. The sword allows less turn inside its guard. On contact the weapon pivots around the reported crossing point so the arm can give. The same approach drives visible players, with the original attack clock, damage and hit tests.
 
 Use `-solo -boardingTest -bladeTest` for blade crossings and the stock blow. Use `-solo -cutlassTest -gripStudy` for the first-person view. The watch test also measures the dressed sword arm through the switch, block, cut and return.
+
+## Bayonets and stock blows
+
+The rifleman turns the wood across the ribs as an opponent closes. The support hand can slide along the stock and roll with the elbow. A blow with the butt uses the existing overhand carry, with a small dip of the muzzle to clear the elbow on the way back. The same work applies to a player seen by a shipmate. The sight, impact time and collision rules stay the same.
+
+Try a low thrust, then move close enough for a stock blow. Watch from the side, especially on a block. The shoulder should follow the grip and both palms should stay on the musket through contact and recovery. The rifleman in `-watchFit` keeps his gun for the whole melee sequence.

@@ -1233,7 +1233,15 @@ namespace PirateGame.Shipwright
             if(uniform && !armed && weapon!=Item.Empty && !working && !close && !wounded)
                 BalanceArm(action,workAge,edge,blow,stagger,since,shoulder);
             MeetBlade(action);
-            if(uniform) SeatWatchHands(elevation,recoil.rise);
+            if(uniform)
+            {
+                SeatWatchHands(elevation,recoil.rise);
+                if(armed && !edge && uniform.Held && Fighting(action))
+                {
+                    bool butt=action==TaskAtSea.ButtStrike || action==TaskAtSea.Recoil && lastSwing==TaskAtSea.ButtStrike;
+                    pirate.GuardStock(stock,1,Contact,butt,edgeBase,edgeTip);
+                }
+            }
             else if(pirate && pirate.Gear.DrawingBlade && blade)
                 pirate.JoinBlade(blade,false,Grasp.Edge,action==TaskAtSea.Guard ? 1 : gripForce,Contact,bladeRoll,highCut);
             if(working && pirate) pirate.AtGun(Root.parent,load);
