@@ -277,6 +277,7 @@ namespace PirateGame
         }
         bool FilmFocus()
         {
+            if(FilmShelfView()) return true;
             if(filmFocus<0 || filmFocus>=Watch.Poses.Length || Watch.Poses[filmFocus].Recruit==0) return false;
             var p=Watch.BodyAt(filmFocus);
             var side=filmReverse ? -1 : 1;

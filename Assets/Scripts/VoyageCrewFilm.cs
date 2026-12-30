@@ -159,9 +159,20 @@ namespace PirateGame
                     // The existing delivery test starts one tick before a
                     // staged victory. Let real porters choose both loads and
                     // walk every step from the hold to the receiving deck.
-                    HirePorters();
-                    PrizeFixture(0);
-                    me.Pose.Feet=new Vector3(-.78f,0,-3.61f);
+                    var args=System.Environment.GetCommandLineArgs();
+                    int index=System.Array.IndexOf(args,"-voyageHull");
+                    if(index>=0)
+                    {
+                        if(index+1>=args.Length || !int.TryParse(args[index+1],out int tier))
+                            throw new System.ArgumentException("Expected a delivery hull tier");
+                        yield return FilmCommission(tier);
+                    }
+                    else
+                    {
+                        HirePorters();
+                        PrizeFixture(0);
+                        me.Pose.Feet=new Vector3(-.78f,0,-3.61f);
+                    }
                     Equip(0);
                     var end=new WaitForEndOfFrame();
                     for(int n=0;n<200 && (cargo.Items.Count<6 || !crossing.Won);n++) yield return end;
@@ -175,7 +186,10 @@ namespace PirateGame
                     cargo.Items[1]=chest;
                     if(shot=="Delivery")
                     {
-                        yield return FilmDelivery(shoot);
+                        int take=System.Array.IndexOf(args,"-voyageRackTake");
+                        if(take>=0 && take+1<args.Length && int.TryParse(args[take+1],out int delivery))
+                            yield return FilmRackPass(shoot,delivery);
+                        else yield return FilmDelivery(shoot);
                         break;
                     }
                     bool above=shot=="Ashore";

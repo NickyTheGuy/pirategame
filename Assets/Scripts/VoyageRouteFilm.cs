@@ -41,7 +41,11 @@ namespace PirateGame
             void ObserveRoutes(int frame)
             {
                 if(routes==null) return;
-                if(frame>=0) ObserveSteel(frame);
+                if(frame>=0)
+                {
+                    ObserveSteel(frame);
+                    ObserveRack(frame);
+                }
                 float now=deck.AuthorityFrame.Time;
                 if(pending.Count!=0 && now==routeTime && frame>=0) return;
                 bool valid=frame>=0 && deck.fight.Bridged;
@@ -81,6 +85,7 @@ namespace PirateGame
                 if(routes==null) return;
                 ObserveRoutes(-1);
                 routes.Dispose();
+                rack?.Dispose();
                 EndSteel();
             }
         }
