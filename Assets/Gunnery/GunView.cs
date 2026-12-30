@@ -696,7 +696,7 @@ namespace PirateGame.Gunnery
                         target.ActionStart=hand.FiredAt;
                     }
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
-                        ? session.Range.Loading(session.Enemy,hand.Gun) : default;
+                        ? session.Range.Loading(session.Enemy,hand.Gun,session.DisplayGun(hand.Gun,true)) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
                     // A generous margin includes weapons, leaning sailors and
                     // the camera's next step. Keep nearby shadows moving too.
@@ -1019,19 +1019,20 @@ namespace PirateGame.Gunnery
                     enemy.traverse=incoming.Traverse;
                     enemy.elevation=incoming.Elevation;
                     bool staffed=session.Range.AtGun(i,session.Enemy);
+                    var shown=staffed ? session.DisplayGun(i,true) : incoming;
                     if(plan!=null)
                     {
                         var port=plan.guns[incoming.Turn%plan.guns.Length];
                         enemy.bed.SetLocalPositionAndRotation(port.at,
                             Quaternion.Euler(0,(port.bow ? 0 : port.side*90)+incoming.Traverse,0));
-                        var loading=GunLoading.Naval(port,incoming);
+                        var loading=GunLoading.Naval(port,shown);
                         Tools(enemy,brigs[2*PatrolBattery.Tier(i)+1].ship,loading,staffed);
                         enemy.carriage.localPosition=Vector3.back*loading.Recoil;
                     }
                     else
                     {
                         enemy.bed.localPosition=PatrolBattery.Pivot(i);
-                        AnimateMount(enemy,PatrolBattery.Facing(i),incoming,GunCycle.Reload,reach,staffed,true);
+                        AnimateMount(enemy,PatrolBattery.Facing(i),shown,GunCycle.Reload,reach,staffed,true);
                     }
                 }
                 DrawShot(enemy,incoming,GunCycle.Reload,reach,i,true);
@@ -1249,7 +1250,8 @@ namespace PirateGame.Gunnery
                 gun.barrel.localScale=BoreScale(scale);
             }
             bool hire=state.Owner>=CrewWatch.Id(session.Hands.Limit-1);
-            AnimateMount(gun,index,state,battery.ReloadTime,battery.Length(index),hire,false);
+            var shown=hire ? session.DisplayGun(index,false) : state;
+            AnimateMount(gun,index,shown,battery.ReloadTime,battery.Length(index),hire,false);
         }
 
         void AnimateMount(Mount gun,int index,GunBattery.State state,float reload,float reach,bool staffed,bool british)

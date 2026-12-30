@@ -427,7 +427,9 @@ namespace PirateGame.Shipwright
                 if(!working && !onStation && !transfer.Active) post=from;
                 post=Vector3.SmoothDamp(post,target.Feet,ref velocity,.068f,Mathf.Infinity,dt);
                 stairs=Mathf.Clamp(velocity.y/2.1f,-1,1);
-                heading=Mathf.SmoothDampAngle(heading,target.Facing,ref turnSpeed,.105f,Mathf.Infinity,dt);
+                bool receiving=target.Action is TaskAtSea.Guard or TaskAtSea.Block;
+                heading=Mathf.SmoothDampAngle(heading,target.Facing,ref turnSpeed,
+                    receiving ? .069f : .105f,receiving ? 635 : Mathf.Infinity,dt);
             }
             // The replicated post is behind the gun even when a worker is
             // standing by the muzzle. Never smooth straight through the barrel.
@@ -1288,7 +1290,8 @@ namespace PirateGame.Shipwright
                 if(hand!=null) m.Dress(hand.Outfit,hand.Strap,hand.Look,hand.Face);
                 int gun=battery.Held(CrewWatch.Id(i));
                 if(lost || (pose.Action==TaskAtSea.Gun && gun<0)) pose.Action=TaskAtSea.Ready;
-                var loading=pose.Action==TaskAtSea.Gun ? GunLoading.Jackal(battery,gun) : default;
+                var loading=pose.Action==TaskAtSea.Gun ?
+                    GunLoading.Jackal(battery,gun,deck.DisplayGun(gun,false)) : default;
                 if(pose.Action is TaskAtSea.Cast or TaskAtSea.Haul or TaskAtSea.Plank)
                 {
                     m.FleetRack=deck.HireRack(i);
