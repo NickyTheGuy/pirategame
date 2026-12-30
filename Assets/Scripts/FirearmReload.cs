@@ -404,7 +404,8 @@ namespace PirateGame
             {
                 float take=Ease(t,.092f,.14f);
                 hand=Arc(hand,pocket,take,outward*.083f+Vector3.forward*.055f);
-                pose=Quaternion.Slerp(pose,working,take);
+                var taking=firstPerson ? working : RodPose(pocket,Vector3.down,longArm,0);
+                pose=Quaternion.Slerp(pose,taking,take);
             }
             // Carry the packet by its middle. The tear is a quick pull away
             // from the face. Pivot about the pinch through the turn, keeping
@@ -440,7 +441,21 @@ namespace PirateGame
                 // Let the last fold slide through the pads as it disappears.
                 var pinchPoint=tip+axis*Mathf.Lerp(.05f,.118f,stuff);
                 var toward=RodPose(pinchPoint,axis,longArm,0);
-                pose=Quaternion.Slerp(working,toward,Ease(t,.197f,.238f));
+                if(firstPerson) pose=Quaternion.Slerp(working,toward,Ease(t,.197f,.238f));
+                else if(twist>=1) pose=toward;
+                else
+                {
+                    // Turn the torn end through the closed pads. Swivelling
+                    // the wrist independently sweeps the paper through the
+                    // thumb. Both endpoints below have the same live axis.
+                    Quaternion Turn(float u)=>Quaternion.AngleAxis(-side*23*u,Vector3.forward)*
+                        Quaternion.AngleAxis(180*u,Vector3.right);
+                    var swing=Turn(twist);
+                    var over=Turn(1);
+                    var take=swing*RodPose(pinchPoint,Vector3.down,longArm,0);
+                    var give=swing*Quaternion.Inverse(over)*RodPose(pinchPoint,over*Vector3.down,longArm,0);
+                    pose=Quaternion.Slerp(take,give,twist);
+                }
                 var grasp=pinchPoint-pose*(Quaternion.Inverse(Upright(longArm))*Vector3.up*.021f);
                 hand=Vector3.Lerp(pocket,grasp,Ease(t,.14f,.15f));
                 if(carrying)
@@ -493,7 +508,7 @@ namespace PirateGame
             {
                 toolCentre=palm;
                 reachTool=reach;
-                releaseTool=.74f*(1-pinch-wrap)+.12f*pinch+.36f*slide;
+                releaseTool=.74f*(1-pinch-wrap)+.12f*pinch+.085f*slide;
                 pinchTool=pinch;
             }
         }

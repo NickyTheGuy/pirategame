@@ -64,7 +64,21 @@ namespace PirateGame
             if(stock)
             {
                 var heel=root.InverseTransformPoint(butt.position);
-                Contact.Fit(root,heel,heel);
+                if(firstPerson) Contact.Fit(root,heel,heel);
+                else
+                {
+                    // Both palms are ahead of the lock during a heel strike.
+                    // Turn around the span between them. A hard correction
+                    // around the trigger sweeps the entire barrel sideways.
+                    var pivot=root.TransformPoint(0,0,.287f);
+                    var toHeel=butt.position-pivot;
+                    var offset=Contact.Point-pivot;
+                    if((offset-toHeel).sqrMagnitude>.85f*.85f) return;
+                    var angle=Quaternion.RotateTowards(Quaternion.identity,
+                        Quaternion.FromToRotation(toHeel,offset),21*weight);
+                    var shift=Vector3.ClampMagnitude(offset-angle*toHeel,.34f);
+                    root.SetPositionAndRotation(pivot+angle*(root.position-pivot)+shift*weight,angle*root.rotation);
+                }
             }
             else if(Contact.Defending && Stack.IsMusket(shown)) Contact.Fit(root,tip,Vector3.zero);
             else Contact.Fit(root,tip,edgeBase ? edgeBase.localPosition : tip*.14f);
@@ -498,7 +512,7 @@ namespace PirateGame
             // Turn the barrel out before punching the heel of the stock
             // forward. Both wrists travel with the same rigid musket.
             float turn=stock ? Ease(age,0,.13f)*Ease(thrust,.03f,.32f) : 0;
-            float drive=stock ? Ease(age,firstPerson ? .029f : .08f,DeckSession.ContactDelay)*Ease(thrust,.22f,.43f) : 0;
+            float drive=stock ? Ease(age,firstPerson ? .029f : .03f,DeckSession.ContactDelay)*Ease(thrust,.22f,.43f) : 0;
             if(stock) jab=0;
             if(firstPerson)
             {
@@ -552,9 +566,20 @@ namespace PirateGame
                     new Vector3(-.06f*jab,.07f*jab,.31f-.054f*kick.slide+.247f*jab);
                 root.localRotation=Quaternion.Slerp(root.localRotation,rotation*Quaternion.Euler(-15,-7,26),guardWeight);
                 root.localPosition=Vector3.Lerp(root.localPosition,new Vector3(.16f,1.07f,0)+rotation*Vector3.forward*.19f,guardWeight);
-                root.localRotation=Quaternion.Slerp(root.localRotation,rotation*Quaternion.Euler(8+8*drive,-87-28*drive,6),turn);
-                root.localPosition=Vector3.Lerp(root.localPosition,new Vector3(.15f-.22f*drive,1.22f,0)+
-                    rotation*new Vector3(0,.09f*drive,.30f+.21f*drive),turn);
+                if(turn>0)
+                {
+                    // Commit the heel to the line of sight during wind-up,
+                    // even on a miss. MeetContact trims the final distance
+                    // only after the game confirms an actual obstruction.
+                    var strike=rotation*Quaternion.Euler(25,-145,6);
+                    var heel=root.InverseTransformPoint(butt.position);
+                    var point=new Vector3(.016f,1.432f,0)+rotation*Vector3.forward*.89f;
+                    var prepared=new Vector3(.19f,1.173f,0)+rotation*Vector3.forward*.284f;
+                    var hold=Vector3.Lerp(prepared,point-strike*heel,drive);
+                    var roll=Quaternion.Slerp(rotation*Quaternion.Euler(7,-80,6),strike,drive);
+                    root.localRotation=Quaternion.Slerp(root.localRotation,roll,turn);
+                    root.localPosition=Vector3.Lerp(root.localPosition,hold,turn);
+                }
             }
             if(striking)
             {
@@ -586,6 +611,17 @@ namespace PirateGame
         float reachTool,releaseTool;
         Vector3 toolCentre;
 
+        // The narrow rammer and folded paper need a smaller cylinder
+        // than the cock. Keep each fit on the live tool, through release.
+        void HoldLoadingTool(ref HandHold work,bool right,float phase)
+        {
+            float packet=Ease(phase,.118f,.14f)-Ease(phase,.472f,.492f);
+            float rod=Ease(phase,.486f,ReloadBeat.Grip)-Ease(phase,ReloadBeat.Stowed,.941f);
+            var upright=handPivot.rotation*Quaternion.Inverse(Upright(right));
+            work.LoadAt(handPivot.TransformPoint(toolCentre),upright,right,reachTool,releaseTool,packet,rod);
+            work.pinch=pinchTool;
+        }
+
         void Sleeves(bool longArm,float cycle,float pull)
         {
             rightHold=new HandHold(longArm ? HandShape.Musket : HandShape.Pistol,longArm ? handPivot : root,pull);
@@ -594,9 +630,7 @@ namespace PirateGame
             if(cycle>0)
             {
                 ref var work=ref (longArm ? ref rightHold : ref leftHold);
-                work.LoadAt(handPivot.TransformPoint(toolCentre),handPivot.rotation*Quaternion.Inverse(Upright(longArm)),
-                    longArm,reachTool,releaseTool);
-                work.pinch=pinchTool;
+                HoldLoadingTool(ref work,longArm,cycle);
             }
             sailor.WeaponArm(true,rightHold);
             if(longArm || cycle>0) sailor.WeaponArm(false,leftHold);

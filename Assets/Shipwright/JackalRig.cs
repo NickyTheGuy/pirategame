@@ -121,7 +121,7 @@ namespace PirateGame.Shipwright
                 hand.localPosition=restHand;
                 adjusted=false;
             }
-            internal void Join(Vector3 elbowBias,float weight=1)
+            internal void Join(Vector3 elbowBias,float weight=1,float strike=0)
             {
                 if(!active) return;
                 if(lead) Lead();
@@ -161,7 +161,7 @@ namespace PirateGame.Shipwright
                 float along=Mathf.Clamp((a*a-b*b+d*d)/(2*d),-a,a);
                 var pivot=start+along*axis;
                 float radius=Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
-                if(tool && radius>.012f)
+                if((tool || strike>0) && radius>.012f)
                 {
                     // A tool fixes the palm. Move the elbow along its
                     // anatomical circle if the wrist would fold backwards.
@@ -172,8 +172,18 @@ namespace PirateGame.Shipwright
                     {
                         var toward=Vector3.ProjectOnPlane(-fingers,axis);
                         if(toward.sqrMagnitude>.01f)
-                            pole=Quaternion.AngleAxis(Mathf.Clamp(Vector3.SignedAngle(pole,toward,axis),
-                                -71,71)*relief,axis)*pole;
+                        {
+                            var angleToPalm=Vector3.SignedAngle(pole,toward,axis);
+                            if(!tool)
+                            {
+                                // At the far side of a stock turn the desired
+                                // pole can wrap through 180 degrees. Avoid a
+                                // change of elbow side at the antipode.
+                                float across=Mathf.InverseLerp(180,146,Mathf.Abs(angleToPalm));
+                                relief*=strike*Mathf.SmoothStep(0,1,across);
+                            }
+                            pole=Quaternion.AngleAxis(Mathf.Clamp(angleToPalm,-71,71)*relief,axis)*pole;
+                        }
                     }
                 }
                 if(hold.action.form!=Grasp.None)
@@ -575,6 +585,9 @@ namespace PirateGame.Shipwright
             bool authored=Motion && Motion.Render();
             foreach(var sleeve in sleeves)
             {
+                // Generic clips key the fingers as well as the arm. They
+                // invalidate last frame's closed grip even on the watch.
+                if(authored) sleeve.fingers.AfterSample();
                 sleeve.lead=authored && seated<=0;
                 sleeve.tool=authored && Motion.Id is 42 or VoyageMotion.PlankL or 55 or 56 or 57 or 58 or 59 or
                     VoyageMotion.LoadL or VoyageMotion.RamL or VoyageMotion.HeaveL;
@@ -682,12 +695,13 @@ namespace PirateGame.Shipwright
                 CounterReach();
             if(authored && Motion.Id==40) SeatGrapple();
             float bias=Gear.Reaching ? 1 : seated;
+            float strike=authored && Motion.RifleGrip ? Motion.StockBlow : 0;
             if(sleeves[0].active)
                 sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),bias*rightCatch);
+                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),bias*rightCatch,strike);
             if(sleeves[1].active)
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch);
+                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike);
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching || Gear.DrawingBlade && RightBlade || temporaryRight) FreeArm(true);
             if(Gear.Reaching || Gear.DrawingBlade && !RightBlade || working || temporaryLeft) FreeArm(false);

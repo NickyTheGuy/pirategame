@@ -33,6 +33,15 @@ namespace PirateGame.Shipwright
             new(-32,17,-9),new(-5,18,-6),new(-5,19,-1),
             new(-38,17,-12),new(-19,-3,-1),new(-15,-12,2));
 
+        // Right hand over the fore-end after leaving the trigger for
+        // a close strike. The left palm retains its forward hold.
+        internal static readonly HandShape Blow=new(new(-75,39,147),new(88,32,47),new(8,-8,103),
+            new(38,-3,5),new(6,-24,0),new(-14,-13,-3),
+            new(26,-37,3),new(2,-29,1),new(-22,-12,-2),
+            new(38,-39,7),new(-2,-25,2),new(-19,-11,2),
+            new(20,-7,14),new(-2,-13,14),new(-13,-16,4),
+            new(25,-32,16),new(13,-8,-10),new(18,-3,14));
+
         // Rest the right palm over the stock, with the thumb behind it
         // and the index curled just clear of the guard.
         internal static readonly HandShape Carry=new(new(-65,29,-92),new(95,-12,30),new(2,11,100),
@@ -56,6 +65,20 @@ namespace PirateGame.Shipwright
             new(5,42,0),new(-12,21,2),new(-22,2,2),
             new(5,36,-1),new(-8,10,14),new(-19,7,4),
             new(14,38,3),new(9,19,-7),new(11,9,12));
+
+        internal static readonly HandShape Rod=new(new(44,-8,-77),new(-30,0,95),Vector3.up,
+            new(-41,-4,20),new(-4,1,-25),new(22,1,-6),
+            new(-41,0,-7),new(7,0,-24),new(21,0,-8),
+            new(-37,2,-10),new(6,0,-21),new(19,1,-10),
+            new(-33,3,-3),new(-6,3,-19),new(14,1,-9),
+            new(-36,3,32),new(-17,4,11),new(-12,-5,15));
+
+        internal static readonly HandShape Packet=new(new(47,-8,-77),new(-30,0,95),Vector3.up,
+            new(-32,-1,11),new(-7,0,-19),new(18,0,-8),
+            new(-42,0,3),new(-3,0,-21),new(20,0,-5),
+            new(-40,0,1),new(-2,0,-17),new(18,1,-7),
+            new(-33,2,8),new(-7,2,-13),new(9,1,-6),
+            new(-35,5,24),new(-18,4,12),new(-11,-5,22));
 
         // The loading tool is upright in this frame. Reflect it for the left hand.
         internal static readonly HandShape Load=new(new(61,-8,-78),new(-30,0,95),Vector3.up,
@@ -126,7 +149,7 @@ namespace PirateGame.Shipwright
         internal HandAction action;
         internal Quaternion turn;
         internal Vector3 wrist;
-        internal float pull,load,open,pinch,cradle,authored,nearLock;
+        internal float pull,load,open,pinch,cradle,authored,nearLock,blow,rod,packet;
 
         internal HandHold(HandShape shape,Transform frame,float pull=0) : this()
         {
@@ -159,9 +182,12 @@ namespace PirateGame.Shipwright
                 load=shape==HandShape.Load ? 1 : 0};
         }
 
-        internal void LoadAt(Vector3 centre,Quaternion upright,bool right,float amount,float release)
+        internal void LoadAt(Vector3 centre,Quaternion upright,bool right,float amount,float release,float paper,float shaft)
         {
-            var offset=HandShape.Load.wrist;
+            packet=paper;
+            rod=shaft;
+            var offset=Vector3.Lerp(HandShape.Load.wrist,HandShape.Packet.wrist,packet);
+            offset=Vector3.Lerp(offset,HandShape.Rod.wrist,rod);
             var rotation=HandShape.Load.turn;
             if(!right) { offset.x=-offset.x; rotation.y=-rotation.y; rotation.z=-rotation.z; }
             wrist=Vector3.Lerp(wrist,centre+upright*offset,amount);
@@ -178,7 +204,7 @@ namespace PirateGame.Shipwright
         readonly Transform[] bones=new Transform[15];
         readonly Quaternion[] relaxed=new Quaternion[15];
         readonly Quaternion[] open=new Quaternion[15];
-        readonly Quaternion[] pistol,musket,carry,load,leftLock;
+        readonly Quaternion[] pistol,musket,carry,load,leftLock,blowGrip,packetGrip,rodGrip;
         readonly Dictionary<HandShape,Quaternion[]> fittings=new();
         bool atRest;
         bool held;
@@ -199,7 +225,10 @@ namespace PirateGame.Shipwright
             if(right) carry=Fit(HandShape.Carry,false);
             musket=Fit(right ? HandShape.Musket : HandShape.Support,false);
             if(!right) leftLock=Fit(HandShape.Lock,false);
+            else blowGrip=Fit(HandShape.Blow,false);
             load=Fit(HandShape.Load,!right);
+            packetGrip=Fit(HandShape.Packet,!right);
+            rodGrip=Fit(HandShape.Rod,!right);
             foreach(var shape in new[]{HandShape.Rum,HandShape.Rail,HandShape.Shot,HandShape.Eyepiece,
                 HandShape.Objective,HandShape.Spoke,HandShape.Staff})
                 fittings.Add(shape,Fit(shape,!right));
@@ -227,6 +256,8 @@ namespace PirateGame.Shipwright
             return result;
         }
 
+        internal void AfterSample() { held=false; atRest=false; }
+
         internal void Relax()
         {
             held=false;
@@ -245,15 +276,16 @@ namespace PirateGame.Shipwright
 
         internal void Close(HandHold hold,bool watch)
         {
-            // Only the navy rig gives these joints exclusively to PlayerHand.
-            // Its wrist follows the weapon every frame, even during a steady grip.
+            // An unsampled legacy watch pose can retain the digit rotations.
+            // Authored animation invalidates this cache in AfterSample.
             if(hold.authored>0) held=false;
             else if(watch)
             {
                 var a=hold.action;
                 if(held && last.shape==hold.shape && last.action.form==a.form &&
                     last.open==hold.open && last.pull==hold.pull && last.load==hold.load && last.nearLock==hold.nearLock &&
-                    last.pinch==hold.pinch && last.cradle==hold.cradle &&
+                    last.rod==hold.rod && last.packet==hold.packet &&
+                    last.pinch==hold.pinch && last.cradle==hold.cradle && last.blow==hold.blow &&
                     last.action.pressure==a.pressure && last.action.hook==a.hook &&
                     last.action.spread==a.spread && last.action.pinch==a.pinch)return;
                 last=hold;
@@ -266,6 +298,16 @@ namespace PirateGame.Shipwright
             for(int i=0;i<bones.Length;i++)
             {
                 var turn=grip[i];
+                if(hold.blow>0 && blowGrip!=null)
+                {
+                    float r=Mathf.Clamp01(hold.blow/.246f);
+                    float u=Mathf.InverseLerp(.246f,1,hold.blow);
+                    var lifted=Quaternion.Slerp(grip[i],open[i],i<3 ? .22f : i<12 ? .56f : .63f);
+                    if(i==12) lifted*=Quaternion.AngleAxis(1,Vector3.right);
+                    turn=Quaternion.Slerp(Quaternion.Slerp(grip[i],lifted,r),blowGrip[i],Mathf.SmoothStep(0,1,u/.85f));
+                    float loose=.84f*Mathf.SmoothStep(0,1,u/.43f)*Mathf.Min(1,(1-u)*6);
+                    turn=Quaternion.Slerp(turn,open[i],loose);
+                }
                 if(hold.nearLock>0 && leftLock!=null)
                     turn=Quaternion.Slerp(turn,leftLock[i],hold.nearLock);
                 if(fitted && hold.open>0) turn=Quaternion.Slerp(turn,open[i],hold.open);
@@ -286,7 +328,9 @@ namespace PirateGame.Shipwright
                     int digit=i/3;
                     float loosen=hold.open*(digit==4 ? .65f : .8f+.14f*digit);
                     if(digit>0 && digit<4) loosen+=hold.pinch*(.27f+digit*.095f);
-                    var work=Quaternion.Slerp(load[i],relaxed[i],loosen);
+                    var form=Quaternion.Slerp(load[i],packetGrip[i],hold.packet);
+                    form=Quaternion.Slerp(form,rodGrip[i],hold.rod);
+                    var work=Quaternion.Slerp(form,relaxed[i],loosen);
                     turn=Quaternion.Slerp(turn,work,hold.load);
                 }
                 bones[i].localRotation=hold.authored>0 ?

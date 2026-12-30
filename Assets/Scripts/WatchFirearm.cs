@@ -78,9 +78,7 @@ namespace PirateGame
             if(phase>0)
             {
                 ref var work=ref (usingRight ? ref right : ref left);
-                work.LoadAt(handPivot.TransformPoint(toolCentre),handPivot.rotation*Quaternion.Inverse(Upright(usingRight)),
-                    usingRight,reachTool,releaseTool);
-                work.pinch=pinchTool;
+                HoldLoadingTool(ref work,usingRight,phase);
             }
             else if(usingRight) left.wrist+=root.forward*shorten;
             var rig=sailor.Wardrobe;

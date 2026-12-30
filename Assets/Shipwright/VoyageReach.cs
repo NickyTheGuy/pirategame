@@ -81,7 +81,25 @@ namespace PirateGame.Shipwright
                 // Release the trigger to strike with the heel. Slide both
                 // palms towards the barrel before the heel comes forward.
                 var reach=Motion.StockBlow;
-                sleeves[0].target+=rifle.forward*((Motion.Observer ? .206f : .196f)*reach);
+                var arm=sleeves[0];
+                float r=Mathf.Clamp01(reach/.246f);
+                float u=Mathf.InverseLerp(.246f,1,reach);
+                var first=HandShape.Musket;
+                var lifted=first.wrist+new Vector3(.066f,.004f,-.004f);
+                var end=HandShape.Blow.wrist;
+                end.z=first.wrist.z+(Motion.Observer ? .206f : .199f);
+                float SlideTo(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,u));
+                var point=Vector3.Lerp(lifted,end,SlideTo(.2f,.86f));
+                point.y=Mathf.Lerp(lifted.y,end.y,u);
+                point.z=Mathf.Lerp(lifted.z,end.z,SlideTo(0,.79f));
+                point.x+=.015f*SlideTo(0,.067f)*SlideTo(.395f,.208f)-.014f*SlideTo(.555f,.835f)*SlideTo(1,.893f);
+                point.y+=.149f*4*u*(1-u)*SlideTo(0,.202f)*SlideTo(1,.78f);
+                arm.target+=rifle.rotation*(Vector3.Lerp(first.wrist,point,r)-first.wrist);
+                var release=Quaternion.Euler(0,-4,-4)*first.turn;
+                arm.hold.turn=rifle.rotation*Quaternion.Slerp(Quaternion.Slerp(first.turn,release,r),
+                    HandShape.Blow.turn,SlideTo(0,.85f));
+                arm.hold.blow=reach;
+                arm.hold.pull=0;
                 sleeves[1].target+=rifle.forward*((Motion.Observer ? .102f : .068f)*reach);
             }
             Slide();
@@ -146,7 +164,7 @@ namespace PirateGame.Shipwright
                 if(drawnOn==requested && stock && attack>0)
                 {
                     float t=blow.PoseAge(DeckSession.ThrustSeconds-attack,DeckSession.ContactDelay);
-                    return Ramp(.04f,.145f,t)*Ramp(.42f,.24f,t);
+                    return Ramp(.002f,.127f,t)*Ramp(.531f,.232f,t);
                 }
                 if(action==TaskAtSea.ButtStrike)
                 {
