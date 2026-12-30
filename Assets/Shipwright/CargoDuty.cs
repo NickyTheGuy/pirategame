@@ -129,6 +129,21 @@ namespace PirateGame
             return false;
         }
 
+        bool ShareFile(int i,int j)
+        {
+            int path=PathFor(i);
+            if(path!=PathFor(j)) return false;
+            float width=Mathf.Abs(LaneOffset(i)-LaneOffset(j));
+            if(width==0) return true;
+            // Each file is offset fore and aft on the deck. On a slanting
+            // plank only the component normal to the walk is usable, even
+            // if the two end marks are a full seventy centimetres apart.
+            var across=crossing.Far(path)-crossing.Near(path);
+            float spacing=width*Mathf.Abs(across.x)/
+                Mathf.Max(.01f,Mathf.Sqrt(across.x*across.x+across.z*across.z));
+            return spacing<CharacterBody.Spacing+.034f;
+        }
+
         bool NeededBelow(int i) => Hull.Inflow>0 || Hull.Water>0 && Watch.AssignedToRepairs(i);
 
         // A porter can pull a case out of the opposite column. Do not send
@@ -647,8 +662,7 @@ namespace PirateGame
                     bool reverse=WaitingCargo()==null || FullParty(i);
                     for(int j=0;j<trips.Length && !reverse;j++)
                         if(j!=i && trips[j].Returning && advance[j]>=advance[i] &&
-                            PathFor(i)==PathFor(j) && LaneOffset(i)*LaneOffset(j)>0 &&
-                            cargo.Load(CrewWatch.Id(j))!=null) reverse=true;
+                            ShareFile(i,j) && cargo.Load(CrewWatch.Id(j))!=null) reverse=true;
                     if(reverse) trip.Returning=true;
                 }
                 if(OnJackal && box!=null && trip.BlockedByTraffic(advance[i],dt))
