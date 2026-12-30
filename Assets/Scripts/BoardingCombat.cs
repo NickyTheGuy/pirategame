@@ -341,8 +341,13 @@ namespace PirateGame
             {
                 ref var guard=ref guards[j];
                 if(guard.Health.Dead) continue;
-                if(fight.Plan!=null && Mathf.Abs(guard.Feet.y-here.y)>1.3f) continue;
+                if(fight.Plan!=null && Mathf.Abs(guard.Feet.y-here.y)>.645f) continue;
                 float score=Vector3.Distance(guard.Feet,here);
+                // A defender directly above a captain in the hold is
+                // still on another deck. Deal with immediate threats but
+                // do not pursue a remote guard instead of following down.
+                if(fight.Plan!=null && alive && !hold && Mathf.Abs(lead.y-here.y)>1.82f &&
+                    score>2.12f && attackers[j]!=CrewWatch.Id(slot)) continue;
                 if(hold && score>1.45f)
                 {
                     float fromEntry=(guard.Feet-entry).sqrMagnitude;
@@ -491,14 +496,17 @@ namespace PirateGame
         {
             ref var sailor=ref Watch.Poses[slot];
             var next=passage.Next(here,lead);
-            var at=Vector3.MoveTowards(here,next,dt*3.35f);
+            // On a steep stair give the trailing boot a chance to clear
+            // each tread. Restore the normal pace on the flat landing.
+            float stride=dt*(Mathf.Abs(next.y-here.y)>.032f ? 1.824f : 3.35f);
+            var at=Vector3.MoveTowards(here,next,stride);
             if(!fight.Plan.Floor(at,out float y) || Mathf.Abs(y-here.y)>.35f) return;
             at.y=y;
             var destination=crossing.Here(at);
             if(Blocked(CrewWatch.Id(slot),sailor.Feet,destination))
             {
                 // A following file may have to pass a stationary fighter.
-                var step=crossing.There(StepPast(CrewWatch.Id(slot),sailor.Feet,crossing.Here(next),dt*3.35f));
+                var step=crossing.There(StepPast(CrewWatch.Id(slot),sailor.Feet,crossing.Here(next),stride));
                 if(!fight.Plan.Floor(step,out step.y,broken:fight.BrokenStores) || Mathf.Abs(step.y-here.y)>.35f) return;
                 destination=crossing.Here(step);
             }
@@ -517,7 +525,30 @@ namespace PirateGame
             float now=AuthorityFrame.Time;
             ref var foot=ref swords[slot];
             if(FinishCut(slot,here,now)) return;
-            if(now<foot.Recover) { pirate.Action=foot.Blow; return; }
+            if(now<foot.Recover)
+            {
+                pirate.Action=foot.Blow;
+                // During the tail of the follow-through, turn towards an
+                // incoming stroke that will arrive AFTER recovery. Do not
+                // start a parry, dodge or new attack during that recovery.
+                if(foot.Recover-now<.169f)
+                {
+                    float earliest=now+.336f;
+                    float face=pirate.Facing;
+                    for(int j=0;j<stabs.Length;j++)
+                    {
+                        ref var incoming=ref stabs[j];
+                        if(incoming.Target!=CrewWatch.Id(slot) || incoming.Contact<foot.Recover ||
+                            incoming.Contact>earliest || guards[j].Health.Disabled) continue;
+                        var line=crossing.Here(guards[j].Feet)-pirate.Feet;
+                        if(!GuardConnects(guards[j].Action,incoming.Direction,-line)) continue;
+                        earliest=incoming.Contact;
+                        face=Bearing(line);
+                    }
+                    pirate.Facing=Mathf.MoveTowardsAngle(pirate.Facing,face,dt*356);
+                }
+                return;
+            }
             if(ClearLanding(slot,false,here,dt)) return;
             if(GuardHire(slot,here,now,dt)) return;
             int foe=opponent[slot]=PickOpponent(slot,here);
@@ -1076,6 +1107,24 @@ namespace PirateGame
             var dir=crossing.Direction(ray.normalized);
             if(!Range.ClearDeckShot(fight.Ship,from,dir,distance)) return false;
             if(FriendlyLine(slot,from,dir,distance)<distance) return false;
+            // A man tearing or seating a cartridge works outside his
+            // standing hit capsule. Check the first barrel length before
+            // taking aim, including the space his elbows need to reload.
+            // This does not change the actual shot sweep or damage.
+            var file=Range.Watch[fight.Ship];
+            if(file[slot].Rifle)
+            for(int j=0;j<file.Length;j++)
+            {
+                ref var hand=ref file[j];
+                if(j==slot || hand.Health.Disabled || hand.Action!=TaskAtSea.LoadMusket) continue;
+                var delta=hand.Feet-from;
+                float along=delta.x*dir.x+delta.z*dir.z;
+                if(along<.093f || along>Mathf.Min(distance,1.55f)) continue;
+                float across=Mathf.Abs(delta.x*dir.z-delta.z*dir.x);
+                if(across>.459f) continue;
+                float height=dir.y*along-delta.y+Boarding.KneeDrop*hand.Crouch(sailing.Ship.Seconds);
+                if(height is >.79f and <1.622f) return false;
+            }
             return Range.JackalHull.Cover.Trace(fight.Stores,fight.BrokenStores,from,dir,ref distance,out _)==PistolSurface.Air;
         }
 

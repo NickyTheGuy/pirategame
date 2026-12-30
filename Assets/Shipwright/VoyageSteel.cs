@@ -208,6 +208,14 @@ namespace PirateGame.Shipwright
             if(lastSwing==TaskAtSea.ButtStrike && stock && stock.gameObject.activeInHierarchy &&
                 stockEnd && (stockEnd.position-mark).sqrMagnitude<.86f*.86f)
                 return Vector3.MoveTowards(stockEnd.position,mark,.116f);
+            if(lastSwing is TaskAtSea.Thrust or TaskAtSea.LowThrust && edgeBase && edgeTip)
+            {
+                var steel=edgeTip.position-edgeBase.position;
+                float part=Vector3.Dot(mark-edgeBase.position,steel)/Mathf.Max(.001f,steel.sqrMagnitude);
+                var at=edgeBase.position+steel*Mathf.Clamp(part,.07f,.97f);
+                if((at-mark).sqrMagnitude<.72f*.72f)
+                    return Vector3.MoveTowards(mark,at,Mathf.Min(.166f,(mark-at).magnitude*.48f));
+            }
             return mark;
         }
 
@@ -233,7 +241,7 @@ namespace PirateGame.Shipwright
             var basePoint=longArm && stockEnd ? stockEnd : edgeBase;
             bool combat=Fighting(action) || action==TaskAtSea.Rise || uniform && BladeDrawn ||
                 longArm && action==TaskAtSea.Walk;
-            if(body.WatchSteel(grip,basePoint,edgeTip,longArm,action,age,combat) && uniform)
+            if(body.WatchSteel(grip,basePoint,edgeBase,edgeTip,longArm,action,age,combat) && uniform)
                 SeatWatchHands();
         }
     }
@@ -549,8 +557,9 @@ namespace PirateGame.Shipwright
             if(span<.48f || span>2.32f) return;
             var line=across/span;
             float angle=Vector3.Dot(source.forward,line);
-            float weight=Ramp(.245f,.061f,until)*Ramp(.704f,.948f,angle)*
-                Ramp(.124f,.80f,-Vector3.Dot(root.forward,line));
+            bool catching=action==TaskAtSea.Guard;
+            float weight=Ramp(.245f,.061f,until)*Ramp(.674f,.93f,angle)*
+                Ramp(catching ? -.46f : .124f,catching ? .506f : .80f,-Vector3.Dot(root.forward,line));
             if(weight<=threat) return;
             var side=Vector3.Cross(source.up,line);
             var at=root.position+root.up*1.346f-line*.418f;
@@ -693,7 +702,7 @@ namespace PirateGame.Shipwright
             return true;
         }
 
-        internal bool WatchSteel(Transform grip,Transform heel,Transform tip,bool rifle,
+        internal bool WatchSteel(Transform grip,Transform heel,Transform edgeStart,Transform tip,bool rifle,
             TaskAtSea task,float since,bool combat)
         {
             if(Observer || health.Dead || !grip || !tip.gameObject.activeInHierarchy) return false;
@@ -790,18 +799,18 @@ namespace PirateGame.Shipwright
                 model.HomeDeck.Cover(this,model.Kit);
                 if(threat>.001f)
                 {
-                    float raised=DeckSession.Blocking(task) ? .964f : .644f;
+                    float raised=task==TaskAtSea.Guard ? 1 : DeckSession.Blocking(task) ? .964f : .644f;
                     float cover=raised*threat*(1-press);
                     // A musket receives an edge on the fore-end. Turning
                     // the entire stave about the butt delays the catch.
                     var guard=rifle ? b-start : line;
                     var into=Quaternion.FromToRotation(guard,covering-start);
-                    into=Quaternion.RotateTowards(Quaternion.identity,into,66);
+                    into=Quaternion.RotateTowards(Quaternion.identity,into,task==TaskAtSea.Guard ? 91 : 66);
                     var along=into*guard;
                     var heelAt=rifle ? start : start+into*(a-start);
                     var place=Mathf.Clamp(Vector3.Dot(covering-heelAt,along)/Mathf.Max(.001f,guard.sqrMagnitude),
                         rifle ? .151f : .095f,.865f);
-                    var pressIn=Vector3.ClampMagnitude(covering-(heelAt+place*along),.205f);
+                    var pressIn=Vector3.ClampMagnitude(covering-(heelAt+place*along),task==TaskAtSea.Guard ? .343f : .205f);
                     delta=Quaternion.Slerp(delta,into,cover);
                     offset=Vector3.Lerp(offset,pressIn,cover);
                 }
@@ -833,10 +842,10 @@ namespace PirateGame.Shipwright
             // moves clear. Do not delay the next committed contact.
             if(continued && !pinned && combat)
             {
-                float speed=attack ? 1320 : 565;
+                float speed=attack ? 1320 : task==TaskAtSea.Guard ? 910 : 565;
                 var previous=root.rotation*checkedTurn*inv;
                 delta=Quaternion.RotateTowards(previous,delta,speed*dt);
-                offset=Vector3.MoveTowards(root.rotation*checkedShift,offset,dt*(attack ? 2.85f : 1.25f));
+                offset=Vector3.MoveTowards(root.rotation*checkedShift,offset,dt*(attack || task==TaskAtSea.Guard ? 2.85f : 1.25f));
             }
             float maxTurn=pinned ? 41 : attack ? 56 : 87;
             for(int pass=0;pass<6;pass++)
@@ -878,8 +887,8 @@ namespace PirateGame.Shipwright
             {
                 var priorTurn=deck*lastTurn;
                 var priorPoint=root.position+deck*lastPosition;
-                float speed=attack ? 1275 : rifle ? 517 : draw<1 ? 914 : 682;
-                float pace=attack ? 4.9f : rifle ? 2.85f : draw<1 ? 5.31f : 3.55f;
+                float speed=attack ? 1275 : task==TaskAtSea.Guard ? 932 : rifle ? 517 : draw<1 ? 914 : 682;
+                float pace=attack ? 4.9f : task==TaskAtSea.Guard ? 4.72f : rifle ? 2.85f : draw<1 ? 5.31f : 3.55f;
                 // After freeing the cheek, bring the point up first. A
                 // lateral turn at sight height sweeps the neighbouring file.
                 if(rifle && task==TaskAtSea.Rise && inReady<.166f && !pinned)
@@ -896,7 +905,7 @@ namespace PirateGame.Shipwright
                     point=Vector3.MoveTowards(priorPoint,point,dt*pace);
                     delta=aim*Quaternion.Inverse(turn);
                 }
-                else if(!rifle || model.Contact.Defending)
+                else if(!rifle || model.Contact.Defending || task!=TaskAtSea.ButtStrike && !model.StockDeflected)
                 {
                     // Let the bind run along the steel. Test the closest
                     // meeting for each angle between this wrist's travel
@@ -907,20 +916,30 @@ namespace PirateGame.Shipwright
                     var choice=delta;
                     var reach=map["RightUpperArm"].position;
                     var follow=Vector3.MoveTowards(priorPoint,point,pace*dt);
-                    var baseAt=rifle ? Vector3.zero : a-start;
-                    var cover=rifle ? b-start : line;
+                    // For a thrust only the iron beyond the socket can
+                    // touch. The heel is a clearance probe, never a hit.
+                    var baseAt=rifle && model.Contact.Defending ? Vector3.zero : edgeStart.position-start;
+                    var cover=b-start-baseAt;
                     float invSpan=1/Mathf.Max(.0001f,cover.sqrMagnitude);
                     var first=aim*Quaternion.Inverse(turn);
-                    for(int key=0;key<=8;key++)
+                    var radius=anchor-follow;
+                    var shaft=first*cover;
+                    float along=Mathf.Clamp01(Vector3.Dot(radius-first*baseAt,shaft)*invSpan);
+                    var aimed=first*(baseAt+cover*along);
+                    var turnTo=aimed.sqrMagnitude>.001f && radius.sqrMagnitude>.001f ?
+                        Quaternion.FromToRotation(aimed,radius)*first : first;
+                    var before=priorTurn*Quaternion.Inverse(turn);
+                    for(int key=-8;key<=8;key++)
                     {
-                        var q=Quaternion.Slerp(first,delta,key/8f);
+                        var q=Quaternion.Slerp(first,key<0 ? turnTo : delta,Mathf.Abs(key)/8f);
                         var at=follow+q*baseAt;
                         var span=q*cover;
                         float place=Mathf.Clamp01(Vector3.Dot(anchor-at,span)*invSpan);
                         var wrist=follow+(anchor-(at+span*place));
                         float stretch=Mathf.Max(0,(wrist-reach).magnitude-.581f);
-                        float cost=(wrist-priorPoint).sqrMagnitude+.19f*(wrist-point).sqrMagnitude+
-                            .00096f*key*key+5*stretch*stretch;
+                        var hop=(wrist-priorPoint)+(q*(b-start)-before*(b-start));
+                        var cost=(wrist-priorPoint).sqrMagnitude+.115f*(wrist-point).sqrMagnitude+
+                            .133f*hop.sqrMagnitude+.00022f*key*key+5*stretch*stretch;
                         if(cost>=best) continue;
                         var origin=wrist+q*(a-start);
                         var edge=q*line;
@@ -938,7 +957,7 @@ namespace PirateGame.Shipwright
                     point=take;
                     delta=choice;
                 }
-                else if(task==TaskAtSea.ButtStrike || model.StockDeflected)
+                else
                 {
                     // The rigid heel is the point of impact. Keep the same
                     // angle through the hit stop, even when the parry has
@@ -946,17 +965,6 @@ namespace PirateGame.Shipwright
                     aim=CheckButtArc(aim,priorTurn,turn,anchor,a-start,line);
                     delta=aim*Quaternion.Inverse(turn);
                     point=anchor-delta*(a-start);
-                }
-                else
-                {
-                    // A thrust has a single point of contact.
-                    var adjust=aim*Quaternion.Inverse(delta*turn);
-                    var held=anchor+adjust*(point-anchor);
-                    if((held-point).sqrMagnitude<.115f*.115f)
-                    {
-                        point=held;
-                        delta=aim*Quaternion.Inverse(turn);
-                    }
                 }
             }
             if(continued && !pinned && combat && !attack && rifle && eyeAt==Time.frameCount)

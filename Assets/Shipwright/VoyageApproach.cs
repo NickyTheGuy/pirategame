@@ -58,9 +58,12 @@ namespace PirateGame
                     var player=pair.Value;
                     if(player.Health.Disabled) continue;
                     var facing=Quaternion.Euler(0,player.Pose.Yaw,0)*Vector3.forward;
-                    bool raised=player.Weapon.Guarding && Vector3.Dot(origin.position-player.Pose.Feet,facing)>.37f;
-                    Consider(player.Pose.Feet,player.Pose.Lowered,raised,player.Figure?.Rig,player.Display,
-                        Stack.IsCutlass(player.Weapon.Kind) && player.Weapon.Remaining>0);
+                    // A braced guard can absorb the force but only a
+                    // moving parry catches the heel ahead of the body.
+                    bool timed=Stack.IsCutlass(player.Weapon.Kind) && player.Weapon.Remaining>0;
+                    bool raised=(stock ? timed : player.Weapon.Guarding) &&
+                        Vector3.Dot(origin.position-player.Pose.Feet,facing)>.37f;
+                    Consider(player.Pose.Feet,player.Pose.Lowered,raised,player.Figure?.Rig,player.Display,timed);
                 }
                 for(int i=0;i<Watch.Poses.Length;i++)
                 {
@@ -69,7 +72,7 @@ namespace PirateGame
                     var other=displayHands.Body(i);
                     if(!other?.Root || !other.Root.gameObject.activeInHierarchy) continue;
                     var delta=origin.position-other.Root.position;
-                    bool raised=(p.Action==TaskAtSea.Guard || Blocking(p.Action)) &&
+                    bool raised=(p.Action==TaskAtSea.Guard || !stock && Blocking(p.Action)) &&
                         Vector3.Dot(delta,other.Root.forward)>.42f*delta.magnitude;
                     Consider(other.Root.position,p.Lowered,raised,other);
                 }

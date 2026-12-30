@@ -55,7 +55,7 @@ namespace PirateGame.Shipwright
 
         int FootGuard(out float u)
         {
-            if(!moving || airborne || landTime>0 || duck>.05f || plank || ladder || Mathf.Abs(slope)>.26f)
+            if(!moving || airborne || landTime>0 || duck>.05f || plank || ladder || onFlight || Mathf.Abs(slope)>.26f)
                 return Locomotion(out u);
             if(Mathf.Abs(direction.x)>(gait is 14 or CircleL ? .57f : .69f))
                 return Cycle(direction.x>0 ? 14 : CircleL,1.12f,.37f,out u);
@@ -138,6 +138,13 @@ namespace PirateGame.Shipwright
                 // stroke. Retain the braced knee until the heel comes away.
                 if(!observer && swingId==28 && u>.38f && u<.76f && speed<1.45f) return 28;
                 return WithStep(swingId,true);
+            }
+            if(!observer && action==TaskAtSea.Guard && !longArm)
+            {
+                // A hire times the rising edge to meet an incoming strike
+                // at .24 s. Carry it a little farther under the impact.
+                u=.49f*Ramp(-.052f,.24f,age)+.13f*contact.Pressure;
+                return WithStep(23,true);
             }
             if(observer && blade && remain>0)
             {
