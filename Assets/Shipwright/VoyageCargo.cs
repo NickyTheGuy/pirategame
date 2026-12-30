@@ -145,6 +145,18 @@ namespace PirateGame.Shipwright
                 grip=Ramp(0,.24f,t);
             }
             if(grip<=0) return;
+            // On the upper tier the porter cannot squat below the rings
+            // without hitting the shelf. Fold forward from the waist before
+            // drawing the brass towards the ribs. Let the eyes stay on the lid.
+            bool highRings=shelving && little && upperRow && (deposit || loadAge<1);
+            if(highRings)
+            {
+                float bend=deposit ? Ramp(.064f,.361f,loadAge)*Ramp(.987f,.765f,loadAge) :
+                    Ramp(.012f,.309f,loadAge)*Ramp(.941f,.659f,loadAge);
+                var tilt=Quaternion.AngleAxis(18.3f*bend,root.right);
+                spine.rotation=tilt*spine.rotation;
+                neck.rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(tilt),.46f)*neck.rotation;
+            }
             var axis=parcel.rotation*towardLoad;
             var middle=parcel.position+axis*(little ? new Vector3(0,.107f,.007f) : new Vector3(0,.335f,-.217f));
             var wide=axis*Vector3.right*(little ? .283f : .394f);
@@ -154,7 +166,7 @@ namespace PirateGame.Shipwright
                 var arm=map[s>0 ? "RightUpperArm" : "LeftUpperArm"];
                 // The rack can be well outside reach on the first frame.
                 // Lead with open hands and close as the handles come clear.
-                float hang=1-Ramp(.613f,.93f,(point-arm.position).magnitude);
+                float hang=1-Ramp(highRings ? .74f : .613f,.93f,(point-arm.position).magnitude);
                 float close=grip*hang;
                 if(close<=0) continue;
                 var arc=point+axis*new Vector3(.055f*s,.075f,little ? -.018f : -.071f)*(4*close*(1-close));
