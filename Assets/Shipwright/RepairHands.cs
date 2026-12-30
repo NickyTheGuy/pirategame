@@ -8,7 +8,8 @@ namespace PirateGame.Shipwright
     internal sealed partial class PirateModel
     {
         internal void FrameWork(Transform eye,Vector3 right,Quaternion rightPalm,float rightCurl,
-            Vector3 left,Quaternion leftPalm,float leftCurl,float rightTight=1,float leftTight=1,float spread=0)
+            Vector3 left,Quaternion leftPalm,float leftCurl,float rightTight=1,float leftTight=1,
+            float spread=0,float brace=0)
         {
             Root.SetPositionAndRotation(eye.TransformPoint(0,-1.48f,0),eye.rotation);
             if(freeHands>=0) SetGrip(freeHands,100);
@@ -22,12 +23,12 @@ namespace PirateGame.Shipwright
             }
             Put(1,handL,right,rightPalm,rightCurl);
             Put(-1,handR,left,leftPalm,leftCurl);
-            FitWorkSleeves(eye,spread);
+            FitWorkSleeves(eye,spread,brace);
         }
 
-        void FitWorkSleeves(Transform eye,float spread=0)
+        void FitWorkSleeves(Transform eye,float spread=0,float brace=0)
         {
-            FrameSleeves(eye,spread);
+            FrameSleeves(eye,spread,brace:brace);
             void Gather(int index,Transform upper,Transform lower,Transform wrist)
             {
                 var before=lower.position-upper.position;
@@ -121,7 +122,7 @@ namespace PirateGame.Shipwright
             {
                 if(next!=task || next==1 && opening!=target)
                 {
-                    arms.Dress(deck.Bag?.Outfit ?? 0,face:deck.LocalFace);
+                    arms.Dress(deck.Bag?.Outfit ?? 0,attire:deck.Bag?.Attire ?? 0,face:deck.LocalFace);
                     task=next;
                     lastStroke=lastPatch=entry=0;
                     opening=target;

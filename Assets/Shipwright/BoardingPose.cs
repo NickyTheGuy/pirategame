@@ -68,13 +68,16 @@ namespace PirateGame.Shipwright
         // The stabilized eye doesn't roll or fold with the character's spine.
         // Fit the upper sleeve to the bottom of that view. The real wrists
         // and finger bones stay exactly where the full-body solve put them.
-        internal void FrameSleeves(Transform eye,float spread=0,float haul=0)
+        internal void FrameSleeves(Transform eye,float spread=0,float haul=0,float brace=0)
         {
             void Fit(int side,Transform upper,Transform lower,Joint arm,Joint fore,Joint hand)
             {
                 // During a heave the eye sits behind the braced torso. Carry
                 // the shoulder forward with the sailor, leaving it offscreen.
-                var shoulder=eye.TransformPoint(side*.235f,-.27f,-.065f+.214f*haul);
+                // A broad case tucked against the belt needs both shoulders
+                // drawn slightly up and back to clear the upper corners.
+                var shoulder=eye.TransformPoint(side*(.235f+.036f*brace),
+                    -.27f+.021f*brace,-.065f+.214f*haul-.056f*brace);
                 var wrist=hand.bone.position;
                 var toWrist=wrist-shoulder;
                 // A loaded crate must clear both elbows around its corners.

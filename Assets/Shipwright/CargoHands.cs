@@ -9,7 +9,7 @@ namespace PirateGame
         // The inventory, carrier and destination are always the server's.
         int handParcel;
         float parcelAge;
-        float parcelReach,parcelCurl,startReach,startCurl;
+        float parcelReach,parcelCurl,startReach,startCurl,parcelCloseness;
         bool puttingDown,slidingParcel;
         UnityEngine.Pose fromParcel;
         Quaternion parcelSide;
@@ -32,7 +32,7 @@ namespace PirateGame
 
         // Looking up with a loaded crate can tip the far corner through
         // the next shelf. Tuck the load into the waist as the rack pitches.
-        static void TuckParcel(Transform rack,bool small,ref Vector3 point,Quaternion turn)
+        static void TuckParcel(Transform rack,bool small,Vector3 eye,ref Vector3 point,ref Quaternion turn)
         {
             if(!rack || !rack.gameObject.activeSelf) return;
             var p=rack.InverseTransformPoint(point);
@@ -41,27 +41,53 @@ namespace PirateGame
             float back=.348f+CornerDepth(small,frame,Vector3.forward)-p.z;
             if(back<=0) return;
             float side=Mathf.Abs(p.x)-CornerDepth(small,frame,Mathf.Sign(p.x)*Vector3.right);
-            back*=1-EaseParcel(side,1.32f,1.61f);
             float bottom=p.y-CornerDepth(small,frame,Vector3.up);
-            back*=EaseParcel(p.z,-1.4f,-.85f)*(1-EaseParcel(bottom,1.39f,1.62f));
-            point+=rack.forward*back-rack.up*Mathf.Min(.72f*back,Mathf.Max(0,bottom-.018f));
+            float weight=(1-EaseParcel(side,1.32f,1.61f))*EaseParcel(p.z,-1.4f,-.85f)
+                *(1-EaseParcel(bottom,1.39f,1.62f));
+            // Level the load about the held handles before tucking it in.
+            // A tilted lid can touch the shelf well before the handles do.
+            if(back*weight>.015f)
+            {
+                var before=turn*Vector3.up;
+                var level=Quaternion.FromToRotation(before,rack.up)*turn;
+                turn=Quaternion.Slerp(turn,level,EaseParcel(back,.015f,.35f)*weight);
+                point+=(before-turn*Vector3.up)*(small ? .071f : .268f);
+                p=rack.InverseTransformPoint(point);
+                frame=Quaternion.Inverse(rack.rotation)*turn;
+                back=Mathf.Max(0,.348f+CornerDepth(small,frame,Vector3.forward)-p.z);
+                bottom=p.y-CornerDepth(small,frame,Vector3.up);
+            }
+            back*=weight;
+            point+=rack.forward*back-rack.up*Mathf.Min(.65f*back,Mathf.Max(0,bottom-.018f));
+            // At the rail the lid may be directly below the sailor. Keep
+            // the far handle within reach while both forearms are bent.
+            var to=eye-point-turn*Vector3.up*(small ? .071f : .268f);
+            var across=turn*Vector3.right*(small ? .255f : .401f);
+            float Raise(Vector3 gap)
+            {
+                float down=Vector3.Dot(rack.up,gap);
+                float horizontal=(gap-rack.up*down).sqrMagnitude;
+                return down-Mathf.Sqrt(Mathf.Max(.16f,.884f*.884f-horizontal));
+            }
+            float lift=Mathf.Max(Raise(to-across),Raise(to+across));
+            point+=rack.up*Mathf.Clamp(lift,0,.29f)*EaseParcel(back,0,.094f);
         }
 
         // Both tiers have a lip and side posts. Get the whole footprint
         // into the aisle before raising or turning a load. The berth may
         // be pitching under a prize crew, so solve in its frame each tick.
         static void SlideParcel(Transform item,bool small,UnityEngine.Pose berth,UnityEngine.Pose held,
-            float inside,float raised,bool upper)
+            float inside,float raised,bool upper,float turn=-1,float aisle=1)
         {
             var local=Quaternion.Inverse(berth.rotation);
-            var frame=Quaternion.Slerp(Quaternion.identity,local*held.rotation,raised);
-            var seat=new Vector3(0,.008f*4*inside*(1-inside),SlideLength(small)*(1-inside));
+            var frame=Quaternion.Slerp(Quaternion.identity,local*held.rotation,turn<0 ? raised : turn);
+            var seat=new Vector3(0,.008f*4*inside*(1-inside),aisle*SlideLength(small)*(1-inside));
             var at=Vector3.Lerp(seat,local*(held.position-berth.position),raised);
             if(raised>0)
             {
                 // A long corner sweeps further than the short end. Leave
                 // room for the full tilted case above the outboard edge.
-                at.z=Mathf.Max(at.z,.348f+CornerDepth(small,frame,Vector3.forward));
+                at.z=aisle*Mathf.Max(aisle*at.z,.348f+CornerDepth(small,frame,aisle*Vector3.forward));
                 // Turn below the eye on the way to a high shelf, then
                 // lift the level base over its lip. The top tier's floor
                 // is still the bottom of the hold.
@@ -86,7 +112,7 @@ namespace PirateGame
                     carryMesh=sleeves.FirstPersonArms();
                 }
                 sleeves.Root.gameObject.SetActive(true);
-                sleeves.Dress(Bag?.Outfit ?? 0,face:LocalFace);
+                sleeves.Dress(Bag?.Outfit ?? 0,attire:Bag?.Attire ?? 0,face:LocalFace);
                 // A quick second lift can reverse a put-down before the
                 // fingers let go. Keep the same handles and wrist angles.
                 bool takingBack=handParcel==box.Data.Id;
@@ -97,11 +123,10 @@ namespace PirateGame
                 slidingParcel=known && rack && !takingBack;
                 fromParcel=new UnityEngine.Pose(item.position,item.rotation);
                 parcelAge=known ? 0 : 1;
-                // Both sides have a handle. Use the nearest pair without
-                // turning an entire sea chest through the player's hands.
+                // The carrier kept the nearest pair of handles on pickup.
+                // Keep the same side when reversing an unfinished release.
                 if(!takingBack)
-                    parcelSide=known && Vector3.Dot(item.forward,eye.forward)>0 ?
-                        Quaternion.identity : Quaternion.Euler(0,180,0);
+                    parcelSide=box.Data.Outward ? Quaternion.identity : Quaternion.Euler(0,180,0);
             }
 
             float duration=slidingParcel ? (small ? .65f : .77f) : (small ? .47f : .60f);
@@ -114,8 +139,8 @@ namespace PirateGame
                 small ? .541f : .682f)+gait+new Vector3(.009f,.023f,-.015f)*check);
             var frame=eye.rotation*Quaternion.Euler(turn+new Vector3((small ? -8 : 3)-2.5f*check,0,1.8f*check));
             var destination=centre-frame*Vector3.up*(small ? .071f : .268f);
-            TuckParcel(homeShelf,small,ref destination,frame);
-            TuckParcel(enemyShelf,small,ref destination,frame);
+            TuckParcel(homeShelf,small,eye.position,ref destination,ref frame);
+            TuckParcel(enemyShelf,small,eye.position,ref destination,ref frame);
             if(slidingParcel && t<1)
             {
                 if(rack) fromParcel=stored;
@@ -139,6 +164,8 @@ namespace PirateGame
             {
                 puttingDown=true;
                 slidingParcel=rack;
+                float gap=Mathf.Abs(Vector3.Dot(eyes.transform.position-item.position,item.forward));
+                parcelCloseness=1-EaseParcel(gap,small ? .17f : .29f,small ? .39f : .49f);
                 startReach=parcelReach;
                 startCurl=parcelCurl;
                 parcelAge=0;
@@ -146,7 +173,14 @@ namespace PirateGame
             }
             float duration=rack ? (small ? .55f : .67f) : (small ? .31f : .42f);
             float t=parcelAge=Mathf.MoveTowards(parcelAge,1,Time.deltaTime/duration);
-            if(rack) SlideParcel(item,small,shelf,fromParcel,EaseParcel(t,.62f,.97f),1-EaseParcel(t,.065f,.62f),upper);
+            if(rack)
+            {
+                // A loose case may arrive latch first. Both orientations
+                // still approach the same open face of the rack.
+                float aisle=Vector3.Dot(shelf.rotation*Vector3.forward,homeShelf.forward)<0 ? -1 : 1;
+                SlideParcel(item,small,shelf,fromParcel,EaseParcel(t,.62f,.97f),
+                    1-EaseParcel(t,.065f,.62f),upper,1-EaseParcel(t,.012f,.54f),aisle);
+            }
             else
             {
                 float lower=EaseParcel(t,.145f,.95f);
@@ -160,7 +194,7 @@ namespace PirateGame
             if(t>=1) { ReleaseParcel(); return; }
             // If the order was reversed during the approach, withdraw from
             // that open-hand position without pulling the chest up first.
-            parcelReach=startReach*(1-EaseParcel(t,.065f,.33f));
+            parcelReach=startReach*(1-(rack ? EaseParcel(t,.104f,.478f) : EaseParcel(t,.065f,.33f)));
             HoldHandles(item,small);
         }
 
@@ -171,16 +205,27 @@ namespace PirateGame
             // Lowest arc of the rope (24 segments) or the brass ring (18).
             // Solve in prop space even while turning or setting it down.
             var centre=item.position+frame*Vector3.up*(small ? .071f : .268f);
+            bool delivering=slidingParcel && puttingDown;
             // A quarter turn sweeps the long corners past the released hands.
             // Bring the open wrists back to the chest until the case is clear.
             float crossing=small ? 0 : Mathf.Abs(Vector3.Dot(frame*Vector3.right,eye.forward));
-            float underShelf=puttingDown && slidingParcel && !small ? 1 : 0;
             void Arm(int side,out Vector3 palm,out Quaternion turn,out float curl)
             {
                 var grip=centre+frame*Vector3.right*(side*(small ? .255f : .401f));
                 grip+=frame*new Vector3(0,small ? .047f : .107f,small ? -.132f : -.24f)*(1-parcelCurl);
-                var free=eye.TransformPoint(side*(small ? .346f : .476f+.036f*crossing),
-                    -.493f-.26f*underShelf,.34f-.108f*crossing-.18f*underShelf);
+                Vector3 free;
+                if(delivering)
+                {
+                    // Let go while facing the case. Leave both palms extended
+                    // behind the broad face as the weight moves onto the shelf.
+                    float release=1-parcelReach;
+                    var wide=small ? .32f : .492f;
+                    var withdraw=EaseParcel(release,.41f,1);
+                    free=eye.TransformPoint(side*Mathf.Lerp(wide,.227f,withdraw),
+                        Mathf.Lerp(-.285f,-.489f,withdraw),Mathf.Lerp(.458f,.17f,withdraw));
+                }
+                else free=eye.TransformPoint(side*(small ? .346f : .476f+.036f*crossing),
+                    -.493f,.34f-.108f*crossing);
                 // A deck-level pickup can start more than a metre beyond
                 // reach. Lead open hands towards the corners. Close only
                 // when both handles have arrived within the working arc.
@@ -190,7 +235,33 @@ namespace PirateGame
                 var stop=eye.position+Vector3.ClampMagnitude(toward,.895f);
                 palm=Vector3.Lerp(free,stop,reach);
                 palm+=eye.right*(.109f*4*reach*(1-reach)*side);
-                if((!puttingDown || parcelCurl<1) && parcelReach>0)
+                if(delivering && reach>0)
+                {
+                    // When the body is directly over the lid, lift the
+                    // fingers clear before turning away from the shelf.
+                    if(parcelCloseness>0)
+                    {
+                        float rise=EaseParcel(parcelAge,.027f,.177f);
+                        float loose=EaseParcel(parcelAge,.148f,.416f);
+                        var high=grip+frame*new Vector3(side*.058f,small ? .467f : .49f,0);
+                        var low=eye.TransformPoint(side*.227f,-.489f,.17f);
+                        palm=Vector3.Lerp(palm,Vector3.Lerp(high,low,loose),
+                            rise*parcelCloseness*(1-EaseParcel(parcelAge,.416f,.478f)));
+                    }
+                    // As the box swings into the next berth the near corner
+                    // goes past one palm. Follow the corner onto its face.
+                    var p=Quaternion.Inverse(frame)*(palm-centre);
+                    float slack=Mathf.Max(EaseParcel(distance,.895f,.995f),1-EaseParcel(reach,.69f,.97f));
+                    float width=(small ? .255f : .401f)+.039f*slack;
+                    float extent=Mathf.Max(Mathf.Abs(p.x)/width,Mathf.Abs(p.z)/(small ? .243f : .389f));
+                    if(extent<1)
+                    {
+                        float lift=EaseParcel(p.y,small ? .35f : .397f,small ? .423f : .485f);
+                        float gain=(1-lift)*EaseParcel(reach,0,.15f)*(1/Mathf.Max(extent,.45f)-1);
+                        palm+=frame*new Vector3(p.x,0,p.z)*gain;
+                    }
+                }
+                else if((!puttingDown || parcelCurl<1) && parcelReach>0)
                 {
                     // Reach around the case, keeping the spread fingers off
                     // the near corners until they can roll onto the rope.
@@ -202,13 +273,25 @@ namespace PirateGame
                 }
                 var hold=frame*Quaternion.Euler(-9,0,-side*12);
                 turn=Quaternion.Slerp(eye.rotation*Quaternion.Euler(-28,side*12,-side*36),hold,reach);
-                curl=34+66*EaseParcel(reach,.70f,1)*parcelCurl*(1-EaseParcel(distance,.895f,1.09f));
+                float pressure=EaseParcel(reach,.70f,1)*parcelCurl*(1-EaseParcel(distance,.895f,1.09f));
+                // Let the fingers slide free of a brass ring before opening
+                // the palm. Over a close lid, bring the open hands up earlier.
+                if(delivering)
+                {
+                    float open=small ? Mathf.Lerp(.106f,.037f,parcelCloseness) : .037f;
+                    pressure*=1-EaseParcel(parcelAge,open,Mathf.Lerp(small ? .22f : .192f,.116f,parcelCloseness));
+                }
+                curl=34+66*pressure;
             }
             Arm(1,out var right,out var rTurn,out float rCurl);
             Arm(-1,out var left,out var lTurn,out float lCurl);
             float distanceForward=Vector3.Dot(eye.forward,centre-eye.position);
             float spread=small ? .45f : 1.01f+.25f*EaseParcel(distanceForward,.44f,.64f);
-            sleeves.FrameWork(eye,right,rTurn,rCurl,left,lTurn,lCurl,small ? 1 : .45f,small ? 1 : .45f,spread);
+            if(delivering && small)
+                spread+=.293f*EaseParcel(parcelAge,.054f,.153f)*(1-EaseParcel(parcelAge,.21f,.39f));
+            float brace=small ? 0 : EaseParcel(Vector3.Dot(eye.up,eye.position-centre),.38f,.475f)
+                *(puttingDown ? 1-EaseParcel(parcelAge,.046f,.227f) : EaseParcel(parcelAge,.61f,.83f));
+            sleeves.FrameWork(eye,right,rTurn,rCurl,left,lTurn,lCurl,small ? 1 : .45f,small ? 1 : .45f,spread,brace);
         }
     }
 }
