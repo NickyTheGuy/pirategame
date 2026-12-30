@@ -134,6 +134,9 @@ namespace PirateGame.Shipwright
                     action switch {
                         TaskAtSea.ButtStrike=>28, TaskAtSea.LowThrust=>27, TaskAtSea.Thrust=>26,
                         _ when axe=>25, TaskAtSea.Chop=>20, TaskAtSea.Backcut=>19, _=>18 };
+                // The short, forced half-step starts inside the committed
+                // stroke. Retain the braced knee until the heel comes away.
+                if(!observer && swingId==28 && u>.38f && u<.76f && speed<1.45f) return 28;
                 return WithStep(swingId,true);
             }
             if(observer && blade && remain>0)

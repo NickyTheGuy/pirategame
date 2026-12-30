@@ -2,6 +2,27 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
+    internal sealed partial class PirateModel
+    {
+        // Wind the butt into the measured line of the committed attack.
+        // The eventual impact may be off-axis. Only the authority can
+        // author that correction, and a miss continues along this line.
+        void PresentButt(float t,float distance)
+        {
+            float hit=DeckSession.ContactTime(TaskAtSea.ButtStrike);
+            float reach=Ease(t,hit-.206f,hit-.052f)-Ease(t,hit+.03f,hit+.237f);
+            if(reach<=0) return;
+            FindEdge();
+            if(!stockEnd) return;
+            var point=Root.position+Root.up*1.25f+Root.forward*Mathf.Clamp(distance-.21f,.48f,1.08f);
+            var heel=stock.TransformVector(stockEnd.localPosition);
+            var angle=Quaternion.FromToRotation(heel,point-stock.position);
+            var turn=Quaternion.RotateTowards(Quaternion.identity,angle,39*reach);
+            var delta=point-(stock.position+turn*heel);
+            stock.SetPositionAndRotation(stock.position+Vector3.ClampMagnitude(delta,.212f)*reach,turn*stock.rotation);
+        }
+    }
+
     internal sealed partial class JackalRig
     {
         // Both constraints are in the same space as the final animated
@@ -16,7 +37,8 @@ namespace PirateGame.Shipwright
                 // Stay forward of the lock. The fore-end has usable timber
                 // between the firing grip and the first barrel band.
                 float along=Vector3.Dot(sleeves[1].target-rifle.position,rifle.forward);
-                SlideSupport(rifle.forward,1,Mathf.Clamp(along-.109f,0,.29f));
+                float right=Vector3.Dot(sleeves[0].target-rifle.position,rifle.forward);
+                SlideSupport(rifle.forward,1,Mathf.Clamp(along-Mathf.Max(.109f,right+.128f),0,.29f));
             }
             if(seated>=.975f && gun)
             {
@@ -45,8 +67,8 @@ namespace PirateGame.Shipwright
                 // Release the trigger to strike with the heel. Slide both
                 // palms towards the barrel before the heel comes forward.
                 var reach=Motion.StockBlow;
-                sleeves[0].target+=rifle.forward*(.206f*reach);
-                sleeves[1].target+=rifle.forward*(.102f*reach);
+                sleeves[0].target+=rifle.forward*((Motion.Observer ? .206f : .186f)*reach);
+                sleeves[1].target+=rifle.forward*((Motion.Observer ? .102f : .068f)*reach);
             }
             Slide();
             foreach(var arm in sleeves)
@@ -98,9 +120,12 @@ namespace PirateGame.Shipwright
                     float t=blow.PoseAge(DeckSession.ThrustSeconds-attack,DeckSession.ContactDelay);
                     return Ramp(.04f,.145f,t)*Ramp(.42f,.24f,t);
                 }
+                if(action==TaskAtSea.ButtStrike && Id==28)
+                    return Ramp(.12f,.43f,Progress)*Ramp(.87f,.59f,Progress);
                 return 0;
             }
         }
+        internal bool Observer=>drawnOn==requested;
         internal void AimAcross(float gap)
         {
             // Advance the support side while the firing shoulder gives

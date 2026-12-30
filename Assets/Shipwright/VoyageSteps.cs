@@ -5,7 +5,8 @@ namespace PirateGame.Shipwright
     internal sealed partial class VoyageMotion
     {
         Pose deck,received;
-        int support,receivedOn=-1;
+        int support,requestedSupport,receivedOn=-1;
+        float surface;
         bool supported,plank,ladder;
         float tread;
         Vector3 previousFeet,direction=Vector3.forward,gravity;
@@ -17,20 +18,19 @@ namespace PirateGame.Shipwright
 
         // For attackers the simulation pose can still be relative to the
         // home ship. Store anchors on the ship under the boot, not the parent.
-        internal void Support(in Pose localDeck,int which)
+        void Support(in Pose localDeck,int which,float height)
         {
             received=localDeck;
             receivedOn=Time.frameCount;
-            if(!supported || support!=which) fresh=true;
-            support=which;
-            supported=true;
+            requestedSupport=which;
+            surface=height;
         }
 
         internal void Crossing(in BoardingDeck cross,in Pose shown,Vector3 point,bool away)
         {
             if(away)
             {
-                Support(shown,2);
+                Support(shown,2,cross.There(point).y);
                 return;
             }
             int lane=cross.PathAt(point);
@@ -43,7 +43,7 @@ namespace PirateGame.Shipwright
             var far=shown.position+shown.rotation*cross.There(end);
             var axis=(far-near).normalized;
             var up=Vector3.ProjectOnPlane(Vector3.up,axis).normalized;
-            Support(new Pose(near,Quaternion.LookRotation(axis,up)),1);
+            Support(new Pose(near,Quaternion.LookRotation(axis,up)),1,0);
         }
 
         void SelectDeck()
@@ -51,19 +51,32 @@ namespace PirateGame.Shipwright
             // The fleet exhibition also borrows a detached sailor to bake its statues.
             var frame=role==PirateModel.Player || !root.parent ? Pose.identity :
                 new Pose(root.parent.position,root.parent.rotation);
-            if(receivedOn!=requested)
-            {
-                if(supported) fresh=true;
-                supported=false;
-                support=0;
-            }
+            int was=support;
+            var previous=deck;
+            supported=receivedOn==requested;
+            support=supported ? requestedSupport : 0;
             deck=supported ? received.GetTransformedBy(frame) : frame;
+            if(was!=support && !fresh)
+            {
+                // Follow the same travelling foot through both ends of
+                // the bridge. Rebase the last sample without losing its
+                // lead, velocity or the blended pose on the former deck.
+                var change=Quaternion.Inverse(deck.rotation);
+                previousFeet=change*(previous.position+previous.rotation*previousFeet-deck.position);
+                var front=change*previous.rotation*Quaternion.Euler(0,bearing,0)*Vector3.forward;
+                bearing=Mathf.Atan2(front.x,front.z)*Mathf.Rad2Deg;
+                Plants=0;
+            }
             plank=support==1;
             if(supported && !health.Dead)
             {
                 // The weapon's contact fit uses this transform too. Turning
                 // the body after fitting the edge would move a parry off its mark.
                 var normal=deck.rotation*Vector3.up;
+                // Smooth horizontal motion can lag the swell. Take the
+                // supporting height from the sampled ship or gangway.
+                float height=Vector3.Dot(root.position-deck.position,normal);
+                if(Mathf.Abs(surface-height)<.19f) root.position+=normal*(surface-height);
                 root.rotation=Quaternion.LookRotation(Vector3.ProjectOnPlane(root.forward,normal),normal);
             }
         }
@@ -391,12 +404,13 @@ namespace PirateGame.Shipwright
                     var pinned=deck.position+deck.rotation*leg.anchor;
                     // Do not pull a boot through a step edge or hold it across a teleport.
                     var gap=pinned-target;
-                    if(gap.sqrMagnitude>.158f*.158f || !stairs && Mathf.Abs(Vector3.Dot(gap,up))>.006f)
+                    if(gap.sqrMagnitude>.158f*.158f || !stairs && Mathf.Abs(Vector3.Dot(gap,up))>.003f)
                         down=false;
                     else
                     {
                         target=pinned;
                         turn=deck.rotation*leg.planted;
+                        if(!stairs) target+=up*Mathf.Max(0,.0015f-Clearance(leg,pinned-root.position,turn,scale,up));
                         Plants|=flag;
                     }
                 }

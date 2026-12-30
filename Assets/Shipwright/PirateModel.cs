@@ -1214,6 +1214,8 @@ namespace PirateGame.Shipwright
             if(blow.Active) Reel(blow,stagger,DeckSession.Blocking(action));
             if(uniform && !armed && weapon!=Item.Empty && !working && !close && !wounded)
                 BalanceArm(action,workAge,edge,blow,stagger,since,shoulder);
+            if(action==TaskAtSea.ButtStrike && pirate && pirate.Motion && uniform && stock && bladeSpace>0)
+                PresentButt(time-actionStart,bladeSpace);
             MeetBlade(action);
             if(uniform) SeatWatchHands();
             if(pirate && pirate.Motion)

@@ -1382,7 +1382,22 @@ namespace PirateGame
                         player.Figure.Rig.ShowBoarderCuts(player.Health,Melee.Blood);
                         float heading=player.Pose.Yaw;
                         if(player.Figure.Rig.Wardrobe && player.Figure.Rig.Wardrobe.Motion)
+                        {
                             player.Figure.Rig.Wardrobe.Motion.PilotRoute(helm,ref feet,ref heading,PilotStance);
+                            if(!helm && fight.Bridged && !player.Steps.Air)
+                            {
+                                var frame=CutlassCrossing;
+                                var shown=fight.Relative(Sea,Range.Brigs[fight.Ship]);
+                                bool away=feet.x*fight.Side>=frame.Far(frame.PathAt(feet)).x*fight.Side;
+                                player.Figure.Rig.Wardrobe.Motion.Crossing(frame,shown,feet,away);
+                                if(away)
+                                {
+                                    feet=shown.position+shown.rotation*frame.There(feet);
+                                    var line=shown.rotation*frame.Direction(Quaternion.Euler(0,heading,0)*Vector3.forward);
+                                    heading=Mathf.Atan2(line.x,line.z)*Mathf.Rad2Deg;
+                                }
+                            }
+                        }
                         player.Figure.Show(feet,heading,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
                             player.Pose.Lowered,player.Steps.Air,player.Display);
                     }
