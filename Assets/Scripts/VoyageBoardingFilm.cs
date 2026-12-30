@@ -221,6 +221,46 @@ namespace PirateGame
                     Revision=mate.Bag.Revision,Direction=direction});
         }
 
+        Vector3 leadCentre,leadSpeed;
+
+        // After the first clash either side can push down the gun deck.
+        // Keep the same camera rule in the archived player and the rebuild.
+        // Work in prize coordinates so rolling hulls don't steer the lens.
+        void FollowBoarders(int frame,float resolve,ref Vector3 from,ref Vector3 at)
+        {
+            if(frame==0)
+            {
+                leadCentre=new Vector3(0,0,1.8f);
+                leadSpeed=Vector3.zero;
+            }
+            // Raise the viewing position over the first ranks. A guard can
+            // extend a blade above head height during the countercharge.
+            from.y+=.77f*Fade(229,423,frame);
+            if(frame<616) return;
+            var sum=Vector3.zero;
+            int living=0;
+            for(int i=0;i<Watch.Poses.Length;i++)
+            {
+                ref var p=ref Watch.Poses[i];
+                if(p.Recruit==0 || p.Health.Dead || !crossing.Away(p.Feet)) continue;
+                var foot=crossing.There(p.Feet);
+                if(Mathf.Abs(foot.y)>.43f) continue;
+                sum+=foot;
+                living++;
+            }
+            var focus=living>0 ? sum/living : leadCentre;
+            focus.x=Mathf.Clamp(focus.x,-.66f,2.21f);
+            focus.z=Mathf.Clamp(focus.z,-7.6f,7.6f);
+            focus.y=0;
+            leadCentre=Vector3.SmoothDamp(leadCentre,focus,ref leadSpeed,.58f,3.45f,1f/60);
+            float pan=Fade(795,1023,frame);
+            // The upper stair occupies the port run. Pass over the
+            // starboard trucks, short of the raised stern and bow decks.
+            var eye=new Vector3(3.24f,2.83f-.32f*resolve,Mathf.Clamp(leadCentre.z-2.43f,-6.84f,7.82f));
+            from=Vector3.Lerp(from,eye,pan);
+            at=Vector3.Lerp(at,leadCentre+Vector3.up*(1.02f-.21f*resolve),pan);
+        }
+
         void FilmBoardCamera(string shot,int frame)
         {
             if(FilmFocus(frame)) return;
@@ -306,6 +346,7 @@ namespace PirateGame
                         at=new Vector3(-1.79f+1.63f*advance,.94f-.34f*resolve,.75f+.64f*advance);
                         fov=54;
                     }
+                    else if(shot=="Lead") FollowBoarders(frame,resolve,ref from,ref at);
                 }
                 else if(shot=="Volley")
                 {
