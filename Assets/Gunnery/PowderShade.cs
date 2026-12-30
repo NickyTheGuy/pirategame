@@ -26,7 +26,7 @@ namespace PirateGame.Gunnery
         const float Span=240,Cell=Span/Resolution;
         readonly Cloud[] clouds=new Cloud[1536];
         int count;
-        bool active;
+        bool active, pending;
         Vector3 across,ahead,origin;
         Vector2 side,along;
         Ocean.Frame sea;
@@ -86,6 +86,17 @@ namespace PirateGame.Gunnery
             shade=new Material(Resources.Load<Shader>("PowderDepth"));
             shade.SetBuffer("_Rolls",buffer);
             batch=new CommandBuffer{name="Powder in sunlight"};
+            RenderPipelineManager.beginCameraRendering+=BeforeCamera;
+        }
+
+        // Record once for the first camera, which may be the sea mirror.
+        // The render context submits this before any of that camera's
+        // receivers. A second camera reuses the very same light-space map.
+        void BeforeCamera(ScriptableRenderContext context,Camera camera)
+        {
+            if(!pending)return;
+            context.ExecuteCommandBuffer(batch);
+            pending=false;
         }
 
         internal void Project()
@@ -107,7 +118,7 @@ namespace PirateGame.Gunnery
             batch.SetRenderTarget(depth,RenderBufferLoadAction.DontCare,RenderBufferStoreAction.Store);
             batch.ClearRenderTarget(false,true,Color.clear);
             batch.DrawProcedural(Matrix4x4.identity,shade,0,MeshTopology.Triangles,6,count);
-            Graphics.ExecuteCommandBuffer(batch);
+            pending=true;
             Shader.SetGlobalTexture(Depth,depth);
             Shader.SetGlobalVector(RowX,Row(across,.5f));
             Shader.SetGlobalVector(RowZ,Row(ahead,.5f));
@@ -118,6 +129,7 @@ namespace PirateGame.Gunnery
 
         internal void Hide()
         {
+            pending=false;
             if(!active)return;
             active=false;
             Shader.SetGlobalFloat(Active,0);
@@ -126,7 +138,11 @@ namespace PirateGame.Gunnery
         internal void Close()
         {
             Hide();
-            batch?.Release();
+            if(batch!=null)
+            {
+                RenderPipelineManager.beginCameraRendering-=BeforeCamera;
+                batch.Release();
+            }
             buffer?.Release();
             if(shade)Object.Destroy(shade);
             if(depth)
