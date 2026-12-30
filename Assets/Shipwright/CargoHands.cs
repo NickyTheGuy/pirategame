@@ -101,11 +101,14 @@ namespace PirateGame
             // Lowest arc of the rope (24 segments) or the brass ring (18).
             // Solve in prop space even while turning or setting it down.
             var centre=item.position+frame*Vector3.up*(small ? .071f : .268f);
+            // A quarter turn sweeps the long corners past the released hands.
+            // Bring the open wrists back to the chest until the case is clear.
+            float crossing=small ? 0 : Mathf.Abs(Vector3.Dot(frame*Vector3.right,eye.forward));
             void Arm(int side,out Vector3 palm,out Quaternion turn,out float curl)
             {
                 var grip=centre+frame*Vector3.right*(side*(small ? .255f : .401f));
                 grip+=frame*new Vector3(0,small ? .047f : .107f,small ? -.132f : -.24f)*(1-parcelCurl);
-                var free=eye.TransformPoint(side*(small ? .346f : .476f),-.493f,.34f);
+                var free=eye.TransformPoint(side*(small ? .346f : .476f+.036f*crossing),-.493f,.34f-.108f*crossing);
                 // A deck-level pickup can start more than a metre beyond
                 // reach. Lead open hands towards the corners. Close only
                 // when both handles have arrived within the working arc.
