@@ -63,12 +63,14 @@ namespace PirateGame
             if(attacks==3 && now-lastStart>=.199f) stabs[2]=default;
             bool cutting=attacks!=0 && now-lastStart<(attacks==3 ? .199f : .69f);
             g.Action=cutting ? TaskAtSea.Slash : t<3 ? TaskAtSea.Rush : TaskAtSea.Fence;
-            if(t<.6f) g.Action=TaskAtSea.Walk;
+            if(t<.6f) g.Action=TaskAtSea.Fence;
             if(t>=6.67f)
             {
                 g.Action=t<7.70f || t>=8.1f && t<9.49f ? TaskAtSea.Rush : TaskAtSea.Fence;
                 g.Facing=180;
-                g.Feet=end-Vector3.forward*run*(Mathf.Min(Mathf.SmoothStep(0,1,23f/42),Ramp(6.67f+8/30f,6.67f+50/30f))+Ramp(8.1f+8/30f,8.1f+50/30f));
+                float rightBrake=Mathf.Min(Mathf.SmoothStep(0,1,23f/42),Ramp(6.67f+8/30f,6.67f+50/30f));
+                float leftBrake=Mathf.Min(Mathf.SmoothStep(0,1,33f/42),Ramp(8.1f+8/30f,8.1f+50/30f));
+                g.Feet=end-Vector3.forward*run*(rightBrake+leftBrake);
                 if(t>=10.05f){g.Action=TaskAtSea.Walk; g.Feet-=Vector3.forward*Ramp(10.05f,10.7f);}
             }
             g.BladeSpace=Measure(Vector3.Distance(crossing.Here(g.Feet),hire.Feet));

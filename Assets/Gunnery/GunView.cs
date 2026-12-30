@@ -701,7 +701,7 @@ namespace PirateGame.Gunnery
                     bool pilot=i==0 && j==2;
                     long before=pilot && session.gunnerTest ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                     var weapon=hand.InHand(state.Boarded);
-                    if(!(pilot && !session.GunnerBaseline && model.TryGunner(target,weapon,sea.Time,dt,returning)) &&
+                    if(!(pilot && !session.GunnerBaseline && model.TryGunner(target,weapon,hand.BladeSpace,sea.Time,dt,returning)) &&
                         model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,weapon,
                         hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions,poseHz,offscreen))
                         model.Wardrobe.Resolve();

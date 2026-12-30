@@ -6,14 +6,27 @@ using UnityEngine.Playables;
 
 namespace PirateGame.Shipwright
 {
+    internal sealed partial class JackalRig
+    {
+        internal void LeaveWeaponIK()
+        {
+            FreeArm(false);
+            FreeArm(true);
+            foreach(var sleeve in sleeves) sleeve.Restore();
+        }
+    }
+
     internal sealed partial class PirateModel
     {
         internal GunnerPilot Pilot {get;private set;}
-        internal bool TryGunner(in WatchPose target,Item weapon,float clock,float dt,bool reset)
+        internal bool TryGunner(in WatchPose target,Item weapon,byte rangeCm,float clock,float dt,bool reset)
         {
+            // Keep the full run outside the last two steps. A parry already
+            // has its own recoil and steel bind on the normal path.
+            bool closing=target.Action==TaskAtSea.Rush && rangeCm<=205;
             bool eligible=uniform && uniform.Current?.id=="EC-BG1" && weapon==Item.Cutlass &&
                 !target.Health.Disabled && !target.Health.Staggered && !target.Reaction.Active &&
-                target.Action is TaskAtSea.Rush or TaskAtSea.Fence or TaskAtSea.Slash or TaskAtSea.Recoil;
+                (closing || target.Action is TaskAtSea.Fence or TaskAtSea.Slash);
             if(!eligible || !GunnerPilot.Available)
             {
                 if(Pilot && Pilot.Posing) Pilot.Release();
@@ -92,7 +105,8 @@ namespace PirateGame.Shipwright
         Transform[] bones;
         Quaternion[] previous,origin;
         Vector3[] old;
-        Transform wrist;
+        Transform wrist,pelvis;
+        Vector3 priorHips;
         Plant left,right;
         int current=-1;
         float frame,started,yaw,blend;
@@ -113,6 +127,7 @@ namespace PirateGame.Shipwright
             rig.cullingMode=AnimatorCullingMode.AlwaysAnimate;
             var map=model.Wardrobe.Clothes.Surface.bones.ToDictionary(t=>t.name);
             wrist=map["RightHand"];
+            pelvis=map["Hips"];
             left=new Plant(map["LeftFoot"]);
             right=new Plant(map["RightFoot"]);
             bones=map.Values.Where(t=>!t.name.Contains("Bend")).ToArray();
@@ -154,8 +169,10 @@ namespace PirateGame.Shipwright
             float turn=Mathf.DeltaAngle(yaw,p.Facing)/90;
             float age=clock-started;
             if(travel<.0001f) return Mathf.Min(8,30*age);
-            if(turn>.001f) return turn>=.999f ? Mathf.Clamp(30*age,60,71) : 37+23*Phase(turn);
-            return Mathf.Min(38,8+42*Phase(travel));
+            float step=8+42*Phase(travel);
+            if(turn>.001f && step>=37)
+                return turn>=.999f ? Mathf.Clamp(30*age,60,71) : 37+23*Phase(turn);
+            return Mathf.Min(46,step);
         }
 
         internal void Sample(in WatchPose p,float time,float dt,bool reset,float hit,
@@ -164,6 +181,7 @@ namespace PirateGame.Shipwright
             if(reset && Posing) Release();
             if(!Posing)
             {
+                owner.Wardrobe.LeaveWeaponIK();
                 for(int i=0;i<bones.Length;i++) bones[i].GetLocalPositionAndRotation(out old[i],out origin[i]);
                 Posing=true;
             }
@@ -177,10 +195,10 @@ namespace PirateGame.Shipwright
             }
             else if(p.Action==TaskAtSea.Slash)
             {
-                float age=Mathf.Max(0,time-p.ActionStart);
+                float age=owner.Impact.PoseAge(Mathf.Max(0,time-p.ActionStart),hit);
                 key=age<hit ? 19*age/hit : Mathf.Lerp(19,36,(age-hit)/.31f);
             }
-            else if(p.Action==TaskAtSea.Recoil || current==Cut && action==TaskAtSea.Slash && frame<19 ||
+            else if(current==Cut && action==TaskAtSea.Slash && frame<19 ||
                     current==Exit && time-started<.4f)
             {
                 next=Exit;
@@ -195,6 +213,7 @@ namespace PirateGame.Shipwright
                     current==Cut && frame>=34 && next==Cut || current==Exit && frame>=11 && next==Cut ||
                     current==Cut && Mathf.Abs(frame-10)<2 && next==Exit;
                 blend=matched ? 1 : 0;
+                priorHips=pelvis.localPosition;
                 for(int i=0;i<bones.Length;i++) previous[i]=bones[i].localRotation;
                 for(int i=0;i<takes.Length;i++) mixer.SetInputWeight(i,i==next ? 1 : 0);
                 Plants=0;
@@ -206,8 +225,12 @@ namespace PirateGame.Shipwright
             graph.Evaluate(0);
             blend=Mathf.MoveTowards(blend,1,dt*10);
             if(blend<1)
+            {
+                float mix=Mathf.SmoothStep(0,1,blend);
+                pelvis.localPosition=Vector3.Lerp(priorHips,pelvis.localPosition,mix);
                 for(int i=0;i<bones.Length;i++)
-                    bones[i].localRotation=Quaternion.Slerp(previous[i],bones[i].localRotation,Mathf.SmoothStep(0,1,blend));
+                    bones[i].localRotation=Quaternion.Slerp(previous[i],bones[i].localRotation,mix);
+            }
             int plants=current switch
             {
                 Approach=>(key<=22 || key>=39 && key<=47 || key>=62 ? 1:0) |
