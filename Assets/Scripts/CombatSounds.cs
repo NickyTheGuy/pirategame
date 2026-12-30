@@ -124,7 +124,7 @@ namespace PirateGame
                 // Take the bind outside both faces on the incoming side.
                 var line=Vector3.ProjectOnPlane(defender.Root.position-root.position,root.up).normalized;
                 var side=Vector3.Cross(root.up,line);
-                var close=source.CloseBind(side,root.up);
+                var close=source.CloseBind(side,root.up,defender);
                 float across=Mathf.Lerp(.304f,.172f,Mathf.InverseLerp(.75f,1.11f,distance));
                 return root.position+line*Mathf.Max(.415f,distance*.599f)+side*(across*close.x)+root.up*close.y;
             }

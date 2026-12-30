@@ -167,12 +167,29 @@ namespace PirateGame.Shipwright
             return now-age;
         }
 
-        internal Vector2 CloseBind(Vector3 right,Vector3 up)
+        internal Vector2 CloseBind(Vector3 right,Vector3 up,PirateModel defender)
         {
             FindEdge();
             var edgePoint=edgeTip && edgeBase ? Vector3.Lerp(edgeBase.position,edgeTip.position,.47f)-Root.position :
                 Root.right*.21f+up*1.34f;
-            float side=Mathf.Sign(Vector3.Dot(right,edgePoint));
+            float across=Vector3.Dot(right,edgePoint);
+            // A close backcut comes in from the left. Its centre can
+            // cross the line just before contact while the fore-end is
+            // still braced on that side. Meet the offered wood through
+            // the approach and the bind, until the blade is clearly past.
+            if(across>0 && across<.15f && lastSwing==TaskAtSea.Backcut &&
+                !uniform && defender.uniform && defender.MusketDrawn)
+            {
+                defender.FindEdge();
+                if(defender.edgeTip)
+                {
+                    var rest=Vector3.Lerp(defender.musket.position,defender.edgeTip.position,.25f);
+                    // When the two sides are nearly even, favour the
+                    // blade that is already coming through the cut.
+                    across+=.75f*Vector3.Dot(right,rest-Root.position);
+                }
+            }
+            float side=Mathf.Sign(across);
             float height=Mathf.Clamp(Vector3.Dot(up,edgePoint),1.168f,1.48f);
             return new Vector2(side,height);
         }
