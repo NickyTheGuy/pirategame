@@ -223,6 +223,12 @@ namespace PirateGame.Shipwright
         {
             get
             {
+                if(drawnOn==requested && stock && attack>0)
+                {
+                    float t=blow.PoseAge(DeckSession.ThrustSeconds-attack,DeckSession.ContactDelay);
+                    return -7*(Ramp(.065f,.096f,t)-Ramp(.105f,.118f,t))+
+                        28*(Ramp(.415f,.477f,t)-Ramp(.522f,.599f,t));
+                }
                 if(LoadingRifle)
                 {
                     float Band(float a,float b,float c,float d)=>Ramp(a,b,reload)-Ramp(c,d,reload);

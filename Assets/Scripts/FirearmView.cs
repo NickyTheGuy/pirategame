@@ -460,6 +460,17 @@ namespace PirateGame
             // for this frame's shoulder movement after the gait has run.
             float seat=!firstPerson && longArm ? seatWeight*(1-LoadingWeight(cycle)) : 0;
             if(seat>0) root.position+=(sailor.Wardrobe.ShoulderPocket-root.forward*(.028f*kick.slide)-butt.position)*seat;
+            if(!firstPerson && longArm && stock && thrust>0)
+            {
+                // Pass the heel beneath the right sleeve on the wind-up
+                // and return. Leave the stock on the original contact line.
+                float t=DeckSession.ThrustSeconds-thrust;
+                if(!Impact.Parried) t=Impact.PoseAge(t,DeckSession.ContactDelay);
+                float liftOff=Ease(t,.013f,.044f)-Ease(t,.071f,.119f)+
+                    Ease(t,.38f,.439f)-Ease(t,.48f,.532f);
+                root.localPosition+=new Vector3(.015f,-.068f,.022f)*liftOff;
+                root.localRotation=Quaternion.Euler(-11*liftOff,2*liftOff,-9*liftOff)*root.localRotation;
+            }
             LightAt("_PanLight",pan,age-GunEffects.SparkAt,.075f);
             LightAt("_MuzzleLight",muzzle,recoil,.094f);
             effects.DrawPistol(eyes.transform,sea,age<.18f || cycle>0 ? root : null,muzzle,pan);
