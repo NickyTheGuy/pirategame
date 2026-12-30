@@ -827,11 +827,13 @@ namespace PirateGame.Gunnery
                 if (d.x*d.x + d.z*d.z > (brig.Plan!=null ? 52*52 : 29*29) || !brig.Visible(start)) continue;
                 if (trial!=null && brig.Plan!=null && trial.Outside(i,a,b,start,end)) continue;
                 var from = trial==null ? Local(brig.At(start),a) : trial.Local(i,start,a);
-                var delta = (trial==null ? Local(brig.At(end),b) : trial.Local(i,end,b)) - from;
+                var to = trial==null ? Local(brig.At(end),b) : trial.Local(i,end,b);
+                var delta = to - from;
                 float distance = delta.magnitude;
                 if (distance < .00001f) continue;
                 var direction = delta / distance;
-                bool found=ShipTrace(i,from,direction,distance,Radius,out var hit);
+                RaycastHit hit=default;
+                bool found=(trial==null || Possible(i,from,to)) && ShipTrace(i,from,direction,distance,Radius,out hit);
                 // Both brigs share a stationary collision model. Transform the
                 // sweep near the stern into this vessel's blade frame only.
                 var bearing = RudderBearing(i);

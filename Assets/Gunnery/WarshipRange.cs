@@ -14,6 +14,16 @@ namespace PirateGame.Gunnery
             new[]{1,11,12,13},new[]{14,5,16,4,15,6,2},new[]{7,18,9,17,8,19,3}
         };
         internal readonly WarshipModel[] Ships=new WarshipModel[PatrolBrig.Count];
+        readonly ShotMask[] masks=new ShotMask[PatrolBrig.Count];
+
+        bool Possible(int slot,Vector3 a,Vector3 b)
+        {
+            var mask=masks[slot];
+            if(mask==null || mask.Possible(a,b))return true;
+            // The other member of the pair uses the same physics layer.
+            var other=masks[slot^1];
+            return other!=null && other.Possible(a,b);
+        }
         readonly GameObject[] probes=new GameObject[PatrolBrig.Count];
         readonly MeshCollider[,] warshipCloth=new MeshCollider[PatrolBrig.Count,4];
         int waitingForHook=-1;
@@ -183,8 +193,10 @@ namespace PirateGame.Gunnery
                 timberSurface[i]=null;
                 warshipCloth[i,1]=warshipCloth[i,3]=null;
             }
+            masks[i]?.Dispose();
             Ships[i]?.Dispose();
             Ships[i]=null;
+            masks[i]=null;
         }
 
         void Bind(int i)
@@ -198,6 +210,7 @@ namespace PirateGame.Gunnery
             if(p==null) return;
             var m=Ships[i]=ready?.plan==p ? ready.model : new WarshipModel(p.key);
             m.Finish();
+            masks[i]=new ShotMask(m.Probes);
             var root=probes[i]=new GameObject(p.title+" firing surfaces"){layer=5+i/2};
             SceneManager.MoveGameObjectToScene(root,scene);
             for(int k=0;k<4;k++)
