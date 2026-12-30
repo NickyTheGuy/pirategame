@@ -22,6 +22,7 @@ namespace PirateGame.Shipwright
         Vector3 landing;
         bool fixedPlank;
         Material iron,brass,oak,edge,glint;
+        MaterialPropertyBlock linkInstances;
         readonly MeshRenderer[] collars=new MeshRenderer[4];
         Mesh link;
         AudioSource sound;
@@ -93,7 +94,9 @@ namespace PirateGame.Shipwright
         {
             var t=Child(parent,"Chain link");
             t.gameObject.AddComponent<MeshFilter>().sharedMesh=link;
-            t.gameObject.AddComponent<MeshRenderer>().sharedMaterial=iron;
+            var ring=t.gameObject.AddComponent<MeshRenderer>();
+            ring.sharedMaterial=iron;
+            if(linkInstances!=null)ring.SetPropertyBlock(linkInstances);
             return t;
         }
 
@@ -177,6 +180,13 @@ namespace PirateGame.Shipwright
             // Preserve the Jackal deck axes even on a mirrored hull import.
             if(lane<0) rig.SetParent(ship,true);
             iron=Paint("Blackened iron",new Color32(62,73,88,255),.62f);
+            // All four chains use the same cast link. Keep the transforms and
+            // culling independent but submit visible links as instances.
+            if(SystemInfo.supportsInstancing)
+            {
+                iron.enableInstancing=true;
+                linkInstances=new MaterialPropertyBlock();
+            }
             brass=Paint("Brass binding",new Color32(243,163,53,255),.55f);
             glint=Paint("Ready grapple",Color.white,.66f);
             glint.EnableKeyword("_EMISSION");
@@ -190,6 +200,7 @@ namespace PirateGame.Shipwright
             FitPlank();
             if(lane<0)
             {
+                FirearmView.PrepareCutlass();
                 FitSteps(-1);
                 FitSteps(1);
                 for(int j=0;j<4;j++) gameObject.AddComponent<BoardingView>().Initialize(session,ship,j);

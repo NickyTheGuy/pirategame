@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Threading.Tasks;
 using System.IO;
-using System.IO.Compression;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -35,26 +34,65 @@ namespace PirateGame.Shipwright
         ShipMesh geometry;
         bool distant;
 
-        internal static byte[] Unpack(byte[] source)
+        // Keep at most one decode workspace for the whole patrol. Only the
+        // main thread lends and returns it. Simultaneous arrivals get their
+        // own storage until all uploads from the previous decode are done.
+        internal sealed class Loader
         {
-            using var zip = new GZipStream(new MemoryStream(source), CompressionMode.Decompress);
-            var bytes = new byte[BitConverter.ToInt32(source,source.Length-4)];
-            for (int i=0,n; i<bytes.Length; i+=n)
+            Buffers spare;
+            internal void Clear()=>spare=null;
+
+            internal Buffers Take()
             {
-                n=zip.Read(bytes,i,bytes.Length-i);
-                if (n==0) throw new InvalidDataException("Truncated fleet mesh");
+                var workspace=spare;
+                spare=null;
+                return workspace??new Buffers();
             }
-            return bytes;
+
+            internal void Return(Buffers workspace)
+            {
+                if(spare==null || workspace.Data.Length>spare.Data.Length)spare=workspace;
+            }
+        }
+
+        internal sealed class Buffers
+        {
+            byte[] packed;
+            int length;
+            Color32[] marks;
+            internal byte[] Data { get; private set; }
+            internal int Size => BitConverter.ToInt32(packed,length-4);
+
+            internal void Read(TextAsset asset)
+            {
+                try
+                {
+                    var source=asset.GetData<byte>();
+                    length=source.Length;
+                    if(packed==null || packed.Length<length)packed=new byte[length];
+                    Unity.Collections.NativeArray<byte>.Copy(source,0,packed,0,length);
+                }
+                finally { Resources.UnloadAsset(asset); }
+            }
+
+            internal byte[] Decode() => Data=DockModel.Unpack(packed,length,Data,0);
+
+            internal Color32[] Tags(int count)
+            {
+                if(marks==null || marks.Length<count)marks=new Color32[count];
+                else Array.Clear(marks,0,count);
+                return marks;
+            }
         }
 
         IEnumerator building;
         bool immediate;
 
-        internal WarshipModel(string key)
+        internal WarshipModel(string key,Loader loader=null)
         {
             Root=new GameObject(key).transform;
             Root.gameObject.SetActive(false);
-            building=Build(key);
+            building=Build(key,loader??new Loader());
         }
 
         internal bool Prepare()
@@ -73,7 +111,7 @@ namespace PirateGame.Shipwright
             while(!Prepare()){}
         }
 
-        IEnumerator Build(string name)
+        IEnumerator Build(string name,Loader loader)
         {
             string path="Warships/"+name;
             bool graphics=SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null;
@@ -88,8 +126,8 @@ namespace PirateGame.Shipwright
             }
             if(!asset)asset=Resources.Load<TextAsset>(path);
             if(!asset)throw new FileNotFoundException(path);
-            var bytes=asset.bytes;
-            Resources.UnloadAsset(asset);
+            var buffers=loader.Take();
+            buffers.Read(asset);
             // Avoid copying the two source assets in a single simulation frame.
             if(rig!=null && !immediate)
             {
@@ -98,22 +136,24 @@ namespace PirateGame.Shipwright
             var edits=graphics ? FleetRig.Source(key,rig!=null && rig.isDone ? rig.asset as TextAsset : null) : null;
             var plan=WarshipPlan.Get((name[0]=='S' ? 10 : 0)+name[1]-'0');
             GateLining gate=null;
-            (byte[],FleetRig) Decode()
+            FleetRig Decode()
             {
-                var raw=Unpack(bytes);
+                var raw=buffers.Decode();
                 if(plan.code is 11 or 12 or 13) gate=new GateLining(raw,plan,graphics);
-                return (raw,graphics ? new FleetRig(key,edits,raw,BitConverter.ToInt32(raw,0)) : null);
+                if(!graphics)return null;
+                int vertices=BitConverter.ToInt32(raw,0);
+                return new FleetRig(key,edits,raw,vertices,buffers.Tags(vertices));
             }
-            byte[] data;
-            if(immediate)(data,Rig)=Decode();
+            if(immediate) Rig=Decode();
             else
             {
                 var decode=Task.Run(Decode);
                 while(!immediate && !decode.IsCompleted)yield return null;
-                (data,Rig)=decode.GetAwaiter().GetResult();
+                Rig=decode.GetAwaiter().GetResult();
             }
-            bytes=edits=null;
-            using var stream=new BinaryReader(new MemoryStream(data));
+            edits=null;
+            var data=buffers.Data;
+            using var stream=new BinaryReader(new MemoryStream(data,0,buffers.Size,false));
             int count=stream.ReadInt32();
             int full=stream.ReadInt32(), reduced=stream.ReadInt32();
             int width=stream.ReadInt32(), layers=stream.ReadInt32();
@@ -171,6 +211,9 @@ namespace PirateGame.Shipwright
                 probe.SetSubMesh(0,new SubMeshDescriptor(0,indices+(trim?.Indices ?? 0)));
                 probe.RecalculateBounds();
             }
+            // Never return on cancellation. A background decode or geometry
+            // task can still own the arrays when the enumerator is disposed.
+            loader.Return(buffers);
         }
 
         internal void Detail(float range)

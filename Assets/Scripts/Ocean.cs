@@ -41,6 +41,20 @@ namespace PirateGame
             WindWaves.Measure(points, rise, count, time, weather.Swell, weather.Chop);
         }
 
+        // Even the worst possible alignment of swell and noise cannot
+        // touch a ball above this height. |Perlin| <= 1 (see WindWaves).
+        // The five shaped bands contribute at most .59, 1.146, 1.316,
+        // .323 and .067 m respectively. Allow 3.5 m before steepening
+        // and round the peak and the sum of swell amplitudes upwards.
+        internal static float Ceiling
+        {
+            get
+            {
+                var weather=SeaWind.Current;
+                return Level+2.4f*weather.Swell+11.25f*weather.Chop;
+            }
+        }
+
         // Only heights at or above the cutoff matter to the caller.
         // An early out reports a trough as negative infinity.
         internal static float RiseAbove(Vector3 point,float time,float floor) => Height(point,time,true,floor);

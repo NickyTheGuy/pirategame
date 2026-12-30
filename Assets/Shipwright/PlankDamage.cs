@@ -101,6 +101,8 @@ namespace PirateGame.Shipwright
         // colliders share the imported mesh until a second hit opens a passage.
         internal PlankDamage() { }
 
+        internal static bool Cuttable(string name) => Timber(name) || name == "Trim - Patrol" || name == "Counter | glazed gallery";
+
         internal static bool Timber(string name) =>
             name.EndsWith("strakes") || name.EndsWith("rubbing wales") || name.EndsWith("inner frames") ||
             name.EndsWith("open gunports") || name.StartsWith("Transom") || name.StartsWith("Quarterdeck") ||
@@ -117,7 +119,7 @@ namespace PirateGame.Shipwright
             foreach (var filter in model.GetComponentsInChildren<MeshFilter>())
             {
                 string name = filter.name;
-                if (!Timber(name) && name != "Trim - Patrol" && name != "Counter | glazed gallery") continue;
+                if (!Cuttable(name)) continue;
                 Add(filter, null);
             }
         }

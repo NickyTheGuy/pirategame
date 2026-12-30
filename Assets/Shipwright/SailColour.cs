@@ -17,6 +17,7 @@ namespace PirateGame.Shipwright
         }
 
         List<(float foot,int group,Vector3 min,Vector3 max,Thread[] points)> swatches;
+        internal bool HasSailSamples=>swatches?.Count>0;
         Color mainDye=Color.white,foreDye=Color.white;
 
         // The fixed naval canvas has no hoist rows in the rig file.

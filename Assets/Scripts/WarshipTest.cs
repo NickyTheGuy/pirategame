@@ -47,6 +47,8 @@ namespace PirateGame
             {
                 Verify(line.Length==plan.posts.Length && Range.Ships[slot].Probes[0],"watch and timber");
                 Verify(Mathf.Abs(Range.Ships[slot].Waterline-plan.water)<.01f,"waterline "+plan.key);
+                if(Range.Ships[slot].Rig is { } rig)
+                    Verify(rig.HasSailSamples,"sail debris colours "+plan.key);
                 foreach(var gun in plan.guns) Verify(line[gun.hand].Role==PatrolRange.WatchRole.Gunner,"assigned broadside");
                 var ports=new System.Collections.Generic.HashSet<int>();
                 for(int g=PatrolBattery.Start(slot/2);g<PatrolBattery.Start(slot/2+1);g++)

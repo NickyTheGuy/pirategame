@@ -73,7 +73,7 @@ namespace PirateGame.Shipwright
                 node.transform.SetParent(Surface.transform,false);
                 patch=node.AddComponent<ShotWound>();
             }
-            patch.Show(Surface,Root,mark.Line,mark.Stroke);
+            patch.Show(Surface,Root,mark.Line,mark.Stroke,uniform);
             patch.Visible=show;
         }
 
@@ -90,7 +90,7 @@ namespace PirateGame.Shipwright
                 node.transform.SetParent(Surface.transform,false);
                 stain=node.AddComponent<ShotWound>();
             }
-            stain.Show(Surface,Root,mark);
+            stain.Show(Surface,Root,mark,uniform:uniform);
         }
     }
 
@@ -101,15 +101,15 @@ namespace PirateGame.Shipwright
     {
         // Wounds are built synchronously on the main thread. Share temporary
         // geometry buffers across the fleet. Each scar keeps its own patch.
-        sealed class Projection
+        // Patrol outfits swap whole uniform meshes. Their bind geometry is
+        // immutable, unlike the player's outfit-dependent skin visibility.
+        sealed class Fabric
         {
-            internal readonly List<Vector3> vertices=new(), pos=new(), uv=new();
-            internal readonly List<BoneWeight> weights=new(), skin=new();
-            internal readonly List<int> faces=new(), section=new(), indices=new();
-            internal Vector3[] points=System.Array.Empty<Vector3>();
-            internal int[] remap=System.Array.Empty<int>();
+            internal readonly List<Vector3> vertices=new();
+            internal readonly List<BoneWeight> weights=new();
+            internal readonly List<int> faces=new();
 
-            internal void Read(Mesh mesh)
+            internal void Read(Mesh mesh,List<int> section)
             {
                 mesh.GetVertices(vertices);
                 mesh.GetBoneWeights(weights);
@@ -121,13 +121,38 @@ namespace PirateGame.Shipwright
                     mesh.GetTriangles(section,i);
                     faces.AddRange(section);
                 }
-                if(points.Length<vertices.Count)
+            }
+        }
+
+        sealed class Projection
+        {
+            readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh,Fabric> uniforms=new();
+            readonly Fabric body=new();
+            readonly List<int> section=new();
+            internal readonly List<Vector3> pos=new(), uv=new();
+            internal readonly List<BoneWeight> skin=new();
+            internal readonly List<int> indices=new();
+            internal Vector3[] points=System.Array.Empty<Vector3>();
+            internal int[] remap=System.Array.Empty<int>();
+
+            internal Fabric Read(Mesh mesh,bool uniform)
+            {
+                Fabric source=body;
+                if(!uniform || !uniforms.TryGetValue(mesh,out source))
                 {
-                    points=new Vector3[vertices.Count];
-                    remap=new int[vertices.Count];
+                    if(uniform)source=new Fabric();
+                    source.Read(mesh,section);
+                    if(uniform)uniforms.Add(mesh,source);
                 }
-                else System.Array.Clear(remap,0,vertices.Count);
+                int count=source.vertices.Count;
+                if(points.Length<count)
+                {
+                    points=new Vector3[count];
+                    remap=new int[count];
+                }
+                else System.Array.Clear(remap,0,count);
                 pos.Clear(); uv.Clear(); skin.Clear(); indices.Clear();
+                return source;
             }
         }
         static readonly Projection scratch=new();
@@ -174,7 +199,7 @@ namespace PirateGame.Shipwright
         static float Miss(Vector3 p) => p.x*p.x+p.y*p.y;
 
         internal void Show(SkinnedMeshRenderer source,Transform root,BulletMark mark,
-            PatrolRange.Stroke stroke=PatrolRange.Stroke.None)
+            PatrolRange.Stroke stroke=PatrolRange.Stroke.None,bool uniform=false)
         {
             bool cut=stroke!=PatrolRange.Stroke.None;
             int identity=mark.Key | ((int)stroke<<24);
@@ -203,18 +228,24 @@ namespace PirateGame.Shipwright
                 coat.localBounds=source.localBounds;
             }
             patch.Clear();
-            scratch.Read(mesh);
-            var vertices=scratch.vertices;
-            var weights=scratch.weights;
-            var faces=scratch.faces;
+            var fabric=scratch.Read(mesh,uniform);
+            var vertices=fabric.vertices;
+            var weights=fabric.weights;
+            var faces=fabric.faces;
             var local=Matrix4x4.Scale(root.localScale)*root.worldToLocalMatrix*source.transform.localToWorldMatrix;
             var projection=Quaternion.Inverse(Quaternion.LookRotation(mark.Outward));
+            // BulletMark.Outward is horizontal. Use the two nontrivial
+            // coefficients of the same quaternion for every vertex.
+            float yy=projection.y*(projection.y*2);
+            float wy=projection.w*(projection.y*2);
+            double xx=1.0-yy;
             var impact=mark.Centre;
             var points=scratch.points;
             float front=float.NegativeInfinity;
             for(int i=0;i<vertices.Count;i++)
             {
-                var point=projection*(local.MultiplyPoint3x4(vertices[i])-impact);
+                var p=local.MultiplyPoint3x4(vertices[i])-impact;
+                var point=new Vector3((float)(xx*p.x+(double)wy*p.z),p.y,(float)(xx*p.z-(double)wy*p.x));
                 points[i]=point;
                 if(point.z>front) front=point.z;
             }
@@ -251,18 +282,27 @@ namespace PirateGame.Shipwright
                 new Vector3(.26f,.36f,.28f));
             var low=region.min-Vector3.one*.001f;
             var high=region.max+Vector3.one*.001f;
+            var inner=region.min+Vector3.one*.001f;
+            var outer=region.max-Vector3.one*.001f;
             for(int i=0;i<faces.Count;i+=3)
             {
                 var a=points[faces[i]];
                 var b=points[faces[i+1]];
                 var c=points[faces[i+2]];
                 if((a.y<low.y && b.y<low.y && c.y<low.y) || (a.y>high.y && b.y>high.y && c.y>high.y) ||
-                   (a.x<low.x && b.x<low.x && c.x<low.x) || (a.x>high.x && b.x>high.x && c.x>high.x)) continue;
+                   (a.x<low.x && b.x<low.x && c.x<low.x) || (a.x>high.x && b.x>high.x && c.x>high.x) ||
+                   (a.z<low.z && b.z<low.z && c.z<low.z) || (a.z>high.z && b.z>high.z && c.z>high.z)) continue;
                 if(Vector3.Cross(b-a,c-a).z<=0) continue;
-                var bounds=new Bounds(a,Vector3.zero);
-                bounds.Encapsulate(b);
-                bounds.Encapsulate(c);
-                if(!region.Intersects(bounds)) continue;
+                // In the interior one vertex already proves the overlap.
+                // Keep the original bounds arithmetic for all edge cases.
+                if(a.x<=inner.x || a.y<=inner.y || a.z<=inner.z ||
+                   a.x>=outer.x || a.y>=outer.y || a.z>=outer.z)
+                {
+                    var bounds=new Bounds(a,Vector3.zero);
+                    bounds.Encapsulate(b);
+                    bounds.Encapsulate(c);
+                    if(!region.Intersects(bounds)) continue;
+                }
                 for(int j=0;j<3;j++)
                 {
                     int k=faces[i+j];

@@ -123,6 +123,15 @@ namespace PirateGame
         internal bool ServerKnockback {get;private set;} = true;
         float nextRoster;
         CrewDisplay displayHands;
+        internal void GatherHires(System.Collections.Generic.List<PirateModel> models)
+        {
+            if(displayHands==null) return;
+            for(int i=0;i<Watch.Poses.Length;i++)
+            {
+                var hire=displayHands.Body(i);
+                if(hire!=null && hire.Wardrobe) models.Add(hire);
+            }
+        }
         struct OrderRequest : INetworkSerializeByMemcpy
         {
             public int Recruit, Revision;

@@ -141,12 +141,12 @@ namespace PirateGame.Shipwright
                         feet[type-150]=foot=foot*scale+offset;
                         Sails.Add((group,foot,stream.ReadInt32(),scale,offset));
                         // Moored displays and collision-only ships never emit fragments.
-                        if(sampleCloth && buffer==null)SampleSail(data,start,n,foot,group);
+                        if(sampleCloth)SampleSail(data,start,n,foot,group);
                     }
                 }
                 Array.Fill(tags,new Color32(type,group,0,0),start,n);
             }
-            if(fleet!='P' && sampleCloth && buffer==null)NavalSails(data,count);
+            if(fleet!='P' && sampleCloth)NavalSails(data,count);
         }
 
         void BindTrucks(WarshipPlan plan,byte[] data)
