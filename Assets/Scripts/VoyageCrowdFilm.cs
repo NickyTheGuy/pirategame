@@ -262,27 +262,48 @@ namespace PirateGame
             Verify(count==6 && cast>=0,"six parcels stowed before cast-off");
         }
 
-        int filmFocus=-1,filmOffset;
-        bool filmReverse;
+        int filmFocus=-1,filmOffset,filmGuard=-1,filmGuardCut=int.MaxValue,filmGuardNext=-1;
+        bool filmReverse,filmBroadside;
         void FilmFocusArgs(string[] args)
         {
             int offset=Array.IndexOf(args,"-voyageOffset");
             if(offset>=0 && (offset+1>=args.Length || !int.TryParse(args[offset+1],out filmOffset) ||
                 filmOffset<0 || filmOffset>180)) throw new ArgumentException("Expected a 0-180 frame offset");
+            filmReverse=HasFlag("-voyageReverse");
+            filmBroadside=HasFlag("-voyageBroadside");
+            int guard=Array.IndexOf(args,"-voyageWatch");
+            if(guard>=0 && (guard+1>=args.Length || !int.TryParse(args[guard+1],out filmGuard) || filmGuard<0))
+                throw new ArgumentException("Expected a patrol index after -voyageWatch");
+            int cut=Array.IndexOf(args,"-voyageSwitch");
+            if(cut>=0 && (guard<0 || cut+2>=args.Length || !int.TryParse(args[cut+1],out filmGuardCut) ||
+                filmGuardCut<1 || !int.TryParse(args[cut+2],out filmGuardNext) || filmGuardNext<0))
+                throw new ArgumentException("Expected -voyageWatch before -voyageSwitch FRAME PATROL");
             int index=Array.IndexOf(args,"-voyageFocus");
             if(index<0) return;
-            if(index+1>=args.Length || !int.TryParse(args[index+1],out filmFocus) || filmFocus<0)
+            if(guard>=0 || index+1>=args.Length || !int.TryParse(args[index+1],out filmFocus) || filmFocus<0)
                 throw new ArgumentException("Expected a crew index after -voyageFocus");
-            filmReverse=HasFlag("-voyageReverse");
         }
-        bool FilmFocus()
+        bool FilmFocus(int frame)
         {
             if(FilmShelfView()) return true;
-            if(filmFocus<0 || filmFocus>=Watch.Poses.Length || Watch.Poses[filmFocus].Recruit==0) return false;
-            var p=Watch.BodyAt(filmFocus);
+            Vector3 p;
+            if(filmGuard>=0)
+            {
+                if(!fight.Active) return false;
+                int index=frame<filmGuardCut ? filmGuard : filmGuardNext;
+                var line=Range.Watch[fight.Ship];
+                if(index>=line.Length) return false;
+                p=crossing.Here(Range.BodyAt(line[index]));
+            }
+            else
+            {
+                if(filmFocus<0 || filmFocus>=Watch.Poses.Length || Watch.Poses[filmFocus].Recruit==0) return false;
+                p=Watch.BodyAt(filmFocus);
+            }
             var side=filmReverse ? -1 : 1;
-            var from=p+new Vector3(.95f*side,2.37f,-2.06f*side);
-            var at=p+Vector3.up*.94f;
+            var from=p+(filmBroadside ? new Vector3(2.42f*side,2.07f,.32f*side)
+                : new Vector3(.95f*side,2.37f,-2.06f*side));
+            var at=p+Vector3.up*(filmBroadside ? 1.14f : .94f);
             eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(at-from));
             eyes.fieldOfView=55;
             return true;

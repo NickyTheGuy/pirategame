@@ -223,7 +223,7 @@ namespace PirateGame
 
         void FilmBoardCamera(string shot,int frame)
         {
-            if(FilmFocus()) return;
+            if(FilmFocus(frame)) return;
             if(shot=="Return")
             {
                 FilmDeckReturn();
