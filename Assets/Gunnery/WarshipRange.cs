@@ -14,6 +14,7 @@ namespace PirateGame.Gunnery
             new[]{1,11,12,13},new[]{14,5,16,4,15,6,2},new[]{7,18,9,17,8,19,3}
         };
         internal readonly WarshipModel[] Ships=new WarshipModel[PatrolBrig.Count];
+        readonly WarshipModel.Loader loader=new();
         readonly ShotMask[] masks=new ShotMask[PatrolBrig.Count];
 
         bool Possible(int slot,Vector3 a,Vector3 b)
@@ -116,10 +117,10 @@ namespace PirateGame.Gunnery
             internal readonly WarshipModel model;
             NativeArray<EntityId> ids;
             JobHandle bake;
-            internal Relief(WarshipPlan plan)
+            internal Relief(WarshipPlan plan,WarshipModel.Loader loader)
             {
                 this.plan=plan;
-                model=new WarshipModel(plan.key);
+                model=new WarshipModel(plan.key,loader);
             }
 
             internal void Advance()
@@ -173,7 +174,7 @@ namespace PirateGame.Gunnery
                 {
                     relief[i]?.Release(false);
                     if(!remote)ChartGuns(plan);
-                    relief[i]=plan==null ? null : new Relief(plan);
+                    relief[i]=plan==null ? null : new Relief(plan,loader);
                 }
                 relief[i]?.Advance();
             }
@@ -208,7 +209,7 @@ namespace PirateGame.Gunnery
             ready?.Release(ready.plan==p);
             Retire(i);
             if(p==null) return;
-            var m=Ships[i]=ready?.plan==p ? ready.model : new WarshipModel(p.key);
+            var m=Ships[i]=ready?.plan==p ? ready.model : new WarshipModel(p.key,loader);
             m.Finish();
             masks[i]=new ShotMask(m.Probes);
             var root=probes[i]=new GameObject(p.title+" firing surfaces"){layer=5+i/2};

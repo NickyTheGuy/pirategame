@@ -227,6 +227,7 @@ namespace PirateGame.Gunnery
         internal void Close()
         {
             ClearRelief();
+            loader.Clear();
             FinishCooking();
             for(int i=0;i<Brigs.Length;i++) Retire(i);
             foreach (var panel in planks) panel.Close();

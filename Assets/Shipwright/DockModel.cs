@@ -35,7 +35,7 @@ namespace PirateGame.Shipwright
 
         internal static byte[] Unpack(byte[] source)=>Unpack(source,source.Length,null,0);
 
-        static byte[] Unpack(byte[] source,int length,byte[] bytes,int capacity)
+        internal static byte[] Unpack(byte[] source,int length,byte[] bytes,int capacity)
         {
             using var zip = new GZipStream(new MemoryStream(source,0,length,false), CompressionMode.Decompress);
             int size=BitConverter.ToInt32(source,length-4);
