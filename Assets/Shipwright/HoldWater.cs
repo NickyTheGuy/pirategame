@@ -3,7 +3,7 @@ using UnityEngine.Rendering;
 
 namespace PirateGame.Shipwright
 {
-    // A moving surface clipped to the inside of the Red Jackal's loft. The mesh has no physics.
+    // Cosmetic floodwater inside the Jackal loft or the fitted hull profile.
     internal sealed class HoldWater : MonoBehaviour
     {
         // Two spans per model station. The GPU follows the hull at the displaced height.
@@ -11,10 +11,16 @@ namespace PirateGame.Shipwright
         Mesh mesh;
         Material sea, bilge;
         internal Material Surface => sea;
+        internal Vector3 Vertical { get; private set; } = Vector3.up;
         Texture2D ripples;
         MeshRenderer surface;
         public float Level { get; private set; }
-        float shown, amplitude, clock;
+        float shown, amplitude, clock, floor, beam, length, step;
+        Vector2 fall,slope;
+        BilgePools pools;
+        PirateHull fitted;
+        static readonly int Water=Shader.PropertyToID("_Water"), Keel=Shader.PropertyToID("_Keel"),
+            Flow=Shader.PropertyToID("_Flow");
 
         // The Red Jackal loft is defined by deck stations. At depth, both ends
         // rake towards the mast. Return the actual longitudinal position at y.
@@ -78,10 +84,7 @@ namespace PirateGame.Shipwright
             surface = gameObject.AddComponent<MeshRenderer>();
             surface.shadowCastingMode = ShadowCastingMode.Off;
             surface.enabled = false;
-            sea = new Material(Resources.Load<Material>("DeckPaint"));
-            sea.SetFloat("_Smoothness", .82f);
-            sea.EnableKeyword("_EMISSION");
-            sea.SetColor("_EmissionColor", new Color(.008f, .07f, .09f));
+            sea = new Material(Resources.Load<Shader>("Runoff"));
             ripples = new Texture2D(128,128,TextureFormat.RGBA32,true) { wrapMode = TextureWrapMode.Repeat };
             var pixels = ripples.GetPixelData<Color32>(0);
             for (int y = 0; y < 128; y++)
@@ -95,36 +98,87 @@ namespace PirateGame.Shipwright
                     pixels[y*128+x] = Color.Lerp(blue,new Color(.55f,.93f,.89f),rim * .65f);
                 }
             ripples.Apply(true,true);
-            sea.mainTexture = ripples;
+            sea.SetTexture("_Ripples",ripples);
             bilge = new Material(Resources.Load<Shader>("Bilge"));
             bilge.SetTexture("_Ripples", ripples);
             surface.sharedMaterial = bilge;
+            bilge.SetTexture("_Planking",Resources.Load<Texture2DArray>("Planking"));
+            ResetHold(null);
         }
 
-        // Only ease the visual surface. The HUD, strokes, splash sound and buoyancy all
-        // use the current litres. A new voyage resets the animation clock to zero.
-        public void Show(float fraction, float time)
+        internal void ResetHold(PirateHull ship)
         {
-            float dt = time - clock;
-            if (dt < 0 || clock == 0 || fraction >= 1) shown = fraction;
-            else shown = Mathf.MoveTowards(shown, fraction, .48f * dt);
-            clock = time;
-            Level = DeckLayout.Hold + .009f + shown * 1.38f;
-            amplitude = Mathf.Min(.037f, shown * .5f);
-            surface.enabled = shown > 0;
-            if (!surface.enabled) return;
-            float drift = Mathf.Sin(time * .6f) * .079f;
-            bilge.SetVector("_Water", new Vector4(Level, amplitude, time, drift));
-            sea.mainTextureOffset = new Vector2(.035f * time, drift);
+            fitted=ship;
+            clock=shown=amplitude=step=0;
+            fall=slope=default;
+            pools?.Empty();
+            floor=ship==null ? DeckLayout.Hold : PirateWalk.Hold;
+            Level=floor+.009f;
+            beam=ship?.beam ?? 5.7f;
+            length=ship?.length ?? 19;
+            bilge.SetVector(Keel,new Vector4(beam,length,ship==null ? -1 : FleetWater.Player(ship.tier),floor));
+            surface.localBounds=new Bounds(new Vector3(0,floor+.78f,ship==null ? -1 : 0),
+                new Vector3(beam+.6f,2,length+.6f));
+            surface.enabled=false;
         }
 
-        // Match the vertex waves for the end of each jet without a GPU readback.
-        internal float Height(Vector3 p) => Level + amplitude * (
-            .61f * Mathf.Sin(3.2f*p.x + 2*p.z + clock*2) +
-            .39f * Mathf.Cos(clock*3 - 4*p.z + 2.6f*p.x));
+        // Ease only the rendered water. The HUD, leaks, pumps, buoyancy
+        // and sounds always use the simulated amount at the current tick.
+        internal void Show(float fraction,float time,Quaternion orientation,PirateHull ship)
+        {
+            if(fitted!=ship || time<clock) ResetHold(ship);
+            step=time-clock;
+            if(clock==0 || fraction>=1) shown=fraction;
+            else shown=Mathf.MoveTowards(shown,fraction,.48f*step);
+            clock=time;
+            Vertical=Quaternion.Inverse(orientation)*Vector3.up;
+            Level=floor+.009f+shown*1.38f;
+            amplitude=Mathf.Min(.037f,shown*.5f);
+            if(shown<=0)
+            {
+                if(surface.enabled)
+                {
+                    surface.enabled=false;
+                    pools?.Empty();
+                }
+                slope=fall=default;
+                return;
+            }
+            surface.enabled=true;
+            pools??=new BilgePools(bilge);
+            pools.Begin(time,step,beam,length);
+
+            // A rolling ship tips the water towards its low rail. Lag the
+            // response and limit the slope so the floor stays below it even
+            // at the corners. Use the same slope for spray contacts.
+            var gravity=new Vector2(-Vertical.x,-Vertical.z);
+            fall=Vector2.Lerp(fall,gravity,1-Mathf.Exp(-3.6f*step));
+            float head=Mathf.Min(.19f,shown*.84f);
+            float drop=.5f*(Mathf.Abs(fall.x)*beam+Mathf.Abs(fall.y)*(length+2));
+            slope=fall*Mathf.Min(.52f,head/Mathf.Max(drop,.0001f));
+            float drift=Mathf.Sin(time*.6f)*.079f;
+            bilge.SetVector(Water,new Vector4(Level,amplitude,time,drift));
+            bilge.SetVector(Flow,new Vector4(slope.x,slope.y,shown,0));
+        }
+
+        internal void Feed(int index,Vector3 splash,float flow,Vector2 stream=default)
+        {
+            if(shown>0) pools.Feed(index,splash,flow,stream);
+        }
+
+        internal void Spread()
+        {
+            if(shown>0) pools.Paint(shown,fall);
+        }
+
+        // Match the vertex waves at the end of each stream in deck metres.
+        internal float Height(Vector3 p) => Level+slope.x*p.x+slope.y*p.z+amplitude*(
+            .61f*Mathf.Sin(3.2f*p.x+2*p.z+clock*2)+
+            .39f*Mathf.Cos(clock*3-4*p.z+2.6f*p.x));
 
         void OnDestroy()
         {
+            pools?.Close();
             Destroy(mesh);
             Destroy(sea);
             Destroy(bilge);

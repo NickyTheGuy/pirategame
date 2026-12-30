@@ -14,7 +14,7 @@ namespace PirateGame.Shipwright
             public Vector3 Point, Normal;
         }
         // Each sail keeps its own four wound locations. Packed
-        // panel and UV travel in snapshots so late joiners can cut the same holes.
+        // panel/UV or fitted XYZ travel in snapshots, including late joins.
         internal struct Sail : INetworkSerializeByMemcpy
         {
             uint first, second, third, fourth;
@@ -24,9 +24,10 @@ namespace PirateGame.Shipwright
             internal bool Matches(Sail other) => first == other.first && second == other.second &&
                 third == other.third && fourth == other.fourth;
 
-            internal void Tear(int panel, Vector2 uv)
+            internal void Tear(int panel, Vector2 uv)=>Tear((uint)((panel + 1) << 16 | Mathf.RoundToInt(uv.x * 255) << 8 | Mathf.RoundToInt(uv.y * 255)));
+
+            internal void Tear(uint wound)
             {
-                uint wound = (uint)((panel + 1) << 16 | Mathf.RoundToInt(uv.x * 255) << 8 | Mathf.RoundToInt(uv.y * 255));
                 switch (Hits)
                 {
                     case 0: first = wound; break;
@@ -50,8 +51,8 @@ namespace PirateGame.Shipwright
         internal uint BrokenStores;
         internal string Fleet => Spanish ? "Spanish" : "British";
         internal int Grade => (ShipTier-1)/3+1;
-        internal int Code=>ShipTier+(Spanish ? 10 : 0);
-        internal WarshipPlan Plan=>WarshipPlan.Get(Code);
+        internal readonly int Code=>ShipTier+(Spanish ? 10 : 0);
+        internal readonly WarshipPlan Plan=>WarshipPlan.Get(Code);
         internal void Commission(int slot,int code)
         {
             HullIndex=slot/2;
@@ -125,29 +126,38 @@ namespace PirateGame.Shipwright
             return new Vector2(Mathf.Sin(a), Mathf.Cos(a));
         }
 
-        internal Vector3 Centre(float time)
+        internal readonly Vector3 Centre(float time)
         {
+            if(Speed==0) return new Vector3(Position.x,0,Position.y);
             float dt = Mathf.Min(time, FounderedAt) - SampleTime;
             var p = Position + Forward(Heading + .5f * TurnRate * dt) * (Speed * dt);
             return new Vector3(p.x, 0, p.y);
         }
 
-        internal Pose At(float time)
+        internal readonly Pose At(float time) => Attitude(time,true);
+
+        // Port reserve is a non-negative translation along world up. The
+        // pitch, roll and centre line are identical before applying it.
+        internal readonly Pose Attitude(float time, bool reserve)
         {
             Vector3 centre = Centre(time);
             float heading = Heading + TurnRate * (Mathf.Min(time, FounderedAt) - SampleTime);
-            var yaw = Quaternion.Euler(0, heading, 0);
             var hull = HullWaterline.Patrol(this);
-            var wave = Ocean.Surface(centre, yaw, time, Speed, TurnRate, hull);
+            var wave = PatrolSwell.Surface(Code, centre, heading, time, Speed, TurnRate, hull);
             float water = WaterLevel;
             float sink = Mathf.Clamp01((time - FounderedAt) / SinkSeconds);
-            float drop = 1.48f * water + 33 * sink * sink;
+            float drop = 1.48f * water + hull.Plunge(sink, 33);
             float kick = Mathf.Max(0, time - LastHit);
             float roll = Heel * (water + Mathf.Sin(kick * 10) * Mathf.Exp(-kick * 3) * .58f);
             float list = Mathf.SmoothStep(0, 1, sink);
             var rotation = Quaternion.Euler(wave.y + Trim * water + 23 * list, heading,
                 wave.z + roll + (Heel < 0 ? -38 : 38) * list);
             float freeboard = Ocean.Level - hull.Level;
+            // The wake pass fits the silhouette to the wave. The lower
+            // battery still needs the same reserve buoyancy as a crew ship.
+            // Let deliberate flooding and the final plunge take it away.
+            if(reserve && Plan is WarshipPlan plan && sink==0)
+                freeboard+=plan.Support.Lift(centre+Vector3.up*(wave.x+freeboard),rotation,time)*Mathf.Clamp01(1-water);
             return new Pose(centre + Vector3.up * (wave.x - drop + freeboard), rotation);
         }
     }

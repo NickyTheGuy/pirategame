@@ -52,6 +52,7 @@ namespace PirateGame
         }
 
         float watchPull;
+        bool atRest;
         internal void PresentWatch(float phase,float age)
         {
             watchPull=Ease(age,0,.023f)*(1-Ease(age,.11f,.245f));
@@ -59,6 +60,12 @@ namespace PirateGame
             else if(phase>0) issue.Reload(phase);
             else if(age<DeckSession.ReloadTime(shown)) issue.Shot(1);
             else issue.Ready();
+            // Both targets and the rod inherit the stock. Once back at rest
+            // they already follow it. Resample during any animation, including
+            // the first frame after a shot or a cancelled drill.
+            bool idle=phase<=0 && age>=DeckSession.ReloadTime(shown);
+            if(idle && atRest) return;
+            atRest=idle;
             Reload(phase,usingRight,0);
             // Roll with the actual loading hand even when the body turns mid-stroke.
             movingRod.SetPositionAndRotation(rammer.position,rammer.rotation*rodBasis);

@@ -58,7 +58,7 @@ namespace PirateGame.Shipwright
         public Gun[] guns;
 #pragma warning restore 0649
         internal Vector2[] sections;
-        internal Deck waist;
+        internal Deck waist, quarter;
         internal int firstRifle;
         internal Vector3[] working;
 
@@ -197,18 +197,20 @@ namespace PirateGame.Shipwright
         internal float Rise => Ocean.Level-water;
         internal FleetSupport Support {get;private set;}
         internal float Span => Mathf.Max(2.2f,(Rise-Boarding.RailHeight)*1.65f+.65f);
+        internal const int Capacity=20;
         static WarshipPlan[] library;
         internal static WarshipPlan Get(int id)
         {
             if(id<4) return null;
             if(library==null)
             {
-                library=new WarshipPlan[20];
+                library=new WarshipPlan[Capacity];
                 foreach(var p in JsonUtility.FromJson<Book>(Resources.Load<TextAsset>("Warships/Plans").text).plans)
                 {
                     library[p.code]=p;
                     p.Support=new FleetSupport(p);
                     p.waist=Array.Find(p.decks,d=>d.id==1);
+                    p.quarter=Array.Find(p.decks,d=>d.id==2);
                     foreach(var deck in p.decks)deck.IndexBoxes();
                     p.PlaceCrossings();
                     p.PlaceGunners();
@@ -225,7 +227,7 @@ namespace PirateGame.Shipwright
 
         // Follow the nearest continuous floor. Repeated flights go down at
         // the same longitudinal position, so never choose by x/z alone.
-        internal bool Floor(Vector3 at,out float y,bool avoid=true,uint broken=0)
+        internal bool Floor(Vector3 at,out float y,bool avoid=true,uint broken=0,Vector3 plumb=default)
         {
             float gap=1.14f;
             y=0;
@@ -234,7 +236,10 @@ namespace PirateGame.Shipwright
                 Mathf.Abs(at.x)<Rail+.36f && Mathf.Abs(at.x)>Rail-1.4f) return true;
             foreach(var s in stairs)
             {
-                if(Mathf.Abs(at.x-s.x)>.66f || (at.z-s.start)*(at.z-s.end)>0) continue;
+                // The weather decks end .14 m inside the hull. A flight
+                // beginning at the edge needs to meet that inset too.
+                if(Mathf.Abs(at.x-s.x)>.66f || (at.z-s.start)*(at.z-s.end)>0 &&
+                    (s.top<=0 || Mathf.Abs(at.z-s.start)>.16f)) continue;
                 float level=s.Height(at.z);
                 float delta=Mathf.Abs(at.y-level);
                 if(delta<.44f){y=level;return true;}
@@ -243,14 +248,18 @@ namespace PirateGame.Shipwright
             foreach(var d in decks)
             {
                 float dist=Mathf.Abs(at.y-d.y);
-                if(dist>=gap || at.z<d.start+.14f || at.z>d.end-.14f || Mathf.Abs(at.x)>d.Rail(at.z)-.29f) continue;
+                if(dist>=gap) continue;
+                // A sailor may be in the air on a deck pitched relative to
+                // their ship. Test the footprint where they would land.
+                var p=at+plumb*(d.y-at.y);
+                if(p.z<d.start+.14f || p.z>d.end-.14f || Mathf.Abs(p.x)>d.Rail(p.z)-.29f) continue;
                 bool blocked=false;
-                if(avoid) foreach(var box in d.Nearby(at.z))
-                    if(Mathf.Abs(at.x-box.x)<box.w*.5f+.06f && Mathf.Abs(at.z-box.z)<box.l*.5f+.06f)
+                if(avoid) foreach(var box in d.Nearby(p.z))
+                    if(Mathf.Abs(p.x-box.x)<box.w*.5f+.06f && Mathf.Abs(p.z-box.z)<box.l*.5f+.06f)
                     {blocked=true;break;}
                 if(blocked) continue;
                 foreach(var s in stairs)
-                    if(Mathf.Abs(at.x-s.x)<.65f && d.y==s.top && (at.z-s.start)*(at.z-s.end)<0)
+                    if(Mathf.Abs(p.x-s.x)<.65f && d.y==s.top && (p.z-s.start)*(p.z-s.end)<0)
                         blocked=true;
                 if(blocked) continue;
                 y=d.y;

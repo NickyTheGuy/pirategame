@@ -16,11 +16,16 @@ Shader "PirateGame/Flintlock"
         Pass
         {
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shipwright/HandSkin.hlsl"
+            #include "../Volley.hlsl"
             TEXTURE2D(_Grain);
             SAMPLER(sampler_Grain);
             TEXTURE2D(_Hands);
@@ -37,19 +42,36 @@ Shader "PirateGame/Flintlock"
             float4 _RodCentre, _RodAxis, _UpperRotation;
             float3 _Pose;
             CBUFFER_END
-            struct Output { float4 clip:SV_POSITION; float4 color:COLOR; float2 uv:TEXCOORD0; float3 normal:TEXCOORD1; float3 eye:TEXCOORD2; };
+            struct Output { float4 clip:SV_POSITION; float4 color:COLOR; float2 uv:TEXCOORD0; float3 normal:TEXCOORD1; float3 eye:TEXCOORD2; float2 grind:TEXCOORD3; };
             float3 Turn(float3 v,float4 q)
             {
                 float3 t=2*cross(q.xyz,v);
                 return v+q.w*t+cross(q.xyz,t);
             }
-            Output Vert(float3 pos:POSITION,float3 normal:NORMAL,float4 color:COLOR,float2 uv:TEXCOORD0,float4 weight:TEXCOORD1,
-                float3 reach:TEXCOORD2,float3 reachN:TEXCOORD3,float3 pinch:TEXCOORD4,float3 pinchN:TEXCOORD5,
-                float3 grip:TEXCOORD6,float3 gripN:TEXCOORD7)
+            struct Input
             {
+                float3 pos:POSITION;
+                float3 normal:NORMAL;
+                float4 color:COLOR;
+                float2 uv:TEXCOORD0;
+                float4 weight:TEXCOORD1;
+                float3 reach:TEXCOORD2;
+                float3 reachN:TEXCOORD3;
+                float3 pinch:TEXCOORD4;
+                float3 pinchN:TEXCOORD5;
+                float3 grip:TEXCOORD6;
+                float3 gripN:TEXCOORD7;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            Output Vert(Input i)
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
                 Output o;
-                pos+=reach*_Pose.x+pinch*_Pose.y+grip*_Pose.z;
-                normal+=(reachN-normal)*_Pose.x+(pinchN-normal)*_Pose.y+(gripN-normal)*_Pose.z;
+                float3 pos=i.pos,normal=i.normal;
+                float4 weight=i.weight,color=i.color;
+                float2 uv=i.uv;
+                pos+=i.reach*_Pose.x+i.pinch*_Pose.y+i.grip*_Pose.z;
+                normal+=(i.reachN-normal)*_Pose.x+(i.pinchN-normal)*_Pose.y+(i.gripN-normal)*_Pose.z;
                 float3 p=TransformObjectToWorld(pos);
                 float3 n=TransformObjectToWorldNormal(normal);
                 if(color.a>.14 && color.a<.2 && weight.x>0 && _Pull.w>0)
@@ -126,6 +148,10 @@ Shader "PirateGame/Flintlock"
                         color.rgb*=1-bunch*(.06+.06*cos(crease));
                     }
                 }
+                // Issue weapons run along the X axis in the source file.
+                // Naval weapons use the grip frame (Z forward).
+                float axial=_Blade>0 ? abs(pos.x) : pos.z;
+                o.grind=float2(axial,pos.y+(_Blade>0 ? pos.z : pos.x)*.31);
                 o.normal=n;
                 o.eye=GetCameraPositionWS()-p;
                 o.color=color;
@@ -148,10 +174,19 @@ Shader "PirateGame/Flintlock"
                 #endif
                 return o;
             }
+            float Scuff(float2 p)
+            {
+                float2 cell=floor(p);
+                float3 z=frac(cell.xyx*float3(.1015,.0931,.1731));
+                z+=dot(z,z.zyx+13.71);
+                return frac((z.x+z.y)*z.z);
+            }
             half4 Frag(Output i):SV_Target
             {
                 half3 n=normalize(i.normal),v=normalize(i.eye),r=reflect(-v,n);
-                Light sun=GetMainLight();
+                float3 world=GetCameraPositionWS()-i.eye;
+                Light sun=GetMainLight(TransformWorldToShadowCoord(world));
+                sun.shadowAttenuation*=PowderSun(world);
                 half metal=step(.78,i.color.a);
                 half wood=step(.25,i.color.a)-metal;
                 half3 paint=i.color.rgb*lerp(1,SAMPLE_TEXTURE2D(_Grain,sampler_Grain,i.uv).rgb,wood);
@@ -165,25 +200,44 @@ Shader "PirateGame/Flintlock"
                     float2 cell=i.color.a<.084 ? float2(0,0) : float2(3,0);
                     paint*=SAMPLE_TEXTURE2D(_Weave,sampler_Weave,(cell+i.uv)*.25).rgb*1.32;
                 }
-                half light=saturate(dot(n,sun.direction)*.62+.38);
-                half3 sky=lerp(half3(.35,.24,.16),half3(.48,.67,.87),saturate(r.y+.45));
-                half rim=pow(1-saturate(dot(n,v)),4);
-                half band=exp2(-32*(r.y-.35)*(r.y-.35));
-                half spec=pow(saturate(dot(r,sun.direction)),36);
-                half3 ambient=lerp(half3(.18,.13,.11),half3(.39,.45,.55),n.y*.5+.5);
-                half3 diffuse=paint*(ambient+sun.color*(.53*light));
-                half3 reflectance=sky+half3(1,.9,.75)*(band*1.3+spec*2);
-                half3 c=lerp(diffuse,.32*diffuse+paint*reflectance,metal);
-                c+=wood*(spec*.15+.016*band)+(.022+.10*metal+.03*wood)*rim;
-                if(_Blade>0 && metal>0 && i.uv.x>.059 && paint.b>=paint.r*.86 && paint.g>.21)
+                half ndl=dot(n,sun.direction);
+                half light=saturate(ndl*.72h+.28h)*sun.shadowAttenuation;
+                half edge=1-saturate(dot(n,v));
+                half rim=edge*edge*edge*edge;
+                half gleam=saturate(dot(r,sun.direction));
+                half3 ambient=lerp(half3(.142,.096,.074),half3(.37,.45,.54),n.y*.5h+.5h);
+                half3 diffuse=paint*(ambient+sun.color*(.62h*light));
+                half3 c=diffuse+wood*pow(gleam,36)*.16h*light+(.016h+.034h*wood)*rim;
+                if(metal>0)
                 {
-                    // Keep the flat cool against timber. A short reflection
-                    // travels along the bevel as the wrist rolls in the sun.
-                    half glint=saturate(1-abs(r.y+.93*i.uv.x-.67)*4.2);
-                    half3 flat=c*half3(.39,.52,.67)+half3(.024,.044,.064);
-                    half3 edge=half3(.66,.82,.97)+.30*c+glint*glint*half3(.94,.82,.61);
-                    c=lerp(flat,edge,i.uv.y);
+                    // Scratches follow the grinding wheel. Fade subpixel
+                    // grooves before they can sparkle at boarding distance.
+                    float2 q=i.grind*float2(58,1470);
+                    float2 pixel=fwidth(q);
+                    float macro=(Scuff(q*float2(.46,.102))-.5)*saturate(1-pixel.y*.073);
+                    float polish=(Scuff(q)-.5)*saturate(1-pixel.y*.64);
+                    float fine=.6*macro+.4*polish;
+                    float h=r.y+.068*fine+.019*sin(i.grind.x*62);
+                    half3 sea=lerp(half3(.077,.045,.028),half3(.126,.24,.264),smoothstep(-.75,-.22,h));
+                    half3 sky=lerp(half3(1.22,1.17,1.04),half3(.25,.51,.87),smoothstep(.06,.84,h));
+                    half3 reflection=lerp(sea,sky,smoothstep(-.06,.096,h));
+                    half sunStrip=saturate(1-abs(h-.14)*14);
+                    half spec=pow(gleam,86)*sun.shadowAttenuation;
+                    half3 sunshine=half3(1.28,1.075,.83)*(sunStrip*sunStrip*.77h+spec*4.21h);
+                    half3 alloy=paint*(1+.44*fine);
+                    c=alloy*(.113h+reflection*(.68h+.32h*sun.shadowAttenuation)+sunshine)+.13h*diffuse;
+                    c+=rim*half3(.32,.36,.42);
+                    if(_Blade>0 && i.uv.x>.059 && paint.b>=paint.r*.86 && paint.g>.21)
+                    {
+                        // A narrow line of daylight runs to the tip, with
+                        // the fuller reflecting the deck and the passing sea.
+                        half glint=saturate(1-abs(h+.89*i.uv.x-.67)*7.5);
+                        half3 flat=.79h*c+half3(.029,.042,.056);
+                        half3 bevel=half3(.28,.33,.37)+.78h*c+glint*glint*half3(1.45,1.31,.99);
+                        c=lerp(flat,bevel,i.uv.y);
+                    }
                 }
+                c+=DeckSpill(world,n,paint);
                 return half4(c,1);
             }
             ENDHLSL

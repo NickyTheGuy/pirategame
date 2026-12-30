@@ -26,6 +26,7 @@ namespace PirateGame
         {
             internal readonly short[] Bottom = new short[Width*Height];
             internal readonly byte[] Depths = new byte[Width*Height];
+            internal readonly System.Collections.Generic.List<Grove> Trees = new();
             internal readonly System.Collections.Generic.List<(int x, int z, Vector3[] vertices, Vector3[] normals, int[] faces)> Patches = new();
         }
 
@@ -50,9 +51,12 @@ namespace PirateGame
             }
             var banks = new Banks();
             System.Buffer.BlockCopy(bytes,0,banks.Bottom,0,bytes.Length);
-            for(int i=0;i<banks.Bottom.Length;i++) banks.Depths[i]=(byte)Mathf.Clamp(-banks.Bottom[i]/2,0,255);
+            // Preserve five metres above the wet line so bilinear filtering
+            // reaches the actual shoreline. Reef shading saturates below 34m.
+            for(int i=0;i<banks.Bottom.Length;i++) banks.Depths[i]=(byte)Mathf.Clamp(25-banks.Bottom[i]/2,0,255);
             for(int z=0;z<Height-1;z+=Patch)
             for(int x=0;x<Width-1;x+=Patch) BuildPatch(banks,x,z);
+            GrowCoast(banks);
             return banks;
         }
 
@@ -70,9 +74,13 @@ namespace PirateGame
                 coast.SetTexture("_"+layer,Resources.Load<Texture2D>("Windward"+layer));
             land=new GameObject("Windward Banks VII").transform;
             land.SetParent(transform,false);
-            foreach (var patch in banks.Patches)
-                InstallPatch(patch.x,patch.z,patch.vertices,patch.normals,patch.faces);
-            Debug.Log($"Windward ready: {meshes.Count} coastal patches, starting depth {-Floor(Start):F1} m");
+            for(int i=0;i<banks.Patches.Count;i++)
+            {
+                var patch=banks.Patches[i];
+                InstallPatch(patch.x,patch.z,patch.vertices,patch.normals,patch.faces,i);
+            }
+            Plant(banks);
+            Debug.Log($"Windward ready: {banks.Patches.Count} coastal patches, starting depth {-Floor(Start):F1} m");
         }
 
         static float HeightAt(short[] depths,int x,int z) => depths[(Height-1-z)*Width+x]*.1f;
@@ -104,10 +112,14 @@ namespace PirateGame
             banks.Patches.Add((x,z,vertices,normals,faces));
         }
 
-        void InstallPatch(int x,int z,Vector3[] vertices,Vector3[] normals,int[] faces)
+        void InstallPatch(int x,int z,Vector3[] vertices,Vector3[] normals,int[] faces,int slice)
         {
             var mesh=new Mesh{name=$"Bank {x},{z}",vertices=vertices,triangles=faces};
             mesh.normals=normals;
+            var atlas=new Vector3[vertices.Length];
+            for(int i=0;i<vertices.Length;i++)
+                atlas[i]=new Vector3((vertices[i].x-x*Spacing)/TileMetres,(vertices[i].z-z*Spacing)/TileMetres,slice);
+            mesh.SetUVs(0,atlas);
             mesh.UploadMeshData(true);
             meshes.Add(mesh);
             var patch=new GameObject(mesh.name);
@@ -180,6 +192,8 @@ namespace PirateGame
         {
             foreach(var mesh in meshes)Destroy(mesh);
             if (groveInk) Destroy(groveInk);
+            Destroy(foliage);
+            Destroy(shade);
             Destroy(sounding);
             Destroy(coast);
         }

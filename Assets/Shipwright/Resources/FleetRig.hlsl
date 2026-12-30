@@ -2,50 +2,250 @@
 // flag simulations supply the transforms. Colour and fabric UVs stay intact.
 CBUFFER_START(UnityPerMaterial)
     float _Distant, _Hoist;
+    float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
     float4 _MainCloth, _ForeCloth;
     float4 _MainCuts[4], _ForeCuts[4];
+    float4 _Sheets; // hit counts and release times in voyage seconds
+    float _StrikeCount;
     float4 _Streamers[585];
-    float4 _Ports[100], _Angles[100];
+    float4 _Ports[100], _Angles[100], _Trucks[100];
     float _Foot[16];
 CBUFFER_END
 
-// Colour only the last few fibres on the surviving side of a cut.
-// All passes retain the same spherical clip, including the depth pass.
-half4 RigCloth(float layer, float3 rest)
+// Keep the shape in unreefed coordinates. The same edge is used by the
+// colour and depth passes, the shadow caster and TornCanvas.Clear.
+float ClothRim(float3 d,float4 cut)
+{
+    float s=d.x+.79*d.z+.17*d.y;
+    float4 seam=float4(s*1.73+cut.y,s*5.37+cut.z,s*16.8,d.y*3.9+cut.x);
+    float split=dot(abs(frac(seam)-.5)*4-1,float4(.22,.115,.062,.11));
+    return dot(d,d)-.24*d.y*d.y+.12*abs(d.y*s)-split-cut.w;
+}
+
+float4 _CanvasWind; // voyage seconds, strength, direction in sea space
+
+// A final blow parts the head seam. Long panels tear away at slightly
+// different times, leaving short loose ends tied to the yard.
+float FallTime(bool fore)
+{
+    return max(0,_CanvasWind.x-(fore ? _Sheets.w : _Sheets.z));
+}
+
+half4 RigCloth(float layer, float3 rest, float2 uv)
 {
     if(layer<63) return 1;
     bool fore=layer>=127;
     half4 tint=fore ? _ForeCloth : _MainCloth;
     clip(tint.a-.5);
+    float count=fore ? _Sheets.y : _Sheets.x;
+    UNITY_BRANCH if(count<=0) return tint;
+    UNITY_BRANCH if(count>3)
+    {
+        float age=FallTime(fore);
+        float warp=uv.x*17.2+rest.z*.052;
+        float strip=floor(warp);
+        float seed=frac(strip*.732+frac(strip*.279)*3.41);
+        float taper=abs(frac(warp)-.5)*2;
+        float fray=abs(frac(warp*4.9+rest.y*.27)-.5);
+        float fringe=.012+seed*seed*.145-.067*taper*taper+.032*fray;
+        float depth=1-uv.y;
+        float shear=depth-fringe;
+        float gone=age*.92+.18*taper+.16*fray+.09*depth;
+        // A widening split just below the stay opens before the loose
+        // sections drop out of sight. Preserve the silhouette in shadows.
+        if(shear>0)
+        {
+            clip(shear-saturate(age*2.28)*(.085+.076*seed));
+            clip(.55+.52*seed+.31*depth-gone);
+            clip(1-saturate(age*1.45)*(.17*fray+.07*seed)-taper);
+        }
+        tint.rgb*=1-.46*saturate(1-abs(shear)*95);
+    }
     float closest=1;
     [unroll] for(int i=0;i<4;i++)
     {
         float4 cut=fore ? _ForeCuts[i] : _MainCuts[i];
         float3 d=rest-cut.xyz;
-        float rim=dot(d,d)-cut.w;
-        clip(rim);
-        if(cut.w>0) closest=min(closest,rim);
+        UNITY_BRANCH if(cut.w>0 && dot(d,d)<cut.w*2.4)
+            closest=min(closest,ClothRim(d,cut));
     }
-    tint.rgb *= 1 - half3(.68h,.81h,.90h)*saturate(1-closest*2.7);
+    clip(closest);
+    if(closest<.68)
+    {
+        float crossing=rest.x+.79*rest.z+.17*rest.y;
+        float fibre=abs(frac(crossing*43)*2-1);
+        float thread=abs(frac(rest.y*56)*2-1);
+        float soot=saturate(1-closest*(1.97+1.51*fibre+.85*thread));
+        tint.rgb *= 1-half3(.73h,.85h,.93h)*soot;
+        tint.rgb += half3(.73h,.57h,.31h)*saturate(1-closest*12)*smoothstep(.38,.9,fibre);
+        tint.rgb *= 1-.31*saturate(1-closest*3)*smoothstep(.84,1,thread);
+    }
     return tint;
 }
 
-float3 RigVertex(float3 p, float4 tag)
+// A link and its neighbours lie in one two-metre cell of the hull.
+// Only stationary timber uses this look-up. Each row stores two samples
+// of the torn edge from BrokenTimber, in metres along the plank.
+TEXTURE2D(_TimberCuts);
+float4 CutTex(int index)
+{
+    return LOAD_TEXTURE2D(_TimberCuts, int2(index&63,index>>6));
+}
+
+half3 StrikeWood(half3 wood,float3 p,bool shade)
+{
+    int station=clamp((int)floor(p.z*.5)+16,0,31);
+    int height=clamp((int)floor(p.y*.5)+7,0,11);
+    int cell=station+32*(height+(p.x<0 ? 0 : 12));
+    int link=(int)CutTex(cell).x;
+    UNITY_LOOP while(link!=0)
+    {
+        int2 refCut=(int2)CutTex(link).xy;
+        link=refCut.y;
+        int i=refCut.x;
+        float4 hit=CutTex(i);
+        float3 d=p-hit.xyz;
+        if(dot(d,d)>4.8) continue;
+        float4 axis=CutTex(i+1);
+        float depth=abs(dot(d.xz,axis.xy));
+        float along=dot(d.xz,float2(axis.y,-axis.x));
+        float through=hit.w>2 ? .74 : .62;
+        if(depth>through+.05 || abs(along)>1.29) continue;
+        float y=(d.y-axis.z)*axis.w;
+        float t=clamp(y,0,15.9999);
+        int step=(int)t;
+        float4 ab=CutTex(i+2+(step>>1));
+        float2 rim=(step&1) ? lerp(ab.zw,CutTex(i+3+(step>>1)).xy,frac(t)) : lerp(ab.xy,ab.zw,frac(t));
+        float outside=max(rim.x-along,along-rim.y);
+        float end=max(0,max(-y,y-16))/axis.w;
+        float edge=outside+end;
+        if(hit.w>=2 && y>0 && y<16 && depth<through) clip(outside);
+        if(!shade || end>.33 || edge>.58) continue;
+
+        float ash=sin(137*d.y+1.7*along)*sin(89*d.y-7*along);
+        float fibre=sin(211*d.y+9*along+5*i)+.61*sin(133*d.y-11*along);
+        float grey=1-smoothstep(.025,.51,edge+.07*ash);
+        if(hit.w<0)
+        {
+            wood*=1-.38*grey;
+            continue;
+        }
+        float split=abs(d.y+.019*sin(along*6+4*i)+.009*ash)+.087*abs(along);
+        float tear=min(edge+.053*fibre,split+.07*abs(along));
+        float coal=(1-smoothstep(-.02,.17,tear))*(1-smoothstep(.47,.68,depth));
+        float saw=(1-smoothstep(.004,.112,tear+.026*ash))*(1-smoothstep(.65,1.21,abs(along)));
+        float raw=saturate(.43+.31*fibre+.19*ash);
+        half3 oak=lerp(half3(.153,.051,.015),half3(.91,.49,.179),raw);
+        wood=lerp(wood*(1-.26*grey-.5*coal),oak,saw);
+        if(hit.w<2)
+        {
+            float cavity=1-smoothstep(-.051,.026,edge+.018*ash);
+            wood=lerp(wood,half3(.011,.005,.003),cavity*saturate(.87+.11*raw));
+        }
+    }
+    return wood;
+}
+
+// Recover a round normal on the cast barrels without adding vertices to
+// every naval battery. Keep the slope of each tapered section and the flat
+// faces of the raised rings. The axle, trucks and carriage keep their facets.
+void TurnedIron(float3 world, int index, inout float3 n, inout half3 colour)
+{
+    float4 port=_Ports[index];
+    float4 pose=_Angles[index];
+    float2 axis=float2(port.w,1-abs(port.w));
+    float s,c;
+    sincos(pose.x,s,c);
+    float2 forward=axis*c+float2(axis.y,-axis.x)*s;
+    sincos(pose.y+.06981317,s,c); // four degrees already in the source
+    float3 bore=float3(forward.x*c,s,forward.y*c);
+    float3 p=TransformWorldToObject(world)-port.xyz;
+    p.xz+=forward*pose.z;
+    float along=dot(bore,p);
+    float3 radial=p-along*bore;
+    float radius=max(.0001,length(radial));
+    radial/=radius;
+    float3 face=TransformWorldToObjectDir(n);
+    float projection=dot(face,radial);
+    float slope=dot(face,bore);
+    float flank=smoothstep(.74,.94,abs(projection));
+    float3 roundNormal=radial*sign(projection)*sqrt(saturate(1-slope*slope))+bore*slope;
+    n=TransformObjectToWorldDir(lerp(face,roundNormal,.96*flank));
+    // Powder darkens the bore and the flare of the muzzle. The shoulder
+    // either side of each band is rubbed bright during loading.
+    float t=along/max(.1,pose.w);
+    float ring=min(abs(t-.924),min(abs(t-.215),abs(t+.211)));
+    float soot=smoothstep(.84,1.06,t)*(1-smoothstep(.11,.21,radius/max(.1,pose.w)));
+    colour*=1-.82*soot;
+    colour+=half3(.058,.047,.029)*(1-smoothstep(.037,.058,ring))*flank;
+}
+
+float3 CanvasVertex(float3 p, float2 uv, float layer, float foot, float hoist)
+{
+    bool fore=layer>=127;
+    float count=fore ? _Sheets.y : _Sheets.x;
+    float3 rest=p;
+    p.y=lerp(foot,p.y,hoist);
+    float2 inside=saturate(uv*(1-uv)*4);
+    float gust=_CanvasWind.x*(1.64+_CanvasWind.y*1.3);
+    float phase=gust+.48*p.y+.24*p.z;
+    float pull=inside.x*inside.y*hoist*(1-_Distant);
+    float breath=.079*sin(phase)+.029*sin(phase*2.47+uv.x*13.2);
+    float3 air=TransformWorldToObjectDir(float3(_CanvasWind.z,0,_CanvasWind.w),false);
+    p+=pull*(.36+_CanvasWind.y)*breath*(.65*air+float3(.15,0,.75));
+    UNITY_BRANCH if(count>0)
+    {
+        float slack=0;
+        [unroll] for(int i=0;i<4;i++)
+        {
+            float4 cut=fore ? _ForeCuts[i] : _MainCuts[i];
+            float3 d=rest-cut.xyz;
+            if(cut.w>0) slack=max(slack,saturate(1-.154*dot(d,d)));
+        }
+        float slap=sin(phase*3.61+uv.x*17.1+uv.y*11.4);
+        float edge=saturate(2.8*inside.x)*saturate(2.8*inside.y);
+        p+=edge*slack*hoist*((.086+.14*slap)*air+float3(.058*slap,-.095+.045*slap,.076*slap));
+        UNITY_BRANCH if(count>3)
+        {
+            float elapsed=FallTime(fore);
+            float delay=.13*(1+sin(uv.x*14+p.z*.58));
+            float age=clamp(elapsed-delay,0,1.6);
+            float depth=1-uv.y;
+            float loose=smoothstep(.113,.33,depth)*hoist;
+            // Release pressure first. Only the loose portion follows the
+            // arc, with a curl travelling down each strip as it falls.
+            float fall=age*age*(1-.28*age);
+            float fold=sin(uv.x*22+4*depth+phase*1.6);
+            float drape=loose*saturate(9*elapsed);
+            p+=drape*(air*(.38+age*.86+.39*fold)+
+                float3(.16*fold,-3.48*fall-.14*slap,.31*fold));
+        }
+    }
+    return p;
+}
+
+float3 RigVertex(float3 p, float4 tag, float2 uv, float layer)
 {
     int part = (int)round(tag.x * 255);
-    if (part == 0) return p;
+    // Commissioned sails use the fixed rig, the player's yards can reef.
+    if(part==148 || (part==0 && layer<63)) return p;
+    UNITY_BRANCH if(layer>=63 && part<200)
+    {
+        float foot=_Foot[clamp(part-150,0,15)];
+        return CanvasVertex(p,uv,layer,foot,part>=150 ? _Hoist : 1);
+    }
     if (part >= 200)
     {
-        float2 uv = tag.zw * float2(12,4);
-        int2 cell = min(int2(uv),int2(11,3));
+        float2 flagUV = tag.zw * float2(12,4);
+        int2 cell = min(int2(flagUV),int2(11,3));
         int i = (part-200)*65+cell.y*13+cell.x;
-        float2 f = uv-cell;
+        float2 f = flagUV-cell;
         return p + lerp(lerp(_Streamers[i],_Streamers[i+1],f.x),
                         lerp(_Streamers[i+13],_Streamers[i+14],f.x),f.y).xyz;
     }
     if (part >= 150)
     {
-        p.y = lerp(_Foot[part-150],p.y,_Hoist);
+        p.y=lerp(_Foot[part-150],p.y,_Hoist);
         return p;
     }
     float4 pose = _Angles[part-1];
@@ -61,7 +261,17 @@ float3 RigVertex(float3 p, float4 tag)
     // FleetRig.py assigns the same weight to all six corners of a
     // rope section. Keep the terminal rings rigid at either end.
     float section = round(tag.z * 255);
-    if (group == 1 || group == 4)
+    if (group == 5 || group == 6)
+    {
+        // Groups 5 and 6 are the fore and after trucks. Rotate around
+        // the two axle centres from GunLoading before moving the bed.
+        float2 pivotYZ = float2(-.606,group==5 ? .285 : -.556)*pose.w;
+        float2 wheel = float2(d.y,travel)-pivotYZ;
+        float2 spin = _Trucks[part-1].xy;
+        d.y = pivotYZ.x+dot(wheel,float2(spin.x,-spin.y));
+        travel = pivotYZ.y+dot(wheel,spin.yx);
+    }
+    else if (group == 1 || group == 4)
     {
         float s,c;
         sincos(pose.y,s,c);
@@ -95,7 +305,8 @@ float3 RigVertex(float3 p, float4 tag)
         float guide = lerp(.405,.654,saturate(u*5)) + radius*hand;
         float bow = (.045+.135*slack)*arc;
         linePos.xz += hand*across*max(bow*size,guide*size-x);
-        linePos.y -= .136*size*slack*arc;
+        float2 snap = _Trucks[part-1].zw;
+        linePos.y += (lerp(snap.x,snap.y,u)-.136*slack)*size*arc;
     }
     else
     {

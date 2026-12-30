@@ -86,6 +86,10 @@ namespace PirateGame.Shipwright
             eyes = Camera.main;
             var view = session.GetComponent<DeckView>();
             planks = new PlankDamage(view.Ship,view.Finish);
+            // Generate ripple pixels and repair sounds during loading. Keep
+            // the hold asleep until the first hit, including on a new voyage.
+            CreateEffects();
+            hold.gameObject.SetActive(false);
         }
 
         void CreateEffects()
@@ -137,23 +141,24 @@ namespace PirateGame.Shipwright
                 voyage = Hull;
                 lost = false;
                 previousWater = clock = 0;
-                if (hold) hold.gameObject.SetActive(true);
+                water.ResetHold(deck.Vessel);
+                hold.gameObject.SetActive(false);
             }
             if (Hull.Lost && !lost)
             {
                 lost = true;
                 deck.RefreshCursor();
             }
-            if (!hold && Hull.Integrity == 100 && Hull.Water == 0) return;
-            if (!hold) CreateEffects();
+            if (!hold.gameObject.activeSelf)
+            {
+                if (Hull.Integrity == 100 && Hull.Water == 0) return;
+                hold.gameObject.SetActive(true);
+            }
             bool quiet = deck.InMenu || deck.Shipyard.IsOpen || Hull.Lost;
             if (!quiet) clock += Time.deltaTime;
             if (Hull.Water < previousWater && !quiet) bucket.PlayOneShot(kit.Splash,.8f);
             previousWater = Hull.Water;
-            water.transform.localScale=deck.OnJackal ? Vector3.one :
-                new Vector3(deck.Vessel.beam/6.3f,1,deck.Vessel.length/22);
-            water.transform.localPosition=deck.OnJackal ? Vector3.zero : Vector3.down*.17f;
-            water.Show(Hull.Water / HullDamage.Capacity,clock);
+            water.Show(Hull.Water / HullDamage.Capacity,clock,deck.Sea.Rotation,deck.Vessel);
             if (Hull.Leaks > 0) GeometryUtility.CalculateFrustumPlanes(eyes,frustum);
             float patch = 0;
             foreach (var cut in Hull.Cuts)
@@ -171,6 +176,7 @@ namespace PirateGame.Shipwright
                 float work = section.RepairIndex == cut.Index ? section.Progress : 0;
                 breaches[cut.Index].Show(cut,work,clock,quiet,water,frustum);
             }
+            water.Spread();
             tools.Animate(quiet ? 0 : patch,quiet ? 0 : Stroke);
         }
 

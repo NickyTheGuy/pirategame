@@ -9,12 +9,28 @@ namespace PirateGame.Gunnery
 {
     // Each pair shares a stationary copy of its tier's FBX in its own physics scene.
     // Move the shot into target space instead of teleporting colliders on every preview sample.
-    internal sealed partial class PatrolRange : ILiveShotTarget
+    internal sealed partial class PatrolRange : ILiveShotTarget, ICanvasGaps
     {
         internal const float Radius = .1075f;
         internal readonly PatrolBrig[] Brigs = new PatrolBrig[PatrolBrig.Count];
         internal readonly Inventory[] Stores = new Inventory[PatrolBrig.Count];
         readonly HullDamage[] hulls = new HullDamage[PatrolBrig.Count];
+        // A reliable delta may arrive before the first pose of a replacement.
+        // Hold it until both commission and generation agree. The authority
+        // always uses the actual damage model, never a received copy.
+        readonly (int Code,int Life,HullDamage Hull)[] copies=new (int,int,HullDamage)[PatrolBrig.Count];
+        internal HullDamage Timber(int i)
+        {
+            ref var c=ref copies[i];
+            return c.Hull!=null && c.Life==Brigs[i].Generation && c.Code==Brigs[i].Code ? c.Hull : hulls[i];
+        }
+
+        internal HullDamage ReplicateTimber(int slot,int code,int life,bool reset)
+        {
+            ref var c=ref copies[slot];
+            if(reset) c=(code,life,new HullDamage());
+            return c.Code==code && c.Life==life ? c.Hull : null;
+        }
         ulong impactId;
         bool mooredDrill;
         // Set before Reset so the new session spawns the correct berths.
@@ -239,6 +255,7 @@ namespace PirateGame.Gunnery
             underFire = false;
             for (int i = 0; i < Brigs.Length; i++)
             {
+                copies[i]=default;
                 hulls[i] = new HullDamage();
                 Brigs[i] = Spawn(i, 0);
                 Muster(i);
@@ -264,7 +281,7 @@ namespace PirateGame.Gunnery
                     if(warshipCloth[index,p]) warshipCloth[index,p].enabled=Brigs[index].Cloth(p).Health>0;
                 return;
             }
-            planks[index].Sync(Brigs[index]);
+            planks[index].Sync(Brigs[index],Timber(index));
             for (int panel = 0; panel < 6; panel++)
             {
                 if (Canvas(panel,index)==null) continue;
@@ -383,13 +400,13 @@ namespace PirateGame.Gunnery
                     point.y,normalPower,hit.AboveSea,n.x,n.y,n.z);
                 brig.SampleHull(damage, hit.Time);
                 brig.Scar(hit.Mark, hit.Time);
-                if(brig.Plan==null) planks[hit.Index].Sync(brig);
+                if(brig.Plan==null) planks[hit.Index].Sync(brig,damage);
             }
             if (hit.Kind != GunCycle.Impact.Canvas || !brig.Afloat(hit.Time)) return;
             if(brig.Plan!=null)
             {
                 var at=hit.Mark.Point;
-                Tear(hit.Index,hit.Panel,new Vector2((at.y+12)/127.5f,(at.z+64)/127.5f),hit.Time);
+                Tear(hit.Index,hit.Panel,default,hit.Time,TornCanvas.Pack(at));
                 return;
             }
 
@@ -425,12 +442,15 @@ namespace PirateGame.Gunnery
             return fitted;
         }
 
-        internal void Tear(int index,int panel,Vector2 uv,float time)
+        internal void Tear(int index,int panel,Vector2 uv,float time,uint point=0)
         {
             ref var ship=ref Brigs[index];
             var sail=ship.Cloth(panel);
             if(!ship.Afloat(time) || sail.Health==0) return;
-            sail.Tear(panel,uv);
+            if(ship.Plan!=null && point==0)
+                point=TornCanvas.Pack(new Vector3(0,uv.x*127.5f-12,uv.y*127.5f-64));
+            if(point==0) sail.Tear(panel,uv);
+            else sail.Tear(point);
             ship.SetCloth(panel,sail);
             if(sail.Health==0 && WorkingSail(index,panel))
                 repairs[index,panel]=new SailRepair { ReadyAt=time+RepairDelaySeconds };
@@ -620,14 +640,25 @@ namespace PirateGame.Gunnery
         // One synchronous gunnery pass may try several trajectories. Sailors
         // stay put during that pass, but hulls and crouches vary with time.
         // Live shots always use the uncached path.
-        sealed class Preview : IShotTarget
+        internal sealed class Preview : IShotTarget
         {
             readonly PatrolRange range;
             readonly Vector3[][] bodies = new Vector3[PatrolBrig.Count][];
             readonly Vector4[] limits = new Vector4[PatrolBrig.Count];
             const int Slots=512;
             struct Sample { internal int Search; internal float Time; internal Pose Pose; }
-            readonly Sample[][] samples=new Sample[PatrolBrig.Count][];
+            struct Frame
+            {
+                internal int Search;
+                internal float Time;
+                internal Vector3 Centre, Up;
+                internal Quaternion Inverse;
+                internal Vector3 Local(Vector3 point) => Inverse*(point-Centre);
+            }
+            readonly Frame[][] samples=new Frame[PatrolBrig.Count][];
+            readonly Frame[][] planes=new Frame[PatrolBrig.Count][];
+            readonly Bounds[] limits3D=new Bounds[PatrolBrig.Count];
+            readonly Sample[][] lead=new Sample[PatrolBrig.Count][];
             int search;
             int sampled;
 
@@ -638,29 +669,94 @@ namespace PirateGame.Gunnery
                 if(++search==int.MaxValue)
                 {
                     System.Array.Clear(samples,0,samples.Length);
+                    System.Array.Clear(planes,0,planes.Length);
+                    System.Array.Clear(lead,0,lead.Length);
                     search=1;
                 }
             }
 
-            internal Pose At(int slot,float time)
+            Frame Read(int slot,float time,bool reserve)
             {
-                // Most segments are 4 or 20 ms long. The bucket only selects
-                // a cache entry. A different time, even by one bit, is a miss.
-                var row=samples[slot]??=new Sample[Slots];
-                ref var s=ref row[Mathf.RoundToInt(time*250f)&(Slots-1)];
+                // Most segments are 4 or 20 ms long. Share the inverse frame
+                // between the end of one segment and the start of the next,
+                // as well as simultaneous shots. A bucket is never a time test.
+                var bank=reserve ? samples : planes;
+                var row=bank[slot]??=new Frame[Slots];
+                ref var s=ref row[Mathf.RoundToInt(time*250f) & (Slots-1)];
                 if(s.Search!=search || s.Time!=time)
                 {
-                    s.Pose=range.Brigs[slot].At(time);
+                    var pose=range.Brigs[slot].Attitude(time,reserve);
+                    s.Centre=pose.position;
+                    s.Inverse=Quaternion.Inverse(pose.rotation);
+                    if(!reserve) s.Up=s.Inverse*Vector3.up;
                     s.Time=time;
                     s.Search=search;
                 }
+                return s;
+            }
+            internal Vector3 Local(int slot,float time,Vector3 point) => Read(slot,time,true).Local(point);
+
+            // A single watch can try thousands of slightly different flight
+            // times. Share a finely sampled track for provisional sighting
+            // only. The preview sweep and the live ball both use exact poses.
+            const int SamplesPerSecond=16;
+            internal Pose Lead(int slot,float time)
+            {
+                float phase=time*SamplesPerSecond;
+                int step=Mathf.FloorToInt(phase);
+                var a=Knot(slot,step);
+                float t=phase-step;
+                if(t==0) return a;
+                var b=Knot(slot,step+1);
+                return new Pose(Vector3.LerpUnclamped(a.position,b.position,t),
+                    Quaternion.LerpUnclamped(a.rotation,b.rotation,t));
+            }
+
+            Pose Knot(int slot,int step)
+            {
+                var row=lead[slot]??=new Sample[Slots];
+                ref var s=ref row[step & (Slots-1)];
+                float time=step*(1f/SamplesPerSecond);
+                if(s.Search!=search || s.Time!=time)
+                    s=new Sample { Pose=range.Brigs[slot].At(time), Time=time, Search=search };
                 return s.Pose;
             }
 
-            internal Vector3[] Bodies(int slot,Vector3 from,float reach)
+            // Sweeps use local endpoints on a pitching and rolling ship.
+            // Without reserve buoyancy they can only be too high. A segment
+            // which reaches the hull must therefore have lost at most its
+            // height above the keel. Bound the sideways component of that
+            // shift by the steeper of the two local verticals.
+            internal bool Outside(int slot,Vector3 a,Vector3 b,float start,float end)
+            {
+                if(range.Ships[slot]==null) return false;
+                Gather(slot);
+                var bounds=limits3D[slot];
+                var first=Read(slot,start,false);
+                var last=Read(slot,end,false);
+                var up=first.Up;
+                var other=last.Up;
+                if(up.y<.5f || other.y<.5f) return false;
+                var u=first.Local(a);
+                var v=last.Local(b);
+                var min=bounds.min;
+                var max=bounds.max;
+                float drop=Mathf.Max(u.y,v.y)-min.y;
+                if(drop<0) return true;
+                float x=drop*Mathf.Max(Mathf.Abs(up.x/up.y),Mathf.Abs(other.x/other.y));
+                if(Mathf.Min(u.x,v.x)>max.x+x || Mathf.Max(u.x,v.x)<min.x-x) return true;
+                float z=drop*Mathf.Max(Mathf.Abs(up.z/up.y),Mathf.Abs(other.z/other.y));
+                return Mathf.Min(u.z,v.z)>max.z+z || Mathf.Max(u.z,v.z)<min.z-z;
+            }
+
+            void Gather(int slot)
             {
                 if((sampled & (1<<slot))==0)
                 {
+                    var volume=new Bounds();
+                    if(range.Ships[slot]!=null)
+                        foreach(var probe in range.Ships[slot].Probes)
+                            if(probe) volume.Encapsulate(probe.bounds);
                     var watch=range.Watch[slot];
                     if(bodies[slot]==null || bodies[slot].Length<watch.Length)
                         bodies[slot]=new Vector3[watch.Length];
@@ -669,14 +765,22 @@ namespace PirateGame.Gunnery
                     {
                         if(!watch[j].Combatant)continue;
                         var feet=bodies[slot][j]=range.BodyAt(watch[j]);
+                        volume.Encapsulate(feet);
                         bounds.x=Mathf.Min(bounds.x,feet.x);
                         bounds.y=Mathf.Min(bounds.y,feet.z);
                         bounds.z=Mathf.Max(bounds.z,feet.x);
                         bounds.w=Mathf.Max(bounds.w,feet.z);
                     }
+                    volume.Expand(2*(CharacterBody.Radius+Radius+.05f));
+                    limits3D[slot]=volume;
                     limits[slot]=bounds;
                     sampled|=1<<slot;
                 }
+            }
+
+            internal Vector3[] Bodies(int slot,Vector3 from,float reach)
+            {
+                Gather(slot);
                 // A trial enters the hull's broad phase well before it gets
                 // anywhere near a sailor. Use the same reach as the narrow test.
                 var b=limits[slot];
@@ -690,7 +794,7 @@ namespace PirateGame.Gunnery
         }
 
         Preview preview;
-        internal IShotTarget PreviewShot()
+        internal Preview PreviewShot()
         {
             preview??=new Preview(this);
             preview.Reset();
@@ -706,15 +810,19 @@ namespace PirateGame.Gunnery
             for (int i = 0; i < Brigs.Length; i++)
             {
                 ref var brig = ref Brigs[i];
+                // Bound the ship's travel since the replicated sample
+                // before evaluating the curved track or looking up the plan.
+                float reachXZ=52.01f+Mathf.Abs(brig.Speed*(Mathf.Min(start,brig.FounderedAt)-brig.SampleTime));
+                if(Mathf.Abs(a.x-brig.Position.x)>reachXZ || Mathf.Abs(a.z-brig.Position.y)>reachXZ) continue;
                 Vector3 d = a - brig.Centre(start);
                 if (d.x*d.x + d.z*d.z > (brig.Plan!=null ? 52*52 : 29*29) || !brig.Visible(start)) continue;
-                var from = Local(trial==null ? brig.At(start) : trial.At(i,start), a);
-                var delta = Local(trial==null ? brig.At(end) : trial.At(i,end), b) - from;
+                if (trial!=null && brig.Plan!=null && trial.Outside(i,a,b,start,end)) continue;
+                var from = trial==null ? Local(brig.At(start),a) : trial.Local(i,start,a);
+                var delta = (trial==null ? Local(brig.At(end),b) : trial.Local(i,end,b)) - from;
                 float distance = delta.magnitude;
                 if (distance < .00001f) continue;
                 var direction = delta / distance;
-                bool found = geometry.SphereCast(from, Radius, direction, out var hit, distance,
-                    TargetLayers(i), QueryTriggerInteraction.Ignore);
+                bool found=ShipTrace(i,from,direction,distance,Radius,out var hit);
                 // Both brigs share a stationary collision model. Transform the
                 // sweep near the stern into this vessel's blade frame only.
                 var bearing = RudderBearing(i);

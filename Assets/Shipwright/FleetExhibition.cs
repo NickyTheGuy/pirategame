@@ -29,6 +29,7 @@ namespace PirateGame.Shipwright
             var pose=new GameObject(fleet+" "+role).transform;
             pose.gameObject.SetActive(false);
             pose.localScale=actor.Root.localScale;
+            float top=float.NegativeInfinity,bottom=float.PositiveInfinity;
             foreach(var r in actor.Root.GetComponentsInChildren<Renderer>())
             {
                 if(!r.enabled || r.forceRenderingOff) continue;
@@ -47,11 +48,17 @@ namespace PirateGame.Shipwright
                 var relative=actor.Root.worldToLocalMatrix*r.transform.localToWorldMatrix;
                 part.SetLocalPositionAndRotation(relative.GetColumn(3),relative.rotation);
                 part.localScale=relative.lossyScale;
-                if(r is SkinnedMeshRenderer && r.name=="Body")
+                // The body mask leaves out skin under the uniform. Measure
+                // the baked head and boots in the same space, without hats or weapons.
+                if(r is SkinnedMeshRenderer && (r.name=="Body" || r.name=="FleetUniform"))
                 {
                     var bounds=mesh.bounds;
-                    float height=Vector3.Scale(bounds.size,part.localScale).magnitude*pose.localScale.x;
-                    if(height<1.3f || height>3) throw new System.InvalidOperationException("Display sailor scale "+height);
+                    var m=part.localToWorldMatrix;
+                    float y=m.MultiplyPoint3x4(bounds.center).y;
+                    var e=bounds.extents;
+                    float half=Mathf.Abs(m.m10)*e.x+Mathf.Abs(m.m11)*e.y+Mathf.Abs(m.m12)*e.z;
+                    if(r.name=="Body")top=y+half;
+                    else bottom=y-half;
                 }
                 part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
                 var drawing=part.gameObject.AddComponent<MeshRenderer>();
@@ -63,6 +70,8 @@ namespace PirateGame.Shipwright
                     drawing.SetPropertyBlock(block);
                 }
             }
+            float height=top-bottom;
+            if(!(height>=1.3f && height<=3))throw new System.InvalidOperationException("Display sailor scale "+height);
             actor.Root.gameObject.SetActive(false);
             Object.Destroy(actor.Root.gameObject);
             return poses[key]=pose;

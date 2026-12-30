@@ -34,6 +34,18 @@ namespace PirateGame.Gunnery
             {
                 int id=i==chosen ? code : Orders(i,0);
                 if(Brigs[i].Code==id) continue;
+                // The berth can be reused by a new commission without
+                // passing through the foundering timer. Don't carry the
+                // previous frame, planks or any leaks into its successor.
+                if(hulls[i].Revision!=0)
+                {
+                    hulls[i]=new HullDamage();
+                    Brigs[i].Scars.Clear();
+                    Brigs[i].Trim=Brigs[i].LastHit=0;
+                    Brigs[i].FounderedAt=float.PositiveInfinity;
+                    Brigs[i].SampleHull(hulls[i],0);
+                }
+                ChartGuns(WarshipPlan.Get(id));
                 Brigs[i].Commission(i,id);
                 for(int p=0;p<6;p++) Brigs[i].SetCloth(p,default);
                 Muster(i);
@@ -54,8 +66,36 @@ namespace PirateGame.Gunnery
         internal static System.ReadOnlySpan<Vector2> Sections(in PatrolBrig b) =>
             b.Plan!=null ? b.Plan.sections : Waterline(b.HullIndex);
         int TargetLayers(int i)=>Brigs[i].Plan!=null ? 1<<(5+i/2) : 1<<SparLayer(i/2) | 1<<ShipLayer(i);
+        readonly MeshCollider[] timberSurface=new MeshCollider[PatrolBrig.Count];
+        internal Collider Skin(int slot)=>timberSurface[slot];
+
+        bool ShipTrace(int i,Vector3 from,Vector3 direction,float distance,float radius,out RaycastHit hit)
+        {
+            var plan=Brigs[i].Plan;
+            // Original brigs have individually recut collision panels.
+            return TimberTrace.Trace(geometry,TargetLayers(i),from,direction,distance,radius,
+                plan==null ? null : Timber(i),plan,timberSurface[i],out hit,plan==null ? null : this,i);
+        }
+
+        bool ICanvasGaps.OpenSheet(int i,Collider face,Vector3 p,float radius)
+        {
+            ref var ship=ref Brigs[i];
+            if(ship.Aft.Hits+ship.Fore.Hits==0 || !panels.TryGetValue(face,out int panel)) return false;
+            var sail=ship.Cloth(panel);
+            for(int k=0;k<sail.Hits;k++)
+                if(TornCanvas.Clear(p,TornCanvas.Point(sail.Wound(k)),TornCanvas.Naval,radius)) return true;
+            return false;
+        }
+
+        internal bool DeckBelow(int slot,Vector3 from,out RaycastHit hit) =>
+            ShipTrace(slot,from,Vector3.down,2.06f,0,out hit);
+
+        internal bool SparSurface(int slot,Vector3 from,Vector3 direction,out RaycastHit hit) =>
+            ShipTrace(slot,from,direction,.56f,0,out hit)
+                && !hull.Contains(hit.collider) && !panels.ContainsKey(hit.collider);
+
         internal bool ClearDeckShot(int i,Vector3 point,Vector3 direction,float distance)=>
-            !geometry.Raycast(point,direction,out _,distance,TargetLayers(i),QueryTriggerInteraction.Ignore);
+            !ShipTrace(i,point,direction,distance,0,out _);
 
         // The next commission is fixed as soon as a ship founders. Use the
         // sinking interval to load it, but attach no collider or visible hull
@@ -122,6 +162,7 @@ namespace PirateGame.Gunnery
                 if(relief[i]?.plan!=plan)
                 {
                     relief[i]?.Release(false);
+                    if(!remote)ChartGuns(plan);
                     relief[i]=plan==null ? null : new Relief(plan);
                 }
                 relief[i]?.Advance();
@@ -139,6 +180,7 @@ namespace PirateGame.Gunnery
                 }
                 Object.Destroy(probes[i]);
                 probes[i]=null;
+                timberSurface[i]=null;
                 warshipCloth[i,1]=warshipCloth[i,3]=null;
             }
             Ships[i]?.Dispose();
@@ -163,7 +205,7 @@ namespace PirateGame.Gunnery
                 if(!m.Probes[k]) continue;
                 var surface=root.AddComponent<MeshCollider>();
                 surface.sharedMesh=m.Probes[k];
-                if(k==0) hull.Add(surface);
+                if(k==0) { hull.Add(surface); timberSurface[i]=surface; }
                 if(k>=2)
                 {
                     int panel=k==3 ? 1 : 3;
@@ -258,7 +300,7 @@ namespace PirateGame.Gunnery
         readonly int[] viaGun=new int[Cells],openGun=new int[Cells];
         static readonly int[] Steps={1,-1,Width,-Width};
 
-        void WalkGunDeck(int ship,int slot,Vector3 from,Vector3 goal,float dt)
+        void WalkGunDeck(int ship,int slot,Vector3 from,Vector3 goal,float dt,GunCrossing crossing)
         {
             ref var r=ref gunRoutes[ship][slot];
             var path=r.path??=new System.Collections.Generic.List<Vector3>();
@@ -271,7 +313,7 @@ namespace PirateGame.Gunnery
             if(path.Count==0)
             {
                 if((r.retry-=dt)>0) return;
-                PathToGun(ship,slot,from,goal,path);
+                PathToGun(ship,slot,from,goal,path,crossing);
                 if(path.Count==0){r.retry=.47f;return;}
             }
             int k=path.Count-1;
@@ -286,7 +328,7 @@ namespace PirateGame.Gunnery
             if(dest==path[k]) path.RemoveAt(k);
         }
 
-        void PathToGun(int ship,int slot,Vector3 from,Vector3 goal,System.Collections.Generic.List<Vector3> path)
+        void PathToGun(int ship,int slot,Vector3 from,Vector3 goal,System.Collections.Generic.List<Vector3> path,GunCrossing crossing)
         {
             var line=Watch[ship];
             var plan=Brigs[ship].Plan;
@@ -294,25 +336,29 @@ namespace PirateGame.Gunnery
             uint broken=Brigs[ship].BrokenStores;
             // Centre the search on the crossing. Anchor the first cell to
             // the feet so the first step cannot clip a corner on a mast.
-            int col=Width/2+Mathf.RoundToInt(from.x/Pitch);
-            int row=Depth/2+Mathf.RoundToInt((from.z-goal.z)*.5f/Pitch);
-            row=Mathf.Clamp(row,1,Depth-2);
-            var o=from-new Vector3(col*Pitch,0,row*Pitch);
-            Vector3 Cell(int k)=>o+new Vector3(k%Width*Pitch,0,k/Width*Pitch);
-            int source=col+Width*row;
+            var grid=new GunGrid(from,goal);
+            var o=grid.Origin;
+            Vector3 Cell(int k)=>grid.Cell(k);
+            int source=grid.source;
+            if((uint)source>=Cells)return;
+            if(broken!=0 || (crossing!=null && !crossing.Matches(from,goal)))crossing=null;
             System.Array.Fill(viaGun,-1);
             // Block only nearby live bodies, using the same spacing as Move.
             for(int i=0;i<line.Length;i++)
             {
                 if(i==slot || line[i].Health.Dead) continue;
                 var p=BodyAt(line[i]);
-                if(Mathf.Abs(p.y-from.y)>1.8f) continue;
+                if(Mathf.Abs(p.y-from.y)>CharacterBody.Height || from.y>=p.y+CharacterBody.Height ||
+                    from.y<=p.y-CharacterBody.Height) continue;
                 int x=Mathf.RoundToInt((p.x-o.x)/Pitch),z=Mathf.RoundToInt((p.z-o.z)/Pitch);
                 for(int a=Mathf.Max(0,z-3);a<=Mathf.Min(z+3,Depth-1);a++)
                 for(int b=Mathf.Max(0,x-3);b<=Mathf.Min(x+3,Width-1);b++)
                 {
                     int at=a*Width+b;
-                    if(CharacterBody.Blocks(Cell(at),Cell(at),p,.68f)) viaGun[at]=-2;
+                    // CharacterBody.Blocks for a stationary point. All cells
+                    // share the same height and the step has zero length.
+                    var cell=Cell(at);
+                    if(new Vector2(cell.x-p.x,cell.z-p.z).sqrMagnitude<.68f*.68f)viaGun[at]=-2;
                 }
             }
             viaGun[source]=source;
@@ -321,6 +367,20 @@ namespace PirateGame.Gunnery
             while(start<end)
             {
                 int k=openGun[start++];
+                if(crossing!=null)
+                {
+                    int mask=crossing.ways[k];
+                    if((mask&GunCrossing.Arrived)!=0){last=k;break;}
+                    for(int s=0;s<Steps.Length;s++)
+                    {
+                        if((mask&(1<<s))==0)continue;
+                        int j=k+Steps[s];
+                        if(viaGun[j]!=-1)continue;
+                        viaGun[j]=k;
+                        openGun[end++]=j;
+                    }
+                    continue;
+                }
                 var here=Cell(k);
                 if((here-goal).sqrMagnitude<.27f*.27f){last=k;break;}
                 foreach(int step in Steps)
@@ -348,6 +408,7 @@ namespace PirateGame.Gunnery
             int lane=index/2;
             var crew=Watch[index];
             var order=Lines[index];
+            var chart=ReadyCrossings(p.code);
             int start=PatrolBattery.Start(lane),end=PatrolBattery.Start(lane+1);
             // Turn is the same physical port used by the shot, shader and clients.
             // Do not let the next round rotate a channel until its push is over.
@@ -373,7 +434,7 @@ namespace PirateGame.Gunnery
                 var before=h.Feet;
                 if((goal-before).sqrMagnitude>.09f)
                 {
-                    WalkGunDeck(index,j,before,goal,dt);
+                    WalkGunDeck(index,j,before,goal,dt,chart?[port]);
                 }
                 var walk=h.Feet-before;
                 h.Gun=-1;

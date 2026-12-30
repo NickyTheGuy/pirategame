@@ -17,7 +17,7 @@ namespace PirateGame.Shipwright
         public sealed class Kit
         {
             readonly List<Material> materials = new();
-            public readonly Material Split, Plank, Shadow, Iron, Water, Foam;
+            public readonly Material Split, Plank, Shadow, Iron, Water;
             public readonly AudioClip Flow, Hit, Knock, Splash;
 
             public Kit()
@@ -42,7 +42,6 @@ namespace PirateGame.Shipwright
                 Plank = Paint("FFF2C8", "Ash");
                 Iron = Paint("383543");
                 Water = Paint("37BFD9", bright:true);
-                Foam = Paint("C4F8F3", bright:true);
                 Flow = Sound("Seawater", 2, 0, 0);
                 Hit = Sound("Hull strike", .68f, 72, 6);
                 Knock = Sound("Mallet", .22f, 172, 24);
@@ -135,7 +134,7 @@ namespace PirateGame.Shipwright
                     Piece(board, "Forged nail",kit.Iron,new Vector3(k*.37f,j*k*.073f,.51f),
                         new Vector3(.052f,.18f,.24f),0,PrimitiveType.Sphere);
             }
-            jet = new LeakJet(stream,water,kit.Foam);
+            jet = new LeakJet(stream,water);
             chips = gameObject.AddComponent<Gunnery.GunEffects>();
             rush = gameObject.AddComponent<AudioSource>();
             rush.outputAudioMixerGroup = VoyageMix.World;
@@ -175,7 +174,7 @@ namespace PirateGame.Shipwright
             beat = next;
             previousHits = cut.Hits;
             patched = cut.Patched;
-            if (leaking) jet.Draw(time,severity,water,cut.Fill,cut.Radius,frustum);
+            if (leaking) jet.Draw(time,severity,water,cut,frustum);
             if (!leaking || paused)
             {
                 if (rush.isPlaying) rush.Stop();

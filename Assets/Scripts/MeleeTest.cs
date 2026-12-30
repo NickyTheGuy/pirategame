@@ -7,9 +7,38 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        void ObliqueContact()
+        {
+            var grip=new GameObject("PG-Test angled block").transform;
+            var heel=new GameObject("Crossguard").transform;
+            var tip=new GameObject("Point").transform;
+            heel.SetParent(grip,false);
+            tip.SetParent(grip,false);
+            heel.localPosition=new Vector3(.01f,0,.18f);
+            tip.localPosition=new Vector3(.041f,0,.88f);
+            foreach(float angle in new[]{-57f,-34f,0,35f,56f})
+            {
+                grip.SetPositionAndRotation(new Vector3(3,1.1f,-2),Quaternion.Euler(-18,76,13));
+                var start=grip.position;
+                var aim=Vector3.Lerp(heel.localPosition,tip.localPosition,.81f);
+                var at=grip.TransformPoint(Quaternion.Euler(0,angle,0)*aim);
+                var block=new BladeContact(at,true,true,true);
+                block.Fit(grip,tip.localPosition,heel.localPosition);
+                Verify(block.Gap(heel,tip)<.002f && Vector3.Distance(start,grip.position)<.18f,
+                    "oblique parry meets the edge "+angle);
+            }
+            var before=grip.position;
+            var turn=grip.rotation;
+            var old=new BladeContact(before+grip.right*2,true,true);
+            old.Fit(grip,tip.localPosition,heel.localPosition);
+            Verify(grip.position==before && grip.rotation==turn,"a stale contact cannot pull an arm through the deck");
+            Destroy(grip.gameObject);
+        }
+
         IEnumerator MeleeTest()
         {
             helmTest=true;
+            ObliqueContact();
             Time.captureFramerate=50;
             var me=crew[LocalId];
             var partner=Range.Practice;
@@ -142,12 +171,13 @@ namespace PirateGame
             yield return new WaitForSeconds(.26f);
             yield return new WaitForEndOfFrame();
             Verify(steel.Clashes==1 && steel.TrailSegments==0,"one burst with trails and hitstop off");
+            Verify(Shader.GetGlobalVector("_SteelLight").w>0,"steel casts a close reflection");
             Verify(practiceModel.VisibleCuts==0 && !partner[0].Wounds.Latest.Present,"clean guard after reset");
             view.Capture("PG-Test-Block",1920);
             yield return new WaitForSeconds(.42f);
             Verify(partner[0].Health.HP==74 && me.LastHit==PistolSurface.Blade &&
                 blade==1 && flesh==1 && miss==0,"held guard rings once and takes 26");
-            Verify(steel.Clashes==0,"block sparks expire");
+            Verify(steel.Clashes==0 && Shader.GetGlobalVector("_SteelLight").w==0,"block sparks and reflection expire");
             Melee.Blade=false;
             Melee.Hitstop=true;
             RequestFirearm(FirearmAction.Parry);
@@ -164,7 +194,8 @@ namespace PirateGame
             command.Yaw=180;
             yield return new WaitForSeconds(.1f);
             ShowCombat(CombatCue.BlockedThrust,LocalFeet,-1,LocalId);
-            Verify(steel.Clashes==0,"spark switch clears and suppresses clashes");
+            Verify(steel.Clashes==0 && Shader.GetGlobalVector("_SteelLight").w==0,
+                "spark switch clears and suppresses clashes and reflections");
             RequestFirearm(FirearmAction.Fire);
             yield return new WaitForSeconds(.24f);
             yield return new WaitForEndOfFrame();
@@ -220,9 +251,17 @@ namespace PirateGame
             InMenu=true;
             var menu=GetComponent<VoyageMenu>();
             menu.OpenSettings();
+            if(Application.isBatchMode)
+            {
+                // Without a back buffer the pause renderer never receives
+                // its first deck image. Drive the same camera offscreen.
+                yield return new WaitForEndOfFrame();
+                view.Capture("PG-Test-Pause",1920);
+            }
             yield return new WaitUntil(() => menu.SettingsWritten);
             yield return new WaitForEndOfFrame();
-            if(Application.isFocused)
+            if(Application.isBatchMode) view.Capture("PG-Test-Settings",1920);
+            else if(Application.isFocused)
             {
                 var image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
                 image.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);

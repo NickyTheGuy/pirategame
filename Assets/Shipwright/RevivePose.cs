@@ -119,6 +119,7 @@ namespace PirateGame.Shipwright
             var left=shoeL.bone.position;
             var right=shoeR.bone.position;
             float up=Ease(t,.38f,.84f);
+            if(pirate) pirate.RiseFromDeck(1-up);
             BlendPose(Ease(t,.21f,.81f));
             hips.SetPositionAndRotation(Vector3.Lerp(recoverySeat,target,up),
                 Quaternion.Slerp(recoveryRotation,rotation,Ease(t,.2f,.62f)));

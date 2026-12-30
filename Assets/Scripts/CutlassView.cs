@@ -17,7 +17,10 @@ namespace PirateGame
             cutTime=Time.time;
             lastCutSample=sample;
 
-            float age=remaining>0 && !Impact.Parried ? Impact.PoseAge(cutAge,DeckSession.CutContact) : cutAge;
+            // The reliable hit can arrive just before the observer's next
+            // swing sample. Keep the contact frame during that interval.
+            bool cutting=remaining>0 || !Contact.Defending && Contact.Fresh;
+            float age=cutting && !Impact.Parried ? Impact.PoseAge(cutAge,DeckSession.CutContact) : cutAge;
             float sweep=Ease(age,.105f,DeckSession.CutContact*2-.105f);
             sweeping=remaining>0 && sweep>0 && sweep<1;
             float active=Ease(age,0,.105f)*(1-Ease(age,.355f,DeckSession.CutSeconds));
@@ -58,7 +61,7 @@ namespace PirateGame
                 root.localRotation=look*turn;
             }
 
-            if(remaining>0 || Contact.Defending) MeetContact(false);
+            if(cutting || Contact.Defending) MeetContact(false);
             FitSwordArm(width,backhand,active,brace,sweep,.055f);
         }
 

@@ -106,9 +106,12 @@ namespace PirateGame
 
             // Measure distance on the timber under the sailor. Subtract movement
             // of the far ship and the plank before deciding whether a foot moved.
-            void Walk(ref StepTrack track,Vector3 feet,bool local,bool player,bool stopped,bool air=false)
+            void Walk(ref StepTrack track,Vector3 feet,bool local,bool player,bool stopped,bool air=false,bool guard=false)
             {
-                Vector3 start=deck.Fight.Bridged && previous.Fight.Bridged ?
+                // Defenders never change decks. Accumulate their strides in
+                // their own hull, so roll cannot produce a footfall, and
+                // transform only the sounds we actually need to play.
+                Vector3 start=!guard && deck.Fight.Bridged && previous.Fight.Bridged ?
                     deck.Carry(previous,track.Last) : track.Last;
                 var delta=feet-start;
                 track.Last=feet;
@@ -137,8 +140,9 @@ namespace PirateGame
                 track.Distance-=stride;
                 float pitch=1+((++track.Count*3)%7-3)*.019f;
                 float across=feet.x*deck.Fight.Side;
-                bool plank=deck.Fight.Bridged && !deck.Home(feet) && across<deck.Far(deck.PathAt(feet)).x*deck.Fight.Side;
-                bool below=(deck.Away(feet) && !plank ? deck.There(feet).y : feet.y)<-.8f;
+                bool plank=!guard && deck.Fight.Bridged && !deck.Home(feet) && across<deck.Far(deck.PathAt(feet)).x*deck.Fight.Side;
+                bool below=(!guard && deck.Away(feet) && !plank ? deck.There(feet).y : feet.y)<-.8f;
+                if(guard) feet=deck.Here(feet);
                 string step=plank ? "Plank" : below ? "Hollow" : (track.Count%4) switch
                 {
                     0=>"Step",1=>"Step2",2=>"Step3",_=>"Step4"
@@ -179,8 +183,14 @@ namespace PirateGame
                 bool stopped=sailor.Health.Disabled || d.sailing.Ship.Pilot==id || d.Battery.Held(id)>=0 || d.WorkingCaptain(id);
                 // Local physics knows whether the player left the deck. Peers
                 // receive only feet. Allow for the skew between fleet snapshots.
-                bool air=d.solo ? sailor.Motion.Airborne :
-                    feet.y-new DeckLayout.Motion{Crossing=deck}.Surface(feet)>(t.Air ? .1f : .28f);
+                bool air;
+                if(d.solo) air=d.OnJackal ? sailor.Motion.Airborne : d.deckWalk.Airborne;
+                else
+                {
+                    float floor=d.deckWalk!=null && !deck.Away(feet) ? d.deckWalk.Surface(feet) :
+                        new DeckLayout.Motion{Crossing=deck}.Surface(feet);
+                    air=feet.y-floor>(t.Air ? .1f : .28f);
+                }
                 Walk(ref t,feet,local,true,stopped,air);
                 var w=sailor.Weapon;
                 Item item=stopped ? Item.Empty : local ? d.InHand : w.Kind;
@@ -243,7 +253,7 @@ namespace PirateGame
                 for(int i=0;i<watch.Length;i++)
                 {
                     ref var h=ref watch[i];
-                    Walk(ref guards[i],deck.Here(h.Feet),false,false,h.Health.Disabled);
+                    Walk(ref guards[i],h.Feet,false,false,h.Health.Disabled,guard:true);
                     guards[i].Ready=true;
                 }
             }

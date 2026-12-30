@@ -23,7 +23,10 @@ namespace PirateGame
             int rifle=guards.Length-1;
             var front=new Vector3(-2.32f,0,z);
             var flank=new Vector3(1.38f,0,z-.54f);
-            crew[1].Pose.Feet=crossing.Here(front);
+            // The first client can exit the drill while the observer is
+            // still finishing its last frame on the server.
+            if(!crew.TryGetValue(1,out var player)) return;
+            player.Pose.Feet=crossing.Here(front);
             if(crew.TryGetValue(2,out var observer))
                 observer.Pose.Feet=crossing.Here(new Vector3(-1.75f,0,z-1.92f));
             hire.Feet=crossing.Here(flank);

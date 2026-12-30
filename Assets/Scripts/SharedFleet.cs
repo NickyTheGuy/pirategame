@@ -16,7 +16,7 @@ namespace PirateGame
         // Original automated fixtures start on a specific ship with assigned stations.
         static bool LegacyServer => Array.Exists(Environment.GetCommandLineArgs(),a=>a is
             "-gunCrewNet" or "-coverTest" or "-anchorTest" or "-boardingTest" or "-broadsideTest" or "-cannonTest" or "-clothingTest" or
-            "-crewTest" or "-crouchTest" or "-cutlassTest" or "-damageTest" or "-deliveryTest" or
+            "-crewTest" or "-crouchTest" or "-cutlassTest" or "-damageTest" or "-repairPreview" or "-deliveryTest" or
             "-fleetTest" or "-healthTest" or "-helmTest" or "-inventoryTest" or "-lootTest" or
             "-musketTest" or "-pairedBoardingTest" or "-patrolTest" or "-pistolTest" or "-reviveTest" or
             "-rifleFireTest" or "-riflemanTest" or "-sailTest" or "-soloBoardingTest" or "-splinterTest" or
@@ -105,7 +105,7 @@ namespace PirateGame
         void Announce(int revision,ulong departed=0)
         {
             deckRevision=revision;
-            sentRevision=0;
+            RestartTimber();
             nextSend=nextRoster=0;
             using var w=new FastBufferWriter(32,Allocator.Temp);
             w.WriteValueSafe(revision);
@@ -175,13 +175,15 @@ namespace PirateGame
             RemoveNeighbour(captain);
         }
 
-        sealed class Neighbour : IDisposable
+        sealed partial class Neighbour : IDisposable
         {
             internal DockModel Model;
             internal Transform Root;
+            internal GunEffects Spray;
             internal Sailing.State State;
             internal int Tier;
             internal float At;
+            internal PlankDamage Planks;
             internal readonly List<PirateModel> Players=new();
             internal void SetHull(int tier,Transform parent,DeckView view)
             {
@@ -195,20 +197,27 @@ namespace PirateGame
                     foreach(var renderer in model.GetComponentsInChildren<MeshRenderer>())
                     {
                         var paints=renderer.sharedMaterials;
+                        string part=renderer.name;
                         for(int i=0;i<paints.Length;i++)
-                            paints[i]=view.ShipPaint(paints[i],ShipFinish.IsGun(renderer.name),renderer.name=="Weather deck - hatch opening");
+                            paints[i]=view.ShipPaint(paints[i],part);
                         renderer.sharedMaterials=paints;
                     }
+                    HangJackal(model);
+                    Planks=new PlankDamage(Root,view.Finish);
                 }
                 else
                 {
                     Model=new DockModel(PirateHull.At(tier).title,DockModel.Unpack(DockModel.Source("P"+tier)),parent,"P"+tier);
                     Root=Model.Root;
-                    Model.Cloth(new FleetFit(PirateHull.At(tier)));
+                    fit=new FleetFit(PirateHull.At(tier));
+                    Model.Cloth(fit);
                 }
             }
             public void Dispose()
             {
+                Planks?.Close();
+                if(Spray) UnityEngine.Object.Destroy(Spray.gameObject);
+                if(panels!=null) foreach(var p in panels) UnityEngine.Object.Destroy(p.torn);
                 if(Model!=null) Model.Dispose();
                 else if(Root) UnityEngine.Object.Destroy(Root.gameObject);
             }
@@ -235,7 +244,9 @@ namespace PirateGame
                 w.WriteValueSafe(pair.Value.Pose.Feet);
                 w.WriteValueSafe(pair.Value.Pose.Yaw);
             }
+            WriteCanvas(w);
             viewer.ToCrew(Nearby,w,NetworkDelivery.UnreliableSequenced);
+            viewer.UpdateNeighbour(owner,PirateTier,Hull);
         }
 
         void ReceiveNearby(ulong sender,FastBufferReader r)
@@ -267,9 +278,10 @@ namespace PirateGame
                 model.MovePlayer(Vector3.zero,false);
             }
             for(int i=count;i<n.Players.Count;i++) n.Players[i].Root.gameObject.SetActive(false);
+            n.ReceiveCanvas(r);
         }
 
-        void ShowCompany()
+        internal void ShowCompany(FleetWater water,SurfaceWaves waves,Transform viewer)
         {
             stale.Clear();
             foreach(var pair in neighbours)
@@ -281,9 +293,33 @@ namespace PirateGame
                 float dt=Mathf.Min(age,.15f);
                 ship.Position+=PatrolBrig.Forward(ship.Heading)*ship.Speed*dt;
                 ship.Heading+=ship.TurnRate*dt;
-                ship.Motion.x+=n.Model==null ? 0 : Ocean.Level-n.Model.Waterline;
+                float offset=n.Model==null ? 0 : Ocean.Level-n.Model.Waterline;
+                ship.Motion.x+=offset;
                 var frame=new Ocean.Frame(ship);
-                n.Root.SetPositionAndRotation(Sea.ToDeck(frame.Origin),Quaternion.Inverse(Sea.Rotation)*frame.Rotation);
+                var local=Sea.ToDeck(frame.Origin);
+                var rotation=Quaternion.Inverse(Sea.Rotation)*frame.Rotation;
+                n.Root.SetPositionAndRotation(local,rotation);
+                n.Trim(Sea.Time,frame.Rotation,ship.Speed,local.sqrMagnitude);
+                if(neighbourScars.TryGetValue(pair.Key,out var scar) && scar.Code==n.Tier)
+                {
+                    n.Planks?.Sync(scar.Hull);
+                    n.Model?.Rig.ShowCuts(scar.Hull,n.Model.Root,null);
+                }
+                var shape=HullWaterline.Player(n.Tier==1 ? null : PirateHull.At(n.Tier),offset);
+                int slice=FleetWater.Player(n.Tier);
+                if(waves!=null)
+                {
+                    if(!n.Spray)
+                    {
+                        n.Spray=new GameObject("Company bow spray").AddComponent<GunEffects>();
+                        // GunEffects writes in the observer's deck space.
+                        n.Spray.transform.SetParent(view.transform,false);
+                    }
+                    waves.Hull(false,new UnityEngine.Pose(frame.Origin,frame.Rotation),shape,ship.Speed,
+                        ship.Foundering,Sea,viewer,n.Spray,water.Section(slice),n.Model?.Rig);
+                }
+                if(ship.Foundering<=0)
+                    water.Add(local,rotation,shape,slice,ship.Speed,n.Spray);
             }
             foreach(var id in stale) RemoveNeighbour(id);
         }
@@ -292,6 +328,7 @@ namespace PirateGame
         {
             foreach(var n in neighbours.Values) n.Dispose();
             neighbours.Clear();
+            neighbourScars.Clear();
             owner=0;
             deckRevision=0;
             friendCode=0;

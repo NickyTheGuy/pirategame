@@ -179,7 +179,7 @@ namespace PirateGame.Shipwright
             if(!armsOnly && (Jackal(type) || duty.HasValue))
             {
                 body.enabled=false;
-                pirate=JackalRig.Create(body,Root,duty.HasValue);
+                pirate=JackalRig.Create(body,Root,duty.HasValue,type!=Player);
                 if(duty.HasValue) FitWatch(duty.Value,shipTier,fleet);
                 grips=new float[body.sharedMesh.blendShapeCount];
                 for(int i=0;i<grips.Length;i++) grips[i]=body.GetBlendShapeWeight(i);
@@ -190,7 +190,7 @@ namespace PirateGame.Shipwright
 
         // Blender mirrors X on export. HandL is on the player's right.
         // Keep the clothed arm and meet the gun's articulated hand at the wrist.
-        internal void AimPlayer(bool musket,float pitch,float reload,float seated)
+        internal void AimPlayer(bool musket,float pitch,float reload,float seated,PowderKick kick=default)
         {
             float work=Ease(reload,0,.08f)*(1-Ease(reload,.92f,1));
             float turn=musket ? Mathf.Lerp(29,7,work) : -9*(1-work);
@@ -203,9 +203,12 @@ namespace PirateGame.Shipwright
             float push=ReloadBeat.Press(reload);
             float reach=Beat(.51f,.59f)-Beat(.65f,.721f)+Beat(.75f,.816f)-Beat(.861f,.911f);
             turn+=side*(15*fetch-11*cast+6*reach);
-            chest.Turn(4+work*4+4*fetch-4*reach+7*push,turn,side*(4*bite-3*reach+4*push));
+            float brace=kick.brace*(1-work);
+            turn+=brace*(musket ? 4.6f : 8);
+            chest.Turn(4+work*4+4*fetch-4*reach+7*push-(musket ? 7.5f : 5)*brace,
+                turn,side*(4*bite-3*reach+4*push)+2.8f*kick.roll);
             float focus=15+12*fetch+9*bite-12*cast-14*reach+8*push;
-            neck.Turn(Mathf.Lerp(Mathf.Clamp(pitch,-48,54),focus,work)+6*seated,
+            neck.Turn(Mathf.Lerp(Mathf.Clamp(pitch,-48,54),focus,work)+6*seated+4*brace-3*kick.slide,
                 -turn+side*(12*fetch-5*cast),-side*5*bite-14*seated);
         }
 
@@ -247,15 +250,16 @@ namespace PirateGame.Shipwright
 
         internal float Lowered { get; private set; }
 
-        internal void MovePlayer(Vector3 stride,bool disabled,Vector3 flinch=default,float lowered=0)
+        internal void MovePlayer(Vector3 stride,bool disabled,Vector3 flinch=default,float lowered=0,
+            bool airborne=false,CharacterHealth impact=default)
         {
             Stand();
             float metres=Vector3.ProjectOnPlane(stride,Vector3.up).magnitude;
             AdvanceStride(metres,Time.deltaTime,!disabled);
             var action=disabled ? TaskAtSea.Stunned : metres>.24f*Time.deltaTime ? TaskAtSea.Walk : TaskAtSea.Ready;
-            Pose(action,Time.time,Time.deltaTime,meleeFlinch:flinch,lowered:lowered);
+            Pose(action,Time.time,Time.deltaTime,meleeFlinch:flinch,lowered:lowered,impact:impact);
             if(pirate && !disabled && flinch==Vector3.zero && gettingUp<=0)
-                pirate.Gait.Sample(Root.InverseTransformDirection(stride),Time.deltaTime,pace,walk,lowered,WornStrap);
+                pirate.Gait.Sample(Root.InverseTransformDirection(stride),Time.deltaTime,pace,walk,lowered,WornStrap,airborne);
         }
 
         void Tool(ref Transform tool,string name,bool active,float angle)
@@ -379,12 +383,11 @@ namespace PirateGame.Shipwright
         // Return false when we can reuse the last joint pose this frame.
         internal bool Follow(WatchPose target,float time,float dt,in GunLoading load,bool reset=false,
             PatrolRange range=null,int ship=-1,Item weapon=Item.Empty,float firedAt=0,float elevation=0,float bladeSpace=0,bool react=true,
-            int poseHz=0)
+            int poseHz=0,bool offscreen=false)
         {
             if(target.Health.Dead)
             {
                 heldSeconds=0;
-                if(uniform) StandDown();
                 Fall(target.Health,target.Feet,target.Facing,range,ship);
                 return true;
             }
@@ -455,9 +458,13 @@ namespace PirateGame.Shipwright
             // Stagger ordinary motion across the watch. Feet and heading
             // still follow the deck every frame. Changes, hits, guns and
             // attacks take the full pose path immediately at any distance.
+            // Let a distant guard settle the draw before holding the stance.
             if(poseHz>0 && dt>0 && uniform && !transfer.Active && gettingUp<=0 && (firedAt<=0 || time-firedAt>.5f) &&
-               !target.Reaction.Active && lastPose==target.Action && lastWeapon==weapon &&
-               target.Action is TaskAtSea.Ready or TaskAtSea.Walk or TaskAtSea.Guard or TaskAtSea.Circle or TaskAtSea.Surrender)
+               !target.Reaction.Active && target.Health.Travel==Vector3.zero && lastPose==target.Action && lastWeapon==weapon &&
+               (target.Action is TaskAtSea.Ready or TaskAtSea.Walk or TaskAtSea.Guard or TaskAtSea.Circle or TaskAtSea.Surrender ||
+                (time-target.ActionStart>.6f && ReloadPhase==0 &&
+                 (offscreen && target.Action==TaskAtSea.Aim ||
+                  (offscreen || drawAmount>=1) && target.Action is (TaskAtSea.Block or TaskAtSea.Fence)))))
             {
                 float phase=Mathf.Repeat(Recruit*.618034f,1);
                 if(Mathf.Floor(time*poseHz+phase)==Mathf.Floor((time-dt)*poseHz+phase) &&
@@ -469,12 +476,16 @@ namespace PirateGame.Shipwright
                 }
             }
             lastPose=target.Action;
+            // A brief stock check knocks the weapon off line. It stays in
+            // the same hands and does not start a fresh draw or reload.
+            if(target.Health.Staggered && uniform && uniform.Held) weapon=lastWeapon;
             lastWeapon=weapon;
             dt+=heldSeconds;
             heldSeconds=0;
             boardingTake=target.Take;
             var flinch=react ? Quaternion.Inverse(Root.localRotation)*CombatMotion.BoardingFlinch(target.Health) : default;
-            Pose(target.Action,time,dt,target.Reaction,working ? load : default,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch,target.Lowered);
+            Pose(target.Action,time,dt,target.Reaction,working ? load : default,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch,target.Lowered,
+                react ? target.Health : default);
             if(pirate && !uniform && target.Action is TaskAtSea.Walk or TaskAtSea.Ready && !target.Reaction.Active &&
                 weapon==Item.Empty && flinch==Vector3.zero && gettingUp<=0 && Mathf.Abs(stairs)<.08f)
                 pirate.Gait.Sample(Quaternion.Inverse(forward)*delta,dt,pace,walk,target.Lowered,WornStrap);
@@ -670,22 +681,34 @@ namespace PirateGame.Shipwright
         static void Bend(Transform shoulder,Transform elbow,Joint hand,Vector3 goal,Vector3 pole,
             Quaternion palm,float weight=1)
         {
-            var upper=elbow.position-shoulder.position;
-            var lower=hand.bone.position-elbow.position;
-            var ray=goal-shoulder.position;
-            float d=Mathf.Clamp(ray.magnitude,Mathf.Abs(upper.magnitude-lower.magnitude)+.001f,
-                upper.magnitude+lower.magnitude-.001f);
+            if(weight<=0) return;
+            var start=shoulder.position;
+            var jointAt=elbow.position;
+            var upper=jointAt-start;
+            var lower=hand.bone.position-jointAt;
+            var ray=goal-start;
+            float a=upper.magnitude,b=lower.magnitude;
+            float d=Mathf.Clamp(ray.magnitude,Mathf.Abs(a-b)+.001f,a+b-.001f);
             float along=(upper.sqrMagnitude-lower.sqrMagnitude+d*d)/(2*d);
             float bend=Mathf.Sqrt(Mathf.Max(0,upper.sqrMagnitude-along*along));
-            var joint=ray.normalized*along+Vector3.ProjectOnPlane(pole,ray).normalized*bend;
-            var armRest=shoulder.localRotation;
-            var foreRest=elbow.localRotation;
-            var wristRest=hand.bone.rotation;
+            var aim=ray.normalized;
+            var joint=aim*along+Vector3.ProjectOnPlane(pole,ray).normalized*bend;
+            // Most grips are fully seated. Only a transition needs to
+            // capture the incoming pose and blend back towards it.
+            bool blend=weight<1;
+            var armRest=blend ? shoulder.localRotation : default;
+            var foreRest=blend ? elbow.localRotation : default;
+            var wristRest=blend ? hand.bone.rotation : default;
             shoulder.rotation=Quaternion.FromToRotation(upper,joint)*shoulder.rotation;
-            elbow.rotation=Quaternion.FromToRotation(hand.bone.position-elbow.position,ray.normalized*d-joint)*elbow.rotation;
-            shoulder.localRotation=Quaternion.Slerp(armRest,shoulder.localRotation,weight);
-            elbow.localRotation=Quaternion.Slerp(foreRest,elbow.localRotation,weight);
-            hand.bone.rotation=Quaternion.Slerp(wristRest,palm*hand.RestInModel,weight);
+            elbow.rotation=Quaternion.FromToRotation(hand.bone.position-elbow.position,aim*d-joint)*elbow.rotation;
+            var wrist=palm*hand.RestInModel;
+            if(blend)
+            {
+                shoulder.localRotation=Quaternion.Slerp(armRest,shoulder.localRotation,weight);
+                elbow.localRotation=Quaternion.Slerp(foreRest,elbow.localRotation,weight);
+                wrist=Quaternion.Slerp(wristRest,wrist,weight);
+            }
+            hand.bone.rotation=wrist;
         }
 
         // Bring the elbow up level with the brow and guard the other temple.
@@ -730,7 +753,7 @@ namespace PirateGame.Shipwright
             SetGrip(rodGrip,armed ? 100*grip : 0);
         }
 
-        void CarryMusket(float elevation,float recoil,float since,float guard,float kneel,float lift)
+        void CarryMusket(float elevation,in PowderKick recoil,float since,float guard,float kneel,float lift)
         {
             if(!musket)
             {
@@ -761,8 +784,8 @@ namespace PirateGame.Shipwright
             }
             if(shoulder>0)
             {
-                var bore=Root.rotation*Quaternion.Euler(-elevation-recoil*9,0,0);
-                var butt=Root.position+Root.rotation*new Vector3(TriggerSide*.114f,(ServiceGrip ? 1.422f : 1.389f)-kneel*Boarding.KneeDrop,-.128f-recoil*.067f);
+                var bore=Root.rotation*Quaternion.Euler(-elevation-recoil.rise*10,TriggerSide*recoil.roll*1.36f,TriggerSide*recoil.roll*4);
+                var butt=Root.position+Root.rotation*new Vector3(TriggerSide*.114f,(ServiceGrip ? 1.422f : 1.389f)-kneel*Boarding.KneeDrop,-.128f-recoil.slide*.051f-recoil.brace*.029f);
                 grip=Vector3.Lerp(grip,butt+bore*Vector3.forward*.338f,shoulder);
                 barrel=Quaternion.Slerp(barrel,bore,shoulder);
                 // Swing the butt past the rolled sleeve before drawing it
@@ -800,17 +823,18 @@ namespace PirateGame.Shipwright
 
         // A faster stride spends less time planted. The boot travels aft at
         // deck speed in contact, then returns with a higher heel.
-        void Step(Joint thigh,Joint shin,Joint shoe,float phase,float drop,float back,float moving,float lateral,float direction=1,float cross=0,float brace=0)
+        void Step(Joint thigh,Joint shin,Joint shoe,float phase,float drop,float back,float moving,float lateral,float direction=1,float cross=0,float brace=0,
+            Vector3 plant=default)
         {
             float contact=.4f-.1f*run;
             float u=Mathf.Clamp01((phase-contact)/(1-contact));
             float reach=StrideLength*(contact*.5f-phase+u*u*(3-2*u))*moving;
             float arc=16*u*u*(1-u)*(1-u)*moving;
-            lateral+=reach*cross;
+            lateral+=reach*cross+plant.x;
             reach*=direction;
-            float forward=reach*(1-.6f*Mathf.Abs(stairs))+back;
+            float forward=reach*(1-.6f*Mathf.Abs(stairs))+back+plant.z;
             float lift=Mathf.Lerp(.17f+.09f*run,.065f,Lowered/DeckLayout.CrouchDrop);
-            float down=.715f-drop-lift*arc-.62f*reach*stairs;
+            float down=.715f-drop-lift*arc-.62f*reach*stairs-plant.y;
             // Counter the hip shift to keep the boots planted during the drive.
             float roll=Mathf.Atan2(lateral,down)*Mathf.Rad2Deg;
             if(lateral!=0) down=Mathf.Sqrt(down*down+lateral*lateral);
@@ -823,7 +847,7 @@ namespace PirateGame.Shipwright
             float knee=bend*Mathf.Rad2Deg-7.43f;
             thigh.Turn(Quaternion.Euler(0,0,roll)*Quaternion.Euler(hip,0,0));
             shin.Turn(knee);
-            shoe.Turn(-hip-knee+(56-80*u)*arc,0,-roll);
+            shoe.Turn(-hip-knee+(56-80*u)*arc-73*plant.y,0,-roll);
 
             // A high knee would pass through the barrels. Open the knee
             // around the actual hip-to-ankle line, preserving the boot target.
@@ -844,7 +868,7 @@ namespace PirateGame.Shipwright
 
         internal void Pose(TaskAtSea action,float time,float dt=0,CrewReaction alert=default,GunLoading load=default,
             Item weapon=Item.Empty,float firedAt=0,float elevation=0,float actionStart=0,float bladeSpace=0,
-            Vector3 meleeFlinch=default,float lowered=0)
+            Vector3 meleeFlinch=default,float lowered=0,CharacterHealth impact=default)
         {
             Lowered=lowered;
             if(gettingUp>0) pelvis.Turn(0);
@@ -853,7 +877,8 @@ namespace PirateGame.Shipwright
                 handL.bone.localPosition=restHandL;
                 handR.bone.localPosition=restHandR;
             }
-            if(uniform && action is TaskAtSea.Stunned or TaskAtSea.Cheer or TaskAtSea.Surrender) weapon=Item.Empty;
+            if(uniform && (action is TaskAtSea.Cheer or TaskAtSea.Surrender ||
+                (action==TaskAtSea.Stunned && !impact.Staggered))) weapon=Item.Empty;
             bool armed=Stack.IsMusket(weapon) && action!=TaskAtSea.Cheer;
             if(uniform) BeginWatchPose(weapon);
             shortGrip=0;
@@ -868,7 +893,7 @@ namespace PirateGame.Shipwright
             float wave=Mathf.Sin(t*2), sway=Mathf.Sin(t*.81f);
             float blend=1-Mathf.Exp(-15*dt);
             float since=firedAt>0 ? time-firedAt : float.PositiveInfinity;
-            float recoil=Mathf.SmoothStep(0,1,(since-GunEffects.FlashAt)/.08f)*Mathf.Clamp01((.43f-since)/.3f);
+            var recoil=new PowderKick(since,armed);
             float loadAge=action==TaskAtSea.LoadMusket ? time-actionStart : since;
             ReloadPhase=(action is TaskAtSea.Aim or TaskAtSea.LoadMusket) && loadAge>0 && loadAge<DeckSession.MusketReload
                 ? loadAge/DeckSession.MusketReload : 0;
@@ -994,18 +1019,20 @@ namespace PirateGame.Shipwright
                 phase=Mathf.Lerp(phase,Mathf.Repeat(1.36f*load.Recoil+.25f,1),load.Return);
                 direction=reload<6.8f ? -1 : 1;
             }
+            Balance feet=default;
+            float absorb=recoil.brace*shoulder;
+            if(absorb!=0)
+            {
+                float slip=TriggerSide*.018f*absorb*(1-kneel);
+                shift+=slip;
+                feet.Shift(slip);
+                back+=.031f*absorb;
+                drop+=.026f*absorb*(1-kneel);
+            }
             if(Fighting(action))
             {
-                bool evade=action==TaskAtSea.Dodge;
-                float drive=Drive(action,workAge)*(armed ? ThrustRoom(bladeSpace) : 1);
-                // Keep the knees soft. Plant a lead foot and push the hips
-                // across it, then take the weight back during the recovery.
-                stance=.07f*(1-walk);
-                // The support foot leads a bayonet, the sword foot a cutlass.
-                lead=(armed ? 1 : -1)*(.126f+.096f*drive)*(1-walk);
-                drop+=.058f+.012f*wave+.052f*drive+(evade ? .07f : 0);
-                back+=.026f-.092f*drive;
-                shift+=.036f*drive;
+                CombatStep(action,workAge,armed,bladeSpace,wave,ref feet,ref lead,ref stance,
+                    ref drop,ref shift,ref back);
                 direction=stepDirection.z;
                 cross=stepDirection.x;
             }
@@ -1059,13 +1086,13 @@ namespace PirateGame.Shipwright
             }
             // Fold toward the injury and catch the weight on bent knees.
             // The authority still moves the feet away from the incoming blow.
-            var stagger=struck.Stagger(meleeFlinch.magnitude);
-            if(stagger!=Vector3.zero)
+            Blow blow=default;
+            Vector3 stagger=default;
+            if(meleeFlinch!=Vector3.zero || impact.Disabled)
             {
-                drop=Mathf.Min(.4f,drop+.083f*meleeFlinch.magnitude+.082f*stagger.y);
-                shift+=.061f*stagger.x;
-                back+=.055f*stagger.z;
-                lead+=.064f*stagger.z;
+                if(!DeckSession.Blocking(action)) stagger=struck.Stagger(meleeFlinch.magnitude);
+                blow=new Blow(impact,Root.localRotation,meleeFlinch);
+                blow.Brace(ref feet,walk,stagger,ref drop,ref shift,ref back);
             }
             // Bend both knees instead of planting one, so a crouched sailor
             // can still walk. Keep the feet on deck as the hips move aft.
@@ -1076,8 +1103,8 @@ namespace PirateGame.Shipwright
             hips.position=Root.TransformPoint(hipRest+new Vector3(shift,-drop,-back));
             float moving=Mathf.Max(walk,Mathf.Max(stride,sideStep));
             if(working) moving*=1-.54f*Ramp(7.74f,7.88f);
-            Step(legL,kneeL,shoeL,phase,drop,back-lead,moving,(.047f-shift)*handling+stance,direction,cross,Mathf.Max(handling,.55f*load.Push));
-            Step(legR,kneeR,shoeR,Mathf.Repeat(phase+.5f,1),drop,back+lead,moving,(-.047f-shift)*handling-stance,direction,cross,Mathf.Max(handling,.55f*load.Push));
+            Step(legL,kneeL,shoeL,phase,drop,back-lead,moving,(.047f-shift)*handling+stance,direction,cross,Mathf.Max(handling,.55f*load.Push),feet.right);
+            Step(legR,kneeR,shoeR,Mathf.Repeat(phase+.5f,1),drop,back+lead,moving,(-.047f-shift)*handling-stance,direction,cross,Mathf.Max(handling,.55f*load.Push),feet.left);
             if(kneel>0) KneelingStance(kneel,kneeFold);
 
             float sprint=run*walk;
@@ -1092,13 +1119,14 @@ namespace PirateGame.Shipwright
             // A one-handed shot leads with the firing shoulder. The musket
             // instead needs the support shoulder forward under the stock.
             float shootingTurn=uniform && Stack.IsFirearm(weapon) && !Stack.IsMusket(weapon) ? -14 : 49*TriggerSide;
-            chest.Turn(Mathf.Lerp(lean,6-7*recoil,shoulder)+8*shrug+5*workingStock+6*tamp,Mathf.Lerp(twist,shootingTurn,shoulder)-13*hitSide*shrug,
+            chest.Turn(Mathf.Lerp(lean,6-(armed ? 8 : 5)*recoil.brace,shoulder)+8*shrug+5*workingStock+6*tamp,
+                Mathf.Lerp(twist,shootingTurn,shoulder)-13*hitSide*shrug+TriggerSide*absorb*(armed ? 4 : 8),
                 (5*StrapCrouch-7)*rock+7*bail+6*fetch+5*stun*sway+(timber ? -.18f : .14f)*glance-9*kick+16*hitSide*shrug+(4*shoulder+3*upright)*-TriggerSide);
             neck.Turn(-wave-3*bounce-6*repair+8*bail-14*gun-8*aim+48*kick+21*fetch+
                 (close ? 13 : 23)*duck+22*stun+19*handling+(close ? 5 : 16)*splinterRecoil+
-                workingStock*21-upright*23+7*bite-elevation*shoulder,
+                workingStock*21-upright*23+7*bite-elevation*shoulder+5*absorb-3*recoil.slide,
                 Mathf.Lerp(18*sway*idle-8*swing+glance*.7f+12*fetch+21*kick-
-                (22-11*braceIn)*load.Side*handling,-shootingTurn,shoulder)+(upright*46-workingStock*(16-16*sway))*TriggerSide,
+                (22-11*braceIn)*load.Side*handling,-shootingTurn,shoulder)+(upright*46-workingStock*(16-16*sway)-4*absorb)*TriggerSide,
                 sway*3+5*rock-shoulder*12*TriggerSide);
             // Bend the elbows to leave room above the outside of each knee.
             float brace=StrapCrouch*(idle+walk);
@@ -1170,7 +1198,9 @@ namespace PirateGame.Shipwright
             Tool(ref pail,"Pail",action==TaskAtSea.Bail,94*Mathf.Pow(1-scoop,3));
             BoardingPose(action,time-actionStart,t,armed,bladeSpace,dt);
             if(uniform) WatchPose(weapon,action,time-actionStart,since,elevation,kneel,recoil,dt);
-            if(meleeFlinch!=Vector3.zero) Reel(meleeFlinch,stagger);
+            if(blow.Active) Reel(blow,stagger,DeckSession.Blocking(action));
+            if(uniform && !armed && weapon!=Item.Empty && !working && !close && !wounded)
+                BalanceArm(action,workAge,edge,blow,stagger,since,shoulder);
             MeetBlade(action);
             if(uniform) SeatWatchHands();
             if(working && pirate) pirate.AtGun(Root.parent,load);
@@ -1212,7 +1242,7 @@ namespace PirateGame.Shipwright
                 {
                     var h=hands.Find(pose.Recruit);
                     if(h==null) continue;
-                    bodies[i]=m=new PirateModel((int)h.Specialty,parent,h.Id);
+                    bodies[i]=m=new PirateModel((int)h.Specialty,parent,h.Id) { HomeDeck=deck };
                 }
                 var hand=hands.Find(pose.Recruit);
                 if(hand!=null) m.Dress(hand.Outfit,hand.Strap,hand.Look,hand.Face);

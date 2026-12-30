@@ -1,66 +1,184 @@
-// The canvas stays opaque. Transmit the warm part of the key through
-// backlit linen without changing the silhouette, tear mask or shadow pass.
-half3 LitCanvas(half3 pigment, float3 n, float3 view, Light sun)
+// Linen, painted oak and forged fittings share the same sun and sky.
+TEXTURE2D(_Brightwork);
+SAMPLER(sampler_Brightwork);
+TEXTURE2D_ARRAY(_DeckShade);
+SAMPLER(sampler_DeckShade);
+#include "Assets/Resources/Volley.hlsl"
+#include "Assets/Resources/WetWood.hlsl"
+
+// Light shines through linen. Double cloth along each seam is less
+// translucent. Dissolve stitches smoothly when the spacing is sub-pixel.
+half3 LitCanvas(half3 dye, float3 n, float3 view, Light sun, float2 uv)
 {
+    float span = uv.x * 14;
+    float filterWidth = max(.003,fwidth(span));
+    float seam = abs(frac(span+.5)-.5);
+    float panels = 1-smoothstep(.13,.49,filterWidth);
+    float roll = 6.2831853*span;
+    float2 corner = min(uv,1-uv);
+    float tension = atan2(corner.y,corner.x+.0001)*13;
+    float crease = sin(tension+3.6*length(corner))*(1-smoothstep(.04,.39,length(corner)));
+    half4 fibre = SAMPLE_TEXTURE2D(_Brightwork,sampler_Brightwork,uv.yx*float2(2.1,4));
+    half tuck = panels*(1-smoothstep(.006,.032+filterWidth,seam));
+    half cord = panels*(1-smoothstep(0,.018+filterWidth,abs(seam-.045)));
+    half stitch = cord*(.5+.5*sin(uv.y*821))*(1-smoothstep(.001,.006,fwidth(uv.y)));
+    half fold = panels*(.048*sin(roll)+.022*cos(roll*2+.38)+.076*crease);
+    half variation = 1+fold+.21*(fibre.g-.5)+.18*(fibre.r-.5);
+    half aged = saturate(.73-3.3*corner.y+.82*(fibre.g-.5));
+    dye *= lerp(half3(1,.994,.951),half3(.85,.742,.571),aged);
+    dye *= variation*(1-.24*tuck+.092*cord-.21*stitch);
     half facing = dot(n,sun.direction);
     half back = saturate(-facing);
     half glow = saturate(dot(-view,sun.direction));
-    half spill = (.13h + .40h*back + .37h*glow*glow) * (.66h + .34h*sun.shadowAttenuation);
-    half3 indirect = half3(.33,.40,.51) * (.96h + .18h*n.y);
-    half3 direct = sun.color * (.49h * saturate(facing) * sun.shadowAttenuation);
-    return pigment * (indirect + direct + sun.color*half3(1,.84,.61)*spill);
+    half spill = (.091h+.38h*back+.48h*glow*glow) * (.45h+.55h*sun.shadowAttenuation);
+    half3 indirect = half3(.31,.393,.50) * (.97h+.23h*n.y);
+    half3 direct = sun.color*(.52h*saturate(facing)*sun.shadowAttenuation);
+    half3 linen = dye*(indirect+direct+sun.color*half3(1,.83,.57)*spill*(1-.57*tuck));
+    return linen + .045*pow(1-saturate(dot(n,view)),4)*half3(.96,.88,.71);
 }
 
-float4 _DeckFlash;
-
-half3 FleetDaylight(half3 pigment, half3 grain, float layer, float3 local, float3 n, float3 eye, Light sun)
+// The two pitches follow the plank centres in the fitted meshes. Draw the
+// caulked edges, staggered butt joints and paired iron fasteners in metres.
+half3 DeckFinish(half3 pigment, float3 p, half4 wood, float4 plan,
+    float4 deck, float4 contact, float detail, inout float3 relative, out half wet)
 {
+    float pitch = plan.w>0 ? .236 : .238;
+    float lane = p.x/pitch;
+    float board = floor(lane);
+    float width = frac(lane);
+    float edge = min(width,1-width)*pitch;
+    float cut = frac(p.z/4.08+board*.272727+.17);
+    float joint = min(cut,1-cut)*4.08;
+    float distanceToSeam = min(edge,joint);
+    float seam = 1-smoothstep(.002,.009+detail*.37,distanceToSeam+.0015*(wood.g-.5));
+    float lip = 1-smoothstep(.003,.009+detail*.32,abs(distanceToSeam-.014));
+    float bevel = (1-smoothstep(.003,.018,edge))*(width>.5 ? -1 : 1);
+    // Streaks of salt in the grain and heel marks across the walked lanes.
+    half4 scuff = SAMPLE_TEXTURE2D(_Brightwork,sampler_Brightwork,p.zx*float2(.121,.19)+float2(.17,.41));
+    float2 offset = float2(edge-.052,joint-.058);
+    float screw = 1-smoothstep(.006,.011+detail*.4,length(offset));
+    float clarity = 1-smoothstep(.021,.078,detail);
+    float fixings = screw*(1-smoothstep(.006,.031,detail));
+    half pressure = saturate(.77-abs(abs(p.x)-1.18+.38*(scuff.g-.5))*.88
+        +.57*(wood.g-.5)+1.14*(scuff.g-.5));
+    half shade = dot(contact,deck);
+    half border = 1-smoothstep(.0,.051,edge);
+    wet = saturate(.19+.46*border+.85*(wood.g-.48)+.83*shade-.36*pressure+.53*(scuff.r-.51));
+    relative.x += (.135*bevel+.12*(wood.a-.5))*clarity;
+    relative.z += .114*(wood.b-.5)*clarity;
+    half3 bleached = lerp(half3(.057,.038,.028),half3(.13,.142,.153),pressure);
+    pigment = pigment*half3(.945,.931,.90)+bleached*(.24+.54*wood.g);
+    pigment *= 1+.28*(scuff.r-.5)+.27*(scuff.g-.5);
+    pigment *= (1-.15*border-.135*wet+clarity*(.126*lip-.64*seam)-.71*fixings);
+    return pigment*(1-.76*shade);
+}
+
+half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
+    float3 n, float3 eye, Light sun, float4 plan, half part)
+{
+    sun.shadowAttenuation*=PowderSun(_WorldSpaceCameraPos-eye);
     float range = max(.001,length(eye));
     float3 view = eye/range;
+    float3 relative = TransformWorldToObjectDir(n);
+    float3 axes = abs(relative);
+    float waist = local.y-plan.z;
+    float rise = abs(plan.w);
+    float4 separation = abs(waist-float4(plan.w>0 ? -2.49 : -2.44,0,rise,plan.w>0 ? 2*rise : -4.88));
+    float4 deck = 1-smoothstep(.006,.048,separation);
+    bool floorboard = plan.x>0 && relative.y>.96 && layer>=0 && layer<63 && any(deck>.01);
+    float detail = max(length(ddx(local)),length(ddy(local)));
     half3 colour;
-    if (layer >= 63)
-        colour = LitCanvas(pigment,n,view,sun);
+    if (layer >= 63) colour = LitCanvas(pigment,n,view,sun,uv);
     else
     {
-        // Subdue bright untextured brass behind nearby fighters. Reuse
-        // the surface distance here instead of testing every ship vertex.
-        if (layer < 0 && range < 52)
+        half facing = saturate(dot(view,n));
+        half edge = 1-facing;
+        half rim = edge*edge*edge;
+        half spec = 0, wet = 0;
+        half close = 1-smoothstep(36,96,range);
+        bool gilt = layer<0 && pigment.r>.56h && pigment.g>.245h && pigment.b<pigment.g*.67h;
+        bool iron = layer<0 && max(pigment.r,pigment.g)<.16h && pigment.b>pigment.r*.9h;
+        bool metal = gilt || iron;
+        bool barrel = part>=1 && part<101 && frac(part)>.125 && frac(part)<.375;
+        half3 mirror = 0;
+        UNITY_BRANCH if (close>0 && part<200)
         {
-            #ifdef UNITY_COLORSPACE_GAMMA
-            bool brass = pigment.r>.90h && pigment.g>.59h && pigment.b<.60h;
-            half3 reduction = half3(.18h,.24h,.12h);
-            #else
-            bool brass = pigment.r>.787h && pigment.g>.307h && pigment.b<.319h;
-            half3 reduction = half3(.36h,.45h,.24h);
-            #endif
-            if (brass) pigment *= 1-reduction*saturate((52-range)/30);
+            // Keep the grain in rest space. It must follow a turning ship.
+            float2 woodUV = layer<0 ? float2(local.z+.36*local.x,local.y+.37*local.x)*float2(.47,1.45) : uv;
+            if (floorboard) woodUV = local.zx*float2(.257,.74);
+            half4 wood = SAMPLE_TEXTURE2D(_Brightwork,sampler_Brightwork,woodUV);
+            half rough = wood.g-.5;
+            half pore = wood.r-.5;
+            half3 dry = pigment;
+            if (metal)
+            {
+                // Polished high spots, dark verdigris and cool, oiled iron.
+                half stain = smoothstep(.078,.35,rough-.18*pore);
+                half3 exposed = gilt ? pigment*half3(.83,.73,.61) : half3(.052,.061,.076);
+                if (barrel && iron)
+                    exposed=lerp(exposed,pigment*.83h,.86h);
+                half3 oxide = gilt ? half3(.103,.174,.133) : half3(.135,.066,.038);
+                dry = lerp(exposed,oxide,stain*.57)*(.82+.32*pore+.38*wood.g);
+                spec = (gilt ? .79 : .46)*(1-.65*stain);
+                mirror = (gilt ? half3(1,.66,.31) : half3(.59,.72,.87))*(.51+.49*wood.g);
+            }
+            else
+            {
+                dry *= 1+.65*pore+.31*rough;
+                if (floorboard)
+                {
+                    float2 ground = local.xz/float2(20,60)+.5;
+                    float4 contact = SAMPLE_TEXTURE2D_ARRAY_LOD(_DeckShade,sampler_DeckShade,ground,plan.x-1,0);
+                    dry = DeckFinish(dry,local,wood,plan,deck,contact,detail,relative,wet);
+                }
+                else
+                {
+                    // Salt abrasion and sun-bleached streaks stop at the
+                    // water stain. Moss and dark tar follow the draft.
+                    half height = local.y-plan.y+.25*rough+.08*pore;
+                    half tide = plan.x>0 ? 1-smoothstep(.03,.61,height) : 0;
+                    half scar = smoothstep(.222,.37,-rough-.36*pore);
+                    half paint = saturate(5*abs(dry.b-dry.r)+.19);
+                    half3 bare = half3(.405,.236,.124);
+                    dry = lerp(dry,bare,.41*scar*paint);
+                    dry *= 1-.34*tide;
+                    dry += half3(.019,.053,.037)*tide*(1-smoothstep(.04,.25,abs(height-.115)));
+                    wet = saturate(.14+.78*tide+.39*rough);
+                    relative.y += .087*(wood.a-.5)*(1-axes.y);
+                    relative.xz += float2(.08,.073)*(wood.b-.5)*axes.zx;
+                }
+                mirror = half3(.145,.245,.324)*(.26+.74*wet);
+                spec = .049+.265*wet;
+            }
+            pigment = lerp(pigment,max(.002,dry),close);
+            n = TransformObjectToWorldDir(relative);
         }
-        half3 sky = half3(.27,.36,.46) * (.91 + .30 * n.y);
-        half3 direct = sun.color * (.52 * saturate(dot(n,sun.direction)) * sun.shadowAttenuation);
-        colour = pigment * (sky + direct);
-        // The upper planks catch a broken strip of reflected sky. Use the
-        // timber grain already sampled for colour, and fade before the LOD.
-        UNITY_BRANCH if (range < 55 && layer >= 0 && n.y > .74 && local.y > -.10)
+        half skyward = saturate(.5+.5*n.y);
+        half3 ambient = lerp(half3(.147,.146,.155),half3(.365,.476,.614),skyward);
+        // Reflected turquoise washes the shaded sides below the gunports.
+        half bounce = (1-smoothstep(.18,3.1,local.y-plan.y))*(1-saturate(n.y));
+        ambient += half3(.009,.109,.104)*bounce;
+        half incidence = saturate(dot(n,sun.direction));
+        half3 direct = sun.color*(.538*incidence*sun.shadowAttenuation);
+        colour = pigment*(ambient+direct);
+        half catchLight = saturate(dot(reflect(-view,n),sun.direction));
+        half glint = pow(catchLight,metal ? 52 : 72)*sun.shadowAttenuation;
+        half3 reflection = mirror*(rim+.047*skyward);
+        if (barrel)
         {
-            half film = smoothstep(.74,1,n.y) * (1-smoothstep(19,55,range));
-            film *= .36 + .64*smoothstep(.19,.85,grain.r);
-            half edge = 1-saturate(dot(view,n));
-            half sunward = saturate(dot(reflect(-view,n),sun.direction));
-            half glint = pow(sunward,64) * sun.shadowAttenuation;
-            colour *= 1-.20*film;
-            colour += film * (half3(.14,.27,.40)*edge*edge*edge + .32*sun.color*glint);
+            float elevation=reflect(-view,n).y;
+            float skyStrip=saturate(1-abs(elevation-.34)*2.86);
+            half polish=saturate(14*pigment.r);
+            reflection=mirror*polish*(.31h*rim+.093h*skyStrip*skyStrip+.037h*skyward);
         }
+        reflection += sun.color*(glint*spec)*(metal ? mirror : half3(1,.93,.79));
+        colour += reflection*close;
+        UNITY_BRANCH if(plan.x>0 && part<.5 && local.y<.88 && !floorboard && range<108)
+            colour=WetWood(colour,_WorldSpaceCameraPos-eye,n,eye,detail,sun.shadowAttenuation);
+        if (part>=200) colour += .31*pigment*sun.color*saturate(dot(-n,sun.direction));
     }
-    // The short amber spill follows the same muzzle and lifetime as the
-    // powder jet. Keep the falloff local to the gun and its surrounding rail.
-    UNITY_BRANCH if (_DeckFlash.w > 0 && range < 38)
-    {
-        float3 delta = _DeckFlash.xyz - (_WorldSpaceCameraPos - eye);
-        float d2 = dot(delta,delta);
-        half glow = saturate(1-d2/30.25);
-        half facing = saturate(dot(n,delta)*rsqrt(max(.04,d2)));
-        colour += pigment * half3(2.8,1.16,.32) * (_DeckFlash.w * glow * glow * facing);
-    }
-    half haze = .64 * smoothstep(62,560,range);
-    return lerp(colour,half3(.53,.73,.84),haze);
+    UNITY_BRANCH if (_VolleyCount>0 && range<158)
+        colour += DeckSpill(_WorldSpaceCameraPos-eye,n,pigment);
+    half haze = .64*smoothstep(62,560,range);
+    return lerp(colour,half3(.548,.779,.905),haze);
 }

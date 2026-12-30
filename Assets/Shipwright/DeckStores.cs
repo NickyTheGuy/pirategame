@@ -12,6 +12,8 @@ namespace PirateGame.Shipwright
     internal sealed class DeckStores : IDisposable
     {
         readonly Mesh[] pieces;
+        readonly StoreFragments[] patterns;
+        internal StoreFragments Fragments(StorePlan.Kind kind) => patterns[(int)kind];
         readonly Dictionary<string, Mesh> batches = new();
         readonly Texture2DArray grain;
         readonly Material paint;
@@ -21,6 +23,7 @@ namespace PirateGame.Shipwright
             using var file = new BinaryReader(new MemoryStream(DockModel.Unpack(DockModel.Source("DeckStores"))));
             int layers = file.ReadInt32(), size = file.ReadInt32();
             pieces = new Mesh[file.ReadInt32()];
+            patterns=new StoreFragments[pieces.Length];
             grain = new Texture2DArray(size, size, layers, TextureFormat.RGBA32, true)
                 { name = "Oak, cordage and sailcloth", anisoLevel = 4 };
             for (int i = 0; i < layers; i++)
@@ -32,6 +35,9 @@ namespace PirateGame.Shipwright
             for (int i = 0; i < pieces.Length; i++)
             {
                 pieces[i] = ReadPart(file);
+                var kind=(StorePlan.Kind)i;
+                if(kind is StorePlan.Kind.Barrel or StorePlan.Kind.PinRail or StorePlan.Kind.Canvas)
+                    patterns[i]=new StoreFragments(kind,pieces[i]);
             }
         }
 

@@ -6,7 +6,7 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
-        readonly System.Random rifleRandom=new();
+        readonly System.Random rifleRandom=HasFlag("-fleetBoard") ? new(FleetBoardSeed) : new();
 
         // Simulate after player movement, only on the server or in solo play.
         void StepRifles(Ocean.Frame sea,float dt)

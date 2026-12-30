@@ -22,7 +22,10 @@ namespace PirateGame.Shipwright
             if (!sling && (visible&7)!=0) sling=PistolSling.Attach(clothes);
             if (sling) sling.Apply(visible);
         }
-        readonly List<(Transform from,Transform to,Quaternion offset)> joints=new();
+        // Three trunk bones plus six per side. Bind once in parent-first
+        // order and read the mapping in place for every animated crewman.
+        readonly (Transform from,Transform to,Quaternion offset)[] joints=
+            new (Transform,Transform,Quaternion)[3+2*6];
         Transform hips,driverHips;
         internal DeckGait Gait { get; private set; }
 
@@ -100,15 +103,18 @@ namespace PirateGame.Shipwright
             internal void Join(Vector3 elbowBias,float weight=1)
             {
                 if(!active) return;
-                var start=upper.position;
+                upper.GetPositionAndRotation(out var start,out var turn);
                 var reach=target-start;
                 float d=reach.magnitude;
                 if(d<.001f) return;
-                float a=Vector3.Distance(start,fore.position);
-                float b=Vector3.Distance(fore.position,hand.position);
+                var jointAt=fore.position;
+                var arm=jointAt-start;
+                float a=arm.magnitude;
+                float b=Vector3.Distance(jointAt,hand.position);
                 // Use the animated elbow as the bend plane, including during reloads.
                 Vector3 axis=reach/d;
-                var bend=Vector3.Lerp((fore.position-start).normalized,elbowBias.normalized,weight);
+                var bend=weight<=0 ? arm.normalized : weight>=1 ? elbowBias.normalized :
+                    Vector3.Lerp(arm.normalized,elbowBias.normalized,weight);
                 var pole=Vector3.ProjectOnPlane(bend,axis).normalized;
                 if(watchFrame && weight==0)
                 {
@@ -136,7 +142,7 @@ namespace PirateGame.Shipwright
                 if(hold.action.form!=Grasp.None)
                     pole=ClearHead(axis,pole,hold.action.face-pivot,radius);
                 var elbow=pivot+radius*pole;
-                upper.rotation=Quaternion.FromToRotation(fore.position-start,elbow-start)*upper.rotation;
+                upper.rotation=Quaternion.FromToRotation(arm,elbow-start)*turn;
                 // Share pronation over the arm. Applying the whole turn at
                 // the elbow can collapse the skin when the palm faces up.
                 var lower=target-elbow;
@@ -147,7 +153,8 @@ namespace PirateGame.Shipwright
                     hold.turn=Quaternion.Slerp(hold.turn,alignedHand,
                         action.form==Grasp.Free ? 1-action.brace : hold.open);
                 }
-                var neutral=Quaternion.FromToRotation(hand.position-fore.position,lower)*fore.rotation;
+                fore.GetPositionAndRotation(out var joint,out var rotation);
+                var neutral=Quaternion.FromToRotation(hand.position-joint,lower)*rotation;
                 var aligned=Quaternion.FromToRotation(hold.turn*Vector3.up,lower)*hold.turn*foreInHand;
                 var twist=Vector3.SignedAngle(neutral*Vector3.forward,aligned*Vector3.forward,lower);
                 // Fade the shared turn near a full inversion so crossing the
@@ -157,9 +164,9 @@ namespace PirateGame.Shipwright
                 // Slide the joints for overreach. Never stretch gripping fingers.
                 // Keep the lining on the forearm when the palm turns over.
                 // Limit cloth twist without limiting the wrist or its fingers.
-                var roll=watchFrame ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
+                var roll=action.form!=Grasp.None ? Quaternion.AngleAxis(-.12f*twist,lower)*aligned :
+                    watchFrame ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
                     Quaternion.AngleAxis(-.27f*twist,lower)*aligned;
-                if(action.form!=Grasp.None) roll=Quaternion.AngleAxis(-.12f*twist,lower)*aligned;
                 fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
                 adjusted=true;
@@ -259,6 +266,7 @@ namespace PirateGame.Shipwright
         internal CrewWardrobe Clothes => clothes;
         internal Dictionary<string,SkinnedMeshRenderer> Parts {get;private set;}
         bool outside;
+        internal bool Hidden => outside;
 
         // A patrol wardrobe owns these renderers. Keep the outfit, wounds,
         // animation and hand targets live even while the skin is out of frame.
@@ -277,35 +285,74 @@ namespace PirateGame.Shipwright
         internal static Texture HandSkin(int face) =>
             Template.GetComponent<CrewWardrobe>().portraits[face].GetTexture("_BaseMap");
 
-        static GameObject fleetTemplate;
-        static JackalRig Spawn(bool patrol=false)
+        // Share one finish per imported material across every sailor on
+        // deck. Only the spawned wardrobe changes, never the source assets
+        // or the portrait renderer used in the inventory.
+        static readonly Dictionary<Material,Material> fabrics=new();
+        static Shader watch;
+        static Material DeckMaterial(Material source)
         {
+            if(!source || source.shader==watch) return source;
+            if(fabrics.TryGetValue(source,out var material) && material) return material;
+            if(!source.HasProperty("_BaseMap") || source.shader.name!="Universal Render Pipeline/Lit") return source;
+            material=new Material(watch) {name=source.name, hideFlags=HideFlags.HideAndDontSave};
+            material.CopyPropertiesFromMaterial(source);
+            material.shaderKeywords=null;
+            if(source.IsKeywordEnabled("_NORMALMAP"))
+                material.EnableKeyword(source.IsKeywordEnabled("_OCCLUSIONMAP") ? "_CREW_LINEN" : "_NAVAL_WOOL");
+            fabrics[source]=material;
+            return material;
+        }
+
+        void DeckMaterials(bool patrol)
+        {
+            if(!watch) watch=Resources.Load<Shader>("WatchCloth");
+            if(!watch || !watch.isSupported) return;
+            foreach(var part in Parts.Values) part.sharedMaterial=DeckMaterial(part.sharedMaterial);
+            var skin=clothes.portraits;
+            for(int i=0;i<skin.Length;i++) skin[i]=DeckMaterial(skin[i]);
+            clothes.maleSkin=DeckMaterial(clothes.maleSkin);
+            clothes.femaleSkin=DeckMaterial(clothes.femaleSkin);
+            if(!patrol) return;
+            var uniform=GetComponent<PG.Enemy1710.EnemyOutfit>();
+            foreach(var issue in uniform.roster.outfits) issue.cloth=DeckMaterial(issue.cloth);
+        }
+
+        static GameObject fleetTemplate,crewTemplate;
+        static GarmentBones patterns;
+        static JackalRig Spawn(bool patrol=false,bool crew=false)
+        {
+            if(!patterns)patterns=GarmentBones.Create();
             if(patrol && !fleetTemplate)
             {
                 // Build an inactive source once, before any wardrobe Awake runs.
-                var holder=new GameObject("Patrol wardrobe template");
-                holder.SetActive(false);
-                fleetTemplate=Instantiate(Resources.Load<GameObject>("EnemyCrew"),holder.transform,false);
+                fleetTemplate=Instantiate(Resources.Load<GameObject>("EnemyCrew"),patterns.Shelf,false);
                 var outfit=fleetTemplate.GetComponent<PG.Enemy1710.EnemyOutfit>();
                 fleetTemplate.GetComponent<CrewWardrobe>().PrepareUniform(outfit.clothing.name);
+                patterns.Prepare(fleetTemplate,outfit.clothing);
             }
-            var go=patrol ? Instantiate(fleetTemplate,fleetTemplate.transform.parent,false) : Instantiate(Template);
-            if(patrol)
+            if(!patrol && !crewTemplate)
             {
-                go.GetComponent<CrewWardrobe>().UseUniform(fleetTemplate.GetComponent<CrewWardrobe>());
-                go.transform.SetParent(null,false);
+                crewTemplate=Instantiate(Template,patterns.Shelf,false);
+                patterns.Prepare(crewTemplate);
             }
+            var go=Instantiate(patrol ? fleetTemplate : crewTemplate,patterns.Shelf,false);
+            var w=go.GetComponent<CrewWardrobe>();
+            if(patrol)w.UseUniform(fleetTemplate.GetComponent<CrewWardrobe>());
+            w.ShareBody=crew;
+            go.transform.SetParent(null,false);
             var rig=go.AddComponent<JackalRig>();
-            var w=rig.clothes=go.GetComponent<CrewWardrobe>();
+            rig.clothes=w;
             rig.Parts=go.GetComponentsInChildren<SkinnedMeshRenderer>(true).ToDictionary(r=>r.name);
             rig.items=w.Library.items.ToDictionary(x=>x.id);
             rig.looks=w.Library.looks.ToDictionary(x=>x.id);
             return rig;
         }
 
-        internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent,bool patrol=false)
+        internal static JackalRig Create(SkinnedMeshRenderer driver,Transform parent,bool patrol,bool crew)
         {
-            var rig=Spawn(patrol);
+            var rig=Spawn(patrol,crew);
+            rig.DeckMaterials(patrol);
             rig.transform.SetParent(parent,false);
             rig.Bind(driver);
             if(patrol)
@@ -350,12 +397,13 @@ namespace PirateGame.Shipwright
             torso=new[]{dst["Spine"],dst["Chest"],dst["UpperChest"],dst["Neck"],dst["Head"],
                 dst["RightShoulder"],dst["LeftShoulder"]};
             aimed=new Quaternion[torso.Length];
+            int n=0;
             void Track(string a,string b,string childA=null,string childB=null)
             {
                 var from=src[a];var to=dst[b];
                 var align=childA==null ? Quaternion.identity :
                     Quaternion.FromToRotation(dst[childB].position-to.position,src[childA].position-from.position);
-                joints.Add((from,to,Quaternion.Inverse(from.rotation)*align*to.rotation));
+                joints[n++]=(from,to,Quaternion.Inverse(from.rotation)*align*to.rotation);
             }
             hips=dst["Hips"];driverHips=src["Hips"];
             Gear=new FriendlyCarry(transform,hips,dst["UpperChest"]);
@@ -383,7 +431,7 @@ namespace PirateGame.Shipwright
                 // IK slides joints for reach. It never scales them.
                 dst[side+"UpperArm"].localScale=fore.localScale=hand.localScale=Vector3.one;
                 var wrist=src["Hand"+arm];
-                joints.Add((wrist,hand,Quaternion.Inverse(wrist.rotation)*align*hand.rotation));
+                joints[n++]=(wrist,hand,Quaternion.Inverse(wrist.rotation)*align*hand.rotation);
                 Track("Leg"+arm,side+"UpperLeg","Shin"+arm,side+"LowerLeg");
                 Track("Shin"+arm,side+"LowerLeg","Shoe"+arm,side+"Foot");
                 Track("Shoe"+arm,side+"Foot");
@@ -407,9 +455,30 @@ namespace PirateGame.Shipwright
             sleeves[1].Join(transform.TransformDirection(-1,-.86f,-.52f),1);
         }
 
+        int skinFrames;
+
         void LateUpdate()
         {
             if(resolvedFrame!=Time.frameCount) Resolve();
+            // Prepare the skinned buffers for the worn outfit on its first
+            // active frame, even behind the camera. Otherwise a turn across
+            // a crowded deck can create hundreds of buffers in one draw.
+            if(skinFrames<2 && driverHips)
+            {
+                bool first=skinFrames++==0;
+                foreach(var part in Parts.Values)
+                {
+                    if(first)
+                    {
+                        if(part.enabled)part.updateWhenOffscreen=true;
+                    }
+                    else if(part.updateWhenOffscreen)
+                    {
+                        part.updateWhenOffscreen=false;
+                        part.localBounds=CrewWardrobe.CrewBounds;
+                    }
+                }
+            }
         }
 
         // A watch reactivated in GunView.LateUpdate can miss Unity's current
@@ -431,10 +500,14 @@ namespace PirateGame.Shipwright
             Gait.RestoreTorso(turnedToBelt);
             turnedToBelt=MovingPistol;
             hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
-            foreach(var link in joints)
+            for(int i=0;i<joints.Length;i++)
+            {
+                ref readonly var link=ref joints[i];
                 link.to.rotation=link.from.rotation*link.offset;
+            }
             bool free=!sleeves[0].active && !sleeves[1].active;
             Gait.Apply(free && !LoweringPistol,Face);
+            if(groundWeight>0) SettleOnDeck();
             if(MovingPistol) TurnToBelt();
             if(handsUp>=0)
                 foreach(var sleeve in sleeves) sleeve.Raise(handsUp);
@@ -469,10 +542,12 @@ namespace PirateGame.Shipwright
             }
             // Keep the resting elbows tucked even at the peak of a running arm swing.
             float bias=Gear.Reaching ? 1 : seated;
-            sleeves[0].Join(transform.TransformDirection(Vector3.Lerp(new Vector3(1,-.85f,-.35f),
-                new Vector3(1.21f,-1,-1.13f),carry)),bias);
-            sleeves[1].Join(transform.TransformDirection(Vector3.Lerp(new Vector3(-.18f,-1,-.23f),
-                new Vector3(-.36f,-1,-.93f),carry)),bias);
+            if(sleeves[0].active)
+                sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
+                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),bias);
+            if(sleeves[1].active)
+                sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
+                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias);
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching) FreeArm(true);
             if(Gear.Reaching || Gear.DrawingBlade || working) FreeArm(false);

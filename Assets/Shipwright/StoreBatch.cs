@@ -13,6 +13,7 @@ namespace PirateGame.Shipwright
         internal MeshRenderer Renderer { get; private set; }
         internal StorePlan Plan { get; private set; }
         internal uint Broken { get; private set; }
+        internal StoreFragments Fragments(StorePlan.Kind kind) => library.Fragments(kind);
         int lastFrame=-2;
 
         internal void Initialize(DeckStores stores, string design, MeshRenderer renderer)

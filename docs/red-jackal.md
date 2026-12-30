@@ -449,7 +449,7 @@ Save hand edits separately before regenerating exports. Run Blender 5.3 from the
 
 Codex authored these character meshes and poses for this project. OpenAI image generation supplied `GunnerHide.png`, `GunnerHands.png`, `JackalFaces.png` and `JackalWeave.png` from the project's Weathered lineup and hand study, plus `MarineCloth.png` and `PatrolFaces.png` from the British concepts. The grips use the existing project weapons and hand meshes. No third-party character assets were added. Confirm redistribution rights before publishing.
 
-Unity imports `Assets/Shipwright/Resources/ShipFinish.rigfinish` to bake shared wood and metal textures, relief maps and decorative meshes. ShipNormals smooths curved surfaces and projects metal textures on the two ships and the lower deck fittings. Keep the gun parts on their original materials. The gameplay camera uses FXAA when post-processing is on and no other anti-aliasing mode is selected.
+Unity imports `Assets/Shipwright/Resources/ShipFinish.rigfinish` to bake shared wood and metal textures, relief maps and decorative meshes. ShipNormals smooths curved surfaces and projects metal textures on the two ships and the lower deck fittings. Keep the gun parts on their original materials. The gameplay camera uses high-quality SMAA to smooth the rigging when post-processing is on and no other anti-aliasing mode is selected.
 
 The Jackal has a 1.30 m walkable opening above the hold stairs. The model importer fits the deck seams, coaming, rails and treads to the inset in DeckLayout. It also leads the two low lines over the shrouds to leave headroom for the [shared boarding plank](boarding.md). When changing the source FBX, check those named parts and run the walk and boarding tests.
 

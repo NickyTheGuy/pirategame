@@ -213,6 +213,7 @@ namespace PirateGame
                 HasFlag("-cannonTest") || HasFlag("-sailTest") || HasFlag("-crewTest") || HasFlag("-fleetBoard") || liveBoardTest);
             foreach (var step in Range.Build(opening)) yield return step;
             Range.JackalHull.CheckCrew = CheckCrew;
+            Range.JackalHull.Deck=this;
             Battery = new GunBattery(Range);
             Watch = new CrewWatch(this);
             Enemy = new PatrolBattery();
@@ -281,6 +282,7 @@ namespace PirateGame
                 network.CustomMessagingManager.RegisterNamedMessageHandler(StateMessage, ReceiveCrew);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(FleetMessage,ReceiveFleet);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(CutMessage, ReceiveCuts);
+                network.CustomMessagingManager.RegisterNamedMessageHandler(TimberMessage,ReceiveTimber);
                 network.CustomMessagingManager.RegisterNamedMessageHandler(PatrolMessage, ReceivePatrol);
                 RegisterFleetClient();
             }
@@ -289,7 +291,9 @@ namespace PirateGame
         public void Leave()
         {
             ClearCompany();
-            DeveloperOpen = false;
+            // Initialization also calls Leave. Only suppress station input
+            // for the frame of a real panel close, never on an unopened voyage.
+            if(DeveloperOpen) DeveloperOpen = false;
             if(DuelMode) EndDuel();
             cameraKick=Quaternion.identity;
             meleeSuspended=false;
@@ -323,6 +327,7 @@ namespace PirateGame
             Reactions?.Clear();
             deckMix?.Clear();
             receivedWatch=0;
+            RestartTimber();
             EndPractice();
             Range.Reset();
             Enemy = new PatrolBattery();
@@ -643,9 +648,10 @@ namespace PirateGame
                     drillZone = 4;
                     nextDrill = 0;
                 }
-                sentRevision = 0; // Include the complete plank history for a new sailor.
+                RestartTimber(); // Include the complete plank history for a new sailor.
                 nextRoster=0;
                 crew[e.ClientId] = JoinDeck(e.ClientId);
+                if(networkTrial && crew.Count==1 && Range.Timber(5).Cuts.Count==0) StageTimber();
                 crew[e.ClientId].LastContact=Time.realtimeSinceStartupAsDouble;
                 if(DuelMode)
                 {
@@ -900,6 +906,7 @@ namespace PirateGame
                 {
                     var walk=solo ? deckWalk : sailor.Walk;
                     walk.Crossing=crossing;
+                    walk.Blocked=sailor.Motion.Blocked;
                     walk.Step(ref pose.Feet,direction,input.Buttons,dt,sailor.Health.StepMelee(dt,Melee.Knockback));
                     if(crossing.Away(pose.Feet))
                     {
@@ -958,55 +965,6 @@ namespace PirateGame
                 sailing.Release(id);
                 Battery.Release(id);
                 Hull.Release(id);
-            }
-        }
-
-        // Reliable changes travel separately from the frequent, size-limited crew snapshots.
-        void SendCuts()
-        {
-            if (sentRevision == Hull.Revision) return;
-            const int batch = 24;
-            using var packet = new FastBufferWriter(batch * 38, Allocator.Temp);
-            for (int i = 0; i < Hull.Cuts.Count;)
-            {
-                packet.Seek(0);
-                int written = 0;
-                while (i < Hull.Cuts.Count && written < batch)
-                {
-                    var cut = Hull.Cuts[i++];
-                    if (cut.Changed <= sentRevision) continue;
-                    packet.WriteValueSafe(cut.Index);
-                    packet.WriteValueSafe(cut.Section);
-                    packet.WriteValueSafe(cut.Hits);
-                    packet.WriteValueSafe(cut.Open);
-                    packet.WriteValueSafe(cut.Patched);
-                    packet.WriteValueSafe(new Vector3(cut.X,cut.Y,cut.Z));
-                    packet.WriteValueSafe(new Vector3(cut.Nx,cut.Ny,cut.Nz));
-                    written++;
-                }
-                if (written == 0) continue;
-                packet.Truncate();
-                ToCrew(CutMessage,packet,NetworkDelivery.ReliableSequenced);
-            }
-            sentRevision = Hull.Revision;
-        }
-
-        void ReceiveCuts(ulong sender, FastBufferReader reader)
-        {
-            if (!Playing || solo || sender != NetworkManager.ServerClientId) return;
-            while (reader.Position < reader.Length)
-            {
-                var cut = new HullDamage.Hole();
-                reader.ReadValueSafe(out cut.Index);
-                reader.ReadValueSafe(out cut.Section);
-                reader.ReadValueSafe(out cut.Hits);
-                reader.ReadValueSafe(out cut.Open);
-                reader.ReadValueSafe(out cut.Patched);
-                reader.ReadValueSafe(out Vector3 point);
-                reader.ReadValueSafe(out Vector3 normal);
-                (cut.X,cut.Y,cut.Z) = (point.x,point.y,point.z);
-                (cut.Nx,cut.Ny,cut.Nz) = (normal.x,normal.y,normal.z);
-                Hull.ReceiveCut(cut);
             }
         }
 
@@ -1412,16 +1370,19 @@ namespace PirateGame
                     if(pair.Key!=LocalId && player.Model)
                     {
                         var feet=pair.Key==sailing.Ship.Pilot ? PilotStance : player.Pose.Feet;
-                        player.Figure.Rig.Dress(player.Outfit,player.Strap,player.Look,WardrobeItems.PlayerFace(pair.Key));
+                        // Keep the empty scabbard or holster while the actual
+                        // weapon is lying beside its owner. Late arrivals still
+                        // receive the complete packed outfit from the server.
+                        if(!player.Health.Dead || (!player.Figure.Rig.WeaponOnDeck && player.Display?.Visible!=true))
+                            player.Figure.Rig.Dress(player.Outfit,player.Strap,player.Look,WardrobeItems.PlayerFace(pair.Key));
                         player.Figure.Rig.ShowBoarderCuts(player.Health,Melee.Blood);
-                    player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
-                            player.Pose.Lowered);
+                        player.Figure.Show(feet,player.Pose.Yaw,player.Health,blend,Melee.Reactions ? LocalFlinch(player) : default,
+                            player.Pose.Lowered,player.Steps.Air,player.Display);
                     }
                     DrawFirearm(pair.Key,player);
                     ShowCaptain(pair.Key,player);
                     Reactions.Player(ref player.Sounds,player.Health,player.Figure?.body,(int)pair.Key,pair.Key==LocalId);
                 }
-                ShowCompany();
                 DrawSteel();
                 ShowRevives();
                 DrawCargo();

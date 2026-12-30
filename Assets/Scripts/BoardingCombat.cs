@@ -61,7 +61,7 @@ namespace PirateGame
             internal Backstep Kick;
             internal bool Empty, Withdrawing;
             internal Vector3 Shelter;
-            internal float BreakUntil, SeekAgain, Sighted;
+            internal float BreakUntil, SeekAgain, Sighted, ScanAgain;
             internal ulong Sight;
             internal ulong Nearest, Front;
             internal float NearestGap, FrontGap;
@@ -602,13 +602,13 @@ namespace PirateGame
                     ref var guard=ref guards[i];
                     if(guard.Health.Disabled) continue;
                     bool escort=AtStern(i);
-                    if(!british && !escort) continue;
+                    if(!british && !escort && !OnQuarterdeck(i)) continue;
                     var offset=pirate-guard.Feet;
                     if(fight.Plan!=null && Mathf.Abs(offset.y)>1.32f) continue;
                     float gap=offset.sqrMagnitude;
                     if(escort)
                     {
-                        if((pirate-captainPost).sqrMagnitude>5.5f*5.5f) continue;
+                        if((pirate-captainPost).sqrMagnitude>5.5f*5.5f && gap>StartReload*StartReload) continue;
                     }
                     else if(fight.Plan!=null && landingOrder[i]<0 && gap>8*8) continue;
                     ref var d=ref defence[i];
@@ -978,21 +978,48 @@ namespace PirateGame
         }
 
 
-        bool ClearBarrel(int slot,Vector3 eye,Vector3 ray,float distance)
+        // Check the whole body in the defender's deck frame. A downward
+        // shot can clear a kneeling file and still catch a standing sailor.
+        float FriendlyLine(int slot,Vector3 eye,Vector3 dir,float distance)
         {
             var guards=Range.Watch[fight.Ship];
-            var dir=ray.normalized;
-            if(fight.Plan!=null && !Range.ClearDeckShot(fight.Ship,crossing.There(eye),crossing.Direction(dir),distance)) return false;
+            var line=new CharacterSweep(eye,dir*distance,distance,.006f);
+            float now=sailing.Ship.Seconds;
             for(int j=0;j<guards.Length;j++)
             {
-                if(slot==j || guards[j].Health.Dead) continue;
-                var offset=crossing.Here(guards[j].Feet)-eye;
-                float along=Vector3.Dot(offset,dir);
-                if(along<=0 || along>=distance) continue;
-                var gap=dir*along-offset;
-                if(gap.y>0 && gap.y<CharacterBody.Height &&
-                    gap.x*gap.x+gap.z*gap.z<CharacterBody.Radius*CharacterBody.Radius) return false;
+                if(j==slot || guards[j].Health.Dead) continue;
+                line.Test((ulong)j,guards[j].Feet,Boarding.KneeDrop*guards[j].Crouch(now));
             }
+            return line.Found ? line.Fraction*distance : distance;
+        }
+
+        bool ClearBarrel(int slot,Vector3 eye,Vector3 ray,float distance)
+        {
+            var from=crossing.There(eye);
+            var dir=crossing.Direction(ray.normalized);
+            if(!Range.ClearDeckShot(fight.Ship,from,dir,distance)) return false;
+            if(FriendlyLine(slot,from,dir,distance)<distance) return false;
+            return Range.JackalHull.Cover.Trace(fight.Stores,fight.BrokenStores,from,dir,ref distance,out _)==PistolSurface.Air;
+        }
+
+        // If the gunwale hides the chest, try a visible shoulder. Commit
+        // to the chosen point for the last part of the wind-up.
+        bool SightBoarder(int slot,Vector3 eye,ref Vector3 ray,bool across=false)
+        {
+            bool Clear(Vector3 aim)
+            {
+                float distance=aim.magnitude;
+                if(!ClearBarrel(slot,eye,aim,distance)) return false;
+                if(!across) return true;
+                var direction=aim/distance;
+                var hull=Range.JackalHull;
+                return !hull.HullCover(eye,direction,out _,distance) &&
+                    hull.Cover.Trace(hull.Stores,hull.BrokenStores,eye,direction,ref distance,out _)==PistolSurface.Air;
+            }
+            if(Clear(ray)) return true;
+            var high=ray+Vector3.up*.28f;
+            if(!Clear(high)) return false;
+            ray=high;
             return true;
         }
 
@@ -1128,12 +1155,12 @@ namespace PirateGame
             return WorkCartridge(i,now,safe);
         }
 
-        bool CoverShot(int i,ulong target,Vector3 eye,Vector3 ray,float now)
+        bool CoverShot(int i,ulong target,Vector3 eye,Vector3 ray,float now,bool clear=false)
         {
             ref var d=ref defence[i];
             ref var guard=ref Range.Watch[fight.Ship][i];
             if(d.Empty || (guard.FiredAt>0 && now-guard.FiredAt<guard.ReloadSeconds) ||
-                ray.sqrMagnitude<2.1f*2.1f || !ClearBarrel(i,eye,ray,ray.magnitude))
+                ray.sqrMagnitude<2.1f*2.1f || !clear && !ClearBarrel(i,eye,ray,ray.magnitude))
             {
                 d.Sight=0;
                 return false;
@@ -1145,19 +1172,82 @@ namespace PirateGame
                 volleyAim[i]=Vector3.zero;
             }
             guard.Action=TaskAtSea.Aim;
-            if(now-d.Sighted<.37f) return true;
-            if(volleyAim[i]==Vector3.zero) volleyAim[i]=ray.normalized;
-            var line=crossing.Direction(volleyAim[i]);
+            if(now-d.Sighted>=.37f && volleyAim[i]==Vector3.zero) volleyAim[i]=ray.normalized;
+            var line=crossing.Direction(volleyAim[i]==Vector3.zero ? ray.normalized : volleyAim[i]);
             guard.Facing=(short)Mathf.RoundToInt(Bearing(line));
             guard.Elevation=(sbyte)Mathf.RoundToInt(Mathf.Asin(line.y)*Mathf.Rad2Deg);
             if(now-d.Sighted>=.59f)
             {
                 d.Sight=0;
                 if(!ClearBarrel(i,eye,volleyAim[i],ray.magnitude)) return false;
-                FireAtBoarder(ref guard,eye,volleyAim[i]);
+                FireAtBoarder(i,eye,volleyAim[i]);
                 d.Empty=true;
             }
             return true;
+        }
+
+        // Limit interception and pursuit to the defender's own deck.
+        // The sight line, unlike a path to a melee target, can cross levels.
+        bool OnQuarterdeck(int i)
+        {
+            if(fight.Plan==null || landingOrder[i]>=0) return false;
+            var feet=Range.Watch[fight.Ship][i].Feet;
+            return feet.y>1.4f && feet.z<0;
+        }
+
+        bool DefendPost(int i,float now)
+        {
+            if(!fight.Bridged || invasion<=0 || now<invasion+FireDelay+(i%7)*.16f) return false;
+            ref var guard=ref Range.Watch[fight.Ship][i];
+            ref var d=ref defence[i];
+            if(guard.FiredAt>0 && now-guard.FiredAt<.4f) return true;
+            if(ReloadUnderCover(i,now)) return true;
+            if(d.Empty || guard.FiredAt>0 && now-guard.FiredAt<guard.ReloadSeconds) return false;
+
+            ulong tracked=guard.Action==TaskAtSea.Aim ? d.Sight : 0;
+            if(tracked==0 && now<d.ScanAgain) return false;
+            var eye=crossing.Here(guard.Feet+Vector3.up*1.43f);
+            Vector3 ray=default;
+            ulong best=0;
+            float score=float.PositiveInfinity;
+            void Consider(ulong id,Vector3 feet,float lowered)
+            {
+                bool away=crossing.Away(feet);
+                if(!away && (fight.Routed || feet.y<0)) return;
+                var line=feet+Vector3.up*(1.24f-lowered)-eye;
+                float range=line.sqrMagnitude;
+                if(range<2.1f*2.1f || range>BoardShotRange*BoardShotRange) return;
+                // Meet the boarders first. A nearer pirate hidden behind
+                // the lip, a mast or a comrade must not pin the sights.
+                float cost=range+(away ? 0 : BoardShotRange*BoardShotRange);
+                if(cost>=score || !SightBoarder(i,eye,ref line,!away)) return;
+                best=id;
+                ray=line;
+                score=cost;
+            }
+
+            // Hold the same mark through the wind-up. Changing to the
+            // nearest boarder each frame can prevent a shot indefinitely.
+            if(tracked!=0 && BoarderPosition(tracked,out var mark))
+            {
+                float drop=crew.TryGetValue(tracked,out var sailor) ? sailor.Pose.Lowered :
+                    Watch.Poses[CrewWatch.Berth(tracked)].Lowered;
+                Consider(tracked,mark,drop);
+            }
+            if(best==0)
+            {
+                d.Sight=0;
+                if(now<d.ScanAgain) return false;
+                d.ScanAgain=now+.16f+(i%5)*.017f;
+                foreach(var pair in crew)
+                    if(!pair.Value.Health.Disabled) Consider(pair.Key,pair.Value.Pose.Feet,pair.Value.Pose.Lowered);
+                for(int j=0;j<Watch.Poses.Length;j++)
+                {
+                    ref var p=ref Watch.Poses[j];
+                    if(p.Recruit!=0 && !p.Health.Disabled) Consider(CrewWatch.Id(j),p.Feet,p.Lowered);
+                }
+            }
+            return best!=0 && CoverShot(i,best,eye,ray,now,true);
         }
 
         // Check along the gun lane and back to the assigned station. Keep
@@ -1259,6 +1349,7 @@ namespace PirateGame
                     AssignThreat(i,0);
                     if(!inPlace) MoveGuard(i,post,dt,false);
                     if(guard.Action==TaskAtSea.Walk && !inPlace) continue;
+                    if(i!=watchCaptain && DefendPost(i,now)) continue;
                     var face=d.Nearest!=0 && BoarderPosition(d.Nearest,out var p) ? crossing.There(p) : fight.Entry;
                     guard.Facing=(short)Mathf.RoundToInt(Bearing(face-guard.Feet));
                     guard.Elevation=0;
@@ -1272,6 +1363,7 @@ namespace PirateGame
                         !ChooseBoarder(i,true,feet,out _,out var enemy) || (feet-enemy).sqrMagnitude>8*8))
                     {
                         AssignThreat(i,0);
+                        if(OnQuarterdeck(i) && DefendPost(i,now)) continue;
                         if(!british || !engaged || !ReloadUnderCover(i,now)) PatrolStation(i,post,now,dt);
                         continue;
                     }
@@ -1325,21 +1417,33 @@ namespace PirateGame
                 float trigger=invasion+FireDelay+i%4*.34f;
                 if(!engaged && invasion>0 && contact && now>=trigger-.22f)
                 {
-                    if(volleyAim[i]==Vector3.zero) volleyAim[i]=ray.normalized;
-                    ray=volleyAim[i];
+                    // Do not lock onto the gunwale and keep shooting that
+                    // same blocked line as the two decks rise and fall.
+                    if(volleyAim[i]==Vector3.zero && !d.Empty)
+                    {
+                        if(SightBoarder(i,eye,ref ray))
+                        {
+                            volleyAim[i]=ray;
+                            fire[i]=Mathf.Max(fire[i],now+.22f);
+                        }
+                    }
+                    if(volleyAim[i]!=Vector3.zero) ray=volleyAim[i];
                 }
                 var direction=crossing.Direction(ray.normalized);
                 guard.Facing=(short)Mathf.RoundToInt(Bearing(direction));
                 guard.Elevation=(sbyte)Mathf.RoundToInt(Mathf.Asin(direction.y)*Mathf.Rad2Deg);
                 if(!engaged)
                 {
-                    if(contact && invasion>0 && now>=trigger &&
+                    if(contact && invasion>0 && !d.Empty && volleyAim[i]!=Vector3.zero && now>=trigger &&
                         now-guard.ActionStart>=Boarding.LowerSeconds+.6f &&
-                        now>=fire[i] && (guard.FiredAt==0 || now-guard.FiredAt>=guard.ReloadSeconds) &&
-                        ClearBarrel(i,eye,ray,(aim-eye).magnitude))
+                        now>=fire[i] && (guard.FiredAt==0 || now-guard.FiredAt>=guard.ReloadSeconds))
                     {
-                        fire[i]=now+.15f;
-                        FireAtBoarder(ref guard,eye,ray);
+                        if(!ClearBarrel(i,eye,ray,ray.magnitude))
+                        {
+                            volleyAim[i]=Vector3.zero;
+                            continue;
+                        }
+                        FireAtBoarder(i,eye,ray.normalized);
                         d.Empty=true;
                     }
                     continue;
@@ -1454,11 +1558,16 @@ namespace PirateGame
             guard.Action=charge ? TaskAtSea.Rush : TaskAtSea.Walk;
         }
 
-        void FireAtBoarder(ref PatrolRange.Watchman guard,Vector3 eye,Vector3 ray)
+        const float BoardShotRange=45;
+        void FireAtBoarder(int i,Vector3 eye,Vector3 ray)
         {
-            guard.FiredAt=AuthorityFrame.Time;
+            var frame=AuthorityFrame;
+            Range.Watch[fight.Ship][i].FiredAt=frame.Time;
             var travel=Scatter(ray);
-            var enemy=FirstPirate(AuthorityFrame,eye,travel,45,true);
+            // A spread-induced miss cannot pass through our own file either.
+            float stop=FriendlyLine(i,crossing.There(eye),crossing.Direction(travel),BoardShotRange);
+            if(stop<.001f) return;
+            var enemy=FirstPirate(frame,eye,travel,stop,true);
             if(enemy!=0) WoundBoarder(enemy,RifleLine.Damage,travel);
         }
     }

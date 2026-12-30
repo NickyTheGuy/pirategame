@@ -16,6 +16,17 @@ namespace PirateGame
             while((Bag==null || !crew.ContainsKey(LocalId) || (!solo && crew.Count<2)) &&
                   Time.realtimeSinceStartup<limit) yield return null;
             Verify(Bag!=null && (solo || crew.Count>=2),"pistol crew joined");
+            foreach(bool rifle in new[]{false,true})
+            {
+                var flash=new PowderKick(GunEffects.FlashAt,rifle);
+                var impulse=new PowderKick(GunEffects.FlashAt+.044f,rifle);
+                var high=new PowderKick(GunEffects.FlashAt+.1f,rifle);
+                var catchUp=new PowderKick(GunEffects.FlashAt+.36f,rifle);
+                var rest=new PowderKick(GunEffects.FlashAt+.56f,rifle);
+                Verify(flash.slide==0 && flash.rise==0 && impulse.slide>.99f && high.rise>impulse.rise &&
+                    high.brace>impulse.brace && catchUp.rise<0 && rest.slide==0 && rest.rise==0 && rest.roll==0,
+                    "recoil follows flash and settles without aim drift");
+            }
             var me=crew[LocalId];
             if(solo && view && HasFlag("-handFit"))
             {

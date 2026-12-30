@@ -11,11 +11,21 @@ namespace PirateGame
         const float Cell = .25f, Tick = 1f / 30; // metres, seconds
         const float WaveSpeed = 2.85f; // m/s, Courant number 0.38 on this grid
         readonly Material sea;
+        internal readonly Shipwright.LooseTimber Wreckage;
         readonly ComputeShader solver;
-        readonly Vector4[] hulls = new Vector4[1 + PatrolBrig.Count];
-        readonly Vector4[] loads = new Vector4[1 + PatrolBrig.Count];
-        readonly Vector4[] sections = new Vector4[1 + PatrolBrig.Count];
-        readonly Vector4[] strikes = new Vector4[16];
+        // Each company supplies its own motion history and spray.
+        // Keep the closest sources if a crowded port fills the GPU table.
+        const int Slots=32;
+        readonly Vector4[] hulls = new Vector4[Slots];
+        readonly Vector4[] loads = new Vector4[Slots];
+        readonly Vector4[] sections = new Vector4[Slots];
+        readonly Vector4[] sectionsAtSea = new Vector4[Slots];
+        readonly Vector4[] descent = new Vector4[Slots],press = new Vector4[Slots];
+        readonly float[] range=new float[Slots];
+        int active;
+        // A broadside can put dozens of balls into the same area between
+        // steps. The two solvers must consume their own batch exactly once.
+        readonly Vector4[] strikes = new Vector4[96], collars = new Vector4[192];
         RenderTexture field, next;
         // Keep fine contact waves at 25 cm. A separate, coarser field
         // remembers aeration and surface disturbance along each actual track.
@@ -24,13 +34,15 @@ namespace PirateGame
         float traced;
         Vector2 traceCentre;
         readonly int advance, remember;
-        int count;
+        readonly Vector4[] mouths=new Vector4[96];
+        int count,delayed,blasts;
         float last = -1;
         Vector2 centre;
 
-        internal SurfaceWaves(Material material)
+        internal SurfaceWaves(Material material,Shipwright.LooseTimber wreckage)
         {
             sea = material;
+            Wreckage=wreckage;
             sea.SetTexture("_Wash", Texture2D.blackTexture);
             sea.SetTexture("_Trail", Texture2D.blackTexture);
             if (!SystemInfo.supportsComputeShaders ||
@@ -38,6 +50,7 @@ namespace PirateGame
             solver = Object.Instantiate(Resources.Load<ComputeShader>("SurfaceWaves"));
             advance = solver.FindKernel("Advance");
             remember = solver.FindKernel("Remember");
+            solver.SetTexture(advance,"_Planking",Resources.Load<Texture2DArray>("Planking"));
             trace = Buffer();
             following = Buffer();
             momentum = Buffer();
@@ -66,10 +79,31 @@ namespace PirateGame
             if (solver) solver.SetVectorArray("_Marks", positions);
         }
 
-        internal void Strike(Vector3 point, float impulse)
+        // A low discharge loads the wave in front of the muzzle. The
+        // impulse lives in sea space, independent of the later ball entry.
+        internal void Blast(Vector3 muzzle,Vector3 bore,float time)
         {
-            if (count < strikes.Length)
-                strikes[count++] = new Vector4(point.x, point.z, impulse, 0);
+            if(!solver || blasts==mouths.Length) return;
+            Vector3 at=muzzle+1.94f*bore;
+            if(Mathf.Abs(at.x-centre.x)>69 || Mathf.Abs(at.z-centre.y)>69) return;
+            float height=at.y-Ocean.Level-Ocean.Rise(at,time);
+            if(height>=4.85f) return;
+            float load=1-Mathf.SmoothStep(0,1,(height-.27f)/4.58f);
+            var axis=new Vector2(bore.x,bore.z).normalized*load;
+            mouths[blasts++]=new Vector4(at.x,at.z,axis.x,axis.y);
+        }
+
+        internal void Strike(Vector3 point,float impulse,float span=1)
+        {
+            if(!solver || impulse<=0) return;
+            var offset=new Vector2(point.x,point.z)-centre;
+            var hit=new Vector4(point.x,point.z,impulse,span);
+            if(count<strikes.Length && Mathf.Abs(offset.x)<70 && Mathf.Abs(offset.y)<70)
+                strikes[count++]=hit;
+            // Keep the small chips in the fine field. A distant gunshot,
+            // hatch or falling yard must still leave a moving white ring.
+            if(delayed<collars.Length && impulse>=.38f && offset.sqrMagnitude<395*395)
+                collars[delayed++]=hit;
         }
 
         // Seconds per e-fold of foam and of the weaker surface trace.
@@ -81,19 +115,43 @@ namespace PirateGame
             return new Vector2(foam,1.8f*foam);
         }
 
+        internal void Begin() => active=0;
+
+        int Reserve(float distance)
+        {
+            if(active<Slots) return active++;
+            int far=0;
+            for(int i=1;i<Slots;i++) if(range[i]>range[far]) far=i;
+            return distance<range[far] ? far : -1;
+        }
+
         // Sample each shoulder against the travelling surface in sea space.
         // Spray and the wake solver consume the same port/starboard entry.
-        internal void Hull(int i, Pose pose, HullWaterline shape, float speed, float wet,
-            Ocean.Frame seaFrame, Transform viewer, Gunnery.GunEffects spray)
+        internal void Hull(bool aboard, Pose pose, HullWaterline shape, float speed, float sinking,
+            Ocean.Frame seaFrame, Transform viewer, Gunnery.GunEffects spray, FleetWater.Profile profile,
+            FleetRig rig=null, Color mainsail=default)
         {
-            var forward = pose.rotation * Vector3.forward;
-            var centreLine = pose.position + pose.rotation * new Vector3(0, shape.Level, shape.Middle);
-            hulls[i] = new Vector4(centreLine.x, centreLine.z, forward.x, forward.z);
-            bool near = (pose.position - seaFrame.Origin).sqrMagnitude < 14400;
-            var impact = spray.BowSpray(viewer, seaFrame, pose, shape, near ? speed * wet : 0);
-            loads[i] = new Vector4(speed / Sailing.FullSpeed, wet, impact.x, impact.y);
+            float distance=(pose.position-seaFrame.Origin).sqrMagnitude;
+            float wet=Mathf.Clamp01(1-3*sinking);
+            var impact=spray.BowSpray(viewer,seaFrame,pose,shape,distance<14400 ? speed*wet : 0,
+                profile,sinking,this,aboard,rig,mainsail);
+            if(!solver || distance>442*442 || sinking>=.79f) return;
+            int i=Reserve(distance);
+            if(i<0) return;
+            range[i]=distance;
+            var forward=pose.rotation*Vector3.forward;
+            var centreLine=pose.position+pose.rotation*new Vector3(0,shape.Level,shape.Middle);
+            hulls[i]=new Vector4(centreLine.x,centreLine.z,forward.x,forward.z);
+            descent[i]=new Vector4(sinking,pose.position.y-Ocean.Level,forward.y,
+                (pose.rotation*Vector3.right).y);
+            press[i]=spray.Press;
+            loads[i]=new Vector4(speed/Sailing.FullSpeed,wet,impact.x,impact.y);
             var decay = Decay(shape.Length,shape.Beam,speed);
             sections[i] = new Vector4(19 / shape.Length, 5.7f / shape.Beam, 1/decay.x, 1/decay.y);
+            // The fine disturbance follows the keel section at each station.
+            // Start the older arms on the same hull, a quarter length forward.
+            float shoulder=profile.Width(shape.Middle+shape.Length*.26f,shape.Level);
+            sectionsAtSea[i]=new Vector4(profile.Slice,shape.Middle,shape.Level,shoulder/shape.Beam);
         }
 
         internal void Advance(Ocean.Frame frame)
@@ -117,17 +175,24 @@ namespace PirateGame
                 traced = now;
                 centre = focus;
                 last = now;
-                count = 0;
+                count = delayed = blasts = 0;
                 BindField();
             }
             if (now - last < Tick) return;
+            solver.SetInt("_Craft",active);
+            solver.SetVectorArray("_Press",press);
             solver.SetVectorArray("_Sections", sections);
             solver.SetVectorArray("_Hulls", hulls);
+            solver.SetVectorArray("_CrossSection", sectionsAtSea);
             solver.SetVectorArray("_Loads", loads);
+            solver.SetVectorArray("_Descent",descent);
+            if(delayed>0 && now-traced>=TraceTick) solver.SetVectorArray("_Collars",collars);
             while (now - traced >= TraceTick)
             {
                 var shift = (coarse - traceCentre) / TraceCell;
                 solver.SetVector("_TraceGrid", new Vector4(coarse.x,coarse.y,shift.x,shift.y));
+                solver.SetInt("_Bursts",delayed);
+                delayed=0;
                 solver.SetTexture(remember,"_Old",trace);
                 solver.SetTexture(remember,"_Next",following);
                 solver.SetTexture(remember,"_Drift",momentum);
@@ -139,11 +204,13 @@ namespace PirateGame
                 traced += TraceTick;
             }
             if (count > 0) solver.SetVectorArray("_Strikes", strikes);
+            if(blasts>0) solver.SetVectorArray("_Mouths",mouths);
             while (now - last >= Tick)
             {
                 Vector2 shift = (focus - centre) / Cell;
                 solver.SetVector("_Grid", new Vector4(focus.x, focus.y, shift.x, shift.y));
                 solver.SetInt("_Hits", count);
+                solver.SetInt("_Blasts",blasts);
                 solver.SetFloat("_Seconds", last + Tick);
                 solver.SetTexture(advance, "_Old", field);
                 solver.SetTexture(advance, "_Next", next);
@@ -151,7 +218,7 @@ namespace PirateGame
                 (field, next) = (next, field);
                 last += Tick;
                 centre = focus;
-                count = 0;
+                count = blasts = 0;
             }
             BindField();
         }
@@ -161,7 +228,9 @@ namespace PirateGame
             sea.SetTexture("_Trail",trace);
             sea.SetVector("_TracePatch",new Vector4(traceCentre.x,traceCentre.y,1f/(TraceCell*Size),0));
             sea.SetTexture("_Wash", field);
-            sea.SetVector("_Patch", new Vector4(centre.x, centre.y, 1f / (Cell * Size), 1f / Size));
+            var patch=new Vector4(centre.x, centre.y, 1f / (Cell * Size), 1f / Size);
+            sea.SetVector("_Patch",patch);
+            Wreckage?.Surface(field,patch);
         }
 
         internal void Dispose()

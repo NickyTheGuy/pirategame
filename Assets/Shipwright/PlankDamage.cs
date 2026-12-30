@@ -15,9 +15,16 @@ namespace PirateGame.Shipwright
             internal readonly float size;
             internal readonly bool open;
             internal readonly int seed;
+            internal readonly BrokenTimber notch;
+
+            internal Break(BrokenTimber rail) : this(rail.Point,rail.Face,rail.Seed,true)
+            {
+                notch=rail;
+            }
 
             internal Break(Vector3 point, Vector3 outward, int seed, bool open, float size = 1)
             {
+                notch=default;
                 this.point = point;
                 this.seed = seed;
                 this.open = open;
@@ -55,7 +62,7 @@ namespace PirateGame.Shipwright
                 start=cut && visible ? applied.Count : 0;
                 foreach (var hole in breaks)
                 {
-                    if (solid && !hole.open || bounds.SqrDistance(hole.point)>1) continue;
+                    if (solid && !hole.open || bounds.SqrDistance(hole.point)>(hole.notch.Rail ? 4f : 1f)) continue;
                     if (count==applied.Count)
                     {
                         applied.Add(hole);
@@ -65,7 +72,8 @@ namespace PirateGame.Shipwright
                     {
                         var old=applied[count];
                         if(!old.point.Equals(hole.point) || !old.axes.Equals(hole.axes) ||
-                            old.seed!=hole.seed || old.open!=hole.open || old.size!=hole.size)
+                            old.seed!=hole.seed || old.open!=hole.open || old.size!=hole.size ||
+                            old.notch.Rail!=hole.notch.Rail || old.notch.Repeated!=hole.notch.Repeated)
                         {
                             start=0;
                             changed=true;
@@ -128,10 +136,32 @@ namespace PirateGame.Shipwright
             });
         }
 
-        internal void Sync(in PatrolBrig brig)
+        internal void Sync(in PatrolBrig brig,HullDamage hull)
         {
+            if(hull.Cuts.Count!=0)
+            {
+                if(voyage==hull && revision==hull.Revision) return;
+                voyage=hull;
+                revision=hull.Revision;
+                previous=default;
+                damage.Clear();
+                foreach(var cut in hull.Cuts)
+                {
+                    if(cut.Hits==0) continue;
+                    var point=new Vector3(cut.X,cut.Y,cut.Z);
+                    var n=new Vector3(cut.Nx,cut.Ny,cut.Nz);
+                    if(n.sqrMagnitude<.01f) n=point.x<0 ? Vector3.left : Vector3.right;
+                    var notch=new BrokenTimber(cut,null,null,brig.HullIndex);
+                    damage.Add(notch.Rail ? new Break(notch) : new Break(point,n,cut.Index,cut.Hits>1));
+                }
+                Rebuild();
+                return;
+            }
+            // While the first reliable delta is in flight, a new contact
+            // is still visible through the five-mark motion snapshot.
             int count = brig.Scars.Length;
-            bool changed = count != previous.Scars.Length;
+            bool changed = voyage!=null || count != previous.Scars.Length;
+            voyage=null;
             for (int i = 0; !changed && i < count; i++)
                 changed = !brig.Scars[i].Point.Equals(previous.Scars[i].Point) ||
                     !brig.Scars[i].Normal.Equals(previous.Scars[i].Normal);
@@ -163,6 +193,12 @@ namespace PirateGame.Shipwright
             foreach (var cut in hull.Cuts)
             {
                 if (cut.Hits == 0) continue;
+                var notch=new BrokenTimber(cut,null,null);
+                if(notch.Rail && !cut.Patched)
+                {
+                    damage.Add(new Break(notch));
+                    continue;
+                }
                 var pose = BreachView.Location(cut);
                 bool dent = !cut.Open && !cut.Patched;
                 damage.Add(new Break(pose.position, pose.rotation * Vector3.forward,

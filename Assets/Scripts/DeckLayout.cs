@@ -39,14 +39,15 @@ namespace PirateGame
             return true;
         }
 
-        internal static bool RoomToFall(Vector3 feet,Vector3 direction)
+        internal static bool RoomToFall(Vector3 feet,Vector3 direction,Boarding rig=default,int empty=0,uint broken=0)
         {
             bool below=feet.y<-.5f;
+            float level=Mathf.Max(Floor(feet.z),rig.Footing(feet.x,feet.z));
             for(int i=1;i<=3;i++)
             {
                 var p=feet+direction*(i*.44f);
-                if(!Clear(p.x,p.z,below,0)) return false;
-                if(!below && (Floor(feet.z)!=Floor(p.z) ||
+                if(!Clear(p.x,p.z,below,empty,broken:broken)) return false;
+                if(!below && (Mathf.Abs(level-Mathf.Max(Floor(p.z),rig.Footing(p.x,p.z)))>.08f ||
                     (Mathf.Abs(p.x)<HalfWidth && p.z>Lip && p.z<Rim))) return false;
             }
             return true;
@@ -85,7 +86,9 @@ namespace PirateGame
         public struct Motion
         {
             float vertical;
-            internal bool Airborne => vertical!=0;
+            internal float Air { get; private set; }
+            QuarterVault vault;
+            internal bool Airborne => vertical!=0 || vault.Active;
             byte pressed;
             internal System.Func<Vector3,Vector3,bool> Blocked;
             internal BoardingDeck Crossing;
@@ -106,7 +109,7 @@ namespace PirateGame
                     int side=Crossing.Fight.Side;
                     if(Crossing.Fight.Recalling && from.x*side<=Boarding.Rail && x*side>Boarding.Rail)
                         return false;
-                    if(Crossing.Floor(new Vector3(x,from.y,z),out float landing))
+                    if(Crossing.Floor(new Vector3(x,from.y-Air,z),out float landing))
                     {
                         if((Crossing.Won || Crossing.Fight.Plan!=null) && from.x*Crossing.Fight.Side>Crossing.End.x*Crossing.Fight.Side &&
                            Mathf.Abs(landing-Surface(from))>.34f) return false;
@@ -125,7 +128,7 @@ namespace PirateGame
 
             internal float Surface(Vector3 p)
             {
-                if((p.y>=0 || Crossing.Away(p)) && Crossing.Floor(p,out float height)) return height;
+                if((p.y>=0 || Crossing.Away(p)) && Crossing.Floor(p-Vector3.up*Air,out float height)) return height;
                 if (Opening(p.x,p.z)) return Stair(p.z);
                 return p.y < 0 ? Hold : Mathf.Max(Floor(p.z),Crossing.Fight.Footing(p.x,p.z));
             }
@@ -139,6 +142,12 @@ namespace PirateGame
                 bool grounded = feet.y <= Surface(feet) || riding && vertical==0;
                 bool stairs = Opening(feet.x,feet.z);
                 bool crouching = (buttons & Crouch) != 0;
+                bool leap=grounded && !crouching && (down & Jump)!=0;
+                if(vault.Step(ref feet,direction,leap,dt,Crossing,null,Blocked))
+                {
+                    vertical=Air=0;
+                    return;
+                }
                 float speed = Speed * (crouching ? CrouchFactor : (buttons & Sprint) != 0 ? SprintFactor : 1);
                 Vector3 delta = direction * (speed * dt)+impulse;
                 // A high rail sweeps fore and aft with the roll. Follow the
@@ -163,12 +172,12 @@ namespace PirateGame
                     Blocked?.Invoke(feet,candidate+Vector3.forward*delta.z) != true)
                     feet = candidate+Vector3.forward*delta.z;
                 float floor = Surface(feet);
-                if (grounded && !crouching && (down & Jump) != 0 && feet.y >= 0 &&
-                    !(riding && (Crossing.Fight.Plan!=null || Crossing.Won && Crossing.There(feet).y<-.05f))) vertical = 5.2f;
+                if (leap && (riding ? Crossing.There(feet).y>=-.04f : feet.y>=0)) vertical = 5.2f;
                 else if (grounded && (stairs || riding || floor >= feet.y - .23f)) feet.y = floor;
                 vertical -= Gravity * dt;
                 feet.y = Mathf.Max(floor, feet.y + vertical * dt);
                 if (feet.y == floor) vertical = 0;
+                Air=feet.y-floor;
             }
         }
     }

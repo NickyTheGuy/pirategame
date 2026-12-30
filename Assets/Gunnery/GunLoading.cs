@@ -59,6 +59,41 @@ namespace PirateGame.Gunnery
                 -.42f*(Ease(7.82f,7.9f)-Ease(7.9f,GunCycle.Reload));
         }
 
+        // The breeching takes up, rings through the eye bolts and dies away.
+        // These are two phases of the same travelling wave. Pin both ends
+        // of the line with 4*u*(1-u) when sampling it on the CPU or GPU.
+        internal static Vector2 Snap(float t)
+        {
+            if(t<=.064f || t>=.67f) return default;
+            float time=t-.064f;
+            float build=Mathf.Min(1,time*8);
+            float fade=1-time/.606f;
+            float pull=.103f*build*build*fade*fade;
+            float phase=31*(time-.09f);
+            return new Vector2(Mathf.Sin(phase+.91f)*pull,Mathf.Sin(phase-.91f)*pull);
+        }
+
+        // Artist-space wheel centres shared by the original meshes and the
+        // packed naval rigs. The .186 m envelope allows for vertex welding,
+        // while missing the iron straps just above the forward axle.
+        internal const float Rear=-.556f, Front=.285f, Height=-.606f, Radius=.18f;
+        internal static byte Truck(float y,float z,float size)
+        {
+            float up=y-Height*size;
+            float fore=z-(z>0 ? Front : Rear)*size;
+            return up*up+fore*fore<.186f*.186f*size*size ? (byte)(z>0 ? 5 : 6) : (byte)0;
+        }
+
+        internal static void Mount(in GunBattery.State gun,float t,float reach,
+            out float yaw,out float elevation,out float recoil)
+        {
+            float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+            float work=Ease(.22f,1.25f)-Ease(7.67f,7.99f);
+            yaw=gun.Traverse*(1-work);
+            elevation=Mathf.Lerp(gun.Elevation,4,work)+PitchKick(t);
+            recoil=Travel(t,reach,true);
+        }
+
         // The hand nearest the muzzle finishes seating the ball first.
         // The butt hand closes first, then the other hand joins the grip.
         internal float Fingers(int hand)
@@ -95,10 +130,7 @@ namespace PirateGame.Gunnery
             Push=Ease(6.53f,6.84f)-Ease(7.81f,7.96f);
             Across=Ease(.015f,.43f)-Ease(7.76f,GunCycle.Reload);
             Step=Ease(.46f,1.91f)-Ease(7.77f,8);
-            float work=Ease(.22f,1.25f)-Ease(7.67f,7.99f);
-            Traverse=gun.Traverse*(1-work);
-            Elevation=Mathf.Lerp(gun.Elevation,4,work)+PitchKick(t);
-            Recoil=Travel(t,reach,true);
+            Mount(gun,t,reach,out Traverse,out Elevation,out Recoil);
             var bed=mount*Quaternion.Euler(0,Traverse,0);
             carriage=pivot-bed*Vector3.forward*Recoil;
             var bore=bed*Quaternion.Euler(-Elevation,0,0);

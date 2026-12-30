@@ -55,6 +55,15 @@ namespace PirateGame
                 int last=spec.guns-1;
                 var routes=new DeckRoutes(Outfit);
                 var path=new System.Collections.Generic.List<Vector3>();
+                // Check the retained graph after both removing and restoring
+                // every store. Intact paths below must respect cover again.
+                routes.Refresh(uint.MaxValue);
+                for(int g=0;g<=last;g++)
+                {
+                    routes.Route(path,spec.spawn,routes.posts[g]);
+                    Verify(path.Count>0,$"open crew route T{n} gun {g+1}");
+                }
+                routes.Refresh(Outfit.BrokenStores);
                 var gunView=GetComponent<GunView>();
                 Verify(gunView.CheckRopes(false),"pirate breeching T"+n);
                 var me=crew[LocalId];
@@ -130,12 +139,11 @@ namespace PirateGame
                 for(int j=0;j<55;j++)
                     Hull.Work(Chest,LocalId,cut.X-1,-2.49f,cut.Z,HullDamage.Repair,.1f,1);
                 Verify(Hull.Leaks==0,"repair");
+                CheckRail(-1,-1);
+                CheckRail(-1,1);
                 float baseline=Outfit.Drive;
                 int linen=Chest.SupplyCount(Item.Linen);
-                Range.JackalHull.Tear(new PatrolRange.Contact {Panel=0,Kind=GunCycle.Impact.Canvas,
-                    Mark=new PatrolBrig.Mark {Point=new Vector3(0,7,0)}});
-                Verify(Outfit.Drive<baseline && Range.JackalHull.Damaged,"torn sail T"+n);
-                Range.JackalHull.Repair(Chest,true,4.1f);
+                TestSheet(-1,false);
                 Verify(Mathf.Approximately(Outfit.Drive,baseline) && Chest.SupplyCount(Item.Linen)==linen-1,
                     "mend sail T"+n);
                 Debug.Log($"PG-Test T{n} {last+1} working stations, {Hands.Limit} berths, gun, sails, room, return fire, repair");
@@ -213,6 +221,8 @@ namespace PirateGame
                 }
             }
             Verify(Hands.Roster.Count==2 && Hands.Reserve==36 && Hands.Roster[0]==first,"reserve on Jackal");
+            CheckRail(-1,-1);
+            CheckRail(-1,1);
             yield return Board(2);
             Verify(Hands.Roster.Count==5 && Hands.Reserve==33 && !Hands.Hire(Hands.Offers[1]),"smaller hull");
             Verify(Outfit.Gun(0)==Shipwright.Part.Heavy && Outfit.Has(Shipwright.Part.Magazine),"persisted refit");

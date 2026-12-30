@@ -75,14 +75,22 @@ namespace PirateGame.Shipwright
         internal void Stand()
         {
             if(!falling) return;
+            RecoverWeapon();
             BeginRise();
+            if(pirate && gettingUp<=0) pirate.RiseFromDeck(0);
             falling=Settled=placed=false;
             pelvis.Turn(0);
         }
 
         // Prefer the direction of travel with a little sideways give. Try
         // the open side of a mast, gun or rail before folding into it.
-        internal static float FallDirection(Vector3 feet,Quaternion heading,Vector3 travel,PatrolRange range,int ship)
+        internal DeckSession HomeDeck;
+        static bool RoomToFall(Vector3 feet,Vector3 axis,PatrolRange range,int ship,DeckSession deck) =>
+            range!=null && ship>=0 ? range.RoomToFall(ship,feet,axis) :
+            deck ? deck.ClearLanding(feet,axis) : DeckLayout.RoomToFall(feet,axis);
+
+        internal static float FallDirection(Vector3 feet,Quaternion heading,Vector3 travel,PatrolRange range,int ship,
+            DeckSession deck=null)
         {
             var local=Quaternion.Inverse(heading)*travel;
             float sign=local.z>.05f ? 1 : -1;
@@ -93,18 +101,19 @@ namespace PirateGame.Shipwright
                 float angle=(i%4) switch { 0=>yaw,1=>-yaw,2=>0, _=>side*sign*84 };
                 float candidate=angle+(i>=4 ? 180 : 0);
                 var dir=heading*Quaternion.Euler(0,candidate,0)*Vector3.forward*sign;
-                if(range==null ? DeckLayout.RoomToFall(feet,dir) : range.RoomToFall(ship,feet,dir))
+                if(RoomToFall(feet,dir,range,ship,deck))
                     return Mathf.DeltaAngle(0,candidate+(sign>0 ? 0 : 180));
             }
             return Mathf.DeltaAngle(0,yaw+(sign>0 ? 0 : 180));
         }
 
-        internal void Fall(CharacterHealth health,Vector3 feet,float facing,PatrolRange range,int ship,Transform playerFrame=null)
+        internal void Fall(CharacterHealth health,Vector3 feet,float facing,PatrolRange range,int ship,Transform playerFrame=null,FirearmView display=null)
         {
             var heading=Quaternion.Euler(0,facing,0);
             if(!falling)
             {
                 falling=true;
+                LoseWeapon(health,feet,range,ship,playerFrame,display);
                 gettingUp=0;
                 ShutEyes(1);
                 joints??=new[] { pelvis,chest,neck,legL,legR,kneeL,kneeR,shoeL,shoeR,
@@ -117,8 +126,8 @@ namespace PirateGame.Shipwright
                 // Player rigs sit inside the unscaled weapon frame. Evaluate
                 // obstructions and travel in deck space before folding the rig.
                 float angle=playerFrame
-                    ? FallDirection(playerFrame.position,playerFrame.rotation,health.Travel,null,-1)
-                    : FallDirection(feet,heading,health.Travel,range,ship);
+                    ? FallDirection(playerFrame.position,playerFrame.rotation,health.Travel,null,-1,HomeDeck)
+                    : FallDirection(feet,heading,health.Travel,range,ship,HomeDeck);
                 prone=Mathf.Abs(angle)<90;
                 fallYaw=prone ? angle : Mathf.DeltaAngle(180,angle);
                 if(mallet) mallet.gameObject.SetActive(false);
@@ -144,6 +153,7 @@ namespace PirateGame.Shipwright
                     joints[i].bone.localRotation=Quaternion.Slerp(startPose[i],joints[i].bone.localRotation,blend);
             }
             FoldDown(t);
+            dropped?.Place(Root,t);
             Settled=t>=1.46f;
         }
 
@@ -178,6 +188,7 @@ namespace PirateGame.Shipwright
             float slide=.09f*give+.39f*Ease(t,.14f,.65f);
             var yaw=Quaternion.Euler(0,fallYaw*Ease(t,.05f,.72f),0);
             var frame=Root.rotation*yaw;
+            if(pirate) pirate.Land(t,prone,frame,rest,uniform,postRole);
             hips.position=Root.TransformPoint(yaw*new Vector3(0,height,slide*sign));
             hips.rotation=frame*Quaternion.Euler(sign*(18*give+65*Ease(t,.27f,.86f)),0,0)*pelvis.RestInModel;
             float pitch=prone ? 23*give+66*Ease(t,.33f,.85f)-4*bounce :
@@ -187,8 +198,10 @@ namespace PirateGame.Shipwright
                 side*(8*give-11*land+16*check),side*(6*(give-land)+9*check))*chest.RestInModel;
             // Draw the taller crowns clear of the planks as the shoulders land.
             float chin=Jackal(role) ? (prone ? -17 : 22)*land : 0;
+            // Roll onto the opposite cheek to keep a tall plume clear.
+            float cheek=prone && pirate && pirate.Plumed ? -1 : side;
             neck.Turn(chin+11*give-(prone ? 18 : 8)*Ease(t,.67f,1.08f)+6*bounce,
-                side*(prone ? 68 : 41)*Ease(t,.55f,1.28f),side*5*land);
+                cheek*(prone ? 68 : 41)*Ease(t,.55f,1.28f),cheek*5*land);
 
             void Leg(Joint thigh,Joint shin,Joint shoe,int s)
             {
@@ -199,6 +212,11 @@ namespace PirateGame.Shipwright
                 var goal=Vector3.Lerp(new Vector3(s*.149f,.116f,0),yaw*ankle,roll);
                 goal.y+=(prone ? .14f : .046f)*4*roll*(1-roll);
                 if(prone) goal.y+=.064f*(Ease(t,.32f,.5f)-Ease(t,.58f,.79f));
+                if(pirate)
+                {
+                    float plant=Ease(t,.225f,.46f)-Ease(t,.49f,.74f);
+                    goal.y+=prone ? -.02f*land : .055f*plant+.054f*land;
+                }
                 var pole=yaw*new Vector3(s*(.24f+(bent ? 1.25f : .22f)*land),
                     -sign*Ease(t,.31f,.86f),1-.94f*land);
                 thigh.bone.rotation=frame*thigh.RestInModel;

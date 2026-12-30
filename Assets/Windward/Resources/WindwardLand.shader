@@ -10,21 +10,25 @@ Shader "Windward/Island"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            struct Varying { float4 clip:SV_POSITION; float3 p:TEXCOORD0; float3 normal:TEXCOORD1; float3 world:TEXCOORD2; };
-            Varying Vert(float3 p:POSITION,float3 n:NORMAL)
+            #include "Swash.hlsl"
+            float4 _CanvasWind;
+            struct Varying { float4 clip:SV_POSITION; float3 p:TEXCOORD0; float3 normal:TEXCOORD1; float3 world:TEXCOORD2; float3 shade:TEXCOORD3; };
+            Varying Vert(float3 p:POSITION,float3 n:NORMAL,float3 shade:TEXCOORD0)
             {
                 Varying o;
                 o.world=TransformObjectToWorld(p);
                 o.clip=TransformWorldToHClip(o.world);
                 o.p=p;
                 o.normal=n;
+                o.shade=shade;
                 return o;
             }
             TEXTURE2D(_Grass); SAMPLER(sampler_Grass);
             TEXTURE2D(_Rock); SAMPLER(sampler_Rock);
             TEXTURE2D(_Dirt); SAMPLER(sampler_Dirt);
             TEXTURE2D(_Sand); SAMPLER(sampler_Sand);
-            float _Survey;
+            TEXTURE2D_ARRAY(_Shade); SAMPLER(sampler_Shade);
+            float _Survey,_Title;
 
             // Stable chart coordinates keep the patterns attached as the deck moves.
             float field(float2 p)
@@ -44,8 +48,9 @@ Shader "Windward/Island"
                 float steep=length(n.xz);
                 float broad=field(p*.0047);
                 float patch=field(p*.016+2*broad);
-                float3 haze=float3(.68,.86,.91);
-                float fog=lerp(smoothstep(220,7300,d),smoothstep(1600,34000,d),_Survey);
+                float3 haze=float3(.58,.828,.988);
+                float mist=.16*smoothstep(160,1460,d);
+                float fog=lerp(lerp(mist,1,smoothstep(600,7300,d)),smoothstep(1600,34000,d),_Survey);
                 float sun=saturate(dot(n,normalize(float3(.72,.81,.38))));
                 float2 rotated=float2(.8*p.x-.6*p.y,.6*p.x+.8*p.y);
                 float pixel=max(length(ddx(p)),length(ddy(p)));
@@ -53,10 +58,12 @@ Shader "Windward/Island"
                 // once the fine sand, leaves and cliff textures are subpixel.
                 float metresPerPixel=2*d/(_ScaledScreenParams.y*abs(UNITY_MATRIX_P._m11));
                 float farCoast=smoothstep(1.6,4.8,metresPerPixel);
-                float3 distant=lerp(float3(.045,.18,.105),float3(.17,.35,.155),.57*broad+.43*patch);
+                float3 distant=lerp(float3(.009,.092,.061),float3(.145,.352,.077),.57*broad+.43*patch);
                 distant=lerp(distant,float3(.28,.24,.19),smoothstep(.34,.76,steep));
                 distant=lerp(float3(.76,.62,.38),distant,smoothstep(.7,5,height+2*steep));
-                float lighting=(.40+.85*sun)*(.75+.50*(.56*broad+.44*patch));
+                float canopy=SAMPLE_TEXTURE2D_ARRAY(_Shade,sampler_Shade,i.shade.xy,i.shade.z).r*(1-_Title);
+                float lighting=(.40+.85*sun)*(.75+.50*(.56*broad+.44*patch))*(1-.63*canopy);
+                distant=lerp(distant,float3(.021,.093,.044),canopy*.35);
                 UNITY_BRANCH if(farCoast>=1) return half4(lerp(distant*lighting,haze,fog),1);
                 float detail=lerp(field(rotated*.113),.5,smoothstep(2,8,pixel));
                 float mottling=.47*broad+.34*patch+.19*detail;
@@ -80,10 +87,11 @@ Shader "Windward/Island"
                 float3 rock=w.x*SAMPLE_TEXTURE2D(_Rock,sampler_Rock,r.zy).rgb
                            +w.y*SAMPLE_TEXTURE2D(_Rock,sampler_Rock,r.xz).rgb
                            +w.z*SAMPLE_TEXTURE2D(_Rock,sampler_Rock,r.xy).rgb;
-                float wet=1-smoothstep(.35,2.3,height+.55*detail);
+                float wet=1-smoothstep(.18,1.09,height+.31*(detail-.5));
                 sand*=lerp(float3(1.06,1.03,.98),float3(.52,.56,.61),wet);
                 float dry=smoothstep(.32,.82,mottling);
-                grass*=lerp(float3(.39,.76,.66),float3(1.46,1.21,.79),dry);
+                grass*=lerp(float3(.235,.67,.67),float3(1.25,1.19,.63),dry);
+                sand*=float3(1.22,1.15,1.07);
                 float grain=(field(uv2*.63)*.10+.14*flecks)*(1-smoothstep(80,350,d));
                 float dirt=smoothstep(.58,.83,.66*patch+.34*detail+.41*steep+grain);
                 float beach=1-smoothstep(2.2,5.7,height+4*(mottling-.5)+2.5*steep);
@@ -91,7 +99,10 @@ Shader "Windward/Island"
                 float3 ground=lerp(grass,soil,dirt);
                 ground=lerp(ground,sand,beach);
                 ground=lerp(ground,rock*(.68+.68*mottling),exposed);
+                ground=lerp(ground,ground*float3(.62,.94,.77),canopy);
                 ground=lerp(ground,distant,farCoast)*lighting;
+                if(_Title<.5 && height<1)
+                    ground=Swash(ground,p,-height,_CanvasWind.x,pixel);
                 return half4(lerp(ground,haze,fog),1);
             }
             ENDHLSL

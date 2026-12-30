@@ -88,7 +88,7 @@ namespace PG.Enemy1710 {
             if(mesh==clothing.sharedMesh)return;
             clothing.sharedMesh=mesh;
             clothing.SetBlendShapeWeight(mesh.GetBlendShapeIndex("FemaleFit"),100f*Wardrobe.Fit);
-            clothing.localBounds=new Bounds(new Vector3(0,.9f,0),Vector3.one*3.2f);
+            clothing.localBounds=CrewWardrobe.CrewBounds;
         }
         public void Remove(){
             if(Current==null)return;

@@ -9,6 +9,7 @@ namespace PirateGame
     internal readonly struct SeaWind
     {
         internal readonly float Strength, Bearing, Roughness;
+        internal readonly float Swell, Chop;
         internal readonly Vector2 Direction;
 
         internal SeaWind(float strength, float bearing, float roughness)
@@ -17,6 +18,10 @@ namespace PirateGame
             Bearing = Mathf.Repeat(bearing, 360);
             Direction = Shipwright.PatrolBrig.Forward(Bearing);
             Roughness = Mathf.Clamp01(roughness);
+            // All sea queries in this weather share the same two gains.
+            float low=Mathf.Min(1,2*Roughness), high=Mathf.Max(0,2*Roughness-1);
+            Swell=.095f+.905f*low+.48f*high;
+            Chop=.042f+.958f*low*low+.65f*high;
         }
 
         internal static readonly SeaWind Default = new(.5f, 90, .5f);
@@ -44,8 +49,6 @@ namespace PirateGame
         // lull. Shorter chop and whitecaps have a steeper onset than swell.
         float Low => Mathf.Min(1, 2 * Roughness);
         float High => Mathf.Max(0, 2 * Roughness - 1);
-        internal float Swell => .095f + .905f * Low + .48f * High;
-        internal float Chop => .042f + .958f * Low * Low + .65f * High;
         internal float Texture => .15f + .85f * Low + .34f * High;
         internal Vector4 Surface => new(Swell, Chop, Texture, Roughness);
         internal Vector4 Air => new(Direction.x, Direction.y, High, Low * Low);

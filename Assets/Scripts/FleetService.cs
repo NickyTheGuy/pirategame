@@ -126,7 +126,8 @@ namespace PirateGame
     {
         internal DockModel FittedModel=>fitted;
         Transform rooms;
-        int sailHits;
+        bool dressed;
+        PatrolBrig.Sail main,fore;
         internal void ApplyFleet(FleetFit fit)
         {
             if(rooms) { rooms.gameObject.SetActive(false); Destroy(rooms.gameObject); }
@@ -147,7 +148,7 @@ namespace PirateGame
                 copy.gameObject.SetActive(true);
                 mount.SetLocalPositionAndRotation(p,Quaternion.Euler(0,p.x<0 ? 0 : 180,0));
             }
-            sailHits=-1;
+            dressed=false;
             DressCanvas();
         }
 
@@ -155,9 +156,10 @@ namespace PirateGame
         {
             if(fitted==null) return;
             var fit=session.Outfit;
-            int hits=fit.Damage[0].Hits+10*fit.Damage[1].Hits;
-            if(sailHits==hits) return;
-            sailHits=hits;
+            if(dressed && main.Matches(fit.Damage[0]) && fore.Matches(fit.Damage[1])) return;
+            dressed=true;
+            main=fit.Damage[0];
+            fore=fit.Damage[1];
             fitted.Cloth(fit);
         }
     }

@@ -12,6 +12,8 @@ namespace PirateGame
         // nearest cays. They belong only to the title illustration.
         internal void ShowTitleShore(bool visible)
         {
+            if(trees) trees.SetActive(!visible);
+            if(coast) coast.SetFloat("_Title",visible ? 1 : 0);
             if (grove) { grove.SetActive(visible); return; }
             if (!visible) return;
             var points = new List<Vector3>();

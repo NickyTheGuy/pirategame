@@ -22,17 +22,39 @@ namespace PirateGame
         internal bool FocusedRevive => Playing && !StationLocked && !Carrying && !InMenu &&
             InHand==Item.RumBottle && !waitingMove && Patient(LocalId,LocalFeet,command.Yaw,pitch)!=0;
 
+        // Use the same landing on clients, on the physician's approach and
+        // for a dropped weapon. A boarder still has home-space coordinates
+        // after crossing onto a pitching prize or climbing its quarterdeck.
+        internal bool ClearLanding(Vector3 feet,Vector3 direction)
+        {
+            bool away=crossing.Away(feet);
+            if(!away && deckWalk==null)
+                return DeckLayout.RoomToFall(feet,direction,fight,Battery.EmptyMask,Range.JackalHull.BrokenStores);
+            for(int i=1;i<=3;i++)
+            {
+                var p=feet+direction*(i*.44f);
+                if(away)
+                {
+                    if(!crossing.Floor(p,out float y) || Mathf.Abs(feet.y-y)>.21f ||
+                        fight.Stores.Blocks(crossing.There(feet),crossing.There(p),fight.BrokenStores)) return false;
+                }
+                else if(!deckWalk.ClearOnLevel(p.x,p.z,feet.y,feet) ||
+                    Mathf.Abs(deckWalk.Surface(p)-feet.y)>.12f) return false;
+            }
+            return true;
+        }
+
         readonly struct Casualty
         {
             internal readonly ulong Id;
             internal readonly Vector3 Feet,Head;
 
-            internal Casualty(ulong id,Vector3 feet,float yaw,CharacterHealth health)
+            internal Casualty(DeckSession deck,ulong id,Vector3 feet,float yaw,CharacterHealth health)
             {
                 Id=id;
                 Feet=feet;
                 var heading=Quaternion.Euler(0,yaw,0);
-                float fall=PirateModel.FallDirection(feet,heading,health.Travel,null,-1);
+                float fall=PirateModel.FallDirection(feet,heading,health.Travel,null,-1,deck);
                 Head=feet+heading*Quaternion.Euler(0,fall,0)*Vector3.forward*1.15f;
             }
 
@@ -74,7 +96,7 @@ namespace PirateGame
             {
                 if(!OnJackal && doctor && crossing.Away(feet)) return;
                 if(!health.Dead || helper==id || health.FallenFor<1.5f || TreatedByOther(id,helper)) return;
-                var down=new Casualty(id,feet,yaw,health);
+                var down=new Casualty(this,id,feet,yaw,health);
                 if(!doctor && !down.Nearby(from,Reach)) return;
                 float score=doctor ? (down.Head-from).sqrMagnitude :
                     down.Miss(eye,look);
@@ -167,7 +189,7 @@ namespace PirateGame
                 if(p.Aid.Target==LocalId) p.Aid=default;
                 return false;
             }
-            var patient=new Casualty(LocalId,captain.Pose.Feet,captain.Pose.Yaw,captain.Health);
+            var patient=new Casualty(this,LocalId,captain.Pose.Feet,captain.Pose.Yaw,captain.Health);
             bool abroad=crossing.Away(patient.Feet);
             if(abroad && advance[i]<1 && !patient.Nearby(p.Feet,1.05f))
             {

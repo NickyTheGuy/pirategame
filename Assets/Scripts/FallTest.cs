@@ -18,6 +18,11 @@ namespace PirateGame
             {
                 var m=new PirateModel(r,transform);
                 var b=m.Root.GetComponentInChildren<SkinnedMeshRenderer>();
+                // Retargeted rigs disable this reference skin and animate
+                // their own outfit. Stow the reference hand prop too, or a
+                // hidden cannonball or bottle counts as a fingertip here.
+                int free=b.sharedMesh.GetBlendShapeIndex("FreeHands");
+                if(!b.enabled && free>=0) b.SetBlendShapeWeight(free,100);
                 var weights=b.sharedMesh.boneWeights;
                 var bones=b.bones;
                 Vector3 feet=new Vector3(-.76f,0,-2.45f);
@@ -62,6 +67,112 @@ namespace PirateGame
             }
             Destroy(mesh);
             Verify(failure==null,failure);
+        }
+
+        // One visible prop through recoil, a fall, a snapshot gap and
+        // recovery. Inspect the rendered parts in the moving deck frame.
+        IEnumerator StudyWeapons()
+        {
+            var across=new Vector3(.25f,0,Boarding.StowZ-1);
+            Verify(!DeckLayout.RoomToFall(across,Vector3.forward) &&
+                DeckLayout.RoomToFall(across,Vector3.forward,new Boarding{ Bridged=true }),
+                "falling over the stowed plank clears when the gangway is laid");
+            var feet=new Vector3(.77f,0,-2.13f);
+            const float facing=143;
+            CharacterHealth health=default;
+            health.Damage(100,Vector3.right);
+            CharacterHealth late=health;
+            late.Step(3);
+            PG.Enemy1710.EnemyWeapon Only(Transform root,string label,bool down=false)
+            {
+                var all=root.GetComponentsInChildren<PG.Enemy1710.EnemyWeapon>();
+                Verify(all.Length==1,"one "+label+" on "+root.name);
+                if(down)
+                {
+                    float low=float.PositiveInfinity;
+                    foreach(var piece in all[0].parts)
+                    {
+                        var m=transform.worldToLocalMatrix*piece.transform.localToWorldMatrix;
+                        var b=piece.sharedMesh.bounds;
+                        var up=new Vector3(m.m10,m.m11,m.m12);
+                        low=Mathf.Min(low,m.MultiplyPoint3x4(b.center).y-Vector3.Dot(b.extents,
+                            new Vector3(Mathf.Abs(up.x),Mathf.Abs(up.y),Mathf.Abs(up.z))));
+                    }
+                    Verify(low>=feet.y-.001f && low<feet.y+.12f,$"{label} resting on planks {low:F3}");
+                }
+                return all[0];
+            }
+            // Wait through the outfit's bend and flex callbacks. The rig is
+            // in metres after BakeMesh, before the importer unit conversion.
+            var end=new WaitForEndOfFrame();
+            var mesh=new Mesh();
+            var points=new System.Collections.Generic.List<Vector3>();
+            void Rest(PirateModel actor)
+            {
+                float low=float.PositiveInfinity;
+                foreach(var part in actor.Wardrobe.Parts.Values)
+                {
+                    if(!part.enabled || !part.gameObject.activeInHierarchy || !part.sharedMesh) continue;
+                    part.BakeMesh(mesh,false);
+                    mesh.GetVertices(points);
+                    var relative=transform.worldToLocalMatrix*
+                        Matrix4x4.TRS(part.transform.position,part.transform.rotation,Vector3.one);
+                    foreach(var p in points) low=Mathf.Min(low,relative.MultiplyPoint3x4(p).y);
+                }
+                Verify(Mathf.Abs(low-feet.y)<.05f,$"outfit on deck {actor.Root.name} {low:F3}");
+            }
+            var remote=view.MakeSailor(17,feet);
+            var display=new FirearmView(eyes,remote,transform);
+            foreach(var kind in new[]{Item.Flintlock,Item.FineMusket,Item.OfficerCutlass})
+            {
+                var kit=Inventory.Hire();
+                int slot=Stack.IsMusket(kind) ? Inventory.Rifle : Stack.IsCutlass(kind) ? Inventory.Melee : Inventory.Pistol;
+                Verify(Inventory.Move(Inventory.Parcel(new Stack(kind)),0,kit,slot),"draw "+kind);
+                remote.Rig.Dress(15,0,kit.Look(slot,true),0);
+                void Draw()
+                {
+                    remote.Show(feet,facing,default,1);
+                    display.Draw(kind,false,0,0,0,Sea,false);
+                }
+                Draw();
+                var held=Only(remote.Root,"held "+kind);
+                var socket=held.transform.parent;
+                var at=held.transform.localPosition;
+                remote.Show(feet,facing,health,1,weapon:display);
+                display.Draw(Item.Empty,false,0,0,0,Sea,false);
+                remote.Show(feet,facing,late,1,weapon:display);
+                yield return end;
+                Rest(remote.Rig);
+                Verify(remote.Rig.WeaponOnDeck && Only(remote.Root,"dropped "+kind,true)==held,"lose "+kind);
+                Draw();
+                Verify(!remote.Rig.WeaponOnDeck && Only(remote.Root,"recovered "+kind)==held &&
+                    held.transform.parent==socket && Vector3.Distance(at,held.transform.localPosition)<.0001f,
+                    "recover "+kind+" in original grip");
+            }
+            display.Dispose();
+            Destroy(remote.Root.gameObject);
+
+            foreach(var role in new[]{PatrolRange.WatchRole.Rifleman,PatrolRange.WatchRole.Shipwright,
+                PatrolRange.WatchRole.Gunner,PatrolRange.WatchRole.Captain})
+            {
+                var m=new PirateModel(PirateModel.British(role),transform,13,duty:role,shipTier:7);
+                bool rifle=role==PatrolRange.WatchRole.Rifleman, gun=role==PatrolRange.WatchRole.Gunner;
+                var pose=new WatchPose{Feet=feet,Facing=facing,Action=rifle || gun ? TaskAtSea.Aim : TaskAtSea.Fence};
+                var kind=rifle ? Item.OfficerMusket : gun ? Item.Flintlock : Item.Cutlass;
+                void Draw() => m.Follow(pose,3,.3f,default,true,weapon:kind);
+                Draw();
+                var held=Only(m.Root,"drawn "+role);
+                m.Fall(health,feet,facing,null,-1);
+                m.Fall(late,feet,facing,null,-1);
+                yield return end;
+                Rest(m);
+                Verify(m.WeaponOnDeck && Only(m.Root,"fallen "+role,true)==held,"drop "+role);
+                Draw();
+                Verify(!m.WeaponOnDeck && Only(m.Root,"armed "+role)==held,"returned "+role);
+                Destroy(m.Root.gameObject);
+            }
+            Destroy(mesh);
+            Debug.Log("Seven weapon releases and recoveries passed");
         }
 
         // One sound per transition, even when two frames share a snapshot.
@@ -219,7 +330,7 @@ namespace PirateGame
             Verify(practice[0].Health.HP==100 && (!view || (!practiceModel.Settled && !practiceModel.Wounded)),
                 "new sailor is upright and unmarked");
             if(view && HasFlag("-riflemanDrill")) Verify(practiceModel.MusketDrawn,"replacement rifleman armed");
-            if(view && HasFlag("-poseStudy")) StudyContact();
+            if(view && HasFlag("-poseStudy")) { StudyContact(); yield return StudyWeapons(); }
             if(view && HasFlag("-soundRange")) yield return ListenAcrossWater();
             Debug.Log("Fall test passed");
             Application.Quit();

@@ -15,13 +15,16 @@ namespace PirateGame
         Shader sailcloth;
         const int Tiles = 8, Cells = 56;
         readonly Mesh[] water = new Mesh[Tiles * Tiles];
-        Texture2D holdWidths;
+        FleetWater fleetWater;
+        WaterView crossing;
+        LooseTimber wreckage;
         Transform surface, skyBox;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
         SurfaceWaves waves;
         SeaReflection reflection;
         DeckSession session;
         internal void Splash(Vector3 contact, float strength) => waves.Strike(contact, strength);
+        internal void MuzzleWash(Vector3 muzzle,Vector3 bore,float time) => waves.Blast(muzzle,bore,time);
         Transform viewer;
         Camera viewCamera;
         Transform parent;
@@ -30,6 +33,8 @@ namespace PirateGame
         Transform kit;
         internal ShipFinish Finish { get; private set; }
         MaterialPropertyBlock canvas;
+        Color mainCloth=Color.white,jibCloth=Color.white;
+        internal Color JackalCloth(float z)=>z>0 ? jibCloth : mainCloth;
 
         // Distance at a reference 1080p, 65 degree view. The spyglass and
         // higher pixel densities keep the finer mesh further out.
@@ -55,7 +60,9 @@ namespace PirateGame
                 cloth.gameObject.SetActive(fitted);
                 var edging=source.Find(name+" boltrope");
                 if (edging) edging.gameObject.SetActive(fitted);
-                canvas.SetColor("_BaseColor",ShipFittings.Canvas(sail));
+                var dye=ShipFittings.Canvas(sail);
+                if(i==0) mainCloth=dye; else jibCloth=dye;
+                canvas.SetColor("_BaseColor",dye);
                 cloth.GetComponent<Renderer>().SetPropertyBlock(canvas);
                 if (torn[i]) torn[i].SetPropertyBlock(canvas);
             }
@@ -130,16 +137,19 @@ namespace PirateGame
             if (camera.TryGetComponent<UniversalAdditionalCameraData>(out var data))
             {
                 if (data.renderPostProcessing && data.antialiasing == AntialiasingMode.None)
-                    data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+                {
+                    data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                    data.antialiasingQuality = AntialiasingQuality.High;
+                }
                 // The sea, spray and inspection shaders never sample a copy of the opaque scene.
                 data.requiresColorTexture = false;
             }
             var sun = daylight = FindAnyObjectByType<Light>();
             sun.transform.rotation = Quaternion.Euler(38, -48, 0);
-            sun.color = new Color(1, .90f, .76f);
-            sun.intensity = 2.28f;
+            sun.color = new Color(1, .937f, .836f);
+            sun.intensity = 2.54f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(.55f, .66f, .80f);
+            RenderSettings.ambientLight = new Color(.49f, .635f, .825f);
 
             var horizon = GameObject.CreatePrimitive(PrimitiveType.Cube);
             skyBox = horizon.transform;
@@ -152,9 +162,15 @@ namespace PirateGame
             // Draw both after the hull and rigging so hidden pixels fail the depth test
             // before evaluating the procedural sky. Keep them ahead of smoke and spray.
             sky = new Material(ocean) { renderQueue = (int)UnityEngine.Rendering.RenderQueue.GeometryLast };
-            var clouds = Resources.Load<Texture2D>("TradeWinds");
-            sky.SetTexture("_Clouds", clouds);
-            ocean.SetTexture("_Clouds", clouds);
+            foreach (var map in Resources.LoadAll<Texture2D>("TradeWinds"))
+            {
+                if (map.name == "Cumulus") sky.SetTexture("_Cumulus", map);
+                else
+                {
+                    sky.SetTexture("_Clouds", map);
+                    ocean.SetTexture("_Clouds", map);
+                }
+            }
             renderer.sharedMaterial = sky;
             CreateSurface();
             viewCamera = camera;
@@ -165,7 +181,10 @@ namespace PirateGame
             StartCoroutine(LaunchDisplays());
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = waterLayer;
-            waves = new SurfaceWaves(ocean);
+            wreckage=new LooseTimber(transform);
+            waves = new SurfaceWaves(ocean,wreckage);
+            fleetWater = new FleetWater(ocean);
+            crossing = new WaterView(ocean,Tiles*Cells/2);
             reflection = new SeaReflection(camera, ocean);
             for (int i = 0; i < spray.Length; i++)
             {
@@ -175,6 +194,9 @@ namespace PirateGame
 
             basePaint = Resources.Load<Material>("DeckPaint");
             sailcloth = Resources.Load<Shader>("Sailcloth");
+            Shader.SetGlobalTexture("_Brightwork",Resources.Load<Texture2D>("Brightwork"));
+            Shader.SetGlobalTexture("_GunSmoke",Resources.Load<Texture2DArray>("GunSmoke"));
+            Shader.SetGlobalTexture("_DeckShade",Resources.LoadAll<Texture2DArray>("Brightwork")[0]);
             // Unity requires native objects to be created after component construction.
             canvas = new MaterialPropertyBlock();
             CreateSloop();
@@ -198,7 +220,12 @@ namespace PirateGame
         internal void SurveyWater(Ocean.Frame frame, Vector3 centre, bool title = false)
         {
             skyBox.position = viewer.position;
-            ShowDisplays(frame);
+            if (title)
+            {
+                ShowDisplays(frame);
+                fleetWater.Hide();
+            }
+            else TouchWater(session.SailingSnapshot,frame,false);
             ocean.SetFloat("_Survey", 1);
             ocean.SetFloat("_TitleSea", title ? 1 : 0);
             surface.position = frame.ToDeck(centre);
@@ -223,7 +250,6 @@ namespace PirateGame
             ocean.EnableKeyword("JACKAL_WATER");
             ocean.SetVectorArray("_Waves", Ocean.Waves);
             ocean.SetVectorArray("_WindBands", Ocean.Wind);
-            CreateHullMask();
 
             // Compute shared edges from the same integer grid. Each tile can
             // then be frustum culled independently, even with a zoomed view.
@@ -238,12 +264,7 @@ namespace PirateGame
                 triangles[k++] = v-n-1; triangles[k++] = v-1; triangles[k++] = v;
                 triangles[k++] = v-n-1; triangles[k++] = v; triangles[k++] = v-n;
             }
-            float Axis(int i)
-            {
-                float f = (i - half) / (float)half;
-                float f4 = f*f*f*f;
-                return f * (44 + 278 * f4*f4*f4);
-            }
+            float Axis(int i) => WaterView.Axis(i-half,half);
             for (int row = 0; row < Tiles; row++)
             for (int col = 0; col < Tiles; col++)
             {
@@ -282,6 +303,8 @@ namespace PirateGame
             var weather = SeaWind.Current;
             ocean.SetVector("_SeaState", weather.Surface);
             ocean.SetVector("_Air", weather.Air);
+            Shader.SetGlobalVector("_CanvasWind",new Vector4(frame.Time,weather.Strength,
+                weather.Direction.x,weather.Direction.y));
             // Integrate wind changes instead of moving the entire sky when
             // the bearing changes. Pause with the voyage.
             cloudDrift += weather.Direction * ((2 + 9*weather.Strength) * Mathf.Max(0, frame.Time-lastWeatherTime));
@@ -290,46 +313,6 @@ namespace PirateGame
                                      -cloudDrift.x, -cloudDrift.y);
             sky.SetVector("_CloudOrigin", offset);
             ocean.SetVector("_CloudOrigin", offset);
-        }
-
-        void CreateHullMask()
-        {
-            // Use the whole shell, not the shorter part covered by the bilge floor.
-            // The mask ends midway through the 105 mm planks and 124 mm end caps.
-            const int columns = 192, rows = 64;
-            var profile = new Vector4[rows * columns];
-            for (int row = 0; row < rows; row++)
-            {
-                float y = DeckLayout.Hold * row / (rows - 1f);
-                float aft = HoldWater.StationAt(DeckLayout.Stern, y, out _) + .062f;
-                float bow = HoldWater.StationAt(DeckLayout.Bow, y, out _) - .062f;
-                for (int col = 0; col < columns; col++)
-                {
-                    float z = Mathf.Lerp(DeckLayout.Stern, DeckLayout.Bow, col / (columns - 1f));
-                    // Invert the rake by bisection. The bilge's short iteration
-                    // loses accuracy near the steeply sloping ends.
-                    float lo = DeckLayout.Stern, hi = DeckLayout.Bow;
-                    for (int step = 0; step < 15; step++)
-                    {
-                        float mid = (lo + hi) * .5f;
-                        if (HoldWater.StationAt(mid, y, out _) < z) lo = mid;
-                        else hi = mid;
-                    }
-                    HoldWater.StationAt(lo, y, out float depth);
-                    float width = HoldWater.HalfBeam(lo, depth) - .0525f;
-                    profile[row * columns + col] = new Vector4(width, aft, bow, 0);
-                }
-            }
-            holdWidths = new Texture2D(columns, rows, TextureFormat.RGBAFloat, false, true)
-            {
-                name = "Red Jackal shell profile", wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-            holdWidths.SetPixelData(profile, 0);
-            holdWidths.Apply(false, true);
-            ocean.SetTexture("_HoldWidths", holdWidths);
-            ocean.SetVector("_ProfileStep", new Vector4(1f / columns, 1f / rows, 0, 0));
-            ocean.SetVector("_HoldBounds", new Vector4(DeckLayout.Stern, DeckLayout.Bow, DeckLayout.Hold, 0));
         }
 
         Transform wheel;
@@ -344,6 +327,7 @@ namespace PirateGame
         readonly Transform[] marks = new Transform[6];
         readonly Vector3[] moorings = new Vector3[6];
         Light daylight;
+        internal Vector3 ToSun => -daylight.transform.forward;
 
         void SetupRig()
         {
@@ -397,7 +381,6 @@ namespace PirateGame
         // Render the ocean around a stable deck frame, including for observers on foot.
         internal void ShowVoyage(Sailing.State state, Ocean.Frame sea, bool piloting = false)
         {
-            ShowDisplays(sea);
             DressCanvas();
             wheel.rotation = Quaternion.AngleAxis(-state.Wheel * 270, Vector3.forward) * wheelRest;
             rudder.Set(state.Wheel);
@@ -407,6 +390,7 @@ namespace PirateGame
             {
                 fitted.Rig.Wave(sea.Time,sea.Rotation,state.Speed);
                 fitted.Rig.SetSail(state.Canvas);
+                fitted.Rig.ShowCuts(session.Hull,fitted.Root,session.Range.JackalHull.Skin);
             }
             dial.Show(piloting, state.Wheel, state.Anchored);
             foreach (var fold in folds)
@@ -418,40 +402,59 @@ namespace PirateGame
                 torn[i].enabled=hits>0;
                 if(seams[i]) seams[i].enabled=hits<3;
             }
-            waves.Hull(0, new Pose(sea.Origin, sea.Rotation), HullWaterline.Player(session.Vessel, WaterlineOffset),
-                state.Speed, Mathf.Clamp01(1 - 3 * state.Foundering), sea, viewer, spray[0]);
-            for (int i = 0; i < session.Range.Brigs.Length; i++)
-            {
-                ref var brig = ref session.Range.Brigs[i];
-                var pose = brig.At(sea.Time);
-                float speed = brig.Afloat(sea.Time) ? brig.Speed : 0;
-                waves.Hull(i + 1, pose, HullWaterline.Patrol(brig), speed,
-                    Mathf.Clamp01(1 - (sea.Time - brig.FounderedAt) / 3), sea, viewer, spray[i + 1]);
-            }
+            TouchWater(state,sea,true);
             waves.Advance(sea);
-            var inverse = Quaternion.Inverse(sea.Rotation);
+            var inverse=Quaternion.Inverse(sea.Rotation);
             surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             SetWeather(sea);
             ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
-            ocean.SetFloat("_Foundering", state.Foundering);
-            var battle=session.ActionAboard;
-            bool aboard=battle.Active && session.Range.Brigs[battle.Ship].Afloat(sea.Time);
-            var boarded=aboard ? session.Range.Ships[battle.Ship] : null;
-            ocean.SetFloat("_Boarded",!aboard ? 0 : boarded==null ? 1 : 2);
-            if(aboard)
-            {
-                boarded?.DryHold(ocean,session.Range.Brigs[battle.Ship].Plan);
-                var pose=battle.Relative(sea,session.Range.Brigs[battle.Ship]);
-                ocean.SetMatrix("_ToPrize",Matrix4x4.TRS(pose.position,pose.rotation,Vector3.one).inverse);
-            }
             daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
             for (int i = 0; i < marks.Length; i++)
             {
                 marks[i].SetPositionAndRotation(sea.ToDeck(sea.Float(moorings[i])), inverse);
                 marks[i].gameObject.SetActive(marks[i].position.sqrMagnitude < 260 * 260);
             }
+        }
+
+        void TouchWater(Sailing.State state, Ocean.Frame sea, bool simulate)
+        {
+            fleetWater.Begin(viewer.position);
+            if(simulate) waves.Begin();
+            ShowDisplays(sea,fleetWater);
+            var player=HullWaterline.Player(session.Vessel,WaterlineOffset);
+            int slice=FleetWater.Player(session.PirateTier);
+            if(simulate)
+                wreckage.Observe(0,session.PirateTier,session.Hull,new Pose(sea.Origin,sea.Rotation),sea.Velocity,sea.Time,state.Foundering>0);
+            if (simulate)
+                waves.Hull(true,new Pose(sea.Origin,sea.Rotation),player,state.Speed,
+                    state.Foundering,sea,viewer,spray[0],fleetWater.Section(slice),FittedModel?.Rig,mainCloth);
+            if (state.Foundering<=0)
+                fleetWater.Add(Vector3.zero,Quaternion.identity,player,slice,state.Speed,spray[0]);
+
+            var inverse=Quaternion.Inverse(sea.Rotation);
+            for (int i=0;i<session.Range.Brigs.Length;i++)
+            {
+                ref var brig=ref session.Range.Brigs[i];
+                var pose=brig.At(sea.Time);
+                bool afloat=brig.Afloat(sea.Time);
+                float speed=afloat ? brig.Speed : 0;
+                var shape=HullWaterline.Patrol(brig);
+                var centre=sea.ToDeck(pose.position);
+                if(simulate)
+                    wreckage.Observe(i+1,brig.Code,session.Range.Timber(i),pose,
+                        pose.rotation*Vector3.forward*speed,sea.Time,!afloat);
+                slice=FleetWater.Navy(brig);
+                if (simulate)
+                    waves.Hull(false,pose,shape,speed,Mathf.Clamp01((sea.Time-brig.FounderedAt)/PatrolBrig.SinkSeconds),
+                        sea,viewer,spray[i+1],fleetWater.Section(slice),session.Range.Ships[i]?.Rig);
+                if (afloat && session.ShowingDeck && centre.sqrMagnitude<400*400)
+                    fleetWater.Add(centre,inverse*pose.rotation,shape,slice,speed,spray[i+1]);
+            }
+            wreckage.Draw(sea,this,simulate && session.ShowingDeck);
+            session.ShowCompany(fleetWater,simulate ? waves : null,viewer);
+            fleetWater.Publish();
         }
 
         void CreateSloop()
@@ -469,10 +472,9 @@ namespace PirateGame
             foreach (var mesh in ship.GetComponentsInChildren<MeshRenderer>())
             {
                 var materials = mesh.sharedMaterials;
-                bool gun = ShipFinish.IsGun(mesh.name);
-                bool exposed = mesh.name == "Weather deck - hatch opening";
+                string part=mesh.name;
                 for (int i = 0; i < materials.Length; i++)
-                    materials[i] = ShipPaint(materials[i],gun,exposed);
+                    materials[i] = ShipPaint(materials[i],part);
                 mesh.sharedMaterials = materials;
             }
             Finish.Install(root,kit);
@@ -493,7 +495,22 @@ namespace PirateGame
             }
         }
 
-        internal Material ShipPaint(Material imported, bool gun, bool exposed = false)
+        readonly Dictionary<Material,Material> weathered=new();
+        Shader wetOak;
+        internal Material ShipPaint(Material imported,string part)
+        {
+            var dry=PaintShip(imported,ShipFinish.IsGun(part),part=="Weather deck - hatch opening");
+            if(!part.EndsWith("strakes") && !part.EndsWith("shell") && !part.EndsWith("open gunports") &&
+                !part.EndsWith("bulwarks") && !part.EndsWith("rubbing wales") && !part.EndsWith("wales and gilding") &&
+                !part.StartsWith("Transom") && !part.Contains("solid stern")) return dry;
+            if(weathered.TryGetValue(dry,out var wet)) return wet;
+            if(!wetOak) wetOak=Resources.Load<Shader>("WetOak");
+            wet=new Material(wetOak){name=dry.name};
+            wet.CopyPropertiesFromMaterial(dry);
+            return weathered[dry]=wet;
+        }
+
+        Material PaintShip(Material imported,bool gun,bool exposed)
         {
             var name = imported.name;
             if (!gun && Finish.Paint(exposed ? "Deck "+name : name) is Material finish) return finish;
@@ -533,7 +550,8 @@ namespace PirateGame
             internal Transform body => Rig.Torso;
             internal bool Down { get; private set; }
 
-            internal void Show(Vector3 feet,float yaw,CharacterHealth health,float blend,Vector3 flinch=default,float lowered=0)
+            internal void Show(Vector3 feet,float yaw,CharacterHealth health,float blend,Vector3 flinch=default,float lowered=0,bool airborne=false,
+                FirearmView weapon=null)
             {
                 var previous=Root.position;
                 Root.SetPositionAndRotation(health.Dead ? feet : Vector3.Lerp(previous,feet,blend),
@@ -543,12 +561,12 @@ namespace PirateGame
                 {
                     Rig.FreeArm(true);
                     Rig.FreeArm(false);
-                    Rig.Fall(health,Vector3.zero,0,null,-1,Root);
+                    Rig.Fall(health,Vector3.zero,0,null,-1,Root,weapon);
                 }
                 else
                 {
                     Rig.Root.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
-                    Rig.MovePlayer(Root.position-previous,health.Disabled,flinch,lowered);
+                    Rig.MovePlayer(Root.position-previous,health.Disabled,flinch,lowered,airborne,health);
                 }
             }
         }
@@ -557,7 +575,7 @@ namespace PirateGame
         {
             parent=new GameObject($"Sailor {id}").transform;
             parent.position=feet;
-            var rig=new PirateModel(PirateModel.Player,parent,(int)id);
+            var rig=new PirateModel(PirateModel.Player,parent,(int)id) { HomeDeck=session };
             rig.MovePlayer(Vector3.zero,false);
             return new Shipmate { Root=parent,Rig=rig };
         }
@@ -566,21 +584,63 @@ namespace PirateGame
         readonly StunBlur blur = new();
         Vignette edges;
 
-        // The sun can put an off-camera sailor's shadow on deck. Only reject
-        // a sphere when the entire shadow ray also stays outside one plane.
-        // The reflection uses a wider, oblique frustum of its own.
+        // A sailor behind the camera can still cast a shadow onto the deck.
+        // Clip the swept sphere against all planes along the same ray. The
+        // reflection has its own oblique frustum and never renders shadows.
         internal readonly List<PirateModel> WatchModels=new();
         readonly Plane[] eyePlanes=new Plane[6],waterPlanes=new Plane[6];
         Matrix4x4 watchView;
-        bool watchClipped;
+        bool watchClipped,steadyView;
+        Vector3 watchEye,watchSun,watchUp,watchForward;
+        float deepestReceiver,lightFall,shadowRange;
+        Quaternion watchLook;
+        float watchFov,watchAspect;
 
-        static bool Outside(Plane[] planes,Vector3 centre,Vector3 ray)
+        // Five metres covers bent limbs, a falling body and shadow filtering.
+        bool Outside(Plane[] planes,Vector3 centre,Vector3 ray,float margin=5)
         {
-            const float margin=5f; // Body, bent limbs, falling pose and shadow filtering.
+            float enter=0,leave=float.PositiveInfinity;
             foreach(var plane in planes)
-                if(plane.GetDistanceToPoint(centre)< -margin && Vector3.Dot(plane.normal,ray)<=0)
-                    return true;
-            return false;
+            {
+                float distance=plane.GetDistanceToPoint(centre)+margin;
+                float rate=Vector3.Dot(plane.normal,ray);
+                if(distance<0)
+                {
+                    if(rate<=0) return true;
+                    enter=Mathf.Max(enter,-distance/rate);
+                }
+                else if(rate<0) leave=Mathf.Min(leave,-distance/rate);
+                // For example, a shadow may drop through the lower edge
+                // long before it could cross a side of the view.
+                if(enter>leave) return true;
+            }
+            if(enter<=0) return false; // The sailor can be seen directly.
+            // Only the shadow could still enter the view. Its first
+            // possible contact must be above the submerged hulls and in
+            // reach of the active pipeline's last shadow cascade.
+            var first=centre+enter*ray;
+            if(lightFall>0 && Vector3.Dot(first,watchUp)<deepestReceiver-margin) return true;
+            return Vector3.Dot(watchForward,ray)>=0 &&
+                Vector3.Dot(first-watchEye,watchForward)>shadowRange+margin;
+        }
+
+        internal void BeginWatchFrame()
+        {
+            WatchModels.Clear();
+            steadyView=watchClipped && (viewer.position-watchEye).sqrMagnitude<.16f &&
+                Mathf.Abs(Quaternion.Dot(viewer.rotation,watchLook))>.99996f &&
+                viewCamera.fieldOfView==watchFov && viewCamera.aspect==watchAspect;
+        }
+
+        // Hold a settled stance only if the last complete view also ruled
+        // out shadows and reflections, with room for movement before the
+        // next camera draw. A turn, zoom or camera cut forces a fresh pose.
+        internal bool StillOutside(PirateModel model)
+        {
+            if(!steadyView || !model.Wardrobe.Hidden) return false;
+            var centre=model.Root.position+Vector3.up;
+            return Outside(eyePlanes,centre,watchSun,8) &&
+                (!reflection.Mirror || Outside(waterPlanes,centre,Vector3.zero,8));
         }
 
         void UpdateWatchVisibility()
@@ -590,12 +650,25 @@ namespace PirateGame
             GeometryUtility.CalculateFrustumPlanes(watchView,eyePlanes);
             bool reflected=reflection.Mirror;
             if(reflected) GeometryUtility.CalculateFrustumPlanes(reflection.Mirror,waterPlanes);
-            var sunlight=daylight.transform.forward;
+            watchEye=viewer.position;
+            watchLook=viewer.rotation;
+            watchFov=viewCamera.fieldOfView;
+            watchAspect=viewCamera.aspect;
+            watchSun=daylight.transform.forward;
+            watchForward=viewer.forward;
+            var sea=session.Sea;
+            watchUp=Quaternion.Inverse(sea.Rotation)*Vector3.up;
+            // This is below the full 14 m planking depth, including the
+            // bilge and storm troughs. Sky and distant seabed cast no deck shadows.
+            deepestReceiver=Ocean.Level-sea.Origin.y-16;
+            lightFall=-Vector3.Dot(watchSun,watchUp);
+            shadowRange=GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset active
+                ? active.shadowDistance : float.PositiveInfinity;
             watchClipped=false;
             foreach(var model in WatchModels)
             {
                 var centre=model.Root.position+Vector3.up;
-                bool hidden=Outside(eyePlanes,centre,sunlight) &&
+                bool hidden=Outside(eyePlanes,centre,watchSun) &&
                     (!reflected || Outside(waterPlanes,centre,Vector3.zero));
                 model.Wardrobe.OutsideView(hidden);
                 watchClipped|=hidden;
@@ -612,6 +685,10 @@ namespace PirateGame
                 watchClipped=false;
             }
             if (camera.transform != viewer) return;
+            if(session.ShowingDeck && !session.Surveying && surface.gameObject.activeSelf &&
+                (camera.cullingMask & (1<<surface.gameObject.layer))!=0 &&
+                crossing.Touching(surface,viewer.position,session.Sea,fleetWater))
+                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(crossing);
             if (blur.Strength > 0)
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
             if (session.UsingSpyglass)
@@ -669,12 +746,14 @@ namespace PirateGame
             swallowtail?.Close();
             reflection?.Dispose();
             waves?.Dispose();
+            wreckage?.Close();
+            fleetWater?.Dispose();
             foreach (var paint in paints.Values) Destroy(paint);
+            foreach (var paint in weathered.Values) Destroy(paint);
             Destroy(ocean);
             Destroy(sky);
             foreach (var tile in water) Destroy(tile);
             if (surface) Destroy(surface.gameObject);
-            Destroy(holdWidths);
         }
     }
 }

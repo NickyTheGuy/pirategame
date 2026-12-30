@@ -4,6 +4,8 @@ The director approved the hull weight in the first turn, then asked for a cleare
 
 [See the bow at the waterline](bow-entry.png) · [See the wash from the deck](deck-spray.png)
 
+See [Caribbean fleet](caribbean-fleet.md) for the current hull profiles, dry interiors, bow pressure and contact foam.
+
 ## Try it
 
 Take the wheel of the Jackal, raise full sail and orbit to see the forward quarter. Turn across several crests. Each shoulder throws a different amount of water as it enters the wave. Furl and coast to see the foam die back. Walk forward near the hatch and look between the forward guns. On a deep entry, spray clears the bulwark, falls onto the planks and drains away. Repeat under a different heading.

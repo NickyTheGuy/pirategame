@@ -79,11 +79,20 @@ namespace PirateGame.Gunnery
         const float MinSkimSpeed = 20, MaxSkimAngle = 8, TangentRetention = .76f, Restitution = .68f;
 
         // Closed form for linear drag and gravity, evaluated from launch to avoid tick drift.
-        internal static float Travel(double seconds) => (float)((1 - System.Math.Exp(-Drag * seconds)) / Drag);
+        static double Motion(double seconds) => (1 - System.Math.Exp(-Drag * seconds)) / Drag;
+        internal static float Travel(double seconds) => (float)Motion(seconds);
+        internal static float Travel(double seconds,out float drop)
+        {
+            // Both components depend on the same drag integral. Keep it at
+            // double precision until after the small difference for gravity.
+            double motion=Motion(seconds);
+            drop=(float)(Gravity*(seconds-motion)/Drag);
+            return (float)motion;
+        }
         internal static float Duration(float distance, float speed) =>
             (float)(-System.Math.Log(1 - distance * Drag / speed) / Drag);
         internal static float Drop(double seconds) =>
-            (float)(Gravity * (seconds - (1 - System.Math.Exp(-Drag * seconds)) / Drag) / Drag);
+            (float)(Gravity * (seconds - Motion(seconds)) / Drag);
 
         // Keep both arcs so the debug guide can sample either side of the contact.
         Vector3 At(double seconds)
@@ -95,7 +104,8 @@ namespace PirateGame.Gunnery
             }
             bool second = seconds >= skip;
             double t = second ? seconds - skip : seconds;
-            return (second ? touch : launch) + (second ? outgoing : initial) * Travel(t) - Vector3.up * Drop(t);
+            float travel=Travel(t,out float drop);
+            return (second ? touch : launch) + (second ? outgoing : initial) * travel - Vector3.up * drop;
         }
 
         Vector3 SpeedAt(double seconds)
@@ -130,7 +140,7 @@ namespace PirateGame.Gunnery
         }
 
         float Rise(Vector3 p, double seconds) => LaunchTime.HasValue
-            ? Ocean.Rise(p, LaunchTime.Value + (float)seconds) : 0;
+            ? Ocean.RiseAbove(p, LaunchTime.Value + (float)seconds, p.y-Sea) : 0;
 
         Impact Finish(double seconds, Impact result)
         {
@@ -166,11 +176,11 @@ namespace PirateGame.Gunnery
             if (age == 0) { launch = Position; initial = Velocity; }
             double end = age + dt;
             float clock = LaunchTime ?? 0;
+            var a = At(age);
             for (double lo = age; lo < end;)
             {
                 // At muzzle speed sample about every 12 cm near the water,
                 // so a narrow crest cannot slip between ordinary physics ticks.
-                var a = At(lo);
                 double hi = System.Math.Min(end, lo + (a.y < Sea + 4 ? .004 : .02));
                 bool submerged = lo >= waterAt;
                 if (submerged) hi = System.Math.Min(hi, waterAt + waterDuration);
@@ -218,6 +228,7 @@ namespace PirateGame.Gunnery
                 }
                 // A miss has one splash at first contact, never a second impact below the surface.
                 if (submerged && hi >= waterAt + waterDuration) return Finish(waterAt, Impact.Water);
+                a = enters ? At(hi) : b;
                 lo = hi;
             }
             return Finish(end, Impact.None);

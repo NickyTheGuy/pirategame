@@ -6,12 +6,13 @@ namespace PirateGame.Gunnery
     // scaled wheels in deck space would make their contact patches bob.
     internal sealed class GunTackle
     {
-        readonly Transform front,rear;
+        internal readonly Transform Model,Front,Rear;
         readonly Mesh ropes;
         const int Segments=12, Sides=6, Half=(Segments+1)*Sides;
         readonly Vector3[] points=new Vector3[Half*2], normals=new Vector3[Half*2];
         static readonly Vector2[] Circle=CrossSection();
         float lastRoll=-1, lastYaw;
+        Vector2 lastSnap;
 
         static Vector2[] CrossSection()
         {
@@ -24,25 +25,18 @@ namespace PirateGame.Gunnery
             return circle;
         }
 
-        internal GunTackle(Transform model,MeshRenderer[] pieces,Transform bed,Material paint)
+        internal GunTackle(Transform model,Transform bed,Material paint)
         {
-            Transform Axle(float z)
+            Transform Axle(Vector3 position)
             {
                 var axle=new GameObject("Truck axle").transform;
                 axle.SetParent(model,false);
-                axle.localPosition=new Vector3(0,.678f,z);
+                axle.localPosition=position;
                 return axle;
             }
-            rear=Axle(.014f);
-            front=Axle(-2.686f);
-            foreach(var part in pieces)
-            {
-                var p=part.transform;
-                if(!p.name.StartsWith("Wheel") && !(p.name.StartsWith("Screw") && Mathf.Abs(p.localPosition.x)>1.5f)) continue;
-                var axle=p.localPosition.z < -1.3f ? front : rear;
-                p.SetParent(axle,false);
-                p.localPosition-=axle.localPosition;
-            }
+            Model=model;
+            Rear=Axle(CarriageModel.Rear);
+            Front=Axle(CarriageModel.Front);
 
             // Both ropes share one small opaque mesh. A round section keeps the
             // line lit consistently as the gunner or the camera moves around it.
@@ -72,13 +66,14 @@ namespace PirateGame.Gunnery
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        internal void Move(float roll,float yaw)
+        internal void Move(float roll,float yaw,Vector2 snap=default)
         {
-            if(lastRoll==roll && lastYaw==yaw) return;
+            if(lastRoll==roll && lastYaw==yaw && lastSnap.Equals(snap)) return;
+            lastSnap=snap;
             lastRoll=roll;
             lastYaw=yaw;
             // The model faces -Z, so positive local X rotation rolls it inboard.
-            rear.localRotation=front.localRotation=Quaternion.Euler(roll*Mathf.Rad2Deg/(.67f*GunView.ModelScale.y),0,0);
+            Rear.localRotation=Front.localRotation=Quaternion.Euler(roll*Mathf.Rad2Deg/(.67f*GunView.ModelScale.y),0,0);
             var undo=Quaternion.Euler(0,-yaw,0);
             SetLine(0,-1,undo,roll);
             SetLine(Half,1,undo,roll);
@@ -93,11 +88,16 @@ namespace PirateGame.Gunnery
             var ring=new Vector3(sign*.36f,-.332f,-.531f-roll);
             float slack=Mathf.SmoothStep(1,0,roll/.71f);
             var sag=new Vector3(sign*(.085f+.14f*slack),-.32f*slack,0);
+            var pulse=new Vector3(.34f*sign,1,0);
+            var gradient=pulse*(lastSnap.y-lastSnap.x);
+            sag+=pulse*lastSnap.x;
             for(int i=0;i<=Segments;i++)
             {
                 float u=i/(float)Segments;
-                var centre=Vector3.Lerp(ring,eye,u)+4*u*(1-u)*sag;
-                var tangent=(eye-ring+4*(1-2*u)*sag).normalized;
+                var bend=sag+u*gradient;
+                float weight=4*u*(1-u);
+                var centre=Vector3.Lerp(ring,eye,u)+weight*bend;
+                var tangent=(eye-ring+4*(1-2*u)*bend+weight*gradient).normalized;
                 var x=Vector3.Cross(Vector3.up,tangent).normalized;
                 var y=Vector3.Cross(tangent,x);
                 foreach(var unit in Circle)
@@ -112,6 +112,7 @@ namespace PirateGame.Gunnery
         internal bool CheckEnds()
         {
             float saved=lastRoll,angle=lastYaw;
+            var snap=lastSnap;
             Vector3 Centre(int first)
             {
                 Vector3 sum=default;
@@ -122,7 +123,7 @@ namespace PirateGame.Gunnery
             foreach(float yaw in new[]{-27f,0,27f})
             foreach(float roll in new[]{0,.71f,1.32f,0})
             {
-                Move(roll,yaw);
+                Move(roll,yaw,GunLoading.Snap(.21f));
                 foreach(int side in new[]{-1,1})
                 {
                     int first=side<0 ? 0 : Half;
@@ -131,7 +132,7 @@ namespace PirateGame.Gunnery
                     ok&=Vector3.Distance(eye,new Vector3(side*.78f,-.413f,.64f))<.001f;
                 }
             }
-            Move(Mathf.Max(0,saved),angle);
+            Move(Mathf.Max(0,saved),angle,snap);
             return ok;
         }
 
@@ -158,6 +159,7 @@ namespace PirateGame.Gunnery
         readonly Binding[] bindings;
         readonly bool tackles;
         float roll=-1, yaw, pitch;
+        Vector2 vibration;
 
         internal PatrolTrucks(MeshFilter filter,Transform carriage,bool tackles=false)
         {
@@ -208,31 +210,32 @@ namespace PirateGame.Gunnery
                     float u=cord[i] ? Mathf.Round(12*Mathf.InverseLerp(-.765f,.615f,p.z))/12 : 1;
                     moving.Add(new Binding(i,p,default,u));
                 }
-                else if(side>.37f && side<.59f && p.y<-.423f)
+                else if(GunLoading.Truck(p.y,p.z,1)!=0)
                     moving.Add(new Binding(i,p,toGun.MultiplyVector(normals[i]),-1));
             }
             bindings=moving.ToArray();
             Move(0,0);
         }
 
-        internal void Move(float distance,float traverse,float elevation=0)
+        internal void Move(float distance,float traverse,float elevation=0,Vector2 snap=default)
         {
-            if(distance==roll && traverse==yaw && pitch==elevation) return;
+            if(distance==roll && traverse==yaw && pitch==elevation && vibration.Equals(snap)) return;
+            vibration=snap;
             roll=distance;
             yaw=traverse;
             pitch=elevation;
-            var spin=Matrix4x4.Rotate(Quaternion.Euler(-roll*Mathf.Rad2Deg/.18f,0,0));
+            var spin=Matrix4x4.Rotate(Quaternion.Euler(-roll*Mathf.Rad2Deg/GunLoading.Radius,0,0));
             var undo=Quaternion.Euler(0,-yaw,0);
             var raise=Quaternion.Euler(-pitch,0,0);
             float tight=Mathf.SmoothStep(0,1,roll/.71f);
             var rotate=local*spin;
             Vector3 Offset(float z)
             {
-                var axle=new Vector3(0,-.607f,z);
+                var axle=new Vector3(0,GunLoading.Height,z);
                 return local.MultiplyVector(axle-spin.MultiplyVector(axle));
             }
-            var aft=Offset(-.557f);
-            var fore=Offset(.286f);
+            var aft=Offset(GunLoading.Rear);
+            var fore=Offset(GunLoading.Front);
             foreach(var b in bindings)
             {
                 var p=b.Rest;
@@ -251,7 +254,7 @@ namespace PirateGame.Gunnery
                     float radial=hand*b.Rest.x-(.458f+.299f*u);
                     float arc=4*u*(1-u);
                     p.x=hand*Mathf.Max(.646f+radial,hand*p.x+(.16f-.09f*tight)*arc);
-                    p.y+=(.045f+.207f*tight)*Mathf.Sin(Mathf.PI*u);
+                    p.y+=(.045f+.207f*tight)*Mathf.Sin(Mathf.PI*u)+arc*Mathf.Lerp(snap.x,snap.y,u);
                 }
                 points[b.Index]=local.MultiplyPoint3x4(p);
             }
@@ -263,11 +266,12 @@ namespace PirateGame.Gunnery
         internal bool CheckEnds()
         {
             float saved=roll,angle=yaw,lift=pitch;
+            var snap=vibration;
             var inverse=local.inverse;
             int tied=0,free=0,between=0;
             foreach(float turn in new[]{-27f,27f})
             {
-                Move(.71f,turn);
+                Move(.71f,turn,0,GunLoading.Snap(.21f));
                 foreach(var b in bindings)
                 {
                     if(b.Weight<0 || b.Strop) continue;
@@ -282,7 +286,7 @@ namespace PirateGame.Gunnery
                     if(Vector3.Distance(p,b.Rest)>.001f) return false;
                 }
             }
-            Move(saved,angle,lift);
+            Move(saved,angle,lift,snap);
             Debug.Assert(tied>0 && free>0 && between>0,$"Tackle {mesh.name} anchors {tied} moving {free} falls {between}");
             return tied>0 && free>0 && between>0;
         }

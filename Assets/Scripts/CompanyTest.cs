@@ -17,6 +17,25 @@ namespace PirateGame
             Destroy(target);
         }
 
+        // Two independent captains, only the first has taken fire. A
+        // change of vessel must not carry a damaged cloth or deck across.
+        void CompanyDamage()
+        {
+            if(target.State(0).Hits>0) return;
+            if(OnJackal)
+            {
+                var cloth=new PatrolBrig.Sail();
+                cloth.Tear(3,new Vector2(.42f,.57f));
+                target.Sync(0,cloth);
+            }
+            else target.Tear(new Gunnery.PatrolRange.Contact {
+                Panel=0,Kind=Gunnery.GunCycle.Impact.Canvas,
+                Mark=new PatrolBrig.Mark{Point=new Vector3(.75f,6.5f,-1)}
+            });
+            float x=OnJackal ? 2.64f : 2.88f;
+            Hull.Strike(74201,HullDamage.Zone(x,3),x,3,12,.79f,.06f,3,1,0,0);
+        }
+
         IEnumerator CompanyTrial()
         {
             helmTest=true;
@@ -27,6 +46,18 @@ namespace PirateGame
                 !crew.ContainsKey(LocalId) || neighbours.Count==0)) yield return null;
             Verify(testPeer>0 && friendCode!=testPeer && IsCaptain && OnJackal && crew.Count==1 &&
                 neighbours.Count==1,"two independent captains");
+            if(companyTest && view)
+            {
+                ulong peer=first ? 2UL : 1UL;
+                while(!first && Time.realtimeSinceStartup<until &&
+                    !neighbourScars.ContainsKey(peer)) yield return null;
+                var sail=neighbours[peer].panels[0];
+                Verify(sail.damage.Hits==(first ? 0 : 1) && sail.tatters.enabled==!first &&
+                    Range.JackalHull.State(0).Hits==(first ? 1 : 0),"separate visible sails");
+                if(!first) Verify(neighbourScars.TryGetValue(peer,out var scar) &&
+                    scar.Code==1 && scar.Hull.Cuts.Count==1,"other captain's broken rail");
+                Debug.Log("PG-Test independent captain sail and timber damage");
+            }
             Debug.Log("PG-Test separate T1 ships in sight");
             command.Yaw=first ? 80 : -80;
             pitch=0;
@@ -62,6 +93,18 @@ namespace PirateGame
                 while(Time.realtimeSinceStartup<until && (sailing.Ship.Position.y<1 ||
                     !neighbours.TryGetValue(peer,out var other) || other.State.Position.y<1)) yield return null;
                 Verify(sailing.Ship.Position.y>=1 && neighbours[peer].State.Position.y>=1,"both vessels moved");
+                if(view)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var otherShip=neighbours[peer];
+                    var bow=otherShip.Spray;
+                    Verify(bow && bow.transform.parent==view.transform,"spray in the observer's deck frame");
+                    var mesh=bow.GetComponent<MeshFilter>().sharedMesh;
+                    Verify(bow.GetComponent<Renderer>().enabled && mesh.vertexCount>0 &&
+                        mesh.bounds.SqrDistance(otherShip.Root.position)<25,"other captain's moving bow");
+                    Debug.Log($"PG-Test company spray {mesh.vertexCount} vertices at {otherShip.State.Speed:F2} m/s, entry {bow.Press:F2}");
+                    view.Capture("PG-Test-Alongside");
+                }
                 OrderHelm(Sailing.Order.Lower);
                 OrderHelm(Sailing.Order.Release);
                 while(Piloting && Time.realtimeSinceStartup<until) yield return null;
@@ -106,6 +149,12 @@ namespace PirateGame
                 }
                 if(!accepted && state==Relation.Request)
                 {
+                    if(companyTest && view)
+                    {
+                        if(!neighbours.TryGetValue(1,out var ship) || ship.Tier!=2) continue;
+                        Verify(ship.fit.Damage[0].Hits==1 && ship.fit.Tears[0,0]==new Vector3(.75f,6.5f,-1),
+                            "fitted neighbour's torn canvas");
+                    }
                     SocialOrder(ContactAction.Accept,testPeer);
                     accepted=true;
                 }

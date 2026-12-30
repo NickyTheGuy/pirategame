@@ -87,6 +87,7 @@ namespace PirateGame.Shipwright
         Vector3 travel=Vector3.forward;
         float phase,stride,run,move,low,contact,seconds;
         bool sampled,posed,wide;
+        float airborne,reach,settling;
 
         internal DeckGait(Transform root,Dictionary<string,Transform> bones,Dictionary<string,Transform> driver)
         {
@@ -109,13 +110,23 @@ namespace PirateGame.Shipwright
         static float LookAcrossDeck(float time) =>
             21*Ramp(.39f,.94f,Mathf.Sin(.94f*time))-16*Ramp(.49f,.96f,Mathf.Sin(.71f*time-2.3f));
 
-        internal void Sample(Vector3 delta,float dt,float speed,float walk,float lowered,ushort strap)
+        internal void Sample(Vector3 delta,float dt,float speed,float walk,float lowered,ushort strap,bool jumping=false)
         {
+            // The remote sailor's feet already follow the authority. Fold
+            // the trailing leg and absorb the landing around that trajectory.
+            if(jumping || airborne>0 || settling>0)
+            {
+                if(jumping) settling=0;
+                else if(airborne>0 && settling==0) settling=1;
+                airborne=Mathf.MoveTowards(airborne,jumping ? 1 : 0,dt*(jumping ? 7 : 10));
+                reach=Mathf.Lerp(reach,jumping && delta.y>dt ? 1 : 0,1-Mathf.Exp(-14*dt));
+                settling=Mathf.MoveTowards(settling,0,dt*3.9f);
+            }
             delta.y=0;
             float distance=delta.magnitude;
             if(distance>.0001f)
                 travel=Vector3.Lerp(travel,delta/distance,1-Mathf.Exp(-24*dt));
-            move=walk;
+            move=walk*(1-airborne);
             seconds=dt;
             low=Ramp(0,DeckLayout.CrouchDrop,lowered);
             wide=(strap&7)==4;
@@ -171,6 +182,8 @@ namespace PirateGame.Shipwright
             float load=(Mathf.Lerp(.048f,.093f,run)+easy*(.007f+.005f*Mathf.Cos(beat-.45f)))*impact;
             // At full crouch the forward fold accounts for part of the eye drop.
             float drop=Mathf.Lerp(.027f+load,DeckLayout.CrouchDrop/root.localScale.x-.086f+.024f*impact,low);
+            float compress=4*settling*(1-settling);
+            drop+=.09f*compress+.04f*airborne;
             float shift=weight*(.069f-.048f*run+.016f*low)+(.044f-.022f*low)*settle;
             float back=.016f+.164f*low+.027f*run*move;
             var frame=root.rotation;
@@ -188,6 +201,7 @@ namespace PirateGame.Shipwright
             float follow=easy*LookAcrossDeck(time-.18f);
             float roll=move*Mathf.Sin(beat-.54f-.09f*easy*breath);
             float lean=2+move*(2+13*run)*travel.z+low*29+impact*(2+2*run)+breath*easy*1.4f;
+            lean+=airborne*(7+11*reach)+10*compress;
             float twist=(15+5*run-5*low)*Mathf.Cos(beat-.42f)*move*travel.z+easy*(6-5*settle)+.21f*follow;
             float bank=-(3.5f*easy+roll*(5+easy*(3.2f+breath))+1.8f*settle)+.07f*follow;
             float lift=easy*(4.5f+1.7f*move*Mathf.Sin(landing-.8f));
@@ -236,6 +250,12 @@ namespace PirateGame.Shipwright
             float bend=22+6*move+42*pump+48*low-7*s*easy+21*tuck-(10+6*pump)*swing+
                 6*sway+3*lazy+7*s*low;
             float away=15+4*pump+12*low+3.8f*sway+lazy+5*tuck+easy*(2+4*swing);
+            if(airborne>0)
+            {
+                shoulder=Mathf.Lerp(shoulder,-5-34*reach+s*18,airborne);
+                bend=Mathf.Lerp(bend,33+26*reach-s*10,airborne);
+                away=Mathf.Lerp(away,43-18*reach,airborne);
+            }
             var yaw=Quaternion.Euler(0,twist*.64f,0);
             var upper=yaw*Quaternion.Euler(shoulder,0,s*away);
             var fore=yaw*Quaternion.Euler(shoulder-bend,-s*(5+7*pump+4*low-5*sway),s*(4-6*pump+4*sway));
@@ -308,6 +328,13 @@ namespace PirateGame.Shipwright
                 +walk*move*(.017f+.023f*arc);
             var ankle=new Vector3(s*width,.124f,-.03f*low)+travel*(along*move)+offset+Vector3.up*(lift*move);
             ankle.x=s*Mathf.Max(.064f,s*ankle.x);
+            if(airborne>0)
+            {
+                var tuck=s>0 ? new Vector3(.14f,.32f+.17f*reach,.18f) :
+                    new Vector3(-.14f,.21f+.13f*reach,-.25f);
+                ankle=Vector3.Lerp(ankle,tuck,airborne);
+                roll=Quaternion.Slerp(roll,Quaternion.Euler(s>0 ? 17 : 46,0,0),airborne);
+            }
             PlaceFoot(side,ankle,turn*roll,6+low*(wide ? 44 : 24)+walk*6);
         }
 

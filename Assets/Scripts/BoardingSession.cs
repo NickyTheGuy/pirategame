@@ -272,7 +272,10 @@ namespace PirateGame
             if(prior.Fight.Bridged)
             {
                 foreach(var sailor in crew.Values)
-                    sailor.Pose.Feet=crossing.Carry(prior,sailor.Pose.Feet);
+                {
+                    float air=OnJackal ? sailor.Motion.Air : (solo ? deckWalk : sailor.Walk).Air;
+                    sailor.Pose.Feet=crossing.Carry(prior,sailor.Pose.Feet,air);
+                }
                 for(int i=0;i<Watch.Poses.Length;i++)
                     Watch.Poses[i].Feet=crossing.Carry(prior,Watch.Poses[i].Feet);
             }

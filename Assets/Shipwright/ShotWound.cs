@@ -10,7 +10,10 @@ namespace PirateGame.Shipwright
         SkinnedMeshRenderer Surface => uniform ? uniform.clothing : pirate ? pirate.Clothes.Surface : body;
         ShotWound stain;
         ShotWound cutA,cutB,cutC;
+        int firstCut,secondCut,thirdCut;
+        bool showingCuts;
         BulletMark struck;
+        PatrolRange.Stroke struckStroke;
         internal bool Wounded => stain && stain.gameObject.activeSelf && stain.Ready;
         internal int VisibleCuts => (cutA && cutA.Visible ? 1 : 0)+(cutB && cutB.Visible ? 1 : 0)+
             (cutC && cutC.Visible ? 1 : 0);
@@ -40,7 +43,18 @@ namespace PirateGame.Shipwright
 
         internal void ShowCuts(in PatrolRange.BladeWounds cuts,bool show)
         {
+            // Most of the watch has no new wounds this frame. Check all
+            // three identities since the last slot can be overwritten.
+            static int Key(PatrolRange.BladeMark mark) => mark.Line.Key | ((int)mark.Stroke<<24);
+            int a=Key(cuts.First),b=Key(cuts.Second),c=Key(cuts.Third);
+            if(firstCut==a && secondCut==b && thirdCut==c && showingCuts==show) return;
+            firstCut=a;
+            secondCut=b;
+            thirdCut=c;
+            showingCuts=show;
             struck=cuts.Latest;
+            struckStroke=cuts.Third.Stroke!=PatrolRange.Stroke.None ? cuts.Third.Stroke :
+                cuts.Second.Stroke!=PatrolRange.Stroke.None ? cuts.Second.Stroke : cuts.First.Stroke;
             Cut(ref cutA,cuts.First,show);
             Cut(ref cutB,cuts.Second,show);
             Cut(ref cutC,cuts.Third,show);
@@ -91,7 +105,7 @@ namespace PirateGame.Shipwright
         {
             internal readonly List<Vector3> vertices=new(), pos=new(), uv=new();
             internal readonly List<BoneWeight> weights=new(), skin=new();
-            internal readonly List<int> faces=new(), indices=new();
+            internal readonly List<int> faces=new(), section=new(), indices=new();
             internal Vector3[] points=System.Array.Empty<Vector3>();
             internal int[] remap=System.Array.Empty<int>();
 
@@ -99,8 +113,14 @@ namespace PirateGame.Shipwright
             {
                 mesh.GetVertices(vertices);
                 mesh.GetBoneWeights(weights);
-                if(mesh.subMeshCount==1) mesh.GetTriangles(faces,0);
-                else { faces.Clear(); faces.AddRange(mesh.triangles); }
+                int count=mesh.subMeshCount;
+                if(count>0) mesh.GetTriangles(faces,0);
+                else faces.Clear();
+                for(int i=1;i<count;i++)
+                {
+                    mesh.GetTriangles(section,i);
+                    faces.AddRange(section);
+                }
                 if(points.Length<vertices.Count)
                 {
                     points=new Vector3[vertices.Count];
@@ -189,11 +209,12 @@ namespace PirateGame.Shipwright
             var faces=scratch.faces;
             var local=Matrix4x4.Scale(root.localScale)*root.worldToLocalMatrix*source.transform.localToWorldMatrix;
             var projection=Quaternion.Inverse(Quaternion.LookRotation(mark.Outward));
+            var impact=mark.Centre;
             var points=scratch.points;
             float front=float.NegativeInfinity;
             for(int i=0;i<vertices.Count;i++)
             {
-                var point=projection*(local.MultiplyPoint3x4(vertices[i])-mark.Centre);
+                var point=projection*(local.MultiplyPoint3x4(vertices[i])-impact);
                 points[i]=point;
                 if(point.z>front) front=point.z;
             }
@@ -257,7 +278,7 @@ namespace PirateGame.Shipwright
             }
             patch.SetVertices(pos);
             patch.SetUVs(0,uv);
-            patch.bindposes=mesh.bindposes;
+            patch.SetBindposes(mesh.GetBindposes());
             patch.boneWeights=skin.ToArray();
             patch.SetTriangles(indices,0);
             blood.SetFloat("_Seed",mark.Key%137);

@@ -1,72 +1,172 @@
+using System;
+using Unity.Collections;
 using UnityEngine;
+using PirateGame.Shipwright;
 
 namespace PirateGame
 {
-    // Rasterise the same physical planking that stops a cannonball. In each
-    // longitudinal section the outer face encloses the hold, not a fixed box.
-    internal static class FleetWater
+    // Sea-space contact is visual only. A small grid in the viewing deck's
+    // frame lets a fragment check just the ships in its cell, including a
+    // neighbour, a moored display, or both hulls at a boarding.
+    internal sealed class FleetWater : IDisposable
     {
-        const int Columns=256,Rows=96;
-        internal static Texture2D Shell(Mesh hull,float length,float bottom)
+        const int Size=64, Heads=Size*Size, Cell=40;
+        readonly Material sea;
+        readonly Texture2DArray planking;
+        Texture2D table;
+        Vector4[] data=new Vector4[Heads+Size*16];
+        int cursor;
+        Vector2 centre;
+
+        internal FleetWater(Material sea)
         {
-            var profile=new Vector4[Columns*Rows];
-            var v=hull.vertices;
-            var tris=hull.triangles;
-            for(int i=0;i<v.Length;i++)
-                v[i]=new Vector3((v[i].z/length+.5f)*(Columns-1),v[i].y/bottom*(Rows-1),v[i].x);
-            for(int i=0;i<tris.Length;i+=3)
-            {
-                var a=v[tris[i]];
-                var b=v[tris[i+1]];
-                var c=v[tris[i+2]];
-                if(a.z<=0 && b.z<=0 && c.z<=0)continue;
-                int left=Mathf.Max(0,Mathf.CeilToInt(Mathf.Min(a.x,Mathf.Min(b.x,c.x))));
-                int right=Mathf.Min(Columns-1,Mathf.FloorToInt(Mathf.Max(a.x,Mathf.Max(b.x,c.x))));
-                int top=Mathf.Max(0,Mathf.CeilToInt(Mathf.Min(a.y,Mathf.Min(b.y,c.y))));
-                int low=Mathf.Min(Rows-1,Mathf.FloorToInt(Mathf.Max(a.y,Mathf.Max(b.y,c.y))));
-                b-=a;c-=a;
-                float area=b.x*c.y-b.y*c.x;
-                if(Mathf.Abs(area)<.00001f)continue;
-                for(int y=top;y<=low;y++)
-                for(int x=left;x<=right;x++)
-                {
-                    float u=((x-a.x)*c.y-(y-a.y)*c.x)/area;
-                    float w=((y-a.y)*b.x-(x-a.x)*b.y)/area;
-                    if(u<-.0001f || w<-.0001f || u+w>1.0001f)continue;
-                    ref var p=ref profile[y*Columns+x];
-                    p.x=Mathf.Max(p.x,a.z+b.z*u+c.z*w);
-                }
-            }
-            for(int x=0;x<Columns;x++)
-            {
-                // Interpolate past gunports and the seams between plank courses.
-                int previous=-1;
-                for(int y=0;y<Rows;y++)
-                {
-                    ref var p=ref profile[y*Columns+x];
-                    if(p.x<=.14f)continue;
-                    float from=previous<0 ? p.x : profile[previous*Columns+x].x;
-                    for(int k=previous+1;k<y;k++)
-                        profile[k*Columns+x].x=Mathf.Lerp(from,p.x,(k-previous)/(float)(y-previous));
-                    previous=y;
-                }
-            }
-            for(int i=0;i<profile.Length;i++)
-            {
-                profile[i].x=Mathf.Max(0,profile[i].x-.035f);
-                profile[i].y=-length*.5f+.03f;
-                profile[i].z=length*.5f-.03f;
-            }
-            var map=new Texture2D(Columns,Rows,TextureFormat.RGBAFloat,false,true){
-                name=hull.name+" water exclusion",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
-            map.SetPixelData(profile,0);
-            map.Apply(false,true);
-            return map;
+            this.sea=sea;
+            planking=Resources.Load<Texture2DArray>("Planking");
+            sea.SetTexture("_Planking",planking);
         }
-        internal static void Bind(Material sea,Texture2D texture,string widths,string bounds,float length,float bottom)
+
+        internal void Begin(Vector3 eye)
         {
-            sea.SetTexture(widths,texture);
-            sea.SetVector(bounds,new Vector4(-length*.5f,length*.5f,bottom,0));
+            centre=new Vector2(eye.x,eye.z);
+            Array.Clear(data,0,Heads);
+            cursor=Heads;
+        }
+
+        // The surface and spray sample the same baked half-beams. Keep the
+        // native view for this frame only. The texture owns the memory.
+        internal readonly struct Profile
+        {
+            readonly NativeArray<ushort> pixels;
+            internal readonly int Slice;
+            internal Profile(Texture2DArray widths,int slice)
+            {
+                Slice=slice;
+                pixels=widths.GetPixelData<ushort>(0,slice);
+            }
+
+            internal float Width(float z,float y)
+            {
+                float u=Mathf.Clamp01(.5f+z/60)*511, v=Mathf.Clamp01(-y/14)*127;
+                int x=Mathf.Min(510,(int)u), row=Mathf.Min(126,(int)v);
+                int a=row*512+x;
+                float low=Mathf.Lerp(Mathf.HalfToFloat(pixels[a]),Mathf.HalfToFloat(pixels[a+1]),u-x);
+                float high=Mathf.Lerp(Mathf.HalfToFloat(pixels[a+512]),Mathf.HalfToFloat(pixels[a+513]),u-x);
+                return Mathf.Lerp(low,high,v-row);
+            }
+
+            internal float Stem(HullWaterline hull,float y)
+            {
+                float left=hull.Middle+hull.Length*.27f, right=hull.Middle+hull.Length*.55f;
+                for (int k=0;k<8;k++)
+                {
+                    float z=(left+right)*.5f;
+                    if (Width(z,y)>.08f) left=z;
+                    else right=z;
+                }
+                return left;
+            }
+        }
+        internal Profile Section(int slice) => new(planking,slice);
+        void Bind(Vector4 cells)
+        {
+            // Brightwork on both ship families reads these same records.
+            Shader.SetGlobalVector("_HullCells",cells);
+            sea.SetVector("_HullCells",cells);
+            Gunnery.GunEffects.SprayMask(table,planking,cells);
+        }
+        internal void Hide() => Bind(Vector4.zero);
+
+        // Array order matches Planking.waterlines.
+        internal static int Player(int tier) => 18+tier-1;
+        internal static int Navy(in PatrolBrig ship) => (ship.Spanish ? 9 : 0)+ship.ShipTier-1;
+
+        int CellAt(float offset) => Mathf.FloorToInt(offset/Cell)+Size/2;
+
+        internal void Add(Vector3 position,Quaternion rotation,HullWaterline hull,int slice,float speed,
+            Gunnery.GunEffects spray=null)
+        {
+            var at=new Vector2(position.x,position.z)-centre;
+            // Allow for pitch, heel, the lifted bow and the diverging sheet.
+            float reach=hull.Length*.55f+5;
+            int x0=Mathf.Max(0,CellAt(at.x-reach)), x1=Mathf.Min(Size-1,CellAt(at.x+reach));
+            int y0=Mathf.Max(0,CellAt(at.y-reach)), y1=Mathf.Min(Size-1,CellAt(at.y+reach));
+            if (x0>x1 || y0>y1) return;
+            var film=spray ? spray.Film : null;
+            int rows=film!=null && film.Visible ? film.Lines.Length : 0;
+            if (cursor+6+rows+(x1-x0+1)*(y1-y0+1)>data.Length)
+                Array.Resize(ref data,data.Length*2);
+
+            // A record has three rows of the inverse pose followed by the
+            // dimensions and the four signed entry rates. Cell links store
+            // the record and previous link.
+            int record=cursor;
+            var inverse=Matrix4x4.TRS(position,rotation,Vector3.one).inverse;
+            for (int row=0;row<3;row++) data[cursor++]=inverse.GetRow(row);
+            data[cursor++]=new Vector4(slice,hull.Length,hull.Beam,Mathf.Max(0,speed));
+            data[cursor++]=spray ? spray.Press : default;
+            int stain=0;
+            if(rows>0)
+            {
+                stain=cursor;
+                float pitch=(rows-1)/hull.Length;
+                data[cursor++]=new Vector4(pitch,(rows-1)*.5f-hull.Middle*pitch,rows-1,film.Time);
+                Array.Copy(film.Lines,0,data,cursor,rows);
+                cursor+=rows;
+            }
+            for (int y=y0;y<=y1;y++)
+            for (int x=x0;x<=x1;x++)
+            {
+                ref var head=ref data[y*Size+x];
+                data[cursor]=new Vector4(record,head.x,stain,0);
+                head.x=cursor++;
+            }
+        }
+
+        // The lens can be below sea level in a perfectly dry hold. Match
+        // HullContact's exclusion even when standing aboard a second ship.
+        internal bool Sheltered(Vector3 eye)
+        {
+            int x=CellAt(eye.x-centre.x),z=CellAt(eye.z-centre.y);
+            if((uint)x>=Size || (uint)z>=Size) return false;
+            var p=new Vector4(eye.x,eye.y,eye.z,1);
+            for(int link=(int)data[z*Size+x].x;link>=Heads;link=(int)data[link].y)
+            {
+                int record=(int)data[link].x;
+                Vector4 hull=data[record+3];
+                float station=Vector4.Dot(data[record+2],p);
+                float beam=Mathf.Abs(Vector4.Dot(data[record],p));
+                if(Mathf.Abs(station)>hull.y*.5f+2 || beam>hull.z*.5f+4) continue;
+                float y=Vector4.Dot(data[record+1],p);
+                if(y>=-14 && beam<Section((int)hull.x).Width(station,y)) return true;
+            }
+            return false;
+        }
+
+        internal void Publish()
+        {
+            if (!table || table.height!=data.Length/Size)
+            {
+                if (table) UnityEngine.Object.Destroy(table);
+                table=new Texture2D(Size,data.Length/Size,TextureFormat.RGBAFloat,false,true)
+                    {name="Ships touching the sea",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
+                sea.SetTexture("_HullGrid",table);
+                Shader.SetGlobalTexture("_HullGrid",table);
+                Shader.SetGlobalTexture("_Planking",planking);
+            }
+            table.SetPixelData(data,0);
+            table.Apply(false,false);
+            Bind(new Vector4(centre.x,centre.y,1f/Cell,Size/2));
+        }
+
+        public void Dispose()
+        {
+            if(table && Shader.GetGlobalTexture("_HullGrid")==table)
+            {
+                Shader.SetGlobalVector("_HullCells",Vector4.zero);
+                Shader.SetGlobalTexture("_HullGrid",null);
+                Shader.SetGlobalTexture("_Planking",null);
+            }
+            UnityEngine.Object.Destroy(table);
         }
     }
 }
