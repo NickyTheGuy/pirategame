@@ -174,7 +174,7 @@ namespace PirateGame.Shipwright
             {
                 float belt=model.Wardrobe.BeltPhase;
                 u=model.Wardrobe.ReturningBelt ? 1-.5f*belt : .5f*belt;
-                return WithStep(43);
+                return WithStep(model.Wardrobe.SparePistol ? 44 : 43);
             }
             if(shooting) return Firelock(longArm,observer,out u);
             return 0;

@@ -4,12 +4,14 @@ namespace PirateGame.Shipwright
 {
     internal sealed partial class JackalRig
     {
-        // The waist holster and drawn gun are two views of the same slot.
+        // The holster or bandolier and drawn gun are two views of the same slot.
         // Run one clock in either direction, including a change of mind mid-draw.
         const float SlingSeconds=56f/60, ReachSeconds=.32f, GripSeconds=.11f, RaiseSeconds=43f/60;
         const float HandSeconds=.35f, TurnSeconds=.31f;
         Item beltItem,carriedMusket;
-        Transform pistolGrip;
+        Transform pistolGrip,seatedPistol;
+        int spareSlot=-1,vacantSlot=-1;
+        Item removed;
         float travel,transfer,lift,turnTime;
         int pistolFrame=-1;
         bool drawing,wasLifting,turnedToBelt;
@@ -21,9 +23,40 @@ namespace PirateGame.Shipwright
         internal bool LoweringPistol => MovingPistol && !drawing && lift>0;
         internal float BeltPhase => .25f*transfer+.75f*lift;
         internal bool ReturningBelt => !drawing;
+        internal bool SparePistol => spareSlot>=0;
+
+        // Read the existing public wardrobe change. Never guess from the
+        // finish alone. A rack can have gaps or several identical pistols.
+        void TrackSeat(ushort before,ushort after)
+        {
+            vacantSlot=-1;
+            removed=Item.Empty;
+            if((before&7)!=(after&7)) return;
+            for(int i=0;i<(after&7);i++)
+            {
+                var item=Inventory.Seated(before,i);
+                if(item==Item.Empty || Inventory.Seated(after,i)!=Item.Empty) continue;
+                if(vacantSlot>=0) { vacantSlot=-1; return; }
+                vacantSlot=i;
+                removed=item;
+            }
+        }
+
+        bool AtSeat(WeaponKit kit) => SparePistol ?
+            sling && spareSlot<sling.Capacity && Inventory.Seated(sling.Appearance,spareSlot)==beltItem :
+            kit.Pistol==beltItem;
+
+        void ReleaseSeat()
+        {
+            if(seatedPistol)
+                seatedPistol.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+            seatedPistol=null;
+        }
 
         void CancelPistol()
         {
+            ReleaseSeat();
+            spareSlot=-1;
             beltItem=Item.Empty;
             travel=lift=transfer=0;
             drawing=loadingPistol=wasLoading=wasLifting=false;
@@ -46,16 +79,18 @@ namespace PirateGame.Shipwright
         {
             var kit=Gear.Kit;
             bool pistol=kind is Item.Flintlock or Item.FineFlintlock or Item.OfficerFlintlock;
-            bool draw=pistol && kit.BeltDrawn;
-            bool stow=kind==Item.Empty && !kit.Busy && beltItem!=Item.Empty && kit.Pistol==beltItem;
+            int seat=pistol && kit.Busy && !kit.BeltDrawn && removed==kind ? vacantSlot : -1;
+            bool draw=pistol && (kit.BeltDrawn || seat>=0);
+            bool stow=kind==Item.Empty && !kit.Busy && beltItem!=Item.Empty && AtSeat(kit);
             if(!draw && !stow)
             {
                 CancelPistol();
                 return;
             }
-            if(draw && beltItem!=kind)
+            if(draw && (beltItem!=kind || spareSlot!=seat))
             {
                 CancelPistol();
+                spareSlot=seat;
                 beltItem=kind;
                 carriedMusket=kit.Musket;
                 pistolGrip=grip;
@@ -90,9 +125,11 @@ namespace PirateGame.Shipwright
 
         void PreparePistolPose()
         {
+            ReleaseSeat();
             if(beltItem==Item.Empty) return;
-            if(!pistolGrip || pistolFrame<Time.frameCount-1 || Gear.Kit.BeltDrawn!=drawing ||
-                !drawing && (Gear.Kit.Busy || Gear.Kit.Pistol!=beltItem))
+            if(!pistolGrip || pistolFrame<Time.frameCount-1 ||
+                drawing && !(SparePistol ? Gear.Kit.Busy && vacantSlot==spareSlot : Gear.Kit.BeltDrawn) ||
+                !drawing && (Gear.Kit.Busy || !AtSeat(Gear.Kit)))
             {
                 CancelPistol();
                 return;
@@ -124,7 +161,7 @@ namespace PirateGame.Shipwright
             float glance=EaseBelt(.36f,.97f,transfer)*(1-EaseBelt(0,.78f,lift));
             float roll=Mathf.Sin(transfer*Mathf.PI);
             torso[1].localRotation*=Quaternion.Euler(1.8f*glance,-6*roll,2.6f*roll);
-            torso[3].localRotation*=Quaternion.Euler(13.5f*glance,13*glance,2*glance);
+            torso[3].localRotation*=Quaternion.Euler(13.5f*glance,(SparePistol ? 2 : 13)*glance,2*glance);
             if(turnTime<TurnSeconds)
             {
                 float t=EaseBelt(0,TurnSeconds,turnTime);
@@ -171,19 +208,26 @@ namespace PirateGame.Shipwright
 
         void FitPistol()
         {
-            var belt=Gear.Belt;
+            if(SparePistol) sling.FitToKnees();
+            var belt=SparePistol ? sling.Seat(spareSlot) : Gear.Belt;
             var basis=belt.rotation;
             var at=belt.position-basis*WeaponKit.PistolOffset;
             if(lift>0)
             {
                 float advance=EaseBelt(.22f,1,lift);
-                var up=transform.TransformDirection(.069f,.181f,.077f);
+                var up=SparePistol ? -belt.forward*.190f+transform.TransformDirection(.025f,0,.062f) :
+                    transform.TransformDirection(.069f,.181f,.077f);
                 var parent=pistolGrip.parent;
                 at=Vector3.Lerp(at+up*EaseBelt(0,.46f,lift),parent.TransformPoint(pistolAim.position),advance)
                     +transform.TransformDirection(.031f,-.031f,.059f)*(4*advance*(1-advance));
                 basis=Quaternion.Slerp(basis,parent.rotation*pistolAim.rotation,EaseBelt(.26f,.92f,lift));
             }
             if(drawing) pistolGrip.SetPositionAndRotation(at,basis);
+            else if(SparePistol)
+            {
+                seatedPistol=sling.SeatedGun(spareSlot);
+                seatedPistol.SetPositionAndRotation(at+basis*WeaponKit.PistolOffset,basis);
+            }
             else Gear.BeltPistol.SetPositionAndRotation(at+basis*WeaponKit.PistolOffset,basis);
 
             var right=new HandHold(HandShape.Pistol,belt);
@@ -192,8 +236,8 @@ namespace PirateGame.Shipwright
             var r=sleeves[0];
             var l=sleeves[1];
             float p=transfer;
-            bool sling=carriedMusket!=Item.Empty;
-            if(p<1 && !sling)
+            bool slinging=carriedMusket!=Item.Empty;
+            if(p<1 && !slinging)
             {
                 float reach=EaseBelt(0,1,p);
                 right.wrist=Vector3.Lerp(r.hand.position,right.wrist,reach)
@@ -219,9 +263,9 @@ namespace PirateGame.Shipwright
             float drop=EaseBelt(.23f,.74f,p);
             var pole=Vector3.Lerp(new Vector3(1.21f,-1,-1.13f),new Vector3(1.25f,-.27f,-1.42f),drop);
             pole=Vector3.Lerp(pole,new Vector3(1.02f,-1.67f,-.67f),EaseBelt(.34f,.73f,lift));
-            r.Join(transform.TransformDirection(pole),(sling ? 1 : p)*(1-EaseBelt(.69f,1,lift)));
+            r.Join(transform.TransformDirection(pole),(slinging ? 1 : p)*(1-EaseBelt(.69f,1,lift)));
             if(!drawing) FreeArm(true);
-            if(sling && p<.46f)
+            if(slinging && p<.46f)
             {
                 var support=Gear.Hold(false);
                 float release=EaseBelt(.012f,.46f,p);

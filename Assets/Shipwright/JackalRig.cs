@@ -20,7 +20,9 @@ namespace PirateGame.Shipwright
         internal void ShowStrap(ushort visible)
         {
             if (!sling && (visible&7)!=0) sling=PistolSling.Attach(clothes);
-            if (sling) sling.Apply(visible);
+            if (!sling) return;
+            if(sling.Appearance!=visible) TrackSeat(sling.Appearance,visible);
+            sling.Apply(visible);
         }
         // Three trunk bones plus six per side. Bind once in parent-first
         // order and read the mapping in place for every animated crewman.
@@ -585,7 +587,9 @@ namespace PirateGame.Shipwright
                         torso[i].localRotation=Quaternion.Slerp(aimed[i],torso[i].localRotation,carry);
                 JoinWeapon(true,Gear.Hold(true));
                 JoinWeapon(false,Gear.Hold(false));
-                if(carry<1) SlideSupport(Gear.Stock.forward,1-carry);
+                // The shoulder has already eased into the current stance.
+                // Keep sliding along the fore-end until it fits this frame.
+                if(authored || carry<1) SlideSupport(Gear.Stock.forward,authored ? 1 : 1-carry);
             }
             else if(Gear.DrawingBlade && Gear.Blade)
                 JoinWeapon(RightBlade,BladeHold(Gear.Blade,RightBlade,Grasp.Edge,BladePressure));
@@ -610,6 +614,7 @@ namespace PirateGame.Shipwright
             // Keep the resting elbows tucked even at the peak of a running arm swing.
             if(authored && !Gear.Reaching)
                 CounterReach();
+            if(authored && Motion.Id==40) SeatGrapple();
             float bias=Gear.Reaching ? 1 : seated;
             if(sleeves[0].active)
                 sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(

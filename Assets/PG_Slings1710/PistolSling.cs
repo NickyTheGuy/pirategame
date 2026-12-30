@@ -13,6 +13,13 @@ public sealed class PistolSling : MonoBehaviour {
     public int Tier { get; private set; }
     public SkinnedMeshRenderer Leather => Capacity == 0 ? null : models[Capacity];
     public Transform Seat(int i) => seats[i];
+    internal Transform SeatedGun(int i) {
+        int grade=Grade(Appearance,i);
+        return grade==0 ? null : pool[i,grade].transform;
+    }
+    // The leather follows the finished knee bend. A hand taking a pistol
+    // needs the very same socket before the wardrobe's LateUpdate.
+    internal void FitToKnees()=>UpdateFit(false);
     static readonly string[] fits = {"LightM","VestM",null,"LightF","VestF","CoatF"};
     static readonly string[] replaced = {"Pistol-Frog","Captains-Baldric","Silver-Rosette","Broad-Crossbelt"};
     readonly Dictionary<Renderer,bool> overlaps = new();
