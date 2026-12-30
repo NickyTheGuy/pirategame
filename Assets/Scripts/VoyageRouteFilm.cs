@@ -26,6 +26,7 @@ namespace PirateGame
             {
                 if(!HasFlag("-voyageRoutes")) return;
                 var args=Environment.GetCommandLineArgs();
+                StartSteel(args);
                 int key=Array.IndexOf(args,"-voyageRouteEvery");
                 routePeriod=key>=0 && key+1<args.Length && int.TryParse(args[key+1],out var period)
                     ? Mathf.Clamp(period,1,600) : 30;
@@ -40,6 +41,7 @@ namespace PirateGame
             void ObserveRoutes(int frame)
             {
                 if(routes==null) return;
+                if(frame>=0) ObserveSteel(frame);
                 float now=deck.AuthorityFrame.Time;
                 if(pending.Count!=0 && now==routeTime && frame>=0) return;
                 bool valid=frame>=0 && deck.fight.Bridged;
@@ -79,6 +81,7 @@ namespace PirateGame
                 if(routes==null) return;
                 ObserveRoutes(-1);
                 routes.Dispose();
+                EndSteel();
             }
         }
 
