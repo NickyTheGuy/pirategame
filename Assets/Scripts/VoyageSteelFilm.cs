@@ -228,9 +228,9 @@ namespace PirateGame
                     }
                     surfaces.WriteLine(XYZ(bounds.min)+XYZ(bounds.max));
                     // An explicit C0 surface check at the Jackal gun can
-                    // also compare the dressed shoe faces with the turning
+                    // also compare the shoes and the bent knee with the
                     // trucks. Limit this to the requested exposure window.
-                    if(subject=="C0" && skin && bounds.min.y<.28f && target.Wardrobe &&
+                    if(subject=="C0" && skin && bounds.min.y<TruckTop && target.Wardrobe &&
                         target.Wardrobe.Motion && target.Wardrobe.Motion.Id is 55 or 56 or 57 or 83 or 84 or 85)
                         foreach(var w in windows)
                             if(w.name==subject && frame>=w.start && frame<=w.end)
@@ -331,6 +331,10 @@ namespace PirateGame
                 return v<0 || u+v>1 ? -1 : Vector3.Dot(ac,q)/det;
             }
 
+            // 1.347 in CannonGap.fbx at the visible .79 / 2.158 m scale.
+            // Leave a margin for the slight vertical variation in the rim.
+            const float TruckTop=.515f;
+
             void BootFaces(int frame,string part,Mesh mesh)
             {
                 if(boots==null)
@@ -347,7 +351,7 @@ namespace PirateGame
                         var a=surfacePoints[indices[i]];
                         var b=surfacePoints[indices[i+1]];
                         var c=surfacePoints[indices[i+2]];
-                        if(a.y<.28f || b.y<.28f || c.y<.28f)
+                        if(a.y<TruckTop || b.y<TruckTop || c.y<TruckTop)
                             boots.WriteLine($"{frame},{part},{sub},{i/3}"+XYZ(a)+XYZ(b)+XYZ(c));
                     }
                 }

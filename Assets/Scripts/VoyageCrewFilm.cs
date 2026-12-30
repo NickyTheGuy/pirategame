@@ -520,9 +520,11 @@ namespace PirateGame
                 {
                     float second=Fade(104,151,patch);
                     float home=Fade(55,107,lift);
-                    from=new Vector3(1.88f-.14f*second,-1.11f-.23f*second,1.93f+.78f*second);
-                    at=new Vector3(1.88f-.52f*second-1.45f*home,-1.34f-.07f*second+.33f*home,.08f+1.13f*second+.69f*home);
-                    fov=54+13*second;
+                    // See the breach over the new scupper, including its
+                    // lower edge. Ease back to the reverse angle on the pail.
+                    from=new Vector3(1.88f-.14f*second,-.67f-.67f*second,1.57f+1.14f*second);
+                    at=new Vector3(1.95f-.59f*second-1.45f*home,-1.46f+.05f*second+.33f*home,.08f+1.13f*second+.69f*home);
+                    fov=61+6*second;
                     break;
                 }
                 case "Shelf":
