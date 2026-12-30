@@ -179,6 +179,21 @@ namespace PirateGame
                 {
                     int berth=berthAt[j];
                     var hand=Watch.Poses[berth];
+                    if(advance[berth]<.95f && !hand.Health.Disabled)
+                    {
+                        var origin=crossing.There(hand.Feet);
+                        var next=FleetPoint(berth,advance[berth],0,.118f,out _);
+                        Debug.Log($"PG-Test rush {berth} path {PathFor(berth)} from {origin:F3} to {crossing.There(next):F3} near {crossing.There(Landing(berth)):F3} blocked {Blocked(CrewWatch.Id(berth),hand.Feet,next)}");
+                        for(int k=0;k<Watch.Poses.Length;k++)
+                        {
+                            var q=Watch.Poses[k];
+                            if(q.Recruit==0 || (hand.Feet-q.Feet).sqrMagnitude>10) continue;
+                            Debug.Log($"PG-Test rush C{k} {q.Action} adv {advance[k]:F3} path {PathFor(k)} at {crossing.There(q.Feet):F3}");
+                        }
+                        for(int k=0;k<guards.Length;k++)
+                            if((guards[k].Feet-origin).sqrMagnitude<8)
+                                Debug.Log($"PG-Test rush W{k} at {guards[k].Feet:F3} HP {guards[k].Health.HP}");
+                    }
                     Verify(advance[berth]>=.95f || hand.Health.Disabled,
                         $"T{tier} carrier {j} progress {advance[berth]} berth {berth} action {hand.Action} at {hand.Feet:F2} "+
                         $"health {hand.Health.HP} aid {hand.Aid.Target} repair {OnRepairs(berth)} "+
@@ -229,8 +244,9 @@ namespace PirateGame
                 StepTo(new Vector3(walkX,0,rim-.2f));
                 StepTo(new Vector3(0,0,rim-.2f));
                 StepTo(new Vector3(0,cargo.Shelf.y,bottom+.12f));
-                StepTo(new Vector3(.68f,cargo.Shelf.y,bottom+.12f));
-                StepTo(new Vector3(.68f,cargo.Shelf.y,cargo.Shelf.z));
+                float turn=tier<6 ? .68f : 1.18f;
+                StepTo(new Vector3(turn,cargo.Shelf.y,bottom+.12f));
+                StepTo(new Vector3(turn,cargo.Shelf.y,cargo.Shelf.z));
                 StepTo(new Vector3(Mathf.Max(.68f,cargo.Shelf.x-1),cargo.Shelf.y,cargo.Shelf.z));
                 Verify(ApplyCargo(LocalId,new CargoRequest {Id=prize.Data.Id,Revision=prize.Data.Revision,
                     SetDown=true,AtRack=true}) && Shelved()==1,"rack");
@@ -242,10 +258,47 @@ namespace PirateGame
                     SetDown(handoff,start,0);
                     Verify(cargo.DeckLoad()==handoff,"waiting deck load");
                 }
+                // Repeat the old stationary case for the full original
+                // interval as a separate obstruction trial. A captain who
+                // remains in the slot must never be walked through.
+                bool occupied=HasFlag("-occupiedShelf");
+                if(occupied)
+                {
+                    float nearest=float.MaxValue;
+                    for(int wait=0;wait<3300 && Shelved()<6;wait++)
+                    {
+                        Simulate(.02f);
+                        foreach(var hand in Watch.Poses)
+                        {
+                            if(hand.Recruit==0 || hand.Health.Disabled ||
+                                Mathf.Abs(hand.Feet.y-me.Pose.Feet.y)>.24f) continue;
+                            var gap=Vector3.ProjectOnPlane(hand.Feet-me.Pose.Feet,Vector3.up);
+                            nearest=Mathf.Min(nearest,gap.magnitude);
+                        }
+                    }
+                    Debug.Log($"PG-Test occupied T{tier} stowed {Shelved()} closest boots {nearest:F3}");
+                    Verify(nearest>=CharacterBody.Spacing-.001f && cargo.Items.Count==6 &&
+                        !cargo.Items.Exists(b=>b.Data.Place==Stowage.Foreign),"intact queue at a blocked shelf");
+                }
                 bool picture=false;
+                int count=Shelved();
                 for(int tick=0;tick<3300 && Shelved()<6;tick++)
                 {
+                    // The captain stays on the centre mark through their
+                    // set-down, then steps to the end to watch the shelf.
+                    // Walk under player collision, including the mast and
+                    // fittings. Keep the original 66 s delivery deadline.
+                    if(tick==(occupied ? 0 : 135))
+                    {
+                        StepTo(new Vector3(cargo.Shelf.x-.866f,cargo.Shelf.y,cargo.Shelf.z));
+                        StepTo(new Vector3(cargo.Shelf.x-.866f,cargo.Shelf.y,cargo.Shelf.z+1.615f));
+                    }
                     Simulate(.02f);
+                    if(Shelved()!=count)
+                    {
+                        count=Shelved();
+                        Debug.Log($"PG-Test T{tier} rack {count} tick {tick}");
+                    }
                     if(!picture && tier==9 && cargo.Items.Exists(b=>b.Held))
                     {
                         picture=true;
@@ -259,8 +312,15 @@ namespace PirateGame
                 }
                 if(Shelved()!=6)
                 {
-                    foreach(int b in berthAt) if(b>=0)
-                        Debug.Log($"PG-Test trip {b} {trips[b].Goal} returning {trips[b].Returning} progress {advance[b]} feet {Watch.Poses[b].Feet} health {Watch.Poses[b].Health.HP}");
+                    for(int b=0;b<Watch.Poses.Length;b++)
+                    {
+                        var actor=Watch.Poses[b];
+                        if(actor.Recruit==0) continue;
+                        var trip=trips[b];
+                        var load=cargo.Load(CrewWatch.Id(b));
+                        var point=advance[b]>=1 ? crossing.There(actor.Feet) : actor.Feet;
+                        Debug.Log($"PG-Test trip {b} {trip.Goal} returning {trip.Returning} progress {advance[b]:F2} feet {point:F3} to {Waypoint(b,trip.Goal,0,fight.Side):F2} HP {actor.Health.HP} admitted {trip.Admitted} pass {trip.Pass} leaving {trip.ClearShelf} claim {trip.Prize} held {load?.Data.Id} {actor.Action} {Watch.TrialRoute(b)}");
+                    }
                 }
                 Verify(Shelved()==6,$"T{tier} crew delivery {Shelved()}");
                 if(tier==7) Debug.Log("PG-Test crew recovered deck load before cast-off");

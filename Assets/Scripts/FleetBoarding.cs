@@ -44,7 +44,8 @@ namespace PirateGame
             int mate=postOf[i]<gangways.Hands ? berthAt[postOf[i]^1] : System.Array.IndexOf(postOf,postOf[i]^1);
             return mate<0 ? i : mate;
         }
-        int FileFor(int i) => fight.Recalling && trips[i].Exit>0 ? trips[i].Exit-1 : postOf[i];
+        int FileFor(int i) => (fight.Recalling || fight.Stage==Phase.Victory) && trips[i].Exit>0
+            ? trips[i].Exit-1 : postOf[i];
         int PathFor(int i) => gangways==null ? 0 : FileFor(i)%gangways.Hands/2;
 
         // A survivor can be several decks away from their original hook.
@@ -214,8 +215,38 @@ namespace PirateGame
                 Watch.Travel(i,goal,dt,muster:true)) return;
             var prev=sailor.Feet;
             float stride=CrewWatch.SprintSpeed*dt;
-            sailor.Feet=fight.Stage==Phase.Muster ? StepPast(CrewWatch.Id(i),prev,goal,stride) :
-                Vector3.MoveTowards(prev,goal,stride);
+            if(fight.Stage==Phase.Muster)
+            {
+                var id=CrewWatch.Id(i);
+                var step=StepPast(id,prev,goal,stride);
+                // The captain can be standing directly between the two
+                // hands. Round the last shoulder one stride at a time.
+                // A long detour from here can lead back into the same gap.
+                if((goal-prev).sqrMagnitude<1.08f && Mathf.Abs(prev.y)<.018f &&
+                    Vector3.Dot(step-prev,goal-prev)<=.84f*(step-prev).magnitude*(goal-prev).magnitude)
+                {
+                    var dir=(goal-prev).normalized;
+                    for(int n=0;n<=14;n++)
+                    {
+                        var along=Quaternion.AngleAxis((n%2==0 ? -1 : 1)*((n+1)/2)*7.5f,Vector3.up)*dir;
+                        var next=prev+along*Mathf.Min(stride,(goal-prev).magnitude);
+                        if(!ClearLandingStep(id,prev,next))
+                        {
+                            // When the existing approach ends in gun padding,
+                            // round the captain toward the clear rack, without
+                            // walking deeper into that padding or past the post.
+                            if(deckWalk==null || Mathf.Abs(next.x)>Mathf.Abs(goal.x) ||
+                                Mathf.Abs(next.z-goal.z)>=Mathf.Abs(prev.z-goal.z) ||
+                                Blocked(id,prev,next) || !deckWalk.ClearOnLevel(
+                                    next.x,next.z,prev.y,prev,leaveGun:true)) continue;
+                        }
+                        step=next;
+                        break;
+                    }
+                }
+                sailor.Feet=step;
+            }
+            else sailor.Feet=Vector3.MoveTowards(prev,goal,stride);
             if(sailor.Feet!=goal)
             {
                 sailor.Action=TaskAtSea.Walk;
@@ -273,6 +304,10 @@ namespace PirateGame
             if(dt>0 && fight.Stage==Phase.Storm)
                 for(int j=0;j<postOf.Length;j++)
                     if(j!=i && postOf[j]>=0 && PathFor(j)==lane && !Watch.Poses[j].Health.Dead &&
+                        // A companion in the other file may have reached
+                        // a defender. Use the actual swept separation below
+                        // instead of freezing both files outside the rail.
+                        LaneOffset(j)*LaneOffset(i)>0 &&
                         advance[j]>0 && advance[j]<1 && advance[j]>=advance[i] &&
                         (advance[j]-advance[i])*length<.85f) return;
             Vector3 step=FleetPoint(i,advance[i],0,dt*speed,out float next);
