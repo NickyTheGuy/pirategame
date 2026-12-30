@@ -331,6 +331,7 @@ namespace PirateGame.Shipwright
             else CorrectFeet();
             if(id==59) Lookout();
             if(liftStamp==serial) CarryParcel();
+            if(!Observer) model.CheckSteel(this,action,age);
             return true;
         }
 

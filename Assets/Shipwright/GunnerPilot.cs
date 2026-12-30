@@ -26,6 +26,7 @@ namespace PirateGame.Shipwright
         internal bool TryCutlass(in WatchPose target,Item weapon,byte rangeCm,float clock,float dt,bool reset,
             Pose? away=null)
         {
+            bool known=placed;
             // Keep the full run outside the last two steps. A parry already
             // has its own recoil and steel bind on the normal path.
             bool closing=uniform && target.Action==TaskAtSea.Rush && rangeCm<=205;
@@ -87,7 +88,9 @@ namespace PirateGame.Shipwright
             onStation=false;
             heldSeconds=turnSpeed=0;
             velocity=default;
-            heading=target.Facing;
+            float turn=target.Action==TaskAtSea.Slash ? 890 : 425;
+            heading=reset || !known || dt<=0 ? target.Facing :
+                Mathf.MoveTowardsAngle(heading,target.Facing,dt*turn);
             post=target.Feet;
             var facing=Quaternion.Euler(0,heading,0);
             var deck=new Pose(Root.parent.position,Root.parent.rotation);
@@ -105,6 +108,7 @@ namespace PirateGame.Shipwright
             sweeping=target.Action==TaskAtSea.Slash && Mathf.Abs(clock-target.ActionStart-hit)<.15f;
             if(sweeping) lastSwing=TaskAtSea.Slash;
             Pilot.Sample(target,clock,dt,reset,hit,blade,edgeBase,edgeTip,deck);
+            if(pirate.Motion) pirate.Motion.RememberSteel(blade);
             if(!uniform) pirate.SeatBelt();
             // Skip JackalRig.Resolve and Gait. The existing bend and garment
             // LateUpdates at 10000 and 10100 now see the final leg pose once.
@@ -339,6 +343,11 @@ namespace PirateGame.Shipwright
             if((plants&2)!=0) Adjustment=Mathf.Max(Adjustment,right.Solve(deck,(Plants&2)==0));
             Plants=plants;
             blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
+            if(owner.Wardrobe.Motion && (current==Approach || current==Cut && key<12))
+            {
+                owner.Wardrobe.Motion.GuardElbow(owner,upper,wrist.parent,wrist,heel,tip,current==Approach,dt);
+                blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
+            }
             // Only steer on confirmed contact. Share the correction along
             // the arm. Ease out in joint space as the edge continues
             // down, including frames between two replicated snapshots.
@@ -364,7 +373,7 @@ namespace PirateGame.Shipwright
             }
             bool contact=owner.Contact.Fresh && !owner.Contact.Defending;
             float weight=Mathf.SmoothStep(1,0,Mathf.InverseLerp(19,23,key));
-            if(contact) elbowOffset=Toward(elbow,5.8f);
+            if(contact) elbowOffset=Toward(elbow,6.4f);
             elbow.localRotation*=Quaternion.Slerp(Quaternion.identity,elbowOffset,weight);
             if(contact)
             {
@@ -377,7 +386,7 @@ namespace PirateGame.Shipwright
             if(contact)
             {
                 Seat();
-                upperOffset=Toward(upper,9);
+                upperOffset=Toward(upper,10.5f);
             }
             upper.localRotation*=Quaternion.Slerp(Quaternion.identity,upperOffset,weight);
             Seat();

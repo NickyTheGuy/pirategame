@@ -106,12 +106,24 @@ namespace PirateGame
         // displayed figure can lead or trail the authoritative hull.
         static Vector3 BetweenBlades(PirateModel source,PirateModel defender,Vector3 fallback)
         {
-            if(source==null || defender==null || !source.Pilot || !source.Pilot.Posing) return fallback;
+            if(source==null || defender==null) return fallback;
             var root=source.Root;
             var local=Quaternion.Inverse(root.rotation)*(defender.Root.position-root.position);
             float distance=local.z;
             if(distance<.61f || distance>1.80f) return fallback;
-            float bind=Mathf.Clamp(distance-.206f,.924f,1.246f);
+            if(!source.Pilot || !source.Pilot.Posing)
+            {
+                if(!source.BladeDrawn || distance>1.11f) return fallback;
+                // When two fighters are pressed shoulder to shoulder, the
+                // defender's normal guard can sit inside the attacker's head.
+                // Take the bind outside both faces on the incoming side.
+                var line=Vector3.ProjectOnPlane(defender.Root.position-root.position,root.up).normalized;
+                var side=Vector3.Cross(root.up,line);
+                var close=source.CloseBind(side,root.up);
+                float across=Mathf.Lerp(.304f,.172f,Mathf.InverseLerp(.75f,1.11f,distance));
+                return root.position+line*Mathf.Max(.415f,distance*.599f)+side*(across*close.x)+root.up*close.y;
+            }
+            float bind=Mathf.Clamp(distance-.396f,.916f,1.224f);
             float along=Mathf.InverseLerp(.903f,1.405f,bind);
             var point=new Vector3(Mathf.Clamp(local.x*.42f,-.204f,.204f),
                 Mathf.Lerp(1.16f,1.555f,along),bind);
