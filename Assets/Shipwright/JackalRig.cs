@@ -813,6 +813,8 @@ namespace PirateGame.Shipwright
                 JoinWeapon(false,leftHold);
                 temporaryLeft=true;
             }
+            if(authored && sleeves[0].active)
+                Motion.TakeStock(ref sleeves[0].target,ref sleeves[0].hold);
             // Keep the resting elbows tucked even at the peak of a running arm swing.
             if(authored && (!Gear.Reaching || Gear.Unslung<1))
                 CounterReach();
@@ -830,6 +832,7 @@ namespace PirateGame.Shipwright
             if(sleeves[1].active)
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
                     new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike,cycle,chestAt,faceAt);
+            if(authored) Motion.RecordGrip();
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching || Gear.DrawingBlade && RightBlade || temporaryRight) FreeArm(true);
             if(Gear.Reaching || Gear.DrawingBlade && !RightBlade || working || temporaryLeft) FreeArm(false);

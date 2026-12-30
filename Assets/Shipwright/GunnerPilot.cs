@@ -372,6 +372,9 @@ namespace PirateGame.Shipwright
                 return Quaternion.Inverse(joint.rotation)*turn*joint.rotation;
             }
             bool contact=owner.Contact.Fresh && !owner.Contact.Defending;
+            var baseUpper=upper.localRotation;
+            var baseElbow=elbow.localRotation;
+            var baseHand=wrist.localRotation;
             float weight=Mathf.SmoothStep(1,0,Mathf.InverseLerp(19,23,key));
             if(contact) elbowOffset=Toward(elbow,6.4f);
             elbow.localRotation*=Quaternion.Slerp(Quaternion.identity,elbowOffset,weight);
@@ -390,6 +393,51 @@ namespace PirateGame.Shipwright
             }
             upper.localRotation*=Quaternion.Slerp(Quaternion.identity,upperOffset,weight);
             Seat();
+            if(contact && owner.Contact.Gap(heel,tip)>.004f)
+            {
+                // At very close measure the hit can be just inside the heel
+                // of the cut. Fold the elbow to shorten that last inch while
+                // retaining the wrist's angle to the actual hilt. Keep each
+                // bone at its authored length and carry the bend through exit.
+                var span=tip.position-heel.position;
+                var relative=owner.Contact.Point-heel.position;
+                var shift=relative-span*Mathf.Clamp01(Vector3.Dot(relative,span)/Mathf.Max(.00001f,span.sqrMagnitude));
+                var a=upper.position;
+                var b=elbow.position;
+                var hand=wrist.position;
+                var angle=wrist.rotation;
+                var arm=b-a;
+                var fore=hand-b;
+                var goal=hand+Vector3.ClampMagnitude(shift,.069f)-a;
+                var line=goal.normalized;
+                float d=Mathf.Clamp(goal.magnitude,Mathf.Abs(arm.magnitude-fore.magnitude)+.002f,
+                    arm.magnitude+fore.magnitude-.0001f);
+                var pole=Vector3.ProjectOnPlane(arm,line);
+                if(line.sqrMagnitude<.5f || pole.sqrMagnitude<1e-7f) return;
+                float along=(arm.sqrMagnitude+d*d-fore.sqrMagnitude)/(2*d);
+                var bend=line*along+pole.normalized*Mathf.Sqrt(Mathf.Max(0,arm.sqrMagnitude-along*along));
+                var shoulder=upper.localRotation;
+                var forearm=elbow.localRotation;
+                var grip=wrist.localRotation;
+                upper.rotation=Quaternion.FromToRotation(arm,bend)*upper.rotation;
+                elbow.rotation=Quaternion.FromToRotation(wrist.position-elbow.position,line*d-bend)*elbow.rotation;
+                wrist.rotation=angle;
+                Seat();
+                if(Quaternion.Angle(shoulder,upper.localRotation)>19 ||
+                    Quaternion.Angle(forearm,elbow.localRotation)>29 ||
+                    Quaternion.Angle(grip,wrist.localRotation)>22 ||
+                    owner.Contact.Gap(heel,tip)>=shift.magnitude)
+                {
+                    upper.localRotation=shoulder;
+                    elbow.localRotation=forearm;
+                    wrist.localRotation=grip;
+                    Seat();
+                    return;
+                }
+                upperOffset=Quaternion.Inverse(baseUpper)*upper.localRotation;
+                elbowOffset=Quaternion.Inverse(baseElbow)*elbow.localRotation;
+                handOffset=Quaternion.Inverse(baseHand)*wrist.localRotation;
+            }
         }
 
         static float Window(float f,float a,float b,float c,float d) =>

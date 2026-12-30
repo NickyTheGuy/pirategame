@@ -113,7 +113,12 @@ namespace PirateGame
             if(distance<.61f || distance>1.80f) return fallback;
             if(!source.Pilot || !source.Pilot.Posing)
             {
-                if(!source.BladeDrawn || distance>1.11f) return fallback;
+                if(!source.BladeDrawn || distance>1.11f)
+                {
+                    var pointOnGuard=defender.StrongOfGuard(fallback,source.BladeDrawn ? .13f : .194f);
+                    return source.BladeDrawn ? source.StrongOfGuard(pointOnGuard,.14f) :
+                        source.MeetStock(pointOnGuard);
+                }
                 // When two fighters are pressed shoulder to shoulder, the
                 // defender's normal guard can sit inside the attacker's head.
                 // Take the bind outside both faces on the incoming side.

@@ -1006,7 +1006,10 @@ namespace PirateGame
             if(alive) guard.BladeSpace=Measure(offset.magnitude);
             if(now<strike.Contact)
             {
-                if(alive && guard.Action==TaskAtSea.Slash)
+                // A two-handed stock check follows the lead shoulder as the
+                // sailor crosses it. GuardConnects still tests the original
+                // lane and distance. A miss never changes victim or damage.
+                if(alive && guard.Action is TaskAtSea.Slash or TaskAtSea.ButtStrike)
                     guard.Facing=(short)Mathf.RoundToInt(FollowShoulder(guard.Facing,crossing.Direction(strike.Direction),
                         crossing.Direction(offset),strike.Contact-now));
                 return true;

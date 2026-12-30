@@ -499,7 +499,11 @@ namespace PirateGame.Shipwright
             heldSeconds=0;
             boardingTake=target.Take;
             var flinch=react ? Quaternion.Inverse(Root.localRotation)*CombatMotion.BoardingFlinch(target.Health) : default;
-            Pose(target.Action,time,dt,target.Reaction,working ? load : default,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch,target.Lowered,
+            float start=target.ActionStart;
+            if(HomeDeck && pirate && pirate.Motion && HomeDeck.ActionAboard.Bridged &&
+                (DeckSession.Cutting(target.Action) || DeckSession.Stabbing(target.Action)))
+                start=StrikeStart(start,time,dt);
+            Pose(target.Action,time,dt,target.Reaction,working ? load : default,weapon,firedAt,elevation,start,bladeSpace,flinch,target.Lowered,
                 react ? target.Health : default);
             if(pirate && !pirate.Motion && !uniform && target.Action is TaskAtSea.Walk or TaskAtSea.Ready && !target.Reaction.Active &&
                 weapon==Item.Empty && flinch==Vector3.zero && gettingUp<=0 && Mathf.Abs(stairs)<.08f)
