@@ -7,7 +7,8 @@ namespace PirateGame.Shipwright
     // coat. Store the neutral rotations before the driver starts turning them.
     internal sealed class FriendlyCarry
     {
-        readonly Transform root,hips,chest;
+        readonly Transform root,hips,chest,shoulderPin;
+        internal const float CatchStock=.369f;
         readonly Quaternion beltBind,strapBind;
         readonly float scale;
         internal WeaponKit Kit { get; private set; }
@@ -19,7 +20,7 @@ namespace PirateGame.Shipwright
         internal bool DrawingBlade;
         internal bool LostGrip;
         readonly Slot pistol=new(),sword=new(),rifle=new();
-        Transform scabbard,holster,sling;
+        Transform scabbard,holster,sling,keeper;
         float carry=-1;
         internal bool Reaching => (AtRest || hanging) && carry>0;
         bool hanging;
@@ -66,11 +67,12 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal FriendlyCarry(Transform root,Transform hips,Transform chest)
+        internal FriendlyCarry(Transform root,Transform hips,Transform chest,Transform pin)
         {
             this.root=root;
             this.hips=hips;
             this.chest=chest;
+            shoulderPin=pin;
             beltBind=Quaternion.Inverse(hips.rotation)*root.rotation;
             strapBind=Quaternion.Inverse(chest.rotation)*root.rotation;
             scale=1/PirateModel.BodyScale;
@@ -99,7 +101,8 @@ namespace PirateGame.Shipwright
             }
             Leather(ref scabbard,WeaponLeather.Fit.Scabbard,Blade || kit.BladeDrawn,scale);
             Leather(ref holster,WeaponLeather.Fit.Holster,pistol.prop || kit.BeltDrawn,scale*WeaponKit.PistolScale);
-            Leather(ref sling,WeaponLeather.Fit.Sling,rifle.prop && !AtRest,scale);
+            Leather(ref sling,WeaponLeather.Fit.Sling,rifle.prop,scale);
+            Leather(ref keeper,WeaponLeather.Fit.Keeper,rifle.prop,scale);
         }
 
         // Keep the sword behind the thigh when the knee comes up. The pistol
@@ -135,7 +138,8 @@ namespace PirateGame.Shipwright
             float speed=brace ? 1.29f : AtRest ? 1.72f : 2.8f;
             carry=transfer>=0 ? transfer : carry<0 ? goal : Mathf.MoveTowards(carry,goal,Time.deltaTime*speed);
             stair=Mathf.MoveTowards(stair,AtRest && !brace ? narrow : 0,Time.deltaTime*(AtRest ? 2.62f : 4.25f));
-            bool strapped=carry<.15f;
+            bool strapped=carry<.469f;
+            if(keeper.gameObject.activeSelf!=strapped) keeper.gameObject.SetActive(strapped);
             if(sling.gameObject.activeSelf!=strapped) sling.gameObject.SetActive(strapped);
             var across=chest.rotation*strapBind;
             var frame=Quaternion.Slerp(root.rotation,across,.73f-.32f*crouch);
@@ -191,7 +195,21 @@ namespace PirateGame.Shipwright
                 restPoint=rifle.prop.transform.localPosition;
                 restAngle=rifle.prop.transform.localRotation;
             }
-            if(strapped) sling.SetPositionAndRotation(point,angle);
+            if(strapped)
+            {
+                sling.SetPositionAndRotation(point,angle);
+                // The upper swivel stays on the shoulder until the palm
+                // takes the weight. Fold the tab back into the swivel,
+                // leaving the rest of the lift to the trigger hand.
+                var swivel=point+angle*new Vector3(0,-.012f,.498f);
+                var pin=shoulderPin.position+across*new Vector3(.012f,.027f,-.042f);
+                float loose=Mathf.SmoothStep(1,0,Mathf.InverseLerp(CatchStock,.469f,carry));
+                var length=pin-swivel;
+                var up=Vector3.ProjectOnPlane(across*Vector3.up,length);
+                if(up.sqrMagnitude<.0001f) up=across*Vector3.forward;
+                keeper.SetPositionAndRotation(swivel,Quaternion.LookRotation(length,up));
+                keeper.localScale=new Vector3(1,1,Mathf.Max(.001f,length.magnitude*loose))*scale;
+            }
         }
 
         internal HandHold Hold(bool right)
@@ -221,6 +239,7 @@ namespace PirateGame.Shipwright
             Show(holster);
             Show(scabbard);
             Show(sling);
+            Show(keeper);
         }
     }
 }

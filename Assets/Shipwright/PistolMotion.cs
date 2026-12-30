@@ -257,13 +257,15 @@ namespace PirateGame.Shipwright
             else if(p<1)
             {
                 var grip=new HandHold(HandShape.Carry,Gear.Stock);
-                float pass=EaseBelt(.44f,.99f,p);
+                // Take the lower stock while the shoulder is still
+                // supporting the upper swivel. Retrace it on a quick draw.
+                float pass=EaseBelt(1-FriendlyCarry.CatchStock,.996f,p);
                 grip.wrist=Vector3.Lerp(grip.wrist,right.wrist,pass)
                     +transform.TransformDirection(.07f,.034f,.109f)*(4*pass*(1-pass));
                 var turn=Quaternion.LookRotation(transform.TransformDirection(0,.75f,.62f),
                     transform.TransformDirection(.54f,-.56f,.66f));
-                grip.turn=Quaternion.Slerp(grip.turn,turn,EaseBelt(.43f,.785f,p));
-                grip.turn=Quaternion.Slerp(grip.turn,right.turn,EaseBelt(.58f,.99f,p));
+                grip.turn=Quaternion.Slerp(grip.turn,turn,EaseBelt(.62f,.835f,p));
+                grip.turn=Quaternion.Slerp(grip.turn,right.turn,EaseBelt(.74f,.99f,p));
                 if(pass>.5f) grip.shape=HandShape.Pistol;
                 grip.load=grip.open=4*pass*(1-pass);
                 right=grip;

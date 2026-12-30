@@ -605,7 +605,7 @@ namespace PirateGame.Shipwright
                 joints[n++]=(from,to,Quaternion.Inverse(from.rotation)*align*to.rotation);
             }
             hips=dst["Hips"];driverHips=src["Hips"];
-            Gear=new FriendlyCarry(transform,hips,dst["UpperChest"]);
+            Gear=new FriendlyCarry(transform,hips,dst["UpperChest"],dst["RightUpperArm"]);
             hipOffset=hips.localPosition-hips.parent.InverseTransformPoint(driverHips.position);
             Track("Hips","Hips");
             Track("Chest","Spine");
@@ -764,7 +764,7 @@ namespace PirateGame.Shipwright
                 float Catch(bool right)
                 {
                     float u=Gear.Unslung;
-                    float t=right ? EaseBelt(.074f,.56f,u) : EaseBelt(.526f,.962f,u);
+                    float t=right ? EaseBelt(.009f,FriendlyCarry.CatchStock,u) : EaseBelt(.526f,.962f,u);
                     var arm=sleeves[right ? 0 : 1];
                     var hold=Gear.Hold(right);
                     if(t<1)
@@ -974,7 +974,7 @@ namespace PirateGame.Shipwright
                 mannequin=Spawn();
                 mannequin.gameObject.name="Wardrobe inspection";
                 var bones=mannequin.clothes.Surface.bones.ToDictionary(b=>b.name);
-                mannequin.Gear=new FriendlyCarry(mannequin.transform,bones["Hips"],bones["UpperChest"]);
+                mannequin.Gear=new FriendlyCarry(mannequin.transform,bones["Hips"],bones["UpperChest"],bones["RightUpperArm"]);
                 foreach(string side in new[]{"Left","Right"})
                 {
                     var arm=bones[side+"UpperArm"];

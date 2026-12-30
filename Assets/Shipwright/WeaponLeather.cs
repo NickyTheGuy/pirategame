@@ -8,8 +8,8 @@ namespace PirateGame.Shipwright
     // stock and lock. The pistol muzzle is left open for differing lengths.
     internal static class WeaponLeather
     {
-        internal enum Fit { Scabbard, Holster, Sling }
-        static readonly Mesh[] shapes=new Mesh[3];
+        internal enum Fit { Scabbard, Holster, Sling, Keeper }
+        static readonly Mesh[] shapes=new Mesh[4];
         static Material leather,brass;
 
         internal static Transform Make(Fit fit,Transform parent)
@@ -90,6 +90,19 @@ namespace PirateGame.Shipwright
                 Ring(298,66,31,37,metal:true);
                 Ring(306,66,31,37,metal:true);
                 Ring(306,66,27,33,metal:true);
+            }
+            else if(fit==Fit.Keeper)
+            {
+                // Shoulder tab, +Z between the two swivels. A shallow
+                // belly leaves the leather supple as it takes the weight.
+                Ring(0,0,12,3,true);
+                Ring(67,-3,15,4);
+                Ring(104,-5,15,4,metal:true);
+                Ring(171,-8,13,3);
+                Ring(503,-12,13,3);
+                Ring(814,-6,13,3);
+                Ring(976,-1,15,4);
+                Ring(1000,0,14,3);
             }
             else
             {
