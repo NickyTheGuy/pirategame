@@ -11,9 +11,9 @@ namespace PirateGame
     {
         delegate IEnumerator FilmFrames(int count,Action<int> input,int settle=60,Func<bool> finished=null);
 
-        // Keep the ordinary end-of-frame, camera culling and model update
-        // sequence for the numeric run. Avoid GPU readback and the second
-        // full-resolution render, and never open an encoder in this mode.
+        // Cheap numeric runs retain the camera aspect and update order.
+        // The smaller viewport affects distant LOD and patrol cadence.
+        // For those checks retain the native gameplay target instead.
         sealed class FilmMeasurementView : IDisposable
         {
             readonly Camera camera;
@@ -64,6 +64,7 @@ namespace PirateGame
             string shot=args[Array.IndexOf(args,"-voyageFilm")+1];
             FilmFocusArgs(args);
             bool measure=HasFlag("-voyageMeasure");
+            bool small=measure && !HasFlag("-voyageFullMeasure");
             bool sentry=shot.EndsWith("Watch",StringComparison.Ordinal);
             string scene=sentry ? shot.Substring(0,shot.Length-5) : shot;
             string revision=Environment.GetEnvironmentVariable("PG_TEST_REVISION") ?? Application.buildGUID;
@@ -76,8 +77,8 @@ namespace PirateGame
             if(PatrolBoard) Hands=new Crew(1710);
             yield return end;
             yield return end;
-            if(measure) Debug.Log("PG-Test measurements only, 60 Hz, no recording");
-            using(var reduced=measure ? new FilmMeasurementView(eyes) : null)
+            if(measure) Debug.Log("PG-Test measurements only, 60 Hz, no recording, "+(small ? "reduced" : "native"));
+            using(var reduced=small ? new FilmMeasurementView(eyes) : null)
             using(var film=measure ? null : new GunnerFrames())
             using(var csv=new StreamWriter("PG-Test-film.csv"))
             using(var cast=new StreamWriter("PG-Test-players.csv"))

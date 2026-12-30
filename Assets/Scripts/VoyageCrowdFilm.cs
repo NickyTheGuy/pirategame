@@ -315,7 +315,7 @@ namespace PirateGame
                 figures=new StreamWriter("PG-Test-figures.csv");
                 figures.WriteLine("frame,stage,actor,active,action,age,kind,motion,x,y,z,low,hx,hy,hz,nx,ny,nz,ex,ey,ez,rx,ry,rz,lx,ly,lz,deck,poseLag");
                 tide=new StreamWriter("PG-Test-tide.csv");
-                tide.WriteLine("frame,stage,time,cx,cy,cz,fx,fy,fz,ux,uy,uz,fov,farX,farY,farZ,bowX,bowY,bowZ,upX,upY,upZ,nearX,nearY,nearZ,endX,endY,endZ,moveX,moveZ,buttons");
+                tide.WriteLine("frame,stage,time,cx,cy,cz,fx,fy,fz,ux,uy,uz,fov,farX,farY,farZ,bowX,bowY,bowZ,upX,upY,upZ,nearX,nearY,nearZ,endX,endY,endZ,moveX,moveZ,buttons,pixelHeight,detailScale");
             }
 
             static string XYZ(Vector3 p)=>FormattableString.Invariant($",{p.x:F5},{p.y:F5},{p.z:F5}");
@@ -391,7 +391,7 @@ namespace PirateGame
                     tide.Write(XYZ(span.Near(lane))+XYZ(span.Far(lane)));
                 }
                 else tide.Write(",,,,,,,,,,,,,,,");
-                tide.WriteLine(FormattableString.Invariant($",{deck.command.Move.x:F4},{deck.command.Move.y:F4},{deck.command.Buttons}"));
+                tide.WriteLine(FormattableString.Invariant($",{deck.command.Move.x:F4},{deck.command.Move.y:F4},{deck.command.Buttons},{deck.eyes.pixelHeight},{DeckView.DetailScale(deck.eyes):F5}"));
                 foreach(var a in actors)
                 {
                     var model=a.Body ?? a.Player?.Figure?.Rig;
