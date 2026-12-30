@@ -15,6 +15,7 @@ namespace PirateGame
         // send the ordinary reports, damage and snapshots to both cameras.
         void StageBlades()
         {
+            if(crowdTest) { StageCutlassCrew(); return; }
             if(gunnerTest) { StageGunner(); return; }
             float now=AuthorityFrame.Time,t=fight.Clock,z=fight.Gate;
             var guards=Range.Watch[0];
@@ -81,6 +82,7 @@ namespace PirateGame
 
         IEnumerator BladeTrial()
         {
+            if(crowdTest) { yield return CutlassTrial(); yield break; }
             if(gunnerTest) { yield return GunnerTrial(); yield break; }
             bool clip=solo && HasFlag("-boardingClip");
             if(solo) Time.captureFramerate=clip ? 30 : 50;

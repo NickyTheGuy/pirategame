@@ -132,6 +132,13 @@ namespace PirateGame
                 }
             }
             if(blocked && defender==0) at=MeetGuard(at);
+            // The confirmed point is in the simulation's ship frame. The
+            // displayed brig trails it slightly while the decks roll apart.
+            if(cue==CombatCue.Cut && fight.Bridged && source?.Pilot is {Posing:true})
+            {
+                var aboard=CutlassCrossing.There(at);
+                at=new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]).Here(aboard);
+            }
             var contact=new BladeContact(at,blocked,Melee.Hitstop);
             if(source!=null)
             {

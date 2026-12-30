@@ -36,6 +36,8 @@ namespace PirateGame
         bool boardingMoving;
         float boardingTransit;
         internal Boarding ActionAboard => solo || !Playing ? fight : presented;
+        internal BoardingDeck CutlassCrossing => solo ? crossing :
+            new BoardingDeck(fight,AuthorityFrame,Range.Brigs[fight.Ship],gangways);
 
         bool TimingBoarding => fight.Active && !fight.Bridged;
         static uint ClockMillis => unchecked((uint)(long)(Time.realtimeSinceStartupAsDouble*1000));

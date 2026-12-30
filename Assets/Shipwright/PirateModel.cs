@@ -1232,6 +1232,10 @@ namespace PirateGame.Shipwright
                 Clear();
                 bodies=new PirateModel[watch.Poses.Length];
             }
+            var fight=deck.ActionAboard;
+            bool cutlasses=fight.Bridged && !deck.GunnerBaseline && GunnerPilot.Available;
+            BoardingDeck source=cutlasses ? deck.CutlassCrossing : default;
+            Pose displayed=cutlasses ? fight.Relative(deck.Sea,deck.Range.Brigs[fight.Ship]) : default;
             for(int i=0;i<bodies.Length;i++)
             {
                 var pose=watch.Poses[i];
@@ -1256,7 +1260,23 @@ namespace PirateGame.Shipwright
                     pose.ActionStart=time-deck.ActionAboard.Clock;
                 }
                 m.ShowBoarderCuts(pose.Health,blood);
-                m.Follow(pose,time,Time.deltaTime,loading,react:react);
+                long before=deck.crowdTest ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                var kit=m.Wardrobe.Gear.Kit;
+                m.Wardrobe.RightBlade=cutlasses && Stack.IsCutlass(kit.Cutlass);
+                // Only the displayed copy changes. Keep hires on the same
+                // sampled hull as the watch once they have cleared the plank.
+                bool aboard=m.Wardrobe.RightBlade && pose.Feet.x*fight.Side>=source.Far(source.PathAt(pose.Feet)).x*fight.Side;
+                if(aboard && !pose.Health.Disabled)
+                {
+                    pose.Feet=displayed.position+displayed.rotation*source.There(pose.Feet);
+                    var line=displayed.rotation*source.Direction(Quaternion.Euler(0,pose.Facing,0)*Vector3.forward);
+                    pose.Facing=Mathf.Atan2(line.x,line.z)*Mathf.Rad2Deg;
+                }
+                if(!(aboard || m.Pilot && m.Pilot.Posing) ||
+                    !m.TryCutlass(pose,aboard ? kit.Cutlass : Item.Empty,0,deck.SailingSnapshot.Seconds,
+                        deck.InMenu && deck.IsSolo ? 0 : Time.deltaTime,false,displayed))
+                    m.Follow(pose,time,Time.deltaTime,loading,react:react);
+                if(before!=0) deck.GunnerTicks+=System.Diagnostics.Stopwatch.GetTimestamp()-before;
             }
         }
     }

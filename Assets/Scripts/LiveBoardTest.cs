@@ -101,6 +101,7 @@ namespace PirateGame
         // alongside the selected commission in a fully hired matching hull.
         void MatchBoardingDrill()
         {
+            if(crowdTest) Hands=new Crew(1710);
             // The starter has no player boarding order, even against T1.
             int tier=Mathf.Max(2,PatrolChoice%10);
             Shipyard.Toggle();

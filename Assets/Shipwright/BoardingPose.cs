@@ -571,15 +571,24 @@ namespace PirateGame.Shipwright
                     bend=Mathf.Lerp(bend,pose.Turn.x,draw);
                     lean-=draw*pose.Turn.z;
                 }
+                bool right=pirate && pirate.RightBlade;
+                if(right) { turn=-turn; lean=-lean; }
                 chest.Turn(bend,turn,lean);
                 neck.Turn(-3-7*drive,-.82f*turn,-.4f*lean);
                 // Mirror first guard for the hire's sword hand. Bend the
                 // elbow slightly and keep the balancing hand off the edge.
                 point=Vector3.Lerp(point,new Vector3(-.225f,1.355f+bob*.5f,.425f),blockWeight);
                 angle=Quaternion.Slerp(angle,Quaternion.Euler(-16,46,33),blockWeight);
-                Hold(-1,point*Root.localScale.x,angle,1,1,.86f+.14f*drive);
-                Hold(1,new(.34f+.08f*drive,1.19f+bob+.05f*draw-.12f*blockWeight,.374f-.13f*drive-.24f*blockWeight),
-                    Quaternion.Euler(-94,-22,4),.16f+.12f*draw);
+                // Stay on the same hand through a block, backcut or recoil.
+                if(right)
+                {
+                    point.x=-point.x;
+                    angle=new Quaternion(angle.x,-angle.y,-angle.z,angle.w);
+                }
+                int freeSide=right ? -1 : 1;
+                Hold(-freeSide,point*Root.localScale.x,angle,1,1,.86f+.14f*drive);
+                Hold(freeSide,new(freeSide*(.34f+.08f*drive),1.19f+bob+.05f*draw-.12f*blockWeight,.374f-.13f*drive-.24f*blockWeight),
+                    Quaternion.Euler(-94,-22*freeSide,4*freeSide),.16f+.12f*draw);
                 if(pirate && blade)
                 {
                     pirate.BladePressure=guard ? 1 : gripForce;

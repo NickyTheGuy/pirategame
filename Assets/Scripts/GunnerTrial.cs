@@ -13,7 +13,7 @@ namespace PirateGame
         // Automated case inside the existing blade trial. No player option,
         // simulation or input change outside this fixture.
         internal readonly bool gunnerTest=HasFlag("-boardingTest") && HasFlag("-bladeTest") && HasFlag("-gunnerTest");
-        internal bool GunnerBaseline=>gunnerTest && baseline;
+        internal bool GunnerBaseline=>(gunnerTest || crowdTest) && baseline;
         readonly bool baseline=HasFlag("-gunnerBaseline");
         internal long GunnerTicks;
         int attacks;
@@ -144,6 +144,7 @@ namespace PirateGame
                 passes=bend.Passes;
                 double now=Time.realtimeSinceStartupAsDouble;
                 double cost=GunnerTicks*1e6/System.Diagnostics.Stopwatch.Frequency;
+                GunnerTicks=0;
                 csv.WriteLine(System.FormattableString.Invariant($"{revision},{f},{t:F5},{sailing.Ship.Seconds-g.ActionStart:F5},{g.Action},{(active?p.Clip:-1)},{(active?p.Frame:-1):F4},{(active?p.Plants:0)},{l.x:F6},{l.y:F6},{l.z:F6},{r.x:F6},{r.y:F6},{r.z:F6},{(active?p.GripGap*1000:-1):F6},{(active?p.Adjustment*1000:0):F5},{edge.x:F6},{(tip?root.InverseTransformPoint(tip.position).y:0):F5},{h.Health.HP},{(fresh?1:0)},{(fresh?actor.EdgeGap:-1):F5},{(helpers?1:0)},{view.WatchModels.Count},{cost:F3},{(now-last)*1000:F3},{root.localPosition.x:F5},{root.localPosition.z:F5},{root.localEulerAngles.y:F3}"));
                 last=now;
                 if(record && t>=.48f && t<6.65f) movie.Write();

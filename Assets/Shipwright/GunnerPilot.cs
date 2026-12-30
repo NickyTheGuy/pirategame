@@ -10,23 +10,33 @@ namespace PirateGame.Shipwright
     {
         internal void LeaveWeaponIK()
         {
+            CancelPistol();
             FreeArm(false);
             FreeArm(true);
             foreach(var sleeve in sleeves) sleeve.Restore();
         }
+
+        internal void SeatBelt() =>
+            Gear.Pose(false,clothes.Worn.ContainsKey("Coat"),0,sling && sling.Capacity>0);
     }
 
     internal sealed partial class PirateModel
     {
         internal GunnerPilot Pilot {get;private set;}
-        internal bool TryGunner(in WatchPose target,Item weapon,byte rangeCm,float clock,float dt,bool reset)
+        internal bool TryCutlass(in WatchPose target,Item weapon,byte rangeCm,float clock,float dt,bool reset,
+            Pose? away=null)
         {
             // Keep the full run outside the last two steps. A parry already
             // has its own recoil and steel bind on the normal path.
-            bool closing=target.Action==TaskAtSea.Rush && rangeCm<=205;
-            bool eligible=uniform && uniform.Current?.id=="EC-BG1" && weapon==Item.Cutlass &&
+            bool closing=uniform && target.Action==TaskAtSea.Rush && rangeCm<=205;
+            // A watchman's one-handed item can also stand for an axe or hanger.
+            // Hires have a real belt slot and may have lost their weapon.
+            bool eligible=Stack.IsCutlass(weapon) && !falling && gettingUp<=0 &&
                 !target.Health.Disabled && !target.Health.Staggered && !target.Reaction.Active &&
-                (closing || target.Action is TaskAtSea.Fence or TaskAtSea.Slash);
+                (target.Action==TaskAtSea.Slash || target.Health.Flinch==Vector3.zero) &&
+                (closing || target.Action is TaskAtSea.Fence or TaskAtSea.Slash) &&
+                (uniform ? uniform.Current?.melee?.StartsWith("Cutlass-",System.StringComparison.Ordinal)==true :
+                    pirate.Gear.Blade && !pirate.Gear.LostGrip);
             if(!eligible || !GunnerPilot.Available)
             {
                 if(Pilot && Pilot.Posing) Pilot.Release();
@@ -37,8 +47,14 @@ namespace PirateGame.Shipwright
                 Pilot=pirate.gameObject.AddComponent<GunnerPilot>();
                 Pilot.Bind(this);
             }
-            Stand();
-            if(!uniform.Held || uniform.Held.transform.parent!=blade)
+            if(!uniform)
+            {
+                pirate.Gear.DrawingBlade=true;
+                blade=pirate.Gear.Blade;
+                if(mallet) mallet.gameObject.SetActive(false);
+                if(pail) pail.gameObject.SetActive(false);
+            }
+            else if(!uniform.Held || uniform.Held.transform.parent!=blade)
             {
                 stock.gameObject.SetActive(false);
                 blade.gameObject.SetActive(true);
@@ -49,7 +65,9 @@ namespace PirateGame.Shipwright
             ReloadPhase=0;
             FindEdge();
             // Give Follow the correct starting point when another action takes over.
-            lastWeapon=weapon;
+            lastWeapon=uniform ? weapon : Item.Empty;
+            boardingTake=target.Take;
+            blockWeight=0;
             lastPose=target.Action;
             placed=true;
             transfer=default;
@@ -58,11 +76,23 @@ namespace PirateGame.Shipwright
             velocity=default;
             heading=target.Facing;
             post=target.Feet;
-            Root.SetLocalPositionAndRotation(post,Quaternion.Euler(0,heading,0));
+            var facing=Quaternion.Euler(0,heading,0);
+            var deck=new Pose(Root.parent.position,Root.parent.rotation);
+            // Hired hands stay parented to their own ship while boarding. Use
+            // the opponent's deck axes for planted feet and the body's up axis.
+            if(away.HasValue)
+            {
+                var other=away.Value;
+                var up=other.rotation*Vector3.up;
+                facing=Quaternion.LookRotation(Vector3.ProjectOnPlane(facing*Vector3.forward,up),up);
+                deck=other.GetTransformedBy(deck);
+            }
+            Root.SetLocalPositionAndRotation(post,facing);
             float hit=DeckSession.ContactTime(TaskAtSea.Slash);
             sweeping=target.Action==TaskAtSea.Slash && Mathf.Abs(clock-target.ActionStart-hit)<.15f;
             if(sweeping) lastSwing=TaskAtSea.Slash;
-            Pilot.Sample(target,clock,dt,reset,hit,blade,edgeBase,edgeTip);
+            Pilot.Sample(target,clock,dt,reset,hit,blade,edgeBase,edgeTip,deck);
+            if(!uniform) pirate.SeatBelt();
             // Skip JackalRig.Resolve and Gait. The existing bend and garment
             // LateUpdates at 10000 and 10100 now see the final leg pose once.
             pirate.HoldPose();
@@ -71,7 +101,7 @@ namespace PirateGame.Shipwright
     }
 
     // Animation generated with Uthana (uthana.com).
-    // Local EC-BG1 pilot. The normal player has no bundle and uses Follow.
+    // Local cutlass clips. A player without the review bundle uses Follow.
     internal sealed class GunnerPilot : MonoBehaviour
     {
         const int Approach=0,Cut=1,Exit=2;
@@ -105,8 +135,8 @@ namespace PirateGame.Shipwright
         Transform[] bones;
         Quaternion[] previous,origin;
         Vector3[] old;
-        Transform wrist,pelvis;
-        Quaternion elbowOffset=Quaternion.identity,handOffset=Quaternion.identity;
+        Transform wrist,pelvis,upper;
+        Quaternion upperOffset=Quaternion.identity,elbowOffset=Quaternion.identity,handOffset=Quaternion.identity;
         Vector3 priorHips;
         Plant left,right;
         int current=-1;
@@ -118,7 +148,8 @@ namespace PirateGame.Shipwright
         internal float Frame=>frame;
         internal int Plants {get;private set;}
         internal float Adjustment {get;private set;}
-        internal float GripGap=>Vector3.Distance(wrist.position+wrist.rotation*Palm,owner.Kit.Held.transform.position);
+        internal float GripGap=>Vector3.Distance(wrist.position+wrist.rotation*Palm,
+            owner.Kit ? owner.Kit.Held.transform.position : owner.Wardrobe.Gear.Blade.position);
 
         internal void Bind(PirateModel model)
         {
@@ -128,6 +159,7 @@ namespace PirateGame.Shipwright
             rig.cullingMode=AnimatorCullingMode.AlwaysAnimate;
             var map=model.Wardrobe.Clothes.Surface.bones.ToDictionary(t=>t.name);
             wrist=map["RightHand"];
+            upper=map["RightUpperArm"];
             pelvis=map["Hips"];
             left=new Plant(map["LeftFoot"]);
             right=new Plant(map["RightFoot"]);
@@ -135,7 +167,7 @@ namespace PirateGame.Shipwright
             old=new Vector3[bones.Length];
             origin=new Quaternion[bones.Length];
             previous=new Quaternion[bones.Length];
-            graph=PlayableGraph.Create("EC-BG1");
+            graph=PlayableGraph.Create("Crew cutlass");
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
             mixer=AnimationMixerPlayable.Create(graph,3);
             for(int i=0;i<takes.Length;i++)
@@ -177,7 +209,7 @@ namespace PirateGame.Shipwright
         }
 
         internal void Sample(in WatchPose p,float time,float dt,bool reset,float hit,
-            Transform blade,Transform heel,Transform tip)
+            Transform blade,Transform heel,Transform tip,in Pose deck)
         {
             if(reset && Posing) Release();
             if(!Posing)
@@ -197,7 +229,7 @@ namespace PirateGame.Shipwright
             else if(p.Action==TaskAtSea.Slash)
             {
                 float age=owner.Impact.PoseAge(Mathf.Max(0,time-p.ActionStart),hit);
-                key=age<hit ? 19*age/hit : Mathf.Lerp(19,36,(age-hit)/.31f);
+                key=age<hit ? 19*age/hit : Mathf.Lerp(19,36,(age-hit)/(owner.Kit ? .31f : .29f));
             }
             else if(current==Cut && action==TaskAtSea.Slash && frame<19 ||
                     current==Exit && time-started<.4f)
@@ -208,7 +240,7 @@ namespace PirateGame.Shipwright
             }
             if(next!=current || key<frame-1)
             {
-                elbowOffset=handOffset=Quaternion.identity;
+                upperOffset=elbowOffset=handOffset=Quaternion.identity;
                 // Matching guard keys need no transition. Other entries blend
                 // from the last visible frame before taking a foot anchor.
                 bool matched=current==Approach && frame>=66 && next==Cut ||
@@ -225,6 +257,18 @@ namespace PirateGame.Shipwright
             action=p.Action;
             takes[current].SetTime(key/30.0);
             graph.Evaluate(0);
+            // Keep the guard off the skirt of the long coat and the hire's
+            // tool apron. Both corrections are zero throughout the strike.
+            if(current==Approach && owner.Kit && owner.Kit.Current?.id=="EC-BG2" && key>4 && key<22)
+            {
+                float w=Window(key,4,9,16,22);
+                upper.rotation=Quaternion.AngleAxis(1.5f*w,owner.Root.forward)*upper.rotation;
+            }
+            if(current==Cut && !owner.Kit && key>21 && key<35)
+            {
+                float w=Window(key,21,26,29,35);
+                upper.rotation=Quaternion.AngleAxis(8*w,owner.Root.up)*Quaternion.AngleAxis(-6*w,owner.Root.right)*upper.rotation;
+            }
             blend=Mathf.MoveTowards(blend,1,dt*10);
             if(blend<1)
             {
@@ -241,21 +285,21 @@ namespace PirateGame.Shipwright
                 _=>key>=9 ? 3 : 2
             };
             if(blend<1) plants=0;
-            var deck=owner.Root.parent;
             Adjustment=0;
             if((plants&1)!=0) Adjustment=left.Solve(deck,(Plants&1)==0);
             if((plants&2)!=0) Adjustment=Mathf.Max(Adjustment,right.Solve(deck,(Plants&2)==0));
             Plants=plants;
             blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
-            // Only steer on confirmed contact. Share the correction between
-            // forearm and wrist. Ease out in joint space as the edge continues
+            // Only steer on confirmed contact. Share the correction along
+            // the arm. Ease out in joint space as the edge continues
             // down, including frames between two replicated snapshots.
-            if(action!=TaskAtSea.Slash || key<18.5f || key>=23) return;
+            if(action!=TaskAtSea.Slash || key<18.5f || key>=23 || !heel || !tip) return;
             var elbow=wrist.parent;
             void Seat() => blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
             Quaternion Toward(Transform joint,float degrees)
             {
                 var line=tip.position-heel.position;
+                if(line.sqrMagnitude<.000001f) return Quaternion.identity;
                 var point=heel.position+line*Mathf.Clamp01(Vector3.Dot(owner.Contact.Point-heel.position,line)/line.sqrMagnitude);
                 var swing=Quaternion.FromToRotation(point-joint.position,owner.Contact.Point-joint.position);
                 var turn=Quaternion.RotateTowards(Quaternion.identity,swing,degrees);
@@ -271,8 +315,19 @@ namespace PirateGame.Shipwright
                 handOffset=Toward(wrist,9);
             }
             wrist.localRotation*=Quaternion.Slerp(Quaternion.identity,handOffset,weight);
+            // A target on the other rolling deck can sit outside the wrist
+            // correction. Finish the reach without translating the hilt.
+            if(contact)
+            {
+                Seat();
+                upperOffset=Toward(upper,7);
+            }
+            upper.localRotation*=Quaternion.Slerp(Quaternion.identity,upperOffset,weight);
             Seat();
         }
+
+        static float Window(float f,float a,float b,float c,float d) =>
+            Mathf.SmoothStep(0,1,(f-a)/(b-a))*Mathf.SmoothStep(1,0,(f-c)/(d-c));
 
         sealed class Plant
         {
@@ -280,14 +335,14 @@ namespace PirateGame.Shipwright
             Vector3 anchor;
             Quaternion rotation;
             internal Plant(Transform ankle){foot=ankle; knee=foot.parent; hip=knee.parent;}
-            internal float Solve(Transform deck,bool begin)
+            internal float Solve(in Pose deck,bool begin)
             {
                 if(begin)
                 {
-                    anchor=deck.InverseTransformPoint(foot.position);
+                    anchor=Quaternion.Inverse(deck.rotation)*(foot.position-deck.position);
                     rotation=Quaternion.Inverse(deck.rotation)*foot.rotation;
                 }
-                var move=Vector3.ClampMagnitude(deck.TransformPoint(anchor)-foot.position,.025f);
+                var move=Vector3.ClampMagnitude(deck.position+deck.rotation*anchor-foot.position,.025f);
                 if(move.sqrMagnitude>1e-10f)
                 {
                     var a=hip.position;

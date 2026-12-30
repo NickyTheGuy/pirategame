@@ -191,6 +191,7 @@ namespace PirateGame.Shipwright
             sleeve.active=true;
         }
         internal float BladePressure;
+        internal bool RightBlade;
         internal HandHold BladeHold(Transform grip,bool right,Grasp form,float pressure)
         {
             var frame=grip.rotation*Quaternion.Euler(90,0,0);
@@ -532,7 +533,7 @@ namespace PirateGame.Shipwright
                 if(carry<1) SlideSupport(Gear.Stock.forward,1-carry);
             }
             else if(Gear.DrawingBlade && Gear.Blade)
-                JoinWeapon(false,BladeHold(Gear.Blade,false,Grasp.Edge,BladePressure));
+                JoinWeapon(RightBlade,BladeHold(Gear.Blade,RightBlade,Grasp.Edge,BladePressure));
             if(working) JoinWeapon(false,HandHold.Wrapped(Mallet.position,Mallet.rotation,false));
             if(workDeck)
             {
@@ -549,8 +550,8 @@ namespace PirateGame.Shipwright
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
                     new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias);
             // These grips are solved after locomotion and last for this frame only.
-            if(Gear.Reaching) FreeArm(true);
-            if(Gear.Reaching || Gear.DrawingBlade || working) FreeArm(false);
+            if(Gear.Reaching || Gear.DrawingBlade && RightBlade) FreeArm(true);
+            if(Gear.Reaching || Gear.DrawingBlade && !RightBlade || working) FreeArm(false);
         }
 
         // The 02U skeleton has a different wrist origin from the movement rig.

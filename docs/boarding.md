@@ -134,11 +134,13 @@ The clients send inputs even when standing still. If a client goes silent for 35
 
 Both boarding drills passed in Windows singleplayer and with two graphical clients on a local headless Windows player. The co-op run caught a delay between the observer's view of the captain and the carried plank. The captain and plank now use the same position sample throughout the lift. The port interruption, moving targets, flooding, crew, cutlass and gun watch checks passed. The paired drill starts at the aft starboard rack. Either rack works in a voyage. Native dedicated builds, other platforms and internet latency remain untested.
 
-## PG-Test gunner pilot
+## PG-Test cutlass crew
 
-This local build can play three Generic clips on the first moored brig’s EC-BG1 gunner. The review copy carries `PG-Test.gunner` beside the executable. Without this local asset the usual animation runs. No crew assets or motion downloads are included in Git. Animation generated with Uthana (uthana.com).
+The director chose shoulder warning B and the existing 0.38 s contact. British and Spanish watch gunners with an actual cutlass and hired hands with a cutlass on the opposing deck share that guard and slash. The review copy carries three Generic clips in `PG-Test.gunner` beside the executable. Without this local asset the usual animation runs. No crew assets or motion downloads are included in Git. Animation generated with Uthana (uthana.com).
 
-Try the Boarding Drill above. Watch the service cutlass as the gunner closes to slash. The simulation still chooses travel, facing, hits and interruptions. The exact two steps and right turn depend on the path taken. Long pursuits, blocks, parries, other strokes, wounds and falls keep their existing animations.
+Try `-solo -patrolBoard B6 -matchBoard` and press G to grapple. The simulation still chooses travel, facing, hits and interruptions. The gunner's last two steps and right turn depend on the path taken. Hires retain their running gait and keep the sword in their right hand through other strokes. Blocks, parries, wounds, falls, other weapons and the player keep their usual motion systems.
+
+For a repeatable crowded deck, run `-solo -boardingTest -bladeTest -crewCutTest -patrolBoard B6 -matchBoard`. After the plank lands, eight pairs trade cuts, then miss or check an attack. This stages the positions and orders. The ordinary strike resolvers determine damage. The test writes `PG-Test-crew.csv` and logs grip, planted ankle and edge errors for the sixteen fighters. Use the recording and baseline options below. The loopback tests use the single gunner or blade fixture.
 
 For the automated comparison run `-solo -boardingTest -bladeTest -gunnerTest` from an empty results folder. The normal plank lands before the test positions the fighters. The existing strike test resolves the hit and miss. A cancelled wind-up, two different braking steps and a return to patrol follow. Add `-gunnerBaseline` to measure the existing playback. Use separate working directories for a loopback server and two clients with the same test flags and no `-solo`. Set `PG_TEST_REVISION` to the build revision for the CSV. For offscreen solo recording only, supply a local FFmpeg executable through `PG_TEST_FFMPEG` and add `-boardingClip`. The resulting silent review uses the gameplay camera.
 
