@@ -30,7 +30,7 @@ namespace PirateGame
             }
             readonly Dictionary<Transform,Steel> edges=new(90);
             readonly List<(string owner,string section,Vector3 start,Vector3 end)> lines=new(20);
-            StreamWriter steel,surfaces,crosses,angles;
+            StreamWriter steel,surfaces,crosses,angles,cradle;
             readonly List<(string name,int start,int end)> windows=new();
             readonly List<(string name,PirateModel body)> targets=new();
             bool hazards;
@@ -40,10 +40,17 @@ namespace PirateGame
 
             void StartSteel(string[] args)
             {
+                if(HasFlag("-voyageProps"))
+                {
+                    cradle=new StreamWriter("PG-Test-cradle.csv");
+                    cradle.WriteLine("frame,actor,side,atRest,carry,weight,active,motion,rawMM,holdMM,turn,rawTurn,"+
+                        "wristX,wristY,wristZ,requestedX,requestedY,requestedZ,aimX,aimY,aimZ");
+                }
                 steel=new StreamWriter("PG-Test-steel.csv");
                 angles=new StreamWriter("PG-Test-angle.csv");
                 angles.WriteLine("frame,external,width,height,fov,cx,cy,cz,fx,fy,fz,ux,uy,uz");
-                steel.WriteLine("frame,actor,action,active,attack,trail,contact,mode,weapon,rootX,rootY,rootZ,edgeX,edgeY,edgeZ,tipX,tipY,tipZ,shoulderX,shoulderY,shoulderZ,muzzleX,muzzleY,muzzleZ");
+                steel.WriteLine("frame,actor,action,active,attack,trail,contact,mode,weapon,rootX,rootY,rootZ,edgeX,edgeY,edgeZ,tipX,tipY,tipZ,shoulderX,shoulderY,shoulderZ,muzzleX,muzzleY,muzzleZ,"+
+                    "age,weight,guardLag,highGuard,turnX,turnY,turnZ,turnW,shiftX,shiftY,shiftZ,basisX,basisY,basisZ,basisW");
                 int index=Array.IndexOf(args,"-voyageSurface");
                 void Window(string actor,string a,string b)
                 {
@@ -104,15 +111,29 @@ namespace PirateGame
                             }
                     }
                     var t=a.Player!=null ? a.Player.Display?.FilmWeapon : a.Body?.FilmWeapon;
+                    if(cradle!=null && !local && a.Player!=null && (!t || !t.gameObject.activeInHierarchy))
+                    {
+                        var wardrobe=a.Player.Figure?.Rig?.Wardrobe;
+                        var kit=wardrobe?.Gear;
+                        if(kit!=null && kit.Reaching && kit.Stock && kit.Stock.gameObject.activeInHierarchy)
+                        {
+                            t=kit.Stock;
+                            wardrobe.FilmCradle(cradle,frame,a.Name);
+                        }
+                    }
                     if(!t || !t.gameObject.activeInHierarchy) continue;
                     if(!edges.TryGetValue(t,out var w)) edges.Add(t,w=new Steel(t));
                     if(!w.Blade && !w.shoulder && !w.muzzle) continue;
-                    bool tracking=a.Player!=null ? a.Player.Display.FilmTrail : a.Body.FilmTrail;
+                    bool tracking=a.Player!=null ? a.Player.Display?.FilmTrail==true : a.Body.FilmTrail;
                     var contact=a.Player!=null ? a.Player.Contact : a.Body.Contact;
                     var mode=local ? "eye" : "world";
                     var mark=!contact.Fresh ? "" : contact.Defending ? "defend" : "strike";
                     steel.Write($"{frame},{a.Name},{Move(a)},{(a.Active ? 1 : 0)},{(a.Attacking ? 1 : 0)},{(tracking ? 1 : 0)},{mark},{mode},{w.name}");
-                    steel.WriteLine(XYZ(t.position)+Landmark(w.edge)+Landmark(w.tip)+Landmark(w.shoulder)+Landmark(w.muzzle));
+                    steel.Write(XYZ(t.position)+Landmark(w.edge)+Landmark(w.tip)+Landmark(w.shoulder)+Landmark(w.muzzle));
+                    steel.Write(FormattableString.Invariant($",{a.Age:F5},{contact.Weight:F5}"));
+                    var body=(a.Body ?? a.Player?.Figure?.Rig)?.Wardrobe?.Motion;
+                    if(body) body.FilmGuard(steel);
+                    else steel.WriteLine(",,,,,,,,,,,,,");
                     // The first-person weapon has its own presentation space.
                     if(!inspect || local) continue;
                     if(w.Blade) lines.Add((a.Name,"edge",w.edge.position,w.tip.position));
@@ -252,6 +273,7 @@ namespace PirateGame
 
             void EndSteel()
             {
+                cradle?.Dispose();
                 steel?.Dispose();
                 angles?.Dispose();
                 surfaces?.Dispose();
@@ -269,6 +291,47 @@ namespace PirateGame
 
 namespace PirateGame.Shipwright
 {
+    internal sealed partial class JackalRig
+    {
+        // Compare the final wrist to both the raw stock pose and the hand
+        // pose requested by the rig. The latter may slide along the barrel
+        // to allow for a shorter forearm or open to absorb a collision.
+        internal void FilmCradle(StreamWriter csv,int frame,string actor)
+        {
+            for(int i=0;i<2;i++)
+            {
+                var arm=sleeves[i];
+                if(arm==null || !arm.hand) continue;
+                var expected=Gear.Hold(i==0);
+                var actual=arm.hand.position;
+                var final=arm.hold.wrist;
+                var raw=expected.wrist;
+                var first=Vector3.Distance(actual,raw)*1000;
+                var second=Vector3.Distance(actual,final)*1000;
+                var turn=Quaternion.Angle(arm.hand.rotation,arm.hold.turn);
+                var start=Quaternion.Angle(arm.hand.rotation,expected.turn);
+                int clip=Motion ? Motion.Id : -1;
+                csv.Write(FormattableString.Invariant($"{frame},{actor},{(i==0 ? "R" : "L")},{Gear.AtRest},{Gear.Unslung:F4},{Gear.CarryWeight:F4},{arm.active},{clip}"));
+                csv.Write(FormattableString.Invariant($",{first:F3},{second:F3},{turn:F3},{start:F3},{actual.x:F5},{actual.y:F5},{actual.z:F5}"));
+                csv.WriteLine(FormattableString.Invariant($",{final.x:F5},{final.y:F5},{final.z:F5},{raw.x:F5},{raw.y:F5},{raw.z:F5}"));
+            }
+        }
+    }
+
+    internal sealed partial class VoyageMotion
+    {
+        // An older turn is saved between movements. Only a zero lag means
+        // WatchSteel evaluated this pose. The correction is in root space.
+        internal void FilmGuard(StreamWriter ledger)
+        {
+            var q=checkedTurn;
+            var p=checkedShift;
+            var r=root ? root.rotation : Quaternion.identity;
+            ledger.Write(FormattableString.Invariant($",{Time.frameCount-guardedAt},{highGuard:F5},{q.x:F6},{q.y:F6},{q.z:F6},{q.w:F6}"));
+            ledger.WriteLine(FormattableString.Invariant($",{p.x:F6},{p.y:F6},{p.z:F6},{r.x:F6},{r.y:F6},{r.z:F6},{r.w:F6}"));
+        }
+    }
+
     internal sealed partial class PirateModel
     {
         internal Transform FilmWeapon=>uniform ? (uniform.Held ? uniform.Held.transform : null)

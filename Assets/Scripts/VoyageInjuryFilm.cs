@@ -65,6 +65,10 @@ namespace PirateGame
 
         void InjuryCamera(int frame,bool port)
         {
+#if !PG_TEST_PRE_VOYAGE
+            if((frame is 156 or 157 or 177 or 211 or 244 or 361 or 385) && HasFlag("-voyageProps"))
+                FilmRifle(frame);
+#endif
             float side=port ? -1 : 1;
             var watch=Range.Practice[0].Feet;
             Vector3 from,at;
@@ -77,11 +81,45 @@ namespace PirateGame
             else
             {
                 var feet=crew[2].Pose.Feet;
-                from=new Vector3(side*.57f,1.49f,feet.z+2.78f);
-                at=new Vector3(-.09f*side+.086f*feet.x,.952f,feet.z);
-                eyes.fieldOfView=47;
+                if(port)
+                {
+                    // The recovered watchman shoulders his own rifle again.
+                    // Stay clear of the barrel and see both boots as the
+                    // round drives the sailor across the deck to the gun.
+                    from=new Vector3(1.84f,1.21f,-7.35f);
+                    at=new Vector3(-1.28f,.866f,-5.67f);
+                    eyes.fieldOfView=44;
+                }
+                else
+                {
+                    from=new Vector3(.57f,1.49f,feet.z+2.78f);
+                    at=new Vector3(-.09f+.086f*feet.x,.952f,feet.z);
+                    eyes.fieldOfView=47;
+                }
             }
             eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(at-from));
         }
+
+#if !PG_TEST_PRE_VOYAGE
+        // Inspect the hand weapon and any other visible rifle independently.
+        // A stowed mesh can remain on the back after the hand is empty.
+        void FilmRifle(int frame)
+        {
+            var mate=crew[2];
+            var gun=mate.Display;
+            var mid=mate.Pose.Feet+Vector3.up;
+            var line=$"PG-Test gear f{frame}";
+            Debug.Log($"{line} key {mate.Key}, simulation {mate.Weapon.Kind}, display {gun?.Shown}, visible {gun?.Visible}, resting {gun?.Resting}, active {gun?.FilmWeapon?.gameObject.activeInHierarchy}");
+            foreach(var part in UnityEngine.Object.FindObjectsByType<MeshRenderer>())
+            {
+                if(!part.enabled || part.forceRenderingOff || (part.bounds.center-mid).sqrMagnitude>2.89f) continue;
+                string name=part.name;
+                for(var p=part.transform.parent;p;p=p.parent) name=p.name+"/"+name;
+                string id=name.ToLowerInvariant();
+                if(!id.Contains("musket") && !id.Contains("rifle") && !id.Contains("gunstock")) continue;
+                Debug.Log($"{line} {name}, at {part.transform.position:F3} scale {part.bounds.size:F3}");
+            }
+        }
+#endif
     }
 }
