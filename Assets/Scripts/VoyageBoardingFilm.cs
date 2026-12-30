@@ -17,6 +17,7 @@ namespace PirateGame
             bool captain=shot=="Chain";
             bool push=shot=="Press";
             bool spectator=shot=="Return";
+            bool footing=shot=="Footing";
             bool close=shot=="Pair";
             bool orders=shot=="Board" || shot=="Hooks" || shot=="Passage" || captain || close;
             bool rally=shot=="Rally";
@@ -24,7 +25,7 @@ namespace PirateGame
             bool period=stern && HasFlag("-voyageWindow");
             bool below=shot=="Axe" || shot=="Hatch";
             bool lead=shot=="Finish" || shot=="Lead" || stern || below;
-            if(!orders && !rally && !lead && !push && !spectator && shot!="Rush" && shot!="Skirmish" && shot!="Volley")
+            if(!orders && !rally && !lead && !push && !footing && !spectator && shot!="Rush" && shot!="Skirmish" && shot!="Volley")
                 throw new ArgumentException("Unknown automated voyage take "+shot);
             if(captain || close)
             {
@@ -87,9 +88,22 @@ namespace PirateGame
             Order();
             for(int f=0;f<1800 && !fight.Bridged;f++) yield return end;
             Verify(fight.Bridged,"bridged before action");
+            // The grapple can finish during the step after the moving-deck
+            // snapshot was taken. Validate floors against the first snapshot
+            // that also contains a bridge.
+            if(footing || lead)
+            {
+                for(int f=0;f<12 && !crossing.Fight.Bridged;f++) yield return end;
+                Verify(crossing.Fight.Bridged,"bridged floor sample");
+            }
             if(push)
             {
                 yield return FilmPlayerPush(shoot,lane);
+                yield break;
+            }
+            if(footing)
+            {
+                yield return FilmFooting(shoot);
                 yield break;
             }
             if(spectator)
@@ -102,8 +116,29 @@ namespace PirateGame
             var spot=gangways.Entry(fight,lane);
             var stand=spot+new Vector3(2.79f*fight.Side*fight.Ahead,0,-3.26f);
             if(!fight.OpenDeck(stand)) stand=new Vector3(.24f,0,-.26f);
+            var guards=Range.Watch[fight.Ship];
+            float facing=270;
+            if(below)
+            {
+                // This pair starts in the lower hold, clear of the aft store.
+                // Validate the actual deck and crew after the grapple settles.
+                stand=new Vector3(1.55f,guards[3].Feet.y,-1.18f);
+                Verify(stand.y<0,"lower-deck watch on station");
+                var start=FilmClearFloor(stand);
+                facing=Bearing(crossing.Here(guards[3].Feet)-start);
+            }
             if(shot=="Rush") me.Pose.Feet=crossing.Here(stand);
-            var mate=lead ? FilmPartner(crossing.Here(stand),270) : null;
+            var mateFeet=crossing.Here(stand);
+            filmLeg=4;
+            if(lead && !below)
+            {
+                filmLane=lane;
+                filmLeg=0;
+                mateFeet=FilmOpenStep(path.Base(fight.Side),2,fight.Side);
+                facing=Bearing(crossing.Near(lane)-mateFeet);
+                Debug.Log($"PG-Test partner starts {mateFeet:F3}, lane {lane} on {path.Base(fight.Side):F3}");
+            }
+            var mate=lead ? FilmPartner(mateFeet,facing) : null;
             if(lead)
             {
                 SelectFirearm(mate,Inventory.Melee);
@@ -112,9 +147,9 @@ namespace PirateGame
                 captainRoute=fight.Plan==null ? null : new BoardingPassage(fight.Plan);
             }
             var centre=spot+new Vector3(.97f*fight.Side*fight.Ahead,1.04f,0);
-            Debug.Log($"PG-Test stand {stand} entry {spot}, centre {centre}");
+            if(lead && !below) Debug.Log($"PG-Test entry {spot}, centre {centre}");
+            else Debug.Log($"PG-Test stand {stand} entry {spot}, centre {centre}");
             FilmLook(crossing.Here(centre));
-            var guards=Range.Watch[fight.Ship];
             int injuries=0,wonAt=-1,warmup=0;
             int retreatAt=-1,defeatAt=-1,surrenderAt=-1;
             // Wait off camera for the opening volley and first push. Neither
@@ -166,6 +201,11 @@ namespace PirateGame
                 FilmLook(crossing.Here(point));
             },0,()=>wonAt>=0 && fight.Clock>4.5f || lead && (retreatAt>=0 || defeatAt>=0) &&
                 (!fight.Active || fight.Stage==Phase.Defeat || fight.Clock>4.5f));
+            if(lead && !below)
+            {
+                Debug.Log($"PG-Test partner reached leg {filmLeg}, attacks {mate.Thrusts}, HP {mate.Health.HP}, parries requested {filmParries}");
+                Verify(filmLeg>=2,"partner walked onto the centre plank");
+            }
             Debug.Log($"PG-Test battle {shot} {fight.Stage}, victory {wonAt}, {injuries} staged distant casualties, HP {me.Health.HP}, morale {fight.PirateMorale}/{fight.EnemyMorale}");
             if(rally) Verify(wonAt>=0 && wonAt<840,"witnessed surrender");
             if(stern)
@@ -184,14 +224,116 @@ namespace PirateGame
             }
         }
 
+        Vector3 FilmClearFloor(Vector3 stand)
+        {
+            var start=crossing.Here(stand);
+            bool free=fight.OpenDeck(stand);
+            bool floor=crossing.Floor(start,out var y);
+            bool occupied=Blocked(2,start,start);
+            Debug.Log($"PG-Test start {stand}, foot {start}, open {free}, floor {floor} at {y:F4}, occupied {occupied}");
+            Verify(free,"open start on patrol");
+            Verify(floor && Mathf.Abs(y-start.y)<.02f,"level start on patrol");
+            Verify(!occupied,"clear of other sailors on patrol");
+            return start;
+        }
+
+        WarshipPlan.Stair filmFlight;
+
+        // Start a second player on an actual clear spot in the after hold.
+        // A living player over the rail is enough to lead a boarding party.
+        // The ordinary crew decide who fights and who follows down the stairs.
+        IEnumerator FilmFooting(FilmFrames shoot)
+        {
+            var plan=fight.Plan;
+            Verify(plan!=null,"patrol with open hatch");
+            filmFlight=Array.Find(plan.stairs,s=>s.top==0 && s.bottom<0 && s.start<0);
+            Verify(filmFlight.bottom<0,"aft flight");
+            var low=filmFlight.Foot;
+            foreach(var s in plan.stairs)
+                if(s.top==filmFlight.bottom && s.start<0 && s.bottom<low.y) low=s.Foot;
+            var stand=low-Vector3.forward*1.56f;
+            var feet=FilmClearFloor(stand);
+            var mate=FilmPartner(feet,Bearing(crossing.Here(low)-feet));
+            SelectFirearm(mate,Inventory.Melee);
+            mate.Look=mate.Bag.Look(mate.Key);
+            mate.Strap=mate.Bag.Stowed(mate.Key);
+            var run=new int[Watch.Poses.Length];
+            var enter=new Vector3[run.Length];
+            var last=new Vector3[run.Length];
+            float best=0;
+            int slot=-1,reached=-1,frame=-1;
+            Debug.Log($"PG-Test footing at {stand}, flight {filmFlight.Rim} to {filmFlight.Foot}");
+            yield return shoot(2040,f=>
+            {
+                frame=f;
+                if(!fight.Bridged) return;
+                mate.LastInput=Time.time;
+                mate.Input=new Command{Yaw=Bearing(crossing.Here(low)-mate.Pose.Feet),Buttons=GuardButton};
+                FilmLook(crossing.Here(filmFlight.Rim)+Vector3.up*.8f);
+                for(int i=0;i<run.Length;i++)
+                {
+                    ref var hire=ref Watch.Poses[i];
+                    if(hire.Recruit==0 || hire.Health.Disabled || !crossing.Away(hire.Feet))
+                    {run[i]=0;continue;}
+                    var local=crossing.There(hire.Feet);
+                    if(Mathf.Abs(local.x-filmFlight.x)>.66f ||
+                        (local.z-filmFlight.start)*(local.z-filmFlight.end)>0 ||
+                        Mathf.Abs(filmFlight.Height(local.z)-local.y)>.14f)
+                    {run[i]=0;continue;}
+                    if(run[i]>0 && Vector3.Distance(last[i],local)>.32f) run[i]=0;
+                    if(run[i]++==0) enter[i]=local;
+                    last[i]=local;
+                    float drop=enter[i].y-local.y;
+                    if(drop<=best || run[i]<14 || Mathf.Abs(local.z-enter[i].z)<1)continue;
+                    best=drop;
+                    slot=i;
+                    if(drop>1 && reached<0)
+                    {
+                        reached=f;
+                        Debug.Log($"PG-Test footing C{i} {f-run[i]+1} to {f}, {enter[i]} to {local}");
+                    }
+                }
+            },0,()=>!fight.Bridged || reached>=0 && frame>=reached+282 ||
+                (fight.Stage==Phase.Victory || fight.Stage==Phase.Defeat) && fight.Clock>2);
+            Debug.Log($"PG-Test footing C{slot} descended {best:F4} m, at {reached}, last {frame}, stage {fight.Stage}");
+            Verify(reached>=0 && best>1,"a follower descended at least a metre along the aft flight");
+        }
+
+        int filmLane,filmLeg,filmParries;
+
         // As in LiveBoardTest, approach a standing foe and ask the ordinary
         // attack code for a cut. No team receives scripted hits or immunity.
         void FilmLead(Sailor mate,int frame,PatrolRange.Watchman[] guards)
         {
             mate.LastInput=Time.time;
             mate.Input=new Command{Yaw=mate.Pose.Yaw};
-            if(fight.Stage!=Phase.Storm || mate.Health.Disabled || !crossing.Away(mate.Pose.Feet)) return;
+            if(fight.Stage!=Phase.Storm || mate.Health.Disabled) return;
             var feet=mate.Pose.Feet;
+            if(filmLeg<4)
+            {
+                // Walk just behind the first file, using actual command input.
+                // Never move a recruit to make room for the player.
+                if(fight.Clock<.91f) return;
+                var gate=filmLeg switch {
+                    0=>gangways.Paths[filmLane].Base(fight.Side),
+                    1=>crossing.Near(filmLane),
+                    2=>crossing.Far(filmLane),
+                    _=>crossing.Entry(filmLane)
+                };
+                var across=gate-feet;
+                across.y=0;
+                if(across.sqrMagnitude<.0324f)
+                {
+                    filmLeg++;
+                    Debug.Log($"PG-Test partner f{frame} leg {filmLeg}, position {feet:F3}");
+                }
+                mate.Input.Yaw=Mathf.MoveTowardsAngle(mate.Pose.Yaw,Bearing(across),4.5f);
+                var move=Quaternion.Euler(0,-mate.Input.Yaw,0)*Vector3.ClampMagnitude(across/.09f,1);
+                mate.Input.Move=new Vector2(move.x,move.z);
+                mate.Input.Buttons=GuardButton;
+                if(filmLeg<3)return;
+            }
+            if(!crossing.Away(feet) || crossing.Home(feet))return;
             float nearest=float.PositiveInfinity;
             int foe=-1;
             for(int j=0;j<guards.Length;j++)
@@ -202,12 +344,25 @@ namespace PirateGame
                 nearest=delta.sqrMagnitude;
                 foe=j;
             }
-            if(foe<0) return;
+            if(foe<0 || filmLeg<4 && nearest>1.5f*1.5f) return;
             var line=crossing.Here(guards[foe].Feet)-feet;
+            mate.Input.Move=Vector2.zero;
             var direction=(line-Vector3.up*.31f).normalized;
             mate.Input.Pitch=-Mathf.Asin(direction.y)*Mathf.Rad2Deg;
-            mate.Input.Yaw=Bearing(line);
+            float target=Bearing(line);
+            mate.Input.Yaw=Mathf.MoveTowardsAngle(mate.Pose.Yaw,target,5);
             mate.Input.Buttons=GuardButton;
+            bool facing=Mathf.Abs(Mathf.DeltaAngle(mate.Input.Yaw,target))<32;
+            if(facing && mate.MeleeCooldown<=0 && frame%5==0)
+                foreach(var strike in stabs)
+                    if(strike.Target==2 && strike.Contact-AuthorityFrame.Time<.29f &&
+                        strike.Contact>=AuthorityFrame.Time)
+                    {
+                        ApplyFirearm(2,new FirearmInput{Slot=mate.Key,Action=FirearmAction.Parry,
+                            Revision=mate.Bag.Revision,Direction=direction});
+                        filmParries++;
+                        return;
+                    }
             if(nearest>1.29f*1.29f)
             {
                 if(captainRoute!=null && nearest>1.88f*1.88f)
@@ -216,7 +371,7 @@ namespace PirateGame
                 var local=Quaternion.Euler(0,-mate.Input.Yaw,0)*Vector3.ClampMagnitude(line/.09f,1);
                 mate.Input.Move=new Vector2(local.x,local.z);
             }
-            else if(frame%6==0 && mate.MeleeCooldown<=0)
+            else if(facing && frame%6==0 && mate.MeleeCooldown<=0)
                 ApplyFirearm(2,new FirearmInput{Slot=mate.Key,Action=FirearmAction.Fire,
                     Revision=mate.Bag.Revision,Direction=direction});
         }
@@ -302,7 +457,16 @@ namespace PirateGame
                 float advance=Fade(141,642,frame);
                 float pursuit=Fade(609,1218,frame);
                 float resolve=fight.Stage==Phase.Victory ? Fade(.22f,1.51f,fight.Clock) : 0;
-                if(shot=="Quarterdeck")
+                if(shot=="Footing")
+                {
+                    var top=filmFlight.Rim;
+                    var bottom=filmFlight.Foot;
+                    from=filmReverse ? top+new Vector3(.16f,2.23f,1.62f) :
+                        bottom+new Vector3(.21f,1.38f,-2.19f);
+                    at=Vector3.Lerp(top,bottom,filmReverse ? .36f : .58f)+Vector3.up*.92f;
+                    fov=60;
+                }
+                else if(shot=="Quarterdeck")
                 {
                     var centre=Range.Watch[fight.Ship][0].Feet;
                     float close=Fade(0,729,frame);

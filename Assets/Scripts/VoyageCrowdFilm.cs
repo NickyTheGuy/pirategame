@@ -9,7 +9,7 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
-        void FilmStartingStep(Vector3 landing)
+        Vector3 FilmOpenStep(Vector3 landing,ulong id,int direction)
         {
             // MatchBoardingDrill normally begins on the centreline of the
             // stowed plank, between two working sailors. Start a step behind
@@ -17,15 +17,20 @@ namespace PirateGame
             foreach(float width in new[]{.78f,.69f,.64f,.89f,1.02f,1.17f})
                 foreach(float side in new[]{0,.56f,-.56f,1.06f,-1.06f})
                 {
-                    var stand=landing+new Vector3(-width,0,side);
+                    var stand=landing+new Vector3(-width*direction,0,side);
                     if(deckWalk.OnStairs(stand) || !deckWalk.Clear(stand.x,stand.z,0) ||
-                        Blocked(LocalId,stand,stand) || Mathf.Abs(deckWalk.Surface(stand))>.02f) continue;
-                    crew[LocalId].Pose.Feet=stand;
-                    FilmLook(landing+new Vector3(2,1.13f,0));
-                    Debug.Log($"PG-Test captain starts {stand:F3}, lane {landing:F3}");
-                    return;
+                        Blocked(id,stand,stand) || Mathf.Abs(deckWalk.Surface(stand))>.02f) continue;
+                    return stand;
                 }
             throw new InvalidOperationException("No open captain position behind the centre plank");
+        }
+
+        void FilmStartingStep(Vector3 landing)
+        {
+            var stand=FilmOpenStep(landing,LocalId,1);
+            crew[LocalId].Pose.Feet=stand;
+            FilmLook(landing+new Vector3(2,1.13f,0));
+            Debug.Log($"PG-Test captain starts {stand:F3}, lane {landing:F3}");
         }
 
         // The public combat trial supplies ordinary captain input. For this
@@ -317,6 +322,7 @@ namespace PirateGame
             const string FigureFields="frame,stage,actor,active,action,age,kind,motion,x,y,z,low,hx,hy,hz,nx,ny,nz,ex,ey,ez,rx,ry,rz,lx,ly,lz,deck,poseLag";
             StreamWriter figures,tide,soles,held,drills;
 #if !PG_TEST_PRE_VOYAGE
+            bool ordinaryFeet,stairFeet;
             readonly Plane[] eyePlanes=new Plane[6],screenPlanes=new Plane[6];
             readonly System.Collections.Generic.List<Renderer> parts=new(56);
 #endif
@@ -329,7 +335,9 @@ namespace PirateGame
 #if !PG_TEST_PRE_VOYAGE
                 held=new StreamWriter("PG-Test-held-poses.csv");
                 held.WriteLine("frame,actor,active,action,motion,lag,replay,u,v,depth,margin,parts,skins,props,firstSkin,firstProp,eyeSkins,eyeProps");
-                if(HasFlag("-voyageSoles"))
+                ordinaryFeet=HasFlag("-voyageSoles");
+                stairFeet=HasFlag("-voyageStairSoles");
+                if(ordinaryFeet || stairFeet)
                 {
                     soles=new StreamWriter("PG-Test-soles.csv");
                     soles.WriteLine("frame,actor,motion,footwork,u,support,mix,plants,driftMM,stretchMM,dx,dy,dz,qx,qy,qz,qw,"+
@@ -398,6 +406,23 @@ namespace PirateGame
                 }
 #endif
             }
+#if !PG_TEST_PRE_VOYAGE
+            // Allow a narrow survey of patrol flights without tracing the
+            // entire watch. Include a stride on either side of both ends.
+            bool RecordSoles(in Actor actor)
+            {
+                if(ordinaryFeet && (actor.Team!='W' || deck.fight.Bridged &&
+                    Mathf.Abs(actor.At.x-deck.crossing.Far(deck.crossing.PathAt(actor.At)).x)<2.85f)) return true;
+                if(!stairFeet || !deck.fight.Bridged || deck.fight.Plan==null) return false;
+                var foot=deck.crossing.There(actor.At);
+                foreach(var flight in deck.fight.Plan.stairs)
+                    if(Mathf.Abs(foot.x-flight.x)<=1.25f &&
+                        foot.z>=Mathf.Min(flight.start,flight.end)-.85f &&
+                        foot.z<=Mathf.Max(flight.start,flight.end)+.85f &&
+                        foot.y>=flight.bottom-.45f && foot.y<=flight.top+.45f) return true;
+                return false;
+            }
+#endif
             void SampleCrowd(int frame)
             {
 #if !PG_TEST_PRE_VOYAGE
@@ -434,8 +459,7 @@ namespace PirateGame
                     {
                         clip=model.Wardrobe.Motion.Id;
                         if(clip>0) lag=Time.frameCount-model.Wardrobe.Motion.LastSample;
-                        if(soles!=null && where=="rig" && (a.Team!='W' || deck.fight.Bridged &&
-                            Mathf.Abs(a.At.x-deck.crossing.Far(deck.crossing.PathAt(a.At)).x)<2.85f))
+                        if(soles!=null && where=="rig" && RecordSoles(a))
                             model.Wardrobe.Motion.FilmSoles(soles,frame,a.Name);
                     }
 #endif

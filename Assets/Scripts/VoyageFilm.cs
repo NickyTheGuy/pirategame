@@ -51,6 +51,9 @@ namespace PirateGame
             var sailor=JoinDeck(2);
             deckWalk=localWalk;
             sailor.Pose.Feet=feet;
+            // A fleet respawn can be on a raised deck. Start the guest's
+            // floor on the selected deck, then let normal movement take over.
+            if(!OnJackal) sailor.Walk=new PirateWalk(Vessel,feet.y,Outfit);
             sailor.Pose.Yaw=sailor.Input.Yaw=facing;
             sailor.Outfit=sailor.Bag.Outfit;
             sailor.Strap=sailor.Bag.Stowed();
@@ -249,7 +252,7 @@ namespace PirateGame
                 or "Brace" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore" or "Bunk" or "Rouse"
                 or "Locker" or "Bay" or "Rings" or "Cradle" or "Caulk" or "Roll";
             bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage" or "Axe" or "Hatch"
-                or "Return" || shot=="Delivery" && filmFocus>=0;
+                or "Return" or "Footing" || shot=="Delivery" && filmFocus>=0;
             if(!partner && !work && !board)
             {
                 space.Screen(frame,eyes,false);
