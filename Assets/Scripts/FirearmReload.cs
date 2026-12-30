@@ -129,6 +129,8 @@ namespace PirateGame
             var hinge=Quaternion.Euler(Mathf.Lerp(-12,23,fall),0,0);
             float nearScrew=shown==Item.OfficerMusket ? .0265f : .02475f;
             var seat=right ? new Vector3(nearScrew,.0528f,.0077f) : new Vector3(-.00646f,.059f,.00826f);
+            // Clear the raised brass at the ring finger on the officer's lock.
+            if(shown==Item.OfficerFlintlock) seat+=new Vector3(-.00165f,.00125f,0)*Ease(fall,.48f,1);
             var face=right
                 ? Quaternion.LookRotation(new(.0122f,-.4326f,.9015f),new(.1935f,.8856f,.4223f))
                 : Quaternion.LookRotation(new(.0528f,-.11f,.9925f),new(.7906f,.6118f,.0257f));
@@ -189,8 +191,17 @@ namespace PirateGame
             // Keep the hand near neutral. Let the elbow take excess rotation
             // instead of folding the wrist back on itself at full extension.
             var free=!fixedGrip && joint==handPivot;
-            float limit=free ? Mathf.Lerp(36,29,closed) : 79;
+            float limit=free ? Mathf.Lerp(36,29,closed) : fixedGrip ? 60 : 79;
             var line=Vector3.RotateTowards(skinAxis,delta.normalized,Mathf.Deg2Rad*limit*amount,0);
+            if(fixedGrip && firstPerson)
+            {
+                // Lead the butt with the right elbow below the stock. Carry
+                // the left forearm through the swing without folding the wrist.
+                var brace=right ? new Vector3(.31f,-.92f,.21f) : new Vector3(-.35f,-.9f,-.3f);
+                var under=root.TransformDirection(brace.normalized);
+                if(!right) under=Vector3.Lerp(under,line,.38f).normalized;
+                line=Vector3.Lerp(skinAxis,under,amount).normalized;
+            }
             var bendWrist=Quaternion.FromToRotation(skinAxis,line);
             block.SetVector("_SkinAxis",skinAxis);
             block.SetVector("_SkinRotation",Rotation(bendWrist));
@@ -428,7 +439,10 @@ namespace PirateGame
             var rest=longArm ? At(palm) : pocket;
             var working=longArm ? Quaternion.Euler(-70.73f,-13,0) : Quaternion.Euler(-90,13,-46.4f);
             var home=longArm ? root.localRotation : working;
-            float reach=Ease(t,.009f,.059f)*(1-Ease(t,.963f,1));
+            // Keep the musket hand on the jaws through the click, then
+            // open the fingers on the way back under the trigger guard.
+            float releaseLock=firstPerson && longArm ? .965f : .963f;
+            float reach=Ease(t,.009f,.059f)*(1-Ease(t,releaseLock,1));
             float back=Ease(t,.054f,.093f)+Ease(t,.922f,.966f);
             Vector3 Hardware(float x,float y,float z)=>At(model.localPosition+model.localScale.x*new Vector3(x,y,z));
             var cockPoint=Hardware(.033f,.114f,.084f-.021f*back)+outward*.009f-Vector3.up*.01f;
@@ -449,7 +463,7 @@ namespace PirateGame
             // Seat the fingers on the moving jaws before the .941 cock cue.
             float takeLock=firstPerson ? Ease(t,.925f,.94f) : Ease(t,.93f,.952f);
             float pinch=Ease(t,.031f,.063f)*(1-Ease(t,.092f,.12f))+Ease(t,.12f,.146f)*(1-Ease(t,.467f,.49f))
-                +takeLock*(1-Ease(t,.963f,.987f));
+                +takeLock*(1-Ease(t,releaseLock,.987f));
             float lockCurl=firstPerson ? (longArm ? .7f : .5f) : .52f;
             float wrap=lockCurl*pinch*(1-Ease(t,.093f,.119f)+Ease(t,.924f,.939f));
             pinch-=wrap;
@@ -486,7 +500,7 @@ namespace PirateGame
                 var centre=Arc(pocket,pull-Vector3.up*.05f,bite,outward*.043f+Vector3.forward*.065f);
                 var axis=Quaternion.AngleAxis(-side*23*twist,Vector3.forward)*
                     Quaternion.AngleAxis(180*(twist-1),Vector3.right)*Vector3.up;
-                float overPan=firstPerson && !longArm ? .047f : .043f;
+                float overPan=firstPerson && !longArm ? .051f : .043f;
                 var tip=Arc(centre-axis*.05f,atPan+Vector3.up*overPan,lower,outward*.034f);
                 // Rock the torn end back up before the cast. The elbow leads,
                 // leaving the barrel in view between the arms.
@@ -611,7 +625,7 @@ namespace PirateGame
             {
                 // Unfold under the stock and withdraw the trigger finger
                 // before lifting. Reverse the same path to take the weight.
-                float phase=Mathf.Min(t/.059f,(1-t)/.037f);
+                float phase=Mathf.Min(t/.059f,(1-t)/(1-releaseLock));
                 float across=Ease(phase,.29f,.62f);
                 float outboard=Ease(phase,.53f,.79f);
                 hand=Vector3.Lerp(At(Vector3.right*(.094f*across)),hand,outboard);
