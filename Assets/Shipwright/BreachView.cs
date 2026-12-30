@@ -150,7 +150,8 @@ namespace PirateGame.Shipwright
             knocks.minDistance = 2;
         }
 
-        public void Show(HullDamage.Hole cut, float progress, float time, bool paused, HoldWater water, Plane[] frustum)
+        public void Show(HullDamage.Hole cut, float progress, float time, bool paused, HoldWater water, Plane[] frustum,
+            List<Vector3> aprons)
         {
             if (cut.Hits == 0)
             {
@@ -188,7 +189,7 @@ namespace PirateGame.Shipwright
                 // outlet down once the timber covers the mouth of the cut.
                 float catchWater=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,.201f,covered));
                 float seated=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.142f,.263f,covered));
-                jet.Draw(time,severity,water,cut,frustum,catchWater,seated);
+                jet.Draw(time,severity,water,cut,frustum,catchWater,seated,aprons);
             }
             if (!leaking || paused)
             {

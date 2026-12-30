@@ -72,6 +72,7 @@ namespace PirateGame.Shipwright
         HoldWater water;
         PlankDamage planks;
         readonly List<BreachView> breaches = new();
+        internal readonly List<Vector3> Aprons = new();
         readonly Plane[] frustum = new Plane[6];
         Camera eyes;
         BreachView.Kit kit;
@@ -188,7 +189,7 @@ namespace PirateGame.Shipwright
                     active=cut;
                     target=breaches[cut.Index].transform;
                 }
-                breaches[cut.Index].Show(cut,work,clock,quiet,water,frustum);
+                breaches[cut.Index].Show(cut,work,clock,quiet,water,frustum,Aprons);
             }
             water.Spread();
             tools.Animate(deck,quiet,patch,Stroke,target,active);

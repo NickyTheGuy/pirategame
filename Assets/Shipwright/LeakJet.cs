@@ -70,7 +70,7 @@ namespace PirateGame.Shipwright
         }
 
         internal void Draw(float time,float severity,HoldWater water,HullDamage.Hole cut,Plane[] frustum,
-            float covered,float seated)
+            float covered,float seated,List<Vector3> aprons)
         {
             float fill=cut.Fill,opening=cut.Radius;
             var start=origin.position-origin.up*(opening*(1-fill));
@@ -104,16 +104,82 @@ namespace PirateGame.Shipwright
             var velocity=(Vector3.ProjectOnPlane(normal,Vector3.up).normalized+Vector3.up*rise)*speed;
             velocity=Vector3.Lerp(velocity,normal*.381f-vertical*.971f,covered);
             var g=vertical*4.905f;
-            // Use the same sloping, heaving surface as the bilge shader.
-            Vector3 Path(float t) => start+(velocity-g*t)*t;
+            // A person crossing a live jet takes the spray on their apron.
+            // Follow the unobstructed ballistic path up to the first impact,
+            // then spill down the cloth to the same moving bilge surface.
+            // The ship still takes exactly the same amount of water.
+            float stop=float.PositiveInfinity;
+            var impact=Vector3.zero;
+            var runoff=Vector3.zero;
+            var change=Vector3.zero;
+            float softness=0;
+            Vector3 Path(float t)
+            {
+                var free=start+(velocity-g*t)*t;
+                float into=t-stop;
+                if(into<=-softness) return free;
+                if(into>=softness) return impact+(runoff-g*into)*into;
+                // Spread the turn over the width of the jet.
+                float u=into+softness;
+                return free+change*(u*u/(4*softness));
+            }
+            Vector3 Tangent(float t)
+            {
+                var free=velocity-g*(2*t);
+                if(t<=stop-softness) return free;
+                return free+change*Mathf.InverseLerp(stop-softness,stop+softness,t);
+            }
             float Flight(float level)
             {
                 float d=start.y-level+.018f;
-                return d>0 ? (velocity.y+Mathf.Sqrt(velocity.y*velocity.y+4*g.y*d))/(2*g.y) : 0;
+                float t=d>0 ? (velocity.y+Mathf.Sqrt(velocity.y*velocity.y+4*g.y*d))/(2*g.y) : 0;
+                if(t<=stop) return t;
+                d=impact.y-level+.018f;
+                return d>0 ? stop+(runoff.y+Mathf.Sqrt(runoff.y*runoff.y+4*g.y*d))/(2*g.y) : stop;
             }
             float duration=Flight(water.Level);
             duration=Flight(water.Height(Path(duration)));
             duration=Flight(water.Height(Path(duration)));
+            if(covered<.995f && duration>.01f && aprons.Count>0)
+            {
+                var reach=Path(duration)-start;
+                reach.y=0;
+                float length=reach.magnitude;
+                var axis=reach.normalized;
+                var contact=duration;
+                float wet=0;
+                float radiusAtWaist=.267f+.79f*Mathf.Min(.21f,opening)*severity;
+                foreach(var waist in aprons)
+                {
+                    var toward=waist-start;
+                    if(toward.y<-.865f || toward.y>gap+1.1f) continue;
+                    toward.y=0;
+                    float along=Vector3.Dot(toward,axis);
+                    if(along<.12f || along>length+radiusAtWaist) continue;
+                    float side=(toward-axis*along).sqrMagnitude;
+                    float chord=radiusAtWaist*radiusAtWaist-side;
+                    if(chord<=0) continue;
+                    float t=duration*Mathf.Max(.072f,along-Mathf.Sqrt(chord))/length;
+                    if(t>=duration) continue;
+                    float high=Path(t).y-waist.y;
+                    if(high<-.95f || high>.74f) continue;
+                    contact=Mathf.Min(t,contact);
+                    float inside=radiusAtWaist-Mathf.Sqrt(side);
+                    wet=Mathf.Max(wet,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.018f,.212f,inside)));
+                }
+                if(contact<duration)
+                {
+                    impact=Path(contact);
+                    stop=contact;
+                    var approaching=velocity-2*g*stop;
+                    var falling=-vertical*Mathf.Clamp(speed*.53f,.92f,1.83f)-axis*.184f;
+                    runoff=Vector3.Lerp(approaching,falling,wet);
+                    change=runoff-approaching;
+                    softness=Mathf.Min(.047f,stop*.45f,(duration-stop)*.76f);
+                    duration=Flight(water.Height(impact));
+                    duration=Flight(water.Height(Path(duration)));
+                }
+            }
             var splash=Path(duration);
             water.Feed(cut.Index,splash,severity*severity,stream);
             var bounds=new Bounds(start,Vector3.one*(opening*3.2f));
@@ -134,7 +200,7 @@ namespace PirateGame.Shipwright
                 float t=f*duration;
                 float advect=clock-t;
                 var centre=local.MultiplyPoint3x4(Path(t));
-                var speedNow=velocity-g*(2*t);
+                var speedNow=Tangent(t);
                 var axis=local.MultiplyVector(speedNow).normalized;
                 var up=Vector3.Cross(axis,Vector3.right).normalized;
                 var across=Vector3.Cross(up,axis);
@@ -176,7 +242,7 @@ namespace PirateGame.Shipwright
                     : splash+outwards*(f*(.188f+.032f*(i%4))*severity)+velocity*(.034f*f);
                 if(!falling) p.y=water.Height(p)+.008f+(i%2==0 ? (.27f+.041f*(i%5))*f*(1-f) : 0);
                 if(falling && p.y<water.Height(p)) continue;
-                var v=falling ? velocity-g*(2*duration*f) : outwards+vertical*(1-2*f);
+                var v=falling ? Tangent(duration*f) : outwards+vertical*(1-2*f);
                 float r=(falling ? .009f : .02f)*(1-.75f*f)*spray;
                 Drop(local.MultiplyPoint3x4(p),local.MultiplyVector(v).normalized,r,
                     falling ? 2.47f : 1.18f,clock-f,falling ? .42f : .88f);

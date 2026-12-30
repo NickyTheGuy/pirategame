@@ -62,7 +62,7 @@ namespace PirateGame.Shipwright
             internal readonly System.Collections.Generic.List<Vector3> waypoints=new();
             internal Vector3 destination;
             internal bool routed;
-            internal float rising;
+            internal float rising,unbrace;
             internal ulong Id => CrewWatch.Id(home-1);
         }
         internal static ulong Id(int berth) => ulong.MaxValue-(ulong)(berth+1);
@@ -126,6 +126,7 @@ namespace PirateGame.Shipwright
         {
             var w=team[i];
             w.walk=default;
+            w.unbrace=0;
             // A detour past another sailor must not walk off the side of the
             // hatch. Descent is intentional only on the edge to the hold.
             if(deck) w.walk.Blocked=(from,to)=>deck.Blocked(w.Id,from,to) ||
@@ -185,6 +186,7 @@ namespace PirateGame.Shipwright
             hull.Release(w.Id);
             w.routed=false;
             w.section=w.gun=-1;
+            w.unbrace=0;
             ResetAim(w);
         }
 
@@ -420,6 +422,23 @@ namespace PirateGame.Shipwright
 
         // Both bucket stops are also turns on the way to the planks. Keep
         // the repairer's aisle open, including the port route to both aft holes.
+        // The plank is paid for and sealed on the original last nail.
+        // Let the hired hand step back off that knee before sprinting
+        // away. Orders, injury and an interrupted patch bypass this.
+        static bool ClearBrace(Worker worker,ref WatchPose pose,float dt)
+        {
+            if(worker.unbrace<=0) return false;
+            if(pose.Action is not (TaskAtSea.Repair or TaskAtSea.Ready))
+            {
+                worker.unbrace=0;
+                return false;
+            }
+            worker.unbrace=Mathf.Max(0,worker.unbrace-dt);
+            pose.Action=TaskAtSea.Ready;
+            pose.Bucket=0;
+            return true;
+        }
+
         static int BailPost(Worker w,Worker other)
         {
             const int foot=10,port=11,starboard=12;
@@ -432,6 +451,7 @@ namespace PirateGame.Shipwright
 
         void Control(Hand hand,Worker w,Worker other,ref WatchPose pose,HullDamage hull,Inventory stores,int empty,float dt)
         {
+            if(ClearBrace(w,ref pose,dt)) return;
             // Reserve a job en route without locking a human out of the actual patch.
             int dest= w.home;
             float worst=0;
@@ -459,6 +479,7 @@ namespace PirateGame.Shipwright
             }
             var p=pose.Feet;
             hull.Work(stores,w.Id,p.x,p.y,p.z,input,dt*(float)hand.Rate(Duty.Shipwright));
+            if(input==HullDamage.Repair && !hull.Sections[target].CanPatch) w.unbrace=.196f;
             pose.Bucket=(ushort)Mathf.RoundToInt(hull.Stroke(w.Id)*65535);
             if(input!=0) Earn(hand,Duty.Shipwright,dt);
         }

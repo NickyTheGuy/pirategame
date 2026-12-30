@@ -626,6 +626,7 @@ namespace PirateGame.Shipwright
         {
             var w=team[i];
             ref var p=ref Poses[i];
+            if(ClearBrace(w,ref p,dt)) return;
             if(w.section>=0 && !hull.Sections[w.section].CanPatch) w.section=-1;
             if(w.section<0 && stores.SupplyCount(Item.Planks)>0)
                 for(int s=0;s<HullDamage.Count;s++)
@@ -653,6 +654,7 @@ namespace PirateGame.Shipwright
             p.Facing=x<0 ? -90 : 90;
             hull.Work(stores,w.Id,patch ? x : p.Feet.x,p.Feet.y,patch ? z : p.Feet.z,
                 patch ? HullDamage.Repair : HullDamage.Bail,dt*(float)hand.Rate(Duty.Shipwright));
+            if(patch && !hull.Sections[w.section].CanPatch) w.unbrace=.196f;
             p.Bucket=(ushort)Mathf.RoundToInt(hull.Stroke(w.Id)*65535);
             if(patch || hull.Water>0) Earn(hand,Duty.Shipwright,dt);
         }

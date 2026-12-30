@@ -10,11 +10,14 @@ namespace PirateGame
         void ShowShipwrights()
         {
             if(!damage || !VoyageMotion.Available) return;
+            damage.Aprons.Clear();
             void Work(ulong id,PirateModel model,bool free,float stroke)
             {
                 if(model==null || !model.Wardrobe || !model.Wardrobe.Motion) return;
                 var motion=model.Wardrobe.Motion;
                 if(!motion.CanWorkHull) return;
+                if(Hull.Leaks>0 && model.Root.gameObject.activeInHierarchy && model.Root.position.y<-.26f)
+                    motion.CatchSpray(damage);
                 int section=-1;
                 if(free && !Hull.Lost)
                     for(int i=0;i<Hull.Sections.Length;i++)
@@ -55,6 +58,15 @@ namespace PirateGame.Shipwright
         Vector3 braceShift;
         float brace,seatFit;
         internal DeckSession WorkDeck=>model.HomeDeck;
+        internal void CatchSpray(DamageControl damage)
+        {
+            if(!hips || !root) return;
+            var waist=hips.position;
+            damage.Aprons.Add(waist);
+            // The leather bib hangs over the leading knee. It reaches
+            // the jet well before the body's centre during the brace.
+            damage.Aprons.Add(waist+root.forward*.195f-root.up*.14f);
+        }
         internal bool CanWorkHull=>model.HomeDeck && clips[60] && clips[61] && clips[62] && clips[63];
 
         // The 02U work take seats its brace at (0,1.115,.486) above the
@@ -169,7 +181,8 @@ namespace PirateGame.Shipwright
             }
             else
             {
-                release=Mathf.Min(1,release+Time.deltaTime/.21f);
+                float withdrawal=task==1 && cut?.Patched==true ? .288f : .21f;
+                release=Mathf.Min(1,release+Time.deltaTime/withdrawal);
                 if(release>=1) { Reset(); return; }
             }
             timber.gameObject.SetActive(task==1);
