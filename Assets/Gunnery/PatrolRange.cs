@@ -651,12 +651,21 @@ namespace PirateGame.Gunnery
             {
                 internal int Search;
                 internal float Time;
-                internal Vector3 Centre, Up;
+                internal Pose Pose;
+                internal PatrolBrig.Reserve Reserve;
                 internal Quaternion Inverse;
-                internal Vector3 Local(Vector3 point) => Inverse*(point-Centre);
+                internal Vector3 Up;
+                internal float Height;
+                internal readonly Vector3 Local(Vector3 point) => Inverse*(point-Pose.position);
+                internal Vector3 Afloat(Vector3 point)
+                {
+                    if(float.IsNaN(Height)) Height=Reserve.Height(Pose,Time);
+                    var centre=Pose.position;
+                    centre.y=Height;
+                    return Inverse*(point-centre);
+                }
             }
             readonly Frame[][] samples=new Frame[PatrolBrig.Count][];
-            readonly Frame[][] planes=new Frame[PatrolBrig.Count][];
             readonly Bounds[] limits3D=new Bounds[PatrolBrig.Count];
             readonly Sample[][] lead=new Sample[PatrolBrig.Count][];
             int search;
@@ -669,32 +678,30 @@ namespace PirateGame.Gunnery
                 if(++search==int.MaxValue)
                 {
                     System.Array.Clear(samples,0,samples.Length);
-                    System.Array.Clear(planes,0,planes.Length);
                     System.Array.Clear(lead,0,lead.Length);
                     search=1;
                 }
             }
 
-            Frame Read(int slot,float time,bool reserve)
+            ref Frame Read(int slot,float time)
             {
-                // Most segments are 4 or 20 ms long. Share the inverse frame
-                // between the end of one segment and the start of the next,
-                // as well as simultaneous shots. A bucket is never a time test.
-                var bank=reserve ? samples : planes;
-                var row=bank[slot]??=new Frame[Slots];
+                // Share one exact attitude between screening and contact,
+                // including the end of one segment and start of the next.
+                // Defer the lower gunport samples until a shot gets close.
+                var row=samples[slot]??=new Frame[Slots];
                 ref var s=ref row[Mathf.RoundToInt(time*250f) & (Slots-1)];
                 if(s.Search!=search || s.Time!=time)
                 {
-                    var pose=range.Brigs[slot].Attitude(time,reserve);
-                    s.Centre=pose.position;
-                    s.Inverse=Quaternion.Inverse(pose.rotation);
-                    if(!reserve) s.Up=s.Inverse*Vector3.up;
+                    s.Pose=range.Brigs[slot].Attitude(time,out s.Reserve);
+                    s.Inverse=Quaternion.Inverse(s.Pose.rotation);
+                    s.Up=s.Inverse*Vector3.up;
+                    s.Height=float.NaN;
                     s.Time=time;
                     s.Search=search;
                 }
-                return s;
+                return ref s;
             }
-            internal Vector3 Local(int slot,float time,Vector3 point) => Read(slot,time,true).Local(point);
+            internal Vector3 Local(int slot,float time,Vector3 point) => Read(slot,time).Afloat(point);
 
             // A single watch can try thousands of slightly different flight
             // times. Share a finely sampled track for provisional sighting
@@ -732,12 +739,14 @@ namespace PirateGame.Gunnery
                 if(range.Ships[slot]==null) return false;
                 Gather(slot);
                 var bounds=limits3D[slot];
-                var first=Read(slot,start,false);
-                var last=Read(slot,end,false);
+                // Shortened segments at the waterline can share a cache slot.
+                // Consume the first endpoint before looking up the second.
+                ref var first=ref Read(slot,start);
                 var up=first.Up;
+                var u=first.Local(a);
+                ref var last=ref Read(slot,end);
                 var other=last.Up;
                 if(up.y<.5f || other.y<.5f) return false;
-                var u=first.Local(a);
                 var v=last.Local(b);
                 var min=bounds.min;
                 var max=bounds.max;
