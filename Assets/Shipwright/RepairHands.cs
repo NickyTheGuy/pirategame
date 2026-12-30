@@ -22,6 +22,11 @@ namespace PirateGame.Shipwright
             }
             Put(1,handL,right,rightPalm,rightCurl);
             Put(-1,handR,left,leftPalm,leftCurl);
+            FitWorkSleeves(eye,spread);
+        }
+
+        void FitWorkSleeves(Transform eye,float spread=0)
+        {
             FrameSleeves(eye,spread);
             void Gather(int index,Transform upper,Transform lower,Transform wrist)
             {

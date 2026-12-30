@@ -139,6 +139,7 @@ namespace PirateGame.Shipwright
         internal void HideRum()
         {
             if(bottle==null || !bottle.Visible) return;
+            nearRum=default;
             bottle.Hide();
             SetGrip(bottleGrip,0);
             SetGrip(slapGrip,0);
@@ -207,7 +208,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        internal void OfferRum(float t,RumTarget target,Transform camera)
+        internal void OfferRum(float t,RumTarget target,Transform camera,bool stowing=false)
         {
             var face=target.Face;
             bottle??=new RumBottle(Root);
@@ -259,6 +260,8 @@ namespace PirateGame.Shipwright
             var hand=angle*Quaternion.AngleAxis(-68*pour,Vector3.up)*mount;
             if(camera)
             {
+                nearRum.Hold(camera,t,stowing,ref grip,ref hand);
+                if(stowing && nearRum.Draw<=0) { HideRum(); return; }
                 handR.bone.rotation=hand*handR.RestInModel;
                 handR.bone.position=grip-hand*Palm(-1)*Root.localScale.x;
             }
@@ -275,8 +278,12 @@ namespace PirateGame.Shipwright
                 SetGrip(slapGrip,0);
                 if(camera) handL.bone.position=camera.TransformPoint(.36f,-.38f,.24f);
             }
-            Sleeves();
-            if(camera) FrameSleeves(camera);
+            if(camera)
+            {
+                nearRum.ReleasePalm(this,camera,t);
+                FitWorkSleeves(camera);
+            }
+            else Sleeves();
         }
     }
 }
