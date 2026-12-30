@@ -1,0 +1,267 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+
+namespace PirateGame.Shipwright
+{
+    // Animation generated with Uthana (uthana.com).
+    // Generic clips live in a private, animation-only companion to the Windows player.
+    // Motion numbers follow the director's 70-source checklist. Extra clips have
+    // independent curves for the other lead, return or entry, never a negative scale.
+    internal sealed partial class VoyageMotion : MonoBehaviour
+    {
+        internal const int Turn=71,TurnL=72,SideL=73,Lower=74,Down=75,Retreat=76,CircleL=77;
+        static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L"};
+        static AnimationClip[] clips;
+        static bool read;
+        internal static bool Available
+        {
+            get
+            {
+                if(read) return clips!=null;
+                read=true;
+                string path=Path.Combine(Application.dataPath,"..","PG-Test.voyage");
+                if(!File.Exists(path)) return false;
+                var bundle=AssetBundle.LoadFromFile(path);
+                if(!bundle) return false;
+                var all=new AnimationClip[71+variants.Length];
+                var paths=new HashSet<string>(bundle.GetAllAssetNames());
+                int count=0;
+                for(int i=1;i<all.Length;i++)
+                {
+                    var name="assets/v"+(i<=70 ? i.ToString("00") : variants[i-71].ToLowerInvariant())+".anim";
+                    if(!paths.Contains(name)) continue;
+                    var clip=bundle.LoadAsset<AnimationClip>(name);
+                    if(!clip || clip.length<=0 || clip.humanMotion || clip.legacy || clip.isLooping) continue;
+                    all[i]=clip;
+                    ++count;
+                }
+                bundle.Unload(false);
+                if(!all[1] || !all[2]) return false;
+                clips=all;
+                Debug.Log($"PG-Test voyage loaded {count} Generic clips on PirateMaster 02U.");
+                return true;
+            }
+        }
+
+        PirateModel model;
+        Transform root,hips,spine,chest,head,neck;
+        Dictionary<string,Transform> map;
+        Transform[] joints;
+        Vector3[] rest;
+        Quaternion[] bind,source;
+        bool[] lower;
+        PlayableGraph graph;
+        AnimationPlayableOutput output;
+        AnimationClipPlayable track;
+        int trackId;
+        Vector3 fromHips;
+        float mix,blendSeconds;
+        bool fresh=true;
+        int requested=-1;
+        int role;
+        float persona,tempo;
+        float clock,dt,age,duck;
+        bool airborne;
+        TaskAtSea action;
+        CharacterHealth health;
+        CrewReaction noise;
+        Vector3 impact;
+        internal int Id {get; private set;}
+        internal float Progress {get; private set;}
+        internal bool Active=>Id!=0;
+        internal int Plants {get; private set;}
+        internal float Drift {get; private set;}
+        internal float Stretch {get; private set;}
+        internal float Weight=>mix;
+        internal float Crouch=>duck;
+        internal bool Travelling=>stride>0;
+        internal int LastSample {get; private set;}=-1;
+
+        internal void Bind(PirateModel owner,int job)
+        {
+            model=owner;
+            root=owner.Root;
+            role=job;
+            // Distinct crew clocks survive an off-screen interval or a wardrobe swap.
+            persona=Mathf.Repeat(owner.Recruit*.618033989f+role*.371f+.119f,1);
+            tempo=.925f+.15f*Mathf.Repeat(persona*8.53f,1);
+            phase=persona;
+            map=owner.Wardrobe.Clothes.Surface.bones.ToDictionary(b=>b.name);
+            hips=map["Hips"]; spine=map["Spine"]; chest=map["UpperChest"];
+            head=map["Head"]; neck=map["Neck"];
+            left=new Foot(map["LeftFoot"],-1);
+            right=new Foot(map["RightFoot"],1);
+            // Exclude sockets and all 12 bend drivers. They run once after the last grip.
+            joints=map.Where(p=>!p.Key.Contains("Bend") && p.Value.IsChildOf(hips)).Select(x=>x.Value).ToArray();
+            rest=new Vector3[joints.Length]; bind=new Quaternion[joints.Length];
+            lower=new bool[joints.Length]; source=new Quaternion[joints.Length];
+            for(int i=0;i<joints.Length;i++)
+            {
+                var b=joints[i];
+                b.GetLocalPositionAndRotation(out rest[i],out bind[i]);
+                lower[i]=b==hips || b.IsChildOf(left.thigh) || b.IsChildOf(right.thigh);
+            }
+        }
+
+        void Open()
+        {
+            var animator=GetComponent<Animator>();
+            animator.applyRootMotion=false;
+            animator.cullingMode=AnimatorCullingMode.AlwaysAnimate;
+            graph=PlayableGraph.Create("02U deck motion");
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            output=AnimationPlayableOutput.Create(graph,"PirateMaster",animator);
+            graph.Play();
+        }
+
+        void Sample(int id,float progress)
+        {
+            if(!graph.IsValid()) Open();
+            if(trackId!=id)
+            {
+                var old=track;
+                track=AnimationClipPlayable.Create(graph,clips[id]);
+                track.SetApplyFootIK(false);
+                track.SetSpeed(0);
+                output.SetSourcePlayable(track);
+                if(old.IsValid()) graph.DestroyPlayable(old);
+                trackId=id;
+            }
+            track.SetTime(Mathf.Clamp01(progress)*clips[id].length);
+            graph.Evaluate(0);
+        }
+
+        void OnDisable() => Release();
+        void OnDestroy(){ if(graph.IsValid()) graph.Destroy(); }
+
+        internal void Release()
+        {
+            if(Active)
+            {
+                for(int i=0;i<joints.Length;i++)
+                    if(joints[i]) joints[i].SetLocalPositionAndRotation(rest[i],bind[i]);
+                Id=Plants=0;
+            }
+            fresh=true;
+            requested=-1;
+            moving=false;
+            stepAge=stopAge=travelled=pivot=speed=0;
+            airTime=landTime=0;
+            supported=false;
+        }
+
+        // All input comes from the existing presentation snapshot. This class
+        // never sends commands, advances a gameplay timer or displaces a root.
+        internal void Prepare(TaskAtSea state,float time,float seconds,float since,float lowered,
+            in CharacterHealth condition,in CrewReaction reaction,Vector3 hit)
+        {
+            requested=Time.frameCount;
+            action=state; clock=time; dt=Mathf.Clamp(seconds,0,.16f);
+            age=Mathf.Max(0,since);
+            duck=Mathf.Clamp01(lowered/DeckLayout.CrouchDrop);
+            health=condition; noise=reaction; impact=hit;
+            airborne=false;
+        }
+        internal void Jump(bool inAir) => airborne=inAir;
+        internal void ResetTravel() => fresh=true;
+
+        static float Ramp(float from,float to,float x) =>
+            Mathf.SmoothStep(0,1,Mathf.InverseLerp(from,to,x));
+
+        // Called between release of the last attached prop and this frame's
+        // physical hand constraints. No driver-bone copy follows a successful sample.
+        internal bool Render()
+        {
+            if(requested!=Time.frameCount)
+            {
+                if(Active) Release();
+                return false;
+            }
+            StepOnDeck();
+            int id=Select(out float u);
+            if(id==0 || !clips[id])
+            {
+                Release();
+                return false;
+            }
+            bool enter=fresh || id!=Id;
+            if(enter)
+            {
+                blendSeconds=Transition(Id,id);
+                mix=!Active || fresh ? 1 : 0;
+                if(mix<1)
+                {
+                    fromHips=hips.localPosition;
+                    for(int i=0;i<joints.Length;i++) source[i]=joints[i].localRotation;
+                }
+                Plants=0;
+            }
+            fresh=false;
+            Id=id; Progress=Mathf.Clamp01(u);
+            LastSample=Time.frameCount;
+            Sample(id,Progress);
+            Detail();
+            if(mix<1)
+            {
+                mix=Mathf.Min(1,mix+dt/blendSeconds);
+                float t=Ramp(0,1,mix);
+                hips.localPosition=Vector3.Lerp(fromHips,hips.localPosition,t);
+                for(int i=0;i<joints.Length;i++)
+                    joints[i].localRotation=Quaternion.Slerp(source[i],joints[i].localRotation,t);
+            }
+            CorrectFeet();
+            return true;
+        }
+
+        static float Transition(int from,int to) => to switch
+        {
+            6 or 11 or Turn or TurnL=>.074f,
+            1=>.19f,
+            2 or 3 or 4 or 5 or 7 or SideL or 8=>.115f,
+            _=>.095f
+        };
+
+        int Select(out float u)
+        {
+            stride=0;
+            u=0;
+            if(health.Disabled || impact.sqrMagnitude>.00001f || noise.Active) return 0;
+            switch(action)
+            {
+                case TaskAtSea.Ready:
+                case TaskAtSea.Walk:
+                    return Locomotion(out u);
+                default:return 0;
+            }
+        }
+
+        void Detail()
+        {
+            // Roll and pitch are measured relative to gravity on this hull.
+            // The camera stays in the original ship frame. Only the body counters.
+            float style=role switch { 1 or 2=>1.25f,4 or 7=>.71f,5=>.54f,6=>1.14f,_=>1 };
+            float breath=Mathf.Sin(1.72f*clock*tempo+persona*6.283f);
+            float focus=1-Mathf.InverseLerp(1.3f,4.7f,speed);
+            float sway=Mathf.Clamp(-gravity.x*25,-4,4);
+            float pitch=Mathf.Clamp(gravity.z*24,-4,4);
+            float roll=sway+style*focus*(persona-.5f)*2;
+            float lean=pitch+style*(.8f+.38f*breath)+(role==5 ? -1.9f : 0);
+            void Balance(Transform joint,float amount)
+            {
+                joint.rotation=Quaternion.AngleAxis(roll*amount,root.forward)*
+                    Quaternion.AngleAxis(lean*amount,root.right)*joint.rotation;
+            }
+            Balance(hips,.22f); Balance(spine,.37f); Balance(chest,.41f);
+            float look=Mathf.Sin(clock*.86f*tempo+persona*19f);
+            float glance=focus*style*7*look*Mathf.Pow(Mathf.Abs(look),6);
+            float lead=Mathf.Clamp(yawRate*.039f,-13,13)+glance;
+            head.rotation=Quaternion.AngleAxis(lead*.63f,root.up)*head.rotation;
+            neck.rotation=Quaternion.AngleAxis(lead*.37f,root.up)*neck.rotation;
+            Balance(head,-.62f);
+        }
+    }
+}

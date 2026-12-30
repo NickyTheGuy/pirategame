@@ -28,6 +28,7 @@ namespace PirateGame.Shipwright
             new (Transform,Transform,Quaternion)[3+2*6];
         Transform hips,driverHips;
         internal DeckGait Gait { get; private set; }
+        internal VoyageMotion Motion { get; set; }
 
         // Every third-person weapon uses the wearer's skinned arm and fingers.
         // The elbow can move on a circle about the shoulder-to-wrist
@@ -518,22 +519,27 @@ namespace PirateGame.Shipwright
                 sleeve.Restore();
                 if(!sleeve.active) sleeve.fingers.Relax();
             }
-            Gait.RestoreTorso(turnedToBelt);
-            turnedToBelt=MovingPistol;
-            hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
-            for(int i=0;i<joints.Length;i++)
-            {
-                ref readonly var link=ref joints[i];
-                link.to.rotation=link.from.rotation*link.offset;
-            }
             bool free=!sleeves[0].active && !sleeves[1].active;
-            Gait.Apply(free && !LoweringPistol,Face);
+            bool authored=Motion && Motion.Render();
+            if(!authored)
+            {
+                Gait.RestoreTorso(turnedToBelt);
+                hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
+                for(int i=0;i<joints.Length;i++)
+                {
+                    ref readonly var link=ref joints[i];
+                    link.to.rotation=link.from.rotation*link.offset;
+                }
+                Gait.Apply(free && !LoweringPistol,Face);
+            }
+            turnedToBelt=MovingPistol;
             if(groundWeight>0) SettleOnDeck();
             if(MovingPistol) TurnToBelt();
             if(handsUp>=0)
                 foreach(var sleeve in sleeves) sleeve.Raise(handsUp);
             if(seated>0 && gun) FitStock();
-            Gear.Pose(free && Gait.Active,clothes.Worn.ContainsKey("Coat"),Gait.Crouch,sling && sling.Capacity>0,
+            Gear.Pose(free && (authored ? Motion.Travelling : Gait.Active),clothes.Worn.ContainsKey("Coat"),
+                authored ? Motion.Crouch : Gait.Crouch,sling && sling.Capacity>0,
                 MovingPistol ? 1-transfer : -1);
             if(MovingPistol)
             {

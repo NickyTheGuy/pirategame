@@ -181,6 +181,11 @@ namespace PirateGame.Shipwright
                 body.enabled=false;
                 pirate=JackalRig.Create(body,Root,duty.HasValue,type!=Player);
                 if(duty.HasValue) FitWatch(duty.Value,shipTier,fleet);
+                if(VoyageMotion.Available)
+                {
+                    pirate.Motion=pirate.gameObject.AddComponent<VoyageMotion>();
+                    pirate.Motion.Bind(this,role);
+                }
                 grips=new float[body.sharedMesh.blendShapeCount];
                 for(int i=0;i<grips.Length;i++) grips[i]=body.GetBlendShapeWeight(i);
                 Object.Destroy(body);
@@ -258,7 +263,8 @@ namespace PirateGame.Shipwright
             AdvanceStride(metres,Time.deltaTime,!disabled);
             var action=disabled ? TaskAtSea.Stunned : metres>.24f*Time.deltaTime ? TaskAtSea.Walk : TaskAtSea.Ready;
             Pose(action,Time.time,Time.deltaTime,meleeFlinch:flinch,lowered:lowered,impact:impact);
-            if(pirate && !disabled && flinch==Vector3.zero && gettingUp<=0)
+            if(pirate && pirate.Motion) pirate.Motion.Jump(airborne);
+            else if(pirate && !disabled && flinch==Vector3.zero && gettingUp<=0)
                 pirate.Gait.Sample(Root.InverseTransformDirection(stride),Time.deltaTime,pace,walk,lowered,WornStrap,airborne);
         }
 
@@ -396,6 +402,7 @@ namespace PirateGame.Shipwright
             var from=Root.localPosition;
             if(!placed || reset || (post-target.Feet).sqrMagnitude>9)
             {
+                if(pirate && pirate.Motion) pirate.Motion.ResetTravel();
                 heldSeconds=0;
                 poseHz=0;
                 transfer=default;
@@ -486,7 +493,7 @@ namespace PirateGame.Shipwright
             var flinch=react ? Quaternion.Inverse(Root.localRotation)*CombatMotion.BoardingFlinch(target.Health) : default;
             Pose(target.Action,time,dt,target.Reaction,working ? load : default,weapon,firedAt,elevation,target.ActionStart,bladeSpace,flinch,target.Lowered,
                 react ? target.Health : default);
-            if(pirate && !uniform && target.Action is TaskAtSea.Walk or TaskAtSea.Ready && !target.Reaction.Active &&
+            if(pirate && !pirate.Motion && !uniform && target.Action is TaskAtSea.Walk or TaskAtSea.Ready && !target.Reaction.Active &&
                 weapon==Item.Empty && flinch==Vector3.zero && gettingUp<=0 && Mathf.Abs(stairs)<.08f)
                 pirate.Gait.Sample(Quaternion.Inverse(forward)*delta,dt,pace,walk,target.Lowered,WornStrap);
             return true;
@@ -871,6 +878,8 @@ namespace PirateGame.Shipwright
             Vector3 meleeFlinch=default,float lowered=0,CharacterHealth impact=default)
         {
             Lowered=lowered;
+            if(pirate && pirate.Motion)
+                pirate.Motion.Prepare(action,time,dt,time-actionStart,lowered,impact,alert,meleeFlinch);
             if(gettingUp>0) pelvis.Turn(0);
             if(bottle!=null)
             {
@@ -1234,8 +1243,9 @@ namespace PirateGame.Shipwright
             }
             var fight=deck.ActionAboard;
             bool cutlasses=fight.Bridged && !deck.GunnerBaseline && GunnerPilot.Available;
-            BoardingDeck source=cutlasses ? deck.CutlassCrossing : default;
-            Pose displayed=cutlasses ? fight.Relative(deck.Sea,deck.Range.Brigs[fight.Ship]) : default;
+            bool crossing=fight.Bridged && (cutlasses || VoyageMotion.Available);
+            BoardingDeck source=crossing ? deck.CutlassCrossing : default;
+            Pose displayed=crossing ? fight.Relative(deck.Sea,deck.Range.Brigs[fight.Ship]) : default;
             for(int i=0;i<bodies.Length;i++)
             {
                 var pose=watch.Poses[i];
@@ -1265,14 +1275,16 @@ namespace PirateGame.Shipwright
                 m.Wardrobe.RightBlade=cutlasses && Stack.IsCutlass(kit.Cutlass);
                 // Only the displayed copy changes. Keep hires on the same
                 // sampled hull as the watch once they have cleared the plank.
-                bool aboard=m.Wardrobe.RightBlade && pose.Feet.x*fight.Side>=source.Far(source.PathAt(pose.Feet)).x*fight.Side;
-                if(aboard && !pose.Health.Disabled)
+                bool aboard=crossing && (m.Wardrobe.RightBlade || m.Wardrobe.Motion) &&
+                    pose.Feet.x*fight.Side>=source.Far(source.PathAt(pose.Feet)).x*fight.Side;
+                if(crossing && m.Wardrobe.Motion) m.Wardrobe.Motion.Crossing(source,displayed,pose.Feet,aboard);
+                if(aboard && (!pose.Health.Disabled || m.Wardrobe.Motion))
                 {
                     pose.Feet=displayed.position+displayed.rotation*source.There(pose.Feet);
                     var line=displayed.rotation*source.Direction(Quaternion.Euler(0,pose.Facing,0)*Vector3.forward);
                     pose.Facing=Mathf.Atan2(line.x,line.z)*Mathf.Rad2Deg;
                 }
-                if(!(aboard || m.Pilot && m.Pilot.Posing) ||
+                if(!(aboard && m.Wardrobe.RightBlade || m.Pilot && m.Pilot.Posing) ||
                     !m.TryCutlass(pose,aboard ? kit.Cutlass : Item.Empty,0,deck.SailingSnapshot.Seconds,
                         deck.InMenu && deck.IsSolo ? 0 : Time.deltaTime,false,displayed))
                     m.Follow(pose,time,Time.deltaTime,loading,react:react);

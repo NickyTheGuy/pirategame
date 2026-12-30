@@ -42,6 +42,7 @@ namespace PirateGame.Shipwright
                 if(Pilot && Pilot.Posing) Pilot.Release();
                 return false;
             }
+            if(pirate.Motion && pirate.Motion.Active) pirate.Motion.Release();
             if(!Pilot)
             {
                 Pilot=pirate.gameObject.AddComponent<GunnerPilot>();

@@ -704,6 +704,7 @@ namespace PirateGame.Gunnery
                     long before=gunner && (session.crowdTest || session.gunnerTest && i==0 && j==2)
                         ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                     var weapon=hand.InHand(state.Boarded);
+                    model.HomeDeck=session;
                     if(!(gunner && !session.GunnerBaseline && model.TryCutlass(target,weapon,hand.BladeSpace,session.SailingSnapshot.Seconds,dt,returning)) &&
                         model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,weapon,
                         hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions,poseHz,offscreen))
