@@ -95,7 +95,7 @@ namespace PirateGame
 #if !PG_TEST_PRE_VOYAGE
         sealed partial class FilmSpace
         {
-            StreamWriter rack;
+            StreamWriter rack,lifts;
             readonly Dictionary<int,ulong> carriedBy=new();
 
             // Measurements remain in the visible receiving rack's frame,
@@ -103,7 +103,19 @@ namespace PirateGame
             // former carrier through release and return to station.
             void ObserveRack(int frame)
             {
-                if(deck.cargo.Items.Count==0 || !deck.homeShelf || !deck.homeShelf.gameObject.activeSelf) return;
+                if(deck.cargo.Items.Count==0) return;
+                for(int i=0;i<deck.Watch.Poses.Length;i++)
+                {
+                    if(deck.Watch.Poses[i].Recruit==0) continue;
+                    var body=deck.displayHands?.Body(i)?.Wardrobe?.Motion;
+                    if(body) body.FilmLift(ref lifts,deck.parcels,frame,"C"+i);
+                }
+                foreach(var player in deck.crew)
+                {
+                    var body=player.Value.Figure?.Rig?.Wardrobe?.Motion;
+                    if(body) body.FilmLift(ref lifts,deck.parcels,frame,"P"+player.Key);
+                }
+                if(!deck.homeShelf || !deck.homeShelf.gameObject.activeSelf) return;
                 if(rack==null)
                 {
                     rack=new StreamWriter("PG-Test-rack.csv");
@@ -147,3 +159,44 @@ namespace PirateGame
 #endif
     }
 }
+
+#if !PG_TEST_PRE_VOYAGE
+namespace PirateGame.Shipwright
+{
+    internal sealed partial class VoyageMotion
+    {
+        // Measure the animated hand, independently of the requested grip.
+        // The small chest uses a wrapped grip on the two rings. A crate
+        // rests against the open palm. Approaches and releases intentionally
+        // create air gaps, so retain both the exact work phase and load age.
+        internal void FilmLift(ref StreamWriter csv,Dictionary<int,Transform> props,int frame,string actor)
+        {
+            if(!parcel || !parcel.gameObject.activeInHierarchy || liftStamp!=serial) return;
+            int item=-1;
+            foreach(var p in props)
+                if(p.Value==parcel) { item=p.Key; break; }
+            if(item<0 || !model.Wardrobe) return;
+            if(csv==null)
+            {
+                csv=new StreamWriter("PG-Test-lift.csv");
+                csv.WriteLine("frame,actor,id,motion,age,progress,deposit,little,shelf,upper,slide,side,"+
+                    "handX,handY,handZ,targetX,targetY,targetZ,errorMM,reachMM,wristX,wristY,wristZ");
+            }
+            var axis=parcel.rotation*towardLoad;
+            var centre=parcel.position+axis*(little ? new Vector3(0,.107f,.007f) : new Vector3(0,.335f,-.217f));
+            for(int s=-1;s<=1;s+=2)
+            {
+                var target=centre+axis*Vector3.right*(s*(little ? .283f : .394f));
+                var touch=little ? model.Wardrobe.ShaftContact(s>0) : model.Wardrobe.PalmContact(s>0);
+                var shoulder=map[s>0 ? "RightUpperArm" : "LeftUpperArm"];
+                var wrist=map[s>0 ? "RightHand" : "LeftHand"].position;
+                var reach=1000*Vector3.Distance(target,shoulder.position);
+                var gap=1000*Vector3.Distance(target,touch);
+                csv.Write(System.FormattableString.Invariant($"{frame},{actor},{item},{Id},{loadAge:F5},{workTime:F5},{deposit},{little},{shelving},{upperRow},{slide:F5},{(s>0 ? "R" : "L")}"));
+                csv.Write(System.FormattableString.Invariant($",{touch.x:F5},{touch.y:F5},{touch.z:F5},{target.x:F5},{target.y:F5},{target.z:F5}"));
+                csv.WriteLine(System.FormattableString.Invariant($",{gap:F3},{reach:F3},{wrist.x:F5},{wrist.y:F5},{wrist.z:F5}"));
+            }
+        }
+    }
+}
+#endif

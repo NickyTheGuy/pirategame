@@ -86,6 +86,7 @@ namespace PirateGame
                 ObserveRoutes(-1);
                 routes.Dispose();
                 rack?.Dispose();
+                lifts?.Dispose();
                 EndSteel();
             }
         }
