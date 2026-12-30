@@ -214,6 +214,7 @@ namespace PirateGame.Gunnery
         DeckStores deckStores;
         DeckView deckView;
         readonly GunEffects[] storeHits=new GunEffects[4];
+        readonly StoreDebris[] spillage=new StoreDebris[32];
         int nextStoreHit;
         readonly GunCycle aim = new();
         GunEffects guide;
@@ -468,7 +469,32 @@ namespace PirateGame.Gunnery
             return target;
         }
 
-        void DrawStores(StoreBatch batch,uint broken)
+        // Snapshot damage carries the broken item bit. Match it to a
+        // nearby segment of a live or just-finished shot for the kick.
+        // Missing or late tracks use the nearest rail as a fallback.
+        Vector3 StoreImpact(Vector3 at,int slot)
+        {
+            var guns=slot<0 ? session.Enemy.Guns : session.Battery.Guns;
+            float best=2.24f;
+            Vector3 direction=default;
+            for(int i=0;i<guns.Length;i++)
+            {
+                ref readonly var shot=ref guns[i];
+                if(shot.Shot==0 || (!shot.Flying &&
+                    (shot.Impact==GunCycle.Impact.None || session.Sea.Time-shot.ImpactTime>.42f)))continue;
+                var offset=shot.Position-at;
+                float time=Vector3.Dot(offset,shot.Velocity)/Mathf.Max(1,shot.Velocity.sqrMagnitude);
+                if(time<-.04f || time>.39f)continue;
+                var gap=offset-shot.Velocity*time+Vector3.down*(4.905f*time*time);
+                float rank=gap.sqrMagnitude+time*time*3.7f;
+                if(rank>=best)continue;
+                direction=shot.Velocity.normalized;
+                best=rank;
+            }
+            return direction;
+        }
+
+        void DrawStores(StoreBatch batch,uint broken,int slot=-1)
         {
             uint lost=batch.Refresh(broken);
             if(lost==0) return;
@@ -479,9 +505,16 @@ namespace PirateGame.Gunnery
                 bool cloth=item.kind==StorePlan.Kind.Canvas;
                 var centre=item.at+Vector3.up*((cloth ? .21f : .48f)*item.scale);
                 var at=sea.ToWorld(batch.transform.TransformPoint(centre));
-                ref var effect=ref storeHits[nextStoreHit++%storeHits.Length];
+                var travel=StoreImpact(at,slot);
+                var direction=travel==Vector3.zero ? -Mathf.Sign(item.at.x)*Vector3.right :
+                    batch.transform.InverseTransformDirection(Quaternion.Inverse(sea.Rotation)*travel);
+                int index=nextStoreHit++;
+                ref var splinters=ref spillage[index%spillage.Length];
+                splinters??=new StoreDebris(Node(transform,"Loose fittings"));
+                splinters.Break(batch,slot,item,direction,sea.Time);
+                ref var effect=ref storeHits[index%storeHits.Length];
                 if(!effect) effect=Node(transform,"Scattered stores").gameObject.AddComponent<GunEffects>();
-                effect.Impact(at,Vector3.up*GunCycle.Speed,
+                effect.Impact(at,(travel==Vector3.zero ? Vector3.up : travel)*GunCycle.Speed,
                     cloth ? GunCycle.Impact.Canvas : GunCycle.Impact.Wood,Vector3.up);
             }
         }
@@ -611,7 +644,7 @@ namespace PirateGame.Gunnery
                 }
                 bool fittings=detailRange < (b.near ? 110 : 100);
                 if (b.stores) b.stores.Renderer.forceRenderingOff = !fittings;
-                if(fittings && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores);
+                if(fittings && session.WatchReady(i)) DrawStores(b.stores ? b.stores : b.classicStores,state.BrokenStores,i);
                 if (b.near!=fittings)
                 {
                     foreach (var part in b.details) part.forceRenderingOff=!fittings;
@@ -688,6 +721,7 @@ namespace PirateGame.Gunnery
                 b.planks.Sync(state,session.Range.Timber(i));
             }
             if(session.Playing && session.DeckReady) DrawStores(deckView.ActiveStores,session.Range.JackalHull.BrokenStores);
+            foreach(var piece in spillage)piece?.Draw(session);
             foreach(var hit in storeHits) if(hit) hit.Draw(eyes.transform,sea);
         }
 
@@ -1288,6 +1322,7 @@ namespace PirateGame.Gunnery
         void OnDestroy()
         {
             shadow.Close();
+            foreach(var piece in spillage)piece?.Close();
             foreach(var mount in starter) mount?.tackle?.Close();
             foreach(var mount in guns) mount.tackle.Close();
             foreach(var mount in patrol)

@@ -87,6 +87,9 @@ namespace PirateGame.Gunnery
             return false;
         }
 
+        internal bool DeckBelow(int slot,Vector3 from,out RaycastHit hit) =>
+            ShipTrace(slot,from,Vector3.down,2.06f,0,out hit);
+
         internal bool SparSurface(int slot,Vector3 from,Vector3 direction,out RaycastHit hit) =>
             ShipTrace(slot,from,direction,.56f,0,out hit)
                 && !hull.Contains(hit.collider) && !panels.ContainsKey(hit.collider);
