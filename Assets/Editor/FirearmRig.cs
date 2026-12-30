@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 12;
+    public override uint GetVersion() => 13;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -97,8 +97,21 @@ sealed class FirearmRig : AssetPostprocessor
         float heel=Ramp(23,-26,y)*Ramp(-89,-53,y)*Ramp(55,24,z)*Ramp(-51,-20,z)*Ramp(52,27,Mathf.Abs(x));
         float crest=Ramp(32,8,Mathf.Abs(x))*Ramp(-28,0,z);
         float tip=Ramp(.16f,.7f,skin.x)*Ramp(18,6,Mathf.Abs(x));
-        return PistolThumb(p,skin)+new Vector3(.19f*x*heel,-1.8f*heel+(7.4f-.32f*(y-7))*tip,
+        var fit=PistolThumb(p,skin)+new Vector3(.19f*x*heel,-1.8f*heel+(7.4f-.32f*(y-7))*tip,
             (1+6.7f*crest)*heel-(2.83f+4.52f*Ramp(79,101,z))*tip);
+
+        // The folded pads share a sloping contact plane. Draw each toward
+        // its own centre along that plane, tapering into the knuckle web.
+        // The ring finger also closes around the narrower waist of the grip.
+        var at=p+fit;
+        float web=Ramp(.42f,.54f,skin.w);
+        float u=skin.z-.008f*web;
+        float ring=Ramp(.164f,.205f,u),middle=Ramp(.339f,.377f,u);
+        float h=at.y+.63f*at.z,centre=-39+29*ring+27*middle;
+        float pressure=.215f*(centre-h)*Ramp(.685f,.515f,skin.w)*Ramp(.563f,.501f,u)*Ramp(-.02f,.02f,u);
+        pressure*=Mathf.Lerp(Ramp(-44,-35,h),1,ring)*Mathf.Lerp(1,Ramp(23,13,h),middle);
+        float curl=4.1f*ring*(1-middle)*Ramp(.49f,.37f,skin.w)*Ramp(37,8,Mathf.Abs(at.x));
+        return fit+new Vector3(-.032f*at.x*curl,pressure+.63f*curl,(.63f-.11f*web)*pressure-curl);
     }
 
     // Fit the ready key to the common naval lock, trigger bow and fore-end
