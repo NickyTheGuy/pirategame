@@ -1,0 +1,21 @@
+# Crew motion
+
+Watch a sailor between orders, ideally from one or two paces away. The head should turn first, the shoulders should follow, and the boots should stay put. Give an order or approach an armed lookout during a glance. The player should never have to wait for a gesture to finish.
+
+## Direction and references
+
+The requested changes are a livelier watch, more natural backs and wrists and a rammer that stays with each gun. Keep the existing finger shapes. The references below informed the timing, line of action and weight shifts. All motion is authored in the game.
+
+| Footage | What to watch |
+| --- | --- |
+| [Gun drill on USS Constitution, 1m03s](https://www.youtube.com/watch?v=mQSBxQiLSyQ&t=63s) | The overhead view shows long tools beside the gun. At 1m45s the crew bend their knees and use their hips to take the strain. |
+| [Naval boarding cutlass drills, 8s](https://www.youtube.com/watch?v=5tq3cDDZ4FI&t=8s) | The guard changes through the shoulder and elbow over staggered feet. |
+| [History Hit, Brown Bess, 1m29s](https://www.youtube.com/watch?v=Ho-QCmnNMl8&t=89s) | The trigger elbow comes out and the support arm comes underneath the long gun. |
+| [National Firearms Museum, Queen Anne flintlock, 2m24s](https://www.youtube.com/watch?v=vYUuZ4I65Bs&t=144s) | The presenter looks down and turns the pistol with elbows close to the body. See also 3m51s. |
+| [Holdfast, musket warfare, 8m19s](https://www.youtube.com/watch?v=I1fDUD8qU4g&t=499s) | The upright carry reads well from a distance. |
+| [A Pirate’s Guide, Sea of Thieves flintlock, 1m01s](https://www.youtube.com/watch?v=23k14hKD5fg&t=61s) | A short lift at the side keeps the centre of the view open. |
+| [Master and Commander, gunnery practice, 23s](https://www.youtube.com/watch?v=goW9yUUvhb0&t=23s) | A crewman shifts his attention and releases a brace. At 57s the deck shows several different working attitudes at once. |
+
+## Between orders
+
+Each sailor has a staggered sequence of short looks and longer pauses. A glance can pick a nearby gun or intact barrel on the same deck. A sailor with a weapon in hand can lift and turn it. Waiting gunners can look along their own station. These are local visual choices. They spend no crew time and change no aim, damage or inventory state.

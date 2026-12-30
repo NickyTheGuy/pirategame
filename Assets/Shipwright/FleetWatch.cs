@@ -110,6 +110,12 @@ namespace PirateGame.Shipwright
                 var point=new Vector3(.294f,1.12f+.22f*lift,.365f-.054f*lift);
                 var angle=Quaternion.Euler(-39+20*lift,-12-52*lift,-17-26*lift);
                 var turn=new Vector3(5,-13,0);
+                if(task is TaskAtSea.Ready or TaskAtSea.Walk)
+                {
+                    point+=new Vector3(-.092f,.17f,-.04f)*idlePose.Inspect;
+                    angle*=Quaternion.Euler(-17*idlePose.Inspect,-12*idlePose.Inspect,30*idlePose.Roll);
+                    turn+=new Vector3(idlePose.Lean,idlePose.Turn,-3*idlePose.Weight);
+                }
                 if(cut)
                 {
                     var pose=SwingPose(task,clock);
@@ -135,7 +141,7 @@ namespace PirateGame.Shipwright
                     turn+=new Vector3(-14,18,0)*check;
                 }
                 chest.Turn(turn.x,turn.y,turn.z);
-                neck.Turn(-4,-turn.y*.85f);
+                neck.Turn(-4+idlePose.Nod-idlePose.Lean,idlePose.Look-turn.y*.85f);
                 // Start the hilt at the same anatomical wrist as the returned pistol.
                 if(raise>=1) blade.SetLocalPositionAndRotation(point,angle);
                 else
@@ -154,6 +160,12 @@ namespace PirateGame.Shipwright
                 float drop=kneel*Boarding.KneeDrop;
                 var angle=Quaternion.Euler(Mathf.Lerp(21,-elevation,aim)-kick.rise*18,Mathf.Lerp(-11,0,aim)+kick.roll*3,kick.roll*7);
                 var point=new Vector3(.206f,1.213f+aim*.136f-drop,0)+angle*Vector3.forward*(.363f+.135f*aim-.066f*kick.slide);
+                if(task is TaskAtSea.Ready or TaskAtSea.Walk)
+                {
+                    point+=new Vector3(-.059f,.163f,.032f)*idlePose.Inspect;
+                    angle=Quaternion.Euler(-17*idlePose.Inspect,-38*idlePose.Inspect,0)*angle*
+                        Quaternion.Euler(0,0,32*idlePose.Roll);
+                }
                 stock.SetLocalPositionAndRotation(Vector3.Lerp(belt-Vector3.up*drop,point,raise),
                     Quaternion.Slerp(low,angle,raise));
                 if(changing) ReloadPhase=0;

@@ -97,7 +97,7 @@ namespace PirateGame.Shipwright
 
         // Keep the sword behind the thigh when the knee comes up. The pistol
         // rides on the opposite hip, clear of the lowest bandolier case.
-        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1)
+        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1,WatchIdle idle=default)
         {
             var belt=hips.rotation*beltBind;
             float width=coat ? .254f : .219f;
@@ -131,6 +131,11 @@ namespace PirateGame.Shipwright
             float clearance=(coat ? .275f : .253f)+(bandolier ? .115f : 0);
             var front=frame*new Vector3(.152f,-.10f+.196f*crouch+.004f*breath,clearance+.013f*crouch);
             var low=frame*Quaternion.Euler(-37+17*crouch-1.1f*breath,-80-11*crouch,0);
+            if(AtRest && idle.Inspect>0)
+            {
+                front+=frame*new Vector3(-.025f,.12f,.031f)*idle.Inspect;
+                low*=Quaternion.Euler(13*idle.Inspect,0,21*idle.Roll);
+            }
             var back=across*new Vector3(-.181f,-.411f,coat ? -.226f : -.201f);
             var high=across*Quaternion.Euler(-57,90,88);
             float t=Mathf.SmoothStep(0,1,carry);

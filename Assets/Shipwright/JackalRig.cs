@@ -513,7 +513,7 @@ namespace PirateGame.Shipwright
                 foreach(var sleeve in sleeves) sleeve.Raise(handsUp);
             if(seated>0 && gun) FitStock();
             Gear.Pose(free && Gait.Active,clothes.Worn.ContainsKey("Coat"),Gait.Crouch,sling && sling.Capacity>0,
-                MovingPistol ? 1-transfer : -1);
+                MovingPistol ? 1-transfer : -1,Gait.Idle);
             if(MovingPistol)
             {
                 FitPistol();

@@ -110,8 +110,11 @@ namespace PirateGame.Shipwright
         static float LookAcrossDeck(float time) =>
             21*Ramp(.39f,.94f,Mathf.Sin(.94f*time))-16*Ramp(.49f,.96f,Mathf.Sin(.71f*time-2.3f));
 
-        internal void Sample(Vector3 delta,float dt,float speed,float walk,float lowered,ushort strap,bool jumping=false)
+        internal WatchIdle Idle { get; private set; }
+        internal void Sample(Vector3 delta,float dt,float speed,float walk,float lowered,ushort strap,
+            in WatchIdle attention,bool jumping=false)
         {
+            Idle=attention;
             // The remote sailor's feet already follow the authority. Fold
             // the trailing leg and absorb the landing around that trajectory.
             if(jumping || airborne>0 || settling>0)
@@ -162,6 +165,7 @@ namespace PirateGame.Shipwright
             sampled=false;
             if(!active)
             {
+                Idle=default;
                 if(posed) { left.Release(); right.Release(); posed=false; }
                 return;
             }
@@ -173,7 +177,7 @@ namespace PirateGame.Shipwright
             float idle=1-move;
             // Settle onto the right hip at rest. On the walk the pelvis gets
             // over the planted boot first and stays there through push-off.
-            float settle=idle*(.62f+.38f*Mathf.Sin(time*1.19f)+.32f*Mathf.Sin(time*.79f));
+            float settle=idle*(.32f+.85f*Idle.Weight+.27f*Mathf.Sin(time*1.19f));
             float support=Mathf.Cos(beat-tau*contact*.5f+.26f*easy);
             float weight=move*support*(1+.24f*easy*(1-support*support));
             float forward=Mathf.Cos(beat+.15f)*move*travel.z;
@@ -197,12 +201,12 @@ namespace PirateGame.Shipwright
 
             // The eyes lead a turn. The chest follows a fraction later,
             // independently of which foot happens to be taking the load.
-            float scan=easy*LookAcrossDeck(time);
-            float follow=easy*LookAcrossDeck(time-.18f);
+            float scan=easy*(move*LookAcrossDeck(time)+Idle.Look);
+            float follow=easy*move*LookAcrossDeck(time-.18f);
             float roll=move*Mathf.Sin(beat-.54f-.09f*easy*breath);
             float lean=2+move*(2+13*run)*travel.z+low*29+impact*(2+2*run)+breath*easy*1.4f;
-            lean+=airborne*(7+11*reach)+10*compress;
-            float twist=(15+5*run-5*low)*Mathf.Cos(beat-.42f)*move*travel.z+easy*(6-5*settle)+.21f*follow;
+            lean+=airborne*(7+11*reach)+10*compress+Idle.Lean;
+            float twist=(15+5*run-5*low)*Mathf.Cos(beat-.42f)*move*travel.z+easy*(6-5*settle)+.21f*follow+Idle.Turn;
             float bank=-(3.5f*easy+roll*(5+easy*(3.2f+breath))+1.8f*settle)+.07f*follow;
             float lift=easy*(4.5f+1.7f*move*Mathf.Sin(landing-.8f));
             if(!free)
@@ -222,7 +226,7 @@ namespace PirateGame.Shipwright
             // Brief looks across the deck carry through the walk. The chin
             // stays up between steps and the gaze settles ahead at speed.
             float nod=move*Mathf.Sin(2*beat-1.1f);
-            float pitch=low*7+move*run*5+1.8f*nod-3.5f*easy;
+            float pitch=low*7+move*run*5+1.8f*nod-3.5f*easy+Idle.Nod;
             neck.Set(frame*Quaternion.Euler(pitch+.2f*lean,.55f*scan+.34f*twist,bank*.47f));
             head.Set(frame*Quaternion.Euler(pitch,scan+.12f*twist,-2.4f*easy-1.4f*roll+.11f*scan));
 
