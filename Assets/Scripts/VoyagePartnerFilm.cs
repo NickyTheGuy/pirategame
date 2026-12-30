@@ -184,11 +184,24 @@ namespace PirateGame
                 from=feet+new Vector3(1.54f,.86f,1.81f);
                 at=feet+Vector3.up*(.97f-.52f*crew[2].Pose.Lowered);
             }
+            else if(shot=="PortGlass")
+            {
+                from=feet+new Vector3(-1.44f,1.81f,.61f-.44f*Fade(47,251,frame));
+                at=feet+new Vector3(-.02f,1.49f,.28f);
+                fov=39;
+            }
             else if(shot=="Scope")
             {
                 from=feet+new Vector3(1.34f,1.58f,.48f+.72f*Fade(49,264,frame));
                 at=feet+new Vector3(.05f,1.42f,.27f);
                 fov=40;
+            }
+            else if(shot=="PortWheel")
+            {
+                from=PilotStance+new Vector3(-1.65f,1.61f,.91f-.69f*Fade(65,339,frame));
+                float approach=1-Fade(23,93,frame)+Fade(406,474,frame);
+                at=PilotStance+new Vector3(.34f*approach,1.16f,.26f+.82f*approach);
+                fov=47;
             }
             else if(shot=="Spokes")
             {

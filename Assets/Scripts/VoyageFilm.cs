@@ -174,6 +174,11 @@ namespace PirateGame
                     case "GuardWatchman":
                         yield return VoyageGuardFilm(scene=="GuardWatchman",Shoot);
                         break;
+                    case "PortGlass":
+                        Equip(0);
+                        yield return VoyagePartnerFilm("Scope",Shoot,sentry);
+                        break;
+                    case "PortWheel":
                     case "Spokes":
                         yield return VoyageShipFilm("Wheel",Shoot);
                         break;
@@ -199,7 +204,8 @@ namespace PirateGame
 
         void WriteFilmFrame(string shot,int frame,GunnerFrames film,StreamWriter cast)
         {
-            bool partner=shot is "Edge" or "Cross" or "Point" or "Sidearm" or "Longarm" or "Wound" or "Profile" or "Heel" or "Scope" or "Spokes" or "Strap" or "GuardWatchman";
+            bool partner=shot is "Edge" or "Cross" or "Point" or "Sidearm" or "Longarm" or "Wound" or "Profile" or "Heel"
+                or "Scope" or "PortGlass" or "Spokes" or "PortWheel" or "Strap" or "GuardWatchman";
             bool work=shot is "Surgeon" or "Damage" or "Battery" or "Brace" or "Shelf";
             bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage" or "Axe" or "Hatch";
             if(!partner && !work && !board)
