@@ -57,6 +57,15 @@ namespace PirateGame.Shipwright
             new(-40,0,-4),new(-3,0,-23),new(18,1,-12),
             new(-33,2,-3),new(-9,2,-18),new(12,1,-11),
             new(-40,0,16),new(-19,-3,6),new(-11,-5,16));
+
+        // The two upper fingers enclose the neck. The others splay out
+        // over the glass shoulder, with a thumb opposed to the forefinger.
+        internal static readonly HandShape Rum=new(new(90,-8,-57),new(-30,0,95),Vector3.up,
+            new(-40,0,-6),new(-24,1,1),new(-19,0,-11),
+            new(-44,0,-11),new(-27,0,-1),new(-18,1,-16),
+            new(-42,2,-8),new(-25,2,-2),new(-20,2,-6),
+            new(-32,1,14),new(-20,1,3),new(-18,0,-3),
+            new(-40,-8,0),new(-19,-3,2),new(-21,-3,0));
     }
 
     internal struct HandHold
@@ -88,11 +97,14 @@ namespace PirateGame.Shipwright
         internal static HandHold Sword(Transform grip,bool right)
             => Wrapped(grip.position,grip.rotation*Quaternion.Euler(90,0,0),right);
 
-        internal static HandHold Wrapped(Vector3 point,Quaternion upright,bool right)
+        internal static HandHold Wrapped(Vector3 point,Quaternion upright,bool right,HandShape shape=null)
         {
-            var hold=new HandHold {shape=HandShape.Load};
-            hold.LoadAt(point,upright,right,1,0);
-            return hold;
+            shape??=HandShape.Load;
+            var offset=shape.wrist;
+            var rotation=shape.turn;
+            if(!right) { offset.x=-offset.x; rotation.y=-rotation.y; rotation.z=-rotation.z; }
+            return new HandHold {shape=shape, wrist=point+upright*offset,turn=upright*rotation,
+                load=shape==HandShape.Load ? 1 : 0};
         }
 
         internal void LoadAt(Vector3 centre,Quaternion upright,bool right,float amount,float release)
@@ -114,7 +126,7 @@ namespace PirateGame.Shipwright
         readonly Transform[] bones=new Transform[15];
         readonly Quaternion[] relaxed=new Quaternion[15];
         readonly Quaternion[] open=new Quaternion[15];
-        readonly Quaternion[] pistol,musket,carry,load;
+        readonly Quaternion[] pistol,musket,carry,load,rum;
         bool atRest;
         bool held;
         HandHold last;
@@ -134,6 +146,7 @@ namespace PirateGame.Shipwright
             if(right) carry=Fit(HandShape.Carry,false);
             musket=Fit(right ? HandShape.Musket : HandShape.Support,false);
             load=Fit(HandShape.Load,!right);
+            rum=Fit(HandShape.Rum,!right);
             FitCombat(right);
             Relax();
         }
@@ -190,7 +203,8 @@ namespace PirateGame.Shipwright
                 held=true;
             }
             if(hold.action.form!=Grasp.None) { Articulate(hold); return; }
-            var grip=hold.shape==HandShape.Pistol ? pistol : hold.shape==HandShape.Carry ? carry : musket;
+            var grip=hold.shape==HandShape.Rum ? rum :
+                hold.shape==HandShape.Pistol ? pistol : hold.shape==HandShape.Carry ? carry : musket;
             for(int i=0;i<bones.Length;i++)
             {
                 var turn=grip[i];

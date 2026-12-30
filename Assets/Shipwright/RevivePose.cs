@@ -315,7 +315,7 @@ namespace PirateGame.Shipwright
             if(!camera && pirate && pirate.Motion && pirate.Motion.Treat(t,face,yaw,lean))
             {
                 var neckTurn=angle*Quaternion.AngleAxis(-68*pour,Vector3.up);
-                pirate.Motion.Wrap(false,grip,neckTurn*Vector3.up,neckTurn*Vector3.forward);
+                pirate.Motion.Grip(false,HandHold.Wrapped(grip,neckTurn,false,HandShape.Rum),1);
                 bottle.Show(grip,neckTurn,target,yaw,t);
             }
             else bottle.Show(ThrowHand,HandFrame(-1)*Quaternion.Inverse(mount),target,yaw,t);
