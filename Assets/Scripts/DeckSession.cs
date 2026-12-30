@@ -508,6 +508,7 @@ namespace PirateGame
             if(!solo && (companyTest || moraleTest)) StartCoroutine(CompanyTrial());
             if(moraleTest) StartCoroutine(MoraleTrial());
             if (HasFlag("-boardingTest")) StartCoroutine(BoardingTrial());
+            if (solo && view && Application.isBatchMode && HasFlag("-voyageFilm")) StartCoroutine(VoyageFilm());
             if (pairedBoardingTest)
                 StartCoroutine(PairedBoardingTrial());
             if (solo && HasFlag("-tacticsTest")) StartCoroutine(TacticsChecks());
