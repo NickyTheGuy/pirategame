@@ -204,7 +204,7 @@ namespace PirateGame.Shipwright
             }
             if(!fresh && footSample==serial-1 && support==0 && !nearSpan)
             {
-                if(feetId==6 && feetU<.5f && id is 2 or 3 or 4 or 5)
+                if((feetId==6 && feetU<.5f || feetId==11) && id is 2 or 3 or 4 or 5)
                 {
                     // The launch can interrupt a much older gait at any
                     // phase. Match the boot already accepting body weight
@@ -215,7 +215,7 @@ namespace PirateGame.Shipwright
                     float centre=id switch {2=>.246f,3=>.15f,4=>.096f,_=>.067f};
                     phase=centre+(loaded==left ? .5f : 0)-(ahead+step)/(length*root.lossyScale.y);
                 }
-                else if(feetId is 1 or 6 && id is 7 or SideL)
+                else if((feetId is 1 or 6 || feetId==8 && stepAge<.08f) && id is 7 or SideL)
                     phase=.806f;
             }
             phase=Mathf.Repeat(phase+step/(stride*root.lossyScale.y),1);
@@ -254,6 +254,9 @@ namespace PirateGame.Shipwright
                     u=Mathf.Abs(pivot)/90;
                     return pivot>0 ? Turn : TurnL;
                 }
+                // A low stop has already gathered its trailing foot on
+                // rising. Do not repeat a standing brake over that stance.
+                if(feetId==Lower) stopAge=0;
                 if(stopAge>0 && duck<=.025f)
                 {
                     u=Mathf.Lerp(.682f,1,1-stopAge/.255f);
@@ -390,9 +393,12 @@ namespace PirateGame.Shipwright
             bool change=next!=feetId;
             bool brake=change && next==6 && !moving && feetId is 2 or 3 or 4 or 5 or 7 or SideL or 8 or 9;
             bool creep=change && next==9 && feetId==Lower;
-            bool gather=change && feetId==9 && next==Lower;
-            bool sideStart=change && next is 7 or SideL or 8 && feetId is 1 or 6;
-            bool launch=change && feetId==6 && feetU<.5f && next is 2 or 3 or 4 or 5;
+            bool gather=change && feetId is 9 or Turn or TurnL && next==Lower;
+            bool pace=change && feetId is 2 or 3 or 4 or 5 && next is 2 or 3 or 4 or 5;
+            bool sideStart=change && next is 7 or SideL or 8 &&
+                (feetId is 1 or 6 || feetId==8 && stepAge<.08f);
+            bool launch=change && (feetId==6 && feetU<.5f || feetId==11) && next is 2 or 3 or 4 or 5;
+            bool checkedBack=change && next==34 && health.Staggered;
             bool service=change && next is 60 or 62 or 64 or 66 or LiftChest or StowChest;
             bool cargo=rest!=restingLoad && next is 65 or CarryChest;
             bool off=next==63 && action==TaskAtSea.Walk;
@@ -419,12 +425,37 @@ namespace PirateGame.Shipwright
                 left.finish=right.finish=0;
                 return;
             }
+            if(checkedBack)
+            {
+                // A short stock check is a single backward step. Carry
+                // the right boot through its authored lift while the left
+                // remains on its original plank, then gather the left.
+                float span=Mathf.Clamp(health.Remaining+dt,.16f,.28f);
+                right.departure=right.last;
+                left.departure=left.last;
+                landingAge=right.start=0;
+                right.finish=span*.61f;
+                left.start=span*.635f;
+                left.finish=span*.97f;
+                return;
+            }
             if(!brake && !service && !cargo && !depart && !creep && !gather && !sideStart && !launch)
             {
+                // If the gait changes under a loaded sole, the new clip
+                // starts with no contact flags. Let the boot roll off the
+                // old mark as the new gait catches up to its position.
+                if(pace && Plants is 1 or 2 && landingAge>=Mathf.Max(left.finish,right.finish))
+                {
+                    var held=Plants==1 ? left : right;
+                    held.departure=held.last;
+                    landingAge=0;
+                    left.finish=right.finish=0;
+                    held.start=dt;
+                    held.finish=dt+.061f;
+                }
                 // Transfer the loaded foot into a pivot that arrives before
                 // the last brake step finishes. A new action owns its feet.
-                bool through=feetId is 2 or 3 or 4 or 5 && next is 2 or 3 or 4 or 5 ||
-                    feetId==Lower && next is 1 or 6;
+                bool through=pace || feetId==Lower && next is 1 or 6;
                 if(change && !through && !(feetId==6 && next is Turn or TurnL))
                     left.finish=right.finish=0;
                 return;
@@ -452,7 +483,7 @@ namespace PirateGame.Shipwright
             {
                 // Keep the loaded foot in the deck frame as jog, run
                 // and sprint can all arrive during the same short blend.
-                first.finish=0;
+                first.finish=feetId==11 ? .091f : 0;
                 second.start=Mathf.Clamp(.159f*dt/Mathf.Max(.001f,step),.026f,.091f);
                 second.finish=second.start+.063f;
             }
@@ -539,10 +570,8 @@ namespace PirateGame.Shipwright
             float high=4*swing*(1-swing)*.113f*(1-settle);
             var strideAt=along*(catchStep*(lead ? 1-settle : 1))+root.right*(leg.side*span);
             var face=StandOn(up,root.forward+leg.side*.125f*root.right);
-            float extra=airborne ? Mathf.Max(0,Clearance(leg,target-root.position,turn,scale,up)) :
-                .074f*Ramp(.756f,.72f,p);
-            float floor=previousFeet.y is >0 and <.094f && !airborne ? previousFeet.y : 0;
-            strideAt+=up*(high+.0015f+extra-floor-Clearance(leg,strideAt,face,scale,up));
+            float extra=airborne ? Mathf.Max(0,Clearance(leg,target-root.position,turn,scale,up)) : 0;
+            strideAt+=up*(high+.0015f+extra-Clearance(leg,strideAt,face,scale,up));
             target=Vector3.Lerp(target,root.position+strideAt,amount);
             turn=Quaternion.Slerp(turn,face,amount);
             down=!airborne && p>=.752f && (foot<=.341f || lead && settle>.982f);
@@ -569,7 +598,18 @@ namespace PirateGame.Shipwright
             var tangent=root.TransformDirection(directionNow);
             float need=0;
             bool flight=id==11 && airborne;
-            bool catching=id==11 && split>.001f && support==0 && !nearSpan && !ladder;
+            bool catching=id==11 && support==0 && !nearSpan && !ladder;
+            // Cannon impact already supplies the deck-relative shove. Let
+            // the body leave the planks through that short ballistic arc.
+            // The first boot takes weight as the rendered root catches up.
+            float toss=0;
+            if(id==34 && health.Disabled && !health.Staggered && !nearSpan && !ladder)
+            {
+                float t=progress*1.29f;
+                float u=Mathf.Clamp01(t/(CharacterHealth.ThrowSeconds+.036f));
+                toss=.159f*4*u*(1-u);
+                hips.position+=up*toss;
+            }
             var floorAt=root.position;
             if(catching && !flight && previousFeet.y is >0 and <.094f) floorAt-=up*previousFeet.y;
             bool atGun=cannon.Side!=0 && id is 55 or 56 or 57 or LoadL or RamL or HeaveL;
@@ -642,7 +682,11 @@ namespace PirateGame.Shipwright
                     int i=Mathf.Clamp(Mathf.FloorToInt(frame),0,timing.Length-1);
                     down=(timing[i]&timing[Mathf.Min(i+1,timing.Length-1)]&flag)!=0;
                 }
-                if(catching) CatchStride(leg,progress,up,tangent,scale,ref target,ref turn,ref down);
+                if(catching)
+                {
+                    CatchStride(leg,progress,up,tangent,scale,ref target,ref turn,ref down);
+                    if(!flight) target+=floorAt-root.position+up*(.074f*Ramp(.756f,.72f,progress));
+                }
                 if(atGun) BatteryFoot(leg,up,scale,ref target,ref turn,ref down);
                 if(restingLoad)
                     ServiceStep(leg,up,scale,0,Vector3.zero,Quaternion.identity,ref target,ref turn,ref down);
@@ -659,8 +703,21 @@ namespace PirateGame.Shipwright
                         ref target,ref turn,ref down,Vector3.ProjectOnPlane(start,up));
                 }
                 Land(leg,up,scale,ref target,ref turn,ref down);
+                // Breathing and changes of knee height do not require a
+                // fresh boot placement if the existing stance still fits.
+                if(id is 1 or Lower && !moving && !fresh && footSample==serial-1 &&
+                    !nearSpan && support==0 && landingAge>=leg.finish)
+                {
+                    var old=leg.last.GetTransformedBy(deck);
+                    if((target-old.position).sqrMagnitude<.126f*.126f &&
+                        Mathf.Abs(Clearance(leg,old.position-root.position,old.rotation,scale,up))<.007f)
+                    {
+                        target=old.position;
+                        turn=old.rotation;
+                    }
+                }
                 bool handoff=id is 2 or 3 or 4 or 5 && leg.finish>0 && landingAge<=leg.start;
-                if(mix<.8f && !handoff || flight) down=false;
+                if(mix<.8f && !handoff || flight || toss>.0001f) down=false;
                 if(stairs && !onLadder && support==0 && !flight)
                 {
                     var local=Quaternion.Inverse(deck.rotation)*(target-deck.position);
@@ -692,6 +749,21 @@ namespace PirateGame.Shipwright
                 else if(!stairs && !flight)
                 {
                     float height=Clearance(leg,target-floorAt,turn,scale,up);
+                    // An unweighted sprint boot must clear the planks
+                    // before swinging ahead. Drop the heel only as its
+                    // deck-relative speed comes down for the next plant.
+                    if(!down && (previous&flag)==0 && id is 2 or 3 or 4 or 5 or 6 or 7 or SideL or 8 or 9 &&
+                        footSample==serial-1 && support==0 && dt>.0001f)
+                    {
+                        var movement=target-deck.position-deck.rotation*leg.last.position;
+                        var rate=Vector3.ProjectOnPlane(movement,up).magnitude/dt;
+                        float liftOff=.041f*Ramp(.46f,5.92f,rate);
+                        if(liftOff>height)
+                        {
+                            target+=up*(liftOff-height);
+                            height=liftOff;
+                        }
+                    }
                     float lift=.0015f-height;
                     if(lift>0 || down && lift>-.033f) target+=up*lift;
                     if(down && lift<=-.033f) down=false;
@@ -722,8 +794,8 @@ namespace PirateGame.Shipwright
                     }
                 }
                 bool loadRelease=id is 65 or CarryChest && !restingLoad;
-                bool toeOff=id is 2 or 3 or 4 or 5 or 6 or 7 or SideL or 8 or 9 &&
-                    Clearance(leg,target-root.position,turn,scale,up)<.014f;
+                bool toeOff=(id is 2 or 3 or 4 or 5 or 6 or 7 or SideL or 8 or 9 || catching && !flight) &&
+                    Clearance(leg,target-floorAt,turn,scale,up)<.014f;
                 float release=loadRelease ? .032f : .019f;
                 if(!down && (previous&flag)!=0 && (loadRelease || toeOff) &&
                     landingAge>=leg.finish && footSample==serial-1 && !nearSpan && support==0 &&
