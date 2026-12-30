@@ -45,7 +45,7 @@ namespace PirateGame.Gunnery
 
         bool Compatible(Mesh mesh,MeshRenderer part)
         {
-            if(!mesh || !mesh.isReadable || mesh.vertexCount>65535 || mesh.vertexCount==0 ||
+            if(!mesh || !mesh.isReadable || (mesh.vertexCount>65535 && !SystemInfo.supports32bitsIndexBuffer) || mesh.vertexCount==0 ||
                 mesh.vertexBufferCount!=1 || mesh.GetVertexBufferStride(0)!=48)return false;
             mesh.GetVertexAttributes(format);
             if(format.Count!=Layout.Length)return false;
@@ -59,7 +59,8 @@ namespace PirateGame.Gunnery
         }
 
         // Keep the exact local frame. Never bake or re-normalize a position,
-        // normal, UV or tangent. Each batch still fits 16-bit indices.
+        // normal, UV or tangent. A large ship can share a single draw per
+        // paint across several fittings, even past the 16-bit vertex limit.
         void Assemble(List<MeshRenderer> group,List<Renderer> details)
         {
             int start=0;
@@ -73,7 +74,8 @@ namespace PirateGame.Gunnery
                     var t=part.transform;
                     var mesh=t.GetComponent<MeshFilter>().sharedMesh;
                     if(!t.localPosition.Equals(source.localPosition) || !t.localRotation.Equals(source.localRotation) ||
-                        !t.localScale.Equals(source.localScale) || vertices+mesh.vertexCount>65535)break;
+                        !t.localScale.Equals(source.localScale) ||
+                        (vertices+mesh.vertexCount>65535 && !SystemInfo.supports32bitsIndexBuffer))break;
                     parts.Add(mesh);
                     vertices+=mesh.vertexCount;
                     part.GetSharedMaterials(paints);
@@ -151,9 +153,11 @@ namespace PirateGame.Gunnery
             {
                 var output=write[0];
                 output.SetVertexBufferParams(vertices,Layout);
-                output.SetIndexBufferParams(total,IndexFormat.UInt16);
+                bool wide=vertices>65535;
+                output.SetIndexBufferParams(total,wide ? IndexFormat.UInt32 : IndexFormat.UInt16);
                 var points=output.GetVertexData<byte>();
-                var indices=output.GetIndexData<ushort>();
+                var small=wide ? default : output.GetIndexData<ushort>();
+                var large=wide ? output.GetIndexData<int>() : default;
                 int vertex=0,offset=0,slot=0;
                 for(int i=0;i<inputs.Length;i++)
                 {
@@ -164,9 +168,18 @@ namespace PirateGame.Gunnery
                     for(int j=0;j<input.subMeshCount;j++)
                     {
                         int key=slots[slot++], count=input.GetSubMesh(j).indexCount;
-                        var section=indices.GetSubArray(offsets[key],count);
-                        input.GetIndices(section,j);
-                        for(int k=0;k<count;k++)section[k]=(ushort)(section[k]+vertex);
+                        if(wide)
+                        {
+                            var section=large.GetSubArray(offsets[key],count);
+                            input.GetIndices(section,j);
+                            for(int k=0;k<count;k++)section[k]+=vertex;
+                        }
+                        else
+                        {
+                            var section=small.GetSubArray(offsets[key],count);
+                            input.GetIndices(section,j);
+                            for(int k=0;k<count;k++)section[k]=(ushort)(section[k]+vertex);
+                        }
                         offsets[key]+=count;
                     }
                     vertex+=input.vertexCount;
