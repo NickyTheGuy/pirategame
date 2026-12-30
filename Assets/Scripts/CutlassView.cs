@@ -110,6 +110,13 @@ namespace PirateGame
             }
 
             if(cutting || Contact.Defending) MeetContact(false);
+            if(!firstPerson && sailor.Wardrobe.Motion)
+            {
+                float free=Contact.Fresh ? 0 : 1-Contact.Weight;
+                if(cutting) free*=1-.82f*Ease(age,.085f,DeckSession.CutContact)*
+                    (1-Ease(age,DeckSession.CutContact,DeckSession.CutContact+.126f));
+                sailor.Wardrobe.Motion.GuardInCompany(root,edgeBase,edgeTip,free,cutting,Contact);
+            }
             FitSwordArm(width,backhand,active,brace,sweep,.055f);
         }
 
@@ -128,6 +135,7 @@ namespace PirateGame
             {
                 var hold=sailor.Wardrobe.BladeHold(root,true,Shipwright.Grasp.Edge,
                     .28f+.72f*Mathf.Max(guardWeight,Mathf.Max(brace,active*4*sweep*(1-sweep))));
+                if(sailor.Wardrobe.Motion) sailor.Wardrobe.Motion.TurnGrip(root,ref hold);
                 sailor.WeaponArm(true,hold);
                 return;
             }
