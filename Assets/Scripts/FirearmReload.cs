@@ -262,6 +262,13 @@ namespace PirateGame
                 // observer sees the entire action, including the butt.
                 mouth+=longArm ? new Vector3(-.019f,.043f,-.083f) : new Vector3(.02f,-.047f,-.041f);
                 lockPos.y-=.075f;
+                if(!longArm)
+                {
+                    // Hold the pistol farther out, canted away from the
+                    // wrist. Keep the muzzle still while the rod turns.
+                    high=Quaternion.Euler(19+18*open,-1.65f+2.45f*open,6.5f-6.8f*open)*high;
+                    mouth+=new Vector3(-.004f,.032f+.027f*open,.030f+.013f*open);
+                }
             }
             var tilt=Quaternion.FromToRotation(low*Vector3.forward,high*Vector3.forward);
             var lean=Quaternion.Slerp(Quaternion.identity,tilt,up)*low;
