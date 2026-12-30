@@ -193,8 +193,9 @@ namespace PirateGame
                         yield return VoyagePartnerFilm(scene,Shoot,sentry);
                         break;
                     case "Splinter":
+                    case "SplinterPort":
                         Equip(0);
-                        yield return VoyageInjuryFilm(Shoot);
+                        yield return VoyageInjuryFilm(Shoot,scene=="SplinterPort");
                         break;
                     case "GuardGun":
                     case "GuardWatchman":
@@ -240,7 +241,7 @@ namespace PirateGame
         {
             bool partner=shot is "Edge" or "Cross" or "Point" or "Sidearm" or "Longarm" or "Wound" or "Profile" or "Heel"
                 or "Scope" or "PortGlass" or "PortPistol" or "PortRifle" or "Spokes" or "PortWheel" or "Strap" or "GuardWatchman";
-            bool work=shot is "Splinter" or "Surgeon" or "Damage" or "Battery" or "Breech" or "Heave" or "Cheeks"
+            bool work=shot is "Splinter" or "SplinterPort" or "Surgeon" or "Damage" or "Battery" or "Breech" or "Heave" or "Cheeks"
                 or "Brace" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore" or "Bunk" or "Rouse"
                 or "Locker" or "Bay" or "Rings" or "Cradle" or "Caulk" or "Roll";
             bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage" or "Axe" or "Hatch"
@@ -263,7 +264,7 @@ namespace PirateGame
             try
             {
                 if(visible) grip.gameObject.SetActive(false);
-                if(shot=="Splinter") InjuryCamera(frame);
+                if(shot is "Splinter" or "SplinterPort") InjuryCamera(frame,shot=="SplinterPort");
                 else if(partner) FilmPartnerCamera(shot,frame);
                 else if(work) FilmWorkCamera(shot,frame);
                 else FilmBoardCamera(shot,frame);
