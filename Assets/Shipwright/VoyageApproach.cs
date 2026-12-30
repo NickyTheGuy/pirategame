@@ -6,6 +6,32 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        // Two riflemen can reach one guard a beat apart. If a heel is
+        // already coming in from the exposed flank, keep the second
+        // stroke within reach of both the blade and the shoulder.
+        bool CrossedGuard(PirateModel source,PirateModel defender)
+        {
+            var guns=GetComponent<GunView>();
+            if(!guns) return false;
+            var hands=Range.Watch[fight.Ship];
+            var target=defender.Root;
+            for(int i=0;i<hands.Length;i++)
+            {
+                ref var hand=ref hands[i];
+                if(hand.Action!=TaskAtSea.ButtStrike || hand.Health.Disabled) continue;
+                float age=SailingSnapshot.Seconds-hand.ActionStart;
+                if(age<.2f || age>ContactTime(hand.Action)+.025f) continue;
+                var other=guns.WatchModel(fight.Ship,i);
+                if(other==source || !other?.Root || !other.MusketDrawn) continue;
+                var to=target.position-other.Root.position;
+                var local=Quaternion.Inverse(other.Root.rotation)*to;
+                if(local.z<.5f || local.z>PatrolRange.StockReach+.05f ||
+                    Mathf.Abs(local.x)>.31f || Mathf.Abs(local.y)>.5f) continue;
+                if(Vector3.Dot(-to,target.forward)<.5f*to.magnitude) return true;
+            }
+            return false;
+        }
+
         // Use visible opponents on the line of the stroke on every peer.
         // Neither a hit result nor the authority's private target is read
         // here. A short step out of the lane still leaves the swing empty.
@@ -42,6 +68,20 @@ namespace PirateGame
                     var meet=other.Root.position+up*1.45f+
                         (navy ? line*(point || stock ? .55f : .4f) : other.Root.forward*.45f);
                     at=BetweenBlades(source,other,meet);
+                    if(stock && navy && CrossedGuard(source,other))
+                    {
+                        var shoulder=feet+ContactPlace(stroke,feet-origin.position,drop);
+                        at=Vector3.MoveTowards(shoulder,at,.12f);
+                    }
+                    return;
+                }
+                if(stock)
+                {
+                    // The heel meets the shoulder in the Jackal frame.
+                    // The prize deck can roll under the striker. Using
+                    // its tilted up vector here also moves the heel
+                    // along the stroke just before the confirmed hit.
+                    at=feet+ContactPlace(stroke,feet-origin.position,drop);
                     return;
                 }
                 var entry=ContactPlace(stroke,local,drop,Vector3.forward);
