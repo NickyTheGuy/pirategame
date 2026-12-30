@@ -47,6 +47,12 @@ namespace PirateGame.Shipwright
                     weights[i]=new BoneWeight { boneIndex0=weights[i].boneIndex0,weight0=1 };
             mesh.boneWeights=weights;
             var kept=new System.Collections.Generic.List<int>();
+            // Player.fbx places the sleeve on tile (2,1) of the hide
+            // material. Put that fabric with the cuff on this copy only,
+            // leaving its edging, buttons and the hand skin on their maps.
+            var uv=mesh.uv;
+            var cloth=new System.Collections.Generic.List<int>();
+            var cuff=new bool[uv.Length];
             for(int i=0;i<mesh.subMeshCount;i++)
             {
                 kept.Clear();
@@ -54,12 +60,30 @@ namespace PirateGame.Shipwright
                 for(int j=0;j<triangles.Length;j+=3)
                 {
                     if(!Sleeve(triangles[j]) || !Sleeve(triangles[j+1]) || !Sleeve(triangles[j+2])) continue;
-                    kept.Add(triangles[j]);
-                    kept.Add(triangles[j+1]);
-                    kept.Add(triangles[j+2]);
+                    var tile=uv[triangles[j]];
+                    bool linen=i==0 && tile.x>=.5f && tile.x<.75f && tile.y>=.25f && tile.y<.5f;
+                    var dst=linen ? cloth : kept;
+                    dst.Add(triangles[j]);
+                    dst.Add(triangles[j+1]);
+                    dst.Add(triangles[j+2]);
+                }
+                if(i==2)
+                {
+                    foreach(int v in kept) cuff[v]=true;
+                    kept.AddRange(cloth);
                 }
                 mesh.SetTriangles(kept,i,false);
             }
+            // The turnback is a strip on 24 spokes. Fold each successive
+            // quarter onto the same panel so the two ends also meet.
+            for(int v=0;v<uv.Length;v++)
+                if(cuff[v] && Mathf.Repeat(uv[v].x,1)>.75f)
+                {
+                    int spoke=Mathf.RoundToInt((Mathf.Repeat(uv[v].x,1)-.759f)*24/.232f);
+                    uv[v].x=.759f+.232f*Mathf.PingPong(spoke/6f,1);
+                }
+            foreach(int v in cloth) if(uv[v].x>=.5f) uv[v]-=new Vector2(.5f,.25f);
+            mesh.uv=uv;
             mesh.UploadMeshData(true);
             body.sharedMesh=mesh;
             return mesh;
