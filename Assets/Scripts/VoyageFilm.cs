@@ -54,9 +54,10 @@ namespace PirateGame
             using(var film=new GunnerFrames())
             using(var csv=new StreamWriter("PG-Test-film.csv"))
             using(var cast=new StreamWriter("PG-Test-players.csv"))
+            using(var space=new FilmSpace(this))
             {
-                csv.WriteLine("revision,frame,sea,x,y,z,yaw,pitch,hand,shots,swings,thrust,remaining,guard,stock,hp,opponent,stage,boardingClock,x2,y2,z2,yaw2,crouch2,gun,helm,leaks,bucket,water,cargo,aid,hand2,shots2,swings2,thrust2,remaining2,guard2,stock2,aid2");
-                cast.WriteLine("frame,side,index,role,action,take,age,hp,reaction,reactionLeft,x,y,z,yaw,u,v,depth");
+                csv.WriteLine("revision,frame,sea,x,y,z,yaw,pitch,hand,shots,swings,thrust,remaining,guard,stock,hp,opponent,stage,boardingClock,x2,y2,z2,yaw2,crouch2,gun,helm,leaks,bucket,water,cargo,aid,hand2,shots2,swings2,thrust2,remaining2,guard2,stock2,aid2,authority");
+                cast.WriteLine("frame,side,index,role,action,take,age,hp,reaction,reactionLeft,x,y,z,yaw,u,v,depth,authorityAge");
                 int n=0;
                 IEnumerator Shoot(int count,Action<int> input,int settle=60,Func<bool> finished=null)
                 {
@@ -70,7 +71,8 @@ namespace PirateGame
                         crew.TryGetValue(2,out var mate);
                         csv.Write(FormattableString.Invariant($"{revision},{n++},{Sea.Time:F4},{p.x:F4},{p.y:F4},{p.z:F4},{command.Yaw:F3},{pitch:F3},{InHand},{me.Shots},{me.Thrusts},{w.Thrust:F4},{w.Remaining:F4},{w.Guarding},{w.Stock},{me.Health.HP},{Range.Practice?[0].Health.HP},{fight.Stage},{fight.Clock:F4}"));
                         csv.Write(FormattableString.Invariant($",{mate?.Pose.Feet.x:F4},{mate?.Pose.Feet.y:F4},{mate?.Pose.Feet.z:F4},{mate?.Pose.Yaw:F3},{mate?.Pose.Lowered:F4},{LocalGun},{Piloting},{Hull.Leaks},{LocalStroke:F4},{Hull.Water:F3},{Carrying},{me.Aid.Seconds:F4}"));
-                        csv.WriteLine(FormattableString.Invariant($",{mate?.Weapon.Kind},{mate?.Shots},{mate?.Thrusts},{mate?.Weapon.Thrust:F4},{mate?.Weapon.Remaining:F4},{mate?.Weapon.Guarding},{mate?.Weapon.Stock},{mate?.Aid.Seconds:F4}"));
+                        csv.WriteLine(FormattableString.Invariant($",{mate?.Weapon.Kind},{mate?.Shots},{mate?.Thrusts},{mate?.Weapon.Thrust:F4},{mate?.Weapon.Remaining:F4},{mate?.Weapon.Guarding},{mate?.Weapon.Stock},{mate?.Aid.Seconds:F4},{sailing.Ship.Seconds:F5}"));
+                        space.Sample(n-1);
                         WriteFilmFrame(scene,n-1,film,cast);
                         if(finished?.Invoke()==true) break;
                     }
@@ -214,7 +216,7 @@ namespace PirateGame
             {
                 var uv=eyes.WorldToViewportPoint(p+Vector3.up*1.1f);
                 string cause=reaction.Active ? reaction.Cause.ToString() : "";
-                cast.WriteLine(FormattableString.Invariant($"{frame},{side},{i},{role},{action},{take},{Sea.Time-start:F4},{hp},{cause},{reaction.Remaining:F3},{p.x:F3},{p.y:F3},{p.z:F3},{yaw:F1},{uv.x:F4},{uv.y:F4},{uv.z:F3}"));
+                cast.WriteLine(FormattableString.Invariant($"{frame},{side},{i},{role},{action},{take},{Sea.Time-start:F4},{hp},{cause},{reaction.Remaining:F3},{p.x:F3},{p.y:F3},{p.z:F3},{yaw:F1},{uv.x:F4},{uv.y:F4},{uv.z:F3},{sailing.Ship.Seconds-start:F5}"));
             }
             for(int i=0;i<Watch.Poses.Length;i++)
             {

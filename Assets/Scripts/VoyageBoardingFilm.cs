@@ -196,8 +196,9 @@ namespace PirateGame
                 float close=Fade(84,199,frame);
                 float enter=Fade(674,817,frame);
                 float engage=Fade(809,941,frame);
+                float lift=Fade(505,612,frame)-Fade(864,933,frame);
                 from=centre+new Vector3(-1.18f+.68f*close+.82f*enter-1.06f*engage,
-                    2.79f-1.22f*close+.38f*enter+.61f*engage,-3.42f+1.16f*close-.43f*enter);
+                    3.05f-.86f*close+.22f*enter+.47f*engage+1.14f*lift,-3.42f+1.16f*close-.43f*enter);
                 at=centre+new Vector3(.26f,.98f,.04f);
                 fov=56;
             }
