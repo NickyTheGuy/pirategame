@@ -99,6 +99,25 @@ namespace PirateGame
 
         bool NeededBelow(int i) => Hull.Inflow>0 || Hull.Water>0 && Watch.AssignedToRepairs(i);
 
+        // A porter can pull a case out of the opposite column. Do not send
+        // the next pair of boots down the same .7 m stair until there is a
+        // clear lane back out. The bridge and both aisles remain in use.
+        bool LoadingAcrossStairs(int i)
+        {
+            float side=LaneOffset(i)*fight.Side;
+            for(int j=0;j<trips.Length;j++)
+            {
+                if(i==j || Watch.Poses[j].Recruit==0 || Watch.Poses[j].Health.Disabled) continue;
+                ref var other=ref trips[j];
+                if(!(other.Goal==Stop.Prize || other.Returning && other.Goal==Stop.Bottom)) continue;
+                var crate=other.Goal==Stop.Prize ? cargo.Find(other.Prize) : cargo.Load(CrewWatch.Id(j));
+                if(crate==null) continue;
+                float column=fight.Hold.Station.x+PrizeHold.Berth(crate.Data.Source).x;
+                if(column*Mathf.Sign(side)>-.18f) return true;
+            }
+            return false;
+        }
+
         // The two rings and the corner battens are different distances from
         // the boots. Approach the nearest clear face of the object, never
         // its centre. The far side is useful behind a mast or the hatch.
@@ -377,6 +396,7 @@ namespace PirateGame
                 TurnHome(i);
             }
             if(ShiftFreight(i,ref trip,dt)) return;
+            if(trip.Goal==Stop.Bottom && !trip.Returning && LoadingAcrossStairs(i)) return;
             if(passage!=null && advance[i]>=1 && trip.Goal is Stop.Gate or Stop.Entry)
             {
                 var here=crossing.There(p.Feet);
