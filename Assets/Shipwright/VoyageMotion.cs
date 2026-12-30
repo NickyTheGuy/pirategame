@@ -18,7 +18,9 @@ namespace PirateGame.Shipwright
         internal const int DodgeL=78,DodgeB=79;
         internal const int FlinchL=80,WoundL=81,PlankL=82;
         internal const int LoadL=83,RamL=84,HeaveL=85;
-        static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L","15L","15B","31L","33L","42L","55L","56L","57L"};
+        internal const int LiftChest=86,CarryChest=87,StowChest=88;
+        static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L","15L","15B",
+            "31L","33L","42L","55L","56L","57L","64S","65S","66S"};
         static byte[][] contacts;
         static AnimationClip[] clips;
         static bool read;
@@ -116,7 +118,7 @@ namespace PirateGame.Shipwright
         // The undecided sailor still cradles the long arm at rest, as in the
         // original strapped kit. A stop or a turn is not a request to sling it.
         internal bool FreeCarry=>action is TaskAtSea.Walk or TaskAtSea.Ready &&
-            drawnOn!=requested && Id is not (38 or 39 or >=58 and <=70);
+            drawnOn!=requested && Id is not (38 or 39 or >=58 and <=70 or LiftChest or CarryChest or StowChest);
         internal int Footwork=>feetId;
         internal int LastSample {get; private set;}=-1;
 
@@ -236,6 +238,10 @@ namespace PirateGame.Shipwright
             StepOnDeck();
             layer=0;
             int id=Select(out float u);
+            // The chest has a narrower cradle. Keep the same task clock
+            // and choose the corresponding 02U fit before sampling plants.
+            if(little && id is >=64 and <=66 && clips[LiftChest+(id-64)])
+                id=LiftChest+(id-64);
             if(id==0 || !clips[id])
             {
                 Release();

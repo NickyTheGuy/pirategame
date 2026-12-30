@@ -207,6 +207,11 @@ namespace PirateGame.Gunnery
             p+=right*(Vector3.Dot(plant-p,right)*turnIn);
             p.y=Mathf.Lerp(post.y,Stance.y,Step);
             p=Vector3.Lerp(p,post,home);
+            // Close the last handspan inside the running lines only after
+            // passing the axle. Use the same foot position for clearance,
+            // the visible watch and the server's hit and traffic checks.
+            float stepIn=.078f*(Ease(1.47f,1.94f)-Ease(5.96f,6.30f))+.074f*Push;
+            p+=Facing*Vector3.forward*stepIn;
             // Take the weight off the palms before the barrel swings back to aim.
             float release=Ease(7.76f,7.91f)-Ease(7.92f,8);
             return p-PushForward*(.168f*release);

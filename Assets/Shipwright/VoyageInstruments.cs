@@ -166,13 +166,14 @@ namespace PirateGame.Shipwright
             head.rotation=Quaternion.Slerp(Quaternion.identity,share,.4f)*head.rotation;
             // Right pupil measured on the 02U face before crew scaling.
             var eye=head.position+sight*(new Vector3(.032f,.107f,.09128f)*root.lossyScale.y);
-            var rest=root.position+root.rotation*new Vector3(.254f,.92f,.306f);
-            var point=Vector3.Lerp(rest,eye+sight*Vector3.forward*(SpyglassModel.EyeOffset+.016f),lift);
-            point+=root.rotation*new Vector3(.052f,.03f,.137f)*(4*lift*(1-lift));
+            var rest=root.position+root.rotation*new Vector3(.252f,1.046f,.302f);
+            // Leave room for the bridge of the nose at the inner rim.
+            var point=Vector3.Lerp(rest,eye+sight*new Vector3(.002f,0,SpyglassModel.EyeOffset+.039f),lift);
+            point+=root.rotation*new Vector3(.046f,.03f,.087f)*(4*lift*(1-lift));
             var tube=Quaternion.Slerp(root.rotation*Quaternion.Euler(22,-16,5),sight,lift);
             glass.SetPositionAndRotation(point,tube);
             var aim=tube*Vector3.forward;
-            Wrap(true,point,aim,-(tube*Vector3.right),Ramp(0,.147f,glassLift));
+            Wrap(true,point,aim,tube*(-Vector3.right-Vector3.up*.9f),Ramp(0,.147f,glassLift));
             Wrap(false,point+aim*.115f,aim,tube*Vector3.up,Ramp(.28f,.70f,glassLift),.13f);
         }
     }
