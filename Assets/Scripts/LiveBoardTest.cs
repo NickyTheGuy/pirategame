@@ -142,6 +142,65 @@ namespace PirateGame
             return checkedPaths;
         }
 
+        // Recreate the S6 run 6 crowd at surrender. The log recorded rolling
+        // home-space positions. These are their rounded prize-deck equivalents.
+        // Only the initial pose is staged. The normal watch moves every hire.
+        void RescueCluster(Sailor me)
+        {
+            const int doctor=18, neighbour=11;
+            Verify(solo && fight.Commission==16 && fight.Stage==Phase.Storm &&
+                Watch.Poses.Length==19 && Living()==19,"matched S6 rescue party");
+            UpdateCrossing(); // The plank landed at the end of the previous tick.
+            void Place(int i,float x,float z)
+            {
+                var at=new Vector3(x,0,z);
+                Verify(fight.OpenDeck(at) && BoardingParty(i),"S6 rescue berth "+i);
+                Watch.Poses[i].Feet=crossing.Here(at);
+                advance[i]=1;
+            }
+            Place(0,-.25f,-4.27f);   Place(1,-4.64f,-2.39f);  Place(3,-1.83f,-1.34f);
+            Place(4,-2.55f,-3.64f);  Place(5,-1.51f,-3.28f);  Place(7,-.78f,-3.32f);
+            Place(8,-3.16f,-3.32f);  Place(10,-1.91f,-3.86f); Place(neighbour,-3.05f,-2.66f);
+            Place(14,-3.14f,-4f);    Place(15,-1.19f,-3.86f); Place(16,-2.46f,-2.97f);
+            Place(17,-2.55f,-1.10f); Place(doctor,-3.598f,-2.277f);
+            EndBoardingFight(true);
+
+            me.Pose.Feet=crossing.Here(new Vector3(-1.221f,0,-3.96f));
+            var head=crossing.Here(new Vector3(-1.708f,0,-2.919f));
+            me.Pose.Yaw=Bearing(head-me.Pose.Feet)+36; // fall to port
+            me.Health.Damage(CharacterHealth.Maximum,Quaternion.Euler(0,me.Pose.Yaw,0)*Vector3.forward);
+            ReleaseSailor(LocalId,me);
+            var patient=new Casualty(this,LocalId,me.Pose.Feet,me.Pose.Yaw,me.Health);
+            var from=Watch.Poses[doctor].Feet;
+            var next=Vector3.MoveTowards(from,patient.Head,3.35f*TrialStep);
+            Verify(crossing.Away(patient.Feet) && (patient.Head-head).magnitude<.05f &&
+                CharacterBody.Blocks(from,next,Watch.Poses[neighbour].Feet,CharacterBody.Spacing+.02f) &&
+                Blocked(CrewWatch.Id(doctor),from,next),"hire 11 blocks the physician's first stride");
+
+            int bottle=Chest.RumInHold();
+            Verify(bottle>=0,"rum in hold");
+            int stock=Chest[bottle].Count;
+            var previous=crossing.There(from);
+            float peak=0, treatment=0;
+            int ticks=0;
+            while(me.Health.Dead && ticks<900)
+            {
+                Simulate(TrialStep);
+                ticks++;
+                var p=Watch.Poses[doctor];
+                var here=crossing.There(p.Feet);
+                peak=Mathf.Max(peak,(here-previous).magnitude);
+                previous=here;
+                if(p.Aid.Target==LocalId) treatment=Mathf.Max(treatment,p.Aid.Seconds);
+                if(ticks==1 || ticks%120==0 || ticks==900 || !me.Health.Dead)
+                    Debug.Log($"PG-Test rescue cluster S6 t{ticks} doctor {here:F3} hire11 {crossing.There(Watch.Poses[neighbour].Feet):F3} peak {peak:F4} aid {treatment:F2} hp {me.Health.HP} rum {stock}->{Chest[bottle].Count}");
+            }
+            Verify(me.Health.HP==50 && Chest[bottle].Count==stock-1,"physician revived captain with one bottle");
+            Verify(treatment>=Treatment.Duration-.03f && peak<=3.35f*DeckLayout.SprintFactor*TrialStep+.001f,
+                "continuous rescue walk and full treatment");
+            Debug.Log("PG-Test rescue cluster passed");
+        }
+
         IEnumerator LiveBoardTest()
         {
             yield return new WaitForSecondsRealtime(1);
@@ -154,12 +213,16 @@ namespace PirateGame
             int only=tierArg>=0 && tierArg+1<args.Length && int.TryParse(args[tierArg+1],out int selection) ? selection : 0;
             int total=0, routesChecked=0, staged=0;
             bool rescueBoard=HasFlag("-rescueBoard");
+            bool cluster=HasFlag("-rescueCluster");
+            // Preserve the matched hull, crew seed, side and swell of run 6.
+            if(cluster) { only=6; repeats=7; }
             Debug.Log("PG-Test live tier,code,run,hires,defenders,result,seconds,down,dead,hp,landed,swings,damage,waistLeft,revivals,doctorHP,afterSeconds,afterHP");
             for(int tier=2;tier<=9;tier++)
             for(int fleet=0;fleet<2;fleet++)
             for(int run=0;run<repeats;run++)
             {
                 if(only>0 && tier!=only) continue;
+                if(cluster && (fleet!=1 || run!=6)) continue;
                 int code=tier+10*fleet;
                 int ship=PatrolRange.Berth(code);
                 int side=run%4<2 ? 1 : -1;
@@ -223,6 +286,12 @@ namespace PirateGame
                 {
                     if(fight.Bridged)
                     {
+                        if(cluster)
+                        {
+                            RescueCluster(me);
+                            Application.Quit();
+                            yield break;
+                        }
                         if(start<0) start=AuthorityFrame.Time;
                         if(!passive && (OnJackal || fight.Clock>.95f)) TrialCaptain(me,lane,ref leg,tick);
                         if(fallen && !me.Health.Dead) revivals++;
