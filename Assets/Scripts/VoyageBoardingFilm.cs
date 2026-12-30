@@ -18,7 +18,9 @@ namespace PirateGame
             bool close=shot=="Pair";
             bool orders=shot=="Board" || shot=="Hooks" || captain || close;
             bool rally=shot=="Rally";
-            if(!orders && !rally && shot!="Rush" && shot!="Skirmish" && shot!="Volley" && shot!="Finish")
+            bool stern=shot=="Quarterdeck";
+            bool lead=shot=="Finish" || shot=="Lead" || stern;
+            if(!orders && !rally && !lead && shot!="Rush" && shot!="Skirmish" && shot!="Volley")
                 throw new ArgumentException("Unknown automated voyage take "+shot);
             if(captain || close)
             {
@@ -79,19 +81,39 @@ namespace PirateGame
             Order();
             for(int f=0;f<1800 && !fight.Bridged;f++) yield return end;
             Verify(fight.Bridged,"bridged before action");
-            // Place the observing captain on deck just before recording. The
-            // attackers and guards keep their actual formation and combat AI.
+            // Rush is seen through the captain's eyes. Finish and Lead leave
+            // the observing captain at home and send a second player forward.
             var spot=gangways.Entry(fight,lane);
             var stand=spot+new Vector3(2.79f*fight.Side*fight.Ahead,0,-3.26f);
             if(!fight.OpenDeck(stand)) stand=new Vector3(.24f,0,-.26f);
             if(shot=="Rush") me.Pose.Feet=crossing.Here(stand);
+            var mate=lead ? FilmPartner(crossing.Here(stand),270) : null;
+            if(lead)
+            {
+                SelectFirearm(mate,Inventory.Melee);
+                mate.Look=mate.Bag.Look(mate.Key);
+                mate.Strap=mate.Bag.Stowed(mate.Key);
+                captainRoute=fight.Plan==null ? null : new BoardingPassage(fight.Plan);
+            }
             var centre=spot+new Vector3(.97f*fight.Side*fight.Ahead,1.04f,0);
             Debug.Log($"PG-Test stand {stand} entry {spot}, centre {centre}");
             FilmLook(crossing.Here(centre));
             var guards=Range.Watch[fight.Ship];
-            int injuries=0,wonAt=-1;
-            yield return shoot(rally ? 1020 : shot=="Rush" ? 1310 : 2380,f=>
+            int injuries=0,wonAt=-1,warmup=0;
+            // Wait off camera for the opening volley and first push. Neither
+            // the captain nor the flanking rifles are given a surrender cue.
+            if(stern)
             {
+                while(fight.Stage==Phase.Storm && fight.Clock<10)
+                {
+                    FilmLead(mate,warmup++,guards);
+                    yield return end;
+                }
+                Debug.Log($"PG-Test quarterdeck watch {guards[0].Feet}, centre {guards[0].Facing} after {warmup}");
+            }
+            yield return shoot(rally ? 1020 : shot=="Rush" ? 1310 : lead ? 2830 : 1070,f=>
+            {
+                if(lead) FilmLead(mate,warmup+f,guards);
                 // The second take exercises the normal morale break on cue.
                 // Use distant casualties only. Stand-down, surrender and the
                 // crew's cheer are all consequences of the real loss counter.
@@ -120,6 +142,45 @@ namespace PirateGame
             },0,()=>wonAt>=0 && fight.Clock>4.5f);
             Debug.Log($"PG-Test battle {shot} {fight.Stage}, victory {wonAt}, {injuries} staged distant casualties, HP {me.Health.HP}, morale {fight.PirateMorale}/{fight.EnemyMorale}");
             if(rally) Verify(wonAt>=0 && wonAt<840,"witnessed surrender");
+            if(stern) Verify(wonAt>=0 && guards[0].Action==TaskAtSea.Surrender,
+                "captain surrendered to the boarding party");
+        }
+
+        // As in LiveBoardTest, approach a standing foe and ask the ordinary
+        // attack code for a cut. No team receives scripted hits or immunity.
+        void FilmLead(Sailor mate,int frame,PatrolRange.Watchman[] guards)
+        {
+            mate.LastInput=Time.time;
+            mate.Input=new Command{Yaw=mate.Pose.Yaw};
+            if(fight.Stage!=Phase.Storm || mate.Health.Disabled || !crossing.Away(mate.Pose.Feet)) return;
+            var feet=mate.Pose.Feet;
+            float nearest=float.PositiveInfinity;
+            int foe=-1;
+            for(int j=0;j<guards.Length;j++)
+            {
+                if(!guards[j].Combatant) continue;
+                var delta=crossing.Here(guards[j].Feet)-feet;
+                if(Mathf.Abs(delta.y)>1 || delta.sqrMagnitude>=nearest) continue;
+                nearest=delta.sqrMagnitude;
+                foe=j;
+            }
+            if(foe<0) return;
+            var line=crossing.Here(guards[foe].Feet)-feet;
+            var direction=(line-Vector3.up*.31f).normalized;
+            mate.Input.Pitch=-Mathf.Asin(direction.y)*Mathf.Rad2Deg;
+            mate.Input.Yaw=Bearing(line);
+            mate.Input.Buttons=GuardButton;
+            if(nearest>1.29f*1.29f)
+            {
+                if(captainRoute!=null && nearest>1.88f*1.88f)
+                    line=crossing.Here(captainRoute.Next(crossing.There(feet),guards[foe].Feet))-feet;
+                line.y=0;
+                var local=Quaternion.Euler(0,-mate.Input.Yaw,0)*Vector3.ClampMagnitude(line/.09f,1);
+                mate.Input.Move=new Vector2(local.x,local.z);
+            }
+            else if(frame%6==0 && mate.MeleeCooldown<=0)
+                ApplyFirearm(2,new FirearmInput{Slot=mate.Key,Action=FirearmAction.Fire,
+                    Revision=mate.Bag.Revision,Direction=direction});
         }
 
         void FilmBoardCamera(string shot,int frame)
@@ -143,7 +204,15 @@ namespace PirateGame
                 float advance=Fade(141,642,frame);
                 float pursuit=Fade(609,1218,frame);
                 float resolve=fight.Stage==Phase.Victory ? Fade(.22f,1.51f,fight.Clock) : 0;
-                if(shot=="Skirmish")
+                if(shot=="Quarterdeck")
+                {
+                    var centre=Range.Watch[fight.Ship][0].Feet;
+                    float close=Fade(0,729,frame);
+                    from=centre+new Vector3(.17f-.54f*close,1.68f-.31f*resolve,3.97f-.34f*close);
+                    at=centre+new Vector3(0,1.03f-.35f*resolve,.42f);
+                    fov=49;
+                }
+                else if(shot=="Skirmish" || shot=="Lead")
                 {
                     // Turn from the bridge mouth towards the main deck.
                     from=new Vector3(.87f-1.26f*advance,2.26f-.36f*advance,-.94f+2.61f*pursuit);

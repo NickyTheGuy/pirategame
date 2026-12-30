@@ -39,6 +39,8 @@ namespace PirateGame
         {
             string[] args=Environment.GetCommandLineArgs();
             string shot=args[Array.IndexOf(args,"-voyageFilm")+1];
+            bool sentry=shot.EndsWith("Watch",StringComparison.Ordinal);
+            string scene=sentry ? shot.Substring(0,shot.Length-5) : shot;
             string revision=Environment.GetEnvironmentVariable("PG_TEST_REVISION") ?? Application.buildGUID;
             Debug.Log($"PG-Test {revision} voyage {shot} build {Application.buildGUID}");
             helmTest=freeTestCursor=true;
@@ -53,7 +55,7 @@ namespace PirateGame
             using(var csv=new StreamWriter("PG-Test-film.csv"))
             using(var cast=new StreamWriter("PG-Test-players.csv"))
             {
-                csv.WriteLine("revision,frame,sea,x,y,z,yaw,pitch,hand,shots,swings,thrust,remaining,guard,stock,hp,opponent,stage,boardingClock,x2,y2,z2,yaw2,crouch2,gun,helm,leaks,bucket,water,cargo,aid");
+                csv.WriteLine("revision,frame,sea,x,y,z,yaw,pitch,hand,shots,swings,thrust,remaining,guard,stock,hp,opponent,stage,boardingClock,x2,y2,z2,yaw2,crouch2,gun,helm,leaks,bucket,water,cargo,aid,hand2,shots2,swings2,thrust2,remaining2,guard2,stock2,aid2");
                 cast.WriteLine("frame,side,index,role,action,take,age,hp,reaction,reactionLeft,x,y,z,yaw,u,v,depth");
                 int n=0;
                 IEnumerator Shoot(int count,Action<int> input,int settle=60,Func<bool> finished=null)
@@ -67,18 +69,19 @@ namespace PirateGame
                         var w=me.Weapon;
                         crew.TryGetValue(2,out var mate);
                         csv.Write(FormattableString.Invariant($"{revision},{n++},{Sea.Time:F4},{p.x:F4},{p.y:F4},{p.z:F4},{command.Yaw:F3},{pitch:F3},{InHand},{me.Shots},{me.Thrusts},{w.Thrust:F4},{w.Remaining:F4},{w.Guarding},{w.Stock},{me.Health.HP},{Range.Practice?[0].Health.HP},{fight.Stage},{fight.Clock:F4}"));
-                        csv.WriteLine(FormattableString.Invariant($",{mate?.Pose.Feet.x:F4},{mate?.Pose.Feet.y:F4},{mate?.Pose.Feet.z:F4},{mate?.Pose.Yaw:F3},{mate?.Pose.Lowered:F4},{LocalGun},{Piloting},{Hull.Leaks},{LocalStroke:F4},{Hull.Water:F3},{Carrying},{me.Aid.Seconds:F4}"));
-                        WriteFilmFrame(shot,n-1,film,cast);
+                        csv.Write(FormattableString.Invariant($",{mate?.Pose.Feet.x:F4},{mate?.Pose.Feet.y:F4},{mate?.Pose.Feet.z:F4},{mate?.Pose.Yaw:F3},{mate?.Pose.Lowered:F4},{LocalGun},{Piloting},{Hull.Leaks},{LocalStroke:F4},{Hull.Water:F3},{Carrying},{me.Aid.Seconds:F4}"));
+                        csv.WriteLine(FormattableString.Invariant($",{mate?.Weapon.Kind},{mate?.Shots},{mate?.Thrusts},{mate?.Weapon.Thrust:F4},{mate?.Weapon.Remaining:F4},{mate?.Weapon.Guarding},{mate?.Weapon.Stock},{mate?.Aid.Seconds:F4}"));
+                        WriteFilmFrame(scene,n-1,film,cast);
                         if(finished?.Invoke()==true) break;
                     }
                 }
-                switch(shot)
+                switch(scene)
                 {
                     case "Cutlass":
                     case "Bayonet":
                     {
-                        bool sword=shot=="Cutlass";
-                        PracticeOnDeck(false);
+                        bool sword=scene=="Cutlass";
+                        PracticeOnDeck(sentry);
                         me.Pose.Feet=Range.Practice[0].Feet-Vector3.forward*(sword ? 1.19f : 1.22f);
                         pitch=11;
                         yield return Shoot(365,f=>
@@ -128,6 +131,27 @@ namespace PirateGame
                         });
                         Verify(!UsingSpyglass,"glass lowered");
                         break;
+                    case "Edge":
+                    case "Cross":
+                    case "Point":
+                    case "Sidearm":
+                    case "Longarm":
+                    case "Wound":
+                        Equip(0);
+                        yield return VoyagePartnerFilm(scene,Shoot,sentry);
+                        break;
+                    case "Profile":
+                    case "Heel":
+                        yield return VoyageShipFilm(shot=="Profile" ? "Stride" : "Step",Shoot);
+                        break;
+                    case "Surgeon":
+                    case "Damage":
+                    case "Battery":
+                    case "Brace":
+                        yield return VoyageShipFilm(shot switch {
+                            "Surgeon"=>"Doctor","Damage"=>"Carpenter","Battery"=>"Gunner",_=>"Splinters"
+                        },Shoot);
+                        break;
                     default: yield return VoyageShipFilm(shot,Shoot); break;
                 }
                 Debug.Log($"PG-Test {revision} {shot} captured {n} frames");
@@ -138,7 +162,10 @@ namespace PirateGame
 
         void WriteFilmFrame(string shot,int frame,GunnerFrames film,StreamWriter cast)
         {
-            if(shot!="Hooks" && shot!="Skirmish" && shot!="Volley" && shot!="Finish" && shot!="Rally")
+            bool partner=shot is "Edge" or "Cross" or "Point" or "Sidearm" or "Longarm" or "Wound" or "Profile" or "Heel";
+            bool work=shot is "Surgeon" or "Damage" or "Battery" or "Brace" or "Shelf";
+            bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck";
+            if(!partner && !work && !board)
             {
                 FilmCast(cast,frame);
                 film.Write();
@@ -155,7 +182,9 @@ namespace PirateGame
             try
             {
                 if(visible) grip.gameObject.SetActive(false);
-                FilmBoardCamera(shot,frame);
+                if(partner) FilmPartnerCamera(shot,frame);
+                else if(work) FilmWorkCamera(shot,frame);
+                else FilmBoardCamera(shot,frame);
                 FilmCast(cast,frame);
                 film.Write();
             }

@@ -209,17 +209,31 @@ namespace PirateGame
                     Verify(patch ? Hull.Leaks==0 && ShipPlanks==supply-1 : Hull.Water<70,"restarted task complete");
                     break;
                 }
+                case "Chest":
                 case "Cargo":
                 {
                     me.Pose.Feet=new Vector3(.06f,DeckLayout.Hold,-5.9f);
-                    var box=new Parcel(TradeGoods.Load(Freight.NavalStores,0,1,1)) {Data=new Parcel.State
-                        {Id=1,Origin=-1,Source=1,Slot=-1,Kind=Freight.NavalStores,
+                    bool chest=shot=="Chest";
+                    var kind=chest ? Freight.TreasureChest : Freight.NavalStores;
+                    var box=new Parcel(TradeGoods.Load(kind,0,1,1)) {Data=new Parcel.State
+                        {Id=1,Origin=-1,Source=1,Slot=-1,Kind=kind,
                          Feet=new Vector3(.09f,DeckLayout.Hold,-4.83f),Place=Stowage.Loose}};
                     cargo.Items.Add(box);
                     FilmLook(box.Data.Feet+Vector3.up*.25f);
-                    yield return shoot(306,f=>
+                    yield return shoot(chest ? 466 : 306,f=>
                     {
                         if(f==37) Verify(AimCargo()==box && UseCargo() && Carrying,"take deck stores");
+                        if(chest && f>=86 && f<246)
+                        {
+                            // Set the chest down short of the rack, take a
+                            // step back, pick it up by its rings and resume.
+                            command.Move=f<104 ? Vector2.up*.56f : f>=129 && f<151 ? Vector2.down*.45f : Vector2.zero;
+                            pitch=19+44*Fade(90,149,f)-44*Fade(204,244,f);
+                            if(f==117) Verify(UseCargo() && !Carrying && box.Data.Place==Stowage.Loose,"set down short of shelf");
+                            if(f==194) Verify(AimCargo()==box && UseCargo() && Carrying,"lift chest again");
+                            return;
+                        }
+                        if(chest && f>=246) f-=160;
                         pitch=52-33*Fade(46,85,f)+16*Fade(153,218,f);
                         command.Yaw=82*Fade(156,217,f);
                         command.Move=f>=86 && f<156 ? Vector2.up*.57f : Vector2.zero;
@@ -248,6 +262,8 @@ namespace PirateGame
                 case "Gunner":
                 case "Larboard":
                 case "Carpenter":
+                case "Porter":
+                case "Shelf":
                 case "Doctor":
                 case "Splinters":
                 case "Shock":

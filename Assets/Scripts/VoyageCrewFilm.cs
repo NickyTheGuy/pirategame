@@ -18,6 +18,37 @@ namespace PirateGame
             }
             switch(shot)
             {
+                case "Porter":
+                case "Shelf":
+                {
+                    me.Pose.Feet=new Vector3(.13f,0,-5.91f);
+                    var crate=new Parcel(TradeGoods.Load(Freight.NavalStores,0,1,1)) {Data=new Parcel.State
+                        {Id=1,Origin=-1,Source=1,Slot=-1,Kind=Freight.NavalStores,
+                         Feet=new Vector3(-.32f,0,-3.35f),Place=Stowage.Loose}};
+                    cargo.Items.Add(crate);
+                    Hire(Duty.Sailor);
+                    FilmLook(crate.Data.Feet+Vector3.up*.72f);
+                    int lift=-1,rack=-1,frame=0;
+                    var end=new WaitForEndOfFrame();
+                    if(shot=="Shelf")
+                    {
+                        for(int i=0;i<1080 && Watch.Poses[0].Feet.y>-.48f;i++) yield return end;
+                        Verify(crate.Held,"previously picked up on deck");
+                    }
+                    yield return shoot(shot=="Shelf" ? 554 : 1007,f=>
+                    {
+                        frame=f;
+                        if(crate.Held && lift<0) lift=f;
+                        if(crate.Data.Place==Stowage.Rack && rack<0) rack=f;
+                        var hand=Watch.Poses[0];
+                        var aim=hand.Feet+Vector3.up*.97f;
+                        aim.y=Mathf.Max(.47f,aim.y);
+                        FilmLook(aim);
+                    },0,()=>rack>=0 && frame>=rack+49);
+                    Debug.Log($"PG-Test porter lift {lift}, shelf {rack}, {crate.Data.Place}");
+                    Verify(lift>=0 && rack>lift && !crate.Held,"crew pickup and delivery");
+                    break;
+                }
                 case "Gunner":
                 case "Larboard":
                 {
@@ -58,7 +89,7 @@ namespace PirateGame
                     // Skip the transit on the upper deck, out of sight.
                     var end=new WaitForEndOfFrame();
                     for(int i=0;i<720 && Watch.Poses[0].Feet.y>-.39f;i++) yield return end;
-                    yield return shoot(722,f=>
+                    yield return shoot(424,f=>
                     {
                         var hand=Watch.Poses[0];
                         if(hand.Action==TaskAtSea.Repair && repair<0) repair=f;
@@ -150,6 +181,50 @@ namespace PirateGame
                     break;
                 }
             }
+        }
+
+        void FilmWorkCamera(string shot,int frame)
+        {
+            Vector3 from,at;
+            switch(shot)
+            {
+                case "Battery":
+                {
+                    float near=Fade(140,260,frame)-Fade(520,585,frame);
+                    float peek=Fade(250,517,frame);
+                    from=new Vector3(.58f-.77f*peek,1.7f-.42f*near,-2.73f-.28f*near);
+                    at=new Vector3(-1.27f,.94f,-4.22f);
+                    break;
+                }
+                case "Surgeon":
+                {
+                    float drift=Fade(143,429,frame);
+                    from=new Vector3(1.07f-.79f*drift,1.12f-.32f*drift,-1.09f);
+                    at=new Vector3(.36f,.87f-.49f*Fade(41,100,frame)+.53f*Fade(462,526,frame),-3.12f);
+                    break;
+                }
+                case "Damage":
+                {
+                    float second=Fade(184,309,frame);
+                    from=new Vector3(.39f-.61f*second,-1.12f,1.94f-.59f*second);
+                    at=new Vector3(1.57f-.42f*second,-1.46f,.11f+1.14f*second);
+                    break;
+                }
+                case "Shelf":
+                {
+                    float rise=Fade(0,126,frame);
+                    from=new Vector3(-.19f+.21f*rise,-1.01f,-4.47f);
+                    at=Watch.Poses[0].Feet+Vector3.up;
+                    at.y=Mathf.Min(at.y,-.94f);
+                    break;
+                }
+                default:
+                    from=new Vector3(.01f,1.16f,-4.58f);
+                    at=new Vector3(-1.22f,.94f,-2.68f);
+                    break;
+            }
+            eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(at-from));
+            eyes.fieldOfView=shot=="Shelf" ? 62 : 56;
         }
     }
 }
