@@ -416,6 +416,28 @@ namespace PirateGame
             return (head,turn,hold,roll,Mathf.Sin(Mathf.PI*regrip)+Mathf.Sin(Mathf.PI*drive));
         }
 
+        // Keep the stock of the full-length deck musket on the same plank
+        // through both taps. Swing the heel clear of the forward boot on
+        // entry and return. The upper guide keeps both hands in reach.
+        Pose SeatOnDeck(float t)
+        {
+            float weight=Ease(t,.348f,.396f)-Ease(t,.896f,.917f);
+            float slide=Ease(t,.50f,.584f)-Ease(t,.862f,.917f);
+            float catchRod=Ease(t,.475f,.506f)-Ease(t,.524f,.548f);
+            float stow=Ease(t,.898f,.905f)-Ease(t,.911f,.916f);
+            float lift=Ease(t,.894f,.907f)-Ease(t,.912f,.922f);
+            var heel=root.parent.InverseTransformPoint(butt.position);
+            // Lift the heel as the fingers gather the rod cap. Let it
+            // settle on the boards before the long pull and two taps.
+            var seat=new Vector3(Mathf.Lerp(-.40f,-.79f,slide)+.09f*catchRod,
+                .037f+.054f*lift+.064f*catchRod,.44f);
+            var placed=Arc(heel,seat,weight,Vector3.forward*.11f);
+            var guide=new Vector3(.036f,1.56f-sailor.Lowered,.25f);
+            var cant=Quaternion.FromToRotation(guide-heel,guide-placed);
+            if(stow>0) cant=Quaternion.Euler(2.5f*stow,0,-stow)*cant;
+            return new Pose(placed-cant*heel,cant);
+        }
+
         void Reload(float t,bool longArm,float settle)
         {
             bool active=t>0;
@@ -449,6 +471,9 @@ namespace PirateGame
                 offset=new Vector3(.127f,longArm ? -1.24f : -.87f,-.067f)*Ease(1-draw,0,.96f);
             }
             Present(t,longArm,offset,settle);
+            bool seating=!firstPerson && longArm && butt && t>.348f && t<.917f;
+            var deck=seating ? SeatOnDeck(t) : Pose.identity;
+            Vector3 OnDeck(Vector3 p)=>deck.position+deck.rotation*p;
             Vector3 At(Vector3 p)=>root.localPosition+root.localRotation*p;
             float side=longArm ? 1 : -1;
             var outward=side*Vector3.right;
@@ -584,8 +609,9 @@ namespace PirateGame
                         float start=prime ? ReloadBeat.Prime : ReloadBeat.Charge;
                         float stop=prime ? ReloadBeat.Primed : ReloadBeat.Charged;
                         float duration=DeckSession.ReloadTime(shown);
-                        effects.Pour(eyes.transform,paper.position,root.parent.TransformPoint(prime ? atPan : mouth),
-                            prime,(t-start)*duration,(stop-start)*duration);
+                        var source=seating ? root.parent.TransformPoint(OnDeck(tip)) : paper.position;
+                        var destination=root.parent.TransformPoint(OnDeck(prime ? atPan : mouth));
+                        effects.Pour(eyes.transform,source,destination,prime,(t-start)*duration,(stop-start)*duration);
                     }
                 }
             }
@@ -697,6 +723,8 @@ namespace PirateGame
                 pose=grip*Quaternion.AngleAxis(spin,Vector3.up)*mount;
             }
             handPivot.SetPositionAndRotation(root.parent.TransformPoint(hand-pose*palm),root.parent.rotation*pose);
+            // The paper, rammer, fore-end and working hand share this root.
+            if(seating) root.SetLocalPositionAndRotation(OnDeck(root.localPosition),deck.rotation*root.localRotation);
             if(firstPerson) Grip(shape,reach,longArm,closed,slide,elbowLift,palm,t);
             else
             {

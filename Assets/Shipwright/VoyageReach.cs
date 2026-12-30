@@ -234,7 +234,7 @@ namespace PirateGame.Shipwright
                     float Band(float a,float b,float c,float d)=>Ramp(a,b,reload)-Ramp(c,d,reload);
                     return -6*Band(.42f,.44f,.452f,.474f)
                            -6*Band(.886f,.903f,.906f,.911f)
-                           -37*Band(.914f,.924f,.928f,.941f);
+                           -61*Band(.914f,.924f,.928f,.941f);
                 }
                 return reload>0 && Stack.IsFirearm(held) && !Stack.IsMusket(held)
                     ? 21*(Ramp(.326f,.372f,reload)-Ramp(.914f,.941f,reload)) : 0;
