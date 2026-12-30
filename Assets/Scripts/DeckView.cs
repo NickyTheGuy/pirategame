@@ -627,6 +627,9 @@ namespace PirateGame
         internal void BeginWatchFrame()
         {
             WatchModels.Clear();
+            // Use the same shadow and reflection tests for our own deck.
+            // This only culls renderers. Every hire keeps its full pose.
+            session.GatherHires(WatchModels);
             steadyView=watchClipped && (viewer.position-watchEye).sqrMagnitude<.16f &&
                 Mathf.Abs(Quaternion.Dot(viewer.rotation,watchLook))>.99996f &&
                 viewCamera.fieldOfView==watchFov && viewCamera.aspect==watchAspect;
