@@ -498,7 +498,7 @@ namespace PirateGame
             // Turn the barrel out before punching the heel of the stock
             // forward. Both wrists travel with the same rigid musket.
             float turn=stock ? Ease(age,0,.13f)*Ease(thrust,.03f,.32f) : 0;
-            float drive=stock ? Ease(age,firstPerson ? .052f : .08f,DeckSession.ContactDelay)*Ease(thrust,.22f,.43f) : 0;
+            float drive=stock ? Ease(age,firstPerson ? .029f : .08f,DeckSession.ContactDelay)*Ease(thrust,.22f,.43f) : 0;
             if(stock) jab=0;
             if(firstPerson)
             {
@@ -511,7 +511,10 @@ namespace PirateGame
                 // lowers beside the ribs and the point comes up to the chin.
                 gripPoint=Vector3.Lerp(gripPoint,new Vector3(.156f*offset,-.276f,.203f),guardWeight);
                 angles=Vector3.Lerp(angles,new Vector3(-13,-8*offset,27),guardWeight);
-                gripPoint=Vector3.Lerp(gripPoint,new Vector3(.138f,-.133f,.433f),jab);
+                // Leave elbow travel for a miss. The tip can settle on
+                // closer steel without first driving past it on screen.
+                float reach=.385f+.048f*Ease(age,.19f,.33f);
+                gripPoint=Vector3.Lerp(gripPoint,new Vector3(.138f,-.133f,reach),jab);
                 angles=Vector3.Lerp(angles,new Vector3(-3.7f,-6.75f,-6),jab);
                 gripPoint=Vector3.Lerp(gripPoint,new Vector3(.132f-.178f*drive,-.205f+.108f*drive,.295f+.18f*drive),turn);
                 angles=Vector3.Lerp(angles,new Vector3(8+9*drive,-87-31*drive,13-24*drive),turn);
@@ -522,8 +525,8 @@ namespace PirateGame
                     if(stock)
                     {
                         float lead=Ease(age,.01f,DeckSession.ContactDelay)*Ease(thrust,.19f,.41f);
-                        gripPoint+=lead*new Vector3(-.034f,.03f,.116f);
-                        angles+=lead*new Vector3(4,-42,-4);
+                        gripPoint+=lead*new Vector3(-.085f,.074f,.15f);
+                        angles+=lead*new Vector3(-4,-51,-37);
                     }
                     float wind=Ease(age,0,.047f)-Ease(age,.047f,.148f);
                     float settleBack=Ease(age,.33f,.49f)-Ease(age,.49f,DeckSession.ThrustSeconds);
@@ -559,7 +562,7 @@ namespace PirateGame
                 // Carry the drill's two-handed chamber and shoulder through them.
                 var pose=CombatMotion.BoardingGun(age,DeckSession.ContactDelay,
                     DeckSession.ThrustSeconds-DeckSession.ContactDelay,stock,false,Take);
-                float weight=.56f*Ease(age,0,.06f)*Ease(thrust,0,.23f)*(1-drive)*(1-jab);
+                float weight=(firstPerson && stock ? .25f : .56f)*Ease(age,0,.06f)*Ease(thrust,0,.23f)*(1-drive)*(1-jab);
                 var grip=pose.Steel.Grip;
                 if(firstPerson) grip+=new Vector3(-.12f,-1.39f,.12f);
                 root.localPosition=Vector3.Lerp(root.localPosition,grip,weight);
