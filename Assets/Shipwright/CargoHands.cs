@@ -302,6 +302,9 @@ namespace PirateGame
                     // the box is still sliding towards the carrier.
                     if(slidingParcel && !small)
                         clear=Mathf.Max(clear,.054f*(1-EaseParcel(parcelCurl,.78f,.98f))*EaseParcel(parcelReach,0,.45f));
+                    // A turn beside the shelf can extend the far arm again.
+                    // Keep both hands seated once the lift has settled.
+                    clear*=1-EaseParcel(parcelAge,.81f,.96f);
                     palm+=frame*new Vector3(side*clear,-(small ? .12f : .6f)*clear,0);
                 }
                 else if(!small)
