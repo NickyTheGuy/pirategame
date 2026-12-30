@@ -16,7 +16,7 @@ namespace PirateGame
             var me=crew[LocalId];
             bool captain=shot=="Chain";
             bool close=shot=="Pair";
-            bool orders=shot=="Board" || shot=="Hooks" || captain || close;
+            bool orders=shot=="Board" || shot=="Hooks" || shot=="Passage" || captain || close;
             bool rally=shot=="Rally";
             bool stern=shot=="Quarterdeck";
             bool lead=shot=="Finish" || shot=="Lead" || stern;
@@ -73,6 +73,7 @@ namespace PirateGame
                     FilmLook(target);
                 });
                 Verify(hooks && chain && plank && fight.Bridged,"hook, chain, plank, charge");
+                if(shot=="Passage") Verify(crossing.Away(Watch.Poses[4].Feet),"carrier reached the other ship");
                 yield break;
             }
 
@@ -187,7 +188,20 @@ namespace PirateGame
         {
             Vector3 from,at;
             float fov;
-            if(shot=="Hooks")
+            if(shot=="Passage")
+            {
+                // In the fixed T6 roster the fifth hire carries the centre
+                // plank. Follow the same actor through the entire crossing.
+                var centre=Watch.Poses[4].Feet;
+                float close=Fade(84,199,frame);
+                float enter=Fade(674,817,frame);
+                float engage=Fade(809,941,frame);
+                from=centre+new Vector3(-1.18f+.68f*close+.82f*enter-1.06f*engage,
+                    2.79f-1.22f*close+.38f*enter+.61f*engage,-3.42f+1.16f*close-.43f*enter);
+                at=centre+new Vector3(.26f,.98f,.04f);
+                fov=56;
+            }
+            else if(shot=="Hooks")
             {
                 float drift=Fade(72,719,frame);
                 float lift=Fade(539,649,frame);

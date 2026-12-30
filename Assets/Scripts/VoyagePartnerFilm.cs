@@ -36,7 +36,34 @@ namespace PirateGame
                 mate.Look=mate.Bag.Look(mate.Key);
                 mate.Strap=mate.Bag.Stowed(mate.Key);
             }
-            if(cut || stock)
+            if(shot=="Scope")
+            {
+                SelectFirearm(mate,-1);
+                Verify(mate.Bag[0].Kind==Item.Spyglass,"spyglass in first slot");
+                yield return shoot(312,f=>
+                {
+                    mate.LastInput=Time.time;
+                    float scan=Fade(87,215,f);
+                    mate.Input=new Command{Pitch=-4+6*scan,Yaw=9*scan};
+                    if(f>=32 && f<231) mate.Input.Buttons|=GuardButton;
+                    Wear();
+                });
+                Verify(mate.Shots==0 && mate.Thrusts==0 && !mate.Weapon.Guarding,"glass lowered clear of combat");
+            }
+            else if(shot=="Strap")
+            {
+                yield return shoot(307,f=>
+                {
+                    mate.LastInput=Time.time;
+                    mate.Input=new Command{Pitch=2};
+                    if(f==44 || f==241) Request(FirearmAction.Select,f==44 ? Inventory.BaseKeys : -1);
+                    if(f==156) Request(FirearmAction.Fire,Inventory.BaseKeys,true);
+                    Wear();
+                });
+                Verify(mate.Shots==1 && mate.Bag[Inventory.BaseKeys].Spent && mate.Key==-1,
+                    "spare drawn, discharged and returned");
+            }
+            else if(cut || stock)
             {
                 yield return shoot(365,f=>
                 {
@@ -81,6 +108,66 @@ namespace PirateGame
             }
         }
 
+        IEnumerator VoyageGuardFilm(bool observe,FilmFrames shoot)
+        {
+            PracticeOnDeck(true);
+            const int rifle=Inventory.Rifle;
+            var start=Range.Practice[0].Feet-Vector3.forward*1.72f;
+            var me=crew[LocalId];
+            if(observe)
+            {
+                me.Pose.Feet=new Vector3(-.78f,0,-6.86f);
+                Equip(0);
+                FilmLook(start+Vector3.up);
+            }
+            var fighter=observe ? FilmPartner(start) : me;
+            fighter.Pose.Feet=start;
+            fighter.Bag.SetSpent(rifle,true);
+            void Request(FirearmAction action,int slot=rifle)
+            {
+                if(!observe)
+                {
+                    if(action==FirearmAction.Select) Equip(rifle);
+                    else RequestFirearm(action);
+                    return;
+                }
+                Verify(ApplyFirearm(2,new FirearmInput{Slot=slot,Revision=fighter.Bag.Revision,Action=action,
+                    Direction=Quaternion.Euler(fighter.Input.Pitch,0,0)*Vector3.forward}),"observed "+action);
+            }
+            yield return shoot(442,f=>
+            {
+                float step=-Fade(66,78,f)+Fade(84,96,f)+Fade(98,110,f)-Fade(116,128,f);
+                float angle=10-6*Fade(101,129,f)+6*Fade(211,239,f);
+                var input=new Command{Pitch=angle,Move=Vector2.up*(step*.17f)};
+                if(f>=42 && f<159 || f>=216 && f<268) input.Buttons|=GuardButton;
+                if(f>=104 && f<217) input.Buttons|=DeckLayout.Crouch;
+                if(observe)
+                {
+                    fighter.LastInput=Time.time;
+                    fighter.Input=input;
+                }
+                else
+                {
+                    pitch=angle;
+                    command=input;
+                }
+                if(f==13 || f==401) Request(FirearmAction.Select,f==13 ? rifle : -1);
+                if(f==147) Verify(fighter.Weapon.Guarding && fighter.Pose.Lowered>.46f,"crouched musket guard");
+                if(f==164 || f==345) Request(FirearmAction.Fire);
+                if(f==252) Verify(fighter.Weapon.Guarding && fighter.Pose.Lowered<.01f,"standing guard recovered");
+                if(f==279) Request(FirearmAction.Reload);
+                if(f==341) Verify(fighter.Weapon.Remaining>9,"reload before interruption");
+                if(f==354) Verify(fighter.Weapon.Remaining==0 && fighter.Weapon.Thrust>0,"bayonet interrupts reload");
+                if(observe)
+                {
+                    fighter.Look=fighter.Bag.Look(fighter.Key);
+                    fighter.Strap=fighter.Bag.Stowed(fighter.Key);
+                }
+            });
+            Verify(fighter.Thrusts==2 && fighter.Shots==0 && fighter.Bag[rifle].Spent &&
+                Range.Practice[0].Health.HP<100,"two thrusts, contact and unspent ammunition count unchanged");
+        }
+
         void FilmPartnerCamera(string shot,int frame)
         {
             var feet=crew[2].Pose.Feet;
@@ -96,6 +183,30 @@ namespace PirateGame
             {
                 from=feet+new Vector3(1.54f,.86f,1.81f);
                 at=feet+Vector3.up*(.97f-.52f*crew[2].Pose.Lowered);
+            }
+            else if(shot=="Scope")
+            {
+                from=feet+new Vector3(1.34f,1.58f,.48f+.72f*Fade(49,264,frame));
+                at=feet+new Vector3(.05f,1.42f,.27f);
+                fov=40;
+            }
+            else if(shot=="Spokes")
+            {
+                from=PilotStance+new Vector3(1.34f,1.57f,.14f+.81f*Fade(77,364,frame));
+                at=PilotStance+new Vector3(0,1.14f,.34f);
+                fov=52;
+            }
+            else if(shot=="Strap")
+            {
+                from=feet+new Vector3(1.12f,1.26f,1.18f-.74f*Fade(31,261,frame));
+                at=feet+new Vector3(.04f,1.22f,.24f);
+                fov=50;
+            }
+            else if(shot=="GuardWatchman")
+            {
+                from=new Vector3(1.57f,1.46f-.61f*crew[2].Pose.Lowered,-3.99f+.66f*Fade(48,395,frame));
+                at=new Vector3(-.86f,.96f-.23f*crew[2].Pose.Lowered,-3.47f);
+                fov=52;
             }
             else if(shot=="Wound")
             {
