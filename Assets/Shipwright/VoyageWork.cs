@@ -237,13 +237,15 @@ namespace PirateGame.Shipwright
                 u=workTime;
                 if(workClip==65)
                 {
-                    if(moving && (plank || ladder || duck>.4f))
+                    if(ladder || moving && (plank || duck>.4f))
                     {
                         layer=Locomotion(out layerU);
                         u=layerU;
                         return 65;
                     }
-                    if(!moving) { u=.12f; return 65; }
+                    // Keep the last lead through the stop. CorrectFeet settles
+                    // the raised boot without jumping to the other half-cycle.
+                    if(!moving) { u=phase; return 65; }
                     return Cycle(65,1.17f,.575f,out u);
                 }
                 // The pickup and the set-down own the pelvis. A little

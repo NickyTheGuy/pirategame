@@ -266,9 +266,12 @@ namespace PirateGame.Shipwright
             if(!clips[layer]) layer=0;
             int next=layer==0 ? id : layer;
             bool enter=fresh || id!=Id || next!=feetId;
+            PrepareLanding(next);
             if(enter)
             {
                 blendSeconds=Transition(Id,id);
+                if(ladder && next is 10 or Down && Mathf.Abs((Quaternion.Inverse(deck.rotation)*root.forward).z)<.65f)
+                    blendSeconds=.124f;
                 bool leaving=cutExit==Time.frameCount;
                 mix=leaving ? 0 : !Active || fresh ? 1 : 0;
                 if(leaving)
