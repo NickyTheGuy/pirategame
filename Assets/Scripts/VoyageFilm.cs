@@ -45,7 +45,11 @@ namespace PirateGame
         // LateUpdate path poses the shipmate that a client would see over LAN.
         Sailor FilmPartner(Vector3 feet,float facing=0)
         {
+            // A solo fleet respawn assigns the local walk. Keep its stored
+            // floor and jump state separate from this additional player.
+            var localWalk=deckWalk;
             var sailor=JoinDeck(2);
+            deckWalk=localWalk;
             sailor.Pose.Feet=feet;
             sailor.Pose.Yaw=sailor.Input.Yaw=facing;
             sailor.Outfit=sailor.Bag.Outfit;
