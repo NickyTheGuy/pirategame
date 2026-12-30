@@ -19,36 +19,36 @@ namespace PirateGame.Shipwright
         }
 
         // Index on the trigger, middle through little below the guard, thumb opposite.
-        internal static readonly HandShape Pistol=new(new(22,14,-89),new(11,-24,96),new(6,100,0),
-            new(-2,-3,42),new(-15,-1,20),new(-21,0,5),
-            new(-35,-9,26),new(-22,0,-19),new(-4,1,-24),
-            new(-38,-7,13),new(-21,1,-15),new(-4,2,-21),
-            new(-34,-5,6),new(-19,0,-9),new(-6,2,-17),
-            new(-31,0,29),new(-11,-5,15),new(-4,-8,18));
+        internal static readonly HandShape Pistol=new(new(28,13,-85),new(11,-25,94),new(3,100,2),
+            new(-2,-2,37),new(-10,2,21),new(-25,0,5),
+            new(-35,-10,25),new(-30,-2,-19),new(-4,1,-24),
+            new(-38,-5,17),new(-25,1,-15),new(-4,2,-21),
+            new(-26,-14,9),new(-21,-5,-9),new(-6,2,-17),
+            new(-33,2,27),new(-11,-6,16),new(-4,-8,18));
 
-        internal static readonly HandShape Musket=new(new(55,-2,-56),new(-20,-57,80),new(8,37,100),
-            new(-5,5,42),new(-24,1,7),new(-20,1,-3),
-            new(-36,12,-25),new(-24,14,-8),new(-8,23,1),
-            new(-34,15,-24),new(-21,14,-12),new(-9,20,1),
-            new(-26,14,-19),new(-18,11,-6),new(-8,17,0),
-            new(-36,19,-12),new(-18,-3,-4),new(-18,-10,2));
+        internal static readonly HandShape Musket=new(new(51,1,-59),new(-23,-54,80),new(9,36,100),
+            new(-2,8,42),new(-22,1,7),new(-18,4,-3),
+            new(-47,12,-19),new(-24,15,-8),new(-8,23,1),
+            new(-43,14,-17),new(-9,18,-12),new(-5,21,1),
+            new(-32,17,-9),new(-5,18,-6),new(-5,19,-1),
+            new(-38,17,-12),new(-19,-3,-1),new(-15,-12,2));
 
         // Rest the right palm over the stock, with the thumb behind it
         // and the index curled just clear of the guard.
-        internal static readonly HandShape Carry=new(new(-65,26,-97),new(94,-12,30),new(4,16,99),
-            new(12,-37,13),new(-15,-20,0),new(-18,-1,-1),
-            new(3,-46,4),new(-21,-16,0),new(-20,4,-2),
-            new(-4,-42,2),new(-17,-18,1),new(-19,0,0),
-            new(-4,-34,0),new(-11,-18,1),new(-16,-5,1),
-            new(17,-32,24),new(4,-20,8),new(4,-6,17));
+        internal static readonly HandShape Carry=new(new(-65,29,-92),new(95,-12,30),new(2,11,100),
+            new(18,-32,12),new(-11,-20,0),new(-18,-1,-1),
+            new(3,-46,10),new(-16,-21,5),new(-20,1,-2),
+            new(3,-42,1),new(-12,-23,1),new(-19,-3,0),
+            new(2,-34,1),new(-10,-20,1),new(-16,-5,1),
+            new(10,-27,21),new(6,-17,4),new(3,-6,17));
 
         // Left palm cups the fore-end, with enough space for the rod below the barrel.
-        internal static readonly HandShape Support=new(new(-68,-24,349),new(89,15,43),new(4,0,100),
-            new(23,34,7),new(-9,23,1),new(-19,5,-3),
-            new(10,45,5),new(-14,23,2),new(-23,-3,-2),
-            new(0,42,0),new(-14,21,2),new(-22,2,2),
-            new(-6,35,-2),new(-9,18,1),new(-18,10,4),
-            new(25,36,-3),new(10,17,-4),new(10,15,9));
+        internal static readonly HandShape Support=new(new(-66,-23,347),new(91,15,43),new(4,1,100),
+            new(26,29,4),new(-6,24,0),new(-19,5,-3),
+            new(9,45,5),new(-15,24,1),new(-25,-5,-2),
+            new(0,42,0),new(-15,21,2),new(-22,1,2),
+            new(-7,36,-1),new(-7,18,0),new(-18,10,4),
+            new(20,36,0),new(7,17,-7),new(10,13,13));
 
         // The loading tool is upright in this frame. Reflect it for the left hand.
         internal static readonly HandShape Load=new(new(61,-8,-78),new(-30,0,95),Vector3.up,
@@ -89,6 +89,13 @@ namespace PirateGame.Shipwright
             new(-33,0,14),new(-18,-2,-6),new(-20,-3,-1));
 
         // The rectangular lifting bar holds the pads flat against its faces.
+        internal static readonly HandShape Shot=new(new(119,-8,-80),new(-30,0,95),Vector3.up,
+            new(-17,3,38),new(-18,3,18),new(-18,2,13),
+            new(-14,0,44),new(-21,0,14),new(-18,0,13),
+            new(-19,-1,37),new(-19,-3,18),new(-18,-2,13),
+            new(-19,0,26),new(-17,-2,18),new(-20,-2,10),
+            new(-30,24,24),new(-18,12,14),new(-12,12,16));
+
         internal static readonly HandShape Rail=new(new(71,-8,-78),new(-30,0,95),Vector3.up,
             new(-24,0,35),new(-24,1,-7),new(-14,0,-17),
             new(-26,0,39),new(-25,0,-14),new(-13,0,-19),
@@ -185,7 +192,7 @@ namespace PirateGame.Shipwright
             if(right) carry=Fit(HandShape.Carry,false);
             musket=Fit(right ? HandShape.Musket : HandShape.Support,false);
             load=Fit(HandShape.Load,!right);
-            foreach(var shape in new[]{HandShape.Rum,HandShape.Rail,HandShape.Eyepiece,
+            foreach(var shape in new[]{HandShape.Rum,HandShape.Rail,HandShape.Shot,HandShape.Eyepiece,
                 HandShape.Objective,HandShape.Spoke,HandShape.Staff})
                 fittings.Add(shape,Fit(shape,!right));
             FitCombat(right);
@@ -253,7 +260,15 @@ namespace PirateGame.Shipwright
                 var turn=grip[i];
                 if(fitted && hold.open>0) turn=Quaternion.Slerp(turn,open[i],hold.open);
                 if(hold.cradle>0) turn=Quaternion.Slerp(turn,carry[i],hold.cradle);
-                if(i==0 && hold.pull>0) turn*=Quaternion.AngleAxis(-6*hold.pull,Vector3.right);
+                if(hold.pull>0)
+                {
+                    // Keep the trigger on its pin as the stock rolls into
+                    // the heel. Close the other pads only on a firing grip.
+                    bool firing=pistol!=null && (hold.shape==HandShape.Pistol || hold.shape==HandShape.Musket);
+                    float close=i==0 ? -6 : !firing ? 0 : i==13 ? -.54f :
+                        i>=3 && i<12 ? (i%3==1 ? -.8f : i%3==2 ? -.5f : 0) : 0;
+                    if(close!=0) turn*=Quaternion.AngleAxis(close*hold.pull,Vector3.right);
+                }
                 if(hold.load>0)
                 {
                     // The index and thumb retain the paper while the outer

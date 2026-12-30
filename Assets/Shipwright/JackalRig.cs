@@ -741,10 +741,13 @@ namespace PirateGame.Shipwright
             {
                 var ball=workDeck.TransformPoint(loading.Ball);
                 var under=Quaternion.LookRotation(forward+down*.06f,-along);
-                var lift=HandHold.Wrapped(ball-down*.081f-forward*.012f,under,right);
+                var lift=HandHold.Wrapped(ball,under,right,HandShape.Shot);
                 grip.wrist=Vector3.Lerp(grip.wrist,lift.wrist,cup)+down*(.115f*4*cup*(1-cup));
                 grip.turn=Quaternion.Slerp(grip.turn,lift.turn,cup);
-                grip.open=Mathf.Lerp(grip.open,.68f,cup);
+                // Roll out of the cup with loose fingers before taking the staff.
+                if(cup>=.50f) { grip.shape=HandShape.Shot; grip.load=0; }
+                grip.open=Mathf.Lerp(grip.open,0,cup)+.52f*4*cup*(1-cup);
+                grip.open=Mathf.Clamp01(grip.open);
             }
             grip.wrist=Vector3.Lerp(arm.hand.position+down*(.185f*guard),grip.wrist,weight);
             grip.turn=Quaternion.Slerp(arm.hand.rotation,grip.turn,weight);
