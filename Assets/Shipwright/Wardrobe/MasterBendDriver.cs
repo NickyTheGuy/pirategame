@@ -79,8 +79,26 @@ public sealed class MasterBendDriver : MonoBehaviour
         third=new Quaternion(q.x*t3,q.y*t3,q.z*t3,c4*(2*c2-1));
     }
 
+    internal bool Hidden { get; private set; }
+    int deferred=-1;
+
+    // These helpers are leaves of the skin hierarchy. Gameplay, hands and
+    // equipment read the driver bones, which still update on every pose.
+    internal void OutsideView(bool hidden)
+    {
+        Hidden=hidden;
+        if(!hidden && deferred==Time.frameCount) Apply();
+    }
+
     void LateUpdate()
     {
+        if(Hidden) { deferred=Time.frameCount; return; }
+        Apply();
+    }
+
+    internal void Apply()
+    {
+        deferred=-1;
         // Awake adds three helpers per source. Read each leg rotation once.
         for (int i = 0; i < joints.Length; i += 3)
         {

@@ -115,6 +115,23 @@ namespace PirateGame
             return new Vector2(foam,1.8f*foam);
         }
 
+        readonly System.Collections.Generic.List<Gunnery.GunEffects> sprayJobs=new();
+        internal void QueueSpray(Gunnery.GunEffects spray)=>sprayJobs.Add(spray);
+
+        internal void FinishSpray()
+        {
+            // Release every reader of the frame's baked waterline profiles
+            // even when another job or mesh upload encounters an error.
+            System.Exception failure=null;
+            foreach(var spray in sprayJobs)
+            {
+                try { spray.FinishBow(); }
+                catch(System.Exception e) { failure??=e; }
+            }
+            sprayJobs.Clear();
+            if(failure!=null)throw failure;
+        }
+
         internal void Begin() => active=0;
 
         int Reserve(float distance)

@@ -265,6 +265,14 @@ namespace PirateGame.Shipwright
         internal int Face { get; private set; }=-1;
         internal CrewWardrobe Clothes => clothes;
         internal Dictionary<string,SkinnedMeshRenderer> Parts {get;private set;}
+        GarmentFlex flex;
+
+        // A late activation can miss both clothing callbacks this frame.
+        internal void DressNow()
+        {
+            if(flex)flex.DressNow();
+        }
+
         bool outside;
         internal bool Hidden => outside;
 
@@ -274,8 +282,15 @@ namespace PirateGame.Shipwright
         {
             if(outside==hidden) return;
             outside=hidden;
+            if(flex)flex.OutsideView(hidden);
             foreach(var part in Parts.Values)
-                if(!hidden || part.enabled) part.forceRenderingOff=hidden;
+                if(!hidden || part.enabled) part.forceRenderingOff=hidden || part==hair || part==beard;
+            if(strands) strands.forceRenderingOff=hidden;
+            if(kit && kit.enabled)
+            {
+                kit.forceRenderingOff=hidden;
+                if(!hidden)foreach(var piece in kitParts)piece.forceRenderingOff=true;
+            }
         }
         Dictionary<string,CrewWardrobe.Piece> items;
         Dictionary<string,CrewWardrobe.Look> looks;
@@ -355,6 +370,8 @@ namespace PirateGame.Shipwright
             rig.DeckMaterials(patrol);
             rig.transform.SetParent(parent,false);
             rig.Bind(driver);
+            if(crew || patrol)rig.hairStyles=patterns.Hair;
+            if(crew && !patrol)rig.kits=patterns.Kits;
             if(patrol)
                 for(int i=0;i<rig.sleeves.Length;i++)
                 {
@@ -391,6 +408,7 @@ namespace PirateGame.Shipwright
 
         void Bind(SkinnedMeshRenderer old)
         {
+            flex=GetComponent<GarmentFlex>();
             var src=old.bones.ToDictionary(t=>t.name);
             var dst=clothes.Surface.bones.ToDictionary(t=>t.name);
             Gait=new DeckGait(transform.parent,dst,src);
@@ -460,6 +478,7 @@ namespace PirateGame.Shipwright
         void LateUpdate()
         {
             if(resolvedFrame!=Time.frameCount) Resolve();
+            else FitDeckWear();
             // Prepare the skinned buffers for the worn outfit on its first
             // active frame, even behind the camera. Otherwise a turn across
             // a crowded deck can create hundreds of buffers in one draw.
@@ -486,6 +505,7 @@ namespace PirateGame.Shipwright
         internal void Resolve()
         {
             if(!driverHips) return;
+            FitDeckWear();
             resolvedFrame=Time.frameCount;
             bool working=Mallet && Mallet.gameObject.activeSelf;
             if(working || workDeck || Gear.DrawingBlade) CancelPistol();

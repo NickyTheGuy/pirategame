@@ -134,11 +134,30 @@ namespace PirateGame.Shipwright
             return new Vector3(p.x, 0, p.y);
         }
 
-        internal readonly Pose At(float time) => Attitude(time,true);
+        internal readonly Pose At(float time)
+        {
+            var pose=Attitude(time,out var reserve);
+            pose.position.y=reserve.Height(pose,time);
+            return pose;
+        }
 
-        // Port reserve is a non-negative translation along world up. The
-        // pitch, roll and centre line are identical before applying it.
-        internal readonly Pose Attitude(float time, bool reserve)
+        // Reserve port clearance lifts the whole hull along world up. Keep
+        // the original order of the waterline additions, even in previews.
+        internal struct Reserve
+        {
+            internal FleetSupport Support;
+            internal float Wave,Drop,Freeboard,Water;
+            internal readonly float Height(Pose pose,float time)
+            {
+                if(Support==null) return pose.position.y;
+                var keel=pose.position;
+                keel.y=Wave+Freeboard;
+                float freeboard=Freeboard+Support.Lift(keel,pose.rotation,time)*Mathf.Clamp01(1-Water);
+                return Wave-Drop+freeboard;
+            }
+        }
+
+        internal readonly Pose Attitude(float time,out Reserve reserve)
         {
             Vector3 centre = Centre(time);
             float heading = Heading + TurnRate * (Mathf.Min(time, FounderedAt) - SampleTime);
@@ -153,11 +172,10 @@ namespace PirateGame.Shipwright
             var rotation = Quaternion.Euler(wave.y + Trim * water + 23 * list, heading,
                 wave.z + roll + (Heel < 0 ? -38 : 38) * list);
             float freeboard = Ocean.Level - hull.Level;
-            // The wake pass fits the silhouette to the wave. The lower
-            // battery still needs the same reserve buoyancy as a crew ship.
-            // Let deliberate flooding and the final plunge take it away.
-            if(reserve && Plan is WarshipPlan plan && sink==0)
-                freeboard+=plan.Support.Lift(centre+Vector3.up*(wave.x+freeboard),rotation,time)*Mathf.Clamp01(1-water);
+            reserve=new Reserve {
+                Support=sink==0 ? Plan?.Support : null,
+                Wave=wave.x,Drop=drop,Freeboard=freeboard,Water=water
+            };
             return new Pose(centre + Vector3.up * (wave.x - drop + freeboard), rotation);
         }
     }

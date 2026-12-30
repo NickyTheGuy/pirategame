@@ -25,9 +25,9 @@ namespace PirateGame.Gunnery
         // Port and starboard are written into the same mesh in one draw.
         // Find the raked stem and the resting half-beams once, then sample
         // the wave and the exposed planking independently on each side.
-        static readonly (float z,float width,float along)[] sectionsAtBow=new (float,float,float)[Stations+1];
         Vector3 BowProfile(Pose pose,HullWaterline hull,float time,FleetWater.Profile profile)
         {
+            var sectionsAtBow=shoulders.Sections;
             float stem=profile.Stem(hull,hull.Level);
             var tip=pose.position+pose.rotation*new Vector3(0,hull.Level,stem);
             float head=Ocean.Level+Ocean.Rise(tip,time)-tip.y;
@@ -42,15 +42,16 @@ namespace PirateGame.Gunnery
             return pose.position+pose.rotation*new Vector3(0,hull.Level,stem)-(pose.rotation*Vector3.back)*.35f;
         }
 
-        static readonly Vector3[] bowPoints = new Vector3[Stations+1];
-        static readonly float[] bowHeights = new float[Stations+1];
-        static readonly (Vector3 toe,float surface,float wet,float ripple)[] lip = new (Vector3,float,float,float)[Stations+1];
 
         // Sweep a lip from the stem down each shoulder. Both edges track the
         // travelling surface. Each section dies when the hull clears the water.
         void Cut(Pose pose, HullWaterline hull, int sign, Ocean.Frame sea, float speed, float entry,
             FleetWater.Profile profile, Vector3 join)
         {
+            var sectionsAtBow=shoulders.Sections;
+            var bowPoints=shoulders.Points;
+            var bowHeights=shoulders.Heights;
+            var lip=shoulders.Lip;
             int stride=hull.PlayerDeck ? 1 : 2;
             int sections=Stations/stride;
             const int across=6;

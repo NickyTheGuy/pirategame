@@ -69,11 +69,12 @@ namespace PirateGame.Gunnery
         internal void Move(float roll,float yaw,Vector2 snap=default)
         {
             if(lastRoll==roll && lastYaw==yaw && lastSnap.Equals(snap)) return;
+            // Traverse and rope vibration don't turn either axle.
+            if(lastRoll!=roll)
+                Rear.localRotation=Front.localRotation=Quaternion.Euler(roll*Mathf.Rad2Deg/(.67f*GunView.ModelScale.y),0,0);
             lastSnap=snap;
             lastRoll=roll;
             lastYaw=yaw;
-            // The model faces -Z, so positive local X rotation rolls it inboard.
-            Rear.localRotation=Front.localRotation=Quaternion.Euler(roll*Mathf.Rad2Deg/(.67f*GunView.ModelScale.y),0,0);
             var undo=Quaternion.Euler(0,-yaw,0);
             SetLine(0,-1,undo,roll);
             SetLine(Half,1,undo,roll);
@@ -151,12 +152,15 @@ namespace PirateGame.Gunnery
         {
             internal readonly int Index;
             internal readonly Vector3 Rest,Normal;
-            internal readonly float Weight;
-            internal readonly bool Strop;
-            internal Binding(int i,Vector3 p,Vector3 n,float weight,bool strop=false)
-                => (Index,Rest,Normal,Weight,Strop)=(i,p,n,weight,strop);
+            internal readonly float Weight,Arc,Bend;
+            internal Binding(int i,Vector3 p,Vector3 n,float weight)
+            {
+                (Index,Rest,Normal,Weight)=(i,p,n,weight);
+                Arc=4*weight*(1-weight);
+                Bend=weight>0 && weight<1 ? Mathf.Sin(Mathf.PI*weight) : 0;
+            }
         }
-        readonly Binding[] bindings;
+        readonly Binding[] bindings,wheels,strop;
         readonly bool tackles;
         float roll=-1, yaw, pitch;
         Vector2 vibration;
@@ -177,6 +181,8 @@ namespace PirateGame.Gunnery
             points=mesh.vertices;
             normals=mesh.normals;
             var moving=new System.Collections.Generic.List<Binding>();
+            var rolling=new System.Collections.Generic.List<Binding>();
+            var tilting=new System.Collections.Generic.List<Binding>();
             for(int i=0;i<points.Length;i++)
             {
                 var p=toGun.MultiplyPoint3x4(points[i]);
@@ -190,7 +196,7 @@ namespace PirateGame.Gunnery
                     {
                         if(!cord[i]) continue; // Seizing at the carriage.
                         weight=Mathf.InverseLerp(.457f,0,side);
-                        moving.Add(new Binding(i,p,default,weight,true));
+                        tilting.Add(new Binding(i,p,default,weight));
                         continue;
                     }
                     if(p.z>.38f || p.y<-.73f) weight=1;
@@ -211,55 +217,86 @@ namespace PirateGame.Gunnery
                     moving.Add(new Binding(i,p,default,u));
                 }
                 else if(GunLoading.Truck(p.y,p.z,1)!=0)
-                    moving.Add(new Binding(i,p,toGun.MultiplyVector(normals[i]),-1));
+                    rolling.Add(new Binding(i,p,toGun.MultiplyVector(normals[i]),-1));
             }
             bindings=moving.ToArray();
+            wheels=rolling.ToArray();
+            strop=tilting.ToArray();
             Move(0,0);
         }
 
         internal void Move(float distance,float traverse,float elevation=0,Vector2 snap=default)
         {
-            if(distance==roll && traverse==yaw && pitch==elevation && vibration.Equals(snap)) return;
+            bool rolling=distance!=roll;
+            bool pulling=rolling || traverse!=yaw || (!tackles && !vibration.Equals(snap));
+            bool tilting=tackles && (roll<0 || pitch!=elevation);
+            if(!pulling && !tilting) return;
             vibration=snap;
             roll=distance;
             yaw=traverse;
             pitch=elevation;
-            var spin=Matrix4x4.Rotate(Quaternion.Euler(-roll*Mathf.Rad2Deg/GunLoading.Radius,0,0));
-            var undo=Quaternion.Euler(0,-yaw,0);
-            var raise=Quaternion.Euler(-pitch,0,0);
-            float tight=Mathf.SmoothStep(0,1,roll/.71f);
-            var rotate=local*spin;
-            Vector3 Offset(float z)
+
+            // Only recoil spins a wheel. The strop over the breech follows
+            // pitch alone. Moving one must not rewrite the other's vertices.
+            if(rolling && wheels.Length!=0)
             {
-                var axle=new Vector3(0,GunLoading.Height,z);
-                return local.MultiplyVector(axle-spin.MultiplyVector(axle));
-            }
-            var aft=Offset(GunLoading.Rear);
-            var fore=Offset(GunLoading.Front);
-            foreach(var b in bindings)
-            {
-                var p=b.Rest;
-                float u=b.Weight;
-                if(u<0)
+                var spin=Matrix4x4.Rotate(Quaternion.Euler(-roll*Mathf.Rad2Deg/GunLoading.Radius,0,0));
+                var rotate=local*spin;
+                Vector3 Offset(float z)
                 {
-                    points[b.Index]=rotate.MultiplyPoint3x4(p)+(p.z>0 ? fore : aft);
+                    var axle=new Vector3(0,GunLoading.Height,z);
+                    return local.MultiplyVector(axle-spin.MultiplyVector(axle));
+                }
+                var aft=Offset(GunLoading.Rear);
+                var fore=Offset(GunLoading.Front);
+                foreach(var b in wheels)
+                {
+                    points[b.Index]=rotate.MultiplyPoint3x4(b.Rest)+(b.Rest.z>0 ? fore : aft);
                     normals[b.Index]=rotate.MultiplyVector(b.Normal);
-                    continue;
                 }
-                var anchor=b.Strop ? raise*p : undo*p+Vector3.forward*distance;
-                p=Vector3.Lerp(p,anchor,u);
-                if(!tackles && u>0 && u<1)
+                mesh.normals=normals;
+            }
+            if(tilting)
+            {
+                var raise=Quaternion.Euler(-pitch,0,0);
+                float xx=raise.x*(raise.x*2),wx=raise.w*(raise.x*2);
+                double turn=1.0-xx;
+                for(int i=0;i<strop.Length;i++)
                 {
-                    float hand=Mathf.Sign(b.Rest.x);
-                    float radial=hand*b.Rest.x-(.458f+.299f*u);
-                    float arc=4*u*(1-u);
-                    p.x=hand*Mathf.Max(.646f+radial,hand*p.x+(.16f-.09f*tight)*arc);
-                    p.y+=(.045f+.207f*tight)*Mathf.Sin(Mathf.PI*u)+arc*Mathf.Lerp(snap.x,snap.y,u);
+                    ref readonly var b=ref strop[i];
+                    var p=b.Rest;
+                    var lifted=new Vector3(p.x,(float)(turn*p.y-(double)wx*p.z),(float)((double)wx*p.y+turn*p.z));
+                    points[b.Index]=local.MultiplyPoint3x4(Vector3.Lerp(p,lifted,b.Weight));
                 }
-                points[b.Index]=local.MultiplyPoint3x4(p);
+            }
+            if(pulling)
+            {
+                var undo=Quaternion.Euler(0,-yaw,0);
+                float tight=Mathf.SmoothStep(0,1,roll/.71f);
+                // Traverse has only a Y component. Keep the same quaternion
+                // products and float rounding as the full vector multiply.
+                float yy=undo.y*(undo.y*2),wy=undo.w*(undo.y*2);
+                double turn=1.0-yy;
+                for(int i=0;i<bindings.Length;i++)
+                {
+                    ref readonly var b=ref bindings[i];
+                    float u=b.Weight;
+                    var p=b.Rest;
+                    var fixedEnd=new Vector3((float)(turn*p.x+(double)wy*p.z),p.y,
+                        (float)(turn*p.z-(double)wy*p.x)+distance);
+                    p=Vector3.Lerp(p,fixedEnd,u);
+                    if(!tackles && u>0 && u<1)
+                    {
+                        float hand=Mathf.Sign(b.Rest.x);
+                        float radial=hand*b.Rest.x-(.458f+.299f*u);
+                        float arc=b.Arc;
+                        p.x=hand*Mathf.Max(.646f+radial,hand*p.x+(.16f-.09f*tight)*arc);
+                        p.y+=(.045f+.207f*tight)*b.Bend+arc*Mathf.Lerp(snap.x,snap.y,u);
+                    }
+                    points[b.Index]=local.MultiplyPoint3x4(p);
+                }
             }
             mesh.vertices=points;
-            if(!tackles) mesh.normals=normals;
             mesh.RecalculateBounds();
         }
 
@@ -274,7 +311,6 @@ namespace PirateGame.Gunnery
                 Move(.71f,turn,0,GunLoading.Snap(.21f));
                 foreach(var b in bindings)
                 {
-                    if(b.Weight<0 || b.Strop) continue;
                     if(b.Weight>0 && b.Weight<1) { between++; continue; }
                     var p=inverse.MultiplyPoint3x4(points[b.Index]);
                     if(b.Weight==1)

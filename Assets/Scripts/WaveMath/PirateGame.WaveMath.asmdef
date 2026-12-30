@@ -3,6 +3,7 @@
     "rootNamespace": "PirateGame",
     "allowUnsafeCode": true,
     "references": [
-        "Unity.Burst"
+        "Unity.Burst",
+        "Unity.Mathematics"
     ]
 }

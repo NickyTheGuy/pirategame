@@ -177,6 +177,7 @@ namespace PirateGame.Gunnery
             double end = age + dt;
             float clock = LaunchTime ?? 0;
             var a = At(age);
+            float ceiling = LaunchTime.HasValue ? Ocean.Ceiling : Sea;
             for (double lo = age; lo < end;)
             {
                 // At muzzle speed sample about every 12 cm near the water,
@@ -185,7 +186,7 @@ namespace PirateGame.Gunnery
                 bool submerged = lo >= waterAt;
                 if (submerged) hi = System.Math.Min(hi, waterAt + waterDuration);
                 var p = At(hi);
-                bool enters = !submerged && p.y <= Sea + Rise(p, hi);
+                bool enters = !submerged && p.y <= ceiling && p.y <= Sea + Rise(p, hi);
                 if (enters)
                 {
                     double left = lo;

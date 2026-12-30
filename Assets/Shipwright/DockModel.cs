@@ -35,7 +35,7 @@ namespace PirateGame.Shipwright
 
         internal static byte[] Unpack(byte[] source)=>Unpack(source,source.Length,null,0);
 
-        static byte[] Unpack(byte[] source,int length,byte[] bytes,int capacity)
+        internal static byte[] Unpack(byte[] source,int length,byte[] bytes,int capacity)
         {
             using var zip = new GZipStream(new MemoryStream(source,0,length,false), CompressionMode.Decompress);
             int size=BitConverter.ToInt32(source,length-4);
@@ -96,7 +96,7 @@ namespace PirateGame.Shipwright
                     if(marks[slot]==null || marks[slot].Length<count)
                         marks[slot]=new Color32[Math.Max(720000,count)];
                     else Array.Clear(marks[slot],0,count);
-                    return (data,new FleetRig(path,edits,data,count,marks[slot]));
+                    return (data,new FleetRig(path,edits,data,count,marks[slot],sampleCloth:false));
                 });
             }
         }
