@@ -267,6 +267,7 @@ namespace PirateGame.Shipwright
             int next=layer==0 ? id : layer;
             bool enter=fresh || id!=Id || next!=feetId;
             PrepareLanding(next);
+            if(feetId==34 && next==37) GatherAfterStun();
             if(enter)
             {
                 blendSeconds=Transition(Id,id);
@@ -309,6 +310,7 @@ namespace PirateGame.Shipwright
                 for(int i=0;i<joints.Length;i++)
                     if(lower[i]) joints[i].localRotation=striding[i];
             }
+            else if(id==39 && Progress>.87f) SettleCheer();
             else Sample(id,Progress);
             if(OnDeck)
             {
@@ -340,6 +342,7 @@ namespace PirateGame.Shipwright
         }
 
         static float Transition(int from,int to) =>
+            from==34 && to==37 ? .158f :
             from is 68 or 69 && to is 1 or 2 or 3 or 4 or 6 or 7 or 8 or Turn or TurnL ? .384f :
             to switch
         {

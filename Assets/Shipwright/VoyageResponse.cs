@@ -70,6 +70,35 @@ namespace PirateGame.Shipwright
                 joints[i].localRotation=Quaternion.Slerp(striding[i],joints[i].localRotation,BedFit);
         }
 
+        void GatherAfterStun()
+        {
+            if(fresh || footSample!=serial-1 || ladder || nearSpan || airborne || support!=0) return;
+            // The right boot caught the stagger behind the hips. Draw it
+            // up under the body before adjusting the other foot. Preserve
+            // the actual support points on this rolling deck throughout.
+            right.departure=right.last;
+            left.departure=left.last;
+            landingAge=right.start=0;
+            right.finish=.274f;
+            left.start=.257f;
+            left.finish=.419f;
+        }
+
+        void SettleCheer()
+        {
+            // The source exhales into a slightly different shoulder line.
+            // Close the loop after the fist has come back down. All other
+            // detail and contact corrections still run once, on the result.
+            Sample(39,0);
+            var centre=hips.localPosition;
+            for(int i=0;i<joints.Length;i++) striding[i]=joints[i].localRotation;
+            Sample(39,Progress);
+            float blend=Ramp(.87f,1,Progress);
+            hips.localPosition=Vector3.Lerp(hips.localPosition,centre,blend);
+            for(int i=0;i<joints.Length;i++)
+                joints[i].localRotation=Quaternion.Slerp(joints[i].localRotation,striding[i],blend);
+        }
+
         int Response(out float u)
         {
             u=0;

@@ -686,6 +686,15 @@ namespace PirateGame.Gunnery
                     model.ShowWound(hand.Health.Bullet);
                     var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,Health=hand.Health,
                         Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action,ActionStart=hand.ActionStart,Take=(byte)hand.Take };
+                    // The split returns the watch to its posts one tick
+                    // before SailWatch resumes. Render the same in-flight
+                    // reload on that first frame, including late joins.
+                    if(!state.Boarded && hand.Rifle && target.Action==TaskAtSea.Ready &&
+                        hand.FiredAt>0 && sea.Time>=hand.FiredAt && sea.Time-hand.FiredAt<hand.ReloadSeconds)
+                    {
+                        target.Action=TaskAtSea.LoadMusket;
+                        target.ActionStart=hand.FiredAt;
+                    }
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
                         ? session.Range.Loading(session.Enemy,hand.Gun) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
