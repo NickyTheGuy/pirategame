@@ -178,6 +178,19 @@ namespace PirateGame
                 me.Pose.Feet=original;
                 Equip(keys[2]);
                 RequestFirearm(FirearmAction.Reload);
+                if(view)
+                {
+                    yield return new WaitForSeconds(.93f);
+                    Equip(keys[2]);
+                    yield return new WaitForEndOfFrame();
+                    Verify(!WeaponDrawn && me.Weapon.Remaining==0 && Bag[keys[2]].Spent &&
+                        !me.Display.HandlingSound && (me.Display.Stowing || !me.Display.Visible || me.Display.Resting),
+                        "abort the reload immediately while the hands lower");
+                    yield return new WaitForSeconds(.24f);
+                    Verify(!me.Display.Stowing,"interrupted reload finishes lowering");
+                    Equip(keys[2]);
+                    RequestFirearm(FirearmAction.Reload);
+                }
                 yield return new WaitForSeconds(ReloadSeconds+.15f);
                 Verify(!Bag[keys[2]].Spent && Bag[FreePack].Count==1 && Chest[Chest.Armory].Count==balls-1,"ammo untouched");
                 Equip(keys[2]);

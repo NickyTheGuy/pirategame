@@ -273,6 +273,14 @@ namespace PirateGame
             var tip=Arc(lockPos+low*muzzle,mouth,up,arc);
             var origin=tip-rot*muzzle+offset+new Vector3(.005f*breathe,
                 settle-.009f*shut+.003f*Mathf.Sin(29*t),.004f*Mathf.Sin(17*t));
+            if(firstPerson)
+            {
+                // Share the weight with the support arm. Apply before the
+                // lock, paper and ramrod are solved so their contact stays
+                // fixed through a step, the hard push and the second tap.
+                float pressure=ReloadBeat.Press(t);
+                origin+=gait.Offset*(.4f-.18f*up)+new Vector3(0,longArm ? -.012f : -.008f,-.005f)*pressure;
+            }
             root.localPosition=Vector3.Lerp(root.localPosition,origin,show);
             root.localRotation=Quaternion.Slerp(root.localRotation,rot,show);
             if(!support) return;
@@ -352,6 +360,13 @@ namespace PirateGame
             }
 
             var offset=firstPerson ? Vector3.zero : new Vector3(0,1.49f-sailor.Lowered,.015f);
+            if(Stowing)
+            {
+                // A cancellation stops the clock and sounds immediately.
+                // Carry the unfinished grip and its hardware down together
+                // instead of jumping to the ready pose for one frame.
+                offset=new Vector3(.127f,longArm ? -1.24f : -.87f,-.067f)*Ease(1-draw,0,.96f);
+            }
             Present(t,longArm,offset,settle);
             Vector3 At(Vector3 p)=>root.localPosition+root.localRotation*p;
             float side=longArm ? 1 : -1;

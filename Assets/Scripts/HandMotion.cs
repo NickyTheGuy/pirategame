@@ -113,7 +113,7 @@ namespace PirateGame
         // the draw moves back up the same arc. A strike or station wins at once.
         bool Lowering(Item next,bool atRest)
         {
-            if(!firstPerson || !canStow || !Visible || Resting || reloadPose>0 || next==shown ||
+            if(!firstPerson || !canStow || !Visible || Resting || next==shown && (!atRest || reloadPose<=0) ||
                 (!atRest && next!=Item.Empty)) return false;
             draw=Mathf.MoveTowards(draw,0,Time.deltaTime/.18f);
             return draw>0;

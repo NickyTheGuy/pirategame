@@ -99,9 +99,13 @@ namespace PirateGame
                 float lift=SmootherStep(travel,-.16f,.60f);
                 float align=SmootherStep(travel,.04f,Aligned);
                 float side=Mathf.Min(1,eyes.aspect/1.35f);
-                var palm=new Vector3(.29f*side*(1-align),-.55f*(1-lift),distance);
+                // Carry the heavy objective out around the knuckles. The
+                // whole arc reverses on release and fades before alignment.
+                float cast=4*align*(1-align);
+                var palm=new Vector3((.29f*(1-align)+.026f*cast)*side,
+                    -.55f*(1-lift)-.019f*cast,distance+.024f*cast);
                 grip.SetLocalPositionAndRotation(palm,
-                    Quaternion.Euler(-22*(1-align),-48*side*(1-align),Mathf.Lerp(-118,-133,align)));
+                    Quaternion.Euler(-22*(1-align)+3*cast,-48*side*(1-align),Mathf.Lerp(-118,-133,align)+9*cast));
             }
 
             float opening=SpyglassModel.Aperture/((distance-SpyglassModel.EyeOffset)*2*Mathf.Tan(eyes.fieldOfView*.5f*Mathf.Deg2Rad));
