@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 17;
+    public override uint GetVersion() => 18;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -141,6 +141,98 @@ sealed class FirearmRig : AssetPostprocessor
             -(6.53f+3.3f*tip)*finger+1.9f*spur+5*Separate(.36f,7,23));
     }
 
+    // Smooth the turn from the palm into the standing wrist. Work in the
+    // original grip frame in mm, before the three loading keys are applied.
+    static class SupportWrist
+    {
+        sealed class Loop
+        {
+            internal readonly List<int> adjacent=new();
+            internal readonly List<(int b,int c,Vector3 normal)> faces=new();
+            internal float weight;
+        }
+
+        internal static Vector3[] Ease(Vector3[] rest,int[] triangles)
+        {
+            var vertices=new Dictionary<Vector3Int,int>();
+            var seams=new int[rest.Length];
+            var loops=new Loop[rest.Length];
+            var order=new List<int>();
+            var centre=new Vector3(-58,-12,350);
+            for(int i=0;i<rest.Length;i++)
+            {
+                seams[i]=i;
+                if(rest[i].z<180) continue;
+                var key=Vector3Int.RoundToInt(rest[i]*100);
+                if(vertices.TryGetValue(key,out int index))
+                {
+                    seams[i]=index;
+                    continue;
+                }
+                vertices.Add(key,i);
+                float t=Mathf.InverseLerp(66,42,Vector3.Distance(centre,rest[i]));
+                if(t<=0) continue;
+                loops[i]=new Loop {weight=.48f*t*t*(3-2*t)};
+                order.Add(i);
+            }
+            void Corner(int a,int b,int c)
+            {
+                var ring=loops[a];
+                if(ring==null || a==b || a==c || b==c) return;
+                if(!ring.adjacent.Contains(b)) ring.adjacent.Add(b);
+                if(!ring.adjacent.Contains(c)) ring.adjacent.Add(c);
+                ring.faces.Add((b,c,Vector3.Cross(rest[b]-rest[a],rest[c]-rest[a])));
+            }
+            for(int i=0;i<triangles.Length;i+=3)
+            {
+                int a=seams[triangles[i]],b=seams[triangles[i+1]],c=seams[triangles[i+2]];
+                Corner(a,b,c);
+                Corner(b,c,a);
+                Corner(c,a,b);
+            }
+            // Use the same pass order before and after an FBX vertex reorder.
+            order.Sort((i,j)=>
+            {
+                int z=rest[i].z.CompareTo(rest[j].z);
+                if(z!=0) return z;
+                int y=rest[i].y.CompareTo(rest[j].y);
+                return y!=0 ? y : rest[i].x.CompareTo(rest[j].x);
+            });
+            var placed=(Vector3[])rest.Clone();
+            var before=new Vector3[rest.Length];
+            // Project each step onto the side of the original face. A third
+            // of the signed area remains even at the tightest fold.
+            for(int step=0;step<27;step++)
+            {
+                placed.CopyTo(before,0);
+                foreach(int i in order)
+                {
+                    var ring=loops[i];
+                    if(ring.adjacent.Count<2)continue;
+                    var next=Vector3.zero;
+                    foreach(var j in ring.adjacent) next+=before[j];
+                    next=Vector3.Lerp(before[i],next/ring.adjacent.Count,ring.weight);
+                    next=rest[i]+Vector3.ClampMagnitude(next-rest[i],13);
+                    foreach(var face in ring.faces)
+                    {
+                        var b=placed[face.b];
+                        var c=placed[face.c];
+                        var floor=face.normal.sqrMagnitude*.34f;
+                        float Area(Vector3 p)=>Vector3.Dot(face.normal,Vector3.Cross(b-p,c-p));
+                        float after=Area(next);
+                        if(after>=floor)continue;
+                        float prior=Area(before[i]);
+                        next=Vector3.Lerp(before[i],next,.98f*Mathf.InverseLerp(prior,after,floor));
+                    }
+                    placed[i]=next;
+                }
+            }
+            var shifts=new Vector3[rest.Length];
+            for(int i=0;i<rest.Length;i++) shifts[i]=placed[seams[i]]-rest[seams[i]];
+            return shifts;
+        }
+    }
+
     // The left hand slides along the fore-end while the musket rotates.
     // Open the thumb and fingertips over the ramrod pipes, keeping the
     // underside of the middle pad in contact as the barrel turns.
@@ -200,6 +292,7 @@ sealed class FirearmRig : AssetPostprocessor
         var poses=new Dictionary<Vector3Int,(Vector4 skin,Vector3[] offsets)>();
         int count=musket ? 4 : 1;
         bool nearMusket=musket && !assetPath.EndsWith("Far.fbx");
+        var support=nearMusket ? new Vector3[points.Length] : null;
         using(var input=new BinaryReader(File.OpenRead(path)))
             while(input.BaseStream.Position<input.BaseStream.Length)
             {
@@ -266,6 +359,7 @@ sealed class FirearmRig : AssetPostprocessor
                 if(nearMusket)
                 {
                     var p=at-Vector3.up*41;
+                    if(p.z>180) support[i]=p+pads;
                     var open=basis*body.TransformVector(pose.offsets[1]-ready)*(1000/scale);
                     var relief=p.z>180 ? SupportRoll(p) : StockRelease(p+pads,open,pose.skin);
                     roll[i]=body.InverseTransformVector(Quaternion.Inverse(basis)*relief*(scale*.001f));
@@ -286,6 +380,16 @@ sealed class FirearmRig : AssetPostprocessor
         Vector3[] rollNormal=null;
         if(nearMusket)
         {
+            // Keep the pistol's borrowed hand and all absolute tool poses
+            // unchanged. The stock and its fore-end roll share the new wrist.
+            var offsets=SupportWrist.Ease(support,mesh.triangles);
+            for(int i=0;i<offsets.Length;i++)
+            {
+                if(offsets[i].sqrMagnitude==0)continue;
+                var offset=body.InverseTransformVector(Quaternion.Inverse(basis)*offsets[i]*(scale*.001f));
+                vertices[i]+=offset;
+                for(int k=1;k<count;k++) targets[k][i]-=offset;
+            }
             for(int i=0;i<vertices.Length;i++) targets[0][i]=vertices[i]+roll[i];
             mesh.vertices=targets[0];
             mesh.RecalculateNormals();

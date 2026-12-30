@@ -117,6 +117,11 @@ Shader "PirateGame/Flintlock"
                     float3 d=p-_Wrist.xyz;
                     // Both the wool and its metal buttons belong to the cuff.
                     float cloth=color.a>.1 && color.a<.2 ? 0 : 1;
+                    // Negative local X runs up the musket barrel. Keep the
+                    // palm side of the support wrist with the stock as the
+                    // forearm turns to expose the muzzle for loading.
+                    if(cloth<.5 && i.pos.x<-.18 && _Pose.w>0)
+                        weight.y=lerp(weight.y,weight.y*weight.y*weight.y,_Pose.w);
                     float4 rotation=lerp(_SkinRotation,_CuffRotation,cloth);
                     float3 axis=lerp(_SkinAxis.xyz,_Forearm.xyz,cloth);
                     float along=dot(d,axis);
