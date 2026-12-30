@@ -4,7 +4,7 @@ namespace PirateGame.Shipwright
 {
     // A rehearsal hand can change pressure and release independently of its
     // wrist. Zero is reserved for the existing deck, gun and tool poses.
-    internal enum Grasp { None, Edge, Point, Haft, Wide, Neck, Lock, Stock, ForeEnd, Free }
+    internal enum Grasp { None, Edge, Point, Haft, Wide, Neck, Lock, Stock, ForeEnd, Free, ServiceAxe }
 
     internal struct HandAction
     {
@@ -46,6 +46,15 @@ namespace PirateGame.Shipwright
             new(-42,0,-5),new(-16,-1,-20),new(3,1,-20),
             new(-34,1,-7),new(-17,0,-13),new(-4,1,-15),
             new(-33,14,23),new(-17,5,5),new(-16,-3,8));
+
+        // Fit the fleet axe shaft at the live wrist offset. Keep the shared
+        // rehearsal haft unchanged for the broader pike and two-handed grips.
+        static readonly HandShape Axe=Wrap(19,-4,25,
+            new(-39,2,24),new(-25,0,-20),new(-3,-1,-20),
+            new(-41,3,4),new(-16,0,-25),new(8,-1,-19),
+            new(-42,0,-2),new(-16,0,-20),new(3,1,-21),
+            new(-34,0,-3),new(-17,0,-13),new(-4,1,-15),
+            new(-32,14,19),new(-17,5,6),new(-16,-3,8));
 
         // The stock is broader than the pike shaft. Open the middle
         // joints and leave room under the thumb for the comb.
@@ -95,7 +104,7 @@ namespace PirateGame.Shipwright
         static readonly HandShape Catch=Palm(43,60,29,4,3,new(38,18,2),new(8,11,-12),new(-5,7,-12));
         static readonly HandShape Pad=Palm(30,56,29,3,4,new(33,26,-2),new(13,8,-8),new(8,3,-12));
 
-        Quaternion[] edge,point,haft,wide,sidearm,stock,fan,cup,fist,hook,pad;
+        Quaternion[] edge,point,haft,axe,wide,sidearm,stock,fan,cup,fist,hook,pad;
         void FitCombat(bool right)
         {
             if(right)
@@ -104,6 +113,7 @@ namespace PirateGame.Shipwright
             }
             edge=Fit(Edge,!right); point=Fit(Point,!right);
             haft=Fit(Haft,!right); wide=Fit(Wide,!right);
+            axe=Fit(Axe,!right);
             fan=Fit(Fan,!right); cup=Fit(Cup,!right); fist=Fit(Fist,!right);
             hook=Fit(Catch,!right); pad=Fit(Pad,!right);
         }
@@ -113,7 +123,7 @@ namespace PirateGame.Shipwright
             var a=hold.action;
             var grip=a.form switch {
                 Grasp.Edge=>edge, Grasp.Point=>point, Grasp.Haft=>haft, Grasp.Wide=>wide, Grasp.Neck=>load,
-                Grasp.Stock=>stock, Grasp.Lock=>sidearm, Grasp.ForeEnd=>musket, _=>null
+                Grasp.Stock=>stock, Grasp.Lock=>sidearm, Grasp.ForeEnd=>musket, Grasp.ServiceAxe=>axe, _=>null
             };
             for(int i=0;i<bones.Length;i++)
             {

@@ -11,10 +11,12 @@ namespace PirateGame.Shipwright
     // Generic clips live in a private, animation-only companion to the Windows player.
     // Motion numbers follow the director's 70-source checklist. Extra clips have
     // independent curves for the other lead, return or entry, never a negative scale.
+    [DefaultExecutionOrder(11000)]
     internal sealed partial class VoyageMotion : MonoBehaviour
     {
         internal const int Turn=71,TurnL=72,SideL=73,Lower=74,Down=75,Retreat=76,CircleL=77;
-        static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L"};
+        internal const int DodgeL=78,DodgeB=79;
+        static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L","15L","15B"};
         static AnimationClip[] clips;
         static bool read;
         internal static bool Available
@@ -52,12 +54,13 @@ namespace PirateGame.Shipwright
         Dictionary<string,Transform> map;
         Transform[] joints;
         Vector3[] rest;
-        Quaternion[] bind,source;
+        Quaternion[] bind,source,striding;
         bool[] lower;
         PlayableGraph graph;
         AnimationPlayableOutput output;
-        AnimationClipPlayable track;
-        int trackId;
+        AnimationClipPlayable[] tracks;
+        int trackId,feetId,layer;
+        float feetU,layerU;
         Vector3 fromHips;
         float mix,blendSeconds;
         bool fresh=true;
@@ -78,7 +81,11 @@ namespace PirateGame.Shipwright
         internal float Stretch {get; private set;}
         internal float Weight=>mix;
         internal float Crouch=>duck;
-        internal bool Travelling=>stride>0;
+        // The undecided sailor still cradles the long arm at rest, as in the
+        // original strapped kit. A stop or a turn is not a request to sling it.
+        internal bool FreeCarry=>action is TaskAtSea.Walk or TaskAtSea.Ready &&
+            drawnOn!=Time.frameCount && Id is not (38 or 39 or >=58 and <=70);
+        internal int Footwork=>feetId;
         internal int LastSample {get; private set;}=-1;
 
         internal void Bind(PirateModel owner,int job)
@@ -99,6 +106,7 @@ namespace PirateGame.Shipwright
             joints=map.Where(p=>!p.Key.Contains("Bend") && p.Value.IsChildOf(hips)).Select(x=>x.Value).ToArray();
             rest=new Vector3[joints.Length]; bind=new Quaternion[joints.Length];
             lower=new bool[joints.Length]; source=new Quaternion[joints.Length];
+            striding=new Quaternion[joints.Length];
             for(int i=0;i<joints.Length;i++)
             {
                 var b=joints[i];
@@ -115,20 +123,23 @@ namespace PirateGame.Shipwright
             graph=PlayableGraph.Create("02U deck motion");
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
             output=AnimationPlayableOutput.Create(graph,"PirateMaster",animator);
+            tracks=new AnimationClipPlayable[clips.Length];
             graph.Play();
         }
 
         void Sample(int id,float progress)
         {
             if(!graph.IsValid()) Open();
+            var track=tracks[id];
             if(trackId!=id)
             {
-                var old=track;
-                track=AnimationClipPlayable.Create(graph,clips[id]);
-                track.SetApplyFootIK(false);
-                track.SetSpeed(0);
+                if(!track.IsValid())
+                {
+                    tracks[id]=track=AnimationClipPlayable.Create(graph,clips[id]);
+                    track.SetApplyFootIK(false);
+                    track.SetSpeed(0);
+                }
                 output.SetSourcePlayable(track);
-                if(old.IsValid()) graph.DestroyPlayable(old);
                 trackId=id;
             }
             track.SetTime(Mathf.Clamp01(progress)*clips[id].length);
@@ -144,7 +155,7 @@ namespace PirateGame.Shipwright
             {
                 for(int i=0;i<joints.Length;i++)
                     if(joints[i]) joints[i].SetLocalPositionAndRotation(rest[i],bind[i]);
-                Id=Plants=0;
+                Id=feetId=Plants=0;
             }
             fresh=true;
             requested=-1;
@@ -182,13 +193,16 @@ namespace PirateGame.Shipwright
                 return false;
             }
             StepOnDeck();
+            layer=0;
             int id=Select(out float u);
             if(id==0 || !clips[id])
             {
                 Release();
                 return false;
             }
-            bool enter=fresh || id!=Id;
+            if(!clips[layer]) layer=0;
+            int next=layer==0 ? id : layer;
+            bool enter=fresh || id!=Id || next!=feetId;
             if(enter)
             {
                 blendSeconds=Transition(Id,id);
@@ -198,12 +212,26 @@ namespace PirateGame.Shipwright
                     fromHips=hips.localPosition;
                     for(int i=0;i<joints.Length;i++) source[i]=joints[i].localRotation;
                 }
-                Plants=0;
+                if(fresh || feetId!=next) Plants=0;
             }
             fresh=false;
             Id=id; Progress=Mathf.Clamp01(u);
+            feetId=next; feetU=layer==0 ? Progress : layerU;
             LastSample=Time.frameCount;
-            Sample(id,Progress);
+            if(layer>0)
+            {
+                // Keep the weight-bearing leg pair and pelvis from a distance
+                // sample while the upper body follows an independent action.
+                Sample(layer,feetU);
+                var stepCentre=hips.localPosition;
+                for(int i=0;i<joints.Length;i++)
+                    if(lower[i]) striding[i]=joints[i].localRotation;
+                Sample(id,Progress);
+                hips.localPosition=stepCentre;
+                for(int i=0;i<joints.Length;i++)
+                    if(lower[i]) joints[i].localRotation=striding[i];
+            }
+            else Sample(id,Progress);
             Detail();
             if(mix<1)
             {
@@ -219,7 +247,9 @@ namespace PirateGame.Shipwright
 
         static float Transition(int from,int to) => to switch
         {
-            6 or 11 or Turn or TurnL=>.074f,
+            6 or 11 or Turn or TurnL or 10 or Down=>.074f,
+            18 or 19 or 20 or 21 or 23 or 24 or 25 or 26 or 27 or 28=>.071f,
+            31 or 32 or 33 or 34=>.059f,
             1=>.19f,
             2 or 3 or 4 or 5 or 7 or SideL or 8=>.115f,
             _=>.095f

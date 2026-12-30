@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace PirateGame.Shipwright
 {
     internal sealed partial class VoyageMotion

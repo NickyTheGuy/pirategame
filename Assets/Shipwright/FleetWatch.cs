@@ -174,7 +174,10 @@ namespace PirateGame.Shipwright
             }
             var form=uniform.Held.family switch {
                 "Axe"=>Grasp.Haft, "Sabre" or "CupHilt"=>Grasp.Point, _=>Grasp.Edge };
-            pirate.JoinWeapon(true,pirate.BladeHold(blade,true,form,gripForce));
+            var hold=pirate.BladeHold(blade,true,form,gripForce);
+            if(form==Grasp.Haft && pirate.Motion)
+                hold.action.form=Grasp.ServiceAxe;
+            pirate.JoinWeapon(true,hold);
         }
     }
 }

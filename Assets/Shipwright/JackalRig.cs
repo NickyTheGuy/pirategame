@@ -538,7 +538,7 @@ namespace PirateGame.Shipwright
             if(handsUp>=0)
                 foreach(var sleeve in sleeves) sleeve.Raise(handsUp);
             if(seated>0 && gun) FitStock();
-            Gear.Pose(free && (authored ? Motion.Travelling : Gait.Active),clothes.Worn.ContainsKey("Coat"),
+            Gear.Pose(free && (authored ? Motion.FreeCarry : Gait.Active),clothes.Worn.ContainsKey("Coat"),
                 authored ? Motion.Crouch : Gait.Crouch,sling && sling.Capacity>0,
                 MovingPistol ? 1-transfer : -1);
             if(MovingPistol)
