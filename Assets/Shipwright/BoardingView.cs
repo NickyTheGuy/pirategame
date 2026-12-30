@@ -518,7 +518,7 @@ namespace PirateGame.Shipwright
                     hook.localRotation=Quaternion.Slerp(held[i] ? releaseTurn[i] : facing*PirateModel.HookAngle(Boarding.Windup),
                         Quaternion.LookRotation(end-a),travel)*Quaternion.Euler(360*travel,0,60*travel);
                 }
-                a+=new Vector3(-side*.278f,-.01f,0);
+                a-=Vector3.right*(side*.278f);
                 if(f.Stage==Phase.Haul && worker!=null)
                 {
                     var front=rig.InverseTransformPoint(worker.ThrowHand);
