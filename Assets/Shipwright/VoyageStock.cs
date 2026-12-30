@@ -370,16 +370,23 @@ namespace PirateGame.Shipwright
 
         internal void EvadeStock(Transform arm,Vector3 target)
         {
-            if(watchFit!=serial || guardLift<=0 && Id is not (15 or DodgeL or DodgeB)) return;
+            if(watchFit!=serial) return;
+            bool gather=Id is (24 or 29) && !contact.Fresh && StockBlow<=0;
+            if(!gather && guardLift<=0 && Id is not (15 or DodgeL or DodgeB)) return;
             // As the torso ducks behind the lock, the difference between
             // the two arm lengths can exceed the shoulder-to-wrist span.
             // Draw the clavicle back before that bend circle disappears.
-            var amount=Ramp(.196f,.064f,Vector3.Distance(arm.position,target));
+            float span=Vector3.Distance(arm.position,target);
+            var amount=gather ? Ramp(.182f,.055f,span) : Ramp(.196f,.064f,span);
             if(amount<=0 && guardLift<=0) return;
             var collar=arm.parent;
             var bone=arm.position-collar.position;
-            var away=amount>0 ? .112f*root.up-.132f*root.forward :
-                root.rotation*new Vector3(-.02f,.07f,.114f);
+            // A returning guard can cross the collar from above or
+            // below. Retract it straight back in that narrow interval
+            // so the elbow stays on one side of the moving grip.
+            var away=amount<=0 ? root.rotation*new Vector3(-.02f,.07f,.114f) :
+                gather ? root.rotation*new Vector3(-.026f,-.031f,-.156f) :
+                .112f*root.up-.132f*root.forward;
             var turn=Quaternion.FromToRotation(bone,bone+away);
             var lift=Quaternion.RotateTowards(Quaternion.identity,turn,amount>0 ? 34*amount : 33*guardLift);
             collar.rotation=lift*collar.rotation;
