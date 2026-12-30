@@ -208,9 +208,10 @@ namespace PirateGame
                 {
                     var centre=Range.Watch[fight.Ship][0].Feet;
                     float close=Fade(0,729,frame);
-                    from=centre+new Vector3(.17f-.54f*close,1.68f-.31f*resolve,3.97f-.34f*close);
-                    at=centre+new Vector3(0,1.03f-.35f*resolve,.42f);
-                    fov=49;
+                    // Along the transom, clear of the wheel and pin rail.
+                    from=centre+new Vector3(3.32f-.45f*close,1.46f-.33f*resolve,.16f+.44f*close);
+                    at=centre+new Vector3(0,1.01f-.35f*resolve,.07f);
+                    fov=47;
                 }
                 else if(shot=="Skirmish" || shot=="Lead")
                 {
