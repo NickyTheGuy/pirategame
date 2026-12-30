@@ -12,9 +12,22 @@ namespace PirateGame.Shipwright
         {
             internal Board wood;
             internal Color32 cloth;
-            internal float phase,reach;
+            internal float phase,reach,span;
+            internal int pattern;
         }
 
+        // Splits run with the weave. A corner can lose a wide diagonal
+        // section or part along a narrow seam. Cut lengths are fractions
+        // of the surviving bolt, in either direction along the spar.
+        const int Threads=13;
+        static readonly byte[] torn=
+        {
+            65,89,93,79,83,46,99,97,73,51,78,74,53,
+            99,96,93,69,81,79,64,59,61,53,51,46,44,
+            59,68,73,84,97,95,89,61,55,76,94,91,82,
+            45,68,69,46,83,92,97,98,95,94,89,83,93,
+            74,69,47,72,88,91,73,76,51,45,58,73,82
+        };
         readonly Remnant[] castaways=new Remnant[RigLimit];
         int nextRig;
 
@@ -46,7 +59,9 @@ namespace PirateGame.Shipwright
                     colour=Unit()>.66f ? Core : Oak
                 },
                 cloth=(dye*.83f).gamma,phase=Unit()*6.283185f,
-                reach=half*(.69f+.87f*Unit())
+                reach=half*(.69f+.87f*Unit()),
+                span=(shroud ? .53f : .67f)+.34f*Unit(),
+                pattern=Threads*(int)(Unit()*(torn.Length/Threads))
             };
             if(nextRig>=RigLimit) nextRig=0;
             live=true;
@@ -153,21 +168,16 @@ namespace PirateGame.Shipwright
             // A torn hem, damp folds and narrow yarns at the ends.
             // Pin the first row to the timber. Share points across the
             // fabric so that a fold and its stitching bend together.
-            const int cols=12,rows=7,stride=rows+1;
+            const int cols=Threads-1,rows=7,stride=rows+1;
             int first=positions.Count;
             var drift=across*length+along*(.17f*length*Mathf.Cos(phase*.61f));
             var tint=part.cloth;
             for(int col=0;col<=cols;col++)
             {
                 float u=col*(1f/cols);
-                var start=foot+arm*(u-.54f);
-                float reach=col switch
-                {
-                    0=>.65f, 1=>.89f, 2=>.93f, 3=>.79f, 4=>.83f,
-                    5=>.46f, 6=>1, 7=>.97f, 8=>.73f, 9=>.51f,
-                    10=>.78f, 11=>.74f, _=>.53f
-                };
-                reach+=.037f*Mathf.Sin(3.84f*col+part.phase);
+                var start=foot+arm*(.47f+(u-1)*part.span);
+                int edge=part.phase>Mathf.PI ? cols-col : col;
+                float reach=.01f*torn[part.pattern+edge]+.031f*Mathf.Sin(3.84f*col+part.phase);
                 float centre=Surface(start+drift*(reach*.5f))+.023f;
                 float tip=Surface(start+drift*reach)+.012f;
                 for(int j=0;j<=rows;j++)
@@ -186,7 +196,7 @@ namespace PirateGame.Shipwright
                     positions.Add(Deck(pos));
                     tint.a=j==0 ? binding : Flexible;
                     dye.Add(tint);
-                    uv.Add(new Vector2(2+.149f*u*b.half,.026f+.24f*free*length));
+                    uv.Add(new Vector2(2+.149f*u*b.half*part.span,.026f+.24f*free*length));
                     if(j==0 || col==0)continue;
                     faces.Add(k-stride-1); faces.Add(k-1); faces.Add(k);
                     faces.Add(k-stride-1); faces.Add(k); faces.Add(k-stride);
@@ -194,7 +204,7 @@ namespace PirateGame.Shipwright
             }
             for(int j=1;j<cols;j++)
             {
-                if(j==5 || j==9)continue;
+                if((j+part.pattern)%5==0)continue;
                 int k=first+j*stride+rows;
                 var pos=positions[k];
                 var acrossHem=(positions[k-stride]-pos)*.12f;
