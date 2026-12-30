@@ -12,6 +12,8 @@ Shoot down every working sail. British T1–T3 have four each. The furled bundle
 
 Each destroyed sail starts its own three-minute wait. After that, the enemy watch can mend one sail at a time, oldest loss first. A mend takes four seconds of work. If the first sail comes back while you are still shooting the others, you have to bring it down again. An accepted grapple pauses repairs until cast-off. The waiting clocks keep running. The player's mast repairs are unchanged.
 
+If you have a full complement of carriers and stand squarely between two closely spaced guns, giving the order can include one short step inboard. This leaves room for the crew to pass on both sides of the rack. Moving cancels the step immediately. Your view stays under mouse control. When you take a handle yourself you stay on the lift.
+
 Come alongside with the ships roughly parallel in either direction. Align the waists until the hooks glow. Press **G**. The crew casts the hooks, hauls the ships together and lays the planks. Each [plank](fleet-dock.md#arm-and-crew-your-ship) needs two carriers. With one fewer hire, release the wheel and stand beside the facing rack before giving the order. Losing a carrier during the lift interrupts the attempt.
 
 Use four carriers for T2 to T4, six for T5 to T7 and eight for T8 to T9. The captain can fill one position. Both ships suspend cannon fire during boarding. Shot already in flight can still hit. Other patrol ships can fire. Assigned damage control hands keep working until the hold is dry. A carrier needed for repairs can delay the lift.

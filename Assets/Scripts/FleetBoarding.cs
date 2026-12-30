@@ -177,8 +177,59 @@ namespace PirateGame
                 if(berthAt[p]<0) return false;
                 postOf[berthAt[p]]=p;
             }
+            MakeRackRoom(choice,captain,id);
             hintUntil=0;
             return true;
+        }
+
+        // In narrow gun gaps a captain standing on the plank centreline
+        // leaves less than one shoulder width on BOTH approaches. Giving
+        // the order there includes a short step back from the working line.
+        // Never change the view, pull the helm, or compete with input.
+        float rackRoom,roomTime;
+        void MakeRackRoom(Boarding order,Sailor caller,ulong id)
+        {
+            rackRoom=roomTime=0;
+            if(order.CaptainPost>=0 || sailing.Ship.Pilot==id || caller.Input.Buttons!=0 ||
+                caller.Input.Move.sqrMagnitude>.0001f) return;
+            var at=caller.Pose.Feet;
+            if(Mathf.Abs(at.y)>.01f) return;
+            foreach(var path in gangways.Paths)
+            {
+                var centre=path.Base(order.Side);
+                float gap=Mathf.Abs(path.Station(order.Side,0).z-centre.z);
+                // The station leaves .70 m to the gun centre. The last
+                // .66 m belongs to the truck, its taper and a boot.
+                if(gap+.04f+Mathf.Abs(at.z-centre.z)>=CharacterBody.Spacing ||
+                    Mathf.Abs(at.x-centre.x)>.49f) continue;
+                rackRoom=Mathf.Clamp(order.Side*(at.x-centre.x)+.87f,0,1.05f);
+                return;
+            }
+        }
+
+        Vector3 RackStep(ulong id,Sailor hand,Vector3 direction,float dt)
+        {
+            if(rackRoom<=0 || fight.Captain!=id) return direction;
+            if(fight.Stage!=Phase.Muster || direction.sqrMagnitude>.0001f ||
+                hand.Input.Buttons!=0 || hand.Health.Disabled || roomTime>=.86f ||
+                Mathf.Abs(hand.Pose.Feet.y)>.01f)
+            {
+                rackRoom=0;
+                return direction;
+            }
+            var from=hand.Pose.Feet;
+            var inward=Vector3.left*fight.Side;
+            float t=Mathf.Clamp01((roomTime+dt)/.86f);
+            float next=Mathf.SmoothStep(0,rackRoom,t);
+            float last=Mathf.SmoothStep(0,rackRoom,roomTime/.86f);
+            float travel=next-last;
+            roomTime+=dt;
+            if(dt<=0 || !ClearLandingStep(id,from,from+inward*travel))
+            {
+                rackRoom=0;
+                return direction;
+            }
+            return inward*(travel/(dt*DeckLayout.Speed));
         }
 
         // Keep the lift pairs fixed. Subsequent rows share the same lanes.

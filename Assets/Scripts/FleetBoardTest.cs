@@ -79,6 +79,7 @@ namespace PirateGame
                 var path=gangways.Paths[required/2-1];
                 StartAt(path.Station(side,1));
                 Verify(ApplyGrapple(LocalId,false) && fight.Paired && fight.Ship==ship,"paired order T"+tier);
+                Verify(rackRoom==0,"paired captain keeps the handle");
                 Watch.Poses[berthAt[0]].Health.Damage(100);
                 Simulate(.02f);
                 Verify(!fight.Active && !WorkingCaptain(LocalId),"lost carrier");
@@ -104,6 +105,18 @@ namespace PirateGame
                 Verify(ApplyGrapple(LocalId,false) && fight.Paired==paired,"re-grapple");
                 if(tier==2) Verify(Carrier(0) && Hull.Stroke(CrewWatch.Id(0))>=.25f,"muster keeps partial stroke");
                 if(tier==9) Verify(!Carrier(0),"spare shipwright stays aboard");
+                if(tier==7)
+                {
+                    // The new command must win on the same tick. Leave the
+                    // actual order and pose intact for the cargo run below.
+                    var at=me.Pose.Feet;
+                    StartAt(gangways.Paths[0].Base(side));
+                    MakeRackRoom(fight,me,LocalId);
+                    Verify(rackRoom>0 && RackStep(LocalId,me,Vector3.forward,.02f)==Vector3.forward &&
+                        RackStep(LocalId,me,Vector3.zero,.02f)==Vector3.zero,"movement cancels the rack step");
+                    StartAt(at);
+                    MakeRackRoom(fight,me,LocalId);
+                }
                 Debug.Log($"PG-Test T{tier} muster {required} carriers, captain {paired}, target {ship}");
                 bool liftPicture=false;
                 for(int n=0;n<1500 && fight.Active && !fight.Bridged;n++)

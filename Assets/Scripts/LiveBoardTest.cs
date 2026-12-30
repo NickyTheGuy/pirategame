@@ -211,6 +211,8 @@ namespace PirateGame
                 Verify(ApplyGrapple(LocalId,false) && fight.Ship==ship,"grapple "+tier+" vs "+code);
                 captainRoute=fight.Plan==null ? null : new BoardingPassage(fight.Plan);
                 if(run==0) routesChecked+=CheckRescueRoutes(size/2);
+                var rackOrigin=me.Pose.Feet;
+                float roomRequested=rackRoom,peakStep=0;
                 int leg=0,tick=0,landed=0;
                 float start=-1;
                 bool passive=run%4==1;
@@ -243,7 +245,21 @@ namespace PirateGame
                         landed=Mathf.Max(landed,arrived);
                         if(AuthorityFrame.Time-start>=(passive ? 30 : 90)) break;
                     }
+                    var before=me.Pose.Feet;
                     Simulate(TrialStep);
+                    if(roomRequested>0 && tick<45)
+                    {
+                        var motion=me.Pose.Feet-before;
+                        peakStep=Mathf.Max(peakStep,motion.magnitude);
+                        Verify(side*motion.x<=.0001f && Mathf.Abs(motion.z)<.0001f && peakStep<.038f,
+                            "continuous inboard step");
+                        if(tick==44)
+                        {
+                            float travel=(rackOrigin.x-me.Pose.Feet.x)*side;
+                            Verify(travel<=roomRequested+.001f,"bounded step at the rack");
+                            Debug.Log($"PG-Test rack T{tier} {code}/{run} travel {travel:F4} of {roomRequested:F4} m, peak {peakStep:F4} m");
+                        }
+                    }
                 }
                 int down=0,damage=0,waistLeft=0;
                 for(int member=0;member<guards.Length;member++)

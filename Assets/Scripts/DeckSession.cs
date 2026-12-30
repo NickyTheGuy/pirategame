@@ -310,6 +310,7 @@ namespace PirateGame
             receivedShelves=false;
             HideCargo();
             fight=default;
+            rackRoom=roomTime=0;
             presented=default;
             boardingMoving=false;
             boardingTransit=0;
@@ -867,6 +868,7 @@ namespace PirateGame
                 StepFirearm(entry.Key,sailor,dt);
                 if (sailor.Health.Disabled)
                 {
+                    if(entry.Key==fight.Captain) rackRoom=0;
                     sailor.Kick=default;
                     Recover(entry.Key,sailor,dt);
                     continue;
@@ -909,6 +911,7 @@ namespace PirateGame
                     var walk=WalkFor(entry.Key,sailor);
                     walk.Crossing=crossing;
                     walk.Blocked=sailor.Motion.Blocked;
+                    direction=RackStep(entry.Key,sailor,direction,dt);
                     walk.Step(ref pose.Feet,direction,input.Buttons,dt,sailor.Health.StepMelee(dt,Melee.Knockback));
                     if(crossing.Away(pose.Feet))
                     {
