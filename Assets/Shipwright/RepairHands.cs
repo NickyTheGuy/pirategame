@@ -161,7 +161,7 @@ namespace PirateGame.Shipwright
                     float t=stroke<lastStroke ? stroke : Mathf.Min(lastStroke+Time.deltaTime/HullDamage.StrokeSeconds,stroke);
                     lastStroke=Mathf.Max(stroke-.029f,t);
                 }
-                Bucket(lastStroke,down);
+                Bucket(lastStroke,down,Quaternion.Inverse(deck.Sea.Rotation)*Vector3.down);
             }
         }
 
@@ -215,7 +215,7 @@ namespace PirateGame.Shipwright
             arms.FrameWork(eyes,grip,turn,100,cleat.position,blade,100,.41f+.12f*drive,.71f);
         }
 
-        void Bucket(float t,float down)
+        void Bucket(float t,float down,Vector3 downOnDeck)
         {
             // The loaded pail trails the wrist on the way up. The free hand
             // takes its weight at the rim and pushes the bottom out to pour.
@@ -241,18 +241,18 @@ namespace PirateGame.Shipwright
             // width, the wrist towards the sailor, throughout the push.
             var palm=Quaternion.LookRotation(-pail.right,-pail.forward);
             arms.FrameWork(eyes,hand,grasp,100,lower,palm,30,spread:1.21f*tip);
-            Water(t,tip);
+            Water(t,tip,downOnDeck);
         }
 
         const int sides=32,rows=12,ribs=8;
         readonly Vector3[] pool=new Vector3[sides+1],waterfall=new Vector3[(rows+1)*ribs];
         readonly int[] fan=new int[sides*3],strip=new int[rows*ribs*6];
 
-        void Water(float t,float tip)
+        void Water(float t,float tip,Vector3 downOnDeck)
         {
             // Clip a horizontal free surface to the staves and the bottom.
             // The stream starts on its lowest rim in the very same frame.
-            var gravity=pail.InverseTransformDirection(Vector3.down);
+            var gravity=pail.InverseTransformDirection(downOnDeck);
             var across=new Vector3(gravity.x,0,gravity.z);
             var high=across.sqrMagnitude<.00001f ? Vector3.forward : across.normalized;
             var side=Vector3.Cross(Vector3.up,high);
