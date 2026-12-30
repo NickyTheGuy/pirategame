@@ -21,6 +21,7 @@ namespace PirateGame
         CameraOverrideOption previousColour;
         readonly Transform grip;
         readonly Material paint, lens;
+        int coatStyle=-1;
         readonly Mesh instrument;
         readonly MeshFilter[] parts;
         float progress, walkFov;
@@ -70,11 +71,12 @@ namespace PirateGame
             return t*t*t*(10+t*(6*t-15));
         }
 
-        internal void Move(bool held,float dt)
+        internal void Move(bool held,float dt,ulong attire)
         {
             if(!Active)
             {
                 if(!held || dt<=0) return;
+                Shipwright.JackalRig.DressGrip(paint,attire,ref coatStyle);
                 walkFov=eyes.fieldOfView;
                 previousColour=cameraData.requiresColorOption;
             }

@@ -349,7 +349,7 @@ namespace PirateGame
             player.Display.Contact=player.Contact;
             player.Display.Take=state.Take;
             if(local) player.Display.CaptainFrame(handMotion,Melee.Reactions ? LocalFlinch(player) : default,
-                !unavailable && InHand==Item.Empty && !UsingSpyglass && !player.Health.Disabled,Equipped);
+                !unavailable && InHand==Item.Empty && !UsingSpyglass && !player.Health.Disabled,Equipped,Bag?.Attire ?? 0);
             player.Display.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
                 local && SightingFirearm && !player.Health.Disabled,state.Backhand,state.SecondPair,state.Guarding,state.Stock,
                 rest);

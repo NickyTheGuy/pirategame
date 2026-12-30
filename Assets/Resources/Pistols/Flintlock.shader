@@ -6,6 +6,8 @@ Shader "PirateGame/Flintlock"
         _Hands("Hands",2D)="white"{}
         _HandSkin("Player skin",2D)="white"{}
         _Weave("Sleeves",2D)="white"{}
+        [HideInInspector] _SleeveUV("Sleeve cloth",Vector)=(0,0,.25,.25)
+        [HideInInspector] _CuffUV("Turnback",Vector)=(.75,0,.25,.25)
         _InHand("First person",Float)=0
         [HideInInspector] _Blade("Cutlass or sabre",Float)=0
         [HideInInspector] _HandDepthBias("First person depth bias",Float)=0
@@ -39,6 +41,7 @@ Shader "PirateGame/Flintlock"
             float4 _PanLight, _MuzzleLight;
             float4 _Wrist, _Forearm, _Elbow, _CuffRotation;
             float4 _SkinAxis, _SkinRotation;
+            float4 _SleeveUV, _CuffUV;
             float4 _RodCentre, _RodAxis, _UpperRotation;
             float4 _Pose;
             CBUFFER_END
@@ -202,8 +205,8 @@ Shader "PirateGame/Flintlock"
                 }
                 else if(i.color.a>.06 && i.color.a<.10)
                 {
-                    float2 cell=i.color.a<.084 ? float2(0,0) : float2(3,0);
-                    paint*=SAMPLE_TEXTURE2D(_Weave,sampler_Weave,(cell+i.uv)*.25).rgb*1.32;
+                    float4 swatch=i.color.a<.084 ? _SleeveUV : _CuffUV;
+                    paint*=SAMPLE_TEXTURE2D(_Weave,sampler_Weave,swatch.xy+i.uv*swatch.zw).rgb*1.32;
                 }
                 half ndl=dot(n,sun.direction);
                 half light=saturate(ndl*.72h+.28h)*sun.shadowAttenuation;

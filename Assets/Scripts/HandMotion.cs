@@ -118,14 +118,15 @@ namespace PirateGame
     {
         HandMotion gait;
         Vector3 reaction;
-        int drawingSlot=-1;
+        int drawingSlot=-1,coatStyle=-1;
         bool canStow;
         bool recoveringRest;
         Pose loweredStock;
         internal bool Stowing { get; private set; }
 
-        internal void CaptainFrame(in HandMotion movement,Vector3 response,bool mayStow,int slot)
+        internal void CaptainFrame(in HandMotion movement,Vector3 response,bool mayStow,int slot,ulong attire)
         {
+            JackalRig.DressGrip(finish,attire,ref coatStyle);
             gait=movement;
             reaction=response;
             canStow=mayStow;

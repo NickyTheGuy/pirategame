@@ -441,7 +441,7 @@ namespace PirateGame
                 firstPerson=new PirateModel(PirateModel.Player,transform,armsOnly:true);
                 boardingArms=firstPerson.FirstPersonArms();
             }
-            firstPerson.Dress(Bag?.Outfit ?? 0,face:LocalFace);
+            firstPerson.Dress(Bag?.Outfit ?? 0,attire:Bag?.Attire ?? 0,face:LocalFace);
             return firstPerson;
         }
 
