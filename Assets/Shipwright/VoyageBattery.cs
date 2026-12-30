@@ -27,7 +27,7 @@ namespace PirateGame.Shipwright
             new(5.86f,6.064f,6.145f),new(6.198f,6.335f,6.407f),
             new(6.488f,6.67f,6.858f),
             new(7.021f,7.224f,7.351f),
-            new(7.435f,7.612f,7.718f),new(7.784f,8,8)
+            new(7.435f,7.612f,7.773f),new(7.847f,8,8)
         };
         static readonly StepMark[] inside={
             new(.13f,.256f,.39f),new(.451f,.736f,.812f),
@@ -36,7 +36,9 @@ namespace PirateGame.Shipwright
             new(6.041f,6.184f,6.26f),new(6.339f,6.484f,6.565f),
             new(6.696f,6.932f,7.136f),
             new(7.235f,7.427f,7.521f),
-            new(7.62f,7.791f,8)
+            // Keep the inside toe up through the last push. Its resting
+            // place is behind the hip until the hands unload the cheeks.
+            new(7.641f,7.85f,8)
         };
 
         void BatteryFoot(Foot leg,Vector3 up,float scale,ref Vector3 target,ref Quaternion turn,ref bool down)

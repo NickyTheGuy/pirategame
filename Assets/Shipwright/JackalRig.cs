@@ -926,12 +926,21 @@ namespace PirateGame.Shipwright
                     grip.authored=Ramp(6.56f,6.78f)-Ramp(7.83f,7.96f);
                     var across=Vector3.ProjectOnPlane(cheek-arm.upper.position,normal);
                     var fingers=across-(face*Vector3.right)*(.145f*sign);
+                    // The low hand faces the aft truck. Roll the fingers
+                    // down along the wood, inboard of the iron tyre. Leave
+                    // the centre of the palm on the same cheek.
+                    if(lead)
+                    {
+                        float roll=27+11*Ramp(7.653f,7.778f);
+                        fingers=Quaternion.AngleAxis(roll*sign,normal)*fingers;
+                    }
                     if(fingers.sqrMagnitude>.001f) palm=Quaternion.LookRotation(normal,fingers);
                 }
                 var rotation=palm*Quaternion.Inverse(arm.palmFrame);
                 var wrist=cheek-rotation*arm.pad;
                 float push=loading.Push;
-                var arc=face*new Vector3(.05f*loading.Side,.255f,-.09f);
+                float arcWidth=lead && arm.tool ? .012f : .05f;
+                var arc=face*new Vector3(arcWidth*loading.Side,.255f,-.09f);
                 grip.wrist=Vector3.Lerp(grip.wrist,wrist,push)+arc*(4*push*(1-push));
                 grip.turn=Quaternion.Slerp(grip.turn,rotation,push);
                 grip.open=Mathf.Lerp(grip.open,1,push);
