@@ -323,7 +323,9 @@ namespace PirateGame
                 spread+=.293f*EaseParcel(parcelAge,.054f,.153f)*(1-EaseParcel(parcelAge,.21f,.39f));
             // The upper corners pass the sleeves as the case levels near
             // the rack. Draw the shoulders back while keeping the rope grips.
-            float brace=small ? 0 : 2.12f*EaseParcel(Vector3.Dot(eye.up,eye.position-centre),.38f,.475f)
+            // A low case can tilt still farther on the rolling prize deck.
+            float depth=Vector3.Dot(eye.up,eye.position-centre);
+            float brace=small ? 0 : (2.12f*EaseParcel(depth,.38f,.475f)+1.25f*EaseParcel(depth,.475f,.53f))
                 *(puttingDown ? 1-EaseParcel(parcelAge,.046f,.227f) : EaseParcel(parcelAge,.61f,.83f));
             sleeves.FrameWork(eye,right,rTurn,rCurl,left,lTurn,lCurl,small ? 1 : .45f,small ? 1 : .45f,spread,brace);
         }
