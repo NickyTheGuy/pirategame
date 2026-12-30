@@ -44,7 +44,8 @@ namespace PirateGame
                 {
                     cradle=new StreamWriter("PG-Test-cradle.csv");
                     cradle.WriteLine("frame,actor,side,atRest,carry,weight,active,motion,rawMM,holdMM,turn,rawTurn,"+
-                        "wristX,wristY,wristZ,requestedX,requestedY,requestedZ,aimX,aimY,aimZ");
+                        "wristX,wristY,wristZ,requestedX,requestedY,requestedZ,aimX,aimY,aimZ,reach,catch,"+
+                        "slideMM,sideMM,targetMM,gripX,gripY,gripZ,forwardX,forwardY,forwardZ");
                 }
                 steel=new StreamWriter("PG-Test-steel.csv");
                 angles=new StreamWriter("PG-Test-angle.csv");
@@ -115,7 +116,7 @@ namespace PirateGame
                     {
                         var wardrobe=a.Player.Figure?.Rig?.Wardrobe;
                         var kit=wardrobe?.Gear;
-                        if(kit!=null && kit.Reaching && kit.Stock && kit.Stock.gameObject.activeInHierarchy)
+                        if(kit!=null && kit.Kit.Musket!=Item.Empty && kit.Stock && kit.Stock.gameObject.activeInHierarchy)
                         {
                             t=kit.Stock;
                             wardrobe.FilmCradle(cradle,frame,a.Name);
@@ -311,9 +312,18 @@ namespace PirateGame.Shipwright
                 var turn=Quaternion.Angle(arm.hand.rotation,arm.hold.turn);
                 var start=Quaternion.Angle(arm.hand.rotation,expected.turn);
                 int clip=Motion ? Motion.Id : -1;
+                var u=Gear.Unslung;
+                float grasp=!Gear.Reaching ? 0 : i==0 ? EaseBelt(.074f,.56f,u) : EaseBelt(.526f,.962f,u);
+                var forward=Gear.Stock.forward;
+                var grip=Gear.Stock.position;
+                var slide=Vector3.Dot(actual-raw,forward);
+                var side=1000*(actual-raw-forward*slide).magnitude;
+                var distance=1000*Vector3.Distance(arm.target,actual);
                 csv.Write(FormattableString.Invariant($"{frame},{actor},{(i==0 ? "R" : "L")},{Gear.AtRest},{Gear.Unslung:F4},{Gear.CarryWeight:F4},{arm.active},{clip}"));
                 csv.Write(FormattableString.Invariant($",{first:F3},{second:F3},{turn:F3},{start:F3},{actual.x:F5},{actual.y:F5},{actual.z:F5}"));
-                csv.WriteLine(FormattableString.Invariant($",{final.x:F5},{final.y:F5},{final.z:F5},{raw.x:F5},{raw.y:F5},{raw.z:F5}"));
+                csv.Write(FormattableString.Invariant($",{final.x:F5},{final.y:F5},{final.z:F5},{raw.x:F5},{raw.y:F5},{raw.z:F5}"));
+                csv.Write(FormattableString.Invariant($",{Gear.Reaching},{grasp:F5},{slide*1000:F3},{side:F3},{distance:F3}"));
+                csv.WriteLine(FormattableString.Invariant($",{grip.x:F5},{grip.y:F5},{grip.z:F5},{forward.x:F5},{forward.y:F5},{forward.z:F5}"));
             }
         }
     }
