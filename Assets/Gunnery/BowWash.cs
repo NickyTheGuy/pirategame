@@ -42,6 +42,10 @@ namespace PirateGame.Gunnery
             return pose.position+pose.rotation*new Vector3(0,hull.Level,stem)-(pose.rotation*Vector3.back)*.35f;
         }
 
+        static readonly Vector3[] bowPoints = new Vector3[Stations+1];
+        static readonly float[] bowHeights = new float[Stations+1];
+        static readonly (Vector3 toe,float surface,float wet,float ripple)[] lip = new (Vector3,float,float,float)[Stations+1];
+
         // Sweep a lip from the stem down each shoulder. Both edges track the
         // travelling surface. Each section dies when the hull clears the water.
         void Cut(Pose pose, HullWaterline hull, int sign, Ocean.Frame sea, float speed, float entry,
@@ -57,14 +61,20 @@ namespace PirateGame.Gunnery
             var outward = pose.rotation * Vector3.right * sign;
             var aft = pose.rotation * Vector3.back;
             int first = vertices.Count;
-            // A submerged leading row rolls the lip into the surface rather
-            // than leaving a vertical face at the first visible section.
-            for (int i = -1; i <= sections; ++i)
+            // The inner row gives the waterline at the hull. Its height
+            // determines how far the outer row is pushed out to sea.
+            for (int i = 0; i <= sections; ++i)
             {
-                float u = Mathf.Max(0,i) / (float)sections;
-                var (z,width,along) = sectionsAtBow[Mathf.Max(0,i)];
-                var toe = pose.position + pose.rotation * new Vector3(sign*width,hull.Level,z);
-                float surface = Ocean.Level + Ocean.Rise(toe,sea.Time);
+                var (z,width,_) = sectionsAtBow[i];
+                bowPoints[i] = pose.position + pose.rotation * new Vector3(sign*width,hull.Level,z);
+            }
+            Ocean.Measure(bowPoints,bowHeights,sections+1,sea.Time);
+            for (int i = 0; i <= sections; ++i)
+            {
+                float u = i / (float)sections;
+                var (z,width,along) = sectionsAtBow[i];
+                var toe = bowPoints[i];
+                float surface = Ocean.Level + bowHeights[i];
                 float gap = surface - toe.y;
                 float wet = Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.78f,.22f,gap));
                 float shell=profile.Width(z,hull.Level+gap);
@@ -72,7 +82,7 @@ namespace PirateGame.Gunnery
                 wet *= Mathf.Clamp01(shell*9);
                 // Join the lips just in front of the stem, then build up
                 // to the shoulder crest over the first metre of the hull.
-                var (opened,arch,rootU)=shoulder[Mathf.Max(0,i)*stride];
+                var (opened,_,rootU)=shoulder[i*stride];
                 toe = Vector3.Lerp(join, toe, opened);
                 float ripple = Mathf.PerlinNoise(along*1.39f,sign*3.7f+sea.Time*.61f);
                 var edge = toe + outward * (.53f + power*(1.33f+.95f*u)*(.6f+.77f*ripple))*(.19f+.81f*opened)
@@ -80,7 +90,20 @@ namespace PirateGame.Gunnery
                 toe.y = surface - .04f + .08f*(1-opened)*wet;
                 edge += aft*.27f*(1-opened);
                 toe -= outward*.12f;
-                edge.y = Ocean.Level + Ocean.Rise(edge,sea.Time) - .12f;
+                lip[i] = (toe,surface,wet,ripple);
+                bowPoints[i] = edge;
+            }
+            Ocean.Measure(bowPoints,bowHeights,sections+1,sea.Time);
+            // A submerged leading row rolls the lip into the surface. It
+            // follows the same crest as the first visible section.
+            for (int i = -1; i <= sections; ++i)
+            {
+                int station = Mathf.Max(0,i);
+                var (toe,surface,wet,ripple) = lip[station];
+                float arch = shoulder[station*stride].arch;
+                float along = sectionsAtBow[station].along;
+                var edge = bowPoints[station];
+                edge.y = Ocean.Level + bowHeights[station] - .12f;
                 float lift = (.066f+power*(.63f+.61f*ripple))*wet*arch;
 
                 for (int j = 0; j < across; ++j)

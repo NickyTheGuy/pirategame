@@ -35,6 +35,12 @@ namespace PirateGame
 
         internal static float Rise(Vector3 point, float time) => Height(point, time, true);
 
+        internal static void Measure(Vector3[] points, float[] rise, int count, float time)
+        {
+            var weather = SeaWind.Current;
+            WindWaves.Measure(points, rise, count, time, weather.Swell, weather.Chop);
+        }
+
         // Only heights at or above the cutoff matter to the caller.
         // An early out reports a trough as negative infinity.
         internal static float RiseAbove(Vector3 point,float time,float floor) => Height(point,time,true,floor);

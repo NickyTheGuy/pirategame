@@ -149,6 +149,13 @@ namespace PirateGame.Shipwright
             }
         }
 
+        // Two wave samples per strip and one at each knot along the loose rope.
+        const int Segments=9, Samples=Threads*2+Segments;
+        readonly Vector3[] clothPoints=new Vector3[Samples];
+        readonly float[] clothHeight=new float[Samples];
+        readonly (Vector3 origin,float reach)[] strips=new (Vector3,float)[Threads];
+        readonly float[] sheetWave=new float[Segments];
+
         void Streamers(in Remnant part,Ocean.Frame sea,Quaternion back,float age,byte binding)
         {
             var b=part.wood;
@@ -163,7 +170,7 @@ namespace PirateGame.Shipwright
             var arm=along*b.half;
             var foot=b.p+Vector3.up*(b.width*.82f);
             Vector3 Deck(Vector3 p)=>back*(p-sea.Origin);
-            float Surface(Vector3 p)=>Ocean.Level+Ocean.Rise(p,sea.Time)-sink;
+            float Surface(int i)=>Ocean.Level+clothHeight[i]-sink;
 
             // A torn hem, damp folds and narrow yarns at the ends.
             // Pin the first row to the timber. Share points across the
@@ -178,8 +185,26 @@ namespace PirateGame.Shipwright
                 var start=foot+arm*(.47f+(u-1)*part.span);
                 int edge=part.phase>Mathf.PI ? cols-col : col;
                 float reach=.01f*torn[part.pattern+edge]+.031f*Mathf.Sin(3.84f*col+part.phase);
-                float centre=Surface(start+drift*(reach*.5f))+.023f;
-                float tip=Surface(start+drift*reach)+.012f;
+                strips[col]=(start,reach);
+                clothPoints[2*col]=start+drift*(reach*.5f);
+                clothPoints[2*col+1]=start+drift*reach;
+            }
+            var knot=foot-.51f*arm;
+            for(int j=1;j<=Segments;j++)
+            {
+                float t=j*(1f/Segments);
+                float ripple=Mathf.Sin(t*7.62f-phase);
+                sheetWave[j-1]=ripple;
+                clothPoints[2*Threads+j-1]=knot-across*((1.21f+.53f*length)*t)+
+                    along*(t*(.28f*ripple-.44f));
+            }
+            Ocean.Measure(clothPoints,clothHeight,Samples,sea.Time);
+            for(int col=0;col<=cols;col++)
+            {
+                float u=col*(1f/cols);
+                var (start,reach)=strips[col];
+                float centre=Surface(2*col)+.023f;
+                float tip=Surface(2*col+1)+.012f;
                 for(int j=0;j<=rows;j++)
                 {
                     float v=j*(1f/rows);
@@ -214,18 +239,17 @@ namespace PirateGame.Shipwright
 
             // A free sheet drops away from the other binding. The slack
             // moves down the line and comes to rest on the same swell.
-            var knot=foot-.51f*arm;
             Vector3 a=Deck(knot);
             Vector3 axis=back*along*.014f,depth=back*Vector3.up*.017f;
-            for(int j=1;j<=9;j++)
+            for(int j=1;j<=Segments;j++)
             {
-                float t=j*(1f/9);
-                float ripple=Mathf.Sin(t*7.62f-phase);
-                var p=knot-across*((1.21f+.53f*length)*t)+
-                    along*(t*(.28f*ripple-.44f));
+                float t=j*(1f/Segments);
+                float ripple=sheetWave[j-1];
+                int index=2*Threads+j-1;
+                var p=clothPoints[index];
                 float slack=.22f*t*(1-t);
                 p.y=Mathf.Lerp(knot.y-slack-.14f*t+.18f*t*ripple,
-                    Mathf.Lerp(knot.y,Surface(p)+.023f,4*t),wet);
+                    Mathf.Lerp(knot.y,Surface(index)+.023f,4*t),wet);
                 var c=Deck(p);
                 byte pin=j==1 ? binding : (byte)0;
                 Swatch(a+axis,a+depth,c+depth,c+axis,Line,pin);

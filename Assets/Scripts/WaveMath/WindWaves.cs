@@ -78,6 +78,29 @@ namespace PirateGame
             return y*strength;
         }
 
+        // One transition into Burst for a whole edge of a bow wave or
+        // a sheet of floating cloth. X and Z are in sea coordinates.
+        internal static unsafe void Measure(Vector3[] points, float[] rise, int count,
+            float time, float swell, float chop)
+        {
+            if ((uint)count > points.Length || count > rise.Length)
+                throw new System.ArgumentOutOfRangeException(nameof(count));
+            fixed (Vector3* row = points)
+            fixed (float* heights = rise)
+                Sample(row, heights, count, time, swell, chop);
+        }
+
+        [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.High)]
+        static unsafe void Sample(Vector3* row, float* heights, int count, float time, float swell, float chop)
+        {
+            for (int i=0; i<count; i++)
+            {
+                var p = row[i];
+                float y = Swell(p.x,p.z,time,swell);
+                heights[i] = Height(p.x,p.z,time,y,chop,float.NegativeInfinity);
+            }
+        }
+
         // The lower ports share a weather sample. Evaluate a whole row in
         // one native call, still raising the cutoff after each port.
         internal static unsafe float Reserve(Vector3[] row,float time,float swell,float chop,float level)
