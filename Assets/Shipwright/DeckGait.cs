@@ -342,6 +342,56 @@ namespace PirateGame.Shipwright
             PlaceFoot(side,ankle,turn*roll,6+low*(wide ? 44 : 24)+walk*6);
         }
 
+        // Use the visible rig's leg lengths while bearing down. At the
+        // muzzle one foot leads the weight transfer. At the breech trade
+        // the supporting leg as the wheels cover ground.
+        internal void Serve(in Gunnery.GunLoading load)
+        {
+            float t=load.Time;
+            float over=Ramp(1.4f,1.91f,t)-Ramp(Gunnery.GunLoading.SetDown,6.68f,t);
+            float push=load.Push;
+            float set=over+push;
+            if(set<=0) return;
+            int lane=load.Side;
+            float drive=load.Drive;
+            float travel=load.Recoil;
+            float clear=Ramp(3.48f,4.015f,t)-Ramp(5.98f,6.45f,t);
+            void Plant(Side side)
+            {
+                int s=side.sign;
+                int lead=s*lane;
+                float stride=lead>0 ? .08f : -.08f;
+                float inStep=Ramp(2.34f+stride,2.99f+stride,t);
+                float outStep=Ramp(3.48f-stride,4.015f-stride,t);
+                float away=Ramp(5.98f+stride,6.45f+stride,t);
+                float step=4*(inStep*(1-inStep)+outStep*(1-outStep)+away*(1-away));
+                float drift=Ramp(2.34f,2.99f,t)-inStep+outStep-away-clear;
+                var ankle=new Vector3(s*.186f+lane*(.94f*drift+.12f*drive),.124f+.082f*step,.004f);
+                float spread=lead>0 ? 21 : 38;
+                if(push>0)
+                {
+                    step=Mathf.Repeat(.94f*travel+(lead>0 ? .5f : 0),1);
+                    float u=Mathf.Clamp01((.5f-step)*2);
+                    float swing=4*u*(1-u);
+                    float reach=step-.75f+u*u*(3-2*u);
+                    var run=Quaternion.Euler(0,24*lane,0)*Vector3.forward;
+                    ankle=new Vector3(s*.19f,.124f+.074f*swing,lead>0 ? .12f : .015f)+run*(.84f*reach);
+                    spread=lead>0 ? 35 : 48;
+                }
+                var foot=side.boot.joint;
+                var thigh=side.thigh.joint.localRotation;
+                var shin=side.shin.joint.localRotation;
+                var shoe=foot.localRotation;
+                PlaceFoot(side,ankle,Quaternion.Euler(0,s*spread*.52f,0),spread);
+                if(set>=1) return;
+                side.thigh.joint.localRotation=Quaternion.Slerp(thigh,side.thigh.joint.localRotation,set);
+                side.shin.joint.localRotation=Quaternion.Slerp(shin,side.shin.joint.localRotation,set);
+                foot.localRotation=Quaternion.Slerp(shoe,foot.localRotation,set);
+            }
+            Plant(right);
+            Plant(left);
+        }
+
         void PlaceFoot(Side side,Vector3 ankle,Quaternion orientation,float spread)
         {
             var hip=root.InverseTransformPoint(side.thigh.joint.position);

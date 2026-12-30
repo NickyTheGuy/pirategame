@@ -228,17 +228,18 @@ namespace PirateGame.Gunnery
             if(reload)
             {
                 var frame=new WaitForEndOfFrame();
-                int visible=0;
+                int lifted=0;
                 for(int j=0;j<Mathf.CeilToInt((deck.Battery.ReloadTime+.5f)*24);j++)
                 {
                     yield return frame;
-                    if(sight.RammerVisible(i)) visible++;
+                    if(!sight.RammerVisible(i)) { Fail("rammer disappeared"); yield break; }
+                    if(!sight.RammerParked(i)) lifted++;
                     stationMix?.Render();
                     view.Capture($"Reload/Frame{j:0000}");
                 }
                 Time.captureFramerate=0;
                 stationMix?.Dispose();
-                if(visible<48 || sight.RammerVisible(i) || !guns[i].Ready)
+                if(lifted<48 || !sight.RammerParked(i) || !guns[i].Ready)
                 { Fail("rammer lifted and put away before ready"); yield break; }
             }
             while (Time.time - fired < 5 && (guns[i].Shot < 2 || guns[i].Flying)) yield return null;

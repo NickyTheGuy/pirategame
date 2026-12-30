@@ -19,3 +19,9 @@ The requested changes are a livelier watch, more natural backs and wrists and a 
 ## Between orders
 
 Each sailor has a staggered sequence of short looks and longer pauses. A glance can pick a nearby gun or intact barrel on the same deck. A sailor with a weapon in hand can lift and turn it. Waiting gunners can look along their own station. These are local visual choices. They spend no crew time and change no aim, damage or inventory state.
+
+## Working the gun
+
+Each gun carries a single rammer in chocks attached to the side of its carriage. Watch from the side as the gun runs back. The loader bends at the knees, clears the shot, steps to the chocks, grips the staff, lifts it clear, gives two tamps, returns it and pushes the carriage out. The time to reload is unchanged. The existing shared loading path now puts the sailor's feet beside the staff. The staff is a visual part of the gun, with no item to equip or lose.
+
+Try a gun yourself and have a hire serve it next. Try stand-by mid-stroke. An interrupted staff draws clear and settles back into its chocks even if the loader has left. On a ship with many gunports, follow the same port through a change of target. Each port retains its own staff even when several ports share a firing channel.
