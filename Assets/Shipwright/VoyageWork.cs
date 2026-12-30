@@ -105,6 +105,28 @@ namespace PirateGame.Shipwright
         }
 
         internal void SetGun(in GunLoading load) => cannon=load;
+
+        Pose lastRum;
+        int pouring=-1;
+        float retrieveRum;
+        internal void RecoverBottle(float t,ref Vector3 point,ref Quaternion turn)
+        {
+            if(t>0)
+            {
+                lastRum=new Pose(root.InverseTransformPoint(point),Quaternion.Inverse(root.rotation)*turn);
+                pouring=serial;
+                retrieveRum=0;
+            }
+            else if(pouring==serial-1 && retrieveRum<1)
+            {
+                pouring=serial;
+                retrieveRum=Mathf.Min(1,retrieveRum+dt/.384f);
+                float u=Ramp(0,1,retrieveRum);
+                var clear=root.rotation*new Vector3(-.094f,.088f,.042f)*(4*u*(1-u));
+                point=Vector3.Lerp(root.TransformPoint(lastRum.position),point,u)+clear;
+                turn=Quaternion.Slerp(root.rotation*lastRum.rotation,turn,u);
+            }
+        }
         internal void Work(int clip,float u)
         {
             workStamp=serial;
@@ -174,8 +196,8 @@ namespace PirateGame.Shipwright
                     if(!moving) { u=.12f; return 65; }
                     return Cycle(65,1.17f,.575f,out u);
                 }
-                if(workClip is 64 or 66 && moving)
-                    layer=Locomotion(out layerU);
+                // The pickup and the set-down own the pelvis. A little
+                // residual travel from a turn must not replace the squat.
                 return workClip;
             }
             switch(action)

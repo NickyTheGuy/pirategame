@@ -333,6 +333,7 @@ namespace PirateGame.Shipwright
             var tangent=root.TransformDirection(directionNow);
             float need=0;
             bool flight=id==11 && airborne;
+            bool atGun=cannon.Side!=0 && id is 55 or 56 or 57 or LoadL or RamL or HeaveL;
             bool stairs=id is 10 or Down;
             bool onLadder=ladder && stairs;
             if(onLadder)
@@ -385,6 +386,19 @@ namespace PirateGame.Shipwright
                     int i=Mathf.Clamp(Mathf.FloorToInt(frame),0,timing.Length-1);
                     down=(timing[i]&timing[Mathf.Min(i+1,timing.Length-1)]&flag)!=0;
                 }
+                if(atGun) BatteryFoot(leg,up,scale,ref target,ref turn,ref down);
+                if(id is 60 or 61 && braceStamp==serial && brace>.001f)
+                    ServiceStep(leg,up,scale,brace,braceShift,braceYaw,ref target,ref turn,ref down);
+                if(liftStamp==serial && shelving && id is 64 or 66 or LiftChest or StowChest)
+                {
+                    var surface=deposit ? berth : fromLoad;
+                    var offset=surface.rotation*Vector3.forward;
+                    var onDeck=surface.position-root.position;
+                    var advance=offset*(deposit ? -1 : 1)*DeckSession.SlideLength(little);
+                    var start=onDeck+offset*(DeckSession.OnShelf(little)+(deposit ? DeckSession.SlideLength(little) : 0));
+                    ServiceStep(leg,up,scale,slide,advance,Quaternion.identity,
+                        ref target,ref turn,ref down,Vector3.ProjectOnPlane(start,up));
+                }
                 if(mix<.8f || flight) down=false;
                 if(!stairs && !flight)
                 {
@@ -427,7 +441,7 @@ namespace PirateGame.Shipwright
             }
             Target(left,1);
             Target(right,2);
-            float limit=stairs ? .205f : .099f;
+            float limit=stairs ? .205f : atGun ? .19f : .099f;
             sink=Mathf.Clamp(Mathf.Max(need,Mathf.MoveTowards(sink,0,dt*.89f)),0,limit);
             if(sink>0) hips.position-=up*sink;
             void Place(Foot leg,int flag)
@@ -439,6 +453,24 @@ namespace PirateGame.Shipwright
             }
             Place(left,1);
             Place(right,2);
+        }
+
+        // Short weight-bearing shuffle at the shoring or at a loaded rack.
+        // Pick up the leading foot first and set it down before the other
+        // one passes. The supporting boot stays fixed in the deck frame.
+        void ServiceStep(Foot leg,Vector3 up,float scale,float shift,Vector3 travel,Quaternion yaw,
+            ref Vector3 target,ref Quaternion turn,ref bool down,Vector3 origin=default)
+        {
+            bool lead=Vector3.Dot(travel,root.right)>.05f ? leg.side>0 : leg.side<0;
+            float u=lead ? Ramp(.002f,.493f,shift) : Ramp(.506f,.998f,shift);
+            float lift=4*u*(1-u);
+            var face=Quaternion.Slerp(Quaternion.identity,yaw,u)*root.rotation;
+            bool shelf=liftStamp==serial && shelving;
+            var centre=face*new Vector3(leg.side*(shelf ? .206f : .156f),0,-.052f-leg.side*.044f);
+            turn=Quaternion.LookRotation(up,face*Quaternion.Euler(0,leg.side*11,0)*Vector3.forward);
+            target=root.position+origin+centre+Vector3.ProjectOnPlane(travel,up)*u;
+            target+=up*(lift*.067f+.0015f-Clearance(leg,target-root.position,turn,scale,up));
+            down=lift<.002f;
         }
     }
 }

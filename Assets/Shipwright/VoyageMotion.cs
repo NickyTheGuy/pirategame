@@ -287,6 +287,7 @@ namespace PirateGame.Shipwright
             else
             {
                 if(id is 68 or 69) Attend();
+                if(id is 60 or 61) BraceBody();
                 Detail();
                 Reactions();
             }
@@ -305,7 +306,9 @@ namespace PirateGame.Shipwright
             return true;
         }
 
-        static float Transition(int from,int to) => to switch
+        static float Transition(int from,int to) =>
+            from is 68 or 69 && to is 1 or 2 or 3 or 4 or 6 or 7 or 8 or Turn or TurnL ? .384f :
+            to switch
         {
             6 or 11 or Turn or TurnL or 10 or Down=>.074f,
             18 or 19 or 20 or 21 or 23 or 24 or 25 or 26 or 27 or 28=>.071f,
@@ -313,6 +316,8 @@ namespace PirateGame.Shipwright
             FlinchL or WoundL=>.059f,
             35 or 36=>.085f,
             38 or 39=>.154f,
+            64 or 66 or LiftChest or StowChest=>.046f,
+            65 or CarryChest=>.073f,
             67 or 70=>.115f,
             1=>.19f,
             2 or 3 or 4 or 5 or 7 or SideL or 8=>.115f,

@@ -101,10 +101,23 @@ namespace PirateGame.Shipwright
             var prop=Motion.GrippedGun;
             if(prop && prop.gameObject.activeInHierarchy && Motion.Cradle>0)
             {
-                var shift=Vector3.ClampMagnitude(-Needed(),.135f)*Motion.Cradle;
+                // The two wrists can ask for opposing corrections while a
+                // rifleman ducks. Project onto both arm reaches rather than
+                // averaging their errors and leaving one elbow stretched.
+                var shift=Vector3.zero;
+                for(int pass=0;pass<4;pass++)
+                    for(int i=1;i>=0;i--)
+                    {
+                        var arm=sleeves[i];
+                        if(!arm.active) continue;
+                        var delta=arm.target+shift-arm.upper.position;
+                        shift+=Vector3.ClampMagnitude(delta,arm.Span-.0065f)-delta;
+                    }
+                shift=Vector3.ClampMagnitude(shift,Motion.Id==32 ? .252f : .135f)*Motion.Cradle;
                 prop.position+=shift;
                 foreach(var arm in sleeves)
                     if(arm.active) arm.target+=shift;
+                Slide();
             }
         }
     }
@@ -120,8 +133,13 @@ namespace PirateGame.Shipwright
                     float t=blow.PoseAge(DeckSession.ThrustSeconds-attack,DeckSession.ContactDelay);
                     return Ramp(.04f,.145f,t)*Ramp(.42f,.24f,t);
                 }
-                if(action==TaskAtSea.ButtStrike && Id==28)
-                    return Ramp(.12f,.43f,Progress)*Ramp(.87f,.59f,Progress);
+                if(action==TaskAtSea.ButtStrike)
+                {
+                    float t=blow.PoseAge(age,DeckSession.ContactTime(TaskAtSea.ButtStrike));
+                    return Ramp(.095f,.353f,t)*Ramp(.698f,.47f,t);
+                }
+                if(action==TaskAtSea.Recoil && !contact.Defending && model.StockDeflected)
+                    return contact.Weight;
                 return 0;
             }
         }

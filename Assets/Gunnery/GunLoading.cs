@@ -18,6 +18,9 @@ namespace PirateGame.Gunnery
         internal readonly float Push, Return;
         readonly Vector3 forward, right, carriage;
         readonly float scale;
+        readonly Vector3 station;
+        readonly float barrel,azimuth,tilt;
+        readonly bool atBow,fleet;
         internal readonly bool Pirate;
         // Do not walk away with the staff in hand or after planting for the heave.
         internal static bool CanCross(float remaining,float duration)
@@ -117,6 +120,8 @@ namespace PirateGame.Gunnery
         internal GunLoading(Vector3 pivot,in GunBattery.State gun,float duration,float reach,float size=1,bool bow=false,bool pirate=false,bool naval=false,int lane=0)
         {
             float t=Time=Clock(gun.Remaining,duration);
+            station=pivot; barrel=reach; azimuth=gun.Traverse; tilt=gun.Elevation;
+            atBow=bow; fleet=naval;
             float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             // Approach from the wider part of the deck, clear of the rolling wheels.
             int rail=pivot.x<0 ? -1 : 1;
@@ -128,7 +133,7 @@ namespace PirateGame.Gunnery
             right=mount*Vector3.right;
             Return=Ease(5.93f,6.74f)-Ease(7.78f,8);
             Push=Ease(6.53f,6.84f)-Ease(7.81f,7.96f);
-            Across=Ease(.015f,.43f)-Ease(7.76f,GunCycle.Reload);
+            Across=Ease(.015f,.69f)-Ease(7.64f,GunCycle.Reload);
             Step=Ease(.46f,1.91f)-Ease(7.77f,8);
             Mount(gun,t,reach,out Traverse,out Elevation,out Recoil);
             var bed=mount*Quaternion.Euler(0,Traverse,0);
@@ -194,13 +199,17 @@ namespace PirateGame.Gunnery
             p+=right*(across*(Across-Step)+Side*pass*.13f+Side*back*.105f);
             // Stay behind the actual (possibly traversed) rear wheel until
             // both boots have cleared the working side of the carriage.
+            // Wait a half-step off the centreline with room behind the
+            // breech. The first recoil then needs one short backward step.
+            float ready=1-Ease(.04f,.56f)+Ease(7.69f,8);
+            p+=ready*(right*(Side*.199f)-forward*.253f);
             if(t<1)
             {
                 var bore=PushForward;
                 float outside=Side*Vector3.Dot(p-carriage,PushAxis);
                 float guard=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.68f*scale,1.04f*scale,outside));
                 float depth=Vector3.Dot(carriage-p,bore);
-                float retreat=(Pirate ? 1.52f : 1.405f)*scale;
+                float retreat=(Pirate ? 1.412f : 1.308f)*scale;
                 p-=bore*(Mathf.Max(0,retreat-depth)*guard*(1-Ease(.75f,1)));
             }
             p+=forward*(Vector3.Dot(plant-p,forward)*Ease(5.93f,6.67f));
@@ -215,6 +224,16 @@ namespace PirateGame.Gunnery
             // Take the weight off the palms before the barrel swings back to aim.
             float release=Ease(7.76f,7.91f)-Ease(7.92f,8);
             return p-PushForward*(.168f*release);
+        }
+
+        // Sample the next step on the existing eight-second work clock.
+        // This never advances the battery or changes the live gun state.
+        internal Pose Footing(Vector3 post,float seconds)
+        {
+            var sample=new GunBattery.State { Traverse=azimuth, Elevation=tilt, Remaining=GunCycle.Reload-seconds };
+            var at=new GunLoading(station,sample,GunCycle.Reload,barrel,scale,atBow,Pirate,fleet,Side);
+            return new Pose(at.Feet(post),Quaternion.Slerp(
+                Quaternion.LookRotation(forward)*Quaternion.Euler(0,azimuth,0),at.Facing,at.Step));
         }
 
         // The two rear-facing risers are at different heights on the

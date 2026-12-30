@@ -14,6 +14,12 @@ namespace PirateGame
             internal float Pause;
             internal int AfterCastOff,Pickup;
             internal bool NearPickup,ToHatch,BackToDeck,ChangedLane;
+            internal Vector3 PickupPost;
+            internal float Settle;
+            internal int Prize;
+            internal Vector3 From,To;
+            internal float SlideTime;
+            internal bool Unloading;
             internal Stop ProgressLeg;
             internal float BestDistance,Stalled;
 
@@ -33,6 +39,44 @@ namespace PirateGame
             }
         }
         Trip[] trips=new Trip[Crew.Capacity];
+
+        // Lower the case in front of the lip and advance with it. Reverse
+        // the same path when drawing a prize off the enemy shelves.
+        internal const float ShelfSeconds=1.06f;
+        internal static float OnShelf(bool small)=>small ? .61f : .703f;
+        internal static float SlideLength(bool small)=>small ? .54f : .682f;
+        static float SlideFraction(float seconds,bool unloading)
+        {
+            float start=unloading ? .393f : .298f;
+            return Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,start+.347f,seconds));
+        }
+        void WorkShelf(int i,bool unloading,bool small)
+        {
+            ref var trip=ref trips[i];
+            ref var p=ref Watch.Poses[i];
+            trip.Pause=ShelfSeconds;
+            trip.SlideTime=0;
+            trip.Unloading=unloading;
+            var from=unloading ? p.Feet : crossing.There(p.Feet);
+            trip.From=from;
+            trip.To=from+(unloading ? Vector3.right : Vector3.forward)*SlideLength(small);
+        }
+        bool ShiftFreight(int i,ref Trip trip,float dt)
+        {
+            if(trip.Pause<=0) return false;
+            trip.Pause-=dt;
+            if(trip.From!=trip.To && (trip.Unloading || fight.Bridged))
+            {
+                trip.SlideTime+=dt;
+                float u=SlideFraction(trip.SlideTime,trip.Unloading);
+                var point=Vector3.Lerp(trip.From,trip.To,u);
+                if(!trip.Unloading) point=crossing.Here(point);
+                ref var p=ref Watch.Poses[i];
+                if(!Blocked(CrewWatch.Id(i),p.Feet,point)) p.Feet=point;
+                if(trip.Pause<=0) trip.From=trip.To=default;
+            }
+            return true;
+        }
 
         void BeginCargo()
         {
@@ -54,6 +98,36 @@ namespace PirateGame
         }
 
         bool NeededBelow(int i) => Hull.Inflow>0 || Hull.Water>0 && Watch.AssignedToRepairs(i);
+
+        // The two rings and the corner battens are different distances from
+        // the boots. Approach the nearest clear face of the object, never
+        // its centre. The far side is useful behind a mast or the hatch.
+        Vector3 CargoPost(Parcel box,Vector3 from)
+        {
+            var goal=box.Data.Feet;
+            var fore=Quaternion.Euler(0,box.Data.Yaw,0)*Vector3.forward;
+            var across=fore*(box.Small ? .519f : .738f);
+            bool Clear(Vector3 p)=>OnJackal
+                ? DeckLayout.Clear(p.x,p.z,false,Battery.EmptyMask,broken:Range.JackalHull.BrokenStores)
+                    && !DeckLayout.Opening(p.x,p.z)
+                : deckWalk.ClearOnLevel(p.x,p.z,p.y);
+            if(Vector3.Dot(from-goal,across)<0) across=-across;
+            if(Clear(goal+across)) return goal+across;
+            if(Clear(goal-across)) return goal-across;
+            return goal+Vector3.ProjectOnPlane(from-goal,Vector3.up).normalized*.52f;
+        }
+
+        static bool FaceCargo(ref WatchPose hand,Vector3 box,ref Trip trip,float dt)
+        {
+            var yaw=Bearing(box-hand.Feet);
+            hand.Action=TaskAtSea.Ready;
+            hand.Facing=Mathf.MoveTowardsAngle(hand.Facing,yaw,dt*535);
+            if(Mathf.Abs(Mathf.DeltaAngle(hand.Facing,yaw))>.5f) return true;
+            trip.Settle+=dt;
+            if(trip.Settle<.105f) return true;
+            trip.Settle=0;
+            return false;
+        }
 
         // One hand approaches at a time. The box stays available to players
         // until the hand actually lifts it and reserves the free shelf.
@@ -81,24 +155,31 @@ namespace PirateGame
                 Watch.LeaveStation(i);
                 trip.Pickup=box.Data.Id;
                 trip.NearPickup=false;
+                trip.PickupPost=CargoPost(box,Watch.Poses[i].Feet);
+                trip.Settle=0;
             }
             ref var hand=ref Watch.Poses[i];
-            var goal=box.Data.Feet;
+            var goal=trip.PickupPost;
             if(!trip.NearPickup)
             {
-                if(OnJackal ? Watch.WalkLane(i,goal,dt) : Watch.Travel(i,goal,dt)) return true;
+                if((goal-hand.Feet).sqrMagnitude>1.44f &&
+                    (OnJackal ? Watch.WalkLane(i,goal,dt) : Watch.Travel(i,goal,dt))) return true;
                 trip.NearPickup=true;
             }
-            if((goal-hand.Feet).sqrMagnitude>.65f*.65f)
+            if((goal-hand.Feet).sqrMagnitude>.0001f && trip.Settle==0)
             {
-                WalkTo(i,goal,dt);
-                return true;
+                if(!trip.BlockedByTraffic((goal-hand.Feet).magnitude,dt) ||
+                    (box.Data.Feet-hand.Feet).sqrMagnitude>.95f)
+                {
+                    WalkTo(i,goal,dt);
+                    return true;
+                }
             }
-            hand.Facing=Bearing(goal-hand.Feet);
+            if(FaceCargo(ref hand,box.Data.Feet,ref trip,dt)) return true;
             trip.Pickup=0;
             if(!cargo.Take(box,CrewWatch.Id(i),hand.Feet)) return false;
             Watch.Rejoin(i);
-            trip=new Trip { Goal=Stop.Hatch,Returning=true,ToHatch=true,Pause=.36f,
+            trip=new Trip { Goal=Stop.Hatch,Returning=true,ToHatch=true,Pause=box.Small ? .58f : .68f,
                 AfterCastOff=fight.Active ? 0 : 1 };
             return true;
         }
@@ -119,7 +200,7 @@ namespace PirateGame
             {
                 case Stop.Shelf:
                     var p=PrizeCargo.Stowed(slot);
-                    return slot<PrizeCargo.Shelves ? new Vector3(.40f,floor,p.z) : new Vector3(.36f*Mathf.Sign(p.x),0,p.z);
+                    return slot<PrizeCargo.Shelves ? new Vector3(.58f,floor,p.z) : new Vector3(.36f*Mathf.Sign(p.x),0,p.z);
                 case Stop.Aisle: return new Vector3(.32f*route,floor,-1.14f);
                 case Stop.Mast: return new Vector3(.94f*route,floor,-.77f);
                 case Stop.Foot: return new Vector3(.94f*route,floor,1.16f);
@@ -230,7 +311,7 @@ namespace PirateGame
             int slot=box.Data.Slot;
             var target=cargo.Berth(slot);
             bool down=slot<PrizeCargo.Shelves;
-            if(down) target=new Vector3(cargo.Shelf.x-.98f,cargo.Shelf.y,target.z);
+            if(down) target=new Vector3(cargo.Shelf.x-.72f,cargo.Shelf.y,target.z);
             if(Watch.Travel(i,target,dt*.55f)) return;
             ref var hand=ref Watch.Poses[i];
             if((hand.Feet-target).sqrMagnitude>.9f || down && !cargo.NearShelf(hand.Feet))
@@ -247,7 +328,8 @@ namespace PirateGame
             ref var hand=ref Watch.Poses[i];
             ref var trip=ref trips[i];
             hand.Facing=Bearing(box.Data.Feet-hand.Feet);
-            trip.Pause=.38f;
+            trip.Pause=.59f;
+            if(!upstairs && box.Data.Place==Stowage.Rack) WorkShelf(i,true,box.Small);
             trip.Goal=upstairs ? Stop.Hatch : Stop.Aisle;
             trip.Returning=trip.BackToDeck=trip.ToHatch=false;
             trip.Stalled=trip.BestDistance=0;
@@ -294,7 +376,7 @@ namespace PirateGame
                 if(advance[i]==0) return;
                 TurnHome(i);
             }
-            if(trip.Pause>0) { trip.Pause-=dt; return; }
+            if(ShiftFreight(i,ref trip,dt)) return;
             if(passage!=null && advance[i]>=1 && trip.Goal is Stop.Gate or Stop.Entry)
             {
                 var here=crossing.There(p.Feet);
@@ -341,15 +423,32 @@ namespace PirateGame
             }
             if(box!=null && trip.Goal<Stop.Board)
             {
-                if(!trip.BackToDeck && trip.Goal<=Stop.Aisle && StoreWithinReach(box,p.Feet))
-                {
-                    FinishStowing(i,box,false);
-                    return;
-                }
+                // Finish on the selected berth. The first step into the
+                // aisle can still be more than a metre from the shelf.
                 if(trip.Goal==Stop.Hatch && !trip.BackToDeck) cargo.ReserveNearest(box,p.Feet);
             }
             int slot=box?.Data.Slot ?? 0;
             var target=Waypoint(i,trip.Goal,slot,trip.AfterCastOff==0 ? fight.Side : trip.AfterCastOff);
+            if(trip.Goal==Stop.Shelf && box!=null && slot<PrizeCargo.Shelves)
+                target.x=cargo.Shelf.x-OnShelf(box.Small)-SlideLength(box.Small);
+            if(trip.Goal==Stop.Prize)
+            {
+                // Choose the actual slot before entering the hold. Do not
+                // grab the next box from a different column without walking.
+                var assigned=cargo.Find(trip.Prize);
+                if(assigned==null || assigned.Held || assigned.Data.Place is not (Stowage.Enemy or Stowage.Foreign))
+                {
+                    assigned=WaitingCargo();
+                    trip.Prize=assigned?.Data.Id ?? 0;
+                    trip.Settle=0;
+                }
+                if(assigned!=null && assigned.Data.Place==Stowage.Enemy)
+                {
+                    var spot=assigned.Data.Feet+Vector3.forward*OnShelf(assigned.Small);
+                    spot.y=fight.Hold.Floor;
+                    target=crossing.Here(spot);
+                }
+            }
             // Keep to the prize's outer aisle until level with the chosen bridge.
             if(!OnJackal && trip.Goal is Stop.Entry or Stop.Gate)
             {
@@ -394,12 +493,16 @@ namespace PirateGame
             if(WalkTo(i,target,dt*(box==null ? 1 : .79f),sprint)) return;
             if(trip.Goal==Stop.Prize)
             {
-                box=WaitingCargo();
-                if(box!=null && cargo.Take(box,id,Landing(i)))
+                box=cargo.Find(trip.Prize);
+                bool fromRack=box?.Data.Place==Stowage.Enemy;
+                if(box!=null && !box.Held && FaceCargo(ref p,crossing.Here(box.Data.Feet),ref trip,dt)) return;
+                if(box!=null && !box.Held && cargo.Take(box,id,Landing(i)))
                 {
                     p.Facing=Bearing(crossing.Here(box.Data.Feet)-p.Feet);
-                    trip.Pause=.36f;
+                    if(fromRack) WorkShelf(i,false,box.Small);
+                    else trip.Pause=box.Small ? .58f : .68f;
                 }
+                trip.Prize=0;
                 trip.Returning=true;
                 trip.Goal=Stop.Bottom;
             }
@@ -420,6 +523,7 @@ namespace PirateGame
                     Watch.Rejoin(i);
                     return;
                 }
+                if(FaceCargo(ref p,cargo.Berth(slot),ref trip,dt)) return;
                 cargo.Stow(box);
                 FinishStowing(i,box,slot>=PrizeCargo.Shelves);
             }

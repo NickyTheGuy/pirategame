@@ -50,7 +50,47 @@ namespace PirateGame.Shipwright
     internal sealed partial class VoyageMotion
     {
         RepairTools tools;
+        int braceStamp=-1;
+        Quaternion braceTurn,braceYaw;
+        Vector3 braceShift;
+        float brace;
         internal bool CanWorkHull=>model.HomeDeck && clips[60] && clips[61] && clips[62] && clips[63];
+
+        // The 02U work take seats its brace at (0,1.115,.486) above the
+        // standing post. Pitch from the hips and move both boots up to the
+        // inside of this plank before using shoulder reach for the last bit.
+        internal float FaceTimber(Vector3 at,Quaternion wall,float pressure)
+        {
+            var up=root.up;
+            var flat=Vector3.ProjectOnPlane(wall*Vector3.forward,up);
+            if(flat.sqrMagnitude<.25f) return 0;
+            var look=Quaternion.LookRotation(flat,up);
+            var turn=Quaternion.Slerp(look,wall,.83f);
+            var centre=root.position+up*.842f+turn*new Vector3(0,.273f,.486f);
+            var delta=at-centre;
+            float drop=Vector3.Dot(delta,up);
+            var shift=Vector3.ProjectOnPlane(delta,up);
+            float fit=1-Ramp(.639f,.879f,shift.magnitude);
+            fit*=1-Ramp(.385f,.59f,-drop);
+            fit*=1-Ramp(.084f,.178f,drop);
+            fit*=Ramp(.25f,.72f,Vector3.Dot(root.forward,flat.normalized));
+            brace=fit*pressure;
+            braceStamp=serial;
+            braceTurn=turn*Quaternion.Inverse(root.rotation);
+            braceYaw=look*Quaternion.Inverse(root.rotation);
+            braceShift=Vector3.ClampMagnitude(shift,.61f)+up*Mathf.Clamp(drop,-.42f,.084f);
+            return brace;
+        }
+        void BraceBody()
+        {
+            if(braceStamp!=serial || brace<=0) return;
+            var yaw=Quaternion.Slerp(Quaternion.identity,braceYaw,brace);
+            hips.SetPositionAndRotation(root.position+braceShift*brace+yaw*(hips.position-root.position),
+                yaw*hips.rotation);
+            var pitch=Quaternion.Slerp(Quaternion.identity,braceTurn*Quaternion.Inverse(braceYaw),brace);
+            spine.rotation=pitch*spine.rotation;
+            neck.rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(pitch),.34f)*neck.rotation;
+        }
 
         internal void Mend(BreachView.Kit kit,HullDamage.Hole opening,float progress,float patchSeconds,
             float stroke,Vector3 gravity,bool interrupted)
@@ -69,6 +109,16 @@ namespace PirateGame.Shipwright
                 return;
             }
             tools.Observe(this,model.Wardrobe,root,opening,progress,patchSeconds,stroke,gravity);
+        }
+    }
+
+    internal sealed partial class JackalRig
+    {
+        internal void CupBase(Vector3 contact,Vector3 normal,Vector3 forward,float weight)
+        {
+            var across=Vector3.ProjectOnPlane(contact-sleeves[1].upper.position,normal);
+            var fingers=across.normalized+.30f*forward;
+            OpenPalm(false,contact,normal,fingers.normalized,weight);
         }
     }
 
@@ -139,18 +189,17 @@ namespace PirateGame.Shipwright
             var aim=Vector3.ProjectOnPlane(seatAt-origin,worker.up);
             float angle=Vector3.SignedAngle(worker.forward,aim,worker.up);
             float across=Mathf.Clamp(angle,-19,19);
-            // A designated station can serve several different openings.
-            // Work against the hull at close range and prepare the patch in
-            // hand when the selected opening is outside a standing reach.
-            float close=(1-S((seatAt-centre).magnitude,.07f,.194f))*S(Vector3.Dot(worker.forward,
-                place.rotation*Vector3.back),.74f,.95f);
             var faceWall=Quaternion.LookRotation(place.rotation*Vector3.back,worker.up);
+            float close=motion.FaceTimber(seatAt,faceWall,seat*(1-down));
             var turn=Quaternion.Slerp(basis*Quaternion.Euler(0,across,0),faceWall,close);
             centre=Vector3.Lerp(origin+turn*new Vector3(0,1.115f,.486f),seatAt,close);
             float tuck=1-seat*(1-down);
-            centre+=basis*new Vector3(.029f,-.215f,-.132f)*tuck;
+            centre+=basis*new Vector3(.029f,-.13f,.008f)*tuck;
             turn*=Quaternion.Euler(-13*tuck,0,-14*tuck);
             timber.SetPositionAndRotation(centre,turn);
+            // Once the permanent shoring is up, withdraw the mallet. Do
+            // not carry a second copy of the fixed timber back to the belt.
+            if(cut.Patched && release>0) timber.gameObject.SetActive(false);
             for(int i=0;i<nails.Length;i++)
             {
                 var p=nails[i].localPosition;
@@ -159,7 +208,7 @@ namespace PirateGame.Shipwright
             }
             var head=Vector3.Lerp(nails[Mathf.Max(0,nail-1)].position,nails[nail].position,S(beat,.16f,.60f));
             head-=timber.forward*.008f;
-            head+=turn*new Vector3(.139f*pull+.092f*tuck,.224f*pull+.036f*tuck,-.152f*pull);
+            head+=turn*new Vector3(.139f*pull+.120f*tuck,.224f*pull+.087f*tuck,-.152f*pull);
             var swing=turn*Quaternion.Euler(-31*pull,12*pull,9+14*raised);
             mallet.SetPositionAndRotation(head-swing*face,swing);
             motion.Wrap(true,mallet.TransformPoint(0,.035f,0),mallet.up,mallet.forward);
@@ -177,14 +226,16 @@ namespace PirateGame.Shipwright
             float check=S(t,.44f,.525f)-S(t,.525f,.614f);
             var hand=worker.position+worker.rotation*new Vector3(.224f-.10f*lift-.027f*tip,
                 .651f-.118f*dip+.677f*lift+.065f*tip+.022f*check+.155f*down,.409f+.065f*lift+.03f*tip);
+            // Sweep out beyond the raised knee before dipping again.
+            hand+=worker.rotation*new Vector3(.010f,.093f,.065f)*(S(t,.815f,.882f)*(1-S(t,.933f,.988f)));
             var level=worker.rotation*Quaternion.Euler(0,78*tip,-6*lift+4*check);
             var handle=level*Quaternion.Euler(-9+4*lift+29*tip,0,0);
             var hinge=hand-handle*top;
             bail.SetPositionAndRotation(hinge,handle);
             var angle=level*Quaternion.Euler(-11-11*dip+3*lift+115*tip,0,0);
             pail.SetPositionAndRotation(hinge-angle*Vector3.up*.068f,angle);
-            motion.Wrap(true,hand,-bail.right,bail.forward);
-            rig.OpenPalm(false,pail.TransformPoint(-.086f,-.122f,-.018f),pail.up,pail.forward,support);
+            motion.Wrap(true,hand,-bail.right,bail.forward-worker.up*(.92f*tip));
+            rig.CupBase(pail.TransformPoint(-.086f,-.122f,-.018f),pail.up,pail.forward,support);
             Water(t,tip,gravity);
         }
     }

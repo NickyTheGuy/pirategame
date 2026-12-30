@@ -599,17 +599,40 @@ namespace PirateGame.Shipwright
             }
             EaseLoadingHand();
             float carry=Gear.CarryWeight;
+            float rightCatch=1,leftCatch=1;
             if(Gear.Reaching)
             {
                 // Ease into this frame's gait, including changes in crouch or stride.
                 if(carry<1)
                     for(int i=0;i<torso.Length;i++)
                         torso[i].localRotation=Quaternion.Slerp(aimed[i],torso[i].localRotation,carry);
-                JoinWeapon(true,Gear.Hold(true));
-                JoinWeapon(false,Gear.Hold(false));
+                // The trigger hand takes the weight first. Close the
+                // support hand only as the fore-end passes the shoulder.
+                // Use the actual free gait, including the last frames of
+                // a recovery, as the start of each reach.
+                float Catch(bool right)
+                {
+                    float u=Gear.Unslung;
+                    float t=right ? EaseBelt(.074f,.56f,u) : EaseBelt(.526f,.962f,u);
+                    var arm=sleeves[right ? 0 : 1];
+                    var hold=Gear.Hold(right);
+                    if(t<1)
+                    {
+                        var lift=transform.TransformDirection(right ? new Vector3(.063f,.011f,.086f) :
+                            new Vector3(-.046f,.038f,.095f));
+                        hold.wrist=Vector3.Lerp(arm.hand.position,hold.wrist,t)+lift*(4*t*(1-t));
+                        hold.turn=Quaternion.Slerp(arm.hand.rotation,hold.turn,t);
+                        hold.load=hold.open=1-t;
+                    }
+                    if(t>0) JoinWeapon(right,hold);
+                    return t;
+                }
+                rightCatch=Catch(true);
+                leftCatch=Catch(false);
                 // The shoulder has already eased into the current stance.
                 // Keep sliding along the fore-end until it fits this frame.
-                if(authored || carry<1) SlideSupport(Gear.Stock.forward,authored ? 1 : 1-carry);
+                if((authored || carry<1) && leftCatch>0)
+                    SlideSupport(Gear.Stock.forward,leftCatch*(authored ? 1 : 1-carry));
             }
             else if(Gear.DrawingBlade && Gear.Blade)
                 JoinWeapon(RightBlade,BladeHold(Gear.Blade,RightBlade,Grasp.Edge,BladePressure));
@@ -637,16 +660,16 @@ namespace PirateGame.Shipwright
                 temporaryLeft=true;
             }
             // Keep the resting elbows tucked even at the peak of a running arm swing.
-            if(authored && !Gear.Reaching)
+            if(authored && (!Gear.Reaching || Gear.Unslung<1))
                 CounterReach();
             if(authored && Motion.Id==40) SeatGrapple();
             float bias=Gear.Reaching ? 1 : seated;
             if(sleeves[0].active)
                 sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),bias);
+                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),bias*rightCatch);
             if(sleeves[1].active)
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias);
+                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch);
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching || Gear.DrawingBlade && RightBlade || temporaryRight) FreeArm(true);
             if(Gear.Reaching || Gear.DrawingBlade && !RightBlade || working || temporaryLeft) FreeArm(false);

@@ -21,7 +21,8 @@ namespace PirateGame.Shipwright
         readonly Slot pistol=new(),sword=new(),rifle=new();
         Transform scabbard,holster,sling;
         float carry=-1;
-        internal bool Reaching => AtRest && carry>.85f;
+        internal bool Reaching => AtRest && carry>0;
+        internal float Unslung=>carry;
         internal Transform Stock => rifle.prop.transform;
         internal Transform Belt => holster;
         internal Transform BeltPistol => pistol.prop.transform;
@@ -120,7 +121,7 @@ namespace PirateGame.Shipwright
             // Sweep around the outside of the right shoulder. Reversing a
             // short action retraces the arc instead of restarting the transfer.
             float goal=AtRest ? 1 : 0;
-            carry=transfer>=0 ? transfer : carry<0 ? goal : Mathf.MoveTowards(carry,goal,Time.deltaTime*2.8f);
+            carry=transfer>=0 ? transfer : carry<0 ? goal : Mathf.MoveTowards(carry,goal,Time.deltaTime*(AtRest ? 1.72f : 2.8f));
             bool strapped=carry<.15f;
             if(sling.gameObject.activeSelf!=strapped) sling.gameObject.SetActive(strapped);
             var across=chest.rotation*strapBind;
