@@ -22,6 +22,13 @@ namespace PirateGame.Shipwright
             hookFrame=Time.frameCount;
             arm.target+=hookInset;
             arm.hold.wrist=arm.target;
+            // The feed hand opens clear of the chain before release. Let the
+            // elbow retain a little bend through the counter-swing as well.
+            var feed=sleeves[1];
+            if(!feed.active) return;
+            var lead=feed.target-feed.upper.position;
+            feed.target=feed.upper.position+Vector3.ClampMagnitude(lead,Mathf.Max(.01f,feed.Span-.004f));
+            feed.hold.wrist=feed.target;
         }
 
         // On the forward stroke a fixed wrap can place the 02U wrist past
@@ -130,6 +137,7 @@ namespace PirateGame.Shipwright
             hold=touch.hold;
             if(touch.stamp!=serial || touch.weight<=0) return false;
             float amount=touch.weight;
+            if(Id==58) model.Wardrobe.SteerGrip(right,ref hold);
             if(right && Id==40)
             {
                 var upright=hold.turn*Quaternion.Inverse(HandShape.Load.turn);

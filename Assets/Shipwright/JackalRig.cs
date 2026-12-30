@@ -83,7 +83,7 @@ namespace PirateGame.Shipwright
             bool adjusted;
             internal bool active;
             internal int joinedFrame=-1;
-            internal bool lead;
+            internal bool lead,tool;
             internal float Span => (upper.position-fore.position).magnitude+(fore.position-hand.position).magnitude;
             // Rotate the clavicle through its natural arc before the elbow
             // goes straight. Fade in before the nominal span is exhausted.
@@ -161,6 +161,21 @@ namespace PirateGame.Shipwright
                 float along=Mathf.Clamp((a*a-b*b+d*d)/(2*d),-a,a);
                 var pivot=start+along*axis;
                 float radius=Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
+                if(tool && radius>.012f)
+                {
+                    // A tool fixes the palm. Move the elbow along its
+                    // anatomical circle if the wrist would fold backwards.
+                    var fingers=hold.turn*Vector3.up;
+                    float angle=Vector3.Angle(fingers,target-(pivot+radius*pole));
+                    float relief=Mathf.SmoothStep(0,1,Mathf.InverseLerp(39,86,angle));
+                    if(relief>0)
+                    {
+                        var toward=Vector3.ProjectOnPlane(-fingers,axis);
+                        if(toward.sqrMagnitude>.01f)
+                            pole=Quaternion.AngleAxis(Mathf.Clamp(Vector3.SignedAngle(pole,toward,axis),
+                                -71,71)*relief,axis)*pole;
+                    }
+                }
                 if(hold.action.form!=Grasp.None)
                     pole=ClearHead(axis,pole,hold.action.face-pivot,radius);
                 var elbow=pivot+radius*pole;
@@ -543,7 +558,12 @@ namespace PirateGame.Shipwright
             }
             bool free=!sleeves[0].active && !sleeves[1].active;
             bool authored=Motion && Motion.Render();
-            foreach(var sleeve in sleeves) sleeve.lead=authored && seated<=0;
+            foreach(var sleeve in sleeves)
+            {
+                sleeve.lead=authored && seated<=0;
+                sleeve.tool=authored && Motion.Id is 55 or 56 or 57 or 58 or 59 or
+                    VoyageMotion.LoadL or VoyageMotion.RamL or VoyageMotion.HeaveL;
+            }
             if(!authored || Motion.BedFit>0)
             {
                 if(authored) Motion.SaveLanding();
@@ -596,8 +616,13 @@ namespace PirateGame.Shipwright
             if(working) JoinWeapon(false,HandHold.Wrapped(Mallet.position,Mallet.rotation,false));
             if(workDeck)
             {
-                WorkGun(1);
-                WorkGun(-1);
+                // A rigid staff has two constraints. Obtain both from the
+                // same pose before either elbow or wrist is solved.
+                var ramRight=WorkGun(1);
+                var ramLeft=WorkGun(-1);
+                if(authored && (ramRight!=Vector3.zero || ramLeft!=Vector3.zero)) CounterReach();
+                if(ramRight!=Vector3.zero) { sleeves[0].Join(ramRight); FreeArm(true); }
+                if(ramLeft!=Vector3.zero) { sleeves[1].Join(ramLeft); FreeArm(false); }
                 workDeck=null;
             }
             bool temporaryRight=false,temporaryLeft=false;
@@ -652,7 +677,7 @@ namespace PirateGame.Shipwright
             return s.hand.position+s.hand.rotation*s.pad;
         }
 
-        void WorkGun(int sign)
+        Vector3 WorkGun(int sign)
         {
             bool right=sign>0;
             var arm=sleeves[right ? 0 : 1];
@@ -666,7 +691,7 @@ namespace PirateGame.Shipwright
             // the ball. The free hand clears it later, on the way to the staff.
             float guard=lead ? Ramp(.95f,1.24f)-Ramp(1.26f,1.51f)
                 : Ramp(.76f,1.35f)-Ramp(2.13f,2.49f);
-            if(weight<=0 && loading.Push<=0 && guard<=0) return;
+            if(weight<=0 && loading.Push<=0 && guard<=0) return default;
             var axis=workDeck.rotation*loading.Axis;
             var along=axis*Vector3.forward*(-sign*loading.Side);
             var forward=workDeck.rotation*loading.Facing*Vector3.forward;
@@ -678,6 +703,7 @@ namespace PirateGame.Shipwright
             float open=1-Mathf.InverseLerp(GunLoading.OpenHand,100,loading.Fingers(sign));
             point+=down*(.055f*open+.085f*(1-weight));
             var grip=HandHold.Wrapped(point,facing,right);
+            if(arm.tool && cup<.1f) SteerGrip(right,ref grip,47*(1-open));
             grip.open=Mathf.Lerp(.093f,.82f,open);
             if(cup>0)
             {
@@ -694,8 +720,19 @@ namespace PirateGame.Shipwright
             if(loading.Push>0)
             {
                 var face=Quaternion.LookRotation(workDeck.rotation*loading.PushForward,down);
-                var rotation=face*Quaternion.Inverse(arm.palmFrame);
-                var wrist=workDeck.TransformPoint(loading.Cheek(sign))-rotation*arm.pad;
+                var cheek=workDeck.TransformPoint(loading.Cheek(sign));
+                var palm=face;
+                if(arm.tool)
+                {
+                    // Press the heel of the hand into the riser. The fingers
+                    // lie across the timber, below the elbow of the low arm.
+                    var normal=face*Vector3.forward;
+                    var across=Vector3.ProjectOnPlane(cheek-arm.upper.position,normal);
+                    var fingers=across-(face*Vector3.right)*(.145f*sign);
+                    if(fingers.sqrMagnitude>.001f) palm=Quaternion.LookRotation(normal,fingers);
+                }
+                var rotation=palm*Quaternion.Inverse(arm.palmFrame);
+                var wrist=cheek-rotation*arm.pad;
                 float push=loading.Push;
                 var arc=face*new Vector3(.05f*loading.Side,.255f,-.09f);
                 grip.wrist=Vector3.Lerp(grip.wrist,wrist,push)+arc*(4*push*(1-push));
@@ -713,8 +750,7 @@ namespace PirateGame.Shipwright
             if(lead && loading.Push>0)
                 pole+=Vector3.Cross(down,workDeck.rotation*loading.PushForward)
                     *(.84f*loading.Side*loading.Push);
-            arm.Join(pole);
-            FreeArm(right);
+            return pole;
         }
 
         internal float ContactError(bool right)

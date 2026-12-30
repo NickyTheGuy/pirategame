@@ -2,6 +2,29 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
+    internal sealed partial class JackalRig
+    {
+        // Roll the palm around the spoke as it descends. Both the peg and
+        // its radius stay fixed while the forearm comes under the fist.
+        internal void SteerGrip(bool right,ref HandHold grip,float limit=57)
+        {
+            var attach=HandShape.Load.turn;
+            var offset=HandShape.Load.wrist;
+            if(!right) { offset.x=-offset.x; attach.y=-attach.y; attach.z=-attach.z; }
+            var frame=grip.turn*Quaternion.Inverse(attach);
+            var axis=frame*Vector3.up;
+            var radius=frame*offset;
+            var arm=sleeves[right ? 0 : 1];
+            var hand=Vector3.ProjectOnPlane(grip.turn*Vector3.up,axis);
+            var fore=Vector3.ProjectOnPlane(grip.wrist-radius-arm.upper.position,axis);
+            if(fore.sqrMagnitude<.007f) return;
+            float angle=Vector3.SignedAngle(hand,fore,axis);
+            var roll=Quaternion.AngleAxis(Mathf.Clamp(.86f*angle,-limit,limit),axis);
+            grip.wrist+=roll*radius-radius;
+            grip.turn=roll*grip.turn;
+        }
+    }
+
     internal sealed partial class VoyageMotion
     {
         bool atWheel;
@@ -104,8 +127,9 @@ namespace PirateGame.Shipwright
 
         // Spokes in RedJackal.fbx are 36 degrees apart. Keep a physical
         // spoke until its mate has closed, then peel back over the next one.
+        const float HandAngle=37;
         static float Peg(float side,float angle)=>
-            Mathf.Round((side*43-angle-18)/36)*36+18;
+            Mathf.Round((side*HandAngle-angle-18)/36)*36+18;
         void Steer(bool pilot,Vector3 hub,float angle)
         {
             if(atRim<=0)
@@ -126,9 +150,9 @@ namespace PirateGame.Shipwright
             }
             if(pilot && lifting==0 && atRim>.65f)
             {
-                int worst=Mathf.Abs(spokes[0]+angle+43)>Mathf.Abs(spokes[1]+angle-43) ? 0 : 1;
+                int worst=Mathf.Abs(spokes[0]+angle+HandAngle)>Mathf.Abs(spokes[1]+angle-HandAngle) ? 0 : 1;
                 int side=2*worst-1;
-                if(Mathf.Abs(spokes[worst]+angle-side*43)>24)
+                if(Mathf.Abs(spokes[worst]+angle-side*HandAngle)>22)
                 {
                     lifting=side;
                     transferAge=0;
@@ -148,7 +172,7 @@ namespace PirateGame.Shipwright
                 var radial=Quaternion.AngleAxis(-angle-peg,Vector3.forward)*Vector3.up;
                 var contact=hub+radial*.565f-Vector3.forward*(.117f*lift);
                 float close=side<0 ? take : Ramp(.22f,1,atRim);
-                Wrap(side>0,contact,radial,Vector3.forward,close,.21f+.79f*lift);
+                Wrap(side>0,contact,radial,Vector3.forward,close,.055f+.945f*lift);
             }
         }
 

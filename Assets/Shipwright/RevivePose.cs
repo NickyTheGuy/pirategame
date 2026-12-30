@@ -195,14 +195,14 @@ namespace PirateGame.Shipwright
         {
             float lift=Ease(age,-1.16f,-.56f);
             float wind=Ease(age,-.56f,-.21f);
-            // Let the wind-up hang, then cross the gap in under a tenth of a
-            // second. Roll the wrist before contact so the pad lands flat.
-            float drive=Mathf.InverseLerp(-.083f,0,age);
+            // The full body crosses a longer arc than the camera hands. Give
+            // the elbow space to turn before the same cheek contact.
+            float drive=camera ? Mathf.InverseLerp(-.083f,0,age) : Ease(age,-.110f,0);
             var rest=camera ? new Vector3(.28f,-.37f,-.06f) : new Vector3(.26f,-.13f,-.21f);
             var ready=Vector3.Lerp(new Vector3(.239f,-.046f,-.12f),new Vector3(.348f,.072f,-.178f),wind);
             if(!camera) ready+=new Vector3(0,.035f,-.21f)*wind;
             var pad=target.Face+frame*Vector3.Lerp(rest,ready,lift);
-            pad=Vector3.Lerp(pad,target.Cheek,drive*drive);
+            pad=Vector3.Lerp(pad,target.Cheek,camera ? drive*drive : drive);
             pad+=frame*new Vector3(0,.012f,-.023f)*(4*drive*(1-drive));
 
             // The palm gives with the cheek for a few centimetres. Kick back
