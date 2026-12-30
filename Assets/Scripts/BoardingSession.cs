@@ -273,9 +273,10 @@ namespace PirateGame
             crossing=new BoardingDeck(fight,AuthorityFrame,b,gangways);
             if(prior.Fight.Bridged)
             {
-                foreach(var sailor in crew.Values)
+                foreach(var entry in crew)
                 {
-                    float air=OnJackal ? sailor.Motion.Air : (solo ? deckWalk : sailor.Walk).Air;
+                    var sailor=entry.Value;
+                    float air=OnJackal ? sailor.Motion.Air : WalkFor(entry.Key,sailor).Air;
                     sailor.Pose.Feet=crossing.Carry(prior,sailor.Pose.Feet,air);
                 }
                 for(int i=0;i<Watch.Poses.Length;i++)
@@ -328,7 +329,7 @@ namespace PirateGame
                 if(gangways!=null)
                 {
                     sailor.Walk=new PirateWalk(Vessel,sailor.Pose.Feet.y,Outfit);
-                    if(solo) deckWalk=sailor.Walk;
+                    if(solo && entry.Key==LocalId) deckWalk=sailor.Walk;
                 }
                 sailor.Motion.Crossing=default;
             }

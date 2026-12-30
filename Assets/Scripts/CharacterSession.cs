@@ -167,7 +167,9 @@ namespace PirateGame
                     if(fight.Plan!=null)
                     {
                         if(!fight.Plan.Floor(to,out float floor,broken:fight.BrokenStores) || Mathf.Abs(floor-from.y)>.32f) return false;
-                        if(fight.Stage==Boarding.Phase.Storm && fight.Plan.CrossesCompanionway(from,to)) return false;
+                        // The rail is still solid during pursuit, after
+                        // morale breaks and as the guard returns to post.
+                        if(fight.Plan.CrossesCompanionway(from,to)) return false;
                     }
                     else if(detour && !fight.OpenDeck(to)) return false;
                     var line=session.Range.Watch[fight.Ship];
@@ -189,9 +191,15 @@ namespace PirateGame
                     // A flank around another fighter is a same-deck step.
                     // Do not divert it down an open hatch into the hold.
                     // A deliberate change of deck uses the stair navigator.
-                    if(fight.Plan!=null && fight.Stage==Boarding.Phase.Storm &&
-                        id!=fight.Captain && session.advance[CrewWatch.Berth(id)]>=1 &&
-                        fight.Plan.CrossesCompanionway(here,next)) return false;
+                    if(fight.Plan!=null && fight.Stage is (Boarding.Phase.Storm or Boarding.Phase.Retreat) &&
+                        id!=fight.Captain && session.advance[CrewWatch.Berth(id)]>=1)
+                    {
+                        // Test straight pursuits too. A detour can end on
+                        // a tread and the next direct stride leave its side.
+                        if(!fight.Plan.Floor(next,out float floor,broken:fight.BrokenStores) ||
+                            Mathf.Abs(floor-here.y)>.32f ||
+                            fight.Plan.CrossesCompanionway(here,next)) return false;
+                    }
                 }
                 else if(session.Range.JackalHull.Stores.Blocks(from,to,session.Range.JackalHull.BrokenStores)) return false;
                 if(detour)
@@ -298,12 +306,17 @@ namespace PirateGame
             return start;
         }
 
+        // The local controller is also used by ship selection. A second
+        // sailor in the same simulation still needs a separate floor, fall
+        // speed and jump latch, just like a second connected player.
+        PirateWalk WalkFor(ulong id,Sailor sailor) => solo && id==LocalId ? deckWalk : sailor.Walk;
+
         void Respawn(ulong id, Sailor sailor)
         {
             if(!OnJackal)
             {
                 sailor.Walk=new PirateWalk(sailing.Hull,null,Outfit);
-                if(solo) deckWalk=sailor.Walk;
+                if(solo && id==LocalId) deckWalk=sailor.Walk;
             }
             sailor.Pose=new Pose { Feet=OnJackal ? FreeSpawn(id,DeckLayout.Spawn(id)) : FleetSpawn(id,sailor.Walk) };
             sailor.Motion = new DeckLayout.Motion { Blocked = (from,to) => Blocked(id,from,to) };
@@ -319,7 +332,7 @@ namespace PirateGame
             if (sailor.Health.Dead) return;
             if(!OnJackal)
             {
-                var walk=solo ? deckWalk : sailor.Walk;
+                var walk=WalkFor(id,sailor);
                 walk.Crossing=crossing;
                 walk.Step(ref sailor.Pose.Feet,Vector3.zero,0,dt,delta);
                 return;

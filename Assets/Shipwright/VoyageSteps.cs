@@ -84,6 +84,7 @@ namespace PirateGame.Shipwright
                 (Mathf.Abs(feet.y-line)>.002f || feet.z>=1.55f && feet.z<=2.94f ||
                  Mathf.Abs(feet.z-previousFeet.z)>Mathf.Max(.002f,.22f*Mathf.Abs(feet.x-previousFeet.x)) ||
                  ladder && moving);
+            ReadFlight(feet);
             // Raise the musket before the opening, then bring it back
             // to port under the low ceiling. On the return, swing it up
             // only when facing into the open well.
@@ -139,7 +140,7 @@ namespace PirateGame.Shipwright
                     Vector3.Lerp(direction,local,1-Mathf.Exp(-27*dt)).normalized;
             }
             float incline=!airborne && step>.0001f && !plank && !nearSpan ? Mathf.Clamp(dz/step,-1.4f,1.4f) : 0;
-            slope=ladder ? 0 : Mathf.Lerp(slope,incline,1-Mathf.Exp(-12*dt));
+            slope=ladder || patrolFloor || onFlight ? 0 : Mathf.Lerp(slope,incline,1-Mathf.Exp(-12*dt));
             if(airborne)
             {
                 if(airTime<=0)
@@ -240,6 +241,15 @@ namespace PirateGame.Shipwright
                 float ahead=Mathf.Repeat(.5f*tread-.25f,1);
                 phase=u=gait==Down ? Mathf.Repeat(.50f-ahead,1) : ahead;
                 stride=.2143f; stance=.5f;
+                return gait;
+            }
+            if(onFlight && stairsMix>.04f && (moving || stairSpeed>.097f))
+            {
+                gait=dz<-.001f || Mathf.Abs(dz)<=.001f && gait!=10 ? Down : 10;
+                float p=Mathf.Repeat(.5f*board-.25f,1);
+                phase=u=gait==Down ? p : Mathf.Repeat(.5f-p,1);
+                stride=2*Mathf.Abs(boardRun);
+                stance=.5f;
                 return gait;
             }
             if(duck>.025f && (!moving || duck<.76f))
@@ -611,6 +621,7 @@ namespace PirateGame.Shipwright
                 hips.position+=up*toss;
             }
             var floorAt=root.position;
+            if(patrolFloor && !onFlight && !flight) floorAt+=up*(levelHeight-previousFeet.y);
             if(catching && !flight && previousFeet.y is >0 and <.094f) floorAt-=up*previousFeet.y;
             bool atGun=cannon.Side!=0 && id is 55 or 56 or 57 or LoadL or RamL or HeaveL;
             bool stairs=id is 10 or Down;
@@ -729,7 +740,7 @@ namespace PirateGame.Shipwright
                 }
                 bool handoff=id is 2 or 3 or 4 or 5 && leg.finish>0 && landingAge<=leg.start;
                 if(mix<.8f && !handoff || flight || toss>.0001f) down=false;
-                if(stairs && !onLadder && support==0 && !flight)
+                if(stairs && !onFlight && !onLadder && support==0 && !flight)
                 {
                     var local=Quaternion.Inverse(deck.rotation)*(target-deck.position);
                     // On the clear planks beyond both landings, stop the
@@ -757,6 +768,7 @@ namespace PirateGame.Shipwright
                     target+=up*clear;
                 }
                 if(nearSpan && !flight) OnTimber(leg,scale,ref target,ref turn,ref down);
+                else if(onFlight && !flight) down=BoardPose(leg,up,scale,ref target,ref turn);
                 else if(!stairs && !flight)
                 {
                     float height=Clearance(leg,target-floorAt,turn,scale,up);
@@ -794,7 +806,7 @@ namespace PirateGame.Shipwright
                     var gap=pinned-target;
                     if(gap.sqrMagnitude>.158f*.158f ||
                         nearSpan && Mathf.Abs(SoleGap(leg,pinned,deck.rotation*leg.planted,scale)-.002f)>.006f ||
-                        !nearSpan && !stairs && Mathf.Abs(Vector3.Dot(gap,up))>.003f)
+                        !nearSpan && !stairs && !onFlight && Mathf.Abs(Vector3.Dot(gap,up))>.003f)
                         down=false;
                     else
                     {
@@ -802,7 +814,7 @@ namespace PirateGame.Shipwright
                         turn=deck.rotation*leg.planted;
                         if(nearSpan)
                             target+=home.rotation*Vector3.up*Mathf.Max(0,.002f-SoleGap(leg,pinned,turn,scale));
-                        else if(!stairs) target+=up*Mathf.Max(0,.0015f-Clearance(leg,pinned-floorAt,turn,scale,up));
+                        else if(!stairs && !onFlight) target+=up*Mathf.Max(0,.0015f-Clearance(leg,pinned-floorAt,turn,scale,up));
                         Plants|=flag;
                     }
                 }
@@ -830,11 +842,16 @@ namespace PirateGame.Shipwright
             // The outside foot swings around the rear axle. Transfer the
             // pelvis towards that step before touchdown, especially with
             // the gun traversed. The two deck targets remain unchanged.
-            if(atGun && cannon.Time<1.10f && mix>.01f)
+            if(atGun && (cannon.Time<1.10f || cannon.Time is >5.695f and <6.56f) && mix>.01f)
             {
                 var middle=(left.aim+right.aim)*.5f;
                 var balance=Vector3.ProjectOnPlane(middle-hips.position,up);
                 var amount=Ramp(0,.055f,cannon.Time)*Ramp(1.10f,.75f,cannon.Time)*Ramp(.02f,.68f,mix);
+                // Coming back along the barrel, step out of the lean
+                // before straightening the leg. Keep the pelvis between
+                // the changing footfalls as the rod clears the muzzle.
+                if(cannon.Time>5.695f)
+                    amount=.43f*Ramp(5.695f,5.89f,cannon.Time)*Ramp(6.56f,6.377f,cannon.Time);
                 hips.position+=Vector3.ClampMagnitude(balance,.314f)*amount;
             }
             // Choose one height for the pelvis before solving either knee.
@@ -844,7 +861,7 @@ namespace PirateGame.Shipwright
             void LowerFor(Foot leg,int flag)
             {
                 bool down=(Plants&flag)!=0;
-                if(!down && !stairs && !nearSpan && !atGun && !(catching && !flight)) return;
+                if(!down && !stairs && !onFlight && !nearSpan && !atGun && !(catching && !flight)) return;
                 float span=Vector3.Distance(leg.knee.position,leg.thigh.position)+
                     Vector3.Distance(leg.ankle.position,leg.knee.position)-.0015f;
                 var delta=leg.thigh.position-leg.aim;
@@ -859,7 +876,7 @@ namespace PirateGame.Shipwright
             }
             LowerFor(left,1);
             LowerFor(right,2);
-            float limit=stairs || nearSpan ? .205f : atGun ? .19f : .099f;
+            float limit=onFlight ? .246f : stairs || nearSpan ? .205f : atGun ? .19f : .099f;
             sink=Mathf.Clamp(Mathf.Max(need,Mathf.MoveTowards(sink,0,dt*.89f)),0,limit);
             if(sink>0) hips.position-=vertical*sink;
             void Place(Foot leg,int flag)

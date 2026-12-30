@@ -106,7 +106,24 @@ namespace PirateGame
         }
         // On the smallest patrol the forward gun narrows the aisle to x = .86 .. .985.
         internal Vector3 Aisle(Boarding f) => f.Plan!=null ? f.Entry : new(f.Bank*(f.Tier==0 ? .93f : 1.42f),0,f.Gate);
-        internal Vector3 Entry(Boarding f,int lane) => new(Aisle(f).x,0,Target(f,lane));
+        internal Vector3 Entry(Boarding f,int lane)
+        {
+            float x=Aisle(f).x,z=Target(f,lane);
+            // On the shorter commissions the aft plank lands abreast of
+            // a raised stair. Stop both files outside its rail, still in
+            // the same clear gap between the two gun carriages.
+            if(f.Plan!=null)
+            foreach(var stair in f.Plan.stairs)
+            {
+                if(stair.bottom!=0 || stair.top<=0 || f.Bank*stair.x<=0) continue;
+                float margin=Boarding.PassingLane+.22f;
+                if(Mathf.Abs(stair.x-x)>.91f ||
+                    z<Mathf.Min(stair.start,stair.end)-margin ||
+                    z>Mathf.Max(stair.start,stair.end)+margin) continue;
+                x=stair.x+.97f*f.Bank;
+            }
+            return new Vector3(x,0,z);
+        }
 
         internal bool InReach(Boarding f,Pose pose,ref float span)
         {

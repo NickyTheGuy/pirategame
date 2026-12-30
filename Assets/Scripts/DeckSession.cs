@@ -906,7 +906,7 @@ namespace PirateGame
                 pose.Lowered = Mathf.MoveTowards(pose.Lowered, drop, dt * DeckLayout.CrouchDrop / DeckLayout.CrouchSeconds);
                 if (!OnJackal)
                 {
-                    var walk=solo ? deckWalk : sailor.Walk;
+                    var walk=WalkFor(entry.Key,sailor);
                     walk.Crossing=crossing;
                     walk.Blocked=sailor.Motion.Blocked;
                     walk.Step(ref pose.Feet,direction,input.Buttons,dt,sailor.Health.StepMelee(dt,Melee.Knockback));
