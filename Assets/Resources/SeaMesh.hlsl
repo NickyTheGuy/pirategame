@@ -13,8 +13,9 @@ float _Survey;
 
 // x = rolling foam, y = shoulder lift, z = contact shadow,
 // w = fast breaking sheet. A negative x is inside intact timber.
-float4 HullContact(float3 surfaceWS, bool liftOnly)
+float4 HullContact(float3 surfaceWS, bool liftOnly, out float3 comb)
 {
+    comb=0;
     uint link=ShipsAt(surfaceWS);
     float4 result = 0;
     UNITY_LOOP while (link>=4096)
@@ -64,6 +65,14 @@ float4 HullContact(float3 surfaceWS, bool liftOnly)
         result.z = max(result.z,edge);
         result.x=max(result.x,edge*(.24+.24*speed)+sheet*(.095+.29*speed)*(.53+.47*bow)+kick);
         result.w=max(result.w,pressure+kick*.41);
+        // The bow pushes the water aside into long seams following the
+        // actual curves of the planks. Use the stronger stream in the
+        // narrow channel between two hulls. Speed controls strength, not
+        // phase, so a turn or a change of sail cannot reset the pattern.
+        float force=drive*(1-smoothstep(2.25,3.76,gap));
+        if(!liftOnly && force>comb.z)
+            comb=float3(z+_Voyage.z*4.17+ship.x*2.37,
+                gap+.14*beam-.15*wave+.059*pulse,force);
     }
     return result;
 }
@@ -120,7 +129,8 @@ float SeaVertex(float3 pos,float2 xz,float radius,inout float3 swell,out float3 
     float shoulder = 0;
     UNITY_BRANCH if (radius < 105 && _Survey<.5)
     {
-        shoulder = HullContact(TransformObjectToWorld(pos),true).y*(1-smoothstep(65,105,radius));
+        float3 unused;
+        shoulder = HullContact(TransformObjectToWorld(pos),true,unused).y*(1-smoothstep(65,105,radius));
         pos.y += shoulder;
     }
     surface = float3(xz, rise+shoulder);

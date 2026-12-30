@@ -290,7 +290,8 @@ Shader "PirateGame/Seascape"
                 float3 local = _WorldSpaceCameraPos + input.ray;
                 // End this lane before derivatives and light loops on Metal.
                 // Breaches and bilge water have their own independent draw.
-                float4 hull = HullContact(local,false);
+                float3 comb;
+                float4 hull = HullContact(local,false,comb);
                 if (hull.x<0) { discard; return 0; }
                 float dist = length(input.ray);
                 // Blue identifies water to the paper pass, green carries the
@@ -556,16 +557,35 @@ Shader "PirateGame/Seascape"
                 float gaps=1-smoothstep(-.36,.09,eddy-.17*wash.y);
                 float pore=smoothstep(.22,.53,speck-.41*grain.x);
                 white*=1-raft*(.54*gaps+.27*pore)*(1-.63*threads);
+                // Wake streaks run aft under their own momentum. Pull the
+                // high spots into foamy strings and open irregular channels
+                // between them. Retain the bow crest as it peels off the stem.
+                float stream=comb.z*raft*saturate(1.48*disturbed+.56*hull.x);
+                float bay=0,bead=0;
+                UNITY_BRANCH if(stream>.002)
+                {
+                    float2 q=comb.xy*float2(.42,1.89);
+                    q.y+=.18*drift.x+.23*crossSea.x+.081*froth.x;
+                    float flume=SeaSimplex(q,0x852937a1u).x;
+                    float strand=flume+.32*eddy+.23*froth.x+.052*drift.z;
+                    bay=stream*(1-smoothstep(-.39,.39,strand));
+                    bay*=1-.43*saturate(hull.w)*scour;
+                    bead=stream*(1-smoothstep(.014,.11+w,abs(strand-.085)));
+                    white*=1-bay*(.87-.48*threads);
+                    white=saturate(white+bead*(.15+.17*threads));
+                }
                 // The pale bubble trails outlive the turquoise upwelling.
                 // Blend into the local sky and water, including in shadow.
                 sea *= 1-.39*hull.z;
                 float pigment = saturate(.67*hull.x + caps + wake*(.12+.84*smoothstep(.02,.76,wake)));
-                sea = lerp(sea,float3(.019,.53,.49),pigment*.57);
+                float3 upwelling=lerp(float3(.019,.53,.49),float3(.011,.32,.34),bay);
+                sea = lerp(sea,upwelling,pigment*(.57-.19*bay));
                 // Entrained bubbles scatter indirect light even in the sail's shadow.
                 float3 foamTint = lerp(float3(.47,.68,.81),float3(1.18,1.27,1.18),shadow);
                 float raised=saturate(.37+.62*eddy+.25*grain.x+.35*wash.y);
                 float3 frothLight=lerp(float3(.49,.74,.83),float3(1.11,1.06,1),raised);
                 foamTint*=lerp(float3(1,1,1),frothLight,.73*raft);
+                foamTint*=1-.13*bay+.095*bead;
                 sea = lerp(sea,foamTint*(.75+.31*speck+.16*face),white);
                 // Local point lights, including gun flashes, have a soft pool
                 // on bubbles and a much tighter reflection on exposed water.
