@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 10;
+    public override uint GetVersion() => 11;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -69,14 +69,15 @@ sealed class FirearmRig : AssetPostprocessor
         rod.RecalculateNormals();
     }
 
+    static float Ramp(float from,float to,float x) =>
+        Mathf.SmoothStep(0,1,Mathf.InverseLerp(from,to,x));
+
     // The pistol is scaled about the trigger. Seat the life-sized thumb
     // along the smaller stock, following its curve under the lock.
     // Work in the study's millimetres. The smooth falloffs keep the pad
     // continuous with the web and leave the articulated trigger free.
     static Vector3 PistolThumb(Vector3 p,Vector4 skin)
     {
-        static float Ramp(float from,float to,float x) =>
-            Mathf.SmoothStep(0,1,Mathf.InverseLerp(from,to,x));
         float pad=Ramp(8,46,p.y)*Ramp(66,29,p.z)*Ramp(43,22,p.x)*
             Ramp(-76,-24,p.z)*Ramp(.14f,.01f,skin.x);
         if(pad==0) return Vector3.zero;
@@ -88,6 +89,33 @@ sealed class FirearmRig : AssetPostprocessor
         return pad*new Vector3(8*tip-4*Ramp(0,24,p.x),-4-10.5f*arch+.65f*web,6-tip);
     }
 
+    // Fit the ready key to the common naval lock, trigger bow and fore-end
+    // in millimetres. Each digit has its own strip in the study's hand UVs.
+    static Vector3 MusketPads(Vector3 p,Vector4 skin)
+    {
+        float x=p.x,y=p.y,z=p.z;
+        float Separate(float seam,float centre,float width=15) =>
+            (Ramp(seam-.017f,seam+.017f,skin.z)-.5f)*Ramp(width,6,Mathf.Abs(z-centre))*Ramp(.68f,.54f,skin.w);
+        if(z>180)
+        {
+            // Cup the underside of the rod without closing the fingertips
+            // through it. Keep the centres of the pads on the fore-end.
+            var radius=new Vector3(x,y-24,0);
+            float r=radius.magnitude;
+            float fingers=Separate(.185f,368)+1.22f*Separate(.362f,394)+Separate(.538f,421);
+            return radius*(3.93f*Ramp(61,25,r)/Mathf.Max(12,r))+Vector3.forward*(5*fingers);
+        }
+        // Seat the index inside the guard, with the middle finger below
+        // the rear spur and the base of the thumb clear of the lock plate.
+        float stock=Ramp(-81,-31,z)*Ramp(60,29,z)*Ramp(50,21,Mathf.Abs(x))*Ramp(47,24,Mathf.Abs(y));
+        float plate=Ramp(3,22,x)*Ramp(56,32,x)*Ramp(47,25,y)*Ramp(-22,-3,y)*Ramp(1,23,z)*Ramp(83,51,z);
+        float finger=skin.x*Ramp(55,82,z);
+        float tip=Ramp(86,108,z);
+        float spur=Ramp(18,4,Mathf.Abs(x))*Ramp(-4,10,z)*Ramp(28,14,z)*Ramp(-5,-20,y)*Ramp(-57,-33,y);
+        return new Vector3(.14f*x*stock+4*plate,.099f*y*stock+(6.5f+1.5f*tip)*finger-7*spur,
+            -(6.53f+3.3f*tip)*finger+1.9f*spur+5*Separate(.36f,7,23));
+    }
+
     // The hand studies share a control cage. Attach the sculpted poses
     // to their rest vertices after FBX seam splitting and reordering.
     void BakeGrip(Mesh mesh, Vector3[] points, Transform body, Quaternion basis, float scale, bool musket)
@@ -96,6 +124,7 @@ sealed class FirearmRig : AssetPostprocessor
         context.DependsOnSourceAsset(path);
         var poses=new Dictionary<Vector3Int,(Vector4 skin,Vector3[] offsets)>();
         int count=musket ? 4 : 1;
+        bool nearMusket=musket && !assetPath.EndsWith("Far.fbx");
         using(var input=new BinaryReader(File.OpenRead(path)))
             while(input.BaseStream.Position<input.BaseStream.Length)
             {
@@ -143,13 +172,17 @@ sealed class FirearmRig : AssetPostprocessor
             matched++;
             colors[i].a=.16f;
             skinData[i]=pose.skin;
-            vertices[i]+=pose.offsets[0];
-            if(!musket)
+            var ready=pose.offsets[0];
+            if(nearMusket || !musket)
             {
-                var at=points[i]+basis*body.TransformVector(pose.offsets[0])*(1000/scale);
-                vertices[i]+=body.InverseTransformVector(Quaternion.Inverse(basis)*PistolThumb(at,pose.skin)*(scale*.001f));
+                var at=points[i]+basis*body.TransformVector(ready)*(1000/scale);
+                var pads=nearMusket ? MusketPads(at-Vector3.up*41,pose.skin) : PistolThumb(at,pose.skin);
+                ready+=body.InverseTransformVector(Quaternion.Inverse(basis)*pads*(scale*.001f));
             }
-            for(int k=1;k<count;k++) targets[k][i]=pose.offsets[k]-pose.offsets[0];
+            // Preserve the three absolute loading keys, including the hand
+            // the pistol borrows for the paper and rod.
+            vertices[i]+=ready;
+            for(int k=1;k<count;k++) targets[k][i]=pose.offsets[k]-ready;
         }
         int required=musket ? (assetPath.EndsWith("GripFar.fbx") ? 1300 : 5400) : 3800;
         if(matched<required) context.LogImportError($"Hand registration {matched} in {assetPath}");
