@@ -30,7 +30,7 @@ namespace PirateGame
             }
             readonly Dictionary<Transform,Steel> edges=new(90);
             readonly List<(string owner,string section,Vector3 start,Vector3 end)> lines=new(20);
-            StreamWriter steel,surfaces,crosses,angles,cradle,faces;
+            StreamWriter steel,surfaces,crosses,angles,cradle,faces,boots;
             readonly List<(string name,int start,int end)> windows=new();
             readonly List<(string name,PirateModel body)> targets=new();
             bool hazards;
@@ -227,6 +227,17 @@ namespace PirateGame
                         bounds.Encapsulate(p);
                     }
                     surfaces.WriteLine(XYZ(bounds.min)+XYZ(bounds.max));
+                    // An explicit C0 surface check at the Jackal gun can
+                    // also compare the dressed shoe faces with the turning
+                    // trucks. Limit this to the requested exposure window.
+                    if(subject=="C0" && skin && bounds.min.y<.28f && target.Wardrobe &&
+                        target.Wardrobe.Motion && target.Wardrobe.Motion.Id is 55 or 56 or 57 or 83 or 84 or 85)
+                        foreach(var w in windows)
+                            if(w.name==subject && frame>=w.start && frame<=w.end)
+                            {
+                                BootFaces(frame,part,mesh);
+                                break;
+                            }
                     // Save individual hits. Two hands enclosing the same tool
                     // can bracket a long empty span. Label a readable skin by
                     // actual dominant weights and keep nearest joint separate
@@ -320,8 +331,31 @@ namespace PirateGame
                 return v<0 || u+v>1 ? -1 : Vector3.Dot(ac,q)/det;
             }
 
+            void BootFaces(int frame,string part,Mesh mesh)
+            {
+                if(boots==null)
+                {
+                    boots=new StreamWriter("PG-Test-boots.csv");
+                    boots.WriteLine("frame,part,sub,triangle,aX,aY,aZ,bX,bY,bZ,cX,cY,cZ");
+                }
+                for(int sub=0;sub<mesh.subMeshCount;sub++)
+                {
+                    if(mesh.GetTopology(sub)!=MeshTopology.Triangles) continue;
+                    mesh.GetTriangles(indices,sub);
+                    for(int i=0;i+2<indices.Count;i+=3)
+                    {
+                        var a=surfacePoints[indices[i]];
+                        var b=surfacePoints[indices[i+1]];
+                        var c=surfacePoints[indices[i+2]];
+                        if(a.y<.28f || b.y<.28f || c.y<.28f)
+                            boots.WriteLine($"{frame},{part},{sub},{i/3}"+XYZ(a)+XYZ(b)+XYZ(c));
+                    }
+                }
+            }
+
             void EndSteel()
             {
+                boots?.Dispose();
                 cradle?.Dispose();
                 steel?.Dispose();
                 angles?.Dispose();
