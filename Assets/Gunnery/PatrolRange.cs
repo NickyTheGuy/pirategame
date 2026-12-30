@@ -644,7 +644,9 @@ namespace PirateGame.Gunnery
         {
             readonly PatrolRange range;
             readonly Vector3[][] bodies = new Vector3[PatrolBrig.Count][];
-            readonly Vector4[] limits = new Vector4[PatrolBrig.Count];
+            // Keep the full watch height as well as its footprint. A ball
+            // sailing above the highest standing head cannot reach any sailor.
+            readonly Vector3[] feetMin=new Vector3[PatrolBrig.Count], feetMax=new Vector3[PatrolBrig.Count];
             const int Slots=512;
             struct Sample { internal int Search; internal float Time; internal Pose Pose; }
             struct Frame
@@ -655,14 +657,42 @@ namespace PirateGame.Gunnery
                 internal PatrolBrig.Reserve Reserve;
                 internal Quaternion Inverse;
                 internal Vector3 Up;
-                internal float Height;
-                internal readonly Vector3 Local(Vector3 point) => Inverse*(point-Pose.position);
-                internal Vector3 Afloat(Vector3 point)
+                Vector3 point,local;
+                bool cached;
+                // Resolving reserve buoyancy consumes the support reference.
+                internal bool HeightKnown => Reserve.Support==null;
+
+                internal void Set(Pose pose)
                 {
-                    if(float.IsNaN(Height)) Height=Reserve.Height(Pose,Time);
-                    var centre=Pose.position;
-                    centre.y=Height;
-                    return Inverse*(point-centre);
+                    Pose=pose;
+                    Inverse=Quaternion.Inverse(pose.rotation);
+                    Up=Inverse*Vector3.up;
+                    cached=false;
+                }
+
+                internal Vector3 Project(Vector3 world)
+                {
+                    // Consecutive segments share an endpoint, even on the
+                    // rebound. A new ball can share the time but not the point.
+                    if(cached && point.Equals(world))return local;
+                    point=world;
+                    cached=true;
+                    return local=Inverse*(point-Pose.position);
+                }
+
+                internal Vector3 Afloat(Vector3 world)
+                {
+                    if(!HeightKnown)
+                    {
+                        float y=Reserve.Height(Pose,Time);
+                        Reserve.Support=null;
+                        if(Pose.position.y!=y)
+                        {
+                            Pose.position.y=y;
+                            cached=false;
+                        }
+                    }
+                    return Project(world);
                 }
             }
             readonly Frame[][] samples=new Frame[PatrolBrig.Count][];
@@ -689,13 +719,11 @@ namespace PirateGame.Gunnery
                 // including the end of one segment and start of the next.
                 // Defer the lower gunport samples until a shot gets close.
                 var row=samples[slot]??=new Frame[Slots];
-                ref var s=ref row[Mathf.RoundToInt(time*250f) & (Slots-1)];
+                ref var s=ref row[(int)(time*250f+.5f) & (Slots-1)];
                 if(s.Search!=search || s.Time!=time)
                 {
-                    s.Pose=range.Brigs[slot].Attitude(time,out s.Reserve);
-                    s.Inverse=Quaternion.Inverse(s.Pose.rotation);
-                    s.Up=s.Inverse*Vector3.up;
-                    s.Height=float.NaN;
+                    var pose=range.Brigs[slot].Attitude(time,out s.Reserve);
+                    s.Set(pose);
                     s.Time=time;
                     s.Search=search;
                 }
@@ -729,33 +757,48 @@ namespace PirateGame.Gunnery
                 return s.Pose;
             }
 
-            // Sweeps use local endpoints on a pitching and rolling ship.
-            // Without reserve buoyancy they can only be too high. A segment
-            // which reaches the hull must therefore have lost at most its
-            // height above the keel. Bound the sideways component of that
-            // shift by the steeper of the two local verticals.
-            internal bool Outside(int slot,Vector3 a,Vector3 b,float start,float end)
+            // The last endpoint of one sweep starts the next. Reuse the
+            // projection when its reserve is known. An uncorrected endpoint
+            // can only be too high, by a vertical translation in world space.
+            internal bool Segment(int slot,Vector3 a,Vector3 b,float start,float end,out Vector3 u,out Vector3 v)
             {
-                if(range.Ships[slot]==null) return false;
-                Gather(slot);
-                var bounds=limits3D[slot];
-                // Shortened segments at the waterline can share a cache slot.
-                // Consume the first endpoint before looking up the second.
                 ref var first=ref Read(slot,start);
                 var up=first.Up;
-                var u=first.Local(a);
+                bool startKnown=first.HeightKnown;
+                u=first.Project(a);
                 ref var last=ref Read(slot,end);
-                var other=last.Up;
-                if(up.y<.5f || other.y<.5f) return false;
-                var v=last.Local(b);
-                var min=bounds.min;
-                var max=bounds.max;
-                float drop=Mathf.Max(u.y,v.y)-min.y;
-                if(drop<0) return true;
-                float x=drop*Mathf.Max(Mathf.Abs(up.x/up.y),Mathf.Abs(other.x/other.y));
-                if(Mathf.Min(u.x,v.x)>max.x+x || Mathf.Max(u.x,v.x)<min.x-x) return true;
-                float z=drop*Mathf.Max(Mathf.Abs(up.z/up.y),Mathf.Abs(other.z/other.y));
-                return Mathf.Min(u.z,v.z)>max.z+z || Mathf.Max(u.z,v.z)<min.z-z;
+                v=last.Project(b);
+                if(range.Ships[slot]!=null && range.Brigs[slot].Plan!=null)
+                {
+                    Gather(slot);
+                    var bounds=limits3D[slot];
+                    var min=bounds.min;
+                    var max=bounds.max;
+                    if(startKnown && last.HeightKnown)
+                    {
+                        // The volume includes the crew's feet. Leave room for
+                        // a standing head before rejecting a shot overhead.
+                        if(Mathf.Max(u.y,v.y)<min.y || Mathf.Min(u.y,v.y)>max.y+CharacterBody.Height ||
+                           Mathf.Max(u.x,v.x)<min.x || Mathf.Min(u.x,v.x)>max.x ||
+                           Mathf.Max(u.z,v.z)<min.z || Mathf.Min(u.z,v.z)>max.z)return false;
+                        return true;
+                    }
+                    var other=last.Up;
+                    if(up.y>=.5f && other.y>=.5f)
+                    {
+                        float drop=Mathf.Max(u.y,v.y)-min.y;
+                        if(drop<0) return false;
+                        float x=drop*Mathf.Max(Mathf.Abs(up.x/up.y),Mathf.Abs(other.x/other.y));
+                        if(Mathf.Min(u.x,v.x)>max.x+x || Mathf.Max(u.x,v.x)<min.x-x) return false;
+                        float z=drop*Mathf.Max(Mathf.Abs(up.z/up.y),Mathf.Abs(other.z/other.y));
+                        if(Mathf.Min(u.z,v.z)>max.z+z || Mathf.Max(u.z,v.z)<min.z-z) return false;
+                    }
+                }
+                // On a shortened leg both endpoints can map to the same
+                // cache slot. Finish the end before revisiting the start.
+                if(!last.HeightKnown)v=last.Afloat(b);
+                if(!startKnown)u=Local(slot,start,a);
+                return true;
             }
 
             void Gather(int slot)
@@ -769,20 +812,20 @@ namespace PirateGame.Gunnery
                     var watch=range.Watch[slot];
                     if(bodies[slot]==null || bodies[slot].Length<watch.Length)
                         bodies[slot]=new Vector3[watch.Length];
-                    var bounds=new Vector4(float.MaxValue,float.MaxValue,float.MinValue,float.MinValue);
+                    var lo=Vector3.positiveInfinity;
+                    var hi=Vector3.negativeInfinity;
                     for(int j=0;j<watch.Length;j++)
                     {
                         if(!watch[j].Combatant)continue;
                         var feet=bodies[slot][j]=range.BodyAt(watch[j]);
                         volume.Encapsulate(feet);
-                        bounds.x=Mathf.Min(bounds.x,feet.x);
-                        bounds.y=Mathf.Min(bounds.y,feet.z);
-                        bounds.z=Mathf.Max(bounds.z,feet.x);
-                        bounds.w=Mathf.Max(bounds.w,feet.z);
+                        lo=Vector3.Min(lo,feet);
+                        hi=Vector3.Max(hi,feet);
                     }
                     volume.Expand(2*(CharacterBody.Radius+Radius+.05f));
                     limits3D[slot]=volume;
-                    limits[slot]=bounds;
+                    feetMin[slot]=lo;
+                    feetMax[slot]=hi+Vector3.up*CharacterBody.Height;
                     sampled|=1<<slot;
                 }
             }
@@ -792,8 +835,10 @@ namespace PirateGame.Gunnery
                 Gather(slot);
                 // A trial enters the hull's broad phase well before it gets
                 // anywhere near a sailor. Use the same reach as the narrow test.
-                var b=limits[slot];
-                if(b.x-from.x>reach || b.y-from.z>reach || from.x-b.z>reach || from.z-b.w>reach)
+                var lo=feetMin[slot];
+                var hi=feetMax[slot];
+                if(lo.x-from.x>reach || from.x-hi.x>reach || lo.z-from.z>reach || from.z-hi.z>reach ||
+                    lo.y-from.y>reach || from.y-hi.y>reach)
                     return System.Array.Empty<Vector3>();
                 return bodies[slot];
             }
@@ -825,9 +870,13 @@ namespace PirateGame.Gunnery
                 if(Mathf.Abs(a.x-brig.Position.x)>reachXZ || Mathf.Abs(a.z-brig.Position.y)>reachXZ) continue;
                 Vector3 d = a - brig.Centre(start);
                 if (d.x*d.x + d.z*d.z > (brig.Plan!=null ? 52*52 : 29*29) || !brig.Visible(start)) continue;
-                if (trial!=null && brig.Plan!=null && trial.Outside(i,a,b,start,end)) continue;
-                var from = trial==null ? Local(brig.At(start),a) : trial.Local(i,start,a);
-                var to = trial==null ? Local(brig.At(end),b) : trial.Local(i,end,b);
+                Vector3 from,to;
+                if(trial==null)
+                {
+                    from=Local(brig.At(start),a);
+                    to=Local(brig.At(end),b);
+                }
+                else if(!trial.Segment(i,a,b,start,end,out from,out to))continue;
                 var delta = to - from;
                 float distance = delta.magnitude;
                 if (distance < .00001f) continue;
