@@ -294,6 +294,9 @@ namespace PirateGame
             if(Stack.IsCutlass(kind))
             {
                 CutlassPose(pitch,settle,lift,thrust,backhand,secondPair,remaining);
+                if(!firstPerson && sailor.Wardrobe.Motion)
+                    sailor.Wardrobe.Motion.Drawn(kind,draw,guardWeight,remaining,thrust,age,0,
+                        cutAge,backhand,secondPair,false,Impact,Contact);
                 effects.DrawPistol(eyes.transform,sea);
                 return;
             }
@@ -346,6 +349,9 @@ namespace PirateGame
             if(longArm && (thrust>0 || Contact.Defending)) MeetContact(stock);
             float cycle=ReloadProgress(remaining);
             Reload(cycle,longArm,settle);
+            if(!firstPerson && sailor.Wardrobe.Motion)
+                sailor.Wardrobe.Motion.Drawn(kind,draw,guardWeight,remaining,thrust,age,cycle,
+                    0,false,false,stock,Impact,Contact);
             sound.Draw(kind,cycle);
             float pull=Ease(age,0,.023f)*(1-Ease(age,.11f,.245f));
             float fall=age<.22f ? Ease(age,.014f,.046f) : spent ? 1 : 0;
