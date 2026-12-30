@@ -35,6 +35,34 @@ namespace PirateGame
             return p;
         }
 
+        // For the visible third-person arm. The first-person weapon keeps
+        // the original sight picture and uses the very same contact time.
+        internal static Pose DeckCut(float age,float hit,float recovery,bool back,bool chop,bool level,
+            int take,out float highCut)
+        {
+            // Ease into the check after contact. The sailor will settle
+            // back into their own guard from this end of the arc.
+            float after=Clamp01((age-hit-.04f)/.15f);
+            float clock=Min(age,hit+.04f)+.15f*after*(1-.5f*after);
+            if(hit<.26f && age>=0 && age<hit)
+                clock-=.033f*Sin(PI*age/hit);
+            var pose=BoardingCut(clock,hit,recovery,back,chop,level,take);
+            // Lead with the knuckles and let the point overtake them.
+            float through=S(hit-.164f,hit-.01f,clock);
+            var advance=chop ? new Vector3(.048f,-.184f,-.063f) :
+                back ? new Vector3(.113f,level ? 0 : .041f,-.069f) : new Vector3(-.119f,-.089f,-.052f);
+            var ray=pose.Steel.Turn*Vector3.forward;
+            pose.Steel.Grip+=through*advance;
+            pose.Steel.Turn=Quaternion.FromToRotation(ray,ray*.57f-through*advance)*pose.Steel.Turn;
+            // Turn the elbow out before cutting down. The reverse cut
+            // rolls the grip over while the elbow stays below the wrist.
+            highCut=(chop ? 1 : back ? 0 : .34f)*S(hit-.181f,hit,clock);
+            pose.Cant=back ? 48+50*S(hit-.128f,hit+.02f,clock)
+                : -(chop ? 11 : 9)*S(hit-.12f,hit+.062f,clock);
+            pose.Steel.Turn*=Quaternion.Euler(0,0,pose.Cant);
+            return pose;
+        }
+
         internal static Pose BoardingParry(float beat,int take)
         {
             // The same high catch and short outward beat as the duel, with

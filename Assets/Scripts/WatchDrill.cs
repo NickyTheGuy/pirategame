@@ -143,6 +143,7 @@ namespace PirateGame
             bool paused=false;
             int samples=0,rods=0;
             float bend=0,twist=0;
+            float bladeBend=0,bladeTwist=0;
             for(int i=0;i<4;i++)
             {
                 var m=models[i]=new PirateModel(PirateModel.British(roles[i]),transform,i,duty:roles[i]);
@@ -267,6 +268,7 @@ namespace PirateGame
                         if(Quaternion.Angle(readyLocks[i],cock)>15) touched[i]=true;
                         if(t>22.2f) Verify(touched[i] && Quaternion.Angle(readyLocks[i],cock)<1,"fired and reset the lock");
                     }
+                    if(m.BladeDrawn) m.Wardrobe.MeasureWrist(true,ref bladeBend,ref bladeTwist);
                     Verify(i!=3 || m.MusketDrawn && m.Kit.Held.transform.Find("Bayonet"),"fixed bayonet");
                     Verify(m.Wardrobe.Joined(true) && (i!=3 && m.ReloadPhase==0 || m.Wardrobe.Joined(false)),"hand seated");
                     if(t>=18.1f && t<21.7f) Verify(i==3 || m.BladeDrawn,"switched at belt");
@@ -294,6 +296,8 @@ namespace PirateGame
             }
             Debug.Log($"PG-Test watch firearm wrist bend {bend:F1} degrees, twist {twist:F1} degrees");
             Verify(bend<50 && twist<40,"watch firearm wrist alignment");
+            Debug.Log($"PG-Test watch blade wrist bend {bladeBend:F1} degrees, twist {bladeTwist:F1} degrees");
+            Verify(bladeBend>0 && bladeBend<45 && bladeTwist<30,"watch blade wrist alignment");
             Debug.Log($"PG-Test watch passed {samples} actor poses, {rods} tool contacts, wrist {peak*1000:F3} mm, rod {worstRod*1000:F3} mm");
             Application.Quit();
         }

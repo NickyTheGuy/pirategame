@@ -25,17 +25,27 @@ namespace PirateGame
             sweeping=remaining>0 && sweep>0 && sweep<1;
             float active=Ease(age,0,.105f)*(1-Ease(age,.355f,DeckSession.CutSeconds));
             float width=firstPerson ? Mathf.Min(1,eyes.aspect/1.4f) : 1;
-            var pose=CombatMotion.BoardingCut(age,DeckSession.CutContact,
-                DeckSession.CutSeconds-DeckSession.CutContact,backhand,secondPair && !backhand,secondPair && backhand,Take);
+            const float hit=DeckSession.CutContact, recovery=DeckSession.CutSeconds-hit;
+            bool chop=secondPair && !backhand,level=secondPair && backhand;
+            float high=0;
+            var pose=firstPerson ? CombatMotion.BoardingCut(age,hit,recovery,backhand,chop,level,Take)
+                : CombatMotion.DeckCut(age,hit,recovery,backhand,chop,level,Take,out high);
             var point=pose.Steel.Grip;
             point=new Vector3(point.x*width,point.y-1.42f,point.z-.044f)+
                 new Vector3(0,settle-.22f*lift,-.06f*lift);
             var turn=pose.Steel.Turn;
-            if(!firstPerson && remaining>0) sailor.Swing(pose.Turn-CombatMotion.Pose.Ready.Turn);
+            if(!firstPerson)
+            {
+                active=Ease(age,0,.086f)*(1-Ease(age,hit+.045f,DeckSession.CutSeconds));
+                point=Vector3.Lerp(new Vector3(.258f,-.235f+settle,.399f),point,active);
+                turn=Quaternion.Slerp(Quaternion.Euler(-53,-10,17),turn,active);
+                if(remaining>0) sailor.Swing((pose.Turn-CombatMotion.Pose.Ready.Turn)*active);
+            }
             // First guard. Cover the elbow with the hilt and present the
             // point just off the sight line. The higher parry passes over it.
-            point=Vector3.Lerp(point,new Vector3(.212f*width,-.133f+settle,.535f),guardWeight);
-            turn=Quaternion.Slerp(turn,Quaternion.Euler(-16,-22*width,-48),guardWeight);
+            point=Vector3.Lerp(point,new Vector3(.212f*width,-.133f+settle,firstPerson ? .535f : .425f),guardWeight);
+            turn=Quaternion.Slerp(turn,firstPerson ? Quaternion.Euler(-16,-22*width,-48)
+                : Quaternion.Euler(-41,-55,108),guardWeight);
             float brace=Ease(DeckSession.ParrySeconds-parry,0,.06f)*Ease(parry,0,.075f);
             if(Impact.Parried && remaining<=0) brace=Mathf.Max(brace,1-Impact.PoseAge(1,0));
             if(brace>0)
@@ -43,7 +53,8 @@ namespace PirateGame
                 var guard=CombatMotion.BoardingParry(Contact.Beat,Take);
                 var catchGrip=guard.Steel.Grip;
                 point=Vector3.Lerp(point,new Vector3(catchGrip.x*width,catchGrip.y-1.53f,catchGrip.z),brace);
-                turn=Quaternion.Slerp(turn,guard.Steel.Turn,brace);
+                turn=Quaternion.Slerp(turn,firstPerson ? guard.Steel.Turn :
+                    Quaternion.Euler(-29-9*Contact.Beat,-63,112),brace);
                 if(!firstPerson) sailor.Swing((guard.Turn-CombatMotion.Pose.Ready.Turn)*brace);
             }
             turn=Quaternion.Euler(42*lift,0,0)*turn;
@@ -62,7 +73,7 @@ namespace PirateGame
             }
 
             if(cutting || Contact.Defending) MeetContact(false);
-            FitSwordArm(width,backhand,active,brace,sweep,.055f);
+            FitSwordArm(width,backhand,active,brace,sweep,.055f,pose.Cant*active,high*active);
         }
 
         internal void DuelSword(Duel.Blade blade,bool moving,bool guarded)
@@ -74,13 +85,14 @@ namespace PirateGame
             FitSwordArm(1,root.localPosition.x<0,moving ? 1 : 0,guarded ? 1 : 0,.5f,.055f);
         }
 
-        void FitSwordArm(float width,bool backhand,float active,float brace,float sweep,float tuck=0)
+        void FitSwordArm(float width,bool backhand,float active,float brace,float sweep,float tuck=0,
+            float roll=0,float high=0)
         {
             if(!firstPerson)
             {
-                var hold=sailor.Wardrobe.BladeHold(root,true,Shipwright.Grasp.Edge,
-                    .28f+.72f*Mathf.Max(guardWeight,Mathf.Max(brace,active*4*sweep*(1-sweep))));
-                sailor.WeaponArm(true,hold);
+                sailor.WeaponArm(true,Shipwright.HandHold.Sword(root,true));
+                sailor.Wardrobe.JoinBlade(root,true,Shipwright.Grasp.Edge,
+                    .28f+.72f*Mathf.Max(guardWeight,Mathf.Max(brace,active*4*sweep*(1-sweep))),Contact,roll,high);
                 return;
             }
 

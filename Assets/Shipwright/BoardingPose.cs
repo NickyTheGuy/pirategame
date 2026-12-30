@@ -282,7 +282,7 @@ namespace PirateGame.Shipwright
         internal BladeContact Contact;
         Transform edgeSource,edgeTip,edgeBase,stockEnd;
         int boardingTake;
-        float gripForce;
+        float gripForce,bladeRoll,highCut;
         TaskAtSea lastSwing;
 
         // Uniform weapons include axes and short hangers. Use each mounted
@@ -327,8 +327,8 @@ namespace PirateGame.Shipwright
         {
             float hit=DeckSession.ContactTime(task);
             gripForce=.27f+.73f*Drive(task,age);
-            return CombatMotion.BoardingCut(age,hit,.29f,task==TaskAtSea.Backcut,
-                task==TaskAtSea.Chop,false,boardingTake);
+            return CombatMotion.DeckCut(age,hit,.29f,task==TaskAtSea.Backcut,
+                task==TaskAtSea.Chop,false,boardingTake,out highCut);
         }
         bool sweeping;
 
@@ -412,8 +412,10 @@ namespace PirateGame.Shipwright
 
         void BoardingPose(TaskAtSea task,float age,float t,bool armed,float bladeSpace,float dt)
         {
-            blockWeight=Mathf.MoveTowards(blockWeight,DeckSession.Blocking(task) ? 1 : 0,dt*8);
+            bool covering=DeckSession.Blocking(task) || !armed && task==TaskAtSea.Guard;
+            blockWeight=Mathf.MoveTowards(blockWeight,covering ? 1 : 0,dt*(armed ? 8 : 6.5f));
             sweeping=false;
+            bladeRoll=highCut=0;
             gripForce=.27f+.62f*blockWeight;
             if(DeckSession.Cutting(task) || DeckSession.Stabbing(task))
             {
@@ -550,19 +552,19 @@ namespace PirateGame.Shipwright
                     FirearmView.Mount("Cutlasses/IssueFar",blade,bladeSteel);
                 }
                 if(blade) blade.gameObject.SetActive(true);
-                bool guard=task==TaskAtSea.Guard;
                 bool cut=DeckSession.Cutting(task);
                 float drive=Drive(task,age);
-                float draw=cut ? Ease(age,0,.14f)*(1-Ease(age,DeckSession.ContactTime(task)+.11f,
+                float draw=cut ? Ease(age,0,.15f)*(1-Ease(age,DeckSession.ContactTime(task)+.045f,
                     DeckSession.ContactTime(task)+.29f)) : 0;
-                var point=new Vector3(-.29f,1.18f+bob,.38f);
-                var angle=Quaternion.Euler(-47+5*breath,12,25);
+                var point=new Vector3(-.274f,1.14f+bob,.39f);
+                var angle=Quaternion.Euler(-54+4*breath,9,-18);
                 float turn=14+5*breath;
                 float bend=8+4*walk;
-                if(cut || guard)
+                if(cut)
                 {
-                    if(guard) draw=Ease(age,0,.11f);
-                    var pose=guard ? CombatMotion.BoardingParry(Contact.Beat,boardingTake) : SwingPose(task,age);
+                    var pose=SwingPose(task,age);
+                    bladeRoll=-draw*pose.Cant;
+                    highCut*=draw;
                     var hand=pose.Steel.Grip;
                     var rotation=pose.Steel.Turn;
                     point=Vector3.Lerp(point,new Vector3(-hand.x,hand.y,hand.z),draw);
@@ -575,14 +577,14 @@ namespace PirateGame.Shipwright
                 neck.Turn(-3-7*drive,-.82f*turn,-.4f*lean);
                 // Mirror first guard for the hire's sword hand. Bend the
                 // elbow slightly and keep the balancing hand off the edge.
-                point=Vector3.Lerp(point,new Vector3(-.225f,1.355f+bob*.5f,.425f),blockWeight);
-                angle=Quaternion.Slerp(angle,Quaternion.Euler(-16,46,33),blockWeight);
+                point=Vector3.Lerp(point,new Vector3(-.21f,1.32f+bob*.5f,.407f),blockWeight);
+                angle=Quaternion.Slerp(angle,Quaternion.Euler(-41,55,-108),blockWeight);
                 Hold(-1,point*Root.localScale.x,angle,1,1,.86f+.14f*drive);
                 Hold(1,new(.34f+.08f*drive,1.19f+bob+.05f*draw-.12f*blockWeight,.374f-.13f*drive-.24f*blockWeight),
                     Quaternion.Euler(-94,-22,4),.16f+.12f*draw);
+                Relax(1,14);
                 if(pirate && blade)
                 {
-                    pirate.BladePressure=guard ? 1 : gripForce;
                     // The visible hand solves back to this grip. The driver
                     // wrist's free-hand relaxation must not turn the edge.
                     blade.SetPositionAndRotation(Root.TransformPoint(point),Root.rotation*angle);

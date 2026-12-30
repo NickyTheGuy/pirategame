@@ -34,3 +34,9 @@ Try a gun yourself and have a hire serve it next. Try stand-by mid-stroke. An in
 Watch the trigger elbow as the stock reaches the cheek. The support elbow should move underneath the fore-end. The pistol arm leads from the shoulder and settles back down after aiming. During a reload, the hand can pivot at the lock and roll around the ramrod. The elbow follows the palm, with the collar lifting for the highest reaches. The existing finger poses and the first-person camera are unchanged.
 
 For a repeatable check run `-solo -classicPatrol -watchFit` and `-solo -classicPatrol -reloadFit`. These check the visible forearm against the line from the wrist to the middle knuckle, sleeve twist and contact with the gun and rod.
+
+## Blades
+
+Watch both the right-handed fleet and a left-handed hire. The first guard covers the chest. A descending cut lifts the elbow, a backcut rolls the grip over and the shoulder follows the hilt. The axe has a round haft. The sword allows less turn inside its guard. On contact the weapon pivots around the reported crossing point so the arm can give. The same approach drives visible players, with the original attack clock, damage and hit tests.
+
+Use `-solo -boardingTest -bladeTest` for blade crossings and the stock blow. Use `-solo -cutlassTest -gripStudy` for the first-person view. The watch test also measures the dressed sword arm through the switch, block, cut and return.

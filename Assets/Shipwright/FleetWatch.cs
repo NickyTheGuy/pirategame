@@ -106,9 +106,10 @@ namespace PirateGame.Shipwright
                 float hit=DeckSession.ContactTime(task);
                 float clock=Impact.PoseAge(age,hit);
                 float lift=blockWeight;
-                float wind=cut ? Ease(clock,0,.14f)*(1-Ease(clock,hit+.13f,hit+.29f)) : 0;
-                var point=new Vector3(.294f,1.12f+.22f*lift,.365f-.054f*lift);
-                var angle=Quaternion.Euler(-39+20*lift,-12-52*lift,-17-26*lift);
+                float wind=cut ? Ease(clock,0,.15f)*(1-Ease(clock,hit+.045f,hit+.29f)) : 0;
+                bool axe=uniform.Held.family=="Axe";
+                var point=new Vector3(.274f-.064f*lift,1.14f+.18f*lift,.39f+.017f*lift);
+                var angle=Quaternion.Euler(-54+13*lift-(axe ? 7*(1-lift) : 0),-9-46*lift,18+90*lift);
                 var turn=new Vector3(5,-13,0);
                 if(task is TaskAtSea.Ready or TaskAtSea.Walk || idlePose.Inspect>0)
                 {
@@ -119,6 +120,8 @@ namespace PirateGame.Shipwright
                 if(cut)
                 {
                     var pose=SwingPose(task,clock);
+                    bladeRoll=wind*pose.Cant;
+                    highCut*=wind;
                     point=Vector3.Lerp(point,pose.Steel.Grip,wind);
                     angle=Quaternion.Slerp(angle,pose.Steel.Turn,wind);
                     turn=Vector3.Lerp(turn,pose.Turn,wind);
@@ -189,7 +192,7 @@ namespace PirateGame.Shipwright
             }
             var form=uniform.Held.family switch {
                 "Axe"=>Grasp.Haft, "Sabre" or "CupHilt"=>Grasp.Point, _=>Grasp.Edge };
-            pirate.JoinWeapon(true,pirate.BladeHold(blade,true,form,gripForce));
+            pirate.JoinBlade(blade,true,form,gripForce,Contact,bladeRoll,highCut);
         }
     }
 }

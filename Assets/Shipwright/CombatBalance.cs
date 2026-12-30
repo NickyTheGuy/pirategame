@@ -117,10 +117,10 @@ namespace PirateGame.Shipwright
             float pull=Clamp01(drive+blow.snap*.57f+check*.87f+pressure*.72f);
             float lift=Clamp01(gather+.53f*ready+.71f*release);
             float brace=blow.catchWeight;
-            float across=action==TaskAtSea.Backcut ? .11f : 0;
-            var hand=new Vector3(-.335f-.22f*pull-across*drive+.073f*lift,
+            float across=action==TaskAtSea.Backcut ? .047f : 0;
+            var hand=new Vector3(-.335f-(sword ? .121f : .22f)*pull-across*drive+(sword ? .027f : .073f)*lift,
                 1.014f+.214f*lift+.089f*pull+.082f*ready,
-                .272f+.034f*lift-.289f*pull-.19f*aimOff);
+                .272f+.034f*lift-(sword ? .068f : .289f)*pull-.19f*aimOff);
             if(!sword)
             {
                 // Let the empty arm hang from the shoulder between actions.
@@ -134,7 +134,7 @@ namespace PirateGame.Shipwright
                 hand=Vector3.Lerp(hand,ribs,brace);
             }
             if(aimOff>0) hand.x-=.12f*Beat(since,0,.095f,.15f,.49f);
-            Hold(-1,hand,Quaternion.Euler(-66+27*pull,-34+23*lift,-63+38*lift),
+            Hold(-1,hand,Quaternion.Euler(-66+(sword ? -18 : 27)*pull,-34+23*lift,-63+38*lift),
                 .32f-.24f*pull+.26f*ready,draw);
             Relax(-1,8);
         }

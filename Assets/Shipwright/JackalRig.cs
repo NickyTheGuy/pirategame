@@ -60,6 +60,10 @@ namespace PirateGame.Shipwright
             internal Transform upper,fore,hand;
             internal Transform body;
             internal bool patrol;
+            internal Transform blade;
+            internal Pose hilt;
+            internal float freeRoll,highCut;
+            internal BladeContact bind;
             internal float side;
             internal PlayerHand fingers;
             internal Quaternion palmFrame;
@@ -312,6 +316,7 @@ namespace PirateGame.Shipwright
             sleeve.active=true;
             sleeve.working=0;
             sleeve.sighting=0;
+            sleeve.blade=null;
         }
         internal void Sight(Transform stock,bool longArm,float amount)
         {
@@ -352,18 +357,6 @@ namespace PirateGame.Shipwright
             var roll=Quaternion.FromToRotation(arm.upper.position-collar.position,arm.centre-collar.position);
             collar.rotation=Quaternion.RotateTowards(Quaternion.identity,roll,38*lift*arm.hold.load)*collar.rotation;
             reachingHigh=true;
-        }
-        internal float BladePressure;
-        internal HandHold BladeHold(Transform grip,bool right,Grasp form,float pressure)
-        {
-            var frame=grip.rotation*Quaternion.Euler(90,0,0);
-            var hold=CombatActor.FitHilt(default,form,right,grip.position,frame,pressure,
-                sleeves[right ? 0 : 1].upper.position);
-            hold.action.settle=true;
-            hold.action.face=transform.TransformPoint(0,1.65f,.05f);
-            hold.action.elbowOffset=transform.TransformDirection(right ? -.12f : .12f,-.52f,-.28f);
-            hold.action.pressure=pressure;
-            return hold;
         }
 
         Transform gun;
@@ -705,8 +698,6 @@ namespace PirateGame.Shipwright
                 JoinWeapon(false,Gear.Hold(false));
                 if(carry<1) SlideSupport(Gear.Stock.forward,1-carry);
             }
-            else if(Gear.DrawingBlade && Gear.Blade)
-                JoinWeapon(false,BladeHold(Gear.Blade,false,Grasp.Edge,BladePressure));
             if(working) JoinWeapon(false,HandHold.Wrapped(Mallet.position,Mallet.rotation,false));
             if(workDeck)
             {
@@ -715,6 +706,8 @@ namespace PirateGame.Shipwright
                 WorkGun(-1);
                 workDeck=null;
             }
+            if(sleeves[0].active && sleeves[0].blade) FitBlade(sleeves[0],torso[5]);
+            if(sleeves[1].active && sleeves[1].blade) FitBlade(sleeves[1],torso[6]);
             // Keep the resting elbows tucked even at the peak of a running arm swing.
             float bias=Gear.Reaching ? 1 : seated;
             if(sleeves[0].active)
