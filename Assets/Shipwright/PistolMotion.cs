@@ -25,6 +25,13 @@ namespace PirateGame.Shipwright
         internal bool ReturningBelt => !drawing;
         internal bool SparePistol => spareSlot>=0;
 
+        // The short harness pull runs across the shirt, not the long arc
+        // from a hip holster. Match the camera's .20 s lift and .18 s seat.
+        // Moving the long arm out of the way is a separate, reversible beat.
+        float ReachTime=>carriedMusket==Item.Empty ? ReachSeconds : SlingSeconds;
+        float RaiseTime=>SparePistol ? .20f : RaiseSeconds;
+        float PullAt=>ReachTime+GripSeconds;
+
         // Read the existing public wardrobe change. Never guess from the
         // finish alone. A rack can have gaps or several identical pistols.
         void TrackSeat(ushort before,ushort after)
@@ -69,7 +76,7 @@ namespace PirateGame.Shipwright
         internal bool FinishPistolDraw()
         {
             if(!MovingPistol || !drawing) return false;
-            travel=(carriedMusket==Item.Empty ? ReachSeconds : SlingSeconds)+GripSeconds+RaiseSeconds;
+            travel=PullAt+RaiseTime;
             lift=transfer=1;
             wasLifting=true;
             return true;
@@ -107,13 +114,15 @@ namespace PirateGame.Shipwright
             drawing=draw;
             loadingPistol=draw && loading;
             if(loadingPistol) FinishPistolDraw();
-            float reach=carriedMusket==Item.Empty ? ReachSeconds : SlingSeconds;
-            float duration=reach+GripSeconds+RaiseSeconds;
+            float reach=ReachTime;
+            float duration=PullAt+RaiseTime;
             float dt=pistolFrame==Time.frameCount ? 0 : Time.deltaTime;
             pistolFrame=Time.frameCount;
+            if(SparePistol && !draw && travel>PullAt)
+                dt+=Mathf.Min(travel-PullAt,dt*(.2f/.18f))*.1f;
             travel=Mathf.MoveTowards(travel,draw ? duration : 0,dt);
             transfer=Mathf.Clamp01(travel/reach);
-            lift=Mathf.InverseLerp(reach+GripSeconds,duration,travel);
+            lift=Mathf.InverseLerp(PullAt,duration,travel);
             if(!draw && travel==0) CancelPistol();
         }
 
