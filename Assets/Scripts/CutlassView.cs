@@ -98,6 +98,7 @@ namespace PirateGame
                 root.localRotation=Quaternion.Euler(8*pull,-18*lift,-23*lift+9*pull)*turn;
                 Carry((1-lift)*(1-active)*(1-brace)*(1-.65f*guardWeight));
                 Flinch(reaction);
+                if(cutting) LeadCut(cutAge,width,backhand,secondPair);
             }
             else
             {

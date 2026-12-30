@@ -122,17 +122,29 @@ namespace PirateGame
             float weight=Weight;
             if(weight==0) return;
             Vector3 offset=Point-grip.position;
+            if(!Alignment(offset,grip.TransformVector(heel),grip.TransformVector(tip-heel),grip.forward,
+                    out var shift,out var turn)) return;
+            grip.SetPositionAndRotation(grip.position+weight*shift,
+                Quaternion.Slerp(Quaternion.identity,turn,weight)*grip.rotation);
+        }
+
+        internal static bool Alignment(Vector3 offset,Vector3 basePoint,Vector3 edge,Vector3 forward,
+            out Vector3 shift,out Quaternion turn)
+        {
             // A perpendicular projection picks a point *before* the wrist
             // turns. On an oblique block that point is too near the hilt,
             // forcing the hand to make up the missing reach. Find the place
             // on the edge at the impact radius first, then limit the turn.
-            var basePoint=grip.TransformVector(heel);
-            var edge=grip.TransformVector(tip-heel);
             float length=edge.sqrMagnitude;
             float inv=length>.000001f ? 1/length : 0;
             float along=Vector3.Dot(offset-basePoint,edge)*inv;
             var near=basePoint+edge*Mathf.Clamp01(along);
-            if((offset-near).sqrMagnitude>.85f*.85f) return;
+            if((offset-near).sqrMagnitude>.85f*.85f)
+            {
+                shift=default;
+                turn=Quaternion.identity;
+                return false;
+            }
             var from=basePoint;
             if(inv>0)
             {
@@ -142,19 +154,18 @@ namespace PirateGame
                 float u=centre+(along<centre ? -span : span);
                 from+=Mathf.Clamp01(u)*edge;
             }
-            var turn=Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(from,offset),46);
+            turn=Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(from,offset),46);
             // Reproject after a limited turn. At close measure pull the
             // hand back rather than lengthening the forearm.
             var turnedBase=turn*basePoint;
             var turnedEdge=turn*edge;
             var delta=offset-turnedBase;
             var correction=delta-turnedEdge*Mathf.Clamp01(Vector3.Dot(delta,turnedEdge)*inv);
-            float retreat=Mathf.Clamp(-Vector3.Dot(grip.forward,correction),0,.19f);
+            float retreat=Mathf.Clamp(-Vector3.Dot(forward,correction),0,.19f);
             // The stock heel is a point, unlike the entire length of
             // a blade. Let the blow travel through the last palm width.
-            var shift=Vector3.ClampMagnitude(correction,(inv==0 ? .348f : .25f)+retreat);
-            grip.SetPositionAndRotation(grip.position+weight*shift,
-                Quaternion.Slerp(Quaternion.identity,turn,weight)*grip.rotation);
+            shift=Vector3.ClampMagnitude(correction,(inv==0 ? .348f : .25f)+retreat);
+            return true;
         }
     }
 }

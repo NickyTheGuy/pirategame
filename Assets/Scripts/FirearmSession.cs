@@ -347,6 +347,7 @@ namespace PirateGame
             if(player.Display==null) return;
             player.Display.Impact=Melee.Hitstop ? player.Impact : default;
             player.Display.Contact=player.Contact;
+            if(local) player.Display.GuardAhead=FacingGuard(state);
             player.Display.Take=state.Take;
             if(local) player.Display.CaptainFrame(handMotion,Melee.Reactions ? LocalFlinch(player) : default,
                 !unavailable && InHand==Item.Empty && !UsingSpyglass && !player.Health.Disabled,Equipped,Bag?.Attire ?? 0);
