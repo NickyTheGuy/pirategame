@@ -20,6 +20,36 @@ namespace PirateGame
                     var mate=FilmPartner(new Vector3(.12f,0,-3.27f));
                     SelectFirearm(mate,-1);
                     FilmLook(mate.Pose.Feet+Vector3.up);
+                    if(HasFlag("-voyageJumpCheck"))
+                    {
+                        // Real controller inputs. Leave room to settle before
+                        // the next takeoff, with either foot leading.
+                        Vector2[] paths={Vector2.zero,Vector2.left,Vector2.down,Vector2.right};
+                        var start=mate.Pose.Feet;
+                        float height=0;
+                        int landed=0;
+                        yield return shoot(112*paths.Length,f=>
+                        {
+                            int i=f/112,n=f%112;
+                            if(n==0) { start=mate.Pose.Feet; height=0; }
+                            mate.LastInput=Time.time;
+                            mate.Input=new Command {
+                                Move=paths[i]*(.341f*(Fade(12,19,n)-Fade(76,83,n))),
+                                Buttons=(byte)(n>=29 && n<32 ? DeckLayout.Jump : 0)
+                            };
+                            var feet=mate.Pose.Feet;
+                            FilmLook(feet+Vector3.up);
+                            height=Mathf.Max(height,feet.y-start.y);
+                            if(n!=111) return;
+                            var delta=new Vector2(feet.x-start.x,feet.z-start.z);
+                            float along=Vector2.Dot(paths[i],delta);
+                            Debug.Log($"PG-Test jump {i} height {height:F3} m, travel {delta:F3}, land {feet.y:F3}");
+                            if(height>.47f && Mathf.Abs(feet.y)<.002f &&
+                                (i==0 ? delta.magnitude<.045f : along>.38f)) landed++;
+                        });
+                        Verify(landed==paths.Length,"stand, left, backwards and right jump with grounded landings");
+                        break;
+                    }
                     float widest=0,furthest=0,low=0;
                     yield return shoot(669,f=>
                     {
