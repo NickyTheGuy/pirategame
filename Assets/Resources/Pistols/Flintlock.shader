@@ -167,8 +167,10 @@ Shader "PirateGame/Flintlock"
                 float light=_PanLight.w*saturate(1-dot(pan,pan)*38)
                     +_MuzzleLight.w*saturate(1-dot(muzzle,muzzle)*6);
                 o.color.rgb+=float3(1,.37,.07)*light;
-                // UV1 carries the texture coordinates for the gun hand and sleeve.
+                // UV1 carries the hand and sleeve. Only the high detail
+                // cuffs have the panel stitching laid out separately in UV0.
                 o.uv=(color.a>.14 && color.a<.2) || (color.a>.06 && color.a<.10) ? weight.zw : uv;
+                if(_InHand>0 && color.a>.084 && color.a<.10) o.uv=uv;
                 // The armoury bakes separate steel and honed facets. These
                 // don't use the stock map, so carry their distance and polish.
                 if(_Blade>0 && color.a>.78)

@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 16;
+    public override uint GetVersion() => 17;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -169,6 +169,28 @@ sealed class FirearmRig : AssetPostprocessor
         return Vector3.Lerp(arc,new Vector3(2,25,-7),thumb);
     }
 
+    // Four mirrored panels, with their folds exactly on the 22 (short
+    // pistol cuff: 18) spokes of the imported rings. Split normals at
+    // the welts must select the same embroidery on each side of a seam.
+    static Vector2 CuffPanel(Vector3 p,Vector3 origin,Vector3 axis,bool pistol=false)
+    {
+        axis.Normalize();
+        var d=p-origin;
+        float h=Vector3.Dot(d,axis);
+        // The raised stitch between the two hems has its own closed
+        // surface. Lay its two sides obliquely across the same weave.
+        if(pistol && h>8 && h<70)
+            return new Vector2(.46f+(p.z+141)*.013f,.5f+((p.y+11)*.76f-(p.x-86)*.64f)*.012f);
+        var a=Vector3.Cross(axis,Vector3.up).normalized;
+        var b=Vector3.Cross(axis,a);
+        float radians=Mathf.Atan2(Vector3.Dot(d,b),Vector3.Dot(d,a));
+        int half=pistol ? 9 : 11;
+        int spoke=(Mathf.RoundToInt(radians*half/Mathf.PI)+half)%half;
+        int fold=half/2;
+        float u=spoke<=fold ? (float)spoke/fold : (float)(half-spoke)/(half-fold);
+        return new Vector2(u,pistol ? Mathf.InverseLerp(0,78,h) : Mathf.InverseLerp(32,125,h));
+    }
+
     // The hand studies share a control cage. Attach the sculpted poses
     // to their rest vertices after FBX seam splitting and reordering.
     void BakeGrip(Mesh mesh, Vector3[] points, Transform body, Quaternion basis, float scale, bool musket)
@@ -194,6 +216,7 @@ sealed class FirearmRig : AssetPostprocessor
             }
         var vertices=mesh.vertices;
         var colors=mesh.colors;
+        var panels=nearMusket || !musket ? mesh.uv : null;
         var skinData=new Vector4[points.Length];
         var targets=new Vector3[count][];
         var roll=nearMusket ? new Vector3[points.Length] : null;
@@ -220,6 +243,14 @@ sealed class FirearmRig : AssetPostprocessor
                     float shade=musket && !assetPath.EndsWith("Far.fbx")
                         ? Mathf.Clamp(colors[i].g/(linen ? .65f : .091f),.48f,1) : 1;
                     colors[i]=new Color(shade,shade,shade,linen ? .075f : .093f);
+                    if(!linen && panels!=null)
+                    {
+                        var q=p-Vector3.up*(musket ? 41 : 0);
+                        panels[i]=!musket
+                            ? CuffPanel(q,new Vector3(28.37f,-7.284f,-106.845f),new Vector3(.06f,-.10f,-1),true)
+                            : q.z>125 ? CuffPanel(q,new Vector3(-58,-30,331),new Vector3(-.14f,-1.09f,-.75f))
+                            : CuffPanel(q,new Vector3(58,-24,-73),new Vector3(.66f,-.91f,-.8f));
+                    }
                 }
                 continue;
             }
@@ -247,6 +278,7 @@ sealed class FirearmRig : AssetPostprocessor
         }
         int required=musket ? (assetPath.EndsWith("GripFar.fbx") ? 1300 : 5400) : 3800;
         if(matched<required) context.LogImportError($"Hand registration {matched} in {assetPath}");
+        if(panels!=null) mesh.uv=panels;
         mesh.SetUVs(1,skinData);
         mesh.colors=colors;
         // The fourth position and normal occupy the spare component of
@@ -291,7 +323,7 @@ sealed class FirearmRig : AssetPostprocessor
 
     // All three cutlass finishes share the same wire wrap and inner guard.
     // Seat the index inside the basket while the lower fingers can still
-    // open four degrees. Keep the imported cuff and its shading untouched.
+    // open four degrees. Retain the cuff geometry and original normals.
     static void CutlassPads(Transform hilt,Transform hand,Mesh mesh,Vector3[] vertices,Color[] colors)
     {
         var forward=hilt.Find("Forward").position-hilt.position;
@@ -299,10 +331,13 @@ sealed class FirearmRig : AssetPostprocessor
         var turn=Quaternion.LookRotation(forward,up);
         float unit=forward.magnitude*.001f;
         var normals=mesh.normals;
+        var panels=mesh.uv;
         for(int i=0;i<vertices.Length;i++)
         {
-            if(colors[i].a<=.14f || colors[i].a>=.2f) continue;
             var p=Quaternion.Inverse(turn)*(hand.TransformPoint(vertices[i])-hilt.position)/unit;
+            if(colors[i].a>.084f && colors[i].a<.10f)
+                panels[i]=CuffPanel(p,new Vector3(31,68,-31),new Vector3(.18f,.77f,-.61f));
+            if(colors[i].a<=.14f || colors[i].a>=.2f) continue;
             var across=new Vector3(p.x,p.y,0);
             float r=across.magnitude;
             float wire=1.12f*Ramp(33,19,r)*Ramp(57,42,Mathf.Abs(p.z))/Mathf.Max(12,r);
@@ -311,6 +346,7 @@ sealed class FirearmRig : AssetPostprocessor
             var offset=across*wire-Vector3.right*basket;
             vertices[i]+=hand.InverseTransformVector(turn*offset*unit);
         }
+        mesh.uv=panels;
         mesh.vertices=vertices;
         mesh.RecalculateNormals();
         var fit=mesh.normals;
