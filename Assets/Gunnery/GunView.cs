@@ -210,6 +210,7 @@ namespace PirateGame.Gunnery
             }
         }
         readonly BrigView[] brigs = new BrigView[PatrolBrig.Count];
+        readonly PatrolFittings patrolFittings = new();
         readonly PowderShade shadow=new();
         DeckStores deckStores;
         DeckView deckView;
@@ -458,6 +459,7 @@ namespace PirateGame.Gunnery
             if (index%2==1)
                 for (int i=PatrolBattery.Start(tier);i<PatrolBattery.Start(tier+1);i++)
                     patrol[i]=PatrolMount(target.ship,model,i);
+            patrolFittings.Fit(model,target.details);
             target.planks = new PlankDamage(target.ship, view.Finish);
             target.classicStores=deckStores.Live(target.classic,"B"+(tier+1));
             target.details.Add(target.classicStores.Renderer);
@@ -1341,6 +1343,7 @@ namespace PirateGame.Gunnery
                     brig.planks?.Close();
                 }
             carriages?.Close();
+            patrolFittings.Close();
             if (shaftMesh) Destroy(shaftMesh);
             if (dot) Destroy(dot);
             if (hitMarker) Destroy(hitMarker.texture);
