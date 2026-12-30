@@ -331,6 +331,7 @@ namespace PirateGame
             internal void Screen(int frame,Camera eyes,bool replay)
             {
 #if !PG_TEST_PRE_VOYAGE
+                SteelView(frame,eyes,replay);
                 if(held==null) return;
                 bool found=false;
                 foreach(var a in actors)

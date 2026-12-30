@@ -30,9 +30,10 @@ namespace PirateGame
             }
             readonly Dictionary<Transform,Steel> edges=new(90);
             readonly List<(string owner,string section,Vector3 start,Vector3 end)> lines=new(20);
-            StreamWriter steel,surfaces,crosses;
+            StreamWriter steel,surfaces,crosses,angles;
             readonly List<(string name,int start,int end)> windows=new();
             readonly List<(string name,PirateModel body)> targets=new();
+            bool hazards;
             Mesh snapshot;
             readonly List<Vector3> surfacePoints=new(5000);
             readonly List<int> indices=new(18000);
@@ -40,6 +41,8 @@ namespace PirateGame
             void StartSteel(string[] args)
             {
                 steel=new StreamWriter("PG-Test-steel.csv");
+                angles=new StreamWriter("PG-Test-angle.csv");
+                angles.WriteLine("frame,external,width,height,fov,cx,cy,cz,fx,fy,fz,ux,uy,uz");
                 steel.WriteLine("frame,actor,action,active,attack,trail,contact,mode,weapon,rootX,rootY,rootZ,edgeX,edgeY,edgeZ,tipX,tipY,tipZ,shoulderX,shoulderY,shoulderZ,muzzleX,muzzleY,muzzleZ");
                 int index=Array.IndexOf(args,"-voyageSurface");
                 void Window(string actor,string a,string b)
@@ -57,7 +60,8 @@ namespace PirateGame
                         if(fields.Length!=3) throw new ArgumentException("Expected a list such as C3/120/165+W1/18/30");
                         Window(fields[0],fields[1],fields[2]);
                     }
-                if(windows.Count==0) return;
+                hazards=Array.IndexOf(args,"-voyageHazards")>=0;
+                if(windows.Count==0 && !hazards) return;
                 snapshot=new Mesh {name="PG-Test posed surface",hideFlags=HideFlags.DontSave};
                 surfaces=new StreamWriter("PG-Test-surfaces.csv");
                 surfaces.WriteLine("frame,actor,part,skinned,readable,vertices,minimumX,minimumY,minimumZ,maximumX,maximumY,maximumZ");
@@ -67,10 +71,20 @@ namespace PirateGame
 
             static string Landmark(Transform t)=>t ? XYZ(t.position) : ",,,";
 
+            // Save the actual camera only once it has been set up. The tide
+            // ledger intentionally keeps the captain's own view for every take.
+            void SteelView(int frame,Camera camera,bool replay)
+            {
+                if(angles==null) return;
+                var t=camera.transform;
+                angles.Write(FormattableString.Invariant($"{frame},{(replay ? 1 : 0)},{camera.pixelWidth},{camera.pixelHeight},{camera.fieldOfView:F5}"));
+                angles.WriteLine(XYZ(t.position)+XYZ(t.forward)+XYZ(t.up));
+            }
+
             void ObserveSteel(int frame)
             {
                 if(steel==null) return;
-                bool inspect=false;
+                bool inspect=hazards;
                 foreach(var w in windows)
                     if(frame>=w.start && frame<=w.end) { inspect=true; break; }
                 lines.Clear();
@@ -81,7 +95,8 @@ namespace PirateGame
                     if(inspect && !local)
                     {
                         var name=a.Name;
-                        foreach(var window in windows)
+                        if(hazards) targets.Add((name,a.Body ?? a.Player?.Figure?.Rig));
+                        else foreach(var window in windows)
                             if(window.name==name && frame>=window.start && frame<=window.end)
                             {
                                 targets.Add((name,a.Body ?? a.Player?.Figure?.Rig));
@@ -104,8 +119,40 @@ namespace PirateGame
                     if(w.shoulder && w.muzzle) lines.Add((a.Name,"stock",w.shoulder.position,w.muzzle.position));
                 }
                 foreach(var item in targets)
-                    if(item.body!=null && item.body.Root && item.body.Root.gameObject.activeInHierarchy)
+                    if(item.body!=null && item.body.Root && item.body.Root.gameObject.activeInHierarchy &&
+                        (!hazards || InspectHazard(frame,item.name,item.body)))
                         InspectSurface(frame,item.name,item.body);
+            }
+
+            // Broad phase for finding unexpected touches in repeat battles.
+            // An explicit window always wins. Here we only select nearby
+            // own blades and friendly weapons, then log all crossings of
+            // that actor, including a hostile sword on the same frame.
+            bool InspectHazard(int frame,string subject,PirateModel body)
+            {
+                foreach(var w in windows)
+                    if(w.name==subject && frame>=w.start && frame<=w.end) return true;
+                body.FilmBody(out var hip,out var neck,out var head,out var right,out var left);
+                foreach(var line in lines)
+                {
+                    if((line.owner[0]=='W')!=(subject[0]=='W') ||
+                        line.owner==subject && line.section=="stock") continue;
+                    var a=line.start;
+                    var b=line.end;
+                    if((a-hip).sqrMagnitude>9f) continue;
+                    var u=b-a;
+                    var inverse=1/Mathf.Max(.000001f,u.sqrMagnitude);
+                    bool Near(Vector3 p,float radius)
+                    {
+                        var v=p-a;
+                        float t=Mathf.Clamp01(Vector3.Dot(v,u)*inverse);
+                        return (v-t*u).sqrMagnitude<radius*radius;
+                    }
+                    if(Near(head,.19f) || Near(neck,.18f) || Near(hip,.20f) ||
+                        Near((2*hip+neck)/3,.21f) || Near((hip+2*neck)/3,.21f) ||
+                        Near(right,.14f) || Near(left,.14f) || Near((right+left)*.5f,.16f)) return true;
+                }
+                return false;
             }
 
             // Bake the dressed, displayed sailor only for the requested
@@ -206,6 +253,7 @@ namespace PirateGame
             void EndSteel()
             {
                 steel?.Dispose();
+                angles?.Dispose();
                 surfaces?.Dispose();
                 crosses?.Dispose();
                 if(snapshot) UnityEngine.Object.Destroy(snapshot);
