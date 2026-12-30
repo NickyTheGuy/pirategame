@@ -530,6 +530,7 @@ namespace PirateGame
             }
 
             float closed=0,slide=0,elbowLift=0;
+            float rodArc=1,rodOpen=0,rodPinch=0;
             if(t>=.476f && t<=.948f)
             {
                 var (head,turn,hold,roll,sliding)=RodMotion(t,longArm,outward,Vector3.forward,bore,mouth,At(rodTip),
@@ -556,6 +557,8 @@ namespace PirateGame
                     hold=head-axis*Mathf.Lerp(along,longArm ? .017f : .0158f,cap);
                 }
                 var wrist=RodPose(hold,axis,longArm,roll);
+                if(!firstPerson) DeckRod(t,longArm,bore,mouth,head,ref hold,ref wrist,
+                    ref rodArc,ref rodOpen,ref rodPinch);
                 if(cap>0)
                 {
                     var orient=Quaternion.AngleAxis(longArm ? -111 : 74,Vector3.forward)
@@ -593,7 +596,57 @@ namespace PirateGame
                 toolCentre=palm;
                 reachTool=reach;
                 releaseTool=.74f*(1-pinch-wrap)+.12f*pinch+.085f*slide;
-                pinchTool=pinch;
+                releaseTool=Mathf.Lerp(releaseTool,releaseTool*rodArc+rodOpen,closed);
+                pinchTool=Mathf.Lerp(pinch,pinch*rodArc+rodPinch,closed);
+            }
+        }
+
+        // Let the thumb and forefinger take the cap beside the socket
+        // before wrapping the fingers onto the free shaft. Keep the rod
+        // itself on the shared pressure, transfer and return clock.
+        void DeckRod(float t,bool longArm,Vector3 bore,Vector3 mouth,Vector3 head,
+            ref Vector3 hold,ref Quaternion wrist,ref float rodArc,ref float rodOpen,ref float rodPinch)
+        {
+            if(t>=ReloadBeat.Ram && t<=ReloadBeat.Lifted)
+            {
+                float gap=Vector3.Dot(hold-mouth,bore);
+                hold+=bore*Mathf.Max(0,.057f-gap);
+            }
+            if(t<=ReloadBeat.Clear || t>=ReloadBeat.Return)
+            {
+                var stock=root.localRotation;
+                var track=root.localPosition+stock*rodTip;
+                float advance=Vector3.Dot(head-track,bore);
+                float w=longArm ? Ease(advance,.132f,.358f) : Ease(advance,.065f,.118f);
+                var s=longArm ? 1f : -1f;
+                var steep=Quaternion.AngleAxis(-139,Vector3.forward);
+                var upright=Upright(longArm);
+                var straight=Quaternion.AngleAxis(90,Vector3.right);
+                if(w<1)
+                {
+                    var across=longArm ? steep : Quaternion.Inverse(stock)*wrist
+                        *Quaternion.Inverse(upright)*Quaternion.Inverse(straight);
+                    var spin=Quaternion.Slerp(Quaternion.AngleAxis(-68*s,Vector3.forward),across,w);
+                    var grip=Quaternion.AngleAxis(35,Vector3.right)*Quaternion.AngleAxis(-2*s,Vector3.up);
+                    float arch=4*w*(1-w), blend=2*w-1;
+                    float axial=Vector3.Dot(hold-head,bore);
+                    var local=new Vector3(
+                        s*(.03484f*(1-w)+arch*(-.0035f-.001f*blend)),
+                        -.02055f*(1-w)+arch*(-.005f+.0055f*blend),
+                        Mathf.Lerp(-.0105f,axial,w)+arch*(.005f-.0095f*blend));
+                    hold=head+stock*(spin*local);
+                    wrist=stock*spin*Quaternion.Slerp(grip,straight,w)*upright;
+                    rodArc=w;
+                    rodOpen=Mathf.Clamp01(.13f*(1-w)+arch*(.135f-.06f*blend));
+                    rodPinch=Mathf.Clamp01(.72f*(1-w)-arch*.0075f*blend);
+                }
+                else if(longArm)
+                {
+                    float gap=Vector3.Dot(hold-track,bore);
+                    hold+=bore*(Mathf.Max(0,.167f-gap)*Ease(advance,.370f,.483f));
+                    wrist=Quaternion.Slerp(wrist,stock*steep*straight*upright,
+                        1-Ease(gap,.348f,.5f));
+                }
             }
         }
 
