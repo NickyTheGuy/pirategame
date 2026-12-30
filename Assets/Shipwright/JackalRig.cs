@@ -265,6 +265,14 @@ namespace PirateGame.Shipwright
         internal int Face { get; private set; }=-1;
         internal CrewWardrobe Clothes => clothes;
         internal Dictionary<string,SkinnedMeshRenderer> Parts {get;private set;}
+        GarmentFlex flex;
+
+        // A late activation can miss both clothing callbacks this frame.
+        internal void DressNow()
+        {
+            if(flex)flex.DressNow();
+        }
+
         bool outside;
         internal bool Hidden => outside;
 
@@ -274,6 +282,7 @@ namespace PirateGame.Shipwright
         {
             if(outside==hidden) return;
             outside=hidden;
+            if(flex)flex.OutsideView(hidden);
             foreach(var part in Parts.Values)
                 if(!hidden || part.enabled) part.forceRenderingOff=hidden || part==hair || part==beard;
             if(strands) strands.forceRenderingOff=hidden;
@@ -399,6 +408,7 @@ namespace PirateGame.Shipwright
 
         void Bind(SkinnedMeshRenderer old)
         {
+            flex=GetComponent<GarmentFlex>();
             var src=old.bones.ToDictionary(t=>t.name);
             var dst=clothes.Surface.bones.ToDictionary(t=>t.name);
             Gait=new DeckGait(transform.parent,dst,src);

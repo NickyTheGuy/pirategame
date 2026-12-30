@@ -703,6 +703,7 @@ namespace PirateGame.Gunnery
                     if(model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
                         hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions,poseHz,offscreen))
                         model.Wardrobe.Resolve();
+                    if(returning)model.Wardrobe.DressNow();
                     var held=model.GunDrawn ? model.DeckGun : null;
                     if(hand.FiredAt>0 && held && !returning && sea.Time-hand.FiredAt<.5f)
                         b.reports[j]??=new RifleReport(transform,held);

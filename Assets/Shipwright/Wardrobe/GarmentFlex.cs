@@ -53,7 +53,25 @@ public sealed class GarmentFlex : MonoBehaviour {
     }
     void OnEnable()=>OutfitChanged();
     internal void OutfitChanged()=>dirty=true;
+    // The first pose may be set while Unity is already running LateUpdate.
+    internal void DressNow(){
+        bends.Apply();
+        Apply();
+    }
+    int deferred=-1;
+    internal void OutsideView(bool hidden){
+        // A manual camera can reveal a sailor after the two normal callbacks.
+        // Always bring the helpers up to date before sampling the cloth.
+        if(!bends)bends=GetComponent<MasterBendDriver>();
+        bends.OutsideView(hidden);
+        if(!hidden && deferred==Time.frameCount)Apply();
+    }
     void LateUpdate(){
+        if(bends.Hidden){deferred=Time.frameCount;return;}
+        Apply();
+    }
+    void Apply(){
+        deferred=-1;
         // Keep the catalogue for a future outfit, but only animate worn pieces.
         // Reapply every channel on equip, including zeroes from a previous pose.
         bool refresh=dirty;
