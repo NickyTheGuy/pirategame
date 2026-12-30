@@ -102,7 +102,7 @@ namespace PirateGame.Shipwright
             float speed=.58f*severity+Mathf.Min(2.67f,Mathf.Sqrt(19.62f*head)*.84f);
             float rise=Mathf.Clamp(normal.y,-.31f,.18f)+.05f;
             var velocity=(Vector3.ProjectOnPlane(normal,Vector3.up).normalized+Vector3.up*rise)*speed;
-            velocity=Vector3.Lerp(velocity,normal*.144f-vertical*1.136f,covered);
+            velocity=Vector3.Lerp(velocity,normal*.381f-vertical*.971f,covered);
             var g=vertical*4.905f;
             // Use the same sloping, heaving surface as the bilge shader.
             Vector3 Path(float t) => start+(velocity-g*t)*t;
@@ -142,7 +142,7 @@ namespace PirateGame.Shipwright
                 {
                     // Stay attached to the actual wound even as the
                     // visible ribbon spills down under the patch.
-                    centre.y= -cut.Radius*(1-fill)-(j==1 ? .046f*seated : 0);
+                    centre.y= -cut.Radius*(1-fill)-(j==1 ? .036f*seated : 0);
                     centre.z=j==0 ? -.098f : Mathf.Lerp(-.071f,.019f,seated);
                     up=Vector3.up; across=Vector3.right;
                 }

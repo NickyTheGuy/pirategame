@@ -162,7 +162,8 @@ namespace PirateGame.Shipwright
                     float t=stroke<lastStroke ? stroke : Mathf.Min(lastStroke+Time.deltaTime/HullDamage.StrokeSeconds,stroke);
                     lastStroke=Mathf.Max(stroke-.029f,t);
                 }
-                Bucket(lastStroke,down,Quaternion.Inverse(deck.Sea.Rotation)*Vector3.down);
+                Bucket(lastStroke,down,Quaternion.Inverse(deck.Sea.Rotation)*Vector3.down,
+                    JackalScuppers.Catch(deck,deck.transform.TransformPoint(deck.LocalFeet),eyes.forward));
             }
         }
 
@@ -216,7 +217,7 @@ namespace PirateGame.Shipwright
             arms.FrameWork(eyes,grip,turn,100,cleat.position,blade,100,.41f+.12f*drive,.71f);
         }
 
-        void Bucket(float t,float down,Vector3 downOnDeck)
+        void Bucket(float t,float down,Vector3 downOnDeck,Vector3 catchAt)
         {
             // The loaded pail trails the wrist on the way up. The free hand
             // takes its weight at the rim and pushes the bottom out to pour.
@@ -242,14 +243,46 @@ namespace PirateGame.Shipwright
             // width, the wrist towards the sailor, throughout the push.
             var palm=Quaternion.LookRotation(-pail.right,-pail.forward);
             arms.FrameWork(eyes,hand,grasp,100,lower,palm,30,spread:1.21f*tip);
-            Water(t,tip,downOnDeck);
+            Water(t,tip,downOnDeck,catchAt);
         }
 
-        const int sides=32,rows=12,ribs=8;
-        readonly Vector3[] pool=new Vector3[sides+1],waterfall=new Vector3[(rows+1)*ribs];
-        readonly int[] fan=new int[sides*3],strip=new int[rows*ribs*6];
+        const int sides=32,rows=12,ribs=8,spray=10;
+        readonly Vector3[] pool=new Vector3[sides+1],waterfall=new Vector3[(rows+1)*ribs+4*spray];
+        readonly int[] fan=new int[sides*3],strip=new int[rows*ribs*6+12*spray];
 
-        void Water(float t,float tip,Vector3 downOnDeck)
+        // A handful of small drops break the column as it meets the
+        // lining. Use the same hull-relative gravity and the same stroke
+        // as the pail instead of an independent particle clock.
+        void BreakStream(Vector3 at,Vector3 gravity,float t,float force)
+        {
+            var across=Vector3.Cross(gravity,Mathf.Abs(gravity.z)<.9f ? Vector3.forward : Vector3.right).normalized;
+            var depth=Vector3.Cross(across,gravity);
+            for(int i=0;i<spray;i++)
+            {
+                float f=Mathf.Repeat((t-.69f)*(6.8f+i%3)+.618034f*i,1);
+                var dir=across*Mathf.Cos(i*2.4f)+depth*Mathf.Sin(i*2.4f);
+                float peak=.046f+.019f*(i%4);
+                var centre=at+(dir*(.024f+.078f*f)-gravity*(4*peak*f*(1-f)))*force;
+                int k=(rows+1)*ribs+i*4;
+                float width=force*(.009f-.006f*f);
+                waterfall[k]=centre-gravity*(width*1.89f);
+                waterfall[k+1]=centre+across*width;
+                waterfall[k+2]=centre+(-.5f*across+.866f*depth)*width;
+                waterfall[k+3]=centre+(-.5f*across-.866f*depth)*width;
+                int v=rows*ribs*6+i*12;
+                for(int j=0;j<3;j++)
+                {
+                    strip[v++]=k;
+                    strip[v++]=k+j+1;
+                    strip[v++]=k+(j+1)%3+1;
+                }
+                strip[v++]=k+1;
+                strip[v++]=k+3;
+                strip[v]=k+2;
+            }
+        }
+
+        void Water(float t,float tip,Vector3 downOnDeck,Vector3 catchAt)
         {
             // Clip a horizontal free surface to the staves and the bottom.
             // The stream starts on its lowest rim in the very same frame.
@@ -286,12 +319,30 @@ namespace PirateGame.Shipwright
             if(pour<=.02f) return;
             var lip=Vector3.up*.112f+high*.111f;
             var impulse=Vector3.up*.337f+high*.18f;
+            float fall=.69f;
+            bool collected=false;
+            if(catchAt!=default)
+            {
+                // Take the stream off the real downhill rim. Its arc
+                // responds to deck roll even as the worker tips the pail.
+                var delta=pail.InverseTransformPoint(catchAt)-lip;
+                float drop=Vector3.Dot(gravity,delta);
+                if(drop>.035f && delta.sqrMagnitude<1.68f)
+                {
+                    float flight=Mathf.Clamp(.175f+.217f*drop,.19f,.336f);
+                    fall=4.905f*flight*flight;
+                    impulse=delta-gravity*fall;
+                    collected=true;
+                    var width=Vector3.Cross(gravity,impulse);
+                    if(width.sqrMagnitude>.0001f) side=width.normalized;
+                }
+            }
             float length=S(t,.589f,.717f);
             for(int i=0;i<=rows;i++)
             {
                 float u=i/(float)rows*length;
-                var path=lip+impulse*u+gravity*(u*u*.69f);
-                var depth=Vector3.Cross(impulse+gravity*(1.38f*u),side).normalized;
+                var path=lip+impulse*u+gravity*(u*u*fall);
+                var depth=Vector3.Cross(impulse+gravity*(2*fall*u),side).normalized;
                 float width=.046f*pour*(1-.67f*u);
                 for(int j=0;j<ribs;j++)
                 {
@@ -306,6 +357,7 @@ namespace PirateGame.Shipwright
                     strip[index+5]=start+ribs;
                 }
             }
+            BreakStream(lip+impulse+gravity*fall,gravity,t,collected ? S(length,.87f,1)*Mathf.Sqrt(pour) : 0);
             stream.vertices=waterfall;
             stream.triangles=strip;
             stream.RecalculateNormals();

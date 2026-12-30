@@ -68,7 +68,7 @@ namespace PirateGame.Shipwright
 
         DeckSession deck;
         HullDamage voyage;
-        Transform hold;
+        Transform hold,scuppers;
         HoldWater water;
         PlankDamage planks;
         readonly List<BreachView> breaches = new();
@@ -105,6 +105,8 @@ namespace PirateGame.Shipwright
             bucket = hold.gameObject.AddComponent<AudioSource>();
             bucket.outputAudioMixerGroup = VoyageMix.World;
             tools = new RepairTools(hold,kit);
+            scuppers=JackalScuppers.Fit(transform,kit);
+            scuppers.gameObject.SetActive(false);
         }
 
         internal bool Measure;
@@ -124,6 +126,8 @@ namespace PirateGame.Shipwright
         void ShowDamage()
         {
             if(deck.OnJackal) planks.Sync(Hull);
+            bool fitted=deck.Playing && deck.OnJackal && VoyageMotion.Available;
+            if(scuppers.gameObject.activeSelf!=fitted) scuppers.gameObject.SetActive(fitted);
             if (voyage != Hull)
             {
                 tools.Reset();
@@ -202,6 +206,7 @@ namespace PirateGame.Shipwright
         {
             hud.Dispose();
             planks?.Close();
+            if(scuppers) Destroy(scuppers.gameObject);
             tools?.Dispose();
             kit?.Dispose();
         }

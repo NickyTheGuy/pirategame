@@ -186,7 +186,7 @@ namespace PirateGame.Shipwright
                         Time.deltaTime*(progress>0 ? 1 : 1.42f));
                 // Catch the stream as the patch comes in. Only move the
                 // outlet down once the timber covers the mouth of the cut.
-                float catchWater=Mathf.SmoothStep(0,1,covered/.123f);
+                float catchWater=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.067f,.201f,covered));
                 float seated=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.142f,.263f,covered));
                 jet.Draw(time,severity,water,cut,frustum,catchWater,seated);
             }

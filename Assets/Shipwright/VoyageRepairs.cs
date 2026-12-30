@@ -54,6 +54,7 @@ namespace PirateGame.Shipwright
         Quaternion braceTurn,braceYaw;
         Vector3 braceShift;
         float brace,seatFit;
+        internal DeckSession WorkDeck=>model.HomeDeck;
         internal bool CanWorkHull=>model.HomeDeck && clips[60] && clips[61] && clips[62] && clips[63];
 
         // The 02U work take seats its brace at (0,1.115,.486) above the
@@ -249,11 +250,13 @@ namespace PirateGame.Shipwright
             float tip=S(t,.538f,.79f)-S(t,.815f,.995f);
             float support=S(t,.228f,.468f)-S(t,.868f,.99f);
             float check=S(t,.44f,.525f)-S(t,.525f,.614f);
+            var catchAt=JackalScuppers.Catch(motion.WorkDeck,worker.position,worker.forward);
+            float toss=catchAt==default ? 0 : S(t,.446f,.657f)*(1-S(t,.802f,.949f));
             var hand=worker.position+worker.rotation*new Vector3(.224f-.10f*lift-.027f*tip,
-                .651f-.118f*dip+.677f*lift+.065f*tip+.022f*check+.155f*down,.409f+.065f*lift+.03f*tip);
+                .651f-.118f*dip+.677f*lift+.065f*tip+.022f*check+.155f*down+.106f*toss,.409f+.065f*lift+.03f*tip+.042f*toss);
             // Sweep out beyond the raised knee before dipping again.
             hand+=worker.rotation*new Vector3(.010f,.093f,.065f)*(S(t,.815f,.882f)*(1-S(t,.933f,.988f)));
-            var level=worker.rotation*Quaternion.Euler(0,78*tip,-6*lift+4*check);
+            var level=worker.rotation*Quaternion.Euler(0,(78-31*toss)*tip,-6*lift+4*check);
             var handle=level*Quaternion.Euler(-9+4*lift+29*tip,0,0);
             var hinge=hand-handle*top;
             bail.SetPositionAndRotation(hinge,handle);
@@ -262,7 +265,7 @@ namespace PirateGame.Shipwright
             motion.Wrap(true,hand,-bail.right,bail.forward-worker.up*(.92f*tip),
                 S(entry,0,.8f)*(1-S(release,.08f,.98f)));
             rig.CupBase(pail.TransformPoint(-.086f,-.122f,-.018f),pail.up,pail.forward,support);
-            Water(t,tip,gravity);
+            Water(t,tip,gravity,catchAt);
         }
     }
 }
