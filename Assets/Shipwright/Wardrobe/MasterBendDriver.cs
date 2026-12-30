@@ -27,27 +27,32 @@ public sealed class MasterBendDriver : MonoBehaviour
         }
     }
 
-    readonly List<Joint> joints = new List<Joint>(12);
+    Joint[] joints;
+    readonly Quaternion[] inverseBind=new Quaternion[4];
     readonly Quaternion[] last=new Quaternion[4];
     int current;
     void OnEnable() => current=0;
-    public IReadOnlyList<Joint> Joints => joints;
+    public IReadOnlyList<Joint> Joints => joints ?? Array.Empty<Joint>();
     public int Passes { get; private set; }
     public int LastFrame { get; private set; } = -1;
     // Flex runs after the bend driver. Reuse this frame's local
     // source samples unless the driver missed the frame on reactivation.
+    internal Quaternion HipBind(int side) => joints[side*6].SourceBind;
     internal Quaternion Hip(int side) => LastFrame==Time.frameCount && current!=0
         ? last[side*2] : joints[side*6].Source.localRotation;
 
     void Awake()
     {
         var lookup = GetComponentsInChildren<Transform>(true).ToLookup(x => x.name);
+        joints = new Joint[12];
+        int next=0;
         foreach (var side in new[] { "Left", "Right" })
         foreach (var group in new[] { "Hip", "Knee" })
         {
             var source = lookup[side + (group == "Hip" ? "UpperLeg" : "LowerLeg")].Single();
+            inverseBind[next/3]=Quaternion.Inverse(source.localRotation);
             for (int i = 1; i <= 3; ++i)
-                joints.Add(new Joint(source, lookup[side + group + "Bend" + i].Single(), i * .25f));
+                joints[next++] = new Joint(source, lookup[side + group + "Bend" + i].Single(), i * .25f);
         }
     }
 
@@ -77,9 +82,9 @@ public sealed class MasterBendDriver : MonoBehaviour
     void LateUpdate()
     {
         // Awake adds three helpers per source. Read each leg rotation once.
-        for (int i = 0; i < joints.Count; i += 3)
+        for (int i = 0; i < joints.Length; i += 3)
         {
-            var source = joints[i];
+            ref readonly var source = ref joints[i];
             // Only the source drives these three helpers. A held pose needs
             // neither a second solve nor three writes to the skin hierarchy.
             var rotation=source.Source.localRotation;
@@ -87,9 +92,9 @@ public sealed class MasterBendDriver : MonoBehaviour
             if((current & (1<<group))!=0 && rotation.Equals(last[group])) continue;
             last[group]=rotation;
             current|=1<<group;
-            Split(Quaternion.Inverse(source.SourceBind)*rotation,out var first,out var half,out var third);
-            var mid=joints[i+1];
-            var far=joints[i+2];
+            Split(inverseBind[group]*rotation,out var first,out var half,out var third);
+            ref readonly var mid=ref joints[i+1];
+            ref readonly var far=ref joints[i+2];
             source.Helper.localRotation=source.HelperBind*first;
             mid.Helper.localRotation=mid.HelperBind*half;
             far.Helper.localRotation=far.HelperBind*third;

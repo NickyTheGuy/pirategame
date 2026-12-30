@@ -22,7 +22,10 @@ namespace PirateGame.Shipwright
             if (!sling && (visible&7)!=0) sling=PistolSling.Attach(clothes);
             if (sling) sling.Apply(visible);
         }
-        readonly List<(Transform from,Transform to,Quaternion offset)> joints=new();
+        // Three trunk bones plus six per side. Bind once in parent-first
+        // order and read the mapping in place for every animated crewman.
+        readonly (Transform from,Transform to,Quaternion offset)[] joints=
+            new (Transform,Transform,Quaternion)[3+2*6];
         Transform hips,driverHips;
         internal DeckGait Gait { get; private set; }
 
@@ -100,7 +103,7 @@ namespace PirateGame.Shipwright
             internal void Join(Vector3 elbowBias,float weight=1)
             {
                 if(!active) return;
-                var start=upper.position;
+                upper.GetPositionAndRotation(out var start,out var turn);
                 var reach=target-start;
                 float d=reach.magnitude;
                 if(d<.001f) return;
@@ -139,7 +142,7 @@ namespace PirateGame.Shipwright
                 if(hold.action.form!=Grasp.None)
                     pole=ClearHead(axis,pole,hold.action.face-pivot,radius);
                 var elbow=pivot+radius*pole;
-                upper.rotation=Quaternion.FromToRotation(arm,elbow-start)*upper.rotation;
+                upper.rotation=Quaternion.FromToRotation(arm,elbow-start)*turn;
                 // Share pronation over the arm. Applying the whole turn at
                 // the elbow can collapse the skin when the palm faces up.
                 var lower=target-elbow;
@@ -150,7 +153,8 @@ namespace PirateGame.Shipwright
                     hold.turn=Quaternion.Slerp(hold.turn,alignedHand,
                         action.form==Grasp.Free ? 1-action.brace : hold.open);
                 }
-                var neutral=Quaternion.FromToRotation(hand.position-fore.position,lower)*fore.rotation;
+                fore.GetPositionAndRotation(out var joint,out var rotation);
+                var neutral=Quaternion.FromToRotation(hand.position-joint,lower)*rotation;
                 var aligned=Quaternion.FromToRotation(hold.turn*Vector3.up,lower)*hold.turn*foreInHand;
                 var twist=Vector3.SignedAngle(neutral*Vector3.forward,aligned*Vector3.forward,lower);
                 // Fade the shared turn near a full inversion so crossing the
@@ -393,12 +397,13 @@ namespace PirateGame.Shipwright
             torso=new[]{dst["Spine"],dst["Chest"],dst["UpperChest"],dst["Neck"],dst["Head"],
                 dst["RightShoulder"],dst["LeftShoulder"]};
             aimed=new Quaternion[torso.Length];
+            int n=0;
             void Track(string a,string b,string childA=null,string childB=null)
             {
                 var from=src[a];var to=dst[b];
                 var align=childA==null ? Quaternion.identity :
                     Quaternion.FromToRotation(dst[childB].position-to.position,src[childA].position-from.position);
-                joints.Add((from,to,Quaternion.Inverse(from.rotation)*align*to.rotation));
+                joints[n++]=(from,to,Quaternion.Inverse(from.rotation)*align*to.rotation);
             }
             hips=dst["Hips"];driverHips=src["Hips"];
             Gear=new FriendlyCarry(transform,hips,dst["UpperChest"]);
@@ -426,7 +431,7 @@ namespace PirateGame.Shipwright
                 // IK slides joints for reach. It never scales them.
                 dst[side+"UpperArm"].localScale=fore.localScale=hand.localScale=Vector3.one;
                 var wrist=src["Hand"+arm];
-                joints.Add((wrist,hand,Quaternion.Inverse(wrist.rotation)*align*hand.rotation));
+                joints[n++]=(wrist,hand,Quaternion.Inverse(wrist.rotation)*align*hand.rotation);
                 Track("Leg"+arm,side+"UpperLeg","Shin"+arm,side+"LowerLeg");
                 Track("Shin"+arm,side+"LowerLeg","Shoe"+arm,side+"Foot");
                 Track("Shoe"+arm,side+"Foot");
@@ -495,8 +500,11 @@ namespace PirateGame.Shipwright
             Gait.RestoreTorso(turnedToBelt);
             turnedToBelt=MovingPistol;
             hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
-            foreach(var link in joints)
+            for(int i=0;i<joints.Length;i++)
+            {
+                ref readonly var link=ref joints[i];
                 link.to.rotation=link.from.rotation*link.offset;
+            }
             bool free=!sleeves[0].active && !sleeves[1].active;
             Gait.Apply(free && !LoweringPistol,Face);
             if(groundWeight>0) SettleOnDeck();
@@ -534,10 +542,12 @@ namespace PirateGame.Shipwright
             }
             // Keep the resting elbows tucked even at the peak of a running arm swing.
             float bias=Gear.Reaching ? 1 : seated;
-            sleeves[0].Join(transform.TransformDirection(Vector3.Lerp(new Vector3(1,-.85f,-.35f),
-                new Vector3(1.21f,-1,-1.13f),carry)),bias);
-            sleeves[1].Join(transform.TransformDirection(Vector3.Lerp(new Vector3(-.18f,-1,-.23f),
-                new Vector3(-.36f,-1,-.93f),carry)),bias);
+            if(sleeves[0].active)
+                sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
+                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),bias);
+            if(sleeves[1].active)
+                sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
+                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias);
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching) FreeArm(true);
             if(Gear.Reaching || Gear.DrawingBlade || working) FreeArm(false);

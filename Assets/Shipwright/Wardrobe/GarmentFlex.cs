@@ -61,11 +61,10 @@ public sealed class GarmentFlex : MonoBehaviour {
             refresh=true;
         }
         for(int side=0;side<2;side++){
-            var j=bends.Joints[side*6];
             var rotation=bends.Hip(side);
             if(!refresh && rotation.Equals(previous[side]))continue;
             previous[side]=rotation;
-            float angle=Quaternion.Angle(j.SourceBind,rotation);
+            float angle=Quaternion.Angle(bends.HipBind(side),rotation);
             // Only the two endpoints of the current interval can contribute.
             // Still visit every old channel to release it on a large step.
             int upper=1;
