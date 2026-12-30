@@ -549,6 +549,11 @@ namespace PirateGame.Shipwright
             bool working=Mallet && Mallet.gameObject.activeSelf;
             if(working || workDeck || Gear.DrawingBlade) CancelPistol();
             PreparePistolPose();
+            if(Motion)
+            {
+                Motion.DrawSteel();
+                if(Motion.DrawingSteel) FreeArm(true);
+            }
             // Release a previous grip before the free gait animates each digit.
             // Doing it afterwards overwrites the first free frame with a stiff hand.
             foreach(var sleeve in sleeves)
@@ -591,7 +596,7 @@ namespace PirateGame.Shipwright
             if(seated>0 && gun) FitStock();
             Gear.Pose(free && (authored ? Motion.FreeCarry : Gait.Active),clothes.Worn.ContainsKey("Coat"),
                 authored ? Motion.Crouch : Gait.Crouch,sling && sling.Capacity>0,
-                MovingPistol ? 1-transfer : -1,authored && Motion.TakingBottle && free);
+                MovingPistol ? 1-transfer : -1,authored && (Motion.TakingBottle || Motion.BeltTransfer) && free);
             if(MovingPistol)
             {
                 FitPistol();
@@ -649,7 +654,9 @@ namespace PirateGame.Shipwright
                 workDeck=null;
             }
             bool temporaryRight=false,temporaryLeft=false;
-            if(authored && Motion.Take(true,sleeves[0].hand,out var rightHold))
+            if(authored && Motion.DrawingSteel) Motion.PassGuard();
+            if(authored && Motion.Take(true,sleeves[0].hand,out var rightHold,
+                Gear.Reaching && sleeves[0].active && Motion.BeltTransfer ? sleeves[0].hold : null))
             {
                 JoinWeapon(true,rightHold);
                 temporaryRight=true;

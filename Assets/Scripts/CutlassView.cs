@@ -26,6 +26,11 @@ namespace PirateGame
 
         void CutlassPose(float pitch,float settle,float lift,float remaining,bool backhand,bool secondPair,float parry)
         {
+            if(!firstPerson && sailor.Wardrobe.Motion && sailor.Wardrobe.Gear.Kit.BladeDrawn)
+            {
+                lift=0;
+                sailor.Wardrobe.Motion.OfferBlade(root);
+            }
             float sample=DeckSession.CutSeconds-remaining;
             if(remaining<=0 || sample<lastCutSample || lastCutSample>=DeckSession.CutSeconds)
                 cutAge=sample;

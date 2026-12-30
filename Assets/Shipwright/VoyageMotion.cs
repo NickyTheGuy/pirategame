@@ -118,7 +118,7 @@ namespace PirateGame.Shipwright
         // The undecided sailor still cradles the long arm at rest, as in the
         // original strapped kit. A stop or a turn is not a request to sling it.
         internal bool FreeCarry=>action is TaskAtSea.Walk or TaskAtSea.Ready &&
-            drawnOn!=requested && Id is not (38 or 39 or >=58 and <=70 or LiftChest or CarryChest or StowChest);
+            drawnOn!=requested && !DrawingSteel && Id is not (38 or 39 or >=58 and <=70 or LiftChest or CarryChest or StowChest);
         internal int Footwork=>feetId;
         internal int LastSample {get; private set;}=-1;
 
@@ -288,6 +288,7 @@ namespace PirateGame.Shipwright
             {
                 if(id is 68 or 69) Attend();
                 if(id is 60 or 61) BraceBody();
+                if(id==17) AcrossBelt();
                 Detail();
                 Reactions();
             }

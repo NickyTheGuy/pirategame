@@ -26,6 +26,7 @@ namespace PirateGame.Shipwright
         internal float Unslung=>carry;
         internal Transform Stock => rifle.prop.transform;
         internal Transform Belt => holster;
+        internal Transform Sheath => scabbard;
         internal Transform BeltPistol => pistol.prop.transform;
         internal float CarryWeight { get; private set; }
         const float LowerSeconds=.65f;

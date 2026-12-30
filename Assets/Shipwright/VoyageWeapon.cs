@@ -147,6 +147,11 @@ namespace PirateGame.Shipwright
                 if(contact.Defending) u=Mathf.Lerp(u,.5f,contact.Weight);
                 return WithStep(23,true);
             }
+            if(DrawingSteel)
+            {
+                u=leavingLeather ? bare*.5f : 1-bare*.5f;
+                return WithStep(17,true);
+            }
             if(action==TaskAtSea.Rise || action==TaskAtSea.Kneel)
             {
                 u=action==TaskAtSea.Rise ? .65f+.35f*(1-knee) :
