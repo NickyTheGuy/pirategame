@@ -110,7 +110,7 @@ namespace PirateGame.Shipwright
                 var point=new Vector3(.294f,1.12f+.22f*lift,.365f-.054f*lift);
                 var angle=Quaternion.Euler(-39+20*lift,-12-52*lift,-17-26*lift);
                 var turn=new Vector3(5,-13,0);
-                if(task is TaskAtSea.Ready or TaskAtSea.Walk)
+                if(task is TaskAtSea.Ready or TaskAtSea.Walk || idlePose.Inspect>0)
                 {
                     point+=new Vector3(-.092f,.17f,-.04f)*idlePose.Inspect;
                     angle*=Quaternion.Euler(-17*idlePose.Inspect,-12*idlePose.Inspect,30*idlePose.Roll);
@@ -156,15 +156,17 @@ namespace PirateGame.Shipwright
             }
             if(!musket)
             {
-                float aim=task is TaskAtSea.Aim or TaskAtSea.Kneel or TaskAtSea.Rise ? shoulder : 0;
+                float aim=shoulder;
                 float drop=kneel*Boarding.KneeDrop;
-                var angle=Quaternion.Euler(Mathf.Lerp(21,-elevation,aim)-kick.rise*18,Mathf.Lerp(-11,0,aim)+kick.roll*3,kick.roll*7);
-                var point=new Vector3(.206f,1.213f+aim*.136f-drop,0)+angle*Vector3.forward*(.363f+.135f*aim-.066f*kick.slide);
-                if(task is TaskAtSea.Ready or TaskAtSea.Walk)
+                var angle=Quaternion.Euler(Mathf.Lerp(46,-elevation,aim)-kick.rise*18,Mathf.Lerp(-9,0,aim)+kick.roll*3,kick.roll*7);
+                var point=Vector3.Lerp(new Vector3(.295f,.932f,.236f),
+                    new Vector3(.218f,1.34f,0)+angle*Vector3.forward*(.579f-.066f*kick.slide-.046f*kick.rise),aim)-Vector3.up*drop;
+                if(idlePose.Inspect>0)
                 {
-                    point+=new Vector3(-.059f,.163f,.032f)*idlePose.Inspect;
-                    angle=Quaternion.Euler(-17*idlePose.Inspect,-38*idlePose.Inspect,0)*angle*
-                        Quaternion.Euler(0,0,32*idlePose.Roll);
+                    float inspect=(1-aim)*idlePose.Inspect;
+                    point+=new Vector3(-.136f,.32f,.13f)*inspect;
+                    angle=Quaternion.Euler(-54*inspect,-34*inspect,0)*angle*
+                        Quaternion.Euler(0,0,28*idlePose.Roll*(1-aim));
                 }
                 stock.SetLocalPositionAndRotation(Vector3.Lerp(belt-Vector3.up*drop,point,raise),
                     Quaternion.Slerp(low,angle,raise));
@@ -176,12 +178,13 @@ namespace PirateGame.Shipwright
 
         // Sample the final frame after body recoil. Keep fingers and sleeves on
         // the same rig for swords, axes and guns, including the handover frame.
-        void SeatWatchHands()
+        void SeatWatchHands(float elevation,float kick)
         {
             if(!uniform.Held) return;
             if(!edge)
             {
-                firearm.HoldWatch(ReloadPhase,shortGrip*.095f);
+                firearm.HoldWatch(ReloadPhase,shortGrip*.095f-.04f*port-
+                    (.11f+.083f*Mathf.Clamp01(Mathf.Abs(elevation)/32))*shoulder,shoulder*(1-.38f*kick));
                 return;
             }
             var form=uniform.Held.family switch {

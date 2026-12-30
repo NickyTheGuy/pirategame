@@ -10,6 +10,7 @@ The requested changes are a livelier watch, more natural backs and wrists and a 
 | --- | --- |
 | [Gun drill on USS Constitution, 1m03s](https://www.youtube.com/watch?v=mQSBxQiLSyQ&t=63s) | The overhead view shows long tools beside the gun. At 1m45s the crew bend their knees and use their hips to take the strain. |
 | [Naval boarding cutlass drills, 8s](https://www.youtube.com/watch?v=5tq3cDDZ4FI&t=8s) | The guard changes through the shoulder and elbow over staggered feet. |
+| [Wardens of the Tor, practice boarding axe and sword, 12s](https://www.youtube.com/watch?v=s268mqtDVYQ&t=12s) | The axe head leads a nearly straight forearm in guard. By 20s both arms have dropped and the feet are carrying the weight back. |
 | [History Hit, Brown Bess, 1m29s](https://www.youtube.com/watch?v=Ho-QCmnNMl8&t=89s) | The trigger elbow comes out and the support arm comes underneath the long gun. |
 | [National Firearms Museum, Queen Anne flintlock, 2m24s](https://www.youtube.com/watch?v=vYUuZ4I65Bs&t=144s) | The presenter looks down and turns the pistol with elbows close to the body. See also 3m51s. |
 | [Holdfast, musket warfare, 8m19s](https://www.youtube.com/watch?v=I1fDUD8qU4g&t=499s) | The upright carry reads well from a distance. |
@@ -25,3 +26,9 @@ Each sailor has a staggered sequence of short looks and longer pauses. A glance 
 Each gun carries a single rammer in chocks attached to the side of its carriage. Watch from the side as the gun runs back. The loader bends at the knees, clears the shot, steps to the chocks, grips the staff, lifts it clear, gives two tamps, returns it and pushes the carriage out. The time to reload is unchanged. The existing shared loading path now puts the sailor's feet beside the staff. The staff is a visual part of the gun, with no item to equip or lose.
 
 Try a gun yourself and have a hire serve it next. Try stand-by mid-stroke. An interrupted staff draws clear and settles back into its chocks even if the loader has left. On a ship with many gunports, follow the same port through a change of target. Each port retains its own staff even when several ports share a firing channel.
+
+## Pistols and muskets
+
+Watch the trigger elbow as the stock reaches the cheek. The support elbow should move underneath the fore-end. The pistol arm leads from the shoulder and settles back down after aiming. During a reload, the hand can pivot at the lock and roll around the ramrod. The elbow follows the palm, with the collar lifting for the highest reaches. The existing finger poses and the first-person camera are unchanged.
+
+For a repeatable check run `-solo -classicPatrol -watchFit` and `-solo -classicPatrol -reloadFit`. These check the visible forearm against the line from the wrist to the middle knuckle, sleeve twist and contact with the gun and rod.

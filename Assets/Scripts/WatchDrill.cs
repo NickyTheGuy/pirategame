@@ -42,6 +42,7 @@ namespace PirateGame
             }
             int frames=0;
             float worst=0;
+            float bend=0,twist=0;
             using var mix=film && HasFlag("-soundCheck") ? new CannonPlaytest.Mix("Deck") : null;
             for(int take=0;!audit || take<2;take++)
             {
@@ -93,6 +94,13 @@ namespace PirateGame
                     {
                         Verify(mate.Wardrobe.Joined(true) && enemy.Wardrobe.Joined(true),"both weapon hands");
                         Verify(remaining<=0 || mate.Wardrobe.Joined(false),"hire has both wrists");
+                        if(t>.2f)
+                        {
+                            mate.Wardrobe.MeasureWrist(true,ref bend,ref twist);
+                            mate.Wardrobe.MeasureWrist(false,ref bend,ref twist);
+                            enemy.Wardrobe.MeasureWrist(true,ref bend,ref twist);
+                            enemy.Wardrobe.MeasureWrist(false,ref bend,ref twist);
+                        }
                         if(friend.CheckGrip(out float distance,out _,out _)) worst=Mathf.Max(worst,distance);
                         if(enemy.ReloadPhase>=ReloadBeat.Draw && enemy.ReloadPhase<=ReloadBeat.Stowed)
                             worst=Mathf.Max(worst,enemy.RodGap);
@@ -106,6 +114,8 @@ namespace PirateGame
                 friend.Draw(Item.Empty,false,0,0,0,Sea,false);
             }
             Verify(worst<.003f,"crew rod contact");
+            Debug.Log($"PG-Test reload wrist bend {bend:F1} degrees, twist {twist:F1} degrees");
+            Verify(bend<50 && twist<40,"crew wrist alignment during reload");
             Debug.Log($"PG-Test crew reload passed {frames} frames, rod {worst*1000:F2} mm");
             Application.Quit();
         }
@@ -132,6 +142,7 @@ namespace PirateGame
             float t=0,orbit=0,zoom=1,peak=0,worstRod=0;
             bool paused=false;
             int samples=0,rods=0;
+            float bend=0,twist=0;
             for(int i=0;i<4;i++)
             {
                 var m=models[i]=new PirateModel(PirateModel.British(roles[i]),transform,i,duty:roles[i]);
@@ -247,6 +258,11 @@ namespace PirateGame
                     {
                         var cock=m.Kit.Held.transform.Find("Cock").localRotation;
                         if(t>1.35f && t<1.96f) Verify(m.TriggerGap<.002f,"hand on authored trigger wrist");
+                        if(t>1.35f && t<17.74f)
+                        {
+                            m.Wardrobe.MeasureWrist(true,ref bend,ref twist);
+                            m.Wardrobe.MeasureWrist(false,ref bend,ref twist);
+                        }
                         if(t<.2f){readyLocks[i]=cock;touched[i]=false;}
                         if(Quaternion.Angle(readyLocks[i],cock)>15) touched[i]=true;
                         if(t>22.2f) Verify(touched[i] && Quaternion.Angle(readyLocks[i],cock)<1,"fired and reset the lock");
@@ -276,6 +292,8 @@ namespace PirateGame
                     sample++;
                 }
             }
+            Debug.Log($"PG-Test watch firearm wrist bend {bend:F1} degrees, twist {twist:F1} degrees");
+            Verify(bend<50 && twist<40,"watch firearm wrist alignment");
             Debug.Log($"PG-Test watch passed {samples} actor poses, {rods} tool contacts, wrist {peak*1000:F3} mm, rod {worstRod*1000:F3} mm");
             Application.Quit();
         }

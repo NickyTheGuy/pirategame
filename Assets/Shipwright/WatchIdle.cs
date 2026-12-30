@@ -91,12 +91,12 @@ namespace PirateGame.Shipwright
         // A short stop on the Jackal lasts about two seconds. On a longer
         // watch, leave varying amounts of quiet between distinct gestures.
         void AtEase(bool ready,float time,float dt,Item weapon,PatrolRange range,int ship,
-            bool walking=false,bool atGun=false)
+            bool easeOut=false,bool atGun=false)
         {
             if(!ready)
             {
                 quiet=span=0;
-                if(walking) idlePose.Settle(Mathf.Exp(-10*dt));
+                if(easeOut) idlePose.Settle(Mathf.Exp(-10*dt));
                 else idlePose=default;
                 return;
             }

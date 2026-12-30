@@ -315,7 +315,7 @@ namespace PirateGame
             else
             {
                 root.localRotation=Quaternion.Euler(pitch-10+lift*54-kick.rise*18,-7+3*kick.roll,7*kick.roll);
-                root.localPosition=new Vector3(.31f,1.29f,0)+root.localRotation*Vector3.forward*(.54f-.065f*kick.slide);
+                root.localPosition=new Vector3(.31f,1.29f,0)+root.localRotation*Vector3.forward*(.531f-.065f*kick.slide-.038f*kick.rise);
             }
 
             if(!firstPerson) root.localPosition-=Vector3.up*sailor.Lowered;
@@ -379,6 +379,8 @@ namespace PirateGame
                 }
                 sailor.AimPlayer(longArm,pitch,cycle,seat,kick);
                 Sleeves(longArm,cycle,pull);
+                sailor.Wardrobe.Sight(root,longArm,(longArm ? seat : (1-lift)*(1-LoadingWeight(cycle)))*
+                    (1-.34f*kick.rise));
                 if(seat>0) sailor.Wardrobe.SeatMusket(root,seat);
             }
         }
@@ -481,6 +483,13 @@ namespace PirateGame
             sailor.WeaponArm(true,rightHold);
             if(longArm || cycle>0) sailor.WeaponArm(false,leftHold);
             else sailor.FreeArm(false);
+            if(cycle>0) FitTool(longArm,cycle);
+        }
+
+        void FitTool(bool longArm,float phase)
+        {
+            sailor.Wardrobe.LoadingTool(longArm,phase,handPivot.TransformPoint(toolCentre),
+                handPivot.TransformDirection(Quaternion.Inverse(Upright(longArm))*Vector3.up));
         }
 
         internal void Dispose()
