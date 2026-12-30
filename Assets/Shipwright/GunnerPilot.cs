@@ -408,7 +408,30 @@ namespace PirateGame.Shipwright
                 var angle=wrist.rotation;
                 var arm=b-a;
                 var fore=hand-b;
-                var goal=hand+Vector3.ClampMagnitude(shift,.069f)-a;
+                // Keep the keyed warning and hand socket. A higher landing
+                // can ask for a steeper cut after a defender steps up. Roll
+                // the edge about the fingers before moving the whole arm.
+                if(shift.sqrMagnitude>.0001f && Vector3.Dot(relative,span)>.021f)
+                {
+                    var before=wrist.localRotation;
+                    wrist.localRotation*=Toward(wrist,14);
+                    Seat();
+                    if(owner.Contact.Gap(heel,tip)>=shift.magnitude)
+                    {
+                        wrist.localRotation=before;
+                        Seat();
+                    }
+                    else
+                    {
+                        handOffset=Quaternion.Inverse(baseHand)*wrist.localRotation;
+                        span=tip.position-heel.position;
+                        relative=owner.Contact.Point-heel.position;
+                        shift=relative-span*Mathf.Clamp01(Vector3.Dot(relative,span)/Mathf.Max(.00001f,span.sqrMagnitude));
+                        if(shift.sqrMagnitude<.004f*.004f) return;
+                        angle=wrist.rotation;
+                    }
+                }
+                var goal=hand+Vector3.ClampMagnitude(shift,.092f)-a;
                 var line=goal.normalized;
                 float d=Mathf.Clamp(goal.magnitude,Mathf.Abs(arm.magnitude-fore.magnitude)+.002f,
                     arm.magnitude+fore.magnitude-.0001f);
@@ -423,9 +446,9 @@ namespace PirateGame.Shipwright
                 elbow.rotation=Quaternion.FromToRotation(wrist.position-elbow.position,line*d-bend)*elbow.rotation;
                 wrist.rotation=angle;
                 Seat();
-                if(Quaternion.Angle(shoulder,upper.localRotation)>19 ||
-                    Quaternion.Angle(forearm,elbow.localRotation)>29 ||
-                    Quaternion.Angle(grip,wrist.localRotation)>22 ||
+                if(Quaternion.Angle(shoulder,upper.localRotation)>24 ||
+                    Quaternion.Angle(forearm,elbow.localRotation)>42 ||
+                    Quaternion.Angle(grip,wrist.localRotation)>26 ||
                     owner.Contact.Gap(heel,tip)>=shift.magnitude)
                 {
                     upper.localRotation=shoulder;

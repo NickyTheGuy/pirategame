@@ -150,10 +150,26 @@ namespace PirateGame
             return distance>.01f && !Range.ClearDeckShot(fight.Ship,a,v/distance,distance);
         }
 
+        // Ranges are measured along the attack, not between decks. A
+        // crouching jab can reach down a step. An uphill guard must raise
+        // the point or move before it can present the same threat.
+        static bool InHeight(TaskAtSea action,float rise)
+        {
+            return action switch
+            {
+                TaskAtSea.LowThrust=>rise>=-.91f && rise<=.43f,
+                TaskAtSea.Thrust=>rise>=-.75f && rise<=.86f,
+                TaskAtSea.ButtStrike=>Mathf.Abs(rise)<=.55f,
+                TaskAtSea.Chop=>rise>=-.86f && rise<=.69f,
+                _=>Mathf.Abs(rise)<=.69f
+            };
+        }
+
         // A moving ally can enter after commitment. Let the attack cost
         // its normal recovery and miss, without redirecting its damage.
         bool OpenContact(int slot,bool guard,Vector3 feet,Vector3 foe,TaskAtSea action)
         {
+            if(!InHeight(action,foe.y-feet.y)) return false;
             var line=Vector3.ProjectOnPlane(foe-feet,Vector3.up).normalized;
             var a=feet+Vector3.up*1.23f+line*.11f;
             var b=foe+ContactPlace(action,foe-feet);
@@ -199,6 +215,31 @@ namespace PirateGame
             internal float started;
             internal TaskAtSea stroke;
             internal bool committed;
+
+            // A hand reaching away from the body can be well outside
+            // the capsule. Honour its space for the instant the two
+            // weapons actually pass one another.
+            internal bool AcrossHands(Vector3 start,Vector3 end,float time)
+            {
+                float age=time-started;
+                if(!committed || age<0 || age>at[^1]+.052f || (start-origin).sqrMagnitude>8.41f)
+                    return false;
+                int k=0;
+                while(k<at.Length-1 && at[k]<age) k++;
+                float t=k==0 ? 0 : Mathf.InverseLerp(at[k-1],at[k],age);
+                var a=k==0 ? baseAt[k] : Vector3.Lerp(baseAt[k-1],baseAt[k],t);
+                var b=k==0 ? tipAt[k] : Vector3.Lerp(tipAt[k-1],tipAt[k],t);
+                var line=end-start;
+                float inv=1/Mathf.Max(.00001f,line.sqrMagnitude);
+                bool Crosses(Vector3 p)
+                {
+                    float u=Mathf.Clamp01(Vector3.Dot(p-start,line)*inv);
+                    return (p-start-u*line).sqrMagnitude<.114f*.114f;
+                }
+                var along=(b-a).normalized;
+                return Cutting(stroke) ? Crosses(a-.073f*along) :
+                    Crosses(a+.36f*along) || Crosses(a+.661f*along);
+            }
 
             internal bool Closing(Vector3 from,Vector3 to,float now)
             {
@@ -269,6 +310,7 @@ namespace PirateGame
         // the portion of the recovery where the edge still crosses a flank.
         bool StrokeClear(int slot,bool guard,Vector3 here,Vector3 target,TaskAtSea task,int take)
         {
+            if(!InHeight(task,target.y-here.y)) return false;
             var forward=Vector3.ProjectOnPlane(target-here,Vector3.up);
             if(forward.sqrMagnitude<.01f) return false;
             float hit=ContactTime(task);
@@ -337,6 +379,10 @@ namespace PirateGame
                     n>0 && (SweepsAlly(slot,guard,prior,tip) || TimberInWay(prior,tip))) return false;
                 if(room!=null)
                 {
+                    float contact=AuthorityFrame.Time+t;
+                    for(int j=0;j<rooms.Length;j++)
+                        if(j!=slot && rooms[j]!=null && rooms[j].AcrossHands(start,tip,contact))
+                            return false;
                     room.at[n]=t;
                     room.baseAt[n]=start;
                     room.tipAt[n]=tip;
