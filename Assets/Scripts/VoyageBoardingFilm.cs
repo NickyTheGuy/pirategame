@@ -244,6 +244,11 @@ namespace PirateGame
         // The ordinary crew decide who fights and who follows down the stairs.
         IEnumerator FilmFooting(FilmFrames shoot)
         {
+            var args=Environment.GetCommandLineArgs();
+            int option=Array.IndexOf(args,"-voyageTumble");
+            int tumble=0,downed=-1;
+            if(option>=0 && (option+1>=args.Length || !int.TryParse(args[option+1],out tumble) ||
+                tumble<1 || tumble>2)) throw new ArgumentException("Expected -voyageTumble 1 (forward) or 2 (backward)");
             var plan=fight.Plan;
             Verify(plan!=null,"patrol with open hatch");
             filmFlight=Array.Find(plan.stairs,s=>s.top==0 && s.bottom<0 && s.start<0);
@@ -260,6 +265,24 @@ namespace PirateGame
             var run=new int[Watch.Poses.Length];
             var enter=new Vector3[run.Length];
             var last=new Vector3[run.Length];
+            // Stage only the optional paired fall. Normal Footing starts
+            // every follower at its real post and still checks the full walk.
+            const int subject=13;
+            if(tumble!=0)
+            {
+                var start=Vector3.Lerp(filmFlight.Rim,filmFlight.Foot,.45f);
+                var post=crossing.Here(start);
+                Verify(plan.Floor(start,out float y) && Mathf.Abs(y-start.y)<.002f &&
+                    !Blocked(CrewWatch.Id(subject),post,post),"free stair centre on the physical flight");
+                var actor=Watch.Poses[subject];
+                Verify(actor.Recruit!=0 && !actor.Health.Disabled,"active subject for the staged fall");
+                actor.Feet=post;
+                actor.Facing=Bearing(crossing.Here(filmFlight.Foot)-post);
+                actor.Action=TaskAtSea.Walk;
+                Watch.Poses[subject]=actor;
+                advance[subject]=1;
+                Debug.Log($"PG-Test staged footing C{subject} start {start:F4}, heading {actor.Facing:F2}");
+            }
             float best=0;
             int slot=-1,reached=-1,frame=-1;
             Debug.Log($"PG-Test footing at {stand}, flight {filmFlight.Rim} to {filmFlight.Foot}");
@@ -270,7 +293,24 @@ namespace PirateGame
                 mate.LastInput=Time.time;
                 mate.Input=new Command{Yaw=Bearing(crossing.Here(low)-mate.Pose.Feet),Buttons=GuardButton};
                 FilmLook(crossing.Here(filmFlight.Rim)+Vector3.up*.8f);
-                for(int i=0;i<run.Length;i++)
+                if(tumble!=0 && f==8)
+                {
+                    // Leave the ordinary boarding duty in control between
+                    // setup and contact. Never alter the falling animation.
+                    ref var actor=ref Watch.Poses[subject];
+                    var at=crossing.There(actor.Feet);
+                    Verify(!actor.Health.Disabled && Mathf.Abs(at.x-filmFlight.x)<=.302f &&
+                        Mathf.Abs(filmFlight.Height(at.z)-at.y)<.10f && at.y<-.70f && at.y> -1.55f,
+                        $"staged impact over the middle boards {at:F4}");
+                    reached=f;
+                    downed=subject;
+                    int hp=actor.Health.HP;
+                    var travel=Quaternion.Euler(0,actor.Facing,0)*(tumble==1 ? Vector3.forward : Vector3.back);
+                    WoundBoarder(CrewWatch.Id(subject),CharacterHealth.Maximum,travel);
+                    Debug.Log($"PG-Test staged tumble {tumble} f{f} C{subject} recruit {actor.Recruit} feet {at:F4} heading {actor.Facing:F2} travel {actor.Health.Travel:F4} HP {hp} to {actor.Health.HP}");
+                    Verify(actor.Health.Dead && Vector3.Dot(actor.Health.Travel,travel)>.999f,"staged tumble retained damage and travel");
+                }
+                for(int i=0;tumble==0 && i<run.Length;i++)
                 {
                     ref var hire=ref Watch.Poses[i];
                     if(hire.Recruit==0 || hire.Health.Disabled || !crossing.Away(hire.Feet))
@@ -293,10 +333,27 @@ namespace PirateGame
                         Debug.Log($"PG-Test footing C{i} {f-run[i]+1} to {f}, {enter[i]} to {local}");
                     }
                 }
+#if !PG_TEST_PRE_VOYAGE
+                int since=f-reached;
+                if(downed>=0 && (since is 15 or 30 or 45 or 60 or 84 or 120 or 210))
+                {
+                    var body=displayHands?.Body(downed);
+                    if(body!=null)
+                    {
+                        body.FilmBody(out var hip,out _,out var head,out _,out _);
+                        var key=body.Wardrobe?.Motion?.Id ?? 0;
+                        Debug.Log($"PG-Test tumble {tumble} f{f} +{since} C{downed} V{key} hip {crossing.There(hip):F4} head {crossing.There(head):F4}");
+                    }
+                }
+#endif
             },0,()=>!fight.Bridged || reached>=0 && frame>=reached+282 ||
                 (fight.Stage==Phase.Victory || fight.Stage==Phase.Defeat) && fight.Clock>2);
-            Debug.Log($"PG-Test footing C{slot} descended {best:F4} m, at {reached}, last {frame}, stage {fight.Stage}");
-            Verify(reached>=0 && best>1,"a follower descended at least a metre along the aft flight");
+            if(tumble!=0) Verify(downed>=0 && frame>=reached+84,"staged fall and landing observed");
+            else
+            {
+                Debug.Log($"PG-Test footing C{slot} descended {best:F4} m, at {reached}, last {frame}, stage {fight.Stage}");
+                Verify(reached>=0 && best>1,"a follower descended at least a metre along the aft flight");
+            }
         }
 
         int filmLane,filmLeg,filmParries;
