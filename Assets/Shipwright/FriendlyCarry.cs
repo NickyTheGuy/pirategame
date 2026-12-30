@@ -21,7 +21,8 @@ namespace PirateGame.Shipwright
         readonly Slot pistol=new(),sword=new(),rifle=new();
         Transform scabbard,holster,sling;
         float carry=-1;
-        internal bool Reaching => AtRest && carry>0;
+        internal bool Reaching => (AtRest || hanging) && carry>0;
+        bool hanging;
         internal float Unslung=>carry;
         internal Transform Stock => rifle.prop.transform;
         internal Transform Belt => holster;
@@ -98,7 +99,7 @@ namespace PirateGame.Shipwright
 
         // Keep the sword behind the thigh when the knee comes up. The pistol
         // rides on the opposite hip, clear of the lowest bandolier case.
-        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1)
+        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1,bool pocket=false)
         {
             var belt=hips.rotation*beltBind;
             float width=coat ? .254f : .219f;
@@ -115,6 +116,7 @@ namespace PirateGame.Shipwright
                 if(Blade && !DrawingBlade && !LostGrip) Blade.SetPositionAndRotation(scabbard.position,scabbard.rotation);
             }
             AtRest=rifle.prop && !Kit.Busy && free && !DrawingBlade;
+            hanging=rifle.prop && !AtRest && pocket && carry>0 && !DrawingBlade;
             if(!AtRest) lowering=0;
             CarryWeight=0;
             if(!rifle.prop) return;

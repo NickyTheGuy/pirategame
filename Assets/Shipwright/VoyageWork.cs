@@ -109,6 +109,51 @@ namespace PirateGame.Shipwright
         Pose lastRum;
         int pouring=-1;
         float retrieveRum;
+        int offering=-1;
+        float cork;
+        Pose carried;
+        internal bool TakingBottle=>offering==serial && cork<1;
+        Vector3 Pouch=>root.position+root.rotation*new Vector3(-.294f,.898f-.33f*duck,.142f);
+        Quaternion CorkUp=>root.rotation*Quaternion.Euler(6,-18,-11);
+
+        internal bool TakeBottle(float t,ref Vector3 point,ref Quaternion turn)
+        {
+            if(offering<serial-1) cork=0;
+            if(offering!=serial) cork=Mathf.Min(1,cork+dt/.425f);
+            offering=serial;
+            RecoverBottle(t,ref point,ref turn);
+            // The support hand lets go of the rifle, drops to the pouch
+            // and takes the neck of the bottle before lifting it clear.
+            float lift=Ramp(.59f,1,cork);
+            point=Vector3.Lerp(Pouch,point,lift)+root.right*(-.043f*4*lift*(1-lift));
+            turn=Quaternion.Slerp(CorkUp,turn,lift);
+            carried=new Pose(root.InverseTransformPoint(point),Quaternion.Inverse(root.rotation)*turn);
+            float reach=Ramp(.207f,.59f,cork);
+            Grip(false,HandHold.Wrapped(point,turn,false,HandShape.Rum),reach);
+            return reach>=.92f;
+        }
+
+        internal bool PocketBottle(RumBottle bottle)
+        {
+            if(cork<=0 || offering<serial-1 || health.Disabled || workStamp==serial ||
+                drawnOn==requested && Stack.IsWeapon(held))
+            {
+                cork=0;
+                return false;
+            }
+            if(offering==serial) return true;
+            offering=serial;
+            cork=Mathf.MoveTowards(cork,0,dt/.37f);
+            float u=Ramp(.224f,1,cork);
+            var point=Vector3.Lerp(Pouch,root.TransformPoint(carried.position),u);
+            point-=root.right*(.046f*4*u*(1-u));
+            var turn=Quaternion.Slerp(CorkUp,root.rotation*carried.rotation,u);
+            Grip(false,HandHold.Wrapped(point,turn,false,HandShape.Rum),Ramp(0,.224f,cork));
+            if(cork<=0) return false;
+            bottle.Show(point,turn,default,root.rotation,0);
+            return true;
+        }
+
         internal void RecoverBottle(float t,ref Vector3 point,ref Quaternion turn)
         {
             if(t>0)
@@ -154,7 +199,7 @@ namespace PirateGame.Shipwright
             Grip(right,grip,weight);
         }
 
-        internal bool Take(bool right,Transform wrist,out HandHold hold)
+        internal bool Take(bool right,Transform wrist,out HandHold hold,HandHold? previous=null)
         {
             var touch=right ? starboardHand : portHand;
             hold=touch.hold;
@@ -173,9 +218,13 @@ namespace PirateGame.Shipwright
             }
             if(amount<1)
             {
-                hold.wrist=Vector3.Lerp(wrist.position,hold.wrist,amount);
-                hold.turn=Quaternion.Slerp(wrist.rotation,hold.turn,amount);
+                // During a hand-off follow the actual grip that is being
+                // released until its pressure has completely faded out.
+                hold.wrist=Vector3.Lerp(previous?.wrist ?? wrist.position,hold.wrist,amount);
+                hold.turn=Quaternion.Slerp(previous?.turn ?? wrist.rotation,hold.turn,amount);
                 hold.open=Mathf.Lerp(1,hold.open,amount);
+                if(Id is 60 or 61 or 62 or 63 && workStamp==serial)
+                    tools?.CarryTool(right,touch.hold,hold);
             }
             return true;
         }

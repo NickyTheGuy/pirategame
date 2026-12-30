@@ -202,7 +202,8 @@ namespace PirateGame.Gunnery
             // Wait a half-step off the centreline with room behind the
             // breech. The first recoil then needs one short backward step.
             float ready=1-Ease(.04f,.56f)+Ease(7.69f,8);
-            p+=ready*(right*(Side*.199f)-forward*.253f);
+            var waiting=right*(Side*.199f)-forward*.253f;
+            p+=ready*waiting;
             if(t<1)
             {
                 var bore=PushForward;
@@ -215,7 +216,7 @@ namespace PirateGame.Gunnery
             p+=forward*(Vector3.Dot(plant-p,forward)*Ease(5.93f,6.67f));
             p+=right*(Vector3.Dot(plant-p,right)*turnIn);
             p.y=Mathf.Lerp(post.y,Stance.y,Step);
-            p=Vector3.Lerp(p,post,home);
+            p=Vector3.Lerp(p,post+waiting,home);
             // Close the last handspan inside the running lines only after
             // passing the axle. Use the same foot position for clearance,
             // the visible watch and the server's hit and traffic checks.

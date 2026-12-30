@@ -173,6 +173,7 @@ namespace PirateGame.Shipwright
         internal void HideRum()
         {
             if(bottle==null || !bottle.Visible) return;
+            if(pirate && pirate.Motion && pirate.Motion.PocketBottle(bottle)) return;
             nearRum=default;
             bottle.Hide();
             SetGrip(bottleGrip,0);
@@ -315,9 +316,9 @@ namespace PirateGame.Shipwright
             if(!camera && pirate && pirate.Motion && pirate.Motion.Treat(t,face,yaw,lean))
             {
                 var neckTurn=angle*Quaternion.AngleAxis(-68*pour,Vector3.up);
-                pirate.Motion.RecoverBottle(t,ref grip,ref neckTurn);
-                pirate.Motion.Grip(false,HandHold.Wrapped(grip,neckTurn,false,HandShape.Rum),1);
-                bottle.Show(grip,neckTurn,target,yaw,t);
+                if(pirate.Motion.TakeBottle(t,ref grip,ref neckTurn))
+                    bottle.Show(grip,neckTurn,target,yaw,t);
+                else bottle.Hide();
             }
             else bottle.Show(ThrowHand,HandFrame(-1)*Quaternion.Inverse(mount),target,yaw,t);
             if(t>0) Slap(age,target,camera ? view : yaw*Quaternion.Euler(56,0,0),camera,lean);

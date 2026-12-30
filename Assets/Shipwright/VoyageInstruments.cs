@@ -8,8 +8,9 @@ namespace PirateGame.Shipwright
         // its radius stay fixed while the forearm comes under the fist.
         internal void SteerGrip(bool right,ref HandHold grip,float limit=57)
         {
-            var attach=HandShape.Load.turn;
-            var offset=HandShape.Load.wrist;
+            var shape=grip.shape ?? HandShape.Load;
+            var attach=shape.turn;
+            var offset=shape.wrist;
             if(!right) { offset.x=-offset.x; attach.y=-attach.y; attach.z=-attach.z; }
             var frame=grip.turn*Quaternion.Inverse(attach);
             var axis=frame*Vector3.up;
@@ -172,7 +173,7 @@ namespace PirateGame.Shipwright
                 var radial=Quaternion.AngleAxis(-angle-peg,Vector3.forward)*Vector3.up;
                 var contact=hub+radial*.565f-Vector3.forward*(.117f*lift);
                 float close=side<0 ? take : Ramp(.22f,1,atRim);
-                Wrap(side>0,contact,radial,Vector3.forward,close,.055f+.945f*lift);
+                Wrap(side>0,contact,radial,Vector3.forward,close,lift,HandShape.Spoke);
             }
         }
 
@@ -197,8 +198,8 @@ namespace PirateGame.Shipwright
             var tube=Quaternion.Slerp(root.rotation*Quaternion.Euler(22,-16,5),sight,lift);
             glass.SetPositionAndRotation(point,tube);
             var aim=tube*Vector3.forward;
-            Wrap(true,point,aim,tube*(-Vector3.right-Vector3.up*.9f),Ramp(0,.147f,glassLift));
-            Wrap(false,point+aim*.115f,aim,tube*Vector3.up,Ramp(.28f,.70f,glassLift),.13f);
+            Wrap(true,point,aim,tube*(-Vector3.right-Vector3.up*.9f),Ramp(0,.18f,glassLift),0,HandShape.Eyepiece);
+            Wrap(false,point+aim*.115f,aim,tube*Vector3.up,Ramp(.195f,.717f,glassLift),0,HandShape.Objective);
         }
     }
 }

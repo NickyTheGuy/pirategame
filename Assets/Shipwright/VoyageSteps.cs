@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
         int support,requestedSupport,receivedOn=-1;
         float surface;
         bool supported,plank,ladder;
-        float tread;
+        float tread,rungWeight;
         Vector3 previousFeet,direction=Vector3.forward,gravity;
         float bearing,yawRate,pivot,turnWait;
         float stepAge,travelled,stopAge,speed,step,dz,slope;
@@ -311,8 +311,8 @@ namespace PirateGame.Shipwright
             relative.x=Mathf.Lerp(relative.x,side,Mathf.Abs(forward.z));
             relative.y=height-offset+.002f;
             relative.z=z-.035f*forward.z-(inv*(turn*sole)).z*scale;
-            aim=Vector3.Lerp(aim,deck.position+deck.rotation*relative,Ramp(0,.85f,mix));
-            return p<=.5f;
+            aim=Vector3.Lerp(aim,deck.position+deck.rotation*relative,rungWeight);
+            return p<=.5f && rungWeight>=.999f;
         }
 
         float sink;
@@ -336,6 +336,10 @@ namespace PirateGame.Shipwright
             bool atGun=cannon.Side!=0 && id is 55 or 56 or 57 or LoadL or RamL or HeaveL;
             bool stairs=id is 10 or Down;
             bool onLadder=ladder && stairs;
+            // The lower landing and the ramp meet at an angle. A smoothed
+            // route can already be playing stairs before a rung is underfoot.
+            rungWeight=onLadder ? Mathf.MoveTowards(rungWeight,1,dt/.122f) : 0;
+            rungWeight=Mathf.Min(rungWeight,Ramp(0,.85f,mix));
             if(onLadder)
             {
                 // On descent the body is farther out over the noses than
@@ -343,7 +347,7 @@ namespace PirateGame.Shipwright
                 var local=Quaternion.Inverse(deck.rotation)*(root.position-deck.position);
                 float shift=1.9484f+(tread-1)*.10714f-local.z;
                 hips.position+=deck.rotation*Vector3.forward*
-                    (Mathf.Clamp(shift,-.04f,.175f)*Ramp(0,.85f,mix));
+                    (Mathf.Clamp(shift,-.04f,.175f)*rungWeight);
             }
             void Target(Foot leg,int flag)
             {
@@ -400,6 +404,15 @@ namespace PirateGame.Shipwright
                         ref target,ref turn,ref down,Vector3.ProjectOnPlane(start,up));
                 }
                 if(mix<.8f || flight) down=false;
+                if(stairs && !onLadder && support==0 && !flight)
+                {
+                    var local=Quaternion.Inverse(deck.rotation)*(target-deck.position);
+                    // On the clear planks beyond both landings, stop the
+                    // trailing foot at the deck even as the stride levels off.
+                    float deckY=previousFeet.y<DeckLayout.Hold+.08f ? DeckLayout.Hold : 0;
+                    if(Mathf.Abs(previousFeet.y-deckY)<.08f && !DeckLayout.Opening(local.x,local.z))
+                        target+=up*Mathf.Max(0,deckY+.0015f-Clearance(leg,target-deck.position,turn,scale,up));
+                }
                 if(!stairs && !flight)
                 {
                     float height=Clearance(leg,target-root.position,turn,scale,up);

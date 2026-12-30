@@ -591,7 +591,7 @@ namespace PirateGame.Shipwright
             if(seated>0 && gun) FitStock();
             Gear.Pose(free && (authored ? Motion.FreeCarry : Gait.Active),clothes.Worn.ContainsKey("Coat"),
                 authored ? Motion.Crouch : Gait.Crouch,sling && sling.Capacity>0,
-                MovingPistol ? 1-transfer : -1);
+                MovingPistol ? 1-transfer : -1,authored && Motion.TakingBottle && free);
             if(MovingPistol)
             {
                 FitPistol();
@@ -654,7 +654,8 @@ namespace PirateGame.Shipwright
                 JoinWeapon(true,rightHold);
                 temporaryRight=true;
             }
-            if(authored && Motion.Take(false,sleeves[1].hand,out var leftHold))
+            if(authored && Motion.Take(false,sleeves[1].hand,out var leftHold,
+                Gear.Reaching && sleeves[1].active && Motion.TakingBottle ? sleeves[1].hold : null))
             {
                 JoinWeapon(false,leftHold);
                 temporaryLeft=true;
@@ -688,8 +689,9 @@ namespace PirateGame.Shipwright
         internal Vector3 ShaftContact(bool right)
         {
             var arm=sleeves[right ? 0 : 1];
-            var offset=HandShape.Load.wrist;
-            var basis=HandShape.Load.turn;
+            var shape=arm.hold.shape ?? HandShape.Load;
+            var offset=shape.wrist;
+            var basis=shape.turn;
             if(!right) { offset.x=-offset.x; basis.y=-basis.y; basis.z=-basis.z; }
             return arm.hand.position-arm.hand.rotation*Quaternion.Inverse(basis)*offset;
         }
@@ -725,9 +727,9 @@ namespace PirateGame.Shipwright
             var point=workDeck.TransformPoint(loading.Handle(sign));
             float open=1-Mathf.InverseLerp(GunLoading.OpenHand,100,loading.Fingers(sign));
             point+=down*(.055f*open+.085f*(1-weight));
-            var grip=HandHold.Wrapped(point,facing,right);
+            var grip=HandHold.Wrapped(point,facing,right,arm.tool ? HandShape.Staff : HandShape.Load);
             if(arm.tool && cup<.1f) SteerGrip(right,ref grip,47*(1-open));
-            grip.open=Mathf.Lerp(.093f,.82f,open);
+            grip.open=Mathf.Lerp(arm.tool ? 0 : .093f,.82f,open);
             if(cup>0)
             {
                 var ball=workDeck.TransformPoint(loading.Ball);
@@ -750,6 +752,10 @@ namespace PirateGame.Shipwright
                     // Press the heel of the hand into the riser. The fingers
                     // lie across the timber, below the elbow of the low arm.
                     var normal=face*Vector3.forward;
+                    cheek-=normal*.0023f;
+                    // Preserve the spread thumb and pressure fingers of
+                    // this heave, including the mirror on the other cheek.
+                    grip.authored=Ramp(6.56f,6.78f)-Ramp(7.83f,7.96f);
                     var across=Vector3.ProjectOnPlane(cheek-arm.upper.position,normal);
                     var fingers=across-(face*Vector3.right)*(.145f*sign);
                     if(fingers.sqrMagnitude>.001f) palm=Quaternion.LookRotation(normal,fingers);
