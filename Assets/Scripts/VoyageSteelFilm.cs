@@ -40,6 +40,7 @@ namespace PirateGame
 
             void StartSteel(string[] args)
             {
+                wetCheck=HasFlag("-voyageFluid");
                 if(HasFlag("-voyageProps"))
                 {
                     cradle=new StreamWriter("PG-Test-cradle.csv");
@@ -191,10 +192,11 @@ namespace PirateGame
             void InspectSurface(int frame,string subject,PirateModel target)
             {
                 var tool=target.FilmWeapon;
+                bool water=subject=="C0" && WaterAt(frame,target);
                 target.Root.GetComponentsInChildren<Renderer>(false,parts);
                 foreach(var r in parts)
                 {
-                    if(!r.enabled || r.forceRenderingOff || tool && r.transform.IsChildOf(tool)) continue;
+                    if(!r.enabled || r.forceRenderingOff || !water && tool && r.transform.IsChildOf(tool)) continue;
                     Mesh mesh;
                     Matrix4x4 transform;
                     bool skin=r is SkinnedMeshRenderer;
@@ -227,6 +229,9 @@ namespace PirateGame
                         bounds.Encapsulate(p);
                     }
                     surfaces.WriteLine(XYZ(bounds.min)+XYZ(bounds.max));
+                    if(water && bounds.Intersects(wetBounds) &&
+                        mesh.name!="Spilling water" && mesh.name!="Bucket water")
+                        WetFaces(frame,skin ? "skin" : "prop",part,mesh,surfacePoints);
                     // An explicit C0 surface check at the Jackal gun can
                     // also compare the shoes and the bent knee with the
                     // trucks. Limit this to the requested exposure window.
@@ -235,7 +240,7 @@ namespace PirateGame
                         foreach(var w in windows)
                             if(w.name==subject && frame>=w.start && frame<=w.end)
                             {
-                                BootFaces(frame,part,mesh);
+                                BootFaces(frame,part,mesh,(SkinnedMeshRenderer)r);
                                 break;
                             }
                     // Save individual hits. Two hands enclosing the same tool
@@ -335,13 +340,47 @@ namespace PirateGame
             // Leave a margin for the slight vertical variation in the rim.
             const float TruckTop=.515f;
 
-            void BootFaces(int frame,string part,Mesh mesh)
+            // This is a single hired C0 on either broadside. Record each
+            // body's face-to-joint map once and the moving joints per frame.
+            // The nearest joint remains available for skins that have no
+            // readable source weights, independently of the weight labels.
+            StreamWriter wheelRig,wheelSkin;
+            SkinnedMeshRenderer wheelBody;
+            Transform[] wheelBones;
+            BoneWeight[] wheelWeights;
+            readonly HashSet<(int sub,int triangle)> wheelLabels=new();
+
+            void WheelJoints(int frame,SkinnedMeshRenderer source)
+            {
+                if(wheelRig==null)
+                {
+                    wheelRig=new StreamWriter("PG-Test-wheel-joints.csv");
+                    wheelRig.WriteLine("frame,id,bone,x,y,z");
+                    wheelSkin=new StreamWriter("PG-Test-wheel-skin.csv");
+                    wheelSkin.WriteLine("sub,triangle,v0,v1,v2,bone0,bone1,bone2");
+                    wheelBody=source;
+                    wheelBones=source.bones;
+                    if(source.sharedMesh.isReadable) wheelWeights=source.sharedMesh.boneWeights;
+                }
+                if(source!=wheelBody) return;
+                for(int i=0;i<wheelBones.Length;i++)
+                {
+                    var bone=wheelBones[i];
+                    if(bone) wheelRig.WriteLine($"{frame},{i},{bone.name.Replace(',',' ')}"+XYZ(bone.position));
+                }
+            }
+
+            int WheelRegion(int index)=>wheelWeights!=null && (uint)index<wheelWeights.Length &&
+                wheelWeights[index].weight0>0 ? wheelWeights[index].boneIndex0 : -1;
+
+            void BootFaces(int frame,string part,Mesh mesh,SkinnedMeshRenderer source)
             {
                 if(boots==null)
                 {
                     boots=new StreamWriter("PG-Test-boots.csv");
                     boots.WriteLine("frame,part,sub,triangle,aX,aY,aZ,bX,bY,bZ,cX,cY,cZ");
                 }
+                if(part=="Body") WheelJoints(frame,source);
                 for(int sub=0;sub<mesh.subMeshCount;sub++)
                 {
                     if(mesh.GetTopology(sub)!=MeshTopology.Triangles) continue;
@@ -351,14 +390,136 @@ namespace PirateGame
                         var a=surfacePoints[indices[i]];
                         var b=surfacePoints[indices[i+1]];
                         var c=surfacePoints[indices[i+2]];
-                        if(a.y<TruckTop || b.y<TruckTop || c.y<TruckTop)
-                            boots.WriteLine($"{frame},{part},{sub},{i/3}"+XYZ(a)+XYZ(b)+XYZ(c));
+                        if(a.y>=TruckTop && b.y>=TruckTop && c.y>=TruckTop) continue;
+                        boots.WriteLine($"{frame},{part},{sub},{i/3}"+XYZ(a)+XYZ(b)+XYZ(c));
+                        if(source!=wheelBody || !wheelLabels.Add((sub,i/3))) continue;
+                        int x=indices[i],y=indices[i+1],z=indices[i+2];
+                        wheelSkin.WriteLine($"{sub},{i/3},{x},{y},{z},{WheelRegion(x)},{WheelRegion(y)},{WheelRegion(z)}");
+                    }
+                }
+            }
+
+            // Compare the visible leak and pour against the worker as seen
+            // this frame. Keep the sparse droplets separate from the stream.
+            StreamWriter wetSurface,wetState;
+            bool wetCheck;
+            Bounds wetBounds;
+            readonly List<MeshFilter> wetParts=new();
+            readonly List<Vector3> wetPoints=new();
+
+            bool WaterAt(int frame,PirateModel target)
+            {
+                if(!wetCheck || !deck.damage) return false;
+                if(wetState==null)
+                {
+                    wetState=new StreamWriter("PG-Test-fluid-state.csv");
+                    wetState.WriteLine("frame,kind,startX,startY,startZ,endX,endY,endZ,radiusMM,catchX,catchY,catchZ");
+                    wetSurface=new StreamWriter("PG-Test-fluid.csv");
+                    wetSurface.WriteLine("frame,kind,part,sub,triangle,aX,aY,aZ,bX,bY,bZ,cX,cY,cZ");
+                }
+                bool valid=false;
+                void Flow(Transform owner,bool breach)
+                {
+                    owner.GetComponentsInChildren<MeshFilter>(false,wetParts);
+                    foreach(var filter in wetParts)
+                    {
+                        var mesh=filter.sharedMesh;
+                        if(!mesh || !mesh.isReadable) continue;
+                        bool leak=mesh.name=="Water through broken planks";
+                        if(leak!=breach) continue;
+                        if(!leak && mesh.name!="Spilling water") continue;
+                        if(!filter.TryGetComponent<MeshRenderer>(out var renderer) ||
+                           !renderer.enabled || renderer.forceRenderingOff) continue;
+                        int sides=leak ? 16 : 8;
+                        int end=(leak ? 18 : 12)*sides;
+                        if(mesh.vertexCount<end+sides) continue;
+                        var m=filter.transform.localToWorldMatrix;
+                        mesh.GetVertices(wetPoints);
+                        for(int j=0;j<wetPoints.Count;j++)
+                        {
+                            var v=m.MultiplyPoint3x4(wetPoints[j]);
+                            wetPoints[j]=v;
+                            if(!valid) { wetBounds=new Bounds(v,Vector3.zero); valid=true; }
+                            else wetBounds.Encapsulate(v);
+                        }
+                        Vector3 Centre(int i)
+                        {
+                            var sum=Vector3.zero;
+                            for(int k=0;k<sides;k++) sum+=wetPoints[i+k];
+                            return sum/sides;
+                        }
+                        var kind=leak ? "leak" : "pour";
+                        var a=Centre(0);
+                        var b=Centre(end);
+                        float radius=0;
+                        for(int k=0;k<sides;k++) radius=Mathf.Max(radius,Vector3.Distance(b,wetPoints[end+k]));
+                        var catchAt=leak ? default :
+                            JackalScuppers.Catch(deck,target.Root.position,target.Root.forward);
+                        wetState.Write($"{frame},{kind}"+XYZ(a)+XYZ(b)+FormattableString.Invariant($",{1000*radius:F4}"));
+                        wetState.WriteLine(catchAt==default ? ",,," : XYZ(catchAt));
+                        mesh.GetTriangles(indices,0);
+                        for(int i=0;i+2<indices.Count;i+=3)
+                        {
+                            string part=i<end*6 ? "stream" : "spray";
+                            wetSurface.WriteLine($"{frame},{kind},{part},0,{i/3}"+XYZ(wetPoints[indices[i]])+
+                                XYZ(wetPoints[indices[i+1]])+XYZ(wetPoints[indices[i+2]]));
+                        }
+                    }
+                }
+                // Deck damage and the worker can share a hierarchy. Sample
+                // the hull jet and the worker's pour just once each.
+                Flow(deck.damage.transform,true);
+                Flow(target.Root,false);
+                if(!valid)
+                {
+                    wetState.WriteLine($"{frame},none,,,,,,,,,,");
+                    return false;
+                }
+                wetBounds.Expand(.016f);
+                // Extra surfaces for a diagnosis of alternate jet angles.
+                if(HasFlag("-voyageFluidWide"))
+                    wetBounds.Expand(new Vector3(0,0,1.10f));
+                var scuppers=deck.damage.transform.Find("Jackal bailing scuppers");
+                if(scuppers)
+                {
+                    scuppers.GetComponentsInChildren<MeshFilter>(false,wetParts);
+                    foreach(var filter in wetParts)
+                    {
+                        var mesh=filter.sharedMesh;
+                        if(!mesh || !mesh.isReadable || !filter.TryGetComponent<Renderer>(out var r) ||
+                           !r.enabled || !r.bounds.Intersects(wetBounds)) continue;
+                        mesh.GetVertices(wetPoints);
+                        var m=filter.transform.localToWorldMatrix;
+                        for(int j=0;j<wetPoints.Count;j++) wetPoints[j]=m.MultiplyPoint3x4(wetPoints[j]);
+                        WetFaces(frame,"scupper",filter.name.Replace(',',' '),mesh,wetPoints);
+                    }
+                }
+                return true;
+            }
+
+            void WetFaces(int frame,string kind,string part,Mesh mesh,List<Vector3> p)
+            {
+                for(int sub=0;sub<mesh.subMeshCount;sub++)
+                {
+                    if(mesh.GetTopology(sub)!=MeshTopology.Triangles) continue;
+                    mesh.GetTriangles(indices,sub);
+                    for(int i=0;i+2<indices.Count;i+=3)
+                    {
+                        var a=p[indices[i]]; var b=p[indices[i+1]]; var c=p[indices[i+2]];
+                        var tri=new Bounds(a,Vector3.zero);
+                        tri.Encapsulate(b); tri.Encapsulate(c);
+                        if(tri.Intersects(wetBounds))
+                            wetSurface.WriteLine($"{frame},{kind},{part},{sub},{i/3}"+XYZ(a)+XYZ(b)+XYZ(c));
                     }
                 }
             }
 
             void EndSteel()
             {
+                wetSurface?.Dispose();
+                wetState?.Dispose();
+                wheelRig?.Dispose();
+                wheelSkin?.Dispose();
                 boots?.Dispose();
                 cradle?.Dispose();
                 steel?.Dispose();
