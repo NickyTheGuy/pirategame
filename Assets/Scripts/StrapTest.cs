@@ -240,6 +240,28 @@ namespace PirateGame
                     Verify(active.Length==1 && active[0].id==WeaponKit.Model(kind).id &&
                         Mathf.Abs(active[0].transform.lossyScale.x-scale)<.001f,"single matching "+kind+" pass "+pass);
                     Verify(actor.Rig.Wardrobe.Gear.AtRest==(!draw && slot==Inventory.Rifle),"rest "+kind);
+                    if(slot==Inventory.Melee && pass>0 && actor.Rig.Wardrobe.Motion && VoyageMotion.Available)
+                    {
+                        // The hand must reach the leather before it can take
+                        // the hilt. Track the actual blade through both passes.
+                        var rig=actor.Rig.Wardrobe;
+                        var blade=active[0].transform;
+                        float end=Time.time+1.4f;
+                        Verify(rig.Motion.DrawingSteel,"scabbard transition "+kind);
+                        while(rig.Motion.DrawingSteel && Time.time<end)
+                        {
+                            var last=blade.position;
+                            actor.Rig.MovePlayer(Vector3.zero,false);
+                            hand.Draw(draw ? kind : Item.Empty,false,0,0,0,Sea,false);
+                            yield return frame;
+                            Verify(blade && blade.gameObject.activeInHierarchy &&
+                                Vector3.Distance(last,blade.position)<.045f+7.8f*Time.deltaTime,
+                                "continuous scabbard path "+kind);
+                        }
+                        float gap=Vector3.Distance(rig.Gear.Sheath.position,blade.position);
+                        Verify(!rig.Motion.DrawingSteel && (draw ? gap>.35f : gap<.001f),
+                            "settled cutlass "+kind+" gap "+gap);
+                    }
                     if(draw) Verify(actor.Rig.Wardrobe.Joined(true),"joined weapon hand "+kind);
                     if(slot==Inventory.Pistol && pass>0)
                     {
