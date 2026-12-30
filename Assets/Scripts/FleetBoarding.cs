@@ -207,11 +207,18 @@ namespace PirateGame
             ref var p=ref Watch.Poses[i];
             var goal=gangways.Paths[PathFor(i)].Base(fight.Side)+Vector3.forward*LaneOffset(i);
             float speed=sprint ? CrewWatch.SprintSpeed : 2.52f;
-            if(advance[i]==0 && dt>0 && (goal-p.Feet).sqrMagnitude>.025f)
+            if(advance[i]==0 && dt>0 && (goal-p.Feet).sqrMagnitude>.0025f)
             {
-                if((goal-p.Feet).sqrMagnitude>.36f && Watch.Travel(i,goal,dt)) return;
-                p.Feet=Vector3.MoveTowards(p.Feet,goal,dt*speed);
-                p.Action=TaskAtSea.Walk;
+                if((goal-p.Feet).sqrMagnitude>DeckRoutes.RackApproach*DeckRoutes.RackApproach &&
+                    Watch.Travel(i,goal,dt,muster:true)) return;
+                var nextPoint=StepPast(CrewWatch.Id(i),p.Feet,goal,dt*speed);
+                if((nextPoint-p.Feet).sqrMagnitude>.000001f)
+                {
+                    p.Facing=Bearing(nextPoint-p.Feet);
+                    p.Feet=nextPoint;
+                    p.Action=TaskAtSea.Walk;
+                }
+                else p.Action=TaskAtSea.Guard;
                 return;
             }
             int lane=PathFor(i);
@@ -224,6 +231,14 @@ namespace PirateGame
                         advance[j]>0 && advance[j]<1 && advance[j]>=advance[i] &&
                         (advance[j]-advance[i])*length<.85f) return;
             Vector3 step=FleetPoint(i,advance[i],0,dt*speed,out float next);
+            if(dt>0 && fight.Stage==Phase.Storm && Blocked(CrewWatch.Id(i),p.Feet,step))
+            {
+                // Stay behind the lead shoulder when the apron is full.
+                // Keep the weapon up while the file in front breaks left or right.
+                p.Facing=Bearing(step-p.Feet);
+                p.Action=TaskAtSea.Guard;
+                return;
+            }
             p.Facing=Bearing(step-p.Feet);
             p.Feet=step;
             p.Action=sprint ? TaskAtSea.Charge : TaskAtSea.Walk;

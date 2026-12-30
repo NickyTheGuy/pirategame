@@ -20,6 +20,8 @@ namespace PirateGame.Shipwright
         const float Grid=.36f;
         const int HalfSpan=18, Steps=11;
         internal readonly Vector3[] posts;
+        internal readonly Vector3[] standby;
+        readonly BoardingRoutes ramps;
         int Node(Vector3 p)
         {
             degree[nodes.Count]=0;
@@ -124,6 +126,8 @@ namespace PirateGame.Shipwright
             degree=new int[via.Length];
             edges=new int[via.Length*stride];
             posts=new Vector3[h.guns];
+            standby=new Vector3[h.hires];
+            ramps=new BoardingRoutes(h);
             Refresh(fit.BrokenStores);
         }
 
@@ -154,6 +158,44 @@ namespace PirateGame.Shipwright
             {
                 var gun=h.cannons[i];
                 posts[i]=nodes[Closest(gun-Vector3.right*Mathf.Sign(gun.x)*1.06f)];
+            }
+            PlaceWatch();
+        }
+
+        // Reserve walkable idle stations separately from the gun crews.
+        // Keep the priming side of each gun, the stair lips and both
+        // carrier lanes clear before the order to muster.
+        void PlaceWatch()
+        {
+            for(int i=0;i<standby.Length;i++)
+            {
+                var gun=posts[i*posts.Length/standby.Length];
+                var to=gun-Vector3.right*(Mathf.Sign(gun.x)*.79f);
+                float best=float.PositiveInfinity;
+                foreach(var p in nodes)
+                {
+                    if(Mathf.Abs(p.y-gun.y)>.012f) continue;
+                    float score=(p-to).sqrMagnitude;
+                    if(score>=best) continue;
+                    bool taken=false;
+                    for(int j=0;j<i;j++)
+                        if((p-standby[j]).sqrMagnitude<.72f*.72f-.0001f) { taken=true; break; }
+                    if(taken) continue;
+                    foreach(var gunner in posts)
+                        if((p-gunner).sqrMagnitude<.68f*.68f) { score+=140; break; }
+                    foreach(var stair in stairs)
+                        if((p-stair.foot).sqrMagnitude<.82f || (p-stair.top).sqrMagnitude<.82f)
+                        { score+=21; break; }
+                    if(p.y==0)
+                        foreach(var path in ramps.Paths)
+                            if(Mathf.Abs(p.x)>path.rail-3.39f && Mathf.Abs(p.z-path.z)<Boarding.Handle+1.01f)
+                            { score+=28; break; }
+                    if((p-hull.helm).sqrMagnitude<.86f || (p-hull.spawn).sqrMagnitude<.86f) score+=24;
+                    if(score>=best) continue;
+                    best=score;
+                    standby[i]=p;
+                }
+                if(float.IsPositiveInfinity(best)) standby[i]=gun;
             }
         }
 
@@ -224,9 +266,7 @@ namespace PirateGame.Shipwright
 
         Vector3 FleetHome(int i)
         {
-            var points=routes.posts;
-            // Spread new hires down both rails rather than piling them onto the hatch.
-            return points[i*points.Length/team.Length];
+            return routes.standby[i%routes.standby.Length];
         }
 
         // Spare hands check their stretch of rail and turn back at the
@@ -249,7 +289,7 @@ namespace PirateGame.Shipwright
             }
             ref var hand=ref Poses[i];
             var start=hand.Feet;
-            bool walking=Travel(i,goal,dt*WalkSpeed/SprintSpeed);
+            bool walking=Travel(i,goal,dt*WalkSpeed/SprintSpeed,muster:true);
             if(deck.Blocked(Id(i),start,hand.Feet))
             {
                 hand.Feet=start;
@@ -300,6 +340,29 @@ namespace PirateGame.Shipwright
             }
             if(path.Count==0) return false;
             p.Action=TaskAtSea.Walk;
+            return true;
+        }
+
+        // Use the same crew-aware paths on the approach to a gun as on
+        // the way to the hooks. A detour can end beside the post, and a
+        // gunner must actually arrive before taking control of the piece.
+        bool ApproachStation(int i,Vector3 post,float dt)
+        {
+            ref var p=ref Poses[i];
+            if(Arrived(p.Feet,post)) return false;
+            if(Travel(i,post,dt,muster:true)) return true;
+            if(Arrived(p.Feet,post)) return false;
+            if(Mathf.Abs(p.Feet.y-post.y)<.10f && (p.Feet-post).sqrMagnitude<4.84f)
+            {
+                var next=deck.StepPast(Id(i),p.Feet,post,dt*SprintSpeed);
+                if((next-p.Feet).sqrMagnitude>.000001f)
+                {
+                    p.Facing=Mathf.Atan2(next.x-p.Feet.x,next.z-p.Feet.z)*Mathf.Rad2Deg;
+                    p.Feet=next;
+                    p.Action=TaskAtSea.Walk;
+                }
+            }
+            else team[i].routed=false;
             return true;
         }
 
@@ -436,7 +499,7 @@ namespace PirateGame.Shipwright
                     hull.Release(w.Id);
                     w.section=-1;
                     if(deck.ActionAboard.Stage==Boarding.Phase.Storm) WatchRail(i,frame.Time,dt);
-                    else Travel(i,FleetHome(i),dt);
+                    else Travel(i,FleetHome(i),dt,muster:true);
                     continue;
                 }
                 if(deck.FinishDelivery(i,dt) || deck.FetchDeckLoad(i,dt)) continue;
@@ -444,7 +507,7 @@ namespace PirateGame.Shipwright
                 if(w.order==Duty.Gunner && w.gun>=0)
                 {
                     int gun=w.gun;
-                    if(Travel(i,routes.posts[gun],dt)) continue;
+                    if(ApproachStation(i,routes.posts[gun],dt)) continue;
                     w.check-=dt;
                     WorkGun(hand,w,ref p,battery,range,frame,gun,dt,trial);
                     continue;
@@ -456,7 +519,7 @@ namespace PirateGame.Shipwright
                 }
                 hull.Release(w.Id);
                 w.section=-1;
-                if(!Travel(i,FleetHome(i),dt))
+                if(!ApproachStation(i,FleetHome(i),dt))
                     p.Facing=p.Feet.x<0 ? 90 : -90;
             }
         }
