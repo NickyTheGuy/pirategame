@@ -155,6 +155,10 @@ namespace PirateGame
         void Move(ref Vector3 p,float x,float z)
         {
             var span=Crossing;
+            // Sweep each part of the stride in the same frame as crew
+            // traffic, including on the pitched deck across a gangway.
+            // A clear floor alone may still have a sailor standing on it.
+            var from=new Vector3(p.x,floor+Air,p.z);
             if(span.Fight.Bridged)
             {
                 // A commissioned ship can have several floors at the same x/z.
@@ -164,6 +168,7 @@ namespace PirateGame
                 if((away || Mathf.Abs(floor)<.02f) && span.Floor(next,out float landing))
                 {
                     if(Mathf.Abs(landing-floor)>.36f) return;
+                    if(Blocked?.Invoke(from,new Vector3(x,landing+Air,z))==true) return;
                     p.x=x;
                     p.z=z;
                     floor=landing;
@@ -173,6 +178,7 @@ namespace PirateGame
             }
             float y=Height(x,z,floor);
             if(!Clear(x,z,y,new Vector3(p.x,floor,p.z))) return;
+            if(Blocked?.Invoke(from,new Vector3(x,y+Air,z))==true) return;
             p.x=x;
             p.z=z;
             floor=y;
