@@ -247,7 +247,9 @@ public sealed class CrewWardrobe : MonoBehaviour {
         Refresh();
     }
 
+    internal int Revision {get;private set;}
     void Refresh(){
+        Revision++;
         int mask=0;
         foreach(var p in Library.items){
             bool active=slots.TryGetValue(p.slot,out var id)&&p.id==id;

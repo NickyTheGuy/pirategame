@@ -10,6 +10,7 @@ namespace PirateGame.Shipwright
     internal sealed class GarmentBones : MonoBehaviour
     {
         readonly Dictionary<Mesh,Pattern> patterns=new();
+        internal readonly DeckHair Hair=new();
         internal Transform Shelf {get;private set;}
 
         internal static GarmentBones Create()
@@ -96,6 +97,7 @@ namespace PirateGame.Shipwright
 
         void OnDestroy()
         {
+            Hair.Close();
             foreach(var pattern in patterns.Values)if(pattern.mesh)Destroy(pattern.mesh);
         }
     }
