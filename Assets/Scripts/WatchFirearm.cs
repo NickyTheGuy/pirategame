@@ -10,6 +10,8 @@ namespace PirateGame
     {
         static Mesh watchPaper;
         readonly EnemyWeapon issue;
+        readonly Transform issuedCock;
+        readonly Quaternion hingeFrame;
         Transform movingRod;
         Quaternion rodBasis;
         internal bool ShowingPaper => paper && paper.gameObject.activeInHierarchy;
@@ -19,6 +21,26 @@ namespace PirateGame
 
         internal static Item Issued(EnemyWeapon gun,bool rifle) =>
             Gunnery.PatrolRange.Firearm(rifle,gun.combatGrade=="Officer" ? 3 : gun.combatGrade=="Fine" ? 2 : 1);
+
+        // The watch can order a reload .4 s after firing. The trigger
+        // hand is already on its way to the lock when that new order's
+        // clock arrives. Catch up before the jaws first take pressure.
+        // A later reload after movement or combat starts on its own clock.
+        internal static float WatchLoadAge(float order,float sinceShot)
+        {
+            const float pressure=.038f*DeckSession.MusketReload;
+            float delay=sinceShot-order;
+            if(order>=pressure || delay<=0 || delay>=pressure) return order;
+            if(order<=0) return sinceShot;
+            // Both ends meet the original speed. Keeping the interval
+            // longer than the delay makes the hand progress continuously.
+            float edge=.5f*(pressure-delay);
+            float span=pressure-edge;
+            float end=pressure-order;
+            float at=order<edge ? .5f*order*order/edge :
+                order>span ? span-.5f*end*end/edge : order-.5f*edge;
+            return sinceShot-delay*(at/span);
+        }
 
         internal FirearmView(PirateModel owner,Transform stock,EnemyWeapon firearm,bool rifle)
         {
@@ -31,9 +53,16 @@ namespace PirateGame
             var asset=model=firearm.transform;
             muzzle=asset.Find("Muzzle").localPosition;
             pan=asset.Find("Pan").localPosition;
-            // The patrol weapon samples its own mechanism, so the
-            // working jaw is already a live child of the issued model.
-            cock=asset.Find("Cock");
+            // The issued model samples its own mechanism. Its mesh axes
+            // differ from the loading hand's hinge axes. Record that
+            // difference at Ready and retain the live jaw's full travel.
+            issuedCock=asset.Find("Cock");
+            if(issuedCock)
+            {
+                hingeFrame=Quaternion.Inverse(issuedCock.rotation)*root.rotation*Quaternion.Euler(-12,0,0);
+                cock=new GameObject("Watch cock axis").transform;
+                cock.SetParent(grip,false);
+            }
             movingRod=asset.Find("Rammer");
             rodTip=movingRod.localPosition;
             rodBasis=movingRod.localRotation;
@@ -63,6 +92,8 @@ namespace PirateGame
             else if(phase>0) issue.Reload(phase);
             else if(age<DeckSession.ReloadTime(shown)) issue.Shot(1);
             else issue.Ready();
+            if(issuedCock)
+                cock.SetPositionAndRotation(issuedCock.position,issuedCock.rotation*hingeFrame);
             // Both targets and the rod inherit the stock. Once back at rest
             // they already follow it. Resample during any animation, including
             // the first frame after a shot or a cancelled drill.
@@ -82,6 +113,16 @@ namespace PirateGame
             {
                 ref var work=ref (usingRight ? ref right : ref left);
                 HoldLoadingTool(ref work,usingRight,phase);
+                if(usingRight && phase>.865f && phase<.924f)
+                {
+                    // Feed the shorter issued rod through the palm a
+                    // little earlier. Clear the socket with the little
+                    // finger, then pinch the raised lip of the cap.
+                    float feed=Ease(phase,.865f,.875f)-Ease(phase,.886f,.896f);
+                    float cap=Ease(phase,.902f,.908f)-Ease(phase,.918f,.924f);
+                    work.wrist+=root.rotation*(Vector3.forward*(.044f*feed)
+                        +new Vector3(-.002f,-.005f,.001f)*cap);
+                }
             }
             else if(usingRight) left.wrist+=root.forward*shorten;
             var rig=sailor.Wardrobe;

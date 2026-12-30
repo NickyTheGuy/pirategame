@@ -919,6 +919,7 @@ namespace PirateGame.Shipwright
             float since=firedAt>0 ? time-firedAt : float.PositiveInfinity;
             var recoil=new PowderKick(since,armed);
             float loadAge=action==TaskAtSea.LoadMusket ? time-actionStart : since;
+            if(uniform && armed && action==TaskAtSea.LoadMusket) loadAge=FirearmView.WatchLoadAge(loadAge,since);
             ReloadPhase=(action is TaskAtSea.Aim or TaskAtSea.LoadMusket) && loadAge>0 && loadAge<DeckSession.MusketReload
                 ? loadAge/DeckSession.MusketReload : 0;
             if(uniform && !armed)

@@ -762,6 +762,14 @@ namespace PirateGame
                 var straight=Quaternion.AngleAxis(90,Vector3.right);
                 if(w<1)
                 {
+                    // The shorter watch rod crosses this blend during
+                    // its second slide. Let the same clearance die away
+                    // before closing onto the cap beside the socket.
+                    if(longArm && issue)
+                    {
+                        float gap=Vector3.Dot(hold-track,bore);
+                        hold+=bore*(Mathf.Max(0,.167f-gap)*Ease(advance,.370f,.483f));
+                    }
                     var across=longArm ? steep : Quaternion.Inverse(stock)*wrist
                         *Quaternion.Inverse(upright)*Quaternion.Inverse(straight);
                     var spin=Quaternion.Slerp(Quaternion.AngleAxis(-68*s,Vector3.forward),across,w);
