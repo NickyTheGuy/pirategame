@@ -85,7 +85,9 @@ namespace PirateGame.Shipwright
             internal int joinedFrame=-1;
             internal bool lead,tool;
             int guidedFrame=-1;
-            Vector3 guidedElbow;
+            Vector3 guidedElbow,rollDirection;
+            int rollFrame=-2;
+            Quaternion lastRoll;
             internal float Span => (upper.position-fore.position).magnitude+(fore.position-hand.position).magnitude;
             // Rotate the clavicle through its natural arc before the elbow
             // goes straight. Fade in before the nominal span is exhausted.
@@ -143,8 +145,11 @@ namespace PirateGame.Shipwright
                         else continuous=false;
                     }
                     var across=Vector3.Cross(axis,reference);
-                    float step=continuous ? Mathf.Min(160,Mathf.Max(3,Time.deltaTime*(strike>0 ? 1280 : 644))) : 180;
                     var palm=hold.turn*Vector3.up;
+                    var alongArm=target-pivot-reference*radius;
+                    var tight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.59f,.17f,Vector3.Dot(palm,alongArm.normalized)));
+                    float speed=strike>0 ? 1280 : Mathf.Lerp(644,1275,tight);
+                    float step=continuous ? Mathf.Min(160,Mathf.Max(3,Time.deltaTime*speed)) : 180;
                     float score=float.MaxValue;
                     float limit=cycle>0 ? .203f : .185f;
                     for(int i=-10;i<=10;i++)
@@ -161,10 +166,10 @@ namespace PirateGame.Shipwright
                             return Mathf.Max(0,safe-Vector3.Distance(close,centre));
                         }
                         float jacket=Clearance(chest,limit);
-                        float cheek=Clearance(face,.181f);
+                        float cheek=Clearance(face,strike>0 ? .207f : .181f);
                         float wrist=Mathf.Max(0,.61f-flex);
                         float effort=.195f*(1-Vector3.Dot(candidate,desired))+.067f*(1-flex)+
-                            1.21f*wrist*wrist+152*jacket*jacket+281*cheek*cheek;
+                            2.75f*wrist*wrist+152*jacket*jacket+311*cheek*cheek;
                         if(continuous) effort+=.072f*(1-Vector3.Dot(reference,candidate));
                         if(effort>=score) continue;
                         score=effort;
@@ -271,6 +276,21 @@ namespace PirateGame.Shipwright
                 var roll=action.form!=Grasp.None ? Quaternion.AngleAxis(-.12f*twist,lower)*aligned :
                     watchFrame ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
                     Quaternion.AngleAxis(-.27f*twist,lower)*aligned;
+                if(cycle>0 || strike>0)
+                {
+                    // Transport the previous sleeve around the changing axis
+                    // before sharing the new pronation with the wrist. At the
+                    // cap the arm can invert within a single stroke.
+                    var torso=upper.parent.parent.rotation;
+                    if(rollFrame==Time.frameCount-1 && lower.sqrMagnitude>.001f)
+                    {
+                        var prior=Quaternion.FromToRotation(torso*rollDirection,lower)*torso*lastRoll;
+                        roll=Quaternion.RotateTowards(prior,roll,Time.deltaTime*(strike>0 ? 1270 : 836));
+                    }
+                    rollDirection=Quaternion.Inverse(torso)*lower.normalized;
+                    lastRoll=Quaternion.Inverse(torso)*roll;
+                    rollFrame=Time.frameCount;
+                }
                 fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
                 joinedFrame=Time.frameCount;

@@ -112,6 +112,7 @@ namespace PirateGame.Shipwright
                 point.y=Mathf.Lerp(lifted.y,end.y,u);
                 point.z=Mathf.Lerp(lifted.z,end.z,SlideTo(0,.79f));
                 point.x+=.015f*SlideTo(0,.067f)*SlideTo(.395f,.208f)-.014f*SlideTo(.555f,.835f)*SlideTo(1,.893f);
+                if(Motion.Observer) point.x+=.045f*SlideTo(.071f,.46f)*SlideTo(.93f,.67f);
                 point.y+=.149f*4*u*(1-u)*SlideTo(0,.202f)*SlideTo(1,.78f);
                 arm.target+=rifle.rotation*(Vector3.Lerp(first.wrist,point,r)-first.wrist);
                 var release=Quaternion.Euler(0,-4,-4)*first.turn;

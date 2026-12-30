@@ -620,6 +620,28 @@ namespace PirateGame
                 shape*=outboard;
                 shape.w=Ease(phase,0,.33f)*(1-outboard);
             }
+            // Slip the torn end through the fingers at the bore. Roll
+            // around the paper, clear of the socket and pan cover.
+            if(!firstPerson && t>.2f && t<ReloadBeat.Grip)
+            {
+                float Pulse(float a,float b,float c,float d)=>Ease(t,a,b)*(1-Ease(t,c,d));
+                var mount=Upright(longArm);
+                var grip=pose*Quaternion.Inverse(mount);
+                float spin;
+                if(longArm)
+                {
+                    spin=46*Pulse(.318f,.377f,.48f,.495f)+6*Pulse(.355f,.374f,.378f,.392f);
+                    hand+=bore*(.060f*Pulse(.458f,.475f,.483f,.497f));
+                }
+                else
+                {
+                    spin=-8*Pulse(.211f,.235f,.28f,.311f)-28*Pulse(.476f,.494f,.502f,.507f);
+                    hand+=grip*Vector3.up*(.012f*Pulse(.20f,.231f,.285f,.304f));
+                    hand+=bore*(.051f*Pulse(.456f,.472f,.482f,.494f));
+                    hand+=root.localRotation*new Vector3(-.012f,-.017f,0)*Pulse(.481f,.496f,.499f,.507f);
+                }
+                pose=grip*Quaternion.AngleAxis(spin,Vector3.up)*mount;
+            }
             handPivot.SetPositionAndRotation(root.parent.TransformPoint(hand-pose*palm),root.parent.rotation*pose);
             if(firstPerson) Grip(shape,reach,longArm,closed,slide,elbowLift,palm,t);
             else
@@ -648,9 +670,9 @@ namespace PirateGame
                 var stock=root.localRotation;
                 var track=root.localPosition+stock*rodTip;
                 float advance=Vector3.Dot(head-track,bore);
-                float w=longArm ? Ease(advance,.132f,.358f) : Ease(advance,.065f,.118f);
+                float w=longArm ? Ease(advance,.008f,.451f) : Ease(advance,.065f,.118f);
                 var s=longArm ? 1f : -1f;
-                var steep=Quaternion.AngleAxis(-139,Vector3.forward);
+                var steep=Quaternion.AngleAxis(-176,Vector3.forward);
                 var upright=Upright(longArm);
                 var straight=Quaternion.AngleAxis(90,Vector3.right);
                 if(w<1)
@@ -677,7 +699,7 @@ namespace PirateGame
                     hold+=bore*(Mathf.Max(0,.167f-gap)*Ease(advance,.370f,.483f));
                     var secondary=Quaternion.AngleAxis(189,Vector3.forward);
                     wrist=Quaternion.Slerp(wrist,stock*secondary*straight*upright,1-Ease(gap,.212f,.342f));
-                    wrist=Quaternion.Slerp(wrist,stock*steep*straight*upright,1-Ease(advance,.358f,.518f));
+                    wrist=Quaternion.Slerp(wrist,stock*steep*straight*upright,1-Ease(advance,.451f,.518f));
                 }
             }
         }
