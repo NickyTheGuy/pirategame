@@ -21,7 +21,7 @@ namespace PirateGame.Shipwright
             }
         }
         static readonly StepMark[] outside={
-            new(0,.155f,.204f),new(.332f,.537f,.602f),new(.777f,.998f,1.114f),
+            new(0,.155f,.204f),new(.257f,.439f,.558f),new(.777f,.998f,1.114f),
             new(1.157f,1.337f,1.41f),
             new(1.519f,1.695f,3.79f),
             new(5.86f,6.064f,6.145f),new(6.198f,6.335f,6.407f),
@@ -30,7 +30,7 @@ namespace PirateGame.Shipwright
             new(7.435f,7.612f,7.718f),new(7.784f,8,8)
         };
         static readonly StepMark[] inside={
-            new(.138f,.334f,.403f),new(.533f,.768f,.847f),
+            new(.115f,.256f,.361f),new(.437f,.736f,.812f),
             new(1.007f,1.169f,1.273f),new(1.35f,1.508f,1.573f),
             new(1.696f,1.931f,3.79f),
             new(6.041f,6.184f,6.26f),new(6.339f,6.484f,6.565f),
