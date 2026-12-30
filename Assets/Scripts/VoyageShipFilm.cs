@@ -91,10 +91,21 @@ namespace PirateGame
                     if(aboard){ command.Yaw=180; pitch=28; }
                     else FilmLook(start+Vector3.up);
                     bool below=false;
-                    yield return shoot(533,f=>
+                    int delay=0,clock=0;
+                    // Turn on the flat floor, never in mid-climb. Preserve
+                    // the old input schedule if the stairs take no longer.
+                    yield return shoot(1200,frame=>
                     {
                         var feet=mate.Pose.Feet;
                         below|=feet.y<=DeckLayout.Hold+.01f;
+                        int f=frame-delay;
+                        if((f==194 && feet.z>1.14f) || (f==364 && feet.y<-.38f) ||
+                            (f==428 && feet.z<4.2f))
+                        {
+                            delay++;
+                            f--;
+                        }
+                        clock=f;
                         float yaw=180*(1-Fade(207,262,f));
                         float gait=f>=25 && f<205 && feet.z>1.14f || f>=265 && f<488 && feet.z<4.2f ? .36f : 0;
                         var input=new Command{Yaw=yaw,Move=Vector2.up*gait};
@@ -109,8 +120,9 @@ namespace PirateGame
                             mate.Input=input;
                             FilmLook(feet+Vector3.up*Mathf.Lerp(1.05f,1.38f,feet.y/DeckLayout.Hold));
                         }
-                    });
-                    Verify(below && mate.Pose.Feet.y==0 && mate.Pose.Feet.z>3.16f,"stairs down and up");
+                    },60,()=>clock>=532);
+                    Debug.Log($"PG-Test stair transit added {delay} frames");
+                    Verify(clock>=532 && below && mate.Pose.Feet.y==0 && mate.Pose.Feet.z>3.16f,"stairs down and up");
                     break;
                 }
                 case "Wheel":
