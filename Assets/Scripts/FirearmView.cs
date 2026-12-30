@@ -428,7 +428,7 @@ namespace PirateGame
             float open=age<.22f ? Ease(age,.028f,.054f) : spent ? 1 : 0;
             if(remaining>0)
             {
-                fall=Mathf.Lerp(fall,.48f,Ease(cycle,.056f,.093f))*(1-Ease(cycle,.924f,.966f));
+                fall=Mathf.Lerp(fall,.48f,Ease(cycle,.056f,.093f))*(1-Ease(cycle,firstPerson ? .924f : .941f,.966f));
                 open*=1-Ease(cycle,.277f,.305f);
             }
             var basis=Quaternion.Inverse(model.localRotation);
@@ -620,6 +620,86 @@ namespace PirateGame
             var upright=handPivot.rotation*Quaternion.Inverse(Upright(right));
             work.LoadAt(handPivot.TransformPoint(toolCentre),upright,right,reachTool,releaseTool,packet,rod);
             work.pinch=pinchTool;
+            SeatLock(ref work,right,phase);
+            // Clear the spent paper before the fingers close on the rod.
+            if(right && !firstPerson && phase>.48f && phase<.5065f)
+            {
+                float h=Ease(phase,.48f,.493f)*(1-Ease(phase,.497f,.5065f));
+                var frame=root.parent.rotation;
+                work.wrist+=frame*new Vector3(.112f,-.004f,.005f)*h;
+                work.turn=frame*Quaternion.Euler(-22*h,-39*h,0)*Quaternion.Inverse(frame)*work.turn;
+            }
+        }
+
+        // Follow the live tumbler instead of reaching past the jaws.
+        // The rammer is home before the hand crosses to the second catch.
+        void SeatLock(ref HandHold work,bool right,float t)
+        {
+            if(firstPerson || !cock || (t>=.12f && t<=.916f)) return;
+            float Pulse(float a,float b,float c,float d)=>Ease(t,a,b)*(1-Ease(t,c,d));
+            float pressure=Pulse(.038f,.056f,.093f,.113f)+Pulse(.918f,.941f,.966f,.983f);
+            var stock=root.rotation;
+            var face=right ? Quaternion.Euler(17,8,13) : Quaternion.Euler(-12,9,-91);
+            var seat=right ? new Vector3(.039f,.034f,.015f) : new Vector3(-.022f,.082f,.013f);
+            var clamp=cock.rotation*face;
+            float s=right ? 1 : -1;
+            var frame=HandShape.Load.turn;
+            if(!right) { frame.y=-frame.y; frame.z=-frame.z; }
+            var target=cock.position+cock.rotation*seat+clamp*new Vector3(s*.061f,-.008f,-.078f);
+            if(t>.916f && t<=.941f)
+            {
+                // Keep the original .916 stow. Lift off the finial before
+                // crossing to the cock for the .941 sound.
+                var roll=stock*Quaternion.AngleAxis(-68*s,Vector3.forward);
+                var grasp=roll*Quaternion.AngleAxis(35,Vector3.right)*Quaternion.AngleAxis(-2*s,Vector3.up);
+                var last=root.TransformPoint(rodTip)+roll*new Vector3(s*.03484f,-.02055f,-.0105f)
+                    +grasp*new Vector3(.044f*s,-.008f,-.077f);
+                float v=Ease(t,.916f,.941f);
+                var bow=right ? Vector3.Lerp(new(.166f,-.116f,.100f),new(.124f,.029f,.066f),v)
+                    : Vector3.Lerp(new(-.123f,-.105f,.066f),new(-.096f,.186f,.020f),v);
+                var lift=right ? new Vector3(.006f,-.017f,0) : new Vector3(-.005f,-.019f,0);
+                work.wrist=Arc(last,target,v,stock*bow)+stock*lift*Pulse(.916f,.9187f,.921f,.927f);
+                work.turn=Quaternion.Slerp(grasp,clamp,v)*frame;
+            }
+            else
+            {
+                bool opening=t<.093f || t>.966f;
+                var take=right ? new Vector3(.051f,.014f,.008f) : new Vector3(-.036f,.034f,-.009f);
+                var away=right ? new Vector3(.049f,.013f,0) : new Vector3(-.028f,.041f,.009f);
+                work.wrist=Arc(work.wrist,target,pressure,stock*(opening ? take : away));
+                work.turn=Quaternion.Slerp(work.turn,clamp*frame,pressure);
+            }
+            work.load=Mathf.Lerp(work.load,1,pressure);
+            work.packet*=1-pressure;
+            work.rod*=1-pressure;
+            work.open=Mathf.Lerp(work.open,.0576f,pressure);
+            work.pinch=Mathf.Lerp(work.pinch,.48f,pressure);
+
+            if(right)
+            {
+                // Unhook the index before lifting the palm. Use only the existing
+                // trigger-release shape from the start of the butt strike.
+                float age=Mathf.Min(t,(1-t)*.059f/.037f);
+                if(age<.036f)
+                {
+                    float r=Ease(age,0,.015f);
+                    float exit=Ease(age,.015f,.036f);
+                    var first=HandShape.Musket;
+                    var start=root.position+stock*(first.wrist+new Vector3(.066f,.004f,-.004f)*r);
+                    var turn=stock*Quaternion.Slerp(first.turn,Quaternion.Euler(0,-4,-4)*first.turn,r);
+                    work.wrist=Arc(start,work.wrist,exit,stock*new Vector3(.046f,0,-.005f));
+                    work.turn=Quaternion.Slerp(turn,work.turn,exit);
+                    work.load*=exit;
+                    work.blow=.246f*r*(1-exit);
+                    work.pull=0;
+                }
+            }
+            else if(t>.97f)
+            {
+                var drop=root.parent.TransformDirection(new Vector3(-.04f,-1,.29f));
+                var loose=Quaternion.FromToRotation(work.turn*Vector3.up,drop)*work.turn;
+                work.turn=Quaternion.Slerp(work.turn,loose,.81f*Ease(t,.97f,.994f));
+            }
         }
 
         void Sleeves(bool longArm,float cycle,float pull)

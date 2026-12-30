@@ -212,6 +212,28 @@ namespace PirateGame.Shipwright
         }
         internal bool Observer=>drawnOn==requested;
         internal bool LoadingRifle=>reload>0 && RifleGrip;
+        internal float HighRod=>LoadingRifle
+            ? Ramp(.465f,.486f,reload)-Ramp(.524f,.536f,reload)
+              +Ramp(.653f,.689f,reload)-Ramp(.788f,.82f,reload) : 0;
+        internal Vector3 RodDirection=>reload<.58f
+            ? Vector3.Lerp(new Vector3(.86f,.22f,.84f),new Vector3(.25f,-1,.09f),
+                Ramp(.478f,.507f,reload))
+            : new Vector3(.85f,0,1);
+        internal float OpenElbow
+        {
+            get
+            {
+                if(LoadingRifle)
+                {
+                    float Band(float a,float b,float c,float d)=>Ramp(a,b,reload)-Ramp(c,d,reload);
+                    return -6*Band(.42f,.44f,.452f,.474f)
+                           -6*Band(.886f,.903f,.906f,.911f)
+                           -37*Band(.914f,.924f,.928f,.941f);
+                }
+                return reload>0 && Stack.IsFirearm(held) && !Stack.IsMusket(held)
+                    ? 21*(Ramp(.326f,.372f,reload)-Ramp(.914f,.941f,reload)) : 0;
+            }
+        }
         internal Vector2 StockShoulders
         {
             get

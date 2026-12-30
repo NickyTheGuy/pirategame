@@ -31,6 +31,9 @@ namespace PirateGame
             var asset=model=firearm.transform;
             muzzle=asset.Find("Muzzle").localPosition;
             pan=asset.Find("Pan").localPosition;
+            // The patrol weapon samples its own mechanism, so the
+            // working jaw is already a live child of the issued model.
+            cock=asset.Find("Cock");
             movingRod=asset.Find("Rammer");
             rodTip=movingRod.localPosition;
             rodBasis=movingRod.localRotation;

@@ -343,6 +343,27 @@ namespace PirateGame
             }
             root.localPosition=Vector3.Lerp(root.localPosition,origin,show);
             root.localRotation=Quaternion.Slerp(root.localRotation,rot,show);
+            // Pass the heel around the collar when the lock turns inward.
+            if(!firstPerson && longArm)
+            {
+                float Band(float a,float b,float c,float d)=>Beat(a,b)*(1-Beat(c,d));
+                float drawHeel=Band(0,.024f,.978f,1);
+                float under=(1-Beat(.347f,.37f)+Beat(.913f,.932f))*drawHeel;
+                float loose=Band(0,.003f,.997f,1)*(1-drawHeel);
+                float collar=Band(.001f,.014f,.025f,.049f)+Band(.956f,.981f,.987f,.999f);
+                float prime=Band(.145f,.209f,.293f,.323f);
+                float pass=Band(.307f,.336f,.345f,.368f)+Band(.909f,.93f,.939f,.954f);
+                float clear=Band(.314f,.333f,.347f,.367f)+Band(.911f,.927f,.935f,.951f);
+                float liftHeel=-16*under-4*prime+2*pass-10*collar-7*loose;
+                float across=-18*under-4*prime-9*pass-7*loose;
+                root.localPosition+=new Vector3(.020f*under+.016f*prime+.004f*loose,0,
+                    -.006f*under+.016f*prime+.120f*clear);
+                root.localPosition+=new Vector3(.023f,-.039f,.046f)*Band(.653f,.689f,.788f,.82f);
+                root.localRotation=Quaternion.Euler(liftHeel,across,0)*root.localRotation;
+            }
+            if(!firstPerson && !longArm)
+                root.localPosition+=new Vector3(-.007f,-.020f,.074f)*
+                    (Beat(.014f,.047f)-Beat(.101f,.126f)+Beat(.916f,.93f)-Beat(.969f,.993f));
             if(!support) return;
             var palm=new Vector3(0,.026f,.393f);
             // Slide while the stock turns, then brace just below the pipes.
@@ -531,6 +552,24 @@ namespace PirateGame
                     var give=swing*Quaternion.Inverse(over)*RodPose(pinchPoint,over*Vector3.down,longArm,0);
                     pose=Quaternion.Slerp(take,give,twist);
                 }
+                // Present the lip to the teeth and keep the knuckles below
+                // the nose as the torn paper comes down to the pan.
+                if(!firstPerson && t<.241f)
+                {
+                    float Pulse(float a,float b,float c,float d)=>Ease(t,a,b)*(1-Ease(t,c,d));
+                    float w=Pulse(.143f,.179f,.19f,.218f);
+                    float advance=Pulse(.141f,.180f,.206f,.233f);
+                    var toLip=longArm ? new Vector3(.016f,-.032f,.073f) : new Vector3(-.021f,-.030f,.0635f);
+                    var tilt=Quaternion.AngleAxis((longArm ? 35 : -31)*w,Vector3.forward)*
+                        Quaternion.AngleAxis((longArm ? -82 : -76)*w,Vector3.right);
+                    var swivel=Quaternion.AngleAxis((longArm ? -46 : 35)*w,axis);
+                    pose=tilt*swivel*pose;
+                    tip+=toLip*advance;
+                    if(longArm) tip+=new Vector3(.022f,-.007f,.011f)*Pulse(.203f,.223f,.231f,.241f);
+                    axis=tilt*axis;
+                    float take=.018f*Pulse(.144f,.17f,.19f,.221f)+.014f*Pulse(.212f,.223f,.228f,.239f);
+                    pinchPoint=tip+axis*(.05f+take);
+                }
                 var grasp=pinchPoint-pose*(Quaternion.Inverse(Upright(longArm))*Vector3.up*.021f);
                 hand=firstPerson ? grasp+bore*(.055f*Ease(t,.455f,.484f))
                     : Vector3.Lerp(pocket,grasp,Ease(t,.14f,.15f));
@@ -644,7 +683,8 @@ namespace PirateGame
                 float spin;
                 if(longArm)
                 {
-                    spin=46*Pulse(.318f,.377f,.48f,.495f)+6*Pulse(.355f,.374f,.378f,.392f);
+                    spin=46*Pulse(.318f,.377f,.48f,.495f)+6*Pulse(.355f,.374f,.378f,.392f)
+                        -12*Pulse(.213f,.237f,.269f,.292f);
                     hand+=bore*(.060f*Pulse(.458f,.475f,.483f,.497f));
                 }
                 else
@@ -676,6 +716,9 @@ namespace PirateGame
         {
             if(t>=ReloadBeat.Ram && t<=ReloadBeat.Lifted)
             {
+                // Feed the shaft through the fist on the return, leaving
+                // room for the working elbow to clear the cheek.
+                if(longArm) hold-=bore*(.12f*(Ease(t,.68f,.697f)-Ease(t,.781f,.801f)));
                 float gap=Vector3.Dot(hold-mouth,bore);
                 hold+=bore*Mathf.Max(0,.057f-gap);
             }

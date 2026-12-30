@@ -85,9 +85,9 @@ namespace PirateGame.Shipwright
             internal int joinedFrame=-1;
             internal bool lead,tool;
             int guidedFrame=-1;
-            Vector3 guidedElbow,rollDirection;
+            Vector3 guidedElbow,rollDirection,armDirection;
             int rollFrame=-2;
-            Quaternion lastRoll;
+            Quaternion lastRoll,armRoll;
             internal float Span => (upper.position-fore.position).magnitude+(fore.position-hand.position).magnitude;
             // Rotate the clavicle through its natural arc before the elbow
             // goes straight. Fade in before the nominal span is exhausted.
@@ -181,7 +181,7 @@ namespace PirateGame.Shipwright
                 return pole;
             }
             internal void Join(Vector3 elbowBias,float weight=1,float strike=0,float cycle=0,
-                Vector3 chest=default,Vector3 face=default)
+                Vector3 chest=default,Vector3 face=default,float elbowTurn=0,Vector3 rodPole=default,float highRod=0)
             {
                 if(!active) return;
                 if(lead) Lead();
@@ -248,6 +248,15 @@ namespace PirateGame.Shipwright
                 }
                 if(cycle>0 || strike>0)
                     pole=Guide(axis,pivot,radius,pole,strike,cycle,chest,face);
+                // Keeping the rammer high opens the right elbow. Carry
+                // it to the far side of the hand before driving the rod.
+                if(highRod>0)
+                {
+                    var outside=Vector3.ProjectOnPlane(rodPole,axis);
+                    if(outside.sqrMagnitude>.001f)
+                        pole=Quaternion.AngleAxis(highRod*Vector3.SignedAngle(pole,outside,axis),axis)*pole;
+                }
+                if(elbowTurn!=0) pole=Quaternion.AngleAxis(elbowTurn,axis)*pole;
                 if(hold.action.form!=Grasp.None)
                     pole=ClearHead(axis,pole,hold.action.face-pivot,radius);
                 var elbow=pivot+radius*pole;
@@ -284,9 +293,13 @@ namespace PirateGame.Shipwright
                     var torso=upper.parent.parent.rotation;
                     if(rollFrame==Time.frameCount-1 && lower.sqrMagnitude>.001f)
                     {
+                        var priorArm=Quaternion.FromToRotation(torso*armDirection,elbow-start)*torso*armRoll;
+                        upper.rotation=Quaternion.RotateTowards(priorArm,upper.rotation,Time.deltaTime*(strike>0 ? 1100 : 682));
                         var prior=Quaternion.FromToRotation(torso*rollDirection,lower)*torso*lastRoll;
                         roll=Quaternion.RotateTowards(prior,roll,Time.deltaTime*(strike>0 ? 1270 : 836));
                     }
+                    armDirection=Quaternion.Inverse(torso)*(elbow-start).normalized;
+                    armRoll=Quaternion.Inverse(torso)*upper.rotation;
                     rollDirection=Quaternion.Inverse(torso)*lower.normalized;
                     lastRoll=Quaternion.Inverse(torso)*roll;
                     rollFrame=Time.frameCount;
@@ -367,8 +380,19 @@ namespace PirateGame.Shipwright
 
         // Solve after the hips, chest and collars but before either arm. The
         // shoulder pocket moves with the wearer even on a step into a crouch.
-        internal Vector3 ShoulderPocket => Vector3.Lerp(sleeves[0].upper.position,sleeves[1].upper.position,.24f)+
-            transform.TransformDirection(0,.049f,.018f);
+        internal Vector3 ShoulderPocket
+        {
+            get
+            {
+                var origin=Vector3.Lerp(sleeves[0].upper.position,sleeves[1].upper.position,.24f);
+                bool female=clothes.Character.female;
+                // Follow the cheek as the head comes down to the sights,
+                // keeping the heel outside the collar on either cut of coat.
+                float across=Vector3.Dot(torso[4].position-origin,transform.right);
+                float x=Mathf.Clamp(across+(female ? .117f : .124f),-.002f,.034f);
+                return origin+transform.TransformDirection(x,female ? .041f : .035f,female ? .033f : .036f);
+            }
+        }
 
         void FitStock()
         {
@@ -778,7 +802,9 @@ namespace PirateGame.Shipwright
             var faceAt=cycle+strike>0 ? Motion.FacePoint : default;
             if(sleeves[0].active)
                 sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),bias*rightCatch,strike,cycle,chestAt,faceAt);
+                    new Vector3(1,-.85f,-.35f),new Vector3(1.21f,-1,-1.13f),carry)),
+                    bias*rightCatch,strike,cycle,chestAt,faceAt,authored ? Motion.OpenElbow : 0,
+                    authored ? transform.TransformDirection(Motion.RodDirection) : default,authored ? Motion.HighRod : 0);
             if(sleeves[1].active)
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
                     new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike,cycle,chestAt,faceAt);
