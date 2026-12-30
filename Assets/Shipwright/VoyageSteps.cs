@@ -15,6 +15,8 @@ namespace PirateGame.Shipwright
         float bearing,yawRate,pivot,turnWait;
         float stepAge,travelled,stopAge,speed,step,dz,slope;
         float airTime,landTime,phase,stride,stance;
+        float runOn,landingStride,landingSpeed,split;
+        bool leadRight,matchLaunch;
         bool moving;
         int gait;
 
@@ -140,12 +142,23 @@ namespace PirateGame.Shipwright
             slope=ladder ? 0 : Mathf.Lerp(slope,incline,1-Mathf.Exp(-12*dt));
             if(airborne)
             {
+                if(airTime<=0)
+                {
+                    leadRight=phase>=.25f && phase<.75f;
+                    matchLaunch=false;
+                }
+                split=Ramp(.44f,1.88f,speed);
+                landingSpeed=speed;
+                landingStride=Mathf.Clamp(.237f*speed,.69f,1.42f)*
+                    (1-.38f*Ramp(.15f,.86f,Mathf.Abs(direction.x)));
+                runOn=0;
                 landTime=0;
                 airTime+=dt;
             }
             else
             {
                 if(airTime>0) landTime=.28f;
+                else if(landTime>0) runOn+=step;
                 airTime=0;
                 landTime=Mathf.Max(0,landTime-dt);
             }
@@ -188,6 +201,22 @@ namespace PirateGame.Shipwright
             {
                 if(reverse!=(gait==SideL || gait==CircleL)) phase=Mathf.Repeat(phase+.5f,1);
                 gait=id;
+            }
+            if(!fresh && footSample==serial-1 && support==0 && !nearSpan)
+            {
+                if(feetId==6 && feetU<.5f && id is 2 or 3 or 4 or 5)
+                {
+                    // The launch can interrupt a much older gait at any
+                    // phase. Match the boot already accepting body weight
+                    // to the incoming clip's measured mid-stance.
+                    var loaded=Plants==1 ? left : right;
+                    var point=loaded.last.GetTransformedBy(deck).position;
+                    float ahead=Vector3.Dot(point-root.position,root.forward);
+                    float centre=id switch {2=>.246f,3=>.15f,4=>.096f,_=>.067f};
+                    phase=centre+(loaded==left ? .5f : 0)-(ahead+step)/(length*root.lossyScale.y);
+                }
+                else if(feetId is 1 or 6 && id is 7 or SideL)
+                    phase=.806f;
             }
             phase=Mathf.Repeat(phase+step/(stride*root.lossyScale.y),1);
             u=phase;
@@ -234,7 +263,13 @@ namespace PirateGame.Shipwright
                 return 1;
             }
             if(plank) return Cycle(12,1.45f,.56f,out u);
-            if(duck>.5f) return Cycle(9,1.22f,.55f,out u);
+            if(duck>.5f)
+            {
+                // Shorten a crouched cross-deck stride so the trailing
+                // boot can gather without passing through the lead boot.
+                float across=Ramp(.26f,.94f,Mathf.Abs(direction.x));
+                return Cycle(9,Mathf.Lerp(1.22f,.758f,across),.55f,out u);
+            }
             if(Mathf.Abs(slope)>(gait is 10 or Down ? .14f : .285f))
                 return Cycle(slope>0 ? 10 : Down,.72f,.57f,out u);
             if(Mathf.Abs(direction.x)>(gait is 7 or SideL ? .69f : .78f))
@@ -260,7 +295,7 @@ namespace PirateGame.Shipwright
             internal Quaternion planted;
             internal Vector3 aim;
             internal Quaternion turn;
-            internal Pose last,departure;
+            internal Pose last,departure,launch;
             internal float start,finish;
             internal Foot(Transform boot,float sign)
             {
@@ -354,22 +389,43 @@ namespace PirateGame.Shipwright
             bool rest=next is 65 or CarryChest && !moving;
             bool change=next!=feetId;
             bool brake=change && next==6 && !moving && feetId is 2 or 3 or 4 or 5 or 7 or SideL or 8 or 9;
+            bool creep=change && next==9 && feetId==Lower;
+            bool gather=change && feetId==9 && next==Lower;
+            bool sideStart=change && next is 7 or SideL or 8 && feetId is 1 or 6;
+            bool launch=change && feetId==6 && feetU<.5f && next is 2 or 3 or 4 or 5;
             bool service=change && next is 60 or 62 or 64 or 66 or LiftChest or StowChest;
             bool cargo=rest!=restingLoad && next is 65 or CarryChest;
             bool off=next==63 && action==TaskAtSea.Walk;
             bool depart=off && !leavingBucket;
             leavingBucket=off;
             restingLoad=rest;
+            if(change && next==11 && airborne && !fresh && footSample==serial-1 &&
+                support==0 && !nearSpan && !ladder)
+            {
+                // Keep the leg lead of the departing run through takeoff.
+                var inv=Quaternion.Inverse(root.rotation);
+                var delta=root.TransformDirection(direction)*step+deck.rotation*Vector3.up*dz;
+                Pose Local(Foot boot)
+                {
+                    var from=boot.last.GetTransformedBy(deck);
+                    return new Pose(inv*(from.position-root.position+delta),inv*from.rotation);
+                }
+                left.launch=Local(left);
+                right.launch=Local(right);
+                matchLaunch=true;
+            }
             if(fresh || footSample!=serial-1 || ladder || nearSpan || airborne || support!=0)
             {
                 left.finish=right.finish=0;
                 return;
             }
-            if(!brake && !service && !cargo && !depart)
+            if(!brake && !service && !cargo && !depart && !creep && !gather && !sideStart && !launch)
             {
                 // Transfer the loaded foot into a pivot that arrives before
                 // the last brake step finishes. A new action owns its feet.
-                if(change && !(feetId==6 && next is Turn or TurnL))
+                bool through=feetId is 2 or 3 or 4 or 5 && next is 2 or 3 or 4 or 5 ||
+                    feetId==Lower && next is 1 or 6;
+                if(change && !through && !(feetId==6 && next is Turn or TurnL))
                     left.finish=right.finish=0;
                 return;
             }
@@ -379,6 +435,8 @@ namespace PirateGame.Shipwright
             bool rightFirst=Plants==1 || Plants!=2 && (Mathf.Abs(difference)>.005f ?
                 difference>0 : phase>=.5f);
             if(depart) rightFirst=yawRate>0;
+            if(sideStart) rightFirst=next==7 || next==8 && phase<.5f;
+            if(launch) rightFirst=Plants==1;
             if(next==62 && speed>1.5f)
                 rightFirst=Vector3.Dot(deck.rotation*(right.last.position-left.last.position),root.forward)<0;
             var first=rightFirst ? right : left;
@@ -390,7 +448,27 @@ namespace PirateGame.Shipwright
             // travelling. Bring one down near the post before the wide step.
             bool running=next==60 && speed>1.5f;
             bool leaving=cargo && !rest;
-            if(brake)
+            if(launch)
+            {
+                // Keep the loaded foot in the deck frame as jog, run
+                // and sprint can all arrive during the same short blend.
+                first.finish=0;
+                second.start=Mathf.Clamp(.159f*dt/Mathf.Max(.001f,step),.026f,.091f);
+                second.finish=second.start+.063f;
+            }
+            else if(sideStart || gather)
+            {
+                first.finish=sideStart ? .13f : .115f;
+                second.start=sideStart ? .078f : .084f;
+                second.finish=.192f;
+            }
+            else if(creep)
+            {
+                first.finish=.098f;
+                second.start=.039f;
+                second.finish=.119f;
+            }
+            else if(brake)
             {
                 first.finish=.15f;
                 second.start=.128f;
@@ -434,6 +512,42 @@ namespace PirateGame.Shipwright
             down=u<=0 && low<.004f;
         }
 
+        // The authority can still be covering over a metre during the
+        // landing compression. Catch that momentum on alternate boots,
+        // with the landing leg chosen from the preceding running stride.
+        void CatchStride(Foot leg,float p,Vector3 up,Vector3 along,float scale,
+            ref Vector3 target,ref Quaternion turn,ref bool down)
+        {
+            if(airborne && matchLaunch && airTime<.129f)
+            {
+                float keep=Ramp(.129f,0,airTime);
+                target=Vector3.Lerp(target,root.position+root.rotation*leg.launch.position,keep);
+                turn=Quaternion.Slerp(turn,root.rotation*leg.launch.rotation,keep);
+            }
+            float amount=split*Ramp(.432f,.711f,p);
+            if(amount<=0) return;
+            bool lead=leadRight==(leg.side>0);
+            float foot=Mathf.Repeat(runOn/landingStride+(lead ? 0 : .5f),1);
+            // Roll off the toe and catch the deck at zero relative speed.
+            // A longer middle swing avoids flicking the raised boot ahead.
+            float u=Mathf.InverseLerp(.341f,1,foot);
+            float swing=u<.22f ? u*u/.3432f : u>.78f ?
+                1-(1-u)*(1-u)/.3432f : (u-.11f)/.78f;
+            float settle=Ramp(.846f,.99f,p)*Ramp(landingSpeed*.93f,landingSpeed*.37f,step/Mathf.Max(.001f,dt));
+            float catchStep=(.19f-foot+swing)*landingStride;
+            float span=Mathf.Max(.15f*scale,.082f+.25f*Mathf.Abs(direction.x)*landingStride);
+            float high=4*swing*(1-swing)*.113f*(1-settle);
+            var strideAt=along*(catchStep*(lead ? 1-settle : 1))+root.right*(leg.side*span);
+            var face=StandOn(up,root.forward+leg.side*.125f*root.right);
+            float extra=airborne ? Mathf.Max(0,Clearance(leg,target-root.position,turn,scale,up)) :
+                .074f*Ramp(.756f,.72f,p);
+            float floor=previousFeet.y is >0 and <.094f && !airborne ? previousFeet.y : 0;
+            strideAt+=up*(high+.0015f+extra-floor-Clearance(leg,strideAt,face,scale,up));
+            target=Vector3.Lerp(target,root.position+strideAt,amount);
+            turn=Quaternion.Slerp(turn,face,amount);
+            down=!airborne && p>=.752f && (foot<=.341f || lead && settle>.982f);
+        }
+
         float sink;
         void CorrectFeet()
         {
@@ -455,6 +569,9 @@ namespace PirateGame.Shipwright
             var tangent=root.TransformDirection(directionNow);
             float need=0;
             bool flight=id==11 && airborne;
+            bool catching=id==11 && split>.001f && support==0 && !nearSpan && !ladder;
+            var floorAt=root.position;
+            if(catching && !flight && previousFeet.y is >0 and <.094f) floorAt-=up*previousFeet.y;
             bool atGun=cannon.Side!=0 && id is 55 or 56 or 57 or LoadL or RamL or HeaveL;
             bool stairs=id is 10 or Down;
             bool onLadder=ladder && stairs;
@@ -491,6 +608,18 @@ namespace PirateGame.Shipwright
                     float weight=1-Ramp(.09f,.67f,1-Vector3.Dot(directionNow,travel));
                     var plan=root.TransformDirection(travel);
                     target+=(tangent-plan)*(distance*change*weight);
+                    if(id==9)
+                    {
+                        // The source creeps straight ahead. Steer its two
+                        // boot tracks along the actual travel instead of
+                        // holding one against a crossing forward stride.
+                        float steer=Ramp(.09f,.64f,1-direction.z)*change;
+                        float span=scale*Mathf.Max(.177f,.086f+.25f*stride*Mathf.Abs(direction.x));
+                        float reach=(.248f-p+Ramp(.50f,1,p))*stride*scale;
+                        var lane=root.position+root.right*(leg.side*span)+tangent*reach
+                            -root.forward*((.066f+.031f*leg.side)*scale);
+                        target+=Vector3.ProjectOnPlane(lane-target,up)*steer;
+                    }
                     if(stairs)
                     {
                         float height=id==10 ? .39f/.72f : -.39f/.72f;
@@ -513,6 +642,7 @@ namespace PirateGame.Shipwright
                     int i=Mathf.Clamp(Mathf.FloorToInt(frame),0,timing.Length-1);
                     down=(timing[i]&timing[Mathf.Min(i+1,timing.Length-1)]&flag)!=0;
                 }
+                if(catching) CatchStride(leg,progress,up,tangent,scale,ref target,ref turn,ref down);
                 if(atGun) BatteryFoot(leg,up,scale,ref target,ref turn,ref down);
                 if(restingLoad)
                     ServiceStep(leg,up,scale,0,Vector3.zero,Quaternion.identity,ref target,ref turn,ref down);
@@ -529,7 +659,8 @@ namespace PirateGame.Shipwright
                         ref target,ref turn,ref down,Vector3.ProjectOnPlane(start,up));
                 }
                 Land(leg,up,scale,ref target,ref turn,ref down);
-                if(mix<.8f || flight) down=false;
+                bool handoff=id is 2 or 3 or 4 or 5 && leg.finish>0 && landingAge<=leg.start;
+                if(mix<.8f && !handoff || flight) down=false;
                 if(stairs && !onLadder && support==0 && !flight)
                 {
                     var local=Quaternion.Inverse(deck.rotation)*(target-deck.position);
@@ -560,7 +691,7 @@ namespace PirateGame.Shipwright
                 if(nearSpan && !flight) OnTimber(leg,scale,ref target,ref turn,ref down);
                 else if(!stairs && !flight)
                 {
-                    float height=Clearance(leg,target-root.position,turn,scale,up);
+                    float height=Clearance(leg,target-floorAt,turn,scale,up);
                     float lift=.0015f-height;
                     if(lift>0 || down && lift>-.033f) target+=up*lift;
                     if(down && lift<=-.033f) down=false;
@@ -586,19 +717,23 @@ namespace PirateGame.Shipwright
                         turn=deck.rotation*leg.planted;
                         if(nearSpan)
                             target+=home.rotation*Vector3.up*Mathf.Max(0,.002f-SoleGap(leg,pinned,turn,scale));
-                        else if(!stairs) target+=up*Mathf.Max(0,.0015f-Clearance(leg,pinned-root.position,turn,scale,up));
+                        else if(!stairs) target+=up*Mathf.Max(0,.0015f-Clearance(leg,pinned-floorAt,turn,scale,up));
                         Plants|=flag;
                     }
                 }
-                if(!down && (previous&flag)!=0 && id is 65 or CarryChest && !restingLoad &&
+                bool loadRelease=id is 65 or CarryChest && !restingLoad;
+                bool toeOff=id is 2 or 3 or 4 or 5 or 6 or 7 or SideL or 8 or 9 &&
+                    Clearance(leg,target-root.position,turn,scale,up)<.014f;
+                float release=loadRelease ? .032f : .019f;
+                if(!down && (previous&flag)!=0 && (loadRelease || toeOff) &&
                     landingAge>=leg.finish && footSample==serial-1 && !nearSpan && support==0 &&
-                    (target-deck.position-deck.rotation*leg.last.position).sqrMagnitude>.032f*.032f)
+                    (target-deck.position-deck.rotation*leg.last.position).sqrMagnitude>release*release)
                 {
-                    // A planted load can turn well past the original foot
-                    // line. Roll off that real sole before resuming the arc.
+                    // A planted boot can turn well past the original
+                    // foot line. Roll off that real sole before the arc.
                     leg.departure=leg.last;
                     leg.start=landingAge-dt;
-                    leg.finish=leg.start+.073f;
+                    leg.finish=leg.start+(loadRelease ? .073f : .058f);
                     Land(leg,up,scale,ref target,ref turn,ref down);
                 }
                 leg.aim=target;
@@ -624,13 +759,13 @@ namespace PirateGame.Shipwright
             void LowerFor(Foot leg,int flag)
             {
                 bool down=(Plants&flag)!=0;
-                if(!down && !stairs && !nearSpan && !atGun) return;
+                if(!down && !stairs && !nearSpan && !atGun && !(catching && !flight)) return;
                 float span=Vector3.Distance(leg.knee.position,leg.thigh.position)+
                     Vector3.Distance(leg.ankle.position,leg.knee.position)-.0015f;
                 var delta=leg.thigh.position-leg.aim;
                 float maxDrop=Mathf.Sqrt(Mathf.Max(0,span*span-Vector3.ProjectOnPlane(delta,vertical).sqrMagnitude));
                 float drop=Vector3.Dot(delta,vertical)-maxDrop;
-                if(!down && atGun)
+                if(!down && (atGun || catching))
                 {
                     float high=Clearance(leg,leg.aim-root.position,leg.turn,scale,up);
                     drop*=Ramp(.115f,.007f,high);
