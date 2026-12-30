@@ -194,6 +194,18 @@ namespace PirateGame
         // the projectile hit radius separate from walking clearance.
         internal const float Spacing=.64f;
 
+        // On the Jackal a drop through the open end of the hatch starts
+        // more than one body height above the hold. Reserve the column
+        // until the descending sailor has both feet down. Elsewhere a
+        // solid floor continues to separate people at different levels.
+        internal static bool BlocksHatch(Vector3 from,Vector3 to,Vector3 feet,float clearance=Spacing)
+        {
+            if(Blocks(from,to,feet,clearance)) return true;
+            if(Mathf.Max(from.y,to.y)>feet.y-Height || !DeckLayout.Opening(feet.x,feet.z)) return false;
+            feet.y=Mathf.Min(feet.y,DeckLayout.Stair(feet.z));
+            return Blocks(from,to,feet,clearance);
+        }
+
         internal static bool Blocks(Vector3 from, Vector3 to, Vector3 feet,float clearance=Spacing)
         {
             // Most pairs on crowded decks are nowhere near this stride.
