@@ -411,7 +411,7 @@ namespace PirateGame.Shipwright
                 // Keep the keyed warning and hand socket. A higher landing
                 // can ask for a steeper cut after a defender steps up. Roll
                 // the edge about the fingers before moving the whole arm.
-                if(shift.sqrMagnitude>.0001f && Vector3.Dot(relative,span)>.021f)
+                if(shift.sqrMagnitude>.0001f && Vector3.Dot(relative,span)>-.018f)
                 {
                     var before=wrist.localRotation;
                     wrist.localRotation*=Toward(wrist,14);

@@ -258,6 +258,83 @@ namespace PirateGame.Shipwright
         Quaternion elbowGuard=Quaternion.identity;
         int elbowGuardFrame=-10;
 
+        int elbowSweep=-10;
+        Vector3 elbowPoint,elbowBase;
+
+        // On the way into the last two steps the forearm may turn faster
+        // than the root. Test the actual arc of the three joints together.
+        // A pivot at the elbow alone misses the last handspan of the edge.
+        Quaternion ApproachGuard(Transform shoulder,Transform elbow,Transform wrist,
+            Transform heel,Transform tip,Quaternion desired,float step)
+        {
+            var basis=root.rotation;
+            var inverse=Quaternion.Inverse(basis);
+            var origin=root.position;
+            var deck=root.parent.rotation;
+            var target=basis*desired*inverse;
+            var held=basis*elbowGuard*inverse;
+            bool follow=elbowSweep==Time.frameCount-1;
+            var lastHeel=origin+deck*elbowBase;
+            var lastTip=origin+deck*elbowPoint;
+            var top=shoulder.position;
+            var middle=elbow.position;
+            var end=wrist.position;
+            var foot=heel.position;
+            var point=tip.position;
+            var invSpan=1/Mathf.Max(.001f,(point-foot).sqrMagnitude);
+            float best=float.PositiveInfinity;
+            var take=target;
+            var baseAt=foot;
+            var tipAt=point;
+            float Cost(Quaternion candidate)
+            {
+                var q1=Quaternion.Slerp(Quaternion.identity,candidate,.33f);
+                var q2=Quaternion.Slerp(Quaternion.identity,candidate,.51f);
+                var q3=Quaternion.Slerp(Quaternion.identity,candidate,.25f);
+                Vector3 At(Vector3 p)=>top+q1*((middle-top)+q2*((end-middle)+q3*(p-end)));
+                var a=At(foot);
+                var b=At(point);
+                var span=b-a;
+                float depth=0;
+                foreach(var v in limits)
+                {
+                    var near=a+span*Mathf.Clamp01(Vector3.Dot(v.centre-a,span)*invSpan);
+                    depth=Mathf.Max(depth,v.radius+.071f-(v.centre-near).magnitude);
+                }
+                float weight=Quaternion.Angle(candidate,target);
+                float effort=Quaternion.Angle(candidate,held);
+                float cost=depth*depth*17+.000007f*weight*weight+.000003f*effort*effort;
+                if(follow) cost+=.081f*(b-lastTip).sqrMagnitude+.05f*(a-lastHeel).sqrMagnitude;
+                if(cost<best) { best=cost; take=candidate; baseAt=a; tipAt=b; }
+                return depth;
+            }
+            float d=Cost(target);
+            if(d>0)
+            {
+                Cost(held);
+                var dir=(point-end).normalized;
+                var axis=Vector3.Cross(dir,Mathf.Abs(Vector3.Dot(dir,root.up))<.89f ? root.up : root.forward).normalized;
+                var cross=Vector3.Cross(dir,axis);
+                // The neighbouring shoulder can enter the sweep from
+                // either side. Retain the clear side across frames.
+                float radius=Mathf.Clamp(step*1010,8,24);
+                for(int k=0;k<12;k++)
+                {
+                    float a=k*Mathf.PI/6;
+                    var turn=axis*Mathf.Cos(a)+cross*Mathf.Sin(a);
+                    for(int amount=1;amount<=2;amount++)
+                    {
+                        var q=Quaternion.AngleAxis(radius*amount*.5f,turn)*held;
+                        Cost(Quaternion.RotateTowards(Quaternion.identity,q,63));
+                    }
+                }
+            }
+            elbowSweep=Time.frameCount;
+            elbowBase=Quaternion.Inverse(deck)*(baseAt-origin);
+            elbowPoint=Quaternion.Inverse(deck)*(tipAt-origin);
+            return inverse*take*basis;
+        }
+
         // The approved approach follows its own wrist. Bend that arm
         // as a unit when a moving ally is about to cross the point.
         // Never turn the weapon alone or change the cut's contact pose.
@@ -299,7 +376,8 @@ namespace PirateGame.Shipwright
                 }
                 goal=Quaternion.Inverse(root.rotation)*goal*root.rotation;
             }
-            elbowGuard=Quaternion.RotateTowards(elbowGuard,goal,Mathf.Max(.5f,step*(available ? 574 : 496)));
+            var turn=Quaternion.RotateTowards(elbowGuard,goal,Mathf.Max(.5f,step*(available ? 574 : 496)));
+            elbowGuard=available && limits.Count>0 ? ApproachGuard(shoulder,elbow,wrist,heel,tip,turn,step) : turn;
             var change=root.rotation*elbowGuard*Quaternion.Inverse(root.rotation);
             if(Mathf.Abs(change.w)>.999999f) return;
             shoulder.rotation=Quaternion.Slerp(Quaternion.identity,change,.33f)*shoulder.rotation;
@@ -352,6 +430,80 @@ namespace PirateGame.Shipwright
         // Ease into a narrower vertical guard when filing past an ally.
         // The same hand stays on the hilt. At a confirmed block, steer
         // about the actual crossing of the two blades instead of the hand.
+        float fileLift;
+        Vector3 fileSlide;
+        int fileSample=-10;
+
+        // At the two ends of loading, a level barrel can pass straight
+        // through the head of a sailor stepping in front. Lift the fore-end
+        // above the file as a unit with its support hand and lock. Leave
+        // the vertical charging stroke, rod and shot on their own paths.
+        bool PassFile(Transform grip,Transform butt,Transform point,TaskAtSea task)
+        {
+            if(draw<.92f || model.Contact.Fresh || reload<=0 && task!=TaskAtSea.Aim) return false;
+            float load=reload<=0 ? 0 : Mathf.Max(
+                Ramp(.108f,.254f,shot)*Ramp(.427f,.353f,reload),Ramp(.88f,.939f,reload));
+            if(reload>0 && load<=0) return false;
+            var start=grip.position;
+            var a=butt.position;
+            var span=point.position-a;
+            var up=root.up;
+            var axis=span.normalized;
+            var right=Vector3.Cross(up,axis).normalized;
+            var forward=Vector3.Cross(right,up);
+            var barrelUp=Vector3.Cross(axis,right);
+            float length=span.magnitude;
+            if(length<.2f || right.sqrMagnitude<.5f) return false;
+            limits.Clear();
+            model.HomeDeck.Neighbours(this,model.Kit);
+            float lift=0;
+            var slide=Vector3.zero;
+            float depth=0;
+            foreach(var v in limits)
+            {
+                float s=Vector3.Dot(v.centre-a,axis);
+                if(s<.31f || s>length+.29f) continue;
+                var gap=a+axis*Mathf.Min(s,length)-v.centre;
+                float width=Mathf.Abs(Vector3.Dot(gap,right));
+                float shoulder=v.radius+.024f;
+                if(width>shoulder+.185f) continue;
+                if(load>0)
+                {
+                    var reach=v.centre-start;
+                    float ahead=Vector3.Dot(reach,forward);
+                    float below=Vector3.Dot(gap,barrelUp);
+                    if(ahead<.15f || below>shoulder+.04f || below<-.46f) continue;
+                    float need=Mathf.Atan2(shoulder+.037f-below,Mathf.Max(.21f,ahead))*Mathf.Rad2Deg;
+                    float anticipation=Ramp(shoulder+.185f,shoulder,width)*
+                        Ramp(length+.29f,length+.095f,s)*Ramp(.15f,.29f,ahead);
+                    lift=Mathf.Max(lift,Mathf.Min(36,need)*anticipation);
+                }
+                else
+                {
+                    // The line of sight is authoritative. Give a neighbouring
+                    // sleeve room with the shoulder, keeping the bore parallel.
+                    float need=shoulder-gap.magnitude;
+                    if(need<=depth) continue;
+                    depth=need;
+                    var avoid=gap.normalized;
+                    slide=Vector3.ClampMagnitude(avoid*need,.075f);
+                }
+            }
+            if(fileSample!=Time.frameCount-1)
+            {
+                fileLift=0;
+                fileSlide=Vector3.zero;
+            }
+            fileSample=Time.frameCount;
+            fileLift=load>0 ? Mathf.MoveTowards(fileLift,lift*load,dt*(lift>fileLift ? 282 : 151)) : 0;
+            var space=root.parent.rotation;
+            fileSlide=load<=0 ? Vector3.MoveTowards(fileSlide,Quaternion.Inverse(space)*slide,dt*1.18f) : Vector3.zero;
+            if(fileLift<.005f && fileSlide.sqrMagnitude<.00000001f) return false;
+            grip.SetPositionAndRotation(start+space*fileSlide,
+                Quaternion.AngleAxis(-fileLift,right)*grip.rotation);
+            return true;
+        }
+
         internal bool WatchSteel(Transform grip,Transform heel,Transform tip,bool rifle,
             TaskAtSea task,float since,bool combat)
         {
@@ -386,6 +538,7 @@ namespace PirateGame.Shipwright
                     grip.SetPositionAndRotation(Vector3.Lerp(to,grip.position,follow),
                         Quaternion.Slerp(angle,grip.rotation,follow));
                 }
+                change|=PassFile(grip,heel,tip,task);
                 RememberSteel(grip);
                 return change;
             }
@@ -591,10 +744,10 @@ namespace PirateGame.Shipwright
                     }
                 }
             }
-            if(!pinned && combat && rifle)
+            if(!pinned && combat)
             {
-                // On a cancelled reload the head can move across a
-                // restrained stock before the new guard has come up.
+                // The head can move across a restrained guard when a
+                // dodge or a cancelled reload moves the shoulders first.
                 for(int j=0;j<3 && j<limits.Count;j++)
                 {
                     var v=limits[j];
@@ -604,10 +757,10 @@ namespace PirateGame.Shipwright
                     var gap=at-v.centre;
                     float need=v.radius+.005f-gap.magnitude;
                     if(need<=0) continue;
-                    var move=Vector3.ClampMagnitude(gap.normalized*need,.064f);
+                    var move=Vector3.ClampMagnitude(gap.normalized*need,rifle ? .064f : .094f);
                     var arm=at-point;
                     var q=Quaternion.RotateTowards(Quaternion.identity,
-                        Quaternion.FromToRotation(arm,arm+.81f*move),6);
+                        Quaternion.FromToRotation(arm,arm+.81f*move),rifle ? 6 : 11);
                     point+=move-(q*arm-arm);
                     delta=q*delta;
                 }

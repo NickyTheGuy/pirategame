@@ -709,6 +709,14 @@ namespace PirateGame.Gunnery
                     bool offscreen=offset.sqrMagnitude>8*8 && deckView.StillOutside(model);
                     if(offscreen) poseHz=12;
                     else if(model.Wardrobe.Hidden) poseHz=0; // First frame back in sight.
+                    // A watchman's blade also defines his neighbour's
+                    // clearance. Resolve the whole boarding file on one
+                    // clock, even when just outside the camera frustum.
+                    if(state.Boarded && session.ActionAboard.Bridged && VoyageMotion.Available)
+                    {
+                        poseHz=0;
+                        offscreen=false;
+                    }
                     bool gunner=hand.Role==PatrolRange.WatchRole.Gunner;
                     long before=gunner && (session.crowdTest || session.gunnerTest && i==0 && j==2)
                         ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
