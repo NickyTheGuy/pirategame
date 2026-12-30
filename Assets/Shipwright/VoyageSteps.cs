@@ -655,7 +655,18 @@ namespace PirateGame.Shipwright
                         // holding one against a crossing forward stride.
                         float steer=Ramp(.09f,.64f,1-direction.z)*change;
                         float span=scale*Mathf.Max(.177f,.086f+.25f*stride*Mathf.Abs(direction.x));
-                        float reach=(.248f-p+Ramp(.50f,1,p))*stride*scale;
+                        // The side step has room to start as soon as the
+                        // heel releases. V09 bears weight on frames 3–12
+                        // of 32, then the same boot is free until frame 35.
+                        // Use that whole arc to avoid the splayed split and
+                        // keep the two knees over their respective boots.
+                        float free=Mathf.Repeat(p-12f/32,1);
+                        float u=Mathf.Clamp01(free*(32f/23));
+                        float swing=u<.15f ? u*u/.255f : u>.85f ?
+                            1-(1-u)*(1-u)/.255f : (u-.075f)/.85f;
+                        float straight=.248f-p+Ramp(.50f,1,p);
+                        float side=.248f-12f/32-free+swing;
+                        float reach=Mathf.Lerp(straight,side,Ramp(.32f,.9f,Mathf.Abs(direction.x)))*stride*scale;
                         var lane=root.position+root.right*(leg.side*span)+tangent*reach
                             -root.forward*((.066f+.031f*leg.side)*scale);
                         target+=Vector3.ProjectOnPlane(lane-target,up)*steer;
@@ -757,7 +768,9 @@ namespace PirateGame.Shipwright
                     {
                         var movement=target-deck.position-deck.rotation*leg.last.position;
                         var rate=Vector3.ProjectOnPlane(movement,up).magnitude/dt;
-                        float liftOff=.041f*Ramp(.46f,5.92f,rate);
+                        // A light shuffle still peels off the deck before
+                        // it travels. A fast swing uses the same 41 mm cap.
+                        float liftOff=.009f*Ramp(.13f,.91f,rate)+.032f*Ramp(.46f,5.92f,rate);
                         if(liftOff>height)
                         {
                             target+=up*(liftOff-height);
