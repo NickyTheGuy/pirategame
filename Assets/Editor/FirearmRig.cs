@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 13;
+    public override uint GetVersion() => 14;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -225,13 +225,44 @@ sealed class FirearmRig : AssetPostprocessor
         mesh.RecalculateNormals();
     }
 
+    // All three cutlass finishes share the same wire wrap and inner guard.
+    // Seat the index inside the basket while the lower fingers can still
+    // open four degrees. Keep the imported cuff and its shading untouched.
+    static void CutlassPads(Transform hilt,Transform hand,Mesh mesh,Vector3[] vertices,Color[] colors)
+    {
+        var forward=hilt.Find("Forward").position-hilt.position;
+        var up=hilt.Find("Up").position-hilt.position;
+        var turn=Quaternion.LookRotation(forward,up);
+        float unit=forward.magnitude*.001f;
+        var normals=mesh.normals;
+        for(int i=0;i<vertices.Length;i++)
+        {
+            if(colors[i].a<=.14f || colors[i].a>=.2f) continue;
+            var p=Quaternion.Inverse(turn)*(hand.TransformPoint(vertices[i])-hilt.position)/unit;
+            var across=new Vector3(p.x,p.y,0);
+            float r=across.magnitude;
+            float wire=1.12f*Ramp(33,19,r)*Ramp(57,42,Mathf.Abs(p.z))/Mathf.Max(12,r);
+            float basket=5.5f*Ramp(17,35,p.x)*Ramp(63,42,p.x)*Ramp(-3,-18,p.y)*
+                Ramp(-43,-30,p.y)*Ramp(4,25,p.z);
+            var offset=across*wire-Vector3.right*basket;
+            vertices[i]+=hand.InverseTransformVector(turn*offset*unit);
+        }
+        mesh.vertices=vertices;
+        mesh.RecalculateNormals();
+        var fit=mesh.normals;
+        for(int i=0;i<fit.Length;i++)
+            if(colors[i].a<=.14f || colors[i].a>=.2f) fit[i]=normals[i];
+        mesh.normals=fit;
+    }
+
     void OnPostprocessModel(GameObject prefab)
     {
         if(assetPath.StartsWith("Assets/Resources/Cutlasses/Grip"))
         {
             // The cutlass has its own cage and grip pressure, but uses the
             // same hand, linen and leather maps as the other weapon rigs.
-            var gripMesh=prefab.transform.Find("Body").GetComponent<MeshFilter>().sharedMesh;
+            var hand=prefab.transform.Find("Body");
+            var gripMesh=hand.GetComponent<MeshFilter>().sharedMesh;
             var color=gripMesh.colors;
             var wrist=gripMesh.uv2;
             var uv=gripMesh.uv;
@@ -253,6 +284,7 @@ sealed class FirearmRig : AssetPostprocessor
             }
             gripMesh.colors=color;
             gripMesh.SetUVs(1,data);
+            if(assetPath.EndsWith("/Grip.fbx")) CutlassPads(prefab.transform,hand,gripMesh,p,color);
             return;
         }
         bool musket=assetPath.StartsWith("Assets/Resources/Muskets/");
