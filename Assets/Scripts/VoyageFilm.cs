@@ -87,13 +87,13 @@ namespace PirateGame
             using(var goods=scene is "Chest" or "Cargo" or "Porter" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore" or "Delivery"
                 or "Locker" or "Bay" or "Rings" or "Cradle" ?
                 new StreamWriter("PG-Test-goods.csv") : null)
-            using(var palms=scene is "Gunner" or "Larboard" or "Battery" or "Heave" or "Breech" or "Cheeks" ?
+            using(var palms=scene is "Gunner" or "Larboard" or "Starboard" or "Battery" or "Heave" or "Breech" or "Cheeks" ?
                 new StreamWriter("PG-Test-palms.csv") : null)
             using(var space=new FilmSpace(this))
             {
                 csv.WriteLine("revision,frame,sea,x,y,z,yaw,pitch,hand,shots,swings,thrust,remaining,guard,stock,hp,opponent,stage,boardingClock,x2,y2,z2,yaw2,crouch2,gun,helm,leaks,bucket,water,cargo,aid,hand2,shots2,swings2,thrust2,remaining2,guard2,stock2,aid2,authority");
                 cast.WriteLine("frame,side,index,role,action,take,age,hp,reaction,reactionLeft,x,y,z,yaw,u,v,depth,authorityAge");
-                palms?.WriteLine("frame,gun,clock,hand,push,padMM,shaftMM,grip,wristBend,elbowBend,palmTilt,px,py,pz,tx,ty,tz,wx,wy,wz,ex,ey,ez");
+                palms?.WriteLine("frame,gun,clock,hand,push,padMM,shaftMM,grip,wristBend,elbowBend,palmTilt,px,py,pz,tx,ty,tz,wx,wy,wz,ex,ey,ez,fingersPct,workingSide");
                 work?.WriteLine("frame,actor,id,motionId,progress,x,y,z,hipsX,hipsY,hipsZ,rx,ry,rz,lx,ly,lz");
                 patch?.WriteLine("frame,open,held,placed,x,y,z,centreMM,tilt,lowerMM,upperMM,nail,headMM");
                 goods?.WriteLine("frame,id,kind,location,carrier,slot,shown,x,y,z,rx,ry,rz,rw,minX,minY,minZ,maxX,maxY,maxZ,upperMM,prizeUpperMM");
@@ -241,7 +241,7 @@ namespace PirateGame
         {
             bool partner=shot is "Edge" or "Cross" or "Point" or "Sidearm" or "Longarm" or "Wound" or "Profile" or "Heel"
                 or "Scope" or "PortGlass" or "PortPistol" or "PortRifle" or "Spokes" or "PortWheel" or "Strap" or "GuardWatchman";
-            bool work=shot is "Splinter" or "SplinterPort" or "Surgeon" or "Damage" or "Battery" or "Breech" or "Heave" or "Cheeks"
+            bool work=shot is "Splinter" or "SplinterPort" or "Surgeon" or "Damage" or "Battery" or "Breech" or "Heave" or "Cheeks" or "Starboard"
                 or "Brace" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore" or "Bunk" or "Rouse"
                 or "Locker" or "Bay" or "Rings" or "Cradle" or "Caulk" or "Roll";
             bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage" or "Axe" or "Hatch"

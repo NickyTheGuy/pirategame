@@ -252,12 +252,21 @@ namespace PirateGame
                 }
                 case "Gunner":
                 case "Larboard":
+                case "Starboard":
                 {
                     me.Pose.Feet=shot=="Gunner" ? new Vector3(.85f,0,-6.55f) : new Vector3(.79f,0,-2.53f);
+                    if(shot=="Starboard")
+                    {
+                        // Keep the near starboard mooring. With the other
+                        // target out of range the normal hire makes both
+                        // shots from the opposite battery.
+                        Range.Brigs[0].Position=new Vector2(-500,0);
+                        me.Pose.Feet=new Vector3(-.85f,0,-6.55f);
+                    }
                     Hire(Duty.Gunner);
                     var aim=Watch.Poses[0].Feet+Vector3.up;
                     FilmLook(aim);
-                    int post=-1,first=-1,last=-1;
+                    int post=-1,first=-1,last=-1,firstPost=-1;
                     yield return shoot(932,f=>
                     {
                         if(f==27) GiveOrder(CrewAction.Fire,Watch.Poses[0].Recruit);
@@ -267,7 +276,7 @@ namespace PirateGame
                         {
                             post=held;
                             var gun=Battery.Guns[post];
-                            if(gun.Shot==1 && first<0) first=f;
+                            if(gun.Shot==1 && first<0) { first=f; firstPost=post; }
                             if(gun.Shot>=2 && last<0) last=f;
                             target=Vector3.Lerp(target,GunBattery.Pivot(post),.37f);
                         }
@@ -276,6 +285,7 @@ namespace PirateGame
                     },10);
                     Debug.Log($"PG-Test gunner post {post}, first {first}, second {last}");
                     Verify(post>=0 && first>=0 && last>first,"crew fired, reloaded and fired again");
+                    if(shot=="Starboard") Verify(firstPost==post && GunBattery.Side(post)>0,"both shots from starboard");
                     break;
                 }
                 case "Carpenter":
@@ -401,6 +411,19 @@ namespace PirateGame
             float lower=filmStow<0 ? 0 : Fade(filmStow-1,filmStow+16,frame)-Fade(filmStow+25,filmStow+59,frame);
             switch(shot)
             {
+                case "Starboard":
+                {
+                    // The authority stays at its post while the rendered
+                    // gunner moves fore and aft around the wheel.
+                    float join=Fade(18,83,frame);
+                    int beat=frame<591 ? frame : frame-480;
+                    float load=Fade(129,211,beat)-Fade(450,516,beat);
+                    float settle=Fade(51,166,frame);
+                    from=new Vector3(.12f-.33f*settle,1.62f-.28f*settle,-1.09f-.77f*settle);
+                    at=Vector3.Lerp(new Vector3(-1.28f,.86f,-3.02f),new Vector3(.51f+1.32f*load,.91f-.05f*load,-4.14f),join);
+                    fov=57-13*settle+8*(Fade(441,476,beat)-Fade(518,573,beat));
+                    break;
+                }
                 case "Battery":
                 {
                     float near=Fade(140,260,frame)-Fade(520,585,frame);
@@ -601,7 +624,9 @@ namespace PirateGame.Shipwright
                 float tilt=Vector3.Angle(palm*Vector3.forward,deck.rotation*loading.PushForward);
                 csv.Write(System.FormattableString.Invariant($"{frame},{gun},{loading.Time:F4},{(right ? "R" : "L")},{loading.Push:F5},{padGap:F4},{shaftGap:F4},{loading.Grip:F5},{bend:F3},{flex:F3},{tilt:F3}"));
                 csv.Write(System.FormattableString.Invariant($",{point.x:F5},{point.y:F5},{point.z:F5},{target.x:F5},{target.y:F5},{target.z:F5}"));
-                csv.WriteLine(System.FormattableString.Invariant($",{wrist.x:F5},{wrist.y:F5},{wrist.z:F5},{elbow.x:F5},{elbow.y:F5},{elbow.z:F5}"));
+                // The arm reaches full weight before the fingers have
+                // closed. Record both phases independently for each hand.
+                csv.WriteLine(System.FormattableString.Invariant($",{wrist.x:F5},{wrist.y:F5},{wrist.z:F5},{elbow.x:F5},{elbow.y:F5},{elbow.z:F5},{loading.Fingers(sign):F5},{loading.Side}"));
             }
         }
     }

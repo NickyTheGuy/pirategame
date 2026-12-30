@@ -311,6 +311,7 @@ namespace PirateGame
                 }
                 case "Gunner":
                 case "Larboard":
+                case "Starboard":
                 case "Carpenter":
                 case "Porter":
                 case "Shelf":
