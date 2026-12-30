@@ -561,7 +561,7 @@ namespace PirateGame.Shipwright
             foreach(var sleeve in sleeves)
             {
                 sleeve.lead=authored && seated<=0;
-                sleeve.tool=authored && Motion.Id is 55 or 56 or 57 or 58 or 59 or
+                sleeve.tool=authored && Motion.Id is 42 or VoyageMotion.PlankL or 55 or 56 or 57 or 58 or 59 or
                     VoyageMotion.LoadL or VoyageMotion.RamL or VoyageMotion.HeaveL;
             }
             if(!authored || Motion.BedFit>0)

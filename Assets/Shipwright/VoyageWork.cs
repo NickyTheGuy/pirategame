@@ -141,14 +141,15 @@ namespace PirateGame.Shipwright
             else portHand=touch;
         }
 
-        internal void Wrap(bool right,Vector3 centre,Vector3 along,Vector3 facing,float weight=1,float open=0)
+        internal void Wrap(bool right,Vector3 centre,Vector3 along,Vector3 facing,float weight=1,float open=0,
+            HandShape shape=null)
         {
             if(along.sqrMagnitude<1e-5f) return;
             along.Normalize();
             var forward=Vector3.ProjectOnPlane(facing,along);
             if(forward.sqrMagnitude<.0001f) forward=Vector3.ProjectOnPlane(root.up,along);
             if(forward.sqrMagnitude<.0001f) forward=Vector3.ProjectOnPlane(root.right,along);
-            var grip=HandHold.Wrapped(centre,Quaternion.LookRotation(forward,along),right);
+            var grip=HandHold.Wrapped(centre,Quaternion.LookRotation(forward,along),right,shape);
             grip.open=Mathf.Clamp01(open);
             Grip(right,grip,weight);
         }

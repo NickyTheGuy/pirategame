@@ -272,7 +272,7 @@ namespace PirateGame.Shipwright
                 {
                     var bar=Root.rotation*(Quaternion.AngleAxis(outward*lift.Tilt,Vector3.forward)*Vector3.right);
                     pirate.Motion.Wrap(side>0,Root.position+Root.rotation*target,bar*side,
-                        Root.forward-Root.up*.67f,reach,1-lift.Hold);
+                        Root.forward-Root.up*.67f,reach,1-lift.Hold,HandShape.Rail);
                 }
             }
         }

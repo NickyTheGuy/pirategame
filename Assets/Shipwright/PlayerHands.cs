@@ -58,6 +58,14 @@ namespace PirateGame.Shipwright
             new(-33,2,-3),new(-9,2,-18),new(12,1,-11),
             new(-40,0,16),new(-19,-3,6),new(-11,-5,16));
 
+        // The rectangular lifting bar holds the pads flat against its faces.
+        internal static readonly HandShape Rail=new(new(71,-8,-78),new(-30,0,95),Vector3.up,
+            new(-24,0,35),new(-24,1,-7),new(-14,0,-17),
+            new(-26,0,39),new(-25,0,-14),new(-13,0,-19),
+            new(-24,0,35),new(-24,1,-11),new(-12,1,-17),
+            new(-18,2,31),new(-18,2,0),new(-14,1,-9),
+            new(-35,0,12),new(-16,-2,-9),new(-21,-3,-1));
+
         // The two upper fingers enclose the neck. The others splay out
         // over the glass shoulder, with a thumb opposed to the forefinger.
         internal static readonly HandShape Rum=new(new(90,-8,-57),new(-30,0,95),Vector3.up,
@@ -126,7 +134,7 @@ namespace PirateGame.Shipwright
         readonly Transform[] bones=new Transform[15];
         readonly Quaternion[] relaxed=new Quaternion[15];
         readonly Quaternion[] open=new Quaternion[15];
-        readonly Quaternion[] pistol,musket,carry,load,rum;
+        readonly Quaternion[] pistol,musket,carry,load,rum,rail;
         bool atRest;
         bool held;
         HandHold last;
@@ -147,6 +155,7 @@ namespace PirateGame.Shipwright
             musket=Fit(right ? HandShape.Musket : HandShape.Support,false);
             load=Fit(HandShape.Load,!right);
             rum=Fit(HandShape.Rum,!right);
+            rail=Fit(HandShape.Rail,!right);
             FitCombat(right);
             Relax();
         }
@@ -203,11 +212,12 @@ namespace PirateGame.Shipwright
                 held=true;
             }
             if(hold.action.form!=Grasp.None) { Articulate(hold); return; }
-            var grip=hold.shape==HandShape.Rum ? rum :
+            var grip=hold.shape==HandShape.Rum ? rum : hold.shape==HandShape.Rail ? rail :
                 hold.shape==HandShape.Pistol ? pistol : hold.shape==HandShape.Carry ? carry : musket;
             for(int i=0;i<bones.Length;i++)
             {
                 var turn=grip[i];
+                if(grip==rail && hold.open>0) turn=Quaternion.Slerp(turn,open[i],hold.open);
                 if(hold.cradle>0) turn=Quaternion.Slerp(turn,carry[i],hold.cradle);
                 if(i==0 && hold.pull>0) turn*=Quaternion.AngleAxis(-6*hold.pull,Vector3.right);
                 if(hold.load>0)
