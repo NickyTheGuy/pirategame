@@ -245,6 +245,7 @@ namespace PirateGame
                 spacing.Dispose();
                 sweeps.Dispose();
                 figures?.Dispose();
+                drills?.Dispose();
                 tide?.Dispose();
                 soles?.Dispose();
                 held?.Dispose();

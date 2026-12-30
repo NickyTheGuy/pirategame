@@ -72,7 +72,16 @@ namespace PirateGame
             float side=port ? -1 : 1;
             var watch=Range.Practice[0].Feet;
             Vector3 from,at;
-            if(frame<177)
+            if(filmBroadside && frame<211)
+            {
+                // A second pass can stay on the shooter's shoulder as the
+                // butt lifts off the strap. Use the same discharge and clock.
+                var feet=crew[2].Pose.Feet;
+                from=feet+(filmReverse ? new Vector3(.43f,2.08f,.69f) : new Vector3(1.07f,1.47f,.56f));
+                at=feet+new Vector3(.17f,1.30f-.184f*Fade(161,192,frame),.19f);
+                eyes.fieldOfView=24;
+            }
+            else if(frame<177)
             {
                 from=watch+new Vector3(side*1.84f,1.42f,-1.61f);
                 at=watch+Vector3.up*.982f;

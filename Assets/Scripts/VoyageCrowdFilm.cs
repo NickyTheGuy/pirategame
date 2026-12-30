@@ -314,7 +314,8 @@ namespace PirateGame
         // Only its real eye is logged, with absent bones left blank.
         sealed partial class FilmSpace
         {
-            StreamWriter figures,tide,soles,held;
+            const string FigureFields="frame,stage,actor,active,action,age,kind,motion,x,y,z,low,hx,hy,hz,nx,ny,nz,ex,ey,ez,rx,ry,rz,lx,ly,lz,deck,poseLag";
+            StreamWriter figures,tide,soles,held,drills;
 #if !PG_TEST_PRE_VOYAGE
             readonly Plane[] eyePlanes=new Plane[6],screenPlanes=new Plane[6];
             readonly System.Collections.Generic.List<Renderer> parts=new(56);
@@ -338,7 +339,7 @@ namespace PirateGame
                 }
 #endif
                 figures=new StreamWriter("PG-Test-figures.csv");
-                figures.WriteLine("frame,stage,actor,active,action,age,kind,motion,x,y,z,low,hx,hy,hz,nx,ny,nz,ex,ey,ez,rx,ry,rz,lx,ly,lz,deck,poseLag");
+                figures.WriteLine(FigureFields);
                 tide=new StreamWriter("PG-Test-tide.csv");
                 tide.WriteLine("frame,stage,time,cx,cy,cz,fx,fy,fz,ux,uy,uz,fov,farX,farY,farZ,bowX,bowY,bowZ,upX,upY,upZ,nearX,nearY,nearZ,endX,endY,endZ,moveX,moveZ,buttons,pixelHeight,detailScale");
             }
@@ -455,6 +456,26 @@ namespace PirateGame
                         "home" : (a.At.x-span.Far(span.PathAt(a.At)).x)*deck.fight.Side>=0 ? "patrol" : "plank";
                     figures.WriteLine(","+station+","+lag);
                 }
+#if !PG_TEST_PRE_VOYAGE
+                // The drill target is a live rig but not a combatant in
+                // actors. Keep it out of the crowd and clearance counts.
+                var drill=deck.practiceModel;
+                if(drill==null || !drill.Root || !drill.Root.gameObject.activeInHierarchy ||
+                    !drill.Wardrobe || !drill.Wardrobe.Motion || deck.Range.Practice is not {Length:>0}) return;
+                if(drills==null)
+                {
+                    drills=new StreamWriter("PG-Test-targets.csv");
+                    drills.WriteLine(FigureFields);
+                }
+                var target=deck.Range.Practice[0];
+                var motion=drill.Wardrobe.Motion;
+                int delay=motion.Id>0 ? Time.frameCount-motion.LastSample : -1;
+                string action=target.Health.Dead ? "Down" : target.Health.Staggered ? "Stunned" : "Ready";
+                drills.Write(FormattableString.Invariant($"{frame},{state},D0,{(target.Health.Dead ? 0 : 1)},{action},,rig,{motion.Id}"));
+                drills.Write(XYZ(target.Feet)+",0");
+                drill.FilmBody(out var hips,out var throat,out var crown,out var starboard,out var port);
+                drills.WriteLine(XYZ(hips)+XYZ(throat)+XYZ(crown)+XYZ(starboard)+XYZ(port)+",home,"+delay);
+#endif
             }
         }
     }
