@@ -70,11 +70,13 @@ Shader "PirateGame/Flintlock"
                 float3 pos=i.pos,normal=i.normal;
                 float4 weight=i.weight,color=i.color;
                 float2 uv=i.uv;
-                float3 support=float3(i.reach.w,i.pinch.w,i.grip.w);
-                float3 supportN=float3(i.reachN.w,i.pinchN.w,i.gripN.w);
-                pos+=i.reach.xyz*_Pose.x+i.pinch.xyz*_Pose.y+i.grip.xyz*_Pose.z+support*_Pose.w;
+                // The final key releases the stock on the right hand and
+                // opens the cradle over the ramrod pipes on the left.
+                float3 releaseKey=float3(i.reach.w,i.pinch.w,i.grip.w);
+                float3 releaseN=float3(i.reachN.w,i.pinchN.w,i.gripN.w);
+                pos+=i.reach.xyz*_Pose.x+i.pinch.xyz*_Pose.y+i.grip.xyz*_Pose.z+releaseKey*_Pose.w;
                 normal+=(i.reachN.xyz-normal)*_Pose.x+(i.pinchN.xyz-normal)*_Pose.y
-                    +(i.gripN.xyz-normal)*_Pose.z+(supportN-normal)*_Pose.w;
+                    +(i.gripN.xyz-normal)*_Pose.z+(releaseN-normal)*_Pose.w;
                 float3 p=TransformObjectToWorld(pos);
                 float3 n=TransformObjectToWorldNormal(normal);
                 if(color.a>.14 && color.a<.2 && weight.x>0 && _Pull.w>0)

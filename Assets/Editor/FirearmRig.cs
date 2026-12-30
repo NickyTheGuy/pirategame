@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 15;
+    public override uint GetVersion() => 16;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -156,6 +156,19 @@ sealed class FirearmRig : AssetPostprocessor
         return radial*(relief*Ramp(61,25,r)/Mathf.Max(12,r));
     }
 
+    // Opposite side of the same key. Lift the thumb over the wrist of
+    // the stock, take the index out of the bow and unfold the three lower
+    // fingers underneath before the hand moves outboard to the cock.
+    static Vector3 StockRelease(Vector3 p,Vector3 open,Vector4 skin)
+    {
+        float thumb=Ramp(-12,13,p.y)*Ramp(44,-8,p.x)*
+            Mathf.Max(Ramp(.53f,.72f,skin.z),Ramp(.38f,.57f,skin.w));
+        var palm=new Vector3(16,-1,-5)*Ramp(84,24,p.x);
+        var fingers=Vector3.Lerp(.59f*open,new Vector3(31,0,2),Ramp(20,62,p.z));
+        var arc=Vector3.Lerp(palm,fingers,Ramp(.78f,.24f,skin.w));
+        return Vector3.Lerp(arc,new Vector3(2,25,-7),thumb);
+    }
+
     // The hand studies share a control cage. Attach the sculpted poses
     // to their rest vertices after FBX seam splitting and reordering.
     void BakeGrip(Mesh mesh, Vector3[] points, Transform body, Quaternion basis, float scale, bool musket)
@@ -221,7 +234,9 @@ sealed class FirearmRig : AssetPostprocessor
                 ready+=body.InverseTransformVector(Quaternion.Inverse(basis)*pads*(scale*.001f));
                 if(nearMusket)
                 {
-                    var relief=SupportRoll(at-Vector3.up*41);
+                    var p=at-Vector3.up*41;
+                    var open=basis*body.TransformVector(pose.offsets[1]-ready)*(1000/scale);
+                    var relief=p.z>180 ? SupportRoll(p) : StockRelease(p+pads,open,pose.skin);
                     roll[i]=body.InverseTransformVector(Quaternion.Inverse(basis)*relief*(scale*.001f));
                 }
             }
