@@ -150,12 +150,16 @@ namespace PirateGame
             Application.logMessageReceived+=QuitOnLiveError;
             int option=System.Array.IndexOf(args,"-liveBoardTest");
             int repeats=option+1<args.Length && int.TryParse(args[option+1],out int n) ? Mathf.Clamp(n,1,12) : 1;
-            int total=0, routesChecked=0;
+            int tierArg=System.Array.IndexOf(args,"-liveTier");
+            int only=tierArg>=0 && tierArg+1<args.Length && int.TryParse(args[tierArg+1],out int selection) ? selection : 0;
+            int total=0, routesChecked=0, staged=0;
+            bool rescueBoard=HasFlag("-rescueBoard");
             Debug.Log("PG-Test live tier,code,run,hires,defenders,result,seconds,down,dead,hp,landed,swings,damage,waistLeft,revivals,doctorHP,afterSeconds,afterHP");
             for(int tier=2;tier<=9;tier++)
             for(int fleet=0;fleet<2;fleet++)
             for(int run=0;run<repeats;run++)
             {
+                if(only>0 && tier!=only) continue;
                 int code=tier+10*fleet;
                 int ship=PatrolRange.Berth(code);
                 int side=run%4<2 ? 1 : -1;
@@ -254,8 +258,23 @@ namespace PirateGame
                 if(start<0)
                 {
                     Debug.Log($"Stalled {fight.Stage} player {me.Pose.Feet:F2}");
-                    foreach(int hand in berthAt) if(hand>=0)
-                        Debug.Log($"Carrier {hand} {Watch.Poses[hand].Feet:F2} goal {WorkAt(postOf[hand]):F2} {Watch.Poses[hand].Action}");
+                    for(int k=0;k<Watch.Poses.Length;k++)
+                    {
+                        var p=Watch.Poses[k];
+                        if(p.Recruit==0) continue;
+                        var role=Carrier(k) ? "carrier" : "standby";
+                        Debug.Log($"PG-Test muster {role} {k} feet {p.Feet:F3} {p.Action} {Watch.TrialRoute(k)}");
+                        if(!Carrier(k) || OnJackal || (WorkAt(postOf[k])-p.Feet).sqrMagnitude<.001f) continue;
+                        var id=CrewWatch.Id(k);
+                        var d=WorkAt(postOf[k])-p.Feet;
+                        string room="";
+                        for(int j=-6;j<=6;j++)
+                        {
+                            var tryStep=p.Feet+Quaternion.Euler(0,j*15,0)*d.normalized*(TrialStep*CrewWatch.SprintSpeed);
+                            room+=Blocked(id,p.Feet,tryStep) ? "x" : ClearLandingStep(id,p.Feet,tryStep) ? "o" : "#";
+                        }
+                        Debug.Log($"PG-Test station {k} goal {WorkAt(postOf[k]):F3} delta {d:F3} space {room} direct {Blocked(id,p.Feet,p.Feet+d)}");
+                    }
                 }
                 Verify(start>=0,"boarding stalled for "+code);
                 if(outcome=="Surrender") foreach(var g in guards)
@@ -267,17 +286,44 @@ namespace PirateGame
                 if(fight.Stage==Phase.Victory)
                 {
                     me.Input=default;
+                    // A separate stress pass exercises real returns and
+                    // bottle use on victories that left both sailors alive.
+                    // Leave the ordinary trial and the result above intact.
+                    if(rescueBoard && !me.Health.Dead && doctor>0)
+                    {
+                        me.Health.Damage(CharacterHealth.Maximum,Vector3.back);
+                        ReleaseSailor(LocalId,me);
+                        staged++;
+                        Debug.Log($"PG-Test rescue drill T{code} from {me.Pose.Feet:F2}");
+                    }
                     while(me.Health.Dead && doctor>0 && recovery<900)
                     {
                         Simulate(TrialStep);
                         recovery++;
+                        if((recovery==1 || recovery%120==0) && gangways!=null && me.Health.Dead)
+                        {
+                            int i=hires-1;
+                            var p=Watch.Poses[i];
+                            var goal=gangways.Paths[PathFor(i)].Base(fight.Side)+Vector3.forward*LaneOffset(i);
+                            Debug.Log($"PG-Test rescue T{code} t{recovery} medic {i} {p.Action} post {postOf[i]} path {PathFor(i)} advance {advance[i]:F3} from {p.Feet:F2} to {goal:F2} patient {me.Pose.Feet:F2} aid {p.Aid.Seconds:F2} carrying {cargo.Load(CrewWatch.Id(i))!=null} {Watch.TrialRoute(i)}");
+                            for(int j=0;j<Watch.Poses.Length;j++)
+                            {
+                                var q=Watch.Poses[j];
+                                if(i==j || q.Recruit==0 || q.Health.Dead || (p.Feet-q.Feet).sqrMagnitude>14.5f && (q.Feet-me.Pose.Feet).sqrMagnitude>4f) continue;
+                                Debug.Log($"PG-Test rescue neighbour {j} {q.Action} advance {advance[j]:F3} at {q.Feet:F2} post {postOf[j]} path {PathFor(j)} goal {trips[j].Goal} inbound {!trips[j].Returning} load {cargo.Load(CrewWatch.Id(j))!=null} {Watch.TrialRoute(j)}");
+                            }
+                        }
                     }
                     if(recovery>0)
                     {
                         if(me.Health.Dead)
                         {
                             var medic=Watch.Poses[hires-1];
-                            Debug.Log($"PG-Test rescue blocked {code} at {crossing.There(medic.Feet):F2} to {crossing.There(me.Pose.Feet):F2}, treatment {medic.Aid.Seconds} rum {Chest.RumInHold()}");
+                            var patient=new Casualty(this,LocalId,me.Pose.Feet,me.Pose.Yaw,me.Health);
+                            bool abroad=crossing.Away(patient.Feet);
+                            Vector3 Local(Vector3 p) => abroad ? crossing.There(p) : p;
+                            var place=KneelingPlace(hires-1,medic.Feet,patient,abroad);
+                            Debug.Log($"PG-Test rescue blocked {code} at {Local(medic.Feet):F3} to {Local(me.Pose.Feet):F3}, head {Local(patient.Head):F3} kneel {Local(place):F3} abroad {abroad}, treatment {medic.Aid.Seconds} rum {Chest.RumInHold()}");
                         }
                         Verify(me.Health.HP==50,"physician revived captain");
                     }
@@ -303,9 +349,27 @@ namespace PirateGame
                 if(fight.Active) CastOff();
                 yield return null;
             }
+            if(rescueBoard)
+            {
+                Verify(staged>0,"live-captain rescue exercise");
+                Debug.Log($"PG-Test rescue drill passed {staged}");
+            }
             Debug.Log($"PG-Test rescue routes {routesChecked}");
             Debug.Log($"PG-Test live complete {total}");
             Application.Quit();
+        }
+    }
+}
+namespace PirateGame.Shipwright
+{
+    internal sealed partial class CrewWatch
+    {
+        internal string TrialRoute(int i)
+        {
+            var w=team[i];
+            int n=w.waypoints.Count;
+            var next=n>0 ? w.waypoints[n-1] : Poses[i].Feet;
+            return $"route {w.routed} {w.destination:F2} via {next:F2} left {n} wait {w.blocked:F2}";
         }
     }
 }

@@ -198,6 +198,12 @@ namespace PirateGame
                 yield return null;
             Verify(Watch.Poses[patient].Health.HP==50 && Chest[rum].Count<bottles,"hired physician");
             Debug.Log("PG-Test physician treated a fallen sailor in berth 35");
+            if(breach.Open)
+                for(int k=0;k<Hands.Roster.Count;k++)
+                {
+                    var p=Watch.Poses[k];
+                    Debug.Log($"PG-Test duty {k} {Hands.Roster[k].Order} {p.Action} at {p.Feet:F2} {Watch.TrialRoute(k)}");
+                }
             Verify(!breach.Open && Chest.SupplyCount(Item.Planks)<planks,"hired shipwright repair");
             Debug.Log("PG-Test hired shipwright reached the hold and patched the leak");
             Debug.Log($"PG-Test AI shots {Fired()-1}");

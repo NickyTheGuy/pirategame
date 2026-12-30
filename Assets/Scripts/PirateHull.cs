@@ -27,7 +27,9 @@ namespace PirateGame
         // Clear of the fitted bays and the foot of the companionway.
         internal int Planks => tier==1 ? 1 : tier<=4 ? 2 : tier<=7 ? 3 : 4;
         internal Vector3 Shelf => tier switch {
-            2=>new(1.34f,-2.49f,-4.59f), 3=>new(1.6f,-2.49f,-2.04f),
+            // On the two narrowest hulls the fitted rooms close both
+            // sides of the ladder. Keep the receiving rack forward of it.
+            2=>new(1.93f,-2.49f,1.52f), 3=>new(1.59f,-2.49f,4.23f),
             4=>new(1.94f,-2.49f,2.56f), 5=>new(2.26f,-2.49f,2.72f),
             6=>new(2.72f,-2.49f,-.5f), 7=>new(2.57f,-2.49f,-.46f),
             8=>new(3.14f,-2.49f,3.54f), _=>new(3.86f,-2.49f,4.54f) };
@@ -114,16 +116,16 @@ namespace PirateGame
 
         // A carrier taking a sideways step can be on a different deck from
         // the captain. Use that sailor's level, independent of the camera.
-        internal bool ClearOnLevel(float x,float z,float y,Vector3? from=null)
+        internal bool ClearOnLevel(float x,float z,float y,Vector3? from=null,bool leaveGun=false)
         {
-            if(!ClearFittings(x,z,y)) return false;
+            if(!ClearFittings(x,z,y,leaveGun ? from : null)) return false;
             var at=new Vector3(x,y,z);
             return !Shipwright.StorePlan.Pirate(hull.tier).Blocks(from ?? at,at,fit?.BrokenStores ?? 0);
         }
 
         // Static for a given outfit. A broadside can still open passages
         // through the breakable stores without moving a mast or a carriage.
-        internal bool ClearFittings(float x,float z,float y)
+        internal bool ClearFittings(float x,float z,float y,Vector3? leaving=null)
         {
             if (z<-.5f*hull.length+.38f || z>.46f*hull.length ||
                 Mathf.Abs(x)>hull.HalfWidth(z,y)-(y<0 ? 1.04f : .48f)) return false;
@@ -146,7 +148,16 @@ namespace PirateGame
                 if(fit?.Gun(i)==Shipwright.Part.Empty) continue;
                 var cannon=hull.cannons[i];
                 if (Mathf.Abs(y-cannon.y)<.41f && Mathf.Abs(z-cannon.z)<.66f &&
-                    x*Mathf.Sign(cannon.x)>Mathf.Abs(cannon.x)-.75f) return false;
+                    x*Mathf.Sign(cannon.x)>Mathf.Abs(cannon.x)-.75f)
+                {
+                    // On approach to a rack the last authored step may
+                    // start inside the padding of a carriage. Only permit
+                    // escape along its length, away from the same gun.
+                    if(!leaving.HasValue) return false;
+                    var old=leaving.Value;
+                    if(old.x*Mathf.Sign(cannon.x)<=Mathf.Abs(cannon.x)-.75f ||
+                        (old.z-cannon.z)*(z-old.z)<=0) return false;
+                }
             }
             if(Mathf.Abs(y-hull.helm.y)<=.1f && Mathf.Abs(x)<=.72f && Mathf.Abs(z-hull.Wheel.z)<=.39f) return false;
             return true;

@@ -137,6 +137,48 @@ namespace PirateGame
             return from;
         }
 
+        // The shared map is static. When a file of waiting sailors blocks
+        // the direct route, search the same stair and deck connections in
+        // the other direction, sweeping each edge past the actual crew.
+        // Save one continuous route so a short detour may turn away first.
+        readonly List<Vector3> backtrack=new();
+        int[] previous;
+        internal bool DivertRescue(int slot,Vector3 from,Vector3 goal,
+            System.Func<Vector3,Vector3,bool> clear)
+        {
+            int start=Nearest(from),end=Nearest(goal);
+            if(start<0 || end<0 || start==end) return false;
+            previous??=new int[places.Count];
+            System.Array.Fill(previous,-1);
+            previous[start]=start;
+            queue[0]=start;
+            int read=0,count=1,pick=start;
+            float best=(goal-from).sqrMagnitude;
+            while(read<count && pick!=end)
+            {
+                int at=queue[read++];
+                var a=at==start ? from : places[at];
+                foreach(int other in neighbours[at])
+                {
+                    if(previous[other]>=0 || !clear(a,places[other])) continue;
+                    previous[other]=at;
+                    queue[count++]=other;
+                    float gap=(places[other]-goal).sqrMagnitude;
+                    if(gap>=best && other!=end) continue;
+                    best=gap;
+                    pick=other;
+                    if(other==end) break;
+                }
+            }
+            if(pick==start) return false;
+            backtrack.Clear();
+            for(int at=pick;at!=start;at=previous[at]) backtrack.Add(places[at]);
+            var path=rescues[slot];
+            path.Clear();
+            for(int i=backtrack.Count-1;i>=0;i--) path.Enqueue(backtrack[i]);
+            return true;
+        }
+
         public void EndRescue(int slot) => rescues.Remove(slot);
 
         public Vector3 Next(Vector3 from,Vector3 goal)

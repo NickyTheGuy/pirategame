@@ -7,7 +7,7 @@ namespace PirateGame.Shipwright
     // A walk graph in deck coordinates. Separate overlapping floors are joined
     // only at the actual companionways. Keep the fitted grid until a refit.
     // Breaking cargo only needs another pass over the store footprints.
-    internal sealed class DeckRoutes
+    internal sealed partial class DeckRoutes
     {
         readonly List<Vector3> nodes=new();
         readonly int[] via,queue,edges,degree;
@@ -97,9 +97,15 @@ namespace PirateGame.Shipwright
                     for(int x=-HalfSpan;x<=HalfSpan;x++)
                     {
                         var p=new Vector3(x*Grid,y,z*Grid);
+                        // Leave room to turn a porter and the leading corner
+                        // of the case past the Black Kite's pump handles.
+                        if(h.tier==2 && y<0 && x==2 && p.z>=-.74f && p.z<=.74f) p.x=.574f;
                         int index=-1;
                         if(mask.ClearFittings(p.x,p.z,y) &&
-                            !(y==0 && Mathf.Abs(p.x)<.78f && p.z>head && p.z<foot))
+                            !(y==0 && Mathf.Abs(p.x)<.78f && p.z>head && p.z<foot) &&
+                            // Beneath the sloping treads there is no standing
+                            // room for a porter or for a box at chest height.
+                            !(y<0 && Mathf.Abs(p.x)<1.036f && p.z>head+.812f && p.z<foot+.49f))
                         {
                             index=cells.Count;
                             cells.Add((p,last[x+HalfSpan],left));
@@ -160,7 +166,9 @@ namespace PirateGame.Shipwright
                 posts[i]=nodes[Closest(gun-Vector3.right*Mathf.Sign(gun.x)*1.06f)];
             }
             PlaceWatch();
+            ReadPassages();
         }
+        partial void ReadPassages();
 
         // Reserve walkable idle stations separately from the gun crews.
         // Keep the priming side of each gun, the stair lips and both
@@ -208,6 +216,10 @@ namespace PirateGame.Shipwright
             int side=deck.ActionAboard.Side;
             bool AtFoot(Vector3 p)
             {
+                // The main stair doubles as the only return from the rack.
+                // Clear the first step as well as the end of the gangway.
+                var at=p-stairs[0].top;
+                if(Mathf.Abs(at.x)<.979f && Mathf.Abs(at.z)<.93f) return true;
                 foreach(var ramp in ramps.Paths)
                 {
                     var d=p-ramp.Base(side);
@@ -248,7 +260,8 @@ namespace PirateGame.Shipwright
             bool avoidCrew=deck;
             int a=Closest(from),b=Closest(to);
             System.Array.Fill(via,-1);
-            int start=0,end=0,approach=-1;
+            int start=0,end=0,approach=-1,closest=-1;
+            float best=(from-to).sqrMagnitude;
             queue[end++]=a;
             via[a]=a;
             while(start<end && via[b]<0)
@@ -259,6 +272,11 @@ namespace PirateGame.Shipwright
                 // itself need to curve around the carrier at the other hook.
                 if(avoidCrew && approach<0 && next!=a && (nodes[next]-to).sqrMagnitude<=RackApproach*RackApproach)
                     approach=next;
+                if(avoidCrew && next!=a && (nodes[next]-to).sqrMagnitude<best-.04f)
+                {
+                    best=(nodes[next]-to).sqrMagnitude;
+                    closest=next;
+                }
                 int offset=next*stride;
                 for(int i=0;i<degree[next];i++)
                 {
@@ -275,6 +293,10 @@ namespace PirateGame.Shipwright
                 // is boxed in beside the rack use the same local collision
                 // detour as the last metre of the approach.
                 if(!deck || Mathf.Abs(from.y-to.y)<.1f && (from-to).sqrMagnitude<4.84f) path.Clear();
+                // A blocked station several lanes away must not keep a
+                // sailor trying to pass through the same stationary neighbour.
+                // Move to the nearest open cell, then reassess the last leg.
+                if(approach<0 && deck && best>RackApproach*RackApproach) approach=closest;
                 if(approach<0) return;
                 b=approach;
             }
@@ -375,6 +397,16 @@ namespace PirateGame.Shipwright
                 var next=Vector3.MoveTowards(p.Feet,target,travel);
                 if(muster && deck.Blocked(w.Id,p.Feet,next))
                 {
+                    // At a stair foot, the nearest grid point can be a
+                    // fraction of a step behind us. If a follower is already
+                    // there, continue into the next clear cell. Never skip a
+                    // riser, an occupied cell or a fitting.
+                    if(path.Count>1 && d<.366f && Mathf.Abs(v.y)<.01f &&
+                        deck.ClearLandingStep(w.Id,p.Feet,path[path.Count-2]))
+                    {
+                        path.RemoveAt(path.Count-1);
+                        continue;
+                    }
                     // Give way to a passing carrier. If the lane stays busy,
                     // try another route through the same deck and stair graph.
                     w.blocked+=dt;
@@ -391,7 +423,18 @@ namespace PirateGame.Shipwright
                 travel-=d;
                 if(travel>=0) path.RemoveAt(path.Count-1);
             }
-            if(path.Count==0) return false;
+            if(path.Count==0)
+            {
+                // A temporary detour can end on the deck above the work.
+                // Once the stair clears, pick up the interrupted route.
+                if(Mathf.Abs(p.Feet.y-destination.y)>.34f)
+                {
+                    w.routed=false;
+                    p.Action=TaskAtSea.Ready;
+                    return true;
+                }
+                return false;
+            }
             p.Action=TaskAtSea.Walk;
             return true;
         }
@@ -537,6 +580,7 @@ namespace PirateGame.Shipwright
                         if(deck.HomeForRepair(i,dt)) FleetRepair(i,hand,hull,stores,dt);
                         continue;
                     }
+                    if(deck.ActionAboard.Stage==Boarding.Phase.Victory && deck.MakeRoomForAid(i,dt)) continue;
                     if(deck.BoardingParty(i))
                     {
                         if(hand.Specialty==Duty.Surgeon && deck.RescueCaptain(i,dt)) continue;
@@ -596,6 +640,13 @@ namespace PirateGame.Shipwright
             var h=deck.Vessel;
             float z=patch ? (w.section%3-1)*h.length*.24f : ((i%5)-2)*1.18f;
             float x=patch ? HullDamage.Side(w.section)*(h.HalfWidth(z)-1.5f) : (i%2==0 ? -.85f : .85f);
+            if(!patch && h.tier<=3)
+            {
+                // The lower flight ends between the two fitted rooms.
+                // Draw from open bilge forward of it, clear of the rack.
+                z=(h.tier==2 ? .42f : 3.02f)+(i/2%3)*.86f;
+                x=(i%2==0 ? -1 : 1)*1.08f;
+            }
             if(Travel(i,new Vector3(x,-2.49f,z),dt)) return;
             if(Mathf.Abs(p.Feet.y+2.49f)>.1f) return;
             p.Action=patch ? TaskAtSea.Repair : TaskAtSea.Bail;
