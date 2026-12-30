@@ -32,11 +32,13 @@ namespace PirateGame.Gunnery
                 mesh.UploadMeshData(true);
             }
 
-            internal void Draw(Transform parent,Material material)
+            internal MeshRenderer Draw(Transform parent,Material material)
             {
                 var item=parent.gameObject;
                 item.AddComponent<MeshFilter>().sharedMesh=mesh;
-                item.AddComponent<MeshRenderer>().sharedMaterial=material;
+                var part=item.AddComponent<MeshRenderer>();
+                part.sharedMaterial=material;
+                return part;
             }
 
             // Target the old per-fitting world AABBs, including the open gaps
@@ -65,11 +67,16 @@ namespace PirateGame.Gunnery
         readonly Assembly stock=new(), front=new(), rear=new();
         readonly List<MeshRenderer> bore=new();
         readonly Material iron;
+        readonly MaterialPropertyBlock instances;
 
         internal CarriageModel()
         {
             var parts=Resources.Load<GameObject>("DeckCannon").GetComponentsInChildren<MeshRenderer>();
             iron=parts[0].sharedMaterial;
+            // URP would otherwise prefer one SRP Batcher draw per fitting.
+            // An empty block selects instancing without overriding the paint.
+            if(iron.enableInstancing && SystemInfo.supportsInstancing)
+                instances=new MaterialPropertyBlock();
             foreach(var part in parts)
             {
                 var pos=part.transform.localPosition;
@@ -88,14 +95,15 @@ namespace PirateGame.Gunnery
 
         internal MeshRenderer[] Fit(GunTackle tackle,Transform barrel)
         {
-            stock.Draw(tackle.Model,iron);
-            front.Draw(tackle.Front,iron);
-            rear.Draw(tackle.Rear,iron);
+            stock.Draw(tackle.Model,iron).SetPropertyBlock(instances);
+            front.Draw(tackle.Front,iron).SetPropertyBlock(instances);
+            rear.Draw(tackle.Rear,iron).SetPropertyBlock(instances);
             var parts=new MeshRenderer[bore.Count];
             for(int i=0;i<parts.Length;i++)
             {
                 parts[i]=Object.Instantiate(bore[i],tackle.Model,false);
                 parts[i].transform.SetParent(barrel,true);
+                parts[i].SetPropertyBlock(instances);
             }
             return parts;
         }
