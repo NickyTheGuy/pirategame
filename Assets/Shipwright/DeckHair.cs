@@ -90,8 +90,6 @@ namespace PirateGame.Shipwright
 
         void FitHair()
         {
-            if(hairStyles==null || dressed==clothes.Revision) return;
-            dressed=clothes.Revision;
             if(hair) hair.forceRenderingOff=outside;
             if(beard) beard.forceRenderingOff=outside;
             hair=beard=null;

@@ -20,19 +20,30 @@ public sealed class GarmentFlex : MonoBehaviour {
     bool dirty=true;
     readonly float[,] values=new float[2,7];
     readonly Quaternion[] previous=new Quaternion[2];
+    SkinnedMeshRenderer kit;
+    int[] kitChannels;
+    internal void SetKit(SkinnedMeshRenderer joined){
+        kit=joined;
+        kitChannels=Channels(joined.sharedMesh);
+        dirty=true;
+    }
+    static int[] Channels(Mesh m){
+        int[] map=null;
+        for(int side=0;side<2;side++){
+            string prefix=side==0?"FlexL":"FlexR";
+            for(int i=1;i<stops.Length;i++){
+                int k=m.GetBlendShapeIndex(prefix+(int)stops[i]);
+                if(k<0)continue;
+                // Zero denotes an absent channel, including on one-sided items.
+                (map??=new int[2*stops.Length])[side*stops.Length+i]=k+1;
+            }
+        }
+        return map;
+    }
     void Awake(){
         bends=GetComponent<MasterBendDriver>();
         foreach(var r in GetComponentsInChildren<SkinnedMeshRenderer>(true)){
-            var m=r.sharedMesh;int[] map=null;
-            for(int side=0;side<2;side++){
-                string prefix=side==0?"FlexL":"FlexR";
-                for(int i=1;i<stops.Length;i++){
-                    int k=m.GetBlendShapeIndex(prefix+(int)stops[i]);
-                    if(k<0)continue;
-                    // Zero denotes an absent channel, including on one-sided items.
-                    (map??=new int[2*stops.Length])[side*stops.Length+i]=k+1;
-                }
-            }
+            var map=Channels(r.sharedMesh);
             if(map==null)continue;
             channels.Add(map);
             garments.Add(r);
@@ -78,6 +89,11 @@ public sealed class GarmentFlex : MonoBehaviour {
                 }
                 if(!refresh && values[side,i]==weight)continue;
                 values[side,i]=weight;
+                if(kit && kit.enabled && kitChannels!=null){
+                    int index=kitChannels[side*stops.Length+i]-1;
+                    if(index>=0 && Mathf.Abs(kit.GetBlendShapeWeight(index)-weight)>.0001f)
+                        kit.SetBlendShapeWeight(index,weight);
+                }
                 foreach(int item in worn){
                     int index=channels[item][side*stops.Length+i]-1;
                     var render=garments[item];

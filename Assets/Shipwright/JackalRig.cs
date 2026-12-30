@@ -277,6 +277,11 @@ namespace PirateGame.Shipwright
             foreach(var part in Parts.Values)
                 if(!hidden || part.enabled) part.forceRenderingOff=hidden || part==hair || part==beard;
             if(strands) strands.forceRenderingOff=hidden;
+            if(kit && kit.enabled)
+            {
+                kit.forceRenderingOff=hidden;
+                if(!hidden)foreach(var piece in kitParts)piece.forceRenderingOff=true;
+            }
         }
         Dictionary<string,CrewWardrobe.Piece> items;
         Dictionary<string,CrewWardrobe.Look> looks;
@@ -357,6 +362,7 @@ namespace PirateGame.Shipwright
             rig.transform.SetParent(parent,false);
             rig.Bind(driver);
             if(crew || patrol)rig.hairStyles=patterns.Hair;
+            if(crew && !patrol)rig.kits=patterns.Kits;
             if(patrol)
                 for(int i=0;i<rig.sleeves.Length;i++)
                 {
@@ -462,7 +468,7 @@ namespace PirateGame.Shipwright
         void LateUpdate()
         {
             if(resolvedFrame!=Time.frameCount) Resolve();
-            else FitHair();
+            else FitDeckWear();
             // Prepare the skinned buffers for the worn outfit on its first
             // active frame, even behind the camera. Otherwise a turn across
             // a crowded deck can create hundreds of buffers in one draw.
@@ -489,7 +495,7 @@ namespace PirateGame.Shipwright
         internal void Resolve()
         {
             if(!driverHips) return;
-            FitHair();
+            FitDeckWear();
             resolvedFrame=Time.frameCount;
             bool working=Mallet && Mallet.gameObject.activeSelf;
             if(working || workDeck || Gear.DrawingBlade) CancelPistol();

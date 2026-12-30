@@ -11,6 +11,7 @@ namespace PirateGame.Shipwright
     {
         readonly Dictionary<Mesh,Pattern> patterns=new();
         internal readonly DeckHair Hair=new();
+        internal readonly DeckKit Kits=new();
         internal Transform Shelf {get;private set;}
 
         internal static GarmentBones Create()
@@ -98,6 +99,7 @@ namespace PirateGame.Shipwright
         void OnDestroy()
         {
             Hair.Close();
+            Kits.Close();
             foreach(var pattern in patterns.Values)if(pattern.mesh)Destroy(pattern.mesh);
         }
     }
