@@ -64,19 +64,20 @@ namespace PirateGame.Shipwright
         // The stabilized eye doesn't roll or fold with the character's spine.
         // Fit the upper sleeve to the bottom of that view. The real wrists
         // and finger bones stay exactly where the full-body solve put them.
-        internal void FrameSleeves(Transform eye)
+        internal void FrameSleeves(Transform eye,float spread=0)
         {
             void Fit(int side,Transform upper,Transform lower,Joint arm,Joint fore,Joint hand)
             {
                 var shoulder=eye.TransformPoint(side*.235f,-.27f,-.065f);
                 var wrist=hand.bone.position;
                 var toWrist=wrist-shoulder;
-                var elbowBias=eye.TransformDirection(side*.62f,-1,0);
+                // A loaded crate must clear both elbows around its corners.
+                var elbowBias=eye.TransformDirection(side*(.62f+spread*.38f),-1+spread*1.14f,0);
                 var bend=Vector3.ProjectOnPlane(elbowBias,toWrist).normalized;
                 // A camera-space rum grip places the wrist directly.
                 // Use the original sleeve length even when the wrist moves.
                 var forearm=fore.bone.TransformVector(side>0 ? restHandL : restHandR);
-                float amount=Mathf.Lerp(.76f,.26f,Mathf.InverseLerp(.25f,.57f,toWrist.magnitude));
+                float amount=Mathf.Lerp(.76f,.26f,Mathf.InverseLerp(.25f,.57f,toWrist.magnitude))+spread*.16f;
                 var elbow=wrist-(toWrist.normalized-bend*amount).normalized*forearm.magnitude;
                 var sleeve=fore.bone.position-arm.bone.position;
                 upper.SetPositionAndRotation(shoulder,Quaternion.FromToRotation(sleeve,elbow-shoulder)*arm.bone.rotation);
