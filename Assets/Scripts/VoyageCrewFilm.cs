@@ -518,12 +518,12 @@ namespace PirateGame
                 }
                 case "Damage":
                 {
-                    float second=Fade(104,151,patch);
+                    float second=Fade(114,164,patch);
                     float home=Fade(55,107,lift);
-                    // See the breach over the new scupper, including its
-                    // lower edge. Ease back to the reverse angle on the pail.
-                    from=new Vector3(1.88f-.14f*second,-.67f-.67f*second,1.57f+1.14f*second);
-                    at=new Vector3(1.95f-.59f*second-1.45f*home,-1.46f+.05f*second+.33f*home,.08f+1.13f*second+.69f*home);
+                    // Look over the near lip, then ease around to see the
+                    // water land in the catch. Caulk keeps a level angle.
+                    from=new Vector3(2.045f-.305f*second,-.56f-.08f*second-.70f*home,1.246f+1.464f*second);
+                    at=new Vector3(2.07f-.49f*second-1.67f*home,-1.47f+.06f*second+.33f*home,.08f+1.13f*second+.69f*home);
                     fov=61+6*second;
                     break;
                 }
