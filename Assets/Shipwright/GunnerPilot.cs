@@ -343,9 +343,14 @@ namespace PirateGame.Shipwright
             if((plants&2)!=0) Adjustment=Mathf.Max(Adjustment,right.Solve(deck,(Plants&2)==0));
             Plants=plants;
             blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
-            if(owner.Wardrobe.Motion && (current==Approach || current==Cut && key<12))
+            // A crewmate can walk into a committed swing after the opening
+            // was checked. Clear a passing body with the whole arm. Keep
+            // the approved warning and all confirmed contacts on their keys.
+            bool checkSwing=current==Cut && key>=12 && !owner.Contact.Fresh && owner.Contact.Weight<=0;
+            if(owner.Wardrobe.Motion && (current==Approach || current==Cut && key<12 || checkSwing))
             {
-                owner.Wardrobe.Motion.GuardElbow(owner,upper,wrist.parent,wrist,heel,tip,current==Approach,dt);
+                owner.Wardrobe.Motion.GuardElbow(owner,upper,wrist.parent,wrist,heel,tip,
+                    current==Approach || checkSwing,dt);
                 blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
             }
             // Only steer on confirmed contact. Share the correction along
@@ -389,7 +394,12 @@ namespace PirateGame.Shipwright
             if(contact)
             {
                 Seat();
-                upperOffset=Toward(upper,10.5f);
+                // Across two rolling decks the near shoulder may be
+                // below waist height. Let the upper arm follow the step
+                // instead of stretching the elbow or sliding the grip.
+                float height=Vector3.Dot(owner.Contact.Point-owner.Root.position,owner.Root.up);
+                float low=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.093f,.862f,height));
+                upperOffset=Toward(upper,10.5f+10*low);
             }
             upper.localRotation*=Quaternion.Slerp(Quaternion.identity,upperOffset,weight);
             Seat();

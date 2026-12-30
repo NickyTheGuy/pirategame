@@ -34,6 +34,7 @@ namespace PirateGame.Shipwright
             if(rifle && seated<=0 && sleeves[0].active)
             {
                 var allowance=Motion.SetWatchStock(rifle,sleeves[0].upper.position);
+                allowance=Motion.ShareSight(rifle,allowance);
                 if(allowance!=Vector3.zero)
                 {
                     rifle.position+=allowance;
