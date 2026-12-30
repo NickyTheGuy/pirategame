@@ -8,11 +8,14 @@ namespace PirateGame.Gunnery
     // Cosmetic variation is independent of the shot dispersion RNG.
     public sealed partial class GunEffects : MonoBehaviour
     {
-        // Draw calls build and upload one mesh synchronously on the main thread.
-        // Share the staging buffers, never the uploaded mesh or its visibility.
-        static readonly List<Vector3> vertices=new(2048), uv=new(2048);
-        static readonly List<Color> colors=new(2048);
-        static readonly List<int> indices=new(3072);
+        // The main thread reuses a single set. Independent jobs take their
+        // own set for the lifetime of the emitter, without per-frame copies.
+        static readonly List<Vector3> sharedPoints=new(2048), sharedUV=new(2048);
+        static readonly List<Color> sharedColors=new(2048);
+        static readonly List<int> sharedIndices=new(3072);
+        List<Vector3> vertices=sharedPoints, uv=sharedUV;
+        List<Color> colors=sharedColors;
+        List<int> indices=sharedIndices;
         static Material powder;
         static Texture2D boundGrid;
         const int Brine=32;
@@ -68,6 +71,7 @@ namespace PirateGame.Gunnery
 
         void OnDestroy()
         {
+            shoulders?.Dispose();
             if(lightOn) LightSteel(default);
             if(!mesh) return;
             Destroy(mesh);
@@ -246,6 +250,8 @@ namespace PirateGame.Gunnery
             FleetWater.Profile profile,float sinking,SurfaceWaves waves,bool aboard,
             Shipwright.FleetRig rig=null,Color mainsail=default)
         {
+            shoulders??=new Shoulders(this);
+            shoulders.Finish();
             float dt = sea.Time - lastSample;
             bool reset = lastHull!=profile.Slice || lastSample < 0 || dt < 0 || dt > .25f ||
                 (previousCentre - hull.position).sqrMagnitude > 16;
@@ -258,10 +264,15 @@ namespace PirateGame.Gunnery
             right = camera.right;
             up = camera.up;
             bool cutting = speed > .25f || (aboard && sinking<=0);
-            var join = cutting ? BowProfile(hull,shape,sea.Time,profile) : default;
+            shoulders.Hull=hull;
+            shoulders.Shape=shape;
+            shoulders.Sea=sea;
+            shoulders.Profile=profile;
+            shoulders.Speed=speed;
+            shoulders.Cutting=cutting;
             seawater=Brine;
-            float port = Shoulder(ref portBow, -1);
-            float starboard = Shoulder(ref starboardBow, 1);
+            float port=Shoulder(ref portBow,-1,out shoulders.Port);
+            float starboard=Shoulder(ref starboardBow,1,out shoulders.Starboard);
             if(sinking<=0 && (aboard || (hull.position-sea.Origin).sqrMagnitude<142*142))
                 EntrySpeeds(hull,shape,profile,sea.Time,dt,reset);
             else { Press=default;measured=false; }
@@ -270,13 +281,23 @@ namespace PirateGame.Gunnery
                 Film??=new WetPlanks();
                 Film.Sample(hull,shape,profile,Press,sea.Time,speed,(hull.position-sea.Origin).sqrMagnitude,sinking);
             }
-            if(sinking>0 || plunge!=null) Foundering(hull,shape,profile,sea,sinking,waves,reset,rig,mainsail);
-            seawater=0;
-            if (washCount > 0) DeckSpray(shape, sea.Time);
-            Upload();
-            return new Vector2(port, starboard);
+            // A sinking hull also writes into the shared height field.
+            // Build it here to preserve the order of those impulses.
+            if(sinking>0 || plunge!=null)
+            {
+                shoulders.Draw();
+                Foundering(hull,shape,profile,sea,sinking,waves,reset,rig,mainsail);
+                FinishBow();
+            }
+            else if(cutting || sea.Time<portBow.Hit+.97f || sea.Time<starboardBow.Hit+.97f)
+            {
+                waves.QueueSpray(this);
+                shoulders.Start();
+            }
+            else FinishBow();
+            return new Vector2(port,starboard);
 
-            float Shoulder(ref BowSide side, int sign)
+            float Shoulder(ref BowSide side, int sign,out float entry)
             {
                 var bow = shape.Bow(hull, sign);
                 float surface = Ocean.Level + Ocean.Rise(bow, sea.Time);
@@ -286,8 +307,7 @@ namespace PirateGame.Gunnery
                     side.Rate = Mathf.Lerp(side.Rate, (gap - side.Gap) / dt, 1 - Mathf.Exp(-14 * dt));
                 side.Gap = gap;
                 float wet = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.92f, .34f, gap));
-                float entry = wet * Mathf.Clamp01((side.Rate - .38f) / 3.6f);
-                if (cutting) Cut(hull, shape, sign, sea, speed, entry,profile,join);
+                entry = wet * Mathf.Clamp01((side.Rate - .38f) / 3.6f);
                 if (speed > 1.5f)
                 {
                     if (aboard && sinking<=0 && side.Rate > 1f && sea.Time - side.Overtop > .91f)
@@ -311,7 +331,6 @@ namespace PirateGame.Gunnery
                     side.Travel = hull.rotation * Vector3.forward * speed;
                     side.Seed += sign * 97;
                 }
-                if (sea.Time < side.Hit + .97f) DrawSheet(side, sea);
                 return wet * .78f + entry;
             }
         }

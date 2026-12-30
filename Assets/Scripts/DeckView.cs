@@ -402,8 +402,12 @@ namespace PirateGame
                 torn[i].enabled=hits>0;
                 if(seams[i]) seams[i].enabled=hits<3;
             }
-            TouchWater(state,sea,true);
-            waves.Advance(sea);
+            try
+            {
+                TouchWater(state,sea,true);
+                waves.Advance(sea);
+            }
+            finally { waves.FinishSpray(); }
             var inverse=Quaternion.Inverse(sea.Rotation);
             surface.SetPositionAndRotation(inverse * Vector3.down * sea.Origin.y, inverse);
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
