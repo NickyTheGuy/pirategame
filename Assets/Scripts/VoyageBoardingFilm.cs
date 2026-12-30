@@ -107,7 +107,10 @@ namespace PirateGame
             // the captain nor the flanking rifles are given a surrender cue.
             if(stern)
             {
-                while(fight.Stage==Phase.Storm && fight.Clock<10)
+                // A small patrol can lose morale in less than eight seconds.
+                // Keep enough lead time to see the captain before the break.
+                float start=PatrolChoice%10<=3 ? 2 : 10;
+                while(fight.Stage==Phase.Storm && fight.Clock<start)
                 {
                     FilmLead(mate,warmup++,guards);
                     yield return end;
@@ -245,6 +248,13 @@ namespace PirateGame
                     from=centre+new Vector3(3.32f-.45f*close,1.46f-.33f*resolve,.16f+.44f*close);
                     at=centre+new Vector3(0,1.01f-.35f*resolve,.07f);
                     fov=47;
+                    if(PatrolChoice%10<=3)
+                    {
+                        // Stand inboard of the narrower transom's shrouds.
+                        from=centre+new Vector3(1.98f-.21f*close,1.42f-.34f*resolve,.06f+.51f*close);
+                        at=centre+new Vector3(0,.96f-.31f*resolve,.28f);
+                        fov=64;
+                    }
                 }
                 else if(shot=="Axe" || shot=="Hatch")
                 {
@@ -268,6 +278,12 @@ namespace PirateGame
                     from=new Vector3(.87f-1.26f*advance,2.26f-.36f*advance,-.94f+2.61f*pursuit);
                     at=new Vector3(-3.54f+3.29f*advance+1.87f*pursuit,1.04f-.42f*resolve,1.21f+2.06f*advance);
                     fov=57;
+                    if(PatrolChoice%10<=3)
+                    {
+                        from=new Vector3(1.05f-.93f*advance,2.38f-.44f*advance,-3.57f+.49f*pursuit);
+                        at=new Vector3(-1.79f+1.63f*advance,.94f-.34f*resolve,.75f+.64f*advance);
+                        fov=54;
+                    }
                 }
                 else if(shot=="Volley")
                 {

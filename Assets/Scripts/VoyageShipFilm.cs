@@ -242,21 +242,59 @@ namespace PirateGame
                     break;
                 }
                 case "Rescue":
+                case "Bunk":
+                case "Rouse":
+                case "Roll":
+                case "Tend":
                 {
                     Hands=new Crew(1710);
                     StageRevive();
-                    Verify(OpenInventory(false) && MoveItem(FreePack,1),"rum on hotbar");
-                    CloseInventory();
+                    bool prone=shot is "Roll" or "Tend";
+                    if(prone)
+                    {
+                        // An impact from behind sends the same sailor forward.
+                        // The live landing check chooses a free patch of deck.
+                        Watch.Poses[0].Facing=324;
+                        Watch.Poses[0].Health=default;
+                        Watch.Poses[0].Health.Damage(100,Quaternion.Euler(0,324,0)*Vector3.forward);
+                    }
                     FilmLook(new Vector3(.23f,.25f,-3.92f));
+                    bool observe=shot!="Rescue" && shot!="Tend";
+                    var pose=new Command{Yaw=command.Yaw,Pitch=pitch};
+                    var helper=observe ? FilmPartner(me.Pose.Feet,pose.Yaw) : me;
+                    if(observe)
+                    {
+                        me.Pose.Feet=new Vector3(.84f,0,-6.33f);
+                        Verify(Inventory.Move(me.Bag,FreePack,helper.Bag,1),"supply the observed rescuer");
+                    }
+                    else
+                    {
+                        Verify(OpenInventory(false) && MoveItem(FreePack,1),"rum on hotbar");
+                        CloseInventory();
+                    }
                     yield return shoot(607,f=>
                     {
-                        if(f==24) Equip(1);
-                        if(f>=94 && f<139 || f>=181 && f<488) command.Buttons|=ReviveButton;
-                        if(f==164) Verify(!Reviving && Bag[1].Count==2,"revival cancelled");
-                        if(f==219) Verify(Reviving,"revival resumed");
-                        if(f==519) Equip(1);
+                        if(f==24 || f==519)
+                        {
+                            if(observe)
+                                Verify(ApplyFirearm(2,new FirearmInput { Action=FirearmAction.Select,
+                                    Revision=helper.Bag.Revision, Slot=f==24 ? 1 : -1 }),"select rum");
+                            else Equip(1);
+                        }
+                        bool tend=!prone && f>=94 && f<139 || f>=181 && f<488;
+                        if(observe)
+                        {
+                            helper.Input=pose;
+                            helper.LastInput=Time.time;
+                            helper.Look=helper.Bag.Look(helper.Key);
+                            helper.Strap=helper.Bag.Stowed(helper.Key);
+                            if(tend) helper.Input.Buttons|=ReviveButton;
+                        }
+                        else if(tend) command.Buttons|=ReviveButton;
+                        if(f==164) Verify(helper.Aid.Seconds==0 && helper.Bag[1].Count==2,"rum reserved");
+                        if(f==219) Verify(helper.Aid.Seconds>0,"revival resumed");
                     });
-                    Verify(Watch.Poses[0].Health.HP==50 && Bag[1].Count==1,"one rescue, one bottle");
+                    Verify(Watch.Poses[0].Health.HP==50 && helper.Bag[1].Count==1,"one rescue, one bottle");
                     break;
                 }
                 case "Gunner":
@@ -266,6 +304,10 @@ namespace PirateGame
                 case "Shelf":
                 case "Coffer":
                 case "Berth":
+                case "Locker":
+                case "Bay":
+                case "Rings":
+                case "Cradle":
                 case "Prize":
                 case "Ashore":
                 case "Doctor":

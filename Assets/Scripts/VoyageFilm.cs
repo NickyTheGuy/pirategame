@@ -81,7 +81,9 @@ namespace PirateGame
             using(var csv=new StreamWriter("PG-Test-film.csv"))
             using(var cast=new StreamWriter("PG-Test-players.csv"))
             using(var work=PatrolBoard ? null : new StreamWriter("PG-Test-work.csv"))
-            using(var goods=scene is "Chest" or "Cargo" or "Porter" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore" ?
+            using(var patch=scene is "Caulk" or "Damage" or "Carpenter" ? new StreamWriter("PG-Test-brace.csv") : null)
+            using(var goods=scene is "Chest" or "Cargo" or "Porter" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore"
+                or "Locker" or "Bay" or "Rings" or "Cradle" ?
                 new StreamWriter("PG-Test-goods.csv") : null)
             using(var palms=scene is "Gunner" or "Larboard" or "Battery" or "Heave" or "Breech" or "Cheeks" ?
                 new StreamWriter("PG-Test-palms.csv") : null)
@@ -91,7 +93,8 @@ namespace PirateGame
                 cast.WriteLine("frame,side,index,role,action,take,age,hp,reaction,reactionLeft,x,y,z,yaw,u,v,depth,authorityAge");
                 palms?.WriteLine("frame,gun,clock,hand,push,padMM,shaftMM,grip,wristBend,elbowBend,palmTilt,px,py,pz,tx,ty,tz,wx,wy,wz,ex,ey,ez");
                 work?.WriteLine("frame,actor,id,motionId,progress,x,y,z,hipsX,hipsY,hipsZ,rx,ry,rz,lx,ly,lz");
-                goods?.WriteLine("frame,id,kind,location,carrier,slot,shown,x,y,z,rx,ry,rz,rw");
+                patch?.WriteLine("frame,open,held,placed,x,y,z,centreMM,tilt,lowerMM,upperMM,nail,headMM");
+                goods?.WriteLine("frame,id,kind,location,carrier,slot,shown,x,y,z,rx,ry,rz,rw,minX,minY,minZ,maxX,maxY,maxZ,upperMM,prizeUpperMM");
                 int n=0;
                 IEnumerator Shoot(int count,Action<int> input,int settle=60,Func<bool> finished=null)
                 {
@@ -108,6 +111,7 @@ namespace PirateGame
                         csv.WriteLine(FormattableString.Invariant($",{mate?.Weapon.Kind},{mate?.Shots},{mate?.Thrusts},{mate?.Weapon.Thrust:F4},{mate?.Weapon.Remaining:F4},{mate?.Weapon.Guarding},{mate?.Weapon.Stock},{mate?.Aid.Seconds:F4},{sailing.Ship.Seconds:F5}"));
                         space.Sample(n-1);
                         if(work!=null) FilmWork(work,goods,n-1);
+                        if(patch!=null) FilmBrace(patch,n-1);
                         if(palms!=null)
                         {
                             int post=Battery.Held(CrewWatch.Id(0));
@@ -208,13 +212,14 @@ namespace PirateGame
                         break;
                     case "Surgeon":
                     case "Damage":
+                    case "Caulk":
                     case "Battery":
                     case "Breech":
                     case "Heave":
                     case "Cheeks":
                     case "Brace":
                         yield return VoyageShipFilm(shot switch {
-                            "Surgeon"=>"Doctor","Damage"=>"Carpenter","Brace"=>"Splinters",_=>"Gunner"
+                            "Surgeon"=>"Doctor","Damage" or "Caulk"=>"Carpenter","Brace"=>"Splinters",_=>"Gunner"
                         },Shoot);
                         break;
                     default: yield return VoyageShipFilm(shot,Shoot); break;
@@ -230,7 +235,8 @@ namespace PirateGame
             bool partner=shot is "Edge" or "Cross" or "Point" or "Sidearm" or "Longarm" or "Wound" or "Profile" or "Heel"
                 or "Scope" or "PortGlass" or "PortPistol" or "PortRifle" or "Spokes" or "PortWheel" or "Strap" or "GuardWatchman";
             bool work=shot is "Surgeon" or "Damage" or "Battery" or "Breech" or "Heave" or "Cheeks"
-                or "Brace" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore";
+                or "Brace" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore" or "Bunk" or "Rouse"
+                or "Locker" or "Bay" or "Rings" or "Cradle" or "Caulk" or "Roll";
             bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage" or "Axe" or "Hatch";
             if(!partner && !work && !board)
             {

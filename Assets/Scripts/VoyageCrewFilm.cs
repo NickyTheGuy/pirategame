@@ -8,6 +8,96 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        int filmStow=-1,filmBelow=-1;
+
+        // Read the finished repair and hand-held brace in the same coordinates.
+        // The permanent boards exist before completion, hidden by BreachView.
+        // A positive overlap here means the two boards occupy the same space.
+        void FilmBrace(StreamWriter csv,int frame)
+        {
+            var cut=damage.GetComponentInChildren<BreachView>(true);
+            var model=displayHands?.Body(0);
+            if(!cut || model==null) return;
+            Renderer brace=null;
+            foreach(var part in model.Root.GetComponentsInChildren<Renderer>(true))
+                if(part.name=="Brace" && part.transform.parent.name=="Patch in hand") { brace=part; break; }
+            var boards=cut.transform.Find("Shored timbers");
+            if(!boards) return;
+            csv.Write($"{frame},{Hull.Leaks},{(brace && brace.gameObject.activeInHierarchy ? 1 : 0)},{(boards.gameObject.activeInHierarchy ? 1 : 0)}");
+            if(!brace) { csv.WriteLine(",,,,,,,,,"); return; }
+            var timber=brace.transform.parent;
+            var p=cut.transform.InverseTransformPoint(timber.position);
+            float error=1000*Vector3.Distance(p,.066f*Vector3.forward);
+            float angle=Vector3.Angle(timber.forward,-cut.transform.forward);
+            float low=0,high=0;
+            foreach(Transform plank in boards)
+            {
+                if(plank.name!="Patch") continue;
+                float shared=FilmOverlap(brace,plank.GetComponent<Renderer>());
+                if(plank.localPosition.y<0) low=shared; else high=shared;
+            }
+            var mallet=timber.parent.Find("Shipwright's mallet");
+            // Shoring replaces the loose timber on the final nail. Preserve
+            // that last target on the seam while the mallet remains visible.
+            if(!mallet || !mallet.gameObject.activeInHierarchy) { csv.WriteLine(",,,,,,,,,"); return; }
+            var head=mallet.TransformPoint(0,.27f,.0925f);
+            float miss=float.MaxValue;
+            int nail=0;
+            for(int i=1;i<=5;i++)
+            {
+                var point=timber.Find("Nail "+i).position-timber.forward*.008f;
+                float gap=1000*Vector3.Distance(point,head);
+                if(gap<miss) { miss=gap; nail=i; }
+            }
+            csv.WriteLine(System.FormattableString.Invariant($",{p.x:F5},{p.y:F5},{p.z:F5},{error:F3},{angle:F3},{low:F3},{high:F3},{nail},{miss:F3}"));
+        }
+
+        // Conservative obstruction test on the actual moving mesh bounds
+        // against the upper plank of the home or prize rack. Handles count.
+        // Positive values demand a visual check. A rounded chest does not
+        // necessarily fill the corners of its oriented bounds.
+        static Renderer FilmUpperShelf(Transform rack)
+        {
+            if(rack && rack.gameObject.activeInHierarchy)
+                foreach(Transform part in rack)
+                    if(part.localPosition.y>PrizeHold.Shelf && part.localScale.z>.5f)
+                        return part.GetComponent<Renderer>();
+            return null;
+        }
+
+        static float FilmOverlap(Renderer box,Renderer shelf)
+        {
+            var a=box.transform;
+            var b=shelf.transform;
+            var ea=box.localBounds.extents;
+            var eb=shelf.localBounds.extents;
+            var delta=a.TransformPoint(box.localBounds.center)-b.TransformPoint(shelf.localBounds.center);
+            var ax=a.TransformVector(Vector3.right*ea.x);
+            var ay=a.TransformVector(Vector3.up*ea.y);
+            var az=a.TransformVector(Vector3.forward*ea.z);
+            var bx=b.TransformVector(Vector3.right*eb.x);
+            var by=b.TransformVector(Vector3.up*eb.y);
+            var bz=b.TransformVector(Vector3.forward*eb.z);
+            float overlap=float.MaxValue;
+            void Test(Vector3 v)
+            {
+                if(v.sqrMagnitude<1e-10f || overlap<=0) return;
+                v.Normalize();
+                float Length(Vector3 side)=>Mathf.Abs(Vector3.Dot(v,side));
+                overlap=Mathf.Min(overlap,Length(ax)+Length(ay)+Length(az)+Length(bx)+Length(by)+Length(bz)-Length(delta));
+            }
+            void Edge(Vector3 v)
+            {
+                Test(v);
+                Test(Vector3.Cross(v,b.right));
+                Test(Vector3.Cross(v,b.up));
+                Test(Vector3.Cross(v,b.forward));
+            }
+            Test(b.right); Test(b.up); Test(b.forward);
+            Edge(a.right); Edge(a.up); Edge(a.forward);
+            return 1000*Mathf.Max(0,overlap);
+        }
+
         void FilmWork(StreamWriter work,StreamWriter goods,int frame)
         {
             for(int i=0;i<Watch.Poses.Length;i++)
@@ -24,6 +114,8 @@ namespace PirateGame
                     model.Wardrobe.FilmPose(work,frame,"P"+member.Key,member.Key,model.Root.position);
             }
             if(goods==null) return;
+            var home=FilmUpperShelf(homeShelf);
+            var away=FilmUpperShelf(enemyShelf);
             foreach(var box in cargo.Items)
             {
                 var b=box.Data;
@@ -31,7 +123,21 @@ namespace PirateGame
                 var p=item.position;
                 var q=item.rotation;
                 goods.Write(System.FormattableString.Invariant($"{frame},{b.Id},{b.Kind},{b.Place},{b.Carrier},{b.Slot},{item.gameObject.activeInHierarchy}"));
-                goods.WriteLine(System.FormattableString.Invariant($",{p.x:F5},{p.y:F5},{p.z:F5},{q.x:F6},{q.y:F6},{q.z:F6},{q.w:F6}"));
+                goods.Write(System.FormattableString.Invariant($",{p.x:F5},{p.y:F5},{p.z:F5},{q.x:F6},{q.y:F6},{q.z:F6},{q.w:F6}"));
+                var parts=item.GetComponentsInChildren<Renderer>();
+                if(parts.Length==0 || !item.gameObject.activeInHierarchy) { goods.WriteLine(",,,,,,,,"); continue; }
+                var bounds=parts[0].bounds;
+                float here=0,there=0;
+                foreach(var renderer in parts)
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                    if(home) here=Mathf.Max(here,FilmOverlap(renderer,home));
+                    if(away) there=Mathf.Max(there,FilmOverlap(renderer,away));
+                }
+                var lo=bounds.min;
+                var hi=bounds.max;
+                goods.Write(System.FormattableString.Invariant($",{lo.x:F5},{lo.y:F5},{lo.z:F5},{hi.x:F5},{hi.y:F5},{hi.z:F5}"));
+                goods.WriteLine(System.FormattableString.Invariant($",{here:F3},{there:F3}"));
             }
         }
 
@@ -89,10 +195,14 @@ namespace PirateGame
                 case "Shelf":
                 case "Coffer":
                 case "Berth":
+                case "Locker":
+                case "Bay":
+                case "Rings":
+                case "Cradle":
                 {
                     me.Pose.Feet=new Vector3(.13f,0,-5.91f);
-                    bool hold=shot=="Shelf" || shot=="Berth";
-                    var kind=shot=="Coffer" || shot=="Berth" ? Freight.TreasureChest : Freight.NavalStores;
+                    bool hold=shot is "Shelf" or "Berth" or "Locker" or "Bay";
+                    var kind=shot is "Coffer" or "Berth" or "Locker" or "Rings" ? Freight.TreasureChest : Freight.NavalStores;
                     var crate=new Parcel(TradeGoods.Load(kind,0,1,1)) {Data=new Parcel.State
                         {Id=1,Origin=-1,Source=1,Slot=-1,Kind=kind,
                          Feet=new Vector3(-.32f,0,-3.35f),Place=Stowage.Loose}};
@@ -110,12 +220,12 @@ namespace PirateGame
                     {
                         frame=f;
                         if(crate.Held && lift<0) lift=f;
-                        if(crate.Data.Place==Stowage.Rack && rack<0) rack=f;
+                        if(crate.Data.Place==Stowage.Rack && rack<0) filmStow=rack=f;
                         var hand=Watch.Poses[0];
                         var aim=hand.Feet+Vector3.up*.97f;
                         aim.y=Mathf.Max(.47f,aim.y);
                         FilmLook(aim);
-                    },0,()=>rack>=0 && frame>=rack+49);
+                    },0,()=>rack>=0 && frame>=rack+(hold ? 146 : 49));
                     Debug.Log($"PG-Test porter lift {lift}, shelf {rack}, {crate.Data.Place}");
                     Verify(lift>=0 && rack>lift && !crate.Held,"crew pickup and delivery");
                     break;
@@ -258,6 +368,17 @@ namespace PirateGame
         {
             Vector3 from,at;
             float fov=56;
+            // The observer changes decks at the stair, during one uninterrupted
+            // simulation. Porter stays on the original gameplay camera.
+            if((shot is "Rings" or "Cradle" or "Coffer") && Watch.Poses[0].Feet.y<-.48f && filmBelow<0)
+            {
+                filmBelow=frame;
+                Debug.Log($"PG-Test porter camera below at {frame}");
+            }
+            if(filmBelow>=0)
+                shot=shot switch { "Rings"=>"Berth","Cradle"=>"Shelf","Coffer"=>"Locker",_=>shot };
+            int approach=frame-Mathf.Max(filmBelow,0);
+            float lower=filmStow<0 ? 0 : Fade(filmStow-1,filmStow+16,frame)-Fade(filmStow+25,filmStow+59,frame);
             switch(shot)
             {
                 case "Battery":
@@ -302,6 +423,38 @@ namespace PirateGame
                     at=new Vector3(.36f,.87f-.49f*Fade(41,100,frame)+.53f*Fade(462,526,frame),-3.12f);
                     break;
                 }
+                case "Bunk":
+                case "Rouse":
+                case "Roll":
+                {
+                    float lean=Fade(164,269,frame)-Fade(454,558,frame);
+                    float turn=Fade(13,451,frame);
+                    float up=Fade(457,533,frame);
+                    from=shot=="Bunk" ? new Vector3(.62f-.69f*turn,1.38f-.51f*lean,-2.26f-.24f*lean) :
+                        new Vector3(-1.47f+.64f*lean,1.03f-.41f*lean,-3.21f+.21f*turn);
+                    from+=shot=="Bunk" ? new Vector3(.24f,.16f,.53f)*up : new Vector3(.39f,.42f,1.28f)*up;
+                    at=new Vector3(-.08f+.18f*lean,.78f-.42f*lean,-4.49f+.32f*lean);
+                    at+=new Vector3(0,.29f,.47f)*up;
+                    fov=shot=="Bunk" ? 51-11*lean : 61-17*lean;
+                    if(shot=="Roll")
+                    {
+                        float close=Fade(243,310,frame)-Fade(442,527,frame);
+                        from=new Vector3(.49f-.64f*close,2.51f-.95f*close,-2.37f-.92f*close+.58f*up);
+                        at=new Vector3(.05f,.31f+.69f*up,-4.71f+.58f*close+.37f*up);
+                        fov=49+4*up;
+                    }
+                    break;
+                }
+                case "Caulk":
+                {
+                    float place=Fade(42,106,frame)-Fade(203,245,frame);
+                    float bucket=Fade(211,268,frame);
+                    float back=Fade(299,361,frame);
+                    from=new Vector3(1.94f+.16f*place,-1.32f-.09f*place,-1.44f+.81f*bucket);
+                    at=new Vector3(1.74f+.48f*place-.51f*bucket-.87f*back,-1.35f-.19f*place+.37f*back,.12f+1.06f*bucket+.98f*back);
+                    fov=68-11*place-8*bucket;
+                    break;
+                }
                 case "Damage":
                 {
                     float second=Fade(208,244,frame);
@@ -314,16 +467,43 @@ namespace PirateGame
                 case "Shelf":
                 case "Berth":
                 {
-                    float rise=Fade(0,126,frame);
-                    from=shot=="Shelf" ? new Vector3(-.19f+.21f*rise,-1.01f,-4.47f)
-                        : new Vector3(.78f-.48f*rise,-1.23f,-3.57f);
-                    at=Watch.Poses[0].Feet+Vector3.up;
+                    float near=Fade(0,57,approach);
+                    float rise=Fade(38,125,approach);
+                    float side=Fade(86,146,approach);
+                    from=new Vector3(1.42f-.81f*near,-1.04f,-1.11f-2.69f*rise);
+                    from+=(shot=="Shelf" ? new Vector3(-.53f,-.09f,0) : new Vector3(-.37f,-.23f,.14f))*side;
+                    at=Watch.Poses[0].Feet+Vector3.up*.99f+new Vector3(.27f,-.28f,-.18f)*lower;
                     at.y=Mathf.Min(at.y,-.94f);
+                    break;
+                }
+                case "Locker":
+                case "Bay":
+                {
+                    float near=Fade(96,175,approach);
+                    float follow=Fade(122,167,approach);
+                    float turn=Fade(44,92,approach);
+                    from=new Vector3(1.87f-1.33f*near,-.93f-.24f*near,.46f+1.48f*turn-2.39f*near);
+                    at=Vector3.Lerp(Watch.Poses[0].Feet+Vector3.up*.98f,new Vector3(.64f,-1.26f,-1.91f),follow);
+                    at.y=Mathf.Min(at.y,-.88f);
+                    at+=new Vector3(.19f,-.41f,-.04f)*lower;
+                    fov=66-6*near;
+                    break;
+                }
+                case "Rings":
+                case "Cradle":
+                {
+                    float rise=Fade(47,106,frame);
+                    float walk=Fade(125,300,frame);
+                    from=new Vector3(.86f+.97f*rise-.92f*walk,.92f+.69f*rise+.57f*walk,-4.59f+.25f*rise+4.85f*walk);
+                    at=Vector3.Lerp(new Vector3(-.23f,.61f,-3.32f),Watch.Poses[0].Feet+Vector3.up,Fade(38,87,frame));
+                    at.y=Mathf.Max(.57f,at.y);
+                    fov=56;
                     break;
                 }
                 case "Coffer":
                 {
-                    from=new Vector3(-.78f+1.55f*Fade(60,250,frame),1.22f,-1.37f);
+                    float walk=Fade(171,292,frame);
+                    from=new Vector3(-.78f-.69f*walk,1.22f+.53f*walk,-1.37f+3.26f*walk);
                     at=Watch.Poses[0].Feet+Vector3.up*.85f;
                     at.y=Mathf.Max(.48f,at.y);
                     fov=58;
