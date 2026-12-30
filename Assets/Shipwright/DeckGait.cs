@@ -177,7 +177,7 @@ namespace PirateGame.Shipwright
             float idle=1-move;
             // Settle onto the right hip at rest. On the walk the pelvis gets
             // over the planted boot first and stays there through push-off.
-            float settle=idle*(.32f+.85f*Idle.Weight+.27f*Mathf.Sin(time*1.19f));
+            float settle=idle*(.24f+Idle.Weight+.27f*Mathf.Sin(time*1.19f));
             float support=Mathf.Cos(beat-tau*contact*.5f+.26f*easy);
             float weight=move*support*(1+.24f*easy*(1-support*support));
             float forward=Mathf.Cos(beat+.15f)*move*travel.z;
@@ -207,7 +207,7 @@ namespace PirateGame.Shipwright
             float lean=2+move*(2+13*run)*travel.z+low*29+impact*(2+2*run)+breath*easy*1.4f;
             lean+=airborne*(7+11*reach)+10*compress+Idle.Lean;
             float twist=(15+5*run-5*low)*Mathf.Cos(beat-.42f)*move*travel.z+easy*(6-5*settle)+.21f*follow+Idle.Turn;
-            float bank=-(3.5f*easy+roll*(5+easy*(3.2f+breath))+1.8f*settle)+.07f*follow;
+            float bank=-(3.5f*easy+roll*(5+easy*(3.2f+breath))+2.8f*settle)+.07f*follow;
             float lift=easy*(4.5f+1.7f*move*Mathf.Sin(landing-.8f));
             if(!free)
             {
@@ -264,6 +264,18 @@ namespace PirateGame.Shipwright
             var upper=yaw*Quaternion.Euler(shoulder,0,s*away);
             var fore=yaw*Quaternion.Euler(shoulder-bend,-s*(5+7*pump+4*low-5*sway),s*(4-6*pump+4*sway));
             var hand=Quaternion.Euler(-3+13*sway+5*lazy+8*tuck,s*(8+19*swing-8*sway-16*tuck),s*(7*swing-4*lazy));
+            // One forearm comes up for a quick look at the cuff. Between
+            // glances let the trailing elbow fold as the weight changes.
+            float cuff=Mathf.Max(0,s*Idle.Cuff);
+            float rest=Mathf.Max(0,-s*Idle.Survey);
+            if(cuff+rest>0)
+            {
+                upper=Quaternion.Slerp(upper,Quaternion.Euler(-28,-s*7,s*23),cuff);
+                fore=Quaternion.Slerp(fore,Quaternion.Euler(-121,-s*42,s*2),cuff);
+                hand=Quaternion.Slerp(hand,Quaternion.Euler(-3,-s*14,s*5),cuff);
+                upper=Quaternion.Slerp(upper,Quaternion.Euler(16,0,s*34),rest);
+                fore=Quaternion.Slerp(fore,Quaternion.Euler(-72,-s*21,0),rest);
+            }
             // Follow through in body coordinates, so a turn never leaves a
             // wrist behind in world space. Reset cleanly after an action.
             Quaternion Follow(Quaternion last,Quaternion goal,float rate) =>
@@ -274,7 +286,7 @@ namespace PirateGame.Shipwright
             var down=Quaternion.AngleAxis(-s*90,Vector3.forward);
             side.arm.Set(root.rotation*side.upperSwing*down);
             side.elbow.Set(root.rotation*side.lowerSwing*down);
-            ClearBelt(side);
+            ClearBelt(side,cuff);
             side.wrist.Set(root.rotation*side.lowerSwing*side.handSwing*down);
             side.Curl(.55f+.28f*pump-.055f*s*easy-.05f*low,beat-.5f,
                 move*(.21f-.1f*pump),lazy*.065f);
@@ -282,13 +294,13 @@ namespace PirateGame.Shipwright
 
         // Sweep around the moving hip and holsters. Turn the whole arm at
         // the shoulder to preserve the elbow bend and ease out past the belt.
-        void ClearBelt(Side side)
+        void ClearBelt(Side side,float cuff)
         {
             Vector3 wrist=root.InverseTransformPoint(side.wrist.joint.position);
             Vector3 offset=wrist-root.InverseTransformPoint(pelvis.joint.position);
             float near=1-Ramp(.14f,.43f,Mathf.Abs(offset.z));
             float gap=.204f+(.148f+.024f*low)*near-side.sign*offset.x;
-            float outwards=.5f*(gap+Mathf.Sqrt(gap*gap+.0004f));
+            float outwards=.5f*(gap+Mathf.Sqrt(gap*gap+.0004f))*(1-cuff*Ramp(.09f,.29f,offset.y));
             var line=wrist-root.InverseTransformPoint(side.arm.joint.position);
             float limit=.78f*line.magnitude;
             float x=Mathf.Clamp(line.x+side.sign*outwards,-limit,limit);

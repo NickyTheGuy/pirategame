@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     internal struct WatchIdle
     {
         internal float Look, Nod, Turn, Lean, Weight, Inspect, Roll;
-        internal float Breath;
+        internal float Breath, Cuff, Survey;
 
         internal void Settle(float weight)
         {
@@ -20,6 +20,8 @@ namespace PirateGame.Shipwright
             Inspect*=weight;
             Roll*=weight;
             Breath*=weight;
+            Cuff*=weight;
+            Survey*=weight;
         }
 
         // Look only at an intact fitting on this level, in front of the sailor.
@@ -85,7 +87,7 @@ namespace PirateGame.Shipwright
         float quiet,untilLook,span;
         int looks;
         Vector2 sight;
-        bool checking;
+        bool checking,cuff,horizon;
         float bias;
 
         // A short stop on the Jackal lasts about two seconds. On a longer
@@ -103,43 +105,56 @@ namespace PirateGame.Shipwright
             idlePose=default;
             float seed=Recruit*.618034f+role*.319f;
             float Phase(float step)=>Mathf.Repeat(seed+step,1);
-            if(quiet==0) untilLook=.28f+.89f*Phase(looks*.73f);
+            if(quiet==0) untilLook=.12f+.64f*Phase(looks*.73f);
             quiet+=dt;
             float age=quiet-untilLook;
             if(age>=0 && span==0)
             {
                 bool carried=!atGun && (weapon!=Item.Empty || pirate && !pirate.Gear.Kit.Busy &&
                     pirate.Gear.Kit.Musket!=Item.Empty);
-                int choice=(looks+Mathf.FloorToInt(Phase(0)*4))%4;
+                int start=Mathf.FloorToInt(Phase(0)*4);
+                int step=Phase(.42f)<.5f ? 1 : 3;
+                int choice=(start+step*looks)%4;
                 bias=Phase(looks*.382f)<.5f ? -1 : 1;
                 checking=carried && choice==1;
+                cuff=!carried && !atGun && choice==1;
+                horizon=false;
                 if(checking) sight=new Vector2(Stack.IsCutlass(weapon) ? 17 : -8,33);
-                else if(choice==3 || !WatchIdle.Fitting(Root.localPosition,heading,HomeDeck,
+                else if(cuff) sight=new Vector2(15*bias,37);
+                else if(choice==3 || choice==2 && Phase(.5f*looks+.2f)<.42f ||
+                    !WatchIdle.Fitting(Root.localPosition,heading,HomeDeck,
                     range,ship,atGun || choice==0,out sight))
-                    sight=new Vector2(bias*(29+24*Phase(.34f+looks*.79f)),3-12*Phase(looks*.57f));
-                span=(checking ? 2.5f : 1.55f)+Phase(.27f+looks*.43f)*.57f;
+                {
+                    horizon=true;
+                    sight=new Vector2(bias*(37+23*Phase(.34f+looks*.79f)),3-14*Phase(looks*.57f));
+                }
+                span=(checking ? 2.54f : cuff ? 2.2f : horizon ? 1.94f : 1.56f)+Phase(.27f+looks*.43f)*.54f;
                 looks++;
             }
             float tick=time+seed*5.3f;
             idlePose.Breath=Mathf.Sin(1.66f*tick+.3f*Mathf.Sin(.83f*tick));
-            idlePose.Weight=Ease(quiet,0,.54f)*(.71f*Mathf.Sin(.77f*tick)+.29f*Mathf.Sin(1.37f*tick));
+            idlePose.Weight=Ease(quiet,0,.48f)*(.72f*Mathf.Sin(1.04f*tick)+.28f*Mathf.Sin(1.71f*tick));
             if(age<0) return;
-            float gaze=Beat(age,0,.32f,span-.56f,span-.10f);
-            float follow=Beat(age,.11f,.6f,span-.55f,span);
+            float gaze=Beat(age,0,.37f,span-.56f,span-.10f);
+            float follow=Beat(age,.10f,.62f,span-.55f,span);
             float second=Beat(age,.7f,.97f,1.16f,1.49f);
-            idlePose.Look=sight.x*gaze+(checking ? -9 : bias*6)*second;
-            idlePose.Nod=sight.y*gaze+(sight.y>0 ? 3.5f : -2)*second;
-            idlePose.Turn=sight.x*.29f*follow;
-            idlePose.Lean=Mathf.Max(0,sight.y)*.19f*follow;
-            idlePose.Weight+=bias*.46f*follow;
+            // Scan back along the horizon before letting the shoulders follow.
+            float scan=horizon ? bias*Ease(age,.63f,span-.59f) : 0;
+            idlePose.Look=(sight.x-29*scan)*gaze+(checking ? -11 : bias*6)*second;
+            idlePose.Nod=sight.y*gaze+(sight.y>0 ? 4.5f : -3)*second;
+            idlePose.Turn=(sight.x-14*scan)*.37f*follow;
+            idlePose.Lean=Mathf.Max(0,sight.y)*.245f*follow;
+            idlePose.Weight+=(horizon ? bias : Mathf.Sign(sight.x))*.59f*follow;
+            if(horizon) idlePose.Survey=bias*follow;
+            if(cuff) idlePose.Cuff=bias*Beat(age,.04f,.71f,span-.76f,span);
             if(checking)
             {
-                idlePose.Inspect=Beat(age,.13f,.81f,span-.86f,span-.14f);
-                idlePose.Roll=Beat(age,.49f,1.09f,span-1.31f,span-.59f);
+                idlePose.Inspect=Beat(age,.07f,.75f,span-.8f,span-.11f);
+                idlePose.Roll=Beat(age,.42f,1.04f,span-1.26f,span-.53f);
             }
             if(age>=span)
             {
-                untilLook=quiet+1.47f+2.68f*Phase(looks*.67f);
+                untilLook=quiet+.42f+1.21f*Phase(looks*.617f+seed*1.37f);
                 span=0;
             }
         }

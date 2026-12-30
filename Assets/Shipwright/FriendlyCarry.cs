@@ -131,10 +131,16 @@ namespace PirateGame.Shipwright
             float clearance=(coat ? .275f : .253f)+(bandolier ? .115f : 0);
             var front=frame*new Vector3(.152f,-.10f+.196f*crouch+.004f*breath,clearance+.013f*crouch);
             var low=frame*Quaternion.Euler(-31+11*crouch-1.1f*breath,-73-18*crouch,12-12*crouch);
+            if(AtRest && idle.Survey!=0)
+            {
+                float relax=Mathf.Abs(idle.Survey);
+                front+=frame*new Vector3(.018f,-.061f,.016f)*relax;
+                low*=Quaternion.Euler(-6*relax,5*relax,-16*relax);
+            }
             if(AtRest && idle.Inspect>0)
             {
-                front+=frame*new Vector3(-.034f,.105f,.031f)*idle.Inspect;
-                low*=Quaternion.Euler(5*idle.Inspect,-4*idle.Inspect,15*idle.Roll);
+                front+=frame*new Vector3(-.046f,.129f,.039f)*idle.Inspect;
+                low*=Quaternion.Euler(10*idle.Inspect,-6*idle.Inspect,19*idle.Roll);
             }
             var back=across*new Vector3(-.181f,-.411f,coat ? -.226f : -.201f);
             var high=across*Quaternion.Euler(-57,90,88);
