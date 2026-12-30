@@ -299,7 +299,9 @@ namespace PirateGame.Shipwright
             // The handle runs along the thumb. Turn the wrist with the forearm
             // on the pour, then carry the glass with the final fitted palm.
             var mount=Quaternion.Euler(-90,40,0);
-            var hand=angle*Quaternion.AngleAxis(-68*pour,Vector3.up)*mount;
+            // In close view roll the cuff below the glass, about the
+            // neck axis so the spout stays over the same point.
+            var hand=angle*Quaternion.AngleAxis((camera ? -108 : -68)*pour,Vector3.up)*mount;
             if(camera)
             {
                 nearRum.Hold(camera,t,stowing,ref grip,ref hand);
