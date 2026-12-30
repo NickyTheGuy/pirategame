@@ -484,7 +484,7 @@ namespace PirateGame.Shipwright
         // through the wood. Search the free bend circle, keeping the
         // shoulders, palms and both weapon contacts untouched.
         Vector3 ClearForearm(Vector3 axis,Vector3 pivot,float radius,Vector3 pole,
-            Vector3 target,Quaternion wrist,Vector3 shoulder)
+            Vector3 target,Quaternion wrist,bool right)
         {
             if(!contact.Fresh || !contact.Defending || action!=TaskAtSea.Block ||
                 Id is not (29 or 31 or FlinchL) || radius<.027f || !RifleGrip) return pole;
@@ -492,6 +492,10 @@ namespace PirateGame.Shipwright
             var origin=gun.position;
             var forward=gun.forward;
             var up=gun.up;
+            var shoulder=map[right ? "RightUpperArm" : "LeftUpperArm"].position;
+            // The trigger cuff passes above the comb. The left sleeve
+            // stays on the longer, narrower fore-end.
+            var comb=origin+.005f*gun.right+.042f*up-.097f*forward;
             var cross=Vector3.Cross(axis,pole);
             var palm=wrist*Vector3.up;
             float Gap(Vector3 p)
@@ -504,7 +508,8 @@ namespace PirateGame.Shipwright
             }
             float cost=float.MaxValue;
             var choice=pole;
-            for(int i=0;i<=30;i++)
+            int steps=right ? 18 : 30;
+            for(int i=0;i<=steps;i++)
             {
                 int step=(i+1)/2*(i%2==0 ? 1 : -1);
                 float a=step*(5*Mathf.Deg2Rad);
@@ -514,7 +519,10 @@ namespace PirateGame.Shipwright
                 float d=Mathf.Min(Gap(elbow),Gap(Vector3.Lerp(shoulder,elbow,.68f)));
                 d=Mathf.Min(d,Mathf.Min(Gap(elbow+.39f*arm),Gap(elbow+.58f*arm)));
                 float through=Mathf.Max(0,.089f-d);
-                float cuff=Mathf.Max(0,.070f-Gap(elbow+.74f*arm));
+                var sleeve=elbow+.74f*arm;
+                float gap=Gap(sleeve);
+                if(right) gap=Mathf.Min(gap,Vector3.Distance(sleeve,comb));
+                float cuff=Mathf.Max(0,.070f-gap);
                 if(i==0 && through<.002f && cuff<.002f) return pole;
                 float inv=1/Mathf.Max(.001f,arm.sqrMagnitude);
                 float Crowding(Vector3 point,float margin)
@@ -599,7 +607,7 @@ namespace PirateGame.Shipwright
                 bend=candidate;
                 best=score;
             }
-            bend=ClearForearm(axis,pivot,radius,bend,target,wrist,map["LeftUpperArm"].position);
+            bend=ClearForearm(axis,pivot,radius,bend,target,wrist,false);
             supportSample=serial;
             supportElbow=root.InverseTransformPoint(pivot+radius*bend);
             var invRoot=Quaternion.Inverse(root.rotation);
@@ -716,7 +724,7 @@ namespace PirateGame.Shipwright
                 bend=candidate;
                 best=score;
             }
-            bend=ClearForearm(axis,pivot,radius,bend,target,wrist,map["RightUpperArm"].position);
+            bend=ClearForearm(axis,pivot,radius,bend,target,wrist,true);
             watchBend=serial;
             elbowAt=root.InverseTransformPoint(pivot+radius*bend);
             priorReach=Quaternion.Inverse(root.rotation)*axis;
