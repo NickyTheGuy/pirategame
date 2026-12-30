@@ -2,15 +2,35 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
+    internal sealed partial class JackalRig
+    {
+        internal RumTarget PatientTarget(Vector3 helper) => new(torso[4],helper,clothes.Character.female);
+    }
+
     // Work from the unflinching head so the camera stays on the face and
     // the striking hand can follow the cheek without chasing the recoil.
     internal readonly struct RumTarget
     {
-        internal readonly Vector3 Face,Cheek,Normal;
+        internal readonly Vector3 Face,Mouth,Cheek,Normal;
+
+        // The dressed 02U head is below the driver's neck when lying down.
+        // Work in metres from its actual head joint, sampled after fitting.
+        internal RumTarget(Transform head,Vector3 helper,bool female)
+        {
+            var turn=head.rotation;
+            Face=head.position+turn*new Vector3(0,.079f,female ? .101f : .109f);
+            Mouth=head.position+turn*(female ? new Vector3(0,.0467f,.1007f) : new Vector3(0,.0449f,.1084f));
+            float side=Mathf.Sign(Vector3.Dot(head.right,Vector3.Cross(Vector3.up,Face-helper)));
+            var cheek=female ? new Vector3(side*.0384f,.0608f,.078f) : new Vector3(side*.0434f,.0601f,.0802f);
+            var normal=female ? new Vector3(side*.814f,-.306f,.493f) : new Vector3(side*.821f,-.148f,.551f);
+            Cheek=head.position+turn*cheek;
+            Normal=turn*normal.normalized;
+        }
 
         internal RumTarget(Vector3 face,Quaternion head,Vector3 helper)
         {
             Face=face;
+            Mouth=face+head*new Vector3(0,-.034f,-.006f);
             var right=Vector3.Cross(Vector3.up,face-helper);
             float side=Mathf.Sign(Vector3.Dot(head*Vector3.right,right));
             Cheek=face+head*new Vector3(side*.07f,-.036f,-.032f);
@@ -26,11 +46,14 @@ namespace PirateGame.Shipwright
         Vector3 recoverySeat,bootL,bootR;
         Quaternion recoveryRotation;
         bool tended,turnedFromFront;
+        RumTarget restingFace;
+        bool faceReady;
         static readonly int Lids=Shader.PropertyToID("_Lids");
         Quaternion FaceFrame => neck.bone.rotation*Quaternion.Inverse(neck.RestInModel);
         Vector3 Face => neck.bone.position+FaceFrame*new Vector3(0,.126f,.122f);
 
-        internal RumTarget AimRum(Vector3 helper) => new(Face,FaceFrame,helper);
+        internal RumTarget AimRum(Vector3 helper) => pirate ?
+            pirate.PatientTarget(helper) : new RumTarget(Face,FaceFrame,helper);
 
         void ShutEyes(float amount)
         {
@@ -61,6 +84,7 @@ namespace PirateGame.Shipwright
             if(!tended)
             {
                 RememberPose();
+                faceReady=false;
                 turnedFromFront=prone;
                 if(prone)
                 {
@@ -80,8 +104,15 @@ namespace PirateGame.Shipwright
 
             // Keep the camera and swing aimed at the pre-impact mark. The
             // head snaps away first and the near shoulder gives a beat later.
-            var mark=AimRum(helper);
             float age=t-SlapAt;
+            // The dressed rig fits after the treatment pass. Keep the last
+            // settled mark through the response so neither hand chases it.
+            if(age<0 || !faceReady)
+            {
+                restingFace=AimRum(helper);
+                faceReady=true;
+            }
+            var mark=restingFace;
             if(age>0)
             {
                 float snap=Ease(age,.006f,.056f)-1.08f*Ease(age,.072f,.217f)+.25f*Ease(age,.217f,.32f);
