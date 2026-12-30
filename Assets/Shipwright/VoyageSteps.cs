@@ -26,26 +26,6 @@ namespace PirateGame.Shipwright
             surface=height;
         }
 
-        internal void Crossing(in BoardingDeck cross,in Pose shown,Vector3 point,bool away)
-        {
-            if(away)
-            {
-                Support(shown,2,cross.There(point).y);
-                return;
-            }
-            int lane=cross.PathAt(point);
-            var near=cross.Near(lane);
-            var end=cross.Far(lane);
-            float t=Mathf.InverseLerp(near.x,end.x,point.x);
-            if(t<=0 || t>=1 || Mathf.Abs(cross.Plank(t,lane).z-point.z)>Boarding.HalfWidth+.28f) return;
-            // Use the same translating, pitching timber for both feet. Its
-            // rotation is measured from the near hinge, not the walker.
-            var far=shown.position+shown.rotation*cross.There(end);
-            var axis=(far-near).normalized;
-            var up=Vector3.ProjectOnPlane(Vector3.up,axis).normalized;
-            Support(new Pose(near,Quaternion.LookRotation(axis,up)),1,0);
-        }
-
         void SelectDeck()
         {
             // The fleet exhibition also borrows a detached sailor to bake its statues.
@@ -56,6 +36,7 @@ namespace PirateGame.Shipwright
             supported=receivedOn==requested;
             support=supported ? requestedSupport : 0;
             deck=supported ? received.GetTransformedBy(frame) : frame;
+            BearWeight(frame);
             if(was!=support && !fresh)
             {
                 // Follow the same travelling foot through both ends of
@@ -67,16 +48,17 @@ namespace PirateGame.Shipwright
                 bearing=Mathf.Atan2(front.x,front.z)*Mathf.Rad2Deg;
                 Plants=0;
             }
-            plank=support==1;
+            plank=support is 1 or 3 or 4;
+            if(plank || was is 1 or 3 or 4) slope=0;
             if(supported && !health.Dead)
             {
                 // The weapon's contact fit uses this transform too. Turning
                 // the body after fitting the edge would move a parry off its mark.
-                var normal=deck.rotation*Vector3.up;
+                var normal=nearSpan ? frame.rotation*farUp*Vector3.up : deck.rotation*Vector3.up;
                 // Smooth horizontal motion can lag the swell. Take the
                 // supporting height from the sampled ship or gangway.
                 float height=Vector3.Dot(root.position-deck.position,normal);
-                if(Mathf.Abs(surface-height)<.19f) root.position+=normal*(surface-height);
+                if(!nearSpan && Mathf.Abs(surface-height)<.19f) root.position+=normal*(surface-height);
                 root.rotation=Quaternion.LookRotation(Vector3.ProjectOnPlane(root.forward,normal),normal);
             }
         }
@@ -87,12 +69,22 @@ namespace PirateGame.Shipwright
             var feet=inv*(root.position-deck.position);
             // The Red Jackal uses a smooth collision ramp. Its nine physical
             // rungs and two landings are much steeper than the fleet stairs.
-            ladder=support==0 && !airborne && feet.y<-.001f && feet.y>DeckLayout.Hold+.001f &&
-                DeckLayout.Opening(feet.x,feet.z) &&
-                Mathf.Abs(feet.y-Mathf.Lerp(DeckLayout.Hold,0,(feet.z-1.55f)/1.39f))<.065f;
+            // A rendered route rounds the two lips after the authority has
+            // cleared them. Keep the trailing boot on its tread until that
+            // foot steps clear of the timber, then ease back to level travel.
+            bool arrived=feet.y>-.22f && feet.z>=2.80f || feet.y<DeckLayout.Hold+.28f && feet.z<=1.75f;
+            float line=Mathf.Lerp(DeckLayout.Hold,0,(feet.z-1.55f)/1.39f);
+            bool jackal=role is <=3 or PirateModel.Player && (!model.HomeDeck || model.HomeDeck.OnJackal);
+            ladder=jackal && support==0 && !airborne && Mathf.Abs(feet.x)<.706f &&
+                feet.z>1.296f && feet.z<3.223f && Mathf.Abs(feet.y-line)<(arrived ? .165f : .094f) &&
+                (Mathf.Abs(feet.y-line)>.002f || feet.z>=1.55f && feet.z<=2.94f ||
+                 Mathf.Abs(feet.z-previousFeet.z)>.002f || ladder && moving);
             if(ladder)
+            {
                 tread=feet.y< -2.025f ? Mathf.InverseLerp(DeckLayout.Hold,-2.025f,feet.y) :
                     feet.y>-.143f ? 9+Mathf.InverseLerp(-.143f,0,feet.y) : 1+(feet.y+2.025f)/.23525f;
+                tread+=.5f*(Ramp(2.94f,3.153f,feet.z)-Ramp(1.55f,1.345f,feet.z));
+            }
             var front=inv*root.forward;
             float yaw=Mathf.Atan2(front.x,front.z)*Mathf.Rad2Deg;
             var upright=model.HomeDeck ? Quaternion.Inverse(model.HomeDeck.Sea.Rotation)*Vector3.up : Vector3.up;
@@ -125,8 +117,8 @@ namespace PirateGame.Shipwright
                 direction=Vector3.Dot(direction,local)<-.2f ? local :
                     Vector3.Lerp(direction,local,1-Mathf.Exp(-27*dt)).normalized;
             }
-            float incline=!airborne && step>.0001f && !plank ? Mathf.Clamp(dz/step,-1.4f,1.4f) : 0;
-            slope=Mathf.Lerp(slope,incline,1-Mathf.Exp(-12*dt));
+            float incline=!airborne && step>.0001f && !plank && !nearSpan ? Mathf.Clamp(dz/step,-1.4f,1.4f) : 0;
+            slope=ladder ? 0 : Mathf.Lerp(slope,incline,1-Mathf.Exp(-12*dt));
             if(airborne)
             {
                 landTime=0;
@@ -195,7 +187,8 @@ namespace PirateGame.Shipwright
             }
             if(ladder)
             {
-                gait=dz<-.001f || Mathf.Abs(dz)<=.001f && gait==Down ? Down : 10;
+                float advance=Vector3.Dot(direction,Quaternion.Inverse(root.rotation)*(deck.rotation*Vector3.forward));
+                gait=dz<-.001f || Mathf.Abs(dz)<=.001f && (moving ? advance<-.1f : gait==Down) ? Down : 10;
                 float ahead=Mathf.Repeat(.5f*tread-.25f,1);
                 phase=u=gait==Down ? Mathf.Repeat(.50f-ahead,1) : ahead;
                 stride=.2143f; stance=.5f;
@@ -297,7 +290,7 @@ namespace PirateGame.Shipwright
             float p=Mathf.Repeat(.5f*tread+(foot.side>0 ? -.25f : .25f),1);
             int k=Mathf.RoundToInt(tread+.5f-2*p);
             float Height(int i) => i<1 ? DeckLayout.Hold : i>9 ? 0 : -2.025f+(i-1)*.23525f;
-            float Centre(int i) => i<1 ? 1.61f : i>9 ? 3.067f : 1.9484f+(i-1)*.10714f;
+            float Centre(int i) => i<1 ? 1.61f+i*.202f : i>9 ? 3.067f+(i-10)*.166f : 1.9484f+(i-1)*.10714f;
             var inv=Quaternion.Inverse(deck.rotation);
             var forward=inv*root.forward;
             float t=Mathf.Clamp01(2*p-1);
@@ -311,6 +304,14 @@ namespace PirateGame.Shipwright
             relative.x=Mathf.Lerp(relative.x,side,Mathf.Abs(forward.z));
             relative.y=height-offset+.002f;
             relative.z=z-.035f*forward.z-(inv*(turn*sole)).z*scale;
+            if(tread>7 && height<-.026f)
+            {
+                // Leave room for the toe below the upper lip. The last
+                // tread is only a handspan from the edge of the deck.
+                var toe=new Vector3(foot.side*.0125461f,.1868862f,-.0295318f);
+                float end=Mathf.Max((inv*(turn*toe)).z,(inv*(turn*sole)).z);
+                relative.z=Mathf.Min(relative.z,2.911f-end*scale);
+            }
             aim=Vector3.Lerp(aim,deck.position+deck.rotation*relative,rungWeight);
             return p<=.5f && rungWeight>=.999f;
         }
@@ -342,6 +343,7 @@ namespace PirateGame.Shipwright
             rungWeight=Mathf.Min(rungWeight,Ramp(0,.85f,mix));
             if(onLadder)
             {
+                rungWeight=Mathf.Min(rungWeight,Ramp(1.305f,1.673f,previousFeet.z)*Ramp(3.216f,2.94f,previousFeet.z));
                 // On descent the body is farther out over the noses than
                 // the collision ramp. Keep the shoulders above the knees.
                 var local=Quaternion.Inverse(deck.rotation)*(root.position-deck.position);
@@ -413,7 +415,26 @@ namespace PirateGame.Shipwright
                     if(Mathf.Abs(previousFeet.y-deckY)<.08f && !DeckLayout.Opening(local.x,local.z))
                         target+=up*Mathf.Max(0,deckY+.0015f-Clearance(leg,target-deck.position,turn,scale,up));
                 }
-                if(!stairs && !flight)
+                if(stairs && !flight && support==0 && (onLadder || rungWeight>0 || !model.HomeDeck || model.HomeDeck.OnJackal) &&
+                    Mathf.Abs(previousFeet.x)<.73f &&
+                    previousFeet.z>1.18f && previousFeet.z<3.41f)
+                {
+                    float clear=0;
+                    void Lip(Vector3 mark)
+                    {
+                        var at=Quaternion.Inverse(deck.rotation)*(target+turn*mark*scale-deck.position);
+                        float floor=DeckLayout.Hold;
+                        if(at.z>2.917f && at.y>-.303f)
+                            floor=Mathf.Lerp(-.143f,0,Ramp(2.917f,2.94f,at.z));
+                        clear=Mathf.Max(clear,floor+.002f-at.y);
+                    }
+                    Lip(sole);
+                    Lip(new Vector3(-leg.side*.0041817f,-.0007258f,-.101995f));
+                    Lip(new Vector3(leg.side*.0125461f,.1868862f,-.0295318f));
+                    target+=up*clear;
+                }
+                if(nearSpan && !flight) OnTimber(leg,scale,ref target,ref turn,ref down);
+                else if(!stairs && !flight)
                 {
                     float height=Clearance(leg,target-root.position,turn,scale,up);
                     float lift=.0015f-height;
@@ -431,13 +452,17 @@ namespace PirateGame.Shipwright
                     var pinned=deck.position+deck.rotation*leg.anchor;
                     // Do not pull a boot through a step edge or hold it across a teleport.
                     var gap=pinned-target;
-                    if(gap.sqrMagnitude>.158f*.158f || !stairs && Mathf.Abs(Vector3.Dot(gap,up))>.003f)
+                    if(gap.sqrMagnitude>.158f*.158f ||
+                        nearSpan && Mathf.Abs(SoleGap(leg,pinned,deck.rotation*leg.planted,scale)-.002f)>.006f ||
+                        !nearSpan && !stairs && Mathf.Abs(Vector3.Dot(gap,up))>.003f)
                         down=false;
                     else
                     {
                         target=pinned;
                         turn=deck.rotation*leg.planted;
-                        if(!stairs) target+=up*Mathf.Max(0,.0015f-Clearance(leg,pinned-root.position,turn,scale,up));
+                        if(nearSpan)
+                            target+=home.rotation*Vector3.up*Mathf.Max(0,.002f-SoleGap(leg,pinned,turn,scale));
+                        else if(!stairs) target+=up*Mathf.Max(0,.0015f-Clearance(leg,pinned-root.position,turn,scale,up));
                         Plants|=flag;
                     }
                 }
@@ -445,18 +470,18 @@ namespace PirateGame.Shipwright
                 leg.turn=turn;
                 // Find the shared pelvis height before solving either knee.
                 // This keeps both bone lengths intact on late stance frames.
-                if(!down && !stairs) return;
+                if(!down && !stairs && !nearSpan) return;
                 float span=Vector3.Distance(leg.knee.position,leg.thigh.position)+
                     Vector3.Distance(boot.position,leg.knee.position)-.0015f;
                 var delta=leg.thigh.position-target;
-                float maxDrop=Mathf.Sqrt(Mathf.Max(0,span*span-Vector3.ProjectOnPlane(delta,up).sqrMagnitude));
-                need=Mathf.Max(need,Vector3.Dot(delta,up)-maxDrop);
+                float maxDrop=Mathf.Sqrt(Mathf.Max(0,span*span-Vector3.ProjectOnPlane(delta,nearSpan ? root.up : up).sqrMagnitude));
+                need=Mathf.Max(need,Vector3.Dot(delta,nearSpan ? root.up : up)-maxDrop);
             }
             Target(left,1);
             Target(right,2);
-            float limit=stairs ? .205f : atGun ? .19f : .099f;
+            float limit=stairs || nearSpan ? .205f : atGun ? .19f : .099f;
             sink=Mathf.Clamp(Mathf.Max(need,Mathf.MoveTowards(sink,0,dt*.89f)),0,limit);
-            if(sink>0) hips.position-=up*sink;
+            if(sink>0) hips.position-=(nearSpan ? root.up : up)*sink;
             void Place(Foot leg,int flag)
             {
                 if((leg.aim-leg.ankle.position).sqrMagnitude<=1e-10f && (Plants&flag)==0) return;
