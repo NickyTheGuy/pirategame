@@ -39,19 +39,14 @@ namespace PirateGame
         static float Lerp(double a,double b,double t)=>(float)(a+(b-a)*t);
         static float Fade(double f)=>(float)(f*f*f*(f*(f*6-15)+10));
 
-        // Evaluate the four lattice corners together. Low and high halves
-        // of the hash fit exactly in a float, even before conversion to
-        // double for the original gradient dot products.
-        static float Perlin(float x,float z,uint seed)
+        // The scalar sampler uses one lane per corner. Rows of gunports or
+        // bow foam use one lane per point instead, with the very same hash.
+        static float4 Gradient(int4 i,int4 j,double4 dx,double4 dz,uint seed)
         {
-            int i=Mathf.FloorToInt(x), j=Mathf.FloorToInt(z);
-            x-=i;
-            z-=j;
             uint4 h;
             unchecked
             {
-                h=(uint4)new int4(i,i+1,i,i+1)*0x8da6b343u ^
-                  (uint4)new int4(j,j,j+1,j+1)*0xd8163841u ^ seed;
+                h=(uint4)i*0x8da6b343u ^ (uint4)j*0xd8163841u ^ seed;
                 h^=h>>16;
                 h*=0x7feb352du;
                 h^=h>>15;
@@ -59,10 +54,77 @@ namespace PirateGame
                 h^=h>>16;
             }
             double4 gx=(float4)(h & 65535u), gz=(float4)(h>>16);
-            double4 dx=new float4(x,x-1,x,x-1), dz=new float4(z,z,z-1,z-1);
-            float4 n=(float4)((gx/32768.0-1)*dx+(gz/32768.0-1)*dz);
+            return (float4)((gx/32768.0-1)*dx+(gz/32768.0-1)*dz);
+        }
+
+        static float Perlin(float x,float z,uint seed)
+        {
+            int i=Mathf.FloorToInt(x), j=Mathf.FloorToInt(z);
+            x-=i;
+            z-=j;
+            float4 n=Gradient(new int4(i,i+1,i,i+1),new int4(j,j,j+1,j+1),
+                new float4(x,x-1,x,x-1),new float4(z,z,z-1,z-1),seed);
             float u=Fade(x);
             return Lerp(Lerp(n.x,n.y,u),Lerp(n.z,n.w,u),Fade(z));
+        }
+
+        static float4 Lerp(double4 a,double4 b,double4 t)=>(float4)(a+(b-a)*t);
+        static float4 Fade(double4 f)=>(float4)(f*f*f*(f*(f*6-15)+10));
+
+        static float4 Perlin(float4 x,float4 z,uint seed)
+        {
+            int4 i=(int4)math.floor(x), j=(int4)math.floor(z);
+            x-=i;
+            z-=j;
+            float4 u=Fade(x);
+            float4 a=Lerp(Gradient(i,j,x,z,seed),Gradient(i+1,j,x-1,z,seed),u);
+            float4 b=Lerp(Gradient(i,j+1,x,z-1,seed),Gradient(i+1,j+1,x-1,z-1,seed),u);
+            return Lerp(a,b,Fade(z));
+        }
+
+        static float4 Row(float4 x,float4 z,float time,float strength,float chop,float4 floor)
+        {
+            float4 y=0;
+            for(int i=0;i<Waves.Length;i++)
+            {
+                var wave=Waves[i];
+                float4 phase=(float4)((double4)x*wave.x+(double4)z*wave.y+(double)wave.z*time);
+                var sine=new float4((float)System.Math.Sin(phase.x),(float)System.Math.Sin(phase.y),
+                    (float)System.Math.Sin(phase.z),(float)System.Math.Sin(phase.w));
+                y=(float4)(y+(double4)sine*wave.w);
+            }
+            y*=strength;
+            float4 h=0;
+            for(int i=0;i<Wind.Length;i++)
+            {
+                var band=Wind[i];
+                double4 px=x,pz=z;
+                float4 u=(float4)(px*band.x+pz*band.y+(double)time*band.z+(double)3.73f*i);
+                float4 v=(float4)((pz*band.x-px*band.y)*.58f+(double)8.13f*i+.49f);
+                double4 n=Perlin(u,v,unchecked((uint)(i+1)*0x9e3779b9u));
+                float4 noise=(float4)(i switch
+                {
+                    1 => n+.64f*(n*n-.041f),
+                    2 => n*(.76f+2.1f*n*n),
+                    3 => .7f*n+.83f*((double4)math.sqrt((float4)(n*n+.009f))-.196f),
+                    4 => n/(.69f+math.abs(n)),
+                    _ => n
+                });
+                float4 layer=band.w*noise;
+                h+=layer;
+                if(i==2 && floor.x>float.NegativeInfinity)
+                {
+                    // The same upper bound as Height. The row starts from
+                    // one cutoff and can only raise it as the ports clear.
+                    double4 d=h;
+                    float4 top=(float4)(d+.63f*d*d-.031f+.4f*((double4)math.abs((float4)(1+1.26f*d))+.252f));
+                    if(math.all((double4)y+(double4)top*chop+.0001f<floor))return float.NegativeInfinity;
+                }
+                x=(float4)(px+(double4)layer*1.21f);
+                z=(float4)(pz-(double4)layer*.86f);
+            }
+            double4 sum=h;
+            return (float4)(y+chop*(sum+.63f*sum*sum-.031f));
         }
 
         // Keep the argument and result of the original sine at single
@@ -96,7 +158,18 @@ namespace PirateGame
         [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.High)]
         static unsafe void Sample(Vector3* row, float* heights, int count, float time, float swell, float chop)
         {
-            for (int i=0; i<count; i++)
+            int i=0;
+            for(;i+4<=count;i+=4)
+            {
+                float4 x=new(row[i].x,row[i+1].x,row[i+2].x,row[i+3].x);
+                float4 z=new(row[i].z,row[i+1].z,row[i+2].z,row[i+3].z);
+                var value=Row(x,z,time,swell,chop,float.NegativeInfinity);
+                heights[i]=value.x;
+                heights[i+1]=value.y;
+                heights[i+2]=value.z;
+                heights[i+3]=value.w;
+            }
+            for(;i<count;i++)
             {
                 var p = row[i];
                 float y = Swell(p.x,p.z,time,swell);
@@ -143,7 +216,20 @@ namespace PirateGame
         {
             var frame=new BatteryRow(centre,rotation);
             float rise=0;
-            for(int i=0;i<count;i++)
+            int i=0;
+            for(;i+4<=count;i+=4)
+            {
+                var a=frame.Port(ports[i]);
+                var b=frame.Port(ports[i+1]);
+                var c=frame.Port(ports[i+2]);
+                var d=frame.Port(ports[i+3]);
+                double4 height=new float4(a.y,b.y,c.y,d.y);
+                var waves=Row(new float4(a.x,b.x,c.x,d.x),new float4(a.z,b.z,c.z,d.z),
+                    time,swell,chop,(float4)(rise+height-level-.71f));
+                float4 need=(float4)(level+(double4)waves+.71f-height);
+                rise=Mathf.Max(rise,math.cmax(need));
+            }
+            for(;i<count;i++)
             {
                 var p=frame.Port(ports[i]);
                 float floor=(float)((double)rise+p.y-level-.71f);
