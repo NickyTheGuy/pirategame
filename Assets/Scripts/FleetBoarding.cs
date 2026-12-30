@@ -44,7 +44,52 @@ namespace PirateGame
             int mate=postOf[i]<gangways.Hands ? berthAt[postOf[i]^1] : System.Array.IndexOf(postOf,postOf[i]^1);
             return mate<0 ? i : mate;
         }
-        int PathFor(int i) => gangways==null ? 0 : postOf[i]%gangways.Hands/2;
+        int FileFor(int i) => fight.Recalling && trips[i].Exit>0 ? trips[i].Exit-1 : postOf[i];
+        int PathFor(int i) => gangways==null ? 0 : FileFor(i)%gangways.Hands/2;
+
+        // A survivor can be several decks away from their original hook.
+        // Pick an open file on this side of the fight. Commit through the
+        // whole crossing, including the step off the foot of the ramp.
+        void ChooseExit(int i,float dt)
+        {
+            if(advance[i]<1) return;
+            ref var trip=ref trips[i];
+            var feet=Watch.Poses[i].Feet;
+            if(trip.Exit!=0)
+            {
+                float gap=Vector3.Distance(feet,Landing(i));
+                if(gap<trip.Remaining-.092f) { trip.Remaining=gap; trip.Wait=0; }
+                trip.Wait+=dt;
+                if(trip.Wait<.73f+.065f*(i%4)) return;
+            }
+            var local=crossing.There(feet);
+            float best=float.PositiveInfinity;
+            int file=0;
+            for(int k=0;k<gangways.Hands;k++)
+            {
+                var arrival=gangways.Entry(fight,k/2)+
+                    Vector3.forward*(fight.Ahead*Boarding.CarrierEdge(k)*Boarding.PassingLane);
+                var to=crossing.Here(arrival);
+                float cost=Vector3.Distance(local,arrival);
+                if(k+1==trip.Exit) cost+=2.4f;
+                if(Blocked(CrewWatch.Id(i),to,to)) cost+=3.6f;
+                // A free step onto the actual descending timber matters more
+                // than an open point at the edge of the weather deck.
+                var first=Vector3.MoveTowards(to,crossing.Far(k/2)+
+                    Vector3.forward*(Boarding.CarrierEdge(k)*Boarding.PassingLane),.53f);
+                if(Blocked(CrewWatch.Id(i),to,first)) cost+=3.15f;
+                for(int j=0;j<trips.Length;j++)
+                    if(i!=j && trips[j].Exit==k+1 && advance[j]>.88f &&
+                        !Watch.Poses[j].Health.Disabled) cost+=1.85f;
+                if(cost>=best) continue;
+                best=cost;
+                file=k;
+            }
+            trip.Exit=file+1;
+            trip.Wait=0;
+            trip.Remaining=Vector3.Distance(feet,Landing(i));
+            hirePaths[i]=default;
+        }
         int PostFor(int i) => gangways==null ? fight.HirePost(i) : postOf[i];
         internal Vector3? HireRack(int i) => FleetRack(PostFor(i));
         Vector3? FleetRack(int post) => gangways==null || post<0 ? null :

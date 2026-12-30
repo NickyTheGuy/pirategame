@@ -639,6 +639,15 @@ namespace PirateGame
         {
             if(fight.Stage==Phase.Victory && advance[i]>0) return RecallPorter(i,dt);
             if(advance[i]<=0) return true;
+            ReturnToRamp(i,dt,true);
+            return false;
+        }
+
+        // Return by the nearest aisle to the assigned file. Routes for
+        // fetching prizes converge on the hold hatch and cannot double as
+        // a muster point for everyone leaving an ended battle.
+        void ReturnToRamp(int i,float dt,bool sprint)
+        {
             ref var p=ref Watch.Poses[i];
             if(advance[i]>=1)
             {
@@ -647,15 +656,17 @@ namespace PirateGame
                 if(passage!=null && Mathf.Abs(here.y-landing.y)>.12f)
                 {
                     FollowPrize(i,here,landing,dt);
-                    return false;
+                    return;
                 }
                 var goal=OnDeck(here,landing);
-                if(WalkTo(i,crossing.Here(goal),dt,sprint:true)) return false;
-                if((p.Feet-Landing(i)).sqrMagnitude>.01f) return false;
+                // The final hop must end at the deck height, even when a
+                // previous detour rounded the corner on the lowest step.
+                if((goal-landing).sqrMagnitude<.0225f) goal=landing;
+                if(WalkTo(i,crossing.Here(goal),dt,sprint)) return;
+                if((p.Feet-Landing(i)).sqrMagnitude>.01f) return;
             }
-            Cross(i,-dt,sprint:true);
+            Cross(i,-dt,sprint);
             if(advance[i]==0) Watch.Rejoin(i);
-            return false;
         }
 
         static float Bearing(Vector3 d) => Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg;
@@ -763,7 +774,7 @@ namespace PirateGame
             return goal;
         }
 
-        float LaneOffset(int i) => gangways!=null ? Boarding.CarrierEdge(postOf[i])*Boarding.PassingLane : fight.Paired ? -fight.CaptainLane : (i==0 ? -1 : 1)*Boarding.PassingLane;
+        float LaneOffset(int i) => gangways!=null ? Boarding.CarrierEdge(FileFor(i))*Boarding.PassingLane : fight.Paired ? -fight.CaptainLane : (i==0 ? -1 : 1)*Boarding.PassingLane;
         Vector3 Landing(int i) => crossing.Here((gangways?.Entry(fight,PathFor(i)) ?? fight.Entry)+Vector3.forward*(fight.Ahead*LaneOffset(i)));
 
         // A lane change is real lateral travel. Keep the offset on recall

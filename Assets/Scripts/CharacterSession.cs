@@ -120,7 +120,8 @@ namespace PirateGame
             {
                 ref var hand = ref Watch.Poses[i];
                 if (hand.Recruit != 0 && !hand.Health.Dead && CrewWatch.Id(i) != id &&
-                    CharacterBody.Blocks(from,to,Watch.BodyAt(i),clearance)) return true;
+                    (CharacterBody.Blocks(from,to,Watch.BodyAt(i),clearance) ||
+                     id>=CrewWatch.Id(trips.Length-1) && SlideBlocked(i,from,to))) return true;
             }
             return false;
         }

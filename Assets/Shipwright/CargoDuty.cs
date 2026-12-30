@@ -16,7 +16,8 @@ namespace PirateGame
             internal bool NearPickup,ToHatch,BackToDeck,ChangedLane;
             internal Vector3 PickupPost;
             internal float Settle;
-            internal int Prize;
+            internal int Prize,Exit;
+            internal float Remaining,Wait;
             internal Vector3 From,To;
             internal float SlideTime;
             internal bool Unloading;
@@ -76,6 +77,18 @@ namespace PirateGame
                 if(trip.Pause<=0) trip.From=trip.To=default;
             }
             return true;
+        }
+
+        // Claim only the half-step needed to slide a load under the beam.
+        // The second carrier must not step into the first one's knees. A
+        // passing player can still interrupt before the crew commits a load.
+        bool SlideBlocked(int i,Vector3 from,Vector3 to)
+        {
+            ref var work=ref trips[i];
+            if(work.Pause<=0 || work.From==work.To || !work.Unloading && !fight.Bridged) return false;
+            var a=work.Unloading ? work.From : crossing.Here(work.From);
+            var b=work.Unloading ? work.To : crossing.Here(work.To);
+            return CharacterBody.Blocks(from,to,b) || CharacterBody.Blocks(from,to,(a+b)*.5f);
         }
 
         void BeginCargo()
@@ -392,10 +405,27 @@ namespace PirateGame
             if(box!=null) trip.Returning=true;
             if(fight.Recalling && !trip.Returning)
             {
-                if(advance[i]==0) return;
+                if(advance[i]==0)
+                {
+                    // During a recall every returning file shares the same
+                    // two ends of its ramp. A sailor already back aboard
+                    // must keep clearing the landing until the last one is in.
+                    if(!OnJackal) Watch.Travel(i,Watch.Home(i),dt,muster:true);
+                    else GiveWay(i,ref p,dt);
+                    return;
+                }
                 TurnHome(i);
             }
             if(ShiftFreight(i,ref trip,dt)) return;
+            if(!OnJackal && fight.Recalling && box==null && advance[i]>0 &&
+                trip.Goal is Stop.Board or Stop.Entry or Stop.Gate)
+            {
+                if(advance[i]>=1 && GiveWay(i,ref p,dt)) return;
+                ChooseExit(i,dt);
+                ReturnToRamp(i,dt,false);
+                if(advance[i]==0) RejoinBoarding(i);
+                return;
+            }
             if(trip.Goal==Stop.Bottom && !trip.Returning && LoadingAcrossStairs(i)) return;
             if(passage!=null && advance[i]>=1 && trip.Goal is Stop.Gate or Stop.Entry)
             {
@@ -427,7 +457,7 @@ namespace PirateGame
                 if(!trip.Returning && advance[i]==0 && WaitingCargo()==null)
                 {
                     if(OnJackal) WalkTo(i,new Vector3(1.18f*fight.Side,0,-1.35f-i*.81f),dt);
-                    else Watch.Travel(i,Watch.Home(i),dt);
+                    else Watch.Travel(i,Watch.Home(i),dt,muster:true);
                     return;
                 }
                 Cross(i,trip.Returning ? -dt : dt,sprint);
@@ -515,6 +545,7 @@ namespace PirateGame
             {
                 box=cargo.Find(trip.Prize);
                 bool fromRack=box?.Data.Place==Stowage.Enemy;
+                if(fromRack && Blocked(id,p.Feet,p.Feet+crossing.Here(Vector3.forward*SlideLength(box.Small))-crossing.Here(Vector3.zero))) return;
                 if(box!=null && !box.Held && FaceCargo(ref p,crossing.Here(box.Data.Feet),ref trip,dt)) return;
                 if(box!=null && !box.Held && cargo.Take(box,id,Landing(i)))
                 {
@@ -543,6 +574,7 @@ namespace PirateGame
                     Watch.Rejoin(i);
                     return;
                 }
+                if(slot<PrizeCargo.Shelves && Blocked(id,p.Feet,p.Feet+Vector3.right*SlideLength(box.Small))) return;
                 if(FaceCargo(ref p,cargo.Berth(slot),ref trip,dt)) return;
                 cargo.Stow(box);
                 FinishStowing(i,box,slot>=PrizeCargo.Shelves);

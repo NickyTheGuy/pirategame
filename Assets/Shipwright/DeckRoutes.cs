@@ -300,7 +300,7 @@ namespace PirateGame.Shipwright
             hand.Action=TaskAtSea.Block;
         }
 
-        internal bool Travel(int i,Vector3 destination,float dt,bool muster=false)
+        internal bool Travel(int i,Vector3 destination,float dt,bool muster=true)
         {
             var w=team[i];
             ref var p=ref Poses[i];
