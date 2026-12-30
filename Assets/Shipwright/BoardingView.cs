@@ -33,7 +33,7 @@ namespace PirateGame.Shipwright
         readonly Transform[][] chains=new Transform[4][];
         readonly Vector3[] releasePoint=new Vector3[4];
         readonly Quaternion[] releaseTurn=new Quaternion[4];
-        const float RackRoll=54;
+        const float RackRoll=39;
         readonly float[] swivel=new float[4];
         readonly bool[] held=new bool[4],stowed=new bool[4];
         readonly int[] lengths=new int[4];
@@ -144,19 +144,22 @@ namespace PirateGame.Shipwright
         void Rack(int index,int side,int slot)
         {
             var hook=hooks[index]=Child(rig,"Three-fluke grapple");
-            collars[index]=Bar(hook,new Vector3(0,0,-.174f),new Vector3(.106f,.106f,.12f),brass).GetComponent<MeshRenderer>();
+            collars[index]=Bar(hook,new Vector3(0,0,-.177f),new Vector3(.10f,.10f,.114f),brass).GetComponent<MeshRenderer>();
             if(!cube)cube=collars[index].GetComponent<MeshFilter>().sharedMesh;
             var rack=racks[index]=Child(rig,"Grapple rack",Boarding.Chain(side,slot));
-            Block(new Vector3(-side*.12f,-.06f,0),new Vector3(.43f,.12f,.59f),oak);
+            // Keep the loose turn on the shelf, inside even the tumblehome
+            // at the rear stations. Leave the pickup at its working height.
+            Block(new Vector3(-side*.12f,-.06f,0),new Vector3(.38f,.12f,.61f),oak);
+            Block(new Vector3(-side*.389f,-.06f,0),new Vector3(.158f,.12f,.22f),oak);
             for(int j=-1;j<=1;j+=2)
             {
-                Block(new Vector3(-side*.15f,-.2f,j*.23f),new Vector3(.19f,.51f,.068f),iron);
-                Block(new Vector3(-side*.15f,.08f,j*.23f),new Vector3(.21f,.062f,.093f),brass);
+                Block(new Vector3(-side*.176f,-.2f,j*.258f),new Vector3(.142f,.51f,.068f),iron);
+                Block(new Vector3(-side*.206f,.08f,j*.258f),new Vector3(.207f,.062f,.079f),brass);
             }
-            for(int j=0;j<16;j++)
+            for(int j=0;j<6;j++)
             {
-                float a=j*Mathf.PI/4;
-                Add(link,iron,new Vector3(-side*.11f+.153f*Mathf.Cos(a),.051f+.006f*j,.18f*Mathf.Sin(a)),
+                float a=j*Mathf.PI/3;
+                Add(link,iron,new Vector3(-side*.278f+.108f*Mathf.Cos(a),.077f,.136f*Mathf.Sin(a)),
                     Quaternion.Euler(0,-a*Mathf.Rad2Deg,j%2*90),Vector3.one);
             }
             Fasten(rack,side<0 ? "Port rack" : "Starboard rack");
@@ -351,26 +354,42 @@ namespace PirateGame.Shipwright
             // Lead the working chain over the cap, keeping the loose sag
             // outside the hull. Leave a free arc while the hook is airborne.
             int side=index<2 ? -1 : 1;
-            float rail=(lane<0 ? Boarding.Rail : Route.rail)-.073f;
-            float height=lane<0 ? Boarding.RailHeight : Route.height;
+            float rail=racks[index].localPosition.x*side-.166f;
+            float height=lane<0 ? Boarding.RailHeight : Mathf.Max(Route.height,1.18f);
             var guide=a;
             float crossing=0;
-            if(side*a.x<rail && side*b.x>rail+.12f)
+            if(side*a.x<rail && side*b.x>rail)
             {
                 float cross=(side*rail-a.x)/d.x;
                 var atRail=a+cross*d;
                 float y=atRail.y-4*slack*cross*(1-cross);
-                float top=height+.127f;
+                float top=height+.135f;
                 if(y<top)
                 {
                     guide=atRail;
-                    guide.y=top;
+                    guide.y=Mathf.Lerp(y,top,Mathf.SmoothStep(0,1,(side*b.x-rail)/.086f));
                     crossing=cross;
                 }
             }
+            var exit=guide;
+            float leaving=crossing;
+            float lip=rail+.415f;
+            if(side*a.x<lip && side*b.x>lip)
+            {
+                float cross=(side*lip-a.x)/d.x;
+                var outer=a+cross*d;
+                float y=outer.y-4*slack*cross*(1-cross);
+                if(y<height+.105f)
+                {
+                    exit=outer;
+                    exit.y=Mathf.Lerp(y,height+.105f,Mathf.SmoothStep(0,1,(side*b.x-lip)/.1f));
+                    leaving=cross;
+                }
+            }
             float lead=Vector3.Distance(a,guide);
-            float span=Vector3.Distance(guide,b);
-            float length=lead+span;
+            float across=Vector3.Distance(guide,exit);
+            float span=Vector3.Distance(exit,b);
+            float length=lead+across+span;
             Vector3 Point(float along)
             {
                 if(along<lead)
@@ -378,9 +397,10 @@ namespace PirateGame.Shipwright
                     float v=along/lead;
                     return Vector3.Lerp(a,guide,v)-Vector3.up*(4*slack*crossing*crossing*v*(1-v));
                 }
-                float u=span<.0001f ? 1 : Mathf.Clamp01((along-lead)/span);
-                float far=1-crossing;
-                return Vector3.Lerp(guide,b,u)-Vector3.up*(4*slack*far*far*u*(1-u));
+                if(along<lead+across)return Vector3.Lerp(guide,exit,(along-lead)/across);
+                float u=span<.0001f ? 1 : Mathf.Clamp01((along-lead-across)/span);
+                float far=1-leaving;
+                return Vector3.Lerp(exit,b,u)-Vector3.up*(4*slack*far*far*u*(1-u));
             }
             int n=Mathf.Clamp(Mathf.RoundToInt(length/.174f),0,line.Length);
             for(int j=n;j<lengths[index];j++)line[j].gameObject.SetActive(false);
@@ -448,7 +468,7 @@ namespace PirateGame.Shipwright
                 var a=racks[i].localPosition+Vector3.up*.14f;
                 var hook=hooks[i];
                 var linkInHand=haulingLink[i];
-                var rack=a+new Vector3(-side*.10f,.16f,0);
+                var rack=racks[i].localPosition+PirateModel.SeatedHook(side);
                 var facing=Quaternion.Euler(0,side*90,0);
                 if(!caught && !casting)
                 {
@@ -498,6 +518,7 @@ namespace PirateGame.Shipwright
                     hook.localRotation=Quaternion.Slerp(held[i] ? releaseTurn[i] : facing*PirateModel.HookAngle(Boarding.Windup),
                         Quaternion.LookRotation(end-a),travel)*Quaternion.Euler(360*travel,0,60*travel);
                 }
+                a+=new Vector3(-side*.278f,-.01f,0);
                 if(f.Stage==Phase.Haul && worker!=null)
                 {
                     var front=rig.InverseTransformPoint(worker.ThrowHand);
@@ -510,7 +531,8 @@ namespace PirateGame.Shipwright
                 }
                 else if(linkInHand.gameObject.activeSelf)linkInHand.gameObject.SetActive(false);
                 var eye=hook.localPosition-hook.localRotation*Vector3.forward*.333f;
-                DrawChain(i,a,eye,.08f+.028f*Vector3.Distance(a,eye));
+                float paid=Vector3.Distance(a,eye);
+                DrawChain(i,a,eye,Mathf.Min(.08f+.028f*paid,.064f*paid));
             }
             Plank(f,span);
         }

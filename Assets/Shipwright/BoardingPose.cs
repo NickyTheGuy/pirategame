@@ -99,6 +99,11 @@ namespace PirateGame.Shipwright
             Fit(-1,upperR,lowerR,armR,foreR,handR);
         }
 
+        // Rest the shank over the nearest turn of the chain so the outer
+        // fluke clears the cap rail even at the narrow aft stations.
+        internal static readonly Vector3 HookSeat=new(0,.39f,-.10f);
+        internal static Vector3 SeatedHook(int side) => new(side*HookSeat.z,HookSeat.y,0);
+
         // The ferrule turns with the hand from pickup through release.
         internal static Quaternion HookAngle(float age)
         {
@@ -133,8 +138,8 @@ namespace PirateGame.Shipwright
                 // Blending the joint rotations alone sweeps a half-open
                 // hand through the rack. Lift the wrist over the iron first
                 // and then reach forward. Reverse the arc after release.
-                var via=chain ? new Vector3(.278f*side,1.31f,.103f) : side>0 ?
-                    new Vector3(.126f,1.426f,.082f) : new Vector3(-.334f,1.122f,.039f);
+                var via=chain ? new Vector3(.333f*side,1.35f,-.018f) : side>0 ?
+                    new Vector3(.126f,1.426f,-.074f) : new Vector3(-.374f,1.21f,-.052f);
                 via.y-=Root.position.y;
                 var middle=Root.position+Root.rotation*via;
                 var start=hand.bone.position;
@@ -184,11 +189,11 @@ namespace PirateGame.Shipwright
             float weight=grab-recover;
             chest.Turn(27*grab-42*draw+36*drive-18*recover,19*grab+16*draw-61*drive+26*recover);
             neck.Turn(12*grab-2*draw-30*drive+20*recover,-30*(draw-drive)+18*(drive-recover));
-            var hand=new Vector3(0,1.22f-Root.position.y,.54f);
+            var hand=new Vector3(0,.92f-Root.position.y,.64f)+HookSeat;
             if(FleetRack is Vector3 rack)
             {
                 // The tighter batteries require a reach to the side of the body.
-                hand=Quaternion.Inverse(Root.rotation)*(rack-Root.position)+new Vector3(0,.30f,-.10f);
+                hand=Quaternion.Inverse(Root.rotation)*(rack-Root.position)+HookSeat;
             }
             hand-=HookAngle(0)*Vector3.forward*HookGrip;
             hand=Vector3.Lerp(hand,new Vector3(.499f,1.58f,-.22f),draw);
@@ -204,11 +209,11 @@ namespace PirateGame.Shipwright
             var palm=HookAngle(age)*Quaternion.Euler(0,0,-45+52*draw-18*drive);
             float close=.3f*Ease(age,.05f,.25f)+.7f*Ease(age,.26f,.42f);
             float open=.7f*Ease(age,Boarding.Windup-.052f,Boarding.Windup+.035f)+.3f*recover;
-            float racked=FleetRack.HasValue ? 1-Ease(age,Boarding.Pickup+.04f,.71f) : 0;
+            float racked=FleetRack.HasValue ? 1-Ease(age,Boarding.Pickup+.04f,.54f) : 0;
             Hold(1,hand,palm,close-open,weight,rackGrip:racked,overRack:true);
             // Feed the top turn off the rack. The knuckles need to clear the
             // coiled iron before the throwing arm comes through.
-            var feed=new Vector3(-.14f-.11f*draw,1.247f+.078f*draw-.19f*drive-Root.position.y,
+            var feed=new Vector3(-.14f-.11f*draw,1.337f-.012f*draw-.19f*drive-Root.position.y,
                 .399f+.034f*draw-.29f*drive);
             Hold(-1,feed,Quaternion.Euler(-63,0,32),.92f*(grab-drive),weight,.88f,overRack:true);
             if(pirate && pirate.Motion)
@@ -349,8 +354,20 @@ namespace PirateGame.Shipwright
             stockEnd=source ? source.Find("Shoulder") : null;
         }
 
+        UnityEngine.Pose deliveredStock;
+        float deliveredTime=-10;
+        internal bool StockDeflected => lastSwing==TaskAtSea.ButtStrike && Time.time-deliveredTime<.35f;
         void MeetBlade(TaskAtSea action)
         {
+            // A parry replaces the strike in the very same server tick.
+            // Retain the actual close-grip presentation from the approach,
+            // including its angle across the ribs and the ship's local up.
+            if(DeckSession.Stabbing(action) && uniform && stock && stock.gameObject.activeInHierarchy)
+            {
+                deliveredStock=new UnityEngine.Pose(Root.InverseTransformPoint(stock.position),
+                    Quaternion.Inverse(Root.rotation)*stock.rotation);
+                deliveredTime=Time.time;
+            }
             if(Contact.Weight==0) return;
             FindEdge();
             if(!edgeTip || !edgeBase) return;
@@ -364,8 +381,11 @@ namespace PirateGame.Shipwright
                     ? SwingPose(lastSwing,DeckSession.ContactTime(lastSwing))
                     : CombatMotion.BoardingGun(.5f,.5f,.31f,lastSwing==TaskAtSea.ButtStrike,
                         lastSwing==TaskAtSea.LowThrust,boardingTake);
-                grip.SetPositionAndRotation(Vector3.Lerp(grip.position,Root.TransformPoint(pose.Steel.Grip),Contact.Weight),
-                    Quaternion.Slerp(grip.rotation,Root.rotation*pose.Steel.Turn,Contact.Weight));
+                bool rifle=DeckSession.Stabbing(lastSwing) && Time.time-deliveredTime<.35f;
+                var point=rifle ? deliveredStock.position : pose.Steel.Grip;
+                var angle=rifle ? deliveredStock.rotation : pose.Steel.Turn;
+                grip.SetPositionAndRotation(Vector3.Lerp(grip.position,Root.TransformPoint(point),Contact.Weight),
+                    Quaternion.Slerp(grip.rotation,Root.rotation*angle,Contact.Weight));
                 action=lastSwing;
             }
             if(action==TaskAtSea.ButtStrike && stockEnd)

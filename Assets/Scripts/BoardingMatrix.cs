@@ -127,7 +127,7 @@ namespace PirateGame
                                     var feet=Station(p);
                                     Check(deckMask.Clear(feet.x,feet.z,0),"rack clearance"+p);
                                     var rack=gangways.Paths[p/2].Chain(side,p%2);
-                                    var hook=rack+new Vector3(-side*.10f,.30f,0);
+                                    var hook=rack+PirateModel.SeatedHook(side);
                                     var hold=caster.CastingHand+caster.CastingAngle*Vector3.forward*PirateModel.HookGrip;
                                     pickup=Mathf.Max(pickup,Vector3.Distance(hold,hook));
                                 }
