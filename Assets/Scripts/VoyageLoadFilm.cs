@@ -31,6 +31,7 @@ namespace PirateGame
             Watch.Sync(Hands,Battery,Hull);
             var end=new WaitForEndOfFrame();
             for(int i=0;i<24;i++) yield return end;
+            if(HasFlag("-voyageHullStudy")) FilmRoomMesh();
             Debug.Log($"PG-Test T{tier} delivery muster, captain {me.Pose.Feet:F3}, rack {cargo.Shelf:F3}, hires {Living()}");
             Verify(ApplyGrapple(LocalId,false) && fight.Ship==ship,"full delivery complement");
             for(int n=0;n<2400 && fight.Active && fight.Stage!=Phase.Storm;n++) yield return end;
@@ -40,6 +41,43 @@ namespace PirateGame
             Debug.Log($"PG-Test staged delivery after T{tier} muster, {defenders.Length} defeated guards");
         }
 
+        // The main hull is decoded offline from the fitted Dock/P*.bytes.
+        // Furnishings are instantiated independently. Keep their actual
+        // bounds, and fitted faces wherever Unity retains readable meshes.
+        void FilmRoomMesh()
+        {
+            using var csv=new StreamWriter("PG-Test-fittings.csv");
+            using var bin=new BinaryWriter(File.Create("PG-Test-fittings.bin"));
+            csv.WriteLine("piece,path,source,vertices,faces,minX,minY,minZ,maxX,maxY,maxZ");
+            var ship=view.FittedModel.Root;
+            int count=0;
+            void Point(Vector3 p) { bin.Write(p.x); bin.Write(p.y); bin.Write(p.z); }
+            foreach(var filter in ship.GetComponentsInChildren<MeshFilter>())
+            {
+                var t=filter.transform;
+                var part=filter.GetComponent<Renderer>();
+                var mesh=filter.sharedMesh;
+                if(t==ship || !part || !part.enabled || !mesh || part.bounds.min.y>-.3f) continue;
+                string path=t.name;
+                for(var p=t.parent;p && p!=ship;p=p.parent) path=p.name+"/"+path;
+                var lo=part.bounds.min;
+                var hi=part.bounds.max;
+                bool actual=mesh.isReadable;
+                int vertices=0,faces=0;
+                if(actual)
+                {
+                    var indices=mesh.triangles;
+                    vertices=mesh.vertexCount;
+                    faces=indices.Length/3;
+                    foreach(var point in mesh.vertices) Point(t.TransformPoint(point));
+                    foreach(int index in indices) bin.Write(index);
+                }
+                csv.Write(System.FormattableString.Invariant($"{count++},{path.Replace(',',' ')},{(actual ? "mesh" : "bounds")},{vertices},{faces}"));
+                csv.WriteLine(System.FormattableString.Invariant($",{lo.x:F6},{lo.y:F6},{lo.z:F6},{hi.x:F6},{hi.y:F6},{hi.z:F6}"));
+            }
+            Debug.Log($"PG-Test surveyed {count} fitted parts");
+        }
+
         // Reverse and forward views use the same rack transform as the
         // delivered parcel. This is only the secondary replay camera.
         bool FilmShelfView()
@@ -47,9 +85,14 @@ namespace PirateGame
             if(!HasFlag("-voyageAtShelf") || !homeShelf) return false;
             var offset=filmReverse ? new Vector3(-1.84f,1.28f,1.63f) : new Vector3(1.86f,1.33f,1.62f);
             var at=homeShelf.TransformPoint(new Vector3(0,.81f,.57f));
+            if(filmBroadside)
+            {
+                offset=new Vector3(-.30f,1.92f,2.65f);
+                at=homeShelf.TransformPoint(new Vector3(.19f,.77f,.89f));
+            }
             var from=homeShelf.TransformPoint(offset);
             eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(at-from));
-            eyes.fieldOfView=65;
+            eyes.fieldOfView=filmBroadside ? 74 : 65;
             return true;
         }
 
