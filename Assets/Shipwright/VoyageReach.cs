@@ -48,6 +48,24 @@ namespace PirateGame.Shipwright
                 // of the brass and retain the thumb as the stock slides.
                 float along=Vector3.Dot(support.target-rifle.position,rifle.forward);
                 float k=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.185f,.145f,along));
+                if(Motion.LoadingRifle)
+                {
+                    float EaseAlong(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,along));
+                    var frame=support.hold.turn*Quaternion.Inverse(HandShape.Support.turn);
+                    float roll=Vector3.SignedAngle(rifle.up,frame*Vector3.up,rifle.forward);
+                    var spin=Quaternion.AngleAxis(roll*EaseAlong(.222f,.301f),Vector3.forward);
+                    var pivot=new Vector3(0,.024f,0);
+                    var point=Vector3.Lerp(HandShape.Support.wrist,HandShape.Lock.wrist,k);
+                    point=pivot+spin*(point-pivot);
+                    point.z=along;
+                    point.y+=.00205f*EaseAlong(.738f,.784f)*EaseAlong(.871f,.828f)
+                        +.00091f*EaseAlong(.474f,.500f)*EaseAlong(.550f,.529f);
+                    support.target=rifle.position+rifle.rotation*point;
+                    support.hold.turn=rifle.rotation*spin*Quaternion.Slerp(HandShape.Support.turn,HandShape.Lock.turn,k);
+                    support.hold.nearLock=k;
+                    support.hold.foreBrace=EaseAlong(.191f,.271f);
+                    return;
+                }
                 if(k<=0) return;
                 var basis=support.hold.turn*Quaternion.Inverse(HandShape.Support.turn);
                 support.target+=basis*((HandShape.Lock.wrist-HandShape.Support.wrist)*k);
@@ -192,6 +210,7 @@ namespace PirateGame.Shipwright
             }
         }
         internal bool Observer=>drawnOn==requested;
+        internal bool LoadingRifle=>reload>0 && RifleGrip;
         internal Vector2 StockShoulders
         {
             get

@@ -664,8 +664,9 @@ namespace PirateGame
                 {
                     float gap=Vector3.Dot(hold-track,bore);
                     hold+=bore*(Mathf.Max(0,.167f-gap)*Ease(advance,.370f,.483f));
-                    wrist=Quaternion.Slerp(wrist,stock*steep*straight*upright,
-                        1-Ease(gap,.348f,.5f));
+                    var secondary=Quaternion.AngleAxis(189,Vector3.forward);
+                    wrist=Quaternion.Slerp(wrist,stock*secondary*straight*upright,1-Ease(gap,.212f,.342f));
+                    wrist=Quaternion.Slerp(wrist,stock*steep*straight*upright,1-Ease(advance,.358f,.518f));
                 }
             }
         }
