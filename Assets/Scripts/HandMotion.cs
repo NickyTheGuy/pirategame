@@ -120,6 +120,8 @@ namespace PirateGame
         Vector3 reaction;
         int drawingSlot=-1;
         bool canStow;
+        bool recoveringRest;
+        Pose loweredStock;
         internal bool Stowing { get; private set; }
 
         internal void CaptainFrame(in HandMotion movement,Vector3 response,bool mayStow,int slot)
@@ -134,10 +136,26 @@ namespace PirateGame
         // the draw moves back up the same arc. A strike or station wins at once.
         bool Lowering(Item next,bool atRest)
         {
+            if(!atRest || next!=shown || !Visible) recoveringRest=false;
             if(!firstPerson || !canStow || !Visible || Resting || next==shown && (!atRest || reloadPose<=0) ||
                 (!atRest && next!=Item.Empty)) return false;
             draw=Mathf.MoveTowards(draw,0,Time.deltaTime/.18f);
+            if(draw==0 && Stowing && atRest && next==shown && Stack.IsMusket(shown))
+            {
+                loweredStock=new Pose(root.localPosition,root.localRotation);
+                recoveringRest=true;
+            }
             return draw>0;
+        }
+
+        // The point may still be visible when an unfinished reload
+        // reaches the belt. Follow it up from there into the resting hold.
+        void RaiseFromStow()
+        {
+            float t=Ease(draw,0,.94f);
+            root.localPosition=Vector3.Lerp(loweredStock.position,root.localPosition,t);
+            root.localRotation=Quaternion.Slerp(loweredStock.rotation,root.localRotation,t);
+            if(t>=1) recoveringRest=false;
         }
 
         void Carry(float amount)

@@ -251,7 +251,17 @@ namespace PirateGame.Shipwright
         internal void LowerMusket(Item kind,Transform grip,float cradle)
         {
             if(Gear.Kit.Musket!=kind || Gear.Kit.Busy) return;
-            Gear.Lower(grip,cradle);
+            // A stock strike slides both hands forward. A bayonet thrust
+            // can also have pulled the support hand back along the wood.
+            float Slide(int i,HandShape shape)
+            {
+                var arm=sleeves[i];
+                if(!arm.active || arm.joinedFrame<Time.frameCount-1) return 0;
+                var hold=new HandHold(shape,grip);
+                if(i==0 && cradle>0) hold.Cradle(grip,cradle);
+                return Vector3.Dot(arm.hand.position-hold.wrist,grip.forward);
+            }
+            Gear.Lower(grip,cradle,new Vector2(Slide(0,HandShape.Musket),Slide(1,HandShape.Support)));
             for(int i=0;i<torso.Length;i++) aimed[i]=torso[i].localRotation;
         }
 

@@ -43,6 +43,10 @@ namespace PirateGame
             // swing sample. Keep the contact frame during that interval.
             bool cutting=remaining>0 || !Contact.Defending && Contact.Fresh;
             float age=cutting && !Impact.Parried ? Impact.PoseAge(cutAge,DeckSession.CutContact) : cutAge;
+            // Let the hilt cross the near view before a backhand. Take
+            // the extra time out of the approach, clear by contact.
+            if(firstPerson && backhand && age<DeckSession.CutContact)
+                age-=.024f*Ease(age,0,.13f)*(1-Ease(age,.13f,DeckSession.CutContact));
             float sweep=Ease(age,.105f,DeckSession.CutContact*2-.105f);
             sweeping=remaining>0 && sweep>0 && sweep<1;
             float active=Ease(age,0,.105f)*(1-Ease(age,.355f,DeckSession.CutSeconds));
@@ -73,6 +77,12 @@ namespace PirateGame
             turn=Quaternion.Euler(42*lift,0,0)*turn;
             if(firstPerson)
             {
+                // Send the elbow forward as the hand drops on a low cut.
+                // Keep the heel in the bottom of the view through recovery.
+                float low=Mathf.Clamp(-point.y-.52f*point.z-.016f,0,.17f)*
+                    Ease(age,DeckSession.CutContact,DeckSession.CutContact+.11f)*(1-lift)*(1-brace);
+                point+=low*new Vector3(.035f,.68f,.72f);
+                turn=Quaternion.AngleAxis(-42*low,Vector3.right)*turn;
                 // Clear the scabbard with a short pull across the belt. The
                 // wrist gets ahead of the point before settling into guard.
                 float pull=4*lift*(1-lift);

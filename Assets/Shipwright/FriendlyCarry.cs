@@ -31,14 +31,16 @@ namespace PirateGame.Shipwright
         internal float CarryWeight { get; private set; }
         const float LowerSeconds=.65f;
         float lowering,startCradle;
+        Vector2 startSlide;
         Pose shoulder;
 
-        internal void Lower(Transform grip,float cradle)
+        internal void Lower(Transform grip,float cradle,Vector2 slide)
         {
             // Store the last rendered grip in sailor space so the feet and
             // deck remain free to turn throughout the transfer.
             shoulder=new Pose(root.InverseTransformPoint(grip.position),Quaternion.Inverse(root.rotation)*grip.rotation);
             startCradle=cradle;
+            startSlide=slide;
             lowering=1;
         }
 
@@ -166,10 +168,11 @@ namespace PirateGame.Shipwright
 
         internal HandHold Hold(bool right)
         {
-            if(!right) return new HandHold(HandShape.Support,Stock);
-            if(CarryWeight==1) return new HandHold(HandShape.Carry,Stock);
-            var hand=new HandHold(HandShape.Musket,Stock);
-            hand.Cradle(Stock,Mathf.SmoothStep(startCradle,1,Mathf.InverseLerp(.06f,.94f,CarryWeight)));
+            if(right && CarryWeight==1) return new HandHold(HandShape.Carry,Stock);
+            var hand=new HandHold(right ? HandShape.Musket : HandShape.Support,Stock);
+            if(right) hand.Cradle(Stock,Mathf.SmoothStep(startCradle,1,Mathf.InverseLerp(.06f,.94f,CarryWeight)));
+            if(lowering>0)
+                hand.wrist+=Stock.forward*((right ? startSlide.x : startSlide.y)*(1-CarryWeight));
             return hand;
         }
 

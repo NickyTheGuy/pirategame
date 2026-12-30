@@ -41,11 +41,25 @@ namespace PirateGame
         internal BladeContact Contact;
         internal int Take;
         bool sweeping;
+        Item struckWith;
+        Vector3 settledAt;
+        Pose strikeOffset;
 
         internal void StopHandlingSound() => sound.Cancel();
         void MeetContact(bool stock)
         {
-            if(Contact.Weight==0) return;
+            float weight=Contact.Weight;
+            if(weight==0) { struckWith=Item.Empty; return; }
+            // Pin the actual steel throughout hitstop. As it peels away
+            // the target may be out of reach. Unwind the last fitted pose
+            // over the release instead of trying to catch the target again.
+            if(!Contact.Fresh && struckWith==shown && settledAt==Contact.Point)
+            {
+                root.localPosition+=strikeOffset.position*weight;
+                root.localRotation=Quaternion.Slerp(Quaternion.identity,strikeOffset.rotation,weight)*root.localRotation;
+                return;
+            }
+            var before=new Pose(root.localPosition,root.localRotation);
             var tip=edgeTip ? edgeTip.localPosition : GunEffects.Tip(shown);
             if(stock)
             {
@@ -54,6 +68,12 @@ namespace PirateGame
             }
             else if(Contact.Defending && Stack.IsMusket(shown)) Contact.Fit(root,tip,Vector3.zero);
             else Contact.Fit(root,tip,edgeBase ? edgeBase.localPosition : tip*.14f);
+            if(Contact.Fresh)
+            {
+                struckWith=shown;
+                settledAt=Contact.Point;
+                strikeOffset=new Pose(root.localPosition-before.position,root.localRotation*Quaternion.Inverse(before.rotation));
+            }
         }
 
         internal void TraceEdge(GunEffects steel)
@@ -264,8 +284,10 @@ namespace PirateGame
                 effects.DrawPistol(eyes.transform,sea);
                 if(Visible)
                 {
-                    if(!firstPerson && Stack.IsMusket(shown) && reloadPose==0 && guardWeight==0 &&
-                        (seatWeight>.99f || port>0))
+                    // A bayonet can still be out, or a guard partway down,
+                    // when the player stows. Lower from the displayed hold.
+                    // During a reload the right hand is away from the lock.
+                    if(!firstPerson && Stack.IsMusket(shown) && reloadPose==0)
                         sailor.Wardrobe.LowerMusket(shown,root,port);
                     sound.Cancel();
                     reloadPose=0;
@@ -358,6 +380,7 @@ namespace PirateGame
                 root.localPosition+=kick.brace*(longArm ? new Vector3(.002f,-.005f,-.012f)
                     : new Vector3(.009f,-.008f,-.006f));
                 Flinch(reaction);
+                if(longArm && recoveringRest) RaiseFromStow();
             }
             else root.localPosition-=Vector3.up*sailor.Lowered;
             port=fromRest && !guarding && thrust==0 && remaining==0 && age>.3f ? lift : 0;
@@ -475,7 +498,7 @@ namespace PirateGame
             // Turn the barrel out before punching the heel of the stock
             // forward. Both wrists travel with the same rigid musket.
             float turn=stock ? Ease(age,0,.13f)*Ease(thrust,.03f,.32f) : 0;
-            float drive=stock ? Ease(age,.08f,DeckSession.ContactDelay)*Ease(thrust,.22f,.43f) : 0;
+            float drive=stock ? Ease(age,firstPerson ? .052f : .08f,DeckSession.ContactDelay)*Ease(thrust,.22f,.43f) : 0;
             if(stock) jab=0;
             if(firstPerson)
             {
@@ -494,6 +517,14 @@ namespace PirateGame
                 angles=Vector3.Lerp(angles,new Vector3(8+9*drive,-87-31*drive,13-24*drive),turn);
                 if(striking)
                 {
+                    // Start turning the heel into the line of attack while
+                    // the barrel is coming past the left shoulder.
+                    if(stock)
+                    {
+                        float lead=Ease(age,.01f,DeckSession.ContactDelay)*Ease(thrust,.19f,.41f);
+                        gripPoint+=lead*new Vector3(-.034f,.03f,.116f);
+                        angles+=lead*new Vector3(4,-42,-4);
+                    }
                     float wind=Ease(age,0,.047f)-Ease(age,.047f,.148f);
                     float settleBack=Ease(age,.33f,.49f)-Ease(age,.49f,DeckSession.ThrustSeconds);
                     float low=Ease(pitch,7,29);
