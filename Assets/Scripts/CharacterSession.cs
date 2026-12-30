@@ -147,6 +147,7 @@ namespace PirateGame
                 ref readonly var crossing=ref session.crossing;
                 if(guard>=0)
                 {
+                    if(session.ClosesLanding(from,to,true)) return false;
                     if(fight.Stores.Blocks(from,to,fight.BrokenStores)) return false;
                     // Probe the direct route as well as detours. Otherwise
                     // the navigator repeatedly walks into the same mast.
@@ -166,6 +167,7 @@ namespace PirateGame
                 bool away=crossing.Away(from);
                 if(away)
                 {
+                    if(id!=fight.Captain && session.ClosesLanding(crossing.There(from),crossing.There(to),false)) return false;
                     if(fight.Stores.Blocks(crossing.There(from),crossing.There(to),fight.BrokenStores)) return false;
                 }
                 else if(session.Range.JackalHull.Stores.Blocks(from,to,session.Range.JackalHull.BrokenStores)) return false;

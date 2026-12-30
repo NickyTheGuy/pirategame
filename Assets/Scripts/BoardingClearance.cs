@@ -6,6 +6,93 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        // A plank ends on a short set of steps. The file on those steps has
+        // no sidestep available. Leave it a shoulder's width at deck level
+        // and fight at sword distance from the leading boot. Release each
+        // strip independently as the carriers reach the prize.
+        float LandingRoom(Vector3 feet,out Vector3 nearest)
+        {
+            nearest=default;
+            float best=4;
+            if(gangways==null || fight.Stage is not (Boarding.Phase.Haul or Boarding.Phase.Lay or Boarding.Phase.Storm)
+                || Mathf.Abs(feet.y)>1.65f) return best;
+            bool Waiting(int post)
+            {
+                int slot=berthAt[post];
+                return slot>=0 && advance[slot]<1 && !Watch.Poses[slot].Health.Disabled;
+            }
+            for(int post=0;post<berthAt.Length;post+=2)
+            {
+                bool first=Waiting(post),second=Waiting(post+1);
+                if(!first && !second) continue;
+                var landing=gangways.Entry(fight,post/2);
+                float width=0;
+                if(first && second) width=Boarding.PassingLane;
+                else landing.z+=fight.Ahead*LaneOffset(berthAt[first ? post : post+1]);
+                float dz=Mathf.Abs(feet.z-landing.z)-width;
+                if(dz>1.25f) continue;
+                // The middle of a double file is not a safe post. Take the
+                // signed distance to its outside edges, including the descent.
+                float dx=fight.Bank*(landing.x-feet.x);
+                float d=dx>0 && dz>0 ? Mathf.Sqrt(dx*dx+dz*dz) : Mathf.Max(dx,dz);
+                if(d<best) { best=d; nearest=landing; }
+            }
+            return best;
+        }
+
+        bool ClosesLanding(Vector3 from,Vector3 to,bool naval)
+        {
+            if(gangways==null || !fight.Caught) return false;
+            float min=naval ? .87f : .712f;
+            var after=LandingRoom(to,out _);
+            return after<min && after+.00001f<LandingRoom(from,out _);
+        }
+
+        bool ClearLanding(int slot,bool naval,Vector3 here,float dt)
+        {
+            var d=LandingRoom(here,out var near);
+            if(d>=(naval ? .81f : .685f)) return false;
+            var path=new Passage(this,naval ? 0 : CrewWatch.Id(slot),naval ? slot : -1);
+            var best=here;
+            float score=d;
+            // Prefer backing up to the centre of the deck. A gun or hatch
+            // may only leave an opening along the ship.
+            for(int n=0;n<10;n++)
+            {
+                float angle=(n/2)*22.5f*(n%2==0 ? 1 : -1);
+                var dir=Quaternion.Euler(0,angle,0)*Vector3.right*(-fight.Bank);
+                var at=here+dir*dt*2.12f;
+                float room=LandingRoom(at,out _);
+                // Back down the length of the strip if there is no room to
+                // step sideways yet. Distance to an edge can stay constant.
+                float exit=Vector3.Distance(near,here)-Vector3.Distance(near,at);
+                float gain=room+.08f*exit+.13f*(Mathf.Abs(at.z-near.z)-Mathf.Abs(here.z-near.z));
+                if(gain<=score+.000001f || !fight.OpenDeck(at)) continue;
+                if(!path.Clear(naval ? here : crossing.Here(here),naval ? at : crossing.Here(at),false)) continue;
+                best=at;
+                score=gain;
+            }
+            if(best==here) return false;
+            if(fight.Plan!=null && fight.Plan.Floor(best,out float y,broken:fight.BrokenStores))
+                best.y=y;
+            else if(fight.Plan==null) best.y=fight.QuarterFloor(best.z);
+            if(naval)
+            {
+                ref var guard=ref Range.Watch[fight.Ship][slot];
+                guard.Facing=(short)Mathf.RoundToInt(Bearing(near-best));
+                guard.Action=TaskAtSea.GuardStep;
+                guard.Feet=best;
+            }
+            else
+            {
+                ref var pirate=ref Watch.Poses[slot];
+                pirate.Facing=Bearing(crossing.Here(best)-pirate.Feet);
+                pirate.Action=TaskAtSea.Walk;
+                pirate.Feet=crossing.Here(best);
+            }
+            return true;
+        }
+
         // Test a candidate in the prize's deck frame, away from the client
         // camera and the visual IK. A free lane belongs to that stroke only.
         // Any number of fighters can commit at once on separate lines.
@@ -67,11 +154,24 @@ namespace PirateGame
         // its normal recovery and miss, without redirecting its damage.
         bool OpenContact(int slot,bool guard,Vector3 feet,Vector3 foe,TaskAtSea action)
         {
-            float height=action==TaskAtSea.Chop ? 1.46f : action==TaskAtSea.LowThrust ? .99f : 1.25f;
             var line=Vector3.ProjectOnPlane(foe-feet,Vector3.up).normalized;
             var a=feet+Vector3.up*1.23f+line*.11f;
-            var b=foe+Vector3.up*height-line*.21f;
+            var b=foe+ContactPlace(action,foe-feet);
             return !SweepsAlly(slot,guard,a,b) && !TimberInWay(a,b);
+        }
+
+        // Measure height from the attacking shoulder, then confine it to
+        // the target's trunk on their own step. At close quarters present
+        // the flat of the chest instead of putting the mark behind the guard.
+        static Vector3 ContactPlace(TaskAtSea action,Vector3 offset,float lowering=0)
+        {
+            var delta=Vector3.ProjectOnPlane(offset,Vector3.up);
+            float gap=delta.magnitude;
+            float line=action==TaskAtSea.Chop ? 1.435f : action==TaskAtSea.LowThrust ? .99f : 1.245f;
+            float height=Mathf.Clamp(line-offset.y,.753f-lowering*.64f,1.478f-lowering);
+            float near=Cutting(action) ? Mathf.Lerp(.042f,.25f,
+                Mathf.SmoothStep(0,1,Mathf.InverseLerp(.81f,1.2f,gap))) : .21f;
+            return Vector3.up*height-delta.normalized*near;
         }
 
         // Use the measured service steel and the action clock, including

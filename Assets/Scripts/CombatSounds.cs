@@ -31,21 +31,24 @@ namespace PirateGame
                     CombatSound(CombatCue.Pass,at,pair.Key);
         }
 
-        void CombatSound(CombatCue cue,Vector3 at,ulong listener=0,int attacker=-1,ulong defender=0)
+        void CombatSound(CombatCue cue,Vector3 at,ulong listener=0,int attacker=-1,ulong defender=0,int watchman=-1)
         {
             if(solo)
             {
-                ShowCombat(cue,at,attacker,defender);
+                ShowCombat(cue,at,attacker,defender,watchman);
                 return;
             }
             if(!network || !network.IsServer || !network.IsListening) return;
-            using var data=new FastBufferWriter(22,Allocator.Temp);
+            using var data=new FastBufferWriter(23,Allocator.Temp);
             data.WriteValueSafe((byte)cue);
             data.WriteValueSafe(at);
             if(cue!=CombatCue.Pass)
             {
                 data.WriteValueSafe((byte)attacker);
                 data.WriteValueSafe(defender);
+                // A player ID identifies a boarder, but the defending watch
+                // also needs a berth when several guards cover the same blow.
+                if(watchman>=0) data.WriteValueSafe((byte)watchman);
             }
             if(listener!=0)
                 network.CustomMessagingManager.SendNamedMessage(SoundMessage,listener,data,NetworkDelivery.Unreliable);
@@ -63,19 +66,25 @@ namespace PirateGame
             if(!reader.TryBeginRead(9)) return;
             reader.ReadValueSafe(out byte attacker);
             reader.ReadValueSafe(out ulong defender);
-            ShowCombat((CombatCue)cue,at,attacker,defender);
+            int watchman=-1;
+            if(defender==0 && reader.TryBeginRead(1))
+            {
+                reader.ReadValueSafe(out byte slot);
+                watchman=slot;
+            }
+            ShowCombat((CombatCue)cue,at,attacker,defender,watchman);
         }
 
         // A blocked player trace stops on the hurt capsule. Only a defender
         // already covering that spot can move the visible bind onto the steel.
-        Vector3 MeetGuard(Vector3 at)
+        Vector3 MeetGuard(Vector3 at,int watchman=-1)
         {
             if(!fight.Active) return at;
             var guards=Range.Watch[fight.Ship];
             var deck=new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]);
             float closest=.83f*.83f;
-            int slot=-1;
-            for(int i=0;i<guards.Length;i++)
+            int slot=(uint)watchman<guards.Length ? watchman : -1;
+            if(slot<0) for(int i=0;i<guards.Length;i++)
             {
                 if(!Blocking(guards[i].Action)) continue;
                 float gap=(at-deck.Here(guards[i].Feet+Vector3.up*1.32f)).sqrMagnitude;
@@ -91,7 +100,7 @@ namespace PirateGame
             return meet;
         }
 
-        void ShowCombat(CombatCue cue,Vector3 at,int attacker,ulong defender)
+        void ShowCombat(CombatCue cue,Vector3 at,int attacker,ulong defender,int watchman=-1)
         {
             if(!view) return;
             deckMix?.Combat(cue,at);
@@ -131,10 +140,11 @@ namespace PirateGame
                     }
                 }
             }
-            if(blocked && defender==0) at=MeetGuard(at);
+            if(blocked && defender==0) at=MeetGuard(at,watchman);
             // The confirmed point is in the simulation's ship frame. The
             // displayed brig trails it slightly while the decks roll apart.
-            if(cue==CombatCue.Cut && fight.Bridged && source?.Pilot is {Posing:true})
+            if(!blocked && fight.Bridged && source!=null &&
+                (defender==0 || CutlassCrossing.Away(at)))
             {
                 var aboard=CutlassCrossing.There(at);
                 at=new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]).Here(aboard);

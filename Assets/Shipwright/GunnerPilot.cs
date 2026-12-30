@@ -301,8 +301,16 @@ namespace PirateGame.Shipwright
             {
                 var line=tip.position-heel.position;
                 if(line.sqrMagnitude<.000001f) return Quaternion.identity;
-                var point=heel.position+line*Mathf.Clamp01(Vector3.Dot(owner.Contact.Point-heel.position,line)/line.sqrMagnitude);
-                var swing=Quaternion.FromToRotation(point-joint.position,owner.Contact.Point-joint.position);
+                // Find the piece of the edge at the mark's radius from this
+                // joint. A perpendicular projection will miss when the deck
+                // heights differ, even after a perfectly aligned rotation.
+                var target=owner.Contact.Point-joint.position;
+                var baseAt=heel.position-joint.position;
+                float centre=-Vector3.Dot(baseAt,line)/line.sqrMagnitude;
+                var foot=baseAt+line*centre;
+                float span=Mathf.Sqrt(Mathf.Max(0,(target.sqrMagnitude-foot.sqrMagnitude)/line.sqrMagnitude));
+                var point=baseAt+line*Mathf.Clamp01(centre+(Vector3.Dot(target,line)<0 ? -span : span));
+                var swing=Quaternion.FromToRotation(point,target);
                 var turn=Quaternion.RotateTowards(Quaternion.identity,swing,degrees);
                 return Quaternion.Inverse(joint.rotation)*turn*joint.rotation;
             }
