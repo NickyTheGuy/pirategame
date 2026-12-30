@@ -6,7 +6,7 @@ namespace PirateGame
     {
         // The server clock determines which cut is in progress. Smooth the pose
         // between snapshots, with the edge crossing the reticle on contact.
-        float cutAge, lastCutSample, cutTime;
+        float cutAge, lastCutSample, cutTime, guardAtRest;
         static CombatMotion.Pose[] guards;
 
         // The completed cut is also the ready stance. Cache each authored
@@ -62,8 +62,15 @@ namespace PirateGame
             if(!firstPerson && remaining>0) sailor.Swing(pose.Turn-CombatMotion.Pose.Ready.Turn);
             // First guard. Cover the elbow with the hilt and present the
             // point just off the sight line. The higher parry passes over it.
-            point=Vector3.Lerp(point,new Vector3(.212f*width,-.133f+settle,.535f),guardWeight);
-            turn=Quaternion.Slerp(turn,Quaternion.Euler(-16,-22*width,-48),guardWeight);
+            float cover=guardWeight;
+            if(firstPerson && remaining<=0) guardAtRest=cover;
+            // Start the backhand across the chest while the guard opens.
+            // Use the amount of guard actually released so a partial raise
+            // continues from the displayed position. Both endpoints stay put.
+            if(firstPerson && backhand && remaining>0 && cover>0 && cover<guardAtRest)
+                cover*=1-Ease(guardAtRest,.85f,1)*(guardAtRest-cover)*(.32f+cover);
+            point=Vector3.Lerp(point,new Vector3(.212f*width,-.133f+settle,.535f),cover);
+            turn=Quaternion.Slerp(turn,Quaternion.Euler(-16,-22*width,-48),cover);
             float brace=Ease(DeckSession.ParrySeconds-parry,0,.06f)*Ease(parry,0,.075f);
             if(Impact.Parried && remaining<=0) brace=Mathf.Max(brace,1-Impact.PoseAge(1,0));
             if(brace>0)
