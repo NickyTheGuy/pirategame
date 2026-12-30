@@ -39,6 +39,10 @@ namespace PirateGame.Shipwright
                 (!target.Reaction.Active || target.Action==TaskAtSea.Slash &&
                     target.Reaction.Cause is not (CrewReaction.Sound.Wounded or CrewReaction.Sound.SplinterFlinch)) &&
                 (target.Action==TaskAtSea.Slash || target.Health.Flinch==Vector3.zero) &&
+                // A defender may start pursuing on the same tick that a
+                // block lands. Finish the bind in the contact-aware pose
+                // before returning to the free guard or closing steps.
+                (target.Action==TaskAtSea.Slash || !Contact.Defending || Contact.Weight<=0) &&
                 (closing || target.Action is TaskAtSea.Fence or TaskAtSea.Slash) &&
                 (uniform ? uniform.Current?.melee?.StartsWith("Cutlass-",System.StringComparison.Ordinal)==true :
                     pirate.Gear.Blade && !pirate.Gear.LostGrip);
@@ -242,6 +246,55 @@ namespace PirateGame.Shipwright
             for(int i=0;i<bones.Length;i++) previous[i]=bones[i].localRotation;
         }
 
+        float measure,meet;
+        Vector3 guardLine;
+
+        // Solve a shortened reach on the original elbow plane. Small
+        // anticipatory folds can be eased in joint space. For a confirmed
+        // strike keep the existing joint bounds.
+        bool Bend(Vector3 shift,bool confirmed)
+        {
+            var elbow=wrist.parent;
+            var hand=wrist.position;
+            var a=upper.position;
+            var arm=elbow.position-a;
+            var fore=hand-elbow.position;
+            var angle=wrist.rotation;
+            var goal=hand+shift-a;
+            var line=goal.normalized;
+            float d=Mathf.Clamp(goal.magnitude,Mathf.Abs(arm.magnitude-fore.magnitude)+.002f,
+                arm.magnitude+fore.magnitude-.0001f);
+            var pole=Vector3.ProjectOnPlane(arm,line);
+            if(line.sqrMagnitude<.5f || pole.sqrMagnitude<1e-7f) return false;
+            float along=(arm.sqrMagnitude+d*d-fore.sqrMagnitude)/(2*d);
+            var bend=line*along+pole.normalized*Mathf.Sqrt(Mathf.Max(0,arm.sqrMagnitude-along*along));
+            var shoulder=upper.localRotation;
+            var forearm=elbow.localRotation;
+            var grip=wrist.localRotation;
+            upper.rotation=Quaternion.FromToRotation(arm,bend)*upper.rotation;
+            elbow.rotation=Quaternion.FromToRotation(wrist.position-elbow.position,line*d-bend)*elbow.rotation;
+            wrist.rotation=angle;
+            if(!confirmed)
+            {
+                float limit=Mathf.Max(1,Quaternion.Angle(shoulder,upper.localRotation)/19,
+                    Quaternion.Angle(forearm,elbow.localRotation)/34,Quaternion.Angle(grip,wrist.localRotation)/22);
+                upper.localRotation=Quaternion.Slerp(shoulder,upper.localRotation,1/limit);
+                elbow.localRotation=Quaternion.Slerp(forearm,elbow.localRotation,1/limit);
+                wrist.localRotation=Quaternion.Slerp(grip,wrist.localRotation,1/limit);
+                return true;
+            }
+            if(Quaternion.Angle(shoulder,upper.localRotation)>24 ||
+                Quaternion.Angle(forearm,elbow.localRotation)>42 ||
+                Quaternion.Angle(grip,wrist.localRotation)>26)
+            {
+                upper.localRotation=shoulder;
+                elbow.localRotation=forearm;
+                wrist.localRotation=grip;
+                return false;
+            }
+            return true;
+        }
+
         internal void Sample(in WatchPose p,float time,float dt,bool reset,float hit,
             Transform blade,Transform heel,Transform tip,in Pose deck)
         {
@@ -347,13 +400,51 @@ namespace PirateGame.Shipwright
             // was checked. Clear a passing body with the whole arm. Keep
             // the approved warning and all confirmed contacts on their keys.
             bool checkSwing=current==Cut && key>=12 && !owner.Contact.Fresh && owner.Contact.Weight<=0;
-            if(owner.Wardrobe.Motion && (current==Approach || current==Cut && key<12 || checkSwing))
+            bool clearGuard=action!=TaskAtSea.Slash && !owner.Contact.Fresh && owner.Contact.Weight<=.01f;
+            if(owner.Wardrobe.Motion && (clearGuard || current==Approach || current==Cut && key<12 || checkSwing))
             {
                 owner.Wardrobe.Motion.GuardElbow(owner,upper,wrist.parent,wrist,heel,tip,
-                    current==Approach || checkSwing,dt);
+                    clearGuard || current==Approach || checkSwing,dt,clearGuard);
                 blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
             }
-            // Only steer on confirmed contact. Share the correction along
+            if(action==TaskAtSea.Slash && key>12 && key<24 && !owner.Kit && owner.HomeDeck)
+            {
+                if(key<19) measure=Mathf.MoveTowards(measure,owner.HomeDeck.InsideMeasure(owner.Root),2*dt);
+                if(measure>.0003f && Bend(-owner.Root.forward*(measure*Window(key,12,18.7f,19,24)),false))
+                    blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
+            }
+            else measure=0;
+            // A raised guard shortens the stroke before it reaches the
+            // player. Turn the forearm with the edge and keep the original
+            // grip. There is no pause here, even if the guard stays up.
+            if(action==TaskAtSea.Slash && key>11.5f && key<24 && owner.Kit && owner.HomeDeck && heel && tip)
+            {
+                bool seen=owner.HomeDeck.ReadGuard(owner.Root,1.74f,out var mark);
+                if(seen) guardLine=Quaternion.Inverse(deck.rotation)*(mark-owner.Root.position);
+                meet=Mathf.MoveTowards(meet,seen ? 1 : 0,dt*10);
+                float brace=Window(key,11.5f,19,19.4f,24)*meet;
+                if(brace>.0001f)
+                {
+                    var guard=owner.Root.position+deck.rotation*guardLine;
+                    var edge=tip.position-heel.position;
+                    var onBlade=Mathf.Clamp(Vector3.Dot(guard-heel.position,edge)/Mathf.Max(.001f,edge.sqrMagnitude),.115f,.78f);
+                    var correction=guard-(heel.position+edge*onBlade);
+                    Bend(Vector3.ClampMagnitude(correction,.216f)*brace,false);
+                    blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
+                    var aim=guard-wrist.position;
+                    var lever=heel.position+onBlade*(tip.position-heel.position)-wrist.position;
+                    if(lever.sqrMagnitude>.0001f && aim.sqrMagnitude>.0001f)
+                    {
+                        var arc=Quaternion.FromToRotation(lever,aim);
+                        var give=Quaternion.RotateTowards(Quaternion.identity,arc,34*brace);
+                        wrist.parent.rotation=Quaternion.Slerp(Quaternion.identity,give,.48f)*wrist.parent.rotation;
+                        wrist.rotation=Quaternion.Slerp(Quaternion.identity,give,.52f)*wrist.rotation;
+                    }
+                    blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
+                }
+            }
+            else meet=0;
+            // Only steer to the exact mark on confirmed contact. Share the correction along
             // the arm. Ease out in joint space as the edge continues
             // down, including frames between two replicated snapshots.
             if(action!=TaskAtSea.Slash || key<18.5f || key>=23 || !heel || !tip) return;
@@ -412,12 +503,7 @@ namespace PirateGame.Shipwright
                 var span=tip.position-heel.position;
                 var relative=owner.Contact.Point-heel.position;
                 var shift=relative-span*Mathf.Clamp01(Vector3.Dot(relative,span)/Mathf.Max(.00001f,span.sqrMagnitude));
-                var a=upper.position;
-                var b=elbow.position;
-                var hand=wrist.position;
-                var angle=wrist.rotation;
-                var arm=b-a;
-                var fore=hand-b;
+
                 // Keep the keyed warning and hand socket. A higher landing
                 // can ask for a steeper cut after a defender steps up. Roll
                 // the edge about the fingers before moving the whole arm.
@@ -438,28 +524,15 @@ namespace PirateGame.Shipwright
                         relative=owner.Contact.Point-heel.position;
                         shift=relative-span*Mathf.Clamp01(Vector3.Dot(relative,span)/Mathf.Max(.00001f,span.sqrMagnitude));
                         if(shift.sqrMagnitude<.004f*.004f) return;
-                        angle=wrist.rotation;
+
                     }
                 }
-                var goal=hand+Vector3.ClampMagnitude(shift,.092f)-a;
-                var line=goal.normalized;
-                float d=Mathf.Clamp(goal.magnitude,Mathf.Abs(arm.magnitude-fore.magnitude)+.002f,
-                    arm.magnitude+fore.magnitude-.0001f);
-                var pole=Vector3.ProjectOnPlane(arm,line);
-                if(line.sqrMagnitude<.5f || pole.sqrMagnitude<1e-7f) return;
-                float along=(arm.sqrMagnitude+d*d-fore.sqrMagnitude)/(2*d);
-                var bend=line*along+pole.normalized*Mathf.Sqrt(Mathf.Max(0,arm.sqrMagnitude-along*along));
                 var shoulder=upper.localRotation;
                 var forearm=elbow.localRotation;
                 var grip=wrist.localRotation;
-                upper.rotation=Quaternion.FromToRotation(arm,bend)*upper.rotation;
-                elbow.rotation=Quaternion.FromToRotation(wrist.position-elbow.position,line*d-bend)*elbow.rotation;
-                wrist.rotation=angle;
+                if(!Bend(Vector3.ClampMagnitude(shift,.094f),true)) return;
                 Seat();
-                if(Quaternion.Angle(shoulder,upper.localRotation)>24 ||
-                    Quaternion.Angle(forearm,elbow.localRotation)>42 ||
-                    Quaternion.Angle(grip,wrist.localRotation)>26 ||
-                    owner.Contact.Gap(heel,tip)>=shift.magnitude)
+                if(owner.Contact.Gap(heel,tip)>=shift.magnitude)
                 {
                     upper.localRotation=shoulder;
                     elbow.localRotation=forearm;

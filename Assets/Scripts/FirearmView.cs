@@ -96,6 +96,8 @@ namespace PirateGame
             if(sweeping && Visible) steel.Trace(root,shown,edgeTip);
         }
 
+        internal Vector3 GuardBasket => root.TransformPoint(0,0,.064f);
+
         internal Vector3 GuardPoint(bool parry) =>
             root.TransformPoint(0,0,Stack.IsMusket(shown) ? .73f : parry ? .26f : .46f);
 

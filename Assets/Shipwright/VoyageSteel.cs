@@ -22,6 +22,14 @@ namespace PirateGame
                     if(hand.Recruit==0 || hand.Health.Disabled || !Cutting(hand.Action)) continue;
                     body.Incoming(displayHands.Body(i),hand.Action,now-hand.ActionStart);
                 }
+                foreach(var player in crew.Values)
+                {
+                    if(player.Health.Disabled || player.Weapon.Thrust<=0) continue;
+                    bool sword=Stack.IsCutlass(player.Weapon.Kind);
+                    float until=player.Weapon.Thrust-(sword ? CutSeconds-CutContact : ThrustSeconds-ContactDelay);
+                    var toward=Quaternion.Euler(0,player.Pose.Yaw,0)*Vector3.forward;
+                    body.Incoming(player.Pose.Feet,toward,until,sword ? 1.893f : 2.32f);
+                }
                 return;
             }
             var guns=GetComponent<GunView>();
@@ -35,7 +43,63 @@ namespace PirateGame
             }
         }
 
-        internal void Neighbours(VoyageMotion owner,bool navy)
+        // Read the raised guard on the incoming line during the last
+        // part of a swing. A player may still let go or step away. Only
+        // the separate combat cue can turn this approach into a bind.
+        internal bool ReadGuard(Transform source,float distance,out Vector3 at)
+        {
+            at=default;
+            if(!fight.Bridged) return false;
+            float best=0;
+            foreach(var pair in crew)
+            {
+                var player=pair.Value;
+                if(player.Health.Disabled || !player.Weapon.Guarding ||
+                    player.Display is not { Visible:true } held) continue;
+                var toward=Vector3.ProjectOnPlane(player.Pose.Feet-source.position,Vector3.up);
+                float gap=toward.magnitude;
+                if(gap<.47f || gap>distance) continue;
+                toward/=gap;
+                float ready=Vector3.Dot(toward,source.forward);
+                var facing=Quaternion.Euler(0,player.Pose.Yaw,0)*Vector3.forward;
+                if(ready<.816f || Vector3.Dot(-toward,facing)<.55f) continue;
+                float score=ready-.12f*gap;
+                if(score<=best) continue;
+                var mark=held.GuardPoint(Stack.IsCutlass(player.Weapon.Kind) && player.Weapon.Remaining>0);
+                float height=Vector3.Dot(source.up,mark-source.position);
+                if(height<.725f || height>1.92f) continue;
+                at=mark;
+                best=score;
+            }
+            return best>0;
+        }
+
+        // A defender can close the last foot during the warning. Shorten
+        // only the approaching diagonal on the side that now has a body
+        // inside the basket. Never predict damage or snap to an opponent.
+        internal float InsideMeasure(Transform source)
+        {
+            if(!fight.Bridged) return 0;
+            var guns=GetComponent<GunView>();
+            if(!guns) return 0;
+            var guards=Range.Watch[fight.Ship];
+            float fold=0;
+            for(int i=0;i<guards.Length;i++)
+            {
+                if(guards[i].Health.Disabled) continue;
+                var target=guns.WatchModel(fight.Ship,i);
+                if(!target?.Root) continue;
+                var d=target.Root.position-source.position;
+                if(d.sqrMagnitude>1.36f) continue;
+                var local=Quaternion.Inverse(source.rotation)*d;
+                if(local.z<.38f || Mathf.Abs(local.y)>.38f) continue;
+                float across=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.53f,.22f,Mathf.Abs(local.x)));
+                fold=Mathf.Max(fold,Mathf.Clamp(.949f-local.z,0,.143f)*across);
+            }
+            return fold;
+        }
+
+        internal void Neighbours(VoyageMotion owner,bool navy,bool passing=false)
         {
             if(!fight.Bridged) return;
             if(navy)
@@ -44,6 +108,13 @@ namespace PirateGame
                 if(!guns) return;
                 int count=Range.Watch[fight.Ship].Length;
                 for(int j=0;j<count;j++) owner.See(guns.WatchModel(fight.Ship,j));
+                // An opponent passing the captain should turn a loose
+                // point away from the face. Leave aimed shots, attacks
+                // and actual parries on their own line.
+                if(passing && eyes && crew.TryGetValue(LocalId,out var captain) &&
+                    ((eyes.transform.position-captain.Pose.Eye).sqrMagnitude<.25f ||
+                    captain.Health.Disabled && (eyes.transform.position-captain.Pose.Feet).sqrMagnitude<4))
+                    owner.PassEye(eyes.transform.position);
                 return;
             }
             for(int j=0;j<Watch.Poses.Length;j++)
@@ -59,7 +130,16 @@ namespace PirateGame
                     var head=player.Pose.Eye;
                     if(eyes && (eyes.transform.position-head).sqrMagnitude<.25f)
                         head=eyes.transform.position;
-                    owner.SeeCaptain(player.Pose.Feet,head);
+                    var forward=Quaternion.Euler(0,player.Pose.Yaw,0)*Vector3.forward;
+                    owner.SeeCaptain(player.Pose.Feet,head,forward);
+                    if(player.Weapon.Guarding && player.Display is { Visible:true } held)
+                        owner.PassBasket(held.GuardBasket);
+                }
+                else if(eyes && (eyes.transform.position-player.Pose.Feet).sqrMagnitude<4)
+                {
+                    // The view is still live after the captain goes down.
+                    // Keep passing blades out of it while the crew closes.
+                    owner.PassEye(eyes.transform.position);
                 }
             }
         }
@@ -176,10 +256,34 @@ namespace PirateGame.Shipwright
         Vector3 lastPosition;
         Quaternion lastTurn;
 
-        internal void SeeCaptain(Vector3 feet,Vector3 eye)
+        internal void PassBasket(Vector3 basket)
+        {
+            if((basket-root.position).sqrMagnitude<2.6f*2.6f)
+                limits.Add(new GuardVolume(basket,.181f,false));
+        }
+
+        Vector3 passingEye;
+        int eyeAt=-5;
+        Quaternion previousStep=Quaternion.identity;
+        int freeGuardFrame=-5;
+
+        internal void PassEye(Vector3 eye)
+        {
+            if((eye-root.position).sqrMagnitude>=3*3) return;
+            passingEye=eye;
+            eyeAt=Time.frameCount;
+            limits.Add(new GuardVolume(eye,.291f,false));
+        }
+
+        internal void SeeCaptain(Vector3 feet,Vector3 eye,Vector3 forward)
         {
             if((feet-root.position).sqrMagnitude>2.56f*2.56f) return;
             limits.Add(new GuardVolume(eye,.235f,false));
+            // The captain also occupies the space in front of the eyes
+            // with the sword hand. Let a raised guard pass to either side.
+            limits.Add(new GuardVolume(eye+forward*.193f,.211f,false));
+            limits.Add(new GuardVolume(eye+forward*.397f,.176f,false));
+            limits.Add(new GuardVolume(eye+forward*.363f-Vector3.up*.194f,.157f,false));
             limits.Add(new GuardVolume(Vector3.Lerp(feet,eye,.849f),.224f,false));
             limits.Add(new GuardVolume(Vector3.Lerp(feet,eye,.65f),.216f,false));
             limits.Add(new GuardVolume(Vector3.Lerp(feet,eye,.46f),.207f,false));
@@ -365,7 +469,7 @@ namespace PirateGame.Shipwright
         // as a unit when a moving ally is about to cross the point.
         // Never turn the weapon alone or change the cut's contact pose.
         internal void GuardElbow(PirateModel actor,Transform shoulder,Transform elbow,Transform wrist,
-            Transform heel,Transform tip,bool available,float step)
+            Transform heel,Transform tip,bool available,float step,bool passing)
         {
             if(!heel || !tip || !actor.HomeDeck || !actor.HomeDeck.ActionAboard.Bridged || !root) return;
             if(elbowGuardFrame!=Time.frameCount-1) elbowGuard=Quaternion.identity;
@@ -374,7 +478,7 @@ namespace PirateGame.Shipwright
             if(available)
             {
                 limits.Clear();
-                actor.HomeDeck.Neighbours(this,actor.Kit);
+                actor.HomeDeck.Neighbours(this,actor.Kit,passing);
                 var pivot=Vector3.Lerp(shoulder.position,elbow.position,.73f);
                 var from=heel.position-pivot;
                 var line=tip.position-heel.position;
@@ -416,6 +520,24 @@ namespace PirateGame.Shipwright
         // Read a visible wind-up in front of us. It can lift the guard
         // before a late block but never stops an incoming hit or predicts
         // the result. A feint or a miss still draws this small response.
+        internal void Incoming(Vector3 feet,Vector3 forward,float until,float distance)
+        {
+            if(until>.225f || until<-.015f) return;
+            var across=root.position-feet;
+            if(Mathf.Abs(across.y)>.628f) return;
+            across.y=0;
+            float span=across.magnitude;
+            if(span<.43f || span>distance) return;
+            var line=across/span;
+            float weight=Ramp(.225f,.028f,until)*Ramp(.658f,.913f,Vector3.Dot(forward,line))*
+                Ramp(.137f,.76f,-Vector3.Dot(root.forward,line));
+            if(weight<=threat) return;
+            // The captain can still turn away. Open the fore-end to the
+            // incoming side without assuming that the block will succeed.
+            threat=weight;
+            covering=root.position+root.up*1.45f+root.forward*.45f;
+        }
+
         internal void Incoming(PirateModel opponent,TaskAtSea stroke,float elapsed)
         {
             if(!opponent?.Root) return;
@@ -449,6 +571,8 @@ namespace PirateGame.Shipwright
                 at=source.position+line*Mathf.Max(.415f,span*.599f)+source.up*1.296f+
                     side*(stroke==TaskAtSea.Backcut ? -x : x);
             }
+            if(DeckSession.Stabbing(stroke) && stroke!=TaskAtSea.ButtStrike)
+                at=root.position+root.up*1.45f-line*.55f;
             threat=weight;
             covering=at;
         }
@@ -623,7 +747,7 @@ namespace PirateGame.Shipwright
                 limits.Add(new GuardVolume(arm,.136f,true));
                 limits.Add(new GuardVolume(map["LeftUpperArm"].position,.12f,true));
             }
-            if(combat) model.HomeDeck.Neighbours(this,model.Kit);
+            if(combat) model.HomeDeck.Neighbours(this,model.Kit,!attack && model.Contact.Weight<=0);
             bool continued=previousSteel==grip && steelAt==Time.frameCount-1;
             steelAt=Time.frameCount;
             guardedAt=Time.frameCount;
@@ -666,16 +790,41 @@ namespace PirateGame.Shipwright
                 model.HomeDeck.Cover(this,model.Kit);
                 if(threat>.001f)
                 {
-                    float raised=DeckSession.Blocking(task) ? .93f : .617f;
+                    float raised=DeckSession.Blocking(task) ? .964f : .644f;
                     float cover=raised*threat*(1-press);
-                    var into=Quaternion.FromToRotation(line,covering-start);
+                    // A musket receives an edge on the fore-end. Turning
+                    // the entire stave about the butt delays the catch.
+                    var guard=rifle ? b-start : line;
+                    var into=Quaternion.FromToRotation(guard,covering-start);
                     into=Quaternion.RotateTowards(Quaternion.identity,into,66);
-                    var along=into*line;
-                    var heelAt=start+into*(a-start);
-                    var place=Mathf.Clamp(Vector3.Dot(covering-heelAt,along)*invLen,.095f,.865f);
+                    var along=into*guard;
+                    var heelAt=rifle ? start : start+into*(a-start);
+                    var place=Mathf.Clamp(Vector3.Dot(covering-heelAt,along)/Mathf.Max(.001f,guard.sqrMagnitude),
+                        rifle ? .151f : .095f,.865f);
                     var pressIn=Vector3.ClampMagnitude(covering-(heelAt+place*along),.205f);
                     delta=Quaternion.Slerp(delta,into,cover);
                     offset=Vector3.Lerp(offset,pressIn,cover);
+                }
+            }
+            if(combat && attack && !model.Contact.Fresh && press<=0 && task!=TaskAtSea.ButtStrike &&
+                !(task==TaskAtSea.Slash && model.Pilot && model.Pilot.Posing))
+            {
+                float until=DeckSession.ContactTime(task)-since;
+                if(until>=0 && until<.162f && model.HomeDeck.FindApproach(model,task,out var mark))
+                {
+                    // A thrust can meet steel only with the point.
+                    // For a cut, allow the contact to travel down the edge.
+                    float meet=Ramp(.162f,.012f,until);
+                    var from=delta*(a-start);
+                    var span=delta*line;
+                    var to=mark-(start+offset);
+                    float part=rifle ? 1 : Mathf.Clamp(Vector3.Dot(to-from,span)*invLen,.10f,.89f);
+                    var swing=Quaternion.FromToRotation(from+span*part,to);
+                    var turnIn=Quaternion.Slerp(Quaternion.identity,Quaternion.RotateTowards(Quaternion.identity,
+                        swing,rifle ? 26 : 38),meet);
+                    var lean=Vector3.ClampMagnitude(to-turnIn*(from+span*part),rifle ? .164f : .205f);
+                    offset+=lean*meet;
+                    delta=turnIn*delta;
                 }
             }
             var anchor=model.Contact.Fresh ? model.Contact.Point : start;
@@ -810,6 +959,24 @@ namespace PirateGame.Shipwright
                     }
                 }
             }
+            if(continued && !pinned && combat && !attack && rifle && eyeAt==Time.frameCount)
+            {
+                // Do not choose a new side of the face on each frame of
+                // a dodge. Limit a reversal in deck space, then do the
+                // last body and eye clearance against the resulting line.
+                var origin=point+delta*(a-start);
+                var span=delta*line;
+                var near=origin+span*Mathf.Clamp01(Vector3.Dot(passingEye-origin,span)*invLen);
+                if(freeGuardFrame==Time.frameCount-1 && (near-passingEye).sqrMagnitude<.84f*.84f)
+                {
+                    var prior=deck*lastTurn;
+                    var follow=prior*previousStep;
+                    var wanted=delta*turn;
+                    var damped=Quaternion.RotateTowards(follow,wanted,Mathf.Max(.8f,dt*dt*8700));
+                    var final=Quaternion.RotateTowards(wanted,damped,Mathf.Min(7,dt*377));
+                    delta=Quaternion.RotateTowards(prior,final,dt*524)*Quaternion.Inverse(turn);
+                }
+            }
             if(!pinned && combat)
             {
                 // The head can move across a restrained guard when a
@@ -833,7 +1000,7 @@ namespace PirateGame.Shipwright
             }
             if(combat && !pinned && (!rifle || task is TaskAtSea.Walk or TaskAtSea.Rise or
                 TaskAtSea.Fence or TaskAtSea.Block or TaskAtSea.Circle or TaskAtSea.GuardStep or
-                TaskAtSea.Rush or TaskAtSea.Charge || attack))
+                TaskAtSea.Rush or TaskAtSea.Charge or TaskAtSea.Dodge || attack))
             {
                 // Rate limiting a guard can put it back inside a sleeve.
                 // Resolve residuals in the same deck frame, sharing the
@@ -860,6 +1027,11 @@ namespace PirateGame.Shipwright
                     point+=Vector3.ClampMagnitude(shift-(q*lever-lever),.036f);
                     delta=q*delta;
                 }
+            }
+            if(continued && !pinned && combat && rifle && !attack)
+            {
+                previousStep=Quaternion.Inverse(deck*lastTurn)*delta*turn;
+                freeGuardFrame=Time.frameCount;
             }
             lastPosition=Quaternion.Inverse(deck)*(point-root.position);
             lastTurn=Quaternion.Inverse(deck)*delta*turn;
