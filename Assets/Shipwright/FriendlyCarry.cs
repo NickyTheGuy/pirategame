@@ -23,7 +23,8 @@ namespace PirateGame.Shipwright
         float carry=-1;
         internal bool Reaching => (AtRest || hanging) && carry>0;
         bool hanging;
-        internal float Unslung=>carry;
+        float stair;
+        internal float Unslung=>Mathf.Lerp(carry,Mathf.Min(carry,.525f),stair);
         internal Transform Stock => rifle.prop.transform;
         internal Transform Belt => holster;
         internal Transform Sheath => scabbard;
@@ -80,6 +81,7 @@ namespace PirateGame.Shipwright
             if(kit.Musket!=Kit.Musket)
             {
                 carry=-1;
+                stair=0;
                 lowering=0;
             }
             Kit=kit;
@@ -102,7 +104,7 @@ namespace PirateGame.Shipwright
 
         // Keep the sword behind the thigh when the knee comes up. The pistol
         // rides on the opposite hip, clear of the lowest bandolier case.
-        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1,bool pocket=false)
+        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1,bool pocket=false,bool struck=false,bool narrow=false,bool below=false)
         {
             var belt=hips.rotation*beltBind;
             float width=coat ? .254f : .219f;
@@ -118,15 +120,21 @@ namespace PirateGame.Shipwright
                     belt*Quaternion.Euler(131+25*crouch,9,5));
                 if(Blade && !DrawingBlade && !LostGrip) Blade.SetPositionAndRotation(scabbard.position,scabbard.rotation);
             }
-            AtRest=rifle.prop && !Kit.Busy && free && !DrawingBlade;
+            // Staggering with a gun already at port frees the support
+            // hand to brace. Keep the stock in the other hand, including
+            // the first frames of the forced step. Do not draw a slung gun.
+            bool brace=struck && carry>=.52f && !Kit.BeltDrawn && !Kit.BladeDrawn;
+            AtRest=rifle.prop && !DrawingBlade && (brace || !Kit.Busy && free);
             hanging=rifle.prop && !AtRest && pocket && carry>0 && !DrawingBlade;
             if(!AtRest) lowering=0;
             CarryWeight=0;
             if(!rifle.prop) return;
             // Sweep around the outside of the right shoulder. Reversing a
             // short action retraces the arc instead of restarting the transfer.
-            float goal=AtRest ? 1 : 0;
-            carry=transfer>=0 ? transfer : carry<0 ? goal : Mathf.MoveTowards(carry,goal,Time.deltaTime*(AtRest ? 1.72f : 2.8f));
+            float goal=brace ? .562f : AtRest ? 1 : 0;
+            float speed=brace ? 1.29f : AtRest ? 1.72f : 2.8f;
+            carry=transfer>=0 ? transfer : carry<0 ? goal : Mathf.MoveTowards(carry,goal,Time.deltaTime*speed);
+            stair=Mathf.MoveTowards(stair,narrow && AtRest && !brace ? 1 : 0,Time.deltaTime*(AtRest ? 2.62f : 4.25f));
             bool strapped=carry<.15f;
             if(sling.gameObject.activeSelf!=strapped) sling.gameObject.SetActive(strapped);
             var across=chest.rotation*strapBind;
@@ -142,9 +150,15 @@ namespace PirateGame.Shipwright
             float t=Mathf.SmoothStep(0,1,carry);
             float arc=4*t*(1-t);
             var point=chest.position+Vector3.Lerp(back,front,t)+frame*new Vector3(.467f,.128f,0)*arc;
-            var turn=Quaternion.Slerp(high,low,t);
+            // The port and sling rotations are close to antipodal. Choose
+            // the outside arc explicitly. A single Slerp changes sides when
+            // the two shoulders twist through the half turn on a moving deck.
+            float turn=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.084f,.51f,carry));
             var upright=frame*Quaternion.Euler(-81,-5,9);
-            var angle=Quaternion.Slerp(turn,upright,arc);
+            var angle=Quaternion.Slerp(high,upright,turn);
+            float settle=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.526f,.99f,carry));
+            angle=Quaternion.Slerp(angle,low,settle);
+            point-=across*Vector3.forward*(.139f*4*turn*(1-turn));
             if(Reaching)
             {
                 lowering=Mathf.MoveTowards(lowering,0,Time.deltaTime/LowerSeconds);
@@ -153,9 +167,23 @@ namespace PirateGame.Shipwright
                 {
                     float w=CarryWeight;
                     var outboard=root.TransformDirection(.056f,0,.042f)*(1-startCradle);
-                    point=Vector3.Lerp(root.TransformPoint(shoulder.position),point,w)+outboard*(4*w*(1-w));
+                    // Lift the heel off the bandolier before passing it
+                    // across the chest. Both endpoints stay at their sockets.
+                    float release=Mathf.InverseLerp(0,.024f,w);
+                    float lift=release*(2-release)*
+                        Mathf.SmoothStep(1,0,Mathf.InverseLerp(.096f,.29f,w));
+                    point=Vector3.Lerp(root.TransformPoint(shoulder.position),point,w)+outboard*(4*w*(1-w))
+                        +root.rotation*new Vector3(.009f*4*w*(1-w),0,.089f*lift);
                     angle=Quaternion.Slerp(root.rotation*shoulder.rotation,angle,w);
                 }
+            }
+            if(stair>0)
+            {
+                float v=Mathf.SmoothStep(0,1,stair)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.04f,.49f,carry));
+                var ready=root.position+root.rotation*new Vector3(.37f,1,.17f);
+                float under=below ? .09f : 0;
+                point=Vector3.Lerp(point,ready,v)+(root.right*.047f-root.forward*under)*(4*v*(1-v));
+                angle=Quaternion.Slerp(angle,root.rotation*Quaternion.Euler(-81,-5,9),v);
             }
             Stock.SetPositionAndRotation(point,angle);
             if(AtRest)

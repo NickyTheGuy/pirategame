@@ -119,6 +119,7 @@ namespace PirateGame.Shipwright
         // original strapped kit. A stop or a turn is not a request to sling it.
         internal bool FreeCarry=>action is TaskAtSea.Walk or TaskAtSea.Ready &&
             drawnOn!=requested && !DrawingSteel && Id is not (38 or 39 or >=58 and <=70 or LiftChest or CarryChest or StowChest);
+        internal bool KeepStock=>Id is 34 or 37 && !health.Dead && !DrawingSteel && drawnOn!=requested;
         internal int Footwork=>feetId;
         internal int LastSample {get; private set;}=-1;
 

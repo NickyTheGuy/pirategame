@@ -415,6 +415,27 @@ namespace PirateGame.Shipwright
             float room=Mathf.Sqrt(Mathf.Max(0,span*span-lateral.sqrMagnitude));
             left.target-=forward*(amount*Mathf.Clamp(along-room,0,limit));
         }
+        float supportAlong;
+        int lastSlide=-2;
+        void CradleSupport(float amount)
+        {
+            var shaft=Gear.Stock;
+            SlideSupport(shaft.forward,amount);
+            // A bent elbow can suddenly make the whole fore-end available.
+            // Ease the palm back out along the wood, still allowing the
+            // inward motion required to stay inside the arm's reach.
+            if(amount<.97f) return;
+            var left=sleeves[1];
+            float along=Vector3.Dot(left.target-shaft.position,shaft.forward);
+            if(lastSlide==Time.frameCount-1)
+            {
+                float excess=Mathf.Max(0,along-supportAlong-Time.deltaTime*1.166f);
+                left.target-=shaft.forward*excess;
+                along-=excess;
+            }
+            supportAlong=along;
+            lastSlide=Time.frameCount;
+        }
         internal bool Joined(bool right)
         {
             var s=sleeves[right ? 0 : 1];
@@ -720,7 +741,8 @@ namespace PirateGame.Shipwright
             if(seated>0 && gun) FitStock();
             Gear.Pose(free && (authored ? Motion.FreeCarry : Gait.Active),clothes.Worn.ContainsKey("Coat"),
                 authored ? Motion.Crouch : Gait.Crouch,sling && sling.Capacity>0,
-                MovingPistol ? 1-transfer : -1,authored && (Motion.TakingBottle || Motion.BeltTransfer) && free);
+                MovingPistol ? 1-transfer : -1,authored && (Motion.TakingBottle || Motion.BeltTransfer) && free,
+                authored && Motion.KeepStock && free,authored && Motion.TightHatch,authored && Motion.UnderLip);
             if(MovingPistol)
             {
                 FitPistol();
@@ -761,7 +783,7 @@ namespace PirateGame.Shipwright
                 // The shoulder has already eased into the current stance.
                 // Keep sliding along the fore-end until it fits this frame.
                 if((authored || carry<1) && leftCatch>0)
-                    SlideSupport(Gear.Stock.forward,leftCatch*(authored ? 1 : 1-carry));
+                    CradleSupport(leftCatch*(authored ? 1 : 1-carry));
             }
             else if(Gear.DrawingBlade && Gear.Blade)
                 JoinWeapon(RightBlade,BladeHold(Gear.Blade,RightBlade,Grasp.Edge,BladePressure));
