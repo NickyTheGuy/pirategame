@@ -8,7 +8,7 @@ namespace PirateGame
     // crests. Sample the lower battery before applying deliberate flood or sink.
     internal sealed class FleetSupport
     {
-        readonly Vector3[] row,ports;
+        readonly Vector3[] row;
         internal FleetSupport(WarshipPlan plan)
         {
             float lowest=float.MaxValue;
@@ -18,7 +18,6 @@ namespace PirateGame
                 if(g.at.y<lowest+.5f)
                     points.Add(g.at+(g.bow ? Vector3.forward : g.side*Vector3.right)*(GunBattery.Reach*g.scale));
             row=points.ToArray();
-            ports=new Vector3[row.Length];
         }
 
         internal FleetSupport(PirateHull ship)
@@ -27,7 +26,6 @@ namespace PirateGame
             foreach(var p in ship.cannons)
                 if(p.y<.5f) points.Add(p+new Vector3(Mathf.Sign(p.x)*(.24f+GunBattery.Reach),.79f,0));
             row=points.ToArray();
-            ports=new Vector3[row.Length];
         }
 
         // A broadside queries the same pose repeatedly, including the previous tick.
@@ -41,9 +39,8 @@ namespace PirateGame
             foreach(var hit in cache)
                 if(hit.time==time && hit.roughness==roughness &&
                     hit.centre.Equals(centre) && hit.rotation.Equals(rotation)) return hit.value;
-            for(int i=0;i<row.Length;i++)ports[i]=centre+rotation*row[i];
             // Allow for barrel diameter, a depressed bore and the crest of the wake.
-            float rise=WindWaves.Reserve(ports,time,weather.Swell,weather.Chop,Ocean.Level);
+            float rise=WindWaves.Reserve(row,centre,rotation,time,weather.Swell,weather.Chop,Ocean.Level);
             cache[cursor++ & 3]=(time,roughness,centre,rotation,rise);
             return rise;
         }

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Unity.Burst;
+using Unity.Mathematics;
 using UnityEngine;
 
 [assembly: InternalsVisibleTo("Assembly-CSharp")]
@@ -37,29 +38,31 @@ namespace PirateGame
         // boundaries explicit here so Burst produces the same contacts.
         static float Lerp(double a,double b,double t)=>(float)(a+(b-a)*t);
         static float Fade(double f)=>(float)(f*f*f*(f*(f*6-15)+10));
-        static float Gradient(int x, int z, float dx, float dz, uint seed)
+
+        // Evaluate the four lattice corners together. Low and high halves
+        // of the hash fit exactly in a float, even before conversion to
+        // double for the original gradient dot products.
+        static float Perlin(float x,float z,uint seed)
         {
+            int i=Mathf.FloorToInt(x), j=Mathf.FloorToInt(z);
+            x-=i;
+            z-=j;
+            uint4 h;
             unchecked
             {
-                uint h = (uint)x * 0x8da6b343u ^ (uint)z * 0xd8163841u ^ seed;
-                h ^= h >> 16;
-                h *= 0x7feb352du;
-                h ^= h >> 15;
-                h *= 0x846ca68bu;
-                h ^= h >> 16;
-                return (float)(((h & 65535) / 32768.0 - 1) * dx + ((h >> 16) / 32768.0 - 1) * dz);
+                h=(uint4)new int4(i,i+1,i,i+1)*0x8da6b343u ^
+                  (uint4)new int4(j,j,j+1,j+1)*0xd8163841u ^ seed;
+                h^=h>>16;
+                h*=0x7feb352du;
+                h^=h>>15;
+                h*=0x846ca68bu;
+                h^=h>>16;
             }
-        }
-
-        static float Perlin(float x, float z, uint seed)
-        {
-            int i = Mathf.FloorToInt(x), j = Mathf.FloorToInt(z);
-            x -= i;
-            z -= j;
-            float u = Fade(x);
-            float a = Lerp(Gradient(i,j,x,z,seed), Gradient(i+1,j,x-1,z,seed), u);
-            float b = Lerp(Gradient(i,j+1,x,z-1,seed), Gradient(i+1,j+1,x-1,z-1,seed), u);
-            return Lerp(a, b, Fade(z));
+            double4 gx=(float4)(h & 65535u), gz=(float4)(h>>16);
+            double4 dx=new float4(x,x-1,x,x-1), dz=new float4(z,z,z-1,z-1);
+            float4 n=(float4)((gx/32768.0-1)*dx+(gz/32768.0-1)*dz);
+            float u=Fade(x);
+            return Lerp(Lerp(n.x,n.y,u),Lerp(n.z,n.w,u),Fade(z));
         }
 
         // Keep the argument and result of the original sine at single
@@ -103,18 +106,46 @@ namespace PirateGame
 
         // The lower ports share a weather sample. Evaluate a whole row in
         // one native call, still raising the cutoff after each port.
-        internal static unsafe float Reserve(Vector3[] row,float time,float swell,float chop,float level)
+        // Build the quaternion products once per row. The same rounding
+        // boundaries as centre + rotation * point matter at the waterline.
+        readonly struct BatteryRow
         {
-            fixed(Vector3* ports=row)return Lift(ports,row.Length,time,swell,chop,level);
+            readonly Vector3 centre;
+            readonly double xx,xy,xz,yx,yy,yz,zx,zy,zz;
+
+            internal BatteryRow(Vector3 centre,Quaternion q)
+            {
+                this.centre=centre;
+                float x=q.x*2, y=q.y*2, z=q.z*2;
+                float sx=q.x*x, sy=q.y*y, sz=q.z*z;
+                float a=q.x*y, b=q.x*z, c=q.y*z;
+                float u=q.w*x, v=q.w*y, w=q.w*z;
+                xx=1-((double)sy+sz); xy=(double)a-w; xz=(double)b+v;
+                yx=(double)a+w; yy=1-((double)sx+sz); yz=(double)c-u;
+                zx=(double)b-v; zy=(double)c+u; zz=1-((double)sx+sy);
+            }
+
+            internal Vector3 Port(Vector3 p) => centre+new Vector3(
+                (float)(xx*p.x+xy*p.y+xz*p.z),
+                (float)(yx*p.x+yy*p.y+yz*p.z),
+                (float)(zx*p.x+zy*p.y+zz*p.z));
+        }
+
+        internal static unsafe float Reserve(Vector3[] row,Vector3 centre,Quaternion rotation,
+            float time,float swell,float chop,float level)
+        {
+            fixed(Vector3* ports=row)return Lift(ports,row.Length,ref centre,ref rotation,time,swell,chop,level);
         }
 
         [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.High)]
-        static unsafe float Lift(Vector3* ports,int count,float time,float swell,float chop,float level)
+        static unsafe float Lift(Vector3* ports,int count,ref Vector3 centre,ref Quaternion rotation,
+            float time,float swell,float chop,float level)
         {
+            var frame=new BatteryRow(centre,rotation);
             float rise=0;
             for(int i=0;i<count;i++)
             {
-                var p=ports[i];
+                var p=frame.Port(ports[i]);
                 float floor=(float)((double)rise+p.y-level-.71f);
                 float y=Swell(p.x,p.z,time,swell);
                 float wave=Height(p.x,p.z,time,y,chop,floor);
