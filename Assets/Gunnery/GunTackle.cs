@@ -152,9 +152,13 @@ namespace PirateGame.Gunnery
         {
             internal readonly int Index;
             internal readonly Vector3 Rest,Normal;
-            internal readonly float Weight;
+            internal readonly float Weight,Arc,Bend;
             internal Binding(int i,Vector3 p,Vector3 n,float weight)
-                => (Index,Rest,Normal,Weight)=(i,p,n,weight);
+            {
+                (Index,Rest,Normal,Weight)=(i,p,n,weight);
+                Arc=4*weight*(1-weight);
+                Bend=weight>0 && weight<1 ? Mathf.Sin(Mathf.PI*weight) : 0;
+            }
         }
         readonly Binding[] bindings,wheels,strop;
         readonly bool tackles;
@@ -255,25 +259,39 @@ namespace PirateGame.Gunnery
             if(tilting)
             {
                 var raise=Quaternion.Euler(-pitch,0,0);
-                foreach(var b in strop)
-                    points[b.Index]=local.MultiplyPoint3x4(Vector3.Lerp(b.Rest,raise*b.Rest,b.Weight));
+                float xx=raise.x*(raise.x*2),wx=raise.w*(raise.x*2);
+                double turn=1.0-xx;
+                for(int i=0;i<strop.Length;i++)
+                {
+                    ref readonly var b=ref strop[i];
+                    var p=b.Rest;
+                    var lifted=new Vector3(p.x,(float)(turn*p.y-(double)wx*p.z),(float)((double)wx*p.y+turn*p.z));
+                    points[b.Index]=local.MultiplyPoint3x4(Vector3.Lerp(p,lifted,b.Weight));
+                }
             }
             if(pulling)
             {
                 var undo=Quaternion.Euler(0,-yaw,0);
                 float tight=Mathf.SmoothStep(0,1,roll/.71f);
-                var shift=Vector3.forward*distance;
-                foreach(var b in bindings)
+                // Traverse has only a Y component. Keep the same quaternion
+                // products and float rounding as the full vector multiply.
+                float yy=undo.y*(undo.y*2),wy=undo.w*(undo.y*2);
+                double turn=1.0-yy;
+                for(int i=0;i<bindings.Length;i++)
                 {
+                    ref readonly var b=ref bindings[i];
                     float u=b.Weight;
-                    var p=Vector3.Lerp(b.Rest,undo*b.Rest+shift,u);
+                    var p=b.Rest;
+                    var fixedEnd=new Vector3((float)(turn*p.x+(double)wy*p.z),p.y,
+                        (float)(turn*p.z-(double)wy*p.x)+distance);
+                    p=Vector3.Lerp(p,fixedEnd,u);
                     if(!tackles && u>0 && u<1)
                     {
                         float hand=Mathf.Sign(b.Rest.x);
                         float radial=hand*b.Rest.x-(.458f+.299f*u);
-                        float arc=4*u*(1-u);
+                        float arc=b.Arc;
                         p.x=hand*Mathf.Max(.646f+radial,hand*p.x+(.16f-.09f*tight)*arc);
-                        p.y+=(.045f+.207f*tight)*Mathf.Sin(Mathf.PI*u)+arc*Mathf.Lerp(snap.x,snap.y,u);
+                        p.y+=(.045f+.207f*tight)*b.Bend+arc*Mathf.Lerp(snap.x,snap.y,u);
                     }
                     points[b.Index]=local.MultiplyPoint3x4(p);
                 }
