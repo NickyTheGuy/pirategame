@@ -9,6 +9,7 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         int filmStow=-1,filmBelow=-1;
+        int filmRepair=-1,filmBail=-1;
 
         // Read the finished repair and hand-held brace in the same coordinates.
         // The permanent boards exist before completion, hidden by BreachView.
@@ -24,6 +25,19 @@ namespace PirateGame
             var boards=cut.transform.Find("Shored timbers");
             if(!boards) return;
             csv.Write($"{frame},{Hull.Leaks},{(brace && brace.gameObject.activeInHierarchy ? 1 : 0)},{(boards.gameObject.activeInHierarchy ? 1 : 0)}");
+            // This drill has one breach. Save the actual five knock cues
+            // and the stroke of its assigned shipwright beside the tool.
+            float progress=0;
+            foreach(var seam in Hull.Sections)
+                if(seam.Worker==CrewWatch.Id(0)) progress=seam.Progress;
+#if PG_TEST_PRE_VOYAGE
+            // The earlier watch had no replicated bucket stroke.
+            csv.Write(System.FormattableString.Invariant($",{progress:F7},"));
+#else
+            var worker=Watch.Poses[0];
+            float bail=worker.Action==TaskAtSea.Bail ? worker.Bucket/65535f : 0;
+            csv.Write(System.FormattableString.Invariant($",{progress:F7},{bail:F7}"));
+#endif
             if(!brace) { csv.WriteLine(",,,,,,,,,"); return; }
             var timber=brace.transform.parent;
             var p=cut.transform.InverseTransformPoint(timber.position);
@@ -303,8 +317,8 @@ namespace PirateGame
                     yield return shoot(424,f=>
                     {
                         var hand=Watch.Poses[0];
-                        if(hand.Action==TaskAtSea.Repair && repair<0) repair=f;
-                        if(hand.Action==TaskAtSea.Bail && bail<0) bail=f;
+                        if(hand.Action==TaskAtSea.Repair && repair<0) filmRepair=repair=f;
+                        if(hand.Action==TaskAtSea.Bail && bail<0) filmBail=bail=f;
                         var target=hand.Feet+Vector3.up*(hand.Action==TaskAtSea.Repair ? .83f : .99f);
                         if(hand.Action==TaskAtSea.Repair) target.x+=.25f;
                         focus=Vector3.Lerp(focus,target,.091f);
@@ -408,6 +422,10 @@ namespace PirateGame
             if(filmBelow>=0)
                 shot=shot switch { "Rings"=>"Berth","Cradle"=>"Shelf","Coffer"=>"Locker",_=>shot };
             int approach=frame-Mathf.Max(filmBelow,0);
+            // The approach time varies with the shipwright's route. Wait
+            // for the real brace and bail actions before swinging the lens.
+            int patch=filmRepair<0 ? -1 : frame-filmRepair;
+            int lift=filmBail<0 ? -1 : frame-filmBail;
             float lower=filmStow<0 ? 0 : Fade(filmStow-1,filmStow+16,frame)-Fade(filmStow+25,filmStow+59,frame);
             switch(shot)
             {
@@ -490,20 +508,20 @@ namespace PirateGame
                 }
                 case "Caulk":
                 {
-                    float place=Fade(42,106,frame)-Fade(203,245,frame);
-                    float bucket=Fade(211,268,frame);
-                    float back=Fade(299,361,frame);
-                    from=new Vector3(1.94f+.16f*place,-1.32f-.09f*place,-1.44f+.81f*bucket);
-                    at=new Vector3(1.74f+.48f*place-.51f*bucket-.87f*back,-1.35f-.19f*place+.37f*back,.12f+1.06f*bucket+.98f*back);
+                    float place=Fade(42,106,frame)-Fade(111,159,patch);
+                    float bucket=Fade(121,179,patch);
+                    float back=Fade(46,104,lift);
+                    from=new Vector3(1.94f+.16f*place,-1.32f-.09f*place,-1.44f+.49f*bucket);
+                    at=new Vector3(1.74f+.48f*place-.51f*bucket-.87f*back,-1.41f-.13f*place+.37f*back,.12f+1.06f*bucket+.98f*back);
                     fov=68-11*place-8*bucket;
                     break;
                 }
                 case "Damage":
                 {
-                    float second=Fade(208,244,frame);
-                    float home=Fade(296,362,frame);
+                    float second=Fade(104,151,patch);
+                    float home=Fade(55,107,lift);
                     from=new Vector3(1.88f-.14f*second,-1.11f-.23f*second,1.93f+.78f*second);
-                    at=new Vector3(1.88f-.45f*second-1.52f*home,-1.34f+.26f*home,.08f+1.13f*second+.69f*home);
+                    at=new Vector3(1.88f-.52f*second-1.45f*home,-1.34f-.07f*second+.33f*home,.08f+1.13f*second+.69f*home);
                     fov=54+13*second;
                     break;
                 }

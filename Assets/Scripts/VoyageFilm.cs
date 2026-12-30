@@ -95,7 +95,7 @@ namespace PirateGame
                 cast.WriteLine("frame,side,index,role,action,take,age,hp,reaction,reactionLeft,x,y,z,yaw,u,v,depth,authorityAge");
                 palms?.WriteLine("frame,gun,clock,hand,push,padMM,shaftMM,grip,wristBend,elbowBend,palmTilt,px,py,pz,tx,ty,tz,wx,wy,wz,ex,ey,ez,fingersPct,workingSide");
                 work?.WriteLine("frame,actor,id,motionId,progress,x,y,z,hipsX,hipsY,hipsZ,rx,ry,rz,lx,ly,lz");
-                patch?.WriteLine("frame,open,held,placed,x,y,z,centreMM,tilt,lowerMM,upperMM,nail,headMM");
+                patch?.WriteLine("frame,open,held,placed,progress,bail,x,y,z,centreMM,tilt,lowerMM,upperMM,nail,headMM");
                 goods?.WriteLine("frame,id,kind,location,carrier,slot,shown,x,y,z,rx,ry,rz,rw,minX,minY,minZ,maxX,maxY,maxZ,upperMM,prizeUpperMM");
                 int n=0;
                 IEnumerator Shoot(int count,Action<int> input,int settle=60,Func<bool> finished=null)
