@@ -468,20 +468,45 @@ namespace PirateGame.Shipwright
                 }
                 leg.aim=target;
                 leg.turn=turn;
-                // Find the shared pelvis height before solving either knee.
-                // This keeps both bone lengths intact on late stance frames.
-                if(!down && !stairs && !nearSpan) return;
-                float span=Vector3.Distance(leg.knee.position,leg.thigh.position)+
-                    Vector3.Distance(boot.position,leg.knee.position)-.0015f;
-                var delta=leg.thigh.position-target;
-                float maxDrop=Mathf.Sqrt(Mathf.Max(0,span*span-Vector3.ProjectOnPlane(delta,nearSpan ? root.up : up).sqrMagnitude));
-                need=Mathf.Max(need,Vector3.Dot(delta,nearSpan ? root.up : up)-maxDrop);
             }
             Target(left,1);
             Target(right,2);
+
+            // The outside foot swings around the rear axle. Transfer the
+            // pelvis towards that step before touchdown, especially with
+            // the gun traversed. The two deck targets remain unchanged.
+            if(atGun && cannon.Time<1.10f && mix>.01f)
+            {
+                var middle=(left.aim+right.aim)*.5f;
+                var balance=Vector3.ProjectOnPlane(middle-hips.position,up);
+                var amount=Ramp(0,.14f,cannon.Time)*Ramp(1.10f,.75f,cannon.Time)*Ramp(.08f,.93f,mix);
+                hips.position+=Vector3.ClampMagnitude(balance,.234f)*amount;
+            }
+            // Choose one height for the pelvis before solving either knee.
+            // Lowering partway through a swing lets a foot reach the deck
+            // without a sudden drop at the instant the sole takes weight.
+            var vertical=nearSpan ? root.up : up;
+            void LowerFor(Foot leg,int flag)
+            {
+                bool down=(Plants&flag)!=0;
+                if(!down && !stairs && !nearSpan && !atGun) return;
+                float span=Vector3.Distance(leg.knee.position,leg.thigh.position)+
+                    Vector3.Distance(leg.ankle.position,leg.knee.position)-.0015f;
+                var delta=leg.thigh.position-leg.aim;
+                float maxDrop=Mathf.Sqrt(Mathf.Max(0,span*span-Vector3.ProjectOnPlane(delta,vertical).sqrMagnitude));
+                float drop=Vector3.Dot(delta,vertical)-maxDrop;
+                if(!down && atGun)
+                {
+                    float high=Clearance(leg,leg.aim-root.position,leg.turn,scale,up);
+                    drop*=Ramp(.115f,.007f,high);
+                }
+                need=Mathf.Max(need,drop);
+            }
+            LowerFor(left,1);
+            LowerFor(right,2);
             float limit=stairs || nearSpan ? .205f : atGun ? .19f : .099f;
             sink=Mathf.Clamp(Mathf.Max(need,Mathf.MoveTowards(sink,0,dt*.89f)),0,limit);
-            if(sink>0) hips.position-=(nearSpan ? root.up : up)*sink;
+            if(sink>0) hips.position-=vertical*sink;
             void Place(Foot leg,int flag)
             {
                 if((leg.aim-leg.ankle.position).sqrMagnitude<=1e-10f && (Plants&flag)==0) return;
