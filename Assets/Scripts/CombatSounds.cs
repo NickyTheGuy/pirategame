@@ -134,6 +134,18 @@ namespace PirateGame
                 Mathf.Lerp(1.16f,1.555f,along),bind);
             point.y=Mathf.Clamp(point.y,local.y+1.068f,local.y+1.455f);
             var meet=root.position+root.rotation*point;
+            // At shoulder distance the defender's normal mark can lie
+            // inside the cutter's face. Catch the diagonal on its short
+            // outside line, where the first hand span of steel can reach.
+            // Leave a full forearm's width on the guard's right side.
+            if(distance<.90f && !source.Kit && defender.BladeDrawn &&
+                Vector3.Dot(fallback-root.position,root.forward)<.50f)
+            {
+                var shortLine=new Vector3(-.315f,1.295f,.845f);
+                var outside=root.position+root.rotation*shortLine;
+                if(local.x-shortLine.x>.24f && Mathf.Abs(local.y)<.2f &&
+                    (outside-fallback).sqrMagnitude<=.68f*.68f) return outside;
+            }
             return (meet-fallback).sqrMagnitude<.68f*.68f ? meet : fallback;
         }
 
