@@ -261,10 +261,10 @@ namespace PirateGame.Shipwright
             Vector3 shift=(ShoulderPocket-pocketAtDraw)*seated;
             gun.position=gripAtDraw+shift;
             foreach(var arm in sleeves) arm.target=arm.hold.wrist+shift;
-            SlideSupport(gun.forward,seated);
+            if(!Motion || !Motion.Active) SlideSupport(gun.forward,seated);
         }
 
-        void SlideSupport(Vector3 forward,float amount)
+        void SlideSupport(Vector3 forward,float amount,float limit=.184f)
         {
             // Slide the supporting palm along the wood instead of lengthening
             // the forearm to meet a fixed marker at the far end of its reach.
@@ -275,7 +275,7 @@ namespace PirateGame.Shipwright
             float along=Vector3.Dot(reach,forward);
             var lateral=reach-forward*along;
             float room=Mathf.Sqrt(Mathf.Max(0,span*span-lateral.sqrMagnitude));
-            left.target-=forward*(amount*Mathf.Clamp(along-room,0,.184f));
+            left.target-=forward*(amount*Mathf.Clamp(along-room,0,limit));
         }
         internal bool Joined(bool right)
         {
@@ -542,19 +542,27 @@ namespace PirateGame.Shipwright
             bool free=!sleeves[0].active && !sleeves[1].active;
             bool authored=Motion && Motion.Render();
             foreach(var sleeve in sleeves) sleeve.lead=authored && seated<=0;
-            if(!authored)
+            if(!authored || Motion.BedFit>0)
             {
-                Gait.RestoreTorso(turnedToBelt);
+                if(authored) Motion.SaveLanding();
+                else Gait.RestoreTorso(turnedToBelt);
                 hips.localPosition=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
                 for(int i=0;i<joints.Length;i++)
                 {
                     ref readonly var link=ref joints[i];
                     link.to.rotation=link.from.rotation*link.offset;
                 }
-                Gait.Apply(free && !LoweringPistol,Face);
+                if(authored) Motion.FitLanding();
+                else Gait.Apply(free && !LoweringPistol,Face);
             }
             turnedToBelt=MovingPistol;
-            if(groundWeight>0) SettleOnDeck();
+            if(groundWeight>0)
+            {
+                float ground=groundWeight;
+                if(authored) groundWeight*=Motion.BedFit;
+                SettleOnDeck();
+                groundWeight=ground;
+            }
             if(MovingPistol) TurnToBelt();
             if(handsUp>=0)
                 foreach(var sleeve in sleeves) sleeve.Raise(handsUp);
@@ -588,8 +596,19 @@ namespace PirateGame.Shipwright
                 WorkGun(-1);
                 workDeck=null;
             }
+            bool temporaryRight=false,temporaryLeft=false;
+            if(authored && Motion.Take(true,sleeves[0].hand,out var rightHold))
+            {
+                JoinWeapon(true,rightHold);
+                temporaryRight=true;
+            }
+            if(authored && Motion.Take(false,sleeves[1].hand,out var leftHold))
+            {
+                JoinWeapon(false,leftHold);
+                temporaryLeft=true;
+            }
             // Keep the resting elbows tucked even at the peak of a running arm swing.
-            if(authored && seated<=0 && !Gear.Reaching)
+            if(authored && !Gear.Reaching)
                 CounterReach();
             float bias=Gear.Reaching ? 1 : seated;
             if(sleeves[0].active)
@@ -599,8 +618,8 @@ namespace PirateGame.Shipwright
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
                     new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias);
             // These grips are solved after locomotion and last for this frame only.
-            if(Gear.Reaching || Gear.DrawingBlade && RightBlade) FreeArm(true);
-            if(Gear.Reaching || Gear.DrawingBlade && !RightBlade || working) FreeArm(false);
+            if(Gear.Reaching || Gear.DrawingBlade && RightBlade || temporaryRight) FreeArm(true);
+            if(Gear.Reaching || Gear.DrawingBlade && !RightBlade || working || temporaryLeft) FreeArm(false);
         }
 
         // The 02U skeleton has a different wrist origin from the movement rig.

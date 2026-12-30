@@ -9,6 +9,46 @@ namespace PirateGame.Shipwright
         void CounterReach()
         {
             if(!sleeves[0].active && !sleeves[1].active) return;
+            var rifle=Motion.RifleGrip && sleeves[1].active ? Motion.GrippedGun : null;
+            void Slide()
+            {
+                if(!rifle) return;
+                // Stay forward of the lock. The fore-end has usable timber
+                // between the firing grip and the first barrel band.
+                float along=Vector3.Dot(sleeves[1].target-rifle.position,rifle.forward);
+                SlideSupport(rifle.forward,1,Mathf.Clamp(along-.109f,0,.29f));
+            }
+            if(seated>=.975f && gun)
+            {
+                // The pocket is a moving constraint as the collar rotates.
+                // Re-seat the butt against it before sliding the support grip.
+                if(rifle)
+                {
+                    Slide();
+                    sleeves[1].Lead();
+                    FitStock();
+                    Slide();
+                    var support=sleeves[1];
+                    float gap=(support.target-support.upper.position).magnitude-support.Span;
+                    if(gap>.001f)
+                    {
+                        Motion.AimAcross(gap);
+                        FitStock();
+                        Slide();
+                    }
+                }
+                else SlideSupport(gun.forward,seated);
+                return;
+            }
+            if(rifle && Motion.StockBlow>0)
+            {
+                // Release the trigger to strike with the heel. Slide both
+                // palms towards the barrel before the heel comes forward.
+                var reach=Motion.StockBlow;
+                sleeves[0].target+=rifle.forward*(.196f*reach);
+                sleeves[1].target+=rifle.forward*(.102f*reach);
+            }
+            Slide();
             foreach(var arm in sleeves)
             {
                 arm.lead=false;
@@ -34,11 +74,45 @@ namespace PirateGame.Shipwright
             var centre=.5f*(sleeves[0].upper.position+sleeves[1].upper.position);
             Motion.Lean(centre,missing);
             Motion.WeightShift(Needed());
+            // On the way to and from a thrust, let the stock settle against
+            // both wrists. Keep impacts and the live shot in their own frame.
+            var prop=Motion.GrippedGun;
+            if(prop && prop.gameObject.activeInHierarchy && Motion.Cradle>0)
+            {
+                var shift=Vector3.ClampMagnitude(-Needed(),.135f)*Motion.Cradle;
+                prop.position+=shift;
+                foreach(var arm in sleeves)
+                    if(arm.active) arm.target+=shift;
+            }
         }
     }
 
     internal sealed partial class VoyageMotion
     {
+        internal float StockBlow
+        {
+            get
+            {
+                if(drawnOn==requested && stock && attack>0)
+                {
+                    float t=blow.PoseAge(DeckSession.ThrustSeconds-attack,DeckSession.ContactDelay);
+                    return Ramp(.04f,.145f,t)*Ramp(.42f,.24f,t);
+                }
+                return 0;
+            }
+        }
+        internal void AimAcross(float gap)
+        {
+            // Advance the support side while the firing shoulder gives
+            // ground. Recover the sight line with the neck and head.
+            float turn=Mathf.Clamp(gap*218,0,18);
+            spine.rotation=Quaternion.AngleAxis(turn*.6f,root.up)*spine.rotation;
+            chest.rotation=Quaternion.AngleAxis(turn*.4f,root.up)*chest.rotation;
+            neck.rotation=Quaternion.AngleAxis(-turn*.4f,root.up)*neck.rotation;
+            head.rotation=Quaternion.AngleAxis(-turn*.6f,root.up)*head.rotation;
+        }
+        internal float Cradle=>Stack.IsFirearm(held) && !Stack.IsCutlass(held)
+            ? (1-contact.Weight)*Ramp(.098f,.23f,shot) : 0;
         internal void Lean(Vector3 centre,Vector3 missing)
         {
             // Turn from the waist, allowing the shoulder to travel without

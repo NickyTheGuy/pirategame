@@ -16,7 +16,9 @@ namespace PirateGame.Shipwright
     {
         internal const int Turn=71,TurnL=72,SideL=73,Lower=74,Down=75,Retreat=76,CircleL=77;
         internal const int DodgeL=78,DodgeB=79;
-        static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L","15L","15B"};
+        internal const int FlinchL=80,WoundL=81,PlankL=82;
+        static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L","15L","15B","31L","33L","42L"};
+        static byte[][] contacts;
         static AnimationClip[] clips;
         static bool read;
         internal static bool Available
@@ -41,12 +43,41 @@ namespace PirateGame.Shipwright
                     all[i]=clip;
                     ++count;
                 }
+                if(paths.Contains("assets/timing.csv"))
+                    ReadPlants(bundle.LoadAsset<TextAsset>("assets/timing.csv"),all);
                 bundle.Unload(false);
                 if(!all[1] || !all[2]) return false;
                 clips=all;
                 Debug.Log($"PG-Test voyage loaded {count} Generic clips on PirateMaster 02U.");
                 return true;
             }
+        }
+
+        // The measured flat frames are exported with the clips. A table for
+        // a different take or a truncated import is never used for this rig.
+        static void ReadPlants(TextAsset table,AnimationClip[] all)
+        {
+            if(!table) return;
+            contacts=new byte[all.Length][];
+            var byName=new Dictionary<string,int>(System.StringComparer.OrdinalIgnoreCase);
+            for(int i=1;i<all.Length;i++) if(all[i])
+                byName["V"+(i<=70 ? i.ToString("00") : variants[i-71])]=i;
+            var list=new Dictionary<int,List<byte>>();
+            using var reader=new StringReader(table.text);
+            reader.ReadLine();
+            while(reader.ReadLine() is string line)
+            {
+                var row=line.Split(',');
+                if(row.Length!=13 || !byName.TryGetValue(row[0],out int id) ||
+                    !int.TryParse(row[1],out int frame)) continue;
+                if(!list.TryGetValue(id,out var keys)) list[id]=keys=new List<byte>();
+                if(keys.Count!=frame) continue;
+                keys.Add((byte)((row[5]=="1" ? 2 : 0)+(row[6]=="1" ? 1 : 0)));
+            }
+            foreach(var entry in list)
+                if(entry.Value.Count==Mathf.RoundToInt(all[entry.Key].length*30)+1)
+                    contacts[entry.Key]=entry.Value.ToArray();
+            Debug.Log("PG-Test voyage read boot timings for "+contacts.Count(x=>x!=null)+" clips");
         }
 
         PirateModel model;
@@ -173,6 +204,8 @@ namespace PirateGame.Shipwright
         {
             requested=Time.frameCount;
             serial++;
+            floorClip=0;
+            BedFit=0;
             action=state; clock=time; dt=Mathf.Clamp(seconds,0,.16f);
             age=Mathf.Max(0,since);
             duck=Mathf.Clamp01(lowered/DeckLayout.CrouchDrop);
@@ -238,7 +271,16 @@ namespace PirateGame.Shipwright
                     if(lower[i]) joints[i].localRotation=striding[i];
             }
             else Sample(id,Progress);
-            Detail();
+            if(OnDeck)
+            {
+                var fall=Quaternion.AngleAxis(floorYaw,root.up);
+                hips.SetPositionAndRotation(root.position+fall*(hips.position-root.position),fall*hips.rotation);
+            }
+            else
+            {
+                Detail();
+                Reactions();
+            }
             if(mix<1)
             {
                 mix=Mathf.Min(1,mix+dt/blendSeconds);
@@ -247,7 +289,8 @@ namespace PirateGame.Shipwright
                 for(int i=0;i<joints.Length;i++)
                     joints[i].localRotation=Quaternion.Slerp(source[i],joints[i].localRotation,t);
             }
-            CorrectFeet();
+            if(OnDeck) { Plants=0; sink=Stretch=Drift=0; }
+            else CorrectFeet();
             return true;
         }
 
@@ -256,6 +299,10 @@ namespace PirateGame.Shipwright
             6 or 11 or Turn or TurnL or 10 or Down=>.074f,
             18 or 19 or 20 or 21 or 23 or 24 or 25 or 26 or 27 or 28=>.071f,
             31 or 32 or 33 or 34=>.059f,
+            FlinchL or WoundL=>.059f,
+            35 or 36=>.085f,
+            38 or 39=>.154f,
+            67 or 70=>.115f,
             1=>.19f,
             2 or 3 or 4 or 5 or 7 or SideL or 8=>.115f,
             _=>.095f
@@ -265,7 +312,11 @@ namespace PirateGame.Shipwright
         {
             stride=0;
             u=0;
-            if(health.Disabled || impact.sqrMagnitude>.00001f || noise.Active) return 0;
+            int response=Response(out u);
+            if(response>0) return response;
+            if(health.Disabled) return 0;
+            int station=Station(out u);
+            if(station>0) return station;
             int weapon=Combat(out u);
             if(weapon>0 && clips[weapon]) return weapon;
             layer=0;

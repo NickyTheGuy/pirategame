@@ -145,6 +145,7 @@ namespace PirateGame.Shipwright
             float blend=Ease(t,0,.085f);
             Root.localPosition=Vector3.Lerp(startFeet,feet,blend);
             Root.localRotation=Quaternion.Slerp(startHeading,heading,blend);
+            if(pirate && pirate.Motion) pirate.Motion.Fall(health,prone,t,fallYaw);
             Collapse(t);
             if(blend<1)
             {

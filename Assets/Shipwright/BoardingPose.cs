@@ -181,6 +181,12 @@ namespace PirateGame.Shipwright
             Hold(1,hand,palm,close-open,weight,rackGrip:racked);
             var feed=new Vector3(-.10f-.17f*draw,1.01f+.28f*draw-.23f*drive,.42f+.15f*draw-.38f*drive);
             Hold(-1,feed,Quaternion.Euler(-63,0,32),.92f*(grab-drive),weight,.88f);
+            if(pirate && pirate.Motion)
+            {
+                pirate.Motion.Wrap(true,CastingHand,CastingAngle*Vector3.forward,Root.up,
+                    weight*(1-Ease(age,Boarding.Windup,Boarding.Windup+.124f)),1-close+open);
+                pirate.Motion.Wrap(false,ThrowHand,ThrowHand-CastingHand,-Root.up,grab-drive,.13f);
+            }
         }
 
         void HeaveChain(float age)
@@ -198,6 +204,13 @@ namespace PirateGame.Shipwright
                 Ease(age,0,.23f),enter,1-.34f*relax,chain:true);
             Hold(-1,new Vector3(-.047f,high,reach+.03f),link*Quaternion.Euler(0,0,48),
                 Ease(age,.046f,.28f),enter,1-.24f*relax,chain:true);
+            if(pirate && pirate.Motion)
+            {
+                var along=ThrowHand-CastingHand;
+                float cycle=Mathf.Sin(2.8f*Mathf.Max(0,age-.28f));
+                pirate.Motion.Wrap(true,CastingHand,along,Root.up,enter,.48f*relax*Mathf.Max(0,cycle));
+                pirate.Motion.Wrap(false,ThrowHand,along,Root.up,enter,.48f*relax*Mathf.Max(0,-cycle));
+            }
         }
 
         void CarryPlank(float age)
@@ -218,6 +231,12 @@ namespace PirateGame.Shipwright
                     Quaternion.Euler(-78+38*lift.Grip,0,0)*Quaternion.Euler(0,-90*side,0);
                 float offer=Ease(age,.08f,.4f)*(1-lift.LetGo);
                 Hold(side,target,palm,Mathf.Lerp(.3f*offer,1,lift.Hold),reach,rail:true);
+                if(pirate && pirate.Motion)
+                {
+                    var bar=Root.rotation*(Quaternion.AngleAxis(outward*lift.Tilt,Vector3.forward)*Vector3.right);
+                    pirate.Motion.Wrap(side>0,Root.position+Root.rotation*target,bar*side,
+                        Root.forward-Root.up*.67f,reach,1-lift.Hold);
+                }
             }
         }
 

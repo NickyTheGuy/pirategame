@@ -366,6 +366,12 @@ namespace PirateGame.Shipwright
                         progress>=.607f && progress<=.778f || progress>=.966f :
                         progress<=.22f || progress>=.438f && progress<=.566f || progress>=.723f;
                 else if(id==11) down=progress>=.754f;
+                if(!onLadder && contacts?[id] is byte[] timing)
+                {
+                    float frame=progress*(timing.Length-1);
+                    int i=Mathf.Clamp(Mathf.FloorToInt(frame),0,timing.Length-1);
+                    down=(timing[i]&timing[Mathf.Min(i+1,timing.Length-1)]&flag)!=0;
+                }
                 if(mix<.8f || flight) down=false;
                 if(!stairs && !flight)
                 {

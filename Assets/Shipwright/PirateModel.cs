@@ -879,7 +879,10 @@ namespace PirateGame.Shipwright
         {
             Lowered=lowered;
             if(pirate && pirate.Motion)
+            {
                 pirate.Motion.Prepare(action,time,dt,time-actionStart,lowered,impact,alert,meleeFlinch);
+                pirate.Motion.SetGun(load);
+            }
             if(gettingUp>0) pelvis.Turn(0);
             if(bottle!=null)
             {
