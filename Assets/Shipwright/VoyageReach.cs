@@ -4,6 +4,8 @@ namespace PirateGame.Shipwright
 {
     internal sealed partial class PirateModel
     {
+        internal Transform ButtHeel=>stockEnd;
+        internal Transform ButtPoint=>edgeTip;
         int heelFrame=-10;
         float heelAge;
         Vector3 heelLead;
@@ -48,6 +50,47 @@ namespace PirateGame.Shipwright
     {
         // Both constraints are in the same space as the final animated
         // shoulders. Keep the hand targets on the physical prop.
+        int heelSettleAt=-5;
+        float heelSettle;
+
+        // If a flinch withdraws the shoulder during an unguarded heel
+        // strike, turn the whole gun around the actual point of contact.
+        // The two palms stay fixed on the wood. Ease the correction out
+        // over the release so the returning tip cannot flick backwards.
+        void EaseHeel(Transform rifle)
+        {
+            if(!rifle || !sleeves[0].active || !Motion.InterruptedButt) return;
+            var right=sleeves[0];
+            var left=sleeves[1];
+            var heel=Motion.ButtAnchor;
+            var toHand=right.target-heel;
+            var toArm=right.upper.position-heel;
+            float span=right.Span-.0065f;
+            float product=toHand.magnitude*toArm.magnitude;
+            if(product<.001f || span<=0) return;
+            float cosine=(toHand.sqrMagnitude+toArm.sqrMagnitude-span*span)/(2*product);
+            float allowance=Mathf.Acos(Mathf.Clamp(cosine,-1,1))*Mathf.Rad2Deg;
+            float angle=Vector3.Angle(toHand,toArm)-allowance;
+            if(heelSettleAt==Time.frameCount-1)
+                angle=Mathf.Max(angle,heelSettle-120*Time.deltaTime);
+            if(angle<.01f) return;
+            var axis=Vector3.Cross(toHand,toArm);
+            if(axis.sqrMagnitude<.000001f) return;
+            angle=Mathf.Min(angle,9);
+            var turn=Quaternion.AngleAxis(angle,axis);
+            var support=heel+turn*(left.target-heel);
+            if(Vector3.Distance(support,left.upper.position)>left.Span-.0065f ||
+                !Motion.ClearHeel(heel,turn)) return;
+            rifle.SetPositionAndRotation(heel+turn*(rifle.position-heel),turn*rifle.rotation);
+            foreach(var arm in sleeves)
+            {
+                arm.target=heel+turn*(arm.target-heel);
+                arm.hold.turn=turn*arm.hold.turn;
+            }
+            heelSettle=angle;
+            heelSettleAt=Time.frameCount;
+        }
+
         void CounterReach()
         {
             if(!sleeves[0].active && !sleeves[1].active) return;
@@ -209,7 +252,7 @@ namespace PirateGame.Shipwright
                 return count>0 ? centre/count : Vector3.zero;
             }
             Vector3 missing=Needed();
-            if(missing.sqrMagnitude<.000001f) { FitForeEnd(); return; }
+            if(missing.sqrMagnitude<.000001f) { FitForeEnd(); EaseHeel(rifle); return; }
             var centre=.5f*(sleeves[0].upper.position+sleeves[1].upper.position);
             Motion.Lean(centre,missing);
             Motion.WeightShift(Needed());
@@ -237,11 +280,34 @@ namespace PirateGame.Shipwright
                 Slide();
             }
             FitForeEnd();
+            EaseHeel(rifle);
         }
     }
 
     internal sealed partial class VoyageMotion
     {
+        internal bool InterruptedButt=>!Observer && action==TaskAtSea.ButtStrike &&
+            Id is (31 or FlinchL) && model.Kit && model.ButtHeel && model.ButtPoint &&
+            !(contact.Fresh && contact.Defending) && StockBlow>.22f;
+        internal Vector3 ButtAnchor=>model.ButtHeel.position;
+        internal bool ClearHeel(Vector3 pivot,Quaternion turn)
+        {
+            if(guardedAt!=Time.frameCount) return false;
+            var line=model.ButtPoint.position-pivot;
+            float inverse=1/Mathf.Max(.001f,line.sqrMagnitude);
+            var next=turn*line;
+            foreach(var body in limits)
+            {
+                var to=body.centre-pivot;
+                float u=Vector3.Dot(to,next)*inverse;
+                if(u<.1f) continue;
+                float gap=(next*Mathf.Min(1,u)-to).magnitude;
+                if(gap>=body.radius+.014f) continue;
+                float old=(line*Mathf.Clamp01(Vector3.Dot(to,line)*inverse)-to).magnitude;
+                if(gap<old-.003f) return false;
+            }
+            return true;
+        }
         internal float StockBlow
         {
             get
