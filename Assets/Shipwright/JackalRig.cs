@@ -742,7 +742,7 @@ namespace PirateGame.Shipwright
             Gear.Pose(free && (authored ? Motion.FreeCarry : Gait.Active),clothes.Worn.ContainsKey("Coat"),
                 authored ? Motion.Crouch : Gait.Crouch,sling && sling.Capacity>0,
                 MovingPistol ? 1-transfer : -1,authored && (Motion.TakingBottle || Motion.BeltTransfer) && free,
-                authored && Motion.KeepStock && free,authored && Motion.TightHatch,authored && Motion.UnderLip);
+                authored && Motion.KeepStock && free,authored ? Motion.TightHatch : 0,authored && Motion.UnderLip);
             if(MovingPistol)
             {
                 FitPistol();

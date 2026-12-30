@@ -9,7 +9,7 @@ namespace PirateGame.Shipwright
         float surface;
         bool supported,plank,ladder;
         float tread,rungWeight;
-        internal bool TightHatch {get; private set;}
+        internal float TightHatch {get; private set;}
         internal bool UnderLip {get; private set;}
         Vector3 previousFeet,direction=Vector3.forward,gravity;
         float bearing,yawRate,pivot,turnWait;
@@ -85,10 +85,19 @@ namespace PirateGame.Shipwright
             // Raise the musket before the opening, then bring it back
             // to port under the low ceiling. On the return, swing it up
             // only when facing into the open well.
-            TightHatch=jackal && support==0 && Mathf.Abs(feet.x)<.735f &&
-                (feet.y>-1.61f && feet.z>1.53f && feet.z<4.09f ||
-                feet.y<=-1.61f && feet.z>.934f && feet.z<2.22f && (inv*root.forward).z>.77f);
-            UnderLip=jackal && feet.y<-1.55f && (inv*root.forward).z<0;
+            float heading=(inv*root.forward).z;
+            UnderLip=jackal && feet.y<-1.55f && heading<0;
+            TightHatch=0;
+            if(jackal && support==0 && Mathf.Abs(feet.x)<.735f)
+            {
+                // Let height drive the outward sweep. A sailor who stops on
+                // the last two treads must not finish the arc into the deck.
+                if(heading<0 && feet.z>1.53f && feet.z<4.09f)
+                    TightHatch=Mathf.InverseLerp(-2.14f,-1.744f,feet.y);
+                else if(feet.y>-1.61f && feet.z>1.53f && feet.z<4.09f ||
+                    feet.y<=-1.61f && feet.z>.934f && feet.z<2.22f && heading>.77f)
+                    TightHatch=1;
+            }
             if(ladder)
             {
                 tread=feet.y< -2.025f ? Mathf.InverseLerp(DeckLayout.Hold,-2.025f,feet.y) :

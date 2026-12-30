@@ -104,7 +104,7 @@ namespace PirateGame.Shipwright
 
         // Keep the sword behind the thigh when the knee comes up. The pistol
         // rides on the opposite hip, clear of the lowest bandolier case.
-        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1,bool pocket=false,bool struck=false,bool narrow=false,bool below=false)
+        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1,bool pocket=false,bool struck=false,float narrow=0,bool below=false)
         {
             var belt=hips.rotation*beltBind;
             float width=coat ? .254f : .219f;
@@ -134,7 +134,7 @@ namespace PirateGame.Shipwright
             float goal=brace ? .562f : AtRest ? 1 : 0;
             float speed=brace ? 1.29f : AtRest ? 1.72f : 2.8f;
             carry=transfer>=0 ? transfer : carry<0 ? goal : Mathf.MoveTowards(carry,goal,Time.deltaTime*speed);
-            stair=Mathf.MoveTowards(stair,narrow && AtRest && !brace ? 1 : 0,Time.deltaTime*(AtRest ? 2.62f : 4.25f));
+            stair=Mathf.MoveTowards(stair,AtRest && !brace ? narrow : 0,Time.deltaTime*(AtRest ? 2.62f : 4.25f));
             bool strapped=carry<.15f;
             if(sling.gameObject.activeSelf!=strapped) sling.gameObject.SetActive(strapped);
             var across=chest.rotation*strapBind;
