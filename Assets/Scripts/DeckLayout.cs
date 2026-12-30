@@ -161,7 +161,23 @@ namespace PirateGame
                     if(along!=nextAlong && Mathf.Abs(feet.z-Crossing.Plank(along).z)<=Boarding.HalfWidth)
                         delta.z=Crossing.Plank(nextAlong).z-Crossing.Plank(along).z;
                 }
-                if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
+                if(grounded && !riding && Mathf.Abs(feet.x)<HalfWidth && delta.z!=0)
+                {
+                    // Nine treads in just 1.39 m. Keep the climb tied to the
+                    // same physical feet on host and client. Ease into the
+                    // first step from either deck and preserve small inputs.
+                    bool climbing=stairs && feet.z>=Foot;
+                    float lip=climbing ? 0 :
+                        feet.y==Hold && delta.z>0 && feet.z<Foot ? Foot-feet.z :
+                        feet.y>=0 && delta.z<0 && feet.z>=Rim ? feet.z-Rim : 1;
+                    if(lip<.31f)
+                    {
+                        float cap=dt*(.545f+.045f*Mathf.Abs(direction.z*speed));
+                        float advance=delta.z-impulse.z;
+                        float step=Mathf.Clamp(advance*.52f,-cap,cap)+impulse.z*.52f;
+                        delta.z=Mathf.Lerp(step,delta.z,Mathf.SmoothStep(0,1,lip/.31f));
+                    }
+                }
                 if (delta.x != 0 && CanMove(feet,feet.x+delta.x,feet.z,empty) &&
                     Blocked?.Invoke(feet,feet+Vector3.right*delta.x) != true) feet.x += delta.x;
                 float next = feet.z + delta.z;

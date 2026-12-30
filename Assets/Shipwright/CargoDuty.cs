@@ -757,7 +757,16 @@ namespace PirateGame
                 BlockedDelivery(i,box);
                 return;
             }
-            if(WalkTo(i,target,dt*(box==null ? 1 : .79f),sprint)) return;
+            float pace=box==null ? 1 : .79f;
+            if(OnJackal && trip.Goal is Stop.Stair or Stop.Rim && Mathf.Abs(p.Feet.y-target.y)>.012f)
+            {
+                // This route advances in 3D instead of using DeckLayout.Step.
+                // Account for the steep climb and the extra handhold needed
+                // for a load. Only the span between the two lips slows down.
+                pace=(box==null ? 1.424f : 1.176f)/3.35f;
+                sprint=false;
+            }
+            if(WalkTo(i,target,dt*pace,sprint)) return;
             if(trip.Goal==Stop.Prize)
             {
                 box=cargo.Find(trip.Prize);
