@@ -315,6 +315,18 @@ namespace PirateGame
             bool hold=HoldEntry(out var lead,out bool alive);
             bool pressing=Watch.Poses[slot].Health.HP>35;
             float leash=pressing ? 6.5f : 4.5f;
+            // When the captain stays home, keep one shoulder of each
+            // landed pair at the plank. Let the healthier partner press
+            // a nearby defender without chasing them around the ship.
+            bool scout=false;
+            if(hold && gangways!=null && pressing && other!=slot && advance[other]>=1 &&
+                fight.Clock>7.4f+.33f*(slot%5) && !Watch.Poses[other].Health.Disabled)
+            {
+                int hp=Watch.Poses[slot].Health.HP;
+                int cover=Watch.Poses[other].Health.HP;
+                scout=hp>cover || hp==cover && slot<other;
+            }
+            var entry=gangways?.Entry(fight,PathFor(slot)) ?? fight.Entry;
             float cost=float.PositiveInfinity;
             for(int j=0;j<guards.Length;j++)
             {
@@ -322,7 +334,11 @@ namespace PirateGame
                 if(guard.Health.Dead) continue;
                 if(fight.Plan!=null && Mathf.Abs(guard.Feet.y-here.y)>1.3f) continue;
                 float score=Vector3.Distance(guard.Feet,here);
-                if(hold && (guard.Feet-(gangways?.Entry(fight,PathFor(slot)) ?? fight.Entry)).sqrMagnitude>2.55f*2.55f && score>1.45f) continue;
+                if(hold && score>1.45f)
+                {
+                    float fromEntry=(guard.Feet-entry).sqrMagnitude;
+                    if(fromEntry>2.55f*2.55f && (!scout || score>4.65f || fromEntry>6.2f*6.2f)) continue;
+                }
                 if(!hold && alive && (guard.Feet-lead).sqrMagnitude>leash*leash && score>1.6f) continue;
                 // Pounce on an exposed loader, but do not run past a blade
                 // already in reach or abandon the landing before the captain.
@@ -434,7 +450,11 @@ namespace PirateGame
                 var guard=Range.Watch[fight.Ship][j];
                 float left=thrusting.Contact-now;
                 if(thrusting.Target!=CrewWatch.Id(slot) || left>.34f || guard.Health.Disabled) continue;
-                hand.Facing=Bearing(crossing.Here(guard.Feet)-hand.Feet);
+                // A second attacker can arrive at the end of a committed
+                // follow-through. Turn into the guard rather than crediting
+                // an instant block through the back of the defender.
+                float threat=Bearing(crossing.Here(guard.Feet)-hand.Feet);
+                hand.Facing=Mathf.MoveTowardsAngle(hand.Facing,threat,dt*405);
                 if(foot.Evading && TakeStep(ref foot,ref hand.Feet,ref hand.Action,slot,now,dt,false)) return true;
                 if(!GuardConnects(guard.Action,thrusting.Direction,hand.Feet-crossing.Here(guard.Feet))) continue;
                 if(left>.14f && now>=foot.DodgeAgain && (now<braceAgain[slot] || (foot.Blows+slot+foot.Steps)%3!=0) &&

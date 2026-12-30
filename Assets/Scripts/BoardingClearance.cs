@@ -246,6 +246,25 @@ namespace PirateGame
             return false;
         }
 
+        // Approved B cut, sampled from the 02U grip in deck metres.
+        // Seven wind-up samples include key 19. The other five follow
+        // the descending edge in 48 ms steps. The server can reserve the
+        // correct shoulder and follow-through without loading a client rig.
+        static readonly (Vector3 heel, Vector3 tip)[] cutPath={
+            (new Vector3(.111f,1.148f,.401f),new Vector3(.078f,1.690f,.750f)),
+            (new Vector3(.255f,1.354f,.273f),new Vector3(.335f,1.985f,.386f)),
+            (new Vector3(.348f,1.495f,.181f),new Vector3(.343f,2.137f,.110f)),
+            (new Vector3(.336f,1.529f,.191f),new Vector3(.166f,2.132f,.036f)),
+            (new Vector3(.325f,1.515f,.358f),new Vector3(.153f,2.112f,.180f)),
+            (new Vector3(.230f,1.401f,.748f),new Vector3(.346f,2.022f,.871f)),
+            (new Vector3(-.036f,1.163f,.903f),new Vector3(.059f,1.558f,1.405f)),
+            (new Vector3(-.199f,.914f,.766f),new Vector3(-.243f,.858f,1.407f)),
+            (new Vector3(-.179f,.889f,.642f),new Vector3(-.252f,.731f,1.264f)),
+            (new Vector3(-.106f,.921f,.557f),new Vector3(-.105f,.881f,1.201f)),
+            (new Vector3(.042f,1.027f,.488f),new Vector3(.080f,1.348f,1.047f)),
+            (new Vector3(.072f,1.111f,.442f),new Vector3(.020f,1.621f,.836f))
+        };
+
         // Use the measured service steel and the action clock, including
         // the portion of the recovery where the edge still crosses a flank.
         bool StrokeClear(int slot,bool guard,Vector3 here,Vector3 target,TaskAtSea task,int take)
@@ -308,6 +327,12 @@ namespace PirateGame
                 var weapon=turn*angle;
                 var start=blade ? hand : hand-weapon*Vector3.forward*.36f;
                 var tip=hand+weapon*end;
+                if(task==TaskAtSea.Slash && (!guard ||
+                    Range.Watch[fight.Ship][slot].Role!=PatrolRange.WatchRole.Shipwright))
+                {
+                    start=here+turn*cutPath[n].heel;
+                    tip=here+turn*cutPath[n].tip;
+                }
                 if(SweepsAlly(slot,guard,start,tip) || TimberInWay(start,tip) ||
                     n>0 && (SweepsAlly(slot,guard,prior,tip) || TimberInWay(prior,tip))) return false;
                 if(room!=null)

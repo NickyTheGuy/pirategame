@@ -150,7 +150,9 @@ namespace PirateGame
             var delta=offset-turnedBase;
             var correction=delta-turnedEdge*Mathf.Clamp01(Vector3.Dot(delta,turnedEdge)*inv);
             float retreat=Mathf.Clamp(-Vector3.Dot(grip.forward,correction),0,.19f);
-            var shift=Vector3.ClampMagnitude(correction,(inv==0 ? .28f : .25f)+retreat);
+            // The stock heel is a point, unlike the entire length of
+            // a blade. Let the blow travel through the last palm width.
+            var shift=Vector3.ClampMagnitude(correction,(inv==0 ? .348f : .25f)+retreat);
             grip.SetPositionAndRotation(grip.position+weight*shift,
                 Quaternion.Slerp(Quaternion.identity,turn,weight)*grip.rotation);
         }

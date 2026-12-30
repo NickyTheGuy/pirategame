@@ -96,23 +96,28 @@ namespace PirateGame
             var model=GetComponent<GunView>().WatchModel(fight.Ship,slot);
             if(model==null) return at;
             var meet=model.Root.position+model.Root.up*1.45f+model.Root.forward*.45f;
-            if(source?.Pilot && source.Pilot.Posing)
-            {
-                // Use the strong of the approved cut at close measure and
-                // the middle of its edge farther out. A fixed guard target
-                // can be behind the attacking hilt on a crowded landing.
-                var local=Quaternion.Inverse(source.Root.rotation)*(model.Root.position-source.Root.position);
-                float distance=Mathf.Max(.01f,local.z);
-                float bind=Mathf.Clamp(distance-.19f,.77f,1.24f);
-                float along=Mathf.InverseLerp(.903f,1.405f,bind);
-                var point=new Vector3(Mathf.Clamp(local.x*.45f,-.20f,.20f),
-                    Mathf.Lerp(1.16f,1.555f,along),bind);
-                point.y=Mathf.Clamp(point.y,local.y+1.02f,local.y+1.45f);
-                var guard=source.Root.position+source.Root.rotation*point;
-                if(distance>.58f && distance<1.72f && (guard-meet).sqrMagnitude<.62f*.62f) meet=guard;
-            }
+            meet=BetweenBlades(source,model,meet);
             model.Contact=new BladeContact(meet,true,Melee.Hitstop,true);
             return meet;
+        }
+
+        // On either side of the fight meet the incoming diagonal first
+        // with the strong of the defending blade. The deck under either
+        // displayed figure can lead or trail the authoritative hull.
+        static Vector3 BetweenBlades(PirateModel source,PirateModel defender,Vector3 fallback)
+        {
+            if(source==null || defender==null || !source.Pilot || !source.Pilot.Posing) return fallback;
+            var root=source.Root;
+            var local=Quaternion.Inverse(root.rotation)*(defender.Root.position-root.position);
+            float distance=local.z;
+            if(distance<.61f || distance>1.80f) return fallback;
+            float bind=Mathf.Clamp(distance-.206f,.924f,1.246f);
+            float along=Mathf.InverseLerp(.903f,1.405f,bind);
+            var point=new Vector3(Mathf.Clamp(local.x*.42f,-.204f,.204f),
+                Mathf.Lerp(1.16f,1.555f,along),bind);
+            point.y=Mathf.Clamp(point.y,local.y+1.068f,local.y+1.455f);
+            var meet=root.position+root.rotation*point;
+            return (meet-fallback).sqrMagnitude<.68f*.68f ? meet : fallback;
         }
 
         void ShowCombat(CombatCue cue,Vector3 at,int attacker,ulong defender,int watchman=-1)
@@ -156,6 +161,7 @@ namespace PirateGame
                 }
             }
             if(blocked && defender==0) at=MeetGuard(at,source,watchman);
+            else if(blocked && player==null) at=BetweenBlades(source,victim,at);
             // The confirmed point is in the simulation's ship frame. The
             // displayed brig trails it slightly while the decks roll apart.
             if(!blocked && fight.Bridged && source!=null &&

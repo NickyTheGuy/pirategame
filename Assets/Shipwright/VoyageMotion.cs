@@ -181,6 +181,21 @@ namespace PirateGame.Shipwright
             graph.Evaluate(0);
         }
 
+        // A B cut and the full-body graph take turns driving the same
+        // joints. Capture the visible pose before the outgoing graph
+        // restores its bind transforms, in either direction.
+        int cutExit=-2;
+        Vector3 cutHip;
+        Quaternion cutFacing;
+        internal void FromCut()
+        {
+            cutExit=Time.frameCount;
+            cutHip=root.parent.InverseTransformPoint(hips.position);
+            cutFacing=Quaternion.Inverse(root.parent.rotation)*hips.rotation;
+            fromHips=hips.localPosition;
+            for(int i=0;i<joints.Length;i++) source[i]=joints[i].localRotation;
+        }
+
         void OnDisable() { ResetInstruments(); atWheel=false; routeLength=0; tools?.Reset(); Release(); }
         void OnDestroy(){ tools?.Dispose(); if(graph.IsValid()) graph.Destroy(); }
 
@@ -253,8 +268,20 @@ namespace PirateGame.Shipwright
             if(enter)
             {
                 blendSeconds=Transition(Id,id);
-                mix=!Active || fresh ? 1 : 0;
-                if(mix<1)
+                bool leaving=cutExit==Time.frameCount;
+                mix=leaving ? 0 : !Active || fresh ? 1 : 0;
+                if(leaving)
+                {
+                    blendSeconds=id==22 ? .114f : Mathf.Clamp(blendSeconds,.093f,.157f);
+                    var point=hips.parent.InverseTransformPoint(root.parent.TransformPoint(cutHip));
+                    if((point-fromHips).sqrMagnitude<.86f*.86f)
+                    {
+                        fromHips=point;
+                        source[System.Array.IndexOf(joints,hips)]=
+                            Quaternion.Inverse(hips.parent.rotation)*root.parent.rotation*cutFacing;
+                    }
+                }
+                if(mix<1 && !leaving)
                 {
                     fromHips=hips.localPosition;
                     for(int i=0;i<joints.Length;i++) source[i]=joints[i].localRotation;

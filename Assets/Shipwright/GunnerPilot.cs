@@ -33,22 +33,32 @@ namespace PirateGame.Shipwright
             // Hires have a real belt slot and may have lost their weapon.
             bool eligible=Stack.IsCutlass(weapon) && !falling && gettingUp<=0 &&
                 !target.Health.Disabled && !target.Health.Staggered &&
+                // Noise can turn a head, but only a direct wound interrupts a
+                // committed cut. Never switch to the alternate stroke midway.
                 (!target.Reaction.Active || target.Action==TaskAtSea.Slash &&
-                    target.Reaction.Cause is CrewReaction.Sound.Incoming or CrewReaction.Sound.Splinters) &&
+                    target.Reaction.Cause is not (CrewReaction.Sound.Wounded or CrewReaction.Sound.SplinterFlinch)) &&
                 (target.Action==TaskAtSea.Slash || target.Health.Flinch==Vector3.zero) &&
                 (closing || target.Action is TaskAtSea.Fence or TaskAtSea.Slash) &&
                 (uniform ? uniform.Current?.melee?.StartsWith("Cutlass-",System.StringComparison.Ordinal)==true :
                     pirate.Gear.Blade && !pirate.Gear.LostGrip);
             if(!eligible || !GunnerPilot.Available)
             {
-                if(Pilot && Pilot.Posing) Pilot.Release();
+                if(Pilot && Pilot.Posing)
+                {
+                    if(!reset && !target.Health.Dead && pirate.Motion) pirate.Motion.FromCut();
+                    Pilot.Release();
+                }
                 return false;
             }
-            if(pirate.Motion && pirate.Motion.Active) pirate.Motion.Release();
             if(!Pilot)
             {
                 Pilot=pirate.gameObject.AddComponent<GunnerPilot>();
                 Pilot.Bind(this);
+            }
+            if(pirate.Motion && pirate.Motion.Active)
+            {
+                if(!reset) Pilot.FromBody();
+                pirate.Motion.Release();
             }
             if(!uniform)
             {
@@ -211,6 +221,23 @@ namespace PirateGame.Shipwright
             return Mathf.Min(46,step);
         }
 
+        int bodyExit=-2;
+        Vector3 arrival;
+        Quaternion arrivalTurn;
+        float blendRate=10;
+        internal void FromBody()
+        {
+            bodyExit=Time.frameCount;
+            // The normal chase pose trails the server post. Preserve its
+            // position on this deck, not just its local bone rotations,
+            // through the instant we switch to the tightly timed cut.
+            var parent=owner.Root.parent;
+            arrival=parent.InverseTransformPoint(pelvis.position);
+            arrivalTurn=Quaternion.Inverse(parent.rotation)*pelvis.rotation;
+            priorHips=pelvis.localPosition;
+            for(int i=0;i<bones.Length;i++) previous[i]=bones[i].localRotation;
+        }
+
         internal void Sample(in WatchPose p,float time,float dt,bool reset,float hit,
             Transform blade,Transform heel,Transform tip,in Pose deck)
         {
@@ -253,8 +280,24 @@ namespace PirateGame.Shipwright
                     current==Cut && frame>=34 && next==Cut || current==Exit && frame>=11 && next==Cut ||
                     current==Cut && Mathf.Abs(frame-10)<2 && next==Exit;
                 blend=matched ? 1 : 0;
-                priorHips=pelvis.localPosition;
-                for(int i=0;i<bones.Length;i++) previous[i]=bones[i].localRotation;
+                bool entering=bodyExit==Time.frameCount;
+                blendRate=entering ? 7.45f : 10;
+                if(entering)
+                {
+                    var parent=owner.Root.parent;
+                    var point=pelvis.parent.InverseTransformPoint(parent.TransformPoint(arrival));
+                    if((point-priorHips).sqrMagnitude<.86f*.86f)
+                    {
+                        priorHips=point;
+                        previous[System.Array.IndexOf(bones,pelvis)]=
+                            Quaternion.Inverse(pelvis.parent.rotation)*parent.rotation*arrivalTurn;
+                    }
+                }
+                else
+                {
+                    priorHips=pelvis.localPosition;
+                    for(int i=0;i<bones.Length;i++) previous[i]=bones[i].localRotation;
+                }
                 for(int i=0;i<takes.Length;i++) mixer.SetInputWeight(i,i==next ? 1 : 0);
                 Plants=0;
             }
@@ -275,7 +318,7 @@ namespace PirateGame.Shipwright
                 float w=Window(key,21,26,29,35);
                 upper.rotation=Quaternion.AngleAxis(8*w,owner.Root.up)*Quaternion.AngleAxis(-6*w,owner.Root.right)*upper.rotation;
             }
-            blend=Mathf.MoveTowards(blend,1,dt*10);
+            blend=Mathf.MoveTowards(blend,1,dt*blendRate);
             if(blend<1)
             {
                 float mix=Mathf.SmoothStep(0,1,blend);
@@ -321,12 +364,12 @@ namespace PirateGame.Shipwright
             }
             bool contact=owner.Contact.Fresh && !owner.Contact.Defending;
             float weight=Mathf.SmoothStep(1,0,Mathf.InverseLerp(19,23,key));
-            if(contact) elbowOffset=Toward(elbow,4);
+            if(contact) elbowOffset=Toward(elbow,5.8f);
             elbow.localRotation*=Quaternion.Slerp(Quaternion.identity,elbowOffset,weight);
             if(contact)
             {
                 Seat();
-                handOffset=Toward(wrist,9);
+                handOffset=Toward(wrist,10.5f);
             }
             wrist.localRotation*=Quaternion.Slerp(Quaternion.identity,handOffset,weight);
             // A target on the other rolling deck can sit outside the wrist
@@ -334,7 +377,7 @@ namespace PirateGame.Shipwright
             if(contact)
             {
                 Seat();
-                upperOffset=Toward(upper,7);
+                upperOffset=Toward(upper,9);
             }
             upper.localRotation*=Quaternion.Slerp(Quaternion.identity,upperOffset,weight);
             Seat();
