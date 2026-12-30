@@ -68,8 +68,14 @@ namespace PirateGame
             turn=Quaternion.Euler(42*lift,0,0)*turn;
             if(firstPerson)
             {
-                root.localPosition=point;
-                root.localRotation=turn;
+                // Clear the scabbard with a short pull across the belt. The
+                // wrist gets ahead of the point before settling into guard.
+                float pull=4*lift*(1-lift);
+                root.localPosition=point+new Vector3(-.13f*lift-.049f*pull,
+                    -.135f*lift+.031f*pull,-.086f*lift);
+                root.localRotation=Quaternion.Euler(8*pull,-18*lift,-23*lift+9*pull)*turn;
+                Carry((1-lift)*(1-active)*(1-brace)*(1-.65f*guardWeight));
+                Flinch(reaction);
             }
             else
             {
@@ -123,6 +129,7 @@ namespace PirateGame
             // Squeeze through contact, then let the outer fingers give
             // slightly as the point returns. The thumb and index stay put.
             float pressure=Mathf.Max(brace,active*Ease(sweep,0,.43f)*(1-Ease(sweep,.72f,1)));
+            if(firstPerson) pressure=Mathf.Max(pressure,.25f*guardWeight+.75f*Contact.Pressure);
             bend.SetVector("_Pivot",root.TransformPoint(.03f,-.017f,0));
             bend.SetVector("_Pull",Rotation(Quaternion.AngleAxis(4*(1-pressure),root.forward)));
             bend.SetVector("_Wrist",new Vector4(wrist.x,wrist.y,wrist.z,1));

@@ -182,6 +182,9 @@ namespace PirateGame
                 Verify(!Bag[keys[2]].Spent && Bag[FreePack].Count==1 && Chest[Chest.Armory].Count==balls-1,"ammo untouched");
                 Equip(keys[2]);
                 yield return null;
+                Verify(!WeaponDrawn && (!view || !me.Display.Visible || me.Display.Stowing || me.Display.Resting),
+                    "stowing a spare clears its slot immediately");
+                yield return new WaitForSeconds(.24f);
                 Verify(!view || !me.Display.Visible || me.Display.Resting && Stack.IsMusket(me.Display.Shown),"holster");
                 Leave();
                 Verify(Equipped==-1 && crew.Count==0 && !Playing,"pistol voyage reset");

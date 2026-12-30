@@ -29,7 +29,7 @@ namespace PirateGame
         internal PG.Enemy1710.EnemyWeapon Carried=>!firstPerson && Visible && model
             ? model.GetComponent<PG.Enemy1710.EnemyWeapon>() : null;
         internal bool Resting { get; private set; }
-        float restWeight,step;
+        float restWeight;
         internal bool HandlingSound=>sound.Handling;
         internal Item Shown=>shown;
         internal MeleeImpact Impact;
@@ -59,7 +59,9 @@ namespace PirateGame
         internal Vector3 GuardPoint(bool parry) =>
             root.TransformPoint(0,0,Stack.IsMusket(shown) ? .73f : parry ? .26f : .46f);
 
-        internal void Flinch(Vector3 local)
+        // Apply the recoil of a hit before computing world-space wrist and
+        // finger shader pivots, or the cuff stays behind for one frame.
+        void Flinch(Vector3 local)
         {
             if(local==Vector3.zero) return;
             local*=1-Contact.Weight;
@@ -235,9 +237,16 @@ namespace PirateGame
         float guardWeight;
         internal void Draw(Item kind,bool spent,float remaining,float thrust,float pitch,Ocean.Frame sea,bool sight,
             bool backhand=false,bool secondPair=false,bool guarding=false,bool stock=false,
-            bool resting=false,float movement=0)
+            bool resting=false)
         {
             sweeping=false;
+            Stowing=Lowering(kind,resting);
+            if(Stowing)
+            {
+                kind=shown;
+                resting=sight=guarding=stock=false;
+                thrust=remaining=0;
+            }
             Resting=resting;
             if(!firstPerson) sailor.Wardrobe.PistolPose(kind,root,remaining>0,Visible && kind!=shown);
             if(kind==Item.Empty)
@@ -275,9 +284,11 @@ namespace PirateGame
             float recoil=age-GunEffects.FlashAt;
             var kick=thrust>0 || guarding ? default : new PowderKick(age,longArm);
             float settle=.003f*Mathf.Sin(sea.Time*2.1f);
-            draw=Mathf.MoveTowards(draw,1,Time.deltaTime*5);
+            if(!Stowing) draw=Mathf.MoveTowards(draw,1,Time.deltaTime*5);
             if(!firstPerson && sailor.Wardrobe.MovingPistol) draw=1;
             float lift=Mathf.SmoothStep(1,0,draw);
+            if(firstPerson && thrust>0)
+                lift*=1-Ease((longArm ? DeckSession.ThrustSeconds : DeckSession.CutSeconds)-thrust,0,.087f);
             raised=Mathf.MoveTowards(raised,sight && !(longArm && spent) && remaining==0 && thrust==0 ? 1 : 0,Time.deltaTime*6);
             guardWeight=Mathf.MoveTowards(guardWeight,guarding ? 1 : 0,Time.deltaTime*(thrust>0 ? 12 : 7));
             if(Stack.IsCutlass(kind))
@@ -295,12 +306,11 @@ namespace PirateGame
                     // shot, block or thrust always owns its entire contact arc.
                     if(sight || guarding || thrust>0 || remaining>0 || kick.rise>0 && !resting) restWeight=0;
                     restWeight=Mathf.MoveTowards(restWeight,resting ? 1 : 0,Time.deltaTime*4);
-                    step+=Time.deltaTime*8*movement;
                     float mix=Mathf.SmoothStep(0,1,restWeight);
-                    var hold=new Vector3(.19f+.013f*Mathf.Sin(step),-.36f+settle+.009f*Mathf.Cos(2*step),.346f);
+                    var hold=new Vector3(.19f,-.36f+settle-.12f*lift,.346f-.08f*lift);
                     root.localPosition=Vector3.Lerp(root.localPosition,hold,mix);
                     root.localRotation=Quaternion.Slerp(root.localRotation,
-                        Quaternion.Euler(-5+1.1f*Mathf.Sin(step),-56,16+2*Mathf.Cos(step)),mix);
+                        Quaternion.Euler(-5+22*lift,-56,16),mix);
                 }
             }
             else if(firstPerson)
@@ -311,6 +321,7 @@ namespace PirateGame
                     new Vector3(.015f*kick.roll,settle-.17f*lift+.030f*kick.rise,-.060f*kick.slide);
                 root.localRotation=Quaternion.Euler(Mathf.Lerp(-7,-2,raised)+lift*42-kick.rise*18,
                     Mathf.Lerp(-19*offset,-2,raised)+2.4f*kick.roll,Mathf.Lerp(-11,0,raised)+kick.roll*7);
+                if(lift>0) Sidearm(lift);
             }
             else
             {
@@ -318,7 +329,13 @@ namespace PirateGame
                 root.localPosition=new Vector3(.31f,1.29f,0)+root.localRotation*Vector3.forward*(.54f-.065f*kick.slide);
             }
 
-            if(!firstPerson) root.localPosition-=Vector3.up*sailor.Lowered;
+            if(firstPerson)
+            {
+                float strike=thrust>0 ? Ease(DeckSession.ThrustSeconds-thrust,0,.072f)*Ease(thrust,0,.19f) : 0;
+                Carry((1-raised)*(1-strike)*(1-.63f*guardWeight)*(1-lift));
+                Flinch(reaction);
+            }
+            else root.localPosition-=Vector3.up*sailor.Lowered;
             port=fromRest && !guarding && thrust==0 && remaining==0 && age>.3f ? lift : 0;
             if(port>0)
             {

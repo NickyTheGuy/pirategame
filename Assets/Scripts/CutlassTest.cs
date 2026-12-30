@@ -145,6 +145,14 @@ namespace PirateGame
             Verify(me.Thrusts==4 && target[0].Health.HP==100,"switch cancels contact and preserves cooldown");
             Equip(2);
             yield return null;
+            Verify(!WeaponDrawn && (!view || !me.Display.Visible || me.Display.Stowing || me.Display.Resting),
+                "return to the belt frees the hands immediately");
+            Equip(2);
+            yield return null;
+            Verify(InHand==Item.Flintlock && (!view || me.Display.Visible && !me.Display.Stowing &&
+                me.Display.Shown==InHand),"draw again during a return to the belt");
+            Equip(2);
+            yield return new WaitForSeconds(.24f);
             Verify(!WeaponDrawn && (!view || !me.Display.Visible || me.Display.Resting && Stack.IsMusket(me.Display.Shown)),"holster");
             me.Pose.Feet=ChestTestPosition;
             yield return new WaitForSeconds(.27f);

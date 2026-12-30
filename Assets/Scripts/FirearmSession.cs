@@ -323,12 +323,14 @@ namespace PirateGame
             var state=player.Weapon;
             if(local)
             {
+                FollowFootfalls(player);
                 if(state.Kind!=InHand) { state.Remaining=state.Thrust=0; state.Guarding=false; }
                 state.Kind=WeaponDrawn ? InHand : Item.Empty;
                 if(WeaponDrawn) state.Spent=Bag[Equipped].Spent;
             }
             bool unavailable=HandsBusy(id,player) ||
-                local && (InventoryOpen || StationLocked && !player.Health.Staggered || Shipyard.IsOpen);
+                local && (InventoryOpen || StationLocked && !player.Health.Staggered || Shipyard.IsOpen ||
+                    WorkingByHand && state.Thrust==0 && state.Remaining==0);
             bool rest=local && !unavailable && InHand==Item.Empty && Bag!=null &&
                 Stack.IsMusket(Bag[Inventory.Rifle].Kind) && !player.Health.Disabled &&
                 (command.Buttons&(HullDamage.Repair|HullDamage.Bail|ReviveButton))==0;
@@ -345,10 +347,11 @@ namespace PirateGame
             player.Display.Impact=Melee.Hitstop ? player.Impact : default;
             player.Display.Contact=player.Contact;
             player.Display.Take=state.Take;
+            if(local) player.Display.CaptainFrame(handMotion,Melee.Reactions ? LocalFlinch(player) : default,
+                !unavailable && InHand==Item.Empty && !UsingSpyglass && !player.Health.Disabled,Equipped);
             player.Display.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
                 local && SightingFirearm && !player.Health.Disabled,state.Backhand,state.SecondPair,state.Guarding,state.Stock,
-                rest,command.Move.magnitude);
-            if(local && Melee.Reactions && state.Kind!=Item.Empty) player.Display.Flinch(LocalFlinch(player));
+                rest);
         }
     }
 }
