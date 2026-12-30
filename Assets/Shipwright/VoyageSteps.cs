@@ -47,7 +47,9 @@ namespace PirateGame.Shipwright
 
         void StepOnDeck()
         {
-            var frame=role==PirateModel.Player ? Pose.identity : new Pose(root.parent.position,root.parent.rotation);
+            // The fleet exhibition also borrows a detached sailor to bake its statues.
+            var frame=role==PirateModel.Player || !root.parent ? Pose.identity :
+                new Pose(root.parent.position,root.parent.rotation);
             if(receivedOn!=Time.frameCount)
             {
                 if(supported) fresh=true;
