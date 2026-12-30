@@ -698,9 +698,14 @@ namespace PirateGame.Gunnery
                     bool offscreen=offset.sqrMagnitude>8*8 && deckView.StillOutside(model);
                     if(offscreen) poseHz=12;
                     else if(model.Wardrobe.Hidden) poseHz=0; // First frame back in sight.
-                    if(model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
+                    bool pilot=i==0 && j==2;
+                    long before=pilot && session.gunnerTest ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                    var weapon=hand.InHand(state.Boarded);
+                    if(!(pilot && !session.GunnerBaseline && model.TryGunner(target,weapon,sea.Time,dt,returning)) &&
+                        model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,weapon,
                         hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions,poseHz,offscreen))
                         model.Wardrobe.Resolve();
+                    if(before!=0) session.GunnerTicks=System.Diagnostics.Stopwatch.GetTimestamp()-before;
                     var held=model.GunDrawn ? model.DeckGun : null;
                     if(hand.FiredAt>0 && held && !returning && sea.Time-hand.FiredAt<.5f)
                         b.reports[j]??=new RifleReport(transform,held);
