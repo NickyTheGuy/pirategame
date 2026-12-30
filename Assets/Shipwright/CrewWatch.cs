@@ -12,6 +12,7 @@ namespace PirateGame.Shipwright
         internal float Facing, Lowered;
         internal TaskAtSea Action;
         internal byte Take; // in the padding before Recruit
+        internal ushort Bucket; // remaining two bytes, normalized authoritative stroke
         internal int Recruit;
         internal CharacterHealth Health;
         internal CrewReaction Reaction;
@@ -446,6 +447,7 @@ namespace PirateGame.Shipwright
             }
             var p=pose.Feet;
             hull.Work(stores,w.Id,p.x,p.y,p.z,input,dt*(float)hand.Rate(Duty.Shipwright));
+            pose.Bucket=(ushort)Mathf.RoundToInt(hull.Stroke(w.Id)*65535);
             if(input!=0) Earn(hand,Duty.Shipwright,dt);
         }
 

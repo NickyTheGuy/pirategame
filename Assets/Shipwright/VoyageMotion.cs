@@ -179,8 +179,8 @@ namespace PirateGame.Shipwright
             graph.Evaluate(0);
         }
 
-        void OnDisable() { ResetInstruments(); atWheel=false; routeLength=0; Release(); }
-        void OnDestroy(){ if(graph.IsValid()) graph.Destroy(); }
+        void OnDisable() { ResetInstruments(); atWheel=false; routeLength=0; tools?.Reset(); Release(); }
+        void OnDestroy(){ tools?.Dispose(); if(graph.IsValid()) graph.Destroy(); }
 
         internal void Release()
         {

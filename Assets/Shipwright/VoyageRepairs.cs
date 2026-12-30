@@ -1,0 +1,191 @@
+using PirateGame.Shipwright;
+using UnityEngine;
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        // Shipmates see the same active hole, nail and bucket cycle as the
+        // worker. No animation writes to damage, supplies or water levels.
+        void ShowShipwrights()
+        {
+            if(!damage || !VoyageMotion.Available) return;
+            void Work(ulong id,PirateModel model,bool free,float stroke)
+            {
+                if(model==null || !model.Wardrobe || !model.Wardrobe.Motion) return;
+                var motion=model.Wardrobe.Motion;
+                if(!motion.CanWorkHull) return;
+                int section=-1;
+                if(free && !Hull.Lost)
+                    for(int i=0;i<Hull.Sections.Length;i++)
+                        if(Hull.Sections[i].Worker==id) { section=i; break; }
+                var seam=section<0 ? default : Hull.Sections[section];
+                var active=section>=0 && (uint)seam.RepairIndex<Hull.Cuts.Count ? Hull.Cuts[seam.RepairIndex] : null;
+                motion.Mend(damage.Fittings,active,seam.Progress,Hull.PatchSeconds,
+                    free && !Hull.Lost ? stroke : 0,Quaternion.Inverse(Sea.Rotation)*Vector3.down,
+                    !free || Hull.Lost);
+            }
+
+            foreach(var pair in crew)
+            {
+                var player=pair.Value;
+                if(pair.Key==LocalId || !player.Model) continue;
+                Work(pair.Key,player.Figure.Rig,!HandsBusy(pair.Key,player) && !player.Health.Disabled,
+                    solo ? Hull.Stroke(pair.Key) : player.BucketStroke);
+            }
+            for(int i=0;i<Watch.Poses.Length;i++)
+            {
+                ref var hand=ref Watch.Poses[i];
+                if(hand.Recruit==0) continue;
+                Work(CrewWatch.Id(i),displayHands.Body(i),!hand.Health.Disabled && hand.Aid.Seconds<=0 &&
+                    hand.Action is TaskAtSea.Bail or TaskAtSea.Repair or TaskAtSea.Walk or TaskAtSea.Ready,
+                    hand.Action==TaskAtSea.Bail ? hand.Bucket/65535f : 0);
+            }
+        }
+    }
+}
+
+namespace PirateGame.Shipwright
+{
+    internal sealed partial class VoyageMotion
+    {
+        RepairTools tools;
+        internal bool CanWorkHull=>model.HomeDeck && clips[60] && clips[61] && clips[62] && clips[63];
+
+        internal void Mend(BreachView.Kit kit,HullDamage.Hole opening,float progress,float patchSeconds,
+            float stroke,Vector3 gravity,bool interrupted)
+        {
+            if(tools==null)
+            {
+                if(opening==null && stroke<=0) return;
+                var mount=new GameObject("Repair kit").transform;
+                mount.SetParent(root,false);
+                mount.localScale=Vector3.one/root.lossyScale.x;
+                tools=new RepairTools(mount,kit);
+            }
+            if(interrupted || workStamp==serial || drawnOn==requested && Stack.IsWeapon(held))
+            {
+                if(tools.Active) tools.Reset();
+                return;
+            }
+            tools.Observe(this,model.Wardrobe,root,opening,progress,patchSeconds,stroke,gravity);
+        }
+    }
+
+    // Share the actual five-nail brace, hinged bail and free water surface
+    // with the first-person worker, using the actor's shoulders for reach.
+    internal sealed partial class RepairTools
+    {
+        internal void Observe(VoyageMotion motion,JackalRig rig,Transform worker,HullDamage.Hole hole,
+            float progress,float seconds,float stroke,Vector3 gravity)
+        {
+            int next=hole!=null && progress>0 ? 1 : stroke>0 ? 2 : 0;
+            if(next==0 && task==0) return;
+            if(next!=0)
+            {
+                if(task!=next || next==1 && cut?.Index!=hole.Index)
+                {
+                    lastStroke=lastPatch=entry=0;
+                    cut=hole;
+                    task=next;
+                }
+                entry=Mathf.Min(1,entry+Time.deltaTime/.191f);
+                release=0;
+            }
+            else
+            {
+                release=Mathf.Min(1,release+Time.deltaTime/.21f);
+                if(release>=1) { Reset(); return; }
+            }
+            timber.gameObject.SetActive(task==1);
+            mallet.gameObject.SetActive(task==1);
+            pail.gameObject.SetActive(task==2);
+            bail.gameObject.SetActive(task==2);
+            float down=1-S(entry,0,1)*(1-S(release,0,1));
+            if(task==1)
+            {
+                int before=(int)(lastPatch*5);
+                if(progress>0) lastPatch=progress;
+                else if(cut?.Patched==true || lastPatch>.968f) lastPatch=1;
+                int after=(int)(lastPatch*5);
+                ObservePatch(motion,worker,after>before ? after*.2f : lastPatch,seconds,down);
+            }
+            else
+            {
+                if(stroke>0)
+                {
+                    float t=stroke<lastStroke ? stroke : Mathf.Min(lastStroke+Time.deltaTime/HullDamage.StrokeSeconds,stroke);
+                    lastStroke=Mathf.Max(stroke-.029f,t);
+                }
+                ObservePail(motion,rig,worker,lastStroke,down,gravity);
+            }
+        }
+
+        void ObservePatch(VoyageMotion motion,Transform worker,float progress,float seconds,float down)
+        {
+            float clock=5*progress;
+            int nail=Mathf.Clamp(Mathf.CeilToInt(clock)-1,0,nails.Length-1);
+            float beat=clock-nail;
+            float seat=S(progress*seconds,0,.34f);
+            float raised=S(beat,.045f,.58f)-S(beat,.61f,1);
+            float pull=raised+.12f*4*S(beat,0,.23f)*(1-S(beat,0,.23f));
+            if(seat<1) motion.Work(60,seat);
+            else motion.Work(61,beat);
+            var origin=worker.position-worker.up*(motion.Crouch*DeckLayout.CrouchDrop);
+            var basis=worker.rotation;
+            var place=BreachView.Location(cut);
+            var seatAt=place.position+place.rotation*Vector3.forward*.066f;
+            var centre=origin+basis*new Vector3(0,1.115f,.486f);
+            var aim=Vector3.ProjectOnPlane(seatAt-origin,worker.up);
+            float angle=Vector3.SignedAngle(worker.forward,aim,worker.up);
+            float across=Mathf.Clamp(angle,-19,19);
+            // A designated station can serve several different openings.
+            // Work against the hull at close range and prepare the patch in
+            // hand when the selected opening is outside a standing reach.
+            float close=(1-S((seatAt-centre).magnitude,.07f,.194f))*S(Vector3.Dot(worker.forward,
+                place.rotation*Vector3.back),.74f,.95f);
+            var faceWall=Quaternion.LookRotation(place.rotation*Vector3.back,worker.up);
+            var turn=Quaternion.Slerp(basis*Quaternion.Euler(0,across,0),faceWall,close);
+            centre=Vector3.Lerp(origin+turn*new Vector3(0,1.115f,.486f),seatAt,close);
+            float tuck=1-seat*(1-down);
+            centre+=basis*new Vector3(.029f,-.215f,-.132f)*tuck;
+            turn*=Quaternion.Euler(-13*tuck,0,-14*tuck);
+            timber.SetPositionAndRotation(centre,turn);
+            for(int i=0;i<nails.Length;i++)
+            {
+                var p=nails[i].localPosition;
+                p.z=-.033f+.012f*S(clock,i+.935f,i+1);
+                nails[i].localPosition=p;
+            }
+            var head=Vector3.Lerp(nails[Mathf.Max(0,nail-1)].position,nails[nail].position,S(beat,.16f,.60f));
+            head-=timber.forward*.008f;
+            head+=turn*new Vector3(.139f*pull+.092f*tuck,.224f*pull+.036f*tuck,-.152f*pull);
+            var swing=turn*Quaternion.Euler(-31*pull,12*pull,9+14*raised);
+            mallet.SetPositionAndRotation(head-swing*face,swing);
+            motion.Wrap(true,mallet.TransformPoint(0,.035f,0),mallet.up,mallet.forward);
+            motion.Wrap(false,cleat.position,cleat.up,cleat.forward);
+        }
+
+        void ObservePail(VoyageMotion motion,JackalRig rig,Transform worker,float t,float down,Vector3 gravity)
+        {
+            if(t<.53f) motion.Work(62,t/.53f);
+            else motion.Work(63,(t-.53f)/.47f);
+            float dip=S(t,0,.115f)-S(t,.115f,.246f);
+            float lift=S(t,.132f,.529f)-S(t,.80f,.997f);
+            float tip=S(t,.538f,.79f)-S(t,.815f,.995f);
+            float support=S(t,.228f,.468f)-S(t,.868f,.99f);
+            float check=S(t,.44f,.525f)-S(t,.525f,.614f);
+            var hand=worker.position+worker.rotation*new Vector3(.224f-.10f*lift-.027f*tip,
+                .651f-.118f*dip+.677f*lift+.065f*tip+.022f*check+.155f*down,.409f+.065f*lift+.03f*tip);
+            var level=worker.rotation*Quaternion.Euler(0,78*tip,-6*lift+4*check);
+            var handle=level*Quaternion.Euler(-9+4*lift+29*tip,0,0);
+            var hinge=hand-handle*top;
+            bail.SetPositionAndRotation(hinge,handle);
+            var angle=level*Quaternion.Euler(-11-11*dip+3*lift+115*tip,0,0);
+            pail.SetPositionAndRotation(hinge-angle*Vector3.up*.068f,angle);
+            motion.Wrap(true,hand,-bail.right,bail.forward);
+            rig.OpenPalm(false,pail.TransformPoint(-.086f,-.122f,-.018f),pail.up,pail.forward,support);
+            Water(t,tip,gravity);
+        }
+    }
+}

@@ -1206,8 +1206,9 @@ namespace PirateGame.Shipwright
                 Reach(armL.bone,foreL.bone,handL,1,load);
                 Reach(armR.bone,foreR.bone,handR,-1,load);
             }
-            Tool(ref mallet,"Mallet",action==TaskAtSea.Repair,-12+88*strike-7*Mathf.Cos(t*10));
-            Tool(ref pail,"Pail",action==TaskAtSea.Bail,94*Mathf.Pow(1-scoop,3));
+            bool usingKit=pirate && pirate.Motion && pirate.Motion.CanWorkHull;
+            Tool(ref mallet,"Mallet",!usingKit && action==TaskAtSea.Repair,-12+88*strike-7*Mathf.Cos(t*10));
+            Tool(ref pail,"Pail",!usingKit && action==TaskAtSea.Bail,94*Mathf.Pow(1-scoop,3));
             BoardingPose(action,time-actionStart,t,armed,bladeSpace,dt);
             if(uniform) WatchPose(weapon,action,time-actionStart,since,elevation,kneel,recoil,dt);
             if(blow.Active) Reel(blow,stagger,DeckSession.Blocking(action));

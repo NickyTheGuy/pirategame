@@ -75,6 +75,7 @@ namespace PirateGame.Shipwright
         readonly Plane[] frustum = new Plane[6];
         Camera eyes;
         BreachView.Kit kit;
+        internal BreachView.Kit Fittings=>kit;
         RepairTools tools;
         AudioSource bucket;
         float clock, previousWater;

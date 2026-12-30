@@ -485,6 +485,7 @@ namespace PirateGame.Shipwright
             p.Facing=x<0 ? -90 : 90;
             hull.Work(stores,w.Id,patch ? x : p.Feet.x,p.Feet.y,patch ? z : p.Feet.z,
                 patch ? HullDamage.Repair : HullDamage.Bail,dt*(float)hand.Rate(Duty.Shipwright));
+            p.Bucket=(ushort)Mathf.RoundToInt(hull.Stroke(w.Id)*65535);
             if(patch || hull.Water>0) Earn(hand,Duty.Shipwright,dt);
         }
     }

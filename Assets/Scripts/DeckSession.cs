@@ -55,6 +55,7 @@ namespace PirateGame
             public StepTrack Steps;
             public Command Input;
             public Treatment Aid;
+            public float BucketStroke;
             public float LastInput;
             public uint InputSent,InputReceived;
             public double LastContact,NextRefresh;
@@ -1170,6 +1171,7 @@ namespace PirateGame
                     if(routed) Ransom();
                 }
                 sailor.Pose = new Pose { Feet = feet, Yaw = yaw, Lowered = lowered };
+                sailor.BucketStroke=stroke;
                 reader.ReadValueSafe(out sailor.Weapon);
                 reader.ReadValueSafe(out sailor.Aid);
                 reader.ReadValueSafe(out sailor.Outfit);
@@ -1392,6 +1394,7 @@ namespace PirateGame
                 DrawSteel();
                 ShowRevives();
                 DrawCargo();
+                ShowShipwrights();
                 if(practiceModel!=null) Reactions.Observe(practiceModel,Range.Practice[0].Health,true);
                 for(int i=0;i<Watch.Poses.Length;i++)
                 {
