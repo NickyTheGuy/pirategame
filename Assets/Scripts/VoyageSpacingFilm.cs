@@ -44,7 +44,7 @@ namespace PirateGame
                 deck=session;
                 guns=session.GetComponent<GunView>();
                 spacing.WriteLine("frame,stage,group,pairs,below,minimum,first,moveA,ageA,ax,ay,az,second,moveB,ageB,bx,by,bz");
-                sweeps.WriteLine("frame,stage,actor,action,age,weapon,mode,contact,impactGap,x,y,z,edgeX,edgeY,edgeZ,tipX,tipY,tipZ,ally,moveB,clearance,bx,by,bz,stroke,trail,relative,markX,markY,markZ,nearestLivingEnemy,markClearance,edgeClearance,enemyX,enemyY,enemyZ");
+                sweeps.WriteLine("frame,stage,actor,action,age,weapon,mode,contact,impactGap,x,y,z,edgeX,edgeY,edgeZ,tipX,tipY,tipZ,ally,moveB,clearance,bx,by,bz,stroke,trail,relative,markX,markY,markZ,nearestLivingEnemy,markClearance,edgeClearance,enemyX,enemyY,enemyZ,pilotPosing,pilotClip,pilotFrame,recruit,rootX,rootY,rootZ,forwardX,forwardY,forwardZ,motionId,motionProgress");
             }
 
             internal void Sample(int frame)
@@ -170,7 +170,7 @@ namespace PirateGame
                     sweeps.Write(FormattableString.Invariant($",{ally.Name},{Move(ally)},{Mathf.Sqrt(best)-CharacterBody.Radius:F5},{ally.At.x:F4},{ally.At.y:F4},{ally.At.z:F4}"));
                 }
                 sweeps.Write($",{stroke},{trace},{relative}");
-                if(!contact.Fresh){sweeps.WriteLine(",,,,,,,,,");return;}
+                if(!contact.Fresh){sweeps.Write(",,,,,,,,,");EndSweep(actor.Body);return;}
                 var mark=contact.Point;
                 sweeps.Write(FormattableString.Invariant($",{mark.x:F4},{mark.y:F4},{mark.z:F4}"));
                 // Compare the contact marker to the nearest surviving opponent.
@@ -188,11 +188,34 @@ namespace PirateGame
                         if(distance<nearestMark){nearestMark=distance;foe=j;}
                     }
                 }
-                if(foe<0){sweeps.WriteLine(",,,,,,");return;}
+                if(foe<0){sweeps.Write(",,,,,,");EndSweep(actor.Body);return;}
                 var other=actors[foe];
                 float edgeDistance=Mathf.Sqrt(Capsule(edge,tip,other.At,other.Low))-CharacterBody.Radius;
                 string gapToBody=seen && !first ? edgeDistance.ToString("F5",System.Globalization.CultureInfo.InvariantCulture) : "";
-                sweeps.WriteLine(FormattableString.Invariant($",{other.Name},{Mathf.Sqrt(nearestMark)-CharacterBody.Radius:F5},{gapToBody},{other.At.x:F4},{other.At.y:F4},{other.At.z:F4}"));
+                sweeps.Write(FormattableString.Invariant($",{other.Name},{Mathf.Sqrt(nearestMark)-CharacterBody.Radius:F5},{gapToBody},{other.At.x:F4},{other.At.y:F4},{other.At.z:F4}"));
+                EndSweep(actor.Body);
+            }
+
+            // Use the displayed root in the observer's frame, exactly as for
+            // the blade endpoints. A missing component is distinct from idle.
+            void EndSweep(PirateModel body)
+            {
+                if(body==null || !body.Root){sweeps.WriteLine(",,,,,,,,,,,,");return;}
+                var pilot=body.Pilot;
+                if(pilot) sweeps.Write(FormattableString.Invariant($",{pilot.Posing},{pilot.Clip},{pilot.Frame:F5}"));
+                else sweeps.Write(",,,");
+                var p=body.Root.position;
+                var f=body.Root.forward;
+                sweeps.Write(FormattableString.Invariant($",{body.Recruit},{p.x:F5},{p.y:F5},{p.z:F5},{f.x:F6},{f.y:F6},{f.z:F6}"));
+#if !PG_TEST_PRE_VOYAGE
+                var motion=body.Wardrobe ? body.Wardrobe.Motion : null;
+                if(motion)
+                {
+                    sweeps.WriteLine(FormattableString.Invariant($",{motion.Id},{motion.Progress:F5}"));
+                    return;
+                }
+#endif
+                sweeps.WriteLine(",,");
             }
 
             static float FromPoint(Vector3 p,Vector3 start,Vector3 end)
