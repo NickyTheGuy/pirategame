@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 9;
+    public override uint GetVersion() => 10;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -69,6 +69,25 @@ sealed class FirearmRig : AssetPostprocessor
         rod.RecalculateNormals();
     }
 
+    // The pistol is scaled about the trigger. Seat the life-sized thumb
+    // along the smaller stock, following its curve under the lock.
+    // Work in the study's millimetres. The smooth falloffs keep the pad
+    // continuous with the web and leave the articulated trigger free.
+    static Vector3 PistolThumb(Vector3 p,Vector4 skin)
+    {
+        static float Ramp(float from,float to,float x) =>
+            Mathf.SmoothStep(0,1,Mathf.InverseLerp(from,to,x));
+        float pad=Ramp(8,46,p.y)*Ramp(66,29,p.z)*Ramp(43,22,p.x)*
+            Ramp(-76,-24,p.z)*Ramp(.14f,.01f,skin.x);
+        if(pad==0) return Vector3.zero;
+        float tip=Ramp(-9,-32,p.x);
+        float arch=Ramp(-29,1,p.x)*Ramp(46,10,p.x);
+        // The thumb folds above the palm. Its UV seam distinguishes the
+        // two facing surfaces where they nearly meet at the knuckle.
+        float web=Ramp(.673f,.711f,skin.w)*Ramp(40,50,p.y)*Ramp(71,58,p.y)*Ramp(44,31,p.x);
+        return pad*new Vector3(8*tip-4*Ramp(0,24,p.x),-4-10.5f*arch+.65f*web,6-tip);
+    }
+
     // The hand studies share a control cage. Attach the sculpted poses
     // to their rest vertices after FBX seam splitting and reordering.
     void BakeGrip(Mesh mesh, Vector3[] points, Transform body, Quaternion basis, float scale, bool musket)
@@ -125,6 +144,11 @@ sealed class FirearmRig : AssetPostprocessor
             colors[i].a=.16f;
             skinData[i]=pose.skin;
             vertices[i]+=pose.offsets[0];
+            if(!musket)
+            {
+                var at=points[i]+basis*body.TransformVector(pose.offsets[0])*(1000/scale);
+                vertices[i]+=body.InverseTransformVector(Quaternion.Inverse(basis)*PistolThumb(at,pose.skin)*(scale*.001f));
+            }
             for(int k=1;k<count;k++) targets[k][i]=pose.offsets[k]-pose.offsets[0];
         }
         int required=musket ? (assetPath.EndsWith("GripFar.fbx") ? 1300 : 5400) : 3800;
