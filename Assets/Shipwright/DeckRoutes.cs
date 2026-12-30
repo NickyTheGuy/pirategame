@@ -475,6 +475,7 @@ namespace PirateGame.Shipwright
                     p.Aid=default;
                     continue;
                 }
+                if(Gathering(w,dt)) continue;
                 if(deck.BoardingActive)
                 {
                     // Even a required carrier finishes pumping before taking the chain.

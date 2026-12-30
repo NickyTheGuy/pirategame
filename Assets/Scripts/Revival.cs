@@ -146,6 +146,7 @@ namespace PirateGame
                 if(target!=CrewWatch.Id(i) || p.Recruit==0 || !p.Health.Dead || !source.SpendRum(slot)) continue;
                 p.Health.Revive();
                 Watch.Rejoin(i);
+                Watch.Rising(i,.84f);
                 return;
             }
         }
@@ -209,7 +210,11 @@ namespace PirateGame
             if(patient.Nearby(p.Feet,p.Aid.Seconds>0 ? 1.05f : .78f))
             {
                 p.Facing=Bearing(patient.Head-p.Feet);
-                if(captain.Health.FallenFor>=1.5f) Treat(ref p.Aid,LocalId,Chest,bottle,dt);
+                if(captain.Health.FallenFor>=1.5f)
+                {
+                    Treat(ref p.Aid,LocalId,Chest,bottle,dt);
+                    if(p.Aid.Target==0) Watch.Rising(i,.37f);
+                }
                 return true;
             }
             p.Aid.Seconds=0;
@@ -266,7 +271,7 @@ namespace PirateGame
             {
                 p.Facing=Bearing(down.Head-p.Feet);
                 Treat(ref p.Aid,down.Id,Chest,bottle,dt);
-                if(p.Aid.Target==0) Watch.Rejoin(i);
+                if(p.Aid.Target==0) { Watch.Rising(i,.37f); Watch.Rejoin(i); }
                 return true;
             }
             p.Aid.Seconds=0;

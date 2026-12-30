@@ -62,6 +62,7 @@ namespace PirateGame.Shipwright
             internal readonly System.Collections.Generic.List<Vector3> waypoints=new();
             internal Vector3 destination;
             internal bool routed;
+            internal float rising;
             internal ulong Id => CrewWatch.Id(home-1);
         }
         internal static ulong Id(int berth) => ulong.MaxValue-(ulong)(berth+1);
@@ -162,6 +163,16 @@ namespace PirateGame.Shipwright
 
         internal bool AssignedToRepairs(int i) => team[i].order==Duty.Shipwright;
 
+        // An awake hire can be wounded immediately. Only the resumption
+        // of their route waits for the supporting knee to clear the deck.
+        internal void Rising(int i,float seconds) => team[i].rising=seconds;
+        static bool Gathering(Worker worker,float dt)
+        {
+            if(worker.rising<=0) return false;
+            worker.rising=Mathf.Max(0,worker.rising-dt);
+            return true;
+        }
+
         internal bool FinishingPatch(int i,HullDamage hull)
         {
             int section=team[i].section;
@@ -187,7 +198,7 @@ namespace PirateGame.Shipwright
                 var h=crew.Find(pose.Recruit);
                 if(h!=null && h.Order==w.order) continue;
                 Release(w,battery,hull);
-                if(h==null) pose=default;
+                if(h==null) { pose=default; w.rising=0; }
                 else
                 {
                     w.order=h.Order;
@@ -367,6 +378,7 @@ namespace PirateGame.Shipwright
                     if (!pose.Health.Disabled) w.step=NearestStop(pose.Feet);
                     continue;
                 }
+                if(Gathering(w,dt)) continue;
                 if(deck && hand.Specialty==Duty.Surgeon && deck.TendCrew(i,dt)) continue;
                 if(deck && deck.FetchDeckLoad(i,dt)) continue;
                 if(deck && deck.BoardingActive)
