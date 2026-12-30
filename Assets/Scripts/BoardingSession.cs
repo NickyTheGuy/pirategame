@@ -470,7 +470,8 @@ namespace PirateGame
             if(moving) model.MovePlayer(stride,false);
             else model.Pose(WorkAction,Sea.Time,Time.deltaTime,
                 actionStart:Sea.Time-ActionAboard.Clock);
-            if(local) model.FrameSleeves(eyes.transform);
+            if(local) model.FrameSleeves(eyes.transform,haul:WorkAction==TaskAtSea.Haul ?
+                Mathf.SmoothStep(0,1,ActionAboard.Clock/.26f) : 0);
         }
 
         float controlTime;

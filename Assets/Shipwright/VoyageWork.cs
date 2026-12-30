@@ -5,6 +5,45 @@ namespace PirateGame.Shipwright
 {
     internal sealed partial class JackalRig
     {
+        int hookFrame=-1;
+        Vector3 hookInset;
+        internal Vector3 HookInset => hookFrame==Time.frameCount ? hookInset : Vector3.zero;
+        internal Vector3 CastingSleeve => Vector3.Lerp(sleeves[0].fore.position,sleeves[0].hand.position,.56f);
+
+        internal void SeatGrapple()
+        {
+            // This is a free prop once the hook leaves the rack. After the
+            // shoulders and both boots settle, shorten the last few cm of
+            // an overlong throw on a smaller frame. The iron follows too.
+            var arm=sleeves[0];
+            if(!arm.active || !Motion.ThrowingHook) return;
+            var reach=arm.target-arm.upper.position;
+            hookInset=Vector3.ClampMagnitude(reach,Mathf.Max(.01f,arm.Span-.004f))-reach;
+            hookFrame=Time.frameCount;
+            arm.target+=hookInset;
+            arm.hold.wrist=arm.target;
+        }
+
+        // On the forward stroke a fixed wrap can place the 02U wrist past
+        // full extension. Roll the hand about the same section of the iron
+        // until the wrist falls inside the arm's reach.
+        internal float ShankTurn(in HandHold grip,Quaternion upright)
+        {
+            var arm=sleeves[0];
+            var axis=upright*Vector3.up;
+            var radius=Vector3.ProjectOnPlane(upright*HandShape.Load.wrist,axis);
+            var shoulder=arm.upper.position-grip.wrist;
+            var toward=Vector3.ProjectOnPlane(shoulder,axis)+radius;
+            float span=arm.Span-.004f;
+            float along=Vector3.Dot(shoulder,axis);
+            float both=2*radius.magnitude*toward.magnitude;
+            if(both<.0001f || shoulder.sqrMagnitude<=span*span) return 0;
+            float cosine=(toward.sqrMagnitude+radius.sqrMagnitude+along*along-span*span)/both;
+            float limit=Mathf.Acos(Mathf.Clamp(cosine,-1,1))*Mathf.Rad2Deg;
+            float angle=Vector3.SignedAngle(radius,toward,axis);
+            return Mathf.Clamp(angle-Mathf.Clamp(angle,-limit,limit),-94,94);
+        }
+
         internal void OpenPalm(bool right,Vector3 point,Vector3 toward,Vector3 digits,float weight=1,float spread=.76f)
         {
             if(weight<=0 || !Motion) return;
@@ -30,6 +69,8 @@ namespace PirateGame.Shipwright
         Touch portHand,starboardHand;
         int workStamp,workClip;
         float workTime;
+        float hookTurn;
+        internal bool ThrowingHook => Id==40 && age>.78f;
         GunLoading cannon;
         Quaternion attendTurn;
         Vector3 attendStep;
@@ -89,6 +130,16 @@ namespace PirateGame.Shipwright
             hold=touch.hold;
             if(touch.stamp!=serial || touch.weight<=0) return false;
             float amount=touch.weight;
+            if(right && Id==40)
+            {
+                var upright=hold.turn*Quaternion.Inverse(HandShape.Load.turn);
+                var wanted=model.Wardrobe.ShankTurn(hold,upright)*Ramp(.79f,.98f,age);
+                hookTurn=age<.79f ? 0 : Mathf.MoveTowards(hookTurn,wanted,660*Time.deltaTime);
+                var roll=Quaternion.AngleAxis(hookTurn,upright*Vector3.up);
+                var offset=upright*HandShape.Load.wrist;
+                hold.wrist+=roll*offset-offset;
+                hold.turn=roll*hold.turn;
+            }
             if(amount<1)
             {
                 hold.wrist=Vector3.Lerp(wrist.position,hold.wrist,amount);
