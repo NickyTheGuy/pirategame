@@ -96,7 +96,7 @@ namespace PirateGame.Shipwright
                     if(marks[slot]==null || marks[slot].Length<count)
                         marks[slot]=new Color32[Math.Max(720000,count)];
                     else Array.Clear(marks[slot],0,count);
-                    return (data,new FleetRig(path,edits,data,count,marks[slot]));
+                    return (data,new FleetRig(path,edits,data,count,marks[slot],sampleCloth:false));
                 });
             }
         }
