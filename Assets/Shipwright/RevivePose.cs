@@ -25,7 +25,7 @@ namespace PirateGame.Shipwright
         float rollOver,gettingUp;
         Vector3 recoverySeat,bootL,bootR;
         Quaternion recoveryRotation;
-        bool tended;
+        bool tended,turnedFromFront;
         static readonly int Lids=Shader.PropertyToID("_Lids");
         Quaternion FaceFrame => neck.bone.rotation*Quaternion.Inverse(neck.RestInModel);
         Vector3 Face => neck.bone.position+FaceFrame*new Vector3(0,.126f,.122f);
@@ -61,6 +61,7 @@ namespace PirateGame.Shipwright
             if(!tended)
             {
                 RememberPose();
+                turnedFromFront=prone;
                 if(prone)
                 {
                     fallYaw=Mathf.DeltaAngle(180,fallYaw);
@@ -69,6 +70,7 @@ namespace PirateGame.Shipwright
                 tended=true;
             }
             rollOver=Mathf.Max(rollOver,Ease(t,.06f,1.24f));
+            if(pirate && pirate.Motion) pirate.Motion.Roll(t,fallYaw,rollOver,turnedFromFront);
             Collapse(1.6f);
             var frame=Root.rotation*Quaternion.Euler(0,fallYaw,0);
             var toHelper=Quaternion.Inverse(frame)*(helper-neck.bone.position);
@@ -112,6 +114,7 @@ namespace PirateGame.Shipwright
             if(gettingUp<=0) return;
             gettingUp=Mathf.Max(0,gettingUp-dt);
             float t=.84f-gettingUp;
+            if(pirate && pirate.Motion) pirate.Motion.Stand(t,fallYaw);
             ShutEyes(1-Ease(t,0,.078f));
             float sit=Ease(t,.11f,.41f)-Ease(t,.48f,.81f);
             var target=hips.position;
@@ -205,6 +208,13 @@ namespace PirateGame.Shipwright
                 var pole=frame*new Vector3(1,-.75f+.56f*wind,-.6f);
                 Bend(armL.bone,foreL.bone,handL,wrist,pole,turn,lean);
                 Relax(1,60);
+                if(pirate && pirate.Motion)
+                {
+                    var heel=turn*Vector3.right;
+                    var digits=turn*Vector3.down;
+                    pirate.OpenPalm(true,pad,-heel,digits,lean*Ease(age,-1.16f,-.6f)*(1-release),
+                        Mathf.Clamp01(open*.01f));
+                }
             }
         }
 
@@ -271,7 +281,13 @@ namespace PirateGame.Shipwright
                 hand=FitGrip(armR,foreR,handR,-1,grip,hand,ref pole);
                 Bend(armR.bone,foreR.bone,handR,grip-hand*Palm(-1)*Root.localScale.x,pole,hand);
             }
-            bottle.Show(ThrowHand,HandFrame(-1)*Quaternion.Inverse(mount),target,yaw,t);
+            if(!camera && pirate && pirate.Motion && pirate.Motion.Treat(t,face,yaw,lean))
+            {
+                var neckTurn=angle*Quaternion.AngleAxis(-68*pour,Vector3.up);
+                pirate.Motion.Wrap(false,grip,neckTurn*Vector3.up,neckTurn*Vector3.forward);
+                bottle.Show(grip,neckTurn,target,yaw,t);
+            }
+            else bottle.Show(ThrowHand,HandFrame(-1)*Quaternion.Inverse(mount),target,yaw,t);
             if(t>0) Slap(age,target,camera ? view : yaw*Quaternion.Euler(56,0,0),camera,lean);
             else
             {

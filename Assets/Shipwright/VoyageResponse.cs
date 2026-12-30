@@ -22,12 +22,22 @@ namespace PirateGame.Shipwright
             BedFit=Ramp(.86f,1.34f,t);
         }
 
-        internal void Roll(float t,float endYaw,bool fromFront)
+        internal void Roll(float t,float endYaw,float rolled,bool fromFront)
         {
-            if(!fromFront || t>1.3f) return;
+            if(t>=PirateModel.SlapAt)
+            {
+                Prepare(TaskAtSea.Stunned,Time.time,Time.deltaTime,t,0,default,default,default);
+                floorClip=70;
+                floorU=.2f*Mathf.InverseLerp(PirateModel.SlapAt,Treatment.Duration,t);
+                floorYaw=endYaw;
+                // The measured cheek and its recoil own the first beat.
+                BedFit=1-.26f*Ramp(.04f,.2f,floorU);
+                return;
+            }
+            if(!fromFront || rolled>=1) return;
             Prepare(TaskAtSea.Stunned,Time.time,Time.deltaTime,t,0,default,default,default);
             floorClip=67;
-            floorU=Ramp(.06f,1.24f,t);
+            floorU=rolled;
             floorYaw=endYaw-180*(1-Ramp(.15f,.83f,floorU));
             BedFit=1-Ramp(0,.10f,floorU)+Ramp(.82f,1,floorU);
         }
@@ -38,7 +48,7 @@ namespace PirateGame.Shipwright
             floorClip=70;
             floorU=.2f+.8f*t/.84f;
             floorYaw=heading*(1-Ramp(.21f,.78f,t));
-            BedFit=1-Ramp(0,.23f,t);
+            BedFit=.74f*(1-Ramp(0,.23f,t));
         }
 
         // The authored fall lands directly on the timber. Blend once into

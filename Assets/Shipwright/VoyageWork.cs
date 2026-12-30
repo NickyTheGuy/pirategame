@@ -3,6 +3,20 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
+    internal sealed partial class JackalRig
+    {
+        internal void OpenPalm(bool right,Vector3 point,Vector3 toward,Vector3 digits,float weight=1,float spread=.76f)
+        {
+            if(weight<=0 || !Motion) return;
+            var arm=sleeves[right ? 0 : 1];
+            var rotation=Quaternion.LookRotation(toward,digits)*Quaternion.Inverse(arm.palmFrame);
+            Motion.Grip(right,new HandHold {
+                turn=rotation,wrist=point-rotation*arm.pad,
+                action=new HandAction {form=Grasp.Free,brace=1,spread=spread,face=torso[4].position}
+            },weight);
+        }
+    }
+
     internal sealed partial class VoyageMotion
     {
         // Only this sample owns these targets. Stopping a job or losing a
@@ -17,6 +31,30 @@ namespace PirateGame.Shipwright
         int workStamp,workClip;
         float workTime;
         GunLoading cannon;
+        Quaternion attendTurn;
+        Vector3 attendStep;
+
+        internal bool Treat(float t,Vector3 face,Quaternion yaw,float lean)
+        {
+            if(!clips[68] || !clips[69]) return false;
+            if(t<=0) return true;
+            if(t<3.50f) Work(68,t/3.50f);
+            else Work(69,Mathf.InverseLerp(3.50f,Treatment.Duration,t));
+            var offset=Vector3.ProjectOnPlane(face-root.position,root.up);
+            var turn=Quaternion.Slerp(root.rotation,yaw,lean);
+            attendTurn=turn*Quaternion.Inverse(root.rotation);
+            // A player can start farther out than the ship's physician.
+            // Set the leading knee near the shoulder while the back toe trails.
+            float space=offset.magnitude-.82f;
+            attendStep=turn*Vector3.forward*(Mathf.Clamp(space,-.18f,.56f)*lean);
+            return true;
+        }
+
+        void Attend()
+        {
+            hips.SetPositionAndRotation(root.position+attendStep+attendTurn*(hips.position-root.position),
+                attendTurn*hips.rotation);
+        }
 
         internal void SetGun(in GunLoading load) => cannon=load;
         internal void Work(int clip,float u)
@@ -94,15 +132,15 @@ namespace PirateGame.Shipwright
                     if(t<2.76f)
                     {
                         u=t/2.76f;
-                        return 55;
+                        return cannon.Side<0 && clips[LoadL] ? LoadL : 55;
                     }
                     if(t<GunLoading.SetDown)
                     {
                         u=Mathf.InverseLerp(2.76f,GunLoading.SetDown,t);
-                        return 56;
+                        return cannon.Side<0 && clips[RamL] ? RamL : 56;
                     }
                     u=Mathf.InverseLerp(GunLoading.SetDown,GunCycle.Reload,t);
-                    return 57;
+                    return cannon.Side<0 && clips[HeaveL] ? HeaveL : 57;
                 default:return 0;
             }
         }

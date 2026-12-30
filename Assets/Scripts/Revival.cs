@@ -260,7 +260,9 @@ namespace PirateGame
             }
             if(down.Id==0) return false;
 
-            if(down.Nearby(p.Feet,1.05f))
+            // Kneel within reach of the cheek, allowing some relative deck
+            // motion once the bottle is out. The treatment clock is unchanged.
+            if(down.Nearby(p.Feet,p.Aid.Seconds>0 ? 1.05f : .78f))
             {
                 p.Facing=Bearing(down.Head-p.Feet);
                 Treat(ref p.Aid,down.Id,Chest,bottle,dt);

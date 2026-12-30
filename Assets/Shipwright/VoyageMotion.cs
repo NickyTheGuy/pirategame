@@ -17,7 +17,8 @@ namespace PirateGame.Shipwright
         internal const int Turn=71,TurnL=72,SideL=73,Lower=74,Down=75,Retreat=76,CircleL=77;
         internal const int DodgeL=78,DodgeB=79;
         internal const int FlinchL=80,WoundL=81,PlankL=82;
-        static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L","15L","15B","31L","33L","42L"};
+        internal const int LoadL=83,RamL=84,HeaveL=85;
+        static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L","15L","15B","31L","33L","42L","55L","56L","57L"};
         static byte[][] contacts;
         static AnimationClip[] clips;
         static bool read;
@@ -278,6 +279,7 @@ namespace PirateGame.Shipwright
             }
             else
             {
+                if(id is 68 or 69) Attend();
                 Detail();
                 Reactions();
             }

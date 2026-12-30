@@ -45,7 +45,7 @@ namespace PirateGame.Shipwright
                 // Release the trigger to strike with the heel. Slide both
                 // palms towards the barrel before the heel comes forward.
                 var reach=Motion.StockBlow;
-                sleeves[0].target+=rifle.forward*(.196f*reach);
+                sleeves[0].target+=rifle.forward*(.206f*reach);
                 sleeves[1].target+=rifle.forward*(.102f*reach);
             }
             Slide();
