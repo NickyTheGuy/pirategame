@@ -700,7 +700,7 @@ namespace PirateGame
                     // Every file shares a ramp, but not a stopping point.
                     // Move the leading sailor off the apron before the next
                     // file arrives at exactly the same foot of the stairs.
-                    if(!OnJackal) Watch.Travel(i,Watch.Home(i),dt,muster:true);
+                    if(!OnJackal) Watch.ReturnToWatch(i,dt);
                     else GiveWay(i,ref p,dt);
                 }
                 return;

@@ -410,7 +410,7 @@ namespace PirateGame
                     // During a recall every returning file shares the same
                     // two ends of its ramp. A sailor already back aboard
                     // must keep clearing the landing until the last one is in.
-                    if(!OnJackal) Watch.Travel(i,Watch.Home(i),dt,muster:true);
+                    if(!OnJackal) Watch.ReturnToWatch(i,dt);
                     else GiveWay(i,ref p,dt);
                     return;
                 }

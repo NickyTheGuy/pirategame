@@ -199,6 +199,49 @@ namespace PirateGame.Shipwright
             }
         }
 
+        // A blocked home station can exhaust the ordinary route just
+        // inside a boarding ramp. Find the first reachable space off
+        // the apron. Use the actual graph and the current crew positions,
+        // just as on the approach, and keep both sides of the ramp free.
+        internal bool LeaveRamp(List<Vector3> path,Vector3 from,DeckSession deck,ulong id)
+        {
+            int side=deck.ActionAboard.Side;
+            bool AtFoot(Vector3 p)
+            {
+                foreach(var ramp in ramps.Paths)
+                {
+                    var d=p-ramp.Base(side);
+                    if(d.x*side>-.97f && Mathf.Abs(d.z)<1.18f) return true;
+                }
+                return false;
+            }
+            if(Mathf.Abs(from.y)>.06f || !AtFoot(from)) return false;
+            int a=Closest(from),head=0,end=0;
+            System.Array.Fill(via,-1);
+            queue[end++]=a;
+            via[a]=a;
+            while(head<end)
+            {
+                int n=queue[head++];
+                if(n!=a && !AtFoot(nodes[n]))
+                {
+                    path.Clear();
+                    for(int j=n;j!=a;j=via[j]) path.Add(nodes[j]);
+                    return true;
+                }
+                for(int k=0;k<degree[n];k++)
+                {
+                    int j=edges[n*stride+k];
+                    var point=nodes[j];
+                    if(via[j]>=0 || Mathf.Abs(point.y)>.01f ||
+                        deck.Blocked(id,n==a ? from : nodes[n],point)) continue;
+                    via[j]=n;
+                    queue[end++]=j;
+                }
+            }
+            return false;
+        }
+
         internal const float RackApproach=1.1f;
         internal void Route(List<Vector3> path,Vector3 from,Vector3 to,DeckSession deck=null,ulong id=0)
         {
@@ -298,6 +341,16 @@ namespace PirateGame.Shipwright
             else if(walking) return;
             hand.Facing=90*deck.ActionAboard.Side;
             hand.Action=TaskAtSea.Block;
+        }
+
+        internal void ReturnToWatch(int i,float dt)
+        {
+            var w=team[i];
+            bool walking=Travel(i,FleetHome(i),dt);
+            // Keep the detour as the route to this same station. Re-asking
+            // for the occupied point every frame would turn the sailor back.
+            if((!walking || w.blocked>=.18f) && routes.LeaveRamp(w.waypoints,Poses[i].Feet,deck,w.Id))
+                w.blocked=0;
         }
 
         internal bool Travel(int i,Vector3 destination,float dt,bool muster=true)
