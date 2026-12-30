@@ -341,7 +341,7 @@ namespace PirateGame
                     new Vector3(.015f*kick.roll,settle-.17f*lift+.030f*kick.rise,-.060f*kick.slide);
                 root.localRotation=Quaternion.Euler(Mathf.Lerp(-7,-2,raised)+lift*42-kick.rise*18,
                     Mathf.Lerp(-19*offset,-2,raised)+2.4f*kick.roll,Mathf.Lerp(-11,0,raised)+kick.roll*7);
-                if(lift>0) Sidearm(lift);
+                Sidearm(lift);
             }
             else
             {

@@ -149,6 +149,17 @@ namespace PirateGame
 
         void Sidearm(float lift)
         {
+            if(raised>0)
+            {
+                // Drop the heel into the palm so the lock and barrel are
+                // visible over the knuckle. Pivot at the actual muzzle to
+                // keep its sight position through the rise and recoil.
+                var at=root.localRotation*muzzle;
+                float ease=Mathf.SmoothStep(0,1,raised)*(1-lift);
+                root.localRotation*=Quaternion.Euler(-4.5f*ease,-.8f*ease,-4*ease);
+                root.localPosition+=at-root.localRotation*muzzle;
+            }
+            if(lift<=0) return;
             // The belt is below the right elbow. A spare crosses the shirt
             // before its muzzle clears the sling. Neither path changes aim.
             bool spare=drawingSlot>=Inventory.BaseKeys;
