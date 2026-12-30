@@ -9,6 +9,9 @@ namespace PirateGame.Shipwright
         // Work in the same frame as the displayed timber (BoardingView).
         int gangwayOn=-1,side;
         bool ramps,nearSpan;
+        // Half the rendered width of the oak landing in BoardingView.
+        // The path itself has a little extra clearance for the simulation.
+        const float RampEdge=.5225f;
         Vector3 startRail,nearRail,farRail,endRail;
         Pose landing,home;
         Quaternion farUp;
@@ -67,6 +70,18 @@ namespace PirateGame.Shipwright
             return id;
         }
 
+        // A sailor may step off either side of the landing to flank a
+        // defender. The timber has a finite width. The deck underneath
+        // often slopes the other way, especially at the prize end.
+        static float Across(Vector3 p,in Pose wood)=>
+            Mathf.Abs(Vector3.Dot(p-wood.position,wood.rotation*Vector3.right));
+        static float Altitude(Vector3 p,in Pose wood)
+        {
+            var normal=wood.rotation*Vector3.up;
+            return Vector3.Dot(p-wood.position,normal)/Mathf.Max(.18f,normal.y);
+        }
+        Pose Below(int which)=>which==4 ? landing : Pose.identity;
+
         void BearWeight(in Pose frame)
         {
             nearSpan=false;
@@ -76,8 +91,21 @@ namespace PirateGame.Shipwright
             var which=Timber(p,out var wood);
             bool ends=which==0 || which==2;
             if(ends && (!ramps || (p.x-startRail.x)*side<-.48f || (p.x-endRail.x)*side>.48f)) return;
-            var normal=wood.rotation*Vector3.up;
-            float altitude=Vector3.Dot(p-wood.position,normal)/Mathf.Max(.18f,normal.y);
+            float altitude=Altitude(p,wood);
+            if(which is 3 or 4)
+            {
+                var baseDeck=Below(which);
+                var floor=Altitude(p,baseDeck);
+                float across=Across(p,wood);
+                // Transfer the centre of mass over the leading boot as it
+                // steps down. The soles use the actual two planes below.
+                if(Mathf.Abs(altitude-floor)<.35f)
+                {
+                    float past=Ramp(RampEdge-.17f,RampEdge+.165f,across);
+                    altitude=Mathf.Min(floor,Mathf.Lerp(altitude,floor,past));
+                    if(past>=1) { which=which==4 ? 2 : 0; wood=baseDeck; }
+                }
+            }
             // Stay below the board when walking under a rack or climbing
             // from the hold. The cutaway around the passage is not a floor.
             if(Mathf.Abs(altitude)>(ends ? .105f : .175f)) return;
@@ -97,9 +125,15 @@ namespace PirateGame.Shipwright
         float WoodGap(Vector3 point)
         {
             var p=Quaternion.Inverse(home.rotation)*(point-home.position);
-            Timber(p,out var piece);
-            var n=piece.rotation*Vector3.up;
-            return Vector3.Dot(p-piece.position,n)/Mathf.Max(.18f,n.y);
+            int which=Timber(p,out var piece);
+            float gap=Altitude(p,piece);
+            if(which is not (3 or 4)) return gap;
+            float floor=Altitude(p,Below(which));
+            if(floor-gap>=.35f) return gap;
+            // Retain clearance through the edge. Outside the landing,
+            // lower an airborne foot over the last half boot length.
+            float release=Ramp(RampEdge,RampEdge+.13f,Across(p,piece));
+            return Mathf.Min(floor,Mathf.Lerp(gap,floor,release));
         }
 
         float SoleGap(Foot leg,Vector3 point,Quaternion turn,float scale)
@@ -125,6 +159,16 @@ namespace PirateGame.Shipwright
             float edge=afterId==2 ? endRail.x : after.position.x;
             float blend=Ramp(-.13f,.13f,(here.x-edge)*side);
             var n=home.rotation*Vector3.Slerp(before.rotation*Vector3.up,after.rotation*Vector3.up,blend);
+            int which=Timber(here,out var wood);
+            if(which is 3 or 4)
+            {
+                var floor=Below(which);
+                if(Altitude(here,floor)-Altitude(here,wood)<.35f)
+                {
+                    float off=Ramp(RampEdge-.09f,RampEdge+.075f,Across(here,wood));
+                    n=Vector3.Slerp(n,home.rotation*floor.rotation*Vector3.up,off);
+                }
+            }
             var bend=Quaternion.FromToRotation(up,n);
             var flat=Vector3.ProjectOnPlane(delta,up);
             var roll=Quaternion.RotateTowards(Quaternion.identity,bend,38);
