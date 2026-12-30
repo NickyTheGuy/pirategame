@@ -83,9 +83,9 @@ namespace PirateGame
                     var basis=away ? tilt : Quaternion.identity;
                     var pose=new UnityEngine.Pose(Location(box,span),basis*Quaternion.Euler(0,b.Yaw,0));
                     if(b.Id==handParcel && item.gameObject.activeSelf)
-                        PutDown(box.Small,item,pose);
+                        PutDown(box.Small,item,pose,b.Place==Stowage.Rack,b.Slot>=3);
                     else if(item.gameObject.activeSelf && porters.TryGetValue(b.Id,out var porter) &&
-                        porter && porter.Stow(item,pose)) continue;
+                        porter && porter.Stow(item,pose,b.Place==Stowage.Rack,b.Slot>=3)) continue;
                     else
                     {
                         porters.Remove(b.Id);
@@ -94,11 +94,13 @@ namespace PirateGame
                     }
                     continue;
                 }
+                var rack=!box.Home && span.Won && (b.Feet-fight.Hold.Station-PrizeHold.Berth(b.Source)).sqrMagnitude<.01f;
+                var stored=rack ? new UnityEngine.Pose(span.Here(b.Feet),tilt*Quaternion.Euler(0,b.Yaw,0)) : default;
                 PirateModel model=null;
                 if(b.Carrier==LocalId && !Surveying)
                 {
                     porters.Remove(b.Id);
-                    LiftLocal(box,item,known && item.gameObject.activeSelf);
+                    LiftLocal(box,item,known && item.gameObject.activeSelf,rack,stored);
                     continue;
                 }
                 else if(crew.TryGetValue(b.Carrier,out var sailor)) model=sailor.Figure?.Rig;
@@ -106,7 +108,8 @@ namespace PirateGame
                     if(CrewWatch.Id(i)==b.Carrier) model=displayHands.Body(i);
                 bool here=known && item.gameObject.activeSelf;
                 item.gameObject.SetActive(model!=null);
-                if(model!=null && model.Wardrobe && model.Wardrobe.Motion && model.Wardrobe.Motion.Hoist(item,box.Small,here))
+                if(model!=null && model.Wardrobe && model.Wardrobe.Motion &&
+                    model.Wardrobe.Motion.Hoist(item,box.Small,here,rack,stored,b.Source>=3))
                     porters[b.Id]=model.Wardrobe.Motion;
                 else
                 {
