@@ -6,19 +6,27 @@ namespace PirateGame.Shipwright
     {
         int watchFit=-1;
         int watchBend=-2;
+        int boundElbow=-1;
         Vector3 elbowAt;
         Vector3 stockAllowance;
         float watchPole;
-        internal float SupportStop=>watchFit==serial && Id==29 ? .163f : .145f;
+        internal float SupportStop=>watchFit==serial && Id is 24 or 29 or 30 or 31 or FlinchL ? .163f : .145f;
 
         // The fitted watch coat is thicker than the original gunner's sleeve.
         // Measure the actual weapon after the guard turn, before the supporting
         // hand slides along the fore-end. Keep the barrel parallel to its aim.
         internal Vector3 SetWatchStock(Transform rifle,Vector3 shoulder)
         {
-            if(watchFit==serial || Observer || !model.Kit || contact.Fresh ||
-                contact.Defending || draw<.91f)
+            if(watchFit==serial || Observer || !model.Kit || draw<.91f)
                 return Vector3.zero;
+            if(contact.Fresh || contact.Defending && contact.Pressure>0)
+            {
+                // The bind determines the gun and both wrists. Only the
+                // trigger elbow can yield around that fixed reach line.
+                if(!contact.Fresh && contact.Defending && reload<=0)
+                    boundElbow=serial;
+                return Vector3.zero;
+            }
             // The first smoke frame also starts the reload clock. Let the
             // cheek release as the shoulder yields, before taking a round.
             bool release=reload>0 && reload<.023f && Id is 51 or 52 && watchFit==serial-1;
@@ -102,23 +110,39 @@ namespace PirateGame.Shipwright
         internal Vector3 StockBend(Vector3 axis,Vector3 pivot,float radius,Vector3 preferred,
             Vector3 target,Quaternion wrist)
         {
-            if(watchFit!=serial || radius<.01f) return preferred;
+            if(watchFit!=serial && boundElbow!=serial || radius<.01f) return preferred;
             // Retain the bend through a flinch or a change of guard. The
             // palm fixes one end of the forearm, so move the free end only
             // along its anatomical circle. Never rotate the barrel here.
             var prior=Vector3.ProjectOnPlane(root.TransformPoint(elbowAt)-pivot,axis);
             bool follow=watchBend==serial-1 && prior.sqrMagnitude>.0004f;
+            bool recoil=Id==24;
+            float transfer=StockBlow;
+            if(recoil && transfer>0)
+            {
+                // On a deflected butt the recovering trigger hand rolls
+                // over the barrel. Start the elbow outboard before the
+                // wrist comes back around. The other hand stays seated.
+                var outside=Vector3.ProjectOnPlane(root.right+.29f*root.up,axis);
+                float offer=Ramp(.994f,.794f,transfer)*Ramp(.001f,.085f,transfer);
+                if(outside.sqrMagnitude>.016f)
+                    preferred=Vector3.Slerp(preferred,outside.normalized,offer);
+            }
             var reference=follow ? prior.normalized : preferred;
             var across=Vector3.Cross(axis,reference);
             var fingers=wrist*Vector3.up;
             var gun=GrippedGun;
             var near=gun.position-.10f*gun.forward-.018f*gun.up;
             var heel=gun.position-.236f*gun.forward-.055f*gun.up;
+            var neckOfStock=gun.position-.065f*gun.forward-.012f*gun.up;
             var shirt=chest.position;
             var face=head.position;
             var bend=preferred;
             float best=float.MaxValue;
-            float limit=follow ? Mathf.Min(180,dt*(StockBlow>0 ? 1320 : 830)) : 180;
+            float rate=transfer>0 ? 1320 : 830;
+            if(recoil && transfer>0)
+                rate=Mathf.Clamp(Mathf.Rad2Deg*4.63f/radius,1320,1760);
+            float limit=follow ? Mathf.Min(180,dt*rate) : 180;
             int steps=follow ? 6 : 12;
             for(int i=-steps;i<=steps;i++)
             {
@@ -140,6 +164,11 @@ namespace PirateGame.Shipwright
                 float score=.28f*(1-Vector3.Dot(candidate,preferred))+.047f*(1-flex)
                     +2.4f*fold*fold+163*cloth*cloth+250*cheek*cheek+
                     355*butt*butt+412*lockSide*lockSide;
+                if(recoil || boundElbow==serial)
+                {
+                    float stock=Gap(near,.071f), grip=Gap(neckOfStock,.055f);
+                    score+=3680*stock*stock+2110*grip*grip;
+                }
                 if(follow) score+=.129f*(1-Vector3.Dot(candidate,reference));
                 if(score>=best) continue;
                 bend=candidate;
