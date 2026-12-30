@@ -201,7 +201,7 @@ namespace PirateGame
             return elbow;
         }
 
-        void Grip(float pinch,float wrap,float reach,bool longArm,float closed,float slide,float lift,Vector3 palm)
+        void Grip(float pinch,float wrap,float reach,bool longArm,float closed,float slide,float lift,Vector3 palm,float t)
         {
             bend.Clear();
             bend.SetVector("_Pose",new Vector3(1-pinch-wrap,pinch,wrap)*reach);
@@ -219,6 +219,10 @@ namespace PirateGame
             if(support)
             {
                 brace.Clear();
+                // Relax the cradle just before the fore-end turns across
+                // the left fingers. The ready grip keeps its original fit.
+                float turn=Ease(t,0,.021f)*(1-Ease(t,.986f,1));
+                brace.SetVector("_Pose",new Vector4(0,0,0,turn));
                 supportElbow=Sleeve(brace,support,false,reach);
                 supportingHand.SetPropertyBlock(brace);
             }
@@ -590,7 +594,7 @@ namespace PirateGame
             }
             else rammer.SetPositionAndRotation(root.TransformPoint(rodTip),root.rotation);
             handPivot.SetPositionAndRotation(root.parent.TransformPoint(hand-pose*palm),root.parent.rotation*pose);
-            if(firstPerson) Grip(pinch,wrap,reach,longArm,closed,slide,elbowLift,palm);
+            if(firstPerson) Grip(pinch,wrap,reach,longArm,closed,slide,elbowLift,palm,t);
             else
             {
                 toolCentre=palm;

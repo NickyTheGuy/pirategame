@@ -40,7 +40,7 @@ Shader "PirateGame/Flintlock"
             float4 _Wrist, _Forearm, _Elbow, _CuffRotation;
             float4 _SkinAxis, _SkinRotation;
             float4 _RodCentre, _RodAxis, _UpperRotation;
-            float3 _Pose;
+            float4 _Pose;
             CBUFFER_END
             struct Output { float4 clip:SV_POSITION; float4 color:COLOR; float2 uv:TEXCOORD0; float3 normal:TEXCOORD1; float3 eye:TEXCOORD2; float2 grind:TEXCOORD3; };
             float3 Turn(float3 v,float4 q)
@@ -55,12 +55,12 @@ Shader "PirateGame/Flintlock"
                 float4 color:COLOR;
                 float2 uv:TEXCOORD0;
                 float4 weight:TEXCOORD1;
-                float3 reach:TEXCOORD2;
-                float3 reachN:TEXCOORD3;
-                float3 pinch:TEXCOORD4;
-                float3 pinchN:TEXCOORD5;
-                float3 grip:TEXCOORD6;
-                float3 gripN:TEXCOORD7;
+                float4 reach:TEXCOORD2;
+                float4 reachN:TEXCOORD3;
+                float4 pinch:TEXCOORD4;
+                float4 pinchN:TEXCOORD5;
+                float4 grip:TEXCOORD6;
+                float4 gripN:TEXCOORD7;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             Output Vert(Input i)
@@ -70,8 +70,11 @@ Shader "PirateGame/Flintlock"
                 float3 pos=i.pos,normal=i.normal;
                 float4 weight=i.weight,color=i.color;
                 float2 uv=i.uv;
-                pos+=i.reach*_Pose.x+i.pinch*_Pose.y+i.grip*_Pose.z;
-                normal+=(i.reachN-normal)*_Pose.x+(i.pinchN-normal)*_Pose.y+(i.gripN-normal)*_Pose.z;
+                float3 support=float3(i.reach.w,i.pinch.w,i.grip.w);
+                float3 supportN=float3(i.reachN.w,i.pinchN.w,i.gripN.w);
+                pos+=i.reach.xyz*_Pose.x+i.pinch.xyz*_Pose.y+i.grip.xyz*_Pose.z+support*_Pose.w;
+                normal+=(i.reachN.xyz-normal)*_Pose.x+(i.pinchN.xyz-normal)*_Pose.y
+                    +(i.gripN.xyz-normal)*_Pose.z+(supportN-normal)*_Pose.w;
                 float3 p=TransformObjectToWorld(pos);
                 float3 n=TransformObjectToWorldNormal(normal);
                 if(color.a>.14 && color.a<.2 && weight.x>0 && _Pull.w>0)

@@ -7,7 +7,7 @@ using UnityEngine;
 // complete connected surfaces at import, leaving the source art untouched.
 sealed class FirearmRig : AssetPostprocessor
 {
-    public override uint GetVersion() => 14;
+    public override uint GetVersion() => 15;
 
     // Turn a cupped cap and two retaining bands on the existing rammer.
     // Add the rings at import so the detail follows the rod in one draw.
@@ -141,6 +141,21 @@ sealed class FirearmRig : AssetPostprocessor
             -(6.53f+3.3f*tip)*finger+1.9f*spur+5*Separate(.36f,7,23));
     }
 
+    // The left hand slides along the fore-end while the musket rotates.
+    // Open the thumb and fingertips over the ramrod pipes, keeping the
+    // underside of the middle pad in contact as the barrel turns.
+    static Vector3 SupportRoll(Vector3 p)
+    {
+        if(p.z<180) return Vector3.zero;
+        var radial=new Vector3(p.x,p.y-24,0);
+        float r=radial.magnitude;
+        float fingertips=Ramp(2,13,p.x)*Ramp(5,14,p.y);
+        float thumb=Ramp(-7,-14,p.x)*Ramp(23,35,p.y);
+        float under=Ramp(8,0,Mathf.Abs(p.x))*Ramp(13,7,p.y);
+        float relief=2.84f+3.25f*fingertips+3*thumb-1.28f*under;
+        return radial*(relief*Ramp(61,25,r)/Mathf.Max(12,r));
+    }
+
     // The hand studies share a control cage. Attach the sculpted poses
     // to their rest vertices after FBX seam splitting and reordering.
     void BakeGrip(Mesh mesh, Vector3[] points, Transform body, Quaternion basis, float scale, bool musket)
@@ -168,6 +183,7 @@ sealed class FirearmRig : AssetPostprocessor
         var colors=mesh.colors;
         var skinData=new Vector4[points.Length];
         var targets=new Vector3[count][];
+        var roll=nearMusket ? new Vector3[points.Length] : null;
         for(int k=0;k<count;k++) targets[k]=new Vector3[points.Length];
         int matched=0;
         for(int i=0;i<vertices.Length;i++)
@@ -203,6 +219,11 @@ sealed class FirearmRig : AssetPostprocessor
                 var at=points[i]+basis*body.TransformVector(ready)*(1000/scale);
                 var pads=nearMusket ? MusketPads(at-Vector3.up*41,pose.skin) : PistolPads(at,pose.skin);
                 ready+=body.InverseTransformVector(Quaternion.Inverse(basis)*pads*(scale*.001f));
+                if(nearMusket)
+                {
+                    var relief=SupportRoll(at-Vector3.up*41);
+                    roll[i]=body.InverseTransformVector(Quaternion.Inverse(basis)*relief*(scale*.001f));
+                }
             }
             // Preserve the three absolute loading keys, including the hand
             // the pistol borrows for the paper and rod.
@@ -213,13 +234,41 @@ sealed class FirearmRig : AssetPostprocessor
         if(matched<required) context.LogImportError($"Hand registration {matched} in {assetPath}");
         mesh.SetUVs(1,skinData);
         mesh.colors=colors;
+        // The fourth position and normal occupy the spare component of
+        // the three loading keys. Keep all original absolute poses.
+        Vector3[] rollNormal=null;
+        if(nearMusket)
+        {
+            for(int i=0;i<vertices.Length;i++) targets[0][i]=vertices[i]+roll[i];
+            mesh.vertices=targets[0];
+            mesh.RecalculateNormals();
+            rollNormal=mesh.normals;
+        }
         for(int k=1;k<count;k++)
         {
             for(int i=0;i<vertices.Length;i++) targets[0][i]=vertices[i]+targets[k][i];
             mesh.vertices=targets[0];
             mesh.RecalculateNormals();
-            mesh.SetUVs(2*k,targets[k]);
-            mesh.SetUVs(2*k+1,mesh.normals);
+            if(nearMusket)
+            {
+                var delta=new Vector4[vertices.Length];
+                var normal=new Vector4[vertices.Length];
+                var normals=mesh.normals;
+                for(int i=0;i<vertices.Length;i++)
+                {
+                    delta[i]=targets[k][i];
+                    delta[i].w=roll[i][k-1];
+                    normal[i]=normals[i];
+                    normal[i].w=rollNormal[i][k-1];
+                }
+                mesh.SetUVs(2*k,delta);
+                mesh.SetUVs(2*k+1,normal);
+            }
+            else
+            {
+                mesh.SetUVs(2*k,targets[k]);
+                mesh.SetUVs(2*k+1,mesh.normals);
+            }
         }
         mesh.vertices=vertices;
         mesh.RecalculateNormals();
