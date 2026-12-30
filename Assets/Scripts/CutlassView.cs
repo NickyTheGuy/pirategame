@@ -7,6 +7,23 @@ namespace PirateGame
         // The server clock determines which cut is in progress. Smooth the pose
         // between snapshots, with the edge crossing the reticle on contact.
         float cutAge, lastCutSample, cutTime;
+        static CombatMotion.Pose[] guards;
+
+        // The completed cut is also the ready stance. Cache each authored
+        // variation independently and keep active swings on the full clock.
+        internal static void PrepareCutlass()
+        {
+            if(guards!=null)return;
+            Resources.LoadAsync<GameObject>("Cutlasses/Grip");
+            guards=new CombatMotion.Pose[4*CombatMotion.TakeCount];
+            for(int i=0;i<guards.Length;i++)
+            {
+                bool back=(i&1)!=0, second=(i&2)!=0;
+                guards[i]=CombatMotion.BoardingCut(DeckSession.CutSeconds,DeckSession.CutContact,
+                    DeckSession.CutSeconds-DeckSession.CutContact,back,second&&!back,second&&back,i/4);
+            }
+        }
+
         void CutlassPose(float pitch,float settle,float lift,float remaining,bool backhand,bool secondPair,float parry)
         {
             float sample=DeckSession.CutSeconds-remaining;
@@ -25,8 +42,10 @@ namespace PirateGame
             sweeping=remaining>0 && sweep>0 && sweep<1;
             float active=Ease(age,0,.105f)*(1-Ease(age,.355f,DeckSession.CutSeconds));
             float width=firstPerson ? Mathf.Min(1,eyes.aspect/1.4f) : 1;
-            var pose=CombatMotion.BoardingCut(age,DeckSession.CutContact,
-                DeckSession.CutSeconds-DeckSession.CutContact,backhand,secondPair && !backhand,secondPair && backhand,Take);
+            var pose=guards!=null && age==DeckSession.CutSeconds && (uint)Take<CombatMotion.TakeCount
+                ? guards[4*Take+(backhand ? 1 : 0)+(secondPair ? 2 : 0)]
+                : CombatMotion.BoardingCut(age,DeckSession.CutContact,DeckSession.CutSeconds-DeckSession.CutContact,
+                    backhand,secondPair && !backhand,secondPair && backhand,Take);
             var point=pose.Steel.Grip;
             point=new Vector3(point.x*width,point.y-1.42f,point.z-.044f)+
                 new Vector3(0,settle-.22f*lift,-.06f*lift);
