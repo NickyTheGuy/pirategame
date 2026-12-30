@@ -9,8 +9,32 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        delegate IEnumerator FilmFrames(int count,Action<int> input,int settle=60,Func<bool> finished=null);
+
+        void FilmLook(Vector3 target)
+        {
+            var line=target-crew[LocalId].Pose.Eye;
+            command.Yaw=Mathf.Repeat(Bearing(line),360);
+            pitch=-Mathf.Atan2(line.y,new Vector2(line.x,line.z).magnitude)*Mathf.Rad2Deg;
+        }
+
+        // A second set of commands in the ordinary solo simulation. The same
+        // LateUpdate path poses the shipmate that a client would see over LAN.
+        Sailor FilmPartner(Vector3 feet,float facing=0)
+        {
+            var sailor=JoinDeck(2);
+            sailor.Pose.Feet=feet;
+            sailor.Pose.Yaw=sailor.Input.Yaw=facing;
+            sailor.Outfit=sailor.Bag.Outfit;
+            sailor.Strap=sailor.Bag.Stowed();
+            sailor.Look=sailor.Bag.Look();
+            sailor.Figure=view.MakeSailor(2,feet);
+            crew.Add(2,sailor);
+            return sailor;
+        }
+
         // Standalone automated coverage. Record the same game camera, after LateUpdate,
-        // as the cutlass trial. Optional audio is the game's listener, never the desktop.
+        // as the cutlass trial.
         IEnumerator VoyageFilm()
         {
             string[] args=Environment.GetCommandLineArgs();
@@ -22,24 +46,30 @@ namespace PirateGame
             UnityEngine.Random.InitState(1710);
             var end=new WaitForEndOfFrame();
             var me=crew[LocalId];
+            if(PatrolBoard) Hands=new Crew(1710);
+            yield return end;
+            yield return end;
             using(var film=new GunnerFrames())
             using(var csv=new StreamWriter("PG-Test-film.csv"))
-            using(var mix=HasFlag("-soundCheck") ? new FilmAudio() : null)
+            using(var cast=new StreamWriter("PG-Test-players.csv"))
             {
-                csv.WriteLine("revision,frame,sea,x,y,z,yaw,pitch,hand,shots,swings,thrust,remaining,guard,stock,hp,opponent,stage,boardingClock");
+                csv.WriteLine("revision,frame,sea,x,y,z,yaw,pitch,hand,shots,swings,thrust,remaining,guard,stock,hp,opponent,stage,boardingClock,x2,y2,z2,yaw2,crouch2,gun,helm,leaks,bucket,water,cargo,aid");
+                cast.WriteLine("frame,side,index,role,action,take,age,hp,reaction,reactionLeft,x,y,z,yaw,u,v,depth");
                 int n=0;
-                IEnumerator Shoot(int count,Action<int> input,int settle=60)
+                IEnumerator Shoot(int count,Action<int> input,int settle=60,Func<bool> finished=null)
                 {
                     for(int f=-settle;f<count;f++)
                     {
                         if(f>=0) input(f);
                         yield return end;
-                        mix?.Render(f>=0);
                         if(f<0) continue;
                         var p=me.Pose.Feet;
                         var w=me.Weapon;
-                        csv.WriteLine(FormattableString.Invariant($"{revision},{n++},{Sea.Time:F4},{p.x:F4},{p.y:F4},{p.z:F4},{command.Yaw:F3},{pitch:F3},{InHand},{me.Shots},{me.Thrusts},{w.Thrust:F4},{w.Remaining:F4},{w.Guarding},{w.Stock},{me.Health.HP},{Range.Practice?[0].Health.HP},{fight.Stage},{fight.Clock:F4}"));
-                        film.Write();
+                        crew.TryGetValue(2,out var mate);
+                        csv.Write(FormattableString.Invariant($"{revision},{n++},{Sea.Time:F4},{p.x:F4},{p.y:F4},{p.z:F4},{command.Yaw:F3},{pitch:F3},{InHand},{me.Shots},{me.Thrusts},{w.Thrust:F4},{w.Remaining:F4},{w.Guarding},{w.Stock},{me.Health.HP},{Range.Practice?[0].Health.HP},{fight.Stage},{fight.Clock:F4}"));
+                        csv.WriteLine(FormattableString.Invariant($",{mate?.Pose.Feet.x:F4},{mate?.Pose.Feet.y:F4},{mate?.Pose.Feet.z:F4},{mate?.Pose.Yaw:F3},{mate?.Pose.Lowered:F4},{LocalGun},{Piloting},{Hull.Leaks},{LocalStroke:F4},{Hull.Water:F3},{Carrying},{me.Aid.Seconds:F4}"));
+                        WriteFilmFrame(shot,n-1,film,cast);
+                        if(finished?.Invoke()==true) break;
                     }
                 }
                 switch(shot)
@@ -98,7 +128,7 @@ namespace PirateGame
                         });
                         Verify(!UsingSpyglass,"glass lowered");
                         break;
-                    default: throw new ArgumentException("Unknown automated voyage take "+shot);
+                    default: yield return VoyageShipFilm(shot,Shoot); break;
                 }
                 Debug.Log($"PG-Test {revision} {shot} captured {n} frames");
             }
@@ -106,36 +136,61 @@ namespace PirateGame
             Application.Quit();
         }
 
-        sealed class FilmAudio : IDisposable
+        void WriteFilmFrame(string shot,int frame,GunnerFrames film,StreamWriter cast)
         {
-            readonly int channels=AudioSettings.speakerMode==AudioSpeakerMode.Mono ? 1 : 2;
-            readonly float volume=AudioListener.volume;
-            readonly BinaryWriter output;
-            float peak;
-            internal FilmAudio()
+            if(shot!="Hooks" && shot!="Skirmish" && shot!="Volley" && shot!="Finish" && shot!="Rally")
             {
-                Verify(AudioRenderer.Start(),"offline listener");
-                output=new BinaryWriter(File.Create($"PG-Test-{AudioSettings.outputSampleRate}-{channels}.f32"));
-                AudioListener.volume=1;
+                FilmCast(cast,frame);
+                film.Write();
+                return;
             }
-            internal void Render(bool record)
+            // External replay, using the same camera and the same render
+            // path as CrewPlaytest.Picture. Restore it before simulation.
+            var t=eyes.transform;
+            var position=t.position;
+            var rotation=t.rotation;
+            float fov=eyes.fieldOfView;
+            var grip=t.Find("Firearm grip");
+            bool visible=grip && grip.gameObject.activeSelf;
+            try
             {
-                int count=AudioRenderer.GetSampleCountForCaptureFrame()*channels;
-                using var pcm=new Unity.Collections.NativeArray<float>(count,Unity.Collections.Allocator.Temp);
-                Verify(count>0 && AudioRenderer.Render(pcm),"offline mix");
-                if(!record) return;
-                for(int i=0;i<count;i++)
-                {
-                    peak=Mathf.Max(peak,Mathf.Abs(pcm[i]));
-                    output.Write(pcm[i]);
-                }
+                if(visible) grip.gameObject.SetActive(false);
+                FilmBoardCamera(shot,frame);
+                FilmCast(cast,frame);
+                film.Write();
             }
-            public void Dispose()
+            finally
             {
-                AudioListener.volume=volume;
-                AudioRenderer.Stop();
-                output.Dispose();
-                Debug.Log($"PG-Test listener peak {peak:F5}");
+                t.SetPositionAndRotation(position,rotation);
+                eyes.fieldOfView=fov;
+                if(visible) grip.gameObject.SetActive(true);
+            }
+        }
+
+        // u,v are the projected chest position. Geometry may obscure a sailor.
+        // Keep the whole cast, including off-camera actors and casualties.
+        void FilmCast(StreamWriter cast,int frame)
+        {
+            void Row(string side,int i,string role,TaskAtSea action,int take,float start,int hp,
+                CrewReaction reaction,Vector3 p,float yaw)
+            {
+                var uv=eyes.WorldToViewportPoint(p+Vector3.up*1.1f);
+                string cause=reaction.Active ? reaction.Cause.ToString() : "";
+                cast.WriteLine(FormattableString.Invariant($"{frame},{side},{i},{role},{action},{take},{Sea.Time-start:F4},{hp},{cause},{reaction.Remaining:F3},{p.x:F3},{p.y:F3},{p.z:F3},{yaw:F1},{uv.x:F4},{uv.y:F4},{uv.z:F3}"));
+            }
+            for(int i=0;i<Watch.Poses.Length;i++)
+            {
+                var p=Watch.Poses[i];
+                if(p.Recruit!=0) Row("crew",i,Hands.Find(p.Recruit).Order.ToString(),p.Action,p.Take,
+                    p.ActionStart,p.Health.HP,p.Reaction,p.Feet,p.Facing);
+            }
+            if(!fight.Active) return;
+            var guards=Range.Watch[fight.Ship];
+            for(int i=0;i<guards.Length;i++)
+            {
+                var g=guards[i];
+                Row("watch",i,g.Role.ToString(),g.Action,g.Take,g.ActionStart,g.Health.HP,g.Reaction,
+                    crossing.Here(g.Feet),g.Facing);
             }
         }
     }
