@@ -51,8 +51,8 @@ namespace PirateGame.Shipwright
         internal uint BrokenStores;
         internal string Fleet => Spanish ? "Spanish" : "British";
         internal int Grade => (ShipTier-1)/3+1;
-        internal int Code=>ShipTier+(Spanish ? 10 : 0);
-        internal WarshipPlan Plan=>WarshipPlan.Get(Code);
+        internal readonly int Code=>ShipTier+(Spanish ? 10 : 0);
+        internal readonly WarshipPlan Plan=>WarshipPlan.Get(Code);
         internal void Commission(int slot,int code)
         {
             HullIndex=slot/2;
@@ -126,7 +126,7 @@ namespace PirateGame.Shipwright
             return new Vector2(Mathf.Sin(a), Mathf.Cos(a));
         }
 
-        internal Vector3 Centre(float time)
+        internal readonly Vector3 Centre(float time)
         {
             if(Speed==0) return new Vector3(Position.x,0,Position.y);
             float dt = Mathf.Min(time, FounderedAt) - SampleTime;
@@ -134,17 +134,16 @@ namespace PirateGame.Shipwright
             return new Vector3(p.x, 0, p.y);
         }
 
-        internal Pose At(float time) => Attitude(time,true);
+        internal readonly Pose At(float time) => Attitude(time,true);
 
         // Port reserve is a non-negative translation along world up. The
         // pitch, roll and centre line are identical before applying it.
-        internal Pose Attitude(float time, bool reserve)
+        internal readonly Pose Attitude(float time, bool reserve)
         {
             Vector3 centre = Centre(time);
             float heading = Heading + TurnRate * (Mathf.Min(time, FounderedAt) - SampleTime);
-            var yaw = Quaternion.Euler(0, heading, 0);
             var hull = HullWaterline.Patrol(this);
-            var wave = Ocean.Surface(centre, yaw, time, Speed, TurnRate, hull);
+            var wave = PatrolSwell.Surface(Code, centre, heading, time, Speed, TurnRate, hull);
             float water = WaterLevel;
             float sink = Mathf.Clamp01((time - FounderedAt) / SinkSeconds);
             float drop = 1.48f * water + hull.Plunge(sink, 33);

@@ -197,13 +197,14 @@ namespace PirateGame.Shipwright
         internal float Rise => Ocean.Level-water;
         internal FleetSupport Support {get;private set;}
         internal float Span => Mathf.Max(2.2f,(Rise-Boarding.RailHeight)*1.65f+.65f);
+        internal const int Capacity=20;
         static WarshipPlan[] library;
         internal static WarshipPlan Get(int id)
         {
             if(id<4) return null;
             if(library==null)
             {
-                library=new WarshipPlan[20];
+                library=new WarshipPlan[Capacity];
                 foreach(var p in JsonUtility.FromJson<Book>(Resources.Load<TextAsset>("Warships/Plans").text).plans)
                 {
                     library[p.code]=p;
