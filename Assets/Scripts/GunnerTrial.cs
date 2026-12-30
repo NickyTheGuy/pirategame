@@ -82,7 +82,11 @@ namespace PirateGame
 
         IEnumerator GunnerTrial()
         {
-            if(solo) Time.captureFramerate=60;
+            if(solo)
+            {
+                Time.captureFramerate=60;
+                Hands=new Crew(1710); // Same opponent and outfit in both recordings.
+            }
             bool record=solo && HasFlag("-boardingClip");
             float limit=Time.realtimeSinceStartup+300;
             var endFrame=new WaitForEndOfFrame();

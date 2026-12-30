@@ -106,6 +106,7 @@ namespace PirateGame.Shipwright
         Quaternion[] previous,origin;
         Vector3[] old;
         Transform wrist,pelvis;
+        Quaternion elbowOffset=Quaternion.identity,handOffset=Quaternion.identity;
         Vector3 priorHips;
         Plant left,right;
         int current=-1;
@@ -207,6 +208,7 @@ namespace PirateGame.Shipwright
             }
             if(next!=current || key<frame-1)
             {
+                elbowOffset=handOffset=Quaternion.identity;
                 // Matching guard keys need no transition. Other entries blend
                 // from the last visible frame before taking a foot anchor.
                 bool matched=current==Approach && frame>=66 && next==Cut ||
@@ -245,15 +247,31 @@ namespace PirateGame.Shipwright
             if((plants&2)!=0) Adjustment=Mathf.Max(Adjustment,right.Solve(deck,(Plants&2)==0));
             Plants=plants;
             blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
-            // Only steer toward a confirmed contact. Never displace the sword independently.
-            if(action==TaskAtSea.Slash && owner.Contact.Fresh && !owner.Contact.Defending && Mathf.Abs(key-19)<2)
+            // Only steer on confirmed contact. Share the correction between
+            // forearm and wrist. Ease out in joint space as the edge continues
+            // down, including frames between two replicated snapshots.
+            if(action!=TaskAtSea.Slash || key<18.5f || key>=23) return;
+            var elbow=wrist.parent;
+            void Seat() => blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
+            Quaternion Toward(Transform joint,float degrees)
             {
                 var line=tip.position-heel.position;
                 var point=heel.position+line*Mathf.Clamp01(Vector3.Dot(owner.Contact.Point-heel.position,line)/line.sqrMagnitude);
-                var swing=Quaternion.FromToRotation(point-wrist.position,owner.Contact.Point-wrist.position);
-                wrist.rotation=Quaternion.RotateTowards(Quaternion.identity,swing,10)*wrist.rotation;
-                blade.SetPositionAndRotation(wrist.position+wrist.rotation*Palm,wrist.rotation*Grip);
+                var swing=Quaternion.FromToRotation(point-joint.position,owner.Contact.Point-joint.position);
+                var turn=Quaternion.RotateTowards(Quaternion.identity,swing,degrees);
+                return Quaternion.Inverse(joint.rotation)*turn*joint.rotation;
             }
+            bool contact=owner.Contact.Fresh && !owner.Contact.Defending;
+            float weight=Mathf.SmoothStep(1,0,Mathf.InverseLerp(19,23,key));
+            if(contact) elbowOffset=Toward(elbow,4);
+            elbow.localRotation*=Quaternion.Slerp(Quaternion.identity,elbowOffset,weight);
+            if(contact)
+            {
+                Seat();
+                handOffset=Toward(wrist,9);
+            }
+            wrist.localRotation*=Quaternion.Slerp(Quaternion.identity,handOffset,weight);
+            Seat();
         }
 
         sealed class Plant
