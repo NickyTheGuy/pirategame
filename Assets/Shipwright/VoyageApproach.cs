@@ -6,6 +6,35 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        // While a guard is already occupied, a second close chop can
+        // arrive from the other side. Read its visible line only. A
+        // feint still gets a small turn but cannot displace the bind.
+        internal bool CrossingChop(PirateModel defender,Vector3 held,out Vector3 towards,out float lead)
+        {
+            towards=default;
+            lead=.107f;
+            if(!fight.Bridged || !defender?.Root) return false;
+            var target=defender.Root;
+            for(int i=0;i<Watch.Poses.Length;i++)
+            {
+                ref var hand=ref Watch.Poses[i];
+                if(hand.Recruit==0 || hand.Health.Disabled || hand.Action!=TaskAtSea.Chop) continue;
+                float until=ContactTime(hand.Action)-(SailingSnapshot.Seconds-hand.ActionStart);
+                if(until<0 || until>=lead) continue;
+                var source=displayHands.Body(i);
+                if(!source?.Root || !source.BladeDrawn) continue;
+                var offset=target.position-source.Root.position;
+                var local=Quaternion.Inverse(source.Root.rotation)*offset;
+                if(local.z<.61f || local.z>1.08f || Mathf.Abs(local.y)>.385f || Mathf.Abs(local.x)>.32f ||
+                    Vector3.Dot(-offset,target.forward)<offset.magnitude*.68f) continue;
+                var other=BetweenBlades(source,defender,held)-held;
+                if(other.sqrMagnitude<.163f*.163f || other.sqrMagnitude>.48f*.48f) continue;
+                lead=until;
+                towards=other;
+            }
+            return towards!=Vector3.zero;
+        }
+
         // Two riflemen can reach one guard a beat apart. If a heel is
         // already coming in from the exposed flank, keep the second
         // stroke within reach of both the blade and the shoulder.
