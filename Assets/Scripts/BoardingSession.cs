@@ -643,7 +643,13 @@ namespace PirateGame
             if(advance[i]>=1)
             {
                 var here=crossing.There(p.Feet);
-                var goal=OnDeck(here,crossing.There(Landing(i)));
+                var landing=crossing.There(Landing(i));
+                if(passage!=null && Mathf.Abs(here.y-landing.y)>.12f)
+                {
+                    FollowPrize(i,here,landing,dt);
+                    return false;
+                }
+                var goal=OnDeck(here,landing);
                 if(WalkTo(i,crossing.Here(goal),dt,sprint:true)) return false;
                 if((p.Feet-Landing(i)).sqrMagnitude>.01f) return false;
             }
@@ -658,14 +664,6 @@ namespace PirateGame
         {
             ref var p=ref Watch.Poses[i];
             Vector3 d=goal-p.Feet;
-            if(!OnJackal && (fight.Stage==Phase.Victory || fight.Stage==Phase.Retreat || p.Aid.Target!=0))
-            {
-                if(d.sqrMagnitude<.0025f) { p.Feet=goal; return false; }
-                p.Facing=Bearing(d);
-                p.Action=TaskAtSea.Walk;
-                p.Feet=Vector3.MoveTowards(p.Feet,goal,dt*(sprint ? CrewWatch.SprintSpeed : 3.35f));
-                return true;
-            }
             if(d.sqrMagnitude<.0025f && (p.Feet==goal || !Blocked(CrewWatch.Id(i),p.Feet,goal)))
             {
                 // Finish on the landing itself. A foot left a few millimetres
@@ -686,7 +684,14 @@ namespace PirateGame
             if(fight.Stage==Phase.Defeat) return;
             if(fight.Stage==Phase.Retreat)
             {
-                if(HomeForRepair(i,dt) && OnJackal) GiveWay(i,ref p,dt);
+                if(HomeForRepair(i,dt))
+                {
+                    // Every file shares a ramp, but not a stopping point.
+                    // Move the leading sailor off the apron before the next
+                    // file arrives at exactly the same foot of the stairs.
+                    if(!OnJackal) Watch.Travel(i,Watch.Home(i),dt,muster:true);
+                    else GiveWay(i,ref p,dt);
+                }
                 return;
             }
             if(fight.Stage==Phase.Victory)

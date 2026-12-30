@@ -231,17 +231,17 @@ namespace PirateGame
                         advance[j]>0 && advance[j]<1 && advance[j]>=advance[i] &&
                         (advance[j]-advance[i])*length<.85f) return;
             Vector3 step=FleetPoint(i,advance[i],0,dt*speed,out float next);
-            if(dt>0 && fight.Stage==Phase.Storm && Blocked(CrewWatch.Id(i),p.Feet,step))
+            if(Blocked(CrewWatch.Id(i),p.Feet,step))
             {
                 // Stay behind the lead shoulder when the apron is full.
                 // Keep the weapon up while the file in front breaks left or right.
                 p.Facing=Bearing(step-p.Feet);
-                p.Action=TaskAtSea.Guard;
+                p.Action=fight.Stage==Phase.Storm ? TaskAtSea.Guard : TaskAtSea.Ready;
                 return;
             }
             p.Facing=Bearing(step-p.Feet);
             p.Feet=step;
-            p.Action=sprint ? TaskAtSea.Charge : TaskAtSea.Walk;
+            p.Action=sprint && dt>0 ? TaskAtSea.Charge : TaskAtSea.Walk;
             advance[i]=next;
         }
     }

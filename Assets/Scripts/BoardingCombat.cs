@@ -445,7 +445,7 @@ namespace PirateGame
             if(!fight.Plan.Floor(at,out float y) || Mathf.Abs(y-here.y)>.35f) return;
             at.y=y;
             var destination=crossing.Here(at);
-            if(!fight.Finished && sailor.Aid.Target==0 && Blocked(CrewWatch.Id(slot),sailor.Feet,destination))
+            if(Blocked(CrewWatch.Id(slot),sailor.Feet,destination))
             {
                 // A following file may have to pass a stationary fighter.
                 var step=crossing.There(StepPast(CrewWatch.Id(slot),sailor.Feet,crossing.Here(next),dt*3.35f));
