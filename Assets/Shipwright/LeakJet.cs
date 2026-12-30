@@ -175,7 +175,7 @@ namespace PirateGame.Shipwright
                     var falling=-vertical*Mathf.Clamp(speed*.53f,.92f,1.83f)-axis*.184f;
                     runoff=Vector3.Lerp(approaching,falling,wet);
                     change=runoff-approaching;
-                    softness=Mathf.Min(.047f,stop*.45f,(duration-stop)*.76f);
+                    softness=Mathf.Min(.132f,Mathf.Min(stop*.89f,(duration-stop)*.93f));
                     duration=Flight(water.Height(impact));
                     duration=Flight(water.Height(Path(duration)));
                 }
