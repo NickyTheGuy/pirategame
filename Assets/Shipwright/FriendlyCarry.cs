@@ -138,7 +138,7 @@ namespace PirateGame.Shipwright
             float speed=brace ? 1.29f : AtRest ? 1.72f : 2.8f;
             carry=transfer>=0 ? transfer : carry<0 ? goal : Mathf.MoveTowards(carry,goal,Time.deltaTime*speed);
             stair=Mathf.MoveTowards(stair,AtRest && !brace ? narrow : 0,Time.deltaTime*(AtRest ? 2.62f : 4.25f));
-            bool strapped=carry<.469f;
+            bool strapped=carry<.532f;
             if(keeper.gameObject.activeSelf!=strapped) keeper.gameObject.SetActive(strapped);
             if(sling.gameObject.activeSelf!=strapped) sling.gameObject.SetActive(strapped);
             var across=chest.rotation*strapBind;
@@ -202,12 +202,17 @@ namespace PirateGame.Shipwright
                 // takes the weight. Fold the tab back into the swivel,
                 // leaving the rest of the lift to the trigger hand.
                 var swivel=point+angle*new Vector3(0,-.012f,.498f);
-                var pin=shoulderPin.position+across*new Vector3(.012f,.027f,-.042f);
-                float loose=Mathf.SmoothStep(1,0,Mathf.InverseLerp(CatchStock,.469f,carry));
+                var pin=shoulderPin.position+across*new Vector3(-.056f,.077f,-.069f);
+                float loose=Mathf.SmoothStep(1,0,Mathf.InverseLerp(CatchStock,.477f,carry));
+                // The two keepers fold flush along the wood as the sling
+                // goes slack. Do not pop both brass bands out of the shot.
+                float band=Mathf.SmoothStep(1,.011f,Mathf.InverseLerp(.422f,.532f,carry));
+                sling.localScale=new Vector3(band,band,1)*scale;
                 var length=pin-swivel;
                 var up=Vector3.ProjectOnPlane(across*Vector3.up,length);
                 if(up.sqrMagnitude<.0001f) up=across*Vector3.forward;
-                keeper.SetPositionAndRotation(swivel,Quaternion.LookRotation(length,up));
+                keeper.SetPositionAndRotation(swivel,length.sqrMagnitude>.00001f ?
+                    Quaternion.LookRotation(length,up) : angle);
                 keeper.localScale=new Vector3(1,1,Mathf.Max(.001f,length.magnitude*loose))*scale;
             }
         }

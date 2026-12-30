@@ -69,10 +69,16 @@ namespace PirateGame.Shipwright
             Point(axis,stretch);
         }
 
-        internal void Draw(float time,float severity,HoldWater water,HullDamage.Hole cut,Plane[] frustum)
+        internal void Draw(float time,float severity,HoldWater water,HullDamage.Hole cut,Plane[] frustum,
+            float covered,float seated)
         {
             float fill=cut.Fill,opening=cut.Radius;
             var start=origin.position-origin.up*(opening*(1-fill));
+            // Water still enters at full rate behind the loose patch. Show
+            // the runoff at the lower edge of the .165 m brace. Preserve
+            // the original trajectory when the carpenter takes it away.
+            var lip=origin.position-origin.up*.096f+origin.forward*.057f;
+            start=Vector3.Lerp(start,lip,seated);
             float gap=start.y-water.Height(start);
             float exposed=gap+opening*fill;
             var normal=origin.forward;
@@ -96,6 +102,7 @@ namespace PirateGame.Shipwright
             float speed=.58f*severity+Mathf.Min(2.67f,Mathf.Sqrt(19.62f*head)*.84f);
             float rise=Mathf.Clamp(normal.y,-.31f,.18f)+.05f;
             var velocity=(Vector3.ProjectOnPlane(normal,Vector3.up).normalized+Vector3.up*rise)*speed;
+            velocity=Vector3.Lerp(velocity,normal*.144f-vertical*1.136f,covered);
             var g=vertical*4.905f;
             // Use the same sloping, heaving surface as the bilge shader.
             Vector3 Path(float t) => start+(velocity-g*t)*t;
@@ -118,7 +125,9 @@ namespace PirateGame.Shipwright
             var local=origin.worldToLocalMatrix;
             float clock=time+.61f*cut.Index;
             float spray=severity*Mathf.Clamp01(exposed/.1f);
-            float radius=.52f*Mathf.Min(.21f,opening)*severity;
+            float jetWidth=Mathf.Lerp(1,.31f,covered);
+            float radius=.52f*Mathf.Min(.21f,opening)*severity*jetWidth;
+            opening*=jetWidth;
             for(int j=0;j<Rings;j++)
             {
                 float f=Mathf.Max(0,(j-2f)/(Rings-3));
@@ -131,7 +140,10 @@ namespace PirateGame.Shipwright
                 var across=Vector3.Cross(up,axis);
                 if(j<2)
                 {
-                    centre.z=j==0 ? -.098f : -.071f;
+                    // Stay attached to the actual wound even as the
+                    // visible ribbon spills down under the patch.
+                    centre.y= -cut.Radius*(1-fill)-(j==1 ? .046f*seated : 0);
+                    centre.z=j==0 ? -.098f : Mathf.Lerp(-.071f,.019f,seated);
                     up=Vector3.up; across=Vector3.right;
                 }
                 else

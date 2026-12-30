@@ -13,6 +13,7 @@ namespace PirateGame.Shipwright
         AudioSource rush, knocks;
         int previousHits, beat;
         bool patched;
+        float covered;
 
         public sealed class Kit
         {
@@ -155,6 +156,7 @@ namespace PirateGame.Shipwright
             {
                 if (gameObject.activeSelf) gameObject.SetActive(false);
                 previousHits = 0;
+                covered = 0;
                 return;
             }
             if (previousHits == 0 && !gameObject.activeSelf) gameObject.SetActive(true);
@@ -174,7 +176,20 @@ namespace PirateGame.Shipwright
             beat = next;
             previousHits = cut.Hits;
             patched = cut.Patched;
-            if (leaking) jet.Draw(time,severity,water,cut,frustum);
+            // The board interrupts the stream before the last nail seals
+            // the leak. A released brace lets it resume at the same cut.
+            if(!leaking) covered=0;
+            else
+            {
+                if(!paused)
+                    covered=Mathf.MoveTowards(covered,progress>0 ? .28f : 0,
+                        Time.deltaTime*(progress>0 ? 1 : 1.42f));
+                // Catch the stream as the patch comes in. Only move the
+                // outlet down once the timber covers the mouth of the cut.
+                float catchWater=Mathf.SmoothStep(0,1,covered/.123f);
+                float seated=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.142f,.263f,covered));
+                jet.Draw(time,severity,water,cut,frustum,catchWater,seated);
+            }
             if (!leaking || paused)
             {
                 if (rush.isPlaying) rush.Stop();
