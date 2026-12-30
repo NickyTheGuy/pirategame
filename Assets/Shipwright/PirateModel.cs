@@ -346,6 +346,12 @@ namespace PirateGame.Shipwright
                 rounding=Active=true;
             }
             internal void LeaveAisle()=>aisle=default;
+            internal void MeetPost()
+            {
+                rounding=false;
+                aisle=default;
+                Active=true;
+            }
             internal Vector3 Step(Vector3 from,Vector3 goal,float dt)
             {
                 // On the little hulls the opposite firing post may actually
@@ -432,6 +438,8 @@ namespace PirateGame.Shipwright
                     transfer.Start(load,false);
                 else if(!working && previousLoad.Step>.02f)
                     transfer.Start(previousLoad,true);
+                else if((goal-from).sqrMagnitude>.055f*.055f)
+                    transfer.MeetPost();
             }
             if(working && load.Step>.01f) transfer.LeaveAisle();
             onStation=working;

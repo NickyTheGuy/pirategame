@@ -30,6 +30,7 @@ namespace PirateGame.Shipwright
     {
         bool atWheel;
         float routeAge,routeLength,routeYaw,atRim,lastWheel,transferAge;
+        float shoulderIn,shoulderOut;
         Vector3 approach,corner;
         int lifting;
         float[] spokes=new float[2];
@@ -51,6 +52,14 @@ namespace PirateGame.Shipwright
                 var side=Mathf.Sign(delta.x);
                 corner=around ? stance+new Vector3(side*.924f,0,.127f) :
                     Vector3.Lerp(approach,feet,.5f);
+                // Follow the same side of the wheel through the corner.
+                // Re-selecting the shorter angle on each leg can flip both
+                // shoulders almost half a turn while a boot is still down.
+                float Heading(Vector3 v)=>Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg;
+                shoulderOut=Mathf.DeltaAngle(routeYaw,Heading(feet-corner));
+                shoulderIn=shoulderOut+Mathf.DeltaAngle(routeYaw+shoulderOut,Heading(corner-approach));
+                shoulderIn=Mathf.Clamp(shoulderIn,-143,143);
+                shoulderOut=Mathf.Clamp(shoulderOut,-135,135);
                 routeLength=Mathf.Min(.74f,((corner-approach).magnitude+(feet-corner).magnitude)/3.94f);
                 if(Mathf.Abs(delta.y)>.32f || delta.sqrMagnitude>7) routeLength=0;
             }
@@ -64,10 +73,9 @@ namespace PirateGame.Shipwright
             float k=Mathf.Clamp(f/(f+(feet-corner).magnitude+.0001f),.18f,.82f);
             var walk=t<k ? Vector3.Lerp(approach,corner,t/k) :
                 Vector3.Lerp(corner,feet,(t-k)/(1-k));
-            Vector3 heading=(t<k ? corner-approach : feet-corner);
-            float turn=Mathf.Atan2(heading.x,heading.z)*Mathf.Rad2Deg;
-            float swing=Mathf.LerpAngle(routeYaw,turn,Ramp(0,.33f,t));
-            yaw=Mathf.LerpAngle(swing,yaw,Ramp(.46f,.98f,t));
+            float turn=Mathf.Lerp(shoulderIn,shoulderOut,Ramp(k-.21f,k+.15f,t));
+            float swing=routeYaw+turn*Ramp(0,.476f,t);
+            yaw=Mathf.LerpAngle(swing,yaw,Ramp(.494f,.992f,t));
             feet=walk;
         }
 
@@ -195,11 +203,13 @@ namespace PirateGame.Shipwright
             // Leave room for the bridge of the nose at the inner rim.
             var point=Vector3.Lerp(rest,eye+sight*new Vector3(.002f,0,SpyglassModel.EyeOffset+.039f),lift);
             point+=root.rotation*new Vector3(.046f,.03f,.087f)*(4*lift*(1-lift));
-            var tube=Quaternion.Slerp(root.rotation*Quaternion.Euler(22,-16,5),sight,lift);
+            var tube=Quaternion.Slerp(root.rotation*Quaternion.Euler(-22,-16,5),sight,lift);
             glass.SetPositionAndRotation(point,tube);
             var aim=tube*Vector3.forward;
-            Wrap(true,point,aim,tube*(-Vector3.right-Vector3.up*.9f),Ramp(0,.18f,glassLift),0,HandShape.Eyepiece);
-            Wrap(false,point+aim*.115f,aim,tube*Vector3.up,Ramp(.195f,.717f,glassLift),0,HandShape.Objective);
+            var back=Quaternion.AngleAxis(Mathf.Lerp(48,-59,lift),aim)*tube;
+            var front=Quaternion.AngleAxis(Mathf.Lerp(-129,-60,lift),aim)*tube;
+            Wrap(true,point,aim,back*(-Vector3.right-Vector3.up*.9f),Ramp(0,.18f,glassLift),0,HandShape.Eyepiece);
+            Wrap(false,point+aim*.115f,aim,front*Vector3.up,Ramp(.195f,.717f,glassLift),0,HandShape.Objective);
         }
     }
 }

@@ -191,7 +191,7 @@ namespace PirateGame.Gunnery
             float pass=Ease(.38f,.83f)-Ease(1.24f,1.86f);
             float back=Ease(5.80f,6.18f)-Ease(6.49f,6.85f);
             float turnIn=Ease(6.56f,6.86f);
-            float home=Ease(7.83f,8);
+            float home=Ease(7.767f,8);
             var plant=carriage+PushAxis*(Side*(.32f*scale+.331f))-
                 PushForward*((Pirate ? .974f : .72f)*scale+.35f);
             var p=Vector3.Lerp(post,Stance,Step);
@@ -224,7 +224,7 @@ namespace PirateGame.Gunnery
             p+=Facing*Vector3.forward*stepIn;
             // Take the weight off the palms before the barrel swings back to aim.
             float release=Ease(7.76f,7.91f)-Ease(7.92f,8);
-            return p-PushForward*(.168f*release);
+            return p-PushForward*(.116f*release);
         }
 
         // Sample the next step on the existing eight-second work clock.
