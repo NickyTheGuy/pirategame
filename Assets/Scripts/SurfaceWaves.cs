@@ -128,12 +128,13 @@ namespace PirateGame
         // Sample each shoulder against the travelling surface in sea space.
         // Spray and the wake solver consume the same port/starboard entry.
         internal void Hull(bool aboard, Pose pose, HullWaterline shape, float speed, float sinking,
-            Ocean.Frame seaFrame, Transform viewer, Gunnery.GunEffects spray, FleetWater.Profile profile)
+            Ocean.Frame seaFrame, Transform viewer, Gunnery.GunEffects spray, FleetWater.Profile profile,
+            FleetRig rig=null, Color mainsail=default)
         {
             float distance=(pose.position-seaFrame.Origin).sqrMagnitude;
             float wet=Mathf.Clamp01(1-3*sinking);
             var impact=spray.BowSpray(viewer,seaFrame,pose,shape,distance<14400 ? speed*wet : 0,
-                profile,sinking,this,aboard);
+                profile,sinking,this,aboard,rig,mainsail);
             if(!solver || distance>442*442 || sinking>=.79f) return;
             int i=Reserve(distance);
             if(i<0) return;
@@ -227,7 +228,9 @@ namespace PirateGame
             sea.SetTexture("_Trail",trace);
             sea.SetVector("_TracePatch",new Vector4(traceCentre.x,traceCentre.y,1f/(TraceCell*Size),0));
             sea.SetTexture("_Wash", field);
-            sea.SetVector("_Patch", new Vector4(centre.x, centre.y, 1f / (Cell * Size), 1f / Size));
+            var patch=new Vector4(centre.x, centre.y, 1f / (Cell * Size), 1f / Size);
+            sea.SetVector("_Patch",patch);
+            Wreckage?.Surface(field,patch);
         }
 
         internal void Dispose()

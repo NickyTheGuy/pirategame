@@ -15,7 +15,7 @@ namespace PirateGame.Gunnery
             internal Vector3 Local,At,Out;
             internal Entry Kind;
             internal float LastGap,Time,Power;
-            internal bool Entered;
+            internal bool Entered,Shroud;
         }
 
         sealed class Plunge
@@ -29,9 +29,9 @@ namespace PirateGame.Gunnery
             {
                 Slice=section.Slice;
                 var plan=Slice<18 ? WarshipPlan.Get(Slice+(Slice<9?1:2)) : null;
-                void Add(Vector3 p,Entry kind)
+                void Add(Vector3 p,Entry kind,bool shroud=false)
                 {
-                    Points[Count++]=new Crossing { Local=p,Kind=kind,Time=-10 };
+                    Points[Count++]=new Crossing { Local=p,Kind=kind,Time=-10,Shroud=shroud };
                 }
                 float Deck(float z)
                 {
@@ -63,7 +63,8 @@ namespace PirateGame.Gunnery
                 foreach(var spar in FleetSpars.On(Slice))
                 {
                     for(int i=0;i<5;i++)
-                        Add(Vector3.Lerp(spar.Foot,spar.Head,.13f+i*.209f),Entry.Mast);
+                        Add(Vector3.Lerp(spar.Foot,spar.Head,.13f+i*.209f),Entry.Mast,
+                            i==(spar.Yard.x>0 ? 3 : 2));
                     if(spar.Yard.x<=0) continue;
                     var y=spar.Yard;
                     Add(new Vector3(-.84f*y.x,y.y,y.z+.26f*y.x),Entry.Yard);
@@ -75,7 +76,7 @@ namespace PirateGame.Gunnery
         Plunge plunge;
 
         void Foundering(Pose pose,HullWaterline shape,FleetWater.Profile section,
-            Ocean.Frame sea,float sinking,SurfaceWaves waves,bool reset)
+            Ocean.Frame sea,float sinking,SurfaceWaves waves,bool reset,FleetRig rig,Color mainsail)
         {
             float distance=(pose.position-sea.Origin).sqrMagnitude;
             if(sinking<=0 || distance>230*230)
@@ -121,6 +122,14 @@ namespace PirateGame.Gunnery
                     waves.Strike(e.At,Mathf.Min(1.47f,e.Power*.78f),e.Kind==Entry.Vent ? 2.26f : 1.49f);
                     if(e.Kind==Entry.Rail && (k%3==1 || k%5==0))
                         waves.Wreckage.FloatFree(e.At,e.Out,now,section.Slice,k);
+                    if(e.Shroud || e.Kind==Entry.Yard)
+                    {
+                        // A spare batten tangled in the shrouds and the
+                        // ends of the yards surface separately. Leave
+                        // the standing rig in place for incoming shots.
+                        var cloth=rig?.SailColour(e.Local)??(mainsail.a>0 ? Ivory*mainsail : Ivory);
+                        waves.Wreckage.CastOff(e.At,e.Out,now,section.Slice,k,e.Power,e.Shroud,cloth);
+                    }
                 }
                 float t=now-e.Time;
                 if(t<0 || t>2.18f) continue;

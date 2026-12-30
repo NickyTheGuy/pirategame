@@ -429,7 +429,7 @@ namespace PirateGame
                 wreckage.Observe(0,session.PirateTier,session.Hull,new Pose(sea.Origin,sea.Rotation),sea.Velocity,sea.Time,state.Foundering>0);
             if (simulate)
                 waves.Hull(true,new Pose(sea.Origin,sea.Rotation),player,state.Speed,
-                    state.Foundering,sea,viewer,spray[0],fleetWater.Section(slice));
+                    state.Foundering,sea,viewer,spray[0],fleetWater.Section(slice),FittedModel?.Rig,mainCloth);
             if (state.Foundering<=0)
                 fleetWater.Add(Vector3.zero,Quaternion.identity,player,slice,state.Speed,spray[0]);
 
@@ -448,7 +448,7 @@ namespace PirateGame
                 slice=FleetWater.Navy(brig);
                 if (simulate)
                     waves.Hull(false,pose,shape,speed,Mathf.Clamp01((sea.Time-brig.FounderedAt)/PatrolBrig.SinkSeconds),
-                        sea,viewer,spray[i+1],fleetWater.Section(slice));
+                        sea,viewer,spray[i+1],fleetWater.Section(slice),session.Range.Ships[i]?.Rig);
                 if (afloat && session.ShowingDeck && centre.sqrMagnitude<400*400)
                     fleetWater.Add(centre,inverse*pose.rotation,shape,slice,speed,spray[i+1]);
             }

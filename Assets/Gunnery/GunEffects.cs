@@ -243,7 +243,8 @@ namespace PirateGame.Gunnery
                 Load(gaps.x,sternRate.x+yawSpeed),Load(gaps.y,sternRate.y-yawSpeed));
         }
         internal Vector2 BowSpray(Transform camera, Ocean.Frame sea, Pose hull, HullWaterline shape, float speed,
-            FleetWater.Profile profile,float sinking,SurfaceWaves waves,bool aboard)
+            FleetWater.Profile profile,float sinking,SurfaceWaves waves,bool aboard,
+            Shipwright.FleetRig rig=null,Color mainsail=default)
         {
             float dt = sea.Time - lastSample;
             bool reset = lastHull!=profile.Slice || lastSample < 0 || dt < 0 || dt > .25f ||
@@ -269,7 +270,7 @@ namespace PirateGame.Gunnery
                 Film??=new WetPlanks();
                 Film.Sample(hull,shape,profile,Press,sea.Time,speed,(hull.position-sea.Origin).sqrMagnitude,sinking);
             }
-            if(sinking>0 || plunge!=null) Foundering(hull,shape,profile,sea,sinking,waves,reset);
+            if(sinking>0 || plunge!=null) Foundering(hull,shape,profile,sea,sinking,waves,reset,rig,mainsail);
             seawater=0;
             if (washCount > 0) DeckSpray(shape, sea.Time);
             Upload();

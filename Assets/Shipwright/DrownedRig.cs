@@ -1,0 +1,222 @@
+using UnityEngine;
+
+namespace PirateGame.Shipwright
+{
+    internal sealed partial class LooseTimber
+    {
+        // Sea-space fragments, not a second copy of the standing rig.
+        // Smaller spars bound to torn sail corners clear the wreck with
+        // a rush of trapped air. All share the fleet's driftwood draw.
+        const int RigLimit=32;
+        struct Remnant
+        {
+            internal Board wood;
+            internal Color32 cloth;
+            internal float phase,reach;
+        }
+
+        readonly Remnant[] castaways=new Remnant[RigLimit];
+        int nextRig;
+
+        internal void CastOff(Vector3 at,Vector3 outward,float now,int slice,int index,
+            float power,bool shroud,Color cloth)
+        {
+            uint seed=(uint)(7157*index+1933*slice+31);
+            float Unit()
+            {
+                seed=unchecked(1664525*seed+1013904223);
+                return (seed>>8)*(1f/16777216);
+            }
+            float size=Mathf.Clamp(.71f+.37f*power,.79f,1.23f);
+            float half=size*(shroud ? .57f+.32f*Unit() : .82f+.53f*Unit());
+            float radius=(shroud ? .056f : .082f)*size+.014f*Unit();
+            var side=Vector3.Cross(Vector3.up,outward);
+            var free=outward*(1.4f+1.57f*Unit())+side*(2.84f*Unit()-1.42f);
+            float turn=Mathf.Atan2(outward.x,outward.z)*Mathf.Rad2Deg;
+            var q=Quaternion.Euler(-18+36*Unit(),turn+132*Unit()-66,79*Unit()-39);
+            var dye=Color.Lerp(cloth,new Color(.47f,.32f,.17f),.063f);
+            castaways[nextRig++]=new Remnant
+            {
+                wood=new Board
+                {
+                    ship=-1,rig=true,birth=now,wet=-1,
+                    half=half,width=radius,thickness=radius,
+                    p=at+outward*.13f,v=free*size+Vector3.up*(.93f+1.59f*Unit()),
+                    q=q,spin=new Vector3(113*Unit()-57,194*Unit()-97,239*Unit()-113),
+                    colour=Unit()>.66f ? Core : Oak
+                },
+                cloth=(dye*.83f).gamma,phase=Unit()*6.283185f,
+                reach=half*(.69f+.87f*Unit())
+            };
+            if(nextRig>=RigLimit) nextRig=0;
+            live=true;
+        }
+
+        void DrawRig(Ocean.Frame sea,DeckView owner,float dt,Quaternion back)
+        {
+            for(int i=0;i<castaways.Length;i++)
+            {
+                ref var part=ref castaways[i];
+                ref var b=ref part.wood;
+                if(b.half<=0)continue;
+                float age=sea.Time-b.birth;
+                if(age<-.1f){part=default;continue;}
+                Step(ref b,Mathf.Min(dt,age),sea.Time,owner);
+                if(b.half<=0)continue;
+                live=true;
+                var p=back*(b.p-sea.Origin);
+                if(p.sqrMagnitude>400*400)continue;
+                var q=back*b.q;
+                Anchor(Capacity+i,b);
+                BrokenEnd(p,q*Vector3.forward*b.half,q*Vector3.right*b.width,
+                    q*Vector3.up*b.width,b.colour,part.phase);
+                byte knot=afloat;
+                afloat=Flexible;
+                Streamers(part,sea,back,age,knot);
+            }
+        }
+
+        static readonly Color32 Line=new(149,112,71,255);
+        static readonly Color32 Tar=new(72,53,39,255);
+        static readonly Color32 Flax=new(195,153,94,255);
+
+        // Keeping the weave away from the UVs for fresh end grain
+        // lets the hemp, knots and canvas use the same shader as oak.
+        void Swatch(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color32 tint,byte binding=0)
+        {
+            int first=positions.Count;
+            byte saved=afloat;
+            if(binding!=0)afloat=binding;
+            Corner(a,.32f,.18f,tint); Corner(b,.68f,.18f,tint);
+            afloat=saved;
+            Corner(c,.69f,.81f,tint);
+            faces.Add(first);faces.Add(first+2);Corner(d,.31f,.81f,tint);
+        }
+
+        void BrokenEnd(Vector3 p,Vector3 along,Vector3 x,Vector3 y,Color32 colour,float phase)
+        {
+            // Octagonal stock. A long split runs past the shorter splinters
+            // on each end. The two bindings stay with the spar as it rolls.
+            const float diagonal=.70710678f;
+            Vector3 r=x;
+            Vector3 a=p+r*.84f-along*.81f;
+            Vector3 b=p+r+along;
+            for(int j=1;j<=8;j++)
+            {
+                Vector3 s=j switch
+                {
+                    1=>(x+y)*diagonal, 2=>y, 3=>(y-x)*diagonal, 4=>-x,
+                    5=>-(x+y)*diagonal, 6=>-y, 7=>(x-y)*diagonal, _=>x
+                };
+                var c=p+s+along*(j==8 ? 1 : .91f+.14f*Mathf.Sin(j*4+phase));
+                var d=p+s*.84f-along*(j==8 ? .81f : .83f+.16f*Mathf.Sin(j*5-phase));
+                Face(a,b,c,d,colour);
+                Corner(a,.15f,0,Ash); Corner(d,.02f,1,Ash); Corner(p-along*.72f,.19f,.5f,Core);
+                Corner(c,.88f,0,Ash); Corner(b,.99f,1,Ash); Corner(p+along*.81f,.76f,.5f,Core);
+                if(j==2 || j==5 || j==6)
+                {
+                    var tip=c+along*(j==5 ? .29f : .17f)+s*.49f;
+                    Corner(b,.62f,0,Oak); Corner(c,.66f,1,Ash); Corner(tip,.98f,.8f,Ash);
+                    Corner(b,.62f,0,Ash); Corner(p+along*.81f,.72f,1,Ash); Corner(tip,.97f,.31f,Ash);
+                }
+                void Tie(float z,float w,Color32 tint)
+                {
+                    var centre=p+along*z;
+                    var one=centre+r*1.065f;
+                    var two=centre+s*1.065f;
+                    var width=along*w;
+                    Swatch(one-width,one+width,two+width,two-width,tint);
+                }
+                Tie(-.51f,.058f,Tar);
+                Tie(.44f,.049f,Line);
+                Tie(.514f,.022f,Flax);
+                a=d;b=c;r=s;
+            }
+        }
+
+        void Streamers(in Remnant part,Ocean.Frame sea,Quaternion back,float age,byte binding)
+        {
+            var b=part.wood;
+            var along=b.q*Vector3.forward;
+            var across=Vector3.Cross(Vector3.up,along);
+            if(across.sqrMagnitude<.0001f)across=Vector3.right;
+            else across.Normalize();
+            float phase=part.phase+age*2.46f;
+            float sink=Mathf.Max(0,age-11)*.68f;
+            float wet=b.wet<0 ? 0 : Mathf.SmoothStep(0,1,(sea.Time-b.wet)*4);
+            float length=part.reach;
+            var arm=along*b.half;
+            var foot=b.p+Vector3.up*(b.width*.82f);
+            Vector3 Deck(Vector3 p)=>back*(p-sea.Origin);
+            float Surface(Vector3 p)=>Ocean.Level+Ocean.Rise(p,sea.Time)-sink;
+
+            // Each torn strip has a different reach. Leave the binding
+            // edge on the wood while the other edge trails on the waves.
+            // Share points between adjacent panels of the wet cloth.
+            const int rows=6;
+            System.Span<Vector3> last=stackalloc Vector3[rows+1];
+            for(int col=0;col<=6;col++)
+            {
+                float u=col*(1f/6);
+                var start=foot+arm*(u-.54f);
+                float looseness=col switch {0=>.62f,1=>.91f,2=>.77f,3=>1,4=>.51f,5=>.73f,_=>.57f};
+                var drift=across*length+along*(.17f*length*Mathf.Cos(phase*.61f));
+                var middle=start+drift*.46f;
+                var end=start+drift*looseness;
+                float centre=Surface(middle)+.034f;
+                end.y=Surface(end)+.012f;
+                Vector3 above=default,prior=default;
+                for(int j=0;j<=rows;j++)
+                {
+                    float v=j*(1f/rows);
+                    float free=v*(.41f+v*(looseness-.41f));
+                    float wave=phase+1.76f*col-4.3f*v;
+                    var pos=start+drift*free+along*(.049f*Mathf.Sin(wave)*v);
+                    float y=free<.46f ? Mathf.Lerp(start.y,centre,free/.46f) :
+                        Mathf.Lerp(centre,end.y,(free-.46f)/(looseness-.46f));
+                    float fold=v*(.083f*Mathf.Cos(wave)+.036f*Mathf.Sin(2*wave));
+                    float loose=start.y+v*(.12f-.29f*v)+fold*2;
+                    pos.y=Mathf.Lerp(loose,y+fold,wet);
+                    pos=Deck(pos);
+                    var old=col==0 ? default : last[j];
+                    if(j>0 && col>0)
+                    {
+                        var tint=j==1 ? Flax : part.cloth;
+                        Swatch(prior,above,pos,old,tint,j==1 ? binding : (byte)0);
+                        if(j==rows && col!=5)
+                        {
+                            // A few untwisted threads extend past the tear.
+                            var tail=back*(across*(.064f+.04f*Mathf.Sin(wave))+along*.027f);
+                            Swatch(pos,Vector3.Lerp(pos,old,.11f),pos+tail,pos+tail*.91f,tint);
+                        }
+                    }
+                    last[j]=pos;
+                    above=pos;
+                    prior=old;
+                }
+            }
+
+            // A free sheet drops away from the other binding. The slack
+            // moves down the line and comes to rest on the same swell.
+            var knot=foot-.51f*arm;
+            Vector3 a=Deck(knot);
+            Vector3 axis=back*along*.014f,depth=back*Vector3.up*.017f;
+            for(int j=1;j<=9;j++)
+            {
+                float t=j*(1f/9);
+                float ripple=Mathf.Sin(t*7.62f-phase);
+                var p=knot-across*((1.21f+.53f*length)*t)+
+                    along*(t*(.28f*ripple-.44f));
+                float slack=.22f*t*(1-t);
+                p.y=Mathf.Lerp(knot.y-slack-.14f*t+.18f*t*ripple,
+                    Mathf.Lerp(knot.y,Surface(p)+.023f,4*t),wet);
+                var c=Deck(p);
+                byte pin=j==1 ? binding : (byte)0;
+                Swatch(a+axis,a+depth,c+depth,c+axis,Line,pin);
+                Swatch(a+depth,a-axis,c-axis,c+depth,Flax,pin);
+                Swatch(a-axis,a+axis,c+axis,c-axis,Tar,pin);
+                a=c;
+            }
+        }
+    }
+}

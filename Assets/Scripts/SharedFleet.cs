@@ -316,7 +316,7 @@ namespace PirateGame
                         n.Spray.transform.SetParent(view.transform,false);
                     }
                     waves.Hull(false,new UnityEngine.Pose(frame.Origin,frame.Rotation),shape,ship.Speed,
-                        ship.Foundering,Sea,viewer,n.Spray,water.Section(slice));
+                        ship.Foundering,Sea,viewer,n.Spray,water.Section(slice),n.Model?.Rig);
                 }
                 if(ship.Foundering<=0)
                     water.Add(local,rotation,shape,slice,ship.Speed,n.Spray);

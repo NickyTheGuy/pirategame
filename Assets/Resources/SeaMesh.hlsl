@@ -6,8 +6,7 @@
 float4 _Waves[4], _WindBands[5], _Voyage, _Patch;
 float4 _SeaState; // swell, displacement detail, fine normals, strength
 float4 _Air;      // downwind XZ, gale excess, cap coverage
-TEXTURE2D(_Wash);
-SAMPLER(sampler_Wash);
+#include "LocalLift.hlsl"
 float _Survey;
 #include "HullContact.hlsl"
 
@@ -77,13 +76,6 @@ float4 HullContact(float3 surfaceWS, bool liftOnly, out float3 comb)
     return result;
 }
 
-// The local solver follows the ship. Fade its contribution over
-// the outer 32 metres, before any side of the square simulation ends.
-float patchWeight(float2 uv)
-{
-    return 1-smoothstep(.24,.49,length(uv-.5));
-}
-
 float SeaVertex(float3 pos,float2 xz,float radius,inout float3 swell,out float3 surface)
 {
     float rise = 0;
@@ -120,11 +112,10 @@ float SeaVertex(float3 pos,float2 xz,float radius,inout float3 swell,out float3 
     swell.xy += _SeaState.y * h.yz*(1 + 1.26*h.x);
     swell.z += _SeaState.y * .26*h.x;
     float2 uv = .5 + (xz - _Patch.xy) * _Patch.z;
-    float lift = SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv,0).x;
+    float lift = LocalLift(uv);
     // Keep the far survey mesh planar. A crest on the final dense row
     // otherwise turns into a kilometre-long ridge at altitude.
     float relief = 1 - _Survey * smoothstep(110,250,radius);
-    lift *= patchWeight(uv) * rsqrt(1+lift*lift/(.24*.24));
     pos.y = _Voyage.w + relief * (rise + lift);
     float shoulder = 0;
     UNITY_BRANCH if (radius < 105 && _Survey<.5)

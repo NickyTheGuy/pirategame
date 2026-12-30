@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     // and fast splinters in GunEffects still begin at the actual impact.
     // Outboard pieces leave in sea space with the parent's velocity.
     // Inboard pieces stay in the turning deck frame after they touch down.
-    internal sealed class LooseTimber
+    internal sealed partial class LooseTimber
     {
         const int Capacity=144;
         struct Board
@@ -18,7 +18,7 @@ namespace PirateGame.Shipwright
             internal Vector3 p,v,spin;
             internal Quaternion q;
             internal Color32 colour;
-            internal bool aboard,asleep;
+            internal bool aboard,asleep,rig;
         }
 
         struct Watch
@@ -34,16 +34,43 @@ namespace PirateGame.Shipwright
 
         readonly Watch[] watches=new Watch[1+PatrolBrig.Count];
         readonly Board[] pieces=new Board[Capacity];
-        readonly List<Vector3> positions=new(18*Capacity);
-        readonly List<Vector2> uv=new(18*Capacity);
-        readonly List<Color32> dye=new(18*Capacity);
-        readonly List<int> faces=new(36*Capacity);
+        // Six plank faces and a separate allowance for tied spars,
+        // folds and strands. Keep all of it in the same 16-bit mesh.
+        const int Points=24*Capacity+RigLimit*512;
+        readonly List<Vector3> positions=new(Points);
+        readonly List<Vector2> uv=new(Points);
+        readonly List<Color32> dye=new(Points);
+        readonly List<int> faces=new(Points*3/2);
         readonly Mesh mesh;
         readonly Material timber;
         readonly Renderer display;
         int next;
         bool live;
         float lastTime;
+
+        // The GPU carries short waves from plunging wrecks, cannonballs
+        // and passing wakes. Send the end points once per floating piece,
+        // not once per vertex. No readback to the simulation.
+        const byte Flexible=255;
+        readonly Vector4[] floats=new Vector4[Capacity+RigLimit];
+        byte afloat;
+        bool wetDraw;
+
+        void Anchor(int id,in Board b)
+        {
+            if(b.wet<0 && !b.rig){afloat=0;return;}
+            var extent=b.q*Vector3.forward*(.82f*b.half);
+            floats[id]=new Vector4(b.p.x,b.p.z,extent.x,extent.z);
+            afloat=(byte)(id+1);
+            wetDraw=true;
+        }
+
+        internal void Surface(Texture field,Vector4 patch)
+        {
+            if(!wetDraw || !display.enabled)return;
+            timber.SetTexture("_Wash",field);
+            timber.SetVector("_Patch",patch);
+        }
 
         internal LooseTimber(Transform root)
         {
@@ -174,6 +201,47 @@ namespace PirateGame.Shipwright
             return v.sqrMagnitude>.0001f ? Quaternion.LookRotation(v,Vector3.up) : Quaternion.identity;
         }
 
+        // Find the waterline under both ends of the timber. A wide
+        // piece also feels the wave on its starboard edge. A short chip
+        // behaves like a point float. The only free wobble is the
+        // damped bounce left by the impact.
+        static void Drift(ref Board b,float dt,float now)
+        {
+            float t=now-b.wet;
+            float drag=b.rig ? 1.58f : 3.7f;
+            b.v=Vector3.Lerp(b.v,SeaWind.Current.Velocity*(b.rig ? .059f : .032f),drag*dt);
+            b.p+=b.v*dt;
+            var along=b.q*Vector3.forward;
+            along.y=0;
+            along=along.sqrMagnitude>.0001f ? along.normalized : Vector3.forward;
+            var side=new Vector3(along.z,0,-along.x);
+            float water;
+            if(b.half>.26f)
+            {
+                var span=along*(.82f*b.half);
+                float a=Ocean.Rise(b.p-span,now);
+                float c=Ocean.Rise(b.p+span,now);
+                water=(a+c)*.5f;
+                along.y=(c-a)/(1.64f*b.half);
+                if(b.rig)
+                {
+                    float sample=.28f+b.width;
+                    float low=Ocean.Rise(b.p-side*sample,now);
+                    float high=Ocean.Rise(b.p+side*sample,now);
+                    side.y=(high-low)/sample*.5f;
+                    water=.57f*water+.215f*(low+high);
+                }
+            }
+            else water=Ocean.Rise(b.p,now);
+            var target=Quaternion.LookRotation(along,Vector3.Cross(along,side));
+            float bounce=Mathf.Exp(-1.6f*t);
+            float kick=Mathf.Sin(8*t)*bounce;
+            if(t<3)target*=Quaternion.Euler(-6*kick,Mathf.Clamp(b.spin.y*.016f,-7,7)*bounce,19*kick);
+            b.q=Quaternion.Slerp(b.q,target,dt*8.7f);
+            b.p.y=Ocean.Level+water+b.thickness*.49f+.054f*kick-
+                Mathf.Max(0,now-b.birth-11)*.68f;
+        }
+
         static void Step(ref Board b,float dt,float now,DeckView owner)
         {
             if(b.asleep || dt<=0) return;
@@ -181,11 +249,7 @@ namespace PirateGame.Shipwright
             if(!b.aboard && t>14){ b=default; return; }
             if(b.wet>=0)
             {
-                float afloat=now-b.wet;
-                b.v=Vector3.Lerp(b.v,SeaWind.Current.Velocity*.032f,Mathf.Min(1,dt*3.7f));
-                b.p+=b.v*dt;
-                b.p.y=Ocean.Level+Ocean.Rise(b.p,now)+.026f+.041f*Mathf.Sin(7*afloat)-Mathf.Max(0,t-11)*.68f;
-                b.q=Quaternion.Slerp(b.q,Flat(b.q)*Quaternion.Euler(9*Mathf.Sin(3*t),0,13*Mathf.Sin(4*t)),dt*6);
+                Drift(ref b,dt,now);
                 return;
             }
 
@@ -219,6 +283,7 @@ namespace PirateGame.Shipwright
         internal void Draw(Ocean.Frame sea,DeckView owner,bool show)
         {
             if(!live || !show) { if(display.enabled) display.enabled=false; return; }
+            wetDraw=false;
             positions.Clear(); uv.Clear(); dye.Clear(); faces.Clear();
             float dt=Mathf.Clamp(sea.Time-lastTime,0,.08f);
             lastTime=sea.Time;
@@ -256,17 +321,28 @@ namespace PirateGame.Shipwright
                 p=back*(p-sea.Origin);
                 if(p.sqrMagnitude>400*400) continue;
                 q=back*q;
+                Anchor(i,b);
                 Piece(p,q*Vector3.forward*b.half,q*Vector3.right*b.width,q*Vector3.up*b.thickness,b.colour);
             }
+            DrawRig(sea,owner,dt,back);
             display.enabled=positions.Count!=0;
             if(!display.enabled) return;
             mesh.Clear();
             mesh.SetVertices(positions); mesh.SetUVs(0,uv); mesh.SetColors(dye);
             mesh.SetTriangles(faces,0);
+            if(wetDraw)
+            {
+                timber.SetVectorArray("_Floats",floats);
+                timber.SetMatrix("_DriftFrame",Matrix4x4.TRS(sea.Origin,sea.Rotation,Vector3.one));
+                var bounds=mesh.bounds;
+                bounds.Expand(.64f);
+                mesh.bounds=bounds;
+            }
         }
 
         void Corner(Vector3 p,float u,float v,Color32 colour)
         {
+            colour.a=afloat;
             faces.Add(positions.Count); positions.Add(p); dye.Add(colour); uv.Add(new Vector2(u,v));
         }
 
