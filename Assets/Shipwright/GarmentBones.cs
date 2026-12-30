@@ -84,6 +84,7 @@ namespace PirateGame.Shipwright
 
         internal void Prepare(GameObject source,SkinnedMeshRenderer uniform=null)
         {
+            SkinnedMeshRenderer oak=null,belt=null;
             foreach(var part in source.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 // The body is the lookup skeleton for the hands and weapons.
@@ -93,13 +94,87 @@ namespace PirateGame.Shipwright
                 if(!mesh || !mesh.isReadable || mesh.GetBlendShapeIndex("FemaleFit")<0)continue;
                 if(!patterns.TryGetValue(mesh,out var pattern))patterns.Add(mesh,pattern=new Pattern(mesh));
                 pattern.Fit(part);
+                if(part.name=="Oak-Mallet") oak=part;
+                if(part.name=="Broad-Belt") belt=part;
             }
+            if(!uniform && oak && belt && VoyageMotion.Available) HangMallet(source.transform,oak,belt);
         }
+
+        // Keep the maul and its three leather loops rigid. The imported
+        // thigh bend and its sweeping corrective otherwise drive the
+        // head through the working arm and leave the handle in the air.
+        // This edits a copy on the inactive deck template only.
+        void HangMallet(Transform frame,SkinnedMeshRenderer tool,SkinnedMeshRenderer belt)
+        {
+            var source=tool.sharedMesh;
+            var strap=belt.sharedMesh;
+            var joints=belt.bones;
+            if(!source.isReadable || !strap.isReadable || source.bindposeCount!=1 ||
+                joints.Length!=1 || joints[0].name!="Hips" || tool.bones[0].name!="RightHipBend1") return;
+            var deck=frame.worldToLocalMatrix*tool.transform.localToWorldMatrix;
+            var back=deck.inverse;
+            var waist=frame.worldToLocalMatrix*belt.transform.localToWorldMatrix;
+            var points=source.vertices;
+            var normals=source.normals;
+            var tangents=source.tangents;
+            // 02U handle centre at the knot. Let the head hang behind
+            // the breeches and leave the pistol clear on the right.
+            var turn=Quaternion.Euler(4,0,0)*Quaternion.Euler(0,108,0);
+            var pivot=new Vector3(.230f,1.027f,.1824f);
+            var knot=new Vector3(.149f,1.004f,-.243f);
+            var bend=back.rotation*turn*deck.rotation;
+            for(int i=0;i<points.Length;i++)
+            {
+                points[i]=back.MultiplyPoint3x4(knot+turn*(deck.MultiplyPoint3x4(points[i])-pivot));
+                normals[i]=bend*normals[i];
+                var t=tangents[i];
+                var direction=bend*(Vector3)t;
+                tangents[i]=new Vector4(direction.x,direction.y,direction.z,t.w);
+            }
+            var copy=Instantiate(source);
+            copy.name=source.name;
+            copy.ClearBlendShapes();
+            copy.vertices=points;
+            copy.normals=normals;
+            copy.tangents=tangents;
+            copy.bindposes=new[]{strap.bindposes[0]*waist.inverse*deck};
+            copy.RecalculateBounds();
+
+            // Sample the belt itself once. All vertices inherit the same
+            // displacement at each hip stop and for the second body fit.
+            var leather=strap.vertices;
+            var anchor=new Vector3(.069f,1.001f,-.202f);
+            int pin=0;
+            float best=float.PositiveInfinity;
+            for(int i=0;i<leather.Length;i++)
+            {
+                float d=(waist.MultiplyPoint3x4(leather[i])-anchor).sqrMagnitude;
+                if(d<best){best=d;pin=i;}
+            }
+            for(int i=0;i<source.blendShapeCount;i++)
+            {
+                string channel=source.GetBlendShapeName(i);
+                int stop=strap.GetBlendShapeIndex(channel);
+                var offset=Vector3.zero;
+                if(stop>=0)
+                {
+                    strap.GetBlendShapeFrameVertices(stop,0,leather,null,null);
+                    offset=back.MultiplyVector(waist.MultiplyVector(leather[pin]));
+                }
+                Array.Fill(points,offset);
+                copy.AddBlendShapeFrame(channel,100,points,null,null);
+            }
+            maul=copy;
+            tool.bones=joints;
+            tool.sharedMesh=copy;
+        }
+        Mesh maul;
 
         void OnDestroy()
         {
             Hair.Close();
             Kits.Close();
+            if(maul)Destroy(maul);
             foreach(var pattern in patterns.Values)if(pattern.mesh)Destroy(pattern.mesh);
         }
     }
