@@ -4,6 +4,10 @@ namespace PirateGame.Shipwright
 {
     internal sealed partial class PirateModel
     {
+        int heelFrame=-10;
+        float heelAge;
+        Vector3 heelLead;
+
         // Wind the butt into the measured line of the committed attack.
         // The eventual impact may be off-axis. Only the authority can
         // author that correction, and a miss continues along this line.
@@ -15,11 +19,28 @@ namespace PirateGame.Shipwright
             FindEdge();
             if(!stockEnd) return;
             var point=Root.position+Root.up*1.25f+Root.forward*Mathf.Clamp(distance-.21f,.48f,1.08f);
+            // The opponent can still be moving across the line of attack.
+            // Follow the visible shoulder or guard during the wind-up,
+            // keeping the existing target-free strike if the lane empties.
+            float follow=Ease(t,hit-.227f,hit-.055f)*(1-Ease(t,hit+.021f,hit+.182f));
+            var aim=Vector3.zero;
+            if(Contact.Fresh && !Contact.Defending)
+                aim=Contact.Point-point;
+            else if(t<=hit && HomeDeck && HomeDeck.FindApproach(this,TaskAtSea.ButtStrike,out var mark))
+                aim=mark-point;
+            var local=Quaternion.Inverse(Root.rotation)*Vector3.ClampMagnitude(aim,.458f);
+            if(heelFrame==Time.frameCount-1 && t>=heelAge && t-heelAge<.07f)
+                local=Vector3.MoveTowards(heelLead,local,2.84f*(t-heelAge));
+            heelLead=local;
+            heelFrame=Time.frameCount;
+            heelAge=t;
+            point+=Root.rotation*local*follow;
             var heel=stockEnd.position-stock.position;
             var angle=Quaternion.FromToRotation(heel,point-stock.position);
             var turn=Quaternion.RotateTowards(Quaternion.identity,angle,39*reach);
             var delta=point-(stock.position+turn*heel);
-            stock.SetPositionAndRotation(stock.position+Vector3.ClampMagnitude(delta,.212f)*reach,turn*stock.rotation);
+            float room=.212f+Mathf.Min(.229f,local.magnitude)*follow;
+            stock.SetPositionAndRotation(stock.position+Vector3.ClampMagnitude(delta,room)*reach,turn*stock.rotation);
         }
     }
 
@@ -33,6 +54,16 @@ namespace PirateGame.Shipwright
             var rifle=Motion.RifleGrip && sleeves[1].active ? Motion.GrippedGun : null;
             if(rifle && seated<=0 && sleeves[0].active)
             {
+                rifle.GetPositionAndRotation(out var prior,out var turn);
+                if(Motion.PortArms(rifle))
+                {
+                    var carry=rifle.rotation*Quaternion.Inverse(turn);
+                    foreach(var arm in sleeves)
+                    {
+                        arm.target=rifle.position+carry*(arm.target-prior);
+                        arm.hold.turn=carry*arm.hold.turn;
+                    }
+                }
                 var allowance=Motion.SetWatchStock(rifle,sleeves[0].upper.position);
                 allowance=Motion.ShareSight(rifle,allowance);
                 if(allowance!=Vector3.zero)
@@ -57,6 +88,10 @@ namespace PirateGame.Shipwright
                 // The timber changes section at the pan. Keep the heel clear
                 // of the brass and retain the thumb as the stock slides.
                 float along=Vector3.Dot(support.target-rifle.position,rifle.forward);
+                float seatedAt=Motion.PortSupport(along,support.target-support.upper.position,
+                    rifle.forward,support.Span-.0065f);
+                support.target+=rifle.forward*(seatedAt-along);
+                along=seatedAt;
                 float k=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.185f,.145f,along));
                 if(Motion.LoadingRifle)
                 {
@@ -134,7 +169,11 @@ namespace PirateGame.Shipwright
             }
             Slide();
             if(rifle && sleeves[0].active)
+            {
+                Motion.ReceiveStock(rifle,ref sleeves[0].target,ref sleeves[0].hold,
+                    ref sleeves[1].target,ref sleeves[1].hold);
                 Motion.EvadeStock(sleeves[0].upper,sleeves[0].target);
+            }
             foreach(var arm in sleeves)
             {
                 arm.lead=false;

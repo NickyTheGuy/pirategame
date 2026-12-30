@@ -119,7 +119,7 @@ namespace PirateGame
                     // little earlier. Clear the socket with the little
                     // finger, then pinch the raised lip of the cap.
                     float feed=Ease(phase,.865f,.875f)-Ease(phase,.886f,.896f);
-                    float cap=Ease(phase,.902f,.908f)-Ease(phase,.918f,.924f);
+                    float cap=Ease(phase,.9058f,.9084f)-Ease(phase,.918f,.924f);
                     work.wrist+=root.rotation*(Vector3.forward*(.044f*feed)
                         +new Vector3(-.002f,-.005f,.001f)*cap);
                 }

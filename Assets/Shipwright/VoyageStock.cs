@@ -8,6 +8,14 @@ namespace PirateGame.Shipwright
         int watchBend=-2;
         int boundElbow=-1;
         Vector3 elbowAt;
+        Vector3 priorReach,priorBend;
+        int supportSample=-10;
+        Vector3 supportElbow,supportAxis,supportPlane;
+        int patrolSample=-10,patrolGrip=-10;
+        bool patrolRaised;
+        float patrolAge,patrolAlong;
+        Vector3 patrolStart,patrolPoint;
+        Quaternion patrolTurn,patrolBasis;
         Vector3 stockAllowance;
         Vector3 lockReturn;
         int lockSample=-1;
@@ -15,8 +23,14 @@ namespace PirateGame.Shipwright
         float triggerArc,triggerAge;
         Vector3 triggerPoint;
         Quaternion triggerTurn;
+        int uprightSample=-10;
+        float uprightAge,uprightDepth,uprightRoll,uprightGrip;
+        int lowerSample=-10;
+        float lowerAge;
+        float guardLift;
         float watchPole;
-        internal float SupportStop=>watchFit==serial && Id is 24 or 29 or 30 or 31 or FlinchL ? .163f : .145f;
+        internal float SupportStop=>!Observer && reload<=0 && (watchFit==serial || contact.Fresh ||
+            boundElbow==serial) && Id is 24 or 29 or 30 or 31 or FlinchL ? .163f : .145f;
 
         // At full extension, swinging the barrel across both outstretched
         // arms folds the wrists back over the sleeves. Keep the barrel on
@@ -25,22 +39,41 @@ namespace PirateGame.Shipwright
             Vector3 anchor,Vector3 butt,Vector3 span)
         {
             var rear=Quaternion.Inverse(root.rotation)*(aim*Vector3.forward);
-            if(rear.z>-.53f) return aim;
             float reach=Vector3.Dot(anchor-root.position,root.forward);
-            float outside=Mathf.Lerp(11,3.9f,Ramp(1.04f,1.22f,reach));
+            bool leverage=Id==28 && StockBlow>.91f;
+            if(rear.z>-.53f && !leverage) return aim;
+            // With the firing hand a little higher on the fore-end,
+            // let the far palm stay to the left of its own shoulder.
+            float outside=leverage ? Mathf.Lerp(22,18,Ramp(1.04f,1.34f,reach)) :
+                Mathf.Lerp(11,3.9f,Ramp(1.04f,1.22f,reach));
             float yaw=Mathf.Atan2(rear.x,-rear.z)*Mathf.Rad2Deg;
-            float offer=Mathf.Clamp(yaw+outside,0,26)*Ramp(.82f,.95f,reach);
-            if(offer<.01f) return aim;
+            float offer=Mathf.Clamp(yaw+outside,0,26)*Ramp(.82f,.95f,reach)*Ramp(-.50f,-.70f,rear.z);
             var inv=Quaternion.Inverse(turn);
             var heel=inv*butt;
             var edge=inv*span;
             var hand=HandShape.Blow.wrist;
-            hand.z=HandShape.Musket.wrist.z+.199f;
+            hand.z=HandShape.Musket.wrist.z+(leverage ? .261f : .199f);
             var shoulder=map["RightUpperArm"].position;
             float invLength=1/span.sqrMagnitude;
             var chosen=aim;
             float best=float.MaxValue;
-            for(int i=0;i<=8;i++)
+            float Crowd(Quaternion q)
+            {
+                float value=0;
+                var line=q*edge;
+                foreach(var body in limits)
+                {
+                    var side=body.centre-anchor;
+                    float along=Vector3.Dot(side,line)*invLength;
+                    if(along<.1f) continue;
+                    float space=(line*Mathf.Min(along,1)-side).magnitude;
+                    float overlap=Mathf.Max(0,body.radius+.014f-space);
+                    value+=8*overlap*overlap;
+                }
+                return value;
+            }
+            int tries=offer<.01f ? 0 : 8;
+            for(int i=0;i<=tries;i++)
             {
                 float angle=offer*i/8;
                 var q=Quaternion.AngleAxis(angle,root.up)*aim;
@@ -52,21 +85,115 @@ namespace PirateGame.Shipwright
                 if(score>=best) continue;
                 // Only the heel makes contact. Keep the rest of the stock
                 // and the steel point clear of the surrounding sailors.
-                var line=q*edge;
-                foreach(var body in limits)
-                {
-                    var side=body.centre-anchor;
-                    float along=Vector3.Dot(side,line)*invLength;
-                    if(along<.1f) continue;
-                    float space=(line*Mathf.Min(along,1)-side).magnitude;
-                    float overlap=Mathf.Max(0,body.radius+.014f-space);
-                    score+=8*overlap*overlap;
-                }
+                score+=Crowd(q);
                 if(score>=best) continue;
                 chosen=q;
                 best=score;
             }
-            return chosen;
+            // The heel is already on the confirmed mark. A second pitch
+            // correction here can whip the far hand across the shoulder
+            // while the heel barely moves. Follow the prior bearing where
+            // both arms and the sailors alongside leave room.
+            if(Id is 31 or FlinchL || reach<.44f || StockBlow<.87f) return chosen;
+            var settle=Quaternion.RotateTowards(priorTurn,chosen,dt*159);
+            if(Quaternion.Angle(settle,chosen)<.2f) return chosen;
+            var support=HandShape.Support.wrist;
+            support.z=.510f;
+            var other=map["LeftUpperArm"].position;
+            var follow=chosen;
+            best=float.MaxValue;
+            for(int i=0;i<=5;i++)
+            {
+                var q=Quaternion.Slerp(settle,chosen,i*.2f);
+                var wrist=anchor+q*(hand-heel);
+                var far=anchor+q*(support-heel);
+                float length=Vector3.Distance(far,other);
+                float stretch=Mathf.Max(0,Vector3.Distance(wrist,shoulder)-.47f);
+                float outsideArm=Mathf.Max(0,Mathf.Max(.119f-length,length-.446f));
+                float change=Quaternion.Angle(priorTurn,q)*.00265f;
+                float score=change*change+3*stretch*stretch+4*outsideArm*outsideArm;
+                if(score>=best) continue;
+                score+=Crowd(q);
+                if(score>=best) continue;
+                follow=q;
+                best=score;
+            }
+            return follow;
+        }
+
+        // Before the ships are joined there is no live steel solver. A
+        // sentry at the top of a flight still has to lower the musket from
+        // port arms to a guard and carry it back into the march.
+        internal bool PortArms(Transform rifle)
+        {
+            if(Observer || !model.Kit || !model.HomeDeck || model.HomeDeck.ActionAboard.Bridged ||
+                reload>0 || contact.Fresh || draw<.91f || !root.parent ||
+                action is not (TaskAtSea.Walk or TaskAtSea.Block) || Id is not (50 or 29))
+                return false;
+            // The body can still be in the V29 release when the hand
+            // control has already gone back to its marching grip.
+            bool raised=action==TaskAtSea.Walk;
+            bool adjacent=patrolSample==serial-1 && previousSteel==rifle && steelAt==Time.frameCount-1;
+            if(!adjacent) patrolAge=.243f;
+            else if(raised!=patrolRaised)
+            {
+                // Start from the unseated position. The shoulder relief
+                // is applied once to each side of this transition.
+                patrolStart=patrolPoint;
+                patrolTurn=patrolBasis;
+                patrolAge=0;
+            }
+            patrolRaised=raised;
+            patrolSample=serial;
+            patrolAge+=dt;
+            bool transit=patrolAge<.243f;
+            if(transit)
+            {
+                float carry=Ramp(0,.243f,patrolAge);
+                var place=root.position+root.rotation*patrolStart;
+                var turn=root.rotation*patrolTurn;
+                rifle.SetPositionAndRotation(Vector3.Lerp(place,rifle.position,carry),
+                    Quaternion.Slerp(turn,rifle.rotation,carry));
+            }
+            var basis=Quaternion.Inverse(root.rotation);
+            patrolPoint=basis*(rifle.position-root.position);
+            patrolBasis=basis*rifle.rotation;
+            // Once the gangway lands, the first live guard starts at
+            // the same measured grip. RecordGrip captures the final fit.
+            RememberSteel(rifle);
+            return transit;
+        }
+
+        internal float PortSupport(float along,Vector3 reach,Vector3 barrel,float span)
+        {
+            if(action==TaskAtSea.Recoil && !Observer && model.Kit &&
+                reload<=0 && draw>.91f && !contact.Fresh && along>.34f)
+            {
+                // On a high return the fore-end can pass directly over
+                // the supporting shoulder. Open that elbow by feeding
+                // the hand toward the band before it folds onto itself.
+                float crowd=Ramp(.257f,.048f,reach.magnitude);
+                float ahead=Ramp(-.066f,.006f,Vector3.Dot(reach,barrel));
+                return along+Mathf.Clamp(.541f-along,0,.125f)*crowd*ahead;
+            }
+            bool guard=action==TaskAtSea.Block && !Observer && model.Kit &&
+                reload<=0 && draw>.91f && StockBlow<=0;
+            if(patrolSample!=serial && !guard) return along;
+            // Feed the timber through the support palm. Keep the moving
+            // wrist inside the reach sphere even if the shoulder turns
+            // across the barrel and the regular grip would snap inward.
+            float place=along;
+            if(patrolGrip==serial-1)
+            {
+                float start=guard ? Mathf.Max(patrolAlong,SupportStop) : patrolAlong;
+                place=Mathf.MoveTowards(start,along,1.24f*dt);
+                float k=Vector3.Dot(reach,barrel);
+                float branch=Mathf.Sqrt(Mathf.Max(0,span*span-reach.sqrMagnitude+k*k));
+                place=along+Mathf.Clamp(place-along,Mathf.Min(0,-k-branch),Mathf.Max(0,-k+branch));
+            }
+            patrolAlong=place;
+            patrolGrip=serial;
+            return patrolAlong;
         }
 
         // The fitted watch coat is thicker than the original gunner's sleeve.
@@ -80,7 +207,7 @@ namespace PirateGame.Shipwright
             {
                 // The bind determines the gun and both wrists. Only the
                 // trigger elbow can yield around that fixed reach line.
-                if(!contact.Fresh && contact.Defending && reload<=0)
+                if(reload<=0 && (contact.Defending || Id==24))
                     boundElbow=serial;
                 return Vector3.zero;
             }
@@ -102,17 +229,55 @@ namespace PirateGame.Shipwright
             if(reload>0 && !release) return Vector3.zero;
             bool sight=release || Id is 30 or 51 || Id is 31 or FlinchL &&
                 action is TaskAtSea.Aim or TaskAtSea.Rise or TaskAtSea.Kneel;
-            if(!sight && Id is not (15 or DodgeL or DodgeB or 24 or 26 or 27 or 28 or 29 or 31 or FlinchL or 50))
+            bool uprightExit=uprightSample==serial-1 && reload<=0 && uprightAge<.285f && StockBlow<=0;
+            if(!sight && !uprightExit && Id is not (15 or DodgeL or DodgeB or 24 or 26 or 27 or 28 or 29 or 31 or FlinchL or 50))
                 return Vector3.zero;
             var right=root.right;
             var forward=root.forward;
             var barrel=rifle.forward;
+            bool dip=Id is 15 or DodgeL or DodgeB;
+            bool recoilGuard=Id is (31 or FlinchL) && !sight && StockBlow<=0 &&
+                action is (TaskAtSea.Fence or TaskAtSea.Dodge or TaskAtSea.ButtStrike);
+            float room=0;
             var ready=Ramp(.48f,.92f,Vector3.Dot(barrel,forward));
             var shift=Vector3.zero;
             float pole;
             if(!sight)
             {
-                if(Id==29)
+                if(dip)
+                {
+                    // As the head passes under the musket, make room
+                    // for the collar without changing the direction of
+                    // the steel or letting the trigger palm leave it.
+                    var gap=neck.position-rifle.position-.018f*rifle.up;
+                    var offset=Vector3.ProjectOnPlane(gap,barrel);
+                    float along=Vector3.Dot(gap,barrel);
+                    float offer=Ramp(-.43f,-.29f,along)*Ramp(.84f,.56f,along);
+                    var away=Quaternion.Inverse(root.rotation)*-offset+new Vector3(.045f,-.016f,.02f);
+                    shift=away.normalized*(offer*Mathf.Clamp(.132f-offset.magnitude,0,.11f));
+                    // A broadside guard in a low dodge can fold the
+                    // sleeve around the heel. If the neck is already
+                    // clear, lower the lock and bring the shoulder through.
+                    var wrist=rifle.position+rifle.rotation*HandShape.Musket.wrist;
+                    float crossing=Ramp(.68f,.95f,-Vector3.Dot(barrel,right));
+                    float level=Ramp(.49f,.225f,Mathf.Abs(Vector3.Dot(barrel,root.up)));
+                    float extended=Ramp(.219f,.298f,Vector3.Dot(wrist-shoulder,forward));
+                    room=crossing*level*extended*Ramp(.143f,.184f,offset.magnitude);
+                    shift+=new Vector3(.045f,-.055f,-.026f)*room;
+                }
+                else if(recoilGuard)
+                {
+                    // A flinch draws the torso sharply back while the low
+                    // guard stays out in front. Keep both palms seated and
+                    // gather the lock toward the belt with the shoulders.
+                    var wrist=rifle.position+rifle.rotation*HandShape.Musket.wrist;
+                    float across=Ramp(.43f,.69f,-Vector3.Dot(barrel,right));
+                    float extend=Ramp(.219f,.309f,Vector3.Dot(wrist-shoulder,forward));
+                    float clear=Vector3.ProjectOnPlane(chest.position-rifle.position,barrel).magnitude;
+                    float roomToDraw=Ramp(.196f,.308f,clear);
+                    shift=new Vector3(.038f,.012f,-.108f)*(across*extend*roomToDraw);
+                }
+                else if(Id==29)
                 {
                     // With a close opponent, the barrel can already be across
                     // the chest. Only bring the lock out of a collapsed guard.
@@ -158,10 +323,40 @@ namespace PirateGame.Shipwright
                     pole*=recoil;
                 }
             }
+            if(uprightExit)
+            {
+                // When a guard rushes during loading, the stock still
+                // stands on end. Keep the blade beyond the cheek as the
+                // butt comes off the boards and the support slides down.
+                uprightAge+=dt;
+                uprightSample=serial;
+                float back=uprightDepth-Vector3.Dot(rifle.position-root.position,forward);
+                shift.z=Mathf.Max(shift.z,Mathf.Clamp(back,0,.137f)*Ramp(.185f,.038f,uprightAge));
+            }
+            // Turning away while the gun is still at the cheek can take
+            // the lock behind the shoulder. Bring it round the outside
+            // of the coat as the watch lowers it into a moving guard.
+            bool lowering=Id==51 && action==TaskAtSea.Walk && reload<=0 && shot>.052f;
+            if(lowering) lowerAge=0;
+            else if(lowerSample==serial-1 && (Id is 50 or 29) && lowerAge<.20f)
+            {
+                lowerAge+=dt;
+                lowering=true;
+            }
+            if(lowering)
+            {
+                float ahead=Vector3.Dot(rifle.position-shoulder,forward);
+                float tucked=Ramp(.186f,-.047f,ahead)*Ramp(.20f,.05f,lowerAge);
+                shift+=new Vector3(.112f,-.009f,.124f)*tucked;
+                lowerSample=serial;
+            }
+            guardLift=watchFit==serial-1 && (dip || Id==29)
+                ? Mathf.MoveTowards(guardLift,room,dt*17) : room;
             if(watchFit==serial-1 && reload<=0)
             {
-                stockAllowance=sight || Id is 24 or 29 ?
-                    Vector3.MoveTowards(stockAllowance,shift,dt*1.66f) : Vector3.zero;
+                bool gather=recoilGuard || Id is (28 or 31 or FlinchL) && stockAllowance.z<0;
+                stockAllowance=sight || uprightExit || lowering || dip || gather || Id is 24 or 29 ?
+                    Vector3.MoveTowards(stockAllowance,shift,dt*(dip || gather ? 2.56f : 1.66f)) : Vector3.zero;
                 watchPole=Mathf.MoveTowards(watchPole,pole,dt*534);
             }
             else
@@ -175,24 +370,102 @@ namespace PirateGame.Shipwright
 
         internal void EvadeStock(Transform arm,Vector3 target)
         {
-            if(watchFit!=serial || Id is not (15 or DodgeL or DodgeB)) return;
+            if(watchFit!=serial || guardLift<=0 && Id is not (15 or DodgeL or DodgeB)) return;
             // As the torso ducks behind the lock, the difference between
             // the two arm lengths can exceed the shoulder-to-wrist span.
             // Draw the clavicle back before that bend circle disappears.
             var amount=Ramp(.196f,.064f,Vector3.Distance(arm.position,target));
-            if(amount<=0) return;
+            if(amount<=0 && guardLift<=0) return;
             var collar=arm.parent;
             var bone=arm.position-collar.position;
-            var away=.112f*root.up-.132f*root.forward;
+            var away=amount>0 ? .112f*root.up-.132f*root.forward :
+                root.rotation*new Vector3(-.02f,.07f,.114f);
             var turn=Quaternion.FromToRotation(bone,bone+away);
-            var lift=Quaternion.RotateTowards(Quaternion.identity,turn,34*amount);
+            var lift=Quaternion.RotateTowards(Quaternion.identity,turn,amount>0 ? 34*amount : 33*guardLift);
             collar.rotation=lift*collar.rotation;
+        }
+
+        // A close parry can point the whole left arm along its natural
+        // elbow guide. Projecting that guide anew then flips the sleeve
+        // from one side of the barrel to the other. Follow the previous
+        // elbow about the current arm axis, keeping the fore-end fixed.
+        internal Vector3 SupportBend(Vector3 axis,Vector3 pivot,float radius,Vector3 preferred,
+            Vector3 target,Quaternion wrist)
+        {
+            if(Observer || !model.Kit || draw<.91f || reload>0 || radius<.01f ||
+                patrolSample!=serial && Id is not (15 or DodgeL or DodgeB or 24 or 26 or 27 or 28 or 29 or 30 or 31 or FlinchL))
+                return preferred;
+            bool follow=supportSample==serial-1;
+            var prior=preferred;
+            if(follow)
+            {
+                var old=Vector3.ProjectOnPlane(root.TransformPoint(supportElbow)-pivot,axis);
+                var carry=Quaternion.FromToRotation(root.rotation*supportAxis,axis);
+                var plane=carry*(root.rotation*supportPlane);
+                prior=(.86f*old.normalized+.14f*plane).normalized;
+            }
+            var cross=Vector3.Cross(axis,prior);
+            var fingers=wrist*Vector3.up;
+            var natural=root.rotation*new Vector3(-1,-.88f,-.48f).normalized;
+            float guide=.35f-.29f*Ramp(.74f,.98f,Mathf.Abs(Vector3.Dot(natural,axis)));
+            var rifle=GrippedGun;
+            var timber=rifle.position+.022f*rifle.up;
+            var forward=rifle.forward;
+            float Wood(Vector3 point,float margin)
+            {
+                var away=point-timber;
+                float along=Mathf.Clamp(Vector3.Dot(away,forward),-.24f,.93f);
+                return Mathf.Max(0,margin-(away-along*forward).magnitude);
+            }
+            var shirt=map["Chest"].position;
+            var collar=chest.position;
+            var face=head.position;
+            float rate=Mathf.Clamp(Mathf.Rad2Deg*3.95f/radius,620,1530);
+            float turn=follow ? Mathf.Min(180,dt*rate) : 180;
+            int steps=follow ? 6 : 12;
+            float best=float.MaxValue;
+            var bend=preferred;
+            for(int i=-steps;i<=steps;i++)
+            {
+                float angle=i*(Mathf.Deg2Rad*turn/steps);
+                var candidate=Mathf.Cos(angle)*prior+Mathf.Sin(angle)*cross;
+                var elbow=pivot+candidate*radius;
+                var fore=target-elbow;
+                float inv=1/Mathf.Max(.001f,fore.sqrMagnitude);
+                float Gap(Vector3 point,float margin)
+                {
+                    float u=Mathf.Clamp(Vector3.Dot(point-elbow,fore)*inv,0,.83f);
+                    return Mathf.Max(0,margin-Vector3.Distance(elbow+fore*u,point));
+                }
+                float flex=Vector3.Dot(fingers,fore)*Mathf.Sqrt(inv);
+                float fold=Mathf.Max(0,.51f-flex);
+                float seam=Mathf.Max(Gap(shirt,.181f),Gap(collar,.171f));
+                float cheek=Gap(face,.18f);
+                float sleeve=Wood(elbow,.102f),cuff=Wood(elbow+.52f*fore,.075f);
+                float score=guide*(1-Vector3.Dot(candidate,preferred))+.105f*(1-flex)+
+                    3.75f*fold*fold+410*seam*seam+184*cheek*cheek+380*sleeve*sleeve+720*cuff*cuff;
+                if(follow) score+=.19f*(1-Vector3.Dot(candidate,prior));
+                if(score>=best) continue;
+                bend=candidate;
+                best=score;
+            }
+            supportSample=serial;
+            supportElbow=root.InverseTransformPoint(pivot+radius*bend);
+            var invRoot=Quaternion.Inverse(root.rotation);
+            supportAxis=invRoot*axis;
+            supportPlane=invRoot*bend;
+            return bend;
         }
 
         internal Vector3 StockBend(Vector3 axis,Vector3 pivot,float radius,Vector3 preferred,
             Vector3 target,Quaternion wrist)
         {
-            if(watchFit!=serial && boundElbow!=serial || radius<.01f) return preferred;
+            // The firing hand is already seated while the guard lifts
+            // the lock from the belt. Guide its elbow from the first
+            // moving frame, before the stock is high enough for the cheek.
+            bool drawing=!Observer && model.Kit && draw<.91f && reload<=0 &&
+                Id is (50 or 51) && action==TaskAtSea.Aim;
+            if(watchFit!=serial && boundElbow!=serial && !drawing || radius<.01f) return preferred;
             // Retain the bend through a flinch or a change of guard. The
             // palm fixes one end of the forearm, so move the free end only
             // along its anatomical circle. Never rotate the barrel here.
@@ -200,6 +473,7 @@ namespace PirateGame.Shipwright
             bool follow=watchBend==serial-1 && prior.sqrMagnitude>.0004f;
             bool recoil=Id==24 || Id==28 && Progress>.5f;
             float transfer=StockBlow;
+            float pass=0;
             if(recoil && transfer>0)
             {
                 // On a deflected butt the recovering trigger hand rolls
@@ -208,7 +482,37 @@ namespace PirateGame.Shipwright
                 var outside=Vector3.ProjectOnPlane(root.right+.29f*root.up,axis);
                 float offer=Ramp(.994f,.794f,transfer)*Ramp(.001f,.085f,transfer);
                 if(outside.sqrMagnitude>.016f)
+                {
                     preferred=Vector3.Slerp(preferred,outside.normalized,offer);
+                    pass=offer;
+                }
+                if(follow)
+                {
+                    // Here the wrist can cross the entire width of the
+                    // coat. Carry the bend with the moving reach axis or
+                    // the old elbow point lands on the opposite side.
+                    var move=Quaternion.FromToRotation(root.rotation*priorReach,axis);
+                    var carried=move*(root.rotation*priorBend);
+                    float take=Ramp(.994f,.81f,transfer)*Ramp(.009f,.205f,transfer);
+                    prior=Vector3.Slerp(prior.normalized,carried,take);
+                }
+            }
+            bool round=lowerSample==serial || uprightSample==serial && reload<=0;
+            if(round && transfer<=0)
+            {
+                // While the hand is free the stock turns through the
+                // shoulder line. Carry the last elbow direction across
+                // the moving plane before it can fold into the breast.
+                var rest=root.rotation*new Vector3(1,-.88f,-.48f);
+                var outboard=Vector3.ProjectOnPlane(rest,axis);
+                if(outboard.sqrMagnitude>.01f)
+                    preferred=Vector3.Lerp(preferred,outboard.normalized,.84f).normalized;
+                if(follow)
+                {
+                    var carry=Vector3.ProjectOnPlane(root.rotation*priorBend,axis);
+                    if(carry.sqrMagnitude>.01f)
+                        prior=Vector3.Lerp(prior.normalized,carry.normalized,.81f);
+                }
             }
             var reference=follow ? prior.normalized : preferred;
             var across=Vector3.Cross(axis,reference);
@@ -223,7 +527,8 @@ namespace PirateGame.Shipwright
             float best=float.MaxValue;
             float rate=transfer>0 ? 1320 : 830;
             if(recoil && transfer>0)
-                rate=Mathf.Clamp(Mathf.Rad2Deg*4.63f/radius,1320,1760);
+                rate=Mathf.Clamp(Mathf.Rad2Deg*5.1f/radius,1320,1760);
+            if(round) rate=Mathf.Clamp(Mathf.Rad2Deg*4.2f/radius,720,2100);
             float limit=follow ? Mathf.Min(180,dt*rate) : 180;
             int steps=follow ? 6 : 12;
             for(int i=-steps;i<=steps;i++)
@@ -246,13 +551,15 @@ namespace PirateGame.Shipwright
                 float score=.28f*(1-Vector3.Dot(candidate,preferred))+.047f*(1-flex)
                     +2.4f*fold*fold+163*cloth*cloth+250*cheek*cheek+
                     355*butt*butt+412*lockSide*lockSide;
-                if(recoil || boundElbow==serial || Id is 29 or 50)
+                if(round || recoil || boundElbow==serial ||
+                    Id is 15 or DodgeL or DodgeB or 26 or 27 or 29 or 31 or FlinchL or 50 or 51 or 52)
                 {
                     bool gathered=Id==24 && stockAllowance.sqrMagnitude>.0064f;
                     float stock=Gap(near,gathered ? .059f : .071f);
                     float grip=Gap(neckOfStock,gathered ? .043f : .055f);
                     score+=3680*stock*stock+2110*grip*grip;
                 }
+                if(pass>0) score+=.415f*pass*(1-Vector3.Dot(candidate,preferred));
                 if(follow) score+=.129f*(1-Vector3.Dot(candidate,reference));
                 if(score>=best) continue;
                 bend=candidate;
@@ -260,6 +567,8 @@ namespace PirateGame.Shipwright
             }
             watchBend=serial;
             elbowAt=root.InverseTransformPoint(pivot+radius*bend);
+            priorReach=Quaternion.Inverse(root.rotation)*axis;
+            priorBend=Quaternion.Inverse(root.rotation)*bend;
             return bend;
         }
 
@@ -273,6 +582,28 @@ namespace PirateGame.Shipwright
             float phase=(1-reload)*.059f/.037f;
             triggerRelease=lockSample==serial && phase<=.015f ? Ramp(0,.015f,phase) : -1;
             triggerArc=0;
+            uprightSample=-10;
+            if(!Observer && reload>.352f && reload<.924f)
+            {
+                var gun=GrippedGun;
+                if(Vector3.Dot(gun.forward,root.up)>.59f)
+                {
+                    uprightSample=serial;
+                    uprightAge=0;
+                    uprightDepth=Vector3.Dot(gun.position-root.position,root.forward);
+                    var clasp=Quaternion.Inverse(gun.rotation)*(map["LeftHand"].position-gun.position);
+                    uprightGrip=clasp.z;
+                    clasp.z=0;
+                    var first=HandShape.Support.wrist;
+                    first.z=0;
+                    var pin=Vector3.up*.024f;
+                    uprightRoll=Vector3.SignedAngle(first-pin,clasp-pin,Vector3.forward);
+                    // Turn out round the far side of the band. The shorter
+                    // inward roll traps the support sleeve against the stock.
+                    if(uprightRoll>90) uprightRoll-=360;
+                    triggerAge=reload;
+                }
+            }
             if(!Observer && reload<.036f)
             {
                 // A rush can interrupt the first release, before the
@@ -287,6 +618,91 @@ namespace PirateGame.Shipwright
                 triggerTurn=inv*map["RightHand"].rotation;
             }
             return hand-root.position-(lockSample==serial ? lockReturn : Vector3.zero);
+        }
+
+        internal float FreeTrigger=>uprightSample==serial && reload<=0 && !contact.Fresh ?
+            Ramp(.056f,.106f,uprightAge)*Ramp(.262f,.192f,uprightAge) : 0;
+
+        // Follow the stock from the current grip, after any shoulder
+        // adjustment and before either collar has been solved.
+        internal void ReceiveStock(Transform gun,ref Vector3 trigger,ref HandHold right,
+            ref Vector3 support,ref HandHold left)
+        {
+            if(Observer || reload>0 || !model.Kit || !root.parent || right.shape!=HandShape.Musket)
+                return;
+            if(action==TaskAtSea.ButtStrike && (Id is 31 or FlinchL) && !(contact.Fresh && contact.Defending))
+            {
+                // An impact can take the shoulder back while the heel is
+                // already committed. Take a longer grip along the timber,
+                // keeping the heel and both ends of the barrel in place.
+                var lever=gun.forward;
+                float depth=Vector3.Dot(gun.position-.32f*lever-root.position,root.forward);
+                float offer=Ramp(.58f,.965f,depth)*Ramp(.56f,.945f,StockBlow);
+                // A low hit beyond the shoulder's normal reach needs
+                // both hands farther along the fore-end, still in order.
+                float span=Vector3.Distance(map["RightUpperArm"].position,trigger+lever*(.205f*offer));
+                float reserve=.107f*offer*Ramp(1.135f,1.264f,depth)*Ramp(.404f,.489f,span);
+                support+=lever*reserve;
+                float room=Mathf.Max(0,Vector3.Dot(support-trigger,lever)-.13f);
+                trigger+=lever*Mathf.Min(room,.205f*offer+reserve);
+                return;
+            }
+            if(Id==28 && StockBlow>.88f && !(contact.Fresh && contact.Defending))
+            {
+                float length=Vector3.Distance(map["RightUpperArm"].position,trigger);
+                float move=.085f*Ramp(.35f,.448f,length)*Ramp(.88f,.988f,StockBlow);
+                float room=Mathf.Max(0,Vector3.Dot(support-trigger,gun.forward)-.13f);
+                trigger+=gun.forward*Mathf.Min(room,move);
+                return;
+            }
+            if(contact.Fresh) return;
+            if((Id==24 || Id==28 && Progress>.5f) && StockBlow>0)
+            {
+                // While ungripped, the palm passes in front of the cheek
+                // on its way over the lock. Neither seated grip moves.
+                float release=StockBlow;
+                float space=Mathf.Clamp(.198f-Vector3.Dot(trigger-head.position,root.forward),0,.139f);
+                var across=root.forward;
+                across+=gun.up*Mathf.Max(0,.15f-Vector3.Dot(across,gun.up));
+                trigger+=across*(space*Ramp(.893f,.797f,release)*Ramp(.355f,.68f,release));
+                return;
+            }
+            if(uprightSample!=serial || left.shape!=HandShape.Support)
+                return;
+            // Keep the supporting palm wrapped as it rolls down from the
+            // raised band. A straight line here cuts through the timber.
+            float t=uprightAge;
+            float loose=Ramp(.243f,.03f,t);
+            if(loose>0)
+            {
+                var grip=HandShape.Support;
+                var spin=Quaternion.AngleAxis(uprightRoll*loose,Vector3.forward);
+                var pin=Vector3.up*.024f;
+                var clasp=pin+spin*(grip.wrist-pin);
+                clasp.z=Mathf.Lerp(uprightGrip,Vector3.Dot(support-gun.position,gun.forward),Ramp(0,.17f,t));
+                support=gun.position+gun.rotation*clasp;
+                left.turn=gun.rotation*spin*grip.turn;
+                left.foreBrace=uprightRoll<-180 ? Ramp(.243f,.185f,t) : Ramp(.17f,.02f,t);
+            }
+            // The working hand clears the barrel before coming down the
+            // right side. Close the trigger only on the last short arc.
+            float take=Ramp(0,.205f,t);
+            float open=Ramp(.278f,.205f,t);
+            if(open<=0) return;
+            var start=root.position+root.parent.rotation*chargePosition;
+            var first=HandShape.Musket;
+            var seat=gun.position+gun.rotation*(first.wrist+new Vector3(.066f,.004f,-.004f)*open);
+            var wrist=Quaternion.Slerp(first.turn,Quaternion.Euler(0,-4,-4)*first.turn,open);
+            var fan=root.rotation*new Vector3(.184f,.025f,.045f);
+            trigger=Vector3.Lerp(start,seat,take)+fan*(4*take*(1-take));
+            trigger+=gun.rotation*new Vector3(.062f,.004f,0)*FreeTrigger;
+            right.turn=Quaternion.Slerp(root.parent.rotation*chargeTurn,gun.rotation*wrist,take);
+            right.pull=0;
+            right.load=Ramp(.115f,.015f,t);
+            right.open=.81f*Ramp(0,.039f,t);
+            right.packet=triggerAge<.488f ? 1 : 0;
+            right.rod=1-right.packet;
+            right.blow=.246f*open;
         }
 
         bool SeatTrigger(ref Vector3 wrist,ref HandHold hold)
