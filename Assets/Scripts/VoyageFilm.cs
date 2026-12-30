@@ -11,6 +11,29 @@ namespace PirateGame
     {
         delegate IEnumerator FilmFrames(int count,Action<int> input,int settle=60,Func<bool> finished=null);
 
+        // Keep the ordinary end-of-frame, camera culling and model update
+        // sequence for the numeric run. Avoid GPU readback and the second
+        // full-resolution render, and never open an encoder in this mode.
+        sealed class FilmMeasurementView : IDisposable
+        {
+            readonly Camera camera;
+            readonly RenderTexture previous;
+            readonly RenderTexture target=new(160,90,16);
+            internal FilmMeasurementView(Camera eyes)
+            {
+                camera=eyes;
+                previous=eyes.targetTexture;
+                target.Create();
+                eyes.targetTexture=target;
+            }
+            public void Dispose()
+            {
+                if(camera) camera.targetTexture=previous;
+                target.Release();
+                UnityEngine.Object.Destroy(target);
+            }
+        }
+
         void FilmLook(Vector3 target)
         {
             var line=target-crew[LocalId].Pose.Eye;
@@ -39,6 +62,7 @@ namespace PirateGame
         {
             string[] args=Environment.GetCommandLineArgs();
             string shot=args[Array.IndexOf(args,"-voyageFilm")+1];
+            bool measure=HasFlag("-voyageMeasure");
             bool sentry=shot.EndsWith("Watch",StringComparison.Ordinal);
             string scene=sentry ? shot.Substring(0,shot.Length-5) : shot;
             string revision=Environment.GetEnvironmentVariable("PG_TEST_REVISION") ?? Application.buildGUID;
@@ -51,7 +75,9 @@ namespace PirateGame
             if(PatrolBoard) Hands=new Crew(1710);
             yield return end;
             yield return end;
-            using(var film=new GunnerFrames())
+            if(measure) Debug.Log("PG-Test measurements only, 60 Hz, no recording");
+            using(var reduced=measure ? new FilmMeasurementView(eyes) : null)
+            using(var film=measure ? null : new GunnerFrames())
             using(var csv=new StreamWriter("PG-Test-film.csv"))
             using(var cast=new StreamWriter("PG-Test-players.csv"))
             using(var space=new FilmSpace(this))
@@ -165,7 +191,7 @@ namespace PirateGame
                         break;
                     default: yield return VoyageShipFilm(shot,Shoot); break;
                 }
-                Debug.Log($"PG-Test {revision} {shot} captured {n} frames");
+                Debug.Log($"PG-Test {revision} {shot} {(measure ? "measured" : "captured")} {n} frames");
             }
             Debug.Log($"PG-Test {revision} {shot} voyage film passed");
             Application.Quit();
@@ -179,7 +205,7 @@ namespace PirateGame
             if(!partner && !work && !board)
             {
                 FilmCast(cast,frame);
-                film.Write();
+                film?.Write();
                 return;
             }
             // External replay, using the same camera and the same render
@@ -197,7 +223,7 @@ namespace PirateGame
                 else if(work) FilmWorkCamera(shot,frame);
                 else FilmBoardCamera(shot,frame);
                 FilmCast(cast,frame);
-                film.Write();
+                film?.Write();
             }
             finally
             {

@@ -44,7 +44,7 @@ namespace PirateGame
                 deck=session;
                 guns=session.GetComponent<GunView>();
                 spacing.WriteLine("frame,stage,group,pairs,below,minimum,first,moveA,ageA,ax,ay,az,second,moveB,ageB,bx,by,bz");
-                sweeps.WriteLine("frame,stage,actor,action,age,weapon,mode,contact,impactGap,x,y,z,edgeX,edgeY,edgeZ,tipX,tipY,tipZ,ally,moveB,clearance,bx,by,bz,stroke,trail,relative");
+                sweeps.WriteLine("frame,stage,actor,action,age,weapon,mode,contact,impactGap,x,y,z,edgeX,edgeY,edgeZ,tipX,tipY,tipZ,ally,moveB,clearance,bx,by,bz,stroke,trail,relative,markX,markY,markZ,nearestLivingEnemy,markClearance,edgeClearance,enemyX,enemyY,enemyZ");
             }
 
             internal void Sample(int frame)
@@ -169,7 +169,30 @@ namespace PirateGame
                     var ally=actors[nearestAlly];
                     sweeps.Write(FormattableString.Invariant($",{ally.Name},{Move(ally)},{Mathf.Sqrt(best)-CharacterBody.Radius:F5},{ally.At.x:F4},{ally.At.y:F4},{ally.At.z:F4}"));
                 }
-                sweeps.WriteLine($",{stroke},{trace},{relative}");
+                sweeps.Write($",{stroke},{trace},{relative}");
+                if(!contact.Fresh){sweeps.WriteLine(",,,,,,,,,");return;}
+                var mark=contact.Point;
+                sweeps.Write(FormattableString.Invariant($",{mark.x:F4},{mark.y:F4},{mark.z:F4}"));
+                // Compare the contact marker to the nearest surviving opponent.
+                // A fatal hit can remove the intended victim on this frame.
+                // Never infer target identity from this proximity measurement.
+                float nearestMark=float.PositiveInfinity;
+                int foe=-1;
+                if(deck.fight.Bridged)
+                {
+                    for(int j=0;j<actors.Count;j++)
+                    {
+                        var b=actors[j];
+                        if((actor.Team=='W')==(b.Team=='W') || !b.Active) continue;
+                        float distance=Capsule(mark,mark,b.At,b.Low);
+                        if(distance<nearestMark){nearestMark=distance;foe=j;}
+                    }
+                }
+                if(foe<0){sweeps.WriteLine(",,,,,,");return;}
+                var other=actors[foe];
+                float edgeDistance=Mathf.Sqrt(Capsule(edge,tip,other.At,other.Low))-CharacterBody.Radius;
+                string gapToBody=seen && !first ? edgeDistance.ToString("F5",System.Globalization.CultureInfo.InvariantCulture) : "";
+                sweeps.WriteLine(FormattableString.Invariant($",{other.Name},{Mathf.Sqrt(nearestMark)-CharacterBody.Radius:F5},{gapToBody},{other.At.x:F4},{other.At.y:F4},{other.At.z:F4}"));
             }
 
             static float FromPoint(Vector3 p,Vector3 start,Vector3 end)
