@@ -17,6 +17,7 @@ namespace PirateGame
         readonly Shipwright.PirateModel sailor;
         Transform grip,edgeTip,edgeBase;
         readonly Material finish;
+        bool pistolSleeve;
         readonly GunEffects effects;
         readonly FirearmSound sound;
         Transform model, cock, steel, trigger, rammer, butt;
@@ -326,6 +327,17 @@ namespace PirateGame
             if(kind!=shown) { guardWeight=0; Swap(kind); }
             if(!Visible) root.gameObject.SetActive(true);
             bool longArm=Stack.IsMusket(kind);
+            if(firstPerson)
+            {
+                // The compact pistol has a bare forearm behind the cuff.
+                // Cover it only for the three cuts that reach the wrist.
+                bool cover=!longArm && Stack.IsFirearm(kind) && (coatStyle is 1 or 3 or 10);
+                if(cover!=pistolSleeve)
+                {
+                    pistolSleeve=cover;
+                    finish.SetFloat("_PistolSleeve",cover ? 1 : 0);
+                }
+            }
             if(firstPerson && longArm) thrust=AdvanceJab(thrust);
             if(firstPerson && longArm && thrust>0 && reloadPose>0)
             {

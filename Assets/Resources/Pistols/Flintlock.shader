@@ -10,6 +10,7 @@ Shader "PirateGame/Flintlock"
         [HideInInspector] _CuffUV("Turnback",Vector)=(.75,0,.25,.25)
         _InHand("First person",Float)=0
         [HideInInspector] _Blade("Cutlass or sabre",Float)=0
+        [HideInInspector] _PistolSleeve("Long pistol sleeve",Float)=0
         [HideInInspector] _HandDepthBias("First person depth bias",Float)=0
     }
     SubShader
@@ -35,7 +36,7 @@ Shader "PirateGame/Flintlock"
             TEXTURE2D(_Weave);
             SAMPLER(sampler_Weave);
             CBUFFER_START(UnityPerMaterial)
-            float _InHand, _HandDepthBias, _Blade;
+            float _InHand, _HandDepthBias, _Blade, _PistolSleeve;
             float3 _Pivot;
             float4 _Pull;
             float4 _PanLight, _MuzzleLight;
@@ -160,6 +161,22 @@ Shader "PirateGame/Flintlock"
                 // Naval weapons use the grip frame (Z forward).
                 float axial=_Blade>0 ? abs(pos.x) : pos.z;
                 o.grind=float2(axial,pos.y+(_Blade>0 ? pos.z : pos.x)*.31);
+                // The short pistol cuff surrounds a continuous hand and
+                // forearm. Start the cloth 46 mm under its turnback. The
+                // hand has no metal pass, so these two varyings are free.
+                if(_PistolSleeve>0 && color.a>.14 && color.a<.2)
+                {
+                    float3 axis=normalize(float3(.06,-.10,-1));
+                    float3 d=float3(-i.pos.y,i.pos.z,-i.pos.x)-float3(.02837,-.007284,-.106845);
+                    float h=dot(d,axis);
+                    o.grind=float2(0,(h-.046)*4.6);
+                    if(h>.02)
+                    {
+                        float3 across=normalize(cross(axis,float3(0,1,0)));
+                        float angle=dot(normalize(d-axis*h),across);
+                        o.grind.x=acos(clamp(angle,-1,1))/PI;
+                    }
+                }
                 o.normal=n;
                 o.eye=GetCameraPositionWS()-p;
                 o.color=color;
@@ -202,8 +219,16 @@ Shader "PirateGame/Flintlock"
                 half3 paint=i.color.rgb*lerp(1,SAMPLE_TEXTURE2D(_Grain,sampler_Grain,i.uv).rgb,wood);
                 if(i.color.a>.14 && i.color.a<.2)
                 {
-                    half3 skin=SAMPLE_TEXTURE2D(_Hands,sampler_Hands,i.uv).rgb;
-                    paint=HandAlbedo(skin)*clamp(paint.r/.58,.55,1.05);
+                    if(_PistolSleeve>0 && i.grind.y>0)
+                    {
+                        float2 panel=_SleeveUV.xy+saturate(i.grind)*_SleeveUV.zw;
+                        paint=SAMPLE_TEXTURE2D(_Weave,sampler_Weave,panel).rgb*clamp(paint.r*1.55,.48,1)*1.32;
+                    }
+                    else
+                    {
+                        half3 skin=SAMPLE_TEXTURE2D(_Hands,sampler_Hands,i.uv).rgb;
+                        paint=HandAlbedo(skin)*clamp(paint.r/.58,.55,1.05);
+                    }
                 }
                 else if(i.color.a>.06 && i.color.a<.10)
                 {
