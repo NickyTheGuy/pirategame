@@ -7,6 +7,7 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         readonly Dictionary<int,Transform> parcels=new();
+        readonly Dictionary<int,VoyageMotion> porters=new();
         readonly List<int> departed=new();
         Transform homeShelf, enemyShelf;
         PirateModel sleeves;
@@ -20,6 +21,7 @@ namespace PirateGame
             handParcel=0;
             foreach(var item in parcels.Values) Destroy(item.gameObject);
             parcels.Clear();
+            porters.Clear();
         }
 
         void DrawCargo()
@@ -62,6 +64,7 @@ namespace PirateGame
             {
                 Destroy(parcels[id].gameObject);
                 parcels.Remove(id);
+                porters.Remove(id);
             }
             foreach(var box in cargo.Items)
             {
@@ -81,8 +84,11 @@ namespace PirateGame
                     var pose=new UnityEngine.Pose(Location(box,span),basis*Quaternion.Euler(0,b.Yaw,0));
                     if(b.Id==handParcel && item.gameObject.activeSelf)
                         PutDown(box.Small,item,pose);
+                    else if(item.gameObject.activeSelf && porters.TryGetValue(b.Id,out var porter) &&
+                        porter && porter.Stow(item,pose)) continue;
                     else
                     {
+                        porters.Remove(b.Id);
                         if(b.Id==handParcel) ReleaseParcel();
                         item.SetPositionAndRotation(pose.position,pose.rotation);
                     }
@@ -91,14 +97,22 @@ namespace PirateGame
                 PirateModel model=null;
                 if(b.Carrier==LocalId && !Surveying)
                 {
+                    porters.Remove(b.Id);
                     LiftLocal(box,item,known && item.gameObject.activeSelf);
                     continue;
                 }
                 else if(crew.TryGetValue(b.Carrier,out var sailor)) model=sailor.Figure?.Rig;
                 else for(int i=0;i<Watch.Poses.Length;i++)
                     if(CrewWatch.Id(i)==b.Carrier) model=displayHands.Body(i);
+                bool here=known && item.gameObject.activeSelf;
                 item.gameObject.SetActive(model!=null);
-                model?.LiftCargo(item,box.Small);
+                if(model!=null && model.Wardrobe && model.Wardrobe.Motion && model.Wardrobe.Motion.Hoist(item,box.Small,here))
+                    porters[b.Id]=model.Wardrobe.Motion;
+                else
+                {
+                    porters.Remove(b.Id);
+                    model?.LiftCargo(item,box.Small);
+                }
             }
         }
     }

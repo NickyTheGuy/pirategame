@@ -104,7 +104,19 @@ namespace PirateGame.Shipwright
             if(workStamp==serial && workClip>0)
             {
                 u=workTime;
-                if(workClip==65) return Cycle(65,1.17f,.575f,out u);
+                if(workClip==65)
+                {
+                    if(moving && (plank || ladder || duck>.4f))
+                    {
+                        layer=Locomotion(out layerU);
+                        u=layerU;
+                        return 65;
+                    }
+                    if(!moving) { u=.12f; return 65; }
+                    return Cycle(65,1.17f,.575f,out u);
+                }
+                if(workClip is 64 or 66 && moving)
+                    layer=Locomotion(out layerU);
                 return workClip;
             }
             switch(action)

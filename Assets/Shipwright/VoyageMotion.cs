@@ -295,6 +295,7 @@ namespace PirateGame.Shipwright
             if(OnDeck) { Plants=0; sink=Stretch=Drift=0; }
             else CorrectFeet();
             if(id==59) Lookout();
+            if(liftStamp==serial) CarryParcel();
             return true;
         }
 
