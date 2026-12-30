@@ -365,15 +365,36 @@ namespace PirateGame
             Cutting(action) ? Connects(aim,offset,PatrolRange.CutReach+.1f) :
             action==TaskAtSea.ButtStrike ? Connects(aim,offset,PatrolRange.StockReach) : ThrustConnects(aim,offset);
 
+        // Keep the original cone for damage. A sailor can shift weight
+        // over the forward boot while a moving opponent crosses that cone.
+        // Turn only during the gather. A dodge still beats the fixed line.
+        static float FollowShoulder(float bearing,Vector3 line,Vector3 other,float left)
+        {
+            line.y=other.y=0;
+            if(line.sqrMagnitude<.01f || other.sqrMagnitude<.01f || left<.012f || left>.31f) return bearing;
+            float axis=Bearing(line);
+            float desired=Mathf.Clamp(Mathf.DeltaAngle(axis,Bearing(other)),-13,13);
+            float u=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.31f,.084f,left));
+            return Mathf.MoveTowardsAngle(bearing,axis+desired*u,Time.fixedDeltaTime*102);
+        }
+
         bool FinishCut(int slot,Vector3 here,float now)
         {
             ref var cut=ref cuts[slot];
             if(cut.Target==0) return false;
             ref var pirate=ref Watch.Poses[slot];
             pirate.Action=swords[slot].Blow;
-            if(now<cut.Contact) return true;
             ref var guard=ref Range.Watch[fight.Ship][(int)cut.Target-1];
             var offset=guard.Feet-here;
+            if(now<cut.Contact)
+            {
+                if(pirate.Action==TaskAtSea.Slash && !guard.Health.Disabled)
+                {
+                    var start=crossing.Here(here+cut.Direction)-pirate.Feet;
+                    pirate.Facing=FollowShoulder(pirate.Facing,start,crossing.Here(guard.Feet)-pirate.Feet,cut.Contact-now);
+                }
+                return true;
+            }
             if(!guard.Health.Dead && Connects(cut.Direction,offset,PatrolRange.CutReach+.1f) &&
                 OpenContact(slot,false,here,guard.Feet,pirate.Action))
             {
@@ -385,8 +406,8 @@ namespace PirateGame
                 var stroke=damage<full ? PatrolRange.Stroke.Block : pirate.Action==TaskAtSea.Chop ?
                     PatrolRange.Stroke.Chop : pirate.Action==TaskAtSea.Backcut ? PatrolRange.Stroke.Return : PatrolRange.Stroke.Cut;
                 var axis=Vector3.ProjectOnPlane(offset,Vector3.up).normalized;
-                var entry=ContactPlace(pirate.Action,offset,Boarding.KneeDrop*guard.Crouch(now))+
-                    Vector3.Cross(Vector3.up,axis)*(.16f*across);
+                var entry=ContactPlace(pirate.Action,offset,Boarding.KneeDrop*guard.Crouch(now),cut.Direction);
+                if(pirate.Action!=TaskAtSea.Slash) entry+=Vector3.Cross(Vector3.up,axis)*(.16f*across);
                 var local=Quaternion.Euler(0,-guard.Facing,0);
                 guard.TakeBlade(damage,offset,across,stroke,new BulletMark(local*entry,local*axis));
                 var at=guard.Feet+entry;
@@ -855,6 +876,8 @@ namespace PirateGame
         int[] landingOrder;
         void AssignLanding(PatrolRange.Watchman[] guards)
         {
+            guardRoom=new SwingRoom[guards.Length];
+            crewRoom=new SwingRoom[Watch.Poses.Length];
             passage=fight.Plan==null ? null : new BoardingPassage(fight.Plan);
             PostEscort(guards);
             if(fight.Plan==null) return;
@@ -952,7 +975,13 @@ namespace PirateGame
             bool alive=BoarderPosition(strike.Target,out var feet);
             var offset=feet-crossing.Here(guard.Feet);
             if(alive) guard.BladeSpace=Measure(offset.magnitude);
-            if(now<strike.Contact) return true;
+            if(now<strike.Contact)
+            {
+                if(alive && guard.Action==TaskAtSea.Slash)
+                    guard.Facing=(short)Mathf.RoundToInt(FollowShoulder(guard.Facing,crossing.Direction(strike.Direction),
+                        crossing.Direction(offset),strike.Contact-now));
+                return true;
+            }
             var cue=guard.Rifle ? CombatCue.MissedThrust : CombatCue.MissedCut;
             var at=crossing.Here(guard.Feet)+Vector3.up;
             if(alive)
@@ -962,7 +991,7 @@ namespace PirateGame
                 {
                     float lowering=crew.TryGetValue(strike.Target,out var target)
                         ? target.Pose.Lowered : Watch.Poses[CrewWatch.Berth(strike.Target)].Lowered;
-                    at=feet+ContactPlace(guard.Action,offset,lowering);
+                    at=feet+ContactPlace(guard.Action,offset,lowering,strike.Direction);
                     if(Deflected(strike.Target,offset,now))
                     {
                         cue=CombatCue.Parry;

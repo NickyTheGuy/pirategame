@@ -32,7 +32,9 @@ namespace PirateGame.Shipwright
             // A watchman's one-handed item can also stand for an axe or hanger.
             // Hires have a real belt slot and may have lost their weapon.
             bool eligible=Stack.IsCutlass(weapon) && !falling && gettingUp<=0 &&
-                !target.Health.Disabled && !target.Health.Staggered && !target.Reaction.Active &&
+                !target.Health.Disabled && !target.Health.Staggered &&
+                (!target.Reaction.Active || target.Action==TaskAtSea.Slash &&
+                    target.Reaction.Cause is CrewReaction.Sound.Incoming or CrewReaction.Sound.Splinters) &&
                 (target.Action==TaskAtSea.Slash || target.Health.Flinch==Vector3.zero) &&
                 (closing || target.Action is TaskAtSea.Fence or TaskAtSea.Slash) &&
                 (uniform ? uniform.Current?.melee?.StartsWith("Cutlass-",System.StringComparison.Ordinal)==true :
@@ -230,6 +232,9 @@ namespace PirateGame.Shipwright
             else if(p.Action==TaskAtSea.Slash)
             {
                 float age=owner.Impact.PoseAge(Mathf.Max(0,time-p.ActionStart),hit);
+                // The impact cue can arrive one snapshot ahead of the pose.
+                // Sample the approved contact during the actual pause.
+                if(owner.Contact.Fresh && !owner.Contact.Defending && Mathf.Abs(age-hit)<.072f) age=hit;
                 key=age<hit ? 19*age/hit : Mathf.Lerp(19,36,(age-hit)/(owner.Kit ? .31f : .29f));
             }
             else if(current==Cut && action==TaskAtSea.Slash && frame<19 ||

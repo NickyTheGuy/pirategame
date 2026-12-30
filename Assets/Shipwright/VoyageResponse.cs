@@ -117,7 +117,10 @@ namespace PirateGame.Shipwright
                 float side=hit ? -impact.x : Vector3.Dot(noise.Direction,root.localRotation*Vector3.right);
                 return WithStep(side<0 ? FlinchL : 31);
             }
-            if(noise.Active && noise.Cause is CrewReaction.Sound.Splinters or CrewReaction.Sound.Incoming)
+            // An actual wound can break a stroke. A nearby crack of wood
+            // gets a glance while the committed hand completes its work.
+            if(!DeckSession.Cutting(action) && !DeckSession.Stabbing(action) &&
+                noise.Active && noise.Cause is CrewReaction.Sound.Splinters or CrewReaction.Sound.Incoming)
             {
                 u=heard/noise.Duration;
                 return WithStep(32);

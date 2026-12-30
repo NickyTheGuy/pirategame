@@ -163,15 +163,87 @@ namespace PirateGame
         // Measure height from the attacking shoulder, then confine it to
         // the target's trunk on their own step. At close quarters present
         // the flat of the chest instead of putting the mark behind the guard.
-        static Vector3 ContactPlace(TaskAtSea action,Vector3 offset,float lowering=0)
+        static Vector3 ContactPlace(TaskAtSea action,Vector3 offset,float lowering=0,Vector3 aim=default)
         {
             var delta=Vector3.ProjectOnPlane(offset,Vector3.up);
             float gap=delta.magnitude;
+            if(action==TaskAtSea.Slash && aim.sqrMagnitude>.0001f)
+            {
+                // The approved diagonal meets the near shoulder of a moving
+                // opponent. Pick that side of the existing hit capsule, never
+                // aim the wrist at a point behind a fighter moving across it.
+                var f=Vector3.ProjectOnPlane(aim,Vector3.up).normalized;
+                var right=Vector3.Cross(Vector3.up,f);
+                float distance=Vector3.Dot(delta,f);
+                float tip=Mathf.InverseLerp(.905f,1.406f,distance-.142f);
+                var onEdge=f*Mathf.Lerp(.905f,1.406f,tip)+right*Mathf.Lerp(-.043f,.049f,tip);
+                float chest=Mathf.Clamp(Mathf.Lerp(1.16f,1.555f,tip)-offset.y,
+                    .79f-lowering*.65f,1.46f-lowering);
+                return Vector3.up*chest+Vector3.ClampMagnitude(onEdge-delta,.212f);
+            }
             float line=action==TaskAtSea.Chop ? 1.435f : action==TaskAtSea.LowThrust ? .99f : 1.245f;
             float height=Mathf.Clamp(line-offset.y,.753f-lowering*.64f,1.478f-lowering);
             float near=Cutting(action) ? Mathf.Lerp(.042f,.25f,
                 Mathf.SmoothStep(0,1,Mathf.InverseLerp(.81f,1.2f,gap))) : .21f;
             return Vector3.up*height-delta.normalized*near;
+        }
+
+        // Remember only strokes that have actually started. A crew mate
+        // approaching from the side sees the sweep before taking their next
+        // step. This never prevents a strike in a separate clear opening.
+        sealed class SwingRoom
+        {
+            internal readonly Vector3[] baseAt=new Vector3[12],tipAt=new Vector3[12];
+            internal readonly float[] at=new float[12];
+            internal Vector3 origin;
+            internal float started;
+            internal TaskAtSea stroke;
+            internal bool committed;
+
+            internal bool Closing(Vector3 from,Vector3 to,float now)
+            {
+                float age=now-started;
+                if(age<0 || age>at[^1]+.072f || (to-origin).sqrMagnitude>6.76f) return false;
+                bool Enters(Vector3 a,Vector3 b)
+                {
+                    if(!MeetsSailor(a,b,to)) return false;
+                    if(!MeetsSailor(a,b,from)) return true;
+                    // Someone backing out of the arc must be able to leave.
+                    var axis=Vector3.ProjectOnPlane(b-a,Vector3.up);
+                    var d=Vector3.ProjectOnPlane(from-a,Vector3.up);
+                    d-=axis*Mathf.Clamp01(Vector3.Dot(d,axis)/Mathf.Max(.000001f,axis.sqrMagnitude));
+                    return Vector3.Dot(to-from,d)<-.00001f;
+                }
+                for(int n=0;n<at.Length;n++)
+                {
+                    if(at[n]+.072f<age) continue;
+                    if(at[n]>age+.274f) break;
+                    if(Enters(baseAt[n],tipAt[n]) || n>0 && Enters(tipAt[n-1],tipAt[n])) return true;
+                }
+                return false;
+            }
+        }
+        SwingRoom[] guardRoom,crewRoom;
+
+        bool ClosesSwing(int slot,bool guard,Vector3 from,Vector3 to)
+        {
+            var rooms=guard ? guardRoom : crewRoom;
+            if(rooms==null || fight.Stage!=Boarding.Phase.Storm) return false;
+            var line=Range.Watch[fight.Ship];
+            float now=AuthorityFrame.Time;
+            for(int j=0;j<rooms.Length;j++)
+            {
+                var room=rooms[j];
+                if(j==slot || room==null || !room.committed || now-room.started>1) continue;
+                if(guard)
+                {
+                    if(j>=line.Length || !line[j].Combatant || line[j].Action!=room.stroke) continue;
+                }
+                else if(j>=Watch.Poses.Length || Watch.Poses[j].Health.Disabled || Watch.Poses[j].Action!=room.stroke)
+                    continue;
+                if(room.Closing(from,to,now)) return true;
+            }
+            return false;
         }
 
         // Use the measured service steel and the action clock, including
@@ -185,11 +257,17 @@ namespace PirateGame
             bool blade=Cutting(task);
             bool heel=task==TaskAtSea.ButtStrike;
             float gap=forward.magnitude;
+            // Inside the hilt a full diagonal would start beyond the
+            // opponent. Leave room for the short rising or overhead cut.
+            if(task==TaskAtSea.Slash && gap<.978f) return false;
             // Test the hand, the strong of the blade and the swept tip. Use
             // a separate path for the long arm as its point must pass the
             // target's side when the heel strikes.
             var end=GunEffects.Tip(blade ? Item.OfficerCutlass : Item.Musket);
             var prior=Vector3.zero;
+            var rooms=guard ? guardRoom : crewRoom;
+            var room=rooms!=null && (uint)slot<rooms.Length ? (rooms[slot]??=new SwingRoom()) : null;
+            if(room!=null) room.committed=false;
             for(int n=0;n<=11;n++)
             {
                 float t=n<7 ? hit*(n+1)/7 : hit+.048f*(n-6);
@@ -212,9 +290,9 @@ namespace PirateGame
                         1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.13f,1.87f,gap)),shortStock,press));
                     bool low=task==TaskAtSea.LowThrust;
                     float pitch=Mathf.Lerp(-7,-4,press)-(low ? 5*(press+load) : 0);
-                    float room=gap-Mathf.Lerp(.29f,.065f,press);
+                    float available=gap-Mathf.Lerp(.29f,.065f,press);
                     float extent=end.z*Mathf.Cos(pitch*Mathf.Deg2Rad)*Mathf.Cos(yaw*Mathf.Deg2Rad);
-                    float z=Mathf.Clamp((room-extent)/PirateModel.BodyScale,-.155f,.08f+.33f*press-.15f*load);
+                    float z=Mathf.Clamp((available-extent)/PirateModel.BodyScale,-.155f,.08f+.33f*press-.15f*load);
                     if(heel)
                     {
                         float rotate=Ease(0,hit-.12f)-Ease(hit+.08f,hit+.31f);
@@ -232,7 +310,20 @@ namespace PirateGame
                 var tip=hand+weapon*end;
                 if(SweepsAlly(slot,guard,start,tip) || TimberInWay(start,tip) ||
                     n>0 && (SweepsAlly(slot,guard,prior,tip) || TimberInWay(prior,tip))) return false;
+                if(room!=null)
+                {
+                    room.at[n]=t;
+                    room.baseAt[n]=start;
+                    room.tipAt[n]=tip;
+                }
                 prior=tip;
+            }
+            if(room!=null)
+            {
+                room.origin=here;
+                room.started=AuthorityFrame.Time;
+                room.stroke=task;
+                room.committed=true;
             }
             return true;
         }

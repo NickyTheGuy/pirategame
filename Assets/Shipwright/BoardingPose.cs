@@ -356,6 +356,9 @@ namespace PirateGame.Shipwright
 
         UnityEngine.Pose deliveredStock;
         float deliveredTime=-10;
+        Transform bindingGrip;
+        Vector3 boundAt;
+        UnityEngine.Pose binding;
         internal bool StockDeflected => lastSwing==TaskAtSea.ButtStrike && Time.time-deliveredTime<.35f;
         void MeetBlade(TaskAtSea action)
         {
@@ -368,7 +371,7 @@ namespace PirateGame.Shipwright
                     Quaternion.Inverse(Root.rotation)*stock.rotation);
                 deliveredTime=Time.time;
             }
-            if(Contact.Weight==0) return;
+            if(Contact.Weight==0) { bindingGrip=null; return; }
             FindEdge();
             if(!edgeTip || !edgeBase) return;
             var grip=uniform && !edge ? stock : blade;
@@ -388,11 +391,35 @@ namespace PirateGame.Shipwright
                     Quaternion.Slerp(grip.rotation,Root.rotation*angle,Contact.Weight));
                 action=lastSwing;
             }
+            // Apply force on the contact frame. A blade that has started
+            // to peel away must never swivel back after a moving target.
+            if(!Contact.Fresh && bindingGrip==grip && boundAt==Contact.Point)
+            {
+                grip.localPosition+=binding.position*Contact.Weight;
+                grip.localRotation=Quaternion.Slerp(Quaternion.identity,binding.rotation,Contact.Weight)*grip.localRotation;
+                return;
+            }
+            var unbound=new UnityEngine.Pose(grip.localPosition,grip.localRotation);
+            // The naval weapon can sit inside an additional scaled grip.
+            // Sample its actual endpoints in this mount's space.
             if(action==TaskAtSea.ButtStrike && stockEnd)
-                Contact.Fit(grip,stockEnd.localPosition,stockEnd.localPosition);
-            else if(Contact.Defending && musket==grip)
-                Contact.Fit(grip,edgeTip.localPosition,Vector3.zero);
-            else Contact.Fit(grip,edgeTip.localPosition,edgeBase.localPosition);
+            {
+                var butt=grip.InverseTransformPoint(stockEnd.position);
+                Contact.Fit(grip,butt,butt);
+            }
+            else
+            {
+                var tip=grip.InverseTransformPoint(edgeTip.position);
+                var heel=Contact.Defending && musket==grip ? Vector3.zero : grip.InverseTransformPoint(edgeBase.position);
+                Contact.Fit(grip,tip,heel);
+            }
+            if(Contact.Fresh)
+            {
+                bindingGrip=grip;
+                boundAt=Contact.Point;
+                binding=new UnityEngine.Pose(grip.localPosition-unbound.position,
+                    grip.localRotation*Quaternion.Inverse(unbound.rotation));
+            }
         }
 
         CombatMotion.Pose SwingPose(TaskAtSea task,float age)

@@ -77,7 +77,7 @@ namespace PirateGame
 
         // A blocked player trace stops on the hurt capsule. Only a defender
         // already covering that spot can move the visible bind onto the steel.
-        Vector3 MeetGuard(Vector3 at,int watchman=-1)
+        Vector3 MeetGuard(Vector3 at,PirateModel source=null,int watchman=-1)
         {
             if(!fight.Active) return at;
             var guards=Range.Watch[fight.Ship];
@@ -96,6 +96,21 @@ namespace PirateGame
             var model=GetComponent<GunView>().WatchModel(fight.Ship,slot);
             if(model==null) return at;
             var meet=model.Root.position+model.Root.up*1.45f+model.Root.forward*.45f;
+            if(source?.Pilot && source.Pilot.Posing)
+            {
+                // Use the strong of the approved cut at close measure and
+                // the middle of its edge farther out. A fixed guard target
+                // can be behind the attacking hilt on a crowded landing.
+                var local=Quaternion.Inverse(source.Root.rotation)*(model.Root.position-source.Root.position);
+                float distance=Mathf.Max(.01f,local.z);
+                float bind=Mathf.Clamp(distance-.19f,.77f,1.24f);
+                float along=Mathf.InverseLerp(.903f,1.405f,bind);
+                var point=new Vector3(Mathf.Clamp(local.x*.45f,-.20f,.20f),
+                    Mathf.Lerp(1.16f,1.555f,along),bind);
+                point.y=Mathf.Clamp(point.y,local.y+1.02f,local.y+1.45f);
+                var guard=source.Root.position+source.Root.rotation*point;
+                if(distance>.58f && distance<1.72f && (guard-meet).sqrMagnitude<.62f*.62f) meet=guard;
+            }
             model.Contact=new BladeContact(meet,true,Melee.Hitstop,true);
             return meet;
         }
@@ -140,7 +155,7 @@ namespace PirateGame
                     }
                 }
             }
-            if(blocked && defender==0) at=MeetGuard(at,watchman);
+            if(blocked && defender==0) at=MeetGuard(at,source,watchman);
             // The confirmed point is in the simulation's ship frame. The
             // displayed brig trails it slightly while the decks roll apart.
             if(!blocked && fight.Bridged && source!=null &&
