@@ -80,10 +80,18 @@ namespace PirateGame
             using(var film=measure ? null : new GunnerFrames())
             using(var csv=new StreamWriter("PG-Test-film.csv"))
             using(var cast=new StreamWriter("PG-Test-players.csv"))
+            using(var work=PatrolBoard ? null : new StreamWriter("PG-Test-work.csv"))
+            using(var goods=scene is "Chest" or "Cargo" or "Porter" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore" ?
+                new StreamWriter("PG-Test-goods.csv") : null)
+            using(var palms=scene is "Gunner" or "Larboard" or "Battery" or "Heave" or "Breech" or "Cheeks" ?
+                new StreamWriter("PG-Test-palms.csv") : null)
             using(var space=new FilmSpace(this))
             {
                 csv.WriteLine("revision,frame,sea,x,y,z,yaw,pitch,hand,shots,swings,thrust,remaining,guard,stock,hp,opponent,stage,boardingClock,x2,y2,z2,yaw2,crouch2,gun,helm,leaks,bucket,water,cargo,aid,hand2,shots2,swings2,thrust2,remaining2,guard2,stock2,aid2,authority");
                 cast.WriteLine("frame,side,index,role,action,take,age,hp,reaction,reactionLeft,x,y,z,yaw,u,v,depth,authorityAge");
+                palms?.WriteLine("frame,gun,clock,hand,push,padMM,shaftMM,grip,wristBend,elbowBend,palmTilt,px,py,pz,tx,ty,tz,wx,wy,wz,ex,ey,ez");
+                work?.WriteLine("frame,actor,id,motionId,progress,x,y,z,hipsX,hipsY,hipsZ,rx,ry,rz,lx,ly,lz");
+                goods?.WriteLine("frame,id,kind,location,carrier,slot,shown,x,y,z,rx,ry,rz,rw");
                 int n=0;
                 IEnumerator Shoot(int count,Action<int> input,int settle=60,Func<bool> finished=null)
                 {
@@ -99,6 +107,14 @@ namespace PirateGame
                         csv.Write(FormattableString.Invariant($",{mate?.Pose.Feet.x:F4},{mate?.Pose.Feet.y:F4},{mate?.Pose.Feet.z:F4},{mate?.Pose.Yaw:F3},{mate?.Pose.Lowered:F4},{LocalGun},{Piloting},{Hull.Leaks},{LocalStroke:F4},{Hull.Water:F3},{Carrying},{me.Aid.Seconds:F4}"));
                         csv.WriteLine(FormattableString.Invariant($",{mate?.Weapon.Kind},{mate?.Shots},{mate?.Thrusts},{mate?.Weapon.Thrust:F4},{mate?.Weapon.Remaining:F4},{mate?.Weapon.Guarding},{mate?.Weapon.Stock},{mate?.Aid.Seconds:F4},{sailing.Ship.Seconds:F5}"));
                         space.Sample(n-1);
+                        if(work!=null) FilmWork(work,goods,n-1);
+                        if(palms!=null)
+                        {
+                            int post=Battery.Held(CrewWatch.Id(0));
+                            var model=displayHands?.Body(0);
+                            if(post>=0 && model!=null && model.Wardrobe)
+                                model.Wardrobe.FilmPalms(palms,n-1,post,model.Root.parent);
+                        }
                         WriteFilmFrame(scene,n-1,film,cast);
                         if(finished?.Invoke()==true) break;
                     }
@@ -175,8 +191,12 @@ namespace PirateGame
                         yield return VoyageGuardFilm(scene=="GuardWatchman",Shoot);
                         break;
                     case "PortGlass":
+                    case "PortPistol":
+                    case "PortRifle":
                         Equip(0);
-                        yield return VoyagePartnerFilm("Scope",Shoot,sentry);
+                        yield return VoyagePartnerFilm(scene switch {
+                            "PortPistol"=>"Sidearm","PortRifle"=>"Longarm",_=>"Scope"
+                        },Shoot,sentry);
                         break;
                     case "PortWheel":
                     case "Spokes":
@@ -189,9 +209,12 @@ namespace PirateGame
                     case "Surgeon":
                     case "Damage":
                     case "Battery":
+                    case "Breech":
+                    case "Heave":
+                    case "Cheeks":
                     case "Brace":
                         yield return VoyageShipFilm(shot switch {
-                            "Surgeon"=>"Doctor","Damage"=>"Carpenter","Battery"=>"Gunner",_=>"Splinters"
+                            "Surgeon"=>"Doctor","Damage"=>"Carpenter","Brace"=>"Splinters",_=>"Gunner"
                         },Shoot);
                         break;
                     default: yield return VoyageShipFilm(shot,Shoot); break;
@@ -205,8 +228,9 @@ namespace PirateGame
         void WriteFilmFrame(string shot,int frame,GunnerFrames film,StreamWriter cast)
         {
             bool partner=shot is "Edge" or "Cross" or "Point" or "Sidearm" or "Longarm" or "Wound" or "Profile" or "Heel"
-                or "Scope" or "PortGlass" or "Spokes" or "PortWheel" or "Strap" or "GuardWatchman";
-            bool work=shot is "Surgeon" or "Damage" or "Battery" or "Brace" or "Shelf";
+                or "Scope" or "PortGlass" or "PortPistol" or "PortRifle" or "Spokes" or "PortWheel" or "Strap" or "GuardWatchman";
+            bool work=shot is "Surgeon" or "Damage" or "Battery" or "Breech" or "Heave" or "Cheeks"
+                or "Brace" or "Shelf" or "Coffer" or "Berth" or "Prize" or "Ashore";
             bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage" or "Axe" or "Hatch";
             if(!partner && !work && !board)
             {

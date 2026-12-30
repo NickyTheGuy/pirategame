@@ -264,6 +264,10 @@ namespace PirateGame
                 case "Carpenter":
                 case "Porter":
                 case "Shelf":
+                case "Coffer":
+                case "Berth":
+                case "Prize":
+                case "Ashore":
                 case "Doctor":
                 case "Splinters":
                 case "Shock":

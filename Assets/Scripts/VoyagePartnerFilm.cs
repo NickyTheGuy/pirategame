@@ -184,6 +184,16 @@ namespace PirateGame
                 from=feet+new Vector3(1.54f,.86f,1.81f);
                 at=feet+Vector3.up*(.97f-.52f*crew[2].Pose.Lowered);
             }
+            else if(shot=="PortPistol" || shot=="PortRifle")
+            {
+                bool longGun=shot=="PortRifle";
+                float drift=Fade(112,longGun ? 545 : 728,frame);
+                float tamping=Fade(270,431,frame)-Fade(longGun ? 757 : 948,longGun ? 853 : 1044,frame);
+                from=feet+(longGun ? new Vector3(-1.21f+.27f*drift,1.66f+.49f*drift,1.19f-.15f*drift)
+                    : new Vector3(-.95f+.61f*drift,1.98f+.41f*drift,1.32f-.14f*drift));
+                at=feet+new Vector3(.02f,1.31f+(longGun ? .16f : .02f)*tamping,.47f-.13f*tamping);
+                fov=longGun ? 42+10*tamping : 37;
+            }
             else if(shot=="PortGlass")
             {
                 from=feet+new Vector3(-1.44f,1.81f,.61f-.44f*Fade(47,251,frame));

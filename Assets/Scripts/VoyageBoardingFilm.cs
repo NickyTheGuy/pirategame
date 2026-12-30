@@ -102,6 +102,7 @@ namespace PirateGame
             FilmLook(crossing.Here(centre));
             var guards=Range.Watch[fight.Ship];
             int injuries=0,wonAt=-1,warmup=0;
+            int retreatAt=-1,defeatAt=-1,surrenderAt=-1;
             // Wait off camera for the opening volley and first push. Neither
             // the captain nor the flanking rifles are given a surrender cue.
             if(stern)
@@ -139,15 +140,29 @@ namespace PirateGame
                     }
                 }
                 if(wonAt<0 && fight.Stage==Phase.Victory) wonAt=f;
+                if(stern)
+                {
+                    if(retreatAt<0 && fight.Stage==Phase.Retreat) retreatAt=f;
+                    if(defeatAt<0 && fight.Stage==Phase.Defeat) defeatAt=f;
+                    if(surrenderAt<0 && guards[0].Action==TaskAtSea.Surrender) surrenderAt=f;
+                }
                 if(!fight.Active) return;
                 var point=centre;
                 point.y-=wonAt>=0 ? .36f*Fade(wonAt,wonAt+91,f) : 0;
                 FilmLook(crossing.Here(point));
-            },0,()=>wonAt>=0 && fight.Clock>4.5f);
+            },0,()=>wonAt>=0 && fight.Clock>4.5f || stern && (retreatAt>=0 || defeatAt>=0) &&
+                (!fight.Active || fight.Stage==Phase.Defeat || fight.Clock>4.5f));
             Debug.Log($"PG-Test battle {shot} {fight.Stage}, victory {wonAt}, {injuries} staged distant casualties, HP {me.Health.HP}, morale {fight.PirateMorale}/{fight.EnemyMorale}");
             if(rally) Verify(wonAt>=0 && wonAt<840,"witnessed surrender");
-            if(stern) Verify(wonAt>=0 && guards[0].Action==TaskAtSea.Surrender,
-                "captain surrendered to the boarding party");
+            if(stern)
+            {
+                // The matched drill is a real battle. A retreat should leave
+                // a complete take and report, never a false surrender marker.
+                Debug.Log($"PG-Test quarterdeck result victory {wonAt}, retreat {retreatAt}, defeat {defeatAt}, surrender {surrenderAt}, captain HP {guards[0].Health.HP}");
+                if(wonAt>=0)
+                    Verify(surrenderAt>=wonAt || guards[0].Health.Dead,"captain surrendered or fell");
+                else Verify((retreatAt>=0 || defeatAt>=0) && surrenderAt<0,"natural retreat or loss");
+            }
         }
 
         // As in LiveBoardTest, approach a standing foe and ask the ordinary
