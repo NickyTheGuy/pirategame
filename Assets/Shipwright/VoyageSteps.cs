@@ -479,8 +479,8 @@ namespace PirateGame.Shipwright
             {
                 var middle=(left.aim+right.aim)*.5f;
                 var balance=Vector3.ProjectOnPlane(middle-hips.position,up);
-                var amount=Ramp(0,.14f,cannon.Time)*Ramp(1.10f,.75f,cannon.Time)*Ramp(.08f,.93f,mix);
-                hips.position+=Vector3.ClampMagnitude(balance,.234f)*amount;
+                var amount=Ramp(0,.055f,cannon.Time)*Ramp(1.10f,.75f,cannon.Time)*Ramp(.02f,.68f,mix);
+                hips.position+=Vector3.ClampMagnitude(balance,.314f)*amount;
             }
             // Choose one height for the pelvis before solving either knee.
             // Lowering partway through a swing lets a foot reach the deck
