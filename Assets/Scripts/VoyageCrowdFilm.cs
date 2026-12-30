@@ -457,24 +457,50 @@ namespace PirateGame
                     figures.WriteLine(","+station+","+lag);
                 }
 #if !PG_TEST_PRE_VOYAGE
-                // The drill target is a live rig but not a combatant in
-                // actors. Keep it out of the crowd and clearance counts.
-                var drill=deck.practiceModel;
-                if(drill==null || !drill.Root || !drill.Root.gameObject.activeInHierarchy ||
-                    !drill.Wardrobe || !drill.Wardrobe.Motion || deck.Range.Practice is not {Length:>0}) return;
-                if(drills==null)
+                // FilmSpace counts living combatants. The practice target
+                // and fallen recruits still have visible contact frames.
+                // Record those bodies separately, including the roll before
+                // treatment. Keep the original clearances and counts intact.
+                void Target(PirateModel model,string id,Vector3 feet,string action,bool standing=false)
                 {
-                    drills=new StreamWriter("PG-Test-targets.csv");
-                    drills.WriteLine(FigureFields);
+                    if(model==null || !model.Root || !model.Root.gameObject.activeInHierarchy ||
+                        !model.Wardrobe || !model.Wardrobe.Motion) return;
+                    var motion=model.Wardrobe.Motion;
+                    if(id!="D0" && motion.Id is not (35 or 36 or 67 or 70)) return;
+                    if(drills==null)
+                    {
+                        drills=new StreamWriter("PG-Test-targets.csv");
+                        drills.WriteLine(FigureFields);
+                    }
+                    int delay=motion.Id>0 ? Time.frameCount-motion.LastSample : -1;
+                    drills.Write(FormattableString.Invariant($"{frame},{state},{id},{(standing ? 1 : 0)},{action},,rig,{motion.Id}"));
+                    drills.Write(XYZ(feet)+",0");
+                    model.FilmBody(out var hips,out var throat,out var crown,out var starboard,out var port);
+                    var side=id[0]=='W' ? "patrol" : !deck.fight.Bridged || deck.crossing.Home(feet) ? "home" :
+                        (feet.x-deck.crossing.Far(deck.crossing.PathAt(feet)).x)*deck.fight.Side>=0 ? "patrol" : "plank";
+                    drills.WriteLine(XYZ(hips)+XYZ(throat)+XYZ(crown)+XYZ(starboard)+XYZ(port)+","+side+","+delay);
                 }
+                for(int i=0;i<deck.Watch.Poses.Length;i++)
+                {
+                    ref var p=ref deck.Watch.Poses[i];
+                    if(p.Recruit!=0 && p.Health.Dead)
+                        Target(deck.displayHands?.Body(i),"C"+i,deck.Watch.BodyAt(i),"Down");
+                }
+                if(deck.fight.Active && guns)
+                {
+                    var watch=deck.Range.Watch[deck.fight.Ship];
+                    for(int i=0;i<watch.Length;i++)
+                    {
+                        ref var p=ref watch[i];
+                        if(p.Health.Dead)
+                            Target(guns.WatchModel(deck.fight.Ship,i),"W"+i,deck.crossing.Here(deck.Range.BodyAt(p)),"Down");
+                    }
+                }
+                var drill=deck.practiceModel;
+                if(drill==null || deck.Range.Practice is not {Length:>0}) return;
                 var target=deck.Range.Practice[0];
-                var motion=drill.Wardrobe.Motion;
-                int delay=motion.Id>0 ? Time.frameCount-motion.LastSample : -1;
                 string action=target.Health.Dead ? "Down" : target.Health.Staggered ? "Stunned" : "Ready";
-                drills.Write(FormattableString.Invariant($"{frame},{state},D0,{(target.Health.Dead ? 0 : 1)},{action},,rig,{motion.Id}"));
-                drills.Write(XYZ(target.Feet)+",0");
-                drill.FilmBody(out var hips,out var throat,out var crown,out var starboard,out var port);
-                drills.WriteLine(XYZ(hips)+XYZ(throat)+XYZ(crown)+XYZ(starboard)+XYZ(port)+",home,"+delay);
+                Target(drill,"D0",target.Feet,action,!target.Health.Dead);
 #endif
             }
         }
