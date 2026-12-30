@@ -515,6 +515,19 @@ Shader "PirateGame/Seascape"
                 float rim = (1-quiet)*smoothstep(.12,.42,wavelet.x) * smoothstep(.06,.42,ridges);
                 sea += float3(.051,.121,.128) * rim * shadow;
                 float rapid = current.z * smoothstep(-.26,.36,wavelet.x + .66*chop.x + .35*drift.x);
+                // The crest is fixed by pressure, but the raft it leaves
+                // on top shears in the surface current. Carry only froth
+                // around these eddies. Do not move geometry or hull tests.
+                UNITY_BRANCH if (wash.z>.018)
+                {
+                    float2 driftSide=float2(crossSea.x+.56*drift.x,roll.x+.61*froth.x);
+                    float2 drag=.76*driftSide+.22*swirl+.071*float2(froth.y,-drift.z);
+                    float strength=smoothstep(.018,.26,wash.z)*(1-.92*hull.z);
+                    float transported=SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+drag*_Patch.z,0).z;
+                    wash.z=lerp(wash.z,transported*influence,.87*strength);
+                    float pocket=smoothstep(-.14,.56,.73*drift.x-.66*roll.x+.51*crossSea.x+.25*speck);
+                    wash.z*=1-.43*pocket*strength*(1-.64*disturbed);
+                }
                 float curl = smoothstep(.045,.195,wash.x)*smoothstep(.02,.36,wash.y);
                 float wake = (.83*wash.z + .185*wash.w + .44*curl)
                            * (1-.43*smoothstep(14,57,radius));
@@ -624,7 +637,11 @@ Shader "PirateGame/Seascape"
                     sea+=float3(1.32,.42,.067)*flare;
                 }
                 sea = Swash(lerp(sea,offshore,farMix),location,depth,t,footprint);
-                sea = OldWake(sea,p,t,footprint,track);
+                // The two grids record the same shoulder. Feed the long
+                // trail in as the short-lived foam fades, otherwise a
+                // second sheet paints over the gaps opened beside the hull.
+                float recent=smoothstep(.11,.86,wake+.27*brush);
+                sea=lerp(OldWake(sea,p,t,footprint,track),sea,recent*.91);
                 return half4(lerp(sea,haze,fog),1);
                 #endif
             }
