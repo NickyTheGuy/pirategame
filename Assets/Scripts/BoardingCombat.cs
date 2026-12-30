@@ -374,7 +374,8 @@ namespace PirateGame
             if(now<cut.Contact) return true;
             ref var guard=ref Range.Watch[fight.Ship][(int)cut.Target-1];
             var offset=guard.Feet-here;
-            if(!guard.Health.Dead && Connects(cut.Direction,offset,PatrolRange.CutReach+.1f))
+            if(!guard.Health.Dead && Connects(cut.Direction,offset,PatrolRange.CutReach+.1f) &&
+                OpenContact(slot,false,here,guard.Feet,pirate.Action))
             {
                 int full=PatrolRange.CutDamage(Item.Cutlass);
                 int damage=CharacterHealth.MeleeDamage(full,Blocking(guard.Action),guard.Facing,offset);
@@ -551,12 +552,24 @@ namespace PirateGame
                 return;
             }
             if(now<nextCut[slot]) { pirate.Action=TaskAtSea.Block; return; }
-            pirate.ActionStart=now;
             // Each hire cycles three cuts. Change the take on the next pass.
             pirate.Take=(byte)((foot.Blows/3+slot)%CombatMotion.TakeCount);
-            foot.Evading=false;
-            pirate.Action=foot.Blow=((foot.Blows+slot)%3) switch {
+            var stroke=((foot.Blows+slot)%3) switch {
                 0=>TaskAtSea.Slash, 1=>TaskAtSea.Backcut, _=>TaskAtSea.Chop };
+            if(!ChooseStroke(slot,false,here,guard.Feet,pirate.Take,ref stroke))
+            {
+                pirate.Action=TaskAtSea.Block;
+                nextCut[slot]=now+.12f+.037f*(slot%4);
+                if(now>=foot.StepAgain && PlanStep(ref foot,here,guard.Feet,now,slot,false))
+                {
+                    nextCut[slot]=Mathf.Max(nextCut[slot],foot.Until);
+                    TakeStep(ref foot,ref pirate.Feet,ref pirate.Action,slot,now,dt,false);
+                }
+                return;
+            }
+            pirate.ActionStart=now;
+            foot.Evading=false;
+            pirate.Action=foot.Blow=stroke;
             foot.Blows++;
             float contact=now+ContactTime(foot.Blow);
             foot.Recover=contact+.29f;
@@ -942,7 +955,8 @@ namespace PirateGame
             var at=crossing.Here(guard.Feet)+Vector3.up;
             if(alive)
             {
-                if(GuardConnects(guard.Action,strike.Direction,offset))
+                if(GuardConnects(guard.Action,strike.Direction,offset) &&
+                    OpenContact(i,true,guard.Feet,crossing.There(feet),guard.Action))
                 {
                     float height=guard.Action switch {
                         TaskAtSea.LowThrust=>.99f, TaskAtSea.Chop=>1.46f, _=>1.25f };
@@ -1512,10 +1526,19 @@ namespace PirateGame
                     {
                         bool low=(foot.Blows+i)%2==1;
                         guard.Take=(foot.Blows+i)%CombatMotion.TakeCount;
-                        foot.Blows++;
-                        guard.Action=foot.Blow=guard.Rifle
+                        var stroke=guard.Rifle
                             ? (pressed ? TaskAtSea.ButtStrike : low ? TaskAtSea.LowThrust : TaskAtSea.Thrust)
                             : (guard.Role==PatrolRange.WatchRole.Shipwright ? TaskAtSea.Chop : low ? TaskAtSea.Backcut : TaskAtSea.Slash);
+                        if(!ChooseStroke(i,true,guard.Feet,local,guard.Take,ref stroke))
+                        {
+                            guard.Action=TaskAtSea.Block;
+                            thrust[i]=now+.14f+.027f*(i%5);
+                            if(now>=foot.StepAgain && PlanStep(ref foot,guard.Feet,local,now,i,false,i,guard.Rifle && pressed))
+                                TakeStep(ref foot,ref guard.Feet,ref guard.Action,i,now,dt,true);
+                            continue;
+                        }
+                        foot.Blows++;
+                        guard.Action=foot.Blow=stroke;
                         guard.ActionStart=now;
                         float hit=now+ContactTime(guard.Action);
                         stabs[i]=new Strike { Target=target, Contact=hit, Direction=mark-feet };
