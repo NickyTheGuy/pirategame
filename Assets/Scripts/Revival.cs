@@ -258,6 +258,32 @@ namespace PirateGame
             return true;
         }
 
+        // At the rail, the bridge query can report the end of a plank or
+        // its steps above the crew. A physician already on the prize needs
+        // the walkable floor at the patient's level, in that ship's frame.
+        readonly struct Bedside : IDeckPassage
+        {
+            readonly DeckSession deck;
+            readonly ulong id;
+
+            internal Bedside(DeckSession deck,int slot)
+            {
+                this.deck=deck;
+                id=CrewWatch.Id(slot);
+            }
+
+            public bool Clear(Vector3 from,Vector3 to,bool detour)
+            {
+                ref readonly var bridge=ref deck.crossing;
+                var a=bridge.There(from);
+                var b=bridge.There(to);
+                var fight=deck.fight;
+                return fight.Plan.Floor(b,out float floor,broken:fight.BrokenStores) &&
+                    Mathf.Abs(floor-a.y)<.08f && !fight.Plan.CrossesCompanionway(a,b) &&
+                    !fight.Stores.Blocks(a,b,fight.BrokenStores) && !deck.Blocked(id,from,to);
+            }
+        }
+
         // Pick a place beside the head instead of walking over the
         // casualty to an occupied point halfway down the body.
         Vector3 KneelingPlace(int slot,Vector3 from,in Casualty patient,bool abroad)
@@ -392,7 +418,19 @@ namespace PirateGame
                 if((here-face).sqrMagnitude<4.84f && Mathf.Abs(here.y-face.y)<.56f)
                 {
                     var goal=KneelingPlace(i,p.Feet,patient,true);
-                    WalkTo(i,goal,dt,true);
+                    if(fight.Stage==Boarding.Phase.Victory && fight.Plan!=null && advance[i]>=1)
+                    {
+                        var stride=new Bedside(this,i);
+                        var next=hirePaths[i].Step(stride,p.Feet,goal,dt*3.35f*DeckLayout.SprintFactor);
+                        if(next!=p.Feet && stride.Clear(p.Feet,next,false))
+                        {
+                            p.Action=TaskAtSea.Walk;
+                            p.Facing=Bearing(next-p.Feet);
+                            p.Feet=next;
+                        }
+                        else p.Action=TaskAtSea.Ready;
+                    }
+                    else WalkTo(i,goal,dt,true);
                     var at=crossing.There(p.Feet);
                     PrizeFooting(ref at);
                     p.Feet=crossing.Here(at);
