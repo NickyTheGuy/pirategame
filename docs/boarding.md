@@ -147,3 +147,7 @@ For the automated comparison run `-solo -boardingTest -bladeTest -gunnerTest` fr
 ## Assets
 
 The racks, chain links, grapples, footrests, board and handhold are original runtime geometry. The crew and weapons reuse the project's rigs, muskets and cutlasses. The player mesh stays readable so the game can extract the first-person arms from the same model and keep the sleeves and finger poses. Chain and plank effects were generated for Pirate Game with OpenAI Sound and converted to mono 24 kHz WAV. The [crew voices](deck-audio.md#crew-voices) include separate pirate and British victory cheers. These game assets follow the project's distribution terms.
+
+## Following below deck
+
+Hired boarders follow the captain down open companionways. Give the leading sailor room at the lip. Nearby defenders can interrupt the descent. The [Voyage playtest notes](voyage-animation.md) cover steering, clearance and combat checks.
