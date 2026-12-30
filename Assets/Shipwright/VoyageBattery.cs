@@ -80,6 +80,27 @@ namespace PirateGame.Shipwright
             float gap=Vector3.Distance(heel.position,toe.position);
             float lift=roll*Mathf.Min(.107f,.026f+.114f*gap);
             var point=Vector3.Lerp(heel.position,toe.position,x);
+            if(sign<0 && roll>0)
+            {
+                // The outside boot takes the weight. Sweep the free toe
+                // behind the turning truck as it kicks back, then bring
+                // the bent knee round the same axle before the heave.
+                float aft=t<.256f ? .111f :
+                    t>=6.696f && t<6.932f ? .086f : 0;
+                var bore=deck.rotation*cannon.PushForward;
+                point-=bore*(aft*roll);
+                if(t>6.69f && t<6.94f)
+                {
+                    // Even when the sole clears, the knee can still catch
+                    // the wood. Change the bend plane around the same ankle
+                    // target before the leg solve. Keep both bone lengths.
+                    var axis=(point-leg.thigh.position).normalized;
+                    var radial=leg.knee.position-leg.thigh.position;
+                    var tangent=Vector3.Cross(axis,radial);
+                    float away=Mathf.Clamp(-Vector3.Dot(tangent,bore)*8,-1,1);
+                    leg.thigh.rotation=Quaternion.AngleAxis(13*away*roll,axis)*leg.thigh.rotation;
+                }
+            }
             var rotation=Quaternion.Slerp(heel.rotation,toe.rotation,x);
             var forward=Vector3.ProjectOnPlane(rotation*Vector3.up,up).normalized;
             rotation=Quaternion.AngleAxis(-roll*(17-26*x),Vector3.Cross(up,forward))*rotation;
