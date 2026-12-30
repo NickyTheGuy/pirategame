@@ -101,6 +101,78 @@ namespace PirateGame.Shipwright
             return false;
         }
 
+        // The boot rolls past vertical when a knee folds. Its toe, heel
+        // and instep can each be the leading edge against a stair nosing.
+        // Sample the dressed 02U profile in ankle space. X is half width.
+        static readonly Vector3[] flightShoe =
+        {
+            new(.037f,-.058f,.048f),new(.037f,-.060f,0),new(.035f,-.025f,-.122f),
+            new(.029f,-.015f,-.139f),new(.034f,0,-.142f),new(.048f,.070f,-.106f),
+            new(.056f,.181f,-.029f),new(.031f,.239f,-.005f),new(.016f,.247f,.004f),
+            new(.035f,.238f,.025f),new(.041f,.226f,.034f),new(.054f,.180f,.040f),
+            new(.058f,.068f,.044f),new(.049f,0,.057f)
+        };
+
+        // Find the smallest release along an outward line. Each edge
+        // admits any separating plane from vertical to horizontal. Using
+        // one release direction across that fan avoids snapping to a new
+        // axis halfway through a step. All calculations use the ship frame.
+        float NosingLift(Vector3 ankle,Quaternion turn,float scale,float slide)
+        {
+            float lift=0,sign=Mathf.Sign(boardRun);
+            var inv=Quaternion.Inverse(turn);
+            for(int j=1;j<=11;j++)
+            {
+                float edge=flightPlan.start+boardRun*j+sign*.012f;
+                float high=Mathf.Round(200*Mathf.Lerp(flightPlan.top,flightPlan.bottom,j/11f))*.005f+.007f;
+                float dy=high-ankle.y,dz=(edge-ankle.z)*sign;
+                if(dy<-.27f*scale || dz<-.27f*scale) continue;
+                float best=float.PositiveInfinity;
+                for(int i=0;i<=8;i++)
+                {
+                    float vertical=8-i,forward=i;
+                    var n=inv*new Vector3(0,vertical,sign*forward);
+                    n.x=-Mathf.Abs(n.x);
+                    float end=float.PositiveInfinity;
+                    foreach(var v in flightShoe) end=Mathf.Min(end,Vector3.Dot(n,v));
+                    float gap=vertical*dy+forward*dz-scale*end;
+                    if(gap<=0) { best=0; break; }
+                    float approach=vertical+forward*slide;
+                    if(approach>0) best=Mathf.Min(best,gap/approach);
+                }
+                lift=Mathf.Max(lift,best);
+            }
+            return lift;
+        }
+
+        void SettleFallingFeet()
+        {
+            if(!onFlight || Id is not (35 or 36)) return;
+            var inv=Quaternion.Inverse(deck.rotation);
+            float scale=root.lossyScale.y;
+            // Carry the stride forward as the boot leaves the tread, then
+            // let the knee fold over it as the fall takes the full weight.
+            float strideLeft=1-mix;
+            float slide=.72f*(1+strideLeft*strideLeft*strideLeft);
+            void Free(Foot leg)
+            {
+                var ankle=leg.ankle.position;
+                var turn=leg.ankle.rotation;
+                float lift=NosingLift(inv*(ankle-deck.position),inv*turn,scale,slide);
+                if(lift<=0) return;
+                // Keep the folded knee on its authored side. The existing
+                // two-link solve preserves the thigh and shin lengths.
+                var shift=new Vector3(0,1,slide*Mathf.Sign(boardRun))*Mathf.Min(lift,.175f);
+                var target=ankle+deck.rotation*shift;
+                var pole=Vector3.ProjectOnPlane(leg.knee.position-leg.thigh.position,
+                    target-leg.thigh.position);
+                if(pole.sqrMagnitude<.000025f) pole=root.forward+leg.side*.17f*root.right;
+                leg.Fit(target,turn,pole);
+            }
+            Free(left);
+            Free(right);
+        }
+
         // Set out one stair at a time. Each foot stays on its own board
         // during the loaded half of the stride. The other knee first lifts
         // over the higher nosing, then lowers onto the next piece of wood.
@@ -127,11 +199,17 @@ namespace PirateGame.Shipwright
             float liftAnkle=Clearance(foot,Vector3.zero,bearing,scale,Vector3.up);
             float side=Mathf.Clamp(previousFeet.x-flightPlan.x,-.288f,.288f);
             side+=foot.side*.153f*scale*front.z;
-            // Narrow metal nosings can stand five millimetres proud.
-            var ankle=new Vector3(flightPlan.x+side-mid.x,h+.0055f-liftAnkle,
+            // The iron edge rises 5 mm and the heel leather extends a
+            // further 7 mm below the three general sole landmarks.
+            var ankle=new Vector3(flightPlan.x+side-mid.x,h+.013f-liftAnkle,
                 flightPlan.start+run*boardRun+sign*.023f-mid.z);
             aim=Vector3.Lerp(aim,deck.position+deck.rotation*ankle,stairsMix);
             turn=Quaternion.Slerp(turn,deck.rotation*bearing,stairsMix);
+            if(stairsMix<.999f && board>.5f && board<10.5f)
+            {
+                float rise=NosingLift(inv*(aim-deck.position),inv*turn,scale,0);
+                aim+=up*Mathf.Min(rise,.052f);
+            }
             return (u<=.50001f || u>=.99999f) && stairsMix>.999f;
         }
     }

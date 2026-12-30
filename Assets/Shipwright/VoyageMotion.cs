@@ -334,7 +334,7 @@ namespace PirateGame.Shipwright
                 for(int i=0;i<joints.Length;i++)
                     joints[i].localRotation=Quaternion.Slerp(source[i],joints[i].localRotation,t);
             }
-            if(OnDeck) { Plants=0; sink=Stretch=Drift=0; }
+            if(OnDeck) { Plants=0; sink=Stretch=Drift=0; SettleFallingFeet(); }
             else CorrectFeet();
             if(id==59) Lookout();
             if(liftStamp==serial) CarryParcel();
