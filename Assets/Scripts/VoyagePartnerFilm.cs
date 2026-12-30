@@ -224,6 +224,20 @@ namespace PirateGame
                 from=feet+new Vector3(1.12f,1.26f,1.18f-.74f*Fade(31,261,frame));
                 at=feet+new Vector3(.04f,1.22f,.24f);
                 fov=50;
+                if(filmReverse)
+                {
+                    // Keep the sling and right forearm in the same shot.
+                    float reach=Fade(246,302,frame);
+                    from=feet+new Vector3(.64f+.39f*reach,1.44f,-1.39f+.22f*reach);
+                    at=feet+new Vector3(.12f+.14f*reach,1.17f,.03f);
+                    fov=49;
+                }
+                else if(filmBroadside)
+                {
+                    from=feet+new Vector3(-.91f,1.82f,-1.27f);
+                    at=feet+new Vector3(.06f,1.22f,-.07f);
+                    fov=51;
+                }
             }
             else if(shot=="GuardWatchman")
             {
