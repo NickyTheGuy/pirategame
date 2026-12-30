@@ -80,6 +80,24 @@ namespace PirateGame.Shipwright
             internal Vector3 target,restFore,restHand;
             bool adjusted;
             internal bool active;
+            internal int joinedFrame=-1;
+            internal bool lead;
+            internal float Span => (upper.position-fore.position).magnitude+(fore.position-hand.position).magnitude;
+            // Rotate the clavicle through its natural arc before the elbow
+            // goes straight. Fade in before the nominal span is exhausted.
+            internal void Lead()
+            {
+                var collar=upper.parent;
+                var across=upper.position-collar.position;
+                var grip=target-collar.position;
+                float span=Span;
+                if(span<=.05f || across.sqrMagnitude<.0001f || grip.sqrMagnitude<.0001f) return;
+                float fraction=(upper.position-target).magnitude/span;
+                float amount=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.858f,1.12f,fraction));
+                if(amount<=0) return;
+                var q=Quaternion.FromToRotation(across,grip);
+                collar.rotation=Quaternion.RotateTowards(Quaternion.identity,q,31*amount)*collar.rotation;
+            }
             internal Quaternion startUpper,startFore,startHand;
             internal void RememberArm()
             {
@@ -104,6 +122,7 @@ namespace PirateGame.Shipwright
             internal void Join(Vector3 elbowBias,float weight=1)
             {
                 if(!active) return;
+                if(lead) Lead();
                 upper.GetPositionAndRotation(out var start,out var turn);
                 var reach=target-start;
                 float d=reach.magnitude;
@@ -170,6 +189,7 @@ namespace PirateGame.Shipwright
                     Quaternion.AngleAxis(-.27f*twist,lower)*aligned;
                 fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
+                joinedFrame=Time.frameCount;
                 adjusted=true;
                 fingers.Close(hold,watchFrame);
             }
@@ -521,6 +541,7 @@ namespace PirateGame.Shipwright
             }
             bool free=!sleeves[0].active && !sleeves[1].active;
             bool authored=Motion && Motion.Render();
+            foreach(var sleeve in sleeves) sleeve.lead=authored && seated<=0;
             if(!authored)
             {
                 Gait.RestoreTorso(turnedToBelt);
@@ -568,6 +589,8 @@ namespace PirateGame.Shipwright
                 workDeck=null;
             }
             // Keep the resting elbows tucked even at the peak of a running arm swing.
+            if(authored && seated<=0 && !Gear.Reaching)
+                CounterReach();
             float bias=Gear.Reaching ? 1 : seated;
             if(sleeves[0].active)
                 sleeves[0].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(

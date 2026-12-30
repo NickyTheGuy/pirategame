@@ -16,6 +16,17 @@ namespace PirateGame.Shipwright
         int dodge;
         bool axe,returning;
         TaskAtSea before;
+        Transform handWeapon;
+        int weaponOn=-1;
+
+        internal void WeaponGrip(Transform grip)
+        {
+            weaponOn=Time.frameCount;
+            handWeapon=grip;
+        }
+        internal Transform GrippedGun=>drawnOn==requested ?
+            weaponOn==requested ? handWeapon : null : model.DeckGun;
+        internal bool RifleGrip=>Stack.IsMusket(held) && GrippedGun && GrippedGun.gameObject.activeInHierarchy;
 
         internal void Weapon(Item kind,float drawn,float brace,float sinceShot,float cycle,
             float shoulder,float crouched,bool isAxe)

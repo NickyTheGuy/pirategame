@@ -486,7 +486,8 @@ namespace PirateGame.Shipwright
                 // of it. Withdraw the whole stock when the target closes.
                 float pitch=Mathf.Lerp(3*breath-7,-16,blockWeight);
                 pitch=Mathf.Lerp(pitch,-4,push)-25*recoil-5*low;
-                float yaw=30*recoil+(6*wind-5.6f)*TriggerSide;
+                bool guided=pirate && pirate.Motion;
+                float yaw=(guided ? 16 : 30)*recoil+(6*wind-5.6f)*TriggerSide;
                 float z=.08f+.33f*push-.15f*wind;
                 if(bladeSpace>0)
                 {
@@ -511,7 +512,11 @@ namespace PirateGame.Shipwright
                 z=Mathf.Lerp(z,.275f+.285f*drive,turn);
                 var point=Root.TransformPoint(.16f*TriggerSide-.205f*drive,
                     1.15f+bob-.16f*low-.04f*blockWeight+.13f*drive,z);
-                point+=Root.rotation*new Vector3(recoil*.17f,recoil*.16f,0);
+                // Let the forward hand slide back down the wood on a
+                // deflection. Avoid pulling that elbow through the coat.
+                if(guided) shortGrip=Mathf.Max(shortGrip,.73f*recoil);
+                point+=Root.rotation*(guided ? new Vector3(.083f,.125f,-.012f) :
+                    new Vector3(.17f,.16f,0))*recoil;
                 var rotation=Root.rotation*Quaternion.Euler(pitch,yaw,lean*.4f+21*blockWeight);
                 if(age>=0)
                 {
