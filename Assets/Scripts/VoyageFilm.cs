@@ -175,7 +175,7 @@ namespace PirateGame
         {
             bool partner=shot is "Edge" or "Cross" or "Point" or "Sidearm" or "Longarm" or "Wound" or "Profile" or "Heel" or "Scope" or "Spokes" or "Strap" or "GuardWatchman";
             bool work=shot is "Surgeon" or "Damage" or "Battery" or "Brace" or "Shelf";
-            bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage";
+            bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage" or "Axe" or "Hatch";
             if(!partner && !work && !board)
             {
                 FilmCast(cast,frame);

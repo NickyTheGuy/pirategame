@@ -19,7 +19,8 @@ namespace PirateGame
             bool orders=shot=="Board" || shot=="Hooks" || shot=="Passage" || captain || close;
             bool rally=shot=="Rally";
             bool stern=shot=="Quarterdeck";
-            bool lead=shot=="Finish" || shot=="Lead" || stern;
+            bool below=shot=="Axe" || shot=="Hatch";
+            bool lead=shot=="Finish" || shot=="Lead" || stern || below;
             if(!orders && !rally && !lead && shot!="Rush" && shot!="Skirmish" && shot!="Volley")
                 throw new ArgumentException("Unknown automated voyage take "+shot);
             if(captain || close)
@@ -112,9 +113,11 @@ namespace PirateGame
                 }
                 Debug.Log($"PG-Test quarterdeck watch {guards[0].Feet}, centre {guards[0].Facing} after {warmup}");
             }
-            yield return shoot(rally ? 1020 : shot=="Rush" ? 1310 : lead ? 2830 : 1070,f=>
+            yield return shoot(rally ? 1020 : shot=="Rush" ? 1310 : below ? 468 : lead ? 2830 : 1070,f=>
             {
                 if(lead) FilmLead(mate,warmup+f,guards);
+                if(below && f%60==0)
+                    Debug.Log($"PG-Test hold {f} player {crossing.There(mate.Pose.Feet)} W4 {guards[4].Feet} {guards[4].Action} W5 {guards[5].Feet} {guards[5].Action}");
                 // The second take exercises the normal morale break on cue.
                 // Use distant casualties only. Stand-down, surrender and the
                 // crew's cheer are all consequences of the real loss counter.
@@ -227,6 +230,22 @@ namespace PirateGame
                     from=centre+new Vector3(3.32f-.45f*close,1.46f-.33f*resolve,.16f+.44f*close);
                     at=centre+new Vector3(0,1.01f-.35f*resolve,.07f);
                     fov=47;
+                }
+                else if(shot=="Axe" || shot=="Hatch")
+                {
+                    // The shipwrights fight under the upper gun deck.
+                    // Film the actual lower-deck defence from either end.
+                    var watch=Range.Watch[fight.Ship];
+                    var centre=crossing.There(crew[2].Pose.Feet);
+                    float lift=Fade(21,139,frame);
+                    float second=Fade(221,333,frame);
+                    float floor=watch[4].Feet.y;
+                    var guard=Vector3.Lerp(watch[4].Feet,watch[5].Feet,second);
+                    at=Vector3.Lerp(centre,guard,.38f);
+                    at.y=floor+1.01f;
+                    from=shot=="Axe" ? new Vector3(-.94f+1.71f*lift+.86f*second,floor+1.39f,-1.96f+2.08f*second) :
+                        new Vector3(.84f-1.07f*lift,floor+1.47f,4.87f+.34f*second);
+                    fov=57;
                 }
                 else if(shot=="Skirmish" || shot=="Lead")
                 {

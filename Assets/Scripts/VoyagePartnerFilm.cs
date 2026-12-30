@@ -52,7 +52,7 @@ namespace PirateGame
             }
             else if(shot=="Strap")
             {
-                yield return shoot(307,f=>
+                yield return shoot(366,f=>
                 {
                     mate.LastInput=Time.time;
                     mate.Input=new Command{Pitch=2};
