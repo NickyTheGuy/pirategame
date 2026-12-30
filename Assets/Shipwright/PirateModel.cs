@@ -1212,6 +1212,9 @@ namespace PirateGame.Shipwright
                 BalanceArm(action,workAge,edge,blow,stagger,since,shoulder);
             MeetBlade(action);
             if(uniform) SeatWatchHands();
+            if(pirate && pirate.Motion)
+                pirate.Motion.Weapon(weapon,uniform ? drawAmount : 1,blockWeight,since,
+                    ReloadPhase,shoulder,kneel,uniform && uniform.Held && uniform.Held.family=="Axe");
             if(working && pirate) pirate.AtGun(Root.parent,load);
             Rise(dt);
             Drape(dt);

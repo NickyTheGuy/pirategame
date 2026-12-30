@@ -64,7 +64,7 @@ namespace PirateGame.Shipwright
         Vector3 fromHips;
         float mix,blendSeconds;
         bool fresh=true;
-        int requested=-1;
+        int requested=-1,serial,consumed;
         int role;
         float persona,tempo;
         float clock,dt,age,duck;
@@ -84,7 +84,7 @@ namespace PirateGame.Shipwright
         // The undecided sailor still cradles the long arm at rest, as in the
         // original strapped kit. A stop or a turn is not a request to sling it.
         internal bool FreeCarry=>action is TaskAtSea.Walk or TaskAtSea.Ready &&
-            drawnOn!=Time.frameCount && Id is not (38 or 39 or >=58 and <=70);
+            drawnOn!=requested && Id is not (38 or 39 or >=58 and <=70);
         internal int Footwork=>feetId;
         internal int LastSample {get; private set;}=-1;
 
@@ -163,6 +163,7 @@ namespace PirateGame.Shipwright
             stepAge=stopAge=travelled=pivot=speed=0;
             airTime=landTime=0;
             supported=false;
+            sink=0;
         }
 
         // All input comes from the existing presentation snapshot. This class
@@ -171,10 +172,12 @@ namespace PirateGame.Shipwright
             in CharacterHealth condition,in CrewReaction reaction,Vector3 hit)
         {
             requested=Time.frameCount;
+            serial++;
             action=state; clock=time; dt=Mathf.Clamp(seconds,0,.16f);
             age=Mathf.Max(0,since);
             duck=Mathf.Clamp01(lowered/DeckLayout.CrouchDrop);
             health=condition; noise=reaction; impact=hit;
+            SelectDeck();
             airborne=false;
         }
         internal void Jump(bool inAir) => airborne=inAir;
@@ -187,11 +190,14 @@ namespace PirateGame.Shipwright
         // physical hand constraints. No driver-bone copy follows a successful sample.
         internal bool Render()
         {
-            if(requested!=Time.frameCount)
+            // A wardrobe inspection can prepare the next pose at the end
+            // of a frame. Consume each prepared request once at most.
+            if(serial==consumed || requested<Time.frameCount-1)
             {
                 if(Active) Release();
                 return false;
             }
+            consumed=serial;
             StepOnDeck();
             layer=0;
             int id=Select(out float u);
@@ -260,6 +266,10 @@ namespace PirateGame.Shipwright
             stride=0;
             u=0;
             if(health.Disabled || impact.sqrMagnitude>.00001f || noise.Active) return 0;
+            int weapon=Combat(out u);
+            if(weapon>0 && clips[weapon]) return weapon;
+            layer=0;
+            stride=0;
             switch(action)
             {
                 case TaskAtSea.Ready:

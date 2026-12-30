@@ -19,6 +19,8 @@ namespace PirateGame.Shipwright
         internal bool MovingPistol => beltItem!=Item.Empty && (lift<1 || !drawing);
         internal bool ReachingBelt => MovingPistol && lift<=0;
         internal bool LoweringPistol => MovingPistol && !drawing && lift>0;
+        internal float BeltPhase => .25f*transfer+.75f*lift;
+        internal bool ReturningBelt => !drawing;
 
         void CancelPistol()
         {

@@ -46,12 +46,12 @@ namespace PirateGame.Shipwright
             Support(new Pose(near,Quaternion.LookRotation(axis,up)),1);
         }
 
-        void StepOnDeck()
+        void SelectDeck()
         {
             // The fleet exhibition also borrows a detached sailor to bake its statues.
             var frame=role==PirateModel.Player || !root.parent ? Pose.identity :
                 new Pose(root.parent.position,root.parent.rotation);
-            if(receivedOn!=Time.frameCount)
+            if(receivedOn!=requested)
             {
                 if(supported) fresh=true;
                 supported=false;
@@ -61,9 +61,15 @@ namespace PirateGame.Shipwright
             plank=support==1;
             if(supported && !health.Dead)
             {
+                // The weapon's contact fit uses this transform too. Turning
+                // the body after fitting the edge would move a parry off its mark.
                 var normal=deck.rotation*Vector3.up;
                 root.rotation=Quaternion.LookRotation(Vector3.ProjectOnPlane(root.forward,normal),normal);
             }
+        }
+
+        void StepOnDeck()
+        {
             var inv=Quaternion.Inverse(deck.rotation);
             var feet=inv*(root.position-deck.position);
             // The Red Jackal uses a smooth collision ramp. Its nine physical
@@ -379,7 +385,7 @@ namespace PirateGame.Shipwright
                     var pinned=deck.position+deck.rotation*leg.anchor;
                     // Do not pull a boot through a step edge or hold it across a teleport.
                     var gap=pinned-target;
-                    if(gap.sqrMagnitude>.158f*.158f || !stairs && Mathf.Abs(Vector3.Dot(gap,up))>.038f)
+                    if(gap.sqrMagnitude>.158f*.158f || !stairs && Mathf.Abs(Vector3.Dot(gap,up))>.006f)
                         down=false;
                     else
                     {
