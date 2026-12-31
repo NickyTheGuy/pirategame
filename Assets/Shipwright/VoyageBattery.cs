@@ -30,17 +30,20 @@ namespace PirateGame
                 prior.turn!=view.Turn || prior.raw!=raw)
             {
                 float shown=raw;
-                // A delayed packet, reassignment or new shot wins immediately.
-                // In continuous motion keep within one half-tick, including
-                // when the faster powder room is fitted.
+                // Reassignment, a new shot or a large packet correction wins.
+                // Solo receives 50 Hz physics ticks. Remote crews only get
+                // the newest state at 25 Hz. A half physics tick there held
+                // the rammer still, then jumped the hands to the next packet.
                 if(prior.frame==Time.frameCount-1 && prior.shot==view.Shot &&
                     prior.turn==view.Turn && raw<=prior.raw &&
                     !(solo && (InMenu || Shipyard && Shipyard.IsOpen || Surveying)))
                 {
                     float next=prior.shown-Time.deltaTime;
-                    float half=Mathf.Min(.0115f,Time.fixedDeltaTime*.53f);
+                    const float remoteWindow=.030f; // Less than one 40 ms snapshot.
+                    float window=!solo && network && !network.IsServer
+                        ? remoteWindow : Mathf.Min(.0115f,Time.fixedDeltaTime*.53f);
                     if(Mathf.Abs(next-raw)<.074f)
-                        shown=Mathf.Clamp(next,Mathf.Max(.00001f,raw-half),raw+half);
+                        shown=Mathf.Clamp(next,Mathf.Max(.00001f,raw-window),raw+window);
                 }
                 prior=new StrokeSample { frame=Time.frameCount,shot=view.Shot,turn=view.Turn,raw=raw,shown=shown };
             }
@@ -73,12 +76,14 @@ namespace PirateGame.Shipwright
         }
         // The feet trade the load on the rack approach and again on the
         // longer crossing to the muzzle. Hold both points through both tamps.
+        // As the rod clears, take a short inside step first so the longer
+        // return strides share the remaining time back to the breech.
         static readonly StepMark[] outside={
             new(0,.125f,.204f,-.025f,.057f),new(.283f,.473f,.522f),new(.761f,.963f,1.077f,.058f),
             new(1.151f,1.324f,1.399f),new(1.522f,1.738f,2.05f),
             new(2.505f,2.702f,2.77f,.094f),new(2.93f,3.112f,3.2f),
             new(3.246f,3.503f,3.661f,-.016f,.019f),new(3.649f,3.79f,3.856f,.028f,-.026f),new(3.97f,4.195f,4.31f),
-            new(6.091f,6.226f,6.283f,.007f,.069f),new(6.348f,6.504f,6.62f,-.098f,.006f),new(6.674f,6.849f,6.824f,-.042f,.099f),
+            new(6.025f,6.186f,6.283f,.039f,.069f),new(6.348f,6.504f,6.62f,-.114f,.006f),new(6.67f,6.849f,6.824f,-.011f,.099f),
             new(6.998f,7.181f,7.253f,-.189f,.025f),
             new(7.398f,7.592f,7.679f,-.156f,.045f),new(7.831f,7.999f,8)
         };
@@ -88,8 +93,8 @@ namespace PirateGame.Shipwright
             new(1.758f,1.988f,2.05f),
             new(2.284f,2.49f,2.623f),new(2.716f,2.917f,3.2f),
             new(3.51f,3.642f,3.756f,-.016f,-.036f),new(3.797f,3.958f,4.57f,-.022f),
-            new(5.885f,6.082f,6.121f,0,-.15f),new(6.234f,6.343f,6.391f,.027f,-.052f),
-            new(6.513f,6.666f,6.729f,.013f,-.133f),new(6.855f,6.99f,7.013f,-.265f,.071f),
+            new(5.847f,6.017f,6.121f,.115f,-.15f),new(6.192f,6.342f,6.391f,.112f,-.052f),
+            new(6.51f,6.664f,6.729f,.013f,-.133f),new(6.855f,6.99f,7.013f,-.265f,.071f),
             new(7.193f,7.38f,7.459f,-.302f,.091f),new(7.601f,7.824f,8)
         };
         float gunBlend;
@@ -157,8 +162,11 @@ namespace PirateGame.Shipwright
                 float x=Ramp(0,1,u);
                 float roll=4*x*(1-x);
                 // Depart vertically off the toe and brake the sole before landing.
-                x=Mathf.Lerp(x,u,.21f*roll);
                 float gap=Vector3.Distance(heel.position,toe.position);
+                // Carry a long stride at a steadier speed through mid-swing.
+                // Both ends still stop on the original deck contacts.
+                float carry=Mathf.Lerp(.21f,.44f,Ramp(.85f,.95f,gap));
+                x=Mathf.Lerp(x,u,carry*roll);
                 float lift=roll*Mathf.Min(.107f,.026f+.114f*gap);
                 var point=Vector3.Lerp(heel.position,toe.position,x);
                 if(sign<0 && roll>0)
