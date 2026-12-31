@@ -185,8 +185,7 @@ namespace PirateGame.Gunnery
             GunCycle Fire(float height, float speed = GunCycle.Speed)
             {
                 var shot = new GunCycle();
-                shot.Fire(Vector3.up * (GunCycle.Sea + height), Quaternion.identity, Vector2.zero);
-                shot.Velocity = Vector3.forward * speed;
+                shot.Fire(Vector3.up * (GunCycle.Sea + height), Quaternion.identity, Vector2.zero, speed);
                 return shot;
             }
             var miss = Fire(.27f);

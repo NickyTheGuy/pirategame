@@ -72,7 +72,7 @@ namespace PirateGame.Gunnery
                     probe.Remaining = 0;
                     deck.Battery.Launch(probe, i, traverse, pitch, frame, offset);
                     if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood ||
-                        probe.Contact.Mark.Point.y > 1.3f) return false;
+                        probe.Contact.Index != i/2 || probe.Contact.Mark.Point.y > 1.3f) return false;
                 }
                 return true;
             }
@@ -83,6 +83,7 @@ namespace PirateGame.Gunnery
             yield return new WaitForSeconds(1);
             int i = deck.NearbyGun;
             if (i < 0) { Fail("no gun at spawn"); yield break; }
+            if (deck.Battery.Speed(i)!=70) { Fail("standard gun speed"); yield break; }
             Debug.Log("Cannon test at " + GunBattery.Label(i));
             var guns = deck.Battery.Guns;
             deck.GunCommand(i, Action.Take);
@@ -369,7 +370,7 @@ namespace PirateGame.Gunnery
                 probe.Flying = false;
                 probe.Remaining = 0;
                 deck.Battery.Launch(probe, mount, traverse, elevation, frame, Vector2.zero);
-                if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood) continue;
+                if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood || probe.Contact.Index!=mount/2) continue;
                 var hit = probe.Contact;
                 float draft = deck.Range.Brigs[hit.Index].WaterLevel * 1.48f;
                 if (hit.AboveSea <= .18f && hit.Mark.Point.y <= draft - 1.25f) return true;

@@ -198,15 +198,19 @@ namespace PirateGame
             var muzzle = new Vector3(55,1,200);
             var shot = Vector3.left*GunCycle.Speed;
             ref var crossing = ref Range.Brigs[3];
-            crossing.Position = new Vector2(23,188);
+            // Start clear with the bow just outside the lane. At 70 m/s
+            // the shot reaches x=23 after only 0.46 s of escort motion.
+            crossing.Position = new Vector2(23,185);
             crossing.Heading = 0;
             crossing.Speed = 8;
-            Verify(Range.ClearShot(ship.Ship.Position,1,0) && !Range.ClearGunLane(1,muzzle,shot,0,2),
+            float flight=GunCycle.Duration(muzzle.x,GunCycle.Speed);
+            Verify(Range.ClearShot(ship.Ship.Position,1,0),"escort initially clear");
+            Verify(!Range.ClearGunLane(1,muzzle,shot,0,flight),
                 "escort crossing during flight");
             crossing.Heading = 180;
-            Verify(Range.ClearGunLane(1,muzzle,shot,0,2),"escort moving clear");
+            Verify(Range.ClearGunLane(1,muzzle,shot,0,flight),"escort moving clear");
             Range.Brigs[0].Position = new Vector2(23,200);
-            Verify(!Range.ClearGunLane(1,muzzle,shot,0,2),"moored ally");
+            Verify(!Range.ClearGunLane(1,muzzle,shot,0,flight),"moored ally");
             Debug.Log("Patrol ally checks passed on both sides of all three tiers");
             Respawn(LocalId,crew[LocalId]);
             Hull = new HullDamage();
