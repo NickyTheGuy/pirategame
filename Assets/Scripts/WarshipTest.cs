@@ -231,11 +231,13 @@ namespace PirateGame
             var pose=ship.At(time);
             Vector3 World(Vector3 p)=>pose.position+pose.rotation*p;
             var inward=pose.rotation*Vector3.left;
+            // When a whole row meets gun ports or fittings at this roll,
+            // probe the adjacent boards within the same critical band.
+            foreach(float height in new[]{.09f,-.23f,.27f})
             for(int j=0;j<28;j++)
             {
                 var start=World(new Vector3(ship.Plan.beam*.5f+1.4f,ship.Plan.water,j*.25f-3.25f));
-                // Sample at the hull, not at the muzzle.
-                start.y=Ocean.Level+Ocean.Rise(start+inward*1.4f,time)+.09f;
+                start.y=Ocean.Level+Ocean.Rise(start+inward*1.4f,time)+height;
                 if(!Range.Sweep(start,start+inward*4,time,time,out var hit) ||
                     hit.Index!=slot || hit.Kind!=GunCycle.Impact.Wood) continue;
                 float power=-Vector3.Dot(hit.Normal,inward)*.96f;
@@ -244,6 +246,8 @@ namespace PirateGame
                 var from=p+Vector3.right*.39f;
                 if(Range.ClearDeckShot(slot,from,Vector3.left,.50f)) continue;
                 var hull=Range.Timber(slot);
+                if(hull.Cuts.Exists(c=>c.Critical && Mathf.Abs(c.Z-p.z)<.4f &&
+                    Mathf.Abs(c.Y-p.y)<.28f)) continue;
                 int before=hull.Cuts.Count;
                 Range.Apply(hit,power);
                 Verify(hull.Cuts.Count==before+1 && hull.Cuts[before].Critical &&
