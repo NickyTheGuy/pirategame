@@ -127,13 +127,14 @@ namespace PirateGame.Gunnery
             {
                 float z = -3.9f + (j%2==0 ? 1 : -1)*j*.41f;
                 yaw = Mathf.Atan2(-GunBattery.Side(mount)*(z-GunBattery.Pivot(mount).z),36)*Mathf.Rad2Deg;
-                for (pitch=GunCycle.MaxElevation; pitch>12; pitch-=.7f)
+                for (pitch=GunCycle.MaxElevation; pitch>4; pitch-=.7f)
                 {
                     bool ready = true;
                     bool last = deck.Range.Brigs[mount/2].Aft.Hits==3;
                     foreach (var offset in Offsets)
                     {
                         shot.Remaining = 0;
+                        shot.Flying = false;
                         deck.Battery.Launch(shot,mount,yaw,pitch,launch,offset);
                         if (shot.Step(3,deck.Range) != GunCycle.Impact.Canvas || shot.Contact.Panel != 3)
                         { ready=false; break; }

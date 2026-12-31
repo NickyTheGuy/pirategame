@@ -175,7 +175,7 @@ namespace PirateGame
                     return total;
                 }
                 uint fired = Shots();
-                float lower = gun.Elevation/GunCycle.ElevationRate;
+                float lower = Mathf.Abs(gun.Elevation)/GunCycle.ElevationRate;
                 float centre = Mathf.Abs(gun.Traverse)/GunCycle.TraverseRate;
                 GunsOnly(Mathf.CeilToInt(PatrolBattery.Interval/dt)+1);
                 Verify(Shots()==fired,"cancel covered volley "+label);
@@ -198,7 +198,7 @@ namespace PirateGame
             var muzzle = new Vector3(55,1,200);
             var shot = Vector3.left*GunCycle.Speed;
             ref var crossing = ref Range.Brigs[3];
-            crossing.Position = new Vector2(23,183);
+            crossing.Position = new Vector2(23,188);
             crossing.Heading = 0;
             crossing.Speed = 8;
             Verify(Range.ClearShot(ship.Ship.Position,1,0) && !Range.ClearGunLane(1,muzzle,shot,0,2),

@@ -5,7 +5,6 @@ namespace PirateGame.Gunnery
 {
     internal static class CrewAim
     {
-        const float MaxRange = 80;
         // Start amidships, then search the near face of the hull out to both ends.
         static readonly int[] Sections = { 3, 2, 4, 1, 5, 6, 0, 7 };
         static readonly Vector2[] ClothPoints = { new(.35f,.44f), new(.7f,.68f), new(.22f,.84f) };
@@ -52,7 +51,7 @@ namespace PirateGame.Gunnery
             best = new Solution { Cost = float.MaxValue };
             var sight = new Sight(battery, gun, sea, delay);
             float start = sight.Start, speed = sight.Speed;
-            float reach = battery.Guns.Length==4 ? MaxRange : Mathf.Min(160,speed*speed/12);
+            float reach = battery.CrewRange(gun);
             // All candidates in this search see the same immutable watch and sea.
             if (forecast != null) trial ??= range.PreviewShot();
             for (int i = 0; i < range.Brigs.Length; i++)
@@ -179,19 +178,19 @@ namespace PirateGame.Gunnery
             {
                 // Allow an extra degree at the stops and on both drives.
                 const float tolerance=1;
-                if(Mathf.Abs(yaw)>GunCycle.MaxTraverse+2+tolerance || pitch< -2-tolerance ||
+                if(Mathf.Abs(yaw)>GunCycle.MaxTraverse+2+tolerance || pitch<GunCycle.MinElevation-2-tolerance ||
                     pitch>GunCycle.MaxElevation+2+tolerance) return false;
                 if(budget==float.MaxValue) return true;
                 // Neither ranking rule can beat the slower of the two drives.
                 // Keep close calls for the exact solve, including at the stops.
                 float turn=Mathf.Abs(Mathf.Clamp(yaw,-GunCycle.MaxTraverse,GunCycle.MaxTraverse)-sight.Traverse);
-                float lift=Mathf.Abs(Mathf.Clamp(pitch,0,GunCycle.MaxElevation)-sight.Elevation);
+                float lift=Mathf.Abs(Mathf.Clamp(pitch,GunCycle.MinElevation,GunCycle.MaxElevation)-sight.Elevation);
                 return turn<=budget*GunCycle.TraverseRate+tolerance && lift<=budget*GunCycle.ElevationRate+tolerance;
             }
             // Near a stop the bore can still intersect adjacent timber.
-            if (Mathf.Abs(yaw) > GunCycle.MaxTraverse + 2 || pitch < -2 || pitch > GunCycle.MaxElevation + 2) return false;
+            if (Mathf.Abs(yaw) > GunCycle.MaxTraverse + 2 || pitch < GunCycle.MinElevation-2 || pitch > GunCycle.MaxElevation + 2) return false;
             angles = new Vector2(Mathf.Clamp(yaw, -GunCycle.MaxTraverse, GunCycle.MaxTraverse),
-                Mathf.Clamp(pitch, 0, GunCycle.MaxElevation));
+                Mathf.Clamp(pitch, GunCycle.MinElevation, GunCycle.MaxElevation));
             return true;
         }
 
