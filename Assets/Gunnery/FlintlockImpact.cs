@@ -72,7 +72,9 @@ namespace PirateGame.Gunnery
             }
             if(session.PirateTier!=hit.Code || (session.Range.JackalHull.BrokenStores&hit.Store)!=0)
                 return null;
-            if(hit.Barrel<0)return PirateHull;
+            // The player deck is already the presentation frame. The imported
+            // Jackal mesh has its own axis correction, unlike the patrol roots.
+            if(hit.Barrel<0)return transform;
             return hit.Barrel<mounts.Length && session.Battery.Installed(hit.Barrel) ?
                 mounts[hit.Barrel].pivot : null;
         }
@@ -100,7 +102,9 @@ namespace PirateGame.Gunnery
             }
             var stamp=slot.Display.transform;
             stamp.SetParent(root,false);
-            var up=Mathf.Abs(hit.Normal.y)>.8f ? Vector3.forward : Vector3.up;
+            // Splinters follow the run of deck planks and the hull strakes.
+            bool strake=hit.Point.y<1.5f && Mathf.Abs(hit.Normal.x)>.68f;
+            var up=strake || Mathf.Abs(hit.Normal.y)>.8f ? Vector3.forward : Vector3.up;
             stamp.SetLocalPositionAndRotation(hit.Point,Quaternion.LookRotation(hit.Normal,up));
             // The moving gun uses a conservative box around its turned barrel.
             stamp.localScale=new Vector3(.32f,.32f,hit.Barrel>=0 ? .38f : .084f);

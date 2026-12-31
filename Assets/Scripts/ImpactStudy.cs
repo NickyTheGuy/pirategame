@@ -26,7 +26,7 @@ namespace PirateGame
                         return (Sea.ToDeck(pose.position+pose.rotation*new Vector3(2,-.49f,-1.75f))-source).normalized;
                     }
                     if(j==2)return (Battery.Centre(0)-source).normalized;
-                    return Quaternion.Euler(59,j==0 ? -11 : 10,0)*Vector3.forward;
+                    return Quaternion.Euler(60,j==0 ? 12 : 32,0)*Vector3.forward;
                 }
                 var angles=Quaternion.LookRotation(Aim()).eulerAngles;
                 pitch=Mathf.DeltaAngle(0,angles.x);
@@ -55,6 +55,7 @@ namespace PirateGame
                     stamp.GetComponent<MeshRenderer>().enabled,"persistent impact after weapon swap");
                 Verify(Vector3.Distance(stamp.localPosition,hit.Point)<.001f &&
                     Vector3.Dot(stamp.localRotation*Vector3.forward,hit.Normal)>.99f,"surface alignment");
+                if(j<2)Verify(Vector3.Distance(stamp.position,hit.Point)<.001f,"mark on the struck deck plank");
                 if(j==3)
                 {
                     var pose=Range.Brigs[0].At(Sea.Time);
@@ -63,8 +64,8 @@ namespace PirateGame
                 }
                 if(j==1)
                 {
-                    command.Yaw=0;
-                    pitch=56;
+                    command.Yaw=21;
+                    pitch=54;
                     yield return new WaitForSeconds(1.5f);
                     yield return new WaitForEndOfFrame();
                 }
@@ -84,6 +85,29 @@ namespace PirateGame
                     guns.RestoreSight();
                     camera.SetPositionAndRotation(old.position,old.rotation);
                 }
+            }
+            if(solo)
+            {
+                // Use the same cover query to isolate a canvas roll. A broken
+                // roll must not leave a floating decal or stain the next object.
+                var frame=AuthorityFrame;
+                var roll=Range.TraceFirearm(new Vector3(-1.5f,.17f,-1.55f),Vector3.left,frame,Battery,1);
+                Verify(roll.Surface==PistolSurface.Cloth && roll.Store!=0,"canvas receiver");
+                guns.MarkImpact(ImpactAnchor.At(roll,frame,Range,Battery,PirateTier),roll.Surface,false);
+                yield return new WaitForSeconds(.2f);
+                yield return new WaitForEndOfFrame();
+                var cloth=guns.LatestStamp.GetComponent<MeshRenderer>();
+                Verify(cloth.enabled,"cloth impact visible");
+                eyes.transform.SetPositionAndRotation(roll.Point+roll.Normal*.42f,Quaternion.LookRotation(-roll.Normal));
+                guns.HideSightForCapture();
+                view.Capture("Canvas");
+                var saved=Range.JackalHull.BrokenStores;
+                Range.JackalHull.BrokenStores|=roll.Store;
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                Verify(!cloth.enabled && first.GetComponent<MeshRenderer>().enabled,"only destroyed cover loses its marks");
+                Range.JackalHull.BrokenStores=saved;
+                guns.RestoreSight();
             }
             Debug.Log($"PG-Test impact study passed for {LocalId}, pistol and musket, gun and moving brig");
             Application.Quit();

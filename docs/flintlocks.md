@@ -21,6 +21,14 @@ The server owns the selected slot, loaded state, reload and hit. Use matching pr
 3. Put an empty pistol in the sea chest, then take it back. It should still need a reload. In co-op, check the other player's hand and muzzle flash.
 4. Use `-solo -pistolTest` for the scripted checks and camera captures. For co-op run a fresh server, then two clients with `-connect 127.0.0.1 -pistolTest`. Run `-inventoryTest` and `-cannonTest` separately. Each test exits on completion.
 
+## Reading your shots
+
+After the smoke clears, look for a dark hole with a chipped rim in timber, broken threads on canvas or a bright-edged dent in metal. Both pistols and muskets leave marks. Aim at a plank, switch weapons and compare the two strikes. The musket leaves a slightly wider mark. Water only splashes and a hit on a sailor uses the wound described below.
+
+The server sends the actual contact in the struck ship's frame with the impact. A dent on one of your own guns follows the barrel as it turns. Broken cover and replacement ships lose their marks. These visual marks do not open leaks, cut sail panels or change collision. Each viewer keeps the latest 48 impacts from player firearms during the voyage. A late join starts with a clean view of these cosmetic marks.
+
+For the camera check, run `-solo -pistolTest -impactStudy -mooredDrill -classicPatrol`. Repeat with the same drill flags on a local server and both clients. One sailor fires while both clients check the deck, gun and rolling target. Compare their local contact coordinates in the logs and the gameplay and detail captures in each Builds folder.
+
 ## Confirming a hit
 
 [Spray and hit marker](handgun-hit.png) · [Stain and bullet hole after the smoke clears](handgun-wound.png)
