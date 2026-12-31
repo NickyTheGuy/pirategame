@@ -7,6 +7,7 @@ namespace PirateGame.Gunnery
     internal readonly struct GunLoading
     {
         internal const float RodLength=1.12f;
+        internal const float Offer=1.47f;
         // Key times in seconds on the standard gun. Lock the palms before
         // lifting the shaft and keep them in place until it is set down.
         internal const float Lift=3.48f, Align=4.12f, Withdraw=5.421f, Clear=5.845f, SetDown=6.5f;
@@ -21,6 +22,7 @@ namespace PirateGame.Gunnery
         readonly Vector3 station;
         readonly float barrel,azimuth,tilt;
         readonly bool atBow,fleet;
+        internal readonly float HeightOffset;
         internal readonly bool Pirate;
         // Do not walk away with the staff in hand or after planting for the heave.
         internal static bool CanCross(float remaining,float duration)
@@ -46,15 +48,6 @@ namespace PirateGame.Gunnery
             // carriage into the second pull, brake at the port and settle once.
             float outboard=.25f*Ease(6.8f,7.38f)+.63f*Ease(7.08f,7.85f)+.12f*Ease(7.59f,7.89f);
             return distance*(1-outboard)+.011f*(Ease(7.89f,7.94f)-Ease(7.94f,GunCycle.Reload));
-        }
-
-        // Once the shaft is free the gunner walks it aft at a more
-        // even pace. Ease both ends into the same working positions.
-        static float WalkAft(float time)
-        {
-            float u=Mathf.InverseLerp(5.808f,6.701f,time);
-            float step=u*(1-u);
-            return Mathf.SmoothStep(0,1,u)+1.48f*step*step*(1-2*u);
         }
 
         internal static float SightKick(float age)
@@ -114,7 +107,7 @@ namespace PirateGame.Gunnery
             float delay=hand==-Side ? .075f : 0;
             float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             float open=Ease(2.43f+delay,2.9f+delay)-Ease(7.08f,7.48f);
-            float wrap=Ease(3.04f+delay,Lift-.09f+delay)-Ease(SetDown+delay,6.78f+delay);
+            float wrap=Ease(3.04f+delay,Lift-.09f+delay)-Ease(SetDown+delay,SetDown+.17f+delay);
             return OpenHand*open+(100-OpenHand)*wrap;
         }
 
@@ -126,6 +119,17 @@ namespace PirateGame.Gunnery
         internal static GunLoading Naval(Shipwright.WarshipPlan.Gun port,in GunBattery.State gun) =>
             new(port.at,gun,GunCycle.Reload,GunBattery.Reach*port.scale,port.scale,port.bow,naval:true,lane:port.lane);
 
+        // The chocks ride the carriage, clear of the side tackle and the
+        // gunner's knees. Pitch the barrel independently of the staff.
+        internal static Quaternion Bearing(Vector3 pivot,out int side,bool bow=false,int lane=0)
+        {
+            int rail=pivot.x<0 ? -1 : 1;
+            side=lane!=0 ? lane : bow || pivot.z>0 ? rail : -rail;
+            return Quaternion.Euler(0,bow ? 0 : rail*90,0);
+        }
+
+        internal static Vector3 Chocks(int side,float size) => new Vector3(.413f*side,-.041f,.079f)*size;
+
         internal GunLoading(Vector3 pivot,in GunBattery.State gun,float duration,float reach,float size=1,bool bow=false,bool pirate=false,bool naval=false,int lane=0)
         {
             float t=Time=Clock(gun.Remaining,duration);
@@ -133,20 +137,20 @@ namespace PirateGame.Gunnery
             atBow=bow; fleet=naval;
             float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             // Approach from the wider part of the deck, clear of the rolling wheels.
-            int rail=pivot.x<0 ? -1 : 1;
             scale=size;
+            HeightOffset=.79f*(size-1);
             Pirate=pirate;
-            Side=lane!=0 ? lane : bow || pivot.z>0 ? rail : -rail;
-            var mount=Quaternion.Euler(0,bow ? 0 : rail*90,0);
+            var mount=Bearing(pivot,out Side,bow,lane);
             forward=mount*Vector3.forward;
             right=mount*Vector3.right;
-            Return=Ease(5.823f,6.746f)-Ease(7.78f,8);
-            Push=Ease(6.53f,6.84f)-Ease(7.81f,7.96f);
-            Across=Ease(.015f,.69f)-Ease(7.64f,GunCycle.Reload);
-            Step=Ease(.46f,1.91f)-Ease(7.77f,8);
+            Return=Ease(SetDown,6.92f)-Ease(7.78f,8);
+            Push=Ease(6.73f,6.94f)-Ease(7.73f,7.91f);
+            Across=Ease(.015f,.43f)-Ease(7.76f,GunCycle.Reload);
+            Step=Ease(.46f,1.76f)-Ease(7.77f,8);
             Mount(gun,t,reach,out Traverse,out Elevation,out Recoil);
             var bed=mount*Quaternion.Euler(0,Traverse,0);
             carriage=pivot-bed*Vector3.forward*Recoil;
+            var rest=carriage+bed*Chocks(Side,size);
             var bore=bed*Quaternion.Euler(-Elevation,0,0);
             Muzzle=carriage+bore*Vector3.forward*reach;
 
@@ -158,37 +162,36 @@ namespace PirateGame.Gunnery
             Drive=.18f*Ease(Align,4.42f)+.78f*Ease(4.29f,4.72f)
                 -.027f*Ease(4.72f,4.8f)-.48f*Ease(4.86f,5.15f)
                 +.547f*Ease(5.16f,5.39f)-Ease(Withdraw,Clear);
-            Grip=Ease(2.34f,3.02f)-Ease(SetDown,6.75f);
+            Grip=Ease(2.34f,2.9f)-Ease(SetDown,SetDown+.21f);
             Seat=Ease(1.11f,1.7f)-Ease(2.34f,2.86f);
             // Bring the head clear of the lip before swinging across the bore.
-            float align=Ease(3.78f,Align)-Ease(Clear,6.249f);
-            float clear=Ease(Lift,3.84f)-Ease(6.24f,SetDown);
+            float align=Ease(3.83f,Align)-Ease(Clear,6.12f);
+            float clear=Ease(Lift,4.015f)-Ease(5.98f,SetDown);
             float swing=4*lift*(1-lift);
-            Axis=bore*Quaternion.Euler(-8*(1-lift)+4*swing,-Side*6*(1-align),0);
-            Rod=Muzzle+bore*new Vector3(Side*.22f*(1-align),.093f*swing-.178f*(1-lift),
-                .055f-.52f*Drive-.38f*(1-clear))+Axis*Vector3.forward*(RodLength*.5f);
+            Axis=Quaternion.Slerp(bed,bore,lift)*Quaternion.Euler(-6*swing,Side*3*swing,0);
+            var atBore=Muzzle+bore*Vector3.forward*(.055f+RodLength*.5f-.52f*Drive);
+            var path=atBore-rest;
+            Rod=rest+forward*(Vector3.Dot(path,forward)*clear)
+                +right*(Vector3.Dot(path,right)*align)+Vector3.up*(path.y*lift+.14f*swing);
             // Carry the ball around the rim. Clear the muzzle plane before
             // crossing the bore so the ball never has to pass through iron.
             float raise=Ease(1.43f,1.99f);
             float offer=Ease(1.83f,2.25f);
-            Ball=Muzzle+bore*new Vector3(Side*(.264f-.264f*offer),
-                (.215f*raise-.11f*(1-raise))*(1-offer),
+            float scoop=1-Ease(Offer,1.83f);
+            Ball=Muzzle+bore*new Vector3(Side*(.264f*(1-offer)+.36f*scoop),
+                (.21f*raise+.092f*(1-raise))*(1-offer)-HeightOffset*scoop,
                 .138f-.34f*(1-raise)-.35f*Ease(2.28f,2.8f));
-            // Lower the staff along the cheek as the gunner moves aft, then
-            // turn the hips outboard and plant beside the rear truck.
-            // Pull the head out before carrying the staff down the outside
-            // of the running lines. Keep it alongside the moving shoulders.
-            float carry=Ease(Clear-.012f,6.253f);
-            float aft=WalkAft(t);
-            float heel=(pirate ? .974f : .72f)*size+.35f;
-            var rest=carriage+right*(Side*(bow ? .64f : .82f))
-                +forward*(Mathf.Lerp(Recoil,-heel,aft)-.09f)+Vector3.up*.055f;
-            Rod=Vector3.Lerp(Rod,rest,carry);
+            // Step in to serve the bore, back out to the chocks, then turn
+            // outboard only after putting the weight of the staff down.
             Facing=bed*Quaternion.Euler(0,-Side*Mathf.Lerp(90,24,Return),0);
             float width=bow ? 1.01f : naval ? 1.213f : pirate ? 1.12f : 1.235f;
-            Stance=pivot+forward*(-.025f+.155f*clear-.128f*Drive)
+            float inboard=Ease(1.33f,1.93f)-Ease(2.48f,2.98f)+align;
+            width=Mathf.Lerp(width,.97f+.37f*(size-1),Grip);
+            width=Mathf.Lerp(width,.845f-.033f*Seat,inboard);
+            float rackStep=Ease(2.34f,2.99f)-clear;
+            Stance=pivot+forward*(-.025f+.24f*clear-.121f*Drive-.053f*Seat+(.28f-Recoil)*rackStep)
                 +right*(Side*width)-Vector3.up*(size*.79f);
-            Shift=Side*(.018f+.258f*clear-.353f*Drive);
+            Shift=Side*(.027f+.224f*clear-.215f*Drive);
         }
 
         // Stay outside the running lines until past the rear axle. Turn in
@@ -198,9 +201,9 @@ namespace PirateGame.Gunnery
             float t=Time;
             float Ease(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             float pass=Ease(.38f,.83f)-Ease(1.24f,1.86f);
-            float back=Ease(5.80f,6.18f)-Ease(6.49f,6.85f);
-            float turnIn=Ease(6.56f,6.86f);
-            float home=Ease(7.767f,8);
+            float back=Ease(SetDown,6.6f)-Ease(6.7f,6.91f);
+            float turnIn=Ease(6.72f,6.93f);
+            float home=Ease(7.83f,8);
             var plant=carriage+PushAxis*(Side*(.32f*scale+.331f))-
                 PushForward*((Pirate ? .974f : .72f)*scale+.35f);
             var p=Vector3.Lerp(post,Stance,Step);
@@ -222,7 +225,7 @@ namespace PirateGame.Gunnery
                 float retreat=(Pirate ? 1.412f : 1.308f)*scale;
                 p-=bore*(Mathf.Max(0,retreat-depth)*guard*(1-Ease(.75f,1)));
             }
-            p+=forward*(Vector3.Dot(plant-p,forward)*WalkAft(t));
+            p+=forward*(Vector3.Dot(plant-p,forward)*Ease(SetDown+.035f,6.88f));
             p+=right*(Vector3.Dot(plant-p,right)*turnIn);
             p.y=Mathf.Lerp(post.y,Stance.y,Step);
             p=Vector3.Lerp(p,post+waiting,home);

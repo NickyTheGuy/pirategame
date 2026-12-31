@@ -267,8 +267,8 @@ namespace PirateGame
             float Beat(float a,float b)=>Ease(t,a,b);
             float show=LoadingWeight(t);
             float turn=Beat(longArm ? .303f : .291f,.392f);
-            float recover=Beat(longArm ? .899f : .909f,.958f);
-            float up=turn-recover;
+            float returnAt=longArm ? (firstPerson ? .899f : .914f) : .909f;
+            float up=turn-Beat(returnAt,.958f);
             float reach=Beat(.075f,.139f)-Beat(.16f,.236f);
             float inspect=Beat(.165f,.235f)-Beat(.272f,.318f);
             float shut=Beat(.273f,.297f)-Beat(.297f,.329f);
@@ -309,27 +309,50 @@ namespace PirateGame
                 mouth+=new Vector3(-.026f,.041f,.049f);
                 high=Quaternion.AngleAxis(11,Vector3.forward)*high;
             }
-            if(!firstPerson)
+            if(!firstPerson && longArm && sailor.Wardrobe.Motion)
             {
-                // Allow the muzzle to meet the hand at chin level. A deck
-                // observer sees the entire action, including the butt.
-                mouth+=longArm ? new Vector3(-.019f,.043f,-.083f) : new Vector3(.02f,-.047f,-.041f);
+                mouth+=new Vector3(-.019f,.043f,-.083f);
                 lockPos.y-=.075f;
-                if(!longArm)
-                {
-                    // Hold the pistol farther out, canted away from the
-                    // wrist. Keep the muzzle still while the rod turns.
-                    high=Quaternion.Euler(19+18*open,-1.65f+2.45f*open,6.5f-6.8f*open)*high;
-                    mouth+=new Vector3(-.004f,.032f+.027f*open,.030f+.013f*open);
-                }
+            }
+            else if(!firstPerson && longArm)
+            {
+                // Rest the heel to the left of the boots. Incline the gun
+                // across the body to bring the lip under the working elbow.
+                lockPos=new Vector3(.061f+.027f*reach,-.264f-.03f*reach,.203f-.025f*inspect);
+                low=Quaternion.Euler(-9-4*reach,-39+6*reach,23+6*inspect-7*reach);
+                float work=Beat(.493f,.55f)-Beat(.878f,.923f);
+                high=Quaternion.Euler(-65+10*work+2*second+2*drive+49*sailor.Lowered,80-3*inverted,67+6*set-5*open);
+                var heel=high*(muzzle+new Vector3(0,.098f,.374f));
+                mouth=new Vector3(-.096f-.031f*work+.043f*swing,
+                    heel.y+.032f-offset.y,.29f-.039f*work-.025f*set+.036f*drive);
+            }
+            else if(!firstPerson && sailor.Wardrobe.Motion)
+            {
+                lockPos.y-=.075f;
+                high=Quaternion.Euler(19+18*open,-1.65f+2.45f*open,6.5f-6.8f*open)*high;
+                mouth+=new Vector3(.016f,-.015f+.027f*open,-.011f+.013f*open);
+            }
+            else if(!firstPerson)
+            {
+                // Present the lock at chest height. Turn the muzzle towards
+                // the off hand without dropping the wrist below the belt.
+                lockPos+=new Vector3(.015f,-.067f,-.012f);
+                low=Quaternion.Euler(-17+11*inspect-6*reach,-49+12*reach-5*inspect,32+16*inspect-16*reach);
+                high=Quaternion.Euler(-29+5*open+3*resistance,-69+6*set,-5+9*set+6*open-4*brake);
+                mouth=high*muzzle+new Vector3(.128f+.017f*open-.012f*swing,
+                    -.289f-.019f*drive-.012f*resistance-.006f*brake,.213f+.012f*open-.019f*set);
+                // The longer officer's barrel and rod need the lock drawn
+                // back by the difference while the left arm is extended.
+                mouth-=high*Vector3.forward*(Mathf.Max(0,muzzle.z-.373f)*(.56f*inverted+.44f*open));
             }
             var tilt=Quaternion.FromToRotation(low*Vector3.forward,high*Vector3.forward);
             var lean=Quaternion.Slerp(Quaternion.identity,tilt,up)*low;
             var barrel=lean*Vector3.forward;
             float roll=Vector3.SignedAngle(tilt*low*Vector3.up,high*Vector3.up,high*Vector3.forward);
-            float twist=Beat(longArm ? .315f : .302f,.394f)-Beat(.9f,.956f);
+            float twist=Beat(longArm ? .315f : .302f,.394f)-Beat(!firstPerson && longArm ? .914f : .9f,.956f);
             var rot=Quaternion.AngleAxis(roll*twist,barrel)*lean;
             var arc=longArm ? new Vector3(-.055f,.142f,.028f) : new Vector3(-.057f,.065f,.058f);
+            if(longArm && !firstPerson) arc.x=.074f;
             var tip=Arc(lockPos+low*muzzle,mouth,up,arc);
             var origin=tip-rot*muzzle+offset+new Vector3(.005f*breathe,
                 settle-.009f*shut+.003f*Mathf.Sin(29*t),.004f*Mathf.Sin(17*t));
@@ -344,7 +367,7 @@ namespace PirateGame
             root.localPosition=Vector3.Lerp(root.localPosition,origin,show);
             root.localRotation=Quaternion.Slerp(root.localRotation,rot,show);
             // Pass the heel around the collar when the lock turns inward.
-            if(!firstPerson && longArm)
+            if(!firstPerson && longArm && sailor.Wardrobe.Motion)
             {
                 float Band(float a,float b,float c,float d)=>Beat(a,b)*(1-Beat(c,d));
                 float drawHeel=Band(0,.024f,.978f,1);
@@ -372,6 +395,11 @@ namespace PirateGame
             var palmUp=Vector3.ProjectOnPlane(new Vector3(1,0,.05f),high*Vector3.forward);
             float handRoll=Vector3.SignedAngle(tilt*low*Vector3.up,palmUp,high*Vector3.forward);
             float cradle=Mathf.Lerp(-34,handRoll,up);
+            if(!firstPerson)
+            {
+                slide=Mathf.Lerp(-.126f,muzzle.z-.64f+.115f*(Beat(.498f,.55f)-Beat(.865f,.919f)),up)*show;
+                cradle=Mathf.Lerp(-5,handRoll-9,up);
+            }
             var braceTurn=Quaternion.AngleAxis((cradle-roll*twist)*show,Vector3.forward);
             support.SetPositionAndRotation(root.TransformPoint(palm+Vector3.forward*slide-braceTurn*palm),
                 root.rotation*braceTurn);
@@ -381,14 +409,16 @@ namespace PirateGame
         // through the player's hands and the full-body watch animation.
         internal static (Vector3 head,Quaternion turn,Vector3 hold,float roll,float slide) RodMotion(
             float t,bool longArm,Vector3 outward,Vector3 forward,Vector3 bore,Vector3 mouth,Vector3 track,float tipZ,
-            float scale=1)
+            float scale=1,bool visibleArms=false)
         {
             // Two pulls on the long rod. Relax the outer fingers only
             // while the shaft rests in its pipes or the bore.
+            float start=visibleArms ? .302f : .364f;
+            float end=visibleArms ? .698f : .63f;
             float Stroke(float a,float b)
-                => longArm ? .53f*Ease(t,a,Mathf.Lerp(a,b,.364f))+.47f*Ease(t,Mathf.Lerp(a,b,.63f),b)
+                => longArm ? .53f*Ease(t,a,Mathf.Lerp(a,b,start))+.47f*Ease(t,Mathf.Lerp(a,b,end),b)
                            : Ease(t,a,b);
-            float Slip(float a,float b)=>Ease(t,Mathf.Lerp(a,b,.364f),Mathf.Lerp(a,b,.63f));
+            float Slip(float a,float b)=>Ease(t,Mathf.Lerp(a,b,start),Mathf.Lerp(a,b,end));
             float draw=Stroke(ReloadBeat.Draw,ReloadBeat.Clear)-Stroke(ReloadBeat.Return,ReloadBeat.Stowed);
             float roll=TurnFraction(t);
             float seat=Stroke(ReloadBeat.Ram,.727f)-Stroke(ReloadBeat.Lift,ReloadBeat.Lifted);
@@ -471,7 +501,7 @@ namespace PirateGame
                 offset=new Vector3(.127f,longArm ? -1.24f : -.87f,-.067f)*Ease(1-draw,0,.96f);
             }
             Present(t,longArm,offset,settle);
-            bool seating=!firstPerson && longArm && butt && t>.348f && t<.917f;
+            bool seating=!firstPerson && sailor.Wardrobe.Motion && longArm && butt && t>.348f && t<.917f;
             var deck=seating ? SeatOnDeck(t) : Pose.identity;
             Vector3 OnDeck(Vector3 p)=>deck.position+deck.rotation*p;
             Vector3 At(Vector3 p)=>root.localPosition+root.localRotation*p;
@@ -621,7 +651,7 @@ namespace PirateGame
             if(t>=.476f && t<=.948f)
             {
                 var (head,turn,hold,roll,sliding)=RodMotion(t,longArm,outward,Vector3.forward,bore,mouth,At(rodTip),
-                    (rodTip.z-model.localPosition.z)/model.localScale.x,model.localScale.x);
+                    (rodTip.z-model.localPosition.z)/model.localScale.x,model.localScale.x,!firstPerson);
                 var axis=turn*bore;
                 rammer.SetPositionAndRotation(root.parent.TransformPoint(head),root.parent.rotation*turn*root.localRotation);
                 float atLock=firstPerson ? .94f : .948f;
@@ -653,7 +683,7 @@ namespace PirateGame
                     hold=head-axis*Mathf.Lerp(along,longArm ? .017f : .0158f,cap);
                 }
                 var wrist=RodPose(hold,axis,longArm,roll);
-                if(!firstPerson) DeckRod(t,longArm,bore,mouth,head,ref hold,ref wrist,
+                if(!firstPerson && sailor.Wardrobe.Motion) DeckRod(t,longArm,bore,mouth,head,ref hold,ref wrist,
                     ref rodArc,ref rodOpen,ref rodPinch);
                 if(cap>0)
                 {
@@ -665,7 +695,7 @@ namespace PirateGame
                 {
                     // Release to the right of the barrel before sweeping
                     // back to the lock. The support hand stays on the wood.
-                    var ready=offset+new Vector3(.092f,-.083f,.364f);
+                    var ready=offset+(firstPerson ? new Vector3(.092f,-.083f,.364f) : new Vector3(.19f,-.118f,.31f));
                     var target=Vector3.Lerp(ready,hand,Ease(t,firstPerson ? .926f : .931f,atLock));
                     hand=Arc(target,hold,grab,new Vector3(.136f,.04f,-.10f));
                 }

@@ -19,11 +19,10 @@ namespace PirateGame.Shipwright
         internal bool BladeDrawn => blade && blade.gameObject.activeInHierarchy;
         internal bool GunDrawn => DeckGun && DeckGun.gameObject.activeInHierarchy;
         internal float WatchGap => Mathf.Max(pirate.ContactError(true),pirate.ContactError(false));
-        // The issued musket uses the fitted trigger hand. Its older prefab
-        // wrist marker sits 5.8 mm away even when the hand is fully seated.
+        // Both issued weapons use fitted grips. The prefab's older markers
+        // differ by 5.8 mm for a musket and 7.3 mm for a pistol.
         internal float TriggerGap => Vector3.Distance(pirate.PalmAt(true),
-            musket ? stock.TransformPoint(HandShape.Musket.wrist) :
-            uniform.Held.transform.Find("Wrist_R").position);
+            stock.TransformPoint((musket ? HandShape.Musket : HandShape.Pistol).wrist));
 
         void FitWatch(PatrolRange.WatchRole duty,int shipTier,string fleet)
         {
@@ -109,13 +108,22 @@ namespace PirateGame.Shipwright
                 float hit=DeckSession.ContactTime(task);
                 float clock=Impact.PoseAge(age,hit);
                 float lift=blockWeight;
-                float wind=cut ? Ease(clock,0,.14f)*(1-Ease(clock,hit+.13f,hit+.29f)) : 0;
-                var point=new Vector3(.294f,1.12f+.22f*lift,.365f-.054f*lift);
-                var angle=Quaternion.Euler(-39+20*lift,-12-52*lift,-17-26*lift);
+                float wind=cut ? Ease(clock,0,.15f)*(1-Ease(clock,hit+.045f,hit+.29f)) : 0;
+                bool axe=uniform.Held.family=="Axe";
+                var point=new Vector3(.274f-.064f*lift,1.14f+.18f*lift,.39f+.017f*lift);
+                var angle=Quaternion.Euler(-54+13*lift-(axe ? 7*(1-lift) : 0),-9-46*lift,18+90*lift);
                 var turn=new Vector3(5,-13,0);
+                if(task is TaskAtSea.Ready or TaskAtSea.Walk || idlePose.Inspect>0)
+                {
+                    point+=new Vector3(-.092f,.17f,-.04f)*idlePose.Inspect;
+                    angle*=Quaternion.Euler(-17*idlePose.Inspect,-12*idlePose.Inspect,30*idlePose.Roll);
+                    turn+=new Vector3(idlePose.Lean,idlePose.Turn,-3*idlePose.Weight);
+                }
                 if(cut)
                 {
                     var pose=SwingPose(task,clock);
+                    bladeRoll=wind*pose.Cant;
+                    highCut*=wind;
                     point=Vector3.Lerp(point,pose.Steel.Grip,wind);
                     angle=Quaternion.Slerp(angle,pose.Steel.Turn,wind);
                     turn=Vector3.Lerp(turn,pose.Turn,wind);
@@ -138,7 +146,7 @@ namespace PirateGame.Shipwright
                     turn+=new Vector3(-14,18,0)*check;
                 }
                 chest.Turn(turn.x,turn.y,turn.z);
-                neck.Turn(-4,-turn.y*.85f);
+                neck.Turn(-4+idlePose.Nod-idlePose.Lean,idlePose.Look-turn.y*.85f);
                 // Start the hilt at the same anatomical wrist as the returned pistol.
                 if(raise>=1) blade.SetLocalPositionAndRotation(point,angle);
                 else
@@ -153,10 +161,18 @@ namespace PirateGame.Shipwright
             }
             if(!musket)
             {
-                float aim=task is TaskAtSea.Aim or TaskAtSea.Kneel or TaskAtSea.Rise ? shoulder : 0;
+                float aim=shoulder;
                 float drop=kneel*Boarding.KneeDrop;
-                var angle=Quaternion.Euler(Mathf.Lerp(21,-elevation,aim)-kick.rise*18,Mathf.Lerp(-11,0,aim)+kick.roll*3,kick.roll*7);
-                var point=new Vector3(.206f,1.213f+aim*.136f-drop,0)+angle*Vector3.forward*(.363f+.135f*aim-.066f*kick.slide);
+                var angle=Quaternion.Euler(Mathf.Lerp(46,-elevation,aim)-kick.rise*18,Mathf.Lerp(-9,0,aim)+kick.roll*3,kick.roll*7);
+                var point=Vector3.Lerp(new Vector3(.295f,.932f,.236f),
+                    new Vector3(.218f,1.34f,0)+angle*Vector3.forward*(.579f-.066f*kick.slide-.046f*kick.rise),aim)-Vector3.up*drop;
+                if(idlePose.Inspect>0)
+                {
+                    float inspect=(1-aim)*idlePose.Inspect;
+                    point+=new Vector3(-.136f,.32f,.13f)*inspect;
+                    angle=Quaternion.Euler(-54*inspect,-34*inspect,0)*angle*
+                        Quaternion.Euler(0,0,28*idlePose.Roll*(1-aim));
+                }
                 stock.SetLocalPositionAndRotation(Vector3.Lerp(belt-Vector3.up*drop,point,raise),
                     Quaternion.Slerp(low,angle,raise));
                 if(changing) ReloadPhase=0;
@@ -167,16 +183,24 @@ namespace PirateGame.Shipwright
 
         // Sample the final frame after body recoil. Keep fingers and sleeves on
         // the same rig for swords, axes and guns, including the handover frame.
-        void SeatWatchHands()
+        void SeatWatchHands(float elevation,float kick)
         {
             if(!uniform.Held) return;
             if(!edge)
             {
-                firearm.HoldWatch(ReloadPhase,shortGrip*.095f);
+                float shorten=shortGrip*.095f;
+                if(!pirate.Motion)
+                    shorten-=.04f*port+(.11f+.083f*Mathf.Clamp01(Mathf.Abs(elevation)/32))*shoulder;
+                firearm.HoldWatch(ReloadPhase,shorten,shoulder*(1-.38f*kick));
                 return;
             }
             var form=uniform.Held.family switch {
                 "Axe"=>Grasp.Haft, "Sabre" or "CupHilt"=>Grasp.Point, _=>Grasp.Edge };
+            if(!pirate.Motion)
+            {
+                pirate.JoinBlade(blade,true,form,gripForce,Contact,bladeRoll,highCut);
+                return;
+            }
             var hold=pirate.BladeHold(blade,true,form,gripForce);
             if(form==Grasp.Haft && pirate.Motion)
                 hold.action.form=Grasp.ServiceAxe;

@@ -160,7 +160,7 @@ namespace PirateGame.Shipwright
             }
             else if(chain) turn=FitGrip(arm,fore,hand,side,grip,turn,ref pole);
             var wrist=grip-turn*Palm(side)*Root.localScale.x;
-            if((overRack || chain) && weight>0 && weight<1)
+            if(pirate && pirate.Motion && (overRack || chain) && weight>0 && weight<1)
             {
                 // Blending the joint rotations alone sweeps a half-open
                 // hand through the rack. Lift the wrist over the iron first
@@ -366,7 +366,7 @@ namespace PirateGame.Shipwright
         internal BladeContact Contact;
         Transform edgeSource,edgeTip,edgeBase,stockEnd;
         int boardingTake;
-        float gripForce;
+        float gripForce,bladeRoll,highCut;
         TaskAtSea lastSwing;
 
         // Uniform weapons include axes and short hangers. Use each mounted
@@ -453,8 +453,8 @@ namespace PirateGame.Shipwright
         {
             float hit=DeckSession.ContactTime(task);
             gripForce=.27f+.73f*Drive(task,age);
-            return CombatMotion.BoardingCut(age,hit,.29f,task==TaskAtSea.Backcut,
-                task==TaskAtSea.Chop,false,boardingTake);
+            return CombatMotion.DeckCut(age,hit,.29f,task==TaskAtSea.Backcut,
+                task==TaskAtSea.Chop,false,boardingTake,out highCut);
         }
         bool sweeping;
 
@@ -538,8 +538,10 @@ namespace PirateGame.Shipwright
 
         void BoardingPose(TaskAtSea task,float age,float t,bool armed,float bladeSpace,float dt)
         {
-            blockWeight=Mathf.MoveTowards(blockWeight,DeckSession.Blocking(task) ? 1 : 0,dt*8);
+            bool covering=DeckSession.Blocking(task) || !armed && task==TaskAtSea.Guard;
+            blockWeight=Mathf.MoveTowards(blockWeight,covering ? 1 : 0,dt*(armed ? 8 : 6.5f));
             sweeping=false;
+            bladeRoll=highCut=0;
             gripForce=.27f+.62f*blockWeight;
             if(DeckSession.Cutting(task) || DeckSession.Stabbing(task))
             {
@@ -591,6 +593,7 @@ namespace PirateGame.Shipwright
             else if(task==TaskAtSea.Cast) CastHook(age);
             else if(Fighting(task) && armed && musket)
             {
+                shortGrip=0;
                 float recoil=task==TaskAtSea.Recoil ? 1-Ease(age,.28f,.8f) : 0;
                 if(!DeckSession.Stabbing(task)) age=-1;
                 float contact=DeckSession.ContactTime(task);
@@ -603,16 +606,16 @@ namespace PirateGame.Shipwright
                 float wind=(Ease(age,0,contact-.21f)-Ease(age,contact-.21f,contact))*roomToThrust;
                 float low=task==TaskAtSea.LowThrust ? push+wind : 0;
                 float extended=bladeSpace>0 ? Ease(bladeSpace,1.35f,1.87f) : 1;
-                float twist=(27+20*wind-15*push*extended+27*recoil)*TriggerSide;
+                float twist=(27+20*wind-15*push*extended+(uniform ? 7 : 27)*recoil)*TriggerSide;
                 twist+=11*turn-47*drive;
-                chest.Turn(9+6*walk+14*push*extended-12*wind-32*recoil+8*low*extended+13*drive,twist,lean);
+                chest.Turn(9+6*walk+14*push*extended-12*wind-(uniform ? 20 : 32)*recoil+8*low*extended+13*drive,twist,lean);
                 neck.Turn(-4-10*push,-.78f*twist,-lean*.42f);
                 // Middle guard. Right fist near the waist, support hand ahead
                 // of it. Withdraw the whole stock when the target closes.
                 float pitch=Mathf.Lerp(3*breath-7,-16,blockWeight);
                 pitch=Mathf.Lerp(pitch,-4,push)-25*recoil-5*low;
                 bool guided=pirate && pirate.Motion;
-                float yaw=(guided ? 16 : 30)*recoil+(6*wind-5.6f)*TriggerSide;
+                float yaw=(guided ? 16 : uniform ? -10 : 30)*recoil+(6*wind-5.6f)*TriggerSide;
                 float z=.08f+.33f*push-.15f*wind;
                 if(bladeSpace>0)
                 {
@@ -623,6 +626,14 @@ namespace PirateGame.Shipwright
                     shortGrip=1-Ease(bladeSpace,1.03f,1.64f);
                     float across=1-Ease(bladeSpace,1.13f,1.87f);
                     yaw=Mathf.Lerp(yaw,-85,Mathf.Lerp(across,shortGrip,push));
+                    if(uniform)
+                    {
+                        // Point the bayonet past a closing opponent before
+                        // the lock would have to pass behind the elbow.
+                        float roomAtHip=room-.084f;
+                        float level=length*Mathf.Cos(pitch*Mathf.Deg2Rad);
+                        yaw=Mathf.Min(yaw,-Mathf.Acos(Mathf.Clamp01(roomAtHip/level))*Mathf.Rad2Deg);
+                    }
                     float reach=length*Mathf.Cos(pitch*Mathf.Deg2Rad)*Mathf.Cos(yaw*Mathf.Deg2Rad);
                     z=Mathf.Clamp((room-reach)/Root.localScale.x,-.155f,z-.08f*shortGrip*push);
                     // As the gun turns broadside, carry it clear of the ribs
@@ -640,8 +651,9 @@ namespace PirateGame.Shipwright
                 // Let the forward hand slide back down the wood on a
                 // deflection. Avoid pulling that elbow through the coat.
                 if(guided) shortGrip=Mathf.Max(shortGrip,.73f*recoil);
-                point+=Root.rotation*(guided ? new Vector3(.083f,.125f,-.012f) :
-                    new Vector3(.17f,.16f,0))*recoil;
+                if(!guided && uniform) point+=Root.rotation*new Vector3(.061f*push,-.049f*push,0);
+                    point+=Root.rotation*(guided ? new Vector3(.083f,.125f,-.012f) :
+                    uniform ? new Vector3(.041f,.122f,-.047f) : new Vector3(.17f,.16f,0))*recoil;
                 var rotation=Root.rotation*Quaternion.Euler(pitch,yaw,lean*.4f+21*blockWeight);
                 if(age>=0)
                 {
@@ -681,19 +693,20 @@ namespace PirateGame.Shipwright
                     FirearmView.Mount("Cutlasses/IssueFar",blade,bladeSteel);
                 }
                 if(blade) blade.gameObject.SetActive(true);
-                bool guard=task==TaskAtSea.Guard;
                 bool cut=DeckSession.Cutting(task);
                 float drive=Drive(task,age);
-                float draw=cut ? Ease(age,0,.14f)*(1-Ease(age,DeckSession.ContactTime(task)+.11f,
+                float chamber=task==TaskAtSea.Backcut ? .218f : .15f;
+                float draw=cut ? Ease(age,0,chamber)*(1-Ease(age,DeckSession.ContactTime(task)+.045f,
                     DeckSession.ContactTime(task)+.29f)) : 0;
-                var point=new Vector3(-.29f,1.18f+bob,.38f);
-                var angle=Quaternion.Euler(-47+5*breath,12,25);
+                var point=new Vector3(-.274f,1.14f+bob,.39f);
+                var angle=Quaternion.Euler(-54+4*breath,9,-18);
                 float turn=14+5*breath;
                 float bend=8+4*walk;
-                if(cut || guard)
+                if(cut)
                 {
-                    if(guard) draw=Ease(age,0,.11f);
-                    var pose=guard ? CombatMotion.BoardingParry(Contact.Beat,boardingTake) : SwingPose(task,age);
+                    var pose=SwingPose(task,age);
+                    bladeRoll=-draw*pose.Cant;
+                    highCut*=draw;
                     var hand=pose.Steel.Grip;
                     var rotation=pose.Steel.Turn;
                     point=Vector3.Lerp(point,new Vector3(-hand.x,hand.y,hand.z),draw);
@@ -708,8 +721,9 @@ namespace PirateGame.Shipwright
                 neck.Turn(-3-7*drive,-.82f*turn,-.4f*lean);
                 // Mirror first guard for the hire's sword hand. Bend the
                 // elbow slightly and keep the balancing hand off the edge.
-                point=Vector3.Lerp(point,new Vector3(-.225f,1.355f+bob*.5f,.425f),blockWeight);
-                angle=Quaternion.Slerp(angle,Quaternion.Euler(-16,46,33),blockWeight);
+                bool guided=pirate && pirate.Motion;
+                point=Vector3.Lerp(point,guided ? new Vector3(-.225f,1.355f+bob*.5f,.425f) : new Vector3(-.21f,1.32f+bob*.5f,.407f),blockWeight);
+                angle=Quaternion.Slerp(angle,guided ? Quaternion.Euler(-16,46,33) : Quaternion.Euler(-41,55,-108),blockWeight);
                 // Stay on the same hand through a block, backcut or recoil.
                 if(right)
                 {
@@ -720,9 +734,9 @@ namespace PirateGame.Shipwright
                 Hold(-freeSide,point*Root.localScale.x,angle,1,1,.86f+.14f*drive);
                 Hold(freeSide,new(freeSide*(.34f+.08f*drive),1.19f+bob+.05f*draw-.12f*blockWeight,.374f-.13f*drive-.24f*blockWeight),
                     Quaternion.Euler(-94,-22*freeSide,4*freeSide),.16f+.12f*draw);
+                if(!guided) Relax(freeSide,14);
                 if(pirate && blade)
                 {
-                    pirate.BladePressure=guard ? 1 : gripForce;
                     // The visible hand solves back to this grip. The driver
                     // wrist's free-hand relaxation must not turn the edge.
                     blade.SetPositionAndRotation(Root.TransformPoint(point),Root.rotation*angle);

@@ -21,6 +21,13 @@ namespace PirateGame
                 var bones=model.Wardrobe.Clothes.Surface.bones;
                 var left=System.Array.Find(bones,b=>b.name=="LeftLowerArm");
                 var right=System.Array.Find(bones,b=>b.name=="RightLowerArm");
+                Transform Joint(string name) => System.Array.Find(bones,b=>b.name==name);
+                var wrists=new[]{Joint("LeftHand"),Joint("RightHand")};
+                var knuckles=new[]{Joint("LeftMiddleProximal"),Joint("RightMiddleProximal")};
+                var ankles=new[]{Joint("LeftFoot"),Joint("RightFoot")};
+                var spine=Joint("Spine");
+                var neck=Joint("Neck");
+                float back=0,bend=0,bootError=0;
                 float clearance=float.PositiveInfinity;
                 float palmError=0;
                 float peak=0;
@@ -46,6 +53,16 @@ namespace PirateGame
                     }
                     model.Follow(pose,0,.02f,load);
                     model.Wardrobe.Resolve();
+                    if(load.Time>=GunLoading.Lift && load.Time<=GunLoading.SetDown || load.Push>.999f)
+                    {
+                        back=Mathf.Max(back,Vector3.Angle(neck.position-spine.position,model.Root.up));
+                        for(int i=0;i<2;i++)
+                        {
+                            var hand=wrists[i].position;
+                            var forearm=hand-(i==0 ? left : right).position;
+                            bend=Mathf.Max(bend,Vector3.Angle(forearm,knuckles[i].position-hand));
+                        }
+                    }
                     if(load.Push>.999f)
                         for(int sign=-1;sign<=1;sign+=2)
                             palmError=Mathf.Max(palmError,Vector3.Distance(model.Wardrobe.PalmContact(sign>0),
@@ -57,6 +74,13 @@ namespace PirateGame
                     float gap=model.GripError(shaft,load.Side);
                     if(load.Drive>.4f)
                     {
+                        // A grip can stay perfect while a change in hip
+                        // position pulls both planted boots off the deck.
+                        foreach(var ankle in ankles)
+                        {
+                            float height=model.Root.InverseTransformPoint(ankle.position).y;
+                            bootError=Mathf.Max(bootError,Mathf.Abs(height-.124f));
+                        }
                         // The leading elbow must remain outside the muzzle plane
                         // even at the second, deeper tamp. Include the rolled cuff.
                         var elbow=load.Side==1 ? left : right;
@@ -68,6 +92,10 @@ namespace PirateGame
                 }
                 Debug.Log($"Grip check {model.Root.name}, worst {peak*1000:F1} mm at {when:F2} s");
                 Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm, worst palm gap {palmError*1000:F2} mm");
+                Debug.Log($"PG-Test peak working lean {back:F1} degrees, wrist bend {bend:F1} degrees");
+                Debug.Log($"PG-Test worst ankle height error during tamps {bootError*1000:F1} mm");
+                Verify(bootError<.04f,"gunner keeps both boots planted during both tamps");
+                Verify(back<48 && bend<48,"gunner braces with back and wrists in line");
                 Verify(palmError<.015f,"both palms on the carriage during runout");
                 Verify(clearance>0,"leading cuff clear of the muzzle");
                 worst=Mathf.Max(worst,peak);
@@ -104,6 +132,10 @@ namespace PirateGame
             bool patrol=view && !clip && HasFlag("-patrolStudy");
             var gunView=GetComponent<GunView>();
             if(view) gunView.HideSightForCapture();
+            if(view)
+                for(int i=0;i<Battery.Guns.Length;i++)
+                    Verify(gunView.RammerVisible(i)==Battery.Installed(i) && gunView.RammerParked(i),
+                        "staff beside each fitted gun before firing");
             float jackalGap=0,britishGap=0;
             int jackalSamples=0,britishSamples=0;
             var nextFrame=view ? new WaitForEndOfFrame() : null;
@@ -284,13 +316,25 @@ namespace PirateGame
                 Verify(gunView.HandlingSound(station),"second rammer stroke started");
             }
             Verify(Battery.Held(CrewWatch.Id(0))==station && Battery.Guns[station].Remaining>0 &&
-                (!view || gunView.RammerVisible(station)),"second reload reached the rammer");
+                (!view || gunView.RammerVisible(station) && !gunView.RammerParked(station)),"second reload reached the rammer");
             GiveOrder(CrewAction.StandBy,gunner.Id);
             yield return nextFrame;
             mix?.Render(false);
             Verify(mix==null || !gunView.HandlingSound(station),"stand by stops tool audio");
-            Verify(Battery.Held(CrewWatch.Id(0))<0 && (!view || !gunView.RammerVisible(station)),
+            Verify(Battery.Held(CrewWatch.Id(0))<0 && (!view || gunView.RammerVisible(station)),
                 "stand by interrupts second reload");
+            if(view)
+            {
+                float until=Time.time+.6f;
+                while(!gunView.RammerParked(station) && Time.time<until)
+                {
+                    Verify(gunView.RammerVisible(station),"interrupted staff stayed on deck");
+                    yield return nextFrame;
+                    mix?.Render(false);
+                }
+                Verify(gunView.RammerParked(station) && gunView.RammerVisible(station),
+                    "interrupted rammer returned to its own stand");
+            }
             Range.Brigs[1].Position=sailing.Ship.Position+Vector2.right*35;
             Range.Brigs[1].Heading=Range.Brigs[1].Speed=Range.Brigs[1].TurnRate=0;
             Range.LineUp();

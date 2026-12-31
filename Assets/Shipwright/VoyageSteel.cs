@@ -259,7 +259,7 @@ namespace PirateGame.Shipwright
             bool combat=Fighting(action) || action==TaskAtSea.Rise || uniform && BladeDrawn ||
                 longArm && action==TaskAtSea.Walk;
             if(body.WatchSteel(grip,basePoint,edgeBase,edgeTip,longArm,action,age,combat) && uniform)
-                SeatWatchHands();
+                SeatWatchHands(0,0);
         }
     }
 

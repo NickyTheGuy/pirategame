@@ -288,7 +288,7 @@ namespace PirateGame.Shipwright
 
         internal void UploadFlags()=>paint.SetVectorArray("_Streamers",wind);
 
-        internal void Battery(WarshipPlan plan,PatrolBattery battery,int lane)
+        internal void Battery(WarshipPlan plan,PatrolBattery battery,int lane,RammerRack[] racks=null)
         {
             // Only recompute a mount on a new input. A battery slot can
             // change gun between shots. Restore every vacated port as well.
@@ -306,6 +306,7 @@ namespace PirateGame.Shipwright
                 controls[port]=input;
                 float t=GunLoading.Clock(state.Remaining,GunCycle.Reload);
                 GunLoading.Mount(state,t,GunBattery.Reach*g.scale,out var yaw,out var pitch,out var travel);
+                racks?[port].Follow(yaw,travel);
                 // The artist's bore is already elevated four degrees at rest.
                 var pose=new Vector4(yaw*Mathf.Deg2Rad,(pitch-4)*Mathf.Deg2Rad,travel,g.scale);
                 angles|=!poses[port].Equals(pose);
@@ -321,6 +322,7 @@ namespace PirateGame.Shipwright
                 if(occupied[i]) {occupied[i]=false;continue;}
                 if(controls[i].w==0) continue;
                 controls[i]=default;
+                racks?[i].Follow(0,0);
                 poses[i]=new Vector4(0,0,0,plan.guns[i].scale);
                 trucks[i]=new Vector4(1,0,0,0);
                 angles=rolling=true;

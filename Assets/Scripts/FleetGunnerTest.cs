@@ -211,6 +211,7 @@ namespace PirateGame
                 }
                 float gap=0,press=0;
                 bool pushed=false;
+                Transform originalStaff=null;
                 int samples=0;
                 for(int k=-16;k<=198;k++)
                 {
@@ -226,6 +227,12 @@ namespace PirateGame
                     var model=pirate ? displayHands.Body(0) : guns.WatchModel(slot,worker);
                     Verify(model!=null,"visible loader "+code);
                     var load=pirate ? GunLoading.Jackal(Battery,index) : Range.Loading(Enemy,index);
+                    var staff=guns.RammerAt(index,pirate);
+                    Verify(staff!=null && staff.Staff.gameObject.activeInHierarchy,"visible staff throughout reload "+code);
+                    if(k==-16) originalStaff=staff.Staff;
+                    Verify(originalStaff==staff.Staff,"same staff lifts and returns "+code);
+                    if(t<GunLoading.Lift || t>GunLoading.SetDown)
+                        Verify(staff.Parked,"staff in chocks while hands are free "+code);
                     if(t>=GunLoading.Lift && t<=GunLoading.SetDown)
                     {
                         samples++;
