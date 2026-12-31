@@ -71,7 +71,14 @@ half4 ThroughWater(Lens lens) : SV_Target
     float2 lo=float2(_GridX[x],_GridZ[z]);
     float2 hi=float2(_GridX[x+1],_GridZ[z+1]);
     float2 f=saturate((p.xz-lo)/(hi-lo));
+#if defined(SHADER_API_METAL)
+    // Unity's Metal translator emits an undeclared input for heights[z+1].
+    // Use fixed input slots for the three possible pairs of wave rows.
+    float4 a=z==0 ? lens.heights[0] : (z==1 ? lens.heights[1] : lens.heights[2]);
+    float4 b=z==0 ? lens.heights[1] : (z==1 ? lens.heights[2] : lens.heights[3]);
+#else
     float4 a=lens.heights[z],b=lens.heights[z+1];
+#endif
     // Match DeckView's triangle split, including the diagonal.
     float y=a[x]*(1-max(f.x,f.y))+b[x+1]*min(f.x,f.y)
             +a[x+1]*max(0,f.x-f.y)+b[x]*max(0,f.y-f.x);
