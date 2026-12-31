@@ -32,8 +32,8 @@ namespace PirateGame.Shipwright
         int wheelChange=-1;
         const float LetGo=.38f;
         float routeAge,routeLength,routeYaw,atRim,lastWheel,transferAge;
-        float shoulderIn,shoulderOut;
-        Vector3 approach,corner;
+        float shoulderIn,shoulderOut,helmPose,helmVelocity;
+        Vector3 approach,corner,helmReach;
         int lifting;
         float[] spokes=new float[2];
         float departed;
@@ -147,6 +147,7 @@ namespace PirateGame.Shipwright
             if(atRim<=0)
             {
                 lastWheel=angle;
+                helmReach=Vector3.zero;
                 spokes[0]=Peg(-1,angle);
                 spokes[1]=Peg(1,angle);
                 lifting=0;
@@ -176,11 +177,17 @@ namespace PirateGame.Shipwright
                     spokes[worst]=Peg(side,angle+.16f*speed);
                 }
             }
+            // Palms follow the spokes directly. The torso needs time to
+            // shift its weight, even if the wheel skips several source
+            // poses on a single helm update.
             float cycle=.5f+.5f*Mathf.Sin((angle+.01f)*Mathf.Deg2Rad*5);
+            if(atRim<.85f) { helmPose=.22f; helmVelocity=0; }
+            else if(pilot && dt>0)
+                helmPose=Mathf.SmoothDamp(helmPose,.22f+.59f*cycle,ref helmVelocity,.186f,.32f,dt);
             // The keyed release already eases both hands. A second
             // smoothstep compresses most of that travel into four frames.
             float release=1-atRim;
-            Work(58,pilot ? Mathf.Lerp(.22f*atRim,.22f+.59f*cycle,Ramp(.85f,1,atRim)) :
+            Work(58,pilot ? Mathf.Lerp(.22f*atRim,helmPose,Ramp(.85f,1,atRim)) :
                 .81f+.19f*release*(1+.25f*atRim));
             for(int i=0;i<2;i++)
             {

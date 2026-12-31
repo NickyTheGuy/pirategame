@@ -413,6 +413,8 @@ namespace PirateGame.Shipwright
             }
             for(int i=0;i<3;i++) { Capacity(left,leftAt); Capacity(right,rightAt); }
             hips.position+=shift;
+            if(Id==58 && steering && workStamp==serial)
+                helmReach=Vector3.ClampMagnitude(helmReach+Quaternion.Inverse(root.rotation)*shift,.063f);
             left.Fit(leftAt,l,root.forward-.17f*root.right);
             right.Fit(rightAt,r,root.forward+.17f*root.right);
             if((Plants&1)!=0) Drift=Mathf.Max(Drift,(left.ankle.position-leftAt).magnitude);

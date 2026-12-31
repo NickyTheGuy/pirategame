@@ -11,6 +11,8 @@ namespace PirateGame.Shipwright
         FirearmView rifleDisplay;
         float riflePitch, raiseTime;
         Pose stockInChest, lastStock, fromStock;
+        Pose startMain, startSupport;
+        bool takingFromRest, changeGrip;
         int lastStockAt=-10;
         internal bool StudyActive { get; private set; }
         internal string MusketName { get; private set; }
@@ -40,8 +42,22 @@ namespace PirateGame.Shipwright
             if(!prior || id!=Id)
             {
                 var gun=GrippedGun;
-                fromStock=prior && lastStockAt==Time.frameCount-1 ? lastStock :
-                    new Pose(root.InverseTransformPoint(gun.position),Quaternion.Inverse(root.rotation)*gun.rotation);
+                bool continuing=prior && lastStockAt==Time.frameCount-1;
+                takingFromRest=!prior && Observer && id==50 && model.Wardrobe.Gear.AtRest;
+                var start=takingFromRest ? model.Wardrobe.Gear.LastRest : new Pose(gun.position,gun.rotation);
+                fromStock=continuing ? lastStock :
+                    new Pose(root.InverseTransformPoint(start.position),Quaternion.Inverse(root.rotation)*start.rotation);
+                // Both hands already carry the wood at port. Keep their locations
+                // on the stock when changing models or entering the reload.
+                changeGrip=takingFromRest || Observer && continuing && id==52 && Id<52;
+                if(changeGrip)
+                {
+                    var inverse=Quaternion.Inverse(root.rotation*fromStock.rotation);
+                    var origin=root.TransformPoint(fromStock.position);
+                    Pose Socket(Transform hand)=>new Pose(inverse*(hand.position-origin),inverse*hand.rotation);
+                    startMain=Socket(map["RightHand"]);
+                    startSupport=Socket(map["LeftHand"]);
+                }
                 if(id==51) raiseTime=prior && Id==50 ? 0 : 1.4f;
             }
             return prior && id>=52 && Id is >=52 and <=54;
@@ -68,6 +84,8 @@ namespace PirateGame.Shipwright
                 if(Id==51) raiseTime+=dt;
                 MusketName=idle ? "Idle" : "Rest";
                 seconds=idle ? Mathf.Repeat(clock*tempo+persona*4,4) : Progress*(160f/30f);
+                // Skip the empty-handed reach if the sailor already has the gun.
+                if(!idle && takingFromRest) seconds=Mathf.Lerp(1.34f,160f/60f,draw);
             }
             else
             {
@@ -111,12 +129,21 @@ namespace PirateGame.Shipwright
             var gun=GrippedGun;
             var p=chest.TransformPoint(stockInChest.position);
             var q=chest.rotation*stockInChest.rotation;
-            if(mix<1)
+            float progress=takingFromRest ? draw : mix;
+            if(progress<1)
             {
-                float t=Ramp(0,1,mix);
+                float t=Ramp(0,1,progress);
                 p=Vector3.Lerp(root.TransformPoint(fromStock.position),p,t);
                 q=Quaternion.Slerp(root.rotation*fromStock.rotation,q,t);
+                if(changeGrip)
+                {
+                    Pose Blend(Pose a,Pose b)=>new Pose(Vector3.Lerp(a.position,b.position,t),
+                        Quaternion.Slerp(a.rotation,b.rotation,t));
+                    mainGrip=Blend(startMain,mainGrip);
+                    forwardGrip=Blend(startSupport,forwardGrip);
+                }
             }
+            else changeGrip=false;
             gun.SetPositionAndRotation(p,q);
             if(Observer && MusketName=="Fire") model.Wardrobe.SeatAuthoredStock(gun);
             p=gun.position;

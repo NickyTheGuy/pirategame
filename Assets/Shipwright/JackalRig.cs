@@ -330,9 +330,10 @@ namespace PirateGame.Shipwright
             // When the hands exchange tools, the two possible elbow arcs
             // can trade places. Carry the bend plane across the shoulder
             // swing. Keep the wrist destination and both bone lengths.
-            Vector3 RoundGun(Transform deck,Vector3 axis,Vector3 pole,float radius)
+            Transform poleFrame;
+            internal Vector3 RoundGun(Transform deck,Vector3 axis,Vector3 pole,float radius)
             {
-                if(lastGunFrame==Time.frameCount-1 && radius>.014f)
+                if(poleFrame==deck && lastGunFrame==Time.frameCount-1 && radius>.014f)
                 {
                     var prior=Quaternion.FromToRotation(deck.rotation*gunAxis,axis)*(deck.rotation*gunPole);
                     float angle=Vector3.SignedAngle(prior,pole,axis);
@@ -340,6 +341,7 @@ namespace PirateGame.Shipwright
                     pole=Quaternion.AngleAxis(Mathf.Clamp(angle,-travel,travel),axis)*prior;
                     pole=Vector3.ProjectOnPlane(pole,axis).normalized;
                 }
+                poleFrame=deck;
                 lastGunFrame=Time.frameCount;
                 var inv=Quaternion.Inverse(deck.rotation);
                 gunAxis=inv*axis;
@@ -590,7 +592,7 @@ namespace PirateGame.Shipwright
         Transform[] torso;
         Quaternion[] aimed;
 
-        internal void LowerMusket(Item kind,Transform grip,float cradle)
+        internal void LowerMusket(Item kind,Transform grip,float cradle,bool interrupted)
         {
             if(Gear.Kit.Musket!=kind || Gear.Kit.Busy) return;
             // A stock strike slides both hands forward. A bayonet thrust
@@ -603,7 +605,8 @@ namespace PirateGame.Shipwright
                 if(i==0 && cradle>0) hold.Cradle(grip,cradle);
                 return Vector3.Dot(arm.hand.position-hold.wrist,grip.forward);
             }
-            Gear.Lower(grip,cradle,new Vector2(Slide(0,HandShape.Musket),Slide(1,HandShape.Support)));
+            Gear.Lower(grip,cradle,new Vector2(interrupted ? 0 : Slide(0,HandShape.Musket),Slide(1,HandShape.Support)),
+                interrupted ? sleeves[0].hand : null);
             for(int i=0;i<torso.Length;i++) aimed[i]=torso[i].localRotation;
         }
 
@@ -871,7 +874,7 @@ namespace PirateGame.Shipwright
                 joints[n++]=(from,to,Quaternion.Inverse(from.rotation)*align*to.rotation);
             }
             hips=dst["Hips"];driverHips=src["Hips"];
-            Gear=new FriendlyCarry(transform,hips,dst["UpperChest"],dst["RightUpperArm"]);
+            Gear=new FriendlyCarry(transform,hips,dst["UpperChest"],dst["RightUpperArm"],dst["LeftLowerLeg"]);
             hipOffset=hips.localPosition-hips.parent.InverseTransformPoint(driverHips.position);
             Track("Hips","Hips");
             Track("Chest","Spine");
@@ -1112,6 +1115,9 @@ namespace PirateGame.Shipwright
                 BraceForRecoil();
                 if(authored && Motion.ServingGun) Motion.PlantBattery();
                 else Gait.Serve(workDeck,workPost,loading);
+                // The brace and recoil move the hips after the carry pass.
+                // Re-seat both cases without advancing the grip a second time.
+                Gear.FitBelt(clothes.Worn.ContainsKey("Coat"),authored ? Motion.Crouch : Gait.Crouch,loading.Across);
                 // A rigid staff has two constraints. Obtain both from the
                 // same pose before either elbow or wrist is solved.
                 var ramRight=WorkGun(1);
@@ -1161,8 +1167,9 @@ namespace PirateGame.Shipwright
                     authored && Motion.RifleGrip ? Motion : null,unstrap);
             if(sleeves[1].active)
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
-                    new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike,cycle,chestAt,faceAt,
-                    watch:authored && Motion.RifleGrip ? Motion : null);
+                    new Vector3(-.18f,-1,-.23f),Gear.SupportElbow,carry)),bias*leftCatch,strike,cycle,chestAt,faceAt,
+                    watch:authored && Motion.RifleGrip ? Motion : null,
+                    battery:loadingPistol ? transform : null);
             FinishArms(sleeves[0].active || sleeves[0].joinedFrame==Time.frameCount,
                 sleeves[1].active || sleeves[1].joinedFrame==Time.frameCount);
             if(authored) Motion.RecordGrip();
@@ -1406,7 +1413,7 @@ namespace PirateGame.Shipwright
                 mannequin=Spawn();
                 mannequin.gameObject.name="Wardrobe inspection";
                 var bones=mannequin.clothes.Surface.bones.ToDictionary(b=>b.name);
-                mannequin.Gear=new FriendlyCarry(mannequin.transform,bones["Hips"],bones["UpperChest"],bones["RightUpperArm"]);
+                mannequin.Gear=new FriendlyCarry(mannequin.transform,bones["Hips"],bones["UpperChest"],bones["RightUpperArm"],bones["LeftLowerLeg"]);
                 foreach(string side in new[]{"Left","Right"})
                 {
                     var arm=bones[side+"UpperArm"];

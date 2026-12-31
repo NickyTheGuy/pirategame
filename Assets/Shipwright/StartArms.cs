@@ -7,7 +7,7 @@ namespace PirateGame.Shipwright
 {
     // V06 and the two turn leads have short direction reversals on the arms.
     // Filter in source time so a dropped frame, network seek or camera cut
-    // cannot change the result. All legs, root motion and prop cues stay live.
+    // cannot change the result. Sample both corrections before fitting props.
     internal static class StartArms
     {
         static readonly string[] limbs={
@@ -58,6 +58,7 @@ namespace PirateGame.Shipwright
             }
             track.SetTime(seconds);
             graph.Evaluate(0);
+            StrideBalance.Apply(id,seconds,track,graph,map);
             if(keys==null)return;
             float frame=seconds*30;
             int n=(int)frame;

@@ -22,6 +22,7 @@ namespace PirateGame.Shipwright
         static readonly string[] variants={"06Turn","06TurnL","07L","09Low","10D","13B","14L","15L","15B",
             "31L","33L","42L","55L","56L","57L","64S","65S","66S"};
         static byte[][] contacts;
+        internal static byte[] PlantTiming(int id) => contacts?[id];
         static AnimationClip[] clips;
         static bool read;
         internal static bool Available
@@ -309,7 +310,9 @@ namespace PirateGame.Shipwright
                     fromHips=hips.localPosition;
                     for(int i=0;i<joints.Length;i++) source[i]=joints[i].localRotation;
                 }
-                if(fresh || feetId!=next) Plants=0;
+                // The same kneel continues across the two treatment takes.
+                // Keep the deck marks while the upper body changes action.
+                if(fresh || feetId!=next && !(feetId==68 && next==69)) Plants=0;
             }
             fresh=false;
             Id=id; Progress=Mathf.Clamp01(u);
@@ -342,6 +345,13 @@ namespace PirateGame.Shipwright
                 if(id==17) AcrossBelt();
                 if(!StudyActive) Detail();
                 Reactions();
+            }
+            if(next==1 && (left.finish>0 || right.finish>0))
+            {
+                // Gather onto the actual standing soles. Using a boot
+                // mid-blend here would preserve the raised heel of a kneel.
+                left.returnPose=new Pose(left.ankle.position,left.ankle.rotation);
+                right.returnPose=new Pose(right.ankle.position,right.ankle.rotation);
             }
             if(mix<1)
             {

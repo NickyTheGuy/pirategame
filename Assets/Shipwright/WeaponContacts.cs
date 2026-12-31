@@ -42,8 +42,10 @@ namespace PirateGame.Shipwright
                     if(view!=null) firing=view.CatchRammer(firing,reload,rod);
                 }
             }
-            model.Wardrobe.FitCompanionArm(true,firing,trigger ? gun : null);
-            model.Wardrobe.FitCompanionArm(false,support,null);
+            // Let the wrist settle around the palm when first shifting the
+            // gun and when returning to the lock after releasing the rammer.
+            model.Wardrobe.FitCompanionArm(true,firing,trigger ? gun : null,Observer && Id==54 && rod<=0);
+            model.Wardrobe.FitCompanionArm(false,support,null,Observer && Id==52 && reload<.03f);
         }
     }
 
@@ -77,7 +79,7 @@ namespace PirateGame.Shipwright
 
         // Preserve the sampled elbow plane and the animated finger curls.
         // Solve the two links against the actual stock after its final pass.
-        internal void FitCompanionArm(bool right,Pose grip,Transform trigger)
+        internal void FitCompanionArm(bool right,Pose grip,Transform trigger,bool settle)
         {
             var arm=sleeves[right?0:1];
             if(!arm.active)return;
@@ -131,6 +133,14 @@ namespace PirateGame.Shipwright
                 amount*=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.004f,.07f,span));
                 elbow=axis*along+Quaternion.AngleAxis(43*arc*amount,axis)*pole*span;
             }
+            // Near the shoulder line an almost straight source arm can bend
+            // to the opposite side between samples. Carry the previous plane
+            // around the reach as for the carriage, keeping the grip fixed.
+            if(!arm.patrol && Motion.Observer && span>.001f && (right ? Motion.Id==54 : Motion.Id is 51 or 52))
+            {
+                var adjusted=arm.RoundGun(transform,axis,(elbow-axis*along).normalized,span);
+                elbow=axis*along+adjusted*span;
+            }
             upper.rotation=Quaternion.FromToRotation(first,elbow)*upper.rotation;
             fore.rotation=Quaternion.FromToRotation(last,line-elbow)*foreTurn;
             hand.rotation=grip.rotation;
@@ -140,7 +150,7 @@ namespace PirateGame.Shipwright
             // During the draw the wrist can still be crossing the gun even
             // after the elbow has moved. Roll around the physical grip pad
             // rather than asking the wrist to absorb that entire transition.
-            if(!arm.patrol && Motion.Id<52)BalanceArm(arm,true);
+            if(!arm.patrol && (Motion.Id<52 || settle)) BalanceArm(arm,true);
             ShareRoll(arm);
             if(trigger)arm.fingers.SeatTrigger(trigger.TransformPoint(0,-.027f,.080f),1);
         }

@@ -65,8 +65,12 @@ public sealed class CrewWardrobe : MonoBehaviour {
     Topology sharedSkin;
     internal bool ShareBody {get;set;}
 
+    // The low work-shoe front needs a different cut from the buckled shoe,
+    // even though they share the same body mask. Keep it in the cache key.
+    const int WorkInstep=1<<16;
     sealed class Topology {
         readonly int[] indices,zones,foundation;
+        readonly bool[] instep;
         readonly Dictionary<(int mask,int layer),int[]> cuts=new();
         readonly Dictionary<(int mask,int layer),Mesh> patterns=new();
         internal int wearers;
@@ -86,6 +90,15 @@ public sealed class CrewWardrobe : MonoBehaviour {
         internal Topology(Mesh original){
             indices=original.triangles;zones=original.uv2.Select(p=>Mathf.RoundToInt(p.x*256)).ToArray();
             foundation=original.uv3.Select(p=>Mathf.RoundToInt(p.x*16)).ToArray();
+            // 02U FBX bind coordinates, Z up and -Y forward. Only cut faces
+            // entirely under the laces. Keep the complete ankle border.
+            var vertices=original.vertices;
+            bool Covered(Vector3 p) => Mathf.Abs(p.x) is >.001f and <.002f &&
+                p.y is >-.0015f and <-.00095f && p.z is >.0005f and <.00095f;
+            instep=new bool[indices.Length/3];
+            for(int k=0;k<indices.Length;k+=3)
+                instep[k/3]=Covered(vertices[indices[k]]) && Covered(vertices[indices[k+1]]) &&
+                    Covered(vertices[indices[k+2]]);
             if(foundation.Length!=original.vertexCount||!foundation.Contains(1)||!foundation.Contains(2))throw new InvalidOperationException("Missing linen masks");
             if(zones.Length!=original.vertexCount || indices.Length!=60396)throw new InvalidOperationException("02U zone data missing");
             for(int i=0;i<indices.Length;i+=3)
@@ -94,6 +107,7 @@ public sealed class CrewWardrobe : MonoBehaviour {
 
         Topology(Topology source){
             indices=source.indices;
+            instep=source.instep;
             zones=(int[])source.zones.Clone();
             foundation=(int[])source.foundation.Clone();
         }
@@ -105,6 +119,7 @@ public sealed class CrewWardrobe : MonoBehaviour {
             if(cuts.TryGetValue((mask,layer),out var saved))return saved;
             var faces=new List<int>(indices.Length);
             for(int k=0;k<indices.Length;k+=3)if((zones[indices[k]]&mask)==0&&(foundation[indices[k]]&layer)==0){
+                if((layer&WorkInstep)!=0 && instep[k/3])continue;
                 faces.Add(indices[k]);faces.Add(indices[k+1]);faces.Add(indices[k+2]);
             }
             return cuts[(mask,layer)]=faces.ToArray();
@@ -117,19 +132,29 @@ public sealed class CrewWardrobe : MonoBehaviour {
         bool coat=meshes["Physicians-Coat"].enabled;
         foreach(var id in lining){
             var r=meshes[id];
-            bool tuck=id=="Linen-Rolled" ?
-                meshes["Surgery-Waistcoat"].enabled || meshes["Gunners-Jerkin"].enabled ||
-                meshes["Carpenters-Vest"].enabled : coat;
+            bool tuck=id switch {
+                "Linen-Full"=>meshes["Captains-Coat"].enabled && meshes["Captains-Brocade"].enabled,
+                "Linen-Rolled"=>meshes["Surgery-Waistcoat"].enabled || meshes["Gunners-Jerkin"].enabled ||
+                    meshes["Carpenters-Vest"].enabled,
+                _=>coat
+            };
             if(!r.enabled||!tuck){
                 if(outerLayer.TryGetValue(id,out var clean)&&r.sharedMesh!=clean)r.sharedMesh=clean;
                 continue;
             }
             if(!innerLayer.TryGetValue(id,out var tucked)){
                 var full=r.sharedMesh;
-                var zone=full.uv2;
-                if(zone.Length!=full.vertexCount)throw new InvalidOperationException("Missing inner layer mask "+id);
+                // The captain's long linen needs its own cut. Its lower hem
+                // sits inside the brocade and coat, even in a deep crouch.
+                // Keep every triangle that reaches the visible shirt.
+                var hem=id=="Linen-Full" ? full.vertices : null;
+                var zone=hem==null ? full.uv2 : null;
+                if(zone!=null && zone.Length!=full.vertexCount)throw new InvalidOperationException("Missing inner layer mask "+id);
                 var ids=full.triangles;var visible=new List<int>(ids.Length);
-                for(int i=0;i<ids.Length;i+=3)if(zone[ids[i]].x<.5f){
+                for(int i=0;i<ids.Length;i+=3){
+                    if(hem!=null){
+                        if(hem[ids[i]].z<.01065f && hem[ids[i+1]].z<.01065f && hem[ids[i+2]].z<.01065f)continue;
+                    }else if(zone[ids[i]].x>=.5f)continue;
                     visible.Add(ids[i]);visible.Add(ids[i+1]);visible.Add(ids[i+2]);
                 }
                 tucked=Instantiate(full);tucked.SetTriangles(visible,0,false);tucked.name=id+" tucked";
@@ -138,7 +163,7 @@ public sealed class CrewWardrobe : MonoBehaviour {
             if(r.sharedMesh!=tucked)r.sharedMesh=tucked;
         }
     }
-    static readonly string[] lining={"Linen-Rolled","Linen-Cropped","Surgery-Waistcoat","Verdant"};
+    static readonly string[] lining={"Linen-Full","Linen-Rolled","Linen-Cropped","Surgery-Waistcoat","Verdant"};
     // Only the patrol template issues a single uniform. Keep every hairstyle
     // and beard, but don't clone the player's unequipped inventory per guard.
     string uniformPiece;
@@ -268,6 +293,7 @@ public sealed class CrewWardrobe : MonoBehaviour {
         // Different outfits can cover the same skin. Notify before the mask shortcut.
         if(TryGetComponent<GarmentFlex>(out var flex))flex.OutfitChanged();
         int layer=(meshes["BaseTop"].enabled?2:0)|(meshes["Underlayer"].enabled?1:0);
+        if(slots.TryGetValue("Footwear",out var shoes)&&shoes=="Work-Shoes")layer|=WorkInstep;
         if(Mask==mask&&lastBase==layer)return;
         lastBase=layer;
         Mask=mask;

@@ -79,8 +79,8 @@ namespace PirateGame.Shipwright
         float hookTurn;
         internal bool ThrowingHook => Id==40 && age>.78f;
         GunLoading cannon;
-        Quaternion attendTurn;
-        Vector3 attendStep;
+        Quaternion attendTurn,attendFacing;
+        Vector3 attendStep,attendLanding;
 
         internal bool Treat(float t,Vector3 face,Quaternion yaw,float lean)
         {
@@ -93,8 +93,12 @@ namespace PirateGame.Shipwright
             attendTurn=turn*Quaternion.Inverse(root.rotation);
             // A player can start farther out than the ship's physician.
             // Set the leading knee near the shoulder while the back toe trails.
-            float space=offset.magnitude-.82f;
-            attendStep=turn*Vector3.forward*(Mathf.Clamp(space,-.18f,.56f)*lean);
+            float space=Mathf.Clamp(offset.magnitude-.82f,-.18f,.56f);
+            attendStep=turn*Vector3.forward*(space*lean);
+            // The lead boot steps onto its final plank before the torso
+            // finishes leaning across the patient.
+            attendFacing=yaw*Quaternion.Inverse(turn);
+            attendLanding=yaw*Vector3.forward*space;
             return true;
         }
 

@@ -338,8 +338,9 @@ namespace PirateGame
                     // A bayonet can still be out, or a guard partway down,
                     // when the player stows. Lower from the displayed hold.
                     // During a reload the right hand is away from the lock.
-                    if(!firstPerson && Stack.IsMusket(shown) && reloadPose==0)
-                        sailor.Wardrobe.LowerMusket(shown,root,port);
+                    if(!firstPerson && Stack.IsMusket(shown) && (reloadPose==0 ||
+                        sailor.Wardrobe.Motion && sailor.Wardrobe.Motion.StudyActive))
+                        sailor.Wardrobe.LowerMusket(shown,root,port,reloadPose>0);
                     sound.Cancel();
                     reloadPose=0;
                     root.gameObject.SetActive(false);
