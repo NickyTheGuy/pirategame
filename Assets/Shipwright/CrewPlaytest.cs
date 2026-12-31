@@ -98,6 +98,19 @@ namespace PirateGame.Shipwright
                 watch.Step(crew,hull,stores,battery,null,default,.02f);
             Check(hull.Leaks==0 && stores.SupplyCount(Item.Planks)==0,"resume on final plank");
             Debug.Log("All six crew repair routes and resupply passed");
+            Check(Inventory.Move(bag,DeckSession.FreePack,stores,Inventory.PlankSlot),"restock for critical");
+            int supply=stores.SupplyCount(Item.Planks);
+            hull.Hit(100,2,0,25,HullDamage.Waterline,.98f,.03f);
+            var opening=hull.Openings[4][0];
+            Check(opening.Critical,"critical route");
+            for(int t=0;t<1400 && hull.Leaks>0;t++)
+            {
+                watch.Step(crew,hull,stores,battery,null,default,.02f);
+                hull.Step(.02f);
+            }
+            Check(opening.Patched && opening.Boards==3 && hull.Inflow==0 && !hull.Lost &&
+                stores.SupplyCount(Item.Planks)==supply-3,"hired hand completes a critical repair");
+            Debug.Log("PG-Test hired critical repair passed");
         }
 
         // Run synchronously before hiring the live crew. Reuse the test range

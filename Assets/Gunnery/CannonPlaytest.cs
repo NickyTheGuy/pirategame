@@ -622,7 +622,18 @@ namespace PirateGame.Gunnery
                 if (view && shots == 2) view.Capture("BrigDamage");
             }
             var wreck = range.Brigs[target];
-            if (wreck.Afloat(deck.AuthorityFrame.Time) || wreck.Scars.Length < 3 || shots < 3)
+            // A critical can flood the hold before three balls connect.
+            // Check what actually let water in and insist on a full hold.
+            int breaches=0, severe=0;
+            foreach(var cut in range.Timber(target).Cuts)
+            {
+                if (!cut.Open) continue;
+                breaches++;
+                if (cut.Critical) severe++;
+            }
+            Debug.Log($"PG-Test foundering shots={shots} scars={wreck.Scars.Length} openings={breaches} critical={severe} fill={wreck.WaterLevel:F3}");
+            if (wreck.Afloat(deck.AuthorityFrame.Time) || wreck.WaterLevel<.9999f || breaches==0 ||
+                wreck.Scars.Length==0 || shots==0 || severe==0 && (wreck.Scars.Length<3 || shots<3))
             { Fail("foundering"); yield break; }
             yield return new WaitForSeconds(2.3f);
             if (view) view.Capture("BrigSink");
@@ -630,7 +641,8 @@ namespace PirateGame.Gunnery
             { Fail("remote damage"); yield break; }
             while (range.Brigs[target].Generation == 0 && Time.time < deadline+15) yield return null;
             var fresh = range.Brigs[target];
-            if (fresh.Generation != 1 || fresh.Health != 100 || fresh.Scars.Length != 0 || fresh.Flow != 0)
+            if (fresh.Generation != 1 || fresh.Health != 100 || fresh.Scars.Length != 0 ||
+                fresh.Flow != 0 || fresh.WaterLevel!=0 || range.Timber(target).Cuts.Count!=0)
             { Fail("replacement"); yield break; }
             if (view) view.Capture("BrigReset");
             Debug.Log("Brig test passed: flood, draft, sink and replacement");
