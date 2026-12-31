@@ -42,6 +42,40 @@ namespace PirateGame.Shipwright
             }
         }
 
+        // Compare the actual impact points of neighbouring gunners on a
+        // fresh mooring. No dispersion, damage or random draws in a forecast.
+        static void CheckAimSpread(PatrolRange range)
+        {
+            range.Reset();
+            range.Brigs[1].Position = new Vector2(0,500);
+            range.LineUp();
+            var battery = new GunBattery(range);
+            var sea = new Ocean.Frame(new Sailing().Ship);
+            var preview = range.PreviewShot();
+            int pairs = 0, apart = 0;
+            for (uint round = 0; round < 6; round++)
+            {
+                float? prior = null;
+                for (int gun = 0; gun < 2; gun++)
+                {
+                    battery.Guns[gun].Shot = round;
+                    var shot = new GunCycle();
+                    if (!CrewAim.Find(battery,range,sea,gun,0,out var aim,new GunCycle(),preview) ||
+                        !battery.Launch(shot,gun,aim.Angles.x,aim.Angles.y,sea,Vector2.zero) ||
+                        shot.Step(8,preview)!=GunCycle.Impact.Wood || shot.Contact.Index!=0) continue;
+                    float z = shot.Contact.Mark.Point.z;
+                    if (prior.HasValue)
+                    {
+                        pairs++;
+                        if (Mathf.Abs(prior.Value-z)>4) apart++;
+                    }
+                    prior = z;
+                }
+            }
+            Check(pairs>=4 && apart>=4 && range.Timber(0).Cuts.Count==0,"hull coverage and clean forecast");
+            Debug.Log($"PG-Test gunner spread passed: {apart}/{pairs} pairs over four metres apart");
+        }
+
         static void Routes()
         {
             var hull=new HullDamage();
@@ -120,6 +154,7 @@ namespace PirateGame.Shipwright
             var saved = Random.state;
             try
             {
+                CheckAimSpread(range);
                 foreach (string trial in new[] { "bow", "stern", "roll", "canvas", "turn" })
                 {
                     range.Reset();

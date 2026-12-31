@@ -89,7 +89,7 @@ The inspection panel renders the imported hull and fitted meshes. The below-deck
 On foot, press **B** and choose **Crew**. Multiplayer opens the crew panel directly. A vessel can hire two pirates across the whole voyage, in addition to the human players. Select an offer, hire and choose an order. Return to **Hire crew** for the second berth. Use **Aboard** to change orders or dismiss someone. Close with **B** or **Esc**. In solo the ship waits while the panel is open. The co-op server keeps running and any player can manage the shared roster.
 
 - **Damage control** sends the pirate down the stairs to patch hull damage and bail water. Press **H** on foot to try a leak in solo. Co-op practice hits require a server launched with `-repairPreview`.
-- **Fire** chooses a free cannon by travel time, reload and where the brig will be when the hire arrives. [The gunner](crew-gunner.png) turns the barrel, leads moving targets and keeps tracking through reloads. They aim at exposed planking from bow to stern and try intact canvas when the hull is out of reach. Ordinary limits and shot spread still apply.
+- **Fire** chooses a free cannon by travel time, reload and where the brig will be when the hire arrives. [The gunner](crew-gunner.png) turns the barrel, leads moving targets and keeps tracking through reloads. Paired guns start three hull sections apart. Each gun shifts its aim along the planking and varies its height after each shot. The crew can use nearby exposed wood when a wave or a hole blocks the preferred shot. They try intact canvas when the hull is out of reach. Ordinary limits and shot spread still apply.
 - A brief roll out of view keeps the gunner at their post. A sustained better shot can draw them to another gun after reload. If a player takes a gun before the hire arrives, the hire looks for another. Turn broadside if no gun can bear.
 - **Stand by** is the starting order. It releases a station or unfinished patch and sends the hire back on deck. Completed work and shots in flight remain. Idle hands walk their side of the hatch and scan the water. A new assignment takes priority.
 
@@ -153,7 +153,7 @@ Each side has aft, middle and forward sections worth 100 health each. Hits that 
 
 ### Critical cannon hits
 
-Aim square to the hull where the waves meet the planks. A hit within 25 cm above or below the local wave with at least 82% of muzzle speed directed into the hull tears a critical opening. The server uses the contact time and the struck plank's normal. The rule applies to both sides. High and glancing hits keep their usual penetration rules. Section damage is unchanged.
+Aim square to the hull where the waves meet the planks. A hit within 35 cm above or below the local wave with at least 82% of muzzle speed directed into the hull tears a critical opening. The server uses the contact time and the struck plank's normal. The rule applies to both sides. High and glancing hits keep their usual penetration rules. Section damage is unchanged. Patrol guns divide their aim along your hull and shift after firing. Their estimates, the ship’s motion and shot spread can still send a ball into the sea.
 
 A critical breach has three times the usual opening area for the same number of hits. It admits 1.875 L/s at half coverage and 3.75 L/s when submerged, enough to fill an empty 100 L hold in about 27 seconds. A dry breach stays dry. One opening still counts as one repair target. Another shot at that spot can widen the break or knock away boards, without compounding the multiplier.
 
@@ -208,6 +208,8 @@ The server or offline session owns the simulation. Incoming hull shots call `Dec
 ## Practice gunnery
 
 Look for pale torn fibres and a dark rim where a ball struck the enemy hull. They follow the ship through each roll. Broken rails and open bores still leave a clear path for another shot. The original patrol brigs keep extra surface detail on up to 32 cuts per ship. The cut itself lasts until the ship is replaced. The fitted fleet draws the scars directly on the surviving timber.
+
+Run `-solo -crewTest -classicPatrol` to check six paired shots and the crew at work. Use `-solo -broadsideTest` for the twenty patrol passes, rolling order and friendly cover checks.
 
 For live fire, try `-solo -brigTest -criticalTest -mooredDrill -classicPatrol`. The drill aims just over the waves for the first 36 seconds or until the first critical strike. Normal spread still applies. The close-up and gun camera capture that strike when it happens.
 

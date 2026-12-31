@@ -119,11 +119,12 @@ namespace PirateGame.Shipwright
                 Check(hull.Hit(1,2,0,25,y,power,above,1),"registered hit");
                 return hull;
             }
-            var test=Strike(.82f,.25f);
-            var normal=Strike(.81f,.25f);
+            var test=Strike(.82f,.35f);
+            var normal=Strike(.81f,.35f);
             var hole=test.Cuts[0];
-            Check(hole.Critical && !normal.Cuts[0].Critical && !Strike(.96f,.26f).Cuts[0].Critical &&
-                !Strike(.96f,-.26f).Cuts[0].Critical && Strike(.73f,0).Leaks==0,"power and wave limits");
+            Check(hole.Critical && !normal.Cuts[0].Critical && Strike(.82f,-.35f).Cuts[0].Critical &&
+                !Strike(.96f,.36f).Cuts[0].Critical && !Strike(.96f,-.36f).Cuts[0].Critical &&
+                Strike(.73f,0).Leaks==0,"power and wave limits");
             Check(test.Leaks==1 && test.Integrity==normal.Integrity &&
                 !test.Hit(1,2,0,25,y,1,0) && hole.Hits==1,"one critical, no extra structural damage");
             float scale=hole.Radius/normal.Cuts[0].Radius;

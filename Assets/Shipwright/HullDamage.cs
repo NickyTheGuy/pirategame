@@ -14,7 +14,7 @@ namespace PirateGame.Shipwright
         const float PerHole = 1.25f;
         // A strong hit square to the planks, within the narrow band
         // around the actual wave. Scale both radii for three times the area.
-        internal const float CriticalBand = .25f, CriticalPower = .82f;
+        internal const float CriticalBand = .35f, CriticalPower = .82f;
         internal const int CriticalPlanks = 3;
         static readonly float CriticalScale = (float)Math.Sqrt(CriticalPlanks);
         public const float Waterline = -1.4f, WaterlineBand = .35f;

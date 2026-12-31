@@ -5,8 +5,13 @@ namespace PirateGame.Gunnery
 {
     internal static class CrewAim
     {
-        // Start amidships, then search the near face of the hull out to both ends.
-        static readonly int[] Sections = { 3, 2, 4, 1, 5, 6, 0, 7 };
+        // Each pair starts three sections apart. Pick again only
+        // after firing, so walking, tracking and the final forecast agree.
+        static int Preferred(int gun, uint shot)
+        {
+            int lane = (gun % 2) * 3 + gun / 2;
+            return 1 + (lane + (int)(shot % 6)) % 6;
+        }
         static readonly Vector2[] ClothPoints = { new(.35f,.44f), new(.7f,.68f), new(.22f,.84f) };
 
         internal struct Solution
@@ -52,6 +57,9 @@ namespace PirateGame.Gunnery
             var sight = new Sight(battery, gun, sea, delay);
             float start = sight.Start, speed = sight.Speed;
             float reach = battery.CrewRange(gun);
+            uint shot = battery.Guns[gun].Shot;
+            int preferred = Preferred(gun,shot);
+            float height = .82f + .28f * ((gun + (int)(shot % 3)) % 3);
             // All candidates in this search see the same immutable watch and sea.
             if (forecast != null) trial ??= range.PreviewShot();
             for (int i = 0; i < range.Brigs.Length; i++)
@@ -72,13 +80,17 @@ namespace PirateGame.Gunnery
                 var observer = Quaternion.Inverse(pose.rotation) * (sight.Origin - pose.position);
                 float travel = GunCycle.Travel(flight, out float drop);
                 var sections = PatrolRange.Sections(brig);
-                float waterline = (brig.Plan?.water ?? -1.4f)+1.14f;
-                foreach (int index in Sections)
+                float waterline = (brig.Plan?.water ?? -1.4f) + height;
+                // Try the assigned timber first, then fan out to both ends
+                // when the waves, a hole or the gun stops block that shot.
+                for (int step=0; step<2*sections.Length-1; step++)
                 {
+                    int index = preferred + (step%2==0 ? step/2 : -(step+1)/2);
+                    if (index<0 || index>=sections.Length) continue;
                     var section = sections[index];
                     // Turn, elevation and stop penalties can only add to this
                     // cost. A hull hit always outranks a canvas candidate.
-                    float offsetCost = Mathf.Abs(section.x)*.055f;
+                    float offsetCost = Mathf.Abs(index-preferred)*.36f;
                     if (!best.Canvas && distance*.012f + offsetCost > best.Cost+.0001f) continue;
                     // Aim at the facing edge of this waterline section, even end-on.
                     var edge = new Vector2(observer.x, observer.z - section.x).normalized * section.y;
@@ -89,7 +101,7 @@ namespace PirateGame.Gunnery
                     float lift = Mathf.Abs(angles.y - sight.Elevation) / GunCycle.ElevationRate;
                     // Compare time to line up, range and how close the barrel is to its stop.
                     float cost = Mathf.Max(turn, lift) + distance * .012f +
-                        Mathf.Abs(section.x) * .055f + Mathf.Max(0, Mathf.Abs(angles.x) - 20) * .09f;
+                        offsetCost + Mathf.Max(0, Mathf.Abs(angles.x) - 20) * .09f;
                     if (!best.Canvas && cost >= best.Cost) continue;
                     if (forecast != null && !Clear(battery, range, sea, gun, angles, forecast, trial, i, GunCycle.Impact.Wood))
                     {
