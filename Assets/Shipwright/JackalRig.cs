@@ -861,6 +861,7 @@ namespace PirateGame.Shipwright
             torso=new[]{dst["Spine"],dst["Chest"],dst["UpperChest"],dst["Neck"],dst["Head"],
                 dst["RightShoulder"],dst["LeftShoulder"]};
             aimed=new Quaternion[torso.Length];
+            faceBasis=Quaternion.Inverse(torso[4].rotation)*transform.parent.rotation;
             int n=0;
             void Track(string a,string b,string childA=null,string childB=null)
             {
@@ -1108,6 +1109,7 @@ namespace PirateGame.Shipwright
                 // Plant the boots after moving the pelvis. The rack and
                 // muzzle are a stride apart, including during withdrawal.
                 MakeRoomForShot();
+                BraceForRecoil();
                 if(authored && Motion.ServingGun) Motion.PlantBattery();
                 else Gait.Serve(workDeck,workPost,loading);
                 // A rigid staff has two constraints. Obtain both from the

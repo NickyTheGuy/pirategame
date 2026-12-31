@@ -513,7 +513,8 @@ namespace PirateGame.Shipwright
             AtEase((standby || target.Action==TaskAtSea.Ready) && !target.Reaction.Active && !target.Health.Disabled &&
                 flinch==Vector3.zero && target.Aid.Target==0 && target.Lowered==0 && gettingUp<=0 &&
                 (firedAt<=0 || time-firedAt>DeckSession.ReloadTime(weapon)),time,dt,weapon,range,ship,
-                target.Action is TaskAtSea.Walk or TaskAtSea.Aim or TaskAtSea.Kneel or TaskAtSea.Fence or TaskAtSea.Block,
+                target.Action is TaskAtSea.Walk or TaskAtSea.Aim or TaskAtSea.Kneel or TaskAtSea.Fence or TaskAtSea.Block ||
+                role!=Player && target.Reaction.Active && target.Reaction.Cause==CrewReaction.Sound.Cannon,
                 standby);
             float start=target.ActionStart;
             if(HomeDeck && pirate && pirate.Motion && HomeDeck.ActionAboard.Bridged &&
@@ -521,7 +522,8 @@ namespace PirateGame.Shipwright
                 start=StrikeStart(start,time,dt);
             Pose(target.Action,time,dt,target.Reaction,working ? load : default,weapon,firedAt,elevation,start,bladeSpace,flinch,target.Lowered,
                 react ? target.Health : default);
-            if(pirate && !pirate.Motion && !uniform && target.Action is TaskAtSea.Walk or TaskAtSea.Ready && !target.Reaction.Active &&
+            if(pirate && !pirate.Motion && !uniform && target.Action is TaskAtSea.Walk or TaskAtSea.Ready &&
+                (!target.Reaction.Active || pirate.AbsorbingBlast) &&
                 weapon==Item.Empty && flinch==Vector3.zero && gettingUp<=0 && Mathf.Abs(stairs)<.08f)
                 pirate.Gait.Sample(Quaternion.Inverse(forward)*delta,dt,pace,walk,target.Lowered,WornStrap,idlePose);
             return true;
@@ -911,9 +913,12 @@ namespace PirateGame.Shipwright
             Vector3 meleeFlinch=default,float lowered=0,CharacterHealth impact=default)
         {
             Lowered=lowered;
+            bool covering=pirate && role!=Player && pirate.HearCannon(Recruit,action,load,alert,dt,
+                weapon==Item.Empty && !impact.Disabled && !impact.Staggered && gettingUp<=0 && lowered==0);
             if(pirate && pirate.Motion)
             {
-                pirate.Motion.Prepare(action,time,dt,time-actionStart,lowered,impact,alert,meleeFlinch);
+                var reaction=covering && alert.Cause==CrewReaction.Sound.Cannon ? default : alert;
+                pirate.Motion.Prepare(action,time,dt,time-actionStart,lowered,impact,reaction,meleeFlinch);
                 pirate.Motion.SetGun(load);
             }
             if(gettingUp>0) pelvis.Turn(0);
@@ -993,7 +998,8 @@ namespace PirateGame.Shipwright
             float push=load.Drive+heave;
             float aim=gun*load.Elevation/34;
             float age=alert.Duration-alert.Remaining;
-            float flinch=Mathf.SmoothStep(0,1,age/.075f)*Mathf.SmoothStep(0,1,alert.Remaining/(alert.Duration*.52f));
+            float flinch=covering && alert.Cause==CrewReaction.Sound.Cannon ? 0 :
+                Mathf.SmoothStep(0,1,age/.075f)*Mathf.SmoothStep(0,1,alert.Remaining/(alert.Duration*.52f));
             float turn=Mathf.Clamp(Mathf.DeltaAngle(heading,alert.Bearing),-62,62);
             bool timber=alert.Timber;
             bool close=timber && alert.Cause==CrewReaction.Sound.Splinters;

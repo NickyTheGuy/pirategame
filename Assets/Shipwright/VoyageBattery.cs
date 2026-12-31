@@ -204,8 +204,17 @@ namespace PirateGame.Shipwright
                 if((cannon.Time<1.10f || cannon.Time is >5.695f and <6.56f) && mix>.01f)
                 {
                     var middle=(left.aim+right.aim)*.5f;
+                    // Load the planted leg first, then follow the leading
+                    // boot. Keep the pelvis out of the short arc around the wheel.
+                    if(cannon.Time<.23f)
+                    {
+                        var planted=left.side*cannon.Side<0 ? left.aim : right.aim;
+                        float trail=1-Ramp(.045f,.207f,cannon.Time);
+                        middle=Vector3.Lerp(middle,planted,.167f*trail);
+                        middle+=deck.rotation*cannon.PushForward*(.050f*trail);
+                    }
                     var balance=Vector3.ProjectOnPlane(middle-hips.position,up);
-                    var amount=Ramp(0,.055f,cannon.Time)*Ramp(1.10f,.75f,cannon.Time)*Ramp(.02f,.68f,mix);
+                    var amount=Ramp(0,.049f,cannon.Time)*Ramp(1.10f,.75f,cannon.Time)*Ramp(.02f,.68f,mix);
                     // Coming back along the barrel, step out of the lean
                     // before straightening the leg. Keep the pelvis between
                     // the changing footfalls as the rod clears the muzzle.
