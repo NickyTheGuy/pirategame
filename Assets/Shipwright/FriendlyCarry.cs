@@ -21,6 +21,7 @@ namespace PirateGame.Shipwright
         internal bool LostGrip;
         readonly Slot pistol=new(),sword=new(),rifle=new();
         Transform scabbard,holster,sling,keeper;
+        PG.CrewBases1710.PistolSling cases;
         float carry=-1;
         internal bool Reaching => (AtRest || hanging) && carry>0;
         bool hanging;
@@ -144,11 +145,31 @@ namespace PirateGame.Shipwright
             var across=chest.rotation*strapBind;
             var frame=Quaternion.Slerp(root.rotation,across,.73f-.32f*crouch);
             float breath=Mathf.Sin(Time.time*1.84f);
-            // A relaxed port. The lock sits across the lower chest and the
-            // barrel crosses the left shoulder, clear of the raised knee.
-            float clearance=(coat ? .275f : .253f)+(bandolier ? .115f : 0);
-            var front=frame*new Vector3(.152f,-.10f+.196f*crouch+.004f*breath,clearance+.013f*crouch);
-            var low=frame*Quaternion.Euler(-37+17*crouch-1.1f*breath,-80-11*crouch,0);
+            // Keep the lock beside the ribs. When cases are worn, bring
+            // the cuff over their mouths instead of reaching around them.
+            float depth=coat ? .275f : .253f;
+            Vector3 front;
+            Quaternion low;
+            if(bandolier)
+            {
+                if(!cases) cases=root.GetComponent<PG.CrewBases1710.PistolSling>();
+                // The two inward-facing pistols leave a gap for the cuff.
+                // The other cuts carry a case farther out along the ribs.
+                bool pair=cases && cases.Capacity==2;
+                bool broad=cases && cases.Capacity==4;
+                float up=1-crouch;
+                float lift=Mathf.Lerp(broad ? .146f : .121f,broad ? .18f : pair ? .105f : .155f,up);
+                lift+=(pair ? .272f : .30f)*up*crouch+.004f*breath;
+                front=frame*new Vector3(.152f+(pair ? .122f : .088f)*up,lift,
+                    depth+.128f-(pair ? .055f : .048f)*up+.048f*up*crouch);
+                low=frame*Quaternion.Euler(-20-(pair ? 10 : 14)*up-1.1f*breath,
+                    -91+(pair ? 24 : 12)*up,12+(pair ? 4 : -5)*up);
+            }
+            else
+            {
+                front=frame*new Vector3(.152f,-.10f+.196f*crouch+.004f*breath,depth+.013f*crouch);
+                low=frame*Quaternion.Euler(-37+17*crouch-1.1f*breath,-80-11*crouch,0);
+            }
             var back=across*new Vector3(-.181f,-.411f,coat ? -.226f : -.201f);
             var high=across*Quaternion.Euler(-57,90,88);
             float t=Mathf.SmoothStep(0,1,carry);

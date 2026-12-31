@@ -251,8 +251,25 @@ namespace PirateGame.Shipwright
             return transit;
         }
 
+        int braceFrame=-10,windFrame=-10;
+        float braceStock,windSlide;
         internal float PortSupport(float along,Vector3 reach,Vector3 barrel,float span)
         {
+            bool winding=windFrame==serial-1;
+            if((action==TaskAtSea.Circle || winding && action==TaskAtSea.ButtStrike) &&
+                !Observer && model.Kit && reload<=0 && draw>.91f && !contact.Fresh && along>.34f)
+            {
+                // A cross-body wind-up can trap the support elbow
+                // above the wrist. Feed the wood through the palm
+                // and carry that grip into the start of a butt strike.
+                float crowd=Ramp(.325f,.15f,reach.magnitude);
+                float ahead=Ramp(-.025f,.034f,Vector3.Dot(reach,barrel));
+                float offer=Mathf.Clamp(.578f-along,0,.14f);
+                float ease=Ramp(.23f,.025f,StockBlow);
+                windSlide=Mathf.MoveTowards(winding ? windSlide : 0,offer*crowd*ahead*ease,dt*2.18f);
+                if(action==TaskAtSea.Circle || windSlide>0) windFrame=serial;
+                return along+Mathf.Min(offer,windSlide);
+            }
             if(action==TaskAtSea.Recoil && !Observer && model.Kit &&
                 reload<=0 && draw>.91f && !contact.Fresh && along>.34f)
             {
@@ -267,6 +284,12 @@ namespace PirateGame.Shipwright
                 model.Contact.Weight>0) && !Observer && model.Kit &&
                 reload<=0 && draw>.91f && StockBlow<=0;
             if(patrolSample!=serial && !guard) return along;
+            if(guard && !contact.Fresh && braceFrame==serial)
+            {
+                // A visible downswing gives the forward hand time to
+                // shorten its purchase before the blade arrives.
+                along=Mathf.Lerp(along,Mathf.Min(along,.331f),braceStock);
+            }
             // Feed the timber through the support palm. Keep the moving
             // wrist inside the reach sphere even if the shoulder turns
             // across the barrel and the regular grip would snap inward.
@@ -303,7 +326,7 @@ namespace PirateGame.Shipwright
             {
                 // The bind determines the gun and both wrists. Only the
                 // trigger elbow can yield around that fixed reach line.
-                if(reload<=0 && (contact.Defending || Id==24))
+                if(reload<=0 && (contact.Defending || Id is 24 or 26 or 27))
                     boundElbow=serial;
                 return Vector3.zero;
             }
@@ -789,6 +812,11 @@ namespace PirateGame.Shipwright
             return hand-root.position-(lockSample==serial ? lockReturn : Vector3.zero);
         }
 
+        // A rush can cancel a reload with the working hand still above
+        // the lock. Keep the sleeve's roll continuous as the grip changes.
+        internal bool CarrySleeve=>!Observer && model.Kit && reload<=0 &&
+            (uprightSample==serial || Id is 15 or DodgeL or DodgeB or 26 or 27 or 28 or 29 or 31 or FlinchL);
+
         internal float FreeTrigger
         {
             get
@@ -870,10 +898,13 @@ namespace PirateGame.Shipwright
             // raised band. A straight line here cuts through the timber.
             float t=uprightAge;
             float loose=Ramp(.243f,.03f,t);
-            if(loose>0)
+            // With a reversed grip, wait for the muzzle to come down
+            // before rolling the thumb back under the fore-end.
+            float lag=Ramp(-170,-202,uprightRoll)*Ramp(.086f,.154f,t)*Ramp(.26f,.213f,t);
+            if(loose>0 || lag>0)
             {
                 var grip=HandShape.Support;
-                var spin=Quaternion.AngleAxis(uprightRoll*loose,Vector3.forward);
+                var spin=Quaternion.AngleAxis(uprightRoll*loose-49*lag,Vector3.forward);
                 var pin=Vector3.up*.024f;
                 var clasp=pin+spin*(grip.wrist-pin);
                 clasp.z=Mathf.Lerp(uprightGrip,Vector3.Dot(support-gun.position,gun.forward),Ramp(0,.17f,t));

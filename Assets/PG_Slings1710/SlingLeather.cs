@@ -136,7 +136,7 @@ internal sealed class SlingLeather {
     static Vector3 Radial(Vector3 p)=>new(0,p.y-1.285f,p.z);
     static float Angle(Vector3 r)=>Mathf.Atan2(r.y,r.z)*Mathf.Rad2Deg;
 
-    internal Mesh Fit(Mesh original,string male,string female,float fit) {
+    internal Mesh Fit(Mesh original,string male,string female,float fit,bool singleCoat) {
         var frame=chest*original.bindposes[upper];
         var local=frame.inverse;
         var vertices=original.vertices;
@@ -191,6 +191,14 @@ internal sealed class SlingLeather {
             // swing deltas so the rigid mouths stay on the guns in a crouch.
             float sleeve=Ramp(.194f,.254f,basis.z)*(1-strap);
             var d=(Seat(basis)-basis)*sleeve;
+            // On the fitted captain's coat the single sling's chest clasp
+            // catches the support cuff. Lay it lower and closer to the coat
+            // with a short falloff into the strap, clear of the pistol seat.
+            if(singleCoat && fit>0) {
+                var clasp=new Vector3(-.003f,1.392f,.221f);
+                float tuck=fit*Ramp(.034f,.017f,(p+d-clasp).magnitude);
+                p-=new Vector3(0,.005f,.004f)*tuck;
+            }
             vertices[i]=local.MultiplyPoint3x4(p+d);
             sin[i]=(1-strap)*(sin[i]+local.MultiplyVector(new Vector3(0,d.z,-d.y)));
             cos[i]=(1-strap)*(cos[i]+local.MultiplyVector(new Vector3(0,-d.y,-d.z)));

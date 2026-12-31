@@ -176,7 +176,8 @@ public sealed class PistolSling : MonoBehaviour {
                 if(vest!=null)surface.Add(garments[vest],f);
                 if(coat!=null)surface.Add(garments[coat],f);
                 if(apron=="Pitch-Apron")surface.Add(garments[apron],f);
-                fitted=new Cut {key=key,leather=surface.Fit(patterns[Capacity],fits[tier],fits[tier+3],f)};
+                bool singleCoat=Capacity==1 && coat=="Captains-Coat";
+                fitted=new Cut {key=key,leather=surface.Fit(patterns[Capacity],fits[tier],fits[tier+3],f,singleCoat)};
             } else cuts.Remove(fitted);
             cuts.Add(fitted);
             fitted.users++;

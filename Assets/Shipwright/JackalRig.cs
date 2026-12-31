@@ -325,7 +325,7 @@ namespace PirateGame.Shipwright
                 var roll=action.form!=Grasp.None ? Quaternion.AngleAxis(-.12f*twist,lower)*aligned :
                     watchFrame ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
                     Quaternion.AngleAxis(-.27f*twist,lower)*aligned;
-                if(cycle>0 || strike>0)
+                if(cycle>0 || strike>0 || watch && watchFrame && watch.CarrySleeve)
                 {
                     // Transport the previous sleeve around the changing axis
                     // before sharing the new pronation with the wrist. At the

@@ -437,6 +437,36 @@ namespace PirateGame.Shipwright
             elbowAtFrame=Time.frameCount;
         }
 
+        int cantFrame=-5;
+        float cant;
+        Quaternion uncant;
+        // Give the wrist room on a high or cross-body guard by turning
+        // the lock with the palms. Pivot around the line to the bayonet
+        // so a held blade stays at the same point on the fore-end.
+        Quaternion EaseWrist(Quaternion pose,Vector3 origin,Vector3 toPoint)
+        {
+            if(Observer || !model.Kit || reload>0 || draw<.91f || StockBlow>0 ||
+                uprightSample>=serial-1 || action is not (TaskAtSea.Block or TaskAtSea.Fence) ||
+                toPoint.sqrMagnitude<.25f) return pose;
+            var grip=HandShape.Musket;
+            var reach=origin+pose*grip.wrist-map["RightUpperArm"].position;
+            var palm=pose*grip.turn*Vector3.up;
+            float span=reach.magnitude;
+            // Subtract the bend available at the elbow. Centred grips
+            // and downward strokes keep their original presentation.
+            float excess=Vector3.Angle(palm,reach)-Mathf.Acos(Mathf.Clamp01(span/.475f))*Mathf.Rad2Deg;
+            float pressure=Ramp(39,72,excess);
+            float cross=Ramp(.24f,.55f,Vector3.Dot(-root.right,toPoint.normalized));
+            float target=23*pressure*cross*(action==TaskAtSea.Fence ? 1 : Ramp(.43f,.365f,span));
+            float prior=cantFrame==Time.frameCount-1 ? cant : 0;
+            cant=Mathf.MoveTowards(prior,target,dt*311);
+            if(cant<.001f) return pose;
+            cantFrame=Time.frameCount;
+            var roll=Quaternion.AngleAxis(cant,toPoint);
+            uncant=Quaternion.Inverse(roll);
+            return roll*pose;
+        }
+
         internal void RecordGrip()
         {
             if(steelAt!=Time.frameCount || !previousSteel || !root.parent) return;
@@ -445,7 +475,8 @@ namespace PirateGame.Shipwright
             // fit when leaving a reload or drawing up into a guard.
             var inv=Quaternion.Inverse(root.parent.rotation);
             lastPosition=inv*(previousSteel.position-root.position);
-            lastTurn=inv*previousSteel.rotation;
+            // Keep the extra roll out of the next blade approach.
+            lastTurn=inv*(cantFrame==Time.frameCount ? uncant*previousSteel.rotation : previousSteel.rotation);
             if(reload>0 && RifleGrip)
             {
                 var hand=map["RightHand"];
@@ -626,6 +657,11 @@ namespace PirateGame.Shipwright
             if(weight<=threat) return;
             var side=Vector3.Cross(source.up,line);
             var at=root.position+root.up*1.346f-line*.418f;
+            if(stroke==TaskAtSea.Chop && model.Kit && RifleGrip && action==TaskAtSea.Block)
+            {
+                braceFrame=serial;
+                braceStock=weight*Ramp(.139f,.036f,until);
+            }
             if(stroke==TaskAtSea.Slash && opponent.Pilot && opponent.Pilot.Posing)
             {
                 float bind=Mathf.Clamp(Vector3.Dot(source.forward,across)-.396f,.916f,1.224f);
@@ -1183,6 +1219,18 @@ namespace PirateGame.Shipwright
                 var priorPoint=root.position+deck*lastPosition;
                 float speed=attack ? 1275 : task==TaskAtSea.Guard ? 932 : rifle ? 517 : draw<1 ? 914 : 682;
                 float pace=attack ? 4.9f : task==TaskAtSea.Guard ? 4.72f : rifle ? 2.85f : draw<1 ? 5.31f : 3.55f;
+                // On an interrupted reload the heel is still down by the
+                // boots. Lift the lock past the knee before turning the
+                // point forward, giving both elbows time to fold in.
+                if(rifle && !attack && !pinned && uprightSample==serial-1 && uprightAge<.285f)
+                {
+                    float height=Vector3.Dot(priorPoint-root.position,root.up);
+                    float low=Ramp(.94f,.49f,height);
+                    speed=Mathf.Lerp(speed,462,low);
+                    pace=Mathf.Lerp(pace,4.12f,low);
+                    float side=Vector3.Dot(point-root.position,root.right);
+                    point+=root.right*(low*Ramp(.355f,.55f,height)*Mathf.Clamp(.192f-side,0,.092f));
+                }
                 // After freeing the cheek, bring the point up first. A
                 // lateral turn at sight height sweeps the neighbouring file.
                 if(rifle && task==TaskAtSea.Rise && inReady<.166f && !pinned)
@@ -1391,7 +1439,8 @@ namespace PirateGame.Shipwright
             checkedTurn=inv*delta*root.rotation;
             // Turn an inside backcut over the musket instead of driving
             // the far end into the guard's face. Ease off after the bind.
-            if(guardLine && task==TaskAtSea.Backcut && !rifle)
+            bool backcut=guardLine && task==TaskAtSea.Backcut && !rifle;
+            if(backcut)
             {
                 var blade=delta*line;
                 var baseAt=point+delta*(a-start);
@@ -1405,8 +1454,11 @@ namespace PirateGame.Shipwright
                 point=pivot+glance*(point-pivot);
                 delta=glance*delta;
             }
-            else if(checkedShift.sqrMagnitude<.00000001f && Mathf.Abs(delta.w)>.9999999f) return false;
-            grip.SetPositionAndRotation(point,delta*turn);
+            var fitted=delta*turn;
+            if(rifle && combat) fitted=EaseWrist(fitted,point,delta*(b-start));
+            if(checkedShift.sqrMagnitude<.00000001f && Mathf.Abs(delta.w)>.9999999f &&
+                cantFrame!=Time.frameCount && !backcut) return false;
+            grip.SetPositionAndRotation(point,fitted);
             return true;
         }
     }
