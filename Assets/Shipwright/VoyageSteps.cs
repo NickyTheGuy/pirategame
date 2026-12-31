@@ -84,6 +84,12 @@ namespace PirateGame.Shipwright
                 (Mathf.Abs(feet.y-line)>.002f || feet.z>=1.55f && feet.z<=2.94f ||
                  Mathf.Abs(feet.z-previousFeet.z)>Mathf.Max(.002f,.22f*Mathf.Abs(feet.x-previousFeet.x)) ||
                  ladder && moving);
+            // A loaded carrier can turn across the hold while still
+            // inside the stair footprint. Release the tread when the
+            // rendered hips reach deck level and travel becomes lateral.
+            if(ladder && Id is 65 or CarryChest && feet.y<DeckLayout.Hold+.003f &&
+                feet.z<1.50f && Mathf.Abs(feet.x-previousFeet.x)>1.5f*Mathf.Abs(feet.z-previousFeet.z))
+                ladder=false;
             ReadFlight(feet);
             // Raise the musket before the opening, then bring it back
             // to port under the low ceiling. On the return, swing it up

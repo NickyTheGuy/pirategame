@@ -1037,6 +1037,7 @@ namespace PirateGame.Shipwright
                 CheckMusketPose();
                 return;
             }
+            if(free && !gun && handsUp<0) Gear.ClearRecoveringArm(sleeves[0].upper,sleeves[0].fore,sleeves[0].hand);
             EaseLoadingHand();
             LiftCollar(sleeves[0],torso[5]);
             LiftCollar(sleeves[1],torso[6]);

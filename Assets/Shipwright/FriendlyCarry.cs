@@ -143,6 +143,21 @@ namespace PirateGame.Shipwright
             piece.SetPositionAndRotation(point,turn);
         }
 
+        // As he finds his feet, let the free forearm arc around the
+        // pistol butt. The fingers and elbow follow the shoulder.
+        internal void ClearRecoveringArm(Transform upper,Transform elbow,Transform wrist)
+        {
+            if(rollWeight<=0 || rollWeight>=.65f || !pistol.prop || Reaching) return;
+            var cap=holster.TransformPoint(0,-.050f,-.042f);
+            var along=wrist.position-elbow.position;
+            var t=Mathf.Clamp01(Vector3.Dot(cap-elbow.position,along)/Mathf.Max(.001f,along.sqrMagnitude));
+            float gap=Vector3.Distance(cap,elbow.position+t*along);
+            float brush=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.098f,.058f,gap));
+            if(brush<=0) return;
+            float ease=Mathf.Min(Mathf.InverseLerp(.65f,.50f,rollWeight),Mathf.InverseLerp(0,.10f,rollWeight));
+            upper.rotation=Quaternion.AngleAxis(3.5f*brush*ease,root.forward)*upper.rotation;
+        }
+
         // Keep the sword behind the thigh when the knee comes up. The pistol
         // rides on the opposite hip, clear of the lowest bandolier case.
         internal void FitBelt(bool coat,float crouch,float station=0)
@@ -172,14 +187,14 @@ namespace PirateGame.Shipwright
                 {
                     float height=Vector3.Dot(point-root.position,root.up);
                     float down=Ease(.79f,.28f,up.y)*Ease(.58f,.30f,height);
-                    rollWeight=Mathf.Max(down,rollWeight-Time.deltaTime*.52f);
+                    rollWeight=Mathf.Max(down,rollWeight-Time.deltaTime*.41f);
                     if(rollWeight>0)
                     {
                         float pinned=Ease(-.55f,-.90f,up.x);
                         float upright=Ease(.58f,.82f,height);
                         float swing=Mathf.Lerp(1-Ease(.10f,.53f,up.z),1,pinned);
                         float rising=Ease(.32f,.66f,up.y)*Ease(.93f,.62f,up.z);
-                        float weight=Ease(.06f,.33f,rollWeight)*Mathf.Max(swing,rising);
+                        float weight=Ease(0,.40f,rollWeight)*Mathf.Max(swing,rising);
                         float pitch=Mathf.Lerp(Mathf.Lerp(18,6,upright),28,pinned);
                         float yaw=Mathf.Lerp(16,8,Mathf.Max(upright,pinned));
                         turn*=Quaternion.Euler(pitch*weight,yaw*weight,0);
