@@ -279,7 +279,9 @@ namespace PirateGame
                     Photo("Grip",feet+new Vector3(1.12f,1.61f,2.2f),feet+new Vector3(.52f,1.26f,0),43);
                     view.Capture("FromDeck");
                     var sentry=guns.WatchModel(3,hands.Length-3);
-                    Verify(sentry.MusketGap<.015f && sentry.TriggerGap<.002f,"grip while aiming");
+                    float gap=ReadyMusketGap(sentry);
+                    Debug.Log($"Rifle aim grip {gap*1000:F2} mm, trigger {sentry.TriggerGap*1000:F2} mm");
+                    Verify(gap<.015f && sentry.TriggerGap<.002f,"grip while aiming");
                 }
                 // A client can receive the opening volley and a later shot in
                 // one snapshot. Roster order does not tell us who fired first.

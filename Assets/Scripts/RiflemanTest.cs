@@ -208,6 +208,20 @@ namespace PirateGame
             Debug.Log($"Raise study passed, grip {worst*1000:F1} mm, estimated clearance {closest*1000:F1} mm");
         }
 
+        // Ready and Aim can keep the last pose as the entire ship rolls.
+        // Measure the rendered wrists in the current stock frame. The
+        // support hand slides between the lock and its normal firing grip.
+        static float ReadyMusketGap(PirateModel model)
+        {
+            var stock=model.Musket;
+            if(!model.MusketDrawn || !model.Kit.Held) return float.PositiveInfinity;
+            var support=model.Wardrobe.PalmAt(false);
+            var at=HandShape.Support.wrist;
+            at.z=Mathf.Clamp(stock.InverseTransformPoint(support).z,.145f,at.z);
+            float foreEnd=Vector3.Distance(support,stock.TransformPoint(at));
+            return Mathf.Max(model.TriggerGap,foreEnd);
+        }
+
         IEnumerator RiflemanTest()
         {
             helmTest=true;
@@ -231,9 +245,12 @@ namespace PirateGame
                 {
                     var hand=Range.Watch[ship][i];
                     var model=guns.WatchModel(ship,i);
-                    bool drawn=!hand.Health.Dead && hand.InHand(Range.Brigs[ship].Boarded)==Item.Musket;
+                    // A cannon knockdown stows the weapon while the sailor
+                    // is alive. A brief stock stagger keeps it in hand.
+                    bool ready=!hand.Health.Dead && (!hand.Health.Disabled || hand.Health.Staggered);
+                    bool drawn=ready && hand.InHand(Range.Brigs[ship].Boarded)==Item.Musket;
                     Verify(model.MusketDrawn==drawn,$"weapon visibility {ship}/{i}");
-                    if(drawn) worst=Mathf.Max(worst,model.MusketGap);
+                    if(drawn) worst=Mathf.Max(worst,ReadyMusketGap(model));
                 }
             }
             void Photo(int ship,string name,Vector3 from,Vector3 to,float angle)
