@@ -118,7 +118,7 @@ namespace PirateGame.Shipwright
         // A fallen sailor can roll onto the belt. Pivot at the hanger
         // instead of driving the tip of the sheath through the deck.
         // The actor's floor follows the ship, even on the lower deck.
-        void SetLeather(Transform piece,Vector3 point,Quaternion turn,float reach,float radius)
+        void SetLeather(Transform piece,Vector3 point,Quaternion turn,float reach,float radius,float pressure=0)
         {
             var up=root.up;
             float height=Vector3.Dot(point-root.position,up);
@@ -139,6 +139,22 @@ namespace PirateGame.Shipwright
                     float pitch=Mathf.Asin(limit)-Mathf.Asin(Mathf.Max(-1,slope));
                     turn=Quaternion.AngleAxis(pitch*Mathf.Rad2Deg,hinge)*turn;
                 }
+            }
+            // On the loaded hip the contact moves from the flintlock
+            // to the leather band, then to the butt. Project those
+            // supports and the longest muzzle onto the deck normal.
+            if(pressure>0)
+            {
+                var n=Quaternion.Inverse(turn)*up;
+                float side=Mathf.Abs(n.x);
+                float hammer=.036f*side-.121f*n.y-.072f*n.z;
+                float band=.038f*side-.066f*n.y-.206f*n.z;
+                float butt=.032f+.046f*n.y+.036f*n.z;
+                float muzzle=.015f*side-.066f*n.y+.025f*Mathf.Abs(n.y)-.432f*n.z;
+                float support=Mathf.Max(Mathf.Max(hammer,band),Mathf.Max(butt,muzzle));
+                // Limit the stretch of the hanger as the hip rises.
+                float settle=.008f+WeaponKit.PistolScale*support-height;
+                point+=up*(Mathf.Max(-.020f,settle)*pressure);
             }
             piece.SetPositionAndRotation(point,turn);
         }
@@ -183,6 +199,7 @@ namespace PirateGame.Shipwright
                 // A downed sailor rolls over the holster. Sweep the muzzle
                 // behind the thigh while pinned. Let the leather settle
                 // after the first steps back onto the feet.
+                float pressure=0;
                 if(pistol.prop && !coat && station==0)
                 {
                     float height=Vector3.Dot(point-root.position,root.up);
@@ -197,11 +214,17 @@ namespace PirateGame.Shipwright
                         float weight=Ease(0,.40f,rollWeight)*Mathf.Max(swing,rising);
                         float pitch=Mathf.Lerp(Mathf.Lerp(18,6,upright),28,pinned);
                         float yaw=Mathf.Lerp(16,8,Mathf.Max(upright,pinned));
-                        turn*=Quaternion.Euler(pitch*weight,yaw*weight,0);
+                        // Let the leather slide aft and roll onto its side
+                        // while the right hip is pressed against the deck.
+                        pressure=down*Ease(.26f,.20f,height)*Ease(-.12f,-.60f,up.x);
+                        point-=belt*Vector3.forward*(.020f*pressure);
+                        turn*=Quaternion.Euler(Mathf.Lerp(pitch*weight,31,pressure),
+                            Mathf.Lerp(yaw*weight,24,pressure),-15*(1+up.z)*pressure);
                     }
                 }
                 else rollWeight=0;
-                SetLeather(holster,point,turn,.45f*WeaponKit.PistolScale,.115f*WeaponKit.PistolScale);
+                float radius=Mathf.Lerp(.115f,.035f,pressure);
+                SetLeather(holster,point,turn,.45f*WeaponKit.PistolScale,radius*WeaponKit.PistolScale,pressure);
                 if(pistol.prop) pistol.prop.transform.SetPositionAndRotation(holster.position,holster.rotation);
             }
             if(Blade || Kit.BladeDrawn)

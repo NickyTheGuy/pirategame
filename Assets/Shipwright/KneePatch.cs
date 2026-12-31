@@ -74,49 +74,61 @@ namespace PirateGame.Shipwright
                     p.z=(coal ? 606 : 624)+114*(v-.5f);
                     uv[k]=Vector2.Lerp(Vector2.Lerp(bottomLeft,bottomRight,u),Vector2.Lerp(topLeft,topRight,u),v);
                     bool rim=x==0 || x==Columns-1 || y==0 || y==Rows-1;
-                    gap=coal ? (rim ? 4.4f : 7.5f) : (rim ? 2.2f : 6.5f);
+                    gap=coal ? (rim ? 2.6f : 7.5f) : (rim ? 2.2f : 6.5f);
                 }
                 else
                 {
                     p.x=123+.90f*(p.x-123);
                     p.z=(coal ? 606 : 624)+.96f*(p.z-606);
-                    gap=6.1f-.88f*(p.y+front);
+                    // Set the coal thread through the leather itself.
+                    gap=(coal ? -2.35f : 6.1f)-.88f*(p.y+front);
                 }
 
                 // Project along the front axis onto the outermost cloth
                 // triangle and inherit its skin influences and second fit.
-                int hit=-1;
-                float depth=float.PositiveInfinity;
-                Vector3 bary=default;
-                foreach(int i in candidates)
+                float depth;
+                Vector3Int face;
+                Vector3 bary;
+                if(coal && !panel)
                 {
-                    var a=pos[index[i]]*Millimetres;
-                    var b=pos[index[i+1]]*Millimetres-a;
-                    var c=pos[index[i+2]]*Millimetres-a;
-                    var d=p-a;
-                    float det=b.x*c.z-b.z*c.x;
-                    if(Mathf.Abs(det)<1e-5f)continue;
-                    float v=(d.x*c.z-d.z*c.x)/det,w=(d.z*b.x-d.x*b.z)/det;
-                    if(v<0 || w<0 || v+w>1)continue;
-                    float y=a.y+v*b.y+w*c.y;
-                    if(y>=depth)continue;
-                    hit=i;depth=y;bary=new Vector3(1-v-w,v,w);
+                    // The leather spans several cloth folds. Thread must follow
+                    // its three supporting corners even when the shin turns.
+                    depth=LeatherDepth(p,out face,out bary);
                 }
-                if(hit<0)return;
-                // On the gathered coal cloth sew through the repair itself.
-                // The folds underneath can be several millimetres deeper.
-                p.y=coal && !panel ? LeatherDepth(p)+1.35f+.88f*(p.y+front) : depth-gap;
+                else
+                {
+                    int hit=-1;
+                    depth=float.PositiveInfinity;
+                    bary=default;
+                    foreach(int i in candidates)
+                    {
+                        var a=pos[index[i]]*Millimetres;
+                        var b=pos[index[i+1]]*Millimetres-a;
+                        var c=pos[index[i+2]]*Millimetres-a;
+                        var d=p-a;
+                        float det=b.x*c.z-b.z*c.x;
+                        if(Mathf.Abs(det)<1e-5f)continue;
+                        float v=(d.x*c.z-d.z*c.x)/det,w=(d.z*b.x-d.x*b.z)/det;
+                        if(v<0 || w<0 || v+w>1)continue;
+                        float y=a.y+v*b.y+w*c.y;
+                        if(y>=depth)continue;
+                        hit=i;depth=y;bary=new Vector3(1-v-w,v,w);
+                    }
+                    if(hit<0)return;
+                    face=new Vector3Int(index[hit],index[hit+1],index[hit+2]);
+                }
+                p.y=depth-gap;
                 pos[k]=p/Millimetres;
                 Array.Clear(blend,0,blend.Length);
                 fit[k]=dn[k]=dt[k]=Vector3.zero;
                 if(panel){normal[k]=Vector3.zero;tangent[k]=Vector4.zero;}
                 for(int j=0;j<3;j++)
                 {
-                    int n=index[hit+j];
+                    int n=face[j];
                     float f=bary[j];
                     fit[k]+=fit[n]*f;dn[k]+=dn[n]*f;dt[k]+=dt[n]*f;
                     if(panel){normal[k]+=normal[n]*f;tangent[k]+=tangent[n]*f;}
-                    var skin=weights[n];
+                    var skin=fitted[n];
                     blend[skin.boneIndex0]+=skin.weight0*f; blend[skin.boneIndex1]+=skin.weight1*f;
                     blend[skin.boneIndex2]+=skin.weight2*f; blend[skin.boneIndex3]+=skin.weight3*f;
                 }
@@ -140,14 +152,20 @@ namespace PirateGame.Shipwright
             if(!coal)SoftenSeat(pos,index,weights,blend);
             else
             {
-                // Press the eleven peaks directly beneath the leather.
-                // Leave the surrounding folds, shin and other leg alone.
+                // Press the gathers under the repair. The folds at the shin
+                // and outside seam roll inward during a deep bend. Feather
+                // the pressure a few millimetres past the edge on those sides.
                 for(int i=0;i<count;i++)
                 {
                     if(i>=leather && i<end)continue;
                     var p=pos[i]*Millimetres;
-                    if(p.y>=-35 || Mathf.Abs(p.x-123)>=44.5f || Mathf.Abs(p.z-606)>=57)continue;
-                    pos[i].y+=Mathf.Clamp(LeatherDepth(p)+3.5f-p.y,0,8)/Millimetres;
+                    if(p.y>=-35 || p.x<=78.5f || p.x>=173 || p.z<=547 || p.z>=669)continue;
+                    float shin=Mathf.InverseLerp(580,554,p.z);
+                    float pressure=Mathf.Min(Mathf.InverseLerp(547,549,p.z),Mathf.InverseLerp(669,663,p.z));
+                    pressure=Mathf.Min(pressure,Mathf.InverseLerp(173,169.5f,p.x));
+                    float inset=5+1.5f*shin+2*Mathf.Max(0,p.x-167.5f);
+                    float depth=LeatherDepth(p,out _,out _);
+                    pos[i].y+=pressure*Mathf.Clamp(depth+inset-p.y,0,10.5f+1.5f*shin)/Millimetres;
                 }
             }
             mesh.ClearBlendShapes();
@@ -158,15 +176,16 @@ namespace PirateGame.Shipwright
 
             // Interpolate the two triangles of the same grid cell, using
             // the diagonal along which we joined the leather above.
-            float LeatherDepth(Vector3 p)
+            float LeatherDepth(Vector3 p,out Vector3Int face,out Vector3 bary)
             {
                 float u=Mathf.InverseLerp(78.5f,167.5f,p.x)*(Columns-1);
                 float v=Mathf.InverseLerp(549,663,p.z)*(Rows-1);
                 int x=Mathf.Min((int)u,Columns-2),y=Mathf.Min((int)v,Rows-2);
                 u-=x;v-=y;
                 int k=leather+y*Columns+x;
-                return Millimetres*((1-Mathf.Max(u,v))*pos[k].y+Mathf.Min(u,v)*pos[k+Columns+1].y+
-                    Mathf.Max(0,u-v)*pos[k+1].y+Mathf.Max(0,v-u)*pos[k+Columns].y);
+                face=new Vector3Int(k,k+Columns+1,k+(u>=v ? 1 : Columns));
+                bary=new Vector3(1-Mathf.Max(u,v),Mathf.Min(u,v),Mathf.Abs(u-v));
+                return Millimetres*(bary.x*pos[face.x].y+bary.y*pos[face.y].y+bary.z*pos[face.z].y);
             }
         }
 

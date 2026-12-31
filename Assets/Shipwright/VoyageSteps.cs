@@ -2,6 +2,15 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
+    internal sealed partial class PirateModel
+    {
+        // Arriving crew can still be in their running clip while the
+        // presentation root rounds the heel of a ready gun.
+        internal bool ShipGunner=>role==JackalGunner;
+        internal Gunnery.GunLoading ReadyPost=>onStation && previousLoad.Pirate &&
+            previousLoad.Time>=Gunnery.GunCycle.Reload ? previousLoad : default;
+    }
+
     internal sealed partial class VoyageMotion
     {
         Pose deck,received;
@@ -319,7 +328,7 @@ namespace PirateGame.Shipwright
         {
             internal readonly Transform ankle,knee,thigh;
             internal readonly float side;
-            internal Vector3 anchor;
+            internal Vector3 anchor,lastPlane,pivotPlane,brakeAxis;
             internal Quaternion planted;
             internal Vector3 aim,turnTarget;
             internal Quaternion turn;
@@ -333,7 +342,7 @@ namespace PirateGame.Shipwright
             // Preserve the authored bend plane and both bone lengths. Do not
             // stretch a calf to maintain a stale anchor after a discontinuity.
             internal float Fit(Vector3 goal,Quaternion attitude,Vector3 ahead,bool steady=false)
-                => FitLeg(ankle,goal,attitude,ahead,steady);
+                => FitLeg(ankle,goal,attitude,brakeAxis==default ? ahead : brakeAxis,steady);
 
             internal static float FitLeg(Transform ankle,Vector3 goal,Quaternion attitude,Vector3 ahead,bool steady=false)
             {
@@ -675,6 +684,86 @@ namespace PirateGame.Shipwright
             down=!airborne && p>=.752f && (foot<=.341f || lead && settle>.982f);
         }
 
+        // Catch the approach to a ready gun in the deck frame. Save the
+        // actual boots and bend directions before the stride changes, then
+        // keep the lower boot under load until the other takes the weight.
+        Foot catchFoot;
+        Vector3 lastRoot,lastHip,runIn,incoming,travelIn;
+        Pose stopBoot,swingBoot,stationMark;
+        bool fixedMark,insideStep;
+        float brakingAge;
+        int readySide;
+
+        bool CatchPost(int side,float scale)
+        {
+            bool start=side!=0 && side!=readySide;
+            readySide=side;
+            if(side==0 || fresh || footSample!=serial-1 || support!=0 || nearSpan || ladder || airborne)
+                catchFoot=null;
+            else if(start && speed>1.35f && (lastRoot-previousFeet).sqrMagnitude<.22f*.22f)
+            {
+                float Low(Foot leg)=>Clearance(leg,leg.last.position-lastRoot,leg.last.rotation,scale,Vector3.up);
+                catchFoot=Low(left)<Low(right) ? left : right;
+                if(Low(catchFoot)>.093f) catchFoot=null;
+                else
+                {
+                    runIn=lastHip;
+                    insideStep=catchFoot.side*side<0;
+                    left.pivotPlane=left.lastPlane;
+                    right.pivotPlane=right.lastPlane;
+                    travelIn=incoming; fixedMark=false;
+                    stopBoot=catchFoot.last;
+                    swingBoot=(catchFoot==left ? right : left).last;
+                    brakingAge=0;
+                }
+            }
+            if(catchFoot==null) return false;
+            brakingAge+=dt;
+            if(brakingAge>=.263f) catchFoot=null;
+            return catchFoot!=null;
+        }
+
+        void ReachPost(Foot leg,BatteryStance stance,Vector3 up,float scale,
+            ref Vector3 target,ref Quaternion turn,ref bool down)
+        {
+            stance.Aim(leg,up,scale,ref target,ref turn,ref down);
+            bool pivot=leg==catchFoot;
+            var begin=(pivot ? stopBoot : swingBoot).GetTransformedBy(deck);
+            var ready=begin.position;
+            var face=begin.rotation;
+            float height=Clearance(leg,ready-root.position,face,scale,up);
+            if(pivot)
+            {
+                var toward=Vector3.ProjectOnPlane(deck.position+deck.rotation*runIn-ready,up);
+                ready+=Vector3.ClampMagnitude(toward,.041f)*Ramp(0,.016f,brakingAge);
+                face=Quaternion.Slerp(face,turn,.12f*Ramp(0,.016f,brakingAge));
+                height=Mathf.Lerp(height,.0015f,Ramp(0,.016f,brakingAge));
+            }
+            // Use the same deck mark the normal stance would have claimed.
+            // Smoothing of the post can continue during the second step.
+            if(pivot && gunBlend>=.999f)
+            {
+                if(!fixedMark)
+                {
+                    var inv=Quaternion.Inverse(deck.rotation);
+                    stationMark=new Pose(inv*(target-deck.position),inv*turn);
+                    fixedMark=true;
+                }
+                var stop=stationMark.GetTransformedBy(deck);
+                target=stop.position;
+                turn=stop.rotation;
+            }
+            // Roll from the leading foot to the free one, then gather
+            // the lead. Both arcs end at the existing battery stance.
+            float u=pivot ? Ramp(.114f,.248f,brakingAge) : Ramp(0,.114f,brakingAge);
+            float arc=4*u*(1-u);
+            target=Vector3.Lerp(ready,target,u);
+            turn=Quaternion.Slerp(face,turn,u);
+            float high=Mathf.Lerp(height,.0015f,u)+arc*(pivot ? .079f : .042f);
+            target+=up*(high-Clearance(leg,target-root.position,turn,scale,up));
+            down=u>=1 || pivot && u<=0 && brakingAge>=.016f;
+        }
+
         float sink;
         void CorrectFeet()
         {
@@ -716,6 +805,11 @@ namespace PirateGame.Shipwright
             // three upper-body clips never unplants the supporting leg.
             gunBlend=atGun ? Mathf.Max(gunBlend,Ramp(0,.88f,mix)) : 0;
             var gunPose=atGun ? GunStance : default;
+            // The animation can still be running or stepping backwards
+            // while the simulated gunner has already reached the post.
+            var arrival=model.ReadyPost;
+            bool braking=model.ShipGunner && CatchPost(arrival.Side,scale);
+            var stanceAtPost=braking ? new BatteryStance(root,deck,hips,model.GunStation,arrival,1) : default;
             if(id==58 && steering && workStamp==serial)
             {
                 // Ease off the lean required by the last spoke while the
@@ -741,6 +835,7 @@ namespace PirateGame.Shipwright
             }
             void Target(Foot leg,int flag)
             {
+                leg.brakeAxis=default;
                 var boot=leg.ankle;
                 var target=boot.position;
                 var turn=boot.rotation;
@@ -871,9 +966,11 @@ namespace PirateGame.Shipwright
                         turn=old.rotation;
                     }
                 }
+                if(braking)
+                    ReachPost(leg,stanceAtPost,up,scale,ref target,ref turn,ref down);
                 bool handoff=id is 2 or 3 or 4 or 5 && leg.finish>0 && landingAge<=leg.start;
                 bool treating=id==69 && (previous&flag)!=0;
-                if(!atGun && mix<.8f && !handoff && !treating || flight || toss>.0001f) down=false;
+                if(!braking && !atGun && mix<.8f && !handoff && !treating || flight || toss>.0001f) down=false;
                 if(stairs && !onFlight && !onLadder && support==0 && !flight)
                 {
                     var local=Quaternion.Inverse(deck.rotation)*(target-deck.position);
@@ -917,7 +1014,7 @@ namespace PirateGame.Shipwright
                     // deck-relative speed comes down for the next plant.
                     bool travelling=id is 2 or 3 or 4 or 5 or 6 or 7 or SideL or 8 or 9 or Retreat ||
                         atGun && gunBlend<.999f || id is 65 or CarryChest && !restingLoad;
-                    if(!down && (previous&flag)==0 && travelling &&
+                    if(!braking && !down && (previous&flag)==0 && travelling &&
                         footSample==serial-1 && support==0 && dt>.0001f)
                     {
                         var movement=target-deck.position-deck.rotation*leg.last.position;
@@ -964,7 +1061,7 @@ namespace PirateGame.Shipwright
                 bool toeOff=(id is 2 or 3 or 4 or 5 or 6 or 7 or SideL or 8 or 9 or Retreat || leavingBucket || catching && !flight) &&
                     Clearance(leg,target-floorAt,turn,scale,up)<.014f;
                 float release=loadRelease ? .032f : .019f;
-                if(!down && (previous&flag)!=0 && (loadRelease || toeOff) &&
+                if(!braking && !down && (previous&flag)!=0 && (loadRelease || toeOff) &&
                     landingAge>=leg.finish && footSample==serial-1 && !nearSpan && support==0 &&
                     (target-deck.position-deck.rotation*leg.last.position).sqrMagnitude>release*release)
                 {
@@ -982,6 +1079,23 @@ namespace PirateGame.Shipwright
             Target(right,2);
 
             if(atGun) gunPose.Balance(left,right,up,mix);
+            if(braking)
+            {
+                var carry=deck.position+deck.rotation*(runIn+travelIn*(.012f*Ramp(0,.028f,brakingAge)));
+                if(insideStep)
+                {
+                    // With the inside boot down the body turns away from the
+                    // bore. Carry the shoulder round the breech as the free
+                    // foot passes instead of snapping back towards the post.
+                    carry+=deck.rotation*(travelIn*(.034f*Ramp(.039f,.129f,brakingAge))
+                        -arrival.PushForward*(.102f*Ramp(.009f,.077f,brakingAge)));
+                }
+                var blend=insideStep ? Ramp(.092f,.247f,brakingAge) : Ramp(.044f,.233f,brakingAge);
+                hips.position=Vector3.Lerp(carry,hips.position,blend);
+                float bend=insideStep ? .040f*Ramp(0,.061f,brakingAge)*Ramp(.133f,.063f,brakingAge) :
+                    .053f*Ramp(0,.087f,brakingAge)*Ramp(.204f,.134f,brakingAge);
+                hips.position-=up*bend;
+            }
             // Choose one height for the pelvis before solving either knee.
             // Lowering partway through a swing lets a foot reach the deck
             // without a sudden drop at the instant the sole takes weight.
@@ -1010,7 +1124,11 @@ namespace PirateGame.Shipwright
             void Place(Foot leg,int flag)
             {
                 if((leg.aim-leg.ankle.position).sqrMagnitude<=1e-10f && (Plants&flag)==0) return;
-                float gap=leg.Fit(leg.aim,leg.turn,atGun ? gunPose.StepDirection(leg) : root.forward+leg.side*.17f*root.right,atGun);
+                if(braking && brakingAge<.117f)
+                    leg.brakeAxis=Vector3.Slerp(deck.rotation*leg.pivotPlane,stanceAtPost.StepDirection(leg).normalized,
+                        Ramp(0,.117f,brakingAge));
+                float gap=leg.Fit(leg.aim,leg.turn,braking ? stanceAtPost.StepDirection(leg) :
+                    atGun ? gunPose.StepDirection(leg) : root.forward+leg.side*.17f*root.right,atGun || braking);
                 Stretch=Mathf.Max(Stretch,gap);
                 if((Plants&flag)!=0) Drift=Mathf.Max(Drift,(leg.ankle.position-leg.aim).magnitude);
             }
@@ -1022,6 +1140,16 @@ namespace PirateGame.Shipwright
                 Pose Capture(Transform boot)=>new Pose(inverse*(boot.position-deck.position),inverse*boot.rotation);
                 left.last=Capture(left.ankle);
                 right.last=Capture(right.ankle);
+                if(model.ShipGunner)
+                {
+                    incoming=dt>.0001f ? Vector3.ClampMagnitude(Vector3.ProjectOnPlane((previousFeet-lastRoot)/dt,Vector3.up),4.5f) : default;
+                    lastRoot=previousFeet;
+                    lastHip=inverse*(hips.position-deck.position);
+                    Vector3 Plane(Foot leg)=>inverse*Vector3.ProjectOnPlane(leg.knee.position-leg.thigh.position,
+                        leg.ankle.position-leg.thigh.position).normalized;
+                    left.lastPlane=Plane(left);
+                    right.lastPlane=Plane(right);
+                }
                 footSample=serial;
             }
         }
