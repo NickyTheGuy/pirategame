@@ -25,7 +25,7 @@ namespace PirateGame.Shipwright
         float carry=-1;
         internal bool Reaching => (AtRest || hanging) && carry>0;
         bool hanging;
-        float stair;
+        float stair,rollWeight;
         float caseClearance;
         internal Vector3 SupportElbow=>new(-.36f-caseClearance*1.32f,-1,-.93f);
         internal float Unslung=>Mathf.Lerp(carry,Mathf.Min(carry,.525f),liftSupport ? Mathf.Min(1,stair*2.66f) : stair);
@@ -95,6 +95,7 @@ namespace PirateGame.Shipwright
                 stair=0;
                 lowering=0;
             }
+            if(kit.Pistol!=Kit.Pistol) rollWeight=0;
             Kit=kit;
             pistol.Fit(kit.Pistol,root,WeaponKit.PistolScale*scale);
             Blade=sword.Fit(kit.Cutlass,root,scale);
@@ -158,12 +159,33 @@ namespace PirateGame.Shipwright
                 // Pivot clear of the thigh once the right hip rolls off
                 // the deck. Give the muzzle room as the torso comes up.
                 var up=Quaternion.Inverse(belt)*root.up;
+                float Ease(float a,float b,float value)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,value));
                 if(up.z>.10f && up.x>-.38f)
                 {
-                    float Ease(float a,float b,float value)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,value));
                     float lift=Ease(.10f,.53f,up.z)*Ease(-.38f,-.08f,up.x);
                     turn*=Quaternion.Euler(0,lift*(21+14*Ease(.15f,.50f,up.y)),0);
                 }
+                // A downed sailor rolls over the holster. Sweep the muzzle
+                // behind the thigh while pinned. Let the leather settle
+                // after the first steps back onto the feet.
+                if(pistol.prop && !coat && station==0)
+                {
+                    float height=Vector3.Dot(point-root.position,root.up);
+                    float down=Ease(.79f,.28f,up.y)*Ease(.58f,.30f,height);
+                    rollWeight=Mathf.Max(down,rollWeight-Time.deltaTime*.52f);
+                    if(rollWeight>0)
+                    {
+                        float pinned=Ease(-.55f,-.90f,up.x);
+                        float upright=Ease(.58f,.82f,height);
+                        float swing=Mathf.Lerp(1-Ease(.10f,.53f,up.z),1,pinned);
+                        float rising=Ease(.32f,.66f,up.y)*Ease(.93f,.62f,up.z);
+                        float weight=Ease(.06f,.33f,rollWeight)*Mathf.Max(swing,rising);
+                        float pitch=Mathf.Lerp(Mathf.Lerp(18,6,upright),28,pinned);
+                        float yaw=Mathf.Lerp(16,8,Mathf.Max(upright,pinned));
+                        turn*=Quaternion.Euler(pitch*weight,yaw*weight,0);
+                    }
+                }
+                else rollWeight=0;
                 SetLeather(holster,point,turn,.45f*WeaponKit.PistolScale,.115f*WeaponKit.PistolScale);
                 if(pistol.prop) pistol.prop.transform.SetPositionAndRotation(holster.position,holster.rotation);
             }
@@ -306,6 +328,9 @@ namespace PirateGame.Shipwright
                 if(liftSupport)
                 {
                     float space=below ? Mathf.InverseLerp(.36f,.235f,v) : 1;
+                    // Clear the pistol butt sideways under the hatch.
+                    // Pushing the stock forward would drive the tip into the lip.
+                    if(below) point+=root.right*(.039f*4*v);
                     point+=root.TransformDirection(-.02f,below ? 0 : .067f,.105f)*(4*v*space);
                 }
                 point=Vector3.Lerp(point,ready,v)+(root.right*.047f-root.forward*under)*(4*v*(1-v));
@@ -349,7 +374,7 @@ namespace PirateGame.Shipwright
             if(!right) hand.wrist+=Stock.forward*(.146f*caseClearance*(lowering>0 ? CarryWeight : 1));
             if(!right && liftSupport && stair>0)
             {
-                float loose=Mathf.InverseLerp(.962f,.823f,Unslung);
+                float loose=Mathf.InverseLerp(.999f,.876f,Unslung);
                 hand.wrist+=root.TransformDirection(-.168f,0,-.122f)*Mathf.SmoothStep(0,1,loose);
             }
             if(lowering>0)

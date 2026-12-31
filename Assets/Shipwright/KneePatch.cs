@@ -4,44 +4,48 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
-    // The 02U slops have a rigid repair spanning the right knee. Its four
+    // The slops and coal breeches have a rigid knee repair. Its four
     // corners follow the bend, leaving the leather inside the leg and the
     // separate stitches in mid-air. Fit the same repair to the trouser
     // surface once on the shared, inactive copy. No per-frame mesh writes.
     internal static class KneePatch
     {
-        // Original FBX islands in the single indexed cloth submesh.
-        const int Leather=3544, Thread=3630, End=4050, FirstFace=5000;
         const int Columns=6, Rows=7;
         const float Millimetres=100000f; // mesh coordinates before the FBX's 100x transform
 
         internal static void Fit(Mesh mesh,BoneWeight[] weights,string partName)
         {
-            if(partName!="Striped-Slops" || mesh.vertexCount!=5210 || mesh.subMeshCount!=1 ||
+            bool coal=partName=="Coal-Breeches";
+            if((!coal && partName!="Striped-Slops") || mesh.vertexCount!=(coal ? 4136 : 5210) || mesh.subMeshCount!=1 ||
                 mesh.blendShapeCount!=1 || mesh.GetBlendShapeIndex("FemaleFit")!=0 ||
                 mesh.GetBlendShapeFrameCount(0)!=1)return;
 
+            // Each 02U repair has an 86-vertex leather panel and 14
+            // stitches at a different offset in its own cloth atlas.
+            int leather=coal ? 2867 : 3544, firstFace=coal ? 4415 : 5000;
+            int thread=leather+86, end=thread+420;
+            float front=coal ? 109 : 131;
             var index=mesh.triangles;
             var pos=mesh.vertices;
             var uv=mesh.uv;
             var normal=mesh.normals;
             var tangent=mesh.tangents;
             int count=pos.Length;
-            if(index.Length!=6484*3 || uv.Length!=count || tangent.Length!=count || normal.Length!=count)return;
+            if(index.Length!=(coal ? 5668 : 6484)*3 || uv.Length!=count || tangent.Length!=count || normal.Length!=count)return;
             // Fail closed on a reordered import. Only the isolated panel and
             // its fourteen stitches may reference this range.
             var candidates=new List<int>();
             for(int i=0;i<index.Length;i+=3)
             {
-                bool patch=i>=FirstFace*3 && i<(FirstFace+60)*3;
+                bool patch=i>=firstFace*3 && i<(firstFace+60)*3;
                 for(int j=i;j<i+3;j++)
                 {
                     int k=index[j];
-                    if((k>=Leather && k<Thread)!=patch)return;
-                    if(k>=Thread && k<End && (pos[k].y>-.0013f || pos[k].z<.0055f || pos[k].z>.0066f))return;
+                    if((k>=leather && k<thread)!=patch)return;
+                    if(k>=thread && k<end && (pos[k].y*Millimetres>1-front || pos[k].z<.0055f || pos[k].z>.0066f))return;
                 }
                 int a=index[i],b=index[i+1],c=index[i+2];
-                if(a>=Leather && a<End || pos[a].y>=0 || pos[b].y>=0 || pos[c].y>=0)continue;
+                if(a>=leather && a<end || pos[a].y>=0 || pos[b].y>=0 || pos[c].y>=0)continue;
                 if(Mathf.Max(pos[a].x,Mathf.Max(pos[b].x,pos[c].x))<.0007f ||
                    Mathf.Min(pos[a].x,Mathf.Min(pos[b].x,pos[c].x))>.0018f)continue;
                 candidates.Add(i);
@@ -49,33 +53,34 @@ namespace PirateGame.Shipwright
 
             // Replace the 60 faces of the bevelled slab with 30 flexible
             // quads in the same atlas region. The edges sit down on the cloth.
-            var bottomLeft=uv[3555];var bottomRight=uv[3557];
-            var topLeft=uv[3559];var topRight=uv[3561];
+            var bottomLeft=uv[leather+11];var bottomRight=uv[leather+13];
+            var topLeft=uv[leather+15];var topRight=uv[leather+17];
             var fit=new Vector3[count];var dn=new Vector3[count];var dt=new Vector3[count];
             mesh.GetBlendShapeFrameVertices(0,0,fit,dn,dt);
             float strength=mesh.GetBlendShapeFrameWeight(0,0);
             var blend=new float[mesh.bindposeCount];
             var fitted=(BoneWeight[])weights.Clone();
-            for(int k=Leather;k<End;k++)
+            for(int k=leather;k<end;k++)
             {
-                bool panel=k<Thread;
+                bool panel=k<thread;
                 var p=pos[k]*Millimetres;
                 float gap;
                 if(panel)
                 {
-                    if(k>=Leather+Columns*Rows)continue;
-                    int x=(k-Leather)%Columns,y=(k-Leather)/Columns;
+                    if(k>=leather+Columns*Rows)continue;
+                    int x=(k-leather)%Columns,y=(k-leather)/Columns;
                     float u=x/(Columns-1f),v=y/(Rows-1f);
                     p.x=123+89*(u-.5f);
-                    p.z=624+114*(v-.5f);
+                    p.z=(coal ? 606 : 624)+114*(v-.5f);
                     uv[k]=Vector2.Lerp(Vector2.Lerp(bottomLeft,bottomRight,u),Vector2.Lerp(topLeft,topRight,u),v);
-                    gap=x==0 || x==Columns-1 || y==0 || y==Rows-1 ? 2.2f : 6.5f;
+                    bool rim=x==0 || x==Columns-1 || y==0 || y==Rows-1;
+                    gap=coal ? (rim ? 4.4f : 7.5f) : (rim ? 2.2f : 6.5f);
                 }
                 else
                 {
                     p.x=123+.90f*(p.x-123);
-                    p.z=624+.96f*(p.z-606);
-                    gap=6.1f-.88f*(p.y+131);
+                    p.z=(coal ? 606 : 624)+.96f*(p.z-606);
+                    gap=6.1f-.88f*(p.y+front);
                 }
 
                 // Project along the front axis onto the outermost cloth
@@ -98,7 +103,9 @@ namespace PirateGame.Shipwright
                     hit=i;depth=y;bary=new Vector3(1-v-w,v,w);
                 }
                 if(hit<0)return;
-                p.y=depth-gap;
+                // On the gathered coal cloth sew through the repair itself.
+                // The folds underneath can be several millimetres deeper.
+                p.y=coal && !panel ? LeatherDepth(p)+1.35f+.88f*(p.y+front) : depth-gap;
                 pos[k]=p/Millimetres;
                 Array.Clear(blend,0,blend.Length);
                 fit[k]=dn[k]=dt[k]=Vector3.zero;
@@ -121,20 +128,46 @@ namespace PirateGame.Shipwright
                 }
                 fitted[k]=Strongest(blend);
             }
-            int next=FirstFace*3;
+            int next=firstFace*3;
             for(int row=0;row<Rows-1;row++)
             for(int col=0;col<Columns-1;col++)
             {
-                int a=Leather+row*Columns+col;
+                int a=leather+row*Columns+col;
                 index[next++]=a;index[next++]=a+Columns+1;index[next++]=a+Columns;
                 index[next++]=a;index[next++]=a+1;index[next++]=a+Columns+1;
             }
             Array.Copy(fitted,weights,count);
-            SoftenSeat(pos,index,weights,blend);
+            if(!coal)SoftenSeat(pos,index,weights,blend);
+            else
+            {
+                // Press the eleven peaks directly beneath the leather.
+                // Leave the surrounding folds, shin and other leg alone.
+                for(int i=0;i<count;i++)
+                {
+                    if(i>=leather && i<end)continue;
+                    var p=pos[i]*Millimetres;
+                    if(p.y>=-35 || Mathf.Abs(p.x-123)>=44.5f || Mathf.Abs(p.z-606)>=57)continue;
+                    pos[i].y+=Mathf.Clamp(LeatherDepth(p)+3.5f-p.y,0,8)/Millimetres;
+                }
+            }
             mesh.ClearBlendShapes();
             mesh.vertices=pos;mesh.uv=uv;mesh.normals=normal;mesh.tangents=tangent;
             mesh.triangles=index;
             mesh.AddBlendShapeFrame("FemaleFit",strength,fit,dn,dt);
+            if(!coal)PG.CrewBases1710.TrouserFold.Add(mesh,pos,index,weights);
+
+            // Interpolate the two triangles of the same grid cell, using
+            // the diagonal along which we joined the leather above.
+            float LeatherDepth(Vector3 p)
+            {
+                float u=Mathf.InverseLerp(78.5f,167.5f,p.x)*(Columns-1);
+                float v=Mathf.InverseLerp(549,663,p.z)*(Rows-1);
+                int x=Mathf.Min((int)u,Columns-2),y=Mathf.Min((int)v,Rows-2);
+                u-=x;v-=y;
+                int k=leather+y*Columns+x;
+                return Millimetres*((1-Mathf.Max(u,v))*pos[k].y+Mathf.Min(u,v)*pos[k+Columns+1].y+
+                    Mathf.Max(0,u-v)*pos[k+1].y+Mathf.Max(0,v-u)*pos[k+Columns].y);
+            }
         }
 
         // The back of the slops jumps from almost no pelvis influence to

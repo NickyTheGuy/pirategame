@@ -139,9 +139,15 @@ namespace PirateGame.Shipwright
         float SoleGap(Foot leg,Vector3 point,Quaternion turn,float scale)
         {
             float Heel(Vector3 v)=>WoodGap(point+turn*v*scale);
-            float heel=Heel(new Vector3(-leg.side*.0041817f,-.0007258f,-.101995f));
-            float toe=Heel(new Vector3(leg.side*.0125461f,.1868862f,-.0295318f));
-            return Mathf.Min(Heel(sole),Mathf.Min(heel,toe));
+            // Check the ends of the welt on either side of the hinge.
+            float gap=Heel(sole);
+            foreach(var mark in shoeEdge)
+            {
+                var pointOnShoe=mark;
+                pointOnShoe.x*=-leg.side;
+                gap=Mathf.Min(gap,Heel(pointOnShoe));
+            }
+            return gap;
         }
 
         void OnTimber(Foot leg,float scale,ref Vector3 point,ref Quaternion turn,ref bool down)

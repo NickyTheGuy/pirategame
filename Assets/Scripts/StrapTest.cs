@@ -94,7 +94,7 @@ namespace PirateGame
 
         IEnumerator StrapTest()
         {
-            float until=Time.realtimeSinceStartup+60;
+            float until=Time.realtimeSinceStartup+75;
             while((Bag==null || !CrewReady || Hands.Roster.Count!=2 || (!solo && crew.Count<2)) &&
                 Time.realtimeSinceStartup<until) yield return null;
             Verify(Bag!=null && Bag.KeyCount==9 && Hands.Roster.Count==2,"strap drill ready");
@@ -139,9 +139,9 @@ namespace PirateGame
                         if(owner)
                         {
                             Equip(key);
-                            yield return new WaitForSecondsRealtime(1.65f);
+                            yield return new WaitForSecondsRealtime(2.25f);
                             Equip(key);
-                            yield return new WaitForSecondsRealtime(1.35f);
+                            yield return new WaitForSecondsRealtime(2.25f);
                             continue;
                         }
                         var mate=crew[hire.Owner];
@@ -151,15 +151,33 @@ namespace PirateGame
                             int mask=(1<<(3+2*capacity))-8;
                             ushort expected=(ushort)((Bag.Stowed(drawn ? key : -1)&mask)|capacity);
                             while(mate.Strap!=expected && Time.realtimeSinceStartup<until) yield return null;
-                            yield return new WaitForSecondsRealtime(.24f);
                             Verify(mate.Strap==expected,"replicated seat "+key+" drawn "+drawn);
                             if(view)
                             {
                                 var rig=mate.Figure.Rig;
+                                var bodyAtSeat=rig.Wardrobe;
+                                // A replicated slot changes before the hand reaches it.
+                                // Check the rendered destination, including the musket
+                                // transfer, before the next command from the other peer.
+                                var rendered=new WaitForEndOfFrame();
+                                float changed=Time.realtimeSinceStartup,started=Time.time;
+                                bool Arrived() => !bodyAtSeat.MovingPistol && (drawn ||
+                                    bodyAtSeat.Gear.CarryWeight>=.999f && bodyAtSeat.Gear.Unslung>=.999f);
+                                do { yield return rendered; }
+                                while(mate.Strap==expected && Time.time-started<1.5f &&
+                                    Time.realtimeSinceStartup-changed<2 && (rig.WornStrap!=expected || !Arrived()));
+                                Verify(mate.Strap==expected && Arrived(),
+                                    $"remote pistol transition {key} drawn={drawn} seat={mate.Strap}/{expected} "+
+                                    $"motion={Time.time-started:F3} real={Time.realtimeSinceStartup-changed:F3} "+
+                                    $"moving={bodyAtSeat.MovingPistol} carry={bodyAtSeat.Gear.CarryWeight:F3} "+
+                                    $"stock={bodyAtSeat.Gear.Unslung:F3}");
+                                Debug.Log($"PG-Test peer transition {capacity}/{key} drawn={drawn} "+
+                                    $"elapsed={Time.realtimeSinceStartup-changed:F3} carry={bodyAtSeat.Gear.CarryWeight:F3}");
                                 Verify(rig.WornStrap==expected && (mate.Display!=null && mate.Display.Visible)==drawn,
                                     "remote hand and sling "+key);
                                 Verify(rig.Wardrobe.Joined(true)==drawn && rig.Wardrobe.Gear.AtRest!=drawn,
-                                    "draw pistol or return both hands to musket "+key);
+                                    $"draw pistol or return both hands to musket {key} drawn={drawn} "+
+                                    $"joined={rig.Wardrobe.Joined(true)} rest={rig.Wardrobe.Gear.AtRest}");
                                 CheckVisibleStrap(rig,expected);
                                 var root=rig.Root;
                                 string label=(drawn?"DrawnFromHarness":"BackInHarness")+(key==8?"":capacity+"-Key"+Inventory.KeyLabel(key));
@@ -231,6 +249,9 @@ namespace PirateGame
                 for(int pass=0;pass<3;pass++)
                 {
                     bool draw=pass==1;
+                    // Match the live display. Set the loadout and pose before
+                    // LateUpdate, then inspect the rendered blade at frame end.
+                    if(slot==Inventory.Melee) yield return null;
                     actor.Rig.Dress(15,0,fit.Look(draw ? slot : -1,draw),0);
                     actor.Rig.MovePlayer(Vector3.forward*.025f,false);
                     hand.Draw(draw ? kind : Item.Empty,false,0,0,0,Sea,false);
@@ -248,16 +269,39 @@ namespace PirateGame
                         var blade=active[0].transform;
                         float end=Time.time+1.4f;
                         Verify(rig.Motion.DrawingSteel,"scabbard transition "+kind);
-                        while(rig.Motion.DrawingSteel && Time.time<end)
+                        // MovePlayer stores the pose interval. SeatEdge uses the
+                        // interval of the frame it solves. Calling MovePlayer at
+                        // frame end mixed two intervals on a slow/fast pair.
+                        // Keep ordinary timing for the issue blade and exercise
+                        // two uneven cadences on the other finishes in solo.
+                        float savedInterval=Time.captureDeltaTime;
+                        int steps=0;
+                        float peak=0;
+                        try
                         {
-                            var last=blade.position;
-                            actor.Rig.MovePlayer(Vector3.zero,false);
-                            hand.Draw(draw ? kind : Item.Empty,false,0,0,0,Sea,false);
-                            yield return frame;
-                            Verify(blade && blade.gameObject.activeInHierarchy &&
-                                Vector3.Distance(last,blade.position)<.045f+7.8f*Time.deltaTime,
-                                "continuous scabbard path "+kind);
+                            while(rig.Motion.DrawingSteel && Time.time<end)
+                            {
+                                var last=blade.position;
+                                steps++;
+                                if(kind==Item.FineCutlass)
+                                    Time.captureDeltaTime=steps%2==0 ? 1f/15 : 1f/120;
+                                else if(kind==Item.OfficerCutlass)
+                                    Time.captureDeltaTime=steps%4==0 ? .097f : 1f/90;
+                                yield return null;
+                                float interval=Time.deltaTime;
+                                actor.Rig.MovePlayer(Vector3.zero,false);
+                                hand.Draw(draw ? kind : Item.Empty,false,0,0,0,Sea,false);
+                                yield return frame;
+                                Verify(blade && blade.gameObject.activeInHierarchy,"visible blade "+kind);
+                                float travel=Vector3.Distance(last,blade.position);
+                                float limit=.045f+7.8f*interval;
+                                peak=Mathf.Max(peak,travel/limit);
+                                Verify(travel<limit,$"continuous scabbard path {kind} draw={draw} step={steps} "+
+                                    $"travel={travel:F4} limit={limit:F4} dt={interval:F5} frame={Time.deltaTime:F5}");
+                            }
                         }
+                        finally { Time.captureDeltaTime=savedInterval; }
+                        Debug.Log($"PG-Test scabbard {kind} draw={draw} steps={steps} peak={peak:F3}");
                         float gap=Vector3.Distance(rig.Gear.Sheath.position,blade.position);
                         Verify(!rig.Motion.DrawingSteel && (draw ? gap>.35f : gap<.001f),
                             "settled cutlass "+kind+" gap "+gap);
