@@ -41,14 +41,16 @@ namespace PirateGame.Shipwright
             var elbow=fore.position;
             var lower=hand.position-elbow;
             float a=Vector3.Distance(elbow,start),b=lower.magnitude;
-            var upright=edge.rotation*Quaternion.Euler(90,0,0);
+            var rest=Quaternion.Euler(90,0,0);
+            var upright=edge.rotation*rest;
             var actual=hand.rotation*Quaternion.Inverse(basis);
             var normal=Quaternion.FromToRotation(actual*Vector3.up,edge.forward)*actual*Vector3.forward;
             float twist=Vector3.SignedAngle(upright*Vector3.forward,normal,edge.forward);
             twist=arm.side*Mathf.Clamp(arm.side*twist,-79,75);
             float dt=Time.deltaTime;
             if(follow) twist=Mathf.MoveTowards(prior.twist,twist,dt*(drawing ? 1480 : 613-220*action.pressure));
-            var hold=Quaternion.AngleAxis(twist,edge.forward)*upright;
+            var socket=Quaternion.AngleAxis(twist,Vector3.forward)*rest;
+            var hold=edge.rotation*socket;
             var turn=hold*basis;
             var palm=turn*Vector3.up;
             var wrist=edge.position+hold*offset;
@@ -133,6 +135,11 @@ namespace PirateGame.Shipwright
                 sheath.SetPositionAndRotation(Vector3.Lerp(sheath.position,belt,leather),rotate*sheath.rotation);
             }
             edge.SetPositionAndRotation(centre,fit*edge.rotation);
+            // The blade and the closed hand just pivoted together. Keep the
+            // contact in hilt space through drawing, parries and recovery.
+            var grip=edge.rotation*socket;
+            arm.target=arm.hold.wrist=edge.position+grip*offset;
+            arm.hold.turn=grip*basis;
         }
 
         static Vector3 SlideEdge(Vector3 line,Vector3 blade,float length,float mark)
