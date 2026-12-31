@@ -449,7 +449,7 @@ namespace PirateGame.Shipwright
                 // Keep the lining on the forearm when the palm turns over.
                 // Limit cloth twist without limiting the wrist or its fingers.
                 var roll=action.form!=Grasp.None ? Quaternion.AngleAxis(-.12f*twist,lower)*aligned :
-                    patrol ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
+                    patrol && lead ? Quaternion.AngleAxis(.61f*twist,lower)*neutral :
                     Quaternion.AngleAxis(-.27f*twist,lower)*aligned;
                 if(cycle>0 || strike>0 || watch && patrol && watch.CarrySleeve)
                 {
@@ -1035,12 +1035,27 @@ namespace PirateGame.Shipwright
             if(working) WorkTool();
             if(workDeck)
             {
+                float brace=Mathf.Max(loading.Grip,loading.Push);
                 if(!authored) Gait.Serve(loading);
+                else if(brace>0)
+                {
+                    // The staff rests in the chocks now. Follow the deck
+                    // pose at contact, easing back to the clip on release.
+                    foreach(var arm in sleeves) arm.lead=false;
+                    for(int i=0;i<torso.Length;i++) aimed[i]=torso[i].localRotation;
+                    Gait.RestoreTorso(true);
+                    var crouch=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
+                    hips.localPosition=Vector3.Lerp(hips.localPosition,crouch,brace);
+                    ref readonly var spine=ref joints[1];
+                    spine.to.rotation=spine.from.rotation*spine.offset;
+                    for(int i=0;i<torso.Length;i++)
+                        torso[i].localRotation=Quaternion.Slerp(aimed[i],torso[i].localRotation,brace);
+                }
                 // A rigid staff has two constraints. Obtain both from the
                 // same pose before either elbow or wrist is solved.
                 var ramRight=WorkGun(1);
                 var ramLeft=WorkGun(-1);
-                if(authored && (ramRight!=Vector3.zero || ramLeft!=Vector3.zero)) CounterReach();
+                if(authored && brace==0 && (ramRight!=Vector3.zero || ramLeft!=Vector3.zero)) CounterReach();
                 if(ramRight!=Vector3.zero) { sleeves[0].Join(ramRight); FreeArm(true); }
                 if(ramLeft!=Vector3.zero) { sleeves[1].Join(ramLeft); FreeArm(false); }
                 workDeck=null;
@@ -1139,14 +1154,12 @@ namespace PirateGame.Shipwright
             var up=workDeck.up;
             // Approach from above with an open palm, roll both thumbs inward
             // and let the leading fingers stay under the shot until it seats.
-            var facing=Quaternion.LookRotation(arm.tool ? forward-up*(.38f+.16f*loading.Drive)
-                : Vector3.ProjectOnPlane(forward-up*.32f,along),along);
+            var facing=Quaternion.LookRotation(Vector3.ProjectOnPlane(forward-up*.32f,along),along);
             var point=workDeck.TransformPoint(loading.Handle(sign));
             float open=1-Mathf.InverseLerp(GunLoading.OpenHand,100,loading.Fingers(sign));
             point+=up*(.055f*open+.085f*(1-weight));
-            var grip=HandHold.Wrapped(point,facing,right,arm.tool ? HandShape.Staff : HandShape.Load);
-            if(arm.tool && cup<.1f) SteerGrip(right,ref grip,47*(1-open));
-            if(!arm.tool && weight>0 && cup<1) arm.RollOnShaft(ref grip,point,along,-up);
+            var grip=HandHold.Wrapped(point,facing,right,HandShape.Load);
+            if(weight>0 && cup<1) arm.RollOnShaft(ref grip,point,along,-up);
             grip.open=Mathf.Lerp(arm.tool ? 0 : .093f,.82f,open);
             if(cup>0)
             {
@@ -1167,27 +1180,13 @@ namespace PirateGame.Shipwright
             {
                 var face=Quaternion.LookRotation(workDeck.rotation*loading.PushForward,up);
                 var cheek=workDeck.TransformPoint(loading.Cheek(sign));
-                var palm=face;
+                var run=workDeck.rotation*loading.PushForward;
+                var palm=Quaternion.LookRotation(run+up*(lead ? .43f : .98f),cheek-arm.upper.position);
                 if(arm.tool)
                 {
-                    // Press the heel of the hand into the riser. The fingers
-                    // lie across the timber, below the elbow of the low arm.
-                    var normal=face*Vector3.forward;
-                    cheek-=normal*.0023f;
                     // Preserve the spread thumb and pressure fingers of
                     // this heave, including the mirror on the other cheek.
-                    grip.authored=Ramp(6.56f,6.78f)-Ramp(7.83f,7.96f);
-                    var across=Vector3.ProjectOnPlane(cheek-arm.upper.position,normal);
-                    var fingers=across-(face*Vector3.right)*(.145f*sign);
-                    // The low hand faces the aft truck. Roll the fingers
-                    // down along the wood, inboard of the iron tyre. Leave
-                    // the centre of the palm on the same cheek.
-                    if(lead)
-                    {
-                        float roll=27+11*Ramp(7.653f,7.778f);
-                        fingers=Quaternion.AngleAxis(roll*sign,normal)*fingers;
-                    }
-                    if(fingers.sqrMagnitude>.001f) palm=Quaternion.LookRotation(normal,fingers);
+                    grip.authored=loading.Push;
                 }
                 var rotation=palm*Quaternion.Inverse(arm.palmFrame);
                 var wrist=cheek-rotation*arm.pad;
@@ -1218,14 +1217,15 @@ namespace PirateGame.Shipwright
             if(lead && loading.Push>0)
                 pole+=Vector3.Cross(up,workDeck.rotation*loading.PushForward)
                     *(.84f*loading.Side*loading.Push);
+            var fingers=grip.turn*arm.palmFrame*Vector3.up;
+            var straight=grip.wrist-fingers*Vector3.Distance(arm.hand.position,arm.fore.position);
+            var bend=straight-arm.upper.position;
+            pole=Vector3.Lerp(pole.normalized,bend.normalized,weight*(1-cup)*(1-loading.Push));
             if(!arm.tool)
             {
-                var fingers=grip.turn*arm.palmFrame*Vector3.up;
-                var straight=grip.wrist-fingers*Vector3.Distance(arm.hand.position,arm.fore.position);
-                var bend=straight-arm.upper.position;
                 float engaged=Mathf.Clamp01(weight+guard+loading.Push);
                 float free=lead ? 1-Ramp(2.73f,3.01f) : 0;
-                arm.Join(Vector3.Lerp(pole.normalized,bend.normalized,weight*(1-cup)*(1-loading.Push)),engaged,
+                arm.Join(pole,engaged,
                     relaxed:engaged*(1-loading.Push)*(1-weight+free*weight));
                 FreeArm(right);
                 return default;

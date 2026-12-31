@@ -19,11 +19,10 @@ namespace PirateGame.Shipwright
         internal bool BladeDrawn => blade && blade.gameObject.activeInHierarchy;
         internal bool GunDrawn => DeckGun && DeckGun.gameObject.activeInHierarchy;
         internal float WatchGap => Mathf.Max(pirate.ContactError(true),pirate.ContactError(false));
-        // The issued musket uses the fitted trigger hand. Its older prefab
-        // wrist marker sits 5.8 mm away even when the hand is fully seated.
+        // Both issued weapons use fitted grips. The prefab's older markers
+        // differ by 5.8 mm for a musket and 7.3 mm for a pistol.
         internal float TriggerGap => Vector3.Distance(pirate.PalmAt(true),
-            musket ? stock.TransformPoint(HandShape.Musket.wrist) :
-            uniform.Held.transform.Find("Wrist_R").position);
+            stock.TransformPoint((musket ? HandShape.Musket : HandShape.Pistol).wrist));
 
         void FitWatch(PatrolRange.WatchRole duty,int shipTier,string fleet)
         {

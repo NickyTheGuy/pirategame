@@ -112,6 +112,11 @@ namespace PirateGame.Shipwright
                 var g=guns[i];
                 var home=posts[g.hand].at;
                 home.x=g.side*Mathf.Abs(home.x);
+                // Leave an outboard lane to the forward pair beside the hatch.
+                if(key=="B4" && g.hand==12) home.x=g.side*.98f;
+                // The last quarterdeck gunner passes forward of this station
+                // on the way back to starboard. Keep the turn clear.
+                if(key=="B6" && g.hand==30 && g.side>0) home.z-=.32f;
                 if(g.bow) home=new Vector3(g.at.x,0,g.at.z-1.87f);
                 working[i]=home;
                 for(int k=0;k<=80;k++)
@@ -139,6 +144,8 @@ namespace PirateGame.Shipwright
         {
             bool Clear(Vector3 at)
             {
+                // Keep the crossing just aft of the quarterdeck furniture open.
+                if(key=="B6" && at.y>0 && at.x<0 && at.z is >-11.68f and <-10.12f) return false;
                 foreach(var g in guns)
                 {
                     if(g.bow || Mathf.Abs(at.y-g.at.y+.79f*g.scale)>.5f) continue;

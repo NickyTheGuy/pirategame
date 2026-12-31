@@ -695,6 +695,7 @@ namespace PirateGame
             var upright=handPivot.rotation*Quaternion.Inverse(Upright(right));
             work.LoadAt(handPivot.TransformPoint(toolCentre),upright,right,reachTool,releaseTool,packet,rod);
             work.pinch=pinchTool;
+            if(!sailor.Wardrobe.Motion) return;
             SeatLock(ref work,right,phase);
             // Clear the spent paper before the fingers close on the rod.
             if(right && !firstPerson && phase>.48f && phase<.5065f)

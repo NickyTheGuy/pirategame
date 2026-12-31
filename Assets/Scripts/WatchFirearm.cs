@@ -113,7 +113,7 @@ namespace PirateGame
             {
                 ref var work=ref (usingRight ? ref right : ref left);
                 HoldLoadingTool(ref work,usingRight,phase);
-                if(usingRight && phase>.865f && phase<.924f)
+                if(sailor.Wardrobe.Motion && usingRight && phase>.865f && phase<.924f)
                 {
                     // Feed the shorter issued rod through the palm a
                     // little earlier. Clear the socket with the little

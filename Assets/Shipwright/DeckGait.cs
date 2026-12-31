@@ -367,15 +367,15 @@ namespace PirateGame.Shipwright
             int lane=load.Side;
             float drive=load.Drive;
             float travel=load.Recoil;
-            float clear=Ramp(3.48f,4.015f,t)-Ramp(5.98f,6.45f,t);
+            float clear=Ramp(Gunnery.GunLoading.Lift,4.015f,t)-Ramp(5.98f,Gunnery.GunLoading.SetDown,t);
             void Plant(Side side)
             {
                 int s=side.sign;
                 int lead=s*lane;
                 float stride=lead>0 ? .08f : -.08f;
                 float inStep=Ramp(2.34f+stride,2.99f+stride,t);
-                float outStep=Ramp(3.48f-stride,4.015f-stride,t);
-                float away=Ramp(5.98f+stride,6.45f+stride,t);
+                float outStep=Ramp(Gunnery.GunLoading.Lift-stride,4.015f-stride,t);
+                float away=Ramp(5.98f+stride,Gunnery.GunLoading.SetDown+stride,t);
                 float step=4*(inStep*(1-inStep)+outStep*(1-outStep)+away*(1-away));
                 float drift=Ramp(2.34f,2.99f,t)-inStep+outStep-away-clear;
                 var ankle=new Vector3(s*.186f+lane*(.94f*drift+.12f*drive),.124f+.082f*step,.004f);

@@ -309,7 +309,12 @@ namespace PirateGame
                 mouth+=new Vector3(-.026f,.041f,.049f);
                 high=Quaternion.AngleAxis(11,Vector3.forward)*high;
             }
-            if(!firstPerson && longArm)
+            if(!firstPerson && longArm && sailor.Wardrobe.Motion)
+            {
+                mouth+=new Vector3(-.019f,.043f,-.083f);
+                lockPos.y-=.075f;
+            }
+            else if(!firstPerson && longArm)
             {
                 // Rest the heel to the left of the boots. Incline the gun
                 // across the body to bring the lip under the working elbow.
@@ -320,6 +325,12 @@ namespace PirateGame
                 var heel=high*(muzzle+new Vector3(0,.098f,.374f));
                 mouth=new Vector3(-.096f-.031f*work+.043f*swing,
                     heel.y+.032f-offset.y,.29f-.039f*work-.025f*set+.036f*drive);
+            }
+            else if(!firstPerson && sailor.Wardrobe.Motion)
+            {
+                lockPos.y-=.075f;
+                high=Quaternion.Euler(19+18*open,-1.65f+2.45f*open,6.5f-6.8f*open)*high;
+                mouth+=new Vector3(.016f,-.015f+.027f*open,-.011f+.013f*open);
             }
             else if(!firstPerson)
             {
@@ -356,7 +367,7 @@ namespace PirateGame
             root.localPosition=Vector3.Lerp(root.localPosition,origin,show);
             root.localRotation=Quaternion.Slerp(root.localRotation,rot,show);
             // Pass the heel around the collar when the lock turns inward.
-            if(!firstPerson && longArm)
+            if(!firstPerson && longArm && sailor.Wardrobe.Motion)
             {
                 float Band(float a,float b,float c,float d)=>Beat(a,b)*(1-Beat(c,d));
                 float drawHeel=Band(0,.024f,.978f,1);
@@ -490,7 +501,7 @@ namespace PirateGame
                 offset=new Vector3(.127f,longArm ? -1.24f : -.87f,-.067f)*Ease(1-draw,0,.96f);
             }
             Present(t,longArm,offset,settle);
-            bool seating=!firstPerson && longArm && butt && t>.348f && t<.917f;
+            bool seating=!firstPerson && sailor.Wardrobe.Motion && longArm && butt && t>.348f && t<.917f;
             var deck=seating ? SeatOnDeck(t) : Pose.identity;
             Vector3 OnDeck(Vector3 p)=>deck.position+deck.rotation*p;
             Vector3 At(Vector3 p)=>root.localPosition+root.localRotation*p;
@@ -672,7 +683,7 @@ namespace PirateGame
                     hold=head-axis*Mathf.Lerp(along,longArm ? .017f : .0158f,cap);
                 }
                 var wrist=RodPose(hold,axis,longArm,roll);
-                if(!firstPerson) DeckRod(t,longArm,bore,mouth,head,ref hold,ref wrist,
+                if(!firstPerson && sailor.Wardrobe.Motion) DeckRod(t,longArm,bore,mouth,head,ref hold,ref wrist,
                     ref rodArc,ref rodOpen,ref rodPinch);
                 if(cap>0)
                 {

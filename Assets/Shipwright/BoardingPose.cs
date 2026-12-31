@@ -160,7 +160,7 @@ namespace PirateGame.Shipwright
             }
             else if(chain) turn=FitGrip(arm,fore,hand,side,grip,turn,ref pole);
             var wrist=grip-turn*Palm(side)*Root.localScale.x;
-            if((overRack || chain) && weight>0 && weight<1)
+            if(pirate && pirate.Motion && (overRack || chain) && weight>0 && weight<1)
             {
                 // Blending the joint rotations alone sweeps a half-open
                 // hand through the rack. Lift the wrist over the iron first

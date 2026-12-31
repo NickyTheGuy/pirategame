@@ -50,15 +50,6 @@ namespace PirateGame.Gunnery
             return distance*(1-outboard)+.011f*(Ease(7.89f,7.94f)-Ease(7.94f,GunCycle.Reload));
         }
 
-        // Once the shaft is free the gunner walks it aft at a more
-        // even pace. Ease both ends into the same working positions.
-        static float WalkAft(float time)
-        {
-            float u=Mathf.InverseLerp(5.808f,6.701f,time);
-            float step=u*(1-u);
-            return Mathf.SmoothStep(0,1,u)+1.48f*step*step*(1-2*u);
-        }
-
         internal static float SightKick(float age)
         {
             if(age<=0 || age>=.24f) return 0;
@@ -152,10 +143,10 @@ namespace PirateGame.Gunnery
             var mount=Bearing(pivot,out Side,bow,lane);
             forward=mount*Vector3.forward;
             right=mount*Vector3.right;
-            Return=Ease(5.823f,6.746f)-Ease(7.78f,8);
-            Push=Ease(6.53f,6.84f)-Ease(7.81f,7.96f);
-            Across=Ease(.015f,.69f)-Ease(7.64f,GunCycle.Reload);
-            Step=Ease(.46f,1.91f)-Ease(7.77f,8);
+            Return=Ease(SetDown,6.92f)-Ease(7.78f,8);
+            Push=Ease(6.73f,6.94f)-Ease(7.73f,7.91f);
+            Across=Ease(.015f,.43f)-Ease(7.76f,GunCycle.Reload);
+            Step=Ease(.46f,1.76f)-Ease(7.77f,8);
             Mount(gun,t,reach,out Traverse,out Elevation,out Recoil);
             var bed=mount*Quaternion.Euler(0,Traverse,0);
             carriage=pivot-bed*Vector3.forward*Recoil;
@@ -210,9 +201,9 @@ namespace PirateGame.Gunnery
             float t=Time;
             float Ease(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             float pass=Ease(.38f,.83f)-Ease(1.24f,1.86f);
-            float back=Ease(5.80f,6.18f)-Ease(6.49f,6.85f);
-            float turnIn=Ease(6.56f,6.86f);
-            float home=Ease(7.767f,8);
+            float back=Ease(SetDown,6.6f)-Ease(6.7f,6.91f);
+            float turnIn=Ease(6.72f,6.93f);
+            float home=Ease(7.83f,8);
             var plant=carriage+PushAxis*(Side*(.32f*scale+.331f))-
                 PushForward*((Pirate ? .974f : .72f)*scale+.35f);
             var p=Vector3.Lerp(post,Stance,Step);
@@ -234,7 +225,7 @@ namespace PirateGame.Gunnery
                 float retreat=(Pirate ? 1.412f : 1.308f)*scale;
                 p-=bore*(Mathf.Max(0,retreat-depth)*guard*(1-Ease(.75f,1)));
             }
-            p+=forward*(Vector3.Dot(plant-p,forward)*WalkAft(t));
+            p+=forward*(Vector3.Dot(plant-p,forward)*Ease(SetDown+.035f,6.88f));
             p+=right*(Vector3.Dot(plant-p,right)*turnIn);
             p.y=Mathf.Lerp(post.y,Stance.y,Step);
             p=Vector3.Lerp(p,post+waiting,home);
