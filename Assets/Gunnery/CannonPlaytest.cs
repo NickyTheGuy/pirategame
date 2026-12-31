@@ -58,7 +58,7 @@ namespace PirateGame.Gunnery
             var now = deck.AuthorityFrame;
             for (int tick = 0; tick < 10; tick++) Ocean.Step(ref ship, .02f);
             var later = new Ocean.Frame(ship);
-            for (elevation = 1; elevation <= 22; elevation += .25f)
+            for (elevation = GunCycle.MinElevation; elevation <= 12; elevation += .25f)
             {
                 if (Clear(now, elevation) && (deck.IsSolo || Clear(later, elevation))) return true;
             }
@@ -68,10 +68,11 @@ namespace PirateGame.Gunnery
             {
                 foreach (var offset in SpreadSamples)
                 {
+                    probe.Flying = false;
                     probe.Remaining = 0;
                     deck.Battery.Launch(probe, i, traverse, pitch, frame, offset);
                     if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood ||
-                        probe.Contact.Mark.Point.y > 1.3f) return false;
+                        probe.Contact.Index != i/2 || probe.Contact.Mark.Point.y > 1.3f) return false;
                 }
                 return true;
             }
@@ -82,6 +83,7 @@ namespace PirateGame.Gunnery
             yield return new WaitForSeconds(1);
             int i = deck.NearbyGun;
             if (i < 0) { Fail("no gun at spawn"); yield break; }
+            if (deck.Battery.Speed(i)!=70) { Fail("standard gun speed"); yield break; }
             Debug.Log("Cannon test at " + GunBattery.Label(i));
             var guns = deck.Battery.Guns;
             deck.GunCommand(i, Action.Take);
@@ -209,7 +211,7 @@ namespace PirateGame.Gunnery
             if (guns[i].Elevation != 5 || guns[i].Traverse != 0) { Fail("aim"); yield break; }
             // Aim outboard of the stern even when the waves lift the barrel.
             float outboard=GunBattery.Side(i)*27;
-            float pitch=impacts ? 10 : 0;
+            float pitch=impacts ? -6 : GunCycle.MinElevation;
             // The first shot still tests leaving the station mid-reload.
             // Follow the second shot all the way to ready in the live sight.
             bool reload=view && deck.IsSolo && !impacts &&
@@ -311,6 +313,16 @@ namespace PirateGame.Gunnery
 
         static bool WaterCarryCheck()
         {
+            // At a fixed 35 m broadside a long gun should arrive first. Penetration
+            // depends on incidence relative to each gun's own muzzle velocity.
+            foreach (float speed in new[] { 50f, 60f, 70f, 90f })
+            {
+                var ball = new GunCycle();
+                if (!ball.Fire(Vector3.up * 5,Quaternion.identity,Vector2.zero,speed)) return false;
+                if (ball.Step(1,new Plank { Z = 35 }) != GunCycle.Impact.Wood ||
+                    Mathf.Abs(ball.FlightSeconds-GunCycle.Duration(35,speed))>.0001f ||
+                    Mathf.Abs(ball.NormalPower-(1-.055f*35/speed))>.0001f) return false;
+            }
             var muzzle = Vector3.up * (Ocean.Level + .45f);
             var bore = Quaternion.Euler(15, 0, 0);
             var shot = new GunCycle();
@@ -353,11 +365,12 @@ namespace PirateGame.Gunnery
         {
             var frame = deck.AuthorityFrame;
             var probe = new GunCycle();
-            for (elevation = 0; elevation <= 22; elevation += .125f)
+            for (elevation = GunCycle.MinElevation; elevation <= 12; elevation += .125f)
             {
+                probe.Flying = false;
                 probe.Remaining = 0;
                 deck.Battery.Launch(probe, mount, traverse, elevation, frame, Vector2.zero);
-                if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood) continue;
+                if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood || probe.Contact.Index!=mount/2) continue;
                 var hit = probe.Contact;
                 float draft = deck.Range.Brigs[hit.Index].WaterLevel * 1.48f;
                 if (hit.AboveSea <= .18f && hit.Mark.Point.y <= draft - 1.25f) return true;
@@ -377,12 +390,14 @@ namespace PirateGame.Gunnery
             var probe = new GunCycle();
             bool Grazes(float turn, float lift, Vector2 offset)
             {
+                probe.Flying = false;
                 probe.Remaining = 0;
                 if (!deck.Battery.Launch(probe, gun, turn, lift, deck.AuthorityFrame, offset)) return false;
                 // Screen the water arc first. Only cast against the ship when
                 // the wave itself is shallow enough to produce a rebound.
                 probe.Step(3);
                 if (!probe.Skipped) return false;
+                probe.Flying = false;
                 probe.Remaining = 0;
                 deck.Battery.Launch(probe, gun, turn, lift, deck.AuthorityFrame, offset);
                 probe.Step(3, deck.Range);
@@ -442,7 +457,7 @@ namespace PirateGame.Gunnery
                     int best = 0;
                     Vector2 aim = default;
                     for (float turn = -26; turn <= 26 && best < 7; turn += 4)
-                    for (float lift = 0; lift <= 9 && best < 7; lift++)
+                    for (float lift = -6; lift <= 4 && best < 7; lift++)
                     {
                         if (!Grazes(turn,lift,Vector2.zero)) continue;
                         int hits = 0;
@@ -521,14 +536,14 @@ namespace PirateGame.Gunnery
             for (int mount=0; mount<GunBattery.Count; mount++)
             {
                 int contacts = 0;
-                for (int pitch=0; pitch<=GunCycle.MaxElevation; pitch++)
+                for (int pitch=(int)GunCycle.MinElevation; pitch<=GunCycle.MaxElevation; pitch++)
                 {
                     var frame = deck.AuthorityFrame;
                     var yaw = deck.Battery.Guns[mount].Traverse;
                     test.Remaining = step.Remaining = 0;
                     deck.Battery.Launch(test,mount,yaw,pitch,frame,Vector2.zero);
                     deck.Battery.Launch(step,mount,yaw,pitch,frame,Vector2.zero);
-                    var expected = test.Step(8,range);
+                    var expected = test.Step(15,range);
                     GunCycle.Impact actual = GunCycle.Impact.None;
                     while (step.Flying) actual = step.Step(.02f,range);
                     if (actual != expected || Vector3.Distance(step.Position,test.Position) > .015f)

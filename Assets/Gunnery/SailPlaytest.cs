@@ -123,29 +123,37 @@ namespace PirateGame.Gunnery
         {
             var shot = new GunCycle();
             var launch = deck.AuthorityFrame;
+            int best=0;
+            Vector2 choice=default;
             for (int j=0; j<12; j++)
             {
                 float z = -3.9f + (j%2==0 ? 1 : -1)*j*.41f;
                 yaw = Mathf.Atan2(-GunBattery.Side(mount)*(z-GunBattery.Pivot(mount).z),36)*Mathf.Rad2Deg;
-                for (pitch=GunCycle.MaxElevation; pitch>12; pitch-=.7f)
+                for (pitch=GunCycle.MaxElevation; pitch>4; pitch-=.7f)
                 {
-                    bool ready = true;
-                    bool last = deck.Range.Brigs[mount/2].Aft.Hits==3;
+                    int hits=0;
                     foreach (var offset in Offsets)
                     {
                         shot.Remaining = 0;
+                        shot.Flying = false;
                         deck.Battery.Launch(shot,mount,yaw,pitch,launch,offset);
-                        if (shot.Step(3,deck.Range) != GunCycle.Impact.Canvas || shot.Contact.Panel != 3)
-                        { ready=false; break; }
-                        if (last) break; // Narrow strips can be smaller than the spread.
+                        // A flatter arc can reach another ship behind the
+                        // near sail. Score only the requested panel and ship.
+                        if (shot.Step(1,deck.Range)==GunCycle.Impact.Canvas &&
+                            shot.Contact.Index==mount/2 && shot.Contact.Panel==3) hits++;
+                        else if(offset==Vector2.zero) break;
                     }
-                    if (ready) return true;
+                    if(hits==Offsets.Length) return true;
+                    if(hits>best) { best=hits; choice=new Vector2(yaw,pitch); }
                 }
             }
-            yaw=pitch=0;
-            return false;
+            yaw=choice.x;
+            pitch=choice.y;
+            // A final strip of cloth may be narrower than the spread.
+            return best>=(deck.Range.Brigs[mount/2].Aft.Hits==3 ? 1 : 5);
         }
-        static readonly Vector2[] Offsets = { Vector2.zero, Vector2.left, Vector2.right, Vector2.up, Vector2.down };
+        static readonly Vector2[] Offsets = { Vector2.zero, Vector2.left, Vector2.right, Vector2.up, Vector2.down,
+            new(-.707f,.707f),new(.707f,.707f),new(-.707f,-.707f),new(.707f,-.707f) };
 
         internal static IEnumerator Run(DeckSession deck, DeckView view)
         {

@@ -96,12 +96,14 @@ namespace PirateGame
                 Pick(1134,405);
                 Pick(1220,44);
                 Verify(Outfit.Gun(0)==Shipwright.Part.Heavy && Outfit.Gun(1)==Shipwright.Part.Long,"individual refit");
+                Verify(Battery.Speed(0)==50 && Battery.Speed(1)==90,"fitted carronade and long gun speeds");
                 if(n==9)
                 {
                     Pick(639,543);
                     Pick(1134,265);
                     Pick(1220,44);
                     Verify(Outfit.Gun(last)==Shipwright.Part.Light && Outfit.Gun(last-1)==Shipwright.Part.Long,"64th gun");
+                    Verify(Battery.Speed(last)==60,"fitted swivel speed");
                     yield return CaptureMenu("Guns");
                     yield return CaptureMenu("GunsSmall",960,600);
                 }
