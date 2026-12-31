@@ -110,8 +110,11 @@ namespace PirateGame.Shipwright
         static float LookAcrossDeck(float time) =>
             21*Ramp(.39f,.94f,Mathf.Sin(.94f*time))-16*Ramp(.49f,.96f,Mathf.Sin(.71f*time-2.3f));
 
-        internal void Sample(Vector3 delta,float dt,float speed,float walk,float lowered,ushort strap,bool jumping=false)
+        internal WatchIdle Idle { get; private set; }
+        internal void Sample(Vector3 delta,float dt,float speed,float walk,float lowered,ushort strap,
+            in WatchIdle attention,bool jumping=false)
         {
+            Idle=attention;
             // The remote sailor's feet already follow the authority. Fold
             // the trailing leg and absorb the landing around that trajectory.
             if(jumping || airborne>0 || settling>0)
@@ -162,6 +165,7 @@ namespace PirateGame.Shipwright
             sampled=false;
             if(!active)
             {
+                Idle=default;
                 if(posed) { left.Release(); right.Release(); posed=false; }
                 return;
             }
@@ -173,7 +177,7 @@ namespace PirateGame.Shipwright
             float idle=1-move;
             // Settle onto the right hip at rest. On the walk the pelvis gets
             // over the planted boot first and stays there through push-off.
-            float settle=idle*(.62f+.38f*Mathf.Sin(time*1.19f)+.32f*Mathf.Sin(time*.79f));
+            float settle=idle*(.24f+Idle.Weight+.27f*Mathf.Sin(time*1.19f));
             float support=Mathf.Cos(beat-tau*contact*.5f+.26f*easy);
             float weight=move*support*(1+.24f*easy*(1-support*support));
             float forward=Mathf.Cos(beat+.15f)*move*travel.z;
@@ -197,13 +201,13 @@ namespace PirateGame.Shipwright
 
             // The eyes lead a turn. The chest follows a fraction later,
             // independently of which foot happens to be taking the load.
-            float scan=easy*LookAcrossDeck(time);
-            float follow=easy*LookAcrossDeck(time-.18f);
+            float scan=easy*(move*LookAcrossDeck(time)+Idle.Look);
+            float follow=easy*move*LookAcrossDeck(time-.18f);
             float roll=move*Mathf.Sin(beat-.54f-.09f*easy*breath);
             float lean=2+move*(2+13*run)*travel.z+low*29+impact*(2+2*run)+breath*easy*1.4f;
-            lean+=airborne*(7+11*reach)+10*compress;
-            float twist=(15+5*run-5*low)*Mathf.Cos(beat-.42f)*move*travel.z+easy*(6-5*settle)+.21f*follow;
-            float bank=-(3.5f*easy+roll*(5+easy*(3.2f+breath))+1.8f*settle)+.07f*follow;
+            lean+=airborne*(7+11*reach)+10*compress+Idle.Lean;
+            float twist=(15+5*run-5*low)*Mathf.Cos(beat-.42f)*move*travel.z+easy*(6-5*settle)+.21f*follow+Idle.Turn;
+            float bank=-(3.5f*easy+roll*(5+easy*(3.2f+breath))+2.8f*settle)+.07f*follow;
             float lift=easy*(4.5f+1.7f*move*Mathf.Sin(landing-.8f));
             if(!free)
             {
@@ -222,7 +226,7 @@ namespace PirateGame.Shipwright
             // Brief looks across the deck carry through the walk. The chin
             // stays up between steps and the gaze settles ahead at speed.
             float nod=move*Mathf.Sin(2*beat-1.1f);
-            float pitch=low*7+move*run*5+1.8f*nod-3.5f*easy;
+            float pitch=low*7+move*run*5+1.8f*nod-3.5f*easy+Idle.Nod;
             neck.Set(frame*Quaternion.Euler(pitch+.2f*lean,.55f*scan+.34f*twist,bank*.47f));
             head.Set(frame*Quaternion.Euler(pitch,scan+.12f*twist,-2.4f*easy-1.4f*roll+.11f*scan));
 
@@ -260,6 +264,18 @@ namespace PirateGame.Shipwright
             var upper=yaw*Quaternion.Euler(shoulder,0,s*away);
             var fore=yaw*Quaternion.Euler(shoulder-bend,-s*(5+7*pump+4*low-5*sway),s*(4-6*pump+4*sway));
             var hand=Quaternion.Euler(-3+13*sway+5*lazy+8*tuck,s*(8+19*swing-8*sway-16*tuck),s*(7*swing-4*lazy));
+            // One forearm comes up for a quick look at the cuff. Between
+            // glances let the trailing elbow fold as the weight changes.
+            float cuff=Mathf.Max(0,s*Idle.Cuff);
+            float rest=Mathf.Max(0,-s*Idle.Survey);
+            if(cuff+rest>0)
+            {
+                upper=Quaternion.Slerp(upper,Quaternion.Euler(-28,-s*7,s*23),cuff);
+                fore=Quaternion.Slerp(fore,Quaternion.Euler(-121,-s*42,s*2),cuff);
+                hand=Quaternion.Slerp(hand,Quaternion.Euler(-3,-s*14,s*5),cuff);
+                upper=Quaternion.Slerp(upper,Quaternion.Euler(16,0,s*34),rest);
+                fore=Quaternion.Slerp(fore,Quaternion.Euler(-72,-s*21,0),rest);
+            }
             // Follow through in body coordinates, so a turn never leaves a
             // wrist behind in world space. Reset cleanly after an action.
             Quaternion Follow(Quaternion last,Quaternion goal,float rate) =>
@@ -270,7 +286,7 @@ namespace PirateGame.Shipwright
             var down=Quaternion.AngleAxis(-s*90,Vector3.forward);
             side.arm.Set(root.rotation*side.upperSwing*down);
             side.elbow.Set(root.rotation*side.lowerSwing*down);
-            ClearBelt(side);
+            ClearBelt(side,cuff);
             side.wrist.Set(root.rotation*side.lowerSwing*side.handSwing*down);
             side.Curl(.55f+.28f*pump-.055f*s*easy-.05f*low,beat-.5f,
                 move*(.21f-.1f*pump),lazy*.065f);
@@ -278,13 +294,13 @@ namespace PirateGame.Shipwright
 
         // Sweep around the moving hip and holsters. Turn the whole arm at
         // the shoulder to preserve the elbow bend and ease out past the belt.
-        void ClearBelt(Side side)
+        void ClearBelt(Side side,float cuff)
         {
             Vector3 wrist=root.InverseTransformPoint(side.wrist.joint.position);
             Vector3 offset=wrist-root.InverseTransformPoint(pelvis.joint.position);
             float near=1-Ramp(.14f,.43f,Mathf.Abs(offset.z));
             float gap=.204f+(.148f+.024f*low)*near-side.sign*offset.x;
-            float outwards=.5f*(gap+Mathf.Sqrt(gap*gap+.0004f));
+            float outwards=.5f*(gap+Mathf.Sqrt(gap*gap+.0004f))*(1-cuff*Ramp(.09f,.29f,offset.y));
             var line=wrist-root.InverseTransformPoint(side.arm.joint.position);
             float limit=.78f*line.magnitude;
             float x=Mathf.Clamp(line.x+side.sign*outwards,-limit,limit);
@@ -336,6 +352,56 @@ namespace PirateGame.Shipwright
                 roll=Quaternion.Slerp(roll,Quaternion.Euler(s>0 ? 17 : 46,0,0),airborne);
             }
             PlaceFoot(side,ankle,turn*roll,6+low*(wide ? 44 : 24)+walk*6);
+        }
+
+        // Use the visible rig's leg lengths while bearing down. At the
+        // muzzle one foot leads the weight transfer. At the breech trade
+        // the supporting leg as the wheels cover ground.
+        internal void Serve(in Gunnery.GunLoading load)
+        {
+            float t=load.Time;
+            float over=Ramp(1.4f,1.91f,t)-Ramp(Gunnery.GunLoading.SetDown,6.68f,t);
+            float push=load.Push;
+            float set=over+push;
+            if(set<=0) return;
+            int lane=load.Side;
+            float drive=load.Drive;
+            float travel=load.Recoil;
+            float clear=Ramp(3.48f,4.015f,t)-Ramp(5.98f,6.45f,t);
+            void Plant(Side side)
+            {
+                int s=side.sign;
+                int lead=s*lane;
+                float stride=lead>0 ? .08f : -.08f;
+                float inStep=Ramp(2.34f+stride,2.99f+stride,t);
+                float outStep=Ramp(3.48f-stride,4.015f-stride,t);
+                float away=Ramp(5.98f+stride,6.45f+stride,t);
+                float step=4*(inStep*(1-inStep)+outStep*(1-outStep)+away*(1-away));
+                float drift=Ramp(2.34f,2.99f,t)-inStep+outStep-away-clear;
+                var ankle=new Vector3(s*.186f+lane*(.94f*drift+.12f*drive),.124f+.082f*step,.004f);
+                float spread=lead>0 ? 21 : 38;
+                if(push>0)
+                {
+                    step=Mathf.Repeat(.94f*travel+(lead>0 ? .5f : 0),1);
+                    float u=Mathf.Clamp01((.5f-step)*2);
+                    float swing=4*u*(1-u);
+                    float reach=step-.75f+u*u*(3-2*u);
+                    var run=Quaternion.Euler(0,24*lane,0)*Vector3.forward;
+                    ankle=new Vector3(s*.19f,.124f+.074f*swing,lead>0 ? .12f : .015f)+run*(.84f*reach);
+                    spread=lead>0 ? 35 : 48;
+                }
+                var foot=side.boot.joint;
+                var thigh=side.thigh.joint.localRotation;
+                var shin=side.shin.joint.localRotation;
+                var shoe=foot.localRotation;
+                PlaceFoot(side,ankle,Quaternion.Euler(0,s*spread*.52f,0),spread);
+                if(set>=1) return;
+                side.thigh.joint.localRotation=Quaternion.Slerp(thigh,side.thigh.joint.localRotation,set);
+                side.shin.joint.localRotation=Quaternion.Slerp(shin,side.shin.joint.localRotation,set);
+                foot.localRotation=Quaternion.Slerp(shoe,foot.localRotation,set);
+            }
+            Plant(right);
+            Plant(left);
         }
 
         void PlaceFoot(Side side,Vector3 ankle,Quaternion orientation,float spread)

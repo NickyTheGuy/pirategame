@@ -26,7 +26,10 @@ namespace PirateGame
             const int fps=60;
             for(int role=0;role<PirateModel.RigCount;role++)
             {
-                var model=new PirateModel(role,stage,role+1);
+                // This pass exercises the original skin used for camera
+                // sleeves. A dressed model retires this renderer and its
+                // Roll bones as soon as the replacement has been bound.
+                var model=new PirateModel(role,stage,role+1,armsOnly:true);
                 var body=model.Root.GetComponentInChildren<SkinnedMeshRenderer>();
                 var mesh=body.sharedMesh;
                 var bones=body.bones;

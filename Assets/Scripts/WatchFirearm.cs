@@ -105,7 +105,7 @@ namespace PirateGame
             movingRod.SetPositionAndRotation(rammer.position,rammer.rotation*rodBasis);
         }
 
-        internal void HoldWatch(float phase,float shorten)
+        internal void HoldWatch(float phase,float shorten,float shoulder)
         {
             var right=new HandHold(usingRight ? HandShape.Musket : HandShape.Pistol,usingRight ? handPivot : root,watchPull);
             var left=new HandHold(HandShape.Support,usingRight ? support : handPivot);
@@ -124,11 +124,15 @@ namespace PirateGame
                         +new Vector3(-.002f,-.005f,.001f)*cap);
                 }
             }
-            else if(usingRight) left.wrist+=root.forward*shorten;
             var rig=sailor.Wardrobe;
+            if(usingRight && (phase<=0 || !rig.Motion))
+                left.wrist+=root.forward*(shorten*(1-LoadingWeight(phase)));
             rig.JoinWeapon(true,right);
             if(usingRight || phase>0) rig.JoinWeapon(false,left);
             else rig.FreeArm(false);
+            if(rig.Motion) return;
+            rig.Sight(root,usingRight,shoulder*(1-LoadingWeight(phase)));
+            if(phase>0) FitTool(usingRight,phase);
         }
     }
 }

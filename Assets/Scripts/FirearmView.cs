@@ -430,7 +430,7 @@ namespace PirateGame
             else
             {
                 root.localRotation=Quaternion.Euler(pitch-10+lift*54-kick.rise*18,-7+3*kick.roll,7*kick.roll);
-                root.localPosition=new Vector3(.31f,1.29f,0)+root.localRotation*Vector3.forward*(.54f-.065f*kick.slide);
+                root.localPosition=new Vector3(.31f,1.29f,0)+root.localRotation*Vector3.forward*(.531f-.065f*kick.slide-.038f*kick.rise);
             }
 
             if(firstPerson)
@@ -530,8 +530,16 @@ namespace PirateGame
                     return;
                 }
                 sailor.AimPlayer(longArm,pitch,cycle,seat,kick);
+                if(longArm && stockWork>0) sailor.Swing(strikeTurn);
                 Sleeves(longArm,cycle,pull);
                 if(longArm) sailor.Wardrobe.SeatMusket(root,seat);
+                if(!sailor.Wardrobe.Motion)
+                {
+                    sailor.Wardrobe.Sight(root,longArm,(longArm ? seat : (1-lift)*(1-LoadingWeight(cycle)))*
+                        (1-.34f*kick.rise));
+                    if(longArm && stockWork>0)
+                        sailor.Wardrobe.GuardStock(root,stockWork,Contact,stock,edgeBase,edgeTip);
+                }
             }
         }
 
@@ -542,6 +550,8 @@ namespace PirateGame
             finish.SetVector(property,p);
         }
 
+        float stockWork;
+        Vector3 strikeTurn;
         // The same pulse as the authoritative contact tick, followed by a slower recovery.
         // Smooth the 50 Hz thrust samples at render rate. Stop at the contact
         // until the authority crosses it, then let the existing impact hold
@@ -618,7 +628,9 @@ namespace PirateGame
             else
             {
                 var rotation=Quaternion.Euler(pitch,0,0);
-                seatWeight=(1-lift)*(1-guardWeight)*(1-turn)*(1-jab);
+                stockWork=Mathf.Max(Contact.Weight,1-(1-guardWeight)*(1-turn)*(1-jab));
+                strikeTurn=default;
+                seatWeight=(1-lift)*(1-stockWork);
                 float dip=fromRest ? 0 : lift*37;
                 root.localRotation=rotation*Quaternion.Euler(dip-kick.rise*11,-8+4*jab+7*seatWeight+1.4f*kick.roll,10-9*seatWeight+kick.roll*4);
                 root.localPosition=new Vector3(.178f,1.27f,0)+rotation*
@@ -651,7 +663,11 @@ namespace PirateGame
                 if(firstPerson) grip+=new Vector3(-.12f,-1.39f,.12f);
                 root.localPosition=Vector3.Lerp(root.localPosition,grip,weight);
                 root.localRotation=Quaternion.Slerp(root.localRotation,pose.Steel.Turn,weight);
-                if(!firstPerson) sailor.Swing(pose.Turn-new Vector3(6,22,0));
+                if(!firstPerson)
+                {
+                    strikeTurn=(pose.Turn-new Vector3(6,22,0))*stockWork;
+                    strikeTurn+=stock ? new Vector3(11,-50,-5)*drive : new Vector3(19,-9,-3)*jab;
+                }
             }
         }
 
@@ -774,6 +790,13 @@ namespace PirateGame
             sailor.WeaponArm(true,rightHold);
             if(longArm || cycle>0) sailor.WeaponArm(false,leftHold);
             else sailor.FreeArm(false);
+            if(cycle>0 && !sailor.Wardrobe.Motion) FitTool(longArm,cycle);
+        }
+
+        void FitTool(bool longArm,float phase)
+        {
+            sailor.Wardrobe.LoadingTool(longArm,phase,handPivot.TransformPoint(toolCentre),
+                handPivot.TransformDirection(Quaternion.Inverse(Upright(longArm))*Vector3.up));
         }
 
         internal void Dispose()

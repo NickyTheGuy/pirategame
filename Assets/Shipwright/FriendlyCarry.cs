@@ -108,7 +108,7 @@ namespace PirateGame.Shipwright
 
         // Keep the sword behind the thigh when the knee comes up. The pistol
         // rides on the opposite hip, clear of the lowest bandolier case.
-        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1,bool pocket=false,bool struck=false,float narrow=0,bool below=false)
+        internal void Pose(bool free,bool coat,float crouch,bool bandolier,float transfer=-1,bool pocket=false,bool struck=false,float narrow=0,bool below=false,WatchIdle idle=default)
         {
             var belt=hips.rotation*beltBind;
             float width=coat ? .254f : .219f;
@@ -169,6 +169,17 @@ namespace PirateGame.Shipwright
             {
                 front=frame*new Vector3(.152f,-.10f+.196f*crouch+.004f*breath,depth+.013f*crouch);
                 low=frame*Quaternion.Euler(-37+17*crouch-1.1f*breath,-80-11*crouch,0);
+            }
+            if(AtRest && idle.Survey!=0)
+            {
+                float relax=Mathf.Abs(idle.Survey);
+                front+=frame*new Vector3(.018f,-.061f,.016f)*relax;
+                low*=Quaternion.Euler(-6*relax,5*relax,-16*relax);
+            }
+            if(AtRest && idle.Inspect>0)
+            {
+                front+=frame*new Vector3(-.046f,.129f,.039f)*idle.Inspect;
+                low*=Quaternion.Euler(10*idle.Inspect,-6*idle.Inspect,19*idle.Roll);
             }
             var back=across*new Vector3(-.181f,-.411f,coat ? -.226f : -.201f);
             var high=across*Quaternion.Euler(-57,90,88);
