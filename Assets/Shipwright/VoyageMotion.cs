@@ -98,6 +98,8 @@ namespace PirateGame.Shipwright
         Vector3 fromHips;
         float mix,blendSeconds;
         bool fresh=true;
+        bool releaseDigits;
+        bool[] digit;
         int requested=-1,serial,consumed;
         int role;
         float persona,tempo;
@@ -143,9 +145,11 @@ namespace PirateGame.Shipwright
             rest=new Vector3[joints.Length]; bind=new Quaternion[joints.Length];
             lower=new bool[joints.Length]; source=new Quaternion[joints.Length];
             striding=new Quaternion[joints.Length];
+            digit=new bool[joints.Length];
             for(int i=0;i<joints.Length;i++)
             {
                 var b=joints[i];
+                digit[i]=b.parent && (b.parent.IsChildOf(map["RightHand"]) || b.parent.IsChildOf(map["LeftHand"]));
                 b.GetLocalPositionAndRotation(out rest[i],out bind[i]);
                 lower[i]=b==hips || b.IsChildOf(left.thigh) || b.IsChildOf(right.thigh);
             }
@@ -279,6 +283,9 @@ namespace PirateGame.Shipwright
             if(feetId==34 && next==37) GatherAfterStun();
             if(enter)
             {
+                // Reload interruption frees the fingers immediately. Do not
+                // blend in the transient relax pose that replaced the grip.
+                releaseDigits=id==1 && Id is >=46 and <=49;
                 blendSeconds=wheel ? .117f : Transition(Id,id);
                 if(ladder && next is 10 or Down && Mathf.Abs((Quaternion.Inverse(deck.rotation)*root.forward).z)<.65f)
                     blendSeconds=.124f;
@@ -340,7 +347,8 @@ namespace PirateGame.Shipwright
                 float t=Ramp(0,1,mix);
                 hips.localPosition=Vector3.Lerp(fromHips,hips.localPosition,t);
                 for(int i=0;i<joints.Length;i++)
-                    joints[i].localRotation=Quaternion.Slerp(source[i],joints[i].localRotation,t);
+                    if(!releaseDigits || !digit[i])
+                        joints[i].localRotation=Quaternion.Slerp(source[i],joints[i].localRotation,t);
             }
             if(OnDeck) { Plants=0; sink=Stretch=Drift=0; SettleFallingFeet(); }
             else CorrectFeet();

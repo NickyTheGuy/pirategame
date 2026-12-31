@@ -221,6 +221,11 @@ namespace PirateGame.Shipwright
                 // During a hand-off follow the actual grip that is being
                 // released until its pressure has completely faded out.
                 hold.wrist=Vector3.Lerp(previous?.wrist ?? wrist.position,hold.wrist,amount);
+                // Reach over the rack with an open elbow. The original straight
+                // interpolation squeezes the feed hand against the near shoulder.
+                // Start and end at the same free pose and moving chain grip.
+                if(!right && Id==40)
+                    hold.wrist+=root.forward*(.14f*4*amount*(1-amount));
                 hold.turn=Quaternion.Slerp(previous?.turn ?? wrist.rotation,hold.turn,amount);
                 hold.open=Mathf.Lerp(1,hold.open,amount);
                 if(Id is 60 or 61 or 62 or 63 && workStamp==serial)

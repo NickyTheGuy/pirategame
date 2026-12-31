@@ -130,8 +130,13 @@ namespace PirateGame.Shipwright
             {
                 var collar=upper.parent;
                 var outboard=shoulder-collar.position;
-                var retract=Quaternion.FromToRotation(outboard,-direction);
-                var pull=Quaternion.RotateTowards(Quaternion.identity,retract,compact*34f);
+                bool cut=fixedGrip && Motion && Motion.Id==18;
+                var retract=Quaternion.FromToRotation(outboard,cut ? collar.position-contact : -direction);
+                // On a cross-body cut the hilt can come closer to the shoulder
+                // than a work grip. Roll the shoulder behind the crossing blade
+                // while preserving the hilt path and both segment lengths.
+                float sweep=cut ? 48f : 34f;
+                var pull=Quaternion.RotateTowards(Quaternion.identity,retract,compact*sweep);
                 collar.rotation=pull*collar.rotation;
                 shoulder=upper.position;
                 span=contact-shoulder;
