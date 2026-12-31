@@ -117,44 +117,55 @@ Shader "PirateGame/Flintlock"
                     float3 d=p-_Wrist.xyz;
                     // Both the wool and its metal buttons belong to the cuff.
                     float cloth=color.a>.1 && color.a<.2 ? 0 : 1;
-                    // Negative local X runs up the musket barrel. Keep the
-                    // palm side of the support wrist with the stock as the
-                    // forearm turns to expose the muzzle for loading.
-                    if(cloth<.5 && i.pos.x<-.18 && _Pose.w>0)
-                        weight.y=lerp(weight.y,weight.y*weight.y*weight.y,_Pose.w);
                     float4 rotation=lerp(_SkinRotation,_CuffRotation,cloth);
                     float3 axis=lerp(_SkinAxis.xyz,_Forearm.xyz,cloth);
                     float along=dot(d,axis);
-                    // A tapered wrist and a little exposed skin before the linen.
                     float3 radial=d-axis*along;
-                    float3 fit=d+_Wrist.w*(axis*(cloth*.026)-radial*(.16+.067*cloth));
-                    // Blend rotations, not endpoints. A straight lerp of the
-                    // positions pinches the wrist as the forearm turns over.
                     rotation*=rotation.w<0 ? -1 : 1;
-                    float4 wristTurn=normalize(lerp(float4(0,0,0,1),rotation,weight.y));
-                    p=_Wrist.xyz+Turn(lerp(d,fit,weight.y),wristTurn);
-                    n=Turn(n,wristTurn);
-                    if(cloth>.5 && along>.14)
+                    float3 forearmDir=Turn(axis,rotation);
+
+                    if(cloth<.5)
                     {
-                        // The extended close sleeve has rings on both sides
-                        // of the elbow. Bend the upper section to the shoulder.
-                        float3 forearmDir=Turn(axis,rotation);
+                        // Integrate the change of direction from the heel of the
+                        // palm to the cuff. Rotating every ring around one point
+                        // first bends the palm backwards, then buckles the skin.
+                        float span=.032;
+                        float bend=saturate(.5+.5*along/span);
+                        float arc=span*bend*bend+max(0,along-span);
+                        float fade=smoothstep(.06,.48,weight.y);
+                        float4 twist=normalize(lerp(float4(0,0,0,1),rotation,bend*fade));
+                        float taper=lerp(.08,.01,saturate(_Blade))*smoothstep(-span,span,along);
+                        // Only the pistol hand has continuous skin through
+                        // the turnback. Taper at the wrist, then blend back
+                        // to the original forearm inside the short cuff.
+                        taper=lerp(taper,.15*(1-smoothstep(.003,.055,abs(along))),_SkinAxis.w);
+                        float3 section=Turn(radial*(1-taper*fade*_Wrist.w),twist);
+                        p=_Wrist.xyz+axis*along+(forearmDir-axis)*(arc*fade)+section;
+                        n=Turn(n,twist);
+                    }
+                    else
+                    {
+                        // Carry the entire turnback on the same tangent as the
+                        // last wrist ring. Ease the change in sleeve length out
+                        // before the upper arm so the elbow can't double back.
+                        float cuff=.013*_Wrist.w*(1-_SkinAxis.w);
+                        float radius=1-.165*_Wrist.w*(1-_SkinAxis.w);
                         float lengthToJoint=distance(_Elbow.xyz,_Wrist.xyz);
-                        float past=along-_Elbow.w;
-                        // Round the elbow with a quadratic arc between the
-                        // straight portions. Rotate the cross section along
-                        // the tangent so flexion preserves sleeve volume.
-                        float span=.113;
-                        float bend=saturate(.5+.5*past/span)*_InHand;
-                        float height=lerp(.166,lengthToJoint,(along-.14)/(_Elbow.w-.14));
-                        float upper=(span*bend*bend+max(0,past-span))*_InHand;
-                        float3 tangent=Turn(forearmDir,_UpperRotation);
-                        float3 pivot=_Wrist.xyz+forearmDir*(height-upper)+tangent*(upper*1.22);
-                        float4 twist=normalize(lerp(float4(0,0,0,1),_UpperRotation,bend));
-                        float3 fold=Turn(Turn(radial*.773,rotation),twist);
-                        float3 bent=pivot+fold;
-                        p=lerp(p,bent,_Wrist.w);
-                        n=lerp(n,Turn(n,twist),_Wrist.w);
+                        float height=along+cuff+(lengthToJoint-_Elbow.w-cuff)*
+                            smoothstep(.122,_Elbow.w,along)*_Wrist.w;
+                        float past=height-lerp(_Elbow.w,lengthToJoint,_Wrist.w);
+                        float span=.106;
+                        float bend=saturate(.5+.5*past/span);
+                        float upper=span*bend*bend+max(0,past-span);
+                        float4 shoulder=normalize(lerp(float4(0,0,0,1),_UpperRotation,_Wrist.w));
+                        float3 tangent=Turn(forearmDir,shoulder);
+                        // Only the fabric beyond the elbow needs to reach the
+                        // shoulder. Keep the visible forearm and cuff at scale.
+                        float lengthScale=lerp(1,max(1,_Forearm.w),_Wrist.w);
+                        float3 pivot=_Wrist.xyz+forearmDir*(height-upper)+tangent*upper*lengthScale;
+                        float4 twist=normalize(lerp(float4(0,0,0,1),shoulder,bend));
+                        p=pivot+Turn(Turn(radial*radius,rotation),twist);
+                        n=Turn(Turn(n,rotation),twist);
                         // Small linen gathers where the forearm bends.
                         float crease=along*126+dot(radial,float3(19,24,16));
                         float bunch=saturate(1-abs(past)*7.5)*_Wrist.w;
@@ -169,7 +180,7 @@ Shader "PirateGame/Flintlock"
                 // The short pistol cuff surrounds a continuous hand and
                 // forearm. Start the cloth 46 mm under its turnback. The
                 // hand has no metal pass, so these two varyings are free.
-                if(_PistolSleeve>0 && color.a>.14 && color.a<.2)
+                if(_PistolSleeve>0 && _SkinAxis.w>.5 && color.a>.14 && color.a<.2)
                 {
                     float3 axis=normalize(float3(.06,-.10,-1));
                     float3 d=float3(-i.pos.y,i.pos.z,-i.pos.x)-float3(.02837,-.007284,-.106845);
@@ -224,7 +235,7 @@ Shader "PirateGame/Flintlock"
                 half3 paint=i.color.rgb*lerp(1,SAMPLE_TEXTURE2D(_Grain,sampler_Grain,i.uv).rgb,wood);
                 if(i.color.a>.14 && i.color.a<.2)
                 {
-                    if(_PistolSleeve>0 && i.grind.y>0)
+                    if(_PistolSleeve>0 && _SkinAxis.w>.5 && i.grind.y>0)
                     {
                         float2 panel=_SleeveUV.xy+saturate(i.grind)*_SleeveUV.zw;
                         paint=SAMPLE_TEXTURE2D(_Weave,sampler_Weave,panel).rgb*clamp(paint.r*1.55,.48,1)*1.32;

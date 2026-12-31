@@ -170,55 +170,134 @@ namespace PirateGame
 
         static Vector4 Rotation(Quaternion q)=>new(q.x,q.y,q.z,q.w);
 
+        // Capture the released hand in eye space. Following the entire
+        // length of the rotating barrel can sweep a hand through the view.
+        // The supporting hand stays on the wood throughout the transition.
+        Pose lastLoader,lastSupport;
+        Vector4 loaderShape,supportShape;
+        Pose InStock(Transform pivot)=>new(root.InverseTransformPoint(pivot.position),
+            Quaternion.Inverse(root.rotation)*pivot.rotation);
+        static readonly Vector3 cradlePivot=new(0,.026f,.393f);
+
+        void RememberReload()
+        {
+            lastLoader=InStock(handPivot);
+            lastSupport=InStock(support);
+            loaderShape=bend.GetVector("_Pose");
+            supportShape=brace.GetVector("_Pose");
+        }
+
+        void CatchStock(float t,Pose strike,bool stock)
+        {
+            float slide=Ease(t,0,.9f);
+            var end=InStock(support);
+            var aim=Quaternion.Slerp(lastAngle*lastSupport.rotation,strike.rotation*end.rotation,slide);
+            var local=Quaternion.Inverse(root.localRotation)*aim;
+            var turn=Quaternion.FromToRotation(local*Vector3.forward,Vector3.forward)*local;
+            var center=Vector3.Lerp(lastSupport.position+lastSupport.rotation*cradlePivot,
+                end.position+end.rotation*cradlePivot,slide);
+            support.SetPositionAndRotation(root.TransformPoint(center-turn*cradlePivot),root.rotation*turn);
+            brace.SetVector("_Pose",Vector4.Lerp(supportShape,brace.GetVector("_Pose"),slide));
+
+            var target=InStock(handPivot);
+            var axis=WristPoint(true);
+            var start=lastHold+lastAngle*(lastLoader.position+lastLoader.rotation*axis);
+            var finish=strike.position+strike.rotation*(target.position+target.rotation*axis);
+            // The heel swings across from the opposite side on a stock
+            // strike. Leave the hand above it until it has gone past.
+            var bow=stock ? new Vector3(.102f,.115f,-.064f) : new Vector3(.079f,-.022f,-.047f);
+            var wrist=Arc(start,finish,slide,bow);
+            float clear=Ease(t,.34f,.73f)-Ease(t,.73f,.92f);
+            wrist+=root.localRotation*Vector3.right*((stock ? -.026f : .07f)*clear);
+            var shape=Vector4.Lerp(loaderShape,new Vector4(0,0,0,1),Ease(t,0,.58f));
+            shape=Vector4.Lerp(shape,finger.GetVector("_Pose"),Ease(t,.9f,1));
+            // Match the palm line across the authored hand shapes. The
+            // tool key points almost at right angles to the trigger key.
+            var open=PalmLine(true,default,out _);
+            var release=Quaternion.FromToRotation(open,PalmLine(true,loaderShape,out _));
+            var grip=Quaternion.FromToRotation(open,PalmLine(true,shape,out _));
+            var rotation=Quaternion.Slerp(lastAngle*lastLoader.rotation*release,
+                strike.rotation*target.rotation,slide)*Quaternion.Inverse(grip);
+            handPivot.SetPositionAndRotation(root.parent.TransformPoint(wrist-rotation*axis),root.parent.rotation*rotation);
+            finger.SetVector("_Pose",shape);
+        }
+
+        // All close weapons use the same elbow and wrist deformation.
+        // The long meshes end 555 and 634 mm behind their wrist rings.
+        void FitArm(MaterialPropertyBlock block,Vector3 wrist,Vector3 axis,Vector3 skin,
+            Vector3 elbowPoint,float side,float amount,bool sword=false,bool pistol=false)
+        {
+            const float lower=.305f;
+            var line=(elbowPoint-wrist).normalized;
+            var upper=root.parent.TransformPoint(Shoulder(side))-elbowPoint;
+            var bendWrist=Quaternion.FromToRotation(skin,line);
+            float length=upper.magnitude/((sword ? .634f : .555f)-lower);
+            block.SetVector("_Wrist",new Vector4(wrist.x,wrist.y,wrist.z,amount));
+            block.SetVector("_Forearm",new Vector4(axis.x,axis.y,axis.z,length));
+            block.SetVector("_SkinAxis",new Vector4(skin.x,skin.y,skin.z,pistol ? 1 : 0));
+            block.SetVector("_SkinRotation",Rotation(bendWrist));
+            block.SetVector("_CuffRotation",Rotation(bendWrist*Quaternion.FromToRotation(axis,skin)));
+            block.SetVector("_Elbow",new Vector4(elbowPoint.x,elbowPoint.y,elbowPoint.z,lower));
+            block.SetVector("_UpperRotation",Rotation(Quaternion.FromToRotation(line,upper)));
+        }
+
+        void PistolArm(MaterialPropertyBlock block)
+        {
+            // This hand has a short brass cuff and continuous skin all the
+            // way up the arm. Its crease is just forward of the cuff.
+            var wrist=root.TransformPoint(.030f,.001f,-.075f);
+            var axis=root.TransformDirection(new Vector3(.06f,-.10f,-1).normalized);
+            var target=ElbowAt(root.parent.InverseTransformPoint(wrist),1,0);
+            var delta=root.parent.TransformPoint(target)-wrist;
+            var line=Vector3.RotateTowards(axis,delta.normalized,Mathf.Deg2Rad*16,0);
+            FitArm(block,wrist,axis,axis,wrist+.305f*line,1,1,pistol:true);
+        }
+
+        // The support thumb needs a little room over the widest fore-end.
+        const float CradleEase=.55f;
+        float CradleRoll=>Mathf.Lerp(-48,-22,raised);
+
+        void Cradle(float roll,float slide)
+        {
+            var palm=cradlePivot;
+            var turn=Quaternion.AngleAxis(roll,Vector3.forward);
+            support.SetPositionAndRotation(root.TransformPoint(palm+Vector3.forward*slide-turn*palm),root.rotation*turn);
+        }
+
+        // The heel and last wrist rings have different directions in
+        // the stock, paper and rod shapes. Work in the same local frame.
+        static Vector3 StockAxis(bool right) =>
+            (right ? new Vector3(.66f,-.91f,-.8f) : new Vector3(-.14f,-1.09f,-.75f)).normalized;
+
+        static Vector3 PalmLine(bool right,Vector4 shape,out Vector3 skin)
+        {
+            float side=right ? 1 : -1;
+            var palm=(right ? new Vector3(.24f,-.74f,-.63f) : new Vector3(-.04f,-.61f,-.79f)).normalized;
+            skin=StockAxis(right);
+            float work=Mathf.Clamp01(shape.x+shape.y+shape.z);
+            if(work<=0) return palm;
+            var toolAxis=Vector3.Lerp(new(side*.38f,-.46f,-.8f),new(side*.5f,-.13f,-.85f),shape.z/work);
+            var tool=Quaternion.Inverse(Upright(right))*toolAxis.normalized;
+            skin=Vector3.Lerp(skin,tool,work).normalized;
+            return Vector3.Lerp(palm,tool,work).normalized;
+        }
+
         Vector3 Sleeve(MaterialPropertyBlock block,Transform joint,bool right,float amount,float closed=0,float lift=0,
-            bool fixedGrip=false)
+            float transfer=0)
         {
             var wrist=joint.TransformPoint(WristPoint(right));
-            var axis=joint.TransformDirection((right ? new Vector3(.66f,-.91f,-.8f) :
-                new Vector3(-.14f,-1.09f,-.75f)).normalized);
+            var palm=PalmLine(right,block.GetVector("_Pose"),out var skin);
+            var neutral=joint.TransformDirection(palm);
+            var skinAxis=joint.TransformDirection(skin);
             float side=right ? 1 : -1;
             var target=ElbowAt(root.parent.InverseTransformPoint(wrist),side,lift);
             var delta=root.parent.TransformPoint(target)-wrist;
-            block.SetVector("_Wrist",new Vector4(wrist.x,wrist.y,wrist.z,amount));
-            block.SetVector("_Forearm",axis);
-            var skinAxis=axis;
-            if(!fixedGrip && joint==handPivot)
-            {
-                var toolAxis=Vector3.Lerp(new(side*.38f,-.46f,-.8f),new(side*.5f,-.13f,-.85f),closed);
-                var local=Quaternion.Inverse(Upright(right))*toolAxis.normalized;
-                skinAxis=Vector3.Lerp(axis,joint.TransformDirection(local),amount).normalized;
-            }
-            // Keep the hand near neutral. Let the elbow take excess rotation
-            // instead of folding the wrist back on itself at full extension.
-            var free=!fixedGrip && joint==handPivot;
-            float limit=free ? Mathf.Lerp(36,29,closed) : fixedGrip ? 60 : 79;
-            float swing=limit*amount;
-            if(firstPerson && !fixedGrip && joint==support)
-            {
-                // Let the elbow follow the fore-end before the palm folds hard
-                // into the cuff. Keep the support grip and slide on the stock.
-                float bend=Mathf.Min(swing,Vector3.Angle(skinAxis,delta));
-                float excess=Mathf.Max(0,bend-45);
-                swing=Mathf.Min(swing,45+18*excess/(18+excess));
-            }
-            var line=Vector3.RotateTowards(skinAxis,delta.normalized,Mathf.Deg2Rad*swing,0);
-            if(fixedGrip && firstPerson)
-            {
-                // Lead the butt with the right elbow below the stock. Carry
-                // the left forearm through the swing without folding the wrist.
-                var brace=right ? new Vector3(.31f,-.92f,.21f) : new Vector3(-.35f,-.9f,-.3f);
-                var under=root.TransformDirection(brace.normalized);
-                if(!right) under=Vector3.Lerp(under,line,.38f).normalized;
-                line=Vector3.Lerp(skinAxis,under,amount).normalized;
-            }
-            var bendWrist=Quaternion.FromToRotation(skinAxis,line);
-            block.SetVector("_SkinAxis",skinAxis);
-            block.SetVector("_SkinRotation",Rotation(bendWrist));
-            block.SetVector("_CuffRotation",Rotation(bendWrist*Quaternion.FromToRotation(axis,skinAxis)));
-            var elbow=wrist+line*Mathf.Clamp(delta.magnitude,.265f,.355f);
-            var upper=root.parent.TransformPoint(Shoulder(side))-elbow;
-            block.SetVector("_Elbow",new Vector4(elbow.x,elbow.y,elbow.z,firstPerson ? .305f : .248f));
-            block.SetVector("_UpperRotation",Rotation(Quaternion.FromToRotation(line,upper)));
+            float limit=Mathf.Lerp(joint==support ? 21 : Mathf.Lerp(22,17,closed),24,transfer);
+            var toward=Vector3.RotateTowards(neutral,delta.normalized,Mathf.Deg2Rad*limit,0);
+            var line=Vector3.Slerp(skinAxis,toward,amount);
+            var elbow=wrist+line*Mathf.Clamp(delta.magnitude,.297f,.322f);
+            var rest=StockAxis(right);
+            FitArm(block,wrist,joint.TransformDirection(rest),skinAxis,elbow,side,amount);
             return elbow;
         }
 
@@ -235,7 +314,7 @@ namespace PirateGame
             }
             // The musket also uses a partial curl to work the lock. Match
             // the wrist plane to that shape so the skin stays in the cuff.
-            elbow=Sleeve(bend,handPivot,longArm,reach,longArm ? shape.z : closed,lift);
+            elbow=Sleeve(bend,handPivot,longArm,longArm ? 1 : reach,longArm ? shape.z : closed,lift);
             loadingHand.SetPropertyBlock(bend);
             if(support)
             {
@@ -243,8 +322,8 @@ namespace PirateGame
                 // Relax the cradle just before the fore-end turns across
                 // the left fingers. The ready grip keeps its original fit.
                 float turn=Ease(t,0,.021f)*(1-Ease(t,.986f,1));
-                brace.SetVector("_Pose",new Vector4(0,0,0,turn));
-                supportElbow=Sleeve(brace,support,false,reach);
+                brace.SetVector("_Pose",new Vector4(0,0,0,Mathf.Lerp(CradleEase,1,turn)));
+                supportElbow=Sleeve(brace,support,false,1);
                 supportingHand.SetPropertyBlock(brace);
             }
         }
@@ -397,7 +476,6 @@ namespace PirateGame
                 root.localPosition+=new Vector3(-.007f,-.020f,.074f)*
                     (Beat(.014f,.047f)-Beat(.101f,.126f)+Beat(.916f,.93f)-Beat(.969f,.993f));
             if(!support) return;
-            var palm=new Vector3(0,.026f,.393f);
             // Slide while the stock turns, then brace just below the pipes.
             float slide=(muzzle.z-.656f)*(Beat(.317f,.394f)-Beat(.902f,.956f))
                 +.047f*open+.024f*set;
@@ -409,9 +487,7 @@ namespace PirateGame
                 slide=Mathf.Lerp(-.126f,muzzle.z-.64f+.115f*(Beat(.498f,.55f)-Beat(.865f,.919f)),up)*show;
                 cradle=Mathf.Lerp(-5,handRoll-9,up);
             }
-            var braceTurn=Quaternion.AngleAxis((cradle-roll*twist)*show,Vector3.forward);
-            support.SetPositionAndRotation(root.TransformPoint(palm+Vector3.forward*slide-braceTurn*palm),
-                root.rotation*braceTurn);
+            Cradle(Mathf.Lerp(firstPerson ? CradleRoll : 0,cradle-roll*twist,show),slide);
         }
 
         // Work in the holder's frame so the same shaft and grip travel
@@ -490,12 +566,7 @@ namespace PirateGame
             if(paper) paper.gameObject.SetActive(carrying);
             if(!active)
             {
-                if(firstPerson && loadingHand.HasPropertyBlock()) loadingHand.SetPropertyBlock(null);
-                if(support)
-                {
-                    if(firstPerson && supportingHand.HasPropertyBlock()) supportingHand.SetPropertyBlock(null);
-                    support.SetPositionAndRotation(root.position,root.rotation);
-                }
+                if(support && !firstPerson) support.SetPositionAndRotation(root.position,root.rotation);
                 handPivot.SetPositionAndRotation(root.position,root.rotation);
                 rammer.SetPositionAndRotation(root.TransformPoint(rodTip),root.rotation);
                 return;
@@ -756,6 +827,15 @@ namespace PirateGame
                 palm*=outboard;
                 shape*=outboard;
                 shape.w=Ease(phase,0,.33f)*(1-outboard);
+                // Switch to the relaxed open hand once the index clears
+                // the guard. Rotate about the wrist as that key rolls the
+                // palm over. The elbow should not turn with the knuckles.
+                float open=Ease(phase,.333f,.573f)*(1-Ease(phase,.573f,.93f));
+                var wrist=WristPoint(true)-palm;
+                var swivel=Quaternion.AngleAxis(-57*open,Vector3.right);
+                hand+=pose*(wrist-swivel*wrist);
+                pose*=swivel;
+                shape=Vector4.Lerp(shape,new Vector4(1,0,0,0),open);
             }
             // Slip the torn end through the fingers at the bore. Roll
             // around the paper, clear of the socket and pan cover.

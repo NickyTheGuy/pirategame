@@ -30,6 +30,43 @@ namespace PirateGame.Shipwright
             cameraR.Apply();
         }
 
+        // The first-person overlay never feeds its eased joints back into
+        // the next gait, climb or carrying solve.
+        internal void RestoreCameraWrists()
+        {
+            cameraL.Restore();
+            cameraR.Restore();
+        }
+
+        // The chain is dropped as the captain starts towards the plank.
+        // Ease out in eye space so turning towards the rack cannot drag
+        // the last held pose through the camera. No lag on contact.
+        float lastPull=-1,hauling;
+
+        internal void FrameCaptain(Transform eye,float haul)
+        {
+            if(haul>0)
+            {
+                cameraL.Remember(eye);
+                cameraR.Remember(eye);
+                lastPull=Time.time;
+                hauling=haul;
+            }
+            else if(lastPull>=0)
+            {
+                float t=(Time.time-lastPull)/.18f;
+                if(t>=1) lastPull=-1;
+                else
+                {
+                    float release=Mathf.SmoothStep(0,1,t);
+                    cameraL.Release(eye,release);
+                    cameraR.Release(eye,release);
+                    haul=hauling*(1-release);
+                }
+            }
+            FrameSleeves(eye,haul:haul);
+        }
+
         sealed class CameraWrist
         {
             readonly Transform palm,roll;
@@ -65,6 +102,34 @@ namespace PirateGame.Shipwright
                     weights[i]=new BoneWeight { boneIndex0=first+k,weight0=1 };
                 }
                 Apply();
+            }
+
+            Vector3 lastGrip;
+            Quaternion lastTurn;
+            bool releasing;
+            Vector3 localWrist;
+            Quaternion localTurn;
+
+            internal void Restore()
+            {
+                if(!releasing) return;
+                palm.SetLocalPositionAndRotation(localWrist,localTurn);
+                releasing=false;
+            }
+
+            internal void Remember(Transform eye)
+            {
+                lastGrip=eye.InverseTransformPoint(palm.position);
+                lastTurn=Quaternion.Inverse(eye.rotation)*palm.rotation;
+            }
+
+            internal void Release(Transform eye,float release)
+            {
+                palm.GetLocalPositionAndRotation(out localWrist,out localTurn);
+                releasing=true;
+                palm.SetPositionAndRotation(
+                    Vector3.Lerp(eye.TransformPoint(lastGrip),palm.position,release),
+                    Quaternion.Slerp(eye.rotation*lastTurn,palm.rotation,release));
             }
 
             internal void Apply()

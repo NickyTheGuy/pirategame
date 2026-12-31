@@ -377,9 +377,12 @@ namespace PirateGame
             if(firstPerson && longArm) thrust=AdvanceJab(thrust);
             if(firstPerson && longArm && thrust>0 && reloadPose>0)
             {
-                recoverStock=true;
                 lastHold=root.localPosition;
                 lastAngle=root.localRotation;
+                RememberReload();
+                // The early part of a reload can still use the regular
+                // underhand transfer if the grip has not left the stock.
+                recoverStock=lastLoader.position.sqrMagnitude>.068f*.068f;
             }
             float age=Time.time-lastShot;
             float recoil=age-GunEffects.FlashAt;
@@ -401,9 +404,17 @@ namespace PirateGame
                 effects.DrawPistol(eyes.transform,sea);
                 return;
             }
+            // The gun, both hands and the return from contact use one clock.
+            float strikeAge=DeckSession.ThrustSeconds-thrust;
+            float catchTime=Mathf.InverseLerp(0,DeckSession.ContactDelay,strikeAge);
+            if(catchTime>=1) recoverStock=false;
             if(longArm)
             {
-                LongArm(pitch,settle,lift,kick,thrust,stock);
+                if(thrust>0 && !Impact.Parried) strikeAge=Impact.PoseAge(strikeAge,DeckSession.ContactDelay);
+                // On interruption, take a single route to the contact pose.
+                // Chasing a moving wind-up can flip the arm at half a turn.
+                if(recoverStock) strikeAge=DeckSession.ContactDelay;
+                LongArm(pitch,settle,lift,kick,strikeAge,thrust>0,stock);
                 if(firstPerson)
                 {
                     // A low resting gun leaves the sights and controls free. A
@@ -452,14 +463,24 @@ namespace PirateGame
                 root.position=Vector3.Lerp(root.position,start.position,port);
                 root.rotation=Quaternion.Slerp(root.rotation,start.rotation,port);
             }
+            Pose targetPose=default;
             if(recoverStock)
             {
-                // Chase the active pose into an interrupted thrust. The
-                // calibrated strike is fully in charge before the hit tick.
-                float t=Ease(DeckSession.ThrustSeconds-thrust,0,.107f);
-                root.localPosition=Vector3.Lerp(lastHold,root.localPosition,t);
-                root.localRotation=Quaternion.Slerp(lastAngle,root.localRotation,t);
-                if(t>=1) recoverStock=false;
+                targetPose=new Pose(root.localPosition,root.localRotation);
+                float t=Ease(catchTime,0,.86f);
+                root.localPosition=Arc(lastHold,root.localPosition,t,stock ? new Vector3(-.09f,-.087f,.06f) : Vector3.zero);
+                var from=lastAngle*Vector3.forward;
+                var to=targetPose.rotation*Vector3.forward;
+                var heading=Vector3.Slerp(from,to,t);
+                // Carry the tip round the left side of the eye as the
+                // vertical barrel swings down for a heel strike.
+                if(stock)
+                {
+                    float arc=4*t*(1-t)*Ease(from.y,.45f,.94f);
+                    heading=Vector3.RotateTowards(heading,Vector3.left,arc*24*Mathf.Deg2Rad,0);
+                }
+                var rotation=Quaternion.Slerp(lastAngle,targetPose.rotation,t);
+                root.localRotation=Quaternion.FromToRotation(rotation*Vector3.forward,heading)*rotation;
             }
             if(longArm && (thrust>0 || Contact.Defending)) MeetContact(stock);
             float cycle=Stowing && reloadPose>0 ? Mathf.Clamp01(reloadPose/DeckSession.ReloadTime(shown)) :
@@ -485,24 +506,28 @@ namespace PirateGame
             steel.localRotation=basis*Quaternion.Euler(72*open,0,0);
             // Only the grip has authored finger weights. A mesh without UV2
             // can receive its grain UV in that channel in a player build.
-            if(firstPerson && pull>0 && (!longArm || cycle==0))
+            if(firstPerson && (!longArm || cycle==0))
             {
-                finger.SetVector("_Pivot",trigger.position);
-                finger.SetVector("_Pull",Rotation(Quaternion.AngleAxis(17*pull,root.right)));
+                finger.Clear();
+                if(pull>0)
+                {
+                    finger.SetVector("_Pivot",trigger.position);
+                    finger.SetVector("_Pull",Rotation(Quaternion.AngleAxis(17*pull,root.right)));
+                }
+                if(!longArm) PistolArm(finger);
+                else
+                {
+                    float transfer=0;
+                    if(stock && thrust>0) transfer=BraceStock(strikeAge);
+                    else Cradle(CradleRoll,0);
+                    brace.Clear();
+                    brace.SetVector("_Pose",new Vector4(0,0,0,CradleEase));
+                    if(recoverStock) CatchStock(catchTime,targetPose,stock);
+                    elbow=Sleeve(finger,handPivot,true,1,transfer:transfer);
+                    supportElbow=Sleeve(brace,support,false,1,transfer:transfer);
+                    supportingHand.SetPropertyBlock(brace);
+                }
                 triggerHand.SetPropertyBlock(finger);
-            }
-            else if(firstPerson && (!longArm || cycle==0) && triggerHand.HasPropertyBlock()) triggerHand.SetPropertyBlock(null);
-            if(firstPerson && longArm && stock && thrust>0)
-            {
-                // The usual baked sleeves point sideways when the butt is
-                // leading. Bend only the cloth and wrist rings, not the grip.
-                float amount=Ease(DeckSession.ThrustSeconds-thrust,0,.1f)*Ease(thrust,.02f,.28f);
-                bend.Clear();
-                brace.Clear();
-                elbow=Sleeve(bend,handPivot,true,amount,fixedGrip:true);
-                supportElbow=Sleeve(brace,support,false,amount,fixedGrip:true);
-                loadingHand.SetPropertyBlock(bend);
-                supportingHand.SetPropertyBlock(brace);
             }
             // Put effects and wrist targets on the stock. The rig corrects
             // for this frame's shoulder movement after the gait has run.
@@ -512,8 +537,7 @@ namespace PirateGame
             {
                 // Pass the heel beneath the right sleeve on the wind-up
                 // and return. Leave the stock on the original contact line.
-                float t=DeckSession.ThrustSeconds-thrust;
-                if(!Impact.Parried) t=Impact.PoseAge(t,DeckSession.ContactDelay);
+                float t=strikeAge;
                 float liftOff=Ease(t,.013f,.044f)-Ease(t,.071f,.119f)+
                     Ease(t,.38f,.439f)-Ease(t,.48f,.532f);
                 root.localPosition+=new Vector3(.015f,-.068f,.022f)*liftOff;
@@ -570,13 +594,35 @@ namespace PirateGame
             return Mathf.Max(0,DeckSession.ThrustSeconds-jabClock);
         }
 
-        void LongArm(float pitch,float settle,float lift,in PowderKick kick,float thrust,bool stock)
+        // Carry the fore-end through a close strike. Retract the index
+        // before the trigger guard moves away from the palm.
+        float BraceStock(float age)
         {
-            float age=DeckSession.ThrustSeconds-thrust;
-            if(thrust>0 && !Impact.Parried) age=Impact.PoseAge(age,DeckSession.ContactDelay);
-            sweeping=!stock && thrust>0 && age<=DeckSession.ContactDelay;
-            bool striking=thrust>0;
-            thrust=DeckSession.ThrustSeconds-age;
+            // Retrace the grip change more slowly on the way back.
+            float take=Mathf.InverseLerp(0,DeckSession.ContactDelay,age)*
+                (1-Mathf.InverseLerp(.208f,.507f,age));
+            // Open the trigger finger first and circle below the guard.
+            // Turn against the barrel yaw so the wrist leads the regrip.
+            float release=Ease(take,0,.052f)-.854f*Ease(take,.91f,.987f);
+            float face=Ease(take,.06f,.905f);
+            float seat=Ease(take,.786f,.989f);
+            var swivel=Quaternion.AngleAxis(-35*face,Vector3.forward)*Quaternion.Euler(12.75f*face,178*face,0);
+            var palm=new Vector3(.063f*Ease(take,.049f,.196f)-.1605f*Ease(take,.174f,.674f)+.104f*seat,
+                -.114f*Ease(take,.121f,.37f)+.1824f*Ease(take,.622f,.846f)-.0415f*seat,
+                .2717f*Ease(take,.307f,.979f));
+            handPivot.SetPositionAndRotation(root.TransformPoint(palm),root.rotation*swivel);
+
+            float cradle=Ease(take,0,1);
+            Cradle(Mathf.Lerp(CradleRoll,40,cradle),.216f*Ease(take,.49f,.98f));
+            finger.Clear();
+            finger.SetVector("_Pose",new Vector4(0,0,0,release));
+            return cradle;
+        }
+
+        void LongArm(float pitch,float settle,float lift,in PowderKick kick,float age,bool striking,bool stock)
+        {
+            sweeping=!stock && striking && age<=DeckSession.ContactDelay;
+            float thrust=DeckSession.ThrustSeconds-age;
             float jab=Ease(age,firstPerson ? .029f : 0,DeckSession.ContactDelay)*Ease(thrust,0,.41f);
             // Turn the barrel out before punching the heel of the stock
             // forward. Both wrists travel with the same rigid musket.
@@ -608,8 +654,8 @@ namespace PirateGame
                     if(stock)
                     {
                         float lead=Ease(age,.01f,DeckSession.ContactDelay)*Ease(thrust,.19f,.41f);
-                        gripPoint+=lead*new Vector3(-.085f,.074f,.15f);
-                        angles+=lead*new Vector3(-4,-51,-37);
+                        gripPoint+=lead*new Vector3(-.036f,.032f,.139f);
+                        angles+=lead*new Vector3(8,-47,20);
                     }
                     float wind=Ease(age,0,.047f)-Ease(age,.047f,.148f);
                     float settleBack=Ease(age,.33f,.49f)-Ease(age,.49f,DeckSession.ThrustSeconds);
