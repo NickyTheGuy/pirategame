@@ -165,6 +165,11 @@ namespace PirateGame.Shipwright
 
         void Sample(int id,float progress)
         {
+            if(id==Id && StudyActive)
+            {
+                ReadMusket();
+                return;
+            }
             if(!graph.IsValid()) Open();
             var track=tracks[id];
             if(trackId!=id)
@@ -208,6 +213,7 @@ namespace PirateGame.Shipwright
                     if(joints[i]) joints[i].SetLocalPositionAndRotation(rest[i],bind[i]);
                 Id=feetId=Plants=0;
             }
+            StudyActive=false;
             fresh=true;
             requested=-1;
             moving=false;
@@ -267,6 +273,9 @@ namespace PirateGame.Shipwright
             int next=layer==0 ? id : layer;
             bool wheel=id==58 && Id==58 && wheelChange==serial;
             bool enter=fresh || id!=Id || next!=feetId || wheel;
+            // A continuous loading take crosses the three original stage IDs.
+            // Do not crossfade back to the previous pose between stages.
+            if(PrepareMusket(id) && !fresh && layer==0 && feetId==Id) enter=false;
             PrepareLanding(next);
             if(feetId==34 && next==37) GatherAfterStun();
             if(enter)
@@ -323,7 +332,7 @@ namespace PirateGame.Shipwright
                 if(id is 68 or 69) Attend();
                 if(id is 60 or 61) BraceBody();
                 if(id==17) AcrossBelt();
-                Detail();
+                if(!StudyActive) Detail();
                 Reactions();
             }
             if(mix<1)

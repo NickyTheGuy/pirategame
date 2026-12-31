@@ -465,7 +465,7 @@ namespace PirateGame
             float cycle=Stowing && reloadPose>0 ? Mathf.Clamp01(reloadPose/DeckSession.ReloadTime(shown)) :
                 ReloadProgress(remaining);
             Reload(cycle,longArm,settle);
-            if(!firstPerson && sailor.Wardrobe.Motion) sailor.Wardrobe.Motion.WeaponGrip(root);
+            if(!firstPerson && sailor.Wardrobe.Motion) sailor.Wardrobe.Motion.WeaponGrip(root,this,pitch);
             if(!firstPerson && sailor.Wardrobe.Motion)
                 sailor.Wardrobe.Motion.Drawn(kind,draw,guardWeight,remaining,thrust,age,cycle,
                     0,false,false,stock,Impact,Contact);

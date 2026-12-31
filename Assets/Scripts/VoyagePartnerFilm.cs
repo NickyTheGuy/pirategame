@@ -23,6 +23,12 @@ namespace PirateGame
                 start=Range.Practice[0].Feet-Vector3.forward*(struck ? 3.11f : cut ? 1.19f : 1.22f);
             }
             var mate=FilmPartner(start);
+            // Use deck clothing to see both elbows under the stock in the private take.
+            if(shot=="Longarm" && Shipwright.MusketTake.Get("Idle")!=null)
+            {
+                mate.Bag.Issue(2);
+                mate.Outfit=mate.Bag.Outfit;
+            }
             FilmLook(start+Vector3.up);
             void Request(FirearmAction action,int slot,bool sight=false)
             {
@@ -183,6 +189,15 @@ namespace PirateGame
             {
                 from=feet+new Vector3(1.54f,.86f,1.81f);
                 at=feet+Vector3.up*(.97f-.52f*crew[2].Pose.Lowered);
+            }
+            else if(shot=="Longarm" && Shipwright.MusketTake.Get("Idle")!=null)
+            {
+                // Keep the full overhead stroke inside the picture on a rolling deck.
+                float high=Fade(414,516,frame)-Fade(796,873,frame);
+                float turn=Fade(114,606,frame);
+                from=feet+new Vector3(1.61f-1.18f*turn,1.52f+.18f*high,1.72f+.59f*turn);
+                at=feet+new Vector3(0,1.22f+.18f*high,.32f);
+                fov=48+3*high;
             }
             else if(shot=="PortPistol" || shot=="PortRifle")
             {

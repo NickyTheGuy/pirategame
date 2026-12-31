@@ -868,11 +868,16 @@ namespace PirateGame.Shipwright
         }
 
         int resolvedFrame=-1;
-        internal void HoldPose() => resolvedFrame=Time.frameCount;
+        internal void HoldPose()
+        {
+            FitArmContours(false);
+            resolvedFrame=Time.frameCount;
+        }
 
         // One deterministic solve per rehearsal sample, including paused scrubbing.
         internal void BeginRehearsal(in CombatMotion.Pose pose)
         {
+            FitArmContours(false);
             resolvedFrame=Time.frameCount;
             foreach(var sleeve in sleeves) sleeve.Restore();
             Gait.Rehearse(pose);
@@ -935,6 +940,8 @@ namespace PirateGame.Shipwright
             }
             bool free=!sleeves[0].active && !sleeves[1].active;
             bool authored=Motion && Motion.Render();
+            bool fitted=authored && Motion.StudyActive && !MovingPistol;
+            if(!fitted) FitArmContours(false);
             foreach(var sleeve in sleeves)
             {
                 // Generic clips key the fingers as well as the arm. They
@@ -978,6 +985,16 @@ namespace PirateGame.Shipwright
             if(MovingPistol)
             {
                 FitPistol();
+                return;
+            }
+            if(fitted)
+            {
+                // The sampled wrist, fingers and the moving rod form a single pose.
+                // An additional reach to the generic hand sockets would undo it.
+                Motion.FinishMusket();
+                Motion.RecordGrip();
+                FitArmContours(true);
+                CheckMusketPose();
                 return;
             }
             EaseLoadingHand();

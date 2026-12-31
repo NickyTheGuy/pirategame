@@ -1301,7 +1301,7 @@ namespace PirateGame.Shipwright
                 pirate.JoinBlade(blade,pirate.RightBlade,Grasp.Edge,action==TaskAtSea.Guard ? 1 : gripForce,Contact,bladeRoll,highCut);
             if(pirate && pirate.Motion)
                 pirate.Motion.Weapon(weapon,uniform ? drawAmount : 1,blockWeight,since,
-                    ReloadPhase,shoulder,kneel,uniform && uniform.Held && uniform.Held.family=="Axe");
+                    ReloadPhase,shoulder,kneel,uniform && uniform.Held && uniform.Held.family=="Axe",-elevation);
             if(working && pirate) pirate.AtGun(Root.parent,load);
             Rise(dt);
             Drape(dt);

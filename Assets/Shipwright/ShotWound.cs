@@ -218,7 +218,6 @@ namespace PirateGame.Shipwright
             {
                 patch=new Mesh { name="Wound on "+mesh.name };
                 coat=gameObject.AddComponent<SkinnedMeshRenderer>();
-                coat.bones=source.bones;
                 coat.rootBone=source.rootBone;
                 coat.shadowCastingMode=ShadowCastingMode.Off;
                 coat.receiveShadows=false;
@@ -228,6 +227,8 @@ namespace PirateGame.Shipwright
                 coat.localBounds=source.localBounds;
             }
             patch.Clear();
+            // The arm contour cut can add skin helpers between wounds.
+            coat.bones=source.bones;
             var fabric=scratch.Read(mesh,uniform);
             var vertices=fabric.vertices;
             var weights=fabric.weights;
