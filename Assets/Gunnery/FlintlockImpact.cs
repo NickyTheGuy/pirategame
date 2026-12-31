@@ -110,7 +110,9 @@ namespace PirateGame.Gunnery
             stamp.localScale=new Vector3(.32f,.32f,hit.Barrel>=0 ? .38f : .084f);
             float seed=Mathf.Repeat(Vector3.Dot(hit.Point,new Vector3(57.3f,91.7f,13.1f)),31);
             float kind=surface==PistolSurface.Metal ? 1 : surface==PistolSurface.Cloth ? 2 : 0;
-            impactPaint.SetVector("_Strike",new Vector4(seed,musket ? .014f : .011f,kind,hit.Barrel>=0 ? 1 : 0));
+            bool fitted=hit.Ship<0 ? !session.OnJackal : session.Range.Brigs[hit.Ship].Plan!=null;
+            float projection=hit.Barrel>=0 ? 1 : hit.Store!=0 || surface==PistolSurface.Cloth || fitted ? -1 : 0;
+            impactPaint.SetVector("_Strike",new Vector4(seed,musket ? .014f : .011f,kind,projection));
             slot.Display.SetPropertyBlock(impactPaint);
             slot.Display.enabled=false;
             slot.Hit=hit;
