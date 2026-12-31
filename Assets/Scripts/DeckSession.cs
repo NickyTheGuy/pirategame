@@ -331,6 +331,7 @@ namespace PirateGame
             receivedWatch=0;
             RestartTimber();
             EndPractice();
+            bullets.Clear();
             Range.Reset();
             Enemy = new PatrolBattery();
             Battery = new GunBattery(Range);
@@ -643,6 +644,7 @@ namespace PirateGame
                     ResetHands();
                     ResetInventory();
                     Hull = new HullDamage();
+                    bullets.Clear();
                     Range.Reset();
                     Enemy = new PatrolBattery();
                     Battery = new GunBattery(Range);
@@ -950,6 +952,7 @@ namespace PirateGame
                 finally { steppingBoarders=false; }
             }
             var frame = AuthorityFrame;
+            StepBullets(frame,dt);
             if(leadShip) StepRifles(frame,dt);
             if(BoardingActive) StepBoarding(dt);
             StepRevives(dt);

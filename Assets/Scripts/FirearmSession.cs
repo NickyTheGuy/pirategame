@@ -52,7 +52,7 @@ namespace PirateGame
         struct Discharge : INetworkSerializeByMemcpy
         {
             public ulong Shooter;
-            public bool Melee;
+            public bool Melee, Impact;
             public Item Kind;
             public PistolSurface Surface;
             public bool Stock;
@@ -168,7 +168,7 @@ namespace PirateGame
             if(player.Bag[k].Spent || player.Weapon.Remaining>0) return false;
             player.Bag.SetSpent(k,true);
             player.Weapon.Spent=true;
-            ResolveAttack(id,player,input.Direction.normalized,false);
+            FireSmallArm(id,player,input.Direction.normalized,input.Aiming);
             return true;
         }
 
@@ -184,21 +184,19 @@ namespace PirateGame
             return true;
         }
 
-        void ResolveAttack(ulong id,Sailor player,Vector3 dir,bool melee)
+        void ResolveMelee(ulong id,Sailor player,Vector3 dir)
         {
             var origin=player.Pose.Eye;
-            bool stock=melee && player.Weapon.Stock;
-            var hit=Range.FirearmHit(origin,dir,AuthorityFrame,Battery,player.Weapon.Kind,melee,
+            bool stock=player.Weapon.Stock;
+            var hit=Range.FirearmHit(origin,dir,AuthorityFrame,Battery,player.Weapon.Kind,true,
                 player.Weapon.Backhand,player.Weapon.SecondPair,stock,player.Pose.Lowered);
             if(stock && hit.Surface==PistolSurface.Character) player.Kick=new Backstep(dir);
-            if(!melee)
-            {
-                Watch.Hear(origin,hit.Point,CrewReaction.Sound.SmallArm,id);
-                Range.PassShot(AuthorityFrame.ToWorld(origin),AuthorityFrame.ToWorld(hit.Point),
-                    AuthorityFrame.Time,CrewReaction.Sound.SmallArm);
-            }
-            var shot=new Discharge { Shooter=id, Melee=melee, Kind=player.Weapon.Kind, Origin=origin, Direction=dir,
-                Point=hit.Point, Normal=hit.Normal, Surface=hit.Surface, Stock=stock };
+            ReportShot(new Discharge { Shooter=id, Melee=true, Kind=player.Weapon.Kind, Origin=origin, Direction=dir,
+                Point=hit.Point, Normal=hit.Normal, Surface=hit.Surface, Stock=stock });
+        }
+
+        void ReportShot(Discharge shot)
+        {
             if(solo) ShowShot(shot);
             else
             {
@@ -237,7 +235,7 @@ namespace PirateGame
                 float previous=state.Thrust;
                 state.Thrust=player.MeleeCooldown;
                 if(previous>contact && state.Thrust<=contact)
-                    ResolveAttack(id,player,player.ThrustAim,true);
+                    ResolveMelee(id,player,player.ThrustAim);
                 if(state.Thrust==0) state.Stock=false;
             }
             if(player.Buffered is FirearmInput pending && player.MeleeCooldown==0)
@@ -273,8 +271,18 @@ namespace PirateGame
         void ShowShot(Discharge shot)
         {
             if(!crew.TryGetValue(shot.Shooter,out var player)) return;
+            if(!shot.Melee && !shot.Impact)
+            {
+                player.Shots++;
+                if(!view) return;
+                // A reliable launch can precede the next crew snapshot.
+                if(shot.Shooter!=LocalId && player.Weapon.Kind!=shot.Kind)
+                    player.Weapon=new FirearmState{ Kind=shot.Kind, Spent=true };
+                DrawFirearm(shot.Shooter,player);
+                player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,PistolSurface.Air,default,default,Sea);
+                return;
+            }
             if(shot.Melee) player.Thrusts++;
-            else player.Shots++;
             player.LastHit=shot.Surface;
             if(!view) return;
             var travel=Vector3.zero;
@@ -296,20 +304,18 @@ namespace PirateGame
                 shot.Point=Sea.ToWorld(shot.Point);
                 view.Splash(shot.Point,shot.Melee ? .12f : .24f);
             }
-            // A reliable shot can precede the next crew snapshot.
-            if(!shot.Melee && shot.Shooter!=LocalId && player.Weapon.Kind!=shot.Kind)
-                player.Weapon=new FirearmState{ Kind=shot.Kind, Spent=true };
+            if(shot.Impact)
+            {
+                player.Display?.BulletImpact(shot.Surface,shot.Point,shot.Normal);
+                return;
+            }
             DrawFirearm(shot.Shooter,player);
-            if(shot.Melee && shot.Surface==PistolSurface.Blade)
+            if(shot.Surface==PistolSurface.Blade)
             {
                 if(Melee.Sparks) steel.Clash(shot.Point,false,eyes.transform.rotation);
             }
-            else if(shot.Melee)
-            {
-                if(!shot.Stock && (Melee.Blood || shot.Surface!=PistolSurface.Character))
-                    player.Display?.Strike(shot.Surface,shot.Point,shot.Normal);
-            }
-            else player.Display?.Fire(shot.Kind,shot.Origin,shot.Direction,shot.Surface,shot.Point,shot.Normal,Sea);
+            else if(!shot.Stock && (Melee.Blood || shot.Surface!=PistolSurface.Character))
+                player.Display?.Strike(shot.Surface,shot.Point,shot.Normal);
         }
 
         bool HandsBusy(ulong id,Sailor player) =>

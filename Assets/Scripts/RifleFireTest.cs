@@ -63,12 +63,18 @@ namespace PirateGame
             const float dt=.02f;
             var player=crew[LocalId];
             var eye=player.Pose.Feet+Vector3.up*1.28f+Vector3.right*1.5f;
-            RifleStrike(AuthorityFrame,eye,Vector3.forward);
+            void Strike(Vector3 direction)
+            {
+                FireFromWatch(AuthorityFrame,1,-1,eye,direction,true);
+                StepBullets(AuthorityFrame,dt);
+            }
+            Strike(Vector3.forward);
             Verify(player.Health.HP==100,"miss");
-            RifleStrike(AuthorityFrame,eye,Vector3.left);
+            Strike(Vector3.left);
             Verify(player.Health.HP==75 && !player.Health.Disabled,"musket hit without cannon stun");
-            for(int n=0;n<3;n++) RifleStrike(AuthorityFrame,eye,Vector3.left);
+            for(int n=0;n<3;n++) Strike(Vector3.left);
             Verify(player.Health.Dead,"four hits");
+            bullets.Clear();
             Recover(LocalId,player,CharacterHealth.RespawnSeconds);
             Verify(player.Health.Dead,"musket casualty waits for rum");
             Respawn(LocalId,player);
@@ -141,6 +147,7 @@ namespace PirateGame
             Verify(Range.Watch[1][^1].FiredAt==0,"cover interrupted the volley");
             StepRifles(sea,dt);
             Verify(Range.Watch[1][^1].FiredAt==1,"exposed at exactly 20 metres");
+            bullets.Clear();
             Respawn(LocalId,player);
             Range.Reset();
         }

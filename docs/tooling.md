@@ -24,7 +24,7 @@ Solo play runs the same deck simulation locally without starting a server or ope
 
 ## Shared voyages and local profiles
 
-Voyage protocol 51 carries separate ship and station snapshots, boarding morale, contacts and crew changes. The dedicated server owns all ships in one ocean. It routes inputs to a player's current ship and advances the common patrol once per tick. Human crew membership is independent of the hired watch. The director chose [server-local profiles and invitations](shared-voyages.md) for LAN play. Only social connections persist between voyages.
+Voyage protocol 52 separates small-arm launch and impact reports. It carries separate ship and station snapshots, boarding morale, contacts and crew changes. The dedicated server owns all ships in one ocean. It routes inputs to a player's current ship and advances the common patrol once per tick. Human crew membership is independent of the hired watch. The director chose [server-local profiles and invitations](shared-voyages.md) for LAN play. Only social connections persist between voyages.
 
 ## Planned experiments
 

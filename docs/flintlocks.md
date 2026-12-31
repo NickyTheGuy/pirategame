@@ -10,9 +10,11 @@ On foot, draw a pistol with **3**, **6** or **7**. Larger [pistol straps](pistol
 
 ## Decisions and test
 
-Every player starts with one pistol slot and a [holster](red-jackal.md#inventory) that adds two more. The director chose **50 damage** per pistol shot against British sailors. Muskets deal **75** per shot. Neither weapon harms the Jackal’s players or hired crew. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. The 100 m sight line and right-click pose are tuning choices.
+Every player starts with one pistol slot and a [holster](red-jackal.md#inventory) that adds two more. The director chose **50 damage** per pistol shot against British sailors. Muskets deal **75** per shot. Neither weapon harms the Jackal’s players or hired crew. Each shot requires a free manual reload of **15 seconds for pistols** or **12 seconds for muskets**. All three finishes share their weapon’s timing. The paper cartridge is visual and consumes no inventory ammunition. Player rounds fly up to 100 m. Pistols launch at 350 m/s and muskets at 450 m/s. Allow for gravity, air resistance and the motion of both ships. Aiming a pistol narrows its spread from 0.65° to 0.30°. Muskets use 0.14°. These are half-angles. Grades share the same handling.
 
-The server owns the selected slot, loaded state, reload and hit. Use matching protocol 51 builds on the server and all clients.
+The server spends the loaded round and reports the muzzle once. On each physics step it checks the distance the ball actually travelled against cover and sailors. Only the first contact can wound. Changing weapons during flight leaves the round in play. The opening volleys and boarding guard use the same flight model with their own accuracy, damage and range.
+
+The server owns the selected slot, loaded state, reload and hit. Use matching protocol 52 builds on the server and all clients.
 
 1. Try the water over the rail, the nearest cannon barrel and the mast. Look for spray, sparks and splinters. Check that ship and crew remain unharmed.
 2. Click twice, start a reload and switch weapons. The first pistol should still be empty when you switch back. Finish a reload and fire again.
@@ -51,7 +53,7 @@ The [1764 drill](https://www.battlefields.org/learn/primary-sources/manual-exerc
 
 [Pistol flash](flintlock-flash.png) · [Musket held between the arms](musket-lock.png) · [Turning the ramrod](musket-ramrod.png)
 
-Watch the finger and trigger, the flint striking the steel and the little flash beside the pan. The barrel flash and kick follow. The shot still resolves immediately. The smoke starts along the barrel and drifts independently of where you look. Try turning away and back, or shooting while underway. The [muskets](muskets.md) have a larger cloud. Try interrupting a reload with a thrust while the ramrod is out. The rod should return to the gun and the chamber should stay empty.
+Watch the finger and trigger, the flint striking the steel and the little flash beside the pan. The barrel flash and kick follow. The muzzle flash and the hit now arrive separately. The smoke starts along the barrel and drifts independently of where you look. Try turning away and back, or shooting while underway. The [muskets](muskets.md) have a larger cloud. Try interrupting a reload with a thrust while the ramrod is out. The rod should return to the gun and the chamber should stay empty.
 
 The [National Park Service drill](https://www.nps.gov/paal/planyourvisit/musket-drill.htm) informed the half-cock, cartridge, pan, muzzle and ramrod motions. It describes a later drill. The animation borrows its sequence for these earlier guns. [Charleston Museum’s pistol](https://www.charlestonmuseum.org/research/collection/flintlock-pistol/1E489930-3996-404C-844D-632861737499) illustrates a wooden rod under the barrel. The [Smithsonian](https://americanhistory.si.edu/collections/object/nmah_316227) describes the action of the flint and frizzen. The [U.S. Army’s historical account](https://history.army.mil/Revwar250/Continental-Soldier/tactics/tactics/tactics/) describes the white smoke. The timing, density and breeze are game tuning. No museum assets ship with the game.
 

@@ -1698,13 +1698,10 @@ namespace PirateGame
         void FireAtBoarder(int i,Vector3 eye,Vector3 ray)
         {
             var frame=AuthorityFrame;
-            Range.Watch[fight.Ship][i].FiredAt=frame.Time;
-            var travel=Scatter(ray);
-            // A spread-induced miss cannot pass through our own file either.
-            float stop=FriendlyLine(i,crossing.There(eye),crossing.Direction(travel),BoardShotRange);
-            if(stop<.001f) return;
-            var enemy=FirstPirate(frame,eye,travel,stop,true);
-            if(enemy!=0) WoundBoarder(enemy,RifleLine.Damage,travel);
+            ref var guard=ref Range.Watch[fight.Ship][i];
+            guard.FiredAt=frame.Time;
+            var travel=Scatter(ray,guard.Rifle ? RifleLine.SpreadDegrees : 4.5f);
+            FireFromWatch(frame,fight.Ship,i,eye,travel,guard.Rifle);
         }
     }
 }
