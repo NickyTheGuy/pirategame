@@ -1204,7 +1204,10 @@ namespace PirateGame.Shipwright
                 hips.position-=facing*Vector3.forward*(.162f*(Ease(2.32f,2.58f)-Ease(2.657f,3.08f)));
             if(t>2.69f) return;
             hips.position+=load*(-.184f*(facing*Vector3.forward)+.019f*lift);
-            var pitch=Quaternion.AngleAxis(-18.5f*load,facing*Vector3.right);
+            // The default stance arrives more upright. Lean into the scoop
+            // before the ball leaves the rack so the elbow can stay bent.
+            float scoop=!Motion && loading.Pirate ? Ease(1.16f,1.395f)-Ease(1.445f,1.68f) : 0;
+            var pitch=Quaternion.AngleAxis(-18.5f*load+13*scoop,facing*Vector3.right);
             torso[0].rotation=pitch*torso[0].rotation;
             torso[3].rotation=Quaternion.AngleAxis(12*load,facing*Vector3.right)*torso[3].rotation;
         }
@@ -1336,7 +1339,7 @@ namespace PirateGame.Shipwright
             }
             // Keep a free reach inside the sleeve's span on the first
             // approach to the shot and while stepping away from the staff.
-            if((weight<1 || t>2.33f && t<3.36f || t>6.5f) && loading.Push==0)
+            if((weight<1 || t<GunLoading.Offer || t>2.33f && t<3.36f || t>6.5f) && loading.Push==0)
             {
                 var reach=grip.wrist-arm.upper.position;
                 float length=Vector3.Distance(arm.upper.position,arm.fore.position)+
