@@ -1700,7 +1700,7 @@ namespace PirateGame
             var frame=AuthorityFrame;
             ref var guard=ref Range.Watch[fight.Ship][i];
             guard.FiredAt=frame.Time;
-            var travel=Scatter(ray,guard.Rifle ? RifleLine.SpreadDegrees : 4.5f);
+            var travel=Scatter(ray,guard.Rifle ? RifleLine.SpreadDegrees : FlintlockBall.GuardPistolCone);
             FireFromWatch(frame,fight.Ship,i,eye,travel,guard.Rifle);
         }
     }

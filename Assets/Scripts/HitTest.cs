@@ -27,6 +27,34 @@ namespace PirateGame
             }
         }
 
+        // An unobstructed short flight over the sea, in the practice target's
+        // frame. Exchange occupied and empty space after the first 20 ms.
+        void CheckCrossingShot()
+        {
+            var frame=AuthorityFrame;
+            var dummy=Range.Practice[0];
+            var from=new Vector3(-7,5,0);
+            var crossing=from+Vector3.left*10-Vector3.up*1.2f;
+            foreach(bool enters in new[]{false,true})
+            {
+                Range.Practice[0]=dummy;
+                Range.Practice[0].Feet=crossing+(enters ? Vector3.forward : Vector3.zero);
+                bullets.Add(new LiveBullet {
+                    Ship=-1, Guard=-1, Source=frame.ToWorld(from), Shot=new Discharge { Origin=from, Kind=Item.Flintlock },
+                    Ball=new FlintlockBall(frame.ToWorld(from),frame.Rotation*Vector3.left,Vector3.zero,false,13)
+                });
+                StepBullets(frame,.02f);
+                Verify(bullets.Count==1 && Range.Practice[0].Health.HP==100,"target beyond first step");
+                Range.Practice[0].Feet=crossing+(enters ? Vector3.zero : Vector3.forward);
+                StepBullets(frame,.02f);
+                StepBullets(frame,.02f);
+                Verify(bullets.Count==0 && Range.Practice[0].Health.HP==(enters ? 50 : 100),
+                    "only the sailor in the flight path at contact is hit");
+            }
+            Range.Practice[0]=dummy;
+            Debug.Log("PG-Test moving target passed, cleared and intercepted in flight");
+        }
+
         IEnumerator HitTest()
         {
             helmTest=true;
@@ -85,6 +113,7 @@ namespace PirateGame
             }
 
             CheckBallFlight();
+            CheckCrossingShot();
             var practice=Range.Practice;
             var feet=practice[0].Feet;
             var cover=new Vector3(0,0,1.5f);

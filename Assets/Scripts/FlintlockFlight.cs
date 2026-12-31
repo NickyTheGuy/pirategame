@@ -12,7 +12,7 @@ namespace PirateGame
         internal struct FlintlockBall
         {
             internal const float PistolSpeed=350, MusketSpeed=450;
-            internal const float PistolCone=.65f, AimedPistolCone=.30f, MusketCone=.14f;
+            internal const float PistolCone=.65f, AimedPistolCone=.30f, MusketCone=.14f, GuardPistolCone=4.5f;
             internal Vector3 Position, Velocity;
             internal float Remaining;
             readonly float drag;
@@ -43,6 +43,7 @@ namespace PirateGame
         {
             internal FlintlockBall Ball;
             internal Discharge Shot;
+            internal Vector3 Source;
             internal int Ship, Guard;
         }
         readonly List<LiveBullet> bullets=new();
@@ -58,7 +59,7 @@ namespace PirateGame
             var direction=Scatter(aim,spread);
             var shot=new Discharge { Shooter=id, Kind=kind, Origin=eye, Direction=direction };
             bullets.Add(new LiveBullet {
-                Ship=-1, Guard=-1, Shot=shot,
+                Ship=-1, Guard=-1, Shot=shot, Source=frame.ToWorld(eye),
                 Ball=new FlintlockBall(frame.ToWorld(eye),frame.Rotation*direction,frame.AtMuzzle(eye),musket,100)
             });
             Watch.Hear(eye,eye,CrewReaction.Sound.SmallArm,id);
@@ -77,7 +78,7 @@ namespace PirateGame
             var local=Quaternion.Inverse(now.rotation)*(source-now.position);
             var motion=(source-(prior.position+prior.rotation*local))/interval;
             bullets.Add(new LiveBullet {
-                Ship=ship, Guard=guard, Shot=new Discharge { Origin=eye,Direction=direction },
+                Ship=ship, Guard=guard, Source=source,
                 Ball=new FlintlockBall(source,frame.Rotation*direction,motion,musket,BoardShotRange)
             });
         }
@@ -105,6 +106,7 @@ namespace PirateGame
                     {
                         var shot=round.Shot;
                         shot.Impact=true;
+                        shot.Origin=frame.ToDeck(round.Source);
                         shot.Point=hit.Point;
                         shot.Surface=hit.Surface;
                         shot.Normal=hit.Normal;
@@ -123,8 +125,9 @@ namespace PirateGame
                     var victim=PirateContact(frame,from,dir,limit,out var end,out bool stopped);
                     if(stopped || limit<length || round.Ball.Remaining<=0)
                     {
-                        PassBy(round.Shot.Origin,end,victim);
-                        Watch.Hear(round.Shot.Origin,end,CrewReaction.Sound.SmallArm);
+                        var source=frame.ToDeck(round.Source);
+                        PassBy(source,end,victim);
+                        Watch.Hear(source,end,CrewReaction.Sound.SmallArm);
                         if(victim!=0 && (boarding || crew.TryGetValue(victim,out var player) && player.Pose.Feet.y>=0))
                             WoundBoarder(victim,RifleLine.Damage,dir);
                         continue;

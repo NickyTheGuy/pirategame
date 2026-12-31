@@ -122,8 +122,7 @@ namespace PirateGame
 
         Vector3 Scatter(Vector3 aim,float degrees=RifleLine.SpreadDegrees)
         {
-            // Sample a disc independently of the cannon RNG. Resolve the actual
-            // ray against the same solid cover, hires and players as the sight.
+            // Sample one disc per discharge, independently of cannon dispersion.
             float angle=(float)rifleRandom.NextDouble()*2*Mathf.PI;
             float radius=Mathf.Sqrt((float)rifleRandom.NextDouble())*Mathf.Tan(degrees*Mathf.Deg2Rad);
             return Quaternion.LookRotation(aim)*new Vector3(radius*Mathf.Cos(angle),radius*Mathf.Sin(angle),1).normalized;

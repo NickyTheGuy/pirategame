@@ -28,7 +28,7 @@ At the wheel, take the undamaged Jackal to full sail on its initial heading and 
 bool accepted = deck.SetWind(1f, 180f);
 ```
 
-Strength is clamped to 0–1. The bearing wraps. Invalid numbers, duels and multiplayer client writes are rejected. Read `WindStrength`, `WindBearing` and `WaterRoughness` on that session. The server shares all three through the crew snapshot. Use matching protocol 51 builds. A new voyage restores the defaults.
+Strength is clamped to 0–1. The bearing wraps. Invalid numbers, duels and multiplayer client writes are rejected. Read `WindStrength`, `WindBearing` and `WaterRoughness` on that session. The server shares all three through the crew snapshot. Use matching protocol 52 builds. A new voyage restores the defaults.
 
 The director set the maximum modifiers at +15% with the wind and −20% against it. The signed projection onto the course sets the fraction of that modifier. It changes target speed, so existing acceleration, sail damage, flooding and anchor braking still apply. The patrol follows its lead to maintain spacing. We chose a starting crosswind to preserve the opening straight run, and a five-second transition from one sea extreme to the other. No weather cycle or regional model is assumed.
 

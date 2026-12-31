@@ -274,6 +274,7 @@ namespace PirateGame
             if(!shot.Melee && !shot.Impact)
             {
                 player.Shots++;
+                player.LastHit=PistolSurface.Air;
                 if(!view) return;
                 // A reliable launch can precede the next crew snapshot.
                 if(shot.Shooter!=LocalId && player.Weapon.Kind!=shot.Kind)
