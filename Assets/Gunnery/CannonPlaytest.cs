@@ -515,7 +515,14 @@ namespace PirateGame.Gunnery
             loaded.Ship.Wheel = dry.Ship.Wheel = 1;
             foreach (float fill in new[] { .5f, .9f, 0f })
             {
-                for (int j=0; j<900; j++) { loaded.Step(.02f,fill); dry.Step(.02f); }
+                // Compare at equal wind angles. Left to turn independently, the
+                // flooded ship changes course more slowly and sees different wind.
+                for (int j=0; j<900; j++)
+                {
+                    loaded.Ship.Heading = dry.Ship.Heading;
+                    loaded.Step(.02f,fill);
+                    dry.Step(.02f);
+                }
                 float ratio = fill > .5f ? .8f : 1;
                 if (Mathf.Abs(loaded.Ship.Speed / dry.Ship.Speed - ratio) > .01f ||
                     Mathf.Abs(loaded.Ship.TurnRate / dry.Ship.TurnRate - ratio) > .01f)
