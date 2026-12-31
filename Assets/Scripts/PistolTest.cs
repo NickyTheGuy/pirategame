@@ -28,6 +28,11 @@ namespace PirateGame
                     "recoil follows flash and settles without aim drift");
             }
             var me=crew[LocalId];
+            if(view && HasFlag("-impactStudy"))
+            {
+                yield return ImpactStudy();
+                yield break;
+            }
             if(solo && view && HasFlag("-handFit"))
             {
                 yield return HandFit();

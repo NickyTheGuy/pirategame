@@ -75,8 +75,12 @@ namespace PirateGame.Gunnery
         }
 
         internal PistolSurface Trace(StorePlan plan,uint broken,Vector3 eye,Vector3 direction,
-            ref float reach,out Vector3 normal)
+            ref float reach,out Vector3 normal) => Trace(plan,broken,eye,direction,ref reach,out normal,out _);
+
+        internal PistolSurface Trace(StorePlan plan,uint broken,Vector3 eye,Vector3 direction,
+            ref float reach,out Vector3 normal,out uint bit)
         {
+            bit=0;
             normal=default;
             var surface=PistolSurface.Air;
             foreach(var item in plan.Items)
@@ -85,6 +89,7 @@ namespace PirateGame.Gunnery
                 if(!Cast(item,eye,direction,reach,0,out var hit)) continue;
                 reach=hit.distance*item.scale;
                 normal=item.rotation*hit.normal;
+                bit=item.bit;
                 surface=item.kind==StorePlan.Kind.Canvas ? PistolSurface.Cloth : PistolSurface.Wood;
             }
             return surface;

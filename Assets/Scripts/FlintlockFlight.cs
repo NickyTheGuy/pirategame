@@ -111,7 +111,7 @@ namespace PirateGame
                         shot.Surface=hit.Surface;
                         shot.Normal=hit.Normal;
                         Watch.Hear(shot.Origin,hit.Point,CrewReaction.Sound.SmallArm,shot.Shooter);
-                        ReportShot(shot);
+                        ReportShot(shot,ImpactAnchor.At(hit,frame,Range,Battery,PirateTier));
                         continue;
                     }
                 }
