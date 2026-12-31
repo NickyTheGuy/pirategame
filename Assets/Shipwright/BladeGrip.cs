@@ -4,6 +4,144 @@ namespace PirateGame.Shipwright
 {
     internal sealed partial class JackalRig
     {
+        struct SwordStep
+        {
+            internal int frame;
+            internal Transform weapon;
+            internal Vector3 arm,lower;
+            internal Quaternion turn;
+            internal float twist;
+        }
+        SwordStep swordL,swordR;
+
+        // Preserve the blade axis through the closed hand. Correcting the
+        // wrist about a single palm point otherwise tips the handle through
+        // the fingers, even when the measured grip centre is exact.
+        void SeatEdge(Sleeve arm)
+        {
+            var action=arm.hold.action;
+            if(action.form!=Grasp.Edge || arm.hold.open>.001f || !arm.active) return;
+            var edge=arm.blade ? arm.blade : action.hilt;
+            if(!edge) return;
+            bool drawing=Motion && Motion.DrawingSteel;
+            float leather=Motion ? Motion.Sheathed : 0;
+            ref var prior=ref (arm.side>0 ? ref swordR : ref swordL);
+            var root=transform.parent;
+            var space=root.parent ? root.parent.rotation : root.rotation;
+            bool follow=prior.frame==Time.frameCount-1 && prior.weapon==edge;
+            var contact=arm.blade ? arm.bind : Motion ? Motion.EdgeContact : default;
+            var shape=PlayerHand.Edge;
+            var offset=shape.wrist;
+            var basis=shape.turn;
+            if(arm.side<0) { offset.x=-offset.x; basis.y=-basis.y; basis.z=-basis.z; }
+            var upper=arm.upper;
+            var fore=arm.fore;
+            var hand=arm.hand;
+            var start=upper.position;
+            var elbow=fore.position;
+            var lower=hand.position-elbow;
+            float a=Vector3.Distance(elbow,start),b=lower.magnitude;
+            var upright=edge.rotation*Quaternion.Euler(90,0,0);
+            var actual=hand.rotation*Quaternion.Inverse(basis);
+            var normal=Quaternion.FromToRotation(actual*Vector3.up,edge.forward)*actual*Vector3.forward;
+            float twist=Vector3.SignedAngle(upright*Vector3.forward,normal,edge.forward);
+            twist=arm.side*Mathf.Clamp(arm.side*twist,-79,75);
+            float dt=Time.deltaTime;
+            if(follow) twist=Mathf.MoveTowards(prior.twist,twist,dt*(drawing ? 1480 : 613-220*action.pressure));
+            var hold=Quaternion.AngleAxis(twist,edge.forward)*upright;
+            var turn=hold*basis;
+            var palm=turn*Vector3.up;
+            var wrist=edge.position+hold*offset;
+            var aim=follow ? Vector3.Lerp(elbow,start+space*prior.arm,drawing ? .32f : .62f) : elbow;
+            var axis=Vector3.RotateTowards(palm,(wrist-aim).normalized,21*Mathf.Deg2Rad,0);
+            // At a clash rotate the whole chain about the point of contact.
+            // Between blows keep the middle of the edge on its existing path.
+            var pin=Vector3.Lerp(edge.position+edge.forward*.28f,contact.Point,contact.Weight);
+            // Leave the handle and curved sheath together until the point
+            // clears the throat. Keep their common pivot at the belt.
+            if(leather>0 && Gear.Sheath)
+                pin=Vector3.Lerp(pin,Vector3.MoveTowards(edge.position,Gear.Sheath.position,.18f),leather);
+            var reach=pin-start;
+            float d=reach.magnitude;
+            if(d<.01f) return;
+            var dir=reach/d;
+            var link=pin-wrist+axis*b;
+            float length=link.magnitude;
+            float span=Mathf.Clamp(length,Mathf.Abs(d-a)+.001f,d+a-.001f);
+            if(span!=length && contact.Weight>0)
+            {
+                // At extreme close range a bind can land beyond the reach
+                // of the bent arm. Slide the crossing along the same edge.
+                float at=Vector3.Dot(pin-edge.position,edge.forward);
+                link=Vector3.Lerp(link,SlideEdge(link,edge.forward,span,at),contact.Weight);
+            }
+            float x=Mathf.Clamp((a*a+d*d-link.sqrMagnitude)/(2*d),-a,a);
+            var want=Vector3.Lerp(wrist-axis*b,aim,drawing ? .08f : .32f)-start;
+            var pole=Vector3.ProjectOnPlane(want,dir);
+            if(pole.sqrMagnitude<1e-6f) pole=Vector3.ProjectOnPlane(aim-start,dir);
+            if(pole.sqrMagnitude<1e-6f) pole=Vector3.Cross(dir,Mathf.Abs(dir.y)<.96f ? Vector3.up : Vector3.right);
+            pole.Normalize();
+            var next=dir*x+pole*Mathf.Sqrt(Mathf.Max(0,a*a-x*x));
+            var fit=Quaternion.FromToRotation(link,reach-next);
+            axis=fit*axis;
+            turn=fit*turn;
+            if(follow)
+            {
+                float release=(1-contact.Weight)*(drawing ? .12f : 1);
+                var step=Vector3.RotateTowards(space*prior.arm,next,dt*13,0);
+                next=Vector3.Slerp(next,step,1-contact.Weight);
+                var sweep=Vector3.RotateTowards(space*prior.lower,axis,dt*15,0);
+                axis=Vector3.Slerp(axis,sweep,(1-contact.Weight)*(drawing ? .45f : 1));
+                var carry=Quaternion.RotateTowards(space*prior.turn,turn,dt*1170);
+                turn=Quaternion.Slerp(turn,carry,release);
+                var across=Vector3.RotateTowards(axis,turn*Vector3.up,21*Mathf.Deg2Rad,0);
+                turn=Quaternion.FromToRotation(turn*Vector3.up,across)*turn;
+            }
+            // Keep clearance between the forearm and the rolled sleeve.
+            if(!drawing && Vector3.Dot(axis,next)<-.7071068f*a)
+            {
+                next=a*Vector3.RotateTowards(axis,next.normalized,135*Mathf.Deg2Rad,0);
+                if(contact.Weight>0)
+                {
+                    // In a close parry the hilt can be forced back against
+                    // the shoulder. Open the elbow, then turn the whole
+                    // chain so the crossing stays on the steel.
+                    var edgeFit=turn*Quaternion.Inverse(hold*basis);
+                    var line=next+b*axis+edgeFit*(pin-wrist);
+                    var blade=edgeFit*edge.forward;
+                    var mark=Vector3.Dot(pin-edge.position,edge.forward);
+                    var fix=Quaternion.FromToRotation(SlideEdge(line,blade,d,mark),reach);
+                    fix=Quaternion.Slerp(Quaternion.identity,fix,contact.Weight);
+                    next=fix*next;
+                    axis=fix*axis;
+                    turn=fix*turn;
+                }
+            }
+            upper.rotation=Quaternion.FromToRotation(elbow-start,next)*upper.rotation;
+            fore.rotation=Quaternion.FromToRotation(hand.position-fore.position,axis)*fore.rotation;
+            hand.rotation=turn;
+            fit=turn*Quaternion.Inverse(hold*basis);
+            var inverse=Quaternion.Inverse(space);
+            prior=new SwordStep {frame=Time.frameCount,weapon=edge,arm=inverse*next,
+                lower=inverse*axis,turn=inverse*turn,twist=twist};
+            var centre=hand.position-fit*hold*offset;
+            if(leather>0 && Gear.Sheath)
+            {
+                var sheath=Gear.Sheath;
+                var belt=centre+fit*(sheath.position-edge.position);
+                var rotate=Quaternion.Slerp(Quaternion.identity,fit,leather);
+                sheath.SetPositionAndRotation(Vector3.Lerp(sheath.position,belt,leather),rotate*sheath.rotation);
+            }
+            edge.SetPositionAndRotation(centre,fit*edge.rotation);
+        }
+
+        static Vector3 SlideEdge(Vector3 line,Vector3 blade,float length,float mark)
+        {
+            float along=Vector3.Dot(line,blade);
+            float slide=Mathf.Sqrt(Mathf.Max(0,length*length-line.sqrMagnitude+along*along))-along;
+            return line+blade*(Mathf.Clamp(mark+slide,.076f,.703f)-mark);
+        }
+
         internal void JoinBlade(Transform grip,bool right,Grasp form,float pressure,BladeContact contact,
             float freeRoll=0,float highCut=0)
         {

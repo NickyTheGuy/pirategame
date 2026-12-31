@@ -49,12 +49,18 @@ namespace PirateGame.Shipwright
 
         void ReadMusket()
         {
+            if(Observer && Id==51 && shot>.55f)
+                raiseTime=Mathf.Max(raiseTime,model.Wardrobe.SightedRaise);
             float seconds;
             float pitchWeight=0;
             if(Id>=52)
             {
                 MusketName="Reload";
                 seconds=12*Mathf.Clamp01(reload);
+                // Joining mid-reload or receiving a large time correction is
+                // a seek. Never blend a tool in one stage with another stage.
+                if(Mathf.Abs(seconds-reloadClock)>Mathf.Max(.2f,dt*3))mix=1;
+                reloadClock=seconds;
             }
             else if(Id==50 || Observer && Id==51 && shot>.55f && raiseTime<.40f)
             {
@@ -82,6 +88,7 @@ namespace PirateGame.Shipwright
                 pitchWeight=Ramp(12,65,frame);
             }
             MusketFrame=1+seconds*(MusketName=="Reload" ? 60 : 30);
+            if(Id<52)reloadClock=0;
             MusketTake.Get(MusketName).Sample(seconds,pose);
             hips.localPosition=pose.Hips;
             for(int i=0;i<takeBones.Length;i++)
@@ -91,6 +98,7 @@ namespace PirateGame.Shipwright
             // aim and reaction layers run. Moving the torso now moves both grips.
             stockInChest=new Pose(chest.InverseTransformPoint(root.TransformPoint(pose.Stock.Position)),
                 Quaternion.Inverse(chest.rotation)*root.rotation*pose.Stock.Rotation);
+            CacheMusketGrips();
             if(pitchWeight>0)
             {
                 var turn=Quaternion.AngleAxis(pitchWeight*Mathf.Clamp(riflePitch,-48,48),root.right);
@@ -110,10 +118,13 @@ namespace PirateGame.Shipwright
                 q=Quaternion.Slerp(root.rotation*fromStock.rotation,q,t);
             }
             gun.SetPositionAndRotation(p,q);
+            if(Observer && MusketName=="Fire") model.Wardrobe.SeatAuthoredStock(gun);
+            p=gun.position;
             lastStock=new Pose(root.InverseTransformPoint(p),Quaternion.Inverse(root.rotation)*q);
             lastStockAt=Time.frameCount;
             if(Observer) rifleDisplay?.ApplyMusket(pose,Id);
             else model.ApplyMusket(pose,Id);
+            SolveMusketGrips(gun);
         }
 
         internal static void AlignPart(Transform gun,Transform part,MusketTake.Part source)

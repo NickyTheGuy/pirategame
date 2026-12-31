@@ -10,6 +10,8 @@ namespace PirateGame.Shipwright
         {
             BalanceArm(sleeves[0],rightFixed);
             BalanceArm(sleeves[1],leftFixed);
+            if(rightFixed) SeatEdge(sleeves[0]);
+            if(leftFixed) SeatEdge(sleeves[1]);
             ShareRoll(sleeves[0]);
             ShareRoll(sleeves[1]);
             var firing=sleeves[0];
@@ -94,9 +96,14 @@ namespace PirateGame.Shipwright
             // A seated stock uses a rigid shoulder pocket and locked wrist.
             // The original procedural guns use that socket directly, including
             // the issued trigger reference. Only the elbow may orbit this grip.
-            if(fixedGrip && !Motion && (seated>0 ||
+            bool patrolTrigger=arm.patrol && arm.side>0 && arm.hold.shape==HandShape.Pistol &&
+                Motion && Motion.Id==45;
+            float carryWeight=!Motion && !arm.patrol && sleeves[0].hold.shape==HandShape.Musket &&
+                (arm.hold.shape==HandShape.Musket || arm.hold.shape==HandShape.Support)
+                ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.02f,.42f,sleeves[0].hold.cradle)):0;
+            if(fixedGrip && carryWeight<=0 && (patrolTrigger || !Motion && (seated>0 ||
                 arm.side>0 && arm.working==0 && (arm.hold.shape==HandShape.Pistol ||
-                    arm.hold.shape==HandShape.Musket)))
+                    arm.hold.shape==HandShape.Musket))))
             {
                 upper.rotation=upperTurn;
                 fore.rotation=foreTurn;
@@ -111,8 +118,9 @@ namespace PirateGame.Shipwright
             float excess=Mathf.Max(0,bend-14);
             float allowed=14+8*excess/Mathf.Sqrt(excess*excess+64);
             var close=Quaternion.RotateTowards(Quaternion.identity,
-                Quaternion.FromToRotation(palm,axis),Mathf.Max(0,bend-allowed));
+                Quaternion.FromToRotation(palm,axis),Mathf.Max(0,bend-allowed)*(carryWeight>0 ? carryWeight : 1));
             var local=fixedGrip ? HeldPoint(arm) : arm.pad;
+            if(carryWeight>0)local=Vector3.Lerp(local,arm.pad,carryWeight);
             if(fixedGrip) arm.anchor=local;
             var offset=turn*local;
             var contact=wrist+offset;
@@ -180,7 +188,7 @@ namespace PirateGame.Shipwright
                 Grasp.Wide=>PlayerHand.Wide,Grasp.Haft=>PlayerHand.Haft,
                 _=>h.shape
             };
-            if(shape==null || shape.wrist.sqrMagnitude>.013f) return arm.pad;
+            if(shape==null || shape!=HandShape.Shot && shape.wrist.sqrMagnitude>.013f) return arm.pad;
             var v=shape.wrist;
             var q=shape.turn;
             if(arm.side<0)

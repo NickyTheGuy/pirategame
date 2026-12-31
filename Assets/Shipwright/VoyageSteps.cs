@@ -300,7 +300,7 @@ namespace PirateGame.Shipwright
             return Cycle(2,1.50f,.575f,out u);
         }
 
-        sealed class Foot
+        internal sealed class Foot
         {
             internal readonly Transform ankle,knee,thigh;
             internal readonly float side;
@@ -317,7 +317,7 @@ namespace PirateGame.Shipwright
 
             // Preserve the authored bend plane and both bone lengths. Do not
             // stretch a calf to maintain a stale anchor after a discontinuity.
-            internal float Fit(Vector3 goal,Quaternion attitude,Vector3 ahead)
+            internal float Fit(Vector3 goal,Quaternion attitude,Vector3 ahead,bool steady=false)
             {
                 var hip=thigh.position;
                 var old=knee.position;
@@ -330,7 +330,7 @@ namespace PirateGame.Shipwright
                 float x=(a*a-b*b+d*d)/ (2*d);
                 var bend=Vector3.ProjectOnPlane(old-hip,axis);
                 var natural=Vector3.ProjectOnPlane(ahead,axis).normalized;
-                if(bend.sqrMagnitude<.000025f || Vector3.Dot(bend,natural)<-.025f) bend=natural;
+                if(steady || bend.sqrMagnitude<.000025f || Vector3.Dot(bend,natural)<-.025f) bend=natural;
                 var to=axis*x+bend.normalized*Mathf.Sqrt(Mathf.Max(0,a*a-x*x));
                 thigh.rotation=Quaternion.FromToRotation(old-hip,to)*thigh.rotation;
                 knee.rotation=Quaternion.FromToRotation(ankle.position-knee.position,goal-knee.position)*knee.rotation;
@@ -624,6 +624,10 @@ namespace PirateGame.Shipwright
             if(patrolFloor && !onFlight && !flight) floorAt+=up*(levelHeight-previousFeet.y);
             if(catching && !flight && previousFeet.y is >0 and <.094f) floorAt-=up*previousFeet.y;
             bool atGun=cannon.Side!=0 && id is 55 or 56 or 57 or LoadL or RamL or HeaveL;
+            // Only fade when arriving at the gun. Handing off between the
+            // three upper-body clips never unplants the supporting leg.
+            gunBlend=atGun ? Mathf.Max(gunBlend,Ramp(0,.88f,mix)) : 0;
+            var gunPose=atGun ? GunStance : default;
             bool stairs=id is 10 or Down;
             bool onLadder=ladder && stairs;
             // The lower landing and the ramp meet at an angle. A smoothed
@@ -709,7 +713,7 @@ namespace PirateGame.Shipwright
                     CatchStride(leg,progress,up,tangent,scale,ref target,ref turn,ref down);
                     if(!flight) target+=floorAt-root.position+up*(.074f*Ramp(.756f,.72f,progress));
                 }
-                if(atGun) BatteryFoot(leg,up,scale,ref target,ref turn,ref down);
+                if(atGun) gunPose.Aim(leg,up,scale,ref target,ref turn,ref down);
                 if(restingLoad)
                     ServiceStep(leg,up,scale,0,Vector3.zero,Quaternion.identity,ref target,ref turn,ref down);
                 if(id is 60 or 61 && braceStamp==serial && brace>.001f)
@@ -739,7 +743,7 @@ namespace PirateGame.Shipwright
                     }
                 }
                 bool handoff=id is 2 or 3 or 4 or 5 && leg.finish>0 && landingAge<=leg.start;
-                if(mix<.8f && !handoff || flight || toss>.0001f) down=false;
+                if(!atGun && mix<.8f && !handoff || flight || toss>.0001f) down=false;
                 if(stairs && !onFlight && !onLadder && support==0 && !flight)
                 {
                     var local=Quaternion.Inverse(deck.rotation)*(target-deck.position);
@@ -839,21 +843,7 @@ namespace PirateGame.Shipwright
             Target(left,1);
             Target(right,2);
 
-            // The outside foot swings around the rear axle. Transfer the
-            // pelvis towards that step before touchdown, especially with
-            // the gun traversed. The two deck targets remain unchanged.
-            if(atGun && (cannon.Time<1.10f || cannon.Time is >5.695f and <6.56f) && mix>.01f)
-            {
-                var middle=(left.aim+right.aim)*.5f;
-                var balance=Vector3.ProjectOnPlane(middle-hips.position,up);
-                var amount=Ramp(0,.055f,cannon.Time)*Ramp(1.10f,.75f,cannon.Time)*Ramp(.02f,.68f,mix);
-                // Coming back along the barrel, step out of the lean
-                // before straightening the leg. Keep the pelvis between
-                // the changing footfalls as the rod clears the muzzle.
-                if(cannon.Time>5.695f)
-                    amount=.43f*Ramp(5.695f,5.89f,cannon.Time)*Ramp(6.56f,6.377f,cannon.Time);
-                hips.position+=Vector3.ClampMagnitude(balance,.314f)*amount;
-            }
+            if(atGun) gunPose.Balance(left,right,up,mix);
             // Choose one height for the pelvis before solving either knee.
             // Lowering partway through a swing lets a foot reach the deck
             // without a sudden drop at the instant the sole takes weight.
@@ -882,7 +872,7 @@ namespace PirateGame.Shipwright
             void Place(Foot leg,int flag)
             {
                 if((leg.aim-leg.ankle.position).sqrMagnitude<=1e-10f && (Plants&flag)==0) return;
-                float gap=leg.Fit(leg.aim,leg.turn,root.forward+leg.side*.17f*root.right);
+                float gap=leg.Fit(leg.aim,leg.turn,atGun ? gunPose.StepDirection(leg) : root.forward+leg.side*.17f*root.right,atGun);
                 Stretch=Mathf.Max(Stretch,gap);
                 if((Plants&flag)!=0) Drift=Mathf.Max(Drift,(leg.ankle.position-leg.aim).magnitude);
             }

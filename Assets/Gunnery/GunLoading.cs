@@ -256,9 +256,12 @@ namespace PirateGame.Gunnery
         internal Vector3 Cheek(int hand)
         {
             bool front=hand==Side;
-            float depth=Pirate ? (front ? .47f : .72f) : (front ? .40f : .58f);
-            float drop=Pirate ? (front ? .198f : .369f) : (front ? .225f : .345f);
-            return carriage+(PushAxis*(Side*(Pirate ? .266f : .305f))-
+            float depth=Pirate ? (front ? .6055f : .8183f) : (front ? .40f : .58f);
+            // The second palm rests on the lower step. Allow for the
+            // small difference between the two hand poses under load.
+            float rear=Side>0 ? .3294f : .3275f;
+            float drop=Pirate ? (front ? .228f : rear) : (front ? .225f : .345f);
+            return carriage+(PushAxis*(Side*(Pirate ? (front ? .304f : .251f) : .305f))-
                 PushForward*depth-Vector3.up*drop)*scale;
         }
 

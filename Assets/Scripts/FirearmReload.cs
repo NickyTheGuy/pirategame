@@ -702,8 +702,13 @@ namespace PirateGame
                     hold=head-axis*Mathf.Lerp(along,longArm ? .017f : .0158f,cap);
                 }
                 var wrist=RodPose(hold,axis,longArm,roll);
-                if(!firstPerson && sailor.Wardrobe.Motion) DeckRod(t,longArm,bore,mouth,head,ref hold,ref wrist,
-                    ref rodArc,ref rodOpen,ref rodPinch);
+                if(!firstPerson && sailor.Wardrobe.Motion)
+                {
+                    DeckRod(t,longArm,bore,mouth,head,ref hold,ref wrist,ref rodArc,ref rodOpen,ref rodPinch);
+                    // The knuckles can arc around the cap as the palm rotates.
+                    // The grasp centre itself slides only along the moving rod.
+                    hold=head+axis*Mathf.Min(0,Vector3.Dot(hold-head,axis));
+                }
                 if(cap>0)
                 {
                     var orient=Quaternion.AngleAxis(longArm ? -111 : 74,Vector3.forward)

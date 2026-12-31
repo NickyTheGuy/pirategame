@@ -1302,7 +1302,7 @@ namespace PirateGame.Shipwright
             if(pirate && pirate.Motion)
                 pirate.Motion.Weapon(weapon,uniform ? drawAmount : 1,blockWeight,since,
                     ReloadPhase,shoulder,kneel,uniform && uniform.Held && uniform.Held.family=="Axe",-elevation);
-            if(working && pirate) pirate.AtGun(Root.parent,load);
+            if(working && pirate) pirate.AtGun(Root.parent,post,load);
             Rise(dt);
             Drape(dt);
         }

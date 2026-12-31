@@ -84,6 +84,8 @@ namespace PirateGame.Shipwright
         }
 
         PirateModel model;
+        internal BladeContact EdgeContact=>model.Contact;
+        internal float Sheathed=>DrawingSteel ? 1-Ramp(.692f,.752f,bare) : 0;
         Transform root,hips,spine,chest,head,neck;
         Dictionary<string,Transform> map;
         Transform[] joints;
@@ -285,7 +287,7 @@ namespace PirateGame.Shipwright
             {
                 // Reload interruption frees the fingers immediately. Do not
                 // blend in the transient relax pose that replaced the grip.
-                releaseDigits=id==1 && Id is >=46 and <=49;
+                releaseDigits=id==1 && Id is >=46 and <=49 or >=52 and <=54;
                 blendSeconds=wheel ? .117f : Transition(Id,id);
                 if(ladder && next is 10 or Down && Mathf.Abs((Quaternion.Inverse(deck.rotation)*root.forward).z)<.65f)
                     blendSeconds=.124f;

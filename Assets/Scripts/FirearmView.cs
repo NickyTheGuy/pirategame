@@ -532,7 +532,7 @@ namespace PirateGame
                 sailor.AimPlayer(longArm,pitch,cycle,seat,kick);
                 if(longArm && stockWork>0) sailor.Swing(strikeTurn);
                 Sleeves(longArm,cycle,pull);
-                if(longArm) sailor.Wardrobe.SeatMusket(root,seat);
+                if(longArm) sailor.Wardrobe.SeatMusket(root,seat,butt,raised,kick.slide);
                 if(!sailor.Wardrobe.Motion)
                 {
                     sailor.Wardrobe.Sight(root,longArm,(longArm ? seat : (1-lift)*(1-LoadingWeight(cycle)))*
@@ -728,7 +728,7 @@ namespace PirateGame
                 // crossing to the cock for the .941 sound.
                 var roll=stock*Quaternion.AngleAxis(-68*s,Vector3.forward);
                 var grasp=roll*Quaternion.AngleAxis(35,Vector3.right)*Quaternion.AngleAxis(-2*s,Vector3.up);
-                var last=root.TransformPoint(rodTip)+roll*new Vector3(s*.03484f,-.02055f,-.0105f)
+                var last=root.TransformPoint(rodTip)-stock*Vector3.forward*.0105f
                     +grasp*new Vector3(.044f*s,-.008f,-.077f);
                 float v=Ease(t,.916f,.941f);
                 var bow=right ? Vector3.Lerp(new(.166f,-.116f,.100f),new(.124f,.029f,.066f),v)

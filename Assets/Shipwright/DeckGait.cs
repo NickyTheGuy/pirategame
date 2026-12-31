@@ -354,54 +354,37 @@ namespace PirateGame.Shipwright
             PlaceFoot(side,ankle,turn*roll,6+low*(wide ? 44 : 24)+walk*6);
         }
 
-        // Use the visible rig's leg lengths while bearing down. At the
-        // muzzle one foot leads the weight transfer. At the breech trade
-        // the supporting leg as the wheels cover ground.
-        internal void Serve(in Gunnery.GunLoading load)
+        // A player without the motion companion uses the same deck contacts
+        // as the sampled rig. Bind these two legs only when needed.
+        VoyageMotion.Foot port,starboard;
+        internal void Serve(Transform deck,Vector3 post,in Gunnery.GunLoading load)
         {
-            float t=load.Time;
-            float over=Ramp(1.4f,1.91f,t)-Ramp(Gunnery.GunLoading.SetDown,6.68f,t);
-            float push=load.Push;
-            float set=over+push;
-            if(set<=0) return;
-            int lane=load.Side;
-            float drive=load.Drive;
-            float travel=load.Recoil;
-            float clear=Ramp(Gunnery.GunLoading.Lift,4.015f,t)-Ramp(5.98f,Gunnery.GunLoading.SetDown,t);
-            void Plant(Side side)
+            port??=new VoyageMotion.Foot(left.boot.joint,-1);
+            starboard??=new VoyageMotion.Foot(right.boot.joint,1);
+            var hips=pelvis.joint;
+            var stance=new VoyageMotion.BatteryStance(root,new Pose(deck.position,deck.rotation),hips,post,load,1);
+            var up=deck.up;
+            void Target(VoyageMotion.Foot leg)
             {
-                int s=side.sign;
-                int lead=s*lane;
-                float stride=lead>0 ? .08f : -.08f;
-                float inStep=Ramp(2.34f+stride,2.99f+stride,t);
-                float outStep=Ramp(Gunnery.GunLoading.Lift-stride,4.015f-stride,t);
-                float away=Ramp(5.98f+stride,Gunnery.GunLoading.SetDown+stride,t);
-                float step=4*(inStep*(1-inStep)+outStep*(1-outStep)+away*(1-away));
-                float drift=Ramp(2.34f,2.99f,t)-inStep+outStep-away-clear;
-                var ankle=new Vector3(s*.186f+lane*(.94f*drift+.12f*drive),.124f+.082f*step,.004f);
-                float spread=lead>0 ? 21 : 38;
-                if(push>0)
-                {
-                    step=Mathf.Repeat(.94f*travel+(lead>0 ? .5f : 0),1);
-                    float u=Mathf.Clamp01((.5f-step)*2);
-                    float swing=4*u*(1-u);
-                    float reach=step-.75f+u*u*(3-2*u);
-                    var run=Quaternion.Euler(0,24*lane,0)*Vector3.forward;
-                    ankle=new Vector3(s*.19f,.124f+.074f*swing,lead>0 ? .12f : .015f)+run*(.84f*reach);
-                    spread=lead>0 ? 35 : 48;
-                }
-                var foot=side.boot.joint;
-                var thigh=side.thigh.joint.localRotation;
-                var shin=side.shin.joint.localRotation;
-                var shoe=foot.localRotation;
-                PlaceFoot(side,ankle,Quaternion.Euler(0,s*spread*.52f,0),spread);
-                if(set>=1) return;
-                side.thigh.joint.localRotation=Quaternion.Slerp(thigh,side.thigh.joint.localRotation,set);
-                side.shin.joint.localRotation=Quaternion.Slerp(shin,side.shin.joint.localRotation,set);
-                foot.localRotation=Quaternion.Slerp(shoe,foot.localRotation,set);
+                bool down=false;
+                stance.Aim(leg,up,root.lossyScale.y,ref leg.aim,ref leg.turn,ref down);
             }
-            Plant(right);
-            Plant(left);
+            Target(port);
+            Target(starboard);
+            stance.Balance(port,starboard,up,1);
+            stance.Brace();
+
+            float Lower(VoyageMotion.Foot leg)
+            {
+                var delta=leg.thigh.position-leg.aim;
+                float span=Vector3.Distance(leg.thigh.position,leg.knee.position)+
+                    Vector3.Distance(leg.knee.position,leg.ankle.position)-.0015f;
+                float height=Mathf.Sqrt(Mathf.Max(0,span*span-Vector3.ProjectOnPlane(delta,up).sqrMagnitude));
+                return Vector3.Dot(delta,up)-height;
+            }
+            hips.position-=up*Mathf.Clamp(Mathf.Max(Lower(port),Lower(starboard)),0,.19f);
+            port.Fit(port.aim,port.turn,stance.StepDirection(port),true);
+            starboard.Fit(starboard.aim,starboard.turn,stance.StepDirection(starboard),true);
         }
 
         void PlaceFoot(Side side,Vector3 ankle,Quaternion orientation,float spread)
