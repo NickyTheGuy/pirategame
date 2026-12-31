@@ -118,6 +118,11 @@ namespace PirateGame.Shipwright
             internal HandHold hold;
             internal Quaternion foreInHand;
             internal Vector3 target,restFore,restHand;
+            internal Vector3 anchor;
+            // A change of wrist angle moves the heel of the palm. Measure the
+            // grip on the handle in both frames before comparing in world space.
+            internal float Gap => Vector3.Distance(hand.position+hand.rotation*anchor,
+                target+hold.turn*anchor);
             bool adjusted;
             internal bool active;
             internal int joinedFrame=-1;
@@ -470,6 +475,7 @@ namespace PirateGame.Shipwright
                     lastRoll=Quaternion.Inverse(torso)*roll;
                     rollFrame=Time.frameCount;
                 }
+                anchor=default;
                 fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
                 joinedFrame=Time.frameCount;
@@ -491,6 +497,7 @@ namespace PirateGame.Shipwright
         {
             if(right) braceWeight=0;
             var sleeve=sleeves[right ? 0 : 1];
+            sleeve.anchor=default;
             sleeve.target=hold.wrist;
             sleeve.hold=hold;
             sleeve.active=true;
@@ -661,7 +668,7 @@ namespace PirateGame.Shipwright
         internal bool Joined(bool right)
         {
             var s=sleeves[right ? 0 : 1];
-            return s.active && s.hand.localScale==Vector3.one && Vector3.Distance(s.hand.position,s.target)<.002f;
+            return s.active && s.hand.localScale==Vector3.one && s.Gap<.002f;
         }
         // Test the visible joints independently of the target markers. Bend
         // measures the line to the knuckles. Twist measures the turn still
@@ -789,6 +796,7 @@ namespace PirateGame.Shipwright
             if(crew || patrol)rig.hairStyles=patterns.Hair;
             if(crew && !patrol)rig.kits=patterns.Kits;
             foreach(var sleeve in rig.sleeves) sleeve.patrol=patrol;
+            rig.FitArmContours(true);
             return rig;
         }
 
@@ -870,14 +878,13 @@ namespace PirateGame.Shipwright
         int resolvedFrame=-1;
         internal void HoldPose()
         {
-            FitArmContours(false);
+            // A skipped animation tick still displays the previous corrected pose.
             resolvedFrame=Time.frameCount;
         }
 
         // One deterministic solve per rehearsal sample, including paused scrubbing.
         internal void BeginRehearsal(in CombatMotion.Pose pose)
         {
-            FitArmContours(false);
             resolvedFrame=Time.frameCount;
             foreach(var sleeve in sleeves) sleeve.Restore();
             Gait.Rehearse(pose);
@@ -887,6 +894,7 @@ namespace PirateGame.Shipwright
         {
             sleeves[0].Join(transform.TransformDirection(elbow),1);
             sleeves[1].Join(transform.TransformDirection(-1,-.86f,-.52f),1);
+            FinishArms(sleeves[0].active,sleeves[1].active);
         }
 
         int skinFrames;
@@ -941,7 +949,7 @@ namespace PirateGame.Shipwright
             bool free=!sleeves[0].active && !sleeves[1].active;
             bool authored=Motion && Motion.Render();
             bool fitted=authored && Motion.StudyActive && !MovingPistol;
-            if(!fitted) FitArmContours(false);
+
             foreach(var sleeve in sleeves)
             {
                 // Generic clips key the fingers as well as the arm. They
@@ -985,6 +993,7 @@ namespace PirateGame.Shipwright
             if(MovingPistol)
             {
                 FitPistol();
+                FinishArms(true,sleeves[1].active || sleeves[1].joinedFrame==Time.frameCount);
                 return;
             }
             if(fitted)
@@ -1122,6 +1131,8 @@ namespace PirateGame.Shipwright
                 sleeves[1].Join(bias<=0 ? default : transform.TransformDirection(Vector3.Lerp(
                     new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias*leftCatch,strike,cycle,chestAt,faceAt,
                     watch:authored && Motion.RifleGrip ? Motion : null);
+            FinishArms(sleeves[0].active || sleeves[0].joinedFrame==Time.frameCount,
+                sleeves[1].active || sleeves[1].joinedFrame==Time.frameCount);
             if(authored) Motion.RecordGrip();
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching || Gear.DrawingBlade && RightBlade || temporaryRight) FreeArm(true);
@@ -1257,7 +1268,7 @@ namespace PirateGame.Shipwright
         internal float ContactError(bool right)
         {
             var s=sleeves[right ? 0 : 1];
-            return s.active ? Vector3.Distance(s.hand.position,s.target) : 0;
+            return s.active ? s.Gap : 0;
         }
         internal Vector3 PalmAxis(bool right) => sleeves[right ? 0 : 1].hand.up;
         internal Vector3 PalmAt(bool right) => sleeves[right ? 0 : 1].hand.position;

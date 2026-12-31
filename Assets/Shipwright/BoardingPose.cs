@@ -39,13 +39,11 @@ namespace PirateGame.Shipwright
             lowerL=SleeveBone(foreL);
             upperR=SleeveBone(armR);
             lowerR=SleeveBone(foreR);
-            body.bones=bones;
             bool Sleeve(int v) => arm[weights[v].boneIndex0];
             // Drop the seam's residual chest influence on the cropped mesh.
             for(int i=0;i<weights.Length;i++)
                 if(Sleeve(i) && weights[i].weight1>0 && !arm[weights[i].boneIndex1])
                     weights[i]=new BoneWeight { boneIndex0=weights[i].boneIndex0,weight0=1 };
-            mesh.boneWeights=weights;
             var kept=new System.Collections.Generic.List<int>();
             // Player.fbx places the sleeve on tile (2,1) of the hide
             // material. Put that fabric with the cuff on this copy only,
@@ -84,6 +82,9 @@ namespace PirateGame.Shipwright
                 }
             foreach(int v in cloth) if(uv[v].x>=.5f) uv[v]-=new Vector2(.5f,.25f);
             mesh.uv=uv;
+            // Finish filtering with the original arm indices before introducing
+            // the camera-only wrist transforms.
+            BindCameraWrists(mesh,bones,weights);
             mesh.UploadMeshData(true);
             body.sharedMesh=mesh;
             return mesh;
@@ -124,6 +125,7 @@ namespace PirateGame.Shipwright
             }
             Fit(1,upperL,lowerL,armL,foreL,handL);
             Fit(-1,upperR,lowerR,armR,foreR,handR);
+            PoseCameraWrists();
         }
 
         // Rest the shank over the nearest turn of the chain so the outer

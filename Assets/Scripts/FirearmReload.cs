@@ -192,7 +192,16 @@ namespace PirateGame
             // instead of folding the wrist back on itself at full extension.
             var free=!fixedGrip && joint==handPivot;
             float limit=free ? Mathf.Lerp(36,29,closed) : fixedGrip ? 60 : 79;
-            var line=Vector3.RotateTowards(skinAxis,delta.normalized,Mathf.Deg2Rad*limit*amount,0);
+            float swing=limit*amount;
+            if(firstPerson && !fixedGrip && joint==support)
+            {
+                // Let the elbow follow the fore-end before the palm folds hard
+                // into the cuff. Keep the support grip and slide on the stock.
+                float bend=Mathf.Min(swing,Vector3.Angle(skinAxis,delta));
+                float excess=Mathf.Max(0,bend-45);
+                swing=Mathf.Min(swing,45+18*excess/(18+excess));
+            }
+            var line=Vector3.RotateTowards(skinAxis,delta.normalized,Mathf.Deg2Rad*swing,0);
             if(fixedGrip && firstPerson)
             {
                 // Lead the butt with the right elbow below the stock. Carry
@@ -556,7 +565,17 @@ namespace PirateGame
                 var taking=RodPose(pocket,Vector3.down,longArm,0);
                 var pouch=firstPerson ? pocket+Vector3.up*.021f : pocket;
                 hand=Arc(hand,pouch,take,outward*.083f+Vector3.forward*.055f);
-                pose=Quaternion.Slerp(pose,taking,take);
+                if(firstPerson && longArm && take>0 && take<1)
+                {
+                    // The live lock-to-pouch turn passes through 180 degrees
+                    // as the barrel dips. Keep the thumb on one continuous arc
+                    // via the halfway pose, without moving the grasp centre.
+                    var via=Quaternion.Euler(-6,-100,117);
+                    var startTurn=Quaternion.Slerp(pose,via,take);
+                    var finishTurn=Quaternion.Slerp(via,taking,take);
+                    pose=Quaternion.Slerp(startTurn,finishTurn,take);
+                }
+                else pose=Quaternion.Slerp(pose,taking,take);
             }
             // Carry the packet by its middle. The tear is a quick pull away
             // from the face. Pivot about the pinch through the turn, keeping
@@ -691,12 +710,16 @@ namespace PirateGame
                         *Quaternion.LookRotation(Vector3.down,Vector3.forward);
                     wrist=Quaternion.Slerp(wrist,root.localRotation*orient*Upright(longArm),cap);
                 }
-                if(longArm && t>ReloadBeat.Stowed)
+                if(firstPerson && longArm && t>ReloadBeat.Stowed)
                 {
-                    // Release to the right of the barrel before sweeping
-                    // back to the lock. The support hand stays on the wood.
-                    var ready=offset+(firstPerson ? new Vector3(.092f,-.083f,.364f) : new Vector3(.19f,-.118f,.31f));
-                    var target=Vector3.Lerp(ready,hand,Ease(t,firstPerson ? .926f : .931f,atLock));
+                    // A single sweep from the newly seated rod to the lock.
+                    // Both endpoints remain on their original moving sockets.
+                    hand=Arc(hand,hold,grab,new Vector3(.12f,.15f,-.15f));
+                }
+                else if(longArm && t>ReloadBeat.Stowed)
+                {
+                    var ready=offset+new Vector3(.19f,-.118f,.31f);
+                    var target=Vector3.Lerp(ready,hand,Ease(t,.931f,atLock));
                     hand=Arc(target,hold,grab,new Vector3(.136f,.04f,-.10f));
                 }
                 else if(firstPerson && t>ReloadBeat.Stowed)

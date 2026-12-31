@@ -7,7 +7,7 @@ namespace PirateGame.Shipwright
     {
         ArmContour contour;
 
-        // Call after the last grip/IK pass. All non-workshop poses use the stock skin.
+        // Reuse the same cut and bones across actions, including held poses.
         internal void FitArmContours(bool active)
         {
             if(!active)

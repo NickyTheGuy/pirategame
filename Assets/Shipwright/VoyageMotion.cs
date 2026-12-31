@@ -183,8 +183,7 @@ namespace PirateGame.Shipwright
                 output.SetSourcePlayable(track);
                 trackId=id;
             }
-            track.SetTime(Mathf.Clamp01(progress)*clips[id].length);
-            graph.Evaluate(0);
+            StartArms.Sample(id,Mathf.Clamp01(progress)*clips[id].length,track,graph,map);
         }
 
         // A B cut and the full-body graph take turns driving the same
