@@ -191,7 +191,10 @@ namespace PirateGame.Shipwright
                 if(cannon.Pirate && leg.side*cannon.Side<0)
                 {
                     float turn=Ramp(6.702f,6.814f,cannon.Time)-Ramp(6.911f,7.015f,cannon.Time);
-                    pole-=deck.rotation*cannon.PushForward*(1.387f*turn);
+                    // Keep the inside knee behind the rolling truck while
+                    // both legs drive the carriage back out.
+                    float drive=Ramp(6.716f,6.861f,cannon.Time)-Ramp(7.68f,7.902f,cannon.Time);
+                    pole-=deck.rotation*cannon.PushForward*(1.387f*turn+.31f*drive);
                 }
                 return pole;
             }
@@ -250,8 +253,8 @@ namespace PirateGame.Shipwright
                 if(cannon.Pirate)
                 {
                     float press=Ramp(6.596f,6.861f,cannon.Time)-Ramp(7.715f,7.99f,cannon.Time);
-                    hips.position+=deck.rotation*(cannon.PushAxis*(cannon.Side*.114f)-
-                        cannon.PushForward*.262f-Vector3.up*.016f)*press;
+                    hips.position+=deck.rotation*(cannon.PushAxis*(cannon.Side*.094f)-
+                        cannon.PushForward*.241f-Vector3.up*.071f)*press;
                 }
             }
         }

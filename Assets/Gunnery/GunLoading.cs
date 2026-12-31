@@ -261,7 +261,10 @@ namespace PirateGame.Gunnery
             // small difference between the two hand poses under load.
             float rear=Side>0 ? .3294f : .3275f;
             float drop=Pirate ? (front ? .228f : rear) : (front ? .225f : .345f);
-            return carriage+(PushAxis*(Side*(Pirate ? (front ? .304f : .251f) : .305f))-
+            // The thumb of the mirrored lower hand sits nearer the truck.
+            // Bring that palm in on its step while the wheel spins past.
+            float bottom=Side>0 ? .251f : .247f;
+            return carriage+(PushAxis*(Side*(Pirate ? (front ? .304f : bottom) : .305f))-
                 PushForward*depth-Vector3.up*drop)*scale;
         }
 

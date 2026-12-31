@@ -1195,10 +1195,12 @@ namespace PirateGame.Shipwright
             var lift=workDeck.up;
             if(loading.Pirate && t>6.5f)
             {
+                // Let the knees take the drop during runout. The base
+                // stroke supplies most of the forward lean.
                 var shoulder=Ease(6.705f,6.932f)-Ease(7.73f,7.95f);
                 var side=facing*Vector3.right;
-                torso[0].rotation=Quaternion.AngleAxis(21*shoulder,side)*torso[0].rotation;
-                torso[3].rotation=Quaternion.AngleAxis(-15*shoulder,side)*torso[3].rotation;
+                torso[0].rotation=Quaternion.AngleAxis(10*shoulder,side)*torso[0].rotation;
+                torso[3].rotation=Quaternion.AngleAxis(-5*shoulder,side)*torso[3].rotation;
                 return;
             }
             // Clear the powder box and the hanging fuse on the way to the rack.
@@ -1333,8 +1335,10 @@ namespace PirateGame.Shipwright
                 var rotation=palm*Quaternion.Inverse(arm.palmFrame);
                 var wrist=cheek-rotation*arm.pad;
                 float push=loading.Push;
-                float arcWidth=lead ? .012f : .05f;
-                var arc=face*new Vector3(arcWidth*loading.Side,.255f,-.09f);
+                // Round the wheel with the low hand before the palm settles.
+                bool overWheel=lead && loading.Pirate;
+                float arcWidth=overWheel ? .022f : lead ? .012f : .05f;
+                var arc=face*new Vector3(arcWidth*loading.Side,overWheel ? .238f : .255f,-.09f);
                 grip.wrist=Vector3.Lerp(grip.wrist,wrist,push)+arc*(4*push*(1-push));
                 grip.turn=Quaternion.Slerp(grip.turn,rotation,push);
                 grip.open=Mathf.Lerp(grip.open,1,push);
