@@ -15,7 +15,6 @@ namespace PirateGame.Shipwright
         CrewWardrobe clothes;
         PistolSling sling;
         internal FriendlyCarry Gear { get; private set; }
-        internal Transform Mallet;
 
         internal void ShowStrap(ushort visible)
         {
@@ -122,7 +121,7 @@ namespace PirateGame.Shipwright
             internal Vector3 centre,shaft;
             // A cock or pouch is a point of contact. The hand can pivot
             // freely about it until a length of rod or paper constrains it.
-            void TakeAtPoint(ref HandHold grip,float weight,Vector3 pole)
+            internal void TakeAtPoint(ref HandHold grip,float weight,Vector3 pole)
             {
                 var origin=upper.position;
                 var reach=centre-origin;
@@ -241,7 +240,7 @@ namespace PirateGame.Shipwright
                 return pole;
             }
 
-            internal void Join(Vector3 elbowBias,float weight=1,float relaxed=0)
+            internal void Join(Vector3 elbowBias,float weight=1,float relaxed=0,bool grasp=true)
             {
                 if(!active) return;
                 float take=working>0 ? FitLoadingHand(out relaxed) : 1;
@@ -295,7 +294,7 @@ namespace PirateGame.Shipwright
                 fore.SetPositionAndRotation(elbow,roll);
                 hand.SetPositionAndRotation(target,hold.turn);
                 adjusted=true;
-                fingers.Close(hold,patrol);
+                if(grasp) fingers.Close(hold,patrol);
             }
         }
         readonly Sleeve[] sleeves=new Sleeve[2];
@@ -659,7 +658,7 @@ namespace PirateGame.Shipwright
         {
             if(!driverHips) return;
             resolvedFrame=Time.frameCount;
-            bool working=Mallet && Mallet.gameObject.activeSelf;
+            bool working=tool && tool.gameObject.activeSelf;
             if(working || workDeck || Gear.DrawingBlade) CancelPistol();
             PreparePistolPose();
             // Release a previous grip before the free gait animates each digit.
@@ -707,7 +706,7 @@ namespace PirateGame.Shipwright
                 JoinWeapon(false,Gear.Hold(false));
                 if(carry<1) SlideSupport(Gear.Stock.forward,1-carry);
             }
-            if(working) JoinWeapon(false,HandHold.Wrapped(Mallet.position,Mallet.rotation,false));
+            if(working) WorkTool();
             if(workDeck)
             {
                 Gait.Serve(loading);
@@ -727,7 +726,7 @@ namespace PirateGame.Shipwright
                     new Vector3(-.18f,-1,-.23f),new Vector3(-.36f,-1,-.93f),carry)),bias);
             // These grips are solved after locomotion and last for this frame only.
             if(Gear.Reaching) FreeArm(true);
-            if(Gear.Reaching || Gear.DrawingBlade || working) FreeArm(false);
+            if(Gear.Reaching || Gear.DrawingBlade) FreeArm(false);
         }
 
         // The 02U skeleton has a different wrist origin from the movement rig.

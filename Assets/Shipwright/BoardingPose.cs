@@ -564,7 +564,8 @@ namespace PirateGame.Shipwright
                 if(blade) blade.gameObject.SetActive(true);
                 bool cut=DeckSession.Cutting(task);
                 float drive=Drive(task,age);
-                float draw=cut ? Ease(age,0,.15f)*(1-Ease(age,DeckSession.ContactTime(task)+.045f,
+                float chamber=task==TaskAtSea.Backcut ? .218f : .15f;
+                float draw=cut ? Ease(age,0,chamber)*(1-Ease(age,DeckSession.ContactTime(task)+.045f,
                     DeckSession.ContactTime(task)+.29f)) : 0;
                 var point=new Vector3(-.274f,1.14f+bob,.39f);
                 var angle=Quaternion.Euler(-54+4*breath,9,-18);
