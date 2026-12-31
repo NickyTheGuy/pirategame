@@ -24,9 +24,10 @@ namespace PirateGame
                 Transform Joint(string name) => System.Array.Find(bones,b=>b.name==name);
                 var wrists=new[]{Joint("LeftHand"),Joint("RightHand")};
                 var knuckles=new[]{Joint("LeftMiddleProximal"),Joint("RightMiddleProximal")};
+                var ankles=new[]{Joint("LeftFoot"),Joint("RightFoot")};
                 var spine=Joint("Spine");
                 var neck=Joint("Neck");
-                float back=0,bend=0;
+                float back=0,bend=0,bootError=0;
                 float clearance=float.PositiveInfinity;
                 float palmError=0;
                 float peak=0;
@@ -73,6 +74,13 @@ namespace PirateGame
                     float gap=model.GripError(shaft,load.Side);
                     if(load.Drive>.4f)
                     {
+                        // A grip can stay perfect while a change in hip
+                        // position pulls both planted boots off the deck.
+                        foreach(var ankle in ankles)
+                        {
+                            float height=model.Root.InverseTransformPoint(ankle.position).y;
+                            bootError=Mathf.Max(bootError,Mathf.Abs(height-.124f));
+                        }
                         // The leading elbow must remain outside the muzzle plane
                         // even at the second, deeper tamp. Include the rolled cuff.
                         var elbow=load.Side==1 ? left : right;
@@ -85,6 +93,8 @@ namespace PirateGame
                 Debug.Log($"Grip check {model.Root.name}, worst {peak*1000:F1} mm at {when:F2} s");
                 Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm, worst palm gap {palmError*1000:F2} mm");
                 Debug.Log($"PG-Test peak working lean {back:F1} degrees, wrist bend {bend:F1} degrees");
+                Debug.Log($"PG-Test worst ankle height error during tamps {bootError*1000:F1} mm");
+                Verify(bootError<.04f,"gunner keeps both boots planted during both tamps");
                 Verify(back<48 && bend<48,"gunner braces with back and wrists in line");
                 Verify(palmError<.015f,"both palms on the carriage during runout");
                 Verify(clearance>0,"leading cuff clear of the muzzle");

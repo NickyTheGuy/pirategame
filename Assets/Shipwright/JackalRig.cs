@@ -1036,8 +1036,7 @@ namespace PirateGame.Shipwright
             if(workDeck)
             {
                 float brace=Mathf.Max(loading.Grip,loading.Push);
-                if(!authored) Gait.Serve(loading);
-                else if(brace>0)
+                if(authored && brace>0)
                 {
                     // The staff rests in the chocks now. Follow the deck
                     // pose at contact, easing back to the clip on release.
@@ -1046,11 +1045,16 @@ namespace PirateGame.Shipwright
                     Gait.RestoreTorso(true);
                     var crouch=hips.parent.InverseTransformPoint(driverHips.position)+hipOffset;
                     hips.localPosition=Vector3.Lerp(hips.localPosition,crouch,brace);
+                    ref readonly var pelvis=ref joints[0];
+                    hips.rotation=Quaternion.Slerp(hips.rotation,pelvis.from.rotation*pelvis.offset,brace);
                     ref readonly var spine=ref joints[1];
                     spine.to.rotation=spine.from.rotation*spine.offset;
                     for(int i=0;i<torso.Length;i++)
                         torso[i].localRotation=Quaternion.Slerp(aimed[i],torso[i].localRotation,brace);
                 }
+                // Plant the boots after moving the pelvis. The rack and
+                // muzzle are a stride apart, including during withdrawal.
+                Gait.Serve(loading);
                 // A rigid staff has two constraints. Obtain both from the
                 // same pose before either elbow or wrist is solved.
                 var ramRight=WorkGun(1);
@@ -1160,7 +1164,7 @@ namespace PirateGame.Shipwright
             point+=up*(.055f*open+.085f*(1-weight));
             var grip=HandHold.Wrapped(point,facing,right,HandShape.Load);
             if(weight>0 && cup<1) arm.RollOnShaft(ref grip,point,along,-up);
-            grip.open=Mathf.Lerp(arm.tool ? 0 : .093f,.82f,open);
+            grip.open=Mathf.Lerp(.093f,.82f,open);
             if(cup>0)
             {
                 var ball=workDeck.TransformPoint(loading.Ball);
