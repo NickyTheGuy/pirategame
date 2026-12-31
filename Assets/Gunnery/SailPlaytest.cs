@@ -39,8 +39,8 @@ namespace PirateGame.Gunnery
             return false;
         }
 
-        static void Picture(DeckSession deck, DeckView view, string name, Vector3 from, Vector3 look, float fov,
-            GunEffects effects = null)
+        internal static void Picture(DeckSession deck, DeckView view, string name, Vector3 from, Vector3 look, float fov,
+            GunEffects effects = null,int target=0)
         {
             if (!view) return;
             var camera = Camera.main;
@@ -48,7 +48,7 @@ namespace PirateGame.Gunnery
             var save = new Pose(eye.position,eye.rotation);
             var angle = camera.fieldOfView;
             var sea = deck.Sea;
-            var pose = deck.Range.Brigs[0].At(sea.Time);
+            var pose = deck.Range.Brigs[target].At(sea.Time);
             var rotation = Quaternion.Inverse(sea.Rotation)*pose.rotation;
             eye.SetPositionAndRotation(sea.ToDeck(pose.position)+rotation*from,rotation*Quaternion.LookRotation(look-from));
             camera.fieldOfView = fov;

@@ -13,7 +13,9 @@ namespace PirateGame.Shipwright
             internal readonly Vector3 point;
             internal readonly Quaternion axes;
             internal readonly float size;
-            internal readonly bool open;
+            internal readonly bool open, wide;
+            internal float Width => (wide ? .321f : .185f) * size;
+            internal float Height => (wide ? HullDamage.LargeRadius : HullDamage.SmallRadius) * size;
             internal readonly int seed;
             internal readonly BrokenTimber notch;
 
@@ -22,12 +24,13 @@ namespace PirateGame.Shipwright
                 notch=rail;
             }
 
-            internal Break(Vector3 point, Vector3 outward, int seed, bool open, float size = 1)
+            internal Break(Vector3 point, Vector3 outward, int seed, bool repeated, float size = 1, bool critical = false)
             {
                 notch=default;
                 this.point = point;
                 this.seed = seed;
-                this.open = open;
+                wide = repeated;
+                open = repeated || critical;
                 this.size = size;
                 axes = Quaternion.LookRotation(outward,
                     Mathf.Abs(outward.y) > .85f ? Vector3.forward : Vector3.up);
@@ -72,7 +75,7 @@ namespace PirateGame.Shipwright
                     {
                         var old=applied[count];
                         if(!old.point.Equals(hole.point) || !old.axes.Equals(hole.axes) ||
-                            old.seed!=hole.seed || old.open!=hole.open || old.size!=hole.size ||
+                            old.seed!=hole.seed || old.open!=hole.open || old.wide!=hole.wide || old.size!=hole.size ||
                             old.notch.Rail!=hole.notch.Rail || old.notch.Repeated!=hole.notch.Repeated)
                         {
                             start=0;
@@ -92,6 +95,8 @@ namespace PirateGame.Shipwright
         readonly List<Panel> panels = new();
         readonly List<Break> damage = new();
         readonly ShipFinish finish;
+        readonly Transform root;
+        CannonScars scars;
         readonly PlankCutter cutter = new();
         PatrolBrig previous;
         HullDamage voyage;
@@ -115,6 +120,7 @@ namespace PirateGame.Shipwright
         // Bind once, with the model in deck coordinates, before going to sea.
         internal PlankDamage(Transform model, ShipFinish finish)
         {
+            root = model;
             this.finish = finish;
             foreach (var filter in model.GetComponentsInChildren<MeshFilter>())
             {
@@ -140,6 +146,7 @@ namespace PirateGame.Shipwright
 
         internal void Sync(in PatrolBrig brig,HullDamage hull)
         {
+            if(root) scars??=new CannonScars(root);
             if(hull.Cuts.Count!=0)
             {
                 if(voyage==hull && revision==hull.Revision) return;
@@ -154,7 +161,7 @@ namespace PirateGame.Shipwright
                     var n=new Vector3(cut.Nx,cut.Ny,cut.Nz);
                     if(n.sqrMagnitude<.01f) n=point.x<0 ? Vector3.left : Vector3.right;
                     var notch=new BrokenTimber(cut,null,null,brig.HullIndex);
-                    damage.Add(notch.Rail ? new Break(notch) : new Break(point,n,cut.Index,cut.Hits>1));
+                    damage.Add(notch.Rail ? new Break(notch) : new Break(point,n,cut.Index,cut.Hits>1,cut.Scale,cut.Critical));
                 }
                 Rebuild();
                 return;
@@ -204,13 +211,14 @@ namespace PirateGame.Shipwright
                 var pose = BreachView.Location(cut);
                 bool dent = !cut.Open && !cut.Patched;
                 damage.Add(new Break(pose.position, pose.rotation * Vector3.forward,
-                    cut.Index + 11, cut.Hits > 1, dent ? .48f : HullDamage.StationScale));
+                    cut.Index + 11, cut.Hits > 1, dent ? .48f : HullDamage.StationScale * cut.Scale, cut.Critical));
             }
             Rebuild();
         }
 
         void Rebuild()
         {
+            scars?.Show(damage);
             foreach (var panel in panels)
             {
                 if (!panel.NeedsCut(damage,out int start)) continue;
@@ -254,6 +262,7 @@ namespace PirateGame.Shipwright
 
         internal void Close()
         {
+            scars?.Close();
             foreach (var panel in panels)
                 if (panel.cut) Object.Destroy(panel.cut);
         }

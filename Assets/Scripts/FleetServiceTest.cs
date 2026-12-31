@@ -136,11 +136,15 @@ namespace PirateGame
                 Range.JackalHull.Move(frame,frame,1);
                 Verify(Range.JackalHull.Sweep(frame.ToWorld(b),frame.ToWorld(a),frame.Time,frame.Time,out var contact)
                     && contact.Kind==GunCycle.Impact.Wood,"shot against fitted hull T"+n);
-                Verify(HitHull(9337,contact.Mark.Point,25,1,-.1f,contact.Mark.Normal) && Hull.Leaks>0,"incoming hit");
+                bool critical=n==2 || n==9;
+                int supply=Chest.SupplyCount(Item.Planks);
+                Verify(HitHull(9337,contact.Mark.Point,25,critical ? 1 : .80f,-.1f,contact.Mark.Normal) &&
+                    Hull.Leaks>0,"incoming hit");
                 var cut=Hull.Cuts[0];
-                for(int j=0;j<55;j++)
+                Verify(cut.Critical==critical,"fitted breach severity");
+                for(int j=0;j<(critical ? 125 : 55);j++)
                     Hull.Work(Chest,LocalId,cut.X-1,-2.49f,cut.Z,HullDamage.Repair,.1f,1);
-                Verify(Hull.Leaks==0,"repair");
+                Verify(Hull.Leaks==0 && Chest.SupplyCount(Item.Planks)==supply-(critical ? 3 : 1),"repair");
                 CheckRail(-1,-1);
                 CheckRail(-1,1);
                 float baseline=Outfit.Drive;

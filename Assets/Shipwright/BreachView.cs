@@ -10,9 +10,10 @@ namespace PirateGame.Shipwright
         Gunnery.GunEffects chips;
         float struck = -1;
         Transform boards, stream;
+        Transform[] braces;
+        int seatedBoards;
         AudioSource rush, knocks;
         int previousHits, beat;
-        bool patched;
         float covered;
 
         public sealed class Kit
@@ -150,6 +151,37 @@ namespace PirateGame.Shipwright
             knocks.minDistance = 2;
         }
 
+        void ShowBoards(HullDamage.Hole cut)
+        {
+            boards.gameObject.SetActive(cut.Patched && !cut.Critical);
+            if (!cut.Critical || cut.Boards==0 && braces==null) return;
+            if (braces==null)
+            {
+                braces=new Transform[HullDamage.CriticalPlanks];
+                // Shore the top and bottom first, leaving the jet and the
+                // existing repair action centred until the last plank seals it.
+                for(int i=0;i<braces.Length;i++)
+                {
+                    int row=i==0 ? 1 : i==1 ? -1 : 0;
+                    var brace=braces[i]=Piece(transform,"Reinforcement "+(i+1),kit.Plank,
+                        Vector3.zero,Vector3.one,row*.72f);
+                    Piece(brace,"Tarred backing",kit.Shadow,new Vector3(0,0,-.61f),new Vector3(.95f,1.12f,.84f));
+                    for(int j=-1;j<=1;j+=2)
+                        Piece(brace,"Forged nail",kit.Iron,new Vector3(j*.39f,row*j*.082f,.51f),
+                            new Vector3(.041f,.16f,.24f),0,PrimitiveType.Sphere);
+                }
+            }
+            float pitch=(2*cut.Radius+.12f)/braces.Length;
+            for(int i=0;i<braces.Length;i++)
+            {
+                var brace=braces[i];
+                brace.gameObject.SetActive(i<cut.Boards);
+                int row=i==0 ? 1 : i==1 ? -1 : 0;
+                brace.localPosition=new Vector3(.014f*row,pitch*row,i==2 ? .049f : .045f);
+                brace.localScale=new Vector3(2.46f*cut.Radius+.32f+.02f*row,pitch*.98f,.088f);
+            }
+        }
+
         public void Show(HullDamage.Hole cut, float progress, float time, bool paused, HoldWater water, Plane[] frustum,
             List<Vector3> aprons)
         {
@@ -161,7 +193,7 @@ namespace PirateGame.Shipwright
                 return;
             }
             if (previousHits == 0 && !gameObject.activeSelf) gameObject.SetActive(true);
-            boards.gameObject.SetActive(cut.Patched);
+            ShowBoards(cut);
             bool leaking = cut.Open && cut.Fill > 0;
             stream.gameObject.SetActive(leaking);
             float severity = Mathf.Sqrt(HullDamage.SubmergedArea(cut.Fill));
@@ -171,12 +203,12 @@ namespace PirateGame.Shipwright
                 knocks.PlayOneShot(kit.Hit,1);
             }
             chips.InsideStrike(time<struck ? 1 : time-struck,water.Level);
-            if (cut.Patched && !patched && previousHits != 0) knocks.PlayOneShot(kit.Knock,1);
+            if (cut.Boards>seatedBoards && previousHits!=0) knocks.PlayOneShot(kit.Knock,1);
+            seatedBoards=cut.Boards;
             int next = (int)(progress * 5);
             if (next > beat) knocks.PlayOneShot(kit.Knock,.75f);
             beat = next;
             previousHits = cut.Hits;
-            patched = cut.Patched;
             // The board interrupts the stream before the last nail seals
             // the leak. A released brace lets it resume at the same cut.
             if(!leaking) covered=0;
@@ -196,7 +228,7 @@ namespace PirateGame.Shipwright
                 if (rush.isPlaying) rush.Stop();
                 return;
             }
-            rush.volume = .46f * severity;
+            rush.volume = .46f * severity * cut.Scale;
             if (!rush.isPlaying) rush.Play();
         }
 

@@ -52,7 +52,7 @@ namespace PirateGame
             for (int i=0; i<30; i++) Tick();
             Verify(Enemy.Guns[0].Shot==0,"lost aft angle");
 
-            int breached=0, flooded=0;
+            int breached=0, flooded=0, critical=0;
             int hits=0, shots=0, wood=0, pairs=0, movingShots=0, movingHits=0;
             for (int run=0; run<20; run++)
             {
@@ -97,9 +97,10 @@ namespace PirateGame
                     }
                 }
                 if (Hull.Leaks > 0) breached++;
+                foreach(var cut in Hull.Cuts) if(cut.Critical) critical++;
                 if (Hull.Water > 0) flooded++;
             }
-            Debug.Log($"Patrol damage in 20 passes: {breached} breached, {flooded} took water");
+            Debug.Log($"Patrol damage in 20 passes: {breached} breached, {flooded} took water, {critical} critical openings");
             Debug.Log($"Broadside sample: {hits}/{shots} connected, {wood} hull, {pairs} pairs");
             Debug.Log($"At rest: {hits-movingHits}/{shots-movingShots}, half sail: {movingHits}/{movingShots}");
             Verify(pairs>10 && wood>0 && hits<shots,"physical hits and misses");

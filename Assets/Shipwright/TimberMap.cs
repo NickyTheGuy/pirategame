@@ -57,7 +57,7 @@ namespace PirateGame.Shipwright
             {
                 var p=cut.Point;
                 int start=head;
-                float code=cut.Patched ? -1 : cut.Rail ? 3 : cut.Repeated ? 2 : cut.Open ? 1 : .6f;
+                float code=cut.Patched ? -1 : cut.Rail ? 3 : cut.Through ? 2 : cut.Open ? 1 : .6f;
                 data[head++]=new Vector4(p.x,p.y,p.z,code);
                 data[head++]=new Vector4(cut.Face.x,cut.Face.z,cut.Low,BrokenTimber.Rows/(cut.High-cut.Low));
                 for(int row=0;row<=BrokenTimber.Rows;row+=2)

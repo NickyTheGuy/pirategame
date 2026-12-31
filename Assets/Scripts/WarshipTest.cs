@@ -221,6 +221,42 @@ namespace PirateGame
             Verify(Range.Timber(slot).Cuts.Count==8,"initial structural marks");
         }
 
+        // Sweep real fitted planking close to the travelling wave. Follow
+        // the same short line again without crossing the next inner frame.
+        Vector3 CheckCriticalTimber(int slot)
+        {
+            float time=AuthorityFrame.Time;
+            var ship=Range.Brigs[slot];
+            var pose=ship.At(time);
+            Vector3 World(Vector3 p)=>pose.position+pose.rotation*p;
+            var inward=pose.rotation*Vector3.left;
+            for(int j=0;j<28;j++)
+            {
+                var start=World(new Vector3(ship.Plan.beam*.5f+1.4f,ship.Plan.water,j*.25f-3.25f));
+                // Sample at the hull, not at the muzzle.
+                start.y=Ocean.Level+Ocean.Rise(start+inward*1.4f,time)+.09f;
+                if(!Range.Sweep(start,start+inward*4,time,time,out var hit) ||
+                    hit.Index!=slot || hit.Kind!=GunCycle.Impact.Wood) continue;
+                float power=-Vector3.Dot(hit.Normal,inward)*.96f;
+                if(Mathf.Abs(hit.AboveSea)>HullDamage.CriticalBand || power<HullDamage.CriticalPower) continue;
+                var p=hit.Mark.Point;
+                var from=p+Vector3.right*.39f;
+                if(Range.ClearDeckShot(slot,from,Vector3.left,.50f)) continue;
+                var hull=Range.Timber(slot);
+                int before=hull.Cuts.Count;
+                Range.Apply(hit,power);
+                Verify(hull.Cuts.Count==before+1 && hull.Cuts[before].Critical &&
+                    hull.Cuts[before].Open,"fitted critical breach "+ship.Plan.key);
+                Verify(Range.ClearDeckShot(slot,from,Vector3.left,.50f) &&
+                    !Range.Sweep(World(from),World(from)+inward*.50f,time,time,out _),
+                    "ray and ball through critical opening "+ship.Plan.key);
+                Debug.Log($"PG-Test critical timber {ship.Plan.key} at {p:F3}, wave {hit.AboveSea:F3}, power {power:F3}");
+                return p;
+            }
+            Verify(false,"waterline lane "+ship.Plan.key);
+            return default;
+        }
+
         void TestTimber(int slot)
         {
             var ship=Range.Brigs[slot];
@@ -468,6 +504,17 @@ namespace PirateGame
                     }
                     CheckRail(slot,-1);
                     CheckRail(slot,1);
+                    if(Range.Brigs[slot].Plan!=null)
+                    {
+                        var p=CheckCriticalTimber(slot);
+                        if(id==4 || id==19)
+                        {
+                            yield return null;
+                            yield return new WaitForEndOfFrame();
+                            SailPlaytest.Picture(this,view,"CriticalTimber"+id,
+                                p+new Vector3(4,1.1f,-.87f),p,33,null,slot);
+                        }
+                    }
                 }
                 TestWarshipFire(14);
                 TestWarshipFire(7);

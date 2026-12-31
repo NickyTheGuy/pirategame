@@ -192,6 +192,20 @@ namespace PirateGame.Gunnery
             if (guns[i].Shot != 1 || guns[i].Impact != GunCycle.Impact.Wood)
             { Fail($"single hit ({guns[i].Shot} shots, {guns[i].Impact})"); yield break; }
 
+            if (view && deck.IsSolo)
+            {
+                var hull=deck.Range.Timber(i/2);
+                if(hull.Cuts.Count!=1 || hull.Cuts[0].Hits!=1)
+                { Fail("one timber strike"); yield break; }
+                var cut=hull.Cuts[0];
+                var point=new Vector3(cut.X,cut.Y,cut.Z);
+                Debug.Log($"PG-Test cannon strike on ship {i/2} at {point:F3}");
+                // Clear the sights from the inspection frame. CannonHit above
+                // remains the firing sailor's unmodified gameplay view.
+                sight.HideSightForCapture();
+                SailPlaytest.Picture(deck,view,"CannonTimber",point+new Vector3(Mathf.Sign(point.x)*3.5f,.82f,.47f),point,36,null,i/2);
+                sight.RestoreSight();
+            }
             deck.GunCommand(i, Action.Aim, 12, 7);
             yield return new WaitForSeconds(.30f);
             if (guns[i].Ready || guns[i].Traverse != 12 || guns[i].Elevation != 7 || guns[i].Shot != 1)
@@ -361,7 +375,7 @@ namespace PirateGame.Gunnery
 
         // LineUp deliberately keeps the whole spread out of the water. To sink a ship,
         // skim the wave with the centre instead and allow dispersed balls to splash.
-        static bool Waterline(DeckSession deck, int mount, float traverse, out float elevation)
+        static bool Waterline(DeckSession deck, int mount, float traverse, out float elevation,bool square)
         {
             var frame = deck.AuthorityFrame;
             var probe = new GunCycle();
@@ -373,6 +387,9 @@ namespace PirateGame.Gunnery
                 if (probe.Step(2, deck.Range) != GunCycle.Impact.Wood || probe.Contact.Index!=mount/2) continue;
                 var hit = probe.Contact;
                 float draft = deck.Range.Brigs[hit.Index].WaterLevel * 1.48f;
+                // During the critical drill aim just above the crest on the
+                // first few shots. Normal dispersion and server timing apply.
+                if (square && (hit.AboveSea<.03f || probe.NormalPower<Shipwright.HullDamage.CriticalPower)) continue;
                 if (hit.AboveSea <= .18f && hit.Mark.Point.y <= draft - 1.25f) return true;
             }
             return false;
@@ -570,12 +587,14 @@ namespace PirateGame.Gunnery
             var guns = deck.Battery.Guns;
             int shots = 0;
             // The other brig may already have been replaced by the time our own sinks.
-            bool sawRemoteDamage = false;
+            bool sawRemoteDamage = false, sawCritical=false;
+            bool aimSquare=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-criticalTest")>=0;
+            var sight=deck.GetComponent<GunView>();
             while (range.Brigs[target].Afloat(deck.AuthorityFrame.Time) && Time.time < deadline)
             {
                 sawRemoteDamage |= range.Brigs[target ^ 1].Scars.Length > 0;
                 var gun = guns[i];
-                if (!gun.Ready || !Waterline(deck, i, gun.Traverse, out float angle))
+                if (!gun.Ready || !Waterline(deck, i, gun.Traverse, out float angle,aimSquare && !sawCritical && Time.time<deadline-109))
                 { yield return null; continue; }
                 deck.GunCommand(i, Action.Fire, gun.Traverse, angle);
                 deck.GunCommand(i, Action.Fire, gun.Traverse, angle);
@@ -586,6 +605,20 @@ namespace PirateGame.Gunnery
                 if (guns[i].Shot != shots) { Fail("duplicate or dropped shot"); yield break; }
                 var brig = range.Brigs[target];
                 Debug.Log($"Practice {target} shot {shots} {guns[i].Impact} health={brig.Health} scars={brig.Scars.Length} water={brig.WaterLevel} flow={brig.Flow}");
+                var cuts=range.Timber(target).Cuts;
+                int critical=0;
+                foreach(var opening in cuts) if(opening.Critical) critical++;
+                Debug.Log($"PG-Test ship {target} cuts {cuts.Count} critical {critical}");
+                if (view && critical>0 && !sawCritical)
+                {
+                    sawCritical=true;
+                    view.Capture("CriticalFromGun",1920);
+                    var cut=cuts.Find(c=>c.Critical);
+                    var at=new Vector3(cut.X,cut.Y,cut.Z);
+                    sight.HideSightForCapture();
+                    SailPlaytest.Picture(deck,view,"BrigCritical",at+new Vector3(Mathf.Sign(at.x)*4,1.01f,-.7f),at,34,null,target);
+                    sight.RestoreSight();
+                }
                 if (view && shots == 2) view.Capture("BrigDamage");
             }
             var wreck = range.Brigs[target];
