@@ -20,14 +20,14 @@ Shader "PirateGame/FlintlockImpact"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Strike;
             CBUFFER_END
-            struct Varyings { float4 pixel:SV_POSITION; float3 point:TEXCOORD0; };
+            struct Varyings { float4 pixel:SV_POSITION; float3 boxPosition:TEXCOORD0; };
             Varyings Vert(float3 p:POSITION)
             {
                 Varyings o;
                 // Deck stores and rigged canvas can be missing from the depth
                 // prepass. Their collision faces use the actual model vertices.
                 if(_Strike.w<0)p.z=.035;
-                o.point=p;
+                o.boxPosition=p;
                 o.pixel=TransformObjectToHClip(p);
                 return o;
             }
@@ -49,7 +49,7 @@ Shader "PirateGame/FlintlockImpact"
                     depth=lerp(UNITY_NEAR_CLIP_VALUE,1,depth);
                 #endif
                 float3 world=ComputeWorldSpacePosition(uv,depth,UNITY_MATRIX_I_VP);
-                float3 local=_Strike.w<0 ? input.point : TransformWorldToObject(world);
+                float3 local=_Strike.w<0 ? input.boxPosition : TransformWorldToObject(world);
                 float3 centre=TransformObjectToWorld(float3(0,0,0));
                 float3 normal=TransformObjectToWorldDir(float3(0,0,1));
                 float3 eye=GetCameraPositionWS()-centre;
