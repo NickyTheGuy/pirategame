@@ -77,8 +77,11 @@ namespace PirateGame
 
         // A blocked player trace stops on the hurt capsule. Only a defender
         // already covering that spot can move the visible bind onto the steel.
-        Vector3 MeetGuard(Vector3 at,PirateModel source=null,int watchman=-1)
+        Vector3 MeetGuard(Vector3 at,out Vector3 travel,out VoyageMotion stoppedBy,
+            FirearmView returning=null,PirateModel source=null,int watchman=-1)
         {
+            stoppedBy=null;
+            travel=Vector3.zero;
             if(!fight.Active) return at;
             var guards=Range.Watch[fight.Ship];
             var deck=new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]);
@@ -97,8 +100,28 @@ namespace PirateGame
             if(model==null) return at;
             var meet=model.Root.position+model.Root.up*1.45f+model.Root.forward*.45f;
             meet=BetweenBlades(source,model,meet);
-            model.Contact=new BladeContact(meet,true,Melee.Hitstop,true);
+            if(Melee.Hitstop && source!=null && source.BladeDrawn && model.MusketDrawn)
+                stoppedBy=model.Wardrobe?.Motion;
+            if(Melee.Hitstop && returning is { Visible:true } && model.MusketDrawn &&
+                model.Contact.Defending && !model.Contact.Fresh && model.Contact.Weight>0)
+            {
+                travel=returning.SecondBind(model,meet);
+                meet-=travel;
+            }
+            model.Contact=new BladeContact(meet,true,Melee.Hitstop,true,travel,
+                travel==Vector3.zero ? null : returning.Cutter);
             return meet;
+        }
+
+        // At close range the heel of a slash can stop on the lock while
+        // the rest passes through the coat. Catch a square cut outside
+        // the shoulder and one already across the body nearer the centre.
+        static Vector3 MusketCatch(Vector3 local)
+        {
+            if(local.z<=1.04f || local.z>=1.35f || Mathf.Abs(local.y)>=.2f ||
+                local.x<=-.17f || local.x>=.49f) return default;
+            float side=Mathf.InverseLerp(.105f,.32f,local.x);
+            return Vector3.Lerp(new Vector3(.125f,.075f,-.025f),new Vector3(-.05f,.15f,0),side);
         }
 
         // On either side of the fight meet the incoming diagonal first
@@ -133,6 +156,7 @@ namespace PirateGame
             var point=new Vector3(Mathf.Clamp(local.x*.42f,-.204f,.204f),
                 Mathf.Lerp(1.16f,1.555f,along),bind);
             point.y=Mathf.Clamp(point.y,local.y+1.068f,local.y+1.455f);
+            if(!source.Kit && defender.MusketDrawn) point+=MusketCatch(local);
             var meet=root.position+root.rotation*point;
             // At shoulder distance the defender's normal mark can lie
             // inside the cutter's face. Catch the diagonal on its short
@@ -189,7 +213,8 @@ namespace PirateGame
                     }
                 }
             }
-            if(blocked && defender==0) at=MeetGuard(at,source,watchman);
+            VoyageMotion stoppedBy=null;
+            if(blocked && defender==0) at=MeetGuard(at,out _,out stoppedBy,source:source,watchman:watchman);
             else if(blocked && player==null) at=BetweenBlades(source,victim,at);
             // The confirmed point is in the simulation's ship frame. The
             // displayed brig trails it slightly while the decks roll apart.
@@ -199,7 +224,7 @@ namespace PirateGame
                 var aboard=CutlassCrossing.There(at);
                 at=new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]).Here(aboard);
             }
-            var contact=new BladeContact(at,blocked,Melee.Hitstop);
+            var contact=new BladeContact(at,blocked,Melee.Hitstop,opponent:stoppedBy);
             if(source!=null)
             {
                 source.Contact=contact;

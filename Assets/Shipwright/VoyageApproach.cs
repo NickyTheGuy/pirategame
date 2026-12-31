@@ -64,9 +64,14 @@ namespace PirateGame
         // Use visible opponents on the line of the stroke on every peer.
         // Neither a hit result nor the authority's private target is read
         // here. A short step out of the lane still leaves the swing empty.
-        internal bool FindApproach(PirateModel source,TaskAtSea stroke,out Vector3 mark)
+        internal bool FindApproach(PirateModel source,TaskAtSea stroke,out Vector3 mark)=>
+            FindApproach(source,stroke,out mark,out _);
+
+        internal bool FindApproach(PirateModel source,TaskAtSea stroke,out Vector3 mark,out VoyageMotion musket)
         {
             mark=default;
+            musket=null;
+            PirateModel raisedGun=null;
             if(!fight.Bridged || !source?.Root) return false;
             var origin=source.Root;
             bool point=stroke is TaskAtSea.Thrust or TaskAtSea.LowThrust;
@@ -85,6 +90,7 @@ namespace PirateGame
                 float score=Mathf.Abs(local.x)+.32f*Mathf.Abs(local.z-(point ? 1.71f : stock ? 1 : 1.18f));
                 if(score>=best) return;
                 best=score;
+                raisedGun=guarding ? other : null;
                 if(guarding && held is { Visible:true })
                 {
                     at=held.GuardPoint(timed);
@@ -161,6 +167,8 @@ namespace PirateGame
                 }
             }
             mark=at;
+            if(stroke==TaskAtSea.Backcut && raisedGun!=null && raisedGun.MusketDrawn)
+                musket=raisedGun.Wardrobe?.Motion;
             return best<float.MaxValue;
         }
     }

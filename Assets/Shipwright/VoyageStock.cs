@@ -263,7 +263,8 @@ namespace PirateGame.Shipwright
                 float ahead=Ramp(-.066f,.006f,Vector3.Dot(reach,barrel));
                 return along+Mathf.Clamp(.541f-along,0,.125f)*crowd*ahead;
             }
-            bool guard=action==TaskAtSea.Block && !Observer && model.Kit &&
+            bool guard=(action==TaskAtSea.Block || action==TaskAtSea.Dodge && model.Contact.Defending &&
+                model.Contact.Weight>0) && !Observer && model.Kit &&
                 reload<=0 && draw>.91f && StockBlow<=0;
             if(patrolSample!=serial && !guard) return along;
             // Feed the timber through the support palm. Keep the moving
@@ -277,6 +278,14 @@ namespace PirateGame.Shipwright
                 float k=Vector3.Dot(reach,barrel);
                 float branch=Mathf.Sqrt(Mathf.Max(0,span*span-reach.sqrMagnitude+k*k));
                 place=along+Mathf.Clamp(place-along,Mathf.Min(0,-k-branch),Mathf.Max(0,-k+branch));
+            }
+            // A cut that lands on the support palm should ride the
+            // timber instead. Keep the hand behind it and above the lock.
+            if(guard && model.Contact.Fresh && model.Contact.Defending)
+            {
+                float crossing=Vector3.Dot(model.Contact.Point-GrippedGun.position,barrel);
+                if(model.Contact.Opponent || crossing>.345f && Mathf.Abs(crossing-place)<.082f)
+                    place=Mathf.Min(place,Mathf.Max(crossing-.156f,Mathf.Max(SupportStop,place-.155f)));
             }
             patrolAlong=place;
             patrolGrip=serial;

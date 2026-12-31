@@ -277,11 +277,16 @@ namespace PirateGame
             else player.Shots++;
             player.LastHit=shot.Surface;
             if(!view) return;
-            if(shot.Melee && shot.Surface==PistolSurface.Blade) shot.Point=MeetGuard(shot.Point);
+            var travel=Vector3.zero;
+            if(shot.Melee && shot.Surface==PistolSurface.Blade)
+            {
+                var returning=shot.Shooter!=LocalId && player.Weapon.Backhand && Stack.IsCutlass(shot.Kind);
+                shot.Point=MeetGuard(shot.Point,out travel,out _,returning ? player.Display : null);
+            }
             if(shot.Melee && shot.Surface is PistolSurface.Character or PistolSurface.Blade or PistolSurface.Metal)
             {
                 player.Impact=new MeleeImpact(shot.Surface!=PistolSurface.Character,player.Weapon.Backhand ? 1 : -1);
-                player.Contact=new BladeContact(shot.Point,shot.Surface!=PistolSurface.Character,Melee.Hitstop);
+                player.Contact=new BladeContact(shot.Point,shot.Surface!=PistolSurface.Character,Melee.Hitstop,travel:travel);
             }
             deckMix?.Contact(player,shot);
             if((!shot.Melee || Stack.IsCutlass(shot.Kind)) && shot.Surface==PistolSurface.Character && shot.Shooter==LocalId)

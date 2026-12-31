@@ -83,12 +83,23 @@ namespace PirateGame
     // wrist. Limit the correction for stale reports, steps and oblique hits.
     internal readonly struct BladeContact
     {
-        internal readonly Vector3 Point;
+        // A musket still releasing another bind can yield under the new
+        // blade. Both weapons travel together from the first touch.
+        // Match the release to the first touch even if the last rendered
+        // hold frame came before the slide finished (e.g. at 30 Hz).
+        internal readonly Vector3 First;
+        internal readonly Shipwright.VoyageMotion Opponent;
+        readonly Vector3 travel;
+        internal Vector3 Point=>travel==Vector3.zero ? First :
+            First+travel*Mathf.Clamp01((Time.time-start)/.046f);
         readonly float start,hold;
         internal readonly bool Defending;
-        internal BladeContact(Vector3 point,bool steel,bool pause,bool defending=false)
+        internal BladeContact(Vector3 point,bool steel,bool pause,bool defending=false,Vector3 travel=default,
+            Shipwright.VoyageMotion opponent=null)
         {
-            Point=point;
+            First=point;
+            this.travel=travel;
+            Opponent=opponent;
             Defending=defending;
             start=Time.time;
             hold=pause ? (steel ? MeleeEffects.BladeSeconds : MeleeEffects.HitSeconds) : .001f;

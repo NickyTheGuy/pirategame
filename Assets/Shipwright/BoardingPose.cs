@@ -420,7 +420,7 @@ namespace PirateGame.Shipwright
             }
             // Apply force on the contact frame. A blade that has started
             // to peel away must never swivel back after a moving target.
-            if(!Contact.Fresh && bindingGrip==grip && boundAt==Contact.Point)
+            if(!Contact.Fresh && bindingGrip==grip && boundAt==Contact.First)
             {
                 grip.localPosition+=binding.position*Contact.Weight;
                 grip.localRotation=Quaternion.Slerp(Quaternion.identity,binding.rotation,Contact.Weight)*grip.localRotation;
@@ -443,7 +443,7 @@ namespace PirateGame.Shipwright
             if(Contact.Fresh)
             {
                 bindingGrip=grip;
-                boundAt=Contact.Point;
+                boundAt=Contact.First;
                 binding=new UnityEngine.Pose(grip.localPosition-unbound.position,
                     grip.localRotation*Quaternion.Inverse(unbound.rotation));
             }

@@ -54,7 +54,7 @@ namespace PirateGame
             // Pin the actual steel throughout hitstop. As it peels away
             // the target may be out of reach. Unwind the last fitted pose
             // over the release instead of trying to catch the target again.
-            if(!Contact.Fresh && struckWith==shown && settledAt==Contact.Point)
+            if(!Contact.Fresh && struckWith==shown && settledAt==Contact.First)
             {
                 root.localPosition+=strikeOffset.position*weight;
                 root.localRotation=Quaternion.Slerp(Quaternion.identity,strikeOffset.rotation,weight)*root.localRotation;
@@ -86,7 +86,7 @@ namespace PirateGame
             if(Contact.Fresh)
             {
                 struckWith=shown;
-                settledAt=Contact.Point;
+                settledAt=Contact.First;
                 strikeOffset=new Pose(root.localPosition-before.position,root.localRotation*Quaternion.Inverse(before.rotation));
             }
         }
@@ -97,6 +97,40 @@ namespace PirateGame
         }
 
         internal Vector3 GuardBasket => root.TransformPoint(0,0,.064f);
+
+        internal VoyageMotion Cutter=>sailor?.Wardrobe?.Motion;
+
+        // Only a confirmed follow-up backcut may move the visible bind.
+        // Find the nearest two points on the previous frame's displayed
+        // steel. Leave the lock, hilt and very tip out of the catch.
+        internal Vector3 SecondBind(PirateModel guard,Vector3 mark)
+        {
+            if(firstPerson || !Stack.IsCutlass(shown) || !edgeBase || !edgeTip) return default;
+            var start=edgeBase.position;
+            var blade=edgeTip.position-start;
+            float length=blade.sqrMagnitude;
+            if(length<.1f) return default;
+            var wood=guard.StrongOfGuard(mark,1);
+            float gap=(wood-mark).magnitude;
+            if(gap<.18f || gap>.52f) return default;
+            var edge=start;
+            for(int i=0;i<5;i++)
+            {
+                float station=Mathf.Clamp(Vector3.Dot(wood-start,blade)/length,.22f,.86f);
+                edge=start+station*blade;
+                wood=guard.StrongOfGuard(edge,1);
+            }
+            if((wood-edge).sqrMagnitude>.15f*.15f) return default;
+            var touch=(wood+edge)*.5f;
+            var shift=mark-touch;
+            float rise=Vector3.Dot(shift,guard.Root.up);
+            if(rise<.16f || rise>.48f || (shift-guard.Root.up*rise).sqrMagnitude>.19f*.19f)
+                return default;
+            // When the blades run almost parallel near the basket, a low
+            // catch puts the support palm on the edge. Meet higher there.
+            float room=Mathf.InverseLerp(.15f,.19f,(touch-start).magnitude);
+            return Vector3.ClampMagnitude(shift,Mathf.Lerp(.248f,.295f,room));
+        }
 
         internal Vector3 GuardPoint(bool parry) =>
             root.TransformPoint(0,0,Stack.IsMusket(shown) ? .73f : parry ? .26f : .46f);

@@ -269,8 +269,9 @@ namespace PirateGame.Shipwright
         {
             internal readonly Vector3 centre;
             internal readonly float radius;
-            internal readonly bool owner;
-            internal GuardVolume(Vector3 c,float r,bool self) { centre=c; radius=r; owner=self; }
+            internal readonly bool owner,loadingElbow;
+            internal GuardVolume(Vector3 c,float r,bool self,bool loading=false)
+            { centre=c; radius=r; owner=self; loadingElbow=loading; }
         }
         readonly List<GuardVolume> limits=new(64);
         float highGuard;
@@ -354,7 +355,7 @@ namespace PirateGame.Shipwright
                 Sphere(a,.116f);
                 if(!self) Sphere(Vector3.Lerp(shoulder,a,.58f),.148f);
                 Sphere(Vector3.Lerp(a,b,.49f),.102f);
-                Sphere(b,.095f);
+                limits.Add(new GuardVolume(b,.095f,self,body.action==TaskAtSea.LoadMusket));
                 if(!self && body.elbowAtFrame==Time.frameCount-1 && !model.Contact.Fresh &&
                     (DeckSession.Cutting(action) || DeckSession.Stabbing(action) || action is TaskAtSea.Fence or TaskAtSea.Block))
                 {
@@ -630,7 +631,11 @@ namespace PirateGame.Shipwright
                 float bind=Mathf.Clamp(Vector3.Dot(source.forward,across)-.396f,.916f,1.224f);
                 float y=Mathf.Lerp(1.16f,1.555f,Mathf.InverseLerp(.903f,1.405f,bind));
                 float x=Mathf.Clamp(Vector3.Dot(source.right,across)*.42f,-.204f,.204f);
-                at=source.position+source.rotation*new Vector3(x,y,bind);
+                // A slash across a raised musket can trap
+                // the sword hand against the fore-end. Open the space on
+                // approach while the blade is still descending.
+                float room=model.MusketDrawn && !opponent.Kit ? Ramp(.084f,.14f,x)*Ramp(.012f,.044f,until) : 0;
+                at=source.position+source.rotation*new Vector3(x+.082f*room,y,bind);
             }
             else if(stroke==TaskAtSea.ButtStrike)
             {
@@ -711,6 +716,28 @@ namespace PirateGame.Shipwright
                 // The stock stays outside its owner's cheek and jaw.
                 float inside=Vector3.Dot(grip.position+fit+slide-head.position,right);
                 if(inside<.132f) slide+=right*Mathf.Min(.132f-inside,Mathf.Max(0,-Vector3.Dot(slide,right)));
+            }
+            // A raised elbow can sweep down across a level barrel. The jaw
+            // prevents sliding inboard. Stay above the sleeve as it passes,
+            // keeping the existing bore direction, grip fit and speed limit.
+            if(model.Kit && Id==51 && action==TaskAtSea.Aim && reload<=0 && shot>.11f && inReady>.18f)
+            {
+                var side=Vector3.Cross(root.up,axis).normalized;
+                var up=Vector3.Cross(axis,side);
+                float above=0;
+                foreach(var v in limits)
+                {
+                    if(v.owner || !v.loadingElbow) continue;
+                    var offset=v.centre-a;
+                    float along=Vector3.Dot(offset,axis);
+                    if(along<.45f || along>1.13f) continue;
+                    float x=Vector3.Dot(offset,side);
+                    float y=Vector3.Dot(offset,up);
+                    float passOver=Ramp(.204f,.109f,Mathf.Abs(x))*Ramp(.126f,.083f,y);
+                    above=Mathf.Max(above,Mathf.Min(.134f,y+v.radius+.032f)*passOver);
+                }
+                if(above>Vector3.Dot(slide,up) && above>0)
+                    slide=Vector3.Lerp(slide,up*above,Ramp(0,.036f,above));
             }
             sightSample=serial;
             var travel=Vector3.MoveTowards(prior,slide,dt*(slide.sqrMagnitude>prior.sqrMagnitude ? 1.91f : 1.1f));
@@ -1081,11 +1108,12 @@ namespace PirateGame.Shipwright
                     offset=Vector3.Lerp(offset,pressIn,cover);
                 }
             }
+            var guardLine=press>0 && !model.Contact.Defending ? model.Contact.Opponent : null;
             if(combat && attack && !model.Contact.Fresh && press<=0 && task!=TaskAtSea.ButtStrike &&
                 !(task==TaskAtSea.Slash && model.Pilot && model.Pilot.Posing))
             {
                 float until=DeckSession.ContactTime(task)-since;
-                if(until>=0 && until<.162f && model.HomeDeck.FindApproach(model,task,out var mark))
+                if(until>=0 && until<.162f && model.HomeDeck.FindApproach(model,task,out var mark,out guardLine))
                 {
                     // A thrust can meet steel only with the point.
                     // For a cut, allow the contact to travel down the edge.
@@ -1229,7 +1257,17 @@ namespace PirateGame.Shipwright
                     point=take;
                     delta=choice;
                     if(rifle && model.Contact.Defending)
+                    {
                         ShortGuard(anchor,a-start,cover,priorPoint,before,ref point,ref delta);
+                        // Withdraw the stock along its own axis. That leaves
+                        // space for the supporting hand without breaking contact.
+                        if(model.Contact.Opponent)
+                        {
+                            var axis=(delta*cover).normalized;
+                            float station=Vector3.Dot(anchor-point,axis);
+                            point-=axis*Mathf.Clamp(.395f-station,0,.118f);
+                        }
+                    }
                 }
                 else
                 {
@@ -1320,6 +1358,27 @@ namespace PirateGame.Shipwright
                     if(!ally) break;
                 }
             }
+            // Charging immediately out of a double parry can sweep the
+            // bayonet across the swordsman's face before the thrust begins.
+            // Keep the pitch, and ease just the early turn past his head.
+            if(continued && combat && rifle && (task==TaskAtSea.Thrust && since<.08f || task==TaskAtSea.Block) &&
+                press>0 && model.Contact.Opponent)
+            {
+                var tipLine=delta*(b-start);
+                var headAt=model.Contact.Opponent.FacePoint-point;
+                float at=Vector3.Dot(headAt,tipLine)/tipLine.sqrMagnitude;
+                float radius=pinned ? .316f : .37f;
+                if(at>.53f && at<1.16f && (headAt-tipLine*at).sqrMagnitude<radius*radius)
+                {
+                    var prior=deck*lastTurn*Quaternion.Inverse(turn)*(b-start);
+                    float yaw=Vector3.SignedAngle(Vector3.ProjectOnPlane(prior,root.up),
+                        Vector3.ProjectOnPlane(tipLine,root.up),root.up);
+                    float step=(pinned ? 72 : 30)*dt;
+                    var ease=Quaternion.AngleAxis(Mathf.Clamp(yaw,-step,step)-yaw,root.up);
+                    if(pinned) point=anchor+ease*(point-anchor);
+                    delta=ease*delta;
+                }
+            }
             if(continued && !pinned && combat && rifle && !attack)
             {
                 previousStep=Quaternion.Inverse(deck*lastTurn)*delta*turn;
@@ -1330,7 +1389,23 @@ namespace PirateGame.Shipwright
             previousSteel=grip;
             checkedShift=inv*(point-start);
             checkedTurn=inv*delta*root.rotation;
-            if(checkedShift.sqrMagnitude<.00000001f && Mathf.Abs(delta.w)>.9999999f) return false;
+            // Turn an inside backcut over the musket instead of driving
+            // the far end into the guard's face. Ease off after the bind.
+            if(guardLine && task==TaskAtSea.Backcut && !rifle)
+            {
+                var blade=delta*line;
+                var baseAt=point+delta*(a-start);
+                var pivot=pinned ? anchor : baseAt+blade*.125f;
+                float depth=Vector3.Dot(guardLine.FacePoint-baseAt,blade)*invLen;
+                float danger=(baseAt+blade*Mathf.Clamp01(depth)-guardLine.FacePoint).magnitude;
+                float t=since-DeckSession.ContactTime(task);
+                float away=Ramp(-.108f,-.039f,t)*Ramp(.124f,.042f,t)*Ramp(.39f,.205f,danger);
+                var up=guardLine.root.up;
+                var glance=Quaternion.AngleAxis(-35*away,up)*Quaternion.AngleAxis(20*away,Vector3.Cross(blade,up));
+                point=pivot+glance*(point-pivot);
+                delta=glance*delta;
+            }
+            else if(checkedShift.sqrMagnitude<.00000001f && Mathf.Abs(delta.w)>.9999999f) return false;
             grip.SetPositionAndRotation(point,delta*turn);
             return true;
         }
