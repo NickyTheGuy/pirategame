@@ -6,7 +6,7 @@ namespace PirateGame
     {
         // The server clock determines which cut is in progress. Smooth the pose
         // between snapshots, with the edge crossing the reticle on contact.
-        float cutAge, lastCutSample, cutTime;
+        float cutAge, lastCutSample, cutTime, guardAtRest;
         static CombatMotion.Pose[] guards;
 
         // The completed cut is also the ready stance. Cache each authored
@@ -26,6 +26,11 @@ namespace PirateGame
 
         void CutlassPose(float pitch,float settle,float lift,float remaining,bool backhand,bool secondPair,float parry)
         {
+            if(!firstPerson && sailor.Wardrobe.Motion && sailor.Wardrobe.Gear.Kit.BladeDrawn)
+            {
+                lift=0;
+                sailor.Wardrobe.Motion.OfferBlade(root);
+            }
             float sample=DeckSession.CutSeconds-remaining;
             if(remaining<=0 || sample<lastCutSample || lastCutSample>=DeckSession.CutSeconds)
                 cutAge=sample;
@@ -38,6 +43,10 @@ namespace PirateGame
             // swing sample. Keep the contact frame during that interval.
             bool cutting=remaining>0 || !Contact.Defending && Contact.Fresh;
             float age=cutting && !Impact.Parried ? Impact.PoseAge(cutAge,DeckSession.CutContact) : cutAge;
+            // Let the hilt cross the near view before a backhand. Take
+            // the extra time out of the approach, clear by contact.
+            if(firstPerson && backhand && age<DeckSession.CutContact)
+                age-=.024f*Ease(age,0,.13f)*(1-Ease(age,.13f,DeckSession.CutContact));
             float sweep=Ease(age,.105f,DeckSession.CutContact*2-.105f);
             sweeping=remaining>0 && sweep>0 && sweep<1;
             float active=Ease(age,0,.105f)*(1-Ease(age,.355f,DeckSession.CutSeconds));
@@ -53,8 +62,15 @@ namespace PirateGame
             if(!firstPerson && remaining>0) sailor.Swing(pose.Turn-CombatMotion.Pose.Ready.Turn);
             // First guard. Cover the elbow with the hilt and present the
             // point just off the sight line. The higher parry passes over it.
-            point=Vector3.Lerp(point,new Vector3(.212f*width,-.133f+settle,.535f),guardWeight);
-            turn=Quaternion.Slerp(turn,Quaternion.Euler(-16,-22*width,-48),guardWeight);
+            float cover=guardWeight;
+            if(firstPerson && remaining<=0) guardAtRest=cover;
+            // Start the backhand across the chest while the guard opens.
+            // Use the amount of guard actually released so a partial raise
+            // continues from the displayed position. Both endpoints stay put.
+            if(firstPerson && backhand && remaining>0 && cover>0 && cover<guardAtRest)
+                cover*=1-Ease(guardAtRest,.85f,1)*(guardAtRest-cover)*(.32f+cover);
+            point=Vector3.Lerp(point,new Vector3(.212f*width,-.133f+settle,.535f),cover);
+            turn=Quaternion.Slerp(turn,Quaternion.Euler(-16,-22*width,-48),cover);
             float brace=Ease(DeckSession.ParrySeconds-parry,0,.06f)*Ease(parry,0,.075f);
             if(Impact.Parried && remaining<=0) brace=Mathf.Max(brace,1-Impact.PoseAge(1,0));
             if(brace>0)
@@ -68,8 +84,21 @@ namespace PirateGame
             turn=Quaternion.Euler(42*lift,0,0)*turn;
             if(firstPerson)
             {
-                root.localPosition=point;
-                root.localRotation=turn;
+                // Send the elbow forward as the hand drops on a low cut.
+                // Keep the heel in the bottom of the view through recovery.
+                float low=Mathf.Clamp(-point.y-.52f*point.z-.016f,0,.17f)*
+                    Ease(age,DeckSession.CutContact,DeckSession.CutContact+.11f)*(1-lift)*(1-brace);
+                point+=low*new Vector3(.035f,.68f,.72f);
+                turn=Quaternion.AngleAxis(-42*low,Vector3.right)*turn;
+                // Clear the scabbard with a short pull across the belt. The
+                // wrist gets ahead of the point before settling into guard.
+                float pull=4*lift*(1-lift);
+                root.localPosition=point+new Vector3(-.13f*lift-.049f*pull,
+                    -.135f*lift+.031f*pull,-.086f*lift);
+                root.localRotation=Quaternion.Euler(8*pull,-18*lift,-23*lift+9*pull)*turn;
+                Carry((1-lift)*(1-active)*(1-brace)*(1-.65f*guardWeight));
+                Flinch(reaction);
+                if(cutting) LeadCut(cutAge,width,backhand,secondPair);
             }
             else
             {
@@ -81,6 +110,13 @@ namespace PirateGame
             }
 
             if(cutting || Contact.Defending) MeetContact(false);
+            if(!firstPerson && sailor.Wardrobe.Motion)
+            {
+                float free=Contact.Fresh ? 0 : 1-Contact.Weight;
+                if(cutting) free*=1-.82f*Ease(age,.085f,DeckSession.CutContact)*
+                    (1-Ease(age,DeckSession.CutContact,DeckSession.CutContact+.126f));
+                sailor.Wardrobe.Motion.GuardInCompany(root,edgeBase,edgeTip,free,cutting,Contact);
+            }
             FitSwordArm(width,backhand,active,brace,sweep,.055f);
         }
 
@@ -99,6 +135,7 @@ namespace PirateGame
             {
                 var hold=sailor.Wardrobe.BladeHold(root,true,Shipwright.Grasp.Edge,
                     .28f+.72f*Mathf.Max(guardWeight,Mathf.Max(brace,active*4*sweep*(1-sweep))));
+                if(sailor.Wardrobe.Motion) sailor.Wardrobe.Motion.TurnGrip(root,ref hold);
                 sailor.WeaponArm(true,hold);
                 return;
             }
@@ -123,6 +160,7 @@ namespace PirateGame
             // Squeeze through contact, then let the outer fingers give
             // slightly as the point returns. The thumb and index stay put.
             float pressure=Mathf.Max(brace,active*Ease(sweep,0,.43f)*(1-Ease(sweep,.72f,1)));
+            if(firstPerson) pressure=Mathf.Max(pressure,.25f*guardWeight+.75f*Contact.Pressure);
             bend.SetVector("_Pivot",root.TransformPoint(.03f,-.017f,0));
             bend.SetVector("_Pull",Rotation(Quaternion.AngleAxis(4*(1-pressure),root.forward)));
             bend.SetVector("_Wrist",new Vector4(wrist.x,wrist.y,wrist.z,1));

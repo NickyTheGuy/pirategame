@@ -19,7 +19,10 @@ namespace PirateGame.Shipwright
         internal bool BladeDrawn => blade && blade.gameObject.activeInHierarchy;
         internal bool GunDrawn => DeckGun && DeckGun.gameObject.activeInHierarchy;
         internal float WatchGap => Mathf.Max(pirate.ContactError(true),pirate.ContactError(false));
+        // The issued musket uses the fitted trigger hand. Its older prefab
+        // wrist marker sits 5.8 mm away even when the hand is fully seated.
         internal float TriggerGap => Vector3.Distance(pirate.PalmAt(true),
+            musket ? stock.TransformPoint(HandShape.Musket.wrist) :
             uniform.Held.transform.Find("Wrist_R").position);
 
         void FitWatch(PatrolRange.WatchRole duty,int shipTier,string fleet)
@@ -174,7 +177,10 @@ namespace PirateGame.Shipwright
             }
             var form=uniform.Held.family switch {
                 "Axe"=>Grasp.Haft, "Sabre" or "CupHilt"=>Grasp.Point, _=>Grasp.Edge };
-            pirate.JoinWeapon(true,pirate.BladeHold(blade,true,form,gripForce));
+            var hold=pirate.BladeHold(blade,true,form,gripForce);
+            if(form==Grasp.Haft && pirate.Motion)
+                hold.action.form=Grasp.ServiceAxe;
+            pirate.JoinWeapon(true,hold);
         }
     }
 }

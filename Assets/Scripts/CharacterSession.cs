@@ -90,6 +90,18 @@ namespace PirateGame
         readonly GuardPositions guardPositions=new();
         bool steppingBoarders;
 
+        internal bool ClearLandingStep(ulong id,Vector3 from,Vector3 to)
+        {
+            if(deckWalk==null || Mathf.Abs(from.y-to.y)>.01f || (to-from).sqrMagnitude>.55f*.55f ||
+                Blocked(id,from,to)) return false;
+            for(int i=1;i<=4;i++)
+            {
+                var p=Vector3.Lerp(from,to,i*.25f);
+                if(!deckWalk.ClearOnLevel(p.x,p.z,from.y,from)) return false;
+            }
+            return true;
+        }
+
         internal bool Blocked(ulong id, Vector3 from, Vector3 to)
         {
             if(fight.Bridged)
@@ -113,14 +125,17 @@ namespace PirateGame
             float clearance=CharacterBody.Spacing+(fight.Bridged && crossing.Away(to) ? .02f : 0);
             if (Range.Practice!=null && !Range.Practice[0].Health.Dead &&
                 CharacterBody.Blocks(from,to,Range.Practice[0].Feet)) return true;
+            bool Occupied(Vector3 feet)=>OnJackal ? CharacterBody.BlocksHatch(from,to,feet,clearance)
+                : CharacterBody.Blocks(from,to,feet,clearance);
             foreach (var pair in crew)
                 if (pair.Key != id && !pair.Value.Health.Dead &&
-                    CharacterBody.Blocks(from,to,pair.Value.Pose.Feet,clearance)) return true;
+                    Occupied(pair.Value.Pose.Feet)) return true;
             for (int i=0; i<Watch.Poses.Length; i++)
             {
                 ref var hand = ref Watch.Poses[i];
                 if (hand.Recruit != 0 && !hand.Health.Dead && CrewWatch.Id(i) != id &&
-                    CharacterBody.Blocks(from,to,Watch.BodyAt(i),clearance)) return true;
+                    (Occupied(Watch.BodyAt(i)) ||
+                     id>=CrewWatch.Id(trips.Length-1) && SlideBlocked(i,from,to))) return true;
             }
             return false;
         }
@@ -147,12 +162,16 @@ namespace PirateGame
                 ref readonly var crossing=ref session.crossing;
                 if(guard>=0)
                 {
+                    if(session.ClosesLanding(from,to,true) || session.ClosesSwing(guard,true,from,to)) return false;
                     if(fight.Stores.Blocks(from,to,fight.BrokenStores)) return false;
                     // Probe the direct route as well as detours. Otherwise
                     // the navigator repeatedly walks into the same mast.
                     if(fight.Plan!=null)
                     {
                         if(!fight.Plan.Floor(to,out float floor,broken:fight.BrokenStores) || Mathf.Abs(floor-from.y)>.32f) return false;
+                        // The rail is still solid during pursuit, after
+                        // morale breaks and as the guard returns to post.
+                        if(fight.Plan.CrossesCompanionway(from,to)) return false;
                     }
                     else if(detour && !fight.OpenDeck(to)) return false;
                     var line=session.Range.Watch[fight.Ship];
@@ -166,7 +185,23 @@ namespace PirateGame
                 bool away=crossing.Away(from);
                 if(away)
                 {
-                    if(fight.Stores.Blocks(crossing.There(from),crossing.There(to),fight.BrokenStores)) return false;
+                    if(id!=fight.Captain && (session.ClosesLanding(crossing.There(from),crossing.There(to),false) ||
+                        session.ClosesSwing(CrewWatch.Berth(id),false,crossing.There(from),crossing.There(to)))) return false;
+                    var here=crossing.There(from);
+                    var next=crossing.There(to);
+                    if(fight.Stores.Blocks(here,next,fight.BrokenStores)) return false;
+                    // A flank around another fighter is a same-deck step.
+                    // Do not divert it down an open hatch into the hold.
+                    // A deliberate change of deck uses the stair navigator.
+                    if(fight.Plan!=null && fight.Stage is (Boarding.Phase.Storm or Boarding.Phase.Retreat) &&
+                        id!=fight.Captain && session.advance[CrewWatch.Berth(id)]>=1)
+                    {
+                        // Test straight pursuits too. A detour can end on
+                        // a tread and the next direct stride leave its side.
+                        if(!fight.Plan.Floor(next,out float floor,broken:fight.BrokenStores) ||
+                            Mathf.Abs(floor-here.y)>.32f ||
+                            fight.Plan.CrossesCompanionway(here,next)) return false;
+                    }
                 }
                 else if(session.Range.JackalHull.Stores.Blocks(from,to,session.Range.JackalHull.BrokenStores)) return false;
                 if(detour)
@@ -273,12 +308,17 @@ namespace PirateGame
             return start;
         }
 
+        // The local controller is also used by ship selection. A second
+        // sailor in the same simulation still needs a separate floor, fall
+        // speed and jump latch, just like a second connected player.
+        PirateWalk WalkFor(ulong id,Sailor sailor) => solo && id==LocalId ? deckWalk : sailor.Walk;
+
         void Respawn(ulong id, Sailor sailor)
         {
             if(!OnJackal)
             {
                 sailor.Walk=new PirateWalk(sailing.Hull,null,Outfit);
-                if(solo) deckWalk=sailor.Walk;
+                if(solo && id==LocalId) deckWalk=sailor.Walk;
             }
             sailor.Pose=new Pose { Feet=OnJackal ? FreeSpawn(id,DeckLayout.Spawn(id)) : FleetSpawn(id,sailor.Walk) };
             sailor.Motion = new DeckLayout.Motion { Blocked = (from,to) => Blocked(id,from,to) };
@@ -294,7 +334,7 @@ namespace PirateGame
             if (sailor.Health.Dead) return;
             if(!OnJackal)
             {
-                var walk=solo ? deckWalk : sailor.Walk;
+                var walk=WalkFor(id,sailor);
                 walk.Crossing=crossing;
                 walk.Step(ref sailor.Pose.Feet,Vector3.zero,0,dt,delta);
                 return;

@@ -6,6 +6,8 @@ Shader "PirateGame/CrewWear"
         [HideInInspector] _Lids("Closed eyelids",Range(0,1))=0
         [HideInInspector] _HandSkin("Player skin",2D)="white"{}
         [HideInInspector] _MatchHands("Use player skin",Float)=0
+        [HideInInspector] _SleeveUV("Sleeve cloth",Vector)=(0,0,0,0)
+        [HideInInspector] _CuffUV("Turnback",Vector)=(0,0,0,0)
         [MainTexture] _BaseMap("Fabric",2D)="white"{}
         [MainColor] _BaseColor("Colour",Color)=(1,1,1,1)
         _Smoothness("Smoothness",Range(0,1))=.22
@@ -45,10 +47,16 @@ Shader "PirateGame/CrewWear"
             #include "../../Resources/Volley.hlsl"
             // Keep the same URP surface, lights and shadowing. The contact
             // term comes with the skinned vertices, with no extra texture.
+            float4 _SleeveUV, _CuffUV;
             void CrewVertex(Attributes vertex, half4 shade : COLOR, half4 region : TEXCOORD3,
                             out Varyings data, out half contact : TEXCOORD8, out half4 cloth : TEXCOORD9)
             {
                 data=LitPassVertex(vertex);
+                if(_SleeveUV.z>0)
+                {
+                    float4 swatch=frac(data.uv.x)>.75 ? _CuffUV : _SleeveUV;
+                    data.uv=swatch.xy+frac(data.uv*4)*swatch.zw;
+                }
                 cloth=region;
                 contact=lerp(shade.r,1.0h,saturate((data.positionCS.w-12.0h)*.08h));
             }

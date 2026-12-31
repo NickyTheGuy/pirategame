@@ -265,12 +265,12 @@ namespace PirateGame.Gunnery
             return HandAt(plan.guns[port]);
         }
 
-        internal GunLoading Loading(PatrolBattery battery,int gun)
+        internal GunLoading Loading(PatrolBattery battery,int gun,GunBattery.State? display=null)
         {
             var plan=Brigs[2*PatrolBattery.Tier(gun)+1].Plan;
-            ref var state=ref battery.Guns[gun];
+            var state=display ?? battery.Guns[gun];
             return plan!=null && state.Turn<plan.guns.Length
-                ? GunLoading.Naval(plan.guns[state.Turn],state) : GunLoading.British(battery,gun);
+                ? GunLoading.Naval(plan.guns[state.Turn],state) : GunLoading.British(battery,gun,state);
         }
 
         // A rolling broadside has a bounded number of concurrent shots.

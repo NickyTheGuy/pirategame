@@ -55,11 +55,43 @@ namespace PirateGame
                     for(uint turn=0;turn<plan.guns.Length;turn++)
                         if(Range.NavalPort(g,out int port,turn)) ports.Add(port);
                 Verify(ports.Count==plan.guns.Length,"every gun in rotation");
+                var paths=new BoardingPassage(plan);
                 foreach(var s in plan.stairs)
+                {
+                    Verify(paths.OpensOntoDeck(s.Rim) && paths.OpensOntoDeck(s.Foot),
+                        "disconnected stair landing "+plan.key+" "+s.Rim);
+                    var middle=Vector3.Lerp(s.Rim,s.Foot,.5f);
+                    var rail=middle+Vector3.right*.624f;
+                    Verify(!plan.Floor(rail,out float tread) || Mathf.Abs(tread-rail.y)>.34f,
+                        "no flank at rail "+plan.key+" "+rail);
+                    var under=rail;
+                    under.y=s.bottom;
+                    Verify(!plan.Floor(under,out float low) || Mathf.Abs(low-under.y)>.34f,
+                        "no post through tread "+plan.key+" "+under);
+                    if(s.top<=0) foreach(int side in new[]{-1,1})
+                    {
+                        var end=s.Rim+Vector3.right*(side*.631f)-Vector3.forward*(Mathf.Sign(s.end-s.start)*.273f);
+                        Verify(!plan.Floor(end,out float coaming) || Mathf.Abs(coaming-s.top)>.34f,
+                            "no boot on coaming "+plan.key+" "+end);
+                    }
+                    foreach(bool up in new[]{false,true})
+                    {
+                        var edge=up ? s.Foot : s.Rim;
+                        var enter=(up ? s.Rim : s.Foot)-edge;
+                        enter.y=0;
+                        enter.Normalize();
+                        var clear=edge-enter*.45f;
+                        Verify(plan.CrossesCompanionway(clear,edge+enter*.19f) &&
+                            !plan.CrossesCompanionway(edge,clear),"combat stair lip "+plan.key+" "+edge);
+                        var centre=edge+enter*.7f;
+                        Verify(plan.CrossesCompanionway(centre-Vector3.right,centre+Vector3.right),
+                            "flank cuts through stair "+plan.key+" "+edge);
+                    }
                     for(int k=0;k<=25;k++){
                         var at=Vector3.Lerp(s.Rim,s.Foot,k/25f);
                         Verify(plan.Floor(at,out float y) && Mathf.Abs(y-at.y)<.07f,"stair "+plan.key+" "+at);
                     }
+                }
             }
             Debug.Log($"PG-Test {ship.Fleet} T{ship.ShipTier} {plan?.title} grade {grade} crew {line.Length} C/W/G/R {string.Join("/",count)}");
         }

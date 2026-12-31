@@ -13,6 +13,14 @@ Press **I** and drag your pirate to turn. Right-click a spare strap in your pack
 
 Select a pistol and press its key to fit it. Close inventory and press the key to draw. Press again to return it. The same slot is empty on your crewmate’s screen while you have the pistol in hand. A fired pistol still takes up its place when stowed. It keeps its charge state as it moves. **9** opens hired crew inventory. **0** still works the anchor at the wheel. Equipping a hire changes their appearance and storage. Their working weapons and combat decisions are unchanged.
 
+## Drawing and returning a pistol
+
+In the drill, alternate the belt pistol on **3** and a loaded spare on **6**. The belt draw starts below the right elbow. A spare crosses the shirt before its muzzle clears the sling. Raise the sights and watch the hand roll the grip while the muzzle holds its aim. A full pistol reload still takes 15 seconds.
+
+Ask a crewmate to watch the same sequence. Return the pistol halfway through the draw, then draw again during the return. Check that just one case empties and that the pistol goes back into the same case, even with two matching finishes. Fire as soon as the controls allow. The observer should see the in-hand flash and recoil even if the reach has just started.
+
+The [camera hand](../Assets/Scripts/HandMotion.cs) follows the equipped slot. The [crew rig](../Assets/Shipwright/PistolMotion.cs) handles the reach, transfer, lift and interrupted return on the visible body. Inventory ownership and the timing of the shot stay with the server.
+
 ## Historical references
 
 An engraving and the accompanying early account describe [Blackbeard with three pairs of pistols](https://encyclopediavirginia.org/181hpr-b0ff445e6c963ff/). Compare the [1725 print in the Library of Congress](https://www.loc.gov/pictures/item/2007677050/). [Archaeology](https://archive.archaeology.org/online/reviews/pirates/) discusses a ribbon on a pistol from the Whydah and an account of Bartholomew Roberts carrying two pairs on a silk sling. A second loaded single-shot pistol spared its owner an immediate reload.

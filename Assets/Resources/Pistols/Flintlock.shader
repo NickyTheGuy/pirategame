@@ -6,8 +6,11 @@ Shader "PirateGame/Flintlock"
         _Hands("Hands",2D)="white"{}
         _HandSkin("Player skin",2D)="white"{}
         _Weave("Sleeves",2D)="white"{}
+        [HideInInspector] _SleeveUV("Sleeve cloth",Vector)=(0,0,.25,.25)
+        [HideInInspector] _CuffUV("Turnback",Vector)=(.75,0,.25,.25)
         _InHand("First person",Float)=0
         [HideInInspector] _Blade("Cutlass or sabre",Float)=0
+        [HideInInspector] _PistolSleeve("Long pistol sleeve",Float)=0
         [HideInInspector] _HandDepthBias("First person depth bias",Float)=0
     }
     SubShader
@@ -33,14 +36,15 @@ Shader "PirateGame/Flintlock"
             TEXTURE2D(_Weave);
             SAMPLER(sampler_Weave);
             CBUFFER_START(UnityPerMaterial)
-            float _InHand, _HandDepthBias, _Blade;
+            float _InHand, _HandDepthBias, _Blade, _PistolSleeve;
             float3 _Pivot;
             float4 _Pull;
             float4 _PanLight, _MuzzleLight;
             float4 _Wrist, _Forearm, _Elbow, _CuffRotation;
             float4 _SkinAxis, _SkinRotation;
+            float4 _SleeveUV, _CuffUV;
             float4 _RodCentre, _RodAxis, _UpperRotation;
-            float3 _Pose;
+            float4 _Pose;
             CBUFFER_END
             struct Output { float4 clip:SV_POSITION; float4 color:COLOR; float2 uv:TEXCOORD0; float3 normal:TEXCOORD1; float3 eye:TEXCOORD2; float2 grind:TEXCOORD3; };
             float3 Turn(float3 v,float4 q)
@@ -55,12 +59,12 @@ Shader "PirateGame/Flintlock"
                 float4 color:COLOR;
                 float2 uv:TEXCOORD0;
                 float4 weight:TEXCOORD1;
-                float3 reach:TEXCOORD2;
-                float3 reachN:TEXCOORD3;
-                float3 pinch:TEXCOORD4;
-                float3 pinchN:TEXCOORD5;
-                float3 grip:TEXCOORD6;
-                float3 gripN:TEXCOORD7;
+                float4 reach:TEXCOORD2;
+                float4 reachN:TEXCOORD3;
+                float4 pinch:TEXCOORD4;
+                float4 pinchN:TEXCOORD5;
+                float4 grip:TEXCOORD6;
+                float4 gripN:TEXCOORD7;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             Output Vert(Input i)
@@ -70,8 +74,13 @@ Shader "PirateGame/Flintlock"
                 float3 pos=i.pos,normal=i.normal;
                 float4 weight=i.weight,color=i.color;
                 float2 uv=i.uv;
-                pos+=i.reach*_Pose.x+i.pinch*_Pose.y+i.grip*_Pose.z;
-                normal+=(i.reachN-normal)*_Pose.x+(i.pinchN-normal)*_Pose.y+(i.gripN-normal)*_Pose.z;
+                // The final key releases the stock on the right hand and
+                // opens the cradle over the ramrod pipes on the left.
+                float3 releaseKey=float3(i.reach.w,i.pinch.w,i.grip.w);
+                float3 releaseN=float3(i.reachN.w,i.pinchN.w,i.gripN.w);
+                pos+=i.reach.xyz*_Pose.x+i.pinch.xyz*_Pose.y+i.grip.xyz*_Pose.z+releaseKey*_Pose.w;
+                normal+=(i.reachN.xyz-normal)*_Pose.x+(i.pinchN.xyz-normal)*_Pose.y
+                    +(i.gripN.xyz-normal)*_Pose.z+(releaseN-normal)*_Pose.w;
                 float3 p=TransformObjectToWorld(pos);
                 float3 n=TransformObjectToWorldNormal(normal);
                 if(color.a>.14 && color.a<.2 && weight.x>0 && _Pull.w>0)
@@ -108,6 +117,11 @@ Shader "PirateGame/Flintlock"
                     float3 d=p-_Wrist.xyz;
                     // Both the wool and its metal buttons belong to the cuff.
                     float cloth=color.a>.1 && color.a<.2 ? 0 : 1;
+                    // Negative local X runs up the musket barrel. Keep the
+                    // palm side of the support wrist with the stock as the
+                    // forearm turns to expose the muzzle for loading.
+                    if(cloth<.5 && i.pos.x<-.18 && _Pose.w>0)
+                        weight.y=lerp(weight.y,weight.y*weight.y*weight.y,_Pose.w);
                     float4 rotation=lerp(_SkinRotation,_CuffRotation,cloth);
                     float3 axis=lerp(_SkinAxis.xyz,_Forearm.xyz,cloth);
                     float along=dot(d,axis);
@@ -152,6 +166,22 @@ Shader "PirateGame/Flintlock"
                 // Naval weapons use the grip frame (Z forward).
                 float axial=_Blade>0 ? abs(pos.x) : pos.z;
                 o.grind=float2(axial,pos.y+(_Blade>0 ? pos.z : pos.x)*.31);
+                // The short pistol cuff surrounds a continuous hand and
+                // forearm. Start the cloth 46 mm under its turnback. The
+                // hand has no metal pass, so these two varyings are free.
+                if(_PistolSleeve>0 && color.a>.14 && color.a<.2)
+                {
+                    float3 axis=normalize(float3(.06,-.10,-1));
+                    float3 d=float3(-i.pos.y,i.pos.z,-i.pos.x)-float3(.02837,-.007284,-.106845);
+                    float h=dot(d,axis);
+                    o.grind=float2(0,(h-.046)*4.6);
+                    if(h>.02)
+                    {
+                        float3 across=normalize(cross(axis,float3(0,1,0)));
+                        float angle=dot(normalize(d-axis*h),across);
+                        o.grind.x=acos(clamp(angle,-1,1))/PI;
+                    }
+                }
                 o.normal=n;
                 o.eye=GetCameraPositionWS()-p;
                 o.color=color;
@@ -159,8 +189,10 @@ Shader "PirateGame/Flintlock"
                 float light=_PanLight.w*saturate(1-dot(pan,pan)*38)
                     +_MuzzleLight.w*saturate(1-dot(muzzle,muzzle)*6);
                 o.color.rgb+=float3(1,.37,.07)*light;
-                // UV1 carries the texture coordinates for the gun hand and sleeve.
+                // UV1 carries the hand and sleeve. Only the high detail
+                // cuffs have the panel stitching laid out separately in UV0.
                 o.uv=(color.a>.14 && color.a<.2) || (color.a>.06 && color.a<.10) ? weight.zw : uv;
+                if(_InHand>0 && color.a>.084 && color.a<.10) o.uv=uv;
                 // The armoury bakes separate steel and honed facets. These
                 // don't use the stock map, so carry their distance and polish.
                 if(_Blade>0 && color.a>.78)
@@ -192,13 +224,21 @@ Shader "PirateGame/Flintlock"
                 half3 paint=i.color.rgb*lerp(1,SAMPLE_TEXTURE2D(_Grain,sampler_Grain,i.uv).rgb,wood);
                 if(i.color.a>.14 && i.color.a<.2)
                 {
-                    half3 skin=SAMPLE_TEXTURE2D(_Hands,sampler_Hands,i.uv).rgb;
-                    paint=HandAlbedo(skin)*clamp(paint.r/.58,.55,1.05);
+                    if(_PistolSleeve>0 && i.grind.y>0)
+                    {
+                        float2 panel=_SleeveUV.xy+saturate(i.grind)*_SleeveUV.zw;
+                        paint=SAMPLE_TEXTURE2D(_Weave,sampler_Weave,panel).rgb*clamp(paint.r*1.55,.48,1)*1.32;
+                    }
+                    else
+                    {
+                        half3 skin=SAMPLE_TEXTURE2D(_Hands,sampler_Hands,i.uv).rgb;
+                        paint=HandAlbedo(skin)*clamp(paint.r/.58,.55,1.05);
+                    }
                 }
                 else if(i.color.a>.06 && i.color.a<.10)
                 {
-                    float2 cell=i.color.a<.084 ? float2(0,0) : float2(3,0);
-                    paint*=SAMPLE_TEXTURE2D(_Weave,sampler_Weave,(cell+i.uv)*.25).rgb*1.32;
+                    float4 swatch=i.color.a<.084 ? _SleeveUV : _CuffUV;
+                    paint*=SAMPLE_TEXTURE2D(_Weave,sampler_Weave,swatch.xy+i.uv*swatch.zw).rgb*1.32;
                 }
                 half ndl=dot(n,sun.direction);
                 half light=saturate(ndl*.72h+.28h)*sun.shadowAttenuation;

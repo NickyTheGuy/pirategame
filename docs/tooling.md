@@ -52,3 +52,7 @@ Evaluate Humanoit with one rigged export through Blender. Check scale, skeleton,
 If the [moving deck test](first-battle.md) fails under latency, isolate whether the issue is local collision, station transitions or network corrections. If custom movement prediction dominates the work, repeat that test in Unreal using Character Movement and a replicated ship before committing to production assets.
 
 If joining by browser link becomes essential, evaluate Three.js with TypeScript, physics and an authoritative server using the same test. A browser rendering demo alone cannot validate crew movement.
+
+## Local animation builds
+
+See the [Voyage animation playtest](voyage-animation.md) for the two external Windows bundles, build checks and rig ownership.

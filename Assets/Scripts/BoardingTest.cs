@@ -118,6 +118,7 @@ namespace PirateGame
 
         void StageBoarding()
         {
+            if(crowdTest) return; // The matched-hull trial orders its own grapple.
             if(crew.Count<(solo ? 1 : 2)) return;
             trialClock+=Time.fixedDeltaTime;
             if(trialStep==0)

@@ -81,7 +81,7 @@ namespace PirateGame
         public const float HatchInset = .14f;
         const float HalfWidth = .79f-HatchInset, Lip = .96f, Foot = 1.55f, Rim = 2.94f;
         internal static bool Opening(float x, float z) => Mathf.Abs(x) < HalfWidth && z >= Lip && z < Rim;
-        static float Stair(float z) => Mathf.Lerp(Hold, 0, Mathf.InverseLerp(Foot, Rim, z));
+        internal static float Stair(float z) => Mathf.Lerp(Hold, 0, Mathf.InverseLerp(Foot, Rim, z));
 
         public struct Motion
         {
@@ -126,6 +126,26 @@ namespace PirateGame
                 return from.y == Hold && Clear(x,z,true,empty);
             }
 
+            // When a sailor steps off the hatch rim the deck below may be
+            // clear at eye level but occupied where the boots will land.
+            // Sweep the same stride at the destination tread as well. Use
+            // the usual exit rule so a crowded landing can still open up.
+            bool Occupied(Vector3 from,Vector3 to)
+            {
+                if(Blocked==null) return false;
+                if(Blocked(from,to)) return true;
+                if(!Opening(to.x,to.z) || Crossing.Away(to)) return false;
+                float ground=Stair(to.z);
+                if(to.y<=ground+.001f) return false;
+                if(!Opening(from.x,from.z))
+                {
+                    to.y=ground;
+                    return Blocked(to,to);
+                }
+                from.y=to.y=ground;
+                return Blocked(from,to);
+            }
+
             internal float Surface(Vector3 p)
             {
                 if((p.y>=0 || Crossing.Away(p)) && Crossing.Floor(p-Vector3.up*Air,out float height)) return height;
@@ -161,15 +181,31 @@ namespace PirateGame
                     if(along!=nextAlong && Mathf.Abs(feet.z-Crossing.Plank(along).z)<=Boarding.HalfWidth)
                         delta.z=Crossing.Plank(nextAlong).z-Crossing.Plank(along).z;
                 }
-                if (stairs && grounded && feet.z >= Foot) delta.z *= .52f;
+                if(grounded && !riding && Mathf.Abs(feet.x)<HalfWidth && delta.z!=0)
+                {
+                    // Nine treads in just 1.39 m. Keep the climb tied to the
+                    // same physical feet on host and client. Ease into the
+                    // first step from either deck and preserve small inputs.
+                    bool climbing=stairs && feet.z>=Foot;
+                    float lip=climbing ? 0 :
+                        feet.y==Hold && delta.z>0 && feet.z<Foot ? Foot-feet.z :
+                        feet.y>=0 && delta.z<0 && feet.z>=Rim ? feet.z-Rim : 1;
+                    if(lip<.31f)
+                    {
+                        float cap=dt*(.545f+.045f*Mathf.Abs(direction.z*speed));
+                        float advance=delta.z-impulse.z;
+                        float step=Mathf.Clamp(advance*.52f,-cap,cap)+impulse.z*.52f;
+                        delta.z=Mathf.Lerp(step,delta.z,Mathf.SmoothStep(0,1,lip/.31f));
+                    }
+                }
                 if (delta.x != 0 && CanMove(feet,feet.x+delta.x,feet.z,empty) &&
-                    Blocked?.Invoke(feet,feet+Vector3.right*delta.x) != true) feet.x += delta.x;
+                    !Occupied(feet,feet+Vector3.right*delta.x)) feet.x += delta.x;
                 float next = feet.z + delta.z;
                 // A grounded step over the last tread clears the forward coaming.
                 var candidate = feet;
                 if (stairs && grounded && next >= Rim && feet.z >= Foot) candidate.y = 0;
                 if (delta.z != 0 && CanMove(candidate,feet.x,next,empty) &&
-                    Blocked?.Invoke(feet,candidate+Vector3.forward*delta.z) != true)
+                    !Occupied(feet,candidate+Vector3.forward*delta.z))
                     feet = candidate+Vector3.forward*delta.z;
                 float floor = Surface(feet);
                 if (leap && (riding ? Crossing.There(feet).y>=-.04f : feet.y>=0)) vertical = 5.2f;

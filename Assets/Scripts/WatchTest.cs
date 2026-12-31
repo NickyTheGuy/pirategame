@@ -221,7 +221,12 @@ namespace PirateGame
                     }
                     float age=state.Shot==0 ? -1 : GunLoading.Clock(state.Remaining,Battery.ReloadTime);
                     if(mix!=null && age>GunLoading.Align && age<4.7f) heardWork|=gunView.HandlingSound(station);
-                    if(view && age>=GunLoading.Lift && age<=GunLoading.SetDown)
+                    // Gameplay verifies the shot clock above. The hands
+                    // and rammer are both evaluated between authority ticks.
+                    float drawn=state.Shot==0 ? -1 :
+                        GunLoading.Clock(DisplayGun(station,false).Remaining,Battery.ReloadTime);
+                    Verify(Mathf.Abs(drawn-age)<=1f/60,"Jackal rammer display within one frame");
+                    if(view && drawn>=GunLoading.Lift && drawn<=GunLoading.SetDown)
                     {
                         jackalSamples++;
                         jackalGap=Mathf.Max(jackalGap,gunView.GripError(station,displayHands.Body(0)));
@@ -311,7 +316,9 @@ namespace PirateGame
                 {
                     float left=Enemy.Guns[hand.Gun].Remaining;
                     float age=GunCycle.Reload-left;
-                    if(view && age>=GunLoading.Lift && age<=GunLoading.SetDown)
+                    float drawn=GunCycle.Reload-DisplayGun(hand.Gun,true).Remaining;
+                    Verify(Mathf.Abs(drawn-age)<=1f/60,"British rammer display within one frame");
+                    if(view && drawn>=GunLoading.Lift && drawn<=GunLoading.SetDown)
                     {
                         britishSamples++;
                         britishGap=Mathf.Max(britishGap,gunView.GripError(hand.Gun));
@@ -346,7 +353,7 @@ namespace PirateGame
             if(view)
             {
                 Debug.Log($"Grip error Jackal {jackalGap*1000:F1} mm ({jackalSamples}), British {britishGap*1000:F1} mm ({britishSamples})");
-                Verify(jackalSamples>0 && britishSamples>0 && jackalGap<.015f && britishGap<.015f,
+                Verify(jackalSamples>0 && britishSamples>0 && jackalGap<.01f && britishGap<.01f,
                     "both palms followed the rammer");
                 CheckGrips();
             }

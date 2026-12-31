@@ -6,7 +6,7 @@ namespace PirateGame.Shipwright
     // Import the sculpted poses for every skinned crew member.
     sealed class FreeHands : AssetPostprocessor
     {
-        public override uint GetVersion() => 20;
+        public override uint GetVersion() => 21;
 
         void OnPostprocessModel(GameObject root)
         {
@@ -285,6 +285,20 @@ namespace PirateGame.Shipwright
 
         static float Smooth(float a,float b,float x) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
 
+        // In palm space the bottle axis is +Z. Support the heel of the
+        // hand where the glass flares out under the little finger, then
+        // ease the two upper pads over the twine and wax rim. The finger
+        // on the wide side already follows its own unwound arc.
+        static Vector3 BottlePad(Vector3 p)
+        {
+            var radial=new Vector3(p.x,p.y,0);
+            float heel=Smooth(-.021f,-.040f,p.z);
+            float low=(.0012f+.014f*heel)*Mathf.Lerp(1,Smooth(-.024f,0,p.y),heel);
+            float high=Mathf.Lerp(.0021f,.0017f,Smooth(.014f,.024f,p.z));
+            float lift=Mathf.Lerp(low,high,Smooth(-.006f,.004f,p.z));
+            return radial.normalized*(lift*(1-Smooth(.050f,.088f,radial.magnitude)));
+        }
+
         // The four fingers are spaced 22 mm along the handle in the imported
         // rig. Derive a correction from the two existing wraps, in palm space.
         // The bottle flares from the narrow neck to a 40 mm shoulder radius.
@@ -292,7 +306,10 @@ namespace PirateGame.Shipwright
             Vector3[] tight,Vector3[] tightNormals)
         {
             var mesh=body.sharedMesh;
-            var wrist=System.Array.Find(body.bones,b=>b.name=="HandR");
+            var bones=body.bones;
+            int hand=System.Array.FindIndex(bones,b=>b.name=="HandR");
+            var wrist=bones[hand];
+            var weights=mesh.boneWeights;
             var centre=root.InverseTransformPoint(wrist.position)+new Vector3(.056f,-.092f,.013f)*.88f;
             var local=Matrix4x4.Translate(-centre)*root.worldToLocalMatrix*body.transform.localToWorldMatrix;
             var back=local.inverse;
@@ -300,11 +317,14 @@ namespace PirateGame.Shipwright
             var normals=mesh.normals;
             for(int i=0;i<tight.Length;i++)
             {
-                if(tight[i]==Vector3.zero) continue;
+                bool palm=weights[i].boneIndex0==hand;
+                if(!palm && tight[i]==Vector3.zero) continue;
+                var close=tight[i]*.78f;
+                var closeNormal=tightNormals[i]*.78f;
                 var p=local.MultiplyPoint3x4(positions[i]+wrap[i]);
                 // Leave room for the wax rim and the twine under the ring finger.
                 float release=p.z>.022f ? .40f : p.z<0 ? .19f : 0;
-                if(p.z<-.022f)
+                if(p.z<-.022f && tight[i]!=Vector3.zero)
                 {
                     // Uncurl the little finger along a wider arc of the same
                     // length. Turn the nail and the skin normals with the pad.
@@ -313,14 +333,29 @@ namespace PirateGame.Shipwright
                     var turn=Quaternion.AngleAxis(-arc*.34f*Mathf.Rad2Deg,Vector3.forward);
                     var offset=turn*(radial+radial.normalized*.017f)-radial;
                     var n=local.MultiplyVector(normals[i]+wrapNormals[i]);
-                    tight[i]=back.MultiplyVector(offset)-tight[i]*.78f;
-                    tightNormals[i]=back.MultiplyVector(turn*n-n)-tightNormals[i]*.78f;
+                    tight[i]=back.MultiplyVector(offset)-close;
+                    tightNormals[i]=back.MultiplyVector(turn*n-n)-closeNormal;
                 }
                 else
                 {
                     tight[i]*=-release;
                     tightNormals[i]*=-release;
                 }
+                // Fit at the resting squeeze. Keep the live tightening
+                // through the pour and rotate the skin normals with the pad.
+                if(!palm) continue;
+                p+=local.MultiplyVector(close+tight[i]);
+                var pad=BottlePad(p);
+                if(pad==Vector3.zero) continue;
+                tight[i]+=back.MultiplyVector(pad);
+                Vector3 Tangent(Vector3 axis) => axis+
+                    (BottlePad(p+axis*.0005f)-BottlePad(p-axis*.0005f))*1000;
+                var x=Tangent(Vector3.right);
+                var y=Tangent(Vector3.up);
+                var z=Tangent(Vector3.forward);
+                var before=local.MultiplyVector(normals[i]+wrapNormals[i]+closeNormal+tightNormals[i]);
+                var after=Vector3.Cross(y,z)*before.x+Vector3.Cross(z,x)*before.y+Vector3.Cross(x,y)*before.z;
+                tightNormals[i]+=back.MultiplyVector(after.normalized*before.magnitude-before);
             }
             mesh.AddBlendShapeFrame("BottleR",100,tight,tightNormals,null);
         }

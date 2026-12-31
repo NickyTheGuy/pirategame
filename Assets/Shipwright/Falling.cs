@@ -140,11 +140,22 @@ namespace PirateGame.Shipwright
                 Shape(-1,0);
                 if(ServiceGrip) StockFingers(false);
             }
-            if(Settled) { Root.localPosition=feet; return; }
             float t=health.FallenFor-GunEffects.FlashAt;
+            // A fallen hire is still parented to the Jackal. Recalculate
+            // the pose in the other hull's frame even after coming to rest.
+            if(!playerFrame && pirate && pirate.Motion &&
+                pirate.Motion.StairBed(feet,heading,fallYaw,prone,out var bed))
+            {
+                float ease=Settled ? 1 : Ease(t,.242f,.795f);
+                feet=Vector3.Lerp(feet,bed.position,ease);
+                heading=Quaternion.Slerp(heading,bed.rotation,ease);
+                Root.localRotation=heading;
+            }
+            if(Settled) { Root.localPosition=feet; return; }
             float blend=Ease(t,0,.085f);
             Root.localPosition=Vector3.Lerp(startFeet,feet,blend);
             Root.localRotation=Quaternion.Slerp(startHeading,heading,blend);
+            if(pirate && pirate.Motion) pirate.Motion.Fall(health,prone,t,fallYaw);
             Collapse(t);
             if(blend<1)
             {

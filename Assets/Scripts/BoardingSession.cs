@@ -36,6 +36,8 @@ namespace PirateGame
         bool boardingMoving;
         float boardingTransit;
         internal Boarding ActionAboard => solo || !Playing ? fight : presented;
+        internal BoardingDeck CutlassCrossing => solo ? crossing :
+            new BoardingDeck(fight,AuthorityFrame,Range.Brigs[fight.Ship],gangways);
 
         bool TimingBoarding => fight.Active && !fight.Bridged;
         static uint ClockMillis => unchecked((uint)(long)(Time.realtimeSinceStartupAsDouble*1000));
@@ -271,9 +273,10 @@ namespace PirateGame
             crossing=new BoardingDeck(fight,AuthorityFrame,b,gangways);
             if(prior.Fight.Bridged)
             {
-                foreach(var sailor in crew.Values)
+                foreach(var entry in crew)
                 {
-                    float air=OnJackal ? sailor.Motion.Air : (solo ? deckWalk : sailor.Walk).Air;
+                    var sailor=entry.Value;
+                    float air=OnJackal ? sailor.Motion.Air : WalkFor(entry.Key,sailor).Air;
                     sailor.Pose.Feet=crossing.Carry(prior,sailor.Pose.Feet,air);
                 }
                 for(int i=0;i<Watch.Poses.Length;i++)
@@ -326,7 +329,7 @@ namespace PirateGame
                 if(gangways!=null)
                 {
                     sailor.Walk=new PirateWalk(Vessel,sailor.Pose.Feet.y,Outfit);
-                    if(solo) deckWalk=sailor.Walk;
+                    if(solo && entry.Key==LocalId) deckWalk=sailor.Walk;
                 }
                 sailor.Motion.Crossing=default;
             }
@@ -439,7 +442,7 @@ namespace PirateGame
                 firstPerson=new PirateModel(PirateModel.Player,transform,armsOnly:true);
                 boardingArms=firstPerson.FirstPersonArms();
             }
-            firstPerson.Dress(Bag?.Outfit ?? 0,face:LocalFace);
+            firstPerson.Dress(Bag?.Outfit ?? 0,attire:Bag?.Attire ?? 0,face:LocalFace);
             return firstPerson;
         }
 
@@ -468,7 +471,8 @@ namespace PirateGame
             if(moving) model.MovePlayer(stride,false);
             else model.Pose(WorkAction,Sea.Time,Time.deltaTime,
                 actionStart:Sea.Time-ActionAboard.Clock);
-            if(local) model.FrameSleeves(eyes.transform);
+            if(local) model.FrameSleeves(eyes.transform,haul:WorkAction==TaskAtSea.Haul ?
+                Mathf.SmoothStep(0,1,ActionAboard.Clock/.26f) : 0);
         }
 
         float controlTime;
@@ -636,17 +640,34 @@ namespace PirateGame
         {
             if(fight.Stage==Phase.Victory && advance[i]>0) return RecallPorter(i,dt);
             if(advance[i]<=0) return true;
+            ReturnToRamp(i,dt,true);
+            return false;
+        }
+
+        // Return by the nearest aisle to the assigned file. Routes for
+        // fetching prizes converge on the hold hatch and cannot double as
+        // a muster point for everyone leaving an ended battle.
+        void ReturnToRamp(int i,float dt,bool sprint)
+        {
             ref var p=ref Watch.Poses[i];
             if(advance[i]>=1)
             {
                 var here=crossing.There(p.Feet);
-                var goal=OnDeck(here,crossing.There(Landing(i)));
-                if(WalkTo(i,crossing.Here(goal),dt,sprint:true)) return false;
-                if((p.Feet-Landing(i)).sqrMagnitude>.01f) return false;
+                var landing=crossing.There(Landing(i));
+                if(passage!=null && Mathf.Abs(here.y-landing.y)>.12f)
+                {
+                    FollowPrize(i,here,landing,dt);
+                    return;
+                }
+                var goal=OnDeck(here,landing);
+                // The final hop must end at the deck height, even when a
+                // previous detour rounded the corner on the lowest step.
+                if((goal-landing).sqrMagnitude<.0225f) goal=landing;
+                if(WalkTo(i,crossing.Here(goal),dt,sprint)) return;
+                if((p.Feet-Landing(i)).sqrMagnitude>.01f) return;
             }
-            Cross(i,-dt,sprint:true);
+            Cross(i,-dt,sprint);
             if(advance[i]==0) Watch.Rejoin(i);
-            return false;
         }
 
         static float Bearing(Vector3 d) => Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg;
@@ -655,14 +676,6 @@ namespace PirateGame
         {
             ref var p=ref Watch.Poses[i];
             Vector3 d=goal-p.Feet;
-            if(!OnJackal && (fight.Stage==Phase.Victory || fight.Stage==Phase.Retreat || p.Aid.Target!=0))
-            {
-                if(d.sqrMagnitude<.0025f) { p.Feet=goal; return false; }
-                p.Facing=Bearing(d);
-                p.Action=TaskAtSea.Walk;
-                p.Feet=Vector3.MoveTowards(p.Feet,goal,dt*(sprint ? CrewWatch.SprintSpeed : 3.35f));
-                return true;
-            }
             if(d.sqrMagnitude<.0025f && (p.Feet==goal || !Blocked(CrewWatch.Id(i),p.Feet,goal)))
             {
                 // Finish on the landing itself. A foot left a few millimetres
@@ -683,7 +696,14 @@ namespace PirateGame
             if(fight.Stage==Phase.Defeat) return;
             if(fight.Stage==Phase.Retreat)
             {
-                if(HomeForRepair(i,dt) && OnJackal) GiveWay(i,ref p,dt);
+                if(HomeForRepair(i,dt))
+                {
+                    // Every file shares a ramp, but not a stopping point.
+                    // Move the leading sailor off the apron before the next
+                    // file arrives at exactly the same foot of the stairs.
+                    if(!OnJackal) Watch.ReturnToWatch(i,dt);
+                    else GiveWay(i,ref p,dt);
+                }
                 return;
             }
             if(fight.Stage==Phase.Victory)
@@ -755,7 +775,7 @@ namespace PirateGame
             return goal;
         }
 
-        float LaneOffset(int i) => gangways!=null ? Boarding.CarrierEdge(postOf[i])*Boarding.PassingLane : fight.Paired ? -fight.CaptainLane : (i==0 ? -1 : 1)*Boarding.PassingLane;
+        float LaneOffset(int i) => gangways!=null ? Boarding.CarrierEdge(FileFor(i))*Boarding.PassingLane : fight.Paired ? -fight.CaptainLane : (i==0 ? -1 : 1)*Boarding.PassingLane;
         Vector3 Landing(int i) => crossing.Here((gangways?.Entry(fight,PathFor(i)) ?? fight.Entry)+Vector3.forward*(fight.Ahead*LaneOffset(i)));
 
         // A lane change is real lateral travel. Keep the offset on recall

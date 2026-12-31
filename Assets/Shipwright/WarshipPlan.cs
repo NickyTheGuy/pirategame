@@ -225,8 +225,52 @@ namespace PirateGame.Shipwright
             return library[id];
         }
 
+        // Same-level combat movement must not shortcut the stair rail.
+        // Sweep the actual stride, including a diagonal with both endpoints
+        // clear of the aperture. A sailor on the lip can still step out.
+        internal bool CrossesCompanionway(Vector3 from,Vector3 to)
+        {
+            // Guard the foot as well as the head of every flight. Several
+            // of the lower gun decks share the same opening in plan view.
+            foreach(var stair in stairs)
+            {
+                // The raised stairs and the open hatch share the waist.
+                // Drifting *up* the first step is just as dangerous as
+                // backing down a hatch. A flank can leave through the
+                // rail at mid-flight and carry that height across deck.
+                bool top=Mathf.Abs(stair.top-from.y)<.16f;
+                bool foot=Mathf.Abs(stair.bottom-from.y)<.16f;
+                if(!top && !foot) continue;
+                float mid=(stair.start+stair.end)*.5f;
+                // On the open side of the hatch allow a full lateral
+                // plant. On raised stairs keep the outside gun lane clear.
+                float width=stair.top<=0 ? 1.216f : 1.033f;
+                float centre=stair.top<=0 ? stair.x : stair.x-Mathf.Sign(stair.x)*.126f;
+                float reach=Mathf.Abs(stair.start-stair.end)*.5f+(stair.top<=0 ? .775f : .504f);
+                float Edge(Vector3 p)=>Mathf.Max(Mathf.Abs(p.x-centre)-width,Mathf.Abs(p.z-mid)-reach);
+                float outside=Edge(from);
+                var delta=to-from;
+                if(outside<=0)
+                {
+                    // From inside the buffer, at least one nearest edge
+                    // must stay level or get closer. Comparing endpoints
+                    // alone permits a dash clear through the whole rail.
+                    float across=from.x-centre,along=from.z-mid;
+                    bool exitX=Mathf.Abs(across)-width>=outside-.00001f && across*delta.x>=-.000001f;
+                    bool exitZ=Mathf.Abs(along)-reach>=outside-.00001f && along*delta.z>=-.000001f;
+                    if(!exitX && !exitZ) return true;
+                    continue;
+                }
+                if(outside>Mathf.Max(Mathf.Abs(delta.x),Mathf.Abs(delta.z))) continue;
+                var rail=new Bounds(new Vector3(centre,from.y,mid),new Vector3(width*2,2,reach*2));
+                if(rail.IntersectRay(new Ray(from,delta),out float distance) && distance<=delta.magnitude) return true;
+            }
+            return false;
+        }
+
         // Follow the nearest continuous floor. Repeated flights go down at
         // the same longitudinal position, so never choose by x/z alone.
+        const float WeatherLip=.445f;
         internal bool Floor(Vector3 at,out float y,bool avoid=true,uint broken=0,Vector3 plumb=default)
         {
             float gap=1.14f;
@@ -236,10 +280,11 @@ namespace PirateGame.Shipwright
                 Mathf.Abs(at.x)<Rail+.36f && Mathf.Abs(at.x)>Rail-1.4f) return true;
             foreach(var s in stairs)
             {
-                // The weather decks end .14 m inside the hull. A flight
-                // beginning at the edge needs to meet that inset too.
-                if(Mathf.Abs(at.x-s.x)>.66f || (at.z-s.start)*(at.z-s.end)>0 &&
-                    (s.top<=0 || Mathf.Abs(at.z-s.start)>.16f)) continue;
+                // Stair and landing must meet beyond the last raised tread.
+                // Leave room for both shoulders between the handrails.
+                // The width of the tread itself includes the two balusters.
+                if(Mathf.Abs(at.x-s.x)>.302f || (at.z-s.start)*(at.z-s.end)>0 &&
+                    (s.top<=0 || Mathf.Abs(at.z-s.start)>WeatherLip+.02f)) continue;
                 float level=s.Height(at.z);
                 float delta=Mathf.Abs(at.y-level);
                 if(delta<.44f){y=level;return true;}
@@ -252,15 +297,45 @@ namespace PirateGame.Shipwright
                 // A sailor may be in the air on a deck pitched relative to
                 // their ship. Test the footprint where they would land.
                 var p=at+plumb*(d.y-at.y);
-                if(p.z<d.start+.14f || p.z>d.end-.14f || Mathf.Abs(p.x)>d.Rail(p.z)-.29f) continue;
+                // A sentry at the edge still needs space for the forward
+                // boot when bracing or working the lock.
+                float inset=d.y>0 ? WeatherLip : .14f;
+                if(p.z<d.start+inset || p.z>d.end-inset || Mathf.Abs(p.x)>d.Rail(p.z)-.29f) continue;
                 bool blocked=false;
                 if(avoid) foreach(var box in d.Nearby(p.z))
-                    if(Mathf.Abs(p.x-box.x)<box.w*.5f+.06f && Mathf.Abs(p.z-box.z)<box.l*.5f+.06f)
-                    {blocked=true;break;}
+                {
+                    if(Mathf.Abs(p.x-box.x)>=box.w*.5f+.06f || Mathf.Abs(p.z-box.z)>=box.l*.5f+.06f) continue;
+                    // La Gloria's fore mast rakes aft. Its foot ends at
+                    // Z 2.340. Keep .292 m around the timber so the .44 m
+                    // navigation row at 2.64 can still reach the hatch.
+                    if(key=="S2" && d.y==0 && box.x==0 && Mathf.Abs(box.z-2.112f)<.001f &&
+                        Mathf.Abs(box.l-1.07f)<.001f && p.z>=2.632f) continue;
+                    blocked=true;
+                    break;
+                }
                 if(blocked) continue;
                 foreach(var s in stairs)
-                    if(Mathf.Abs(p.x-s.x)<.65f && d.y==s.top && (p.z-s.start)*(p.z-s.end)<0)
+                {
+                    float across=Mathf.Abs(p.x-s.x);
+                    // The low coaming projects past the first tread. Give
+                    // an entering foot a straight approach on either side.
+                    // A through route still has the whole central opening.
+                    if(d.y==s.top && s.top<=0 && across>.302f && across<1.126f &&
+                        (p.z-s.start)*Mathf.Sign(s.end-s.start) is >-.596f and <=0)
+                    {
                         blocked=true;
+                        break;
+                    }
+                    float margin=s.top>0 && (p.x-s.x)*s.x<0 ? 1.134f : .905f;
+                    if(across>margin || (p.z-s.start)*(p.z-s.end)>=0) continue;
+                    // No lateral shortcut through a rail. Beneath a flight
+                    // keep only the part with full standing headroom.
+                    if(d.y==s.top || d.y==s.bottom && s.Height(p.z)-d.y<1.964f)
+                    {
+                        blocked=true;
+                        break;
+                    }
+                }
                 if(blocked) continue;
                 y=d.y;
                 gap=dist;

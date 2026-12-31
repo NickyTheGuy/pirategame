@@ -31,21 +31,24 @@ namespace PirateGame
                     CombatSound(CombatCue.Pass,at,pair.Key);
         }
 
-        void CombatSound(CombatCue cue,Vector3 at,ulong listener=0,int attacker=-1,ulong defender=0)
+        void CombatSound(CombatCue cue,Vector3 at,ulong listener=0,int attacker=-1,ulong defender=0,int watchman=-1)
         {
             if(solo)
             {
-                ShowCombat(cue,at,attacker,defender);
+                ShowCombat(cue,at,attacker,defender,watchman);
                 return;
             }
             if(!network || !network.IsServer || !network.IsListening) return;
-            using var data=new FastBufferWriter(22,Allocator.Temp);
+            using var data=new FastBufferWriter(23,Allocator.Temp);
             data.WriteValueSafe((byte)cue);
             data.WriteValueSafe(at);
             if(cue!=CombatCue.Pass)
             {
                 data.WriteValueSafe((byte)attacker);
                 data.WriteValueSafe(defender);
+                // A player ID identifies a boarder, but the defending watch
+                // also needs a berth when several guards cover the same blow.
+                if(watchman>=0) data.WriteValueSafe((byte)watchman);
             }
             if(listener!=0)
                 network.CustomMessagingManager.SendNamedMessage(SoundMessage,listener,data,NetworkDelivery.Unreliable);
@@ -63,19 +66,28 @@ namespace PirateGame
             if(!reader.TryBeginRead(9)) return;
             reader.ReadValueSafe(out byte attacker);
             reader.ReadValueSafe(out ulong defender);
-            ShowCombat((CombatCue)cue,at,attacker,defender);
+            int watchman=-1;
+            if(defender==0 && reader.TryBeginRead(1))
+            {
+                reader.ReadValueSafe(out byte slot);
+                watchman=slot;
+            }
+            ShowCombat((CombatCue)cue,at,attacker,defender,watchman);
         }
 
         // A blocked player trace stops on the hurt capsule. Only a defender
         // already covering that spot can move the visible bind onto the steel.
-        Vector3 MeetGuard(Vector3 at)
+        Vector3 MeetGuard(Vector3 at,out Vector3 travel,out VoyageMotion stoppedBy,
+            FirearmView returning=null,PirateModel source=null,int watchman=-1)
         {
+            stoppedBy=null;
+            travel=Vector3.zero;
             if(!fight.Active) return at;
             var guards=Range.Watch[fight.Ship];
             var deck=new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]);
             float closest=.83f*.83f;
-            int slot=-1;
-            for(int i=0;i<guards.Length;i++)
+            int slot=(uint)watchman<guards.Length ? watchman : -1;
+            if(slot<0) for(int i=0;i<guards.Length;i++)
             {
                 if(!Blocking(guards[i].Action)) continue;
                 float gap=(at-deck.Here(guards[i].Feet+Vector3.up*1.32f)).sqrMagnitude;
@@ -87,11 +99,81 @@ namespace PirateGame
             var model=GetComponent<GunView>().WatchModel(fight.Ship,slot);
             if(model==null) return at;
             var meet=model.Root.position+model.Root.up*1.45f+model.Root.forward*.45f;
-            model.Contact=new BladeContact(meet,true,Melee.Hitstop,true);
+            meet=BetweenBlades(source,model,meet);
+            if(Melee.Hitstop && source!=null && source.BladeDrawn && model.MusketDrawn)
+                stoppedBy=model.Wardrobe?.Motion;
+            if(Melee.Hitstop && returning is { Visible:true } && model.MusketDrawn &&
+                model.Contact.Defending && !model.Contact.Fresh && model.Contact.Weight>0)
+            {
+                travel=returning.SecondBind(model,meet);
+                meet-=travel;
+            }
+            model.Contact=new BladeContact(meet,true,Melee.Hitstop,true,travel,
+                travel==Vector3.zero ? null : returning.Cutter);
             return meet;
         }
 
-        void ShowCombat(CombatCue cue,Vector3 at,int attacker,ulong defender)
+        // At close range the heel of a slash can stop on the lock while
+        // the rest passes through the coat. Catch a square cut outside
+        // the shoulder and one already across the body nearer the centre.
+        static Vector3 MusketCatch(Vector3 local)
+        {
+            if(local.z<=1.04f || local.z>=1.35f || Mathf.Abs(local.y)>=.2f ||
+                local.x<=-.17f || local.x>=.49f) return default;
+            float side=Mathf.InverseLerp(.105f,.32f,local.x);
+            return Vector3.Lerp(new Vector3(.125f,.075f,-.025f),new Vector3(-.05f,.15f,0),side);
+        }
+
+        // On either side of the fight meet the incoming diagonal first
+        // with the strong of the defending blade. The deck under either
+        // displayed figure can lead or trail the authoritative hull.
+        static Vector3 BetweenBlades(PirateModel source,PirateModel defender,Vector3 fallback)
+        {
+            if(source==null || defender==null) return fallback;
+            var root=source.Root;
+            var local=Quaternion.Inverse(root.rotation)*(defender.Root.position-root.position);
+            float distance=local.z;
+            if(distance<.61f || distance>1.80f) return fallback;
+            if(!source.Pilot || !source.Pilot.Posing)
+            {
+                if(!source.BladeDrawn || distance>1.11f)
+                {
+                    var pointOnGuard=defender.StrongOfGuard(fallback,source.BladeDrawn ? .13f : .194f);
+                    return source.BladeDrawn ? source.StrongOfGuard(pointOnGuard,.14f) :
+                        source.MeetStock(pointOnGuard);
+                }
+                // When two fighters are pressed shoulder to shoulder, the
+                // defender's normal guard can sit inside the attacker's head.
+                // Take the bind outside both faces on the incoming side.
+                var line=Vector3.ProjectOnPlane(defender.Root.position-root.position,root.up).normalized;
+                var side=Vector3.Cross(root.up,line);
+                var close=source.CloseBind(side,root.up,defender);
+                float across=Mathf.Lerp(.304f,.172f,Mathf.InverseLerp(.75f,1.11f,distance));
+                return root.position+line*Mathf.Max(.415f,distance*.599f)+side*(across*close.x)+root.up*close.y;
+            }
+            float bind=Mathf.Clamp(distance-.396f,.916f,1.224f);
+            float along=Mathf.InverseLerp(.903f,1.405f,bind);
+            var point=new Vector3(Mathf.Clamp(local.x*.42f,-.204f,.204f),
+                Mathf.Lerp(1.16f,1.555f,along),bind);
+            point.y=Mathf.Clamp(point.y,local.y+1.068f,local.y+1.455f);
+            if(!source.Kit && defender.MusketDrawn) point+=MusketCatch(local);
+            var meet=root.position+root.rotation*point;
+            // At shoulder distance the defender's normal mark can lie
+            // inside the cutter's face. Catch the diagonal on its short
+            // outside line, where the first hand span of steel can reach.
+            // Leave a full forearm's width on the guard's right side.
+            if(distance<.90f && !source.Kit && defender.BladeDrawn &&
+                Vector3.Dot(fallback-root.position,root.forward)<.50f)
+            {
+                var shortLine=new Vector3(-.315f,1.295f,.845f);
+                var outside=root.position+root.rotation*shortLine;
+                if(local.x-shortLine.x>.24f && Mathf.Abs(local.y)<.2f &&
+                    (outside-fallback).sqrMagnitude<=.68f*.68f) return outside;
+            }
+            return (meet-fallback).sqrMagnitude<.68f*.68f ? meet : fallback;
+        }
+
+        void ShowCombat(CombatCue cue,Vector3 at,int attacker,ulong defender,int watchman=-1)
         {
             if(!view) return;
             deckMix?.Combat(cue,at);
@@ -131,8 +213,18 @@ namespace PirateGame
                     }
                 }
             }
-            if(blocked && defender==0) at=MeetGuard(at);
-            var contact=new BladeContact(at,blocked,Melee.Hitstop);
+            VoyageMotion stoppedBy=null;
+            if(blocked && defender==0) at=MeetGuard(at,out _,out stoppedBy,source:source,watchman:watchman);
+            else if(blocked && player==null) at=BetweenBlades(source,victim,at);
+            // The confirmed point is in the simulation's ship frame. The
+            // displayed brig trails it slightly while the decks roll apart.
+            if(!blocked && fight.Bridged && source!=null &&
+                (defender==0 || CutlassCrossing.Away(at)))
+            {
+                var aboard=CutlassCrossing.There(at);
+                at=new BoardingDeck(fight,Sea,Range.Brigs[fight.Ship]).Here(aboard);
+            }
+            var contact=new BladeContact(at,blocked,Melee.Hitstop,opponent:stoppedBy);
             if(source!=null)
             {
                 source.Contact=contact;

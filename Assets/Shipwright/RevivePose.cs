@@ -2,15 +2,35 @@ using UnityEngine;
 
 namespace PirateGame.Shipwright
 {
+    internal sealed partial class JackalRig
+    {
+        internal RumTarget PatientTarget(Vector3 helper) => new(torso[4],helper,clothes.Character.female);
+    }
+
     // Work from the unflinching head so the camera stays on the face and
     // the striking hand can follow the cheek without chasing the recoil.
     internal readonly struct RumTarget
     {
-        internal readonly Vector3 Face,Cheek,Normal;
+        internal readonly Vector3 Face,Mouth,Cheek,Normal;
+
+        // The dressed 02U head is below the driver's neck when lying down.
+        // Work in metres from its actual head joint, sampled after fitting.
+        internal RumTarget(Transform head,Vector3 helper,bool female)
+        {
+            var turn=head.rotation;
+            Face=head.position+turn*new Vector3(0,.079f,female ? .101f : .109f);
+            Mouth=head.position+turn*(female ? new Vector3(0,.0467f,.1007f) : new Vector3(0,.0449f,.1084f));
+            float side=Mathf.Sign(Vector3.Dot(head.right,Vector3.Cross(Vector3.up,Face-helper)));
+            var cheek=female ? new Vector3(side*.0384f,.0608f,.078f) : new Vector3(side*.0434f,.0601f,.0802f);
+            var normal=female ? new Vector3(side*.814f,-.306f,.493f) : new Vector3(side*.821f,-.148f,.551f);
+            Cheek=head.position+turn*cheek;
+            Normal=turn*normal.normalized;
+        }
 
         internal RumTarget(Vector3 face,Quaternion head,Vector3 helper)
         {
             Face=face;
+            Mouth=face+head*new Vector3(0,-.034f,-.006f);
             var right=Vector3.Cross(Vector3.up,face-helper);
             float side=Mathf.Sign(Vector3.Dot(head*Vector3.right,right));
             Cheek=face+head*new Vector3(side*.07f,-.036f,-.032f);
@@ -25,12 +45,15 @@ namespace PirateGame.Shipwright
         float rollOver,gettingUp;
         Vector3 recoverySeat,bootL,bootR;
         Quaternion recoveryRotation;
-        bool tended;
+        bool tended,turnedFromFront;
+        RumTarget restingFace;
+        bool faceReady;
         static readonly int Lids=Shader.PropertyToID("_Lids");
         Quaternion FaceFrame => neck.bone.rotation*Quaternion.Inverse(neck.RestInModel);
         Vector3 Face => neck.bone.position+FaceFrame*new Vector3(0,.126f,.122f);
 
-        internal RumTarget AimRum(Vector3 helper) => new(Face,FaceFrame,helper);
+        internal RumTarget AimRum(Vector3 helper) => pirate ?
+            pirate.PatientTarget(helper) : new RumTarget(Face,FaceFrame,helper);
 
         void ShutEyes(float amount)
         {
@@ -61,6 +84,8 @@ namespace PirateGame.Shipwright
             if(!tended)
             {
                 RememberPose();
+                faceReady=false;
+                turnedFromFront=prone;
                 if(prone)
                 {
                     fallYaw=Mathf.DeltaAngle(180,fallYaw);
@@ -69,6 +94,7 @@ namespace PirateGame.Shipwright
                 tended=true;
             }
             rollOver=Mathf.Max(rollOver,Ease(t,.06f,1.24f));
+            if(pirate && pirate.Motion) pirate.Motion.Roll(t,fallYaw,rollOver,turnedFromFront);
             Collapse(1.6f);
             var frame=Root.rotation*Quaternion.Euler(0,fallYaw,0);
             var toHelper=Quaternion.Inverse(frame)*(helper-neck.bone.position);
@@ -78,8 +104,15 @@ namespace PirateGame.Shipwright
 
             // Keep the camera and swing aimed at the pre-impact mark. The
             // head snaps away first and the near shoulder gives a beat later.
-            var mark=AimRum(helper);
             float age=t-SlapAt;
+            // The dressed rig fits after the treatment pass. Keep the last
+            // settled mark through the response so neither hand chases it.
+            if(age<0 || !faceReady)
+            {
+                restingFace=AimRum(helper);
+                faceReady=true;
+            }
+            var mark=restingFace;
             if(age>0)
             {
                 float snap=Ease(age,.006f,.056f)-1.08f*Ease(age,.072f,.217f)+.25f*Ease(age,.217f,.32f);
@@ -112,6 +145,7 @@ namespace PirateGame.Shipwright
             if(gettingUp<=0) return;
             gettingUp=Mathf.Max(0,gettingUp-dt);
             float t=.84f-gettingUp;
+            if(pirate && pirate.Motion) pirate.Motion.Stand(t,fallYaw);
             ShutEyes(1-Ease(t,0,.078f));
             float sit=Ease(t,.11f,.41f)-Ease(t,.48f,.81f);
             var target=hips.position;
@@ -139,6 +173,8 @@ namespace PirateGame.Shipwright
         internal void HideRum()
         {
             if(bottle==null || !bottle.Visible) return;
+            if(pirate && pirate.Motion && pirate.Motion.PocketBottle(bottle)) return;
+            nearRum=default;
             bottle.Hide();
             SetGrip(bottleGrip,0);
             SetGrip(slapGrip,0);
@@ -160,14 +196,14 @@ namespace PirateGame.Shipwright
         {
             float lift=Ease(age,-1.16f,-.56f);
             float wind=Ease(age,-.56f,-.21f);
-            // Let the wind-up hang, then cross the gap in under a tenth of a
-            // second. Roll the wrist before contact so the pad lands flat.
-            float drive=Mathf.InverseLerp(-.083f,0,age);
+            // The full body crosses a longer arc than the camera hands. Give
+            // the elbow space to turn before the same cheek contact.
+            float drive=camera ? Mathf.InverseLerp(-.083f,0,age) : Ease(age,-.110f,0);
             var rest=camera ? new Vector3(.28f,-.37f,-.06f) : new Vector3(.26f,-.13f,-.21f);
             var ready=Vector3.Lerp(new Vector3(.239f,-.046f,-.12f),new Vector3(.348f,.072f,-.178f),wind);
             if(!camera) ready+=new Vector3(0,.035f,-.21f)*wind;
             var pad=target.Face+frame*Vector3.Lerp(rest,ready,lift);
-            pad=Vector3.Lerp(pad,target.Cheek,drive*drive);
+            pad=Vector3.Lerp(pad,target.Cheek,camera ? drive*drive : drive);
             pad+=frame*new Vector3(0,.012f,-.023f)*(4*drive*(1-drive));
 
             // The palm gives with the cheek for a few centimetres. Kick back
@@ -204,10 +240,17 @@ namespace PirateGame.Shipwright
                 var pole=frame*new Vector3(1,-.75f+.56f*wind,-.6f);
                 Bend(armL.bone,foreL.bone,handL,wrist,pole,turn,lean);
                 Relax(1,60);
+                if(pirate && pirate.Motion)
+                {
+                    var heel=turn*Vector3.right;
+                    var digits=turn*Vector3.down;
+                    pirate.OpenPalm(true,pad,-heel,digits,lean*Ease(age,-1.16f,-.6f)*(1-release),
+                        Mathf.Clamp01(open*.01f));
+                }
             }
         }
 
-        internal void OfferRum(float t,RumTarget target,Transform camera)
+        internal void OfferRum(float t,RumTarget target,Transform camera,bool stowing=false)
         {
             var face=target.Face;
             bottle??=new RumBottle(Root);
@@ -256,9 +299,13 @@ namespace PirateGame.Shipwright
             // The handle runs along the thumb. Turn the wrist with the forearm
             // on the pour, then carry the glass with the final fitted palm.
             var mount=Quaternion.Euler(-90,40,0);
-            var hand=angle*Quaternion.AngleAxis(-68*pour,Vector3.up)*mount;
+            // In close view roll the cuff below the glass, about the
+            // neck axis so the spout stays over the same point.
+            var hand=angle*Quaternion.AngleAxis((camera ? -108 : -68)*pour,Vector3.up)*mount;
             if(camera)
             {
+                nearRum.Hold(camera,t,stowing,ref grip,ref hand);
+                if(stowing && nearRum.Draw<=0) { HideRum(); return; }
                 handR.bone.rotation=hand*handR.RestInModel;
                 handR.bone.position=grip-hand*Palm(-1)*Root.localScale.x;
             }
@@ -268,15 +315,26 @@ namespace PirateGame.Shipwright
                 hand=FitGrip(armR,foreR,handR,-1,grip,hand,ref pole);
                 Bend(armR.bone,foreR.bone,handR,grip-hand*Palm(-1)*Root.localScale.x,pole,hand);
             }
-            bottle.Show(ThrowHand,HandFrame(-1)*Quaternion.Inverse(mount),target,yaw,t);
+            if(!camera && pirate && pirate.Motion && pirate.Motion.Treat(t,face,yaw,lean))
+            {
+                var neckTurn=angle*Quaternion.AngleAxis(-68*pour,Vector3.up);
+                if(pirate.Motion.TakeBottle(t,ref grip,ref neckTurn))
+                    bottle.Show(grip,neckTurn,target,yaw,t);
+                else bottle.Hide();
+            }
+            else bottle.Show(ThrowHand,HandFrame(-1)*Quaternion.Inverse(mount),target,yaw,t);
             if(t>0) Slap(age,target,camera ? view : yaw*Quaternion.Euler(56,0,0),camera,lean);
             else
             {
                 SetGrip(slapGrip,0);
                 if(camera) handL.bone.position=camera.TransformPoint(.36f,-.38f,.24f);
             }
-            Sleeves();
-            if(camera) FrameSleeves(camera);
+            if(camera)
+            {
+                nearRum.ReleasePalm(this,camera,t);
+                FitWorkSleeves(camera);
+            }
+            else Sleeves();
         }
     }
 }

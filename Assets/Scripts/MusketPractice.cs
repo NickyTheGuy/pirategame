@@ -6,7 +6,8 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
-        // Optional solo sparring partner. The regular voyage has no boarding yet.
+        // A moored drill uses the same uniform, grips and injury response
+        // as the boarding watch when the local motion set is installed.
         PirateModel practiceModel;
         void PracticeOnDeck(bool rifleman)
         {
@@ -14,7 +15,8 @@ namespace PirateGame
             Range.Practice=new[] { new PatrolRange.Watchman {
                 Feet=new Vector3(-.86f,0,-2.65f),Facing=180,Role=role,Weapon=Item.Musket,Gun=-1 } };
             if(!view) return;
-            practiceModel=new PirateModel(PirateModel.British(role),transform);
+            practiceModel=new PirateModel(PirateModel.British(role),transform,
+                duty:VoyageMotion.Available ? role : null) { HomeDeck=this };
             practiceModel.Root.localPosition=Range.Practice[0].Feet;
             practiceModel.Root.localRotation=Quaternion.Euler(0,180,0);
         }
@@ -67,7 +69,7 @@ namespace PirateGame
             practiceModel.ShowCuts(target.Wounds,Melee.Blood);
             var flinch=Melee.Reactions ? Quaternion.Inverse(root.localRotation)*CombatMotion.BoardingFlinch(target.Health) : default;
             practiceModel.Pose(target.Health.Staggered ? TaskAtSea.Stunned : TaskAtSea.Ready,
-                Sea.Time,dt,target.Reaction,weapon:target.InHand(false),meleeFlinch:flinch);
+                Sea.Time,dt,target.Reaction,weapon:target.InHand(false),meleeFlinch:flinch,impact:target.Health);
         }
 
         void EndPractice()

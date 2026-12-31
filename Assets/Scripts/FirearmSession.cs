@@ -45,6 +45,7 @@ namespace PirateGame
             public bool Guarding { get=>(pose&2)!=0; set=>pose=(byte)((pose&~2)|(value ? 2 : 0)); }
             public bool Stock { get=>(pose&4)!=0; set=>pose=(byte)((pose&~4)|(value ? 4 : 0)); }
             public int Take { get=>(pose>>3)&3; set=>pose=(byte)((pose&~24)|((value&3)<<3)); }
+            public bool Glass { get=>(pose&32)!=0; set=>pose=(byte)((pose&~32)|(value ? 32 : 0)); }
             public float Remaining, Pitch, Thrust;
         }
 
@@ -276,11 +277,16 @@ namespace PirateGame
             else player.Shots++;
             player.LastHit=shot.Surface;
             if(!view) return;
-            if(shot.Melee && shot.Surface==PistolSurface.Blade) shot.Point=MeetGuard(shot.Point);
+            var travel=Vector3.zero;
+            if(shot.Melee && shot.Surface==PistolSurface.Blade)
+            {
+                var returning=shot.Shooter!=LocalId && player.Weapon.Backhand && Stack.IsCutlass(shot.Kind);
+                shot.Point=MeetGuard(shot.Point,out travel,out _,returning ? player.Display : null);
+            }
             if(shot.Melee && shot.Surface is PistolSurface.Character or PistolSurface.Blade or PistolSurface.Metal)
             {
                 player.Impact=new MeleeImpact(shot.Surface!=PistolSurface.Character,player.Weapon.Backhand ? 1 : -1);
-                player.Contact=new BladeContact(shot.Point,shot.Surface!=PistolSurface.Character,Melee.Hitstop);
+                player.Contact=new BladeContact(shot.Point,shot.Surface!=PistolSurface.Character,Melee.Hitstop,travel:travel);
             }
             deckMix?.Contact(player,shot);
             if((!shot.Melee || Stack.IsCutlass(shot.Kind)) && shot.Surface==PistolSurface.Character && shot.Shooter==LocalId)
@@ -323,13 +329,15 @@ namespace PirateGame
             var state=player.Weapon;
             if(local)
             {
+                FollowFootfalls(player);
                 if(state.Kind!=InHand) { state.Remaining=state.Thrust=0; state.Guarding=false; }
                 state.Kind=WeaponDrawn ? InHand : Item.Empty;
                 if(WeaponDrawn) state.Spent=Bag[Equipped].Spent;
             }
             bool unavailable=HandsBusy(id,player) ||
-                local && (InventoryOpen || StationLocked && !player.Health.Staggered || Shipyard.IsOpen);
-            bool rest=local && !unavailable && InHand==Item.Empty && Bag!=null &&
+                local && (InventoryOpen || StationLocked && !player.Health.Staggered || Shipyard.IsOpen ||
+                    UsingWorkHands);
+            bool rest=local && !unavailable && handParcel==0 && !LoweringRum && InHand==Item.Empty && Bag!=null &&
                 Stack.IsMusket(Bag[Inventory.Rifle].Kind) && !player.Health.Disabled &&
                 (command.Buttons&(HullDamage.Repair|HullDamage.Bail|ReviveButton))==0;
             if(rest)
@@ -344,11 +352,13 @@ namespace PirateGame
             if(player.Display==null) return;
             player.Display.Impact=Melee.Hitstop ? player.Impact : default;
             player.Display.Contact=player.Contact;
+            if(local) player.Display.GuardAhead=FacingGuard(state);
             player.Display.Take=state.Take;
+            if(local) player.Display.CaptainFrame(handMotion,Melee.Reactions ? LocalFlinch(player) : default,
+                !unavailable && InHand==Item.Empty && !UsingSpyglass && !player.Health.Disabled,Equipped,Bag?.Attire ?? 0);
             player.Display.Draw(state.Kind,state.Spent,state.Remaining,state.Thrust,state.Pitch,Sea,
                 local && SightingFirearm && !player.Health.Disabled,state.Backhand,state.SecondPair,state.Guarding,state.Stock,
-                rest,command.Move.magnitude);
-            if(local && Melee.Reactions && state.Kind!=Item.Empty) player.Display.Flinch(LocalFlinch(player));
+                rest);
         }
     }
 }

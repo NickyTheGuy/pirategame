@@ -13,10 +13,49 @@ namespace PirateGame
         {
             var motion=new DeckLayout.Motion();
             var feet=new Vector3(0,DeckLayout.Hold,1.25f);
-            for(int i=0;i<27;i++) motion.Step(ref feet,Vector3.forward,DeckLayout.Sprint,.02f);
-            Verify(feet.y==0 && feet.z>2.94f,"sprint up the hatch stairs");
-            for(int i=0;i<36;i++) motion.Step(ref feet,Vector3.back,DeckLayout.Sprint,.02f);
-            Verify(feet.y==DeckLayout.Hold,"sprint down the hatch stairs");
+            // The nine-tread flight has its own pace. Follow the same
+            // button press to each landing and reject teleports, reversing
+            // a step, getting stuck, or sprinting through a whole riser.
+            int Climb(int sign)
+            {
+                int ticks=0;
+                while(ticks<110)
+                {
+                    Vector3 before=feet;
+                    motion.Step(ref feet,Vector3.forward*sign,DeckLayout.Sprint,.02f);
+                    ticks++;
+                    float rise=sign*(feet.y-before.y);
+                    Verify(sign*(feet.z-before.z)>.001f && rise>=0 && rise<.04f,
+                        "continuous hatch step "+sign+" at "+ticks+" "+feet);
+                    if(sign>0 ? feet.y==0 && feet.z>2.94f : feet.y==DeckLayout.Hold) break;
+                }
+                return ticks;
+            }
+            int up=Climb(1);
+            Verify(feet.y==0 && feet.z>2.94f && up is >=85 and <=95,"sprint up the hatch stairs");
+            int down=Climb(-1);
+            Verify(feet.y==DeckLayout.Hold && down is >=80 and <=90,"sprint down the hatch stairs");
+            Debug.Log($"PG-Test hatch at 50 Hz: ascent {up}, descent {down} ticks");
+
+            // Neither a late step under a falling player nor a step
+            // over an occupied patch of floor may create an overlap.
+            var entry=new Vector3(.69f,0,1.25f);
+            var below=new Vector3(.54f,DeckLayout.Hold,1.25f);
+            var drop=new DeckLayout.Motion {
+                Blocked=(from,to)=>CharacterBody.BlocksHatch(from,to,below)
+            };
+            var rim=entry;
+            drop.Step(ref entry,Vector3.left,0,.02f);
+            Verify(entry==rim,"keep occupied landing clear");
+            below.x=-.35f;
+            drop.Step(ref entry,Vector3.left,0,.02f);
+            Verify(entry.x<rim.x && entry.y<0,"use vacated landing");
+            var approach=new Vector3(-.08f,DeckLayout.Hold,1.25f);
+            Verify(CharacterBody.BlocksHatch(approach,approach+Vector3.right*.1f,entry),
+                "keep a descending player's landing clear");
+            var back=approach+Vector3.back;
+            Verify(!CharacterBody.BlocksHatch(back,back+Vector3.right*.1f,rim+Vector3.back),
+                "solid deck separates levels");
 
             var walk=new DeckLayout.Motion();
             motion=default;

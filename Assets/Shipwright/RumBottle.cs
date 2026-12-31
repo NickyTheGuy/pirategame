@@ -76,13 +76,14 @@ namespace PirateGame.Shipwright
             if(time>0 && drops==null) Prepare();
             if(drops==null) return;
             var mouth=root.TransformPoint(0,LipHeight,0);
-            var travel=target.Face-mouth;
+            var travel=target.Mouth-mouth;
+            const float flight=.23f;
             for(int i=0;i<Count;i++)
             {
                 var drop=drops[i];
                 bool stream=i<16;
-                float age=Mathf.Repeat(time-PourAt+i*.071f,stream ? .23f : .37f);
-                float launch=time-age-(stream ? 0 : .23f);
+                float age=Mathf.Repeat(time-PourAt+i*.071f,stream ? flight : .37f);
+                float launch=time-age-(stream ? 0 : flight);
                 // A few beads left on the cheek fly off in the direction of the slap.
                 bool flick=time>=PirateModel.SlapAt && i<7;
                 if(flick) age=time-PirateModel.SlapAt;
@@ -100,14 +101,14 @@ namespace PirateGame.Shipwright
                 }
                 else if(stream)
                 {
-                    velocity=travel/.23f+Vector3.up*1.13f;
+                    velocity=travel/flight+Vector3.up*(4.905f*flight);
                     drop.position=mouth+velocity*age-Vector3.up*(4.905f*age*age);
                     width+=.001f;
                 }
                 else
                 {
                     velocity=new Vector3(Mathf.Sin(i*17)*.69f,1.12f+.63f*Mathf.Sin(i*34),Mathf.Cos(i*17)*.69f);
-                    drop.position=target.Face+velocity*age-Vector3.up*(4.905f*age*age);
+                    drop.position=target.Mouth+velocity*age-Vector3.up*(4.905f*age*age);
                 }
                 velocity.y-=9.81f*age;
                 drop.rotation=Quaternion.LookRotation(velocity);

@@ -179,7 +179,7 @@ namespace PirateGame
             {
                 bool held=RightHeld;
                 if(held && Spyglass==null) Spyglass=new SpyglassView(eyes,LocalFace);
-                Spyglass?.Move(held,Time.deltaTime);
+                Spyglass?.Move(held,Time.deltaTime,Bag?.Attire ?? 0);
             }
             else LowerSpyglass();
             if(InventoryOpen) return;

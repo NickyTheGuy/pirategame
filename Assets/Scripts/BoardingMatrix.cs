@@ -127,8 +127,8 @@ namespace PirateGame
                                     var feet=Station(p);
                                     Check(deckMask.Clear(feet.x,feet.z,0),"rack clearance"+p);
                                     var rack=gangways.Paths[p/2].Chain(side,p%2);
-                                    var hook=rack+new Vector3(-side*.10f,.30f,0);
-                                    var hold=caster.CastingHand+caster.CastingAngle*Vector3.forward*.087f;
+                                    var hook=rack+PirateModel.SeatedHook(side);
+                                    var hold=caster.CastingHand+caster.CastingAngle*Vector3.forward*PirateModel.HookGrip;
                                     pickup=Mathf.Max(pickup,Vector3.Distance(hold,hook));
                                 }
                                 if(samples<3 || samples>5) continue;
@@ -186,8 +186,26 @@ namespace PirateGame
                                 if(i==Watch.Poses.Length) break;
                                 Simulate(.02f);
                             }
-                            for(int i=0;i<Watch.Poses.Length;i++) if(Carrier(i))
-                                Check(Landed(i),$"advance{i}={advance[i]:F2}");
+                            for(int i=0;i<Watch.Poses.Length;i++) if(Carrier(i) && !Landed(i))
+                            {
+                                Check(false,$"advance{i}={advance[i]:F2}");
+                                var from=Watch.Poses[i].Feet;
+                                var end=Landing(i);
+                                var near="";
+                                void Neighbour(string id,Vector3 at,TaskAtSea what)
+                                {
+                                    if(Mathf.Min((from-at).sqrMagnitude,(end-at).sqrMagnitude)<1.8f)
+                                        near+=$" {id} {what} {crossing.There(at):F2}";
+                                }
+                                var guards=Range.Watch[fight.Ship];
+                                for(int k=0;k<guards.Length;k++)
+                                    if(guards[k].Combatant) Neighbour("W"+k,crossing.Here(guards[k].Feet),guards[k].Action);
+                                for(int k=0;k<Watch.Poses.Length;k++)
+                                    if(i!=k && Watch.Poses[k].Recruit!=0 && !Watch.Poses[k].Health.Dead)
+                                        Neighbour("C"+k,Watch.Poses[k].Feet,Watch.Poses[k].Action);
+                                Neighbour("player",me.Pose.Feet,default);
+                                Debug.Log($"PG-Test landing {label} C{i} {advance[i]:F2} {crossing.There(from):F2} to {crossing.There(end):F2} near{near}");
+                            }
                         }
                         if(fight.Active) CastOff();
                         if(fault!="") issues++;

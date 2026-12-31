@@ -184,7 +184,7 @@ namespace PirateGame
                 // Local physics knows whether the player left the deck. Peers
                 // receive only feet. Allow for the skew between fleet snapshots.
                 bool air;
-                if(d.solo) air=d.OnJackal ? sailor.Motion.Airborne : d.deckWalk.Airborne;
+                if(d.solo) air=d.OnJackal ? sailor.Motion.Airborne : d.WalkFor(id,sailor).Airborne;
                 else
                 {
                     float floor=d.deckWalk!=null && !deck.Away(feet) ? d.deckWalk.Surface(feet) :

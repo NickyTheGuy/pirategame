@@ -6,14 +6,21 @@ namespace PirateGame
     public sealed partial class DeckSession
     {
         float treatmentView;
+        int drinkSlot=-1;
         Vector3 nearEyes;
         Quaternion nearLook;
 
         void ResetRumView()
         {
             treatmentView=0;
+            drinkSlot=-1;
             firstPerson?.HideRum();
         }
+
+        // Keep the last grip on a manually put-away bottle. A consumed
+        // bottle, changed item or incoming task clears the hands at once.
+        bool LoweringRum => InHand==Item.Empty && firstPerson?.CarryingRum==true &&
+            Bag!=null && (uint)drinkSlot<Bag.KeyCount && Bag[drinkSlot].Kind==Item.RumBottle;
 
         RumTarget Attend(Treatment aid,Vector3 helper)
         {
@@ -75,14 +82,15 @@ namespace PirateGame
             {
                 var player=pair.Value;
                 bool local=pair.Key==LocalId;
-                bool visible=(local ? InHand : player.Weapon.Kind)==Item.RumBottle && !Hull.Lost &&
+                bool stowing=local && LoweringRum;
+                bool visible=(stowing || (local ? InHand : player.Weapon.Kind)==Item.RumBottle) && !Hull.Lost &&
                     !player.Health.Disabled && !WorkingCaptain(pair.Key) && cargo.Load(pair.Key)==null &&
                     sailing.Ship.Pilot!=pair.Key && Battery.Held(pair.Key)<0 &&
-                    (!local || !StationLocked && !InventoryOpen && !Shipyard.IsOpen);
+                    (!local || !StationLocked && !InventoryOpen && !Shipyard.IsOpen && !UsingWorkHands);
                 var model=local ? firstPerson : player.Figure?.Rig;
                 var line=RecoveryLine(player.Sounds.lastAid,player.Aid,physician:false);
                 Reactions.Revive(ref player.Sounds,player.Aid,model?.Throat,line,local);
-                float time=visible ? player.Aid.Seconds : 0;
+                float time=visible && !stowing ? player.Aid.Seconds : 0;
                 var feet=player.Pose.Feet;
                 var target=time>0 ? Attend(player.Aid,feet) : default;
                 if(local && (time>0 || treatmentView>0)) LeanOver(player,target.Face,time);
@@ -94,12 +102,14 @@ namespace PirateGame
                 }
                 if(local)
                 {
+                    if(!stowing) drinkSlot=Equipped;
                     model=CaptainArms();
                     model.Root.gameObject.SetActive(true);
                     model.Root.SetPositionAndRotation(feet,Quaternion.Euler(0,command.Yaw,0));
                     model.Pose(TaskAtSea.Ready,Sea.Time,Time.deltaTime);
                 }
-                model?.OfferRum(time,target,local ? eyes.transform : null);
+                model?.OfferRum(time,target,local ? eyes.transform : null,stowing);
+                if(stowing && !model.CarryingRum) model.Root.gameObject.SetActive(false);
             }
             for(int i=0;i<Watch.Poses.Length;i++)
             {

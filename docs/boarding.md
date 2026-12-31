@@ -12,6 +12,8 @@ Shoot down every working sail. British T1–T3 have four each. The furled bundle
 
 Each destroyed sail starts its own three-minute wait. After that, the enemy watch can mend one sail at a time, oldest loss first. A mend takes four seconds of work. If the first sail comes back while you are still shooting the others, you have to bring it down again. An accepted grapple pauses repairs until cast-off. The waiting clocks keep running. The player's mast repairs are unchanged.
 
+If you have a full complement of carriers and stand squarely between two closely spaced guns, giving the order can include one short step inboard. This leaves room for the crew to pass on both sides of the rack. Moving cancels the step immediately. Your view stays under mouse control. When you take a handle yourself you stay on the lift.
+
 Come alongside with the ships roughly parallel in either direction. Align the waists until the hooks glow. Press **G**. The crew casts the hooks, hauls the ships together and lays the planks. Each [plank](fleet-dock.md#arm-and-crew-your-ship) needs two carriers. With one fewer hire, release the wheel and stand beside the facing rack before giving the order. Losing a carrier during the lift interrupts the attempt.
 
 Use four carriers for T2 to T4, six for T5 to T7 and eight for T8 to T9. The captain can fill one position. Both ships suspend cannon fire during boarding. Shot already in flight can still hit. Other patrol ships can fire. Assigned damage control hands keep working until the hold is dry. A carrier needed for repairs can delay the lift.
@@ -134,6 +136,20 @@ The clients send inputs even when standing still. If a client goes silent for 35
 
 Both boarding drills passed in Windows singleplayer and with two graphical clients on a local headless Windows player. The co-op run caught a delay between the observer's view of the captain and the carried plank. The captain and plank now use the same position sample throughout the lift. The port interruption, moving targets, flooding, crew, cutlass and gun watch checks passed. The paired drill starts at the aft starboard rack. Either rack works in a voyage. Native dedicated builds, other platforms and internet latency remain untested.
 
+## PG-Test cutlass crew
+
+The director chose shoulder warning B and the existing 0.38 s contact. British and Spanish watch gunners with an actual cutlass and hired hands with a cutlass on the opposing deck share that guard and slash. The review copy carries three Generic clips in `PG-Test.gunner` beside the executable. Without this local asset the usual animation runs. No crew assets or motion downloads are included in Git. Animation generated with Uthana (uthana.com).
+
+Try `-solo -patrolBoard B6 -matchBoard` and press G to grapple. The simulation still chooses travel, facing, hits and interruptions. The gunner's last two steps and right turn depend on the path taken. Hires retain their running gait and keep the sword in their right hand through other strokes. Blocks, parries, wounds, falls, other weapons and the player keep their usual motion systems.
+
+For a repeatable crowded deck, run `-solo -boardingTest -bladeTest -crewCutTest -patrolBoard B6 -matchBoard`. After the plank lands, eight pairs trade cuts, then miss or check an attack. This stages the positions and orders. The ordinary strike resolvers determine damage. The test writes `PG-Test-crew.csv` and logs grip, planted ankle and edge errors for the sixteen fighters. Use the recording and baseline options below. The loopback tests use the single gunner or blade fixture.
+
+For the automated comparison run `-solo -boardingTest -bladeTest -gunnerTest` from an empty results folder. The normal plank lands before the test positions the fighters. The existing strike test resolves the hit and miss. A cancelled wind-up, two different braking steps and a return to patrol follow. Add `-gunnerBaseline` to measure the existing playback. Use separate working directories for a loopback server and two clients with the same test flags and no `-solo`. Set `PG_TEST_REVISION` to the build revision for the CSV. For offscreen solo recording only, supply a local FFmpeg executable through `PG_TEST_FFMPEG` and add `-boardingClip`. The resulting silent review uses the gameplay camera.
+
 ## Assets
 
 The racks, chain links, grapples, footrests, board and handhold are original runtime geometry. The crew and weapons reuse the project's rigs, muskets and cutlasses. The player mesh stays readable so the game can extract the first-person arms from the same model and keep the sleeves and finger poses. Chain and plank effects were generated for Pirate Game with OpenAI Sound and converted to mono 24 kHz WAV. The [crew voices](deck-audio.md#crew-voices) include separate pirate and British victory cheers. These game assets follow the project's distribution terms.
+
+## Following below deck
+
+Hired boarders follow the captain down open companionways. Give the leading sailor room at the lip. Nearby defenders can interrupt the descent. The [Voyage playtest notes](voyage-animation.md) cover steering, clearance and combat checks.

@@ -686,8 +686,17 @@ namespace PirateGame.Gunnery
                     model.ShowWound(hand.Health.Bullet);
                     var target=new WatchPose { Feet=hand.Feet,Facing=hand.Facing,Reaction=hand.Reaction,Health=hand.Health,
                         Action=hand.Health.Disabled ? TaskAtSea.Stunned : hand.Action,ActionStart=hand.ActionStart,Take=(byte)hand.Take };
+                    // The split returns the watch to its posts one tick
+                    // before SailWatch resumes. Render the same in-flight
+                    // reload on that first frame, including late joins.
+                    if(!state.Boarded && hand.Rifle && target.Action==TaskAtSea.Ready &&
+                        hand.FiredAt>0 && sea.Time>=hand.FiredAt && sea.Time-hand.FiredAt<hand.ReloadSeconds)
+                    {
+                        target.Action=TaskAtSea.LoadMusket;
+                        target.ActionStart=hand.FiredAt;
+                    }
                     var loading=hand.Gun>=0 && target.Action==TaskAtSea.Gun
-                        ? session.Range.Loading(session.Enemy,hand.Gun) : default;
+                        ? session.Range.Loading(session.Enemy,hand.Gun,session.DisplayGun(hand.Gun,true)) : default;
                     float dt=session.InMenu && session.IsSolo ? 0 : Time.deltaTime;
                     // A generous margin includes weapons, leaning sailors and
                     // the camera's next step. Keep nearby shadows moving too.
@@ -700,9 +709,24 @@ namespace PirateGame.Gunnery
                     bool offscreen=offset.sqrMagnitude>8*8 && deckView.StillOutside(model);
                     if(offscreen) poseHz=12;
                     else if(model.Wardrobe.Hidden) poseHz=0; // First frame back in sight.
-                    if(model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,hand.InHand(state.Boarded),
+                    // A watchman's blade also defines his neighbour's
+                    // clearance. Resolve the whole boarding file on one
+                    // clock, even when just outside the camera frustum.
+                    if(state.Boarded && session.ActionAboard.Bridged && VoyageMotion.Available)
+                    {
+                        poseHz=0;
+                        offscreen=false;
+                    }
+                    bool gunner=hand.Role==PatrolRange.WatchRole.Gunner;
+                    long before=gunner && (session.crowdTest || session.gunnerTest && i==0 && j==2)
+                        ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                    var weapon=hand.InHand(state.Boarded);
+                    model.HomeDeck=session;
+                    if(!(gunner && !session.GunnerBaseline && model.TryCutlass(target,weapon,hand.BladeSpace,session.SailingSnapshot.Seconds,dt,returning)) &&
+                        model.Follow(target,sea.Time,dt,loading,returning,session.Range,i,weapon,
                         hand.FiredAt,hand.Elevation,hand.BladeSpace*.01f,session.Melee.Reactions,poseHz,offscreen))
                         model.Wardrobe.Resolve();
+                    if(before!=0) session.GunnerTicks+=System.Diagnostics.Stopwatch.GetTimestamp()-before;
                     if(returning)model.Wardrobe.DressNow();
                     var held=model.GunDrawn ? model.DeckGun : null;
                     if(hand.FiredAt>0 && held && !returning && sea.Time-hand.FiredAt<.5f)
@@ -995,19 +1019,20 @@ namespace PirateGame.Gunnery
                     enemy.traverse=incoming.Traverse;
                     enemy.elevation=incoming.Elevation;
                     bool staffed=session.Range.AtGun(i,session.Enemy);
+                    var shown=staffed ? session.DisplayGun(i,true) : incoming;
                     if(plan!=null)
                     {
                         var port=plan.guns[incoming.Turn%plan.guns.Length];
                         enemy.bed.SetLocalPositionAndRotation(port.at,
                             Quaternion.Euler(0,(port.bow ? 0 : port.side*90)+incoming.Traverse,0));
-                        var loading=GunLoading.Naval(port,incoming);
+                        var loading=GunLoading.Naval(port,shown);
                         Tools(enemy,brigs[2*PatrolBattery.Tier(i)+1].ship,loading,staffed);
                         enemy.carriage.localPosition=Vector3.back*loading.Recoil;
                     }
                     else
                     {
                         enemy.bed.localPosition=PatrolBattery.Pivot(i);
-                        AnimateMount(enemy,PatrolBattery.Facing(i),incoming,GunCycle.Reload,reach,staffed,true);
+                        AnimateMount(enemy,PatrolBattery.Facing(i),shown,GunCycle.Reload,reach,staffed,true);
                     }
                 }
                 DrawShot(enemy,incoming,GunCycle.Reload,reach,i,true);
@@ -1225,7 +1250,8 @@ namespace PirateGame.Gunnery
                 gun.barrel.localScale=BoreScale(scale);
             }
             bool hire=state.Owner>=CrewWatch.Id(session.Hands.Limit-1);
-            AnimateMount(gun,index,state,battery.ReloadTime,battery.Length(index),hire,false);
+            var shown=hire ? session.DisplayGun(index,false) : state;
+            AnimateMount(gun,index,shown,battery.ReloadTime,battery.Length(index),hire,false);
         }
 
         void AnimateMount(Mount gun,int index,GunBattery.State state,float reload,float reach,bool staffed,bool british)

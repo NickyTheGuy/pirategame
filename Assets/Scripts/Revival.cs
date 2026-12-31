@@ -30,13 +30,19 @@ namespace PirateGame
             bool away=crossing.Away(feet);
             if(!away && deckWalk==null)
                 return DeckLayout.RoomToFall(feet,direction,fight,Battery.EmptyMask,Range.JackalHull.BrokenStores);
+            var here=away ? crossing.There(feet) : feet;
+            var along=away ? Vector3.ProjectOnPlane(crossing.Direction(direction),Vector3.up).normalized : direction;
             for(int i=1;i<=3;i++)
             {
-                var p=feet+direction*(i*.44f);
+                var local=here+along*(i*.44f);
+                var p=away ? crossing.Here(local) : local;
                 if(away)
                 {
-                    if(!crossing.Floor(p,out float y) || Mathf.Abs(feet.y-y)>.21f ||
-                        fight.Stores.Blocks(crossing.There(feet),crossing.There(p),fight.BrokenStores)) return false;
+                    // Evaluate the slope in the casualty's own deck frame.
+                    // Comparing both ends in home space can change the fall
+                    // direction mid-treatment as the prize rolls underneath.
+                    if(!crossing.Floor(p,out float y) || Mathf.Abs(p.y-y)>.21f ||
+                        fight.Stores.Blocks(here,local,fight.BrokenStores)) return false;
                 }
                 else if(!deckWalk.ClearOnLevel(p.x,p.z,feet.y,feet) ||
                     Mathf.Abs(deckWalk.Surface(p)-feet.y)>.12f) return false;
@@ -55,7 +61,14 @@ namespace PirateGame
                 Feet=feet;
                 var heading=Quaternion.Euler(0,yaw,0);
                 float fall=PirateModel.FallDirection(feet,heading,health.Travel,null,-1,deck);
-                Head=feet+heading*Quaternion.Euler(0,fall,0)*Vector3.forward*1.15f;
+                var facing=heading*Quaternion.Euler(0,fall,0)*Vector3.forward;
+                var floor=deck.crossing;
+                if(floor.Away(feet))
+                {
+                    var axis=Vector3.ProjectOnPlane(floor.Direction(facing),Vector3.up).normalized;
+                    Head=floor.Here(floor.There(feet)+axis*1.15f);
+                }
+                else Head=feet+facing*1.15f;
             }
 
             internal bool Nearby(Vector3 feet,float reach) =>
@@ -146,6 +159,7 @@ namespace PirateGame
                 if(target!=CrewWatch.Id(i) || p.Recruit==0 || !p.Health.Dead || !source.SpendRum(slot)) continue;
                 p.Health.Revive();
                 Watch.Rejoin(i);
+                Watch.Rising(i,.84f);
                 return;
             }
         }
@@ -174,6 +188,136 @@ namespace PirateGame
             }
         }
 
+        int attending=-1;
+        Vector3 doctorStep,cheek;
+        float roomUntil=-1,divertAfter;
+        bool roomAbroad;
+        void RoomForAid(int slot,bool away,Vector3 approach,Vector3 endpoint)
+        {
+            attending=slot;
+            roomAbroad=away;
+            roomUntil=AuthorityFrame.Time+.066f;
+            cheek=endpoint;
+            doctorStep=approach;
+        }
+
+        // After the surrender, leave space for the physician to reach
+        // a downed captain. Make a short visible step on the same deck,
+        // preserving the two-way collision checks and the porter's load.
+        internal bool MakeRoomForAid(int slot,float dt)
+        {
+            if(!solo || !fight.Bridged || fight.Recalling || roomUntil<AuthorityFrame.Time ||
+                slot==attending || !crew[LocalId].Health.Dead || gangways==null) return false;
+            // If a loaded porter is already on the same gangway, back
+            // up along the boards before stepping aside at the landing.
+            bool doctorCrossing=advance[attending]<1 && PathFor(attending)==PathFor(slot) && postOf[slot]>=0;
+            if(doctorCrossing && advance[slot]>0 && advance[slot]<1 && advance[slot]>advance[attending])
+            {
+                Cross(slot,dt,false);
+                return true;
+            }
+            if((roomAbroad ? advance[slot]<1 : advance[slot]>0) ||
+                !doctorCrossing && cargo.Load(CrewWatch.Id(slot))!=null) return false;
+            ref var p=ref Watch.Poses[slot];
+            var here=roomAbroad ? crossing.There(p.Feet) : p.Feet;
+            // A clustered pair on successive steps still share shoulder
+            // space. Compare the same standing height as the stride sweep.
+            if(Mathf.Abs(here.y-doctorStep.y)>(roomAbroad ? CharacterBody.Height : .48f)) return false;
+            // Give way perpendicular to the approach. Two opposed pushes
+            // would cancel on the very sailor standing between the pair.
+            var lane=Vector3.ClampMagnitude(cheek-doctorStep,1.48f);
+            var along=Mathf.Clamp01(Vector3.Dot(here-doctorStep,lane)/Mathf.Max(.0001f,lane.sqrMagnitude));
+            var gap=here-(doctorStep+lane*along);
+            var face=here-cheek;
+            var away=face.sqrMagnitude<gap.sqrMagnitude ? face : gap;
+            away.y=0;
+            if(away.sqrMagnitude>1.44f*1.44f) return false;
+            if(away.sqrMagnitude<.001f) away=lane.sqrMagnitude>.02f ? Vector3.Cross(lane,Vector3.up) : Vector3.right;
+            var step=away.normalized*(dt*(away.sqrMagnitude>1.08f ? 1.27f : 2.34f));
+            for(int n=0;n<=8;n++)
+            {
+                var at=here+Quaternion.Euler(0,(n%2==0 ? -1 : 1)*((n+1)/2)*21,0)*step;
+                var to=at;
+                if(roomAbroad)
+                {
+                    if(!fight.OpenDeck(at) || fight.Plan!=null && fight.Plan.CrossesCompanionway(here,at)) continue;
+                    PrizeFooting(ref at);
+                    if(Mathf.Abs(at.y-here.y)>.063f) continue;
+                    to=crossing.Here(at);
+                    if(Blocked(CrewWatch.Id(slot),p.Feet,to)) continue;
+                }
+                else if(!ClearLandingStep(CrewWatch.Id(slot),here,to) &&
+                    (deckWalk==null || Blocked(CrewWatch.Id(slot),here,to) ||
+                     !deckWalk.ClearOnLevel(to.x,to.z,here.y,here,leaveGun:true))) continue;
+                p.Action=TaskAtSea.Walk;
+                p.Facing=Bearing(to-p.Feet);
+                p.Feet=to;
+                return true;
+            }
+            p.Action=TaskAtSea.Ready;
+            return true;
+        }
+
+        // At the rail, the bridge query can report the end of a plank or
+        // its steps above the crew. A physician already on the prize needs
+        // the walkable floor at the patient's level, in that ship's frame.
+        readonly struct Bedside : IDeckPassage
+        {
+            readonly DeckSession deck;
+            readonly ulong id;
+
+            internal Bedside(DeckSession deck,int slot)
+            {
+                this.deck=deck;
+                id=CrewWatch.Id(slot);
+            }
+
+            public bool Clear(Vector3 from,Vector3 to,bool detour)
+            {
+                ref readonly var bridge=ref deck.crossing;
+                var a=bridge.There(from);
+                var b=bridge.There(to);
+                var fight=deck.fight;
+                return fight.Plan.Floor(b,out float floor,broken:fight.BrokenStores) &&
+                    Mathf.Abs(floor-a.y)<.08f && !fight.Plan.CrossesCompanionway(a,b) &&
+                    !fight.Stores.Blocks(a,b,fight.BrokenStores) && !deck.Blocked(id,from,to);
+            }
+        }
+
+        // Pick a place beside the head instead of walking over the
+        // casualty to an occupied point halfway down the body.
+        Vector3 KneelingPlace(int slot,Vector3 from,in Casualty patient,bool abroad)
+        {
+            var head=abroad ? crossing.There(patient.Head) : patient.Head;
+            var axis=(head-(abroad ? crossing.There(patient.Feet) : patient.Feet)).normalized;
+            var here=abroad ? crossing.There(from) : from;
+            var place=head-axis*.36f;
+            float best=float.MaxValue;
+            for(int n=0;n<12;n++)
+            {
+                var direction=Quaternion.Euler(0,n*30-90,0)*axis;
+                var test=head+direction*.57f;
+                if(abroad)
+                {
+                    if(!fight.OpenDeck(test)) continue;
+                    PrizeFooting(ref test);
+                    // A sailor can fall on the raised lip of a gangway.
+                    // Prefer a level stance below it to climbing on the body.
+                    if(Mathf.Abs(test.y-head.y)>.55f) continue;
+                }
+                else if(!deckWalk.ClearOnLevel(test.x,test.z,head.y,head) ||
+                    Mathf.Abs(deckWalk.Surface(test)-head.y)>.12f) continue;
+                float beside=Mathf.Abs(Vector3.Dot(direction,axis));
+                float cost=(test-here).magnitude+.32f*beside;
+                var point=abroad ? crossing.Here(test) : test;
+                if(Blocked(CrewWatch.Id(slot),point,point)) cost+=3;
+                if(cost>=best) continue;
+                best=cost;
+                place=test;
+            }
+            return abroad ? crossing.Here(place) : place;
+        }
+
         // Fleet physicians join the rush. A fallen captain takes priority
         // over combat and looting. Use the normal five-second treatment and
         // spend a real bottle only when it completes.
@@ -193,23 +337,53 @@ namespace PirateGame
             bool abroad=crossing.Away(patient.Feet);
             if(abroad && advance[i]<1 && !patient.Nearby(p.Feet,1.05f))
             {
+                if(fight.Stage==Boarding.Phase.Victory && gangways!=null)
+                {
+                    // Clear both ends of the selected bridge before the
+                    // doctor steps onto it, including the home queue.
+                    if(advance[i]<.35f)
+                    {
+                        var ramp=gangways.Paths[PathFor(i)].Base(fight.Side)+Vector3.forward*LaneOffset(i);
+                        RoomForAid(i,false,p.Feet,ramp);
+                    }
+                    else
+                    {
+                        var end=crossing.There(Landing(i));
+                        var from=crossing.There(crossing.Far(PathFor(i)));
+                        end+=Vector3.ProjectOnPlane(from-end,Vector3.up).normalized*.49f;
+                        RoomForAid(i,true,end,crossing.There(patient.Head));
+                    }
+                }
                 Cross(i,dt,true);
                 return true;
+            }
+            if(fight.Stage==Boarding.Phase.Victory && passage!=null &&
+                (abroad ? advance[i]>=1 : advance[i]==0))
+            {
+                RoomForAid(i,abroad,abroad ? crossing.There(p.Feet) : p.Feet,
+                    abroad ? crossing.There(patient.Head) : patient.Head);
+                if(p.Aid.Seconds<=0) doctorStep=Vector3.MoveTowards(doctorStep,cheek,.42f);
             }
             if(p.Aid.Target!=LocalId)
             {
                 passage?.EndRescue(i);
+                divertAfter=0;
                 p.Aid=new Treatment { Target=LocalId };
                 cuts[i]=default;
                 swords[i]=default;
                 Watch.LeaveStation(i);
             }
-            // Start well inside reach. The patient's head and the deck
-            // can move slightly relative to one another in the swell.
-            if(patient.Nearby(p.Feet,p.Aid.Seconds>0 ? 1.05f : .78f))
+            // The keyed kneel places the cheek .82 m from the supporting
+            // toe. Use the same .18 m of travel as a kneeler placing the
+            // forward knee beside a cheek on the near side of a rail.
+            if(patient.Nearby(p.Feet,p.Aid.Seconds>0 ? 1.05f : 1f))
             {
                 p.Facing=Bearing(patient.Head-p.Feet);
-                if(captain.Health.FallenFor>=1.5f) Treat(ref p.Aid,LocalId,Chest,bottle,dt);
+                if(captain.Health.FallenFor>=1.5f)
+                {
+                    Treat(ref p.Aid,LocalId,Chest,bottle,dt);
+                    if(p.Aid.Target==0) Watch.Rising(i,.37f);
+                }
                 return true;
             }
             p.Aid.Seconds=0;
@@ -222,12 +396,61 @@ namespace PirateGame
                     else WalkTo(i,Landing(i),dt,true);
                 }
                 else if(advance[i]>0) Cross(i,-dt,true);
+                else if(deckWalk!=null && (p.Feet-patient.Head).sqrMagnitude<4.84f &&
+                    Mathf.Abs(p.Feet.y-patient.Head.y)<.16f)
+                {
+                    var next=KneelingPlace(i,p.Feet,patient,false);
+                    var proposed=StepPast(CrewWatch.Id(i),p.Feet,next,dt*3.35f);
+                    if(proposed!=p.Feet && ClearLandingStep(CrewWatch.Id(i),p.Feet,proposed))
+                    {
+                        p.Action=TaskAtSea.Walk;
+                        p.Facing=Bearing(proposed-p.Feet);
+                        p.Feet=proposed;
+                    }
+                    else Watch.Travel(i,next,dt);
+                }
                 else Watch.Travel(i,shoulder,dt);
             }
-            else if(passage!=null && (p.Feet-patient.Feet).sqrMagnitude>1.6f)
+            else if(passage!=null)
             {
-                var step=passage.RescueStep(i,crossing.There(p.Feet),crossing.There(patient.Feet),dt*3.35f);
+                var here=crossing.There(p.Feet);
+                var face=crossing.There(patient.Head);
+                if((here-face).sqrMagnitude<4.84f && Mathf.Abs(here.y-face.y)<.56f)
+                {
+                    var goal=KneelingPlace(i,p.Feet,patient,true);
+                    if(fight.Stage==Boarding.Phase.Victory && fight.Plan!=null && advance[i]>=1)
+                    {
+                        var stride=new Bedside(this,i);
+                        var next=hirePaths[i].Step(stride,p.Feet,goal,dt*3.35f*DeckLayout.SprintFactor);
+                        if(next!=p.Feet && stride.Clear(p.Feet,next,false))
+                        {
+                            p.Action=TaskAtSea.Walk;
+                            p.Facing=Bearing(next-p.Feet);
+                            p.Feet=next;
+                        }
+                        else p.Action=TaskAtSea.Ready;
+                    }
+                    else WalkTo(i,goal,dt,true);
+                    var at=crossing.There(p.Feet);
+                    PrizeFooting(ref at);
+                    p.Feet=crossing.Here(at);
+                    return true;
+                }
+                var step=passage.RescueStep(i,here,crossing.There(patient.Feet),dt*3.35f);
                 var destination=crossing.Here(step);
+                if(Blocked(CrewWatch.Id(i),p.Feet,destination))
+                {
+                    if(fight.Stage==Boarding.Phase.Victory)
+                        doctorStep=here+(step-here).normalized*.46f;
+                    if(AuthorityFrame.Time>=divertAfter)
+                    {
+                        divertAfter=AuthorityFrame.Time+.31f;
+                        bool Clear(Vector3 a,Vector3 b) => !fight.Stores.Blocks(a,b,fight.BrokenStores) &&
+                            !Blocked(CrewWatch.Id(i),crossing.Here(a),crossing.Here(b));
+                        passage.DivertRescue(i,here,face,Clear);
+                    }
+                    return true;
+                }
                 p.Facing=Bearing(destination-p.Feet);
                 p.Feet=destination;
                 p.Action=TaskAtSea.Walk;
@@ -260,11 +483,13 @@ namespace PirateGame
             }
             if(down.Id==0) return false;
 
-            if(down.Nearby(p.Feet,1.05f))
+            // Kneel within reach of the cheek, allowing some relative deck
+            // motion once the bottle is out. The treatment clock is unchanged.
+            if(down.Nearby(p.Feet,p.Aid.Seconds>0 ? 1.05f : .78f))
             {
                 p.Facing=Bearing(down.Head-p.Feet);
                 Treat(ref p.Aid,down.Id,Chest,bottle,dt);
-                if(p.Aid.Target==0) Watch.Rejoin(i);
+                if(p.Aid.Target==0) { Watch.Rising(i,.37f); Watch.Rejoin(i); }
                 return true;
             }
             p.Aid.Seconds=0;
