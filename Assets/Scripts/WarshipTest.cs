@@ -222,7 +222,8 @@ namespace PirateGame
         }
 
         // Sweep real fitted planking close to the travelling wave. Follow
-        // the same short line again without crossing the next inner frame.
+        // the same short line again. A fitting can sit directly behind a
+        // board, so also find a lane with open space behind the timber.
         Vector3 CheckCriticalTimber(int slot)
         {
             float time=AuthorityFrame.Time;
@@ -247,9 +248,20 @@ namespace PirateGame
                 Range.Apply(hit,power);
                 Verify(hull.Cuts.Count==before+1 && hull.Cuts[before].Critical &&
                     hull.Cuts[before].Open,"fitted critical breach "+ship.Plan.key);
-                Verify(Range.ClearDeckShot(slot,from,Vector3.left,.50f) &&
-                    !Range.Sweep(World(from),World(from)+inward*.50f,time,time,out _),
-                    "ray and ball through critical opening "+ship.Plan.key);
+                bool clear=Range.ClearDeckShot(slot,from,Vector3.left,.50f);
+                bool stopped=Range.Sweep(World(from),World(from)+inward*.50f,time,time,out var next);
+                if(!clear || stopped)
+                {
+                    // A ball has a wider path than a ray. Both must get past
+                    // the original face, even if only the ball clips a fitting.
+                    Verify(clear || Range.SparSurface(slot,from,Vector3.left,out var fitting) &&
+                        fitting.point.x<p.x,"ray stopped at broken timber "+ship.Plan.key);
+                    Verify(!stopped || next.Index==slot && next.Kind==GunCycle.Impact.Spar &&
+                        next.Mark.Point.x<p.x,"ball stopped at broken timber "+ship.Plan.key);
+                    Debug.Log($"PG-Test fitting behind critical timber {ship.Plan.key} at {p:F3}");
+                    j+=2; // sample a fresh plank beyond this opening
+                    continue;
+                }
                 Debug.Log($"PG-Test critical timber {ship.Plan.key} at {p:F3}, wave {hit.AboveSea:F3}, power {power:F3}");
                 return p;
             }
