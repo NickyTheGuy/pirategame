@@ -28,6 +28,7 @@ namespace PirateGame
             {
                 mate.Bag.Issue(2);
                 mate.Outfit=mate.Bag.Outfit;
+                if(filmReverse) me.Pose.Feet=start+new Vector3(1.33f,0,1.49f);
             }
             FilmLook(start+Vector3.up);
             void Request(FirearmAction action,int slot,bool sight=false)
@@ -197,7 +198,7 @@ namespace PirateGame
                 float turn=Fade(114,606,frame);
                 from=feet+new Vector3(1.61f-1.18f*turn,1.52f+.18f*high,1.72f+.59f*turn);
                 at=feet+new Vector3(0,1.22f+.18f*high,.32f);
-                fov=48+3*high;
+                fov=54+3*high;
             }
             else if(shot=="PortPistol" || shot=="PortRifle")
             {

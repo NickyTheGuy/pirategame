@@ -42,13 +42,49 @@ namespace PirateGame.Shipwright
             {
                 body.BakeMesh(output,false);
                 var baked=output.vertices;
+                // The FBX has a 100x import transform. BakeMesh's output can already
+                // include part of that scale. Measure its units against the same
+                // shaped ring in world space instead of applying the import twice.
+                var delta=new Vector3[native.Length];
+                for(int k=0;k<mesh.blendShapeCount;k++)
+                {
+                    float amount=body.GetBlendShapeWeight(k);
+                    if(amount==0) continue;
+                    // The 02U body uses single-frame identity and fit shapes.
+                    mesh.GetBlendShapeFrameVertices(k,0,delta,null,null);
+                    float factor=amount/mesh.GetBlendShapeFrameWeight(k,0);
+                    foreach(int i in ring) native[i]+=factor*delta[i];
+                }
+                var skin=mesh.boneWeights;
+                var world=new Vector3[ring.Count];
                 var mean=Vector3.zero;
-                foreach(int i in ring) mean+=baked[i];
+                var pivot=Vector3.zero;
+                for(int k=0;k<ring.Count;k++)
+                {
+                    int i=ring[k];
+                    var w=skin[i];
+                    Vector3 At(int j) => bones[j].TransformPoint(bind[j].MultiplyPoint3x4(native[i]))-bones[b].position;
+                    world[k]=w.weight0*At(w.boneIndex0);
+                    if(w.weight1>0) world[k]+=w.weight1*At(w.boneIndex1);
+                    if(w.weight2>0) world[k]+=w.weight2*At(w.boneIndex2);
+                    if(w.weight3>0) world[k]+=w.weight3*At(w.boneIndex3);
+                    pivot+=world[k];
+                    mean+=baked[i];
+                }
                 mean/=ring.Count;
+                pivot/=ring.Count;
+                float worldSize=0,bakedSize=0;
+                for(int k=0;k<ring.Count;k++)
+                {
+                    worldSize+=(world[k]-pivot).sqrMagnitude;
+                    bakedSize+=(baked[ring[k]]-mean).sqrMagnitude;
+                }
+                if(bakedSize<=0) return -1;
+                float mm=1000*Mathf.Sqrt(worldSize/bakedSize);
                 double xx=0,yy=0,zz=0,xy=0,xz=0,yz=0;
                 foreach(int i in ring)
                 {
-                    var v=body.transform.TransformVector(baked[i]-mean)*1000;
+                    var v=(baked[i]-mean)*mm;
                     xx+=v.x*v.x; yy+=v.y*v.y; zz+=v.z*v.z;
                     xy+=v.x*v.y; xz+=v.x*v.z; yz+=v.y*v.z;
                 }

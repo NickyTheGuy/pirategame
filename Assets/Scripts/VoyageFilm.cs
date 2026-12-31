@@ -112,6 +112,7 @@ namespace PirateGame
                         if(f>=0) input(f);
                         yield return end;
                         if(f<0) continue;
+                        if(n==0) Debug.Log($"PG-Test film origin {Time.frameCount}");
                         var p=me.Pose.Feet;
                         var w=me.Weapon;
                         crew.TryGetValue(2,out var mate);
@@ -253,6 +254,9 @@ namespace PirateGame
                 or "Locker" or "Bay" or "Rings" or "Cradle" or "Caulk" or "Roll";
             bool board=shot is "Hooks" or "Skirmish" or "Volley" or "Finish" or "Lead" or "Rally" or "Quarterdeck" or "Passage" or "Axe" or "Hatch"
                 or "Return" or "Footing" || shot=="Delivery" && filmFocus>=0;
+            // For the reverse longarm film leave the captain's live camera
+            // and own first-person rig exactly as the gameplay renderer set them.
+            if(shot=="Longarm" && filmReverse && MusketTake.Get("Idle")!=null) partner=false;
             if(!partner && !work && !board)
             {
                 space.Screen(frame,eyes,false);
