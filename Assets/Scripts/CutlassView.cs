@@ -182,6 +182,11 @@ namespace PirateGame
             roll=Mathf.Lerp(roll,44,brace);
             roll=Mathf.Lerp(roll,71,lift);
 
+            WindHilt(roll);
+        }
+
+        void WindHilt(float roll)
+        {
             var start=edgeBase.localPosition;
             var edge=(edgeTip.localPosition-start).normalized;
             var direction=root.localRotation*edge;
@@ -193,13 +198,54 @@ namespace PirateGame
             root.localRotation=orientation;
         }
 
-        internal void DuelSword(Duel.Blade blade,bool moving,bool guarded)
+        // Duel guard is an instantaneous rules change. In the close view
+        // give the hand a short lead-in, yielding immediately to a block
+        // or live edge. Keep the turn in eye space during a sidestep.
+        int duelRound;
+        Duel.Action duelPhase;
+        Pose duelFrom;
+        float duelStart,duelSpan;
+
+        internal void DuelSword(Duel.Blade blade,in Duel.Fighter f,int round)
         {
             if(shown!=Item.Cutlass) Swap(Item.Cutlass);
             if(!Visible) root.gameObject.SetActive(true);
-            sweeping=moving;
+            bool guarded=f.Phase==Duel.Action.Guard;
+            sweeping=f.Live;
+            if(firstPerson && (round!=duelRound || f.Phase!=duelPhase))
+            {
+                duelFrom=new Pose(root.localPosition,root.localRotation);
+                duelStart=Time.time-Time.deltaTime;
+                duelSpan=f.Phase switch {
+                    Duel.Action.Strike => Mathf.Min(f.Active,.132f),
+                    Duel.Action.Recover => duelPhase==Duel.Action.Guard ? f.Duration : 0,
+                    Duel.Action.Guard => .116f,
+                    Duel.Action.Flinch or Duel.Action.Broken => .124f,
+                    _ => .141f
+                };
+                if(round!=duelRound) duelSpan=0;
+                duelPhase=f.Phase;
+                duelRound=round;
+            }
             root.SetPositionAndRotation(blade.Grip,blade.Turn);
-            FitSwordArm(1,root.localPosition.x<0,moving ? 1 : 0,guarded ? 1 : 0,.5f,.055f);
+            if(firstPerson)
+            {
+                // Turn the knuckles over the cross-body guard. Following
+                // the original roll puts the elbow beyond the sword hand.
+                if(guarded) WindHilt(-72);
+                if(f.Live || guarded && f.Used) duelSpan=0;
+                float t=Time.time-duelStart;
+                if(t<duelSpan)
+                {
+                    // The moving wind-up already eases into the strike.
+                    // Take up the initial distance early, before contact.
+                    float u=t/duelSpan;
+                    float mix=f.Phase==Duel.Action.Strike ? u*(2-u) : Mathf.SmoothStep(0,1,u);
+                    root.localPosition=Vector3.Lerp(duelFrom.position,root.localPosition,mix);
+                    root.localRotation=Quaternion.Slerp(duelFrom.rotation,root.localRotation,mix);
+                }
+            }
+            FitSwordArm(1,root.localPosition.x<0,f.Live ? 1 : 0,guarded ? 1 : 0,.5f,.055f);
         }
 
         void FitSwordArm(float width,bool backhand,float active,float brace,float sweep,float tuck=0,

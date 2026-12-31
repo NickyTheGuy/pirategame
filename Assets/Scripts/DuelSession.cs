@@ -351,7 +351,7 @@ namespace PirateGame
             else
             {
                 captain.Display??=new FirearmView(eyes,AtSword ? null : captain.Figure,transform);
-                captain.Display.DuelSword(CombatMotion.DisplayBlade(a,Melee.Hitstop,reactionA),a.Live,a.Phase==Duel.Action.Guard);
+                captain.Display.DuelSword(CombatMotion.DisplayBlade(a,Melee.Hitstop,reactionA),a,state.Round);
                 if(Melee.Trails && !InMenu) captain.Display.TraceEdge(steel);
             }
             regular??=new PirateModel(PirateModel.British(PatrolRange.WatchRole.Gunner),transform);
