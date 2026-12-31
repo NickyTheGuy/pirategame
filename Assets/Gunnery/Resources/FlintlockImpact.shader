@@ -9,7 +9,9 @@ Shader "PirateGame/FlintlockImpact"
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-40" "RenderType"="Transparent" }
         Pass
         {
-            Cull Front ZWrite Off ZTest Always Blend SrcAlpha OneMinusSrcAlpha
+            // Test the near side of the volume against the live depth buffer.
+            // First-person weapons write depth even when absent from the prepass.
+            Cull Back ZWrite Off ZTest LEqual Blend SrcAlpha OneMinusSrcAlpha
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
@@ -18,7 +20,17 @@ Shader "PirateGame/FlintlockImpact"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Strike;
             CBUFFER_END
-            float4 Vert(float3 p:POSITION):SV_POSITION { return TransformObjectToHClip(p); }
+            struct Varyings { float4 pixel:SV_POSITION; float3 point:TEXCOORD0; };
+            Varyings Vert(float3 p:POSITION)
+            {
+                Varyings o;
+                // Deck stores and rigged canvas can be missing from the depth
+                // prepass. Their collision faces use the actual model vertices.
+                if(_Strike.w<0)p.z=.035;
+                o.point=p;
+                o.pixel=TransformObjectToHClip(p);
+                return o;
+            }
 
             float hash(float2 p)
             {
@@ -27,17 +39,17 @@ Shader "PirateGame/FlintlockImpact"
                 return frac((q.x+q.y)*q.z);
             }
 
-            half4 Frag(float4 pixel:SV_POSITION):SV_Target
+            half4 Frag(Varyings input):SV_Target
             {
                 // Project only onto visible geometry inside the small volume.
                 // The edge follows rails, plank seams and rounded spars.
-                float2 uv=GetNormalizedScreenSpaceUV(pixel.xy);
+                float2 uv=GetNormalizedScreenSpaceUV(input.pixel.xy);
                 float depth=SampleSceneDepth(uv);
                 #if !UNITY_REVERSED_Z
                     depth=lerp(UNITY_NEAR_CLIP_VALUE,1,depth);
                 #endif
                 float3 world=ComputeWorldSpacePosition(uv,depth,UNITY_MATRIX_I_VP);
-                float3 local=TransformWorldToObject(world);
+                float3 local=_Strike.w<0 ? input.point : TransformWorldToObject(world);
                 float3 centre=TransformObjectToWorld(float3(0,0,0));
                 float3 normal=TransformObjectToWorldDir(float3(0,0,1));
                 float3 eye=GetCameraPositionWS()-centre;

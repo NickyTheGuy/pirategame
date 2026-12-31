@@ -65,7 +65,7 @@ namespace PirateGame
                 if(j==1)
                 {
                     command.Yaw=21;
-                    pitch=54;
+                    pitch=62;
                     yield return new WaitForSeconds(1.5f);
                     yield return new WaitForEndOfFrame();
                 }
