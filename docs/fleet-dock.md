@@ -14,6 +14,8 @@ Open B on foot, choose **Ships**, then choose a different hull. The menu closes 
 
 ## Deck timbers and captain’s cabins
 
+The [museum references and fitting notes](deck-timbers.md) explain the construction, window spacing and decoration.
+
 The director chose open, furnished rooms from T3 across all three fleets, with richer fittings at higher tiers. Small hulls keep their profile. On Needlefish and Red Scorpion, take the stairs down and head aft past the mast. On the larger pirate ships walk under the quarterdeck toward the stern. Look up at the paired posts, curved knees and rails. Climb the stairs or face the inside edge and press Space to vault. Widow’s Crown has a second flight up to the helm.
 
 For the other fleets use `-solo -patrolBoard B3 -matchBoard` or substitute B4–B9 or S3–S9. Grapple with G. After victory on B3, go below, pass either end of the prize rack and take the short stern stairs through the folded doors. On S3 the steps lead into the cabin. Recall the party with G after looking around. Use matching builds for shared voyages.
