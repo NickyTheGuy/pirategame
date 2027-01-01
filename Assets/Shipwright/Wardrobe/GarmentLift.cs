@@ -265,7 +265,19 @@ namespace PG.CrewBases1710
             float hem=Mathf.InverseLerp(.18f,-.25f,Mathf.Max(left.Down,right.Down))
                 *Mathf.InverseLerp(.19f,.64f,Mathf.Max(left.Front,right.Front))
                 *Mathf.InverseLerp(.88f,.47f,Mathf.Min(left.Front,right.Front));
-            Set(4,100f*hem*hem*(3-2*hem));
+            // The wrap lifts from both sides in a crouch. Keep its lower
+            // edge over the waistband even when the knees fan apart.
+            // Combine the two fitted lifts so a single step stays free.
+            float lift=BandLift(values,0)*BandLift(values,1);
+            float overlap=Mathf.SmoothStep(0f,.62f,Mathf.InverseLerp(.05f,.625f,lift));
+            Set(4,100f*Mathf.Lerp(overlap,1f,hem*hem*(3-2*hem)));
+        }
+        static float BandLift(float[,] values,int side)
+        {
+            // Channel weights are percentages at 26, 48, 66, 85, 95 and
+            // 106 degrees. The wrap reaches full height at the fifth stop.
+            return .01f*(.26f*values[side,1]+.52f*values[side,2]+.75f*values[side,3]+
+                .95f*values[side,4]+values[side,5]+values[side,6]);
         }
         void Set(int channel,float value)
         {

@@ -136,7 +136,14 @@ namespace PG.CrewBases1710
                     }
                 }
                 for(int i=0;i<count;i++)
+                {
                     force[i]=Vector3.ClampMagnitude(inverse[i].MultiplyVector(trial[i]-basePose[i]),50)*(amount[i]/Unit);
+                    // Carry the front rise under the sash when both thighs
+                    // lift. Fade into the side seams and leave the cap fixed.
+                    var p=source[used[i]]*Unit;
+                    float rise=Ease(834,1014,p.z)*Ease(1125,1030,p.z)*Ease(-12,-111,p.y)*Ease(152,75,Mathf.Abs(p.x));
+                    force[i]+=new Vector3(0,-12,42)*(rise/Unit);
+                }
                 for(int i=0;i<map.Length;i++)
                     delta[i]=map[i]>=0 ? force[map[i]] : Vector3.zero;
                 mesh.AddBlendShapeFrame(shape,100,delta,null,null);

@@ -179,7 +179,13 @@ namespace PirateGame.Shipwright
             mesh.vertices=pos;mesh.uv=uv;mesh.normals=normal;mesh.tangents=tangent;
             mesh.triangles=index;
             mesh.AddBlendShapeFrame("FemaleFit",strength,fit,dn,dt);
-            if(!coal)PG.CrewBases1710.TrouserFold.Add(mesh,seat,index,weights);
+            if(!coal && blend.Length==18)
+            {
+                PG.CrewBases1710.TrouserFold.Add(mesh,seat,index,weights);
+                // Keep the relaxed seat as the target for the two folds.
+                // Ease the weight transitions separately in the aft panels.
+                EaseBack(seat,weights,blend);
+            }
 
             // Interpolate the two triangles of the same grid cell, using
             // the diagonal along which we joined the leather above.
@@ -265,6 +271,47 @@ namespace PirateGame.Shipwright
                 int id=map[i];
                 if(id<0 || amount[id]<=0 || total[id]<=0)continue;
                 Array.Copy(skin,id*width,blend,0,width);
+                weights[i]=Strongest(blend);
+            }
+        }
+
+        // Striped-Slops only. The rolled hem and the back of the thigh
+        // meet on a deep lunge. Spread that bend across the three knee
+        // helpers instead of crushing one band of cloth between them.
+        static void EaseBack(Vector3[] pos,BoneWeight[] weights,float[] blend)
+        {
+            float Ease(float a,float b,float v)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,v));
+            for(int i=0;i<pos.Length;i++)
+            {
+                var p=pos[i]*Millimetres;
+                if(p.y<=8)continue;
+                float knee=Ease(462,528,p.z)*Ease(661,599,p.z)*Ease(8,67,p.y);
+                float seat=.5f*Ease(888,984,p.z)*Ease(1108,1048,p.z)*Ease(13,75,p.y);
+                if(knee+seat<=0)continue;
+                Array.Clear(blend,0,blend.Length);
+                var w=weights[i];
+                blend[w.boneIndex0]+=w.weight0;blend[w.boneIndex1]+=w.weight1;
+                blend[w.boneIndex2]+=w.weight2;blend[w.boneIndex3]+=w.weight3;
+                if(knee>0)
+                {
+                    // Palette order per leg is thigh, shin, then 1/4, 1/2 and 3/4.
+                    int thigh=p.x<0 ? 2 : 7;
+                    float turn=4*Mathf.InverseLerp(730,397,p.z);
+                    int j=Mathf.Min((int)turn,3);
+                    for(int k=0;k<blend.Length;k++)blend[k]*=1-knee;
+                    blend[thigh+(j==0 ? 0 : j+1)]+=knee*(1-(turn-j));
+                    blend[thigh+(j==3 ? 1 : j+2)]+=knee*(turn-j);
+                }
+                else
+                {
+                    // Let the top two striped rows share the pull on the
+                    // pelvis instead of stretching at the waistband seam.
+                    if(blend[0]>.99999f)continue;
+                    float pelvis=Mathf.Lerp(blend[0],Mathf.InverseLerp(984,1113,p.z),seat);
+                    float scale=(1-pelvis)/(1-blend[0]);
+                    for(int k=1;k<blend.Length;k++)blend[k]*=scale;
+                    blend[0]=pelvis;
+                }
                 weights[i]=Strongest(blend);
             }
         }
