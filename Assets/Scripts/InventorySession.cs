@@ -12,6 +12,8 @@ namespace PirateGame
         const string MoveMessage="cargo.move", BagMessage="cargo.contents";
         internal Inventory Chest { get; private set; } = Inventory.Ship(0);
         Inventory remoteBag;
+        int remoteSilver;
+        internal int Silver => solo ? (crew.TryGetValue(LocalId,out var me) ? me.Purse.Balance : 0) : remoteSilver;
         internal Inventory Bag => solo ? (crew.TryGetValue(LocalId,out var me) ? me.Bag : null) : remoteBag;
         internal bool InventoryOpen { get; private set; }
         internal bool ManagingCrew { get; private set; }
@@ -24,6 +26,9 @@ namespace PirateGame
         internal SpyglassView Spyglass { get; private set; }
         internal bool UsingSpyglass => Spyglass?.Active==true;
         InventoryPanel inventoryPanel;
+        SilverReadout silverReadout;
+        internal bool ShowSilver => Playing && !MenuVisible && !Shipyard.IsOpen && !UsingSpyglass &&
+            !Surveying && !DuelMode && !RehearsingCombat && Bag!=null;
         PanelSettings inventorySettings;
         Light lantern;
         Bounds chestBounds;
@@ -64,12 +69,16 @@ namespace PirateGame
             doc.rootVisualElement.style.flexGrow=1;
             inventoryPanel=new InventoryPanel(this);
             doc.rootVisualElement.Add(inventoryPanel);
+            silverReadout=new SilverReadout();
+            doc.rootVisualElement.Add(silverReadout);
+            doc.rootVisualElement.RegisterCallback<GeometryChangedEvent>(e=>silverReadout.Fit(e.newRect));
         }
 
         void ResetInventory()
         {
             CloseInventory();
             remoteBag=null;
+            remoteSilver=0;
             Chest=Inventory.Ship(0);
             receivedChest=waitingMove=false;
             Spyglass?.Dispose();
@@ -78,6 +87,7 @@ namespace PirateGame
             if(lantern) lantern.enabled=false;
             showKeysUntil=0;
             inventoryPanel?.Hide();
+            silverReadout?.Show(false,0);
         }
 
         internal bool OpenInventory(bool ship,bool manage=false)
@@ -182,6 +192,7 @@ namespace PirateGame
                 Spyglass?.Move(held,Time.deltaTime,Bag?.Attire ?? 0);
             }
             else LowerSpyglass();
+            silverReadout.Show(ShowSilver,Silver);
             if(InventoryOpen) return;
             if(free && !Resuming && !UsingSpyglass && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
                 inventoryPanel.Quick(Mathf.RoundToInt(Mathf.Repeat(display.Heading+command.Yaw,360))%360);
@@ -295,7 +306,7 @@ namespace PirateGame
             {
                 var sailor=pair.Value;
                 int chest=InReachOfChest(sailor.Pose.Feet) ? Chest.Revision : -1;
-                if(sailor.SentBag!=sailor.Bag.Revision || sailor.SentChest!=chest)
+                if(sailor.SentBag!=sailor.Bag.Revision || sailor.SentChest!=chest || sailor.SentSilver!=sailor.Purse.Balance)
                     SendBag(pair.Key,sailor,0);
             }
         }
@@ -303,9 +314,10 @@ namespace PirateGame
         void SendBag(ulong id,Sailor sailor,byte reply)
         {
             bool near=InReachOfChest(sailor.Pose.Feet);
-            using var w=new FastBufferWriter(14+3*(Inventory.Personal+Chest.Capacity),Allocator.Temp);
+            using var w=new FastBufferWriter(18+3*(Inventory.Personal+Chest.Capacity),Allocator.Temp);
             w.WriteValueSafe(reply);
             w.WriteValueSafe(near);
+            w.WriteValueSafe(sailor.Purse.Balance);
             sailor.Bag.Write(w);
             if(near)
             {
@@ -314,14 +326,17 @@ namespace PirateGame
             }
             network.CustomMessagingManager.SendNamedMessage(BagMessage,id,w,NetworkDelivery.ReliableSequenced);
             sailor.SentBag=sailor.Bag.Revision;
+            sailor.SentSilver=sailor.Purse.Balance;
             sailor.SentChest=near ? Chest.Revision : -1;
         }
 
         void ReceiveBag(ulong sender,FastBufferReader reader)
         {
             if(solo || sender!=NetworkManager.ServerClientId) return;
+            int previousBag=remoteBag?.Revision ?? -1, previousChest=receivedChest ? Chest.Revision : -1;
             reader.ReadValueSafe(out byte reply);
             reader.ReadValueSafe(out receivedChest);
+            reader.ReadValueSafe(out remoteSilver);
             remoteBag ??= Inventory.Sailor();
             remoteBag.Read(reader);
             if(receivedChest)
@@ -337,7 +352,11 @@ namespace PirateGame
             }
             if(InHand==Item.Empty) Equipped=-1;
             if(ChestOpen && !receivedChest) CloseInventory();
-            inventoryPanel?.Reconcile(reply==2);
+            // A ship can sink while a sailor is dragging an item. A balance-only
+            // notification must not cancel that drag or change the selected cargo.
+            if(reply==0 && previousBag==remoteBag.Revision && previousChest==(receivedChest ? Chest.Revision : -1))
+                inventoryPanel?.Refresh();
+            else inventoryPanel?.Reconcile(reply==2);
         }
     }
 }

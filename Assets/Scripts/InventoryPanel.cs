@@ -16,6 +16,7 @@ namespace PirateGame
         readonly System.Collections.Generic.Dictionary<(Item kind,byte style),Texture2D> textures=new();
         readonly System.Collections.Generic.List<Image> pictures=new();
         readonly Image ghost=Picture();
+        readonly Image silver=Picture();
 
         static Image Picture()=>new() {pickingMode=PickingMode.Ignore,
             style={position=Position.Absolute}, scaleMode=ScaleMode.ScaleToFit};
@@ -85,6 +86,7 @@ namespace PirateGame
         Rect Figure => new(25,108,254,Height-222);
         int Count => deck.OpenCargo!=null ? Inventory.Clothing : NoHire ? 0 :
             Inventory.Personal+(deck.ChestOpen || deck.ManagingCrew ? Other.Capacity : 0);
+        int SilverX => (deck.ChestOpen ? SecondX : Width)-334;
         int DetailSlot => selected>=0 ? selected : hover;
         Inventory Owner(int id) => id<Inventory.Personal ? deck.Bag : Other;
         static int SlotId(int id) => id<Inventory.Personal ? id : id-Inventory.Personal;
@@ -103,6 +105,10 @@ namespace PirateGame
             RegisterCallback<DetachFromPanelEvent>(_=>{ preview.Release(); portrait.Release(); chart.ReleaseFont(); });
             Board.Add(displayGood);
             Board.Add(pirate);
+            silver.image=SilverReadout.Coin;
+            silver.style.top=19;
+            silver.style.width=silver.style.height=54;
+            Board.Add(silver);
             Board.RegisterCallback<PointerDownEvent>(e=>{
                 pointer=e.localPosition;
                 Down(Hit(pointer),e.button,e.shiftKey);
@@ -191,6 +197,8 @@ namespace PirateGame
             if(style.display.value==DisplayStyle.None || deck.Bag==null) return;
             if(deck.ChestOpen) lootPage=Mathf.Min(lootPage,LootPages-1);
             if(quick) Layout();
+            silver.style.display=quick ? DisplayStyle.None : DisplayStyle.Flex;
+            if(!quick) silver.style.left=SilverX;
             if(deck.OpenCargo!=null) SelectGood();
             if(!quick && deck.OpenCargo==null && !NoHire)
             {
@@ -490,6 +498,8 @@ namespace PirateGame
             c.Box(7,7,Width-14,80,Deep);
             c.Box(7,87,Width-14,1,0x917944);
             c.Text(32,46,33,deck.OpenCargo?.Title ?? (deck.ManagingCrew ? "Crew inventory" : "Your inventory"),Paper,false,false,true);
+            c.Text(SilverX+65,31,17,"Pieces of eight",Muted,true);
+            c.Text(SilverX+65,56,25,SilverReadout.Amount(deck.Silver),Paper,true);
             if(deck.ChestOpen)
             {
                 int x=SecondX;

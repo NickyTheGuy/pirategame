@@ -41,6 +41,8 @@ namespace PirateGame
         class Sailor
         {
             public readonly Inventory Bag = Inventory.Sailor();
+            public Purse Purse = new();
+            public int SentSilver = -1;
             public byte Outfit;
             public ulong Look;
             public ulong Attire => Look&WeaponKit.Clothes;
@@ -291,6 +293,7 @@ namespace PirateGame
 
         public void Leave()
         {
+            savePurses=null;
             ClearCompany();
             // Initialization also calls Leave. Only suppress station input
             // for the frame of a real panel close, never on an unopened voyage.
@@ -436,6 +439,7 @@ namespace PirateGame
             if (solo)
             {
                 crew[LocalId] = JoinDeck(LocalId);
+                OpenSoloPurse(crew[LocalId]);
                 // Restarts from Developer Options must not replay startup flags
                 // or recursively launch an automated test.
                 if (restart)
@@ -521,6 +525,7 @@ namespace PirateGame
             if (healthDrill) StartCoroutine(HealthTest());
             if (splinterDrill) StartCoroutine(SplinterTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
+            if (solo && HasFlag("-silverTest")) StartCoroutine(SilverTrial());
             if (solo && view && HasFlag("-spyglassTest")) StartCoroutine(SpyglassTest());
             if (HasFlag("-clothingTest")) StartCoroutine(ClothingTest());
             if (HasFlag("-wardrobeTest")) StartCoroutine(WardrobeTest());
