@@ -141,7 +141,7 @@ namespace PirateGame
                     data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
                     data.antialiasingQuality = AntialiasingQuality.High;
                 }
-                // The sea, spray and inspection shaders never sample a copy of the opaque scene.
+                // PlayerEffects requests the scene colour only when needed.
                 data.requiresColorTexture = false;
                 data.requiresDepthTexture = true;
             }
@@ -250,6 +250,7 @@ namespace PirateGame
             surface.gameObject.layer = LayerMask.NameToLayer("Water");
             ocean.renderQueue = sky.renderQueue - 1;
             ocean.EnableKeyword("JACKAL_WATER");
+            ocean.SetFloat("_WaterBend",.55f);
             ocean.SetVectorArray("_Waves", Ocean.Waves);
             ocean.SetVectorArray("_WaveShape", WindWaves.Shape);
             ocean.SetVectorArray("_WindBands", Ocean.Wind);
@@ -711,6 +712,8 @@ namespace PirateGame
             // copy. Otherwise draw waves and sky first in the transparent
             // queue, still writing depth ahead of the smoke, bilge and spray.
             bool transmit=atSea && !camera.orthographic && session.Spyglass?.InFrame!=true;
+            var data=camera.GetUniversalAdditionalCameraData();
+            data.requiresColorTexture=transmit || session.Spyglass?.InFrame==true;
             int last=(int)RenderQueue.GeometryLast;
             int waterQueue=transmit ? last+1 : last-1;
             if(ocean.renderQueue!=waterQueue)
@@ -720,11 +723,11 @@ namespace PirateGame
             }
             ocean.SetFloat("_ShallowLight",transmit && !opaqueReference ? 1 : 0);
             if(atSea && crossing.Touching(surface,viewer.position,session.Sea,fleetWater))
-                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(crossing);
+                data.scriptableRenderer.EnqueuePass(crossing);
             if (blur.Strength > 0)
-                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
+                data.scriptableRenderer.EnqueuePass(blur);
             if (session.UsingSpyglass)
-                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(session.Spyglass);
+                data.scriptableRenderer.EnqueuePass(session.Spyglass);
         }
 
         bool InsideClosedHold()

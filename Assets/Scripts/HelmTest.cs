@@ -304,7 +304,7 @@ namespace PirateGame
                     {
                         string label=$"PG-Test-Waterline-{frame:000}";
                         view.Capture(label,1920);
-                        if(frame is 85 or 175 or 350 or 515 or 810) view.CaptureOpaque(label+"-opaque");
+                        if(frame is 85 or 175 or 350 or 515 or 810) view.CaptureWaterReferences(label);
                         Debug.Log($"{label} sea {Sea.Time:F3}s speed {sailing.Ship.Speed:F2} m/s");
                     }
                 }

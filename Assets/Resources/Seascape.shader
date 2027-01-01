@@ -34,7 +34,8 @@ Shader "PirateGame/Seascape"
             float4x4 _ToSea;
             float _Reflect, _Archipelago, _TitleSea;
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            float _ShallowLight;
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
+            float _ShallowLight, _WaterBend;
             #include "../Windward/Resources/Swash.hlsl"
             TEXTURE2D(_Sounding);
             SAMPLER(sampler_Sounding);
@@ -343,6 +344,50 @@ Shader "PirateGame/Seascape"
                     }
                 }
                 return nearest;
+            }
+
+            // Compare refraction through the moving facet with flat water.
+            // The difference bends only the submerged colour, leaving the
+            // waterline, crest highlights and reflection in place.
+            float3 WaveOffset(float3 d,float3 normal,float path,float dist)
+            {
+                const float eta=1.0/1.333;
+                float3 delta=refract(d,normal,eta)-refract(d,float3(0,1,0),eta);
+                float3 offset=mul(delta,(float3x3)_ToSea)*(path*_WaterBend);
+                // Limit the angular change in very steep or close waves.
+                float cap=.006*(dist+path);
+                return offset*(cap*rsqrt(cap*cap+dot(offset,offset)));
+            }
+
+            // The opaque image is half resolution on PC. Retain some of the
+            // sharp colour already underneath the wave. Reject taps across the
+            // near face of a gun, a silhouette or an edge of the screen.
+            float4 BentTimber(float3 surface,float3 ray,float dist,float3 offset,
+                float2 screen,float eyeDepth,float path,bool fitted)
+            {
+                float3 sight=ray*(1+path/dist)+offset;
+                float3 delta=mul((float3x3)UNITY_MATRIX_V,offset);
+                float2 slope=mul((float3x3)UNITY_MATRIX_V,ray).xy/eyeDepth;
+                float range=eyeDepth*(1+path/dist)-delta.z;
+                float2 shift=(delta.xy+slope*delta.z)*.5*
+                    float2(UNITY_MATRIX_P._m00,UNITY_MATRIX_P._m11)/max(.01,range);
+                #if UNITY_UV_STARTS_AT_TOP
+                    shift.y=-shift.y;
+                #endif
+                float2 uv=screen+shift;
+                float2 edge=min(uv,1-uv)*_ScaledScreenParams.xy;
+                float strength=smoothstep(2,9,min(edge.x,edge.y))*smoothstep(.012,.15,path);
+                if(strength<=0) return 0;
+                float depth=LinearEyeDepth(SampleSceneDepth(uv),_ZBufferParams);
+                float travel=(depth-eyeDepth)*dist/eyeDepth;
+                if(fitted && travel>=1.85)
+                {
+                    float3 direction=normalize(sight);
+                    travel=PathToTimber(surface+direction*dist-ray,direction);
+                }
+                if(travel<=0 || travel>=1.85) return 0;
+                strength*=.80*(1-smoothstep(.085,.36,abs(travel-path)));
+                return float4(SampleSceneColor(uv),1)*strength;
             }
 
             half4 Frag(Varyings input, FRONT_FACE_TYPE upper : FRONT_FACE_SEMANTIC) : SV_Target
@@ -735,20 +780,30 @@ Shader "PirateGame/Seascape"
                     float eyeDepth=LinearEyeDepth(input.clipPos.z,_ZBufferParams);
                     float path=(LinearEyeDepth(raw,_ZBufferParams)-eyeDepth)*dist/max(.001,eyeDepth);
                     if(path<0) path=2;
-                    UNITY_BRANCH if(path>=1.85 && hull.z>.001)
+                    bool fitted=path>=1.85 && hull.z>.001;
+                    UNITY_BRANCH if(fitted)
                     {
                         float timber=PathToTimber(local,input.ray/dist);
                         path=lerp(1.85,timber,smoothstep(.001,.14,hull.z));
                     }
                     UNITY_BRANCH if(path<1.85)
                     {
-                        float clear=exp2(-1.06*path)*(1-smoothstep(.73,1.85,path));
+                        float clear=exp2(-.86*path)*(1-smoothstep(.73,1.85,path));
                         float window=smoothstep(.015,.57,facing)*(1-sheen);
                         float air=saturate(.88*white+.14*aerated+.24*track.x);
-                        float transmit=.69*clear*(.49+.51*window)*(1-air)*(1-smoothstep(52,86,dist));
+                        float transmit=.77*clear*(.51+.49*window)*(1-air)*(1-smoothstep(52,86,dist));
                         // Keep the sparkling facets bright above the timber.
                         float3 reflection=max(0,sea-float3(.16,.36,.41));
-                        return half4(sea-transmit*(sea-reflection),1-transmit);
+                        float4 bentLight=0;
+                        UNITY_BRANCH if(transmit>.01 && path>.012)
+                        {
+                            float3 offset=WaveOffset(d,n,path,dist);
+                            bentLight=BentTimber(local,input.ray,dist,offset,screen,eyeDepth,path,fitted);
+                        }
+                        // Blend One OneMinusSrcAlpha supplies the unshifted
+                        // fraction directly from the full-resolution target.
+                        return half4(sea-transmit*(sea-reflection-bentLight.rgb),
+                            1-transmit*(1-bentLight.a));
                     }
                 }
                 return half4(sea,1);

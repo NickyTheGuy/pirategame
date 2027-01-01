@@ -4,14 +4,24 @@ namespace PirateGame
 {
     public sealed partial class DeckView
     {
-        // Same camera, sun and wave phase for the paired waterline photos.
-        // Keep draw order and all surface effects identical in both shots.
+        // Same camera, sun and wave phase. Disable the bend alone, then
+        // transmission too. The movie has already recorded the normal view.
         bool opaqueReference;
-        internal void CaptureOpaque(string name)
+        internal void CaptureWaterReferences(string name)
         {
-            opaqueReference=true;
-            try { Capture(name,1920); }
-            finally { opaqueReference=false; }
+            float bend=ocean.GetFloat("_WaterBend");
+            try
+            {
+                ocean.SetFloat("_WaterBend",0);
+                Capture(name+"-straight",1920);
+                opaqueReference=true;
+                Capture(name+"-opaque",1920);
+            }
+            finally
+            {
+                opaqueReference=false;
+                ocean.SetFloat("_WaterBend",bend);
+            }
         }
 
         // Fleet rig drill only. Render the actual ocean with the ships hidden.
