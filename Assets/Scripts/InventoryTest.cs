@@ -260,8 +260,13 @@ namespace PirateGame
                 Verify(!waitingMove && Chest[0].Empty && Bag[Inventory.PackStart].Kind==Item.Compass,"shared chest update");
                 bool took=Bag[FreePack].Kind==Item.Cutlass;
                 Debug.Log("Personal cutlass "+took);
-                yield return new WaitForSeconds(1.6f);
-                if(took) Verify(MoveItem(FreePack,Inventory.Personal),"return cutlass");
+                // Only the holder delays the return. The other client must observe it
+                // before the next phase moves supplies and advances the chest revision.
+                if(took)
+                {
+                    yield return new WaitForSeconds(1.6f);
+                    Verify(MoveItem(FreePack,Inventory.Personal),"return cutlass");
+                }
                 while((waitingMove || Chest[0].Empty) && Time.realtimeSinceStartup<limit) yield return null;
                 Verify(Chest[0].Kind==Item.Cutlass && Bag[FreePack].Empty && Chest.Revision==2,"one shared return");
                 yield return NetworkEquipment();
