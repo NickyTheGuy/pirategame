@@ -46,6 +46,7 @@ namespace PirateGame.Shipwright
             var carving=plan==null ? DeckCarving.ClassicDisplay(data,layout) : new DeckCarving(plan,waist);
             if(courses is not null) carving.Planking(courses,plan);
             carving?.RigLeads(data,tags,layout);
+            carving?.RemoveFalseDoors(data,layout);
             carving?.CutWindows(data,tags,layout);
             windows=carving?.glass;
             int extra=carving?.indices.Count ?? 0;

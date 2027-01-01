@@ -14,7 +14,7 @@ namespace PirateGame.Shipwright
             var face=aft+Z*d;
             var centre=aft+Z*(d*.5f);
             // The original counter, quarter panels and deck above enclose
-            // the room. Keep the existing stern door in the two pirate holds.
+            // the room. Small cabins use the after hold bulkhead instead.
             float clear=c.ClearHeight;
             Box(face+Y*((h+clear)*.5f),2*c.Door,h-clear,.134f,paint,.016f);
             Beam(face-c.Door*X+Y*clear,face+c.Door*X+Y*clear,.193f,.084f,trim);

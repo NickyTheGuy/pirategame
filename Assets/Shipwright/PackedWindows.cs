@@ -23,9 +23,15 @@ namespace PirateGame.Shipwright
             var faces=MemoryMarshal.Cast<byte,int>(data.AsSpan(24+count*20,layout.near*4));
             float limit=cutter.fore;
             int finish=indices.Count;
+            int old=0,oldCount=covered.Count;
             for(int i=0;i<faces.Length;i+=3)
             {
+                // The removed hold fittings are ordered by source index.
+                if(old<oldCount && covered[old]==i) { old++; continue; }
                 int a=faces[i],b=faces[i+1],c=faces[i+2];
+                // RigLeads can retarget rope faces to points in the appended
+                // carving stream. Only imported hull vertices belong here.
+                if(a>=count || b>=count || c>=count) continue;
                 if(points[a].p.z>limit && points[b].p.z>limit && points[c].p.z>limit) continue;
                 if(tags[a].r!=0 || tags[b].r!=0 || tags[c].r!=0) continue;
                 if(!cutter.Cut(points[a].p,points[b].p,points[c].p)) continue;
