@@ -198,16 +198,23 @@ namespace PirateGame
                     int gun=NearbyGun;
                     Verify(gun>=0,"gun within reach");
                     FilmLook(GunBattery.Pivot(gun));
-                    yield return shoot(718,f=>
+                    var sight=GetComponent<GunView>();
+                    const int fireAt=94;
+                    int leaveAt=fireAt+Mathf.CeilToInt(Battery.ReloadTime*60)+59;
+                    yield return shoot(leaveAt+85,f=>
                     {
                         if(f==30) GunCommand(gun,GunBattery.Action.Take);
-                        if(f==94)
+                        if(f==fireAt)
                         {
-                            Verify(LocalGun==gun,"gun taken");
+                            Verify(LocalGun==gun && sight.LightingSight,"gun taken with a lit linstock");
                             var state=Battery.Guns[gun];
                             GunCommand(gun,GunBattery.Action.Fire,state.Traverse,state.Elevation);
                         }
-                        if(f==633)
+                        if(f==fireAt+1)
+                            Verify(sight.LightingSight && sight.VentGap(gun)<.003f,"match on the touch hole");
+                        if(f==fireAt+60 || f==leaveAt+2)
+                            Verify(!sight.LightingSight,"clear match on reload and release");
+                        if(f==leaveAt)
                         {
                             Verify(Battery.Guns[gun].Shot==1 && Battery.Guns[gun].Remaining<=0,"shot, reload and return");
                             GunCommand(gun,GunBattery.Action.Leave);

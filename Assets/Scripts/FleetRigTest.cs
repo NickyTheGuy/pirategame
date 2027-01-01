@@ -19,10 +19,10 @@ namespace PirateGame
             var battery=new PatrolBattery();
             Vector3 World(Vector3 local)=>Sea.ToWorld(model.Root.TransformPoint(local));
             GetComponent<GunView>().HideSightForCapture();
-            void Snap(string label,float age)
+            void Snap(string label,float poseTime)
             {
                 battery.Guns[PatrolBattery.Start(lane)]=new GunBattery.State{
-                    Shot=1,Turn=(uint)index,Remaining=GunCycle.Reload-age,Elevation=4};
+                    Shot=1,Turn=(uint)index,Remaining=GunCycle.Reload-GunLoading.Elapsed(poseTime,GunCycle.Reload),Elevation=4};
                 model.Rig.Battery(plan,battery,lane);
                 FleetPhoto("PG-Test-"+label,World(p+new Vector3(3.55f,1.13f,-3.05f)),
                     World(p+new Vector3(.5f,-.12f,.04f)),57);
@@ -30,7 +30,7 @@ namespace PirateGame
             Snap("Port",0);
             Snap("Recoil",.24f);
             Snap("Loading",3f);
-            Snap("Runout",GunCycle.Reload);
+            Snap("Runout",GunLoading.End);
             model.Rig.Battery(plan,Enemy,lane);
         }
 

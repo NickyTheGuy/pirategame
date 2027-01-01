@@ -54,7 +54,7 @@ namespace PirateGame.Shipwright
             bool stationed=action==TaskAtSea.Gun && gunPose.Side!=0;
             bool own=stationed && gunPose.Time<.89f;
             bool free=action is TaskAtSea.Ready or TaskAtSea.Walk ||
-                stationed && gunPose.Time>=GunCycle.Reload;
+                stationed && gunPose.Time>=GunLoading.End;
             bool heard=free && sound.Active && sound.Cause==CrewReaction.Sound.Cannon;
             if(!available || !(own || heard)) return false;
             // A close impact already owns the upper body.

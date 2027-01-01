@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
         // presentation root rounds the heel of a ready gun.
         internal bool ShipGunner=>role==JackalGunner;
         internal Gunnery.GunLoading ReadyPost=>onStation && previousLoad.Pirate &&
-            previousLoad.Time>=Gunnery.GunCycle.Reload ? previousLoad : default;
+            previousLoad.Time>=Gunnery.GunLoading.End ? previousLoad : default;
     }
 
     internal sealed partial class VoyageMotion

@@ -63,7 +63,7 @@ namespace PirateGame
                     ship.Ship.Setting = 2;
                     ship.Ship.Speed = Sailing.FullSpeed*.5f;
                 }
-                float[] last = { -10,-10,-10,-10 };
+                float[] last = new float[4];
                 uint[] fired = new uint[4];
                 uint[] landed = new uint[4];
                 for (int step=0; step<1000; step++)
@@ -75,7 +75,7 @@ namespace PirateGame
                         if (gun.Shot!=fired[i])
                         {
                             float time=ship.Ship.Seconds;
-                            Verify(time-last[i]>=GunCycle.Reload-.002f,"reload");
+                            if (fired[i]!=0) Verify(time-last[i]>=GunCycle.Reload-.002f,"reload");
                             if (i%2==0)
                             {
                                 Verify(Mathf.Abs(time-last[i+1]-PatrolBattery.Interval)<=dt+.001f,"rolling order");

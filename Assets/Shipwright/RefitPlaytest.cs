@@ -158,7 +158,7 @@ namespace PirateGame.Shipwright
                 Room(part);
                 if (part==Part.Magazine)
                 {
-                    Check(Mathf.Abs(deck.Battery.ReloadTime-6.4f)<.001f,"powder bonus");
+                    Check(Mathf.Abs(deck.Battery.ReloadTime-9.6f)<.001f,"powder bonus");
                     deck.GunCommand(0,GunBattery.Action.Take);
                     Check(deck.LocalGun==0,"refitted gun");
                     var state=deck.Battery.Guns[0];

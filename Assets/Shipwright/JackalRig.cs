@@ -966,6 +966,7 @@ namespace PirateGame.Shipwright
             if(!driverHips) return;
             FitDeckWear();
             resolvedFrame=Time.frameCount;
+            if(priming.Weight<=0) linstock?.Hide();
             bool working=tool && tool.gameObject.activeSelf;
             if(working || workDeck || Gear.DrawingBlade) CancelPistol();
             PreparePistolPose();
@@ -1209,6 +1210,7 @@ namespace PirateGame.Shipwright
             workDeck=deck;
             workPost=post;
             loading=pose;
+            Prime(pose.Match(deck));
         }
 
         // Give the charge room between the worker and the muzzle. Set the
@@ -1270,22 +1272,29 @@ namespace PirateGame.Shipwright
             float cup=lead ? 1-Ramp(2.32f,2.98f) : 0;
             float weight=lead ? Ramp(1.146f,GunLoading.Offer-.054f) : Ramp(2.32f,2.754f);
             weight*=1-Ramp(GunLoading.SetDown+.05f,GunLoading.SetDown+.178f);
-            // Lift the reaching wrist over the near fall before scooping
-            // the ball. The free hand clears it later, on the way to the staff.
-            float guard=lead ? Ramp(.95f,1.24f)-Ramp(1.26f,1.51f)
-                : Ramp(.76f,1.35f)-Ramp(2.13f,2.49f);
+            // Lift the reaching wrist over the near fall before scooping the ball.
+            float guard=lead ? Ramp(.95f,1.24f)-Ramp(1.26f,1.51f) : 0;
+            float loose=lead ? Ramp(2.32f,2.54f)-Ramp(2.68f,3.04f)
+                             : Ramp(.76f,1.32f)-Ramp(2.52f,3.04f);
             float over=Ramp(6.55f,6.682f)-Ramp(6.764f,6.932f);
-            if(weight<=0 && loading.Push<=0 && guard<=0 && over<=0) return default;
+            if(weight<=0 && loading.Push<=0 && guard<=0 && loose<=0 && over<=0) return default;
             var axis=workDeck.rotation*loading.Axis;
             var along=axis*Vector3.forward*(-sign*loading.Side);
             var forward=workDeck.rotation*loading.Facing*Vector3.forward;
             var up=workDeck.up;
-            // Approach from above with an open palm, roll both thumbs inward
-            // and let the leading fingers stay under the shot until it seats.
-            var facing=Quaternion.LookRotation(Vector3.ProjectOnPlane(forward-up*.32f,along),along);
+            // Use the posed shoulders, including the turn around the carriage.
+            var outside=Vector3.ProjectOnPlane(arm.upper.position-sleeves[right ? 1 : 0].upper.position,up).normalized;
+            var ahead=Vector3.Cross(outside,up)*sign;
+            var low=outside*.56f-up-ahead*.26f;
+            var bore=workDeck.rotation*loading.PushForward;
+            var across=workDeck.rotation*loading.PushAxis*loading.Side;
+            // The left hand closes over the shaft and the right scoops
+            // underneath. Both thumbs point the same way along the staff.
+            var approach=right ? -up : up;
+            var facing=Quaternion.LookRotation(Vector3.ProjectOnPlane(forward-approach*.32f,along),right ? -along : along);
             var point=workDeck.TransformPoint(loading.Handle(sign));
             float open=1-Mathf.InverseLerp(GunLoading.OpenHand,100,loading.Fingers(sign));
-            point+=up*(.055f*open+.085f*(1-weight));
+            point+=approach*(.055f*open+.085f*(1-weight));
             // Fit the 48 mm rammer until the palm switches to the heave.
             var grip=HandHold.Wrapped(point,facing,right,loading.Push>0 ? HandShape.Load : HandShape.Staff);
             if(weight>0 && cup<1)
@@ -1308,11 +1317,9 @@ namespace PirateGame.Shipwright
                 // The elbow follows the cup as it moves past the muzzle.
                 var previous=arm.centre;
                 arm.centre=ball;
-                var away=workDeck.rotation*loading.PushAxis*loading.Side;
-                var guide=-up*.37f+transform.right*sign;
-                arm.TakeAtPoint(ref lift,1,Vector3.Slerp(guide,away-up*.22f,Ramp(1.69f,2.19f)));
+                arm.TakeAtPoint(ref lift,1,low);
                 arm.centre=previous;
-                grip.wrist=Vector3.Lerp(grip.wrist,lift.wrist,cup)+up*(.115f*4*cup*(1-cup));
+                grip.wrist=Vector3.Lerp(grip.wrist,lift.wrist,cup);
                 grip.turn=Quaternion.Slerp(grip.turn,lift.turn,cup);
                 // Roll out of the cup with loose fingers before taking the staff.
                 if(cup>=.50f) { grip.shape=HandShape.Shot; grip.load=0; }
@@ -1322,37 +1329,49 @@ namespace PirateGame.Shipwright
             grip.wrist=Vector3.Lerp(arm.hand.position+up*(.185f*guard),grip.wrist,weight);
             if(loading.Pirate)
             {
-                var across=workDeck.rotation*loading.PushAxis*loading.Side;
-                float back=lead ? Ramp(2.297f,2.565f)-Ramp(2.59f,2.98f) :
-                    Ramp(2.24f,2.533f)-Ramp(2.609f,2.926f);
-                grip.wrist+=back*(across*(lead ? .214f : .25f)+up*.03f);
-                if(lead)grip.wrist+=workDeck.rotation*loading.PushForward*
-                    (.104f*(Ramp(2.353f,2.435f)-Ramp(2.51f,2.69f)))-up*
-                    (.064f*(Ramp(2.308f,2.424f)-Ramp(2.49f,2.612f)));
-                grip.wrist+=up*.023f*(Ramp(2.56f,2.787f)-Ramp(2.889f,3.133f));
-                grip.wrist+=(across*(lead ? .043f : .008f)+up*.031f)*
+                // Clear the chocks on the way in and out. The lower
+                // hand travels around the near side before turning up.
+                var clear=right ? across : up;
+                grip.wrist+=clear*.023f*(Ramp(2.56f,2.787f)-Ramp(2.889f,3.133f));
+                grip.wrist+=(across*(lead ? .043f : .008f)+clear*.031f)*
                     (Ramp(2.806f,3.004f)-Ramp(3.139f,3.31f));
-                grip.wrist+=(across*(lead ? .019f : .023f)+up*(lead ? .049f : .012f))*
+                grip.wrist+=(across*(lead ? .019f : .023f)+clear*(lead ? .049f : .012f))*
                     (Ramp(6.5f,6.558f)-Ramp(6.573f,6.65f));
             }
             grip.turn=Quaternion.Slerp(arm.hand.rotation,grip.turn,weight);
+            // Carry the loose hand in front of the ribs. Once the ball is seated,
+            // withdraw the other hand on its own side on the way to the rack.
+            if(loose>0)
+            {
+                var rest=arm.upper.position+ahead*.225f+outside*.045f-up*.208f;
+                grip.wrist=Vector3.Lerp(grip.wrist,rest,loose);
+                var free=Quaternion.LookRotation(-approach-outside*.4f,ahead)*Quaternion.Inverse(arm.palmFrame);
+                grip.turn=Quaternion.Slerp(grip.turn,free,loose);
+                // Keep the cupping hand in front of the muzzle until it
+                // has cleared the rim on the way back to the rack.
+                if(lead)
+                {
+                    grip.wrist+=bore*(.09f*(Ramp(2.33f,2.43f)-Ramp(2.46f,2.61f)))
+                        +across*(.15f*(Ramp(2.32f,2.48f)-Ramp(2.52f,2.79f)));
+                }
+            }
             if(over>0)
             {
                 // Let both hands clear the chocks before coming over the axle.
-                var bore=workDeck.rotation*loading.PushForward;
-                var away=workDeck.rotation*loading.PushAxis*loading.Side;
-                var free=arm.upper.position+bore*(lead ? -.078f : .088f)-up*.268f-away*(lead ? .079f : .169f);
+                var free=arm.upper.position+ahead*.174f+outside*.05f-up*.251f;
                 grip.wrist=Vector3.Lerp(grip.wrist,free,over);
-                grip.turn=Quaternion.Slerp(grip.turn,Quaternion.LookRotation(-up, bore-.4f*away)*Quaternion.Inverse(arm.palmFrame),over);
+                var releaseTurn=right ? Quaternion.LookRotation(-outside,ahead) : Quaternion.LookRotation(-up,bore-.4f*across);
+                grip.turn=Quaternion.Slerp(grip.turn,releaseTurn*Quaternion.Inverse(arm.palmFrame),over);
             }
             grip.open=Mathf.Lerp(1,grip.open,weight);
             if(loading.Push>0)
             {
-                var face=Quaternion.LookRotation(workDeck.rotation*loading.PushForward,up);
                 var cheek=workDeck.TransformPoint(loading.Cheek(sign));
-                var run=workDeck.rotation*loading.PushForward;
-                var palm=loading.Pirate ? Quaternion.LookRotation(run*.19f-up,run+face*Vector3.right*(sign*.26f)) :
-                    Quaternion.LookRotation(run+up*(lead ? .43f : .98f),cheek-arm.upper.position);
+                // On a horizontal cheek, turn the fingers toward the contact
+                // from each shoulder. Leave room outside the ribs for the elbow.
+                var reachAcross=Vector3.ProjectOnPlane(cheek-arm.upper.position,up).normalized-outside*.45f;
+                var palm=loading.Pirate ? Quaternion.LookRotation(bore*.19f-up,reachAcross) :
+                    Quaternion.LookRotation(bore+up*(lead ? .43f : .98f),cheek-arm.upper.position);
                 if(arm.tool)
                 {
                     // Preserve the spread thumb and pressure fingers of
@@ -1366,14 +1385,14 @@ namespace PirateGame.Shipwright
                 // Round the wheel with the low hand before the palm settles.
                 bool overWheel=lead && loading.Pirate;
                 float arcWidth=overWheel ? .022f : lead ? .012f : .05f;
-                var arc=face*new Vector3(arcWidth*loading.Side,overWheel ? .238f : .255f,-.09f);
+                var arc=outside*arcWidth+up*(overWheel ? .085f : .076f);
                 grip.wrist=Vector3.Lerp(grip.wrist,wrist,push)+arc*(4*push*(1-push));
                 grip.turn=Quaternion.Slerp(grip.turn,rotation,push);
                 grip.open=Mathf.Lerp(grip.open,1,push);
             }
             // Keep a free reach inside the sleeve's span on the first
             // approach to the shot and while stepping away from the staff.
-            if((weight<1 || t<GunLoading.Offer || t>2.33f && t<3.36f || t>6.5f) && loading.Push==0)
+            if((weight<1 || t<GunLoading.Offer || t>2.33f && t<3.36f || t>6.5f) && loading.Push<1)
             {
                 var reach=grip.wrist-arm.upper.position;
                 float length=Vector3.Distance(arm.upper.position,arm.fore.position)+
@@ -1386,20 +1405,25 @@ namespace PirateGame.Shipwright
             float tuck=lead ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.34f,.91f,loading.Drive)) : 0;
             var pole=-forward*(.79f-.33f*tuck)-up*(.53f+.36f*tuck)
                 +transform.right*(sign*Mathf.Lerp(.67f,-.73f,tuck));
-            // The rear arm passes the breech button. Flare that elbow
-            // towards the working side without shifting the planted palm.
-            if(lead && loading.Push>0)
-                pole+=Vector3.Cross(up,workDeck.rotation*loading.PushForward)
-                    *(.84f*loading.Side*loading.Push);
+            // The lower naval riser sits beside the breech button.
+            if(!loading.Pirate && lead && loading.Push>0)
+                pole+=Vector3.Cross(up,bore)*(.84f*loading.Side*loading.Push);
             var fingers=grip.turn*arm.palmFrame*Vector3.up;
             var straight=grip.wrist-fingers*Vector3.Distance(arm.hand.position,arm.fore.position);
             var bend=straight-arm.upper.position;
-            pole=Vector3.Lerp(pole.normalized,bend.normalized,weight*(1-loading.Push)+.81f*loading.Push*(loading.Pirate ? 1 : 0));
-            if(!arm.tool)
+            pole=Vector3.Lerp(pole.normalized,bend.normalized,weight*(1-loading.Push));
+            pole=Vector3.Lerp(pole,low,Mathf.Max(loose,over));
+            if(loading.Pirate) pole=Vector3.Lerp(pole,outside*1.6f-up-ahead*.3f,loading.Push);
+            // A square wrist on the underhand grip can draw the elbow
+            // through the ribs as the rammer swings across the chest.
+            // Orbit the elbow about the shoulder-to-wrist line, keeping
+            // the grip fixed and leaving the deep tamp alone.
+            float turnOut=right ? 48f*grip.staff*Mathf.SmoothStep(0,1,
+                Mathf.InverseLerp(.035f,.175f,-Vector3.Dot(bend,outside))) : 0;
+            if(!arm.tool || turnOut>0)
             {
-                float engaged=Mathf.Clamp01(weight+guard+loading.Push);
-
-                arm.Join(pole,engaged,
+                float engaged=Mathf.Clamp01(weight+guard+loose+over+loading.Push);
+                arm.Join(pole,engaged,elbowTurn:turnOut,
                     relaxed:engaged*(1-loading.Push)*(1-weight),battery:workDeck);
                 FreeArm(right);
                 return default;
