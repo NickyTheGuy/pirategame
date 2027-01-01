@@ -75,7 +75,7 @@ python Tools/CargoPaint.py
 blender -b --factory-startup --python-exit-code 1 -P Tools/CargoModels.py
 ```
 
-The [13 goods](../Assets/Shipwright/Resources/Goods) share a 2048 × 2048 atlas. Shipwright created the meshes, labels, materials and [transparent icons](../Assets/Resources/ItemIcons) for Pirate Game under the same terms as the containers. The goods use the same local font setup. The Blender script renders each icon directly from its mesh with Cycles before export. Icons are 512 × 512, with a 1024 × 1024 render for the fine sugar crystals and stitching. To rebuild just the revised pieces, append `-- Ruby Emerald Sapphire Tobacco Sugar` to the Blender command. The first UV set addresses the atlas. The other three encode roughness and metallic finish, red and green tint, then blue tint and an optical flag (positive for cut gems, negative for sugar crystals) for the inspection shader.
+The [13 goods](../Assets/Shipwright/Resources/Goods) share a 2048 × 2048 atlas. Shipwright created the meshes, labels and materials under the same terms as the containers. The goods use the same local font setup. Blender writes its Cycles studies to `Builds/ItemIconStudies`. The approved 512 × 512 [inventory icons](item-icons.md) are separate from the model export. To rebuild just the revised pieces, append `-- Ruby Emerald Sapphire Tobacco Sugar` to the Blender command. The first UV set addresses the atlas. The other three encode roughness and metallic finish, red and green tint, then blue tint and an optical flag (positive for cut gems, negative for sugar crystals) for the inspection shader.
 
 ```text
 python Tools/GoodsPaint.py
