@@ -67,25 +67,14 @@ namespace PirateGame
                 Turn(.002f*Mathf.Sin(angle),.010f+.002f*Mathf.Cos(angle),brass);
             }
 
-            // A turned wooden grip seated in two brass brackets under the case.
-            var grip=.034f*Vector3.down;
-            Begin(grip,Vector3.forward,16,-.046f);
-            Turn(-.046f,.014f,bronze);
-            Turn(-.044f,.016f,gold);
-            Turn(-.037f,.016f,brass);
-            Turn(-.035f,.016f,bronze);
-            Turn(.035f,.016f,wood);
-            Turn(.037f,.016f,bronze);
-            Turn(.044f,.016f,brass);
-            Turn(.046f,.014f,gold);
-            Turn(.046f,0,bronze);
-            for(int sign=-1;sign<=1;sign+=2)
-            {
-                Begin(sign*.036f*Vector3.forward,Vector3.up,12,-.026f,.011f);
-                Turn(-.017f,.011f,brass);
-                Turn(-.014f,.014f,bronze);
-            }
-            return FinishMesh("Mariner's compass");
+            return FinishCompass("Mariner's compass");
+        }
+
+        Mesh FinishCompass(string name)
+        {
+            // Fit both the case and pointer to the span of the crew's palm.
+            for(int i=0;i<vertices.Count;i++) vertices[i]*=.84f;
+            return FinishMesh(name);
         }
 
         void Stroke(Vector3 a,Vector3 b,float width,Color paint)
@@ -189,7 +178,7 @@ namespace PirateGame
             Turn(.014f,.004f,brass);
             Turn(.015f,.003f,iron);
             Turn(.015f,0,gold);
-            return FinishMesh("Compass needle");
+            return FinishCompass("Compass needle");
         }
     }
 }

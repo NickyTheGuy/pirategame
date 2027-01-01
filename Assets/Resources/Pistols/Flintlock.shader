@@ -10,6 +10,7 @@ Shader "PirateGame/Flintlock"
         [HideInInspector] _CuffUV("Turnback",Vector)=(.75,0,.25,.25)
         _InHand("First person",Float)=0
         [HideInInspector] _Blade("Cutlass or sabre",Float)=0
+        [HideInInspector] _OpenPalm("Compass hand",Float)=0
         [HideInInspector] _PistolSleeve("Long pistol sleeve",Float)=0
         [HideInInspector] _HandDepthBias("First person depth bias",Float)=0
     }
@@ -29,6 +30,7 @@ Shader "PirateGame/Flintlock"
             SAMPLER(sampler_Weave);
             CBUFFER_START(UnityPerMaterial)
             float _InHand, _HandDepthBias, _Blade, _PistolSleeve;
+            float _OpenPalm;
             float3 _Pivot;
             float4 _Pull;
             float4 _PanLight, _MuzzleLight;
@@ -201,6 +203,8 @@ Shader "PirateGame/Flintlock"
                 if(_Blade>0 && color.a>.78)
                     o.uv=float2(abs(pos.x),smoothstep(.58,.70,color.g));
                 o.clip=TransformWorldToHClip(p);
+                // The compass reuses the cutlass cuff, with its own open hand.
+                if(_OpenPalm>0 && color.a>.14 && color.a<.2) o.clip=float4(2,0,0,1);
                 // Reserve a shallow depth range for the player's own hand near walls.
                 #if UNITY_REVERSED_Z
                 o.clip.z=lerp(o.clip.z,o.clip.w,_HandDepthBias);
@@ -237,7 +241,9 @@ Shader "PirateGame/Flintlock"
                 half metal=step(.78,i.color.a);
                 half wood=step(.25,i.color.a)-metal;
                 half3 paint=i.color.rgb*lerp(1,SAMPLE_TEXTURE2D(_Grain,sampler_Grain,i.uv).rgb,wood);
-                if(i.color.a>.14 && i.color.a<.2)
+                if(_OpenPalm>0 && i.color.a>.12 && i.color.a<.14)
+                    paint=SAMPLE_TEXTURE2D(_HandSkin,sampler_HandSkin,i.uv).rgb;
+                else if(i.color.a>.14 && i.color.a<.2)
                 {
                     if(_PistolSleeve>0 && _SkinAxis.w>.5 && i.grind.y>0)
                     {

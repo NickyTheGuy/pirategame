@@ -15,10 +15,10 @@ namespace PirateGame
         readonly MaterialPropertyBlock arm;
         readonly Quaternion mount;
         readonly Vector3 socket;
-        internal static readonly Vector3 CompassGrip=new(0,-.034f,0);
-        // In the close view the thumb rests on the brass rim, clear of the dial.
-        static readonly Vector3 Rim=new(.056f,-.038f,.005f);
+        Transform compassHand;
         internal Transform Needle { get; private set; }
+        static readonly Vector3 CuffPivot=new(.031f,.068f,-.031f);
+        static readonly Vector3 CuffAxis=new Vector3(.18f,.77f,-.61f).normalized;
         Quaternion palm;
         int coatStyle=-1;
         Light lamp;
@@ -50,6 +50,21 @@ namespace PirateGame
             grip.gameObject.layer=sleeve.gameObject.layer=LayerMask.NameToLayer("UI");
         }
 
+        Transform CompassPart(string name,Mesh mesh)
+        {
+            var part=new GameObject(name).transform;
+            part.SetParent(grip,false);
+            part.gameObject.layer=grip.gameObject.layer;
+            part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var surface=part.gameObject.AddComponent<MeshRenderer>();
+            surface.sharedMaterial=paint;
+            surface.shadowCastingMode=ShadowCastingMode.Off;
+            surface.receiveShadows=false;
+            return part;
+        }
+
+        internal bool PalmVisible=>compassHand && compassHand.gameObject.activeInHierarchy;
+
         internal void Select(Item kind)
         {
             if(Kind==kind) return;
@@ -58,14 +73,8 @@ namespace PirateGame
             bool compass=kind==Item.Compass;
             if(compass && !Needle)
             {
-                Needle=new GameObject("North needle").transform;
-                Needle.SetParent(grip,false);
-                Needle.gameObject.layer=grip.gameObject.layer;
-                Needle.gameObject.AddComponent<MeshFilter>().sharedMesh=HandToolMesh.Needle;
-                var pointer=Needle.gameObject.AddComponent<MeshRenderer>();
-                pointer.sharedMaterial=paint;
-                pointer.shadowCastingMode=ShadowCastingMode.Off;
-                pointer.receiveShadows=false;
+                Needle=CompassPart("North needle",HandToolMesh.Needle);
+                if(eyes) compassHand=CompassPart("Open palm",Shipwright.JackalRig.CompassPalm);
             }
             if(Needle) Needle.gameObject.SetActive(compass);
             bool lantern=kind==Item.Lantern;
@@ -81,12 +90,15 @@ namespace PirateGame
             if(lamp) lamp.enabled=lantern;
             if(fist)
             {
+                if(compassHand) compassHand.gameObject.SetActive(compass);
+                paint.SetFloat("_OpenPalm",compass ? 1 : 0);
                 palm=kind switch {
-                    Item.Compass=>Quaternion.Euler(0,0,-100),
+                    Item.Compass=>Quaternion.FromToRotation(CuffAxis,Shipwright.JackalRig.CompassForearm),
                     Item.Lantern=>Quaternion.LookRotation(Vector3.left,Vector3.back),
                     _=>Quaternion.Euler(-90,0,0)
                 };
-                fist.SetLocalPositionAndRotation(socket+(compass ? Rim : Vector3.zero),palm*mount);
+                var shift=compass ? Shipwright.HandShape.Compass.wrist-palm*CuffPivot : Vector3.zero;
+                fist.SetLocalPositionAndRotation(socket+shift,palm*mount);
             }
             grip.gameObject.SetActive(kind!=Item.Empty);
         }
@@ -115,7 +127,7 @@ namespace PirateGame
             float half=Mathf.Tan(fov*.5f*Mathf.Deg2Rad)*Mathf.Min(1,eyes.aspect/(16f/9));
             if(kind==Item.Compass)
             {
-                var position=new Vector3(.130f,-.094f,.055f+.212f/half);
+                var position=new Vector3(.124f,-.093f,.055f+.190f/half);
                 grip.SetLocalPositionAndRotation(position+.4f*gait.Offset,Quaternion.Euler(-54,17,0));
                 return;
             }
@@ -129,12 +141,12 @@ namespace PirateGame
         internal void PoseArm()
         {
             if(Kind==Item.Empty) return;
-            var hand=Kind==Item.Compass ? Rim : Vector3.zero;
-            var wrist=grip.TransformPoint(hand+palm*new Vector3(.031f,.068f,-.031f));
-            var axis=grip.TransformDirection(palm*new Vector3(.18f,.77f,-.61f).normalized);
+            bool compass=Kind==Item.Compass;
+            var wrist=grip.TransformPoint(compass ? Shipwright.HandShape.Compass.wrist : palm*CuffPivot);
+            var axis=grip.TransformDirection(palm*CuffAxis);
             var eye=eyes.transform;
             var reach=eye.TransformPoint(.36f,-.34f,.12f)-wrist;
-            var line=Vector3.RotateTowards(axis,reach.normalized,55*Mathf.Deg2Rad,0);
+            var line=compass ? axis : Vector3.RotateTowards(axis,reach.normalized,55*Mathf.Deg2Rad,0);
             FirearmView.PoseArm(arm,wrist,axis,axis,wrist+.305f*line,
                 eye.TransformPoint(FirearmView.CameraShoulder(1)),1,sword:true);
             sleeve.SetPropertyBlock(arm);

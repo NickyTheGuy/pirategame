@@ -31,7 +31,7 @@ namespace PirateGame
                 pitch=tilt;
                 yield return null;
                 yield return end;
-                Verify(HeldTool==Item.Compass && ToolView.Needle.gameObject.activeInHierarchy &&
+                Verify(HeldTool==Item.Compass && ToolView.PalmVisible && ToolView.Needle.gameObject.activeInHierarchy &&
                     !GripVisible && !LanternLit,"compass visible on its own");
                 var tip=ToolView.Needle.localRotation*Vector3.forward;
                 Verify(Vector3.Angle(tip,expected)<.15f,"north at "+ship+" + "+yaw+" got "+tip);
@@ -50,13 +50,13 @@ namespace PirateGame
             Verify(Mathf.Abs(Quaternion.Angle(before,ToolView.Needle.localRotation)-2)<.05f,"wrap north");
             Equip(1);
             yield return null;
-            Verify(LanternLit && !ToolView.Needle.gameObject.activeInHierarchy,"lantern replaces compass");
+            Verify(LanternLit && !ToolView.PalmVisible && !ToolView.Needle.gameObject.activeInHierarchy,"lantern replaces compass");
             Equip(0);
             yield return null;
-            Verify(HeldTool==Item.Compass && !LanternLit,"compass returns");
+            Verify(HeldTool==Item.Compass && ToolView.PalmVisible && !LanternLit,"compass returns");
             Equip(0);
             yield return null;
-            Verify(HeldTool==Item.Empty && !ToolView.Needle.gameObject.activeInHierarchy,"compass stowed");
+            Verify(HeldTool==Item.Empty && !ToolView.PalmVisible && !ToolView.Needle.gameObject.activeInHierarchy,"compass stowed");
             Debug.Log("Compass test passed");
             Application.Quit();
         }

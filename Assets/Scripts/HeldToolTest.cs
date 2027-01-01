@@ -72,8 +72,18 @@ namespace PirateGame
                     yield return new WaitForSeconds(.45f);
                     yield return end;
                     Verify(Arrived() && !GripVisible,"clear view of "+item);
+                    if(owner) Verify(ToolView.PalmVisible==(item==Item.Compass),"open hand only for compass");
                     if(item==Item.Compass && !owner) CheckWorldNeedle(rig.CompassNeedle);
                     view.Capture(item.ToString(),1920);
+                    if(item==Item.Compass && !owner)
+                    {
+                        var dial=rig.CompassNeedle.parent;
+                        var p=dial.position;
+                        Verify(Vector3.Distance(rig.ShaftContact(true),p)<.003f,"right palm under the compass");
+                        Shipwright.CrewPlaytest.Picture(view,"CompassGrip",p+.235f*dial.up-.055f*dial.forward,p,1920);
+                        Shipwright.CrewPlaytest.Picture(view,"CompassSide",p-.32f*dial.right+.075f*dial.up,p,1920);
+                        Shipwright.CrewPlaytest.Picture(view,"CompassArm",p+.85f*dial.right+.14f*dial.up+.22f*dial.forward,p-.22f*dial.forward,1920);
+                    }
                 }
 
                 float heading=facing+i+1;

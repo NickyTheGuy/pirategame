@@ -112,6 +112,15 @@ namespace PirateGame.Shipwright
             new(-19,2,28),new(-19,2,-2),new(-15,1,-8),
             new(-33,1,5),new(-18,-2,3),new(-18,-3,10));
 
+        // Palm up beneath the dial. Fingers curl over the far and left edges
+        // in order from index to little finger. The thumb opposes them on the right.
+        internal static readonly HandShape Compass=new(new(67,-31,-45),new(-88,0,48),new(48,0,88),
+            new(-31,6,28),new(-5,25,-1),new(9,16,-12),
+            new(-40,7,22),new(-3,26,-1),new(15,18,-8),
+            new(-38,11,14),new(-4,25,0),new(13,16,-2),
+            new(-32,14,7),new(-2,21,1),new(10,15,4),
+            new(11,38,-10),new(-5,10,15),new(-14,-2,16));
+
         internal static readonly HandShape Spoke=new(new(69,-8,-78),new(-30,0,95),Vector3.up,
             new(-28,0,32),new(-24,1,-5),new(-17,0,-12),
             new(-31,0,35),new(-25,0,-11),new(-15,0,-16),
@@ -252,7 +261,7 @@ namespace PirateGame.Shipwright
             rodGrip=Fit(HandShape.Rod,!right);
             pressGrip=Fit(HandShape.Press,!right);
             foreach(var shape in new[]{HandShape.Rum,HandShape.Rail,HandShape.Shot,HandShape.Eyepiece,
-                HandShape.Objective,HandShape.Spoke,HandShape.Staff})
+                HandShape.Objective,HandShape.Spoke,HandShape.Staff,HandShape.Compass})
                 fittings.Add(shape,Fit(shape,!right));
             FitCombat(right);
             Relax();

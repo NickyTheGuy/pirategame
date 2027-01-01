@@ -195,12 +195,11 @@ namespace PirateGame.Shipwright
             handTool??=new HeldToolView(root,HandToolMesh.Finish);
             if(requestedTool==Item.Compass)
             {
-                var centre=root.position+root.rotation*new Vector3(.215f,1.24f-crouch*DeckLayout.CrouchDrop,.39f);
-                var dial=root.rotation*Quaternion.Euler(-24,8,0);
+                var centre=root.position+root.rotation*new Vector3(.115f,1.315f-crouch*DeckLayout.CrouchDrop,.37f);
+                var dial=root.rotation*Quaternion.Euler(-31,26,0);
                 handTool.Carry(requestedTool,centre,dial,east);
-                var handle=centre+dial*HeldToolView.CompassGrip;
-                var wrap=dial*Quaternion.LookRotation(Vector3.left,Vector3.forward);
-                JoinWeapon(true,HandHold.Wrapped(handle,wrap,true));
+                sleeves[0].tool=true;
+                JoinWeapon(true,HandHold.Wrapped(centre,dial,true,HandShape.Compass));
                 return;
             }
             bool lamp=requestedTool==Item.Lantern;
