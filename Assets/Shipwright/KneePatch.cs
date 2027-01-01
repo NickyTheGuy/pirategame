@@ -25,6 +25,7 @@ namespace PirateGame.Shipwright
             int leather=coal ? 2867 : 3544, firstFace=coal ? 4415 : 5000;
             int thread=leather+86, end=thread+420;
             float front=coal ? 109 : 131;
+            float rise=coal ? 0 : 18;
             var index=mesh.triangles;
             var pos=mesh.vertices;
             var uv=mesh.uv;
@@ -71,17 +72,17 @@ namespace PirateGame.Shipwright
                     int x=(k-leather)%Columns,y=(k-leather)/Columns;
                     float u=x/(Columns-1f),v=y/(Rows-1f);
                     p.x=123+89*(u-.5f);
-                    p.z=(coal ? 606 : 624)+114*(v-.5f);
+                    p.z=(606+rise)+114*(v-.5f);
                     uv[k]=Vector2.Lerp(Vector2.Lerp(bottomLeft,bottomRight,u),Vector2.Lerp(topLeft,topRight,u),v);
                     bool rim=x==0 || x==Columns-1 || y==0 || y==Rows-1;
-                    gap=coal ? (rim ? 2.6f : 7.5f) : (rim ? 2.2f : 6.5f);
+                    gap=rim ? 2.6f : 7.5f;
                 }
                 else
                 {
                     p.x=123+.90f*(p.x-123);
-                    p.z=(coal ? 606 : 624)+.96f*(p.z-606);
-                    // Set the coal thread through the leather itself.
-                    gap=(coal ? -2.35f : 6.1f)-.88f*(p.y+front);
+                    p.z=(606+rise)+.96f*(p.z-606);
+                    // Set the thread through the leather itself.
+                    gap=-2.35f-.88f*(p.y+front);
                 }
 
                 // Project along the front axis onto the outermost cloth
@@ -89,7 +90,7 @@ namespace PirateGame.Shipwright
                 float depth;
                 Vector3Int face;
                 Vector3 bary;
-                if(coal && !panel)
+                if(!panel)
                 {
                     // The leather spans several cloth folds. Thread must follow
                     // its three supporting corners even when the shin turns.
@@ -149,37 +150,43 @@ namespace PirateGame.Shipwright
                 index[next++]=a;index[next++]=a+1;index[next++]=a+Columns+1;
             }
             Array.Copy(fitted,weights,count);
-            if(!coal)SoftenSeat(pos,index,weights,blend);
-            else
+            Vector3[] seat=null;
+            if(!coal)
             {
-                // Press the gathers under the repair. The folds at the shin
-                // and outside seam roll inward during a deep bend. Feather
-                // the pressure a few millimetres past the edge on those sides.
-                for(int i=0;i<count;i++)
-                {
-                    if(i>=leather && i<end)continue;
-                    var p=pos[i]*Millimetres;
-                    if(p.y>=-35 || p.x<=78.5f || p.x>=173 || p.z<=547 || p.z>=669)continue;
-                    float shin=Mathf.InverseLerp(580,554,p.z);
-                    float pressure=Mathf.Min(Mathf.InverseLerp(547,549,p.z),Mathf.InverseLerp(669,663,p.z));
-                    pressure=Mathf.Min(pressure,Mathf.InverseLerp(173,169.5f,p.x));
-                    float inset=5+1.5f*shin+2*Mathf.Max(0,p.x-167.5f);
-                    float depth=LeatherDepth(p,out _,out _);
-                    pos[i].y+=pressure*Mathf.Clamp(depth+inset-p.y,0,10.5f+1.5f*shin)/Millimetres;
-                }
+                SoftenSeat(pos,index,weights,blend);
+                // Keep the seat relaxation independent of local gathers.
+                seat=(Vector3[])pos.Clone();
+            }
+
+            // Press the gathers under the repair. The folds at the shin
+            // and outside seam roll inward during a deep bend. Feather
+            // the pressure a few millimetres past the edge on those sides.
+            float upper=coal ? 669 : 664;
+            for(int i=0;i<count;i++)
+            {
+                if(i>=leather && i<end)continue;
+                var p=pos[i]*Millimetres;
+                float z=p.z-rise;
+                if(p.y>=-35 || p.x<=78.5f || p.x>=173 || z<=547 || z>=upper)continue;
+                float shin=Mathf.InverseLerp(580,554,z);
+                float pressure=Mathf.Min(Mathf.InverseLerp(547,549,z),Mathf.InverseLerp(upper,663,z));
+                pressure=Mathf.Min(pressure,Mathf.InverseLerp(173,169.5f,p.x));
+                float inset=(coal ? 5 : 4)+1.5f*shin+2*Mathf.Max(0,p.x-167.5f);
+                float depth=LeatherDepth(p,out _,out _);
+                pos[i].y+=pressure*Mathf.Clamp(depth+inset-p.y,0,10.5f+1.5f*shin)/Millimetres;
             }
             mesh.ClearBlendShapes();
             mesh.vertices=pos;mesh.uv=uv;mesh.normals=normal;mesh.tangents=tangent;
             mesh.triangles=index;
             mesh.AddBlendShapeFrame("FemaleFit",strength,fit,dn,dt);
-            if(!coal)PG.CrewBases1710.TrouserFold.Add(mesh,pos,index,weights);
+            if(!coal)PG.CrewBases1710.TrouserFold.Add(mesh,seat,index,weights);
 
             // Interpolate the two triangles of the same grid cell, using
             // the diagonal along which we joined the leather above.
             float LeatherDepth(Vector3 p,out Vector3Int face,out Vector3 bary)
             {
                 float u=Mathf.InverseLerp(78.5f,167.5f,p.x)*(Columns-1);
-                float v=Mathf.InverseLerp(549,663,p.z)*(Rows-1);
+                float v=Mathf.InverseLerp(549,663,p.z-rise)*(Rows-1);
                 int x=Mathf.Min((int)u,Columns-2),y=Mathf.Min((int)v,Rows-2);
                 u-=x;v-=y;
                 int k=leather+y*Columns+x;
