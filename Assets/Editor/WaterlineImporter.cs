@@ -10,7 +10,7 @@ namespace PirateGame
     // Project the intact planking at import time, using the same original
     // surfaces as the gun tests. The array holds metres of half-beam at each
     // station and height, so a heeled ship cuts an asymmetric waterline.
-    [ScriptedImporter(2,"waterlines")]
+    [ScriptedImporter(3,"waterlines")]
     sealed class WaterlineImporter : ScriptedImporter
     {
         const int Columns = 512, Rows = 128;
@@ -100,6 +100,49 @@ namespace PirateGame
             Raster(widths,vertices,indices);
         }
 
+        // The collision mesh includes raised lids and the ropes behind the
+        // guns. A vertical scan through a port can hit both, moving the
+        // waterline a metre either side of the boards. Find the inner ends
+        // of two continuous runs of planking before bridging the opening.
+        static void SealPorts(float[] widths,int x)
+        {
+            const float rowHeight=Depth/(Rows-1);
+            const float maxPortHeight=2.10f, maxTaper=.55f;
+            const float maxStep=.052f, trim=.24f;
+            float Width(int y) => widths[y*Columns+x];
+
+            int above=-1;
+            for(int y=1;y<Rows-1;y++)
+            {
+                float w=Width(y);
+                if(w<.45f || Mathf.Abs(Width(y-1)-w)>maxStep || Mathf.Abs(Width(y+1)-w)>maxStep) continue;
+                int top=above, bottom=y-1;
+                above=y+1;
+                if(top<0 || bottom<=top+1 || (bottom-top)*rowHeight>maxPortHeight) continue;
+                float a=Width(top), b=Width(bottom);
+                if(Mathf.Abs(a-b)>maxTaper) continue;
+                // Keep continuous curved boards, rubbing strips and the
+                // original rake. Only remove hits well off the planking.
+                for(int k=top+1;k<bottom;k++)
+                {
+                    float hit=Width(k);
+                    if(hit<=0 || Mathf.Abs(hit-Mathf.Lerp(a,b,(k-top)/(float)(bottom-top)))<=trim) continue;
+                    for(int row=top+1;row<bottom;row++) widths[row*Columns+x]=0;
+                    break;
+                }
+            }
+
+            // At the transom a few rows can hit the narrow sternpost alone.
+            // Require real wood both above and below, never extend the keel.
+            for(int span=2;span<=4;span++)
+            for(int y=0;y+span<Rows;y++)
+            {
+                float rim=Mathf.Min(Width(y),Width(y+span));
+                for(int k=y+1;k<y+span;k++)
+                    if(Width(k)>0 && rim-Width(k)>.32f) widths[k*Columns+x]=rim;
+            }
+        }
+
         public override void OnImportAsset(AssetImportContext ctx)
         {
             var keys=File.ReadAllLines(ctx.assetPath);
@@ -115,6 +158,7 @@ namespace PirateGame
                 // leaving the sea visible under a pitching bow or transom.
                 for(int x=0;x<Columns;x++)
                 {
+                    SealPorts(widths,x);
                     int previous=-1;
                     for(int y=0;y<Rows;y++)
                     {

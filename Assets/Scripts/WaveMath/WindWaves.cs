@@ -16,10 +16,23 @@ namespace PirateGame
         // X/Z wave number (rad/m), angular frequency (rad/s), amplitude (m).
         internal static readonly Vector4[] Waves =
         {
-            new(.057f, .116f, 1.13f, 1.32f),
-            new(-.16f, .082f, 1.33f, .62f),
-            new(.25f, -.102f, 1.63f, .31f),
-            new(-.29f, -.34f, 2.1f, .14f)
+            new(0.057f, 0.116f, 1.13f, 1.21f),
+            new(-0.071f, 0.166f, 1.33f, 0.61f),
+            new(0.244f, 0.12f, 1.633f, 0.38f),
+            new(-0.36f, 0.262f, 2.09f, 0.19f)
+        };
+
+        // The first two vectors describe slow travelling bends (kx, kz,
+        // frequency, phase). Each carrier mixes both bends with its own
+        // signed weights and phase. The height bound is still 2.39 metres.
+        internal static readonly Vector4[] Shape =
+        {
+            new(0.0231f, -0.0173f, 0.168f, 0.83f),
+            new(0.0097f, 0.0331f, -0.218f, 2.07f),
+            new(1.24f, -0.82f, -0.32f),
+            new(-1.06f, -1.17f, 1.77f),
+            new(0.83f, 1.61f, -2.21f),
+            new(-1.83f, 0.63f, -1.45f)
         };
 
         // Wind bands in sea space. XY is the oriented noise frequency (cells/m),
@@ -84,16 +97,8 @@ namespace PirateGame
 
         static float4 Row(float4 x,float4 z,float time,float strength,float chop,float4 floor)
         {
-            float4 y=0;
-            for(int i=0;i<Waves.Length;i++)
-            {
-                var wave=Waves[i];
-                float4 phase=(float4)((double4)x*wave.x+(double4)z*wave.y+(double)wave.z*time);
-                var sine=new float4((float)System.Math.Sin(phase.x),(float)System.Math.Sin(phase.y),
-                    (float)System.Math.Sin(phase.z),(float)System.Math.Sin(phase.w));
-                y=(float4)(y+(double4)sine*wave.w);
-            }
-            y*=strength;
+            float4 y=new(Swell(x.x,z.x,time,strength),Swell(x.y,z.y,time,strength),
+                Swell(x.z,z.z,time,strength),Swell(x.w,z.w,time,strength));
             float4 h=0;
             for(int i=0;i<Wind.Length;i++)
             {
@@ -127,18 +132,23 @@ namespace PirateGame
             return (float4)(y+chop*(sum+.63f*sum*sum-.031f));
         }
 
-        // Keep the argument and result of the original sine at single
-        // precision, including the intermediate sum after each wave.
+        // Bend the phase, never the position of the sampling point. This
+        // keeps the gun solver, the support points and the wind chop aligned.
+        static double Phase(Vector4 w,float x,float z,float t) =>
+            (double)w.x*x+(double)w.y*z+(double)w.z*t;
+
         [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.High)]
         internal static float Swell(float x,float z,float time,float strength)
         {
+            float a=math.sin((float)(Phase(Shape[0],x,z,time)+Shape[0].w));
+            float b=math.sin((float)(Phase(Shape[1],x,z,time)+Shape[1].w));
             float y=0;
             for(int i=0;i<Waves.Length;i++)
             {
-                var wave=Waves[i];
-                float phase=(float)((double)wave.x*x+(double)wave.y*z+(double)wave.z*time);
-                float sine=(float)System.Math.Sin(phase);
-                y=(float)(y+(double)wave.w*sine);
+                var w=Waves[i];
+                var mix=Shape[i+2];
+                float phase=(float)(Phase(w,x,z,time)+mix.x*a+mix.y*b+mix.z);
+                y+=w.w*math.sin(phase);
             }
             return y*strength;
         }

@@ -3,10 +3,11 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "SeaMesh.hlsl"
+#include "SeaGrid.hlsl"
 
 TEXTURE2D_X(_AirScene);
 TEXTURE2D_X_FLOAT(_AirDepth);
-float4 _GridX,_GridZ,_SeaEye;
+float4 _GridX,_GridZ,_SeaEye,_LensNode;
 float4x4 _ToSea;
 
 struct Lens
@@ -34,7 +35,10 @@ Lens AcrossWave(uint id : SV_VertexID)
         int x=i&3, z=i>>2;
         float3 at=float3(_GridX[x],0,_GridZ[z]);
         float3 swell=0,water;
-        float y=SeaVertex(at,at.xz+_Voyage.xy,length(at.xz),swell,water);
+        float y;
+        UNITY_BRANCH if(_SeaRadius>0)
+            y=NodeHeight(int2(_LensNode.xy)+int2(x,z));
+        else y=SeaVertex(at,at.xz+_Voyage.xy,length(at.xz),swell,water);
         float4 row=y*float4(x==0,x==1,x==2,x==3);
         o.heights[0]+=z==0 ? row : 0;
         o.heights[1]+=z==1 ? row : 0;
@@ -87,6 +91,9 @@ half4 ThroughWater(Lens lens) : SV_Target
     float2 uv=lens.uv;
     half4 scene=SAMPLE_TEXTURE2D_X_LOD(_AirScene,sampler_PointClamp,uv,0);
     UNITY_BRANCH if(cover< -edge) return scene;
+    // The eye can be outside a gunport while the near plane crosses the
+    // dry interior. Use the same inverse hull pose as the ocean and spray.
+    UNITY_BRANCH if(BelowDeck(TransformObjectToWorld(p))) return scene;
 
     float depth=SAMPLE_TEXTURE2D_X_LOD(_AirDepth,sampler_PointClamp,uv,0).r;
     float range=length(lens.ray)/_ProjectionParams.y;

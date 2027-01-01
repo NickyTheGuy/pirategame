@@ -51,7 +51,7 @@ namespace PirateGame
         StoreBatch jackalStores, fittedStores;
         internal StoreBatch ActiveStores => fitted==null ? jackalStores : fittedStores;
         internal float WaterlineOffset => fitted==null ? 0 : Ocean.Level-fitted.Waterline;
-        readonly List<(DockModel ship,PatrolBrig mooring,float deckHeight)> exhibits=new();
+        readonly List<(DockModel ship,PatrolBrig mooring,float deckHeight,WetPlanks film)> exhibits=new();
         internal int DisplayCount => exhibits.Count;
         readonly FleetExhibition exhibition=new();
         DockModel launching;
@@ -89,7 +89,7 @@ namespace PirateGame
                 mooring.Heading=berth.heading;
                 exhibition.Muster(model,code,session.Range);
                 float height=mooring.Plan==null ? 0 : model.Waterline-mooring.Plan.water;
-                exhibits.Add((model,mooring,height));
+                exhibits.Add((model,mooring,height,new WetPlanks()));
                 launching=null;
                 yield return null;
             }
@@ -99,7 +99,7 @@ namespace PirateGame
         {
             var inverse=Quaternion.Inverse(sea.Rotation);
             float scale=DetailScale(viewCamera);
-            foreach (var (ship,mooring,height) in exhibits)
+            foreach (var (ship,mooring,height,film) in exhibits)
             {
                 var pose=mooring.At(sea.Time);
                 var p=sea.ToDeck(pose.position-pose.rotation*Vector3.up*height);
@@ -113,8 +113,14 @@ namespace PirateGame
                 ship.Root.SetPositionAndRotation(p,inverse*pose.rotation);
                 // The shell is in the combat plan's axes, before the display
                 // mesh's vertical origin correction.
-                contacts?.Add(sea.ToDeck(pose.position),inverse*pose.rotation,
-                    HullWaterline.Patrol(mooring),FleetWater.Navy(mooring),0);
+                if(contacts!=null)
+                {
+                    var hull=HullWaterline.Patrol(mooring);
+                    int slice=FleetWater.Navy(mooring);
+                    if(film.Visible || range<=115)
+                        film.Sample(pose,hull,contacts.Section(slice),default,sea.Time,0,range*range,0);
+                    contacts.Add(sea.ToDeck(pose.position),inverse*pose.rotation,hull,slice,0,film:film);
+                }
                 exhibition.Show(ship,range);
             }
         }

@@ -275,6 +275,61 @@ namespace PirateGame
             finally { brig = saved; }
         }
 
+        // Film one uninterrupted haul through the game camera. Hold the
+        // same close angle as the boat starts to move, then follow the bow.
+        IEnumerator WaterlineFilm()
+        {
+            using var film=new GunnerFrames();
+            var end=new WaitForEndOfFrame();
+            var eye=eyes.transform;
+            for(int frame=0;frame<1200;frame++)
+            {
+                if(frame==210)
+                    for(int i=0;i<3;i++) OrderHelm(Order.Raise);
+                // Update has positioned the helm camera. Set the shot before
+                // LateUpdate so the reflection camera looks at this side too.
+                yield return null;
+                var saved=new UnityEngine.Pose(eye.position,eye.rotation);
+                float fov=eyes.fieldOfView;
+                try
+                {
+                    float u=Mathf.SmoothStep(0,1,(frame-245)/490f);
+                    var from=Vector3.Lerp(new Vector3(6.2f,1.38f,-4.9f),new Vector3(7.6f,2.26f,11.9f),u);
+                    var target=Vector3.Lerp(new Vector3(2.62f,-1.22f,-.55f),new Vector3(1.45f,-1.02f,5.4f),u);
+                    // Finish abeam at full sail, with a level horizon.
+                    if(frame>=840)
+                    {
+                        var yaw=Quaternion.Euler(0,sailing.Ship.Heading,0);
+                        var level=Sea.Origin;
+                        level.y=Ocean.Level;
+                        float slide=Mathf.SmoothStep(0,1,(frame-840)/359f);
+                        from=Sea.ToDeck(level+yaw*new Vector3(24,4+2*slide,8-17*slide));
+                        target=Sea.ToDeck(level+Vector3.up*2.4f);
+                    }
+                    var up=frame<840 ? Vector3.up : Quaternion.Inverse(Sea.Rotation)*Vector3.up;
+                    eye.SetPositionAndRotation(from,Quaternion.LookRotation(target-from,up));
+                    eyes.fieldOfView=52;
+                    yield return end;
+                    view.PrepareWaterFilm();
+                    film.Write();
+                    if(frame is 85 or 175 or 350 or 515 or 700 or 810 or 885 or 1015 or 1160)
+                    {
+                        string label=$"PG-Test-Waterline-{frame:000}";
+                        view.Capture(label,1920);
+                        if(frame is 85 or 175 or 350 or 515 or 810) view.CaptureWaterReferences(label);
+                        if(frame is 85 or 350 or 810 || frame>=840) view.CaptureWithoutReflection(label);
+                        Debug.Log($"{label} sea {Sea.Time:F3}s speed {sailing.Ship.Speed:F2} m/s");
+                    }
+                }
+                finally
+                {
+                    eye.SetPositionAndRotation(saved.position,saved.rotation);
+                    eyes.fieldOfView=fov;
+                }
+            }
+            Verify(Piloting && sailing.Ship.Speed>8,"waterline film at speed");
+        }
+
         void CaptureRudder(string name)
         {
             var camera = eyes.transform;
@@ -285,9 +340,22 @@ namespace PirateGame
             camera.SetPositionAndRotation(save.position, save.rotation);
         }
 
+        // Record outside the timing window. The patrol stays active during
+        // the two camera samples and can interrupt the original turn.
+        void LogHelmTurn(string stage)
+        {
+            var ship=sailing.Ship;
+            Debug.Log($"PG-Test {stage} t={ship.Seconds:F2} pilot={ship.Pilot} wheel={ship.Wheel:F3} " +
+                $"heading={ship.Heading:F1} speed={ship.Speed:F3} sail={ship.Canvas:F2} drive={sailing.Fitted:F2} " +
+                $"wind={SeaWind.Current.Drive(ship.Heading):F3} boarding={BoardingActive} disabled={LocalHealth.Disabled}");
+        }
+
         // Run on a fresh ship with one solo player or two clients. First pilot disconnects mid-turn.
         IEnumerator HelmTest()
         {
+            bool waterline=solo && view && HasFlag("-waterlineFilm");
+            int previousRate=Time.captureFramerate;
+            if(waterline) Time.captureFramerate=60;
             CheckSteering();
             CheckSea();
             if (solo) CheckRudderHits();
@@ -349,7 +417,12 @@ namespace PirateGame
                     }
                     Verify(Mathf.Abs(blade.TransformPoint(tip).x) < .001f, "blade returned to centre");
                 }
-                for (int i = 0; i < 3; i++)
+                if(waterline)
+                {
+                    try { yield return WaterlineFilm(); }
+                    finally { Time.captureFramerate=previousRate; }
+                }
+                else for (int i = 0; i < 3; i++)
                 {
                     OrderHelm(Order.Raise);
                     if (solo && view && i < 2 && HasFlag("-wakeSpeeds"))
@@ -386,6 +459,7 @@ namespace PirateGame
                         orbit = 132;
                         elevation = 46;
                         yield return MeasureView("wake");
+                        LogHelmTurn("loaded");
                         Verify(Piloting && sailing.Ship.Speed > 8 && sailing.Ship.Wheel > .5f, "turn under load");
                         // A batch player has no window back buffer. Render the
                         // same camera at native size outside the timing window.
@@ -431,6 +505,7 @@ namespace PirateGame
             var old = sailing.Ship;
             yield return new WaitForSeconds(.6f);
             if (view) Verify(!view.DialVisible, "unattended helm dial");
+            LogHelmTurn("unattended");
             Verify(old.Pilot == 0 && old.Wheel > .5f && old.Wheel == sailing.Ship.Wheel &&
                 sailing.Ship.Speed > 8 && sailing.Ship.Heading != old.Heading, "unattended turn");
             OrderHelm(Order.Take);

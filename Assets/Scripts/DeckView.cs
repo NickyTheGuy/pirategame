@@ -141,8 +141,9 @@ namespace PirateGame
                     data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
                     data.antialiasingQuality = AntialiasingQuality.High;
                 }
-                // The sea, spray and inspection shaders never sample a copy of the opaque scene.
+                // PlayerEffects requests the scene colour only when needed.
                 data.requiresColorTexture = false;
+                data.requiresDepthTexture = true;
             }
             var sun = daylight = FindAnyObjectByType<Light>();
             sun.transform.rotation = Quaternion.Euler(38, -48, 0);
@@ -182,7 +183,7 @@ namespace PirateGame
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = waterLayer;
             wreckage=new LooseTimber(transform);
-            waves = new SurfaceWaves(ocean,wreckage);
+            waves = new SurfaceWaves(ocean,wreckage,Tiles*Cells/2);
             fleetWater = new FleetWater(ocean);
             crossing = new WaterView(ocean,Tiles*Cells/2);
             reflection = new SeaReflection(camera, ocean);
@@ -226,6 +227,7 @@ namespace PirateGame
                 fleetWater.Hide();
             }
             else TouchWater(session.SailingSnapshot,frame,false);
+            waves.HideGrid();
             ocean.SetFloat("_Survey", 1);
             ocean.SetFloat("_TitleSea", title ? 1 : 0);
             surface.position = frame.ToDeck(centre);
@@ -248,13 +250,16 @@ namespace PirateGame
             surface.gameObject.layer = LayerMask.NameToLayer("Water");
             ocean.renderQueue = sky.renderQueue - 1;
             ocean.EnableKeyword("JACKAL_WATER");
+            ocean.SetFloat("_WaterBend",.55f);
             ocean.SetVectorArray("_Waves", Ocean.Waves);
+            ocean.SetVectorArray("_WaveShape", WindWaves.Shape);
             ocean.SetVectorArray("_WindBands", Ocean.Wind);
 
             // Compute shared edges from the same integer grid. Each tile can
             // then be frustum culled independently, even with a zoomed view.
             const int n = Cells + 1, half = Tiles * Cells / 2;
             var points = new Vector3[n * n];
+            var nodes = new Vector2[n * n];
             var triangles = new int[Cells * Cells * 6];
             int k = 0;
             for (int z = 1; z < n; z++)
@@ -270,10 +275,13 @@ namespace PirateGame
             {
                 for (int z = 0; z < n; z++)
                 for (int x = 0; x < n; x++)
+                {
+                    nodes[x + z*n] = new Vector2(col*Cells+x,row*Cells+z);
                     points[x + z*n] = new Vector3(Axis(col*Cells+x), 0, Axis(row*Cells+z));
+                }
 
                 var mesh = water[row*Tiles+col] = new Mesh
-                    { name = $"Swell {col},{row}", vertices = points, triangles = triangles };
+                    { name = $"Swell {col},{row}", vertices = points, uv = nodes, triangles = triangles };
                 // Only the last row on each side stretches to the survey
                 // horizon in Seascape.Vert. Allow for gale crests and wakes.
                 var lo = points[0];
@@ -414,7 +422,9 @@ namespace PirateGame
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             SetWeather(sea);
-            ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
+            var voyage=new Vector4(sea.Origin.x,sea.Origin.z,sea.Time,Ocean.Level);
+            ocean.SetVector("_Voyage",voyage);
+            waves.BuildGrid(voyage,surface.localToWorldMatrix,fleetWater);
             daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
             for (int i = 0; i < marks.Length; i++)
             {
@@ -459,7 +469,7 @@ namespace PirateGame
             }
             wreckage.Draw(sea,this,simulate && session.ShowingDeck);
             session.ShowCompany(fleetWater,simulate ? waves : null,viewer);
-            fleetWater.Publish();
+            fleetWater.Publish(sea);
         }
 
         void CreateSloop()
@@ -693,15 +703,33 @@ namespace PirateGame
                 foreach(var model in WatchModels) model.Wardrobe.OutsideView(false);
                 watchClipped=false;
             }
-            if (camera.transform != viewer) return;
-            if(session.ShowingDeck && !session.Surveying && surface.gameObject.activeSelf &&
-                (camera.cullingMask & (1<<surface.gameObject.layer))!=0 &&
-                crossing.Touching(surface,viewer.position,session.Sea,fleetWater))
-                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(crossing);
+            if (camera.transform != viewer)
+            {
+                if(camera.orthographic) ocean.SetFloat("_ShallowLight",0);
+                return;
+            }
+            bool atSea=session.ShowingDeck && !session.Surveying && surface.gameObject.activeSelf &&
+                (camera.cullingMask & (1<<surface.gameObject.layer))!=0;
+            // The moving spyglass needs the sea in its earlier opaque scene
+            // copy. Otherwise draw waves and sky first in the transparent
+            // queue, still writing depth ahead of the smoke, bilge and spray.
+            bool transmit=atSea && !camera.orthographic && session.Spyglass?.InFrame!=true;
+            var data=camera.GetUniversalAdditionalCameraData();
+            data.requiresColorTexture=transmit || session.Spyglass?.InFrame==true;
+            int last=(int)RenderQueue.GeometryLast;
+            int waterQueue=transmit ? last+1 : last-1;
+            if(ocean.renderQueue!=waterQueue)
+            {
+                ocean.renderQueue=waterQueue;
+                sky.renderQueue=waterQueue+1;
+            }
+            ocean.SetFloat("_ShallowLight",transmit && !opaqueReference ? 1 : 0);
+            if(atSea && crossing.Touching(surface,viewer.position,session.Sea,fleetWater))
+                data.scriptableRenderer.EnqueuePass(crossing);
             if (blur.Strength > 0)
-                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
+                data.scriptableRenderer.EnqueuePass(blur);
             if (session.UsingSpyglass)
-                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(session.Spyglass);
+                data.scriptableRenderer.EnqueuePass(session.Spyglass);
         }
 
         bool InsideClosedHold()

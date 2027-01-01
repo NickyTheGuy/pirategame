@@ -95,6 +95,13 @@ float FoamFilm(float2 p)
     return sqrt(nearest.y)-sqrt(nearest.x);
 }
 
+// Small, drifting ripples shared by the sea and the sheet that runs
+// up a plank. Both passes sample the same place in moving sea coordinates.
+float3 ContactRipple(float2 p,float time)
+{
+    return SeaSimplex((p-time*float2(.27,-.19))*6.3,0x1825df49u);
+}
+
 // Rotate the gradients of two stream functions to get swirling, locally
 // incompressible flow. Z marks narrow reaches with fast, disturbed water.
 float3 SeaCurrent(float2 p, float time)

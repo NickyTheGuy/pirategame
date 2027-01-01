@@ -219,6 +219,52 @@ namespace PirateGame
             }
         }
 
+        // Film a neighbour from outside the crew ship. Change the eye
+        // before LateUpdate so both cameras see the same side of the hull.
+        IEnumerator MooringFilm(Vector3 at)
+        {
+            int rate=Time.captureFramerate;
+            var eye=eyes.transform;
+            var end=new WaitForEndOfFrame();
+            using var film=new GunnerFrames();
+            try
+            {
+                Time.captureFramerate=60;
+                at.y=Ocean.Level;
+                for(int frame=0;frame<360;frame++)
+                {
+                    yield return null;
+                    var saved=new UnityEngine.Pose(eye.position,eye.rotation);
+                    float fov=eyes.fieldOfView;
+                    try
+                    {
+                        float u=Mathf.SmoothStep(0,1,frame/359f);
+                        var from=Sea.ToDeck(at+new Vector3(-25,2.75f+5*u,-11));
+                        var target=Sea.ToDeck(at+Vector3.up*2.5f);
+                        eye.SetPositionAndRotation(from,Quaternion.LookRotation(target-from,
+                            Quaternion.Inverse(Sea.Rotation)*Vector3.up));
+                        eyes.fieldOfView=54;
+                        yield return end;
+                        view.PrepareWaterFilm();
+                        film.Write();
+                        if(frame is 30 or 120 or 220 or 330)
+                        {
+                            string name=$"PG-Test-Mirror-{frame:000}";
+                            view.Capture(name,1920);
+                            view.CaptureWithoutReflection(name);
+                            Debug.Log($"{name} sea {Sea.Time:F3}s");
+                        }
+                    }
+                    finally
+                    {
+                        eye.SetPositionAndRotation(saved.position,saved.rotation);
+                        eyes.fieldOfView=fov;
+                    }
+                }
+            }
+            finally { Time.captureFramerate=rate; }
+        }
+
         IEnumerator FleetRigTest()
         {
             GetComponent<GunView>().HideSightForCapture();
@@ -233,7 +279,7 @@ namespace PirateGame
             }
             Verify(view.DisplayCount==18 && view.DisplayCrew==total,"display crew");
             Debug.Log("PG-Test peaceful watch "+total);
-            foreach(int i in new[]{0,1,6,7,12,13,16,17})
+            for(int i=0;i<18;i++)
             {
                 var berth=PatrolRange.Displays[i];
                 float side=Mathf.Sign(berth.at.x);
@@ -242,9 +288,12 @@ namespace PirateGame
                 aligned=false;
                 yield return new WaitForSeconds(.36f);
                 Verify(!Range.Engaged,"peaceful berth "+i);
+                yield return new WaitForEndOfFrame();
+                Verify(view.CheckWaterline(i),"dry naval hull "+i);
                 if(i==7 || i==17)
                 {
                     var at=new Vector3(berth.at.x,0,berth.at.y);
+                    if(i==7 && HasFlag("-waterlineFilm")) yield return MooringFilm(at);
                     FleetPhoto("PG-Test-Mooring"+i,at+new Vector3(-16,i==17 ? 10 : 5,-9),at+new Vector3(-2,i==17 ? 6 : 2,0),59);
                 }
             }
@@ -272,6 +321,8 @@ namespace PirateGame
                     foreach(var hand in Hands.Roster) if(hand.Specialty==Specialties[i])have++;
                     Verify(have==Complement[tier-1,i],"crew guide "+tier+" "+Specialties[i]);
                 }
+                yield return new WaitForEndOfFrame();
+                Verify(view.CheckWaterline(),"dry pirate hull "+tier);
                 Verify(!Range.Engaged && Range.Inspecting,"no automatic pursuit T"+tier);
                 yield return CheckSailPositions(tier,tier is 1 or 4 or 9 ? film : null);
                 if(tier==1)continue;
