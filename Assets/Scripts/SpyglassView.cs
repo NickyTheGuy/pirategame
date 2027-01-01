@@ -18,7 +18,6 @@ namespace PirateGame
         const float FieldOfView=27, CentreScale=.82f;
         readonly Camera eyes;
         readonly UniversalAdditionalCameraData cameraData;
-        CameraOverrideOption previousColour;
         readonly Transform grip;
         readonly Material paint, lens;
         int coatStyle=-1;
@@ -127,9 +126,7 @@ namespace PirateGame
         {
             if(!grip || grip.gameObject.activeSelf==visible) return;
             grip.gameObject.SetActive(visible);
-            if(!cameraData) return;
-            if(visible) previousColour=cameraData.requiresColorOption;
-            cameraData.requiresColorOption=visible ? CameraOverrideOption.On : previousColour;
+            // DeckView requests the camera colour once per frame for both sea and lens.
         }
 
         internal void Lower()
