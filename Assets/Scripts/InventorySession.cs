@@ -26,6 +26,9 @@ namespace PirateGame
         internal SpyglassView Spyglass { get; private set; }
         internal bool UsingSpyglass => Spyglass?.Active==true;
         InventoryPanel inventoryPanel;
+        SilverReadout silverReadout;
+        internal bool ShowSilver => Playing && !MenuVisible && !Shipyard.IsOpen && !UsingSpyglass &&
+            !Surveying && !DuelMode && !RehearsingCombat && Bag!=null;
         PanelSettings inventorySettings;
         Light lantern;
         Bounds chestBounds;
@@ -66,6 +69,9 @@ namespace PirateGame
             doc.rootVisualElement.style.flexGrow=1;
             inventoryPanel=new InventoryPanel(this);
             doc.rootVisualElement.Add(inventoryPanel);
+            silverReadout=new SilverReadout();
+            doc.rootVisualElement.Add(silverReadout);
+            doc.rootVisualElement.RegisterCallback<GeometryChangedEvent>(e=>silverReadout.Fit(e.newRect));
         }
 
         void ResetInventory()
@@ -81,6 +87,7 @@ namespace PirateGame
             if(lantern) lantern.enabled=false;
             showKeysUntil=0;
             inventoryPanel?.Hide();
+            silverReadout?.Show(false,0);
         }
 
         internal bool OpenInventory(bool ship,bool manage=false)
@@ -185,6 +192,7 @@ namespace PirateGame
                 Spyglass?.Move(held,Time.deltaTime,Bag?.Attire ?? 0);
             }
             else LowerSpyglass();
+            silverReadout.Show(ShowSilver,Silver);
             if(InventoryOpen) return;
             if(free && !Resuming && !UsingSpyglass && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
                 inventoryPanel.Quick(Mathf.RoundToInt(Mathf.Repeat(display.Heading+command.Yaw,360))%360);

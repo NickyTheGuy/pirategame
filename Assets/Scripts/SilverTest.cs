@@ -1,5 +1,4 @@
 using System.Collections;
-using System.IO;
 using PirateGame.Gunnery;
 using PirateGame.Shipwright;
 using UnityEngine;
@@ -8,17 +7,50 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        void StageSilverBreach(int slot)
+        {
+            float y=HullWaterline.Patrol(Range.Brigs[slot]).Level-1.5f;
+            Range.Apply(new PatrolRange.Contact {
+                Kind=GunCycle.Impact.Wood, Index=slot, Time=AuthorityFrame.Time,
+                Mark=new PatrolBrig.Mark { Point=new Vector3(-2,y,1), Normal=Vector3.left }
+            },strength:HullDamage.DrillDamage);
+            Range.Timber(slot).ReadWater(HullDamage.Capacity-.001f);
+        }
+
         IEnumerator SilverTrial()
         {
             helmTest=freeTestCursor=true;
             yield return new WaitForSeconds(.8f);
+            if(HasFlag("-silverReload"))
+            {
+                Verify(Silver==200+Purse.VictoryPay(Range.Brigs[5].ShipTier)-7,"solo balance loaded across launches");
+                PlayerPrefs.DeleteKey(SoloSilver+".PG-Test");
+                PlayerPrefs.Save();
+                Debug.Log("PG-Test silver reload passed");
+                Application.Quit();
+                yield break;
+            }
             var purse=new Purse();
             Verify(!purse.TrySpend(1) && !purse.Credit(0) && !purse.Credit(-1) && purse.Credit(20) &&
                 !purse.TrySpend(0) && !purse.TrySpend(-1) && !purse.TrySpend(21) && purse.Balance==20 &&
                 purse.TrySpend(20) && purse.Balance==0 && purse.Credit(int.MaxValue) && !purse.Credit(1) &&
                 purse.Balance==int.MaxValue,"balance checks and exact payment");
             for(int tier=1;tier<=9;tier++)
-                Verify(Purse.VictoryPay(tier)>Purse.VictoryPay(tier-1),"rising reward T"+tier);
+            {
+                int pay=Purse.VictoryPay(tier);
+                Verify(pay>Purse.VictoryPay(tier-1),"rising reward T"+tier);
+                for(int players=1;players<=16;players++)
+                {
+                    int sum=0;
+                    for(int i=0;i<players;i++)
+                    {
+                        int share=Purse.Share(pay,players,i);
+                        Verify(share>=pay/players && share<=(pay+players-1)/players,"even split");
+                        sum+=share;
+                    }
+                    Verify(sum==pay,"one conserved payout");
+                }
+            }
             Verify(Purse.VictoryPay(1)==100 && Purse.VictoryPay(9)==2500 && Purse.VictoryPay(10)==0,"payout bounds");
             Verify(Silver==0 && Bag[Inventory.PackStart+1].Kind==Item.Coins,"gold cargo is separate");
             int revision=Bag.Revision;
@@ -26,12 +58,11 @@ namespace PirateGame
             {
                 // Stage a nearly flooded hold. The next wave must cross the threshold.
                 int before=Silver;
-                BreachTarget(slot);
-                Range.Timber(slot).ReadWater(HullDamage.Capacity-.001f);
+                StageSilverBreach(slot);
                 Verify(before==Silver,"no payment on hit");
                 float until=Time.time+5;
                 while(Range.Brigs[slot].Afloat(AuthorityFrame.Time) && Time.time<until) yield return null;
-                Verify(Range.Timber(slot).Lost,"sunk by flooding");
+                Verify(Range.Timber(slot).Lost,$"sunk by flooding, slot {slot}, water {Range.Timber(slot).Water}");
             }
             yield return Sink(0);
             Verify(Silver==100 && cargo.Items.Count==0 && Bag.Revision==revision,"naval victory without cargo");
@@ -58,29 +89,36 @@ namespace PirateGame
             Debug.Log($"PG-Test T{tierAtSea} {Range.Brigs[5].Fleet} sinking, total {Silver}");
             if(view)
             {
-                Verify(DamageHud.Coin,"piece of eight art");
+                Verify(SilverReadout.Coin,"piece of eight art");
                 command.Yaw=0;
                 pitch=9;
                 yield return new WaitForSeconds(.6f);
-                yield return SilverPicture("Deck");
-                Verify(OpenInventory(false),"open inventory after victory");
-                yield return SilverPicture("Pack");
-                CloseInventory();
+                yield return SilverPictures(1920,1080);
+                yield return SilverPictures(900,540);
             }
+            int balance=Silver;
+            Verify(!TrySpendSilver(LocalId,balance+1) && !TryCreditSilver(LocalId,-2) && Silver==balance &&
+                TryCreditSilver(LocalId,5) && TrySpendSilver(LocalId,12) && Silver==balance-7 &&
+                Bag.Revision==revision,"authority payments, purse only");
             Debug.Log("PG-Test silver passed");
             Application.Quit();
         }
 
-        IEnumerator SilverPicture(string name)
+        IEnumerator SilverPictures(int width,int height)
         {
-            if(Application.isBatchMode) yield break;
+            var target=new RenderTexture(width,height,24);
+            target.Create();
+            inventorySettings.targetTexture=target;
             yield return null;
-            yield return new WaitForEndOfFrame();
-            Directory.CreateDirectory("Builds");
-            var frame=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
-            frame.ReadPixels(new Rect(0,0,frame.width,frame.height),0,0);
-            File.WriteAllBytes("Builds/PG-Test-"+name+".png",frame.EncodeToPNG());
-            Destroy(frame);
+            eyes.targetTexture=target;
+            eyes.Render();
+            eyes.targetTexture=null;
+            yield return RefitPlaytest.Capture(target,"PG-Test-Deck-"+width);
+            Verify(OpenInventory(false),"open inventory after victory");
+            yield return RefitPlaytest.Capture(target,"PG-Test-Pack-"+width);
+            CloseInventory();
+            inventorySettings.targetTexture=null;
+            Destroy(target);
         }
     }
 }

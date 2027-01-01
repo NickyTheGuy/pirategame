@@ -27,6 +27,8 @@ namespace PirateGame
                 var cloth=new PatrolBrig.Sail();
                 cloth.Tear(3,new Vector2(.42f,.57f));
                 target.Sync(0,cloth);
+                // Only the first captain hits this target. Let the shared sea finish the sinking.
+                if(!HasFlag("-silverReload")) StageSilverBreach(0);
             }
             else target.Tear(new Gunnery.PatrolRange.Contact {
                 Panel=0,Kind=Gunnery.GunCycle.Impact.Canvas,
@@ -59,6 +61,10 @@ namespace PirateGame
                 Debug.Log("PG-Test independent captain sail and timber damage");
             }
             Debug.Log("PG-Test separate T1 ships in sight");
+            int ownSilver=companyTest && first ? Purse.VictoryPay(1) : 0;
+            while(Time.realtimeSinceStartup<until && (Bag==null || Silver!=ownSilver)) yield return null;
+            Verify(Bag!=null && Silver==ownSilver,"only the attacking ship receives the bounty");
+            Debug.Log($"PG-Test private balance {Silver} after the first captain's naval kill");
             command.Yaw=first ? 80 : -80;
             pitch=0;
             yield return new WaitForSecondsRealtime(.6f);
@@ -175,9 +181,10 @@ namespace PirateGame
                     SocialOrder(ContactAction.Join,testPeer);
                     joined=true;
                 }
-                if(!leaving && state==Relation.Aboard && crew.Count==2)
+                if(!leaving && state==Relation.Aboard && crew.Count==2 && Bag!=null)
                 {
                     Verify(owner==1 && PirateTier==2 && Hands.Limit==Vessel.hires,"two players, full hire capacity");
+                    if(companyTest) Verify(Silver==ownSilver,"the balance follows the sailor on joining a crew");
                     Debug.Log("PG-Test joined captain without using a hire");
                     if(moraleTest) yield break;
                     leaving=true;
@@ -187,9 +194,10 @@ namespace PirateGame
                         SocialOrder(ContactAction.Leave);
                     }
                 }
-                if(leaving && IsCaptain && crew.Count==1 && state==Relation.Online && neighbours.Count>0)
+                if(leaving && IsCaptain && crew.Count==1 && state==Relation.Online && neighbours.Count>0 && Bag!=null)
                 {
                     Verify(PirateTier==(first ? 2 : 1),"returned to own ship");
+                    Verify(Silver==ownSilver,"independent balances after returning to own ship");
                     Debug.Log("PG-Test crew leave passed");
                     yield return new WaitForSecondsRealtime(1);
                     Application.Quit();

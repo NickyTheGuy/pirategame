@@ -100,7 +100,7 @@ namespace PirateGame
             RegisterCallback<DetachFromPanelEvent>(_=>{ preview.Release(); portrait.Release(); chart.ReleaseFont(); });
             Board.Add(displayGood);
             Board.Add(pirate);
-            silver.image=DamageHud.Coin;
+            silver.image=SilverReadout.Coin;
             silver.style.right=280;
             silver.style.top=19;
             silver.style.width=silver.style.height=54;
@@ -457,7 +457,7 @@ namespace PirateGame
             c.Box(7,87,Width-14,1,0x917944);
             c.Text(32,46,33,deck.OpenCargo?.Title ?? (deck.ManagingCrew ? "Crew inventory" : "Your inventory"),Paper,false,false,true);
             c.Text(Width-269,31,17,"Pieces of eight",Muted,true);
-            c.Text(Width-269,56,25,DamageHud.Amount(deck.Silver),Paper,true);
+            c.Text(Width-269,56,25,SilverReadout.Amount(deck.Silver),Paper,true);
             if(deck.ChestOpen)
             {
                 int x=SecondX;

@@ -41,7 +41,7 @@ namespace PirateGame
         class Sailor
         {
             public readonly Inventory Bag = Inventory.Sailor();
-            public readonly Purse Purse = new();
+            public Purse Purse = new();
             public int SentSilver = -1;
             public byte Outfit;
             public ulong Look;
@@ -293,6 +293,7 @@ namespace PirateGame
 
         public void Leave()
         {
+            savePurses=null;
             ClearCompany();
             // Initialization also calls Leave. Only suppress station input
             // for the frame of a real panel close, never on an unopened voyage.
@@ -438,6 +439,7 @@ namespace PirateGame
             if (solo)
             {
                 crew[LocalId] = JoinDeck(LocalId);
+                OpenSoloPurse(crew[LocalId]);
                 // Restarts from Developer Options must not replay startup flags
                 // or recursively launch an automated test.
                 if (restart)

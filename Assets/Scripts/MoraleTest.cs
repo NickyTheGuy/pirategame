@@ -228,7 +228,8 @@ namespace PirateGame
                 }
                 if(cheer && fight.Clock>Boarding.CheerSeconds && cargo.Items.Exists(box=>box.Held || box.Home))
                 {
-                    Verify(Silver==Purse.VictoryPay(Range.Brigs[fight.Ship].ShipTier),"one boarding reward alongside cargo");
+                    int reward=Purse.VictoryPay(Range.Brigs[fight.Ship].ShipTier);
+                    Verify(Silver==Purse.Share(reward,crew.Count,(int)LocalId-1),"one boarding reward shared alongside cargo");
                     Debug.Log($"PG-Test boarding awarded {Silver} pieces of eight");
                     Debug.Log("PG-Test morale surrender and looting passed");
                     Application.Quit();
