@@ -18,6 +18,7 @@ Shader "PirateGame/Seascape"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "SeaMesh.hlsl"
+            #include "SeaGrid.hlsl"
             #include "Volley.hlsl"
             TEXTURE2D(_Clouds);
             SAMPLER(sampler_Clouds);
@@ -55,14 +56,16 @@ Shader "PirateGame/Seascape"
                 float3 swell : TEXCOORD2;
                 float3 current : TEXCOORD3;
                 float2 swirl : TEXCOORD4;
+                float2 liftSlope : TEXCOORD5;
             };
-            Varyings Vert(float3 pos : POSITION)
+            Varyings Vert(float3 pos : POSITION, float2 node : TEXCOORD0)
             {
                 Varyings o;
                 o.swell = 0;
                 o.sea = 0;
                 o.current = 0;
                 o.swirl = 0;
+                o.liftSlope = 0;
                 #if defined(JACKAL_WATER)
                 {
                     // Extend only the outermost row. Preserve the original near-ship wave grid.
@@ -79,7 +82,25 @@ Shader "PirateGame/Seascape"
                         o.current = SeaCurrent(xz,_Voyage.z);
                         o.swirl = Swirl(xz,_Voyage.z);
                     }
-                    pos.y = SeaVertex(pos,xz,radius,o.swell,o.sea);
+                    UNITY_BRANCH if(_SeaRadius>0)
+                    {
+                        int2 id=int2(node+.5);
+                        float4 sampleAt=LOAD_TEXTURE2D(_SeaNodes,id);
+                        pos.y=sampleAt.x;
+                        o.swell=sampleAt.yzw;
+                        o.sea=float3(xz,pos.y-_Voyage.w);
+                        // Interpolate the moving pressure ridge across the
+                        // diagonal instead of lighting each triangle as a plane.
+                        UNITY_BRANCH if(radius<106)
+                        {
+                            int2 i=id-(int)_SeaRadius;
+                            float2 span=SeaAxis(i+1)-SeaAxis(i-1);
+                            float2 dxz=float2(NodeHeight(id+int2(1,0))-NodeHeight(id-int2(1,0)),
+                                              NodeHeight(id+int2(0,1))-NodeHeight(id-int2(0,1)));
+                            o.liftSlope=clamp(dxz/span-o.swell.xy,-.68,.68);
+                        }
+                    }
+                    else pos.y = SeaVertex(pos,xz,radius,o.swell,o.sea);
                 }
                 #endif
                 float3 p = TransformObjectToWorld(pos);
@@ -334,19 +355,11 @@ Shader "PirateGame/Seascape"
                 float2 uv = .5 + (p - _Patch.xy) * _Patch.z;
                 float influence = patchWeight(uv) * step(.00001,_Patch.z);
                 float4 wash = 0;
-                float2 tilt = 0;
                 UNITY_BRANCH if (influence > 0)
                 {
                     wash = SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv,0);
-                    float compression = rsqrt(1+wash.x*wash.x/(.24*.24));
+                    wash.x+=_WashDt*wash.y;
                     wash *= influence;
-                    float2 dx = float2(_Patch.w,0);
-                    tilt = float2(
-                        SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+dx,0).r - SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv-dx,0).r,
-                        SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv+dx.yx,0).r - SAMPLE_TEXTURE2D_LOD(_Wash,sampler_Wash,uv-dx.yx,0).r);
-                    // Differentiate the smooth height limit too.
-                    tilt *= .5 * _Patch.z / max(_Patch.w,.0001);
-                    tilt *= influence * compression * compression * compression;
                 }
 
                 float3 current = input.current;
@@ -409,13 +422,10 @@ Shader "PirateGame/Seascape"
                         *(1-smoothstep(.018,.074,pixel));
                     textureSlope+=contact*(.038+.018*comb.z)*capillary.yz;
                 }
-                float2 slope = input.swell.xy + clamp(tilt,-.55,.55) + textureSlope;
-                // Recover the sloping faces of the pushed-up sheet in sea
-                // coordinates. Retain short chop on top of the displaced mesh.
-                float3 surface = float3(p.x,input.sea.z,p.y);
-                float3 sheetN = cross(ddy(surface),ddx(surface));
-                float2 actual = -sheetN.xz*sign(sheetN.y)/max(.000001,abs(sheetN.y));
-                slope += saturate(3.5*hull.w)*clamp(actual-input.swell.xy,-.68,.68);
+                // The shared grid already contains the local wash and shoulder.
+                // Leave undisturbed water on the analytic wave normals.
+                float effect=max(saturate(3.5*hull.w),saturate(2*wash.w+wash.z+12*abs(wash.x)));
+                float2 slope=input.swell.xy+textureSlope+effect*input.liftSlope;
                 float ridges = input.swell.z + detail*(.36*roll.x + .39*crossSea.x + .32*wavelet.x);
                 float3 n = normalize(float3(-slope.x,1,-slope.y));
                 float3 ray = reflect(d,n);

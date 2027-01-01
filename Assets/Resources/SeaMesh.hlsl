@@ -152,7 +152,12 @@ float SeaVertex(float3 pos,float2 xz,float radius,inout float3 swell,out float3 
     UNITY_BRANCH if (radius < 105 && _Survey<.5)
     {
         float3 unused;
-        shoulder = HullContact(TransformObjectToWorld(pos),true,unused).y*(1-smoothstep(65,105,radius));
+#ifdef PG_BUILD_SEA
+        float3 deck=mul(_SeaToDeck,float4(pos,1)).xyz;
+#else
+        float3 deck=TransformObjectToWorld(pos);
+#endif
+        shoulder = HullContact(deck,true,unused).y*(1-smoothstep(65,105,radius));
         pos.y += shoulder;
     }
     surface = float3(xz, rise+shoulder);

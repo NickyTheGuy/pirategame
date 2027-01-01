@@ -76,6 +76,13 @@ namespace PirateGame
         }
         internal void Hide() => Bind(Vector4.zero);
 
+        internal void BindSurface(ComputeShader grid,int kernel)
+        {
+            grid.SetTexture(kernel,"_HullGrid",table);
+            grid.SetTexture(kernel,"_Planking",planking);
+            grid.SetVector("_HullCells",new Vector4(centre.x,centre.y,1f/Cell,Size/2));
+        }
+
         // Array order matches Planking.waterlines.
         internal static int Player(int tier) => 18+tier-1;
         internal static int Navy(in PatrolBrig ship) => (ship.Spanish ? 9 : 0)+ship.ShipTier-1;

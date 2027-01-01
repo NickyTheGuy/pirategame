@@ -182,7 +182,7 @@ namespace PirateGame
             int waterLayer = LayerMask.NameToLayer("Water");
             horizon.layer = waterLayer;
             wreckage=new LooseTimber(transform);
-            waves = new SurfaceWaves(ocean,wreckage);
+            waves = new SurfaceWaves(ocean,wreckage,Tiles*Cells/2);
             fleetWater = new FleetWater(ocean);
             crossing = new WaterView(ocean,Tiles*Cells/2);
             reflection = new SeaReflection(camera, ocean);
@@ -226,6 +226,7 @@ namespace PirateGame
                 fleetWater.Hide();
             }
             else TouchWater(session.SailingSnapshot,frame,false);
+            waves.HideGrid();
             ocean.SetFloat("_Survey", 1);
             ocean.SetFloat("_TitleSea", title ? 1 : 0);
             surface.position = frame.ToDeck(centre);
@@ -256,6 +257,7 @@ namespace PirateGame
             // then be frustum culled independently, even with a zoomed view.
             const int n = Cells + 1, half = Tiles * Cells / 2;
             var points = new Vector3[n * n];
+            var nodes = new Vector2[n * n];
             var triangles = new int[Cells * Cells * 6];
             int k = 0;
             for (int z = 1; z < n; z++)
@@ -271,10 +273,13 @@ namespace PirateGame
             {
                 for (int z = 0; z < n; z++)
                 for (int x = 0; x < n; x++)
+                {
+                    nodes[x + z*n] = new Vector2(col*Cells+x,row*Cells+z);
                     points[x + z*n] = new Vector3(Axis(col*Cells+x), 0, Axis(row*Cells+z));
+                }
 
                 var mesh = water[row*Tiles+col] = new Mesh
-                    { name = $"Swell {col},{row}", vertices = points, triangles = triangles };
+                    { name = $"Swell {col},{row}", vertices = points, uv = nodes, triangles = triangles };
                 // Only the last row on each side stretches to the survey
                 // horizon in Seascape.Vert. Allow for gale crests and wakes.
                 var lo = points[0];
@@ -414,7 +419,9 @@ namespace PirateGame
             sky.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             ocean.SetMatrix("_ToSea", Matrix4x4.Rotate(sea.Rotation));
             SetWeather(sea);
-            ocean.SetVector("_Voyage", new Vector4(sea.Origin.x, sea.Origin.z, sea.Time, Ocean.Level));
+            var voyage=new Vector4(sea.Origin.x,sea.Origin.z,sea.Time,Ocean.Level);
+            ocean.SetVector("_Voyage",voyage);
+            waves.BuildGrid(voyage,surface.localToWorldMatrix,fleetWater);
             daylight.transform.rotation = inverse * Quaternion.Euler(38, -48, 0);
             for (int i = 0; i < marks.Length; i++)
             {

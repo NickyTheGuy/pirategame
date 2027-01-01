@@ -13,7 +13,7 @@ namespace PirateGame
         readonly Material ocean;
         readonly int radius;
         Matrix4x4 toDeck;
-        Vector4 x, z, eye;
+        Vector4 x, z, eye, first;
 
         internal WaterView(Material ocean,int radius)
         {
@@ -32,7 +32,7 @@ namespace PirateGame
         }
 
         // One extra cell on either side covers the extent of the near plane.
-        Vector4 Grid(float centre)
+        Vector4 Grid(float centre,out float index)
         {
             int low=1-radius,high=radius-1;
             while(high>low+1)
@@ -41,6 +41,7 @@ namespace PirateGame
                 if(Axis(mid,radius)>centre) high=mid;
                 else low=mid;
             }
+            index=low-1+radius;
             return new Vector4(Axis(low-1,radius),Axis(low,radius),Axis(high,radius),Axis(high+1,radius));
         }
 
@@ -53,8 +54,8 @@ namespace PirateGame
             // Allow for the mesh interpolation, the pressure ridge and wash.
             if(height>-6 && height>Ocean.Rise(frame.ToWorld(position),frame.Time)+1.85f) return false;
             toDeck=surface.localToWorldMatrix;
-            x=Grid(local.x);
-            z=Grid(local.z);
+            x=Grid(local.x,out first.x);
+            z=Grid(local.z,out first.y);
             eye=local;
             return true;
         }
@@ -64,7 +65,7 @@ namespace PirateGame
             internal TextureHandle source,depth;
             internal Material paint;
             internal Matrix4x4 toDeck;
-            internal Vector4 x,z,eye;
+            internal Vector4 x,z,eye,first;
         }
 
         public override void RecordRenderGraph(RenderGraph graph,ContextContainer context)
@@ -91,6 +92,7 @@ namespace PirateGame
             data.x=x;
             data.z=z;
             data.eye=eye;
+            data.first=first;
             pass.UseTexture(data.source);
             pass.UseTexture(data.depth);
             pass.SetRenderAttachment(result,0,AccessFlags.WriteAll);
@@ -102,6 +104,7 @@ namespace PirateGame
                 props.SetVector("_GridX",d.x);
                 props.SetVector("_GridZ",d.z);
                 props.SetVector("_SeaEye",d.eye);
+                props.SetVector("_LensNode",d.first);
                 ctx.cmd.DrawProcedural(d.toDeck,d.paint,1,MeshTopology.Triangles,3,1,props);
             });
             resources.cameraColor=result;

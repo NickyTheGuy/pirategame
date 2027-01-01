@@ -6,7 +6,9 @@ namespace PirateGame
     // the wood after a turn, even as the wave that left it moves on.
     internal sealed class WetPlanks
     {
-        const int Count=64;
+        // A low-frequency record for wet wood, not the contact edge.
+        // The latter follows the displaced triangles every render frame.
+        const int Count=32;
         readonly Vector3[] sites=new Vector3[2*Count];
         readonly float[] rise=new float[2*Count];
         // X/Y are the current heights on the two sides, Z/W their peaks.
@@ -29,7 +31,7 @@ namespace PirateGame
             }
             bool reset=!Visible || slice!=profile.Slice || dt>.36f || dt<0 ||
                 (pose.position-previous).sqrMagnitude>36;
-            if(!reset && dt<(distance>62*62 ? .1f : distance>32*32 ? .05f : .012f)) return;
+            if(!reset && dt<(distance>62*62 ? .1f : distance>32*32 ? .06f : 1f/30)) return;
             slice=profile.Slice;
             Visible=true;
             last=time;

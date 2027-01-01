@@ -4,6 +4,7 @@
 #define PIRATEGAME_WET_WOOD
 #include "HullContact.hlsl"
 #include "SeaNoise.hlsl"
+#include "SeaGrid.hlsl"
 TEXTURE2D(_PlankWash);
 SAMPLER(sampler_PlankWash);
 float4 _PlankPatch;
@@ -39,6 +40,17 @@ half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half lig
         uint first=row+1+(uint)k;
         float4 h=lerp(HullData(first),HullData(first+1),frac(k));
         float2 lines=x<0 ? h.xz : h.yw;
+        // The stored high mark only controls the slow drainage. Locate
+        // the moving front at this exact plank, even on a flared bow or
+        // a steep wave that has cleared the previous high mark entirely.
+        float3 at=mul(_PlankToSea,p).xyz;
+        UNITY_BRANCH if(_SeaRadius>0)
+        {
+            float2 local=mul((float3x3)_PlankToSea,world).xz;
+            float vertical=max(.6,dot(up.xyz,_PlankToSea[1].xyz));
+            lines.x=y+(WaterAtBoard(local)-at.y)/vertical;
+            lines.y=max(lines.y,lines.x+.10);
+        }
         if(y>lines.y+.51) return paint;
         float close=1-smoothstep(.011,.044,detail);
         float u=z+.36*abs(x);
@@ -63,24 +75,23 @@ half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half lig
         float bubbles=0;
         UNITY_BRANCH if(y<lines.x+.53)
         {
-            float2 at=mul(_PlankToSea,p).xz;
-            float2 uv=.5+(at-_PlankPatch.xy)*_PlankPatch.z;
+            float2 uv=.5+(at.xz-_PlankPatch.xy)*_PlankPatch.z;
             float4 wash=SAMPLE_TEXTURE2D_LOD(_PlankWash,sampler_PlankWash,uv,0);
             float reach=(1-smoothstep(.24,.49,length(uv-.5)))*step(.00001,_PlankPatch.z);
-            float lift=wash.x*rsqrt(1+wash.x*wash.x/(.24*.24))*reach;
             float drive=saturate(hull.w/8);
             float air=saturate(.77*drive+reach*(.55*wash.z+.17*wash.w));
-            float split=ContactRipple(at,meta.w).x*close;
+            float split=ContactRipple(at.xz,meta.w).x*close;
             float chop=SeaSimplex(float2(2.6*u+2.1*meta.w,11*y+.29*bank),0x21436b75u).x*close;
-            float crest=lines.x+lift+.041*bank+.083*split+.048*chop;
+            // Texture breaks the sheet into flecks above the contact.
+            // Its foot always meets the same triangle as the sea.
+            float crest=lines.x;
             // A thin translucent run-up. Let pieces of aerated wash cling
             // briefly above the wet paint, then dissolve into bare timber.
             float above=y-crest;
-            front=1-smoothstep(-.13,.11+.095*air,above);
+            front=1-smoothstep(-.025,.085+.075*air+.034*split,above);
             float fleck=smoothstep(.03,.49,split+.67*chop+.20*grain*close);
-            bubbles=air*(.14+.86*fleck)*(1-smoothstep(.014,.135,abs(above+.037)));
+            bubbles=air*(.12+.88*fleck)*(1-smoothstep(.012,.12,abs(above-.018)));
             lines.y=max(lines.y,crest+.085);
-            lines.x=crest;
         }
         float high=lines.y+.039*bank+.12*streak+.011*grain;
         float damp=1-smoothstep(-.29,.12,y-high);
