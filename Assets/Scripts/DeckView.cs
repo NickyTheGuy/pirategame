@@ -17,7 +17,6 @@ namespace PirateGame
         readonly Mesh[] water = new Mesh[Tiles * Tiles];
         FleetWater fleetWater;
         WaterView crossing;
-        ShallowWater shallows;
         LooseTimber wreckage;
         Transform surface, skyBox;
         readonly Gunnery.GunEffects[] spray = new Gunnery.GunEffects[1 + PatrolBrig.Count];
@@ -144,6 +143,7 @@ namespace PirateGame
                 }
                 // The sea, spray and inspection shaders never sample a copy of the opaque scene.
                 data.requiresColorTexture = false;
+                data.requiresDepthTexture = true;
             }
             var sun = daylight = FindAnyObjectByType<Light>();
             sun.transform.rotation = Quaternion.Euler(38, -48, 0);
@@ -186,7 +186,6 @@ namespace PirateGame
             waves = new SurfaceWaves(ocean,wreckage,Tiles*Cells/2);
             fleetWater = new FleetWater(ocean);
             crossing = new WaterView(ocean,Tiles*Cells/2);
-            shallows = new ShallowWater(ocean);
             reflection = new SeaReflection(camera, ocean);
             for (int i = 0; i < spray.Length; i++)
             {
@@ -701,7 +700,11 @@ namespace PirateGame
                 foreach(var model in WatchModels) model.Wardrobe.OutsideView(false);
                 watchClipped=false;
             }
-            if (camera.transform != viewer) return;
+            if (camera.transform != viewer)
+            {
+                if(camera.orthographic) ocean.SetFloat("_ShallowLight",0);
+                return;
+            }
             bool atSea=session.ShowingDeck && !session.Surveying && surface.gameObject.activeSelf &&
                 (camera.cullingMask & (1<<surface.gameObject.layer))!=0;
             // The moving spyglass needs the sea in its earlier opaque scene
@@ -715,11 +718,9 @@ namespace PirateGame
                 ocean.renderQueue=waterQueue;
                 sky.renderQueue=waterQueue+1;
             }
-            ocean.SetFloat("_ShallowLight",transmit && shallows!=null ? 1 : 0);
-            var renderer=camera.GetUniversalAdditionalCameraData().scriptableRenderer;
-            if(transmit && shallows!=null) renderer.EnqueuePass(shallows);
+            ocean.SetFloat("_ShallowLight",transmit && !opaqueReference ? 1 : 0);
             if(atSea && crossing.Touching(surface,viewer.position,session.Sea,fleetWater))
-                renderer.EnqueuePass(crossing);
+                camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(crossing);
             if (blur.Strength > 0)
                 camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(blur);
             if (session.UsingSpyglass)
@@ -775,7 +776,6 @@ namespace PirateGame
                 Destroy(injury.profile);
             }
             swallowtail?.Close();
-            shallows?.Dispose();
             reflection?.Dispose();
             waves?.Dispose();
             wreckage?.Close();

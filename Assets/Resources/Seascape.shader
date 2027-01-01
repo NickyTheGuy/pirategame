@@ -33,7 +33,7 @@ Shader "PirateGame/Seascape"
             float4x4 _MirrorVP;
             float4x4 _ToSea;
             float _Reflect, _Archipelago, _TitleSea;
-            TEXTURE2D_X_FLOAT(_BeforeSeaDepth);
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             float _ShallowLight;
             #include "../Windward/Resources/Swash.hlsl"
             TEXTURE2D(_Sounding);
@@ -301,6 +301,48 @@ Shader "PirateGame/Seascape"
                           + .35*rippleEdge*pressure;
                 float offshore = traceWave(SeaBand(p,float2(.09,.046),.23,float2(.19*t,1.5),0x681224fu).x,.84);
                 return lerp(ink, .045+.43*offshore, smoothstep(50,115,dist));
+            }
+
+            // Custom ship materials can be missing from a camera depth prepass.
+            // Intersect the short underwater sightline with the fitted planking
+            // in that case. The scene colour already contains the actual boards.
+            float PathToTimber(float3 surface,float3 direction)
+            {
+                uint link=ShipsAt(surface);
+                float nearest=2;
+                UNITY_LOOP while(link>=4096)
+                {
+                    float2 item=HullData(link).rg;
+                    link=(uint)item.y;
+                    uint record=(uint)item.x;
+                    float4 ship=HullData(record+3);
+                    float4 side=HullData(record),up=HullData(record+1),along=HullData(record+2);
+                    float4 origin=float4(surface,1);
+                    float3 p=float3(dot(side,origin),dot(up,origin),dot(along,origin));
+                    if(abs(p.z)>.5*ship.y+2 || abs(p.x)>.5*ship.z+2) continue;
+                    float3 v=float3(dot(side.xyz,direction),dot(up.xyz,direction),dot(along.xyz,direction));
+                    float width=PlankingAt(ship.x,p.z,p.y);
+                    if(width<=0) continue;
+                    float gap=max(0,abs(p.x)-width-.042);
+                    float start=0;
+                    // Two short chords follow the curved section into the keel.
+                    [unroll] for(int stepIndex=1;stepIndex<=2;stepIndex++)
+                    {
+                        float end=stepIndex==1 ? .49 : 1.65;
+                        float3 q=p+end*v;
+                        float next=PlankingAt(ship.x,q.z,q.y);
+                        float outside=abs(q.x)-next-.042;
+                        if(next>0 && outside<0)
+                        {
+                            float hit=lerp(start,end,gap/max(.0001,gap-outside));
+                            nearest=min(nearest,hit);
+                            break;
+                        }
+                        start=end;
+                        gap=max(0,outside);
+                    }
+                }
+                return nearest;
             }
 
             half4 Frag(Varyings input, FRONT_FACE_TYPE upper : FRONT_FACE_SEMANTIC) : SV_Target
@@ -686,17 +728,24 @@ Shader "PirateGame/Seascape"
 
                 // The gap is measured along the actual sightline. A slanting
                 // view through a crest travels farther than a look over the rail.
-                // The eye depth of a perspective fragment is 1 / SV_Position.w.
-                UNITY_BRANCH if (_ShallowLight>0 && dist<86 && unity_OrthoParams.w==0)
+                UNITY_BRANCH if (_ShallowLight>0 && dist<86)
                 {
-                    float raw=LOAD_TEXTURE2D_X(_BeforeSeaDepth,uint2(input.clipPos.xy)).r;
-                    float path=(LinearEyeDepth(raw,_ZBufferParams)*input.clipPos.w-1)*dist;
-                    UNITY_BRANCH if(path>=0 && path<1.85)
+                    float2 screen=GetNormalizedScreenSpaceUV(input.clipPos.xy);
+                    float raw=SampleSceneDepth(screen);
+                    float eyeDepth=LinearEyeDepth(input.clipPos.z,_ZBufferParams);
+                    float path=(LinearEyeDepth(raw,_ZBufferParams)-eyeDepth)*dist/max(.001,eyeDepth);
+                    if(path<0) path=2;
+                    UNITY_BRANCH if(path>=1.85 && hull.z>.001)
                     {
-                        float clear=exp2(-1.38*path)*(1-smoothstep(.72,1.85,path));
+                        float timber=PathToTimber(local,input.ray/dist);
+                        path=lerp(1.85,timber,smoothstep(.001,.14,hull.z));
+                    }
+                    UNITY_BRANCH if(path<1.85)
+                    {
+                        float clear=exp2(-1.06*path)*(1-smoothstep(.73,1.85,path));
                         float window=smoothstep(.015,.57,facing)*(1-sheen);
-                        float air=saturate(white+.34*aerated+.37*track.x);
-                        float transmit=.64*clear*(.34+.66*window)*(1-air)*(1-smoothstep(52,86,dist));
+                        float air=saturate(.88*white+.14*aerated+.24*track.x);
+                        float transmit=.69*clear*(.49+.51*window)*(1-air)*(1-smoothstep(52,86,dist));
                         // Keep the sparkling facets bright above the timber.
                         float3 reflection=max(0,sea-float3(.16,.36,.41));
                         return half4(sea-transmit*(sea-reflection),1-transmit);
