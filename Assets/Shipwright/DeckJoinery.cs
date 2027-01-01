@@ -17,14 +17,34 @@ namespace PirateGame.Shipwright
 
         internal struct Frame
         {
-            internal float x,z,floor,height,beam;
-            internal bool hatch;
+            internal float x,z,floor,height,beam,mast;
+            internal bool hatch, rider;
+            internal float Width(int tier)=>hatch ? .156f : tier>=8 ? .246f : .214f;
+            // Distance from the upper walking surface to the header's lower face.
+            internal float Soffit(bool pirate)=>hatch ? .274f : pirate ? (rider ? .263f : .306f) :
+                rider ? .2705f : .305f;
         }
         internal struct Edge
         {
             internal float z,y,span,stair,half,sign;
             internal bool naval,step;
-            internal int Panels(int tier,float span)=>Mathf.CeilToInt(span/(tier>=8 ? .86f : 1.06f));
+            // Leave a real opening around the raked mizzen on the upper
+            // helm, and carry the short balusters over the T8 grating.
+            internal float centreGap,sill,apron;
+            internal const float Setback=.17f;
+            internal void Runs(System.Action<float,float> run)
+            {
+                run(-span,stair-half);
+                float inner=stair+half;
+                if(centreGap>0)
+                {
+                    run(inner,-centreGap);
+                    inner=centreGap;
+                }
+                run(inner,span);
+            }
+            internal int Panels(int tier,float run)=>Mathf.CeilToInt(run/(tier>=8 ? 1.29f : 1.52f));
+            internal int Spindles(int tier,float bay)=>Mathf.Max(0,Mathf.RoundToInt(bay/(tier>=8 ? .266f : tier>=6 ? .32f : .36f))-1);
         }
 
         internal static DeckJoinery Get(string key)
@@ -42,13 +62,13 @@ namespace PirateGame.Shipwright
             float q=h.QuarterHeight;
             if(Tier<5)
             {
-                // Keep the short wheel step fully open. Its existing outboard
-                // rails end at the two new returns above the apron.
+                // The short wheel step already has side rails and end posts.
                 Edges.Add(new Edge { z=h.quarter,y=q,sign=1,half=.936f,step=true,
-                    span=h.HalfWidth(h.quarter,q)-.158f });
+                    span=h.HalfWidth(h.quarter-.115f,q)-.412f,
+                    apron=h.HalfWidth(h.quarter,q)-.169f });
                 if(Tier>=3)
-                    Room=new Cabin(PirateWalk.Hold,Tier==3 ? -5.37f : -6.19f,-.357f*h.length+.12f,
-                        Tier==3 ? 2.04f : 2.42f,-PirateWalk.Hold,hold:true);
+                    Room=new Cabin(PirateWalk.Hold,Tier==3 ? -5.37f : -6.19f,-.357f*h.length+.064f,
+                        Tier==3 ? 2.04f : 1.77f,-PirateWalk.Hold,hold:true);
                 return;
             }
 
@@ -58,9 +78,26 @@ namespace PirateGame.Shipwright
             Room=new Cabin(0,h.cannons[0].z-1.35f,-h.length*.5f+(Tier==6 ? 1.05f : .26f),half,q);
             void Raised(float z,float y,float sign,float stair,float gap,float x,params float[] ribs)
             {
-                Edges.Add(new Edge { z=z,y=y,sign=sign,stair=stair,half=gap,span=h.HalfWidth(z,y)-.199f });
-                foreach(float at in ribs)
-                    Frames.Add(new Frame {x=x,z=at,floor=y-q,height=q,beam=h.HalfWidth(at,y)-.22f});
+                float apron=h.HalfWidth(z,y)-.199f;
+                float returnWidth=y>q ? .125f : Tier switch {5=>.28f,6=>.30f,7=>.32f,8=>.33f,_=>.36f};
+                Edges.Add(new Edge { z=z,y=y,sign=sign,stair=stair,half=gap,apron=apron,
+                    span=apron-returnWidth,centreGap=y>q ? .36f : 0,sill=.13f });
+                // Reuse the riders in the imported hull where a gun lane
+                // permits it. Match the plank limits in Freebooters/Body.py.
+                float low=sign>0 ? -h.length*.5f : z, high=sign>0 ? z : h.length*.5f;
+                int bays=Mathf.Max(1,Mathf.RoundToInt((high-low)/1.49f));
+                float pitch=(high-low-.67f)/bays;
+                foreach(float station in ribs)
+                {
+                    float centre=low+.35f+Mathf.Round((station-low-.35f)/pitch)*pitch;
+                    bool rider=Mathf.Abs(centre-station)<.11f;
+                    float at=rider ? centre : station;
+                    float mast=0;
+                    foreach(float axis in h.masts)
+                        if(Mathf.Abs(axis-at)<h.beam*.037f+.119f) mast=h.beam*.037f+.033f;
+                    Frames.Add(new Frame {x=x,z=at,floor=y-q,height=q,beam=h.HalfWidth(at,y)-.157f,
+                        rider=rider,mast=mast});
+                }
             }
             var aft=Tier switch {
                 5=>new[]{-6.83f,-9.98f}, 6=>new[]{-5.57f,-9.88f,-12.75f},
@@ -82,14 +119,14 @@ namespace PirateGame.Shipwright
             {
                 // The Spanish schooner's companionway lands in the room.
                 // Preserve the prize rack and both approaches to it.
-                Room=new Cabin(-2.44f,-8.80f,-11.11f,2.36f,2.44f,prize:true);
+                Room=new Cabin(-2.44f,-8.80f,-11.11f,2.31f,2.44f,prize:true);
             }
             if(h.quarter!=null)
             {
                 float half=Fleet=='B' ? Tier switch {
-                    4=>1.16f,5=>1.48f,6=>1.53f,7=>1.83f,8=>2.38f,_=>2.92f
+                    4=>1.11f,5=>1.50f,6=>1.53f,7=>1.83f,8=>2.38f,_=>2.92f
                 } : Tier switch {
-                    4=>1.18f,5=>1.58f,6=>1.83f,7=>2.45f,8=>2.55f,_=>3.05f
+                    4=>1.11f,5=>1.58f,6=>1.83f,7=>2.45f,8=>2.55f,_=>3.05f
                 };
                 Room=new Cabin(0,-.39f*h.length-1.65f,-.5f*h.length+.2f,half,h.quarter.y);
             }
@@ -100,14 +137,14 @@ namespace PirateGame.Shipwright
                     // The hatch sides already reserve this space in the floor
                     // plan. Keep the B4 after gunner's loading lane clear.
                     if(h.key=="B4" && s.start<0 || Tier<=3) continue;
-                    Frames.Add(new Frame { x=.77f,z=Mathf.Lerp(s.start,s.end,.48f),
+                    Frames.Add(new Frame { x=.93f,z=Mathf.Lerp(s.start,s.end,.48f),
                         floor=s.bottom,height=s.top-s.bottom,hatch=true });
                     continue;
                 }
                 var deck=System.Array.Find(h.decks,d=>d.y==s.top && (d.start==s.start || d.end==s.start));
                 if(deck==null) continue;
                 float dir=Mathf.Sign(s.end-s.start);
-                Edges.Add(new Edge { z=s.start,y=s.top,sign=dir,span=deck.Rail(s.start)-.1f,
+                Edges.Add(new Edge { z=s.start,y=s.top,sign=dir,apron=deck.Rail(s.start)-.205f,span=deck.Rail(s.start)-.205f,
                     stair=s.x,half=.722f,naval=true });
                 // Tight lower batteries share the mast's existing footprint.
                 bool quarter=dir>0;
@@ -115,12 +152,17 @@ namespace PirateGame.Shipwright
                 float at=s.start+(quarter ? -.46f : .43f);
                 // On the Spanish flagship the watch changes sides just
                 // behind the stairs. Carry the next beam, one bay aft.
-                if(h.key=="S9" && quarter) at-=1.48f;
+                if(h.key=="S9" && quarter)
+                {
+                    float span=deck.end-deck.start;
+                    at-=(span-.89f)/Mathf.Floor(span/1.62f);
+                }
                 if(tight)
                     foreach(var b in h.waist.boxes)
                         if(b.x==0 && (b.z-s.start)*dir<0) {at=b.z;break;}
-                Frames.Add(new Frame {x=tight ? .43f : quarter ? .94f : .90f,
-                    z=at,floor=s.bottom,height=s.top-s.bottom,beam=deck.Rail(at)-.12f});
+                Frames.Add(new Frame {x=tight ? .603f : quarter ? .94f : .90f,
+                    z=at,floor=s.bottom,height=s.top-s.bottom,beam=deck.Rail(at)-.12f,
+                    rider=!tight,mast=tight ? .395f : 0});
             }
         }
 
@@ -132,7 +174,8 @@ namespace PirateGame.Shipwright
             {
                 if(Mathf.Abs(frame.z-z)>.44f || Mathf.Abs(frame.floor-y)>.6f) continue;
                 float offset=frame.x-dx,along=frame.z-z;
-                if(offset*offset+along*along<.44f*.44f) return true;
+                float limit=frame.hatch ? .375f : .44f;
+                if(offset*offset+along*along<limit*limit) return true;
             }
             return false;
         }
@@ -149,7 +192,7 @@ namespace PirateGame.Shipwright
         internal Cabin(float floor,float front,float back,float half,float rise,bool hold=false,bool prize=false)
         {
             Floor=floor; Front=front; Back=back; Half=half;
-            Height=rise-.142f;
+            Height=rise-(Mathf.Approximately(rise,2.44f) ? .145f : .136f);
             Hold=hold; Prize=prize;
             Door=prize ? .85f : Mathf.Clamp(half*.45f,.62f,.87f);
             Breadth=half<1.42f ? .47f : half>2.1f ? .77f : .60f;
@@ -168,6 +211,16 @@ namespace PirateGame.Shipwright
         internal bool Blocks(float x,float z,float y)
         {
             const float pad=CharacterBody.Radius+.065f;
+            if(Hold && Mathf.Abs(y-Floor)<=.55f)
+            {
+                // Existing chest and port cask, measured from the fitted hold.
+                bool needlefish=Half>2;
+                float aft=needlefish ? -7.1035f : -8.2365f;
+                if(Mathf.Abs(x-1.036f)<.429f+CharacterBody.Radius &&
+                    Mathf.Abs(z-aft)<.593f+CharacterBody.Radius) return true;
+                float barrel=x+(needlefish ? 1.632f : 2.194f), dz=z+(needlefish ? 7.1775f : 8.323f);
+                if(barrel*barrel+dz*dz<.601f*.601f) return true;
+            }
             if(z>Front+pad || z<Back-pad || Mathf.Abs(y-Floor)>.55f || Mathf.Abs(x)>Half+pad) return false;
             float dx=Mathf.Abs(x);
             if(z<Back+pad || dx>Half-pad || z>Front-pad && dx>Door-pad) return true;

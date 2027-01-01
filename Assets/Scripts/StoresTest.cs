@@ -136,6 +136,7 @@ namespace PirateGame
                 Verify(!gear.GetComponent<Collider>() && gear.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
                     "visual mesh " + key);
                 Debug.Log("PG-Test deck stores " + key + " on " + root.name);
+                CheckTimbers(key);
                 CheckCabin(key,root,Photo);
             }
             // Return to the Jackal and refit the flagship to exercise reuse.
@@ -164,6 +165,10 @@ namespace PirateGame
                     case 3: Photo(label, new(-.54f,1.62f,1.58f), new(-1.32f,.38f,4.2f)); break;
                     case 4: Photo(label, new(-.7f,2.57f,-10.1f), new(-.54f,1.1f,-12.9f)); break;
                     case 5: Photo(label, new(-.5f,4.16f,-10.1f), new(.21f,3,-6.8f)); break;
+                    case 8:
+                        Photo("P8-Grating",new(1.58f,4.52f,-9.39f),new(-.12f,2.84f,-11.51f));
+                        view.Capture("PG-Test-" + label,1600);
+                        break;
                     case 9: Photo(label, new(-1.15f,7.52f,-22.3f), new(-1.89f,6.47f,-18.8f)); break;
                     default: view.Capture("PG-Test-" + label, 1600); break;
                 }
@@ -179,6 +184,10 @@ namespace PirateGame
             Photo("GunDeck",new(.56f,1.59f,-5.60f),new(-.6f,1.65f,-13f));
             Photo("Command",new(2.33f,4.56f,-12.1f),new(0,5f,-18f));
             Photo("Rail",new(-2.71f,4.56f,-7.52f),new(.75f,3.42f,-4.54f));
+            Photo("Knee",new(2.25f,1.59f,-3.74f),new(1.18f,2.35f,-5.19f));
+            Photo("Spindles",new(2.45f,4.19f,-6.12f),new(1.46f,3.48f,-4.97f));
+            Photo("Writing",new(-.64f,1.47f,-23.01f),new(-1.89f,1.03f,-23.94f));
+            Photo("Gallery",new(0,1.47f,-21.69f),new(0,1.15f,-25.98f));
             Photo("BowSteps",new(-2.04f,1.62f,.14f),new(.23f,2.05f,6.18f));
             Shipyard.Toggle();
             Verify(BoardPirate(1), "back to Jackal");
@@ -197,6 +206,9 @@ namespace PirateGame
                 if(key=="B3") CheckBrigantineCabin(slot,root,Photo);
                 if(tier>=4)
                 {
+                    if(tier==9)
+                        Photo(key+"-Hatch",root.TransformPoint(1.88f,-.81f,-1.66f),
+                            root.TransformPoint(.67f,-1.11f,-7.04f));
                     var rim=Range.Brigs[slot].Plan.quarter.end;
                     Photo(key+"-Framing",root.TransformPoint(1.4f,1.62f,rim+4.6f),
                         root.TransformPoint(0,1.95f,rim));

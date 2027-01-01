@@ -5,6 +5,32 @@ namespace PirateGame
 {
     public sealed partial class DeckSession
     {
+        static void CheckTimbers(string key)
+        {
+            var join=DeckJoinery.Get(key);
+            if(join==null) return;
+            var mesh=new DeckCarving(join,0);
+            var v=mesh.vertices;
+            var tri=mesh.indices;
+            for(int i=0;i<tri.Count;i+=3)
+            {
+                var a=v[tri[i]].p;
+                var b=v[tri[i+1]].p;
+                var c=v[tri[i+2]].p;
+                float area=Vector3.Cross(b-a,c-a).sqrMagnitude;
+                if(!(area>0) || !float.IsFinite(area))
+                    Verify(false,$"{key} invalid timber triangle {i/3} at {a:F4}");
+            }
+            foreach(var frame in join.Frames)
+            {
+                if(frame.hatch)
+                    Verify(frame.x-frame.Width(join.Tier)*.5f>.75f,"clear companionway "+key);
+                if(!frame.hatch && frame.mast>0)
+                    Verify(frame.x-.16f>frame.mast,"mast partners "+key);
+            }
+            Debug.Log($"PG-Test {key} checked {tri.Count/3} timber triangles");
+        }
+
         // Run while each ship is fitted in the existing -dockTest -storesTest sweep.
         static void CheckCabin(string key, Transform root, System.Action<string,Vector3,Vector3> photo)
         {

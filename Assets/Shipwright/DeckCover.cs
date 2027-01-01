@@ -48,31 +48,41 @@ namespace PirateGame.Shipwright
             }
             foreach(var f in plan.Frames)
             {
-                float width=plan.Tier>=8 ? .25f : .216f;
+                float width=f.Width(plan.Tier);
                 for(int i=-1;i<=1;i+=2)
                     Timber(new Vector3(i*f.x,f.floor+f.height*.5f,f.z),width,f.height,width);
-                if(!f.hatch) Timber(new Vector3(0,f.floor+f.height-.235f,f.z),2*f.beam,.184f,.205f);
+                if(!f.hatch && !f.rider)
+                {
+                    float depth=f.Soffit(plan.Fleet=='P');
+                    for(int i=-1;i<=1;i+=2)
+                        Timber(new Vector3(i*(f.beam+f.mast)*.5f,f.floor+f.height-depth+.08f,f.z),
+                            f.beam-f.mast,.16f,.189f);
+                }
             }
             foreach(var e in plan.Edges)
             {
-                if(e.naval || e.step) continue; // Already fitted to the import.
+                if(e.naval || e.step) continue;
                 void Rail(float left,float right)
                 {
-                    var p=new Vector3((left+right)*.5f,e.y,e.z-.096f*e.sign);
-                    Timber(p+Vector3.up*.785f,right-left,.13f,.13f);
-                    Timber(p+Vector3.up*.391f,right-left,.057f,.078f);
-                    int count=e.Panels(plan.Tier,right-left);
+                    float run=right-left;
+                    if(run<.08f) return;
+                    var p=new Vector3((left+right)*.5f,e.y,e.z-DeckJoinery.Edge.Setback*e.sign);
+                    Timber(p+Vector3.up*.846f,run+.142f,.123f,.159f);
+                    Timber(p+Vector3.up*(e.sill+.065f),run,.13f,.116f);
+                    int count=e.Panels(plan.Tier,run);
+                    float bay=run/count;
+                    int rods=e.Spindles(plan.Tier,bay);
                     for(int i=0;i<=count;i++)
                     {
-                        float w=i==0 || i==count || i%3==0 ? .136f : .082f;
-                        float x=Mathf.Lerp(left,right,i/(float)count);
-                        Timber(new Vector3(x,p.y+.41f,p.z),w,.82f,w);
-                        if(i>0 && plan.Tier>=6)
-                            Timber(new Vector3(x-(right-left)*.5f/count,p.y+.575f,p.z),.08f,.33f,.08f);
+                        float x=left+i*bay;
+                        Timber(new Vector3(x,p.y+.393f,p.z),.131f,.786f,.131f);
+                        if(i==count) continue;
+                        for(int j=1;j<=rods;j++)
+                            Timber(new Vector3(x+bay*j/(rods+1),p.y+.458f+e.sill*.5f,p.z),
+                                .072f,.656f-e.sill,.072f);
                     }
                 }
-                Rail(-e.span,e.stair-e.half);
-                Rail(e.stair+e.half,e.span);
+                e.Runs(Rail);
             }
         }
 

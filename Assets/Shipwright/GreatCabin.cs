@@ -5,7 +5,7 @@ namespace PirateGame.Shipwright
     internal sealed partial class DeckCarving
     {
         static readonly Color32 Linen=new(223,195,149,0), Paper=new(247,221,167,0),
-            Glass=new(83,145,158,0), Ink=new(63,80,77,0), Amber=new(255,218,125,0);
+            Glass=new(72,118,129,0), Ink=new(63,80,77,0), Amber=new(255,218,125,0);
 
         void GreatCabin(Cabin c)
         {
@@ -22,18 +22,19 @@ namespace PirateGame.Shipwright
                 for(int j=0;j<n;j++)
                 {
                     var point=Vector3.Lerp(a,b,(j+.5f)/n);
-                    float wide=span/n+.0005f;
+                    float wide=span/n;
                     Beam(point,point+h*Y,transverse ? wide : .102f,transverse ? .102f : wide,
-                        j%3==0 ? new Color32(111,56,36,0) : Walnut,.006f);
+                        j%4==0 ? Walnut : Mahogany,.005f);
                 }
                 Beam(a+.082f*Y,b+.082f*Y,.143f,.164f,Pitch);
+                Beam(a+.167f*Y,b+.167f*Y,.154f,.032f,Oak,.008f);
                 Beam(a+.736f*Y,b+.736f*Y,.157f,.083f,Oak);
                 Beam(a+.786f*Y,b+.786f*Y,.161f,.023f,trim);
                 Beam(a+(h-.11f)*Y,b+(h-.11f)*Y,.165f,.174f,paint);
                 Beam(a+(h-.20f)*Y,b+(h-.20f)*Y,.175f,.026f,trim);
             }
 
-            if(!c.Hold) Wall(aft-X*w,aft+X*w,true);
+            if(!c.Hold) Wall(aft-X*(w-.051f),aft+X*(w-.051f),true);
             float clear=c.ClearHeight;
             Box(face+Y*((h+clear)*.5f),2*c.Door,h-clear,.134f,paint,.016f);
             Beam(face-c.Door*X+Y*clear,face+c.Door*X+Y*clear,.193f,.084f,trim);
@@ -42,33 +43,43 @@ namespace PirateGame.Shipwright
                 var side=X*sign;
                 var corner=face+w*side;
                 var jamb=face+side*c.Door;
-                Wall(aft+w*side,corner,false);
-                Wall(jamb,corner,true);
+                Wall(aft+w*side,corner-Z*.067f,false);
+                if(c.Hold)
+                {
+                    var sole=aft+side*(w-.041f)+Y*.013f;
+                    Beam(sole,sole+Z*(d-.063f),.237f,.026f,Oak,.009f);
+                }
+                Wall(jamb+.069f*side,corner-.077f*side,true);
                 Beam(corner,corner+h*Y,.172f,.172f,Oak,.026f);
                 Beam(jamb,jamb+Y*h,.155f,.19f,Oak,.022f);
                 Beam(jamb,jamb+Y*.205f,.189f,.23f,Pitch);
                 Beam(jamb+Y*.20f,jamb+Y*.239f,.19f,.235f,trim);
-                Knee(jamb+Y*clear,-side,.23f,.215f,.175f);
+                Knee(jamb+Y*(clear-.042f)-side*.077f,-side,.211f,.169f,.171f);
+                Beam(jamb+side*.011f+Z*.098f+Y*.251f,
+                    jamb+side*.011f+Z*.098f+Y*(clear-.12f),.074f,.029f,paint,.009f);
                 var span=w-c.Door;
                 var p=(jamb+corner)*.5f;
                 if(span>.37f)
                 {
-                    float width=span-.24f;
-                    Box(p+.429f*Y+.057f*Z,width,.416f,.042f,paint,.022f);
-                    Box(p+.429f*Y+.079f*Z,width-.063f,.342f,.019f,Walnut,.009f);
-                    if(tier>=6) Badge(p+.429f*Y+.108f*Z,Mathf.Min(.153f,width*.34f));
-                    if(tier>=8 && span>.70f)
-                        Scroll(jamb+Z*.112f+Y*1.816f+side*.104f,side,span-.208f,.11f);
-                    if(tier>=7 && span>.70f)
+                    float width=span-.236f;
+                    Field(p+.429f*Y+.064f*Z,width,.433f,tier>=6);
+                    if(tier>=6 && span>.643f)
                     {
-                        Panel(p+Z*.078f+Y*1.338f,span-.32f,.805f);
-                        Lantern(jamb+.137f*Z+Y*1.68f);
+                        LightFrame(p+Z*.051f+Y*.906f,width,Mathf.Min(.891f,h-1.36f));
+                        Box(p+Z*.106f+Y*.865f,width+.048f,.082f,.155f,Honey,.016f);
+                        Lantern(jamb+.147f*Z+Y*1.553f);
+                        if(tier>=8)
+                            Scroll(jamb+Z*.059f+Y*1.862f+side*.104f,side,span-.208f,.084f);
                     }
-                    else Lantern(p+.13f*Z+Y*1.427f);
+                    else
+                    {
+                        Field(p+1.375f*Y+.064f*Z,width,.848f,false);
+                        Lantern(p+.146f*Z+Y*1.459f);
+                    }
                 }
                 if(tier>=7)
                 {
-                    Beam(jamb+Z*.098f+Y*.23f,jamb+Z*.098f+Y*(clear-.054f),.03f,.023f,trim);
+                    Beam(jamb+Z*.115f+Y*.23f,jamb+Z*.115f+Y*(clear-.054f),.03f,.023f,trim);
                     Beam(jamb+Y*(clear-.108f),jamb+Y*(clear-.013f),.213f,.234f,trim);
                 }
                 for(int j=1;j<=Mathf.FloorToInt(d/.8f);j++)
@@ -81,20 +92,16 @@ namespace PirateGame.Shipwright
             // header even aboard the lower naval gun decks.
             if(tier>=5)
             {
-                var seal=face+.105f*Z+Y*(clear+(h<2.4f ? .05f : .09f));
+                float lintel=Mathf.Min(h-.156f,clear+.09f);
+                var seal=face+.112f*Z+Y*lintel;
+                Beam(face-X*c.Door+Y*(lintel+.03f),face+X*c.Door+Y*(lintel+.03f),
+                    .233f,.066f,Walnut,.016f);
                 Round(seal,seal+.022f*Z,.141f,.129f,trim,16);
                 Round(seal+.022f*Z,seal+.026f*Z,.112f,.112f,paint,16);
                 Star(seal+.027f*Z,X,Y,.097f,Gold,Bone);
             }
             if(c.Prize) ChartBoard(aft+Z*.09f+Y*1.38f);
-            else if(!c.Hold)
-            {
-                int count=tier>=8 ? 5 : tier>=6 ? 3 : 2;
-                float pitch=(2*w-.48f)/count;
-                for(int j=0;j<count;j++)
-                    Panel(aft+Z*.078f+Y*1.386f+X*((j-(count-1)*.5f)*pitch),pitch-.078f,.89f);
-                Lantern(aft+.19f*Z+Y*(h-.44f));
-            }
+            else if(!c.Hold) SternLights(aft,w,h);
             ChartTable(c);
             if(c.Seat!=default) Navigator(c);
             if(c.CanSleep) Bed(c.Berth);
@@ -108,23 +115,6 @@ namespace PirateGame.Shipwright
                 Box(centre+Y*.025f,width-.173f,.004f,len-.173f,paint);
                 if(tier>=7) Star(centre+Y*.028f,X,Z,width*.326f,Bone,trim);
             }
-        }
-
-        // Raised, leaded lights over the existing opaque transom. Two tones
-        // of glass and narrow muntins keep the panes legible in shade.
-        void Panel(Vector3 p,float w,float h)
-        {
-            Box(p,w,h,.065f,Oak,.024f);
-            Box(p+Z*.038f,w-.073f,h-.073f,.019f,trim);
-            Box(p+Z*.052f,w-.103f,h-.103f,.015f,Glass);
-            Box(p+Z*.061f+Y*(h*.145f),w-.103f,h*.5f-.092f,.006f,new(145,190,187,0));
-            for(int i=1;i<=2;i++)
-            {
-                Box(p+Z*.07f+Y*((i-1.5f)*h*.298f),w-.065f,.028f,.025f,Walnut);
-                if(w>.52f) Box(p+Z*.07f+X*((i-1.5f)*w*.283f),.031f,h-.066f,.027f,Walnut);
-            }
-            if(w<=.52f) Box(p+Z*.07f,.028f,h-.066f,.027f,Walnut);
-            Box(p-Y*(h*.5f),w+.046f,.057f,.175f,Honey,.014f);
         }
 
         void Star(Vector3 p,Vector3 u,Vector3 v,float r,Color32 light,Color32 shade)
@@ -146,7 +136,11 @@ namespace PirateGame.Shipwright
 
         void Lantern(Vector3 p)
         {
-            Beam(p-.138f*Z,p,.063f,.074f,Iron);
+            // Wall shoe and curved hook carrying the cage.
+            var bracket=p-.07f*Z;
+            Box(bracket,.082f,.198f,.068f,Iron,.017f);
+            Beam(bracket+.064f*Y,p+.223f*Y,.031f,.029f,Brass,.008f);
+            Beam(p+.223f*Y,p+.223f*Y+.069f*Z,.031f,.029f,Brass,.008f);
             var a=p-Y*.13f+Z*.066f;
             var b=a+Y*.275f;
             Round(a,b,.076f,.099f,Amber,8);
@@ -156,7 +150,9 @@ namespace PirateGame.Shipwright
                 var dir=X*Mathf.Cos(t)+Z*Mathf.Sin(t);
                 Beam(a+dir*.076f,b+dir*.1f,.014f,.014f,Walnut,0);
             }
+            Round(a-Y*.062f,a-Y*.024f,.028f,.096f,Iron);
             Round(a-Y*.027f,a,.09f,.09f,Brass);
+            Round(a+.087f*Y,a+.098f*Y,.089f,.09f,Brass,12);
             Round(b,b+.065f*Y,.127f,.055f,Brass);
             Round(b+.063f*Y,b+.092f*Y,.037f,.022f,Iron);
         }
@@ -299,12 +295,22 @@ namespace PirateGame.Shipwright
             foreach(int j in new[]{-1,1})
             {
                 var a=p+X*(i*(w*.5f-.081f))+Z*(j*(l*.5f-.081f));
-                Round(a,a+Y*.76f,.045f,.062f,Oak,8);
+                Turn(a,.59f,.058f,Oak,Stanchion,10);
                 Round(a+Y*.118f,a+Y*.17f,.063f,.063f,trim,8);
             }
             Box(top-.139f*Y,w-.083f,.187f,l-.083f,Walnut,.014f);
             Box(top-.052f*Y,w+.014f,.025f,l+.014f,trim);
             Box(top,w,.085f,l,Honey,.024f);
+            int drawers=l>1.3f ? 3 : 2;
+            for(int j=0;j<drawers;j++)
+            {
+                float size=(l-.142f)/drawers;
+                var drawer=top+X*(w*.5f-.033f)-Y*.142f+Z*(size*(j-(drawers-1)*.5f));
+                Box(drawer,.028f,.126f,size-.017f,Oak,.009f);
+                var handle=drawer+X*.013f;
+                Round(handle,handle+.019f*X,.021f,.019f,Iron);
+                Round(handle+.019f*X,handle+.042f*X,.024f,.026f,Brass);
+            }
             var map=top+Y*.047f;
             Box(map,w*.81f,.008f,l*.66f,Paper);
             for(int j=-1;j<=1;j+=2)
@@ -321,6 +327,12 @@ namespace PirateGame.Shipwright
             // Bound logbooks and a rolled chart over the writing desk.
             var shelf=p+Y*1.37f-X*(w*.5f);
             Box(shelf,.31f,.046f,l-.026f,Honey,.009f);
+            foreach(int end in new[]{-1,1})
+            {
+                var stop=shelf+Z*(end*(l*.5f-.056f));
+                Box(stop+Y*.142f,.277f,.302f,.035f,Walnut,.011f);
+                Knee(stop-.023f*Y-.043f*X,X,.185f,.137f,.058f);
+            }
             int count=tier>=8 ? 9 : 5;
             for(int j=0;j<count;j++)
             {
@@ -333,7 +345,15 @@ namespace PirateGame.Shipwright
 
         void Bed(Vector3 p)
         {
-            Box(p+Y*.225f,.70f,.41f,1.88f,Oak,.03f);
+            Box(p+Y*.226f,.70f,.404f,1.86f,Oak,.03f);
+            Box(p+Y*.051f,.707f,.102f,1.86f,Pitch,.024f);
+            foreach(int side in new[]{-1,1})
+            {
+                var drawer=p-X*.354f+Z*(side*.423f)+Y*.242f;
+                Box(drawer,.041f,.241f,.796f,Walnut,.014f);
+                Box(drawer-X*.026f,.025f,.185f,.734f,Mahogany,.012f);
+                Round(drawer-X*.037f,drawer-X*.076f,.029f,.024f,Brass,10);
+            }
             Box(p+Y*.456f,.708f,.13f,1.86f,Linen,.044f);
             Box(p+Y*.493f+Z*.20f,.732f,.155f,1.42f,paint,.05f);
             Box(p+Y*.569f-.68f*Z,.526f,.114f,.32f,Paper,.044f);
@@ -354,10 +374,31 @@ namespace PirateGame.Shipwright
             {
                 Box(p+1.91f*Y,.805f,.095f,1.982f,paint,.026f);
                 Box(p+1.855f*Y,.815f,.027f,1.992f,trim);
-                for(int i=0;i<5;i++)
+                Curtain(p);
+            }
+        }
+
+        // Gathered curtain with a scalloped hem and a tied waist.
+        void Curtain(Vector3 bed)
+        {
+            const int folds=24,steps=16;
+            for(int j=0;j<=steps;j++)
+            {
+                float t=j/(float)steps;
+                float pinch=Mathf.SmoothStep(1,0,Mathf.Abs(t-.43f)*2);
+                for(int i=0;i<=folds;i++)
                 {
-                    var a=p+Z*(-.928f+.063f*i)-X*.346f;
-                    Round(a+Y*.571f,a+Y*1.87f,.042f,.06f,paint,8);
+                    float s=i/(float)folds;
+                    float wave=Mathf.Cos(s*10*Mathf.PI);
+                    var v=bed+new Vector3(-.366f-.023f*wave-.029f*(1-pinch),
+                        .585f+t*1.279f+.025f*wave*(1-t),-.825f+(s-.25f)*(.463f-.291f*pinch));
+                    var c=(Color)paint;
+                    c*=.84f+.18f*wave;
+                    Point(v,j==7 || j==0 ? trim : (Color32)c);
+                    int n=vertices.Count-1;
+                    if(i==0 || j==0) continue;
+                    Tri(n-folds-2,n-1,n);
+                    Tri(n,n-folds-1,n-folds-2);
                 }
             }
         }

@@ -41,7 +41,17 @@ namespace PirateGame.Shipwright
             foreach(var bent in plan.Frames) Support(bent);
         }
 
-        void Point(Vector3 p,Color32 c)=>vertices.Add(new Vertex { p=p+rise*Y, colour=c });
+        // The untextured layer carries a material hint in UV.x (binary16).
+        // Identify the axis from the actual stock, even for a horizontal board.
+        uint Surface(Color32 c,Vector3 stock)
+        {
+            if(c.Equals(Glass) || c.Equals(SkyGlass)) return 0x4400;
+            if(!c.Equals(Oak) && !c.Equals(Honey) && !c.Equals(Walnut) && !c.Equals(Pitch) &&
+                !c.Equals(paint) && !c.Equals(Mahogany)) return 0;
+            float x=Mathf.Abs(stock.x),y=Mathf.Abs(stock.y),z=Mathf.Abs(stock.z);
+            return x>=y && x>=z ? 0x3c00u : y>=z ? 0x4000u : 0x4200u;
+        }
+        void Point(Vector3 p,Color32 c,uint uv=0)=>vertices.Add(new Vertex { p=p+rise*Y, colour=c, uv=uv });
         void Tri(int a,int b,int c) { indices.Add(a); indices.Add(b); indices.Add(c); }
         void Cap(int offset,int sides)
         {
@@ -60,7 +70,7 @@ namespace PirateGame.Shipwright
             }
         }
 
-        void Beam(Vector3 a,Vector3 b,float width,float depth,Color32 c,float bevel=.012f)
+        void Beam(Vector3 a,Vector3 b,float width,float depth,Color32 c,float bevel=.012f,Vector3 stock=default)
         {
             var axis=(b-a).normalized;
             var u=Vector3.Cross(axis,Mathf.Abs(axis.y)>.99f ? Z : Y).normalized;
@@ -68,19 +78,20 @@ namespace PirateGame.Shipwright
             var w=width*.5f*u;
             var h=depth*.5f*v;
             float r=Mathf.Min(bevel,Mathf.Min(width,depth)*.4f);
+            uint uv=Surface(c,stock==default ? axis : stock);
             void Section(Vector3 p)
             {
                 if(r==0)
                 {
-                    Point(p-w-h,c); Point(p+w-h,c); Point(p+w+h,c); Point(p-w+h,c);
+                    Point(p-w-h,c,uv); Point(p+w-h,c,uv); Point(p+w+h,c,uv); Point(p-w+h,c,uv);
                     return;
                 }
                 var du=r*u;
                 var dv=r*v;
-                Point(p-w-h+du,c); Point(p+w-h-du,c);
-                Point(p+w-h+dv,c); Point(p+w+h-dv,c);
-                Point(p+w+h-du,c); Point(p-w+h+du,c);
-                Point(p-w+h-dv,c); Point(p-w-h+dv,c);
+                Point(p-w-h+du,c,uv); Point(p+w-h-du,c,uv);
+                Point(p+w-h+dv,c,uv); Point(p+w+h-dv,c,uv);
+                Point(p+w+h-du,c,uv); Point(p-w+h+du,c,uv);
+                Point(p-w+h-dv,c,uv); Point(p-w-h+dv,c,uv);
             }
             int start=vertices.Count,n=r>0 ? 8 : 4;
             Section(a); Section(b);
@@ -88,161 +99,264 @@ namespace PirateGame.Shipwright
         }
 
         void Box(Vector3 p,float x,float y,float z,Color32 c,float bevel=0) =>
-            Beam(p-Z*(z*.5f),p+Z*(z*.5f),x,y,c,bevel);
+            Beam(p-Z*(z*.5f),p+Z*(z*.5f),x,y,c,bevel,new Vector3(x,y,z));
 
         void Round(Vector3 a,Vector3 b,float r,float s,Color32 c,int n=10)
         {
             int start=vertices.Count;
+            uint uv=Surface(c,b-a);
             var axis=(b-a).normalized;
             var u=Vector3.Cross(axis,Mathf.Abs(axis.y)>.99f ? Z : Y).normalized;
             var v=Vector3.Cross(u,axis);
             for(int i=0;i<n;i++)
             {
                 float t=i*(2*Mathf.PI/n);
-                Point(a+(u*Mathf.Cos(t)+v*Mathf.Sin(t))*r,c);
+                Point(a+(u*Mathf.Cos(t)+v*Mathf.Sin(t))*r,c,uv);
             }
-            for(int i=0;i<n;i++) Point(b+(vertices[start+i].p-rise*Y-a)*(s/r),c);
+            for(int i=0;i<n;i++) Point(b+(vertices[start+i].p-rise*Y-a)*(s/r),c,uv);
             Cap(start,n); Cap(start+n,n); Strip(start,n);
         }
 
-        // A grown timber knee has a concave throat and a finer outer lip.
+        // One continuous turned piece. Shoulder, neck and bead share rings,
+        // so the profile stays closed at grazing angles and in the shadow pass.
+        static readonly Vector2[] Stanchion={
+            new(0,1),new(.06f,1),new(.1f,.77f),new(.16f,.73f),new(.19f,.94f),
+            new(.23f,.94f),new(.27f,.72f),new(.62f,.89f),new(.79f,.86f),
+            new(.84f,.74f),new(.88f,.99f),new(.93f,1),new(1,.87f)
+        };
+        static readonly Vector2[] Spindle={
+            new(0,1),new(.09f,1),new(.13f,.64f),new(.20f,.61f),new(.29f,.96f),
+            new(.38f,1),new(.55f,.72f),new(.76f,.47f),new(.82f,.48f),
+            new(.86f,.81f),new(.90f,.84f),new(.94f,.65f),new(1,.8f)
+        };
+        void Turn(Vector3 basePoint,float height,float radius,Color32 c,Vector2[] profile,int sides=10)
+        {
+            int first=vertices.Count;
+            uint uv=Surface(c,Y);
+            foreach(var v in profile)
+            {
+                int row=vertices.Count;
+                float r=radius*v.y;
+                for(int j=0;j<sides;j++)
+                {
+                    float a=(j+.5f)*2*Mathf.PI/sides;
+                    Point(basePoint+new Vector3(r*Mathf.Cos(a),height*v.x,r*Mathf.Sin(a)),c,uv);
+                }
+                if(row>first) Strip(row-sides,sides);
+            }
+            Cap(first,sides);
+            Cap(vertices.Count-sides,sides);
+        }
+
+        // The two straight lands bear against the post and beam. The
+        // concave throat has a bevel on both cheeks, cut along the grain.
         void Knee(Vector3 corner,Vector3 along,float reach,float drop,float width)
         {
+            if(reach<.118f) return;
             var across=Vector3.Cross(Y,along);
-            int first=vertices.Count,prev=-1;
-            for(int i=0;i<=7;i++)
+            float h=width*.5f, r=Mathf.Min(.014f,h*.22f);
+            int first=vertices.Count;
+            uint uv=Surface(Oak,along);
+            for(int i=0;i<=10;i++)
             {
-                float t=i/7f;
-                var shoulder=corner+along*(.045f+reach*t*t);
-                var bottom=shoulder-Y*(.045f+drop*(1-t)*(1-t));
-                var half=across*(width*.5f);
-                int k=vertices.Count;
-                Point(shoulder-half,Walnut); Point(shoulder+half,Walnut);
-                Point(bottom+half,Oak); Point(bottom-half,Oak);
-                if(prev<0) Cap(k,4);
-                else Strip(prev,4);
-                prev=k;
+                float t=i*.1f;
+                var top=corner+along*(reach*t*t);
+                var p=top-Y*(.042f+drop*(1-t)*(1-t));
+                int row=vertices.Count;
+                Point(top-h*across,Walnut,uv); Point(top+h*across,Walnut,uv);
+                Point(p+h*across+r*Y,Oak,uv); Point(p+(h-r)*across,Honey,uv);
+                Point(p-(h-r)*across,Honey,uv); Point(p-h*across+r*Y,Oak,uv);
+                if(i>0) Strip(row-6,6);
             }
-            Cap(prev,4);
-            // Keep all knee sections contiguous for Strip before adding the inlay.
-            if(tier>=8)
+            Cap(first,6);
+            Cap(vertices.Count-6,6);
+            for(int j=-1;j<=1;j+=2)
             {
-                Vector3 Lip(int k)=>(vertices[k+2].p+vertices[k+3].p)*.5f-rise*Y;
-                for(int k=first;k<prev;k+=4)
-                    Beam(Lip(k),Lip(k+4),width+.009f,.018f,trim,.003f);
+                var face=across*j;
+                var pin=corner+face*(h-.002f)+along*(reach*.091f)-Y*(.044f+drop*.179f);
+                Round(pin,pin+.015f*face,.026f,.019f,tier>=8 ? Brass : Iron,8);
             }
         }
 
         void Support(DeckJoinery.Frame f)
         {
-            float r=tier>=8 ? .133f : .108f;
+            bool pirate=fleet=='P';
+            float width=f.Width(tier),r=width*.5f;
             var centre=new Vector3(0,f.floor,f.z);
-            var head=centre+Y*(f.height-.235f);
-            if(!f.hatch)
-                Beam(head-X*f.beam,head+X*f.beam,.205f,.184f,Walnut,.025f);
+            var under=centre+Y*(f.height-f.Soffit(pirate));
+            var deck=centre+Y*(f.height-(pirate ? .136f : .145f));
+            var mid=(under+deck)*.5f;
+            float depth=deck.y-under.y;
             for(int side=-1;side<=1;side+=2)
             {
-                var foot=centre+X*(side*f.x);
-                var top=foot+Y*(f.height-.255f);
-                if(f.hatch) Beam(top-.52f*Z,top+.52f*Z,.17f,.23f,Walnut);
+                var dir=X*side;
+                var foot=centre+dir*f.x;
+                var top=under+dir*f.x;
+                if(f.hatch)
+                {
+                    // Short ledge on the solid side of the hatch coaming.
+                    var at=mid+dir*f.x;
+                    Beam(at-.44f*Z,at+.44f*Z,.174f,depth,Walnut);
+                }
                 else
                 {
-                    Knee(top,side*X,.88f,.62f,.168f);
-                    Knee(top,-side*X,Mathf.Min(.76f,f.x-.15f),.57f,.168f);
-                }
-                float d=r*2;
-                Beam(foot,foot+Y*.29f,d+.049f,d+.049f,Walnut,.027f);
-                Beam(foot+.013f*Y,foot+.077f*Y,d+.075f,d+.075f,Iron,.024f);
-                Beam(top-.34f*Y,top+.057f*Y,d+.055f,d+.055f,Walnut,.025f);
-                var low=foot+.28f*Y;
-                var high=top-.32f*Y;
-                if(tier>=7)
-                {
-                    Round(low,low+Y*.22f,r*1.09f,r*.84f,Oak,12);
-                    Round(low+Y*.22f,high,r*.84f,r,Oak,12);
-                }
-                else Beam(low,high,d,d,Oak,.046f);
-                foreach(var p in new[]{low,high})
-                {
-                    Beam(p-.045f*Y,p+.045f*Y,d+.07f,d+.07f,Pitch,.034f);
-                    Beam(p-.014f*Y,p+.014f*Y,d+.077f,d+.077f,trim,.034f);
-                    if(tier>=7)
+                    // Existing naval beams have a full depth seat. The pirate
+                    // hull uses narrower riders, with a moulding along the foot.
+                    if(!f.rider || pirate)
                     {
-                        var edge=p+Y*(p==low ? .054f : -.054f);
-                        Round(edge-Y*.016f,edge+Y*.016f,r+.023f,r+.023f,Honey);
+                        var start=mid+dir*f.mast;
+                        var end=mid+dir*f.beam;
+                        if(f.rider)
+                        {
+                            Beam(start+Y*(depth*.5f-.011f),end+Y*(depth*.5f-.011f),.128f,.022f,Oak,.004f);
+                            Beam(start-Y*(depth*.5f-.014f),end-Y*(depth*.5f-.014f),.139f,.028f,Oak,.005f);
+                        }
+                        else Beam(start,end,.189f,depth,Walnut,.016f);
+                        if(f.mast>0)
+                        {
+                            var partner=mid+dir*f.mast;
+                            Beam(partner-.54f*Z,partner+.54f*Z,.118f,depth-.004f,Oak);
+                        }
                     }
+                    // A wide seat at the top of the pillar transfers the load.
+                    var cheek=top-Y*.048f;
+                    Beam(cheek-dir*.242f,cheek+dir*.242f,.238f,.096f,Walnut,.016f);
+                    Knee(top+dir*r,dir,Mathf.Min(.798f,f.beam-f.x-r),.481f,.167f);
+                    Knee(top-dir*r,-dir,Mathf.Min(.711f,f.x-r-f.mast-.029f),.437f,.167f);
                 }
-                if(tier>=6)
-                    for(int face=-1;face<=1;face+=2)
-                    {
-                        var stud=top+Z*face*(r+.027f)-Y*.19f;
-                        Round(stud,stud+Z*face*.019f,.039f,.025f,trim);
-                    }
+                float seat=f.hatch ? 0 : .096f;
+                var heel=foot+Y*(f.hatch ? .173f : .247f);
+                var head=top-Y*(seat+(f.hatch ? .144f : .254f));
+                // Dark end grain and iron hoops, seated on a bevelled shoe.
+                float d=width+(f.hatch ? .044f : .059f);
+                Beam(foot,foot+.051f*Y,d+.028f,d+.028f,Pitch,.017f);
+                Beam(foot+.051f*Y,heel,d,d,Walnut,.02f);
+                Beam(head,top-Y*seat,d,d,Walnut,.019f);
+                foreach(var joint in new[]{heel,head})
+                {
+                    Beam(joint-.027f*Y,joint+.027f*Y,d+.016f,d+.016f,Iron,.021f);
+                    if(tier>=6) Beam(joint-.009f*Y,joint+.009f*Y,d+.022f,d+.022f,trim,.018f);
+                }
+                if(tier>=6 && !f.hatch)
+                    Turn(heel+.026f*Y,head.y-heel.y-.052f,r*1.112f,Oak,Stanchion,14);
+                else Beam(heel+.026f*Y,head-.026f*Y,width,width,Oak,.036f);
+                if(f.hatch) continue;
+                for(int j=-1;j<=1;j+=2)
+                {
+                    var pin=head+Z*(j*d*.49f)+Y*.132f;
+                    Round(pin,pin+Z*j*.024f,.032f,.023f,Brass,10);
+                }
             }
         }
 
         void Rim(DeckJoinery.Edge e)
         {
-            var inward=Z*e.sign;
+            var outward=Z*e.sign;
             var lip=new Vector3(0,e.y,e.z);
-            var centre=lip-inward*.096f;
-            float left=e.stair-e.half,right=e.stair+e.half;
-            void Run(float start,float end)
+            var centre=lip-outward*(e.step ? .115f : DeckJoinery.Edge.Setback);
+            void Apron(float start,float end)
             {
-                var a=centre+X*start;
-                var b=centre+X*end;
-                var baseLine=lip+inward*.006f-Y*.105f;
-                var face=baseLine+X*start;
-                var far=baseLine+X*end;
-                Beam(face,far,.098f,.224f,Walnut,.023f);
-                Beam(face+.063f*Y,far+.063f*Y,.115f,.063f,paint);
-                Beam(face-.066f*Y,far-.066f*Y,.115f,.032f,trim);
-                if(e.step)
+                float run=end-start;
+                if(run<.08f) return;
+                var face=lip+X*start+outward*.027f-Y*.116f;
+                var far=face+X*run;
+                // The moulded breastwork bears on the ends of the deck
+                // planks. Rabbet the top flush and keep the stair throat clear.
+                Beam(face,far,.064f,.22f,Walnut,.009f);
+                Beam(face+.043f*outward,far+.043f*outward,.033f,.141f,paint,.005f);
+                foreach(int k in new[]{-1,1})
                 {
-                    float x=start<0 ? start : end;
-                    var post=centre+X*x;
-                    Beam(post-Y*e.y,post+.916f*Y,.119f,.119f,Walnut);
-                    Round(post+.907f*Y,post+.975f*Y,.098f,.041f,trim);
-                    Knee(post-.103f*Y,-Mathf.Sign(x)*X,.42f,e.y-.18f,.133f);
-                    return;
+                    var offset=Y*(.084f*k)+.039f*outward;
+                    Beam(face+offset,far+offset,.061f,.029f,trim,.008f);
                 }
-                if(e.naval)
+                int count=e.Panels(tier,run);
+                float bay=run/count;
+                for(int i=0;i<count;i++)
                 {
-                    int panels=Mathf.CeilToInt((end-start)/.93f);
-                    for(int i=0;i<panels;i++)
+                    var p=face+X*(bay*(i+.5f))+.059f*outward;
+                    Round(p,p+outward*.016f,.032f,.026f,trim,8);
+                    if(tier<7) continue;
+                    // A repeating leaf frieze set between the two fine beads.
+                    for(int sign=-1;sign<=1;sign+=2)
                     {
-                        var pin=Vector3.Lerp(face,far,(i+.5f)/panels)+inward*.058f;
-                        Round(pin,pin+inward*.016f,.026f,.019f,trim,8);
+                        var dir=sign*X;
+                        var endPoint=p+dir*(bay*.382f);
+                        Round(p+.046f*dir,endPoint,.021f,.002f,trim,6);
+                        for(int j=0;j<3;j++)
+                        {
+                            var shoot=p+dir*(bay*(.061f+j*.077f));
+                            Round(shoot,shoot+dir*.082f+Y*(j==1 ? -.043f : .043f),.016f,.003f,Honey,6);
+                        }
                     }
-                    return;
-                }
-                Beam(a+.804f*Y,b+.804f*Y,.13f,.093f,Honey,.024f);
-                Beam(a+.745f*Y,b+.745f*Y,.095f,.041f,Walnut);
-                Beam(a+.391f*Y,b+.391f*Y,.078f,.057f,Oak);
-                int count=e.Panels(tier,end-start);
-                for(int i=0;i<=count;i++)
-                {
-                    var p=Vector3.Lerp(a,b,i/(float)count);
-                    bool finial=i==0 || i==count || i%3==0;
-                    float d=finial ? .136f : .082f;
-                    Beam(p,p+.82f*Y,d,d,Walnut,.018f);
-                    if(finial)
-                    {
-                        Beam(p,p+Y*.123f,.177f,.177f,paint,.018f);
-                        Beam(p+.85f*Y,p+.879f*Y,.155f,.155f,trim);
-                        if(tier>=7) Round(p+.879f*Y,p+.925f*Y,.077f,.028f,trim);
-                        var bolt=p+.19f*Y+.064f*inward;
-                        Round(bolt,bolt+.022f*inward,.031f,.019f,trim);
-                    }
-                    if(tier<6 || i==0) continue;
-                    var mid=p-X*((end-start)*.5f/count);
-                    Round(mid+.41f*Y,mid+.57f*Y,.032f,.056f,Oak,8);
-                    Round(mid+.57f*Y,mid+.74f*Y,.056f,.03f,Oak,8);
-                    if(tier>=8) Round(mid+.55f*Y,mid+.592f*Y,.06f,.06f,trim,8);
                 }
             }
-            Run(-e.span,left);
-            Run(right,e.span);
+            // Keep the facing independent of the rail returns. The aft mast
+            // and the command rigging pass through separate breaks in the lip.
+            Apron(-e.apron,e.stair-e.half);
+            float inner=e.stair+e.half;
+            if(e.centreGap>0)
+            {
+                Apron(inner,-.29f);
+                Apron(.29f,.78f);
+                inner=.89f;
+            }
+            else if(tier==5 && fleet=='P')
+            {
+                Apron(inner,-.09f);
+                inner=.09f;
+            }
+            Apron(inner,e.apron);
+            if(e.naval) return;
+
+            void Run(float start,float end)
+            {
+                float run=end-start;
+                if(run<.08f) return;
+                var a=centre+X*start;
+                var b=centre+X*end;
+                if(e.step)
+                {
+                    // The original post and handrail are intact. Put a knee
+                    // beneath the short platform, at the existing square foot.
+                    var dir=start<0 ? X : -X;
+                    var post=start<0 ? a : b;
+                    Knee(post+dir*.073f-Y*.136f,dir,.41f,e.y-.211f,.136f);
+                    return;
+                }
+
+                int count=e.Panels(tier,run);
+                float bay=run/count;
+                // Continuous cap over the tenons. The lower rail and its
+                // shorter mouldings terminate at each newel's shoulders.
+                var extend=X*.071f;
+                Beam(a-extend+.866f*Y,b+extend+.866f*Y,.159f,.083f,Honey,.023f);
+                Beam(a-extend+.805f*Y,b+extend+.805f*Y,.124f,.04f,Walnut,.008f);
+                int rods=e.Spindles(tier,bay);
+                for(int i=0;i<=count;i++)
+                {
+                    var p=a+X*(bay*i);
+                    Beam(p,p+Y*.129f,.166f,.166f,paint,.018f);
+                    Beam(p+.129f*Y,p+.785f*Y,.131f,.131f,Walnut,.016f);
+                    Beam(p+.728f*Y,p+.786f*Y,.155f,.155f,paint,.013f);
+                    Beam(p+.715f*Y,p+.73f*Y,.158f,.158f,trim,.006f);
+                    var bolt=p+.356f*Y+outward*.065f;
+                    Round(bolt,bolt+.017f*outward,.025f,.017f,Brass,8);
+                    if(i==count) continue;
+                    var low=p+Y*(e.sill+.051f);
+                    Beam(low+.065f*X,low+(bay-.065f)*X,.114f,.103f,paint,.014f);
+                    Beam(low+Y*.065f+.065f*X,low+Y*.065f+(bay-.065f)*X,.124f,.029f,trim,.007f);
+                    for(int j=1;j<=rods;j++)
+                    {
+                        var spindle=p+X*(bay*j/(rods+1));
+                        if(tier<6)
+                            Beam(spindle+(e.sill+.13f)*Y,spindle+.786f*Y,.068f,.068f,Oak,.013f);
+                        else
+                            Turn(spindle+(e.sill+.13f)*Y,.656f-e.sill,tier<8 ? .049f : .057f,
+                                tier>=8 ? Honey : Oak,Spindle,10);
+                    }
+                }
+            }
+            e.Runs(Run);
         }
     }
 }

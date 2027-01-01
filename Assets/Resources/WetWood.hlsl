@@ -4,6 +4,29 @@
 #define PIRATEGAME_WET_WOOD
 #include "HullContact.hlsl"
 
+TEXTURE2D(_Brightwork);
+SAMPLER(sampler_Brightwork);
+
+// A different cut of the stock at each plank end. The fitted decks and
+// the Jackal use their own seam positions, in ship space even when turning.
+float3 PlankStock(float2 plank,float profile)
+{
+    float3 seed=frac(float3(floor(plank),profile)*float3(.1031,.1317,.0973));
+    seed+=dot(seed,seed.yzx+33.33);
+    return frac((seed.xxy+seed.yzz)*seed.zyx);
+}
+
+// A second cut of the existing mipmapped timber. Keep the random origin
+// out of the gradients so a butt joint doesn't blur the adjacent fibres.
+// Return zero-centred grain, wear and the two relief slopes.
+half4 TimberFibre(float2 uv,float2 offset,float footprint)
+{
+    float2 dx=ddx(uv),dy=ddy(uv);
+    UNITY_BRANCH if(footprint>=.026) return 0;
+    half4 stock=SAMPLE_TEXTURE2D_GRAD(_Brightwork,sampler_Brightwork,uv+offset,dx,dy);
+    return (stock-half4(.43,.5,.5,.5))*(1-smoothstep(.006,.026,footprint));
+}
+
 half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half light)
 {
     float range2=dot(eye,eye);
