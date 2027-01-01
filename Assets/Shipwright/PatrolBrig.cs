@@ -38,13 +38,32 @@ namespace PirateGame.Shipwright
             }
         }
 
+        internal MastState Masts;
+        internal bool Supported(int panel) => !Masts.Broken || panel==5 ||
+            Masts.Drive(FleetWater.Navy(this),panel<=2,false)>0;
+
         internal Sail Jib, Fore, ForeTop, Aft, MainTop, Bundle;
         internal Sail Cloth(int panel) => panel switch {
             0 => Jib, 1 => Fore, 2 => ForeTop, 3 => Aft, 4 => MainTop, 5 => Bundle,
             _ => throw new System.ArgumentOutOfRangeException(nameof(panel))
         };
         // The bundled spritsail contributes no drive.
-        internal float SpeedScale => 1 - .046875f * (Jib.Hits + Fore.Hits + ForeTop.Hits + Aft.Hits + MainTop.Hits);
+        internal float SpeedScale
+        {
+            get
+            {
+                float intact=1-.046875f*(Jib.Hits+Fore.Hits+ForeTop.Hits+Aft.Hits+MainTop.Hits);
+                if(!Masts.Broken) return intact;
+                int slice=FleetWater.Navy(this);
+                float aft=Masts.Drive(slice,false,false), fore=Masts.Drive(slice,true,false);
+                // Formation pace is limited by the slowest vessel. Losing
+                // the final mast takes away its remaining sail drive.
+                if(Plan!=null) return .5f*(fore+aft)*intact;
+                int bow=ShipTier==3 ? Jib.Health+Fore.Health+ForeTop.Health : Fore.Health+ForeTop.Health;
+                int stern=ShipTier==3 ? Aft.Health : Aft.Health+MainTop.Health;
+                return .0025f*(fore*bow+aft*stern);
+            }
+        }
         // The collision hull is zero-based. ShipTier is the 1–9 commission
         // that chooses the uniform and weapons, including on replacements.
         internal int HullIndex;
@@ -56,6 +75,7 @@ namespace PirateGame.Shipwright
         internal void Commission(int slot,int code)
         {
             HullIndex=slot/2;
+            Masts=default;
             BrokenStores=0;
             ShipTier=(byte)(code%10);
             Spanish=code>10;

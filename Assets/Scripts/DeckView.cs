@@ -203,6 +203,7 @@ namespace PirateGame
             canvas = new MaterialPropertyBlock();
             CreateSloop();
             SetupRig();
+            jackalMasts=new ClassicMasts(Ship,FleetWater.Player(1));
         }
 
         internal void SetArchipelago(WindwardMap map)
@@ -339,6 +340,7 @@ namespace PirateGame
         Light daylight;
         internal Vector3 ToSun => -daylight.transform.forward;
 
+        ClassicMasts jackalMasts;
         void SetupRig()
         {
             wheel = Ship.Find("Wheel - spin Y");
@@ -412,6 +414,9 @@ namespace PirateGame
                 torn[i].enabled=hits>0;
                 if(seams[i]) seams[i].enabled=hits<3;
             }
+            var masts=session.Range.JackalHull.Masts;
+            if(fitted==null) jackalMasts.Show(masts,sea.Time);
+            else fitted.Rig.ShowMasts(FleetWater.Player(session.PirateTier),masts,true,sea.Time);
             try
             {
                 TouchWater(state,sea,true);
@@ -787,6 +792,7 @@ namespace PirateGame
                 Destroy(edges);
                 Destroy(injury.profile);
             }
+            jackalMasts?.Close();
             swallowtail?.Close();
             reflection?.Dispose();
             waves?.Dispose();

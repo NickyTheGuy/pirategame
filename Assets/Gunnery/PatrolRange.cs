@@ -290,13 +290,14 @@ namespace PirateGame.Gunnery
             if(Brigs[index].Plan!=null)
             {
                 for(int p=1;p<=3;p+=2)
-                    if(warshipCloth[index,p]) warshipCloth[index,p].enabled=Brigs[index].Cloth(p).Health>0;
+                    if(warshipCloth[index,p]) warshipCloth[index,p].enabled=Brigs[index].Cloth(p).Health>0 && Brigs[index].Supported(p);
                 return;
             }
             planks[index].Sync(Brigs[index],Timber(index));
             for (int panel = 0; panel < 6; panel++)
             {
                 if (Canvas(panel,index)==null) continue;
+                sails[index,panel].enabled=Brigs[index].Supported(panel);
                 var state = Brigs[index].Cloth(panel);
                 if (!history[index,panel].Matches(state)) Recut(index, panel, state);
             }
@@ -397,6 +398,17 @@ namespace PirateGame.Gunnery
                 }
                 return;
             }
+            if(hit.Kind==GunCycle.Impact.Spar && brig.Afloat(hit.Time))
+            {
+                int mast=MastState.Shaft(FleetWater.Navy(brig),hit.Mark.Point);
+                if(mast<0 || !brig.Masts.Strike(mast)) return;
+                Hear(hit.Index,hit.Mark.Point,hit.Mark.Point,CrewReaction.Sound.Splinters);
+                if(brig.Masts.Hits(mast)<2) return;
+                for(int p=0;p<5;p++)
+                    if(!brig.Supported(p)) repairs[hit.Index,p]=default;
+                Sync(hit.Index);
+                return;
+            }
             if (hit.Kind == GunCycle.Impact.Wood)
             {
                 if (!brig.Afloat(hit.Time) || hit.Blade) return;
@@ -449,7 +461,7 @@ namespace PirateGame.Gunnery
             for(int p=0;p<5;p++)
             {
                 if(!WorkingSail(index,p)) continue;
-                if(Brigs[index].Cloth(p).Health>0) return false;
+                if(Brigs[index].Supported(p) && Brigs[index].Cloth(p).Health>0) return false;
                 fitted=true;
             }
             return fitted;
@@ -459,7 +471,7 @@ namespace PirateGame.Gunnery
         {
             ref var ship=ref Brigs[index];
             var sail=ship.Cloth(panel);
-            if(!ship.Afloat(time) || sail.Health==0) return;
+            if(!ship.Afloat(time) || !ship.Supported(panel) || sail.Health==0) return;
             if(ship.Plan!=null && point==0)
                 point=TornCanvas.Pack(new Vector3(0,uv.x*127.5f-12,uv.y*127.5f-64));
             if(point==0) sail.Tear(panel,uv);
@@ -626,6 +638,7 @@ namespace PirateGame.Gunnery
         internal struct Contact
         {
             internal int Index, Panel;
+            internal int Mast; // one-based, zero for other spars
             internal ulong Sailor;
             internal Vector3 Travel;
             internal bool Blade;

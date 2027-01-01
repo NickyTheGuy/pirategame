@@ -67,6 +67,7 @@ Shader "PirateGame/Warships"
                 half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Cloth,sampler_Cloth,f.uv.xy,max(fmod(f.uv.z+1,64)-1,0)).rgb;
                 if (f.uv.z >= 0) pigment *= grain;
                 FleetCanvas(pigment,f.uv,f.rest,f.tint.a);
+                MastSplit(pigment,f.rest);
                 UNITY_BRANCH if (_StrikeCount>0 && f.tint.a<.5 && f.uv.z<63 && f.rest.y<_HullPlan.z+8)
                     pigment = StrikeWood(pigment,f.rest,true);
                 UNITY_BRANCH if (f.tint.a>=1 && f.tint.a<101 && frac(f.tint.a)>.125 && frac(f.tint.a)<.375 && dot(eye,eye)<36*36)

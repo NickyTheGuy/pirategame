@@ -97,7 +97,7 @@ namespace PirateGame
                     {
                         if(!range.WorkingSail(i,p)) continue;
                         fitted|=1<<p;
-                        if(ship.Cloth(p).Health==0) down|=1<<p;
+                        if(!ship.Supported(p) || ship.Cloth(p).Health==0) down|=1<<p;
                     }
                     changed=sails[i].Observe(ship.Code,ship.Generation,fitted,down,fresh && ship.Afloat(sea.Time));
                     if(changed==0) continue;

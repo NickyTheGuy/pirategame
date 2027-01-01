@@ -205,6 +205,7 @@ namespace PirateGame
                         renderer.sharedMaterials=paints;
                     }
                     HangJackal(model,view.Finish);
+                    jackalRig=new ClassicMasts(Root,FleetWater.Player(1));
                     Planks=new PlankDamage(Root,view.Finish);
                     view.Stores.Install(Root,"P1",exhibit:false);
                 }
@@ -219,6 +220,7 @@ namespace PirateGame
             }
             public void Dispose()
             {
+                jackalRig?.Close();
                 Planks?.Close();
                 if(Spray) UnityEngine.Object.Destroy(Spray.gameObject);
                 if(panels!=null) foreach(var p in panels) UnityEngine.Object.Destroy(p.torn);

@@ -177,6 +177,16 @@ namespace PirateGame
                 TestSheet(-1,false);
                 Verify(Mathf.Approximately(Outfit.Drive,baseline) && Chest.SupplyCount(Item.Linen)==linen-1,
                     "mend sail T"+n);
+                int poles=FleetSpars.On(FleetWater.Player(n)).Length;
+                for(int m=0;m<poles;m++)
+                {
+                    var target=Range.JackalHull;
+                    StrikeHomeMast(m);
+                    StrikeHomeMast(m);
+                    Verify(target.Masts.Hits(m)==2 && target.Drive>0 && target.Drive<baseline,"partly drawing T"+n);
+                    target.Repair(Inventory.Ship(0),true,4.1f,1<<m);
+                    Verify(!target.Masts.Damaged && Mathf.Approximately(target.Drive,baseline),"repaired T"+n);
+                }
                 Debug.Log($"PG-Test T{n} {last+1} working stations, {Hands.Limit} berths, gun, sails, room, return fire, repair");
             }
 
