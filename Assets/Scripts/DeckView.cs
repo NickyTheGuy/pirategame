@@ -510,19 +510,25 @@ namespace PirateGame
             }
         }
 
-        readonly Dictionary<Material,Material> weathered=new();
+        readonly Dictionary<(Material paint,bool deck),Material> weathered=new();
         Shader wetOak;
         internal Material ShipPaint(Material imported,string part)
         {
-            var dry=PaintShip(imported,ShipFinish.IsGun(part),part=="Weather deck - hatch opening");
-            if(!part.EndsWith("strakes") && !part.EndsWith("shell") && !part.EndsWith("open gunports") &&
+            bool jackal=part=="Weather deck - hatch opening";
+            var dry=PaintShip(imported,ShipFinish.IsGun(part),jackal);
+            // Deck and hull can share a stain, but only the shell meets the water.
+            bool deck=jackal || part is "Sole" or "Weather deck" or "Quarterdeck" or
+                "Interior Hold sole" or "Interior Lower deck sole";
+            if(deck && (!dry.IsKeywordEnabled("_NORMALMAP") || dry.GetFloat("_Metallic")>.1f)) return dry;
+            if(!deck && !part.EndsWith("strakes") && !part.EndsWith("shell") && !part.EndsWith("open gunports") &&
                 !part.EndsWith("bulwarks") && !part.EndsWith("rubbing wales") && !part.EndsWith("wales and gilding") &&
                 !part.StartsWith("Transom") && !part.Contains("solid stern")) return dry;
-            if(weathered.TryGetValue(dry,out var wet)) return wet;
+            if(weathered.TryGetValue((dry,deck),out var wet)) return wet;
             if(!wetOak) wetOak=Resources.Load<Shader>("WetOak");
             wet=new Material(wetOak){name=dry.name};
             wet.CopyPropertiesFromMaterial(dry);
-            return weathered[dry]=wet;
+            if(deck) wet.EnableKeyword("_DECK_TIMBER");
+            return weathered[(dry,deck)]=wet;
         }
 
         Material PaintShip(Material imported,bool gun,bool exposed)

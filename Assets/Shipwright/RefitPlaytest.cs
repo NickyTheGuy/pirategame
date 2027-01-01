@@ -94,6 +94,47 @@ namespace PirateGame.Shipwright
             // including fittings nested under the refit kit and the sail pivots.
             Transform Aboard(string name) => System.Array.Find(view.Ship.GetComponentsInChildren<Transform>(true),
                 part=>part.name==name);
+            // Use the live player's camera and all fitted geometry. Only the
+            // first-person wrists must stay behind at the player position.
+            void Photo(string name,Vector3 eye,Vector3 aim)
+            {
+                var old=new Pose(camera.transform.position,camera.transform.rotation);
+                var grip=camera.transform.Find("Firearm grip");
+                bool visible=grip && grip.gameObject.activeSelf;
+                try
+                {
+                    if(visible) grip.gameObject.SetActive(false);
+                    camera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye));
+                    view.Capture("Aboard"+name,1920);
+                }
+                finally
+                {
+                    camera.transform.SetPositionAndRotation(old.position,old.rotation);
+                    if(visible) grip.gameObject.SetActive(true);
+                }
+            }
+            void Room(Part part,bool photo=true)
+            {
+                foreach(var option in Refit.Choices(Berth.LowerDeck))
+                {
+                    var label=option==Part.Workshop ? ShipFittings.Workshop : option.ToString();
+                    var fitting=Aboard(label);
+                    Check(fitting && fitting.gameObject.activeInHierarchy==(option==part),"hold "+label);
+                    var trim=fitting.Find("Trim - "+option);
+                    Check(trim && trim.GetComponent<MeshFilter>().sharedMesh==view.Finish.Detail(option.ToString()),
+                        "matching inspection mesh "+option);
+                    var draw=trim.GetComponent<MeshRenderer>();
+                    Check(draw.enabled && draw.sharedMaterial==view.Finish.Fittings &&
+                        !fitting.GetComponent<MeshRenderer>().enabled,"single visible fitting "+option);
+                }
+                if(!photo) return;
+                Photo(part.ToString(),new(.88f,-.89f,-3.33f),new(-1.21f,-1.40f,-2.965f));
+                if(part==Part.Empty) return;
+                float z=part==Part.Galley || part==Part.Workshop ? -3.33f :
+                    part==Part.Hold ? -2.55f : -2.965f;
+                float y=part==Part.Pumps || part==Part.Magazine ? -1.46f : -1.1f;
+                Photo("Detail"+part,new(-.04f,y+.21f,z+.59f),new(-1.23f,y,z));
+            }
             int index=0;
             foreach (var part in Refit.Choices(Berth.LowerDeck))
             {
@@ -114,16 +155,7 @@ namespace PirateGame.Shipwright
                 }
                 dock.Toggle();
                 yield return new WaitForSeconds(.12f);
-                foreach(var option in Refit.Choices(Berth.LowerDeck))
-                {
-                    var name=option==Part.Workshop ? ShipFittings.Workshop : option.ToString();
-                    var fitting=Aboard(name);
-                    Check(fitting && fitting.gameObject.activeInHierarchy==(option==part),"hold "+name);
-                }
-                var old=new Pose(camera.transform.position,camera.transform.rotation);
-                camera.transform.SetPositionAndRotation(new Vector3(1.17f,-.81f,-2.86f),Quaternion.Euler(13,-92,0));
-                view.Capture("Aboard"+part);
-                camera.transform.SetPositionAndRotation(old.position,old.rotation);
+                Room(part);
                 if (part==Part.Magazine)
                 {
                     Check(Mathf.Abs(deck.Battery.ReloadTime-6.4f)<.001f,"powder bonus");
@@ -144,10 +176,69 @@ namespace PirateGame.Shipwright
             Click(1250,170);
             Apply();
             Check(deck.Battery.EmptyMask==16 && deck.Battery.ReloadTime==GunCycle.Reload,"empty bay");
+            dock.Toggle();
+            yield return new WaitForSeconds(.12f);
+            Room(Part.Empty);
+            dock.Toggle();
+            Click(957,237);
+            Apply();
+            Check(deck.Battery.EmptyMask==0 && menu.Plan[Berth.LowerDeck]==Part.Workshop,"restore workshop");
+            Room(Part.Workshop,false);
             Click(640,45);
             yield return Capture(target,"ShipwrightCrew");
             Click(438,44);
             Click(107,117);
+            // Compare every barrel at the very same trunnion and the two
+            // panels at full hoist. Select and install through the live UI.
+            deck.HoistForRefitTest();
+            void Choose(Berth berth,Part choice,int row)
+            {
+                Click(84+(int)berth*142,621);
+                Check(menu.Selected==berth,"slot "+berth);
+                if(menu.Plan[berth]!=choice) Click(957,237+73*row);
+                Check(menu.Plan[berth]==choice,"draft "+choice);
+            }
+            for(int i=0;i<3;i++)
+            {
+                var cloth=Part.Merchant+i;
+                var cannon=Part.Light+i;
+                Choose(Berth.Main,cloth,i);
+                Choose(Berth.Jib,cloth,i);
+                Choose(Berth.PortAft,cannon,i);
+                Apply();
+                dock.Toggle();
+                yield return new WaitForSeconds(.18f);
+                var bed=deck.transform.Find(GunBattery.Label(0));
+                var bore=bed.Find("Recoil/Elevation/Bore");
+                var scale=ShipFittings.BarrelScale(cannon);
+                Check(bed.gameObject.activeInHierarchy && bore && bore.gameObject.activeInHierarchy &&
+                    deck.Battery.Scale[0]==scale && bore.localScale==GunView.BoreScale(scale),
+                    "fitted port aft "+cannon);
+                var pivot=bed.position;
+                Photo(cannon.ToString(),pivot+new Vector3(1.26f,.69f,1.48f),pivot-.14f*Vector3.up);
+                Photo("Detail"+cannon,pivot+new Vector3(.43f,.47f,-1.035f),pivot-.033f*Vector3.up);
+
+                Bounds Panel(int slot)
+                {
+                    string label=ShipFittings.Sails[slot];
+                    var fold=view.Ship.Find(label);
+                    var panel=fold.Find(label).GetComponent<MeshRenderer>();
+                    Check(panel.gameObject.activeInHierarchy && fold.localScale.y>.99f &&
+                        view.JackalCloth(slot==0 ? -1 : 1)==ShipFittings.PirateCanvas.linear,"set "+label+" "+cloth);
+                    var torn=fold.Find(label+" torn").GetComponent<MeshRenderer>();
+                    Check(panel.enabled!=torn.enabled,"visible cloth "+label);
+                    return panel.enabled ? panel.bounds : torn.bounds;
+                }
+                var main=Panel(0);
+                var both=main;
+                both.Encapsulate(Panel(1));
+                float range=Mathf.Max(both.size.y*1.11f,both.size.z*.595f);
+                var centre=both.center-Vector3.up*(both.size.y*.084f);
+                Photo(cloth.ToString(),centre+new Vector3(1,-.15f,.21f)*range,centre);
+                Photo("Detail"+cloth,main.center+new Vector3(.465f,-.126f,-.138f)*main.size.y,main.center);
+                Debug.Log($"PG-Test fitted {cloth} main, jib and {cannon} port aft");
+                dock.Toggle();
+            }
             Click(84,621);
             Click(1250,170);
             Apply();
@@ -162,6 +253,19 @@ namespace PirateGame.Shipwright
             Check(deck.Battery.EmptyMask==0 && view.Ship.Find(ShipFittings.Workshop).gameObject.activeSelf,"new voyage reset");
             Debug.Log("Refit test passed");
             Application.Quit();
+        }
+    }
+}
+
+namespace PirateGame
+{
+    public sealed partial class DeckSession
+    {
+        internal void HoistForRefitTest()
+        {
+            sailing.Ship.Anchored=true;
+            sailing.Ship.Setting=3;
+            sailing.Ship.Canvas=1;
         }
     }
 }

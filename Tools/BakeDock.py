@@ -56,6 +56,7 @@ def build(key):
     surfaces=[[],[],[],[]]
     rig=Rig(key,out)
     removed=0
+    grating=False
     for inst in bpy.context.evaluated_depsgraph_get().object_instances:
         ob=inst.object
         if ob.type!='MESH' or not inst.show_self or ob.hide_render:continue
@@ -90,6 +91,14 @@ def build(key):
         _,keep,remap=np.unique(record.view('V20'),return_index=True,return_inverse=True)
         points=record[keep]
         tri=remap.ravel()[loops]
+        if key=='P8' and ob.name=='Companionway | gratings':
+            # The Sea Viper's grating overhangs the quarterdeck by .875 m.
+            # Seat it between the canvas and the mizzen stores after welding,
+            # preserving the packed vertex order and the existing rig spans.
+            assert not grating and len(points)==240 and len(tri)==360
+            z=points['f0'][:,2]
+            z+=-11.50-(z.min()+z.max())*.5
+            grating=True
         if not player:
             # Remove collapsed facets. Keep thin ropes at their authored width.
             tri=tri[(np.diff(np.sort(tri,axis=1),axis=1)>0).all(axis=1)]
@@ -110,6 +119,7 @@ def build(key):
         near.append(tri+offset)
         parts.append(points)
         offset+=len(points)
+    assert key!='P8' or grating, 'Missing Sea Viper quarterdeck grating'
     verts=np.concatenate(parts)
     rig.save(verts,check)
     if check:return

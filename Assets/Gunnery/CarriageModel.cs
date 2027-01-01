@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PirateGame.Gunnery
 {
@@ -14,7 +15,7 @@ namespace PirateGame.Gunnery
         {
             readonly List<CombineInstance> fittings=new();
             readonly List<Bounds> bounds=new();
-            readonly Mesh mesh=new();
+            internal readonly Mesh mesh=new();
 
             internal void Add(MeshRenderer part,Vector3 axle)
             {
@@ -25,10 +26,13 @@ namespace PirateGame.Gunnery
                 bounds.Add(part.localBounds);
             }
 
-            internal void Build(string name)
+            internal void Build(string name,Mesh trim)
             {
+                // Decorative work is not another target for the aiming ray.
+                fittings.Add(new CombineInstance { mesh=trim, transform=Matrix4x4.identity });
                 mesh.name=name;
                 mesh.CombineMeshes(fittings.ToArray());
+                fittings.RemoveAt(fittings.Count-1);
                 mesh.UploadMeshData(true);
             }
 
@@ -61,12 +65,19 @@ namespace PirateGame.Gunnery
                 return false;
             }
 
-            internal void Close()=>Object.Destroy(mesh);
+            internal void Close()=>Release(mesh);
         }
 
         readonly Assembly stock=new(), front=new(), rear=new();
         readonly List<MeshRenderer> bore=new();
         readonly Material iron;
+        readonly Mesh[] castings=new Mesh[3];
+        readonly int barrelIndex;
+        static void Release(Mesh mesh)
+        {
+            if(Application.isPlaying) Object.Destroy(mesh);
+            else Object.DestroyImmediate(mesh);
+        }
         readonly MaterialPropertyBlock instances;
 
         internal CarriageModel()
@@ -80,7 +91,11 @@ namespace PirateGame.Gunnery
             foreach(var part in parts)
             {
                 var pos=part.transform.localPosition;
-                if(GunView.BarrelPart(part.name)) bore.Add(part);
+                if(GunView.BarrelPart(part.name))
+                {
+                    if(part.name=="Cannon") barrelIndex=bore.Count;
+                    bore.Add(part);
+                }
                 else if(part.name.StartsWith("Wheel") || (part.name.StartsWith("Screw") && Mathf.Abs(pos.x)>1.5f))
                 {
                     if(pos.z < -1.3f) front.Add(part,Front);
@@ -88,9 +103,59 @@ namespace PirateGame.Gunnery
                 }
                 else stock.Add(part,Vector3.zero);
             }
-            stock.Build("Gun carriage");
-            front.Build("Muzzle trucks");
-            rear.Build("Breech trucks");
+            var hardware=new GunFinish();
+            hardware.Cheeks();
+            var cheeks=hardware.Make();
+            stock.Build("Gun carriage",cheeks);
+            Release(cheeks);
+            hardware=new GunFinish();
+            hardware.Trucks();
+            var trucks=hardware.Make();
+            front.Build("Muzzle trucks",trucks);
+            rear.Build("Breech trucks",trucks);
+            Release(trucks);
+        }
+
+        // The three fittings share an authored trunnion and differ in
+        // girth. Keep the original mesh and its targeting bounds intact.
+        Mesh Casting(Vector3 scale)
+        {
+            int index=scale.y<1 ? 0 : scale.y>1 ? 2 : 1;
+            if(castings[index]) return castings[index];
+            var barrel=bore[barrelIndex];
+            var source=barrel.GetComponent<MeshFilter>().sharedMesh;
+            var detail=new GunFinish();
+            detail.Barrel(index==0,index==2);
+            var bands=detail.Make();
+            var mesh=new Mesh { name=index==0 ? "Swivel gun" : index==2 ? "Carronade" : "Long gun" };
+            mesh.CombineMeshes(new[] {
+                new CombineInstance { mesh=source,transform=Matrix4x4.identity },
+                new CombineInstance { mesh=bands,transform=barrel.transform.worldToLocalMatrix }
+            });
+            mesh.bounds=source.bounds;
+            mesh.UploadMeshData(true);
+            Release(bands);
+            return castings[index]=mesh;
+        }
+
+        internal void Refit(MeshRenderer[] guns,Vector3 scale)
+        {
+            guns[barrelIndex].GetComponent<MeshFilter>().sharedMesh=Casting(scale);
+        }
+
+        internal void Inspect(CommandBuffer commands,Matrix4x4 carriage,Matrix4x4 barrel,Vector3 scale,
+            Material hull,MaterialPropertyBlock props)
+        {
+            props.SetTexture("_MainTex",iron.mainTexture);
+            commands.DrawMesh(stock.mesh,carriage,hull,0,0,props);
+            commands.DrawMesh(front.mesh,carriage*Matrix4x4.Translate(Front),hull,0,0,props);
+            commands.DrawMesh(rear.mesh,carriage*Matrix4x4.Translate(Rear),hull,0,0,props);
+            for(int i=0;i<bore.Count;i++)
+            {
+                var piece=bore[i];
+                var mesh=i==barrelIndex ? Casting(scale) : piece.GetComponent<MeshFilter>().sharedMesh;
+                commands.DrawMesh(mesh,barrel*piece.localToWorldMatrix,hull,0,0,props);
+            }
         }
 
         internal MeshRenderer[] Fit(GunTackle tackle,Transform barrel)
@@ -120,6 +185,7 @@ namespace PirateGame.Gunnery
             stock.Close();
             front.Close();
             rear.Close();
+            foreach(var mesh in castings) if(mesh) Release(mesh);
         }
     }
 }

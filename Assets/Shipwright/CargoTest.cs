@@ -235,8 +235,15 @@ namespace PirateGame
             }
             Verify(!fight.Active && advance[0]==0 && advance[1]==0 && cargo.Items.Count==1 &&
                 delivery.Home && delivery.Held,"release with only the load already taken");
-            yield return new WaitForSeconds(6);
-            Verify(delivery.Data.Place==Stowage.Rack,"finish delivery after cast-off");
+            // Follow the actual carrier through the stair slowdown. Use the
+            // same 22-second budget as the two-porter delivery trial below.
+            float released=Time.fixedTime;
+            while(delivery.Held && Time.fixedTime-released<22) yield return new WaitForFixedUpdate();
+            Debug.Log($"PG-Test mixed recall after {Time.fixedTime-released:F2}s: {delivery.Data.Place}, "+
+                $"{trips[0].Goal} at {Watch.Poses[0].Feet:F2}");
+            Verify(delivery.Data.Place==Stowage.Rack && cargo.Items.Count==1 &&
+                cargo.Items[0]==delivery && delivery.Data.Feet==cargo.Berth(delivery.Data.Slot),
+                "finish delivery after cast-off");
             Debug.Log("Mixed recall passed");
         }
 

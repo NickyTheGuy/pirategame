@@ -11,10 +11,11 @@ Shader "Hidden/Shipwright/Jackal"
             #pragma fragment Frag
             #include "UnityCG.cginc"
             #include "TrialCloth.hlsl"
+            #include "Sailmaker.hlsl"
             float4x4 _ShipVP;
             float3 _LightDir;
             float4 _Paint;
-            float _Cut, _Saddlery;
+            float _Cut, _Saddlery, _Canvas;
             sampler2D _MainTex;
             struct Output
             {
@@ -47,11 +48,12 @@ Shader "Hidden/Shipwright/Jackal"
                     clip(i.world.y+2.49);
                 }
                 float3 n=normalize(i.normal);
-                float key=saturate(dot(n,_LightDir));
-                float rim=saturate(dot(n,normalize(float3(.4,.55,-.8))));
                 float3 grain=tex2D(_MainTex,i.uv).rgb;
                 if(_Paint.a<.5) grain=.67+.92*dot(grain,float3(.2126,.7152,.0722));
-                float3 col=grain*_Paint.rgb;
+                half3 col=grain*_Paint.rgb;
+                if(_Canvas>.5) Sailmaker(i.uv,_Paint.rgb,i.world,col,n);
+                float key=saturate(dot(n,_LightDir));
+                float rim=saturate(dot(n,normalize(float3(.4,.55,-.8))));
                 float3 light=float3(.48,.51,.56)+float3(.84,.79,.67)*key+.22*rim+.08*n.y;
                 if(_Saddlery>.5)
                 {

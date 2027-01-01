@@ -12,6 +12,8 @@ namespace PirateGame
         IEnumerator FleetBoardTest()
         {
             Debug.Log("PG-Test fleet boarding");
+            CheckPrizeProgression();
+            var saved=new SavedManifest[10];
             // Repeat the same hires and dispersion for the long pump trip.
             Hands=new Shipwright.Crew(FleetBoardSeed);
             yield return new WaitForSecondsRealtime(1);
@@ -61,7 +63,9 @@ namespace PirateGame
                 Shipyard.Toggle();
                 Verify(BoardPirate(tier),"switch before boarding T"+tier);
                 Shipyard.Menu.ChangeShip();
-                if(tier>2) Verify(Shelved()==6 && cargo.Items[0].Data.Feet==cargo.Berth(cargo.Items[0].Data.Slot),"cargo transfer");
+                Verify(cargo.Items.Count==0,$"T{tier} fresh hold");
+                // The patrol reset reuses enemy generation numbers.
+                // Only reset after checking the fresh hull's manifest.
                 cargo.Reset();
                 HideCargo();
                 int ship=2*((tier-2)%3);
@@ -295,16 +299,28 @@ namespace PirateGame
                 }
                 bool picture=false;
                 int count=Shelved();
-                for(int tick=0;tick<3300 && Shelved()<6;tick++)
+                var observation=new Vector3(cargo.Shelf.x-.866f,cargo.Shelf.y,cargo.Shelf.z+1.615f);
+                bool ClearingRack()=>occupied && (observation-me.Pose.Feet).sqrMagnitude>=.06f;
+                for(int tick=0;tick<3300 && (Shelved()<6 || ClearingRack());tick++)
                 {
                     // The captain stays on the centre mark through their
                     // set-down, then steps to the end to watch the shelf.
                     // Walk under player collision, including the mast and
                     // fittings. Keep the original 66 s delivery deadline.
-                    if(tick==(occupied ? 0 : 135))
+                    if(occupied)
+                    {
+                        // A waiting porter can stand between us and the end
+                        // of the rack. Walk with the crew still moving.
+                        var step=observation-me.Pose.Feet;
+                        if(Mathf.Abs(step.x)>.05f) step.z=0;
+                        step.y=0;
+                        deckWalk.Crossing=crossing;
+                        deckWalk.Step(ref me.Pose.Feet,Vector3.ClampMagnitude(step/(DeckLayout.Speed*.02f),1),0,.02f,default);
+                    }
+                    else if(tick==135)
                     {
                         StepTo(new Vector3(cargo.Shelf.x-.866f,cargo.Shelf.y,cargo.Shelf.z));
-                        StepTo(new Vector3(cargo.Shelf.x-.866f,cargo.Shelf.y,cargo.Shelf.z+1.615f));
+                        StepTo(observation);
                     }
                     Simulate(.02f);
                     if(Shelved()!=count)
@@ -315,7 +331,7 @@ namespace PirateGame
                     if(!picture && tier==9 && cargo.Items.Exists(b=>b.Held))
                     {
                         picture=true;
-                        for(int j=0;j<99;j++) Simulate(.02f);
+                        if(!occupied) for(int j=0;j<99;j++) Simulate(.02f);
                         aligned=false;
                         yield return null;
                         yield return new WaitForEndOfFrame();
@@ -336,6 +352,7 @@ namespace PirateGame
                     }
                 }
                 Verify(Shelved()==6,$"T{tier} crew delivery {Shelved()}");
+                Verify(!ClearingRack(),$"walk clear of occupied rack T{tier} at {me.Pose.Feet:F2} to {observation:F2}");
                 if(tier==7) Debug.Log("PG-Test crew recovered deck load before cast-off");
                 eyes.transform.position=me.Pose.Feet+Vector3.up*EyeHeight;
                 eyes.transform.LookAt(cargo.Berth(4)+Vector3.up*.24f);
@@ -349,12 +366,22 @@ namespace PirateGame
                 }
                 Verify(ApplyGrapple(LocalId,true),"recall");
                 for(int j=0;j<950 && fight.Active;j++) Simulate(.02f);
-                Verify(!fight.Active && !Range.Brigs[ship].Boarded && Shelved()==6,"release T"+tier);
+                if(fight.Active) FilmReturnQueue(900,0);
+                Verify(!fight.Active && !Range.Brigs[ship].Boarded && Shelved()==6,
+                    $"release T{tier}, phase {fight.Stage}, attached {Range.Brigs[ship].Boarded}, stowed {Shelved()}");
+                saved[tier]=new SavedManifest(cargo);
                 Debug.Log($"PG-Test T{tier} passed {required/2} paths both ways, captain {paired}, player carry, plank drop, 6 prizes, recall");
                 yield return null;
             }
             Shipyard.Toggle();
-            Verify(BoardPirate(1) && Shelved()==6 && cargo.Shelf==PrizeCargo.Rack,"return to Jackal");
+            Verify(BoardPirate(1) && cargo.Items.Count==0 && cargo.Shelf==PrizeCargo.Rack,"Jackal kept its empty hold");
+            for(int tier=2;tier<=9;tier++)
+            {
+                Shipyard.Toggle();
+                Verify(BoardPirate(tier) && Shelved()==6,$"T{tier} six prizes on return");
+                saved[tier].Check(cargo,tier);
+            }
+            yield return CheckFullPortRack();
             Verify(problems==0,"walking failures "+problems);
             Debug.Log("PG-Test fleet boarding passed");
             Application.Quit();

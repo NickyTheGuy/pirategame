@@ -7,7 +7,7 @@ using static UnityEngine.Mathf;
 namespace PirateGame.Shipwright
 {
     // Bake the wear into the same colour and normal samples as the grain.
-    [ScriptedImporter(6,"rigfinish")]
+    [ScriptedImporter(7,"rigfinish")]
     sealed class ShipFinishImporter : ScriptedImporter
     {
         [System.Serializable]

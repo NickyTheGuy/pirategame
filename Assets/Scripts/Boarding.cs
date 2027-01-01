@@ -318,6 +318,69 @@ namespace PirateGame
             height=deckHeight+dy;
             return true;
         }
+        // All three patrols have a second stair rising to the cabin under
+        // the wheel. Use the actual two landings, in the same frame as StairFloor.
+        bool PatrolCabin(Vector3 local,ref float height)
+        {
+            int tier=Fight.Tier;
+            (float bottom,float rim,float sole,float limit)=tier switch {
+                0=>(-7.646f,-8.312f,-1.79f,-9.04f),
+                1=>(-9.025f,-10.244f,-1.41f,-11.40f),
+                _=>(-10.521f,-11.94f,-1.26f,-13.35f)
+            };
+            var hold=Fight.Hold;
+            var axis=inverse*Vector3.up;
+            float slope=(sole-hold.Floor)/(rim-bottom);
+            float dy=Mathf.Clamp((hold.Floor+slope*(local.z-bottom))/(axis.y-slope*axis.z),
+                hold.Floor/axis.y,sole/axis.y);
+            var p=local+axis*dy;
+            float across=Mathf.Abs(p.x);
+            if(p.z>hold.Foot-.1f || p.z<limit) return false;
+            if(tier<2)
+            {
+                // On the smaller patrols the mess table closes the port
+                // lane. Pass the rack to starboard, then clear the pumps
+                // and lockers before centring on the open companionway.
+                if(p.z>hold.Rack-.69f)
+                {
+                    if(p.x<-.99f || p.x>1.72f) return false;
+                    if(p.z<hold.Rack+.65f && p.x<hold.Station.x+1.326f+CharacterBody.Radius) return false;
+                }
+                else if(p.z>bottom+.34f)
+                {
+                    if(tier==0)
+                    {
+                        if(p.z< -4.91f ? across>.81f : p.x<.73f || p.x>1.72f) return false;
+                    }
+                    else
+                    {
+                        float width=p.z< -7.9f ? .85f : p.z< -5.4f ? 1.35f : p.z< -4.32f ? 1.13f : 1.72f;
+                        if(across>width || (p.z< -5.60f && p.z> -6.61f && across<1.12f)) return false;
+                    }
+                }
+                else if(p.z>rim-.38f ? across>.26f :
+                    tier==0 ? across>.37f : p.x<-.64f || p.x>.18f) return false;
+            }
+            else if(p.z>bottom+.3f)
+            {
+                // Go around either end of the rack. The hammocks and the
+                // lantern brackets narrow both aisles past the mainmast.
+                if(p.z<hold.Rack+.57f && p.z>hold.Rack-.66f &&
+                    Mathf.Abs(p.x-hold.Station.x)<1.326f+CharacterBody.Radius) return false;
+                if(Mathf.Abs(p.z+4.61f)<.78f && across<.78f) return false;
+                if(across>(p.z> -5.46f ? 1.86f : p.z> -9.2f ? 1.46f : 1.31f)) return false;
+            }
+            else
+            {
+                // Stay between the rails and the folded door leaves. Inside,
+                // the berth is to port and the chair stands beside the desk.
+                if(p.z> -13f ? across>.43f : p.x< -1.02f) return false;
+                if(p.z< -12.72f && p.x>.03f) return false;
+            }
+            height+=dy;
+            return true;
+        }
+
         internal bool Away(Vector3 feet) => Fight.Bridged && (Routes!=null ? FleetAway(feet) : feet.x*Fight.Side>1.48f &&
             (feet.x*Fight.Side>DeckLayout.WidthAt(feet.z)-.49f || Mathf.Abs(feet.z-Boarding.Lane)<=Boarding.HalfWidth && feet.y>0));
 
@@ -378,6 +441,9 @@ namespace PirateGame
             }
             var local=There(new Vector3(at.x,height,at.z));
             if(Won && StairFloor(local,height,ref height)) return true;
+            // A sailor on the upper deck can stand directly over the cabin.
+            if(Won && There(at).y<-.9f)
+                return PatrolCabin(local,ref height);
             if(local.z<Fight.QuarterFoot)
             {
                 // Reproject the sloping stair as the two hulls roll.

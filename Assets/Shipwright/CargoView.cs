@@ -9,7 +9,10 @@ namespace PirateGame
         readonly Dictionary<int,Transform> parcels=new();
         readonly Dictionary<int,VoyageMotion> porters=new();
         readonly List<int> departed=new();
-        Transform homeShelf, enemyShelf;
+        Transform homeShelf, enemyShelf, portShelf;
+        int portColumns;
+        List<Parcel> drawnCargo;
+        static readonly Quaternion PortFacing=Quaternion.Euler(0,90,0);
         PirateModel sleeves;
         Mesh carryMesh;
 
@@ -17,28 +20,46 @@ namespace PirateGame
         {
             if(homeShelf) homeShelf.gameObject.SetActive(false);
             if(enemyShelf) enemyShelf.gameObject.SetActive(false);
+            if(portShelf) portShelf.gameObject.SetActive(false);
             if(sleeves!=null) sleeves.Root.gameObject.SetActive(false);
             handParcel=0;
-            foreach(var item in parcels.Values) Destroy(item.gameObject);
+            foreach(var item in parcels.Values)
+            {
+                item.gameObject.SetActive(false);
+                Destroy(item.gameObject);
+            }
             parcels.Clear();
             porters.Clear();
         }
 
         void DrawCargo()
         {
-            if(!homeShelf)
+            // A hull change can bring a different manifest with the same
+            // parcel numbers. Discard only the previous visual instances.
+            if(drawnCargo!=cargo.Items)
             {
-                homeShelf=CargoRack.Build(transform,view.Finish);
+                HideCargo();
+                drawnCargo=cargo.Items;
             }
+            if(!homeShelf) homeShelf=CargoRack.Build(transform,view.Stores);
             homeShelf.SetPositionAndRotation(cargo.Shelf,PrizeCargo.Facing);
             homeShelf.gameObject.SetActive(!Hull.Lost);
+            if(cargo.Columns>0)
+            {
+                if(!portShelf) portShelf=CargoRack.Build(transform,view.Stores,cargo.Columns);
+                else if(portColumns!=cargo.Columns)
+                    portShelf.GetComponent<MeshFilter>().sharedMesh=view.Stores.PrizeRack(cargo.Columns);
+                portColumns=cargo.Columns;
+                portShelf.SetPositionAndRotation(cargo.PortShelf,PortFacing);
+            }
+            if(portShelf) portShelf.gameObject.SetActive(cargo.Columns>0 && !Hull.Lost);
             var span=VisibleSpan;
             var tilt=Quaternion.identity;
             if(span.Won)
             {
                 if(!enemyShelf)
                 {
-                    enemyShelf=CargoRack.Build(transform,view.Finish);
+                    enemyShelf=CargoRack.Build(transform,view.Stores);
                     var lamp=new GameObject("Prize hold light").AddComponent<Light>();
                     lamp.transform.SetParent(enemyShelf,false);
                     lamp.transform.localPosition=new Vector3(-.55f,1.76f,1.17f);
@@ -82,10 +103,12 @@ namespace PirateGame
                     item.gameObject.SetActive(span.Won || !away && b.Place!=Stowage.Plank);
                     var basis=away ? tilt : Quaternion.identity;
                     var pose=new UnityEngine.Pose(Location(box,span),basis*Quaternion.Euler(0,b.Yaw,0));
+                    var destination=b.Place!=Stowage.Rack ? null : cargo.Port(b.Slot) ? portShelf : homeShelf;
+                    bool upper=cargo.Upper(b.Slot);
                     if(b.Id==handParcel && item.gameObject.activeSelf)
-                        PutDown(box.Small,item,pose,b.Place==Stowage.Rack,b.Slot>=3);
+                        PutDown(box.Small,item,pose,destination,upper);
                     else if(item.gameObject.activeSelf && porters.TryGetValue(b.Id,out var porter) &&
-                        porter && porter.Stow(item,pose,b.Place==Stowage.Rack,b.Slot>=3)) continue;
+                        porter && porter.Stow(item,pose,destination!=null,upper)) continue;
                     else
                     {
                         porters.Remove(b.Id);

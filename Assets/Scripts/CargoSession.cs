@@ -29,7 +29,7 @@ namespace PirateGame
         {
             if(box==null || box.Held) return false;
             var p=box.Data.Place;
-            if(p==Stowage.Rack) return cargo.NearShelf(feet);
+            if(p==Stowage.Rack) return cargo.NearShelf(feet,box.Data.Slot);
             if(p is Stowage.Enemy or Stowage.Foreign or Stowage.Plank && (!span.Won || fight.Recalling))
                 return false;
             if(p==Stowage.Enemy)
@@ -77,9 +77,9 @@ namespace PirateGame
             {
                 if(StationLocked || !Playing || !eyes) return false;
                 if(Carrying) return cargo.NearShelf(LocalFeet) &&
-                    (cargo.Space(cargo.Load(LocalId))<PrizeCargo.Shelves || AimCargo()?.Data.Place==Stowage.Rack);
+                    (cargo.Space(cargo.Load(LocalId),LocalFeet,local:true)>=0 || AimCargo()?.Data.Place==Stowage.Rack);
                 var box=AimCargo();
-                return box!=null && cargo.Space(box)>=0;
+                return box!=null && (box.Data.Place==Stowage.Rack || cargo.Space(box)>=0);
             }
         }
 
@@ -153,7 +153,7 @@ namespace PirateGame
                 if(!cargo.NearShelf(feet)) return false;
                 var exchange=cargo.Find(action.Exchange);
                 if(exchange!=null && exchange.Data.Revision!=action.OtherRevision) return false;
-                return cargo.Shelve(box,exchange,Outward(exchange,sailor.Pose.Yaw));
+                return cargo.Shelve(box,exchange,Outward(exchange,sailor.Pose.Yaw),feet);
             }
             SetDown(box,feet,sailor.Pose.Yaw);
             return true;
@@ -240,7 +240,10 @@ namespace PirateGame
                 bool near=cargo.NearShelf(sailor.Pose.Feet);
                 if(sailor.SentCargo==cargo.Revision && near==sailor.SentShelves &&
                     (!near || room==sailor.SentPlankSpace)) continue;
-                using var w=new FastBufferWriter(1200,Allocator.Temp);
+                // Up to 24 home parcels plus the six cases in a prize hold.
+                // Only snapshots larger than a datagram need fragmentation.
+                int parcelBytes=FastBufferWriter.GetWriteSize<Parcel.State>()+(near ? 4+3*Inventory.ParcelSlots : 0);
+                using var w=new FastBufferWriter(6+parcelBytes*cargo.Items.Count,Allocator.Temp);
                 w.WriteValueSafe(near);
                 if(near) w.WriteValueSafe(room);
                 w.WriteValueSafe(cargo.Items.Count);
@@ -249,7 +252,7 @@ namespace PirateGame
                     w.WriteValueSafe(box.Data);
                     if(near && box.Data.Place==Stowage.Rack) box.Contents.Write(w);
                 }
-                network.CustomMessagingManager.SendNamedMessage(PrizeState,pair.Key,w,NetworkDelivery.ReliableSequenced);
+                network.CustomMessagingManager.SendNamedMessage(PrizeState,pair.Key,w,NetworkDelivery.ReliableFragmentedSequenced);
                 sailor.SentCargo=cargo.Revision;
                 sailor.SentShelves=near;
                 sailor.SentPlankSpace=room;

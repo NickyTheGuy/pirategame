@@ -3,6 +3,8 @@
 CBUFFER_START(UnityPerMaterial)
     float _Distant;
     float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
+    #define BERTH_LIGHTS
+    float4 _Riders, _BerthLights[36];
     float4 _MainCloth, _ForeCloth;
     float4 _MainCuts[4], _ForeCuts[4];
     float4 _Sheets; // hit counts and release times in voyage seconds
@@ -16,6 +18,24 @@ CBUFFER_START(UnityPerMaterial)
 CBUFFER_END
 #include "ReefLines.hlsl"
 #include "SailMotion.hlsl"
+
+// Static carving has no rig part. The three unused binding bytes carry
+// a signed direction on curved stock. Zero B/A means an ordinary hard face
+// (including the green tag that preserves cordage in the distant mesh).
+half3 CarvedDirection(float4 binding)
+{
+    bool shaped=binding.x==0 && binding.z>0 && binding.w>0;
+    return shaped ? TransformObjectToWorldDir((binding.yzw*255-128)/126,false) : 0;
+}
+
+float3 TimberNormal(float3 world,half3 curve)
+{
+    float3 face=normalize(cross(ddy(world),ddx(world)));
+    // A cut end shares its edge with the turned stock. Keep the plane
+    // crisp, without adding an entire duplicate ring at either shoulder.
+    if(abs(dot(face,curve))>.61) return normalize(curve);
+    return face;
+}
 
 // Keep the shape in unreefed coordinates. The same edge is used by the
 // colour and depth passes, the shadow caster and TornCanvas.Clear.

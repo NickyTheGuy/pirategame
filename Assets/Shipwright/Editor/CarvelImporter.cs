@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using UnityEditor.AssetImporters;
@@ -10,15 +11,12 @@ namespace PirateGame.Shipwright
 {
     // One shared, seamless material sample and one small deck light map per
     // fitted rig. No extra hull meshes, lights or shadow cameras at sea.
-    [ScriptedImporter(1,"carvel")]
+    [ScriptedImporter(3,"carvel")]
     sealed class CarvelImporter : ScriptedImporter
     {
         const string Root="Assets/Shipwright/Resources/";
         const int Width=192, Length=576;
         const float Texels=9.6f;
-
-        [Serializable] sealed class Ship { public Vector3 helm=default; }
-        [Serializable] sealed class Roster { public Ship[] ships=null; }
 
         public override void OnImportAsset(AssetImportContext ctx)
         {
@@ -30,10 +28,16 @@ namespace PirateGame.Shipwright
             // original patrol FBXs have their own fitted trim and decking.
             const string list="Assets/Resources/Planking.waterlines";
             const string roster=Root+"Dock/Roster.json";
+            const string plans=Root+"Warships/Plans.json";
             ctx.DependsOnSourceAsset(list);
             ctx.DependsOnSourceAsset(roster);
+            ctx.DependsOnSourceAsset(plans);
+            foreach(string part in new[]{"DeckShadeSource","DeckJoinery","DeckCarving","HullFinish","GreatCabin","CabinLights",
+                "PortCarving","HullCourses","Editor/StrakeReader","Figureheads","NavalHeads",
+                "PirateHeads","SternCarving","WindowReveals","TopCleats","CounterSupports","SparJaws"})
+                ctx.DependsOnSourceAsset("Assets/Shipwright/"+part+".cs");
             var keys=File.ReadAllLines(list);
-            var ships=JsonUtility.FromJson<Roster>(File.ReadAllText(roster)).ships;
+            var fittings=new DeckShadeSource(File.ReadAllText(roster),File.ReadAllText(plans));
             var contacts=new Texture2DArray(Width,Length,keys.Length,TextureFormat.RGBA32,false,true)
                 { name="Deck contact shade", wrapMode=TextureWrapMode.Clamp, filterMode=FilterMode.Bilinear };
             for(int slot=0;slot<keys.Length;slot++)
@@ -44,10 +48,10 @@ namespace PirateGame.Shipwright
                 {
                     bool player=key[0]=='P';
                     int tier=key[1]-'0';
-                    float quarter=player ? ships[tier-1].helm.y/(tier==9 ? 2 : 1) : 2.44f;
+                    float quarter=player ? fittings.QuarterHeight(tier) : 2.44f;
                     var levels=new[]{player ? -2.49f : -2.44f,0,quarter,player ? 2*quarter : -4.88f};
                     string folder=Root+(player || slot<3 ? "Dock/" : "Warships/");
-                    Bake(ctx,folder,key,levels,pixels);
+                    Bake(ctx,folder,key,levels,pixels,slot<3 ? null : fittings);
                 }
                 contacts.SetPixelData(pixels,0,slot);
             }
@@ -114,7 +118,7 @@ namespace PirateGame.Shipwright
             return moving;
         }
 
-        static void Bake(AssetImportContext ctx,string root,string key,float[] floors,byte[] pixels)
+        static void Bake(AssetImportContext ctx,string root,string key,float[] floors,byte[] pixels,DeckShadeSource fittings)
         {
             string model=root+key+".bytes", rig=root+"Rig/"+key+".bytes";
             ctx.DependsOnSourceAsset(model);
@@ -123,32 +127,51 @@ namespace PirateGame.Shipwright
             using var input=new BinaryReader(raw);
             int count=input.ReadInt32(),indices=input.ReadInt32();
             var moving=Movable(rig,count);
-            input.ReadBytes(16);
+            int far=input.ReadInt32(),size=input.ReadInt32(),layers=input.ReadInt32();
+            float water=input.ReadSingle();
             var geometry=input.ReadBytes(count*20);
             var v=new Vector3[count];
             for(int i=0;i<count;i++)
                 v[i]=new Vector3(BitConverter.ToSingle(geometry,i*20)*Texels+Width*.5f,
                     BitConverter.ToSingle(geometry,i*20+4),BitConverter.ToSingle(geometry,i*20+8)*Texels+Length*.5f);
             var tri=input.ReadBytes(indices*4);
+            Vector3[] pieces=null;
+            List<int> corners=null;
+            if(fittings!=null)
+            {
+                ctx.AddObjectToAsset(key,StrakeReader.Read(key,geometry,tri,input,far,size,layers,water));
+                fittings.Carve(key,out pieces,out corners);
+                for(int i=0;i<pieces.Length;i++)
+                {
+                    pieces[i].x=pieces[i].x*Texels+Width*.5f;
+                    pieces[i].z=pieces[i].z*Texels+Length*.5f;
+                }
+            }
             var distance=new float[Width*Length];
             for(int floor=0;floor<floors.Length;floor++)
             {
                 Array.Fill(distance,25f);
                 float low=floors[floor]+.071f, high=low+.31f;
-                for(int j=0;j<tri.Length;j+=12)
+                void Section(Vector3 a,Vector3 b,Vector3 c,bool carving)
                 {
-                    int i=BitConverter.ToInt32(tri,j);
-                    if(moving[i]) continue;
-                    var a=v[i];
-                    var b=v[BitConverter.ToInt32(tri,j+4)];
-                    var c=v[BitConverter.ToInt32(tri,j+8)];
                     if(a.y>b.y) (a,b)=(b,a);
                     if(b.y>c.y) (b,c)=(c,b);
                     if(a.y>b.y) (a,b)=(b,a);
-                    if(c.y<low || a.y>=high) continue;
-                    if(a.y<low) Trace(a,b,c,low,0,distance);
-                    if(c.y>=high) Trace(a,b,c,high,1.52f,distance);
+                    if(c.y<low || a.y>=high) return;
+                    // Only the contact slice on fixed carving. Stay above rugs
+                    // and thresholds, and ignore rails rising from a deck below.
+                    if(carving && a.y<floors[floor]-.001f) return;
+                    if(a.y<low) Trace(a,b,c,low,carving ? 1.15f : 0,distance,carving);
+                    if(!carving && c.y>=high) Trace(a,b,c,high,1.52f,distance);
                 }
+                for(int j=0;j<tri.Length;j+=12)
+                {
+                    int i=BitConverter.ToInt32(tri,j);
+                    if(!moving[i]) Section(v[i],v[BitConverter.ToInt32(tri,j+4)],v[BitConverter.ToInt32(tri,j+8)],false);
+                }
+                if(corners!=null)
+                    for(int j=0;j<corners.Count;j+=3)
+                        Section(pieces[corners[j]],pieces[corners[j+1]],pieces[corners[j+2]],true);
                 // Two passes of a chamfer distance transform give a narrow
                 // dense contact edge and a second, diffuse bounce falloff.
                 for(int sign=1;sign>=-1;sign-=2)
@@ -167,14 +190,29 @@ namespace PirateGame.Shipwright
             }
         }
 
-        static void Trace(Vector3 a,Vector3 b,Vector3 c,float y,float bias,float[] distance)
+        static void Trace(Vector3 a,Vector3 b,Vector3 c,float y,float bias,float[] distance,bool soft=false)
         {
             var start=Vector3.Lerp(a,c,InverseLerp(a.y,c.y,y));
             var end=b.y>y ? Vector3.Lerp(a,b,InverseLerp(a.y,b.y,y)) : Vector3.Lerp(b,c,InverseLerp(b.y,c.y,y));
-            int steps=Max(1,CeilToInt((end-start).magnitude));
+            int steps=Max(1,CeilToInt((end-start).magnitude*(soft ? 2 : 1)));
             for(int j=0;j<=steps;j++)
             {
                 var p=Vector3.Lerp(start,end,j/(float)steps);
+                // Thin feet can straddle a texel. Seed the four nearest centres
+                // with their true distance, keeping the stronger hull contact.
+                if(soft)
+                {
+                    int left=FloorToInt(p.x-.5f), back=FloorToInt(p.z-.5f);
+                    for(int row=back;row<=back+1;row++)
+                    for(int col=left;col<=left+1;col++)
+                    {
+                        if(col<0 || col>=Width || row<0 || row>=Length) continue;
+                        float dx=col+.5f-p.x,dz=row+.5f-p.z;
+                        int index=row*Width+col;
+                        distance[index]=Min(distance[index],bias+Sqrt(dx*dx+dz*dz));
+                    }
+                    continue;
+                }
                 int x=FloorToInt(p.x), z=FloorToInt(p.z);
                 if(x<0 || x>=Width || z<0 || z>=Length) continue;
                 distance[z*Width+x]=Min(distance[z*Width+x],bias);

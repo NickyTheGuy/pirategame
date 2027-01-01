@@ -20,6 +20,8 @@ namespace PirateGame
         public Vector3 spawn, helm, chest;
         public float[] masts;
         public Vector3[] cannons, rooms;
+        [NonSerialized] Shipwright.DeckJoinery joinery;
+        internal Shipwright.DeckJoinery Joinery=>joinery??=new Shipwright.DeckJoinery(this);
         [NonSerialized] FleetSupport support;
         internal FleetSupport Support=>support??=new FleetSupport(this);
         public float quarter, forecastle, stern, belly;
@@ -30,9 +32,16 @@ namespace PirateGame
             // On the two narrowest hulls the fitted rooms close both
             // sides of the ladder. Keep the receiving rack forward of it.
             2=>new(1.93f,-2.49f,1.52f), 3=>new(1.59f,-2.49f,4.23f),
-            4=>new(1.94f,-2.49f,2.56f), 5=>new(2.26f,-2.49f,2.72f),
+            4=>new(2.06f,-2.49f,2.56f), 5=>new(2.26f,-2.49f,2.72f),
             6=>new(2.72f,-2.49f,-.5f), 7=>new(2.57f,-2.49f,-.46f),
             8=>new(3.14f,-2.49f,3.54f), _=>new(3.86f,-2.49f,4.54f) };
+        // Port receiving shelves run fore and aft. One new two-high
+        // column per tier, outside the stair, room and sea chest approaches.
+        internal Vector3 PortShelf => tier switch {
+            2=>new(-1.93f,-2.49f,1.52f), 3=>new(-1.67f,-2.49f,4.23f),
+            4=>new(-2.16f,-2.49f,5.99f), 5=>new(-1.88f,-2.49f,5.73f),
+            6=>new(-2.72f,-2.49f,-.5f), 7=>new(-2.57f,-2.49f,-.46f),
+            8=>new(-3.14f,-2.49f,4.45f), _=>new(-3.86f,-2.49f,5.44f) };
         internal float QuarterHeight => tier==9 ? helm.y*.5f : helm.y;
         internal Vector3 Wheel => helm+Vector3.forward*.683f;
         internal bool Near(Vector3 feet) => Mathf.Abs(feet.y-helm.y)<.05f &&
@@ -134,6 +143,9 @@ namespace PirateGame
                 if (z<-(hull.tier==6 ? .334f : .357f)*hull.length+.48f || z>hull.length*.355f-.48f) return false;
                 var rack=hull.Shelf;
                 if(Mathf.Abs(z-rack.z)<1.54f && Mathf.Abs(x-rack.x)<.61f) return false;
+                var port=hull.PortShelf;
+                if(hull.tier>1 && Mathf.Abs(z-port.z)<(hull.tier-1)*Shipwright.PrizeHold.Pitch*.5f+.27f &&
+                    Mathf.Abs(x-port.x)<.61f) return false;
                 for(int i=0;i<hull.rooms.Length;i++)
                 {
                     if(fit?.Room(i)==Shipwright.Part.Empty) continue;
@@ -141,6 +153,7 @@ namespace PirateGame
                     if (Mathf.Abs(z-room.z)<1.39f && x*Mathf.Sign(room.x)>Mathf.Abs(room.x)-.92f) return false;
                 }
             }
+            if(hull.Joinery.Blocks(x,z,y)) return false;
             if (Mathf.Abs(x)<.33f+hull.beam*.032f)
                 foreach(float mast in hull.masts) if(Mathf.Abs(z-mast)<.29f+hull.beam*.032f) return false;
             for(int i=0;i<hull.cannons.Length;i++)

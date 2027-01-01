@@ -44,6 +44,8 @@ def circle(n):
 
 def lathe(p, profile, color, axis=Y, n=12, layer=0, uv=(1, 1)):
     u = X if abs(axis[0]) < .99 else Z
+    u = u - axis * (axis @ u)
+    u /= np.linalg.norm(u)
     v = np.cross(axis, u)
     strip([[p + h*axis + r*(u*cos(a)+v*sin(a)) for a in circle(n)]
            for h, r in profile], color, layer, uv)
@@ -61,12 +63,29 @@ def tube(path, radius, color, axis=Y, n=6, rope=True):
     strip(rings, color, 2 if rope else 0, (1, round(length/(9*radius))))
 
 
-def board(p, size, color, yaw=0, tilt=0):
+def board(p, size, color, yaw=0, tilt=0, bevel=0):
     # Use the board's long axis for the grain.
     f = Z*cos(yaw)+X*sin(yaw)
     u = X*cos(yaw)-Z*sin(yaw)
     axes = [u*cos(tilt)+Y*sin(tilt), Y*cos(tilt)-u*sin(tilt), f]
     sides = [a*s*.5 for a, s in zip(axes, size)]
+    if bevel:
+        # Plane the four long edges. Keep the end grain flat.
+        length = int(np.argmax(size))
+        a, b, c = sides[length], sides[length-1], sides[length-2]
+        db = b * (bevel/np.linalg.norm(b))
+        dc = c * (bevel/np.linalg.norm(c))
+        rim = [b+c-dc, b+c-db, -b+c+db, -b+c-dc, -b-c+dc, -b-c+db, b-c-db, b-c+dc]
+        strip([[p+side*a+v for v in rim+[rim[0]]] for side in (-1,1)],color,1,
+              (6*(np.linalg.norm(b)+np.linalg.norm(c)),1.4*np.linalg.norm(a)))
+        for side in (-1,1):
+            start = len(points)
+            for v in rim:
+                points.append((*(p+side*a+v),color>>16,color>>8&255,color&255,1,
+                               v@b/np.linalg.norm(b),v@c/np.linalg.norm(c)))
+            for i in range(1,7):
+                indices.extend((start,start+i,start+i+1))
+        return
     for i, a in enumerate(sides):
         b, c = sides[i-1], sides[i-2]
         if b@b > c@c:
@@ -76,7 +95,7 @@ def board(p, size, color, yaw=0, tilt=0):
                   color, 1, (np.linalg.norm(b)*3, np.linalg.norm(c)*1.4))
 
 
-def cooper(pail=False):
+def cooper(pail=False, probe=False):
     # Individual staves, slightly proud of the dark seams. Turn the rim inward
     # on the bucket so the open interior reads from above.
     n = 16 if pail else 20
@@ -84,11 +103,14 @@ def cooper(pail=False):
         (0, .292), (.095, .32), (.305, .367), (.48, .38),
         (.655, .367), (.865, .32), (.96, .292)]
     h, r = profile[-1]
-    lathe(Y*0, [(y, w-.007) for y, w in profile], dark, n=n)
+    # Keep the original angular count for the 20 independently broken
+    # staves. Crown the face of each board and turn the hoops more finely.
+    sides = n if probe else 24 if pail else 32
+    lathe(Y*0, [(y, w-.007) for y, w in profile], dark, n=n, uv=(1,1) if probe else (0,0))
     for j in range(n):
         def arc(y, w):
-            return [Y*y + w*(X*cos(a)+Z*sin(a)) for a in
-                    ((j+.015)*tau/n, (j+.985)*tau/n)]
+            angles = (.015,.985) if probe or pail else (.015,.5,.985)
+            return [Y*y + w*(X*cos(a)+Z*sin(a)) for a in ((j+t)*tau/n for t in angles)]
         strip([arc(y, w) for y, w in profile] +
               [arc(h+.008, r-.008), arc(h+.008, r-.03), arc(h-.03, r-.035)],
               [0xC6713D, 0xAA5327, 0xD68240, 0xBC6030, 0xDA8445, 0xB56835, 0xC96C32][j%7],
@@ -96,10 +118,13 @@ def cooper(pail=False):
     if pail:
         lathe(Y*0, [(h-.025, r-.035), (.034, .14), (.034, 0)], 0x814225, n=n, layer=1)
         for s in (-1, 1):
-            lathe(X*.217*s+Y*.307, [(-.02,.035), (.017,.035), (.022,0)], brass, X, 8)
+            pivot = X*.217*s+Y*.307
+            lathe(pivot,[(-.02,.035),(.012,.035),(.018,.031),(.018,0)],brass,s*X,10,uv=(0,0))
+            lathe(pivot,[(.018,.018),(.023,.012),(.023,0)],iron,s*X,8,uv=(0,0))
         tube([Y*(.307+.255*sin(a))+X*.226*cos(a) for a in np.linspace(0, pi, 15)],
              .015, iron, Z, rope=False)
-        lathe(Y*.557, [(-.078,0),(-.069,.026),(.069,.026),(.078,0)], honey, X, 8, 1)
+        lathe(Y*.557,[(-.078,0),(-.074,.021),(-.055,.026),(0,.022),
+                      (.055,.026),(.074,.021),(.078,0)],honey,X,12,1)
     else:
         # Recessed plank head and a bung.
         for j in range(7):
@@ -113,53 +138,101 @@ def cooper(pail=False):
         d = .019 if pail else .031
         hoop = [(y+dy, np.interp(y+dy, *zip(*profile)) + dr)
                 for dy,dr in [(-d,-.004),(-d,.009),(-d+.008,.017),(d-.008,.017),(d,.009),(d,-.004)]]
-        lathe(Y*0, hoop, lambda i,j: edge if i in (1,4) else iron, n=n)
+        lathe(Y*0, hoop, lambda i,j: edge if i in (1,4) else iron,
+              n=sides, uv=(1,1) if probe else (0,0))
         if not pail:
             for a in circle(6)[:-1]:
-                p = Y*y+(X*sin(a)+Z*cos(a))*(hoop[2][1]-.004)
-                lathe(p, [(-.014,0),(0,.017),(.014,0)], brass, n=6)
+                radial = X*sin(a)+Z*cos(a)
+                p = Y*y+radial*(hoop[2][1]-.004)
+                if probe:
+                    lathe(p, [(-.014,0),(0,.017),(.014,0)], brass, n=6)
+                else:
+                    # Rivet heads face out of the band, including those
+                    # on the taper below the bilge.
+                    lathe(p,[(-.009,.016),(.006,.015),(.017*sin(pi/3),0)],
+                          brass,radial,6,uv=(0,0))
     finish('pail' if pail else 'butt')
 
 
 def coiling():
     # Continuous Flemish coil, with a short running end.
     path = []
-    for a in np.linspace(0, 5*tau, 116):
-        r = .082+.055*a/tau
-        path.append(X*r*cos(a)+Z*r*sin(a)+Y*.028)
+    # Spend the extra vertices on the rounded strand rather than on tiny
+    # chords near the centre. Preserve the last two turns and running end.
+    for turn,steps in enumerate((15,18,20,23,23)):
+        for a in np.linspace(turn*tau,(turn+1)*tau,steps+1)[:-1]:
+            r = .082+.055*a/tau
+            path.append(X*r*cos(a)+Z*r*sin(a)+Y*.028)
+    path.append((.357,.028,0))
     path.extend([(.367,.028,.11),(.34,.028,.245),(.25,.028,.35),(.14,.028,.404)])
-    tube(path,.027,flax)
+    tube(path,.027,flax,n=8)
+    # The free end is whipped with two tight turns of tarred line.
+    tangent = np.subtract(path[-1],path[-2])
+    tangent /= np.linalg.norm(tangent)
+    for i in range(2):
+        p = np.array(path[-1]) - tangent*(.015+i*.011)
+        lathe(p,[(-.006,.026),(0,.029),(.006,.026)],leather,tangent,8,uv=(0,0))
     finish('coil')
+    # Flatten the strand against the planks to the previous six-sided height.
+    y = kit['coil'][0]['f1']
+    y[:] = .028 + (y-.028)*(.027*sin(pi/3)/.029)
+
+
+def pin_rail(probe=False):
     # A pair of belaying pins with falls hung on them.
     for s in (-1,1):
-        board(X*s*.44+Y*.455,(.108,.91,.152), oak)
-        board(X*s*.44+Y*.061,(.16,.122,.198),dark)
+        board(X*s*.44+Y*.455,(.108,.91,.152),oak,bevel=0 if probe else .012)
+        board(X*s*.44+Y*.061,(.16,.122,.198),dark,bevel=0 if probe else .009)
         board(X*s*.44+Y*.84,(.117,.04,.161),brass)
         p = X*s*.204
-        lathe(p, [(.59,0),(.62,.026),(.89,.03),(.93,.043),(1.009,.043),(1.03,0)],honey,n=8,layer=1)
+        if probe:
+            lathe(p, [(.59,0),(.62,.026),(.89,.03),(.93,.043),(1.009,.043),(1.03,0)],honey,n=8,layer=1)
+        else:
+            lathe(p,[(.59,0),(.61,.024),(.88,.029),(.902,.036),(.92,.031),
+                     (.965,.043),(.996,.042),(1.018,.031),(1.03,0)],honey,n=12,layer=1)
         for j in range(4):
             tube([p+X*(.118+.011*j)*cos(a)+Y*(.54+.31*sin(a)+j*.027)
-                  -Z*(.086+.035*j+.05*cos(a)) for a in circle(18)],.021,
+                  -Z*(.086+.035*j+.05*cos(a)) for a in circle(18 if probe else 20)],.021,
                  hemp if s<0 else flax,Z)
         for dy in (0,.041):
             tube([p+Y*(.714+dy)+X*.147*cos(a)-Z*(.14+.134*sin(a)) for a in circle(12)],.019,leather)
-    board(Y*.787,(1.12,.087,.182),honey)
+    board(Y*.787,(1.12,.087,.182),honey,bevel=0 if probe else .011)
     finish('pins')
 
 
-def canvas():
+def canvas(probe=False):
     # Rolled sailcloth with gathered ends, double seizings and a red selvedge.
-    def cross(z, r, y=.214):
-        return [Z*z + X*(r*1.28*cos(a)) + Y*(y+r*sin(a)) for a in circle(18)]
+    def cross(z, r, cloth=False, tie=False):
+        # Shallow flutes deepen where the cloth bunches beneath the ties.
+        gather = max(0,1-abs(abs(z)-.47)/.29)
+        def radius(a):
+            if not cloth or probe:
+                return r
+            fold = .5+.3*sin(6*a+2*z)+.2*cos(9*a-3*z)
+            return r-(.003+.012*gather)*fold*sin(2*a)**2
+        # Keep the height of the original 18-sided roll on the planks.
+        rise = sin(4*tau/18) if cloth and not probe else 1
+        return [Z*z + radius(a)*(X*(1.28*cos(a))+Y*(rise*sin(a))) + Y*.214
+                for a in circle(18 if probe or tie else 24)]
     shape = [(-.78,.174),(-.735,.21),(-.57,.219),(-.464,.177),(-.38,.221),
              (-.12,.214),(.20,.218),(.4,.212),(.478,.177),(.62,.22),(.763,.204),(.776,.179)]
-    strip([cross(z,r) for z,r in shape],lambda i,j: linen if j%5 else 0xEFDBAA,3,(2,2))
+    if not probe:
+        shape = [(-.78,.174),(-.754,.202),(-.69,.21),(-.57,.219),(-.505,.203),
+                 (-.47,.18),(-.43,.203),(-.38,.221),(-.12,.214),(.20,.218),
+                 (.365,.22),(.43,.203),(.47,.18),(.505,.203),(.595,.22),
+                 (.69,.21),(.755,.204),(.776,.179)]
+    strip([cross(z,r,True) for z,r in shape],lambda i,j: linen if j%5 else 0xEFDBAA,3,(2,2))
     for s in (-1,1):
         strip([cross(s*.771,0),cross(s*.777,.18)],0xE6CC98)
         strip([cross(s*.663,.217),cross(s*.695,.214)],red)
         strip([cross(s*.704,.214),cross(s*.717,.213)],red)
         for d in (-.019,.019):
-            tube(cross(.47*s+d,.193),.019,leather,Z)
+            tube(cross(.47*s+d,.193,tie=True),.019,leather,Z)
+        if not probe:
+            # Short crossing turns on top of each double seizing.
+            for dx in (-.014,.014):
+                tube([X*dx+Y*(.420-.016*t*t)+Z*(s*.47+.056*t)
+                      for t in np.linspace(-1,1,5)],.011,flax,X,n=5)
         tube([Z*(s*.782)+X*1.28*(.023+.14*a/(tau*2))*cos(a)+Y*(.214+(.023+.14*a/(tau*2))*sin(a))
               for a in np.linspace(0,2*tau,34)], .009,0xB78752,Z,n=4,rope=False)
     finish('roll')
@@ -167,11 +240,11 @@ def canvas():
 
 def tools():
     # Low open box. A mallet, steel marlinespike and a reel of small stuff.
-    board(Y*.04,(.503,.08,.94),dark)
+    board(Y*.04,(.503,.08,.94),dark,bevel=.012)
     for s in (-1,1):
         board(X*s*.227+Y*.136,(.058,.24,.98),oak)
-        board(X*s*.226+Y*.253,(.063,.028,.983),honey)
-        board(Z*s*.455+Y*.16,(.426,.31,.067),oak)
+        board(X*s*.226+Y*.253,(.063,.028,.983),honey,bevel=.007)
+        board(Z*s*.455+Y*.16,(.426,.31,.067),oak,bevel=.014)
         for t in (-1,1):
             board(X*s*.229+Y*.16+Z*t*.365,(.067,.226,.048),iron)
             lathe(X*s*.265+Y*.211+Z*t*.365,[(-.016,0),(0,.017),(.018,0)], brass,n=6)
@@ -191,14 +264,14 @@ def tools():
 
 
 def garland():
-    board(Y*.049,(.326,.098,.934),oak)
+    board(Y*.049,(.326,.098,.934),oak,bevel=.014)
     for s in (-1,1):
-        board(X*s*.136+Y*.103,(.054,.139,.935),honey)
+        board(X*s*.136+Y*.103,(.054,.139,.935),honey,bevel=.009)
         board(Z*s*.45+Y*.097,(.336,.161,.051),dark)
     for j in range(4):
         lathe(Y*.18 + Z*(j-1.5)*.21,
               [(.102*sin(a),.102*cos(a)) for a in np.linspace(-pi/2,pi/2,7)],
-              lambda i,j: 0x252936 if i<3 else 0x424858, n=10)
+              lambda i,j: 0x252936 if i<3 else 0x424858, n=12)
     finish('shot')
 
 
@@ -221,9 +294,18 @@ def grain(size):
 
 
 def bake(layouts):
+    # StoreCover reads the three solid shapes from the original seven
+    # records. Append finer display variants in the same order for DeckStores.
+    kit.clear()
+    cooper(probe=True)
+    pin_rail(probe=True)
+    canvas(probe=True)
+    probes = kit.copy()
+    kit.clear()
     cooper()
     cooper(True)
     coiling()
+    pin_rail()
     canvas()
     tools()
     garland()
@@ -238,10 +320,15 @@ def bake(layouts):
     with gzip.GzipFile(str(root/'Dock/DeckStores.bytes'), 'wb', mtime=0) as file:
         file.write(struct.pack('<3i', *tex.shape[:2], len(kit)))
         file.write(tex.tobytes())
-        for v, t in kit.values():
+        records = [probes.get(name, part) for name,part in kit.items()]
+        records.extend(kit[name] for name in kit if name in probes)
+        for v, t in records:
             file.write(struct.pack('<2i', len(v),len(t)))
             file.write(v.tobytes())
             file.write(t.tobytes())
+
+
+def stowage(layouts):
     # Walking uses the placements. Shot probes also read the three solid meshes.
     with (root/'Dock/Stowage.bytes').open('wb') as file:
         file.write(struct.pack('<i',len(layouts)))
@@ -253,4 +340,6 @@ def bake(layouts):
 
 if __name__ == '__main__':
     from Stowage import layouts
-    bake(layouts())
+    plans = layouts()
+    bake(plans)
+    stowage(plans)

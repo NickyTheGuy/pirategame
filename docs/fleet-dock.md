@@ -20,19 +20,31 @@ At the wheel, tap **W** three times, pausing at quarter, half and full sail. Tap
 
 The existing three-second haul, sail orders and ship handling are unchanged. Each panel has its own attachment, gathering rate and shot surface. Wind relative to the hull loads the cloth gradually. The small folds and ripples between seams are visual. The director can judge the timing and amount of movement on a turn.
 
+## Deck timbers and captain’s cabins
+
+The [museum references and fitting notes](deck-timbers.md) explain the construction, window spacing and decoration.
+
+The director chose open, furnished rooms from T3 across all three fleets, with richer fittings at higher tiers. Small hulls keep their profile. On Needlefish and Red Scorpion, take the stairs down and head aft past the mast. On the larger pirate ships walk under the quarterdeck toward the stern. Look up at the paired posts, curved knees and rails. Climb the stairs or face the inside edge and press Space to vault. Widow’s Crown has a second flight up to the helm.
+
+For the other fleets use `-solo -patrolBoard B3 -matchBoard` or substitute B4–B9 or S3–S9. Grapple with G. After victory on British T1–3 go below, pass the rack on the starboard side and walk up the after steps. T3 also has a port aisle. On S3 the steps lead into the cabin. Recall the party with G after looking around. Use matching builds for shared voyages.
+
+The shipwright chose the decoration. Crossed blades, anchors and shells distinguish the fleets. The smallest rooms fit a writing desk and rolled chart. Wider cabins add a berth, chair or telescope where there is clearance. The windows are transparent and remain solid to shots. Furniture and hammocks are scenery. The room, posts and rail caps use the existing hull rendering and shot surfaces. The sea chest and prize rack keep their ordinary uses.
+
+Run `-solo -dockTest -storesTest` to check all 27 hulls and the cabin routes and save views. Run `-solo -fleetService` for the routes from each pirate spawn to the chart table and the loader’s clearance at five gun angles. Use `-solo -tacticsTest -escortTest` for vaults and the naval watch. The vault uses the walkable side of the naval rail so its landing checks agree with the deck edge. Judge the room scale and trim in person, particularly below the smaller sterns.
+
 ## Arm and crew your ship
 
-| Tier | Ship | Cannons | Hire limit | Planks | Hires with captain | Hires without captain |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| T1 | Red Jackal | 4 | 2 | Locked | — | — |
-| T2 | Black Kite | 8 | 5 | 2 | 3 | 4 |
-| T3 | Needlefish | 12 | 8 | 2 | 3 | 4 |
-| T4 | Red Scorpion | 18 | 11 | 2 | 3 | 4 |
-| T5 | Storm Petrel | 24 | 15 | 3 | 5 | 6 |
-| T6 | Gilded Boar | 30 | 19 | 3 | 5 | 6 |
-| T7 | Razorfin | 38 | 22 | 3 | 5 | 6 |
-| T8 | Sea Viper | 50 | 30 | 4 | 7 | 8 |
-| T9 | Widow’s Crown | 64 | 38 | 4 | 7 | 8 |
+| Tier | Ship | Cannons | Hire limit | Planks | Hires with captain | Hires without captain | Prize spaces |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| T1 | Red Jackal | 4 | 2 | Locked | — | — | 6 |
+| T2 | Black Kite | 8 | 5 | 2 | 3 | 4 | 8 |
+| T3 | Needlefish | 12 | 8 | 2 | 3 | 4 | 10 |
+| T4 | Red Scorpion | 18 | 11 | 2 | 3 | 4 | 12 |
+| T5 | Storm Petrel | 24 | 15 | 3 | 5 | 6 | 14 |
+| T6 | Gilded Boar | 30 | 19 | 3 | 5 | 6 | 16 |
+| T7 | Razorfin | 38 | 22 | 3 | 5 | 6 | 18 |
+| T8 | Sea Viper | 50 | 30 | 4 | 7 | 8 | 20 |
+| T9 | Widow’s Crown | 64 | 38 | 4 | 7 | 8 | 22 |
 
 The director chose individual gun upgrades and a travelling crew with excess hands in reserve. B → Crew → Hire crew recruits one hand at a time. Specialists can be hired repeatedly within the total limit. On T2–T9 new gunners start on Fire and shipwrights on Damage control. Physicians tend fallen crew. Open Aboard to page through the roster and change orders. The earliest hires get berths first. When the ship fills up, the remaining hires wait in order and return automatically when space opens. A hand keeps their orders, skills, trust, condition and equipment for this voyage. Press **9** to manage equipment. Use the arrows beside the names to page through larger crews.
 
@@ -52,7 +64,7 @@ In solo, falling does not end a fight. A physician prioritizes the fallen captai
 
 In addition to [breaking their morale](boarding.md#morale), you can force surrender by taking the main deck. Knock out at least two thirds of its posted defenders, then maintain at least two standing pirates aboard for every remaining defender there for three seconds. One standing pirate suffices when the deck has no defenders left. A standing captain must enter the enemy ship while the deck is still contested. If the captain falls, surviving pirates can finish the attack. The watch lowers its weapons and raises its hands for the duration of the boarding. Defeating the entire watch also wins. Losing every pirate aboard, including the captain, loses the fight.
 
-After victory, descend the enemy's after stairs. Look at a crate or chest and press E to lift it. Cross back, descend your central stairs and press E beside the starboard prize rack. Look at a racked container and press E to inspect its contents. Empty crates and chests can be broken down for planks. Hired boarders also make physical trips after the cheer. Press G to recall them, then get back aboard. The plank stays out until the living party has returned. The director chose to carry secured prizes along on ship changes. All tiers retain the existing six rack spaces and two overflow spots, separate from the sea chest.
+After victory, descend the enemy's after stairs. Look at a crate or chest and press E to lift it. Cross back, descend your central stairs and press E beside a prize rack. Look at a racked container and press E to inspect its contents. Empty crates and chests can be broken down for planks. Hired boarders also make physical trips after the cheer. Press G to recall them, then get back aboard. The plank stays out until the living party has returned. The director chose to keep boarding prizes with the ship that carried them home. Return to that ship in the same voyage to find its own racked and loose prizes. T2 and above add one two-level column per tier to port. Each ship keeps its original six starboard berths and two temporary spots on deck. These are separate from the shared sea chest. See [carrying loot home](cargo.md).
 
 The voyage authority resolves [casualties, surrender and retreat](boarding.md#morale). Losing a boarding also costs the crew its loot from earlier prizes.
 

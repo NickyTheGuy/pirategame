@@ -151,7 +151,7 @@ namespace PirateGame
         void InventoryInput()
         {
             if(InventoryOpen && (Carrying || StationLocked || ManagingCrew && (LocalHealth.Disabled || Hull.Lost) || (ChestOpen && !InReachOfChest(LocalFeet)) ||
-                inspecting!=0 && (!cargo.NearShelf(LocalFeet) || OpenCargo?.Data.Place!=Stowage.Rack))) CloseInventory();
+                inspecting!=0 && (OpenCargo?.Data.Place!=Stowage.Rack || !cargo.NearShelf(LocalFeet,OpenCargo.Data.Slot)))) CloseInventory();
             var keys=Keyboard.current;
             var mouse=Mouse.current;
             if(keys!=null && Application.isFocused && !paused && !StationLocked && !Shipyard.IsOpen)
