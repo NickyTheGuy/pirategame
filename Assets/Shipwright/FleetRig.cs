@@ -203,6 +203,7 @@ namespace PirateGame.Shipwright
                     if(tag.r>0 && tag.r<150) continue;
                     var high=points[Root(i)].p;
                     bool cloth=points[i].colour.a>=64 || tag.r>=150 && tag.r<200;
+                    if(!cloth && MastState.Bowsprit(slice,high)) continue;
                     // The independent stern flagstaff and gallery lights stay
                     // with the hull. Keep low deck furniture on its own posts.
                     if(!cloth && (high.y<(tier<4 ? 3.5f : 5f) ||

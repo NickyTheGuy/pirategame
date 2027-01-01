@@ -554,6 +554,9 @@ namespace PirateGame
                 {
                     Range.Reset();
                     Range.Deploy(4,true);
+                    // Clear the Jackal's rig from the far side of the frame.
+                    Range.Brigs[1].Position+=Vector2.up*55;
+                    Range.LineUp();
                     int slot=PatrolRange.Berth(4);
                     yield return null;
                     yield return new WaitForEndOfFrame();

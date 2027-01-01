@@ -106,6 +106,7 @@ namespace PirateGame.Gunnery
                     int side=part.StartsWith("Fore") ? 1 : part.StartsWith("Main") ? 0 : MastState.Nearest(slice,p);
                     return ship.Masts.Hits(side)==2;
                 }
+                if(!canvas && MastState.Bowsprit(slice,p)) return false;
                 if(!canvas && p.y<=MastState.Hinge)
                 {
                     int shaft=MastState.Shaft(slice,p);
