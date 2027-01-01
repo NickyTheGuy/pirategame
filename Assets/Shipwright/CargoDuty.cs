@@ -466,15 +466,9 @@ namespace PirateGame
                 var near=p.Feet;
                 if(Mathf.Abs(near.y)>.16f) return false;
                 float side=Mathf.Sign(near.x);
-                // Close up as each load goes below. Use the same crew
-                // order that grants the stair pass, so the next porter
-                // waits beside the head even when their hire number is high.
-                int ahead=0;
-                for(int k=0;k<i;k++)
-                    if(trips[k].Goal==Stop.Rail && !trips[k].Pass &&
-                        Watch.Poses[k].Feet.x*side>0 && cargo.Load(CrewWatch.Id(k))!=null)
-                        ahead++;
-                var wait=new Vector3(side*1.386f,0,head-.22f+ahead*.943f);
+                // Form up beside the head rather than walking the whole
+                // length of the hatch a second time when the step clears.
+                var wait=new Vector3(side*1.386f,0,head-.22f+(i%4)*.943f);
                 if(!deckWalk.ClearOnLevel(wait.x,wait.z,0)) wait.x=side*1.10f;
                 if(Watch.Travel(i,wait,.49f*dt)) return false;
                 p.Facing=Bearing(new Vector3(0,0,head)-near);
@@ -540,9 +534,10 @@ namespace PirateGame
             if(down) target=new Vector3(target.x-toward.x*(OnShelf(box.Small)+SlideLength(box.Small)),
                 cargo.Shelf.y,target.z);
             if(down) target=ShelfApproach(i,box,target,toward);
-            // The upper approach is clear deck. Slow for the stair and
-            // the turn at the shelf, then settle the case with both hands.
-            bool level=Watch.Poses[i].Feet.y>=-.04f;
+            // Use the same loaded walk on both flat decks. Slow for
+            // the stair, then use the careful final turn at the shelf.
+            float height=Watch.Poses[i].Feet.y;
+            bool level=height>=-.04f || Mathf.Abs(height-target.y)<.04f;
             if(Watch.Travel(i,target,dt*(level ? .664f : .58f))) return;
             ref var hand=ref Watch.Poses[i];
             ref var trip=ref trips[i];
