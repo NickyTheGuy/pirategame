@@ -148,6 +148,29 @@ namespace PirateGame
                     Here(.45f*rail,.85f,-.115f*length));
                 photo(key+"-Ports",Here(rail+3.58f,1.15f,port-2.93f),
                     Here(rail,plan!=null && tier>=5 ? -.38f : .11f,port+.28f));
+
+                // Work from the raised deck and actual ends of the ship. The
+                // Jackal's origin is a metre forward of the centre of its hull.
+                float bow=key=="P1" ? DeckLayout.Bow : length*.5f;
+                float stern=key=="P1" ? DeckLayout.Stern : -length*.5f;
+                float quarter=pirate ? hull.QuarterHeight : plan?.quarter?.y ??
+                    (plan!=null ? 0 : tier==1 ? .45f : tier==2 ? .9f : 1.1f);
+                // From the starboard cheek, short of the spritsail. The
+                // carved seats follow Devices.py, Badges.py and Proa.py.
+                float head=pirate ? (tier>=8 ? quarter : 0)+.87f :
+                    plan==null ? 1.64f : tier>=4 ? quarter+1.48f : tier==1 ? .21f : 1.16f;
+                float seat=pirate ? bow+.041f*length : plan==null ? bow+.73f :
+                    length*(tier>=4 ? .565f : .505f);
+                float cheek=2.74f+rail*.55f;
+                photo(key+"-Bow",Here(cheek,head+.85f,seat+cheek*.32f),
+                    Here(0,head,seat));
+
+                // Look slightly down on the transom lights. Keep the top of
+                // the double helm and the lower gun deck windows in frame.
+                float height=key=="P9" ? 3.47f : quarter>2 ? 1.48f : quarter*.63f+.18f;
+                float aft=key=="P9" ? 12.8f : 1.34f*rail+2.12f;
+                photo(key+"-Stern",Here(.47f*aft,height+.23f*aft,stern-.9f*aft),
+                    Here(.075f*rail,height,stern-.25f));
             }
             finally { eyes.fieldOfView=field; }
         }
