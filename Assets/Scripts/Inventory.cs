@@ -69,9 +69,11 @@ namespace PirateGame
         internal const int Pistol=2, Rifle=3, Melee=4, BaseKeys=5, HolsterKeys=4;
         internal const int PackStart=BaseKeys+HolsterKeys, Pack=10, Clothing=PackStart+Pack;
         internal const int Accessories=Clothing+4, AccessoryCount=5, Personal=Accessories+AccessoryCount;
-        internal const int BaseLoot=50; // Jackal playtest capacity, independent of prize hulls.
+        // One space per catalog entry (including garment cuts) and ten spare.
+        internal const int BaseLoot=105;
         internal const int HoldBonus=8;
-        internal const int JackalArms=9, JackalBalls=2;
+        // Two rows cover all nine weapon finishes plus tools and pistol carriers.
+        internal const int JackalArms=18, JackalBalls=2;
         internal const int PlankSlot=JackalArms+JackalBalls, LinenSlot=PlankSlot+1;
         internal readonly int Armory, Cannonballs, LootStart;
         internal int Loot => slots.Length-LootStart;
@@ -231,7 +233,7 @@ namespace PirateGame
         // Zero is the Jackal. Each mooring and each patrol slot owns a distinct hold.
         internal static Inventory Ship(int tier)
         {
-            int arms=tier==0 ? JackalArms : 3+tier, balls=tier==0 ? JackalBalls : 2+tier, loot=tier==0 ? BaseLoot : 5+2*tier;
+            int arms=JackalArms, balls=tier==0 ? JackalBalls : 2+tier, loot=BaseLoot;
             int supplies=tier==0 ? 2 : 0;
             var hold=new Inventory(arms,balls,arms+balls+supplies+loot,supplies);
             hold.slots[0]=new Stack(tier>=7 ? Item.OfficerCutlass : tier>=4 ? Item.FineCutlass : Item.Cutlass);

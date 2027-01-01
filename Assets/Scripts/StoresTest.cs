@@ -125,6 +125,8 @@ namespace PirateGame
                     "visual mesh " + key);
                 Debug.Log("PG-Test deck stores " + key + " on " + root.name);
             }
+            int last=Chest.LootStart+Inventory.BaseLoot-1;
+            Verify(Inventory.Move(Inventory.Parcel(new Stack(Item.Ruby)),0,Chest,last),"fill last base slot before sailing");
             // Return to the Jackal and refit the flagship to exercise reuse.
             foreach (int tier in new[] { 1,2,3,4,5,6,7,8,9,1,9 })
             {
@@ -138,6 +140,8 @@ namespace PirateGame
                 yield return null;
                 yield return new WaitForEndOfFrame();
                 Check(view.PlayerDeck, "P" + tier);
+                Verify(Chest.Loot>=Inventory.BaseLoot && Chest.Armory==Inventory.JackalArms &&
+                    Chest[last].Kind==Item.Ruby,"sea chest transfer T"+tier);
                 string label = "P" + tier;
                 switch (tier)
                 {
@@ -167,6 +171,8 @@ namespace PirateGame
                 string key = (fleet == 0 ? "B" : "S") + tier;
                 var root = GetComponent<GunView>().PatrolDeck(slot);
                 Check(root, key);
+                Verify(Range.Stores[slot].Loot>=Inventory.BaseLoot &&
+                    Range.Stores[slot].Armory==Inventory.JackalArms,"patrol stores "+key);
                 float height = tier < 4 ? (fleet == 0 ? new[] { 0,.45f,.9f,1.1f }[tier] : 0) : 2.44f;
                 float length = Range.Brigs[slot].Plan?.length ?? new[] { 0,21,26,30 }[tier];
                 if (tier >= 4)

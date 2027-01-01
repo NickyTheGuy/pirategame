@@ -17,7 +17,7 @@ namespace PirateGame
             var stores=Inventory.Ship(0);
             var bag=Inventory.Sailor();
             int spare=stores.LootStart+3;
-            Verify(stores.Capacity==63 && stores[wood].Kind==Item.Planks && stores[wood].Count==20 &&
+            Verify(stores.Capacity==cloth+1+Inventory.BaseLoot && stores[wood].Kind==Item.Planks && stores[wood].Count==20 &&
                 stores[cloth].Kind==Item.Linen && stores[cloth].Count==20,"starter supplies");
             Verify(!Inventory.Move(stores,wood,stores,cloth) && !Inventory.Move(stores,spare-1,stores,wood) &&
                 !Inventory.Move(stores,0,stores,cloth),"typed repair slots");
@@ -43,7 +43,8 @@ namespace PirateGame
             Verify(Inventory.Move(stores,wood,bag,FreePack),"withdraw last plank mid-patch");
             Patch(1,1,2);
             Verify(hull.Leaks==1 && hull.Sections[4].Progress==0 && hull.Sections[4].Worker==0,"release blocked patch");
-            Verify(Inventory.Move(bag,FreePack,stores,spare,true) && stores.ResizeLoot(58) && stores.ResizeLoot(50),
+            Verify(Inventory.Move(bag,FreePack,stores,spare,true) &&
+                stores.ResizeLoot(Inventory.BaseLoot+Inventory.HoldBonus) && stores.ResizeLoot(Inventory.BaseLoot),
                 "carry stock through refits");
             Patch(1,1,3);
             Verify(hull.Leaks==0 && stores.SupplyCount(Item.Planks)==0 && stores.SupplyCount(Item.Linen)==0,
@@ -110,15 +111,59 @@ namespace PirateGame
             Debug.Log("Network equipment passed");
         }
 
+        static void CheckChestCatalog()
+        {
+            // Start with an empty test chest. Use the same typed moves as a real transfer.
+            var stores=Inventory.Ship(0);
+            for(int i=0;i<stores.Capacity;i++)
+                if(!stores[i].Empty) Verify(Inventory.Move(stores,i,Inventory.Parcel(),0),"clear sample chest");
+            int count=0, weapons=0;
+            void Store(Stack item)
+            {
+                int slot=0;
+                while(slot<stores.Capacity && (!stores[slot].Empty || !stores.Accepts(slot,item))) slot++;
+                Verify(slot<stores.Capacity && Inventory.Move(Inventory.Parcel(item),0,stores,slot) &&
+                    stores[slot].Kind==item.Kind && stores[slot].Style==item.Style,"store "+item.Name);
+                if(Stack.IsWeapon(item.Kind))
+                {
+                    Verify(slot<stores.Armory,"weapon in armory");
+                    weapons++;
+                }
+                count++;
+            }
+            foreach(Item kind in System.Enum.GetValues(typeof(Item)))
+                if(kind!=Item.Empty && !new Stack(kind).Garment) Store(new Stack(kind));
+            // Garments keep their issued cut. Some crews have no hat.
+            for(byte style=1;style<WardrobeItems.Looks.Length;style++)
+            {
+                var outfit=Inventory.Recruit(style);
+                for(int i=Inventory.Clothing;i<Inventory.Accessories;i++)
+                    if(!outfit[i].Empty) Store(outfit[i]);
+            }
+            Verify(weapons==9 && stores.Used(0,stores.Armory)==16 && stores.Armory>=18,"all weapons, tools and slings");
+            Verify(stores.Used(0,stores.Capacity)==count && stores.Loot>=count+10,"whole catalog plus ten spaces");
+            Debug.Log($"PG-Test stored {count} items including {weapons} weapons with {stores.Loot} general spaces");
+        }
+
         void CheckInventory()
         {
             CheckRepairStores();
             CheckEquipment();
-            Verify(Bag.Capacity==Inventory.Personal && Chest.Armory==9 && Chest.Cannonballs==2 && Chest.Loot==50 && Chest.Capacity==63,"starter stores");
+            CheckChestCatalog();
+            Verify(Bag.Capacity==Inventory.Personal && Chest.Armory==Inventory.JackalArms && Chest.Cannonballs==2 &&
+                Chest.Loot==Inventory.BaseLoot && Chest.LootStart==Inventory.LinenSlot+1,"starter stores");
+            // The classic patrol fixture alone only exercises the first three tiers.
+            for(int tier=1;tier<=9;tier++)
+            {
+                var ship=Inventory.Ship(tier);
+                Verify(ship.Armory==Inventory.JackalArms && ship.Cannonballs==2+tier &&
+                    ship.Loot>=Inventory.BaseLoot,"stores on tier "+tier);
+            }
             for(int i=0;i<Range.Stores.Length;i++)
             {
                 var hold=Range.Stores[i];
-                Verify(hold.Armory==4+i/2 && hold.Cannonballs==3+i/2 && hold.Loot==7+2*(i/2),"tier capacity");
+                Verify(hold.Armory==Inventory.JackalArms && hold.Cannonballs==2+Range.Brigs[i].ShipTier &&
+                    hold.Loot>=Inventory.BaseLoot,"patrol capacity");
                 Verify(Inventory.Move(hold,0,hold,2) && Range.Stores[i^1][0].Kind==Item.Cutlass,"independent hulls");
                 Inventory.Move(hold,2,hold,0);
             }
@@ -127,19 +172,19 @@ namespace PirateGame
             Verify(!Inventory.Move(sample,ball,sample,2) && !Inventory.Move(sample,0,sample,loot),"typed storage");
             Verify(Inventory.Move(sample,ball,sample,ball+1,true) && sample[ball+1].Count==1 && sample[ball].Count==29,"split");
             Verify(Inventory.Move(sample,ball+1,sample,ball) && sample[ball+1].Empty && sample[ball].Count==30,"merge");
-            Verify(sample.ResizeLoot(58),"expand");
+            Verify(sample.ResizeLoot(Inventory.BaseLoot+Inventory.HoldBonus),"expand");
             int last=sample.Capacity-1;
-            for(int i=loot+3;i<loot+50;i++)
+            for(int i=loot+3;i<loot+Inventory.BaseLoot;i++)
                 Verify(Inventory.Move(Inventory.Parcel(new Stack(Item.Linen)),0,sample,i),"fill base hold");
-            Verify(Inventory.Move(sample,coin,sample,last,true) && !sample.ResizeLoot(50) &&
+            Verify(Inventory.Move(sample,coin,sample,last,true) && !sample.ResizeLoot(Inventory.BaseLoot) &&
                 sample[last].Count==1,"reject overflow");
-            Verify(Inventory.Move(sample,loot+3,sample,loot+4) && sample.ResizeLoot(50) &&
+            Verify(Inventory.Move(sample,loot+3,sample,loot+4) && sample.ResizeLoot(Inventory.BaseLoot) &&
                 sample[loot+3].Kind==Item.Coins,"compact from last slot");
             Verify(!ApplyMove(LocalId,new MoveRequest{From=Inventory.Personal,To=FreePack}),"no chest from deck");
             Verify(!ApplyMove(LocalId,new MoveRequest{From=5,To=int.MaxValue}),"reject invalid index");
             Verify(OpenInventory(false) && !MoveItem(Inventory.Personal,FreePack) && !MoveItem(Inventory.PackStart+1,3),"bag only and no loot in equipment");
             CloseInventory();
-            Debug.Log("Inventory rules passed for seven ships, split, merge, shrink and restricted access");
+            Debug.Log("Inventory rules passed for all nine tiers, split, merge, shrink and restricted access");
         }
 
         void WalkToChest()
@@ -170,7 +215,7 @@ namespace PirateGame
 
         IEnumerator SharedRepairs(bool took)
         {
-            int wood=Inventory.Personal+Inventory.PlankSlot, spare=Inventory.Personal+Chest.LootStart+3;
+            int wood=Inventory.Personal+Inventory.PlankSlot, spare=Inventory.Personal+Chest.Capacity-1;
             float limit=Time.realtimeSinceStartup+28;
             if(took)
             {
@@ -179,8 +224,10 @@ namespace PirateGame
                 while(waitingMove && Time.realtimeSinceStartup<limit) yield return null;
                 Verify(Bag[FreePack].Count==20 && MoveItem(FreePack,spare,true),"leave a single plank in loot");
             }
-            while((waitingMove || ShipPlanks!=1 || Hull.Leaks!=2) && Time.realtimeSinceStartup<limit) yield return null;
-            Verify(ShipPlanks==1 && Hull.Leaks==2,"shared spare and two holes");
+            while((waitingMove || ShipPlanks!=1 || Chest[Chest.Capacity-1].Count!=1 || Hull.Leaks!=2) &&
+                Time.realtimeSinceStartup<limit) yield return null;
+            Verify(ShipPlanks==1 && Chest[Chest.Capacity-1].Kind==Item.Planks && Chest[Chest.Capacity-1].Count==1 &&
+                Hull.Leaks==2,"shared spare in last slot and two holes");
             CloseInventory();
             mendForTest=true;
             while((ShipPlanks!=0 || Hull.Leaks!=1) && Time.realtimeSinceStartup<limit) yield return null;
@@ -228,12 +275,15 @@ namespace PirateGame
             helmTest=true;
             yield return new WaitForSeconds(.7f);
             CheckInventory();
-            void Click(int slot,int dragTo=-1,int button=0)
+            void Click(int slot,int dragTo=-1,int button=0) =>
+                Press(inventoryPanel.SlotOrigin(slot)+new Vector2(28,28),dragTo,button);
+            void Page(int step) => Press(InventoryPanel.LootButton(step).center);
+            void Press(Vector2 position,int dragTo=-1,int button=0)
             {
                 var board=inventoryPanel.Board;
-                var point=board.LocalToWorld(inventoryPanel.SlotOrigin(slot)+new Vector2(40,40));
+                var point=board.LocalToWorld(position);
                 var picked=board.panel.Pick(point);
-                Verify(picked==board,"inventory picks "+slot);
+                Verify(picked==board,"inventory picks "+position);
                 using var click=PointerDownEvent.GetPooled(new Event{type=EventType.MouseDown,mousePosition=point,button=button});
                 click.target=picked;
                 picked.SendEvent(click);
@@ -310,6 +360,21 @@ namespace PirateGame
             if(view)
             {
                 yield return RefitPlaytest.Capture(target,"Inventory");
+                int lastArm=Inventory.Personal+Chest.Armory-1;
+                Click(Inventory.Personal,lastArm);
+                Verify(Chest[0].Empty && Chest[Chest.Armory-1].Kind==Item.Cutlass,"drag to end of second armory row");
+                Click(lastArm,Inventory.Personal);
+                Verify(Chest[0].Kind==Item.Cutlass && Chest[Chest.Armory-1].Empty,"restore first weapon");
+                int firstSlot=Inventory.Personal+Chest.LootStart, lastSlot=Inventory.Personal+Chest.Capacity-1;
+                Click(firstSlot);
+                Page(1);
+                Click(lastSlot);
+                Verify(Chest[Chest.LootStart].Empty && Chest[Chest.Capacity-1].Kind==Item.Silk,"move to last page");
+                yield return RefitPlaytest.Capture(target,"InventoryLast");
+                Click(lastSlot);
+                Page(-1);
+                Click(firstSlot);
+                Verify(Chest[Chest.LootStart].Kind==Item.Silk && Chest[Chest.Capacity-1].Empty,"move back to first page");
                 Verify(MoveItem(Inventory.Personal+4,FreePack),"take fine musket");
                 CloseInventory();
                 Verify(OpenInventory(false),"open personal equipment");
@@ -332,20 +397,30 @@ namespace PirateGame
             CloseInventory();
             var plan=new Refit();
             plan.Fit(Berth.LowerDeck,Part.Hold);
-            Verify(TryRefit(plan) && Chest.Loot==58 && Chest.Capacity==71,"cargo hold bonus");
+            const int expanded=Inventory.BaseLoot+Inventory.HoldBonus;
+            Verify(TryRefit(plan) && Chest.Loot==expanded && Chest.Capacity==Inventory.LinenSlot+1+expanded,"cargo hold bonus");
             Verify(OpenInventory(true),"reopen chest");
             int last=Inventory.Personal+Chest.Capacity-1;
             for(int i=Chest.LootStart+3;i<Chest.Capacity;i++)
                 Verify(Inventory.Move(Inventory.Parcel(new Stack(Item.Linen)),0,Chest,i),"fill expanded hold");
-            Verify(Chest.Used(Chest.LootStart,Chest.Loot)==58,"full expanded chest");
+            Verify(Chest.Used(Chest.LootStart,Chest.Loot)==expanded,"full expanded chest");
             if(view)
             {
                 var small=new RenderTexture(960,540,24);
                 small.Create();
                 inventorySettings.targetTexture=small;
+                inventoryPanel.Refresh();
                 yield return RefitPlaytest.Capture(small,"CargoSmall");
+                Page(1);
+                yield return RefitPlaytest.Capture(small,"CargoSmallLast");
+                Click(last,button:1);
+                Verify(Chest[Chest.Capacity-1].Empty && Bag[FreePack].Kind==Item.Linen,"take from final fitted slot");
+                Click(FreePack);
+                Click(last);
+                Verify(Bag[FreePack].Empty && Chest[Chest.Capacity-1].Kind==Item.Linen,"return to final fitted slot");
+                Page(-1);
             }
-            for(int i=0;i<8;i++) Verify(MoveItem(last-i,coin+2),"merge overflow");
+            for(int i=0;i<Inventory.HoldBonus;i++) Verify(MoveItem(last-i,coin+2),"merge overflow");
             if(view)
             {
                 var small=inventorySettings.targetTexture;
@@ -363,10 +438,10 @@ namespace PirateGame
             Verify(MoveItem(coin,last,true),"use last slot");
             CloseInventory();
             plan.Revert();
-            Verify(!TryRefit(plan) && Chest.Loot==58 && Chest[Chest.Capacity-1].Count==1,"no lost cargo");
+            Verify(!TryRefit(plan) && Chest.Loot==expanded && Chest[Chest.Capacity-1].Count==1,"no lost cargo");
             Verify(OpenInventory(true) && MoveItem(last,coin),"clear overflow");
             CloseInventory();
-            Verify(TryRefit(plan) && Chest.Loot==50,"remove hold");
+            Verify(TryRefit(plan) && Chest.Loot==Inventory.BaseLoot,"remove hold");
             Leave();
             Verify(Chest[0].Kind==Item.Cutlass && !InventoryOpen && Equipped==-1,"voyage reset");
             Debug.Log("Inventory test passed");

@@ -74,7 +74,7 @@ namespace PirateGame
             if(next!=null) ApplyFleet();
             else
             {
-                Chest.ResizeLoot(Math.Max(homeLoot,Chest.Used(Chest.LootStart,Chest.Loot)));
+                Chest.ResizeLoot(Math.Max(Math.Max(Inventory.BaseLoot,homeLoot),Chest.Used(Chest.LootStart,Chest.Loot)));
                 sailing.TurnScale=1;
             }
             sailing.Fitted=Range.JackalHull.Drive;
@@ -82,6 +82,8 @@ namespace PirateGame
             StaffPlaytest();
             Watch.Sync(Hands,Battery,Hull);
         }
+
+        int ChestSpace(bool hold) => Math.Max(Inventory.BaseLoot,Vessel.cargo)+(hold ? Inventory.HoldBonus : 0);
 
         internal string InstallFleet(Part[] choices)
         {
@@ -100,7 +102,7 @@ namespace PirateGame
                 if(Mathf.Abs(pos.y-LocalFeet.y)<.36f && Mathf.Abs(pos.z-LocalFeet.z)<(gun ? .72f : 1.4f)
                     && LocalFeet.x*Mathf.Sign(pos.x)>Mathf.Abs(pos.x)-.93f) return "Step clear of the fitting.";
             }
-            int space=Vessel.cargo+(Array.IndexOf(choices,Part.Hold)>=0 ? 8 : 0);
+            int space=ChestSpace(Array.IndexOf(choices,Part.Hold)>=0);
             if(!Chest.ResizeLoot(space)) return "Move excess loot out first.";
             Watch.Stop(Battery,Hull);
             Array.Copy(choices,Outfit.Parts,choices.Length);
@@ -116,7 +118,7 @@ namespace PirateGame
             Hull.FitFleet(Outfit);
             Range.JackalHull.UpdateCanvas();
             sailing.TurnScale=Outfit.Handling;
-            int space=Vessel.cargo+(Outfit.Has(Part.Hold) ? 8 : 0);
+            int space=ChestSpace(Outfit.Has(Part.Hold));
             Chest.ResizeLoot(Math.Max(space,Chest.Used(Chest.LootStart,Chest.Loot)));
             if(view) view.ApplyFleet(Outfit);
         }
