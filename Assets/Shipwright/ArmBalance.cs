@@ -69,7 +69,10 @@ namespace PirateGame.Shipwright
             var palm=turn*Vector3.up;
             float cosine=Vector3.Dot(axis,palm);
             // Leave the first 14 degrees untouched, except when folded tightly.
-            if(cosine>.970296f && Vector3.Dot(axis,humerus)>-.72f*humerus.magnitude) return;
+            // During the close scoop let shoulder retraction follow the distance
+            // to the shot continuously, even as the wrist passes through neutral.
+            if(cosine>.970296f && Vector3.Dot(axis,humerus)>-.72f*humerus.magnitude &&
+                !(fixedGrip && arm.hold.shape==HandShape.Shot)) return;
             var upperTurn=upper.rotation;
             float a=humerus.magnitude;
             if(a<.01f) return;

@@ -30,11 +30,12 @@ namespace PirateGame
                 float back=0,bend=0,bootError=0;
                 float clearance=float.PositiveInfinity;
                 float palmError=0;
+                float highElbow=float.NegativeInfinity,inward=float.NegativeInfinity;
                 float peak=0;
                 float when=0;
                 foreach(var part in new[]{ Part.Light,Part.Long,Part.Heavy })
                 for(int station=0;station<4;station++)
-                for(int tick=140;tick<=398;tick+=2)
+                for(int tick=60;tick<=398;tick+=2)
                 {
                     float duration=station%2==0 ? GunCycle.Reload : GunCycle.Reload*.8f;
                     state.Remaining=duration-GunLoading.Elapsed(tick*.02f,duration);
@@ -53,6 +54,20 @@ namespace PirateGame
                     }
                     model.Follow(pose,0,.02f,load);
                     model.Wardrobe.Resolve();
+                    // A seated palm alone can hide an elbow through the vest
+                    // or above the shoulder. Check both sides of the moving rig.
+                    if(load.Time<=2.85f || load.Push>.999f)
+                    {
+                        var across=Vector3.ProjectOnPlane(right.parent.position-left.parent.position,transform.up).normalized;
+                        for(int i=0;i<2;i++)
+                        {
+                            var elbow=i==0 ? left : right;
+                            var upper=elbow.position-elbow.parent.position;
+                            highElbow=Mathf.Max(highElbow,Vector3.Dot(upper,transform.up));
+                            if(load.Push>.999f)
+                                inward=Mathf.Max(inward,Vector3.Dot(upper,i==0 ? across : -across));
+                        }
+                    }
                     if(load.Time>=GunLoading.Lift && load.Time<=GunLoading.SetDown || load.Push>.999f)
                     {
                         back=Mathf.Max(back,Vector3.Angle(neck.position-spine.position,model.Root.up));
@@ -92,8 +107,11 @@ namespace PirateGame
                 }
                 Debug.Log($"Grip check {model.Root.name}, worst {peak*1000:F1} mm at {when:F2} s");
                 Debug.Log($"Gunner elbow clearance {clearance*1000:F1} mm, worst palm gap {palmError*1000:F2} mm");
+                Debug.Log($"PG-Test minimum elbow drop {-highElbow*1000:F0} mm, peak inward reach on push {inward*1000:F0} mm");
                 Debug.Log($"PG-Test peak working lean {back:F1} degrees, wrist bend {bend:F1} degrees");
                 Debug.Log($"PG-Test worst ankle height error during tamps {bootError*1000:F1} mm");
+                Verify(highElbow<0,"elbows below the shoulders through pickup, release and push");
+                Verify(inward<.09f,"elbows within one cuff width of the outside of the vest on the push");
                 Verify(bootError<.04f,"gunner keeps both boots planted during both tamps");
                 Verify(back<48 && bend<48,"gunner braces with back and wrists in line");
                 Verify(palmError<.015f,"both palms on the carriage during runout");
