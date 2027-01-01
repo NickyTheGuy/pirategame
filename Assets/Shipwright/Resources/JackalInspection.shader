@@ -49,7 +49,9 @@ Shader "Hidden/Shipwright/Jackal"
                 float3 n=normalize(i.normal);
                 float key=saturate(dot(n,_LightDir));
                 float rim=saturate(dot(n,normalize(float3(.4,.55,-.8))));
-                float3 col=tex2D(_MainTex,i.uv).rgb*_Paint.rgb;
+                float3 grain=tex2D(_MainTex,i.uv).rgb;
+                if(_Paint.a<.5) grain=.67+.92*dot(grain,float3(.2126,.7152,.0722));
+                float3 col=grain*_Paint.rgb;
                 float3 light=float3(.48,.51,.56)+float3(.84,.79,.67)*key+.22*rim+.08*n.y;
                 if(_Saddlery>.5)
                 {

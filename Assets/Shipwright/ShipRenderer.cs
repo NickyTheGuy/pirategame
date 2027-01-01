@@ -88,6 +88,7 @@ namespace PirateGame.Shipwright
                 {
                     props.SetTexture("_MainTex",p.maps[i]);
                     var color=p.colors[i]*tint;
+                    if(tint==ShipFittings.PirateCanvas) color.a=0; // Tonal grain in JackalInspection.
                     props.SetVector("_Paint",QualitySettings.activeColorSpace==ColorSpace.Linear ? color.linear : color);
                     commands.DrawMesh(p.mesh,p.matrix,hull,i,0,props);
                 }

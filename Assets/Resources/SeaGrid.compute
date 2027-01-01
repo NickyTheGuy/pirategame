@@ -1,0 +1,20 @@
+#pragma kernel BuildSea
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#define PG_BUILD_SEA 1
+float4x4 _SeaToDeck;
+#include "SeaGrid.hlsl"
+#include "SeaMesh.hlsl"
+
+// One sample for each unique rendered vertex, including tile boundaries.
+// The sea, wet paint and camera use this buffer during the same frame.
+RWTexture2D<float4> _Nodes;
+
+[numthreads(8,8,1)]
+void BuildSea(uint3 id : SV_DispatchThreadID)
+{
+    if(any(id.xy>(uint)(2*_SeaRadius))) return;
+    float2 local=SeaAxis(float2(id.xy)-_SeaRadius);
+    float3 swell=0,surface;
+    float y=SeaVertex(float3(local.x,0,local.y),local+_Voyage.xy,length(local),swell,surface);
+    _Nodes[id.xy]=float4(y,swell);
+}

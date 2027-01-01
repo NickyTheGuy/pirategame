@@ -31,7 +31,7 @@ namespace PirateGame
             Debug.Log("Fleet drill staged");
         }
 
-        void FleetPhoto(string label,Vector3 eye,Vector3 point,float fov)
+        void FleetPhoto(string label,Vector3 eye,Vector3 point,float fov,int width=1280)
         {
             if (!view) return;
             var save=new UnityEngine.Pose(eyes.transform.position,eyes.transform.rotation);
@@ -39,7 +39,7 @@ namespace PirateGame
             eyes.transform.SetPositionAndRotation(Sea.ToDeck(eye),
                 Quaternion.Inverse(Sea.Rotation)*Quaternion.LookRotation(point-eye));
             eyes.fieldOfView=fov;
-            view.Capture(label);
+            view.Capture(label,width);
             eyes.fieldOfView=old;
             eyes.transform.SetPositionAndRotation(save.position,save.rotation);
         }
@@ -97,11 +97,9 @@ namespace PirateGame
                 target.Move(frame,frame,i==0 ? 1 : .5f);
                 var mesh=target.Surface(i);
                 var points=mesh.vertices;
-                var p=points[27*85+42];
-                float foot=mesh.bounds.min.y;
-                if(i==1) p.y=foot+(p.y-foot)*ShipFittings.Hoist(.5f);
-                p=frame.Origin+frame.Rotation*p;
-                var normal=frame.Rotation*mesh.normals[27*85+42]*.6f;
+                var fold=target.Fold(i);
+                var p=frame.Origin+frame.Rotation*fold.TransformPoint(points[27*85+42]);
+                var normal=frame.Rotation*fold.worldToLocalMatrix.transpose.MultiplyVector(mesh.normals[27*85+42]).normalized*.6f;
                 Verify(target.Sweep(p-normal,p+normal,0,0,out var hit) &&
                     hit.Kind==GunCycle.Impact.Canvas && hit.Panel==i,"Jackal sail sweep "+i);
                 target.Tear(hit);

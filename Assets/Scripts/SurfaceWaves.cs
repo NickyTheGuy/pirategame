@@ -12,7 +12,9 @@ namespace PirateGame
         const float WaveSpeed = 2.85f; // m/s, Courant number 0.38 on this grid
         readonly Material sea;
         internal readonly Shipwright.LooseTimber Wreckage;
-        readonly ComputeShader solver;
+        readonly ComputeShader solver,grid;
+        readonly RenderTexture nodes;
+        readonly int radius,build;
         // Each company supplies its own motion history and spray.
         // Keep the closest sources if a crowded port fills the GPU table.
         const int Slots=32;
@@ -39,14 +41,27 @@ namespace PirateGame
         float last = -1;
         Vector2 centre;
 
-        internal SurfaceWaves(Material material,Shipwright.LooseTimber wreckage)
+        internal SurfaceWaves(Material material,Shipwright.LooseTimber wreckage,int radius)
         {
             sea = material;
+            this.radius=radius;
+            HideGrid();
             Wreckage=wreckage;
             sea.SetTexture("_Wash", Texture2D.blackTexture);
+            Shader.SetGlobalTexture("_PlankWash",Texture2D.blackTexture);
+            Shader.SetGlobalVector("_PlankPatch",Vector4.zero);
             sea.SetTexture("_Trail", Texture2D.blackTexture);
             if (!SystemInfo.supportsComputeShaders ||
                 !SystemInfo.SupportsRandomWriteOnRenderTextureFormat(RenderTextureFormat.ARGBHalf)) return;
+            grid=Object.Instantiate(Resources.Load<ComputeShader>("SeaGrid"));
+            build=grid.FindKernel("BuildSea");
+            grid.SetFloat("_SeaRadius",radius);
+            grid.SetVectorArray("_Waves",Ocean.Waves);
+            grid.SetVectorArray("_WaveShape",WindWaves.Shape);
+            grid.SetVectorArray("_WindBands",Ocean.Wind);
+            nodes=Buffer(2*radius+1);
+            nodes.name="Sea surface at current frame";
+            nodes.filterMode=FilterMode.Point;
             solver = Object.Instantiate(Resources.Load<ComputeShader>("SurfaceWaves"));
             advance = solver.FindKernel("Advance");
             remember = solver.FindKernel("Remember");
@@ -63,15 +78,42 @@ namespace PirateGame
             solver.SetFloat("_Acceleration", WaveSpeed * WaveSpeed / (Cell * Cell));
         }
 
-        static RenderTexture Buffer()
+        static RenderTexture Buffer(int size=Size)
         {
-            var map = new RenderTexture(Size, Size, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
+            var map = new RenderTexture(size, size, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
             {
                 enableRandomWrite = true, wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear, name = "Local waves"
             };
             map.Create();
             return map;
+        }
+
+        // All supported devices already run the local wash simulation.
+        // Build after its last step, even on frames between two solver ticks.
+        // Surface vertices and wet planks consume the result without readback.
+        internal void BuildGrid(Vector4 voyage,Matrix4x4 toDeck,FleetWater hulls)
+        {
+            if(!grid) return;
+            float remainder=Mathf.Clamp(voyage.z-last,0,Tick);
+            grid.SetFloat("_WashDt",remainder);
+            grid.SetVector("_Voyage",voyage);
+            grid.SetVector("_SeaState",SeaWind.Current.Surface);
+            grid.SetMatrix("_SeaToDeck",toDeck);
+            grid.SetVector("_Patch",Patch);
+            grid.SetTexture(build,"_Wash",field);
+            grid.SetTexture(build,"_Nodes",nodes);
+            hulls.BindSurface(grid,build);
+            grid.Dispatch(build,(nodes.width+7)/8,(nodes.height+7)/8,1);
+            Shader.SetGlobalFloat("_WashDt",remainder);
+            Shader.SetGlobalFloat("_SeaRadius",radius);
+            Shader.SetGlobalTexture("_SeaNodes",nodes);
+        }
+
+        internal void HideGrid()
+        {
+            Shader.SetGlobalFloat("_SeaRadius",0);
+            Shader.SetGlobalFloat("_WashDt",0);
         }
 
         internal void Markers(Vector4[] positions)
@@ -240,18 +282,37 @@ namespace PirateGame
             BindField();
         }
 
+        Vector4 Patch => new(centre.x,centre.y,1f/(Cell*Size),1f/Size);
+
         void BindField()
         {
             sea.SetTexture("_Trail",trace);
             sea.SetVector("_TracePatch",new Vector4(traceCentre.x,traceCentre.y,1f/(TraceCell*Size),0));
             sea.SetTexture("_Wash", field);
-            var patch=new Vector4(centre.x, centre.y, 1f / (Cell * Size), 1f / Size);
+            var patch=Patch;
             sea.SetVector("_Patch",patch);
+            // The damp planks sample the same buffer as the open sea.
+            // Publish it here so a solver step cannot leave the film
+            // reading the opposite side of the double buffer.
+            Shader.SetGlobalTexture("_PlankWash",field);
+            Shader.SetGlobalVector("_PlankPatch",patch);
             Wreckage?.Surface(field,patch);
         }
 
         internal void Dispose()
         {
+            if(field && Shader.GetGlobalTexture("_PlankWash")==field)
+            {
+                Shader.SetGlobalTexture("_PlankWash",null);
+                Shader.SetGlobalVector("_PlankPatch",Vector4.zero);
+            }
+            if(nodes && Shader.GetGlobalTexture("_SeaNodes")==nodes)
+            {
+                HideGrid();
+                Shader.SetGlobalTexture("_SeaNodes",null);
+            }
+            Object.Destroy(grid);
+            Object.Destroy(nodes);
             Object.Destroy(momentum);
             Object.Destroy(nextMomentum);
             Object.Destroy(trace);

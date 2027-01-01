@@ -180,7 +180,12 @@ void Advance(uint3 id : SV_DispatchThreadID)
     float4 state = _Old[q];
     float3 bend = _Old[q + int2(1,0)].xzw + _Old[q - int2(1,0)].xzw
                 + _Old[q + int2(0,1)].xzw + _Old[q - int2(0,1)].xzw - 4*state.xzw;
-    float velocity = state.y + _Step * (_Acceleration * bend.x - .72 * state.y);
+    // Isotropic nine-point Laplacian. Circular splashes and reflected
+    // waves should not grow corners along the two grid axes.
+    float corners=_Old[q+int2(1,1)].x+_Old[q+int2(1,-1)].x
+                 +_Old[q+int2(-1,1)].x+_Old[q-int2(1,1)].x;
+    float curvature=(4*bend.x+corners-4*state.x)/6;
+    float velocity = state.y + _Step * (_Acceleration * curvature - .72 * state.y);
     float3 stream = SeaCurrent(p, _Seconds);
     float2 current = stream.xy;
     float foam = 0, churn = 0, settling = 0;

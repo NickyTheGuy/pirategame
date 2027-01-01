@@ -17,7 +17,7 @@ namespace PirateGame.Shipwright
         internal Vector4 Rolling(int gun)=>trucks[gun];
         static readonly int Angles=Shader.PropertyToID("_Angles"),Trucks=Shader.PropertyToID("_Trucks");
         Material paint;
-        internal readonly List<(int group,float foot,int indices,float scale,float offset)> Sails=new();
+        internal readonly List<(int group,SailReef reef,int indices,float scale,float offset)> Sails=new();
         internal int Flags=>flags.Count;
         internal float Hoist {get;private set;}=1;
         internal float Travel(int gun)=>poses[gun].z;
@@ -28,7 +28,7 @@ namespace PirateGame.Shipwright
             : this(key,Source(key),data,count,sampleCloth:false)
         {
             tags=null;
-            feet=null;
+            reefs=null;
         }
 
         internal static byte[] Source(string key,TextAsset asset=null)
@@ -43,7 +43,9 @@ namespace PirateGame.Shipwright
         readonly string rigKey;
         readonly int tier;
         Color32[] tags;
-        float[] feet;
+        SailReef[] reefs;
+        Vector4[] anchors,pressure;
+        SailLoad[] loads;
 
         // Decode the baked vertex edits without touching any Unity objects.
         // A replacement can do this together with decompression on a worker.
@@ -56,12 +58,13 @@ namespace PirateGame.Shipwright
             if(stream.ReadInt32()!=count) throw new InvalidDataException("Rebake rig "+key);
             tags=buffer??new Color32[count];
             int rows=stream.ReadInt32();
-            feet=new float[16];
+            if(fleet=='P') reefs=new SailReef[16];
             for(int row=0;row<rows;row++)
             {
                 int start=stream.ReadInt32(),n=stream.ReadInt32();
                 byte type=stream.ReadByte(),group=stream.ReadByte();
-                float foot=stream.ReadSingle(),shift=stream.ReadSingle();
+                stream.ReadSingle(); // Legacy foot height. Read the actual attachment from the canvas.
+                float shift=stream.ReadSingle();
                 if(shift!=0)
                     for(int i=start;i<start+n;i++)
                     {
@@ -135,14 +138,15 @@ namespace PirateGame.Shipwright
                             BitConverter.TryWriteBytes(data.AsSpan(y,4),BitConverter.ToSingle(data,y)*scale+offset);
                         }
                     if(type==149) continue; // Fixed yard.
-                    if(type>=170) type-=20; // Boltrope follows its panel.
-                    else
+                    if(type>=170)
                     {
-                        feet[type-150]=foot=foot*scale+offset;
-                        Sails.Add((group,foot,stream.ReadInt32(),scale,offset));
-                        // Moored displays and collision-only ships never emit fragments.
-                        if(sampleCloth)SampleSail(data,start,n,foot,group);
+                        BindLines(data,start,n,type-170);
+                        continue;
                     }
+                    int panel=type-150;
+                    var reef=reefs[panel]=SailReef.Read(data,start,n);
+                    Sails.Add((group,reef,stream.ReadInt32(),scale,offset));
+                    if(sampleCloth)SampleSail(data,start,n,reef,group);
                 }
                 Array.Fill(tags,new Color32(type,group,0,0),start,n);
             }
@@ -185,15 +189,37 @@ namespace PirateGame.Shipwright
             float quarter=pirate ? hull.QuarterHeight : 2.44f;
             int slice=pirate ? FleetWater.Player(tier) : (fleet=='S' ? 9 : 0)+tier-1;
             paint.SetVector("_HullPlan",new Vector4(slice+1,water,waist,pirate ? quarter : -quarter));
+            if(!pirate)
+            {
+                // The moorings and some non-targetable studding sails have no
+                // combat tag. Both exports use the same one-based flax slices.
+                int first=fleet=='B' ? tier switch { 1=>12,2 or 3=>13,6 or 7=>15,_=>16 }
+                    : tier switch { <=3=>15,5 or 6 or 7=>17,_=>18 };
+                int last=fleet=='S' && tier<=3 ? first : first+1;
+                paint.SetVector("_Flax",new Vector4(first,last,0,0));
+            }
             BindTrucks(plan,data);
             wind=new Vector4[9*PatrolFlag.Count];
             paint.SetVectorArray("_Streamers",wind);
             if(Sails.Count>0)
             {
-                paint.SetFloatArray("_Foot",feet);
-                paint.SetFloat("_Hoist",1);
+                anchors=new Vector4[16];
+                pressure=new Vector4[16];
+                loads=new SailLoad[Sails.Count];
+                var axes=new Vector4[16];
+                var seams=new float[16];
+                for(int i=0;i<Sails.Count;i++)
+                {
+                    var reef=reefs[i];
+                    seams[i]=(float)reef.Fixed;
+                    axes[i]=new Vector4(reef.Axis.x,reef.Axis.y,reef.Axis.z,reef.Width);
+                    anchors[i]=new Vector4(reef.Anchor.x,reef.Anchor.y,reef.Anchor.z,1);
+                }
+                paint.SetFloatArray("_Seam",seams);
+                paint.SetVectorArray("_Yard",axes);
+                paint.SetVectorArray("_Reef",anchors);
+                UploadLines();
             }
-            feet=null;
             if(plan!=null)BindBattery(plan);
 
             var layout=HorizonRig.Lookup(rigKey,BitConverter.ToInt32(data,4),BitConverter.ToInt32(data,8));
@@ -257,17 +283,30 @@ namespace PirateGame.Shipwright
                 holes[i].w=tears==null ? TornCanvas.Naval : TornCanvas.Pirate;
             }
             paint.SetVectorArray(CanvasCuts[group],holes);
-            paint.SetColor(CanvasColour[group],tint);
+            paint.SetVector(CanvasColour[group],tint.linear);
             if(group==0)mainDye=tint;else foreDye=tint;
             paint.SetVector(Sheets,sheets);
         }
 
-        internal void SetSail(float canvas)
+        internal void Lace(Transform root,ShipFinish finish)
+        {
+            var hemp=finish.Paint("Cord");
+            for(int i=0;i<Sails.Count;i++) loads[i].Lace(reefs[i],root,hemp);
+        }
+
+        internal void SetSail(float canvas,float time,Quaternion rotation,float speed)
         {
             float height=ShipFittings.Hoist(canvas);
-            if(height==Hoist) return;
+            var wind=Quaternion.Inverse(rotation)*SeaWind.Current.Velocity-Vector3.forward*speed;
+            for(int i=0;i<Sails.Count;i++)
+            {
+                anchors[i].w=reefs[i].Scale(height);
+                int hits=(int)sheets[Sails[i].group];
+                pressure[i]=loads[i].Update(reefs[i],wind,time,height,hits);
+            }
+            if(height!=Hoist) paint.SetVectorArray("_Reef",anchors);
             Hoist=height;
-            paint.SetFloat("_Hoist",height);
+            paint.SetVectorArray("_Fill",pressure);
         }
 
         internal void Wave(float time,Quaternion rotation,float speed,float detailRange=0)

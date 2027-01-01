@@ -76,6 +76,13 @@ namespace PirateGame
         }
         internal void Hide() => Bind(Vector4.zero);
 
+        internal void BindSurface(ComputeShader grid,int kernel)
+        {
+            grid.SetTexture(kernel,"_HullGrid",table);
+            grid.SetTexture(kernel,"_Planking",planking);
+            grid.SetVector("_HullCells",new Vector4(centre.x,centre.y,1f/Cell,Size/2));
+        }
+
         // Array order matches Planking.waterlines.
         internal static int Player(int tier) => 18+tier-1;
         internal static int Navy(in PatrolBrig ship) => (ship.Spanish ? 9 : 0)+ship.ShipTier-1;
@@ -83,7 +90,7 @@ namespace PirateGame
         int CellAt(float offset) => Mathf.FloorToInt(offset/Cell)+Size/2;
 
         internal void Add(Vector3 position,Quaternion rotation,HullWaterline hull,int slice,float speed,
-            Gunnery.GunEffects spray=null)
+            Gunnery.GunEffects spray=null,WetPlanks film=null)
         {
             var at=new Vector2(position.x,position.z)-centre;
             // Allow for pitch, heel, the lifted bow and the diverging sheet.
@@ -91,7 +98,7 @@ namespace PirateGame
             int x0=Mathf.Max(0,CellAt(at.x-reach)), x1=Mathf.Min(Size-1,CellAt(at.x+reach));
             int y0=Mathf.Max(0,CellAt(at.y-reach)), y1=Mathf.Min(Size-1,CellAt(at.y+reach));
             if (x0>x1 || y0>y1) return;
-            var film=spray ? spray.Film : null;
+            if(spray) film=spray.Film;
             int rows=film!=null && film.Visible ? film.Lines.Length : 0;
             if (cursor+6+rows+(x1-x0+1)*(y1-y0+1)>data.Length)
                 Array.Resize(ref data,data.Length*2);
@@ -137,13 +144,17 @@ namespace PirateGame
                 float beam=Mathf.Abs(Vector4.Dot(data[record],p));
                 if(Mathf.Abs(station)>hull.y*.5f+2 || beam>hull.z*.5f+4) continue;
                 float y=Vector4.Dot(data[record+1],p);
-                if(y>=-14 && beam<Section((int)hull.x).Width(station,y)) return true;
+                if(y< -14) continue;
+                float width=Section((int)hull.x).Width(station,y);
+                // Same 12 mm overlap as InsidePlanking in HullContact.hlsl.
+                if(width>0 && beam<width+.030f) return true;
             }
             return false;
         }
 
-        internal void Publish()
+        internal void Publish(Ocean.Frame frame)
         {
+            Shader.SetGlobalMatrix("_PlankToSea",Matrix4x4.TRS(frame.Origin,frame.Rotation,Vector3.one));
             if (!table || table.height!=data.Length/Size)
             {
                 if (table) UnityEngine.Object.Destroy(table);

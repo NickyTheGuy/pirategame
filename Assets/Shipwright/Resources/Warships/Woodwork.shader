@@ -48,6 +48,7 @@ Shader "PirateGame/Warships"
             #pragma fragment Paint
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #define FLEET_CANVAS
             #include "../Daylight.hlsl"
             TEXTURE2D_ARRAY(_Cloth);
             SAMPLER(sampler_Cloth);
@@ -61,8 +62,8 @@ Shader "PirateGame/Warships"
                 pigment = SRGBToLinear(pigment);
                 #endif
                 half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Cloth,sampler_Cloth,f.uv.xy,max(fmod(f.uv.z+1,64)-1,0)).rgb;
-                pigment *= RigCloth(f.uv.z,f.rest,f.uv.xy).rgb;
                 if (f.uv.z >= 0) pigment *= grain;
+                FleetCanvas(pigment,f.uv,f.rest,f.tint.a);
                 UNITY_BRANCH if (_StrikeCount>0 && f.tint.a<.5 && f.uv.z<63 && f.rest.y<_HullPlan.z+8)
                     pigment = StrikeWood(pigment,f.rest,true);
                 UNITY_BRANCH if (f.tint.a>=1 && f.tint.a<101 && frac(f.tint.a)>.125 && frac(f.tint.a)<.375 && dot(eye,eye)<36*36)
@@ -84,7 +85,7 @@ Shader "PirateGame/Warships"
             {
                 UNITY_BRANCH if (_StrikeCount>0 && f.tint.a<.5 && f.uv.z<63 && f.rest.y<_HullPlan.z+8)
                     StrikeWood(1,f.rest,false);
-                return RigCloth(f.uv.z,f.rest,f.uv.xy);
+                return RigCloth(f.uv.z,f.rest,f.uv.xy,f.tint.a);
             }
             ENDHLSL
         }

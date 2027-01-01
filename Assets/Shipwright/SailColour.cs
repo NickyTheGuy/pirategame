@@ -8,7 +8,7 @@ namespace PirateGame.Shipwright
     {
         // Retain a small sample of each sail before its texture leaves CPU
         // memory. The shot is in deck metres, including the current hoist.
-        // A striped sail can lose a very different colour on its other side.
+        // A painted crest or stripe can have a different value on its other side.
         readonly struct Thread
         {
             internal readonly Vector3 Rest;
@@ -16,7 +16,7 @@ namespace PirateGame.Shipwright
             internal Thread(Vector3 point,Color32 colour) => (Rest,Colour)=(point,colour);
         }
 
-        List<(float foot,int group,Vector3 min,Vector3 max,Thread[] points)> swatches;
+        List<(SailReef reef,int group,Vector3 min,Vector3 max,Thread[] points)> swatches;
         internal bool HasSailSamples=>swatches?.Count>0;
         Color mainDye=Color.white,foreDye=Color.white;
 
@@ -32,11 +32,11 @@ namespace PirateGame.Shipwright
                 int first=i;
                 while(first>0 && data[24+20*(first-1)+15]==layer)first--;
                 while(i<vertices && data[24+20*i+15]==layer)i++;
-                SampleSail(data,first,i-first,0,layer>=128 ? 1 : 0);
+                SampleSail(data,first,i-first,default,layer>=128 ? 1 : 0);
             }
         }
 
-        void SampleSail(byte[] data,int start,int count,float foot,int group)
+        void SampleSail(byte[] data,int start,int count,SailReef reef,int group)
         {
             // Same packed header, vertex stride, repeating UVs and sRGB
             // layers as ShipMesh and the two Woodwork shaders.
@@ -48,7 +48,7 @@ namespace PirateGame.Shipwright
                 float u=Mathf.HalfToFloat(BitConverter.ToUInt16(data,offset));
                 return Mathf.FloorToInt((u-Mathf.Floor(u))*width);
             }
-            // Preserve the narrow coloured hems, crests and stripes on
+            // Preserve the narrow tonal hems, crests and stripes on
             // the player's sails. Naval panels have a uniform flax weave.
             var row=new Thread[fleet=='P' ? count : (count+16)/17];
             var min=Vector3.positiveInfinity;
@@ -72,29 +72,37 @@ namespace PirateGame.Shipwright
                 min=Vector3.Min(min,at);
                 max=Vector3.Max(max,at);
             }
-            (swatches??=new()).Add((foot,group,min,max,row));
+            (swatches??=new()).Add((reef,group,min,max,row));
         }
 
         internal Color SailColour(Vector3 hit)
         {
             float best=float.PositiveInfinity;
             Color ink=Color.white,dye=Color.white;
-            if(swatches==null) return ink;
+            if(swatches==null) return fleet=='P' ? ShipFittings.PirateCanvas.linear : ink;
             for(int i=0;i<swatches.Count;i++)
             {
                 var panel=swatches[i];
                 var tint=panel.group==0 ? mainDye : foreDye;
                 if(tint.a<=0)continue;
-                var lo=panel.min;
-                var hi=panel.max;
-                lo.y=panel.foot+(lo.y-panel.foot)*Hoist;
-                hi.y=panel.foot+(hi.y-panel.foot)*Hoist;
-                var nearest=Vector3.Min(hi,Vector3.Max(lo,hit));
-                if((nearest-hit).sqrMagnitude>=best)continue;
+                float amount=fleet=='P' ? panel.reef.Scale(Hoist) : 1;
+                // A rotated bundle can cross the original bounds. The inverse
+                // gather is linear, so shrink the rest-space lower bound by
+                // the smallest of the three scales before rejecting a panel.
+                var at=hit;
+                if(amount<1)
+                {
+                    var local=panel.reef.ToLocal.MultiplyPoint3x4(hit);
+                    local.x/=Mathf.Lerp(panel.reef.Width,1,amount);
+                    local.y/=amount;
+                    local.z/=amount;
+                    at=panel.reef.Rest(local);
+                }
+                var nearest=Vector3.Min(panel.max,Vector3.Max(panel.min,at));
+                if((nearest-at).sqrMagnitude*amount*amount>=best)continue;
                 foreach(var thread in panel.points)
                 {
-                    var p=thread.Rest;
-                    p.y=panel.foot+(p.y-panel.foot)*Hoist;
+                    var p=amount<1 ? panel.reef.Gather(thread.Rest,amount) : thread.Rest;
                     float d=(p-hit).sqrMagnitude;
                     if(d>=best)continue;
                     best=d;
@@ -102,7 +110,8 @@ namespace PirateGame.Shipwright
                     dye=tint;
                 }
             }
-            return ink.linear*dye;
+            float grain=ink.linear.grayscale;
+            return fleet=='P' ? dye.linear*(.67f+.92f*grain) : Color.white*Mathf.Lerp(.72f,1,grain);
         }
     }
 }

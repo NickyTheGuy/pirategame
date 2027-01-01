@@ -3,6 +3,12 @@
 #ifndef PIRATEGAME_WET_WOOD
 #define PIRATEGAME_WET_WOOD
 #include "HullContact.hlsl"
+#include "SeaNoise.hlsl"
+#include "SeaGrid.hlsl"
+TEXTURE2D(_PlankWash);
+SAMPLER(sampler_PlankWash);
+float4 _PlankPatch;
+float4x4 _PlankToSea;
 
 half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half light)
 {
@@ -34,7 +40,18 @@ half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half lig
         uint first=row+1+(uint)k;
         float4 h=lerp(HullData(first),HullData(first+1),frac(k));
         float2 lines=x<0 ? h.xz : h.yw;
-        if(y>lines.y+.27) return paint;
+        // The stored high mark only controls the slow drainage. Locate
+        // the moving front at this exact plank, even on a flared bow or
+        // a steep wave that has cleared the previous high mark entirely.
+        float3 at=mul(_PlankToSea,p).xyz;
+        UNITY_BRANCH if(_SeaRadius>0)
+        {
+            float2 local=mul((float3x3)_PlankToSea,world).xz;
+            float vertical=max(.6,dot(up.xyz,_PlankToSea[1].xyz));
+            lines.x=y+(WaterAtBoard(local)-at.y)/vertical;
+            lines.y=max(lines.y,lines.x+.10);
+        }
+        if(y>lines.y+.51) return paint;
         float close=1-smoothstep(.011,.044,detail);
         float u=z+.36*abs(x);
         float bank=sin(5.71*u+.29*y+.73*sin(13.11*u));
@@ -54,10 +71,32 @@ half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half lig
         float spread=.043+detail*6;
         float streak=1-smoothstep(radius*.2,radius+spread,trail);
         streak*=close*tip*smoothstep(.18,.67,rnd.y);
+        float front=0;
+        float bubbles=0;
+        UNITY_BRANCH if(y<lines.x+.53)
+        {
+            float2 uv=.5+(at.xz-_PlankPatch.xy)*_PlankPatch.z;
+            float4 wash=SAMPLE_TEXTURE2D_LOD(_PlankWash,sampler_PlankWash,uv,0);
+            float reach=(1-smoothstep(.24,.49,length(uv-.5)))*step(.00001,_PlankPatch.z);
+            float drive=saturate(hull.w/8);
+            float air=saturate(.77*drive+reach*(.55*wash.z+.17*wash.w));
+            float split=ContactRipple(at.xz,meta.w).x*close;
+            float chop=SeaSimplex(float2(2.6*u+2.1*meta.w,11*y+.29*bank),0x21436b75u).x*close;
+            // Texture breaks the sheet into flecks above the contact.
+            // Its foot always meets the same triangle as the sea.
+            float crest=lines.x;
+            // A thin translucent run-up. Let pieces of aerated wash cling
+            // briefly above the wet paint, then dissolve into bare timber.
+            float above=y-crest;
+            front=1-smoothstep(-.025,.085+.075*air+.034*split,above);
+            float fleck=smoothstep(.03,.49,split+.67*chop+.20*grain*close);
+            bubbles=air*(.12+.88*fleck)*(1-smoothstep(.012,.12,abs(above-.018)));
+            lines.y=max(lines.y,crest+.085);
+        }
         float high=lines.y+.039*bank+.12*streak+.011*grain;
         float damp=1-smoothstep(-.29,.12,y-high);
         float washed=1-smoothstep(-.17,.16,y-lines.x+.027*bank);
-        float film=damp*(.51+.23*washed+.24*streak+.038*grain*close);
+        float film=damp*(.60+.28*washed+.16*streak+.038*grain*close);
         float edge=1-smoothstep(.009,.083,abs(y-high+.061));
         float exposed=smoothstep(-.34,.10,y-lines.x);
         half3 view=eye*rsqrt(max(.000001,range2));
@@ -67,8 +106,20 @@ half3 WetWood(half3 paint,float3 world,float3 n,float3 eye,float detail,half lig
         float strip=1-smoothstep(.02,.49,abs(ray.y-.21));
         half catchLight=pow(saturate(dot(ray,_MainLightPosition.xyz)),91)*light;
         half3 reflected=lerp(half3(.012,.079,.072),half3(.125,.228,.264),strip);
-        half3 coat=paint*half3(.54,.615,.652)+reflected*(.119+.45*gloss);
-        coat+=half3(.53,.69,.715)*(.069*edge+.16*streak)*exposed+catchLight*half3(.93,.86,.7);
+        // Reflected light moves over the damp boards as the swell falls
+        // away. The grain and the draining streaks stay fixed to the ship.
+        float ripple=sin(5.3*u+3.9*meta.w+1.6*bank+y*4.7);
+        float glimmer=smoothstep(.11,.93,ripple+.37*grain*close);
+        half3 coat=paint*half3(.43,.55,.59)+reflected*(.16+.52*gloss);
+        coat+=half3(.018,.104,.119)*washed*(.24+.76*glimmer)*(.57+.43*light);
+        coat+=half3(.53,.69,.715)*(.047*edge+.091*streak)*exposed+catchLight*half3(.93,.86,.7);
+        half3 water=lerp(half3(.009,.137,.158),half3(.067,.347,.331),glimmer)*(.58+.42*light);
+        // The film rolls onto exposed paint. Within the first handspan
+        // underwater let the timber show through the actual moving surface.
+        float submerged=smoothstep(.01,.19,lines.x-y);
+        coat=lerp(coat,water,.64*front*(1-submerged));
+        coat=lerp(coat,paint*half3(.58,.81,.86)+half3(.002,.014,.016),submerged);
+        coat=lerp(coat,half3(.72,.93,.95)*(.69+.31*light),bubbles);
         float fade=1-smoothstep(78*78,108*108,range2);
         return lerp(paint,coat,saturate(film*fade));
     }

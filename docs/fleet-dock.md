@@ -12,6 +12,14 @@ Look along the rails and around the masts for [deck stores](deck-stores.md). Wal
 
 Open B on foot, choose **Ships**, then choose a different hull. The menu closes and you face the bow at a checked berth near the stern. The director chose to keep Ships selected when B reopens for quick comparisons. Your sea position, heading, sail order, anchor and inventory carry over. B closes the menu without changing ships. Use E at the wheel, W/S for sail, A/D to steer, 0 for the anchor and E to step away.
 
+## Sail trim and visibility
+
+The director chose black pirate canvas, white British and Spanish canvas, and full ship colour at a distance. Flags retain their national and company designs. Changing a sail fitting keeps the faction colour. The ship cards use the same black canvas with tonal emblems.
+
+At the wheel, tap **W** three times, pausing at quarter, half and full sail. Tap **S** to shorten sail, then reverse halfway through a haul. Watch the lower courses fill before the highest squares, the jibs gather along their stays and the drivers settle onto their booms. Switch hulls and repeat. Use the glass on the two moored rows to check the flags and hull paint at range.
+
+The existing three-second haul, sail orders and ship handling are unchanged. Each panel has its own attachment, gathering rate and shot surface. Wind relative to the hull loads the cloth gradually. The small folds and ripples between seams are visual. The director can judge the timing and amount of movement on a turn.
+
 ## Arm and crew your ship
 
 | Tier | Ship | Cannons | Hire limit | Planks | Hires with captain | Hires without captain |
@@ -50,7 +58,7 @@ The voyage authority resolves [casualties, surrender and retreat](boarding.md#mo
 
 ## Check the result
 
-Use `-solo -fullWatch -fleetRigTest` to check both rows, the nine pirate complements, sail height against shot surfaces, wind and gun clearance. Run `-solo -warshipTest` for the active fleets, including individual recoil, return, live shots, water clearance and plank crossings. It also captures a staged loading sequence aboard the Spanish flagship.
+Use `-solo -fullWatch -fleetRigTest` to check both rows, the nine pirate complements, the four sail settings against each shot surface, wind and gun clearance. The run saves 36 broadside views and a distant fleet view under `Builds`. For a silent 1080p60 recording of T1, T4 and T9, set `PG_TEST_FFMPEG` to the local FFmpeg executable and add `-sailFilm`. This also checks a mid-haul reversal. The clip is `PG-Test.mp4` in the working folder. Run `-solo -warshipTest` for the active fleets, including individual recoil, return, live shots, water clearance and plank crossings. It also captures a staged loading sequence aboard the Spanish flagship.
 
 PG-Test on Windows at `c43fcd9` covered all 244 gun stations across T2–T9 and all 23 plank paths in both directions. Compare the [T9 crossing](fleet-crossing.png) with the [last hire at 960 × 540](fleet-last-hire.png). The selected hire sits on page 19. Both national fleets passed the T1–T9 patrol drill, including the extra landing positions on the commissioned decks. The solo drill stages the final casualties. A complete battle on every possible pairing remains untested.
 
@@ -72,9 +80,9 @@ For continuous motion, run `-solo -patrolBoard S9 -raidTest -boardingClip`. This
 
 ## Art and regeneration
 
-Both ship bakers use [FleetRig.py](../Tools/FleetRig.py) to record the parts that move. The Rig folders contain vertex ranges and flag stitching for each ship. Pass `--rig-only` after the art root to update just these files. The baker verifies the moving spans against the existing meshes. Keep the rig bindings with their matching hull when changing the models. The flags share the original pinned cloth solver. The eight larger pirate ships use the Jackal hoist curve for both visible canvas and individual hit surfaces. Exhibits and sailing enemy ships keep their authored sail settings.
+Both ship bakers use [FleetRig.py](../Tools/FleetRig.py) to record the parts that move. The Rig folders contain vertex ranges and flag stitching for each ship. Pass `--rig-only` after the art root to update just these files. The baker verifies the moving spans against the existing meshes. Keep the rig bindings with their matching hull when changing the models. The flags share the original pinned cloth solver. The pirate rigs use the original UV corners to identify the fastening edge. Keep the panel and its roping together. Check the unmarked flax texture indices in `FleetRig.Bind` after rebaking a naval texture array. Exhibits and sailing enemy ships keep their authored sail settings.
 
-Source art comes from the project's existing AdmiraltyFleet, ArmadaFleet and Freebooters Blender collections. The portraits come from Freebooters/T1-Sail.png through T9-Sail.png. Existing project asset permissions apply. The editable sources remain in the local art workspace, outside the public repository. No third-party art was downloaded for this change.
+Source art comes from the project's existing AdmiraltyFleet, ArmadaFleet and Freebooters Blender collections. The black sail portraits were rendered locally from Freebooters/T1.blend through T9.blend using the existing cameras, lighting and designs with black sail materials. Existing project asset permissions apply. The editable sources remain in the local art workspace, outside the public repository. No third-party art was downloaded for this change.
 
 Run Blender 5.3 in background mode with `-P Tools/BakeDock.py -- <art-root>`, then `-P Tools/CheckBerths.py -- <art-root>`. The root contains the three source directories. The second step reads the source ship manifests and balance CSV, checks all eight new standing positions and wheel stances against the exported triangles and regenerates the roster. The pirate hull files include separate shot collision meshes for wood, fittings and the two groups of canvas. Guns and hold equipment are fitted at runtime. Regenerate the eight hull files and roster together. Keep the generated Unity metadata stable.
 

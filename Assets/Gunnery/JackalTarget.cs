@@ -23,15 +23,15 @@ namespace PirateGame.Gunnery
 
         bool ICanvasGaps.OpenSheet(int slot,Collider face,Vector3 p,float radius)
         {
-            if(Outfit==null || hoist<=0 || face.gameObject.layer!=Cloth) return false;
+            if(Outfit==null || hoist<0 || face.gameObject.layer!=Cloth) return false;
             foreach(var panel in fittedCloth)
             {
                 if(panel.cloth!=face) continue;
                 int group=panel.group, count=Outfit.Damage[group].Hits;
                 if(count==0) return false;
-                Vector3 at=face.transform.InverseTransformPoint(p);
+                Vector3 at=panel.reef.Rest(face.transform.InverseTransformPoint(p));
                 for(int i=0;i<count;i++)
-                    if(TornCanvas.Clear(at,Outfit.Tears[group,i],TornCanvas.Pirate,radius/hoist)) return true;
+                    if(TornCanvas.Clear(at,Outfit.Tears[group,i],TornCanvas.Pirate,radius/panel.reef.Scale(hoist))) return true;
                 break;
             }
             return false;
@@ -44,7 +44,9 @@ namespace PirateGame.Gunnery
         readonly PatrolCanvas[] cloth = new PatrolCanvas[2];
         readonly PatrolCanvas.Cutter cutter = new();
         readonly MeshCollider[] sails = new MeshCollider[2];
-        readonly float[] foot = new float[2];
+        readonly SailReef[] reefs = new SailReef[2];
+        internal SailReef Reef(int i)=>reefs[i];
+        internal Transform Fold(int i)=>folds[i];
         readonly PatrolBrig.Sail[] damage = new PatrolBrig.Sail[2];
         readonly Mesh[] surfaces = { new Mesh(),new Mesh() };
         readonly System.Collections.Generic.List<Vector3> vertices = new();
@@ -53,8 +55,10 @@ namespace PirateGame.Gunnery
         internal PatrolBrig.Sail State(int i) => Outfit?.Damage[i] ?? damage[i];
         GameObject jackal, fitted;
         internal Collider Skin {get;private set;}
-        readonly List<(MeshCollider cloth,int group,float foot)> fittedCloth=new();
-        internal int Panels=>fittedCloth.Count;
+        readonly List<(MeshCollider cloth,int group,SailReef reef)> fittedCloth=new();
+        internal int Panels=>Outfit==null ? sails.Length : fittedCloth.Count;
+        internal (MeshCollider,SailReef) Panel(int i)=>Outfit==null
+            ? (sails[i],reefs[i]) : (fittedCloth[i].cloth,fittedCloth[i].reef);
         internal float PanelScale=>hoist;
         void ReleaseCloth()
         {
@@ -119,12 +123,18 @@ namespace PirateGame.Gunnery
                         for(int j=start;j<start+panel.indices;j++){
                             lo=Mathf.Min(lo,indices[j]);hi=Mathf.Max(hi,indices[j]);
                         }
-                        if(panel.offset!=0)
-                            for(int j=lo;j<=hi;j++)points[j].y=points[j].y*panel.scale+panel.offset;
+                        var local=panel.reef.ToLocal;
+                        for(int j=lo;j<=hi;j++)
+                        {
+                            points[j].y=points[j].y*panel.scale+panel.offset;
+                            points[j]=local.MultiplyPoint3x4(points[j]);
+                        }
                         cloth.SetVertices(points,lo,hi-lo+1);
                         for(int j=start;j<start+panel.indices;j++) indices[j]-=lo;
                         cloth.SetTriangles(indices,start,panel.indices,0);
-                        fittedCloth.Add((Surface(cloth,Cloth),i,panel.foot));
+                        var collider=Surface(cloth,Cloth);
+                        collider.transform.SetLocalPositionAndRotation(panel.reef.Anchor,panel.reef.Rotation);
+                        fittedCloth.Add((collider,i,panel.reef));
                         start+=panel.indices;
                     }
                     if(start!=indices.Length) throw new System.InvalidOperationException("Sail bindings");
@@ -182,7 +192,7 @@ namespace PirateGame.Gunnery
             if (state.Health==0 && damage[i].Matches(state)) return;
             damage[i]=state;
             sails[i].sharedMesh=null;
-            cutter.Cut(cloth[i],state,surfaces[i]);
+            cutter.Cut(cloth[i],state,surfaces[i],reefs[i].ToLocal);
             if (state.Health>0) sails[i].sharedMesh=surfaces[i];
         }
 
@@ -198,7 +208,7 @@ namespace PirateGame.Gunnery
                 UpdateCanvas();
                 return;
             }
-            p.y=foot[i]+(p.y-foot[i])/hoist;
+            p=folds[i].InverseTransformPoint(p);
             surfaces[i].GetVertices(vertices);
             surfaces[i].GetUVs(0,tex);
             int near=0;
@@ -243,14 +253,11 @@ namespace PirateGame.Gunnery
                 int sail = System.Array.IndexOf(ShipFittings.Sails,name);
                 if (sail >= 0)
                 {
-                    var fold=folds[sail]=new GameObject(name+" query").transform;
-                    foot[sail]=renderer.bounds.min.y;
-                    fold.position=Vector3.up*foot[sail];
-                    fold.SetParent(root,true);
-                    var panel=new GameObject(name+" impact") { layer=Cloth };
-                    panel.transform.SetParent(fold,true);
-                    sails[sail]=panel.AddComponent<MeshCollider>();
                     cloth[sail]=new PatrolCanvas(part,sail==0 ? 3 : 0);
+                    var reef=reefs[sail]=SailReef.Jackal(cloth[sail],sail);
+                    var fold=folds[sail]=reef.Mount(name+" query",root);
+                    fold.gameObject.layer=Cloth;
+                    sails[sail]=fold.gameObject.AddComponent<MeshCollider>();
                     Sync(sail,default);
                     continue;
                 }
@@ -280,13 +287,8 @@ namespace PirateGame.Gunnery
             if (hoist == height) return;
             hoist = height;
             if(Outfit==null)
-                foreach (var fold in folds) fold.localScale = new Vector3(1,height,1);
-            else foreach(var p in fittedCloth)
-            {
-                var t=p.cloth.transform;
-                t.localScale=new Vector3(1,height,1);
-                t.localPosition=Vector3.up*(p.foot*(1-height));
-            }
+                for(int i=0;i<folds.Length;i++) reefs[i].Set(folds[i],height);
+            else foreach(var p in fittedCloth) p.reef.Set(p.cloth.transform,height);
             Physics.SyncTransforms();
         }
 
@@ -343,7 +345,7 @@ namespace PirateGame.Gunnery
                     if(panel.cloth==hit.collider)
                     {
                         contact.Panel=panel.group;
-                        contact.Mark.Point=hit.transform.InverseTransformPoint(hit.point);
+                        contact.Mark.Point=panel.reef.Rest(hit.transform.InverseTransformPoint(hit.point));
                         break;
                     }
             return true;

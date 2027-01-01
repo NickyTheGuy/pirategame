@@ -90,13 +90,12 @@ namespace PirateGame.Gunnery
                 return ((a ^ (a >> 13)) & 65535) / 65535f;
             }
 
-            static bool Remains(int id, PatrolBrig.Sail state, float u, float v, float noise)
+            static bool Remains(int id, PatrolBrig.Sail state, float u, float v, float noise, bool boom)
             {
                 int stage = state.Hits;
                 if (stage == 0) return true;
-                // The triangular jib hangs off the forestay. Square canvas and
-                // the driver hang from their yards and gaff respectively.
-                float depth = id == 0 ? 1-u : 1-v;
+                // Tear away from the edge that stays on the spar or stay.
+                float depth = id == 0 ? 1-u : boom ? v : 1-v;
                 float along = id == 0 ? v : u;
                 if (stage >= 3)
                 {
@@ -135,7 +134,7 @@ namespace PirateGame.Gunnery
             }
 
             // Remove islands torn free of the head seam or forestay.
-            void Attached(bool jib)
+            void Attached(bool jib,bool boom)
             {
                 int tail = 0;
                 void Visit(int c)
@@ -145,7 +144,7 @@ namespace PirateGame.Gunnery
                     queue[tail++] = c;
                 }
                 if (jib) for (int y = 1; y <= H; y++) Visit(y*W-1);
-                else for (int x = 0; x < W; x++) Visit((H-1)*W+x);
+                else for (int x = 0; x < W; x++) Visit(boom ? x : (H-1)*W+x);
                 for (int i = 0; i < tail; i++)
                 {
                     int c = queue[i];
@@ -162,17 +161,18 @@ namespace PirateGame.Gunnery
                 triangles.Add(c+Count); triangles.Add(b+Count); triangles.Add(a+Count);
             }
 
-            internal void Cut(PatrolCanvas sail, PatrolBrig.Sail state, Mesh output)
+            internal void Cut(PatrolCanvas sail, PatrolBrig.Sail state, Mesh output, Matrix4x4? toFold=null)
             {
                 int id = sail.panel;
+                bool boom=toFold.HasValue && id==3;
                 triangles.Clear();
                 for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
                 {
                     int c = y*W+x;
-                    cells[c] = (byte)(Remains(id,state,(x+.5f)/W,(y+.5f)/H,Noise(c+id*871)-.5f) ? 1 : 0);
+                    cells[c] = (byte)(Remains(id,state,(x+.5f)/W,(y+.5f)/H,Noise(c+id*871)-.5f,boom) ? 1 : 0);
                 }
-                Attached(id == 0);
+                Attached(id == 0,boom);
                 for (int y = 0; y <= H; y++)
                 for (int x = 0; x <= W; x++)
                 {
@@ -182,7 +182,7 @@ namespace PirateGame.Gunnery
                     var point = sail.Sample(u,v);
                     if (state.Hits >= 3)
                     {
-                        float depth = id == 0 ? 1-u : 1-v;
+                        float depth = id == 0 ? 1-u : boom ? v : 1-v;
                         float along = id == 0 ? v : u;
                         float fold = Mathf.Sin(82*along+id+depth*6);
                         point += depth * new Vector3(.21f*fold,-.18f,.32f*fold);
@@ -220,6 +220,14 @@ namespace PirateGame.Gunnery
                     if (x == W || y == H || cells[y*W+x] != 2) continue;
                     Face(i, i+1, i+Stride);
                     Face(i+1, i+Stride+1, i+Stride);
+                }
+                if(toFold is Matrix4x4 local)
+                {
+                    for(int i=0;i<positions.Length;i++)
+                    {
+                        positions[i]=local.MultiplyPoint3x4(positions[i]);
+                        normals[i]=local.MultiplyVector(normals[i]);
+                    }
                 }
                 output.Clear();
                 output.vertices = positions;

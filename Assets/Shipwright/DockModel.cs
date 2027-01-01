@@ -22,7 +22,7 @@ namespace PirateGame.Shipwright
         {
             for(int i=0;i<2;i++)
             {
-                var tint=ShipFittings.Canvas(outfit.Sail(i));
+                var tint=ShipFittings.PirateCanvas;
                 tint.a=outfit.Sail(i)!=Part.Empty ? 1 : 0;
                 Rig.ShowSheet(i,outfit.Damage[i],tint,outfit.Tears);
             }

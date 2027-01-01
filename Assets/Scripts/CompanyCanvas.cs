@@ -27,6 +27,8 @@ namespace PirateGame
             internal sealed class Sheet
             {
                 internal Transform fold;
+                internal SailReef reef;
+                internal SailLoad load;
                 internal Renderer whole,rope,tatters;
                 internal Mesh torn;
                 internal PatrolCanvas grid;
@@ -34,10 +36,11 @@ namespace PirateGame
             }
             internal Sheet[] panels;
             PatrolCanvas.Cutter cutter;
-            float hoist=-1;
+            MaterialPropertyBlock clothBlock;
 
-            void HangJackal(Transform jackal)
+            void HangJackal(Transform jackal,ShipFinish finish)
             {
+                clothBlock=new MaterialPropertyBlock();
                 panels=new Sheet[2];
                 for(int i=0;i<2;i++)
                 {
@@ -47,12 +50,11 @@ namespace PirateGame
                     var panel=panels[i]=new Sheet {
                         whole=cloth.GetComponent<Renderer>(),
                         grid=new PatrolCanvas(cloth.GetComponent<MeshFilter>(),i==0 ? 3 : 0),
-                        fold=new GameObject(name+" fold").transform,
                         torn=new Mesh {name=name+" cut"}
                     };
-                    var bounds=panel.whole.bounds;
-                    panel.fold.position=Vector3.up*bounds.min.y;
-                    panel.fold.SetParent(Root,true);
+                    panel.reef=SailReef.Jackal(panel.grid,i);
+                    panel.fold=panel.reef.Mount(name+" fold",Root);
+                    panel.load.Lace(panel.reef,Root,finish.Paint("Cord"));
                     cloth.SetParent(panel.fold,true);
                     if(rope)
                     {
@@ -60,7 +62,7 @@ namespace PirateGame
                         rope.SetParent(panel.fold,true);
                     }
                     var loose=new GameObject(name+" torn");
-                    loose.transform.SetParent(panel.fold,true);
+                    loose.transform.SetParent(panel.fold,false);
                     loose.AddComponent<MeshFilter>().sharedMesh=panel.torn;
                     panel.tatters=loose.AddComponent<MeshRenderer>();
                     panel.tatters.sharedMaterial=panel.whole.sharedMaterial;
@@ -100,7 +102,7 @@ namespace PirateGame
                         sheet.whole.enabled=count==0;
                         sheet.tatters.enabled=count!=0;
                         if(sheet.rope) sheet.rope.enabled=count<3;
-                        if(count>0) (cutter??=new PatrolCanvas.Cutter()).Cut(sheet.grid,sail,sheet.torn);
+                        if(count>0) (cutter??=new PatrolCanvas.Cutter()).Cut(sheet.grid,sail,sheet.torn,sheet.reef.ToLocal);
                     }
                 }
                 if(dress) Model.Cloth(fit);
@@ -110,15 +112,15 @@ namespace PirateGame
             {
                 if(Model!=null)
                 {
-                    Model.Rig.SetSail(State.Canvas);
+                    Model.Rig.SetSail(State.Canvas,time,rotation,speed);
                     if(rangeSquared<165*165) Model.Rig.Wave(time,rotation,speed,Mathf.Sqrt(rangeSquared));
                 }
                 else
                 {
-                    float scale=ShipFittings.Hoist(State.Canvas);
-                    if(hoist==scale) return;
-                    hoist=scale;
-                    foreach(var sheet in panels) sheet.fold.localScale=new Vector3(1,scale,1);
+                    var wind=Quaternion.Inverse(rotation)*SeaWind.Current.Velocity-Vector3.forward*speed;
+                    foreach(var sheet in panels)
+                        sheet.load.Show(sheet.reef,sheet.fold,sheet.whole,sheet.tatters,clothBlock,time,
+                            wind,ShipFittings.Hoist(State.Canvas),sheet.damage.Hits,Root.rotation);
                 }
             }
         }

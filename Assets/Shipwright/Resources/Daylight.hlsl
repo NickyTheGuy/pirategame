@@ -6,6 +6,26 @@ SAMPLER(sampler_DeckShade);
 #include "Assets/Resources/Volley.hlsl"
 #include "Assets/Resources/WetWood.hlsl"
 
+// Preserve the painted marks and weave as tonal differences in one dye.
+half3 CanvasDye(half3 fabric,half3 dye,bool pirate)
+{
+    half tone=dot(fabric,half3(.2126,.7152,.0722));
+    return dye*(pirate ? .67h+.92h*tone : .72h+.28h*tone);
+}
+
+#if defined(FLEET_CANVAS)
+void FleetCanvas(inout half3 pigment,inout float3 uv,float3 rest,half part)
+{
+    if(uv.z>=63)
+        pigment=CanvasDye(pigment,RigCloth(uv.z,rest,uv.xy,part).rgb,_HullPlan.w>0);
+    else if(_Flax.x>0 && uv.z+1>=_Flax.x && uv.z+1<=_Flax.y)
+    {
+        uv.z=63; // Use linen lighting on non-targetable white canvas too.
+        pigment=CanvasDye(pigment,1,false);
+    }
+}
+#endif
+
 // Light shines through linen. Double cloth along each seam is less
 // translucent. Dissolve stitches smoothly when the spacing is sub-pixel.
 half3 LitCanvas(half3 dye, float3 n, float3 view, Light sun, float2 uv)
@@ -25,7 +45,7 @@ half3 LitCanvas(half3 dye, float3 n, float3 view, Light sun, float2 uv)
     half fold = panels*(.048*sin(roll)+.022*cos(roll*2+.38)+.076*crease);
     half variation = 1+fold+.21*(fibre.g-.5)+.18*(fibre.r-.5);
     half aged = saturate(.73-3.3*corner.y+.82*(fibre.g-.5));
-    dye *= lerp(half3(1,.994,.951),half3(.85,.742,.571),aged);
+    dye *= lerp(half3(1,.994,.951),half3(.89,.868,.825),aged);
     dye *= variation*(1-.24*tuck+.092*cord-.21*stitch);
     half facing = dot(n,sun.direction);
     half back = saturate(-facing);
@@ -94,6 +114,16 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         half facing = saturate(dot(view,n));
         half edge = 1-facing;
         half rim = edge*edge*edge;
+        // The fitted mesh includes the ribs, stanchions and furniture.
+        // Only the outward face of the shell can carry an exterior tide mark.
+        bool shell=false;
+        UNITY_BRANCH if (plan.x>0 && waist<.88 && !floorboard && part<.5 && range<108 &&
+            dot(relative.xz,local.xz)>0 && relative.x*sign(local.x)>-.06)
+        {
+            float beam=PlankingAt(plan.x-1,local.z,waist);
+            float gap=abs(local.x)-beam;
+            shell=beam>0 && gap>=-.10 && gap<.37;
+        }
         half spec = 0, wet = 0;
         half close = 1-smoothstep(36,96,range);
         bool gilt = layer<0 && pigment.r>.56h && pigment.g>.245h && pigment.b<pigment.g*.67h;
@@ -136,7 +166,7 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
                     // Salt abrasion and sun-bleached streaks stop at the
                     // water stain. Moss and dark tar follow the draft.
                     half height = local.y-plan.y+.25*rough+.08*pore;
-                    half tide = plan.x>0 ? 1-smoothstep(.03,.61,height) : 0;
+                    half tide = shell ? 1-smoothstep(.03,.61,height) : 0;
                     half scar = smoothstep(.222,.37,-rough-.36*pore);
                     half paint = saturate(5*abs(dry.b-dry.r)+.19);
                     half3 bare = half3(.405,.236,.124);
@@ -157,6 +187,7 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         half3 ambient = lerp(half3(.147,.146,.155),half3(.365,.476,.614),skyward);
         // Reflected turquoise washes the shaded sides below the gunports.
         half bounce = (1-smoothstep(.18,3.1,local.y-plan.y))*(1-saturate(n.y));
+        if (!shell) bounce *= lerp(1,smoothstep(-.5,.5,waist),close);
         ambient += half3(.009,.109,.104)*bounce;
         half incidence = saturate(dot(n,sun.direction));
         half3 direct = sun.color*(.538*incidence*sun.shadowAttenuation);
@@ -173,12 +204,12 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         }
         reflection += sun.color*(glint*spec)*(metal ? mirror : half3(1,.93,.79));
         colour += reflection*close;
-        UNITY_BRANCH if(plan.x>0 && part<.5 && local.y<.88 && !floorboard && range<108)
+        UNITY_BRANCH if(shell)
             colour=WetWood(colour,_WorldSpaceCameraPos-eye,n,eye,detail,sun.shadowAttenuation);
         if (part>=200) colour += .31*pigment*sun.color*saturate(dot(-n,sun.direction));
     }
     UNITY_BRANCH if (_VolleyCount>0 && range<158)
         colour += DeckSpill(_WorldSpaceCameraPos-eye,n,pigment);
-    half haze = .64*smoothstep(62,560,range);
-    return lerp(colour,half3(.548,.779,.905),haze);
+    // Keep hull paint, canvas and flags legible across the entire fleet.
+    return colour;
 }
