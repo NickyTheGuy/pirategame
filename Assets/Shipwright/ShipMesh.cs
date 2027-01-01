@@ -23,8 +23,9 @@ namespace PirateGame.Shipwright
             try
             {
                 var target=buffers[0];
-                if(background)packing=Task.Run(()=>Pack(target,data,tags,layout,gate,plan,waist));
-                else Pack(target,data,tags,layout,gate,plan,waist);
+                var courses=HullCourses.For(plan);
+                if(background)packing=Task.Run(()=>Pack(target,data,tags,layout,gate,plan,waist,courses));
+                else Pack(target,data,tags,layout,gate,plan,waist,courses);
                 pending=true;
             }
             catch
@@ -34,13 +35,14 @@ namespace PirateGame.Shipwright
             }
         }
 
-        void Pack(Mesh.MeshData target,byte[] data,Color32[] tags,HorizonRig.Layout layout,GateLining gate,DeckJoinery plan,float waist)
+        void Pack(Mesh.MeshData target,byte[] data,Color32[] tags,HorizonRig.Layout layout,GateLining gate,DeckJoinery plan,float waist,HullCourses courses)
         {
             // Display tags are a scratch array shared by successive hulls.
             // Only the current header describes the number of live vertices.
             int count=System.BitConverter.ToInt32(data,0);
             if(layout.total!=0)layout.Mark(tags);
             var carving=plan==null ? null : new DeckCarving(plan,waist);
+            if(courses is not null) carving.Planking(courses,plan);
             int extra=carving?.indices.Count ?? 0;
             target.SetVertexBufferParams(count+(gate?.Corners ?? 0)+(carving?.vertices.Count ?? 0),
                 new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),

@@ -41,6 +41,7 @@ namespace PirateGame.Shipwright
             foreach(var edge in plan.Edges) Rim(edge);
             foreach(var bent in plan.Frames) Support(bent);
             FinishStairs(plan);
+            PortSurrounds(plan);
         }
 
         // The untextured layer carries a material hint in UV.x (binary16).

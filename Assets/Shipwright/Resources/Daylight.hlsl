@@ -114,6 +114,9 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         // Untextured imported pieces have zero UVs. DeckCarving uses the
         // spare U half for the long grain direction (X/Y/Z) or glazing (4),
         // brass and gilt (5) or pale paints and fabrics (6).
+        // Exterior strakes use U = 7 + phase and V = 1 + metres from
+        // the lower edge. Let the grain turn up with the sheer.
+        bool strake = layer<0 && uv.x>=7;
         bool joinery = layer<0 && uv.x>.5 && uv.x<3.5;
         bool glass = layer<0 && uv.x>3.5 && uv.x<4.5;
         bool plain = layer<0 && uv.x<.5;
@@ -132,6 +135,7 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
                 float3 cut = uv.x<1.5 ? local : uv.x<2.5 ? local.yxz : local.zyx;
                 woodUV = float2(cut.x,cut.y+.71*cut.z)*float2(.34,1.16);
             }
+            if (strake) woodUV = float2(.253*local.z+uv.x,1.32*uv.y+3.731*uv.x);
             if (floorboard) woodUV = local.zx*float2(.257,.74);
             half4 wood = SAMPLE_TEXTURE2D(_Brightwork,sampler_Brightwork,woodUV);
             half rough = wood.g-.5;
@@ -170,7 +174,7 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
                     stock=PlankStock(plank,plan.x+dot(step(.5,deck),float4(7,13,19,29)));
                     dry*=1+(stock.z-.5)*half3(.11,.15,.18)*(1-smoothstep(.014,.06,detail));
                 }
-                if(part<.5 && (layer>=0 || joinery))
+                if(part<.5 && (layer>=0 || joinery || strake))
                 {
                     half4 fibre=TimberFibre(woodUV*float2(1.83,1.69),stock.xy,detail);
                     dry*=1+.46*fibre.r+.17*fibre.g;
@@ -195,7 +199,14 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
                     dry *= 1-.34*tide;
                     dry += half3(.019,.053,.037)*tide*(1-smoothstep(.04,.25,abs(height-.115)));
                     wet = saturate(.14+.78*tide+.39*rough);
-                    if(joinery)
+                    if(strake)
+                    {
+                        // Light catches the sawn fibres above the line of tar.
+                        dry += half3(.043,.034,.024)*saturate(.21+rough+1.6*pore);
+                        relative.y += .172*(wood.a-.5)*(1-axes.y);
+                        relative.xz += float2(.101,.088)*(wood.b-.5)*axes.zx;
+                    }
+                    else if(joinery)
                     {
                         float3 slope=float3(.073*(wood.b-.5),.113*(wood.a-.5),.08*(wood.a-.5));
                         relative+=uv.x<1.5 ? slope : uv.x<2.5 ? slope.yxz : slope.zyx;

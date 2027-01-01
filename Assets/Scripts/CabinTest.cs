@@ -10,6 +10,8 @@ namespace PirateGame
             var join=DeckJoinery.Get(key);
             if(join==null) return;
             var mesh=new DeckCarving(join,0);
+            var courses=HullCourses.For(join);
+            if(courses!=null) mesh.Planking(courses,join);
             var v=mesh.vertices;
             var tri=mesh.indices;
             Verify(mesh.normals.Count==v.Count,key+" timber direction count");

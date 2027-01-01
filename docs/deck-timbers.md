@@ -20,3 +20,12 @@ These sources guide the design. No museum images are packed into the game. The d
 - The Sea Viper grating now rests on the quarterdeck at a longitudinal position of −11.50 m. It previously extended 0.875 m over the edge. The export correction changes the position of its 240 vertices. Nineteen loose items were repositioned around the timber and cabin walls. Breakable cover retains its locations.
 - The grain follows the long axis of the new stock. Existing deck materials use a finer grain layer, recessed fixings and different wear from board to board. Small relief details fade as the view recedes.
 - In PG-Test, run `-solo -dockTest -storesTest` for the cabin walk and triangle checks. Compare the framing, stair and door views. Check `-solo -fleetService` and `-solo -fullWatch -gunCrewTest` for loading room, `-solo -tacticsTest -escortTest` for vaults and `-solo -coverTest` for solid fittings. Inspect the seams on the move. A still image cannot show every possible intersection with moving crew or rigging.
+
+## Hull relief
+
+The director wanted the sides to have the same depth as the deck fittings. Keep the existing livery and openings. The projecting lip and hollow on the heavier wales, staggered plank ends and treenails are interpretations. Check them at water level as well as from the next ship.
+
+- For the packed ships, the Brightwork importer reads the outer corners of each sweep. It uses the sea mesh for naval dimensions because the exhibition hulls round their stations to 50 mm. A missing pair of faces ends a run. The near mesh adds the profiles in the same draw and damage shader as the hull. The distant mesh and hit surfaces retain the original cost and shape.
+- The Jackal and first three patrols have separate FBX parts. The visible copy replaces the outer quads, keeping the imported material slots and the working damage cuts. The original shot colliders stay in place.
+- The raised naval guns keep their round gilt rings. The galliot has two bow guns and a low breastwork. There is no row of side ports to frame there.
+- Use `-solo -dockTest -storesTest` to capture `PG-Test-<ship>-Hull.png` and `PG-Test-<ship>-Ports.png` for each ship. Compare the same tier and lens before and after a change. Check firing arcs, board through the gate and watch the bow and gun lids from a moving ship.

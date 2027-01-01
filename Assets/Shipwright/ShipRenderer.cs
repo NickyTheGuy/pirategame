@@ -12,6 +12,7 @@ namespace PirateGame.Shipwright
         readonly Material hull;
         readonly MaterialPropertyBlock props = new();
         readonly List<Piece> pieces = new();
+        readonly List<Mesh> shaped = new();
         readonly ShipFinish finish = new();
         readonly MeshRenderer[] cannon = Resources.Load<GameObject>("DeckCannon").GetComponentsInChildren<MeshRenderer>();
         static readonly Matrix4x4 Chart = Matrix4x4.Scale(new Vector3(1,1,-1))*Matrix4x4.Rotate(Quaternion.Euler(0,90,0));
@@ -46,12 +47,16 @@ namespace PirateGame.Shipwright
         void Read(string name,bool kit)
         {
             var root=Resources.Load<GameObject>(name).transform;
-            var toChart=Chart*ShipFittings.Align(root);
+            var align=ShipFittings.Align(root);
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
             {
                 var mats=r.sharedMaterials;
-                var p=new Piece { name=r.name, kit=kit, mesh=r.GetComponent<MeshFilter>().sharedMesh,
-                    matrix=toChart*r.localToWorldMatrix, maps=new Texture[mats.Length], colors=new Color[mats.Length] };
+                var frame=align*r.localToWorldMatrix;
+                var filter=r.GetComponent<MeshFilter>();
+                var carved=kit ? null : ClassicPlanking.Shape(filter,mats,frame);
+                if(carved) shaped.Add(carved);
+                var p=new Piece { name=r.name, kit=kit, mesh=carved ? carved : filter.sharedMesh,
+                    matrix=Chart*frame, maps=new Texture[mats.Length], colors=new Color[mats.Length] };
                 for (int i=0;i<mats.Length;i++)
                 {
                     var mat=mats[i];
@@ -172,6 +177,7 @@ namespace PirateGame.Shipwright
         public void Dispose()
         {
             commands.Release();
+            foreach(var mesh in shaped) Release(mesh);
             if(target) { target.Release(); Release(target); }
             Release(hull);
         }

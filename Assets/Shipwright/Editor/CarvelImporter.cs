@@ -11,7 +11,7 @@ namespace PirateGame.Shipwright
 {
     // One shared, seamless material sample and one small deck light map per
     // fitted rig. No extra hull meshes, lights or shadow cameras at sea.
-    [ScriptedImporter(2,"carvel")]
+    [ScriptedImporter(3,"carvel")]
     sealed class CarvelImporter : ScriptedImporter
     {
         const string Root="Assets/Shipwright/Resources/";
@@ -32,7 +32,8 @@ namespace PirateGame.Shipwright
             ctx.DependsOnSourceAsset(list);
             ctx.DependsOnSourceAsset(roster);
             ctx.DependsOnSourceAsset(plans);
-            foreach(string part in new[]{"DeckShadeSource","DeckJoinery","DeckCarving","HullFinish","GreatCabin","CabinLights"})
+            foreach(string part in new[]{"DeckShadeSource","DeckJoinery","DeckCarving","HullFinish","GreatCabin","CabinLights",
+                "PortCarving","HullCourses","Editor/StrakeReader"})
                 ctx.DependsOnSourceAsset("Assets/Shipwright/"+part+".cs");
             var keys=File.ReadAllLines(list);
             var fittings=new DeckShadeSource(File.ReadAllText(roster),File.ReadAllText(plans));
@@ -125,7 +126,8 @@ namespace PirateGame.Shipwright
             using var input=new BinaryReader(raw);
             int count=input.ReadInt32(),indices=input.ReadInt32();
             var moving=Movable(rig,count);
-            input.ReadBytes(16);
+            int far=input.ReadInt32(),size=input.ReadInt32(),layers=input.ReadInt32();
+            float water=input.ReadSingle();
             var geometry=input.ReadBytes(count*20);
             var v=new Vector3[count];
             for(int i=0;i<count;i++)
@@ -136,6 +138,7 @@ namespace PirateGame.Shipwright
             List<int> corners=null;
             if(fittings!=null)
             {
+                ctx.AddObjectToAsset(key,StrakeReader.Read(key,geometry,tri,moving,input,far,size,layers,water));
                 fittings.Carve(key,out pieces,out corners);
                 for(int i=0;i<pieces.Length;i++)
                 {

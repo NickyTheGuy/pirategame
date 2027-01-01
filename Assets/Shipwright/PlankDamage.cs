@@ -50,7 +50,7 @@ namespace PirateGame.Shipwright
             internal readonly List<Break> applied = new();
             internal MeshFilter visible;
             internal MeshCollider solid;
-            internal Mesh original, cut;
+            internal Mesh original, cut, imported;
             internal Matrix4x4 toDeck;
             internal Bounds bounds;
             internal Material[] paint;
@@ -133,10 +133,16 @@ namespace PirateGame.Shipwright
         internal void Add(MeshFilter part, MeshCollider collider)
         {
             var renderer = part.GetComponent<Renderer>();
+            var paint=collider ? null : renderer.sharedMaterials;
+            var source=collider ? collider.sharedMesh : part.sharedMesh;
+            // The visual shell owns the moulded replacement for this voyage.
+            // Shot colliders keep their separate, unmodified imported arrays.
+            var shaped=collider ? null : ClassicPlanking.Shape(part,paint);
+            if(shaped) part.sharedMesh=shaped;
             panels.Add(new Panel {
                 visible = collider ? null : part, solid = collider,
-                original = collider ? collider.sharedMesh : part.sharedMesh,
-                paint = collider ? null : renderer.sharedMaterials,
+                original = shaped ? shaped : source, imported = shaped ? source : null,
+                paint = paint,
                 bounds = renderer.bounds, toDeck = part.transform.localToWorldMatrix,
                 thickness = part.name.EndsWith("oak frames") ? .15f :
                     part.name.EndsWith("wales and gilding") ? .078f :
@@ -264,7 +270,16 @@ namespace PirateGame.Shipwright
         {
             scars?.Close();
             foreach (var panel in panels)
+            {
                 if (panel.cut) Object.Destroy(panel.cut);
+                if (!panel.imported) continue;
+                if (panel.visible)
+                {
+                    panel.visible.sharedMesh=panel.imported;
+                    panel.visible.GetComponent<Renderer>().sharedMaterials=panel.paint;
+                }
+                Object.Destroy(panel.original);
+            }
         }
     }
 }
