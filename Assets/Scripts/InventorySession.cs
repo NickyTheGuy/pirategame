@@ -180,12 +180,21 @@ namespace PirateGame
                 Spyglass.Move(RightHeld,Time.deltaTime,Options.Fov,Bag?.Attire ?? 0,handMotion);
             }
             else Spyglass?.Lower();
-            var tool=available && (InHand is Item.Hammer or Item.Lantern) && !UsingWorkHands ? InHand : Item.Empty;
+            var tool=available && InHand!=Item.Spyglass && !UsingWorkHands ? InHand : Item.Empty;
             if(tool!=Item.Empty) ToolView??=new HeldToolView(eyes,LocalFace);
             ToolView?.Move(tool,Options.Fov,Bag?.Attire ?? 0,handMotion);
+        }
+
+        // Read the bearing after this frame's mouse turn and ship interpolation.
+        // Camera pitch, recoil and waves must not change the reading.
+        void ShowQuickKeys()
+        {
             if(InventoryOpen) return;
-            if(free && !Resuming && !UsingSpyglass && Bag!=null && (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
-                inventoryPanel.Quick(Mathf.RoundToInt(Mathf.Repeat(display.Heading+command.Yaw,360))%360);
+            float bearing=Mathf.Repeat(display.Heading+command.Yaw,360);
+            if(HeldTool==Item.Compass) ToolView.SetBearing(bearing);
+            if(!StationLocked && !InMenu && !Shipyard.IsOpen && !Resuming && !UsingSpyglass && Bag!=null &&
+                (showKeysUntil>Time.unscaledTime || InHand==Item.Compass))
+                inventoryPanel.Quick(Mathf.RoundToInt(bearing)%360);
             else inventoryPanel.Hide();
         }
 

@@ -3,7 +3,7 @@ using UnityEngine.Rendering;
 
 namespace PirateGame
 {
-    // One holder per equipped hand, shared by the two tools. The crew rig
+    // One holder per equipped hand, shared by the tools. The crew rig
     // supplies its own fingers. Only the camera needs a separate sleeve.
     internal sealed class HeldToolView
     {
@@ -14,6 +14,11 @@ namespace PirateGame
         readonly MeshRenderer sleeve;
         readonly MaterialPropertyBlock arm;
         readonly Quaternion mount;
+        readonly Vector3 socket;
+        internal static readonly Vector3 CompassGrip=new(0,-.034f,0);
+        // In the close view the thumb rests on the brass rim, clear of the dial.
+        static readonly Vector3 Rim=new(.056f,-.038f,.005f);
+        internal Transform Needle { get; private set; }
         Quaternion palm;
         int coatStyle=-1;
         Light lamp;
@@ -36,6 +41,7 @@ namespace PirateGame
             eyes=camera;
             fist=FirearmView.Mount("Cutlasses/Grip",grip,paint);
             mount=fist.localRotation;
+            socket=fist.localPosition;
             sleeve=fist.Find("Body").GetComponent<MeshRenderer>();
             arm=new MaterialPropertyBlock();
             var body=grip.GetComponent<MeshRenderer>();
@@ -49,6 +55,19 @@ namespace PirateGame
             if(Kind==kind) return;
             Kind=kind;
             if(kind!=Item.Empty) model.sharedMesh=HandToolMesh.For(kind);
+            bool compass=kind==Item.Compass;
+            if(compass && !Needle)
+            {
+                Needle=new GameObject("North needle").transform;
+                Needle.SetParent(grip,false);
+                Needle.gameObject.layer=grip.gameObject.layer;
+                Needle.gameObject.AddComponent<MeshFilter>().sharedMesh=HandToolMesh.Needle;
+                var pointer=Needle.gameObject.AddComponent<MeshRenderer>();
+                pointer.sharedMaterial=paint;
+                pointer.shadowCastingMode=ShadowCastingMode.Off;
+                pointer.receiveShadows=false;
+            }
+            if(Needle) Needle.gameObject.SetActive(compass);
             bool lantern=kind==Item.Lantern;
             if(lantern && !lamp)
             {
@@ -62,17 +81,30 @@ namespace PirateGame
             if(lamp) lamp.enabled=lantern;
             if(fist)
             {
-                // The thumb follows the handle, across the bail or up the shaft.
-                palm=lantern ? Quaternion.LookRotation(Vector3.left,Vector3.back) : Quaternion.Euler(-90,0,0);
-                fist.localRotation=palm*mount;
+                palm=kind switch {
+                    Item.Compass=>Quaternion.Euler(0,0,-100),
+                    Item.Lantern=>Quaternion.LookRotation(Vector3.left,Vector3.back),
+                    _=>Quaternion.Euler(-90,0,0)
+                };
+                fist.SetLocalPositionAndRotation(socket+(compass ? Rim : Vector3.zero),palm*mount);
             }
             grip.gameObject.SetActive(kind!=Item.Empty);
         }
 
-        internal void Carry(Item kind,Vector3 point,Quaternion turn)
+        // The dial moves with the hand. A clockwise turn of the viewer
+        // moves north counterclockwise on the dial, even at a steep look angle.
+        internal void SetBearing(float degrees) => Needle.localRotation=Quaternion.Euler(0,-degrees,0);
+
+        internal void Carry(Item kind,Vector3 point,Quaternion turn,Vector3 east)
         {
             Select(kind);
             grip.SetPositionAndRotation(point,turn);
+            if(kind==Item.Compass)
+            {
+                // Intersect the tilted face with the north-south vertical plane.
+                // The tip's horizontal projection stays north as either deck rolls.
+                Needle.rotation=Quaternion.LookRotation(Vector3.Cross(east,grip.up),grip.up);
+            }
         }
 
         internal void Move(Item kind,float fov,ulong attire,in HandMotion gait)
@@ -81,6 +113,12 @@ namespace PirateGame
             if(kind==Item.Empty) return;
             Shipwright.JackalRig.DressGrip(paint,attire,ref coatStyle);
             float half=Mathf.Tan(fov*.5f*Mathf.Deg2Rad)*Mathf.Min(1,eyes.aspect/(16f/9));
+            if(kind==Item.Compass)
+            {
+                var position=new Vector3(.130f,-.094f,.055f+.212f/half);
+                grip.SetLocalPositionAndRotation(position+.4f*gait.Offset,Quaternion.Euler(-54,17,0));
+                return;
+            }
             bool lantern=kind==Item.Lantern;
             var point=lantern ? new Vector3(.278f,.032f,.09f+.38f/half) : new Vector3(.225f,-.125f,.09f+.30f/half);
             var angle=lantern ? new Vector3(0,-8,0) : new Vector3(16,-42,7);
@@ -91,7 +129,8 @@ namespace PirateGame
         internal void PoseArm()
         {
             if(Kind==Item.Empty) return;
-            var wrist=grip.TransformPoint(palm*new Vector3(.031f,.068f,-.031f));
+            var hand=Kind==Item.Compass ? Rim : Vector3.zero;
+            var wrist=grip.TransformPoint(hand+palm*new Vector3(.031f,.068f,-.031f));
             var axis=grip.TransformDirection(palm*new Vector3(.18f,.77f,-.61f).normalized);
             var eye=eyes.transform;
             var reach=eye.TransformPoint(.36f,-.34f,.12f)-wrist;

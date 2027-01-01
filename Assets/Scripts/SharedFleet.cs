@@ -314,7 +314,7 @@ namespace PirateGame
                 foreach(var (model,tool) in n.Players)
                 {
                     if(!model.Root.gameObject.activeSelf || !model.Wardrobe) continue;
-                    model.Wardrobe.CarryTool(tool);
+                    model.Wardrobe.CarryTool(tool,Sea.Rotation);
                     model.Wardrobe.Spyglass(tool==Item.Spyglass,false,0);
                 }
                 n.Trim(Sea.Time,frame.Rotation,ship.Speed,local.sqrMagnitude);

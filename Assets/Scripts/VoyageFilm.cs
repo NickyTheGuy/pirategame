@@ -176,6 +176,19 @@ namespace PirateGame
                         Verify(me.Shots==2 && Bag[key].Spent && me.Weapon.Remaining==0,"second shot and cancelled reload");
                         break;
                     }
+                    case "Compass":
+                        yield return MoveTestGear(Inventory.PackStart,0,Item.Compass,Time.realtimeSinceStartup+10);
+                        command.Yaw=270;
+                        pitch=2;
+                        SetWalkFov(65);
+                        Equip(0);
+                        yield return Shoot(360,f=>
+                        {
+                            // Look west, turn through north and finish looking east.
+                            command.Yaw=Mathf.Repeat(270+90*Fade(32,163,f)+90*Fade(197,328,f),360);
+                            Verify(HeldTool==Item.Compass && !GripVisible,"compass held while turning");
+                        });
+                        break;
                     case "Spyglass":
                         command.Yaw=267;
                         pitch=-4;

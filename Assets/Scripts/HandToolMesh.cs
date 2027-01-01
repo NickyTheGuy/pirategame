@@ -4,7 +4,8 @@ using UnityEngine;
 namespace PirateGame
 {
     // Metres from the centre of the grip. Both cameras share the same mesh.
-    internal sealed class HandToolMesh
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Shared immutable geometry, recreated if Unity unloads it.
+    internal sealed partial class HandToolMesh
     {
         const float Clearance=.026f;
         internal static readonly Vector3 Flame=new(0,-.22f-Clearance,0);
@@ -21,6 +22,7 @@ namespace PirateGame
 
         internal static Mesh For(Item kind)
         {
+            if(kind==Item.Compass) return Compass;
             if(kind==Item.Lantern)
             {
                 if(!lantern) lantern=new HandToolMesh().Build(true);
@@ -268,7 +270,12 @@ namespace PirateGame
         {
             if(lamp) Lantern();
             else Hammer();
-            var mesh=new Mesh { name=lamp ? "Brass ship lantern" : "Oak repair hammer" };
+            return FinishMesh(lamp ? "Brass ship lantern" : "Oak repair hammer");
+        }
+
+        Mesh FinishMesh(string name)
+        {
+            var mesh=new Mesh { name=name };
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
             mesh.SetColors(colours);

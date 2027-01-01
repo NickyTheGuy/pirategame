@@ -45,16 +45,18 @@ namespace PirateGame
             public bool Guarding { get=>(pose&2)!=0; set=>pose=(byte)((pose&~2)|(value ? 2 : 0)); }
             public bool Stock { get=>(pose&4)!=0; set=>pose=(byte)((pose&~4)|(value ? 4 : 0)); }
             public int Take { get=>(pose>>3)&3; set=>pose=(byte)((pose&~24)|((value&3)<<3)); }
-            public bool Glass { get=>(pose&32)!=0; set=>pose=(byte)((pose&~32)|(value ? 32 : 0)); }
-            // The high two bits identify what is in the otherwise empty hand.
-            public Item Tool
+            // Three bits encode the visible tool. Keep the previous values for
+            // the lowered and raised spyglass, lantern and hammer.
+            public bool GlassRaised=>(pose>>5)==3;
+            public Item Tool=>(pose>>5) switch {
+                1=>Item.Compass, 2 or 3=>Item.Spyglass, 4=>Item.Lantern, 6=>Item.Hammer, _=>Item.Empty
+            };
+            public void SetTool(Item tool,bool raised)
             {
-                get=>(pose>>6) switch { 1=>Item.Spyglass, 2=>Item.Lantern, 3=>Item.Hammer, _=>Item.Empty };
-                set
-                {
-                    int code=value switch { Item.Spyglass=>1, Item.Lantern=>2, Item.Hammer=>3, _=>0 };
-                    pose=(byte)((pose&63)|(code<<6));
-                }
+                int code=tool switch {
+                    Item.Compass=>1, Item.Spyglass=>raised ? 3 : 2, Item.Lantern=>4, Item.Hammer=>6, _=>0
+                };
+                pose=(byte)((pose&31)|(code<<5));
             }
             public float Remaining, Pitch, Thrust;
         }

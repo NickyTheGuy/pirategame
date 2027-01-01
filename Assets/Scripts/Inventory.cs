@@ -41,7 +41,7 @@ namespace PirateGame
         internal bool Ornament => Kind is >=Item.ReadingSpectacles and <=Item.Farshore;
         internal bool Garment => Kind is Item.Hat or Item.Shirt or Item.Pants or Item.Shoes;
         internal bool Gear => Equippable && Kind!=Item.RumBottle;
-        internal static bool HandTool(Item kind) => kind is Item.Spyglass or Item.Lantern or Item.Hammer;
+        internal static bool HandTool(Item kind) => kind is Item.Spyglass or Item.Lantern or Item.Hammer or Item.Compass;
         internal static bool Drawn(Item kind) => kind==Item.RumBottle || HandTool(kind) || IsWeapon(kind);
         internal bool Equippable => Fit!=Storage.Pack;
         internal const int GoodsLimit=20;

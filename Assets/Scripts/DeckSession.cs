@@ -522,6 +522,7 @@ namespace PirateGame
             if (splinterDrill) StartCoroutine(SplinterTest());
             if (HasFlag("-inventoryTest")) StartCoroutine(InventoryTest());
             if (!solo && view && HasFlag("-heldToolTest")) StartCoroutine(HeldToolTest());
+            if (solo && view && HasFlag("-compassTest")) StartCoroutine(CompassTest());
             if (view && HasFlag("-spyglassTest")) StartCoroutine(solo ? SpyglassTest() : SpyglassCrewTest());
             if (HasFlag("-clothingTest")) StartCoroutine(ClothingTest());
             if (HasFlag("-wardrobeTest")) StartCoroutine(WardrobeTest());
@@ -1264,6 +1265,7 @@ namespace PirateGame
                     command.Move = Vector2.zero;
                     command.Buttons = 0;
                     InventoryInput();
+                    ShowQuickKeys();
                     windward.Fly(Sea);
                     return;
                 }
@@ -1324,6 +1326,7 @@ namespace PirateGame
             }
             if (!eyes) return;
             HelmView();
+            ShowQuickKeys();
             displayHands.Show(Hands,Watch,Battery,Sea.Time,Hull.Lost,this,Melee.Reactions,Melee.Blood);
             float blend = 1 - Mathf.Exp(-24 * Time.deltaTime);
             cameraKick=Quaternion.identity;
