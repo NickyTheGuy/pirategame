@@ -12,6 +12,8 @@ namespace PirateGame
         IEnumerator FleetBoardTest()
         {
             Debug.Log("PG-Test fleet boarding");
+            CheckPrizeProgression();
+            var saved=new SavedManifest[10];
             // Repeat the same hires and dispersion for the long pump trip.
             Hands=new Shipwright.Crew(FleetBoardSeed);
             yield return new WaitForSecondsRealtime(1);
@@ -61,7 +63,9 @@ namespace PirateGame
                 Shipyard.Toggle();
                 Verify(BoardPirate(tier),"switch before boarding T"+tier);
                 Shipyard.Menu.ChangeShip();
-                if(tier>2) Verify(Shelved()==6 && cargo.Items[0].Data.Feet==cargo.Berth(cargo.Items[0].Data.Slot),"cargo transfer");
+                Verify(cargo.Items.Count==0,$"T{tier} fresh hold");
+                // The patrol reset reuses enemy generation numbers.
+                // Only reset after checking the fresh hull's manifest.
                 cargo.Reset();
                 HideCargo();
                 int ship=2*((tier-2)%3);
@@ -350,11 +354,19 @@ namespace PirateGame
                 Verify(ApplyGrapple(LocalId,true),"recall");
                 for(int j=0;j<950 && fight.Active;j++) Simulate(.02f);
                 Verify(!fight.Active && !Range.Brigs[ship].Boarded && Shelved()==6,"release T"+tier);
+                saved[tier]=new SavedManifest(cargo);
                 Debug.Log($"PG-Test T{tier} passed {required/2} paths both ways, captain {paired}, player carry, plank drop, 6 prizes, recall");
                 yield return null;
             }
             Shipyard.Toggle();
-            Verify(BoardPirate(1) && Shelved()==6 && cargo.Shelf==PrizeCargo.Rack,"return to Jackal");
+            Verify(BoardPirate(1) && cargo.Items.Count==0 && cargo.Shelf==PrizeCargo.Rack,"Jackal kept its empty hold");
+            for(int tier=2;tier<=9;tier++)
+            {
+                Shipyard.Toggle();
+                Verify(BoardPirate(tier) && Shelved()==6,$"T{tier} six prizes on return");
+                saved[tier].Check(cargo,tier);
+            }
+            yield return CheckFullPortRack();
             Verify(problems==0,"walking failures "+problems);
             Debug.Log("PG-Test fleet boarding passed");
             Application.Quit();

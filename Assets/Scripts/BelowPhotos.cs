@@ -31,7 +31,7 @@ namespace PirateGame
                         Look("Hammock",new(.33f,-.79f,-7.93f),new(-1.78f,-.76f,-7.16f)); return;
                     case "B3":
                         Look("Below",new(-.78f,-.77f,-8.66f),new(1.75f,-1.04f,-3.18f));
-                        Look("Hammock",new(.64f,-.83f,-2.65f),new(2.76f,-.92f,-.48f)); return;
+                        Look("Hammock",new(1.26f,-.86f,-1.22f),new(2.76f,-.92f,-.48f)); return;
                     case "S1":
                         Look("Below",new(-.16f,1.68f,-3.46f),new(1.28f,.51f,1.0f));
                         Look("Sweeps",new(.34f,1.37f,1.86f),new(1.92f,.65f,2.62f)); return;
@@ -44,7 +44,10 @@ namespace PirateGame
                 {
                     var h=plan.Pirate;
                     float start=tier==2 ? -.81f : tier<6 ? 2.02f : .029f*h.length+3.59f;
-                    Look("Below",new(-.55f,y,start),new(-1.85f,y-.17f,start-5.4f));
+                    if(tier>=6)
+                        Look("Below",new(-1.62f,y,start-.23f),new(-2.38f,y-.17f,start-7.47f));
+                    else
+                        Look("Below",new(.89f,y,start+.31f),new(1.73f,y-.17f,start-4.81f));
                     Look("Racks",h.PortShelf+new Vector3(Mathf.Min(-h.PortShelf.x-.16f,2.65f),1.45f,-1.61f),
                         h.PortShelf+Vector3.up*.91f);
                     for(int i=0;i<h.rooms.Length;i++)

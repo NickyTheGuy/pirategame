@@ -151,7 +151,7 @@ namespace PirateGame.Shipwright
             int start=24+count*20+(full+reduced)*4;
             geometry=Rig.Bind(paint,data,null,background);
             while(!geometry.Ready)yield return null;
-            geometry.Apply(mesh,Root);
+            geometry.Apply(mesh,Root,paint);
             // Transfer the moored ship during its staged preparation. Several
             // berths can enter the view together on a turn while boarding.
             // Keep the buffers readable for subsequent detail changes.

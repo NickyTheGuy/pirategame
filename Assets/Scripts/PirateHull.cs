@@ -32,7 +32,7 @@ namespace PirateGame
             // On the two narrowest hulls the fitted rooms close both
             // sides of the ladder. Keep the receiving rack forward of it.
             2=>new(1.93f,-2.49f,1.52f), 3=>new(1.59f,-2.49f,4.23f),
-            4=>new(1.94f,-2.49f,2.56f), 5=>new(2.26f,-2.49f,2.72f),
+            4=>new(2.06f,-2.49f,2.56f), 5=>new(2.26f,-2.49f,2.72f),
             6=>new(2.72f,-2.49f,-.5f), 7=>new(2.57f,-2.49f,-.46f),
             8=>new(3.14f,-2.49f,3.54f), _=>new(3.86f,-2.49f,4.54f) };
         // Port receiving shelves run fore and aft. One new two-high

@@ -259,6 +259,23 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         colour += reflection*close;
         UNITY_BRANCH if(plan.x>0 && part<.5 && local.y<.88 && !floorboard && !glass && range<108)
             colour=WetWood(colour,_WorldSpaceCameraPos-eye,n,eye,detail,sun.shadowAttenuation);
+        #if defined(BERTH_LIGHTS)
+        // Pick the nearest suspended lamp by deck and beam station. Its
+        // falloff ends before the next cell. Work entirely in rest space,
+        // so pitching a ship cannot slide the pool of light across the sole.
+        UNITY_BRANCH if (_Riders.y>0 && waist<-.10 && range<28 && !strake)
+        {
+            int row=clamp(int((-waist-.105)/2.44),0,2);
+            int station=clamp(int(round((local.z-_Riders.x)*_Riders.y)),0,11);
+            float4 lamp=_BerthLights[12*row+station];
+            float3 delta=lamp.xyz-float3(local.x,waist,local.z);
+            float d2=dot(delta,delta);
+            float zFade=1-smoothstep(.36,.5,abs(delta.z)*_Riders.y);
+            float warm=lamp.w*zFade*(1-smoothstep(18,28,range))/(.77+d2);
+            half incidenceLocal=saturate(dot(relative,delta)*rsqrt(max(.03,d2)));
+            colour+=pigment*half3(1.55,.745,.275)*warm*(.19+1.68*incidenceLocal);
+        }
+        #endif
         // Packed U 6.25 is woven canvas, 6.5 is the illuminated horn
         // of a deck lantern. No additional light or screen colour pass.
         UNITY_BRANCH if (layer<0 && uv.x>6.19 && uv.x<6.6)

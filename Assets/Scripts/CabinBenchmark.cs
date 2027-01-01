@@ -72,6 +72,8 @@ namespace PirateGame
                 yield return Measure("LookingIn",new(1.85f,1.61f,-29.35f),new(.81f,1.35f,-25.28f),52);
                 yield return Measure("LookingOut",new(.28f,1.55f,-23.92f),new(.81f,1.32f,-26.25f),62);
 
+                yield return Measure("Below",new(-.56f,-.91f,5.1f),new(-1.92f,-1.1f,-1.3f),62);
+
                 IEnumerator Measure(string label,Vector3 from,Vector3 at,float fov,bool sea=false)
                 {
                     const double warmSeconds=2, sampleSeconds=7;

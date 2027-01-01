@@ -3,6 +3,8 @@
 CBUFFER_START(UnityPerMaterial)
     float _Distant, _Hoist;
     float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
+    #define BERTH_LIGHTS
+    float4 _Riders, _BerthLights[36];
     float4 _MainCloth, _ForeCloth;
     float4 _MainCuts[4], _ForeCuts[4];
     float4 _Sheets; // hit counts and release times in voyage seconds

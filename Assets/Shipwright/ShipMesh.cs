@@ -14,6 +14,8 @@ namespace PirateGame.Shipwright
         Task packing;
         SubMeshDescriptor close, distant;
         bool pending;
+        Vector4[] glow;
+        Vector4 stations;
         ShipGlass windows;
         MeshRenderer glass;
 
@@ -49,6 +51,11 @@ namespace PirateGame.Shipwright
             carving?.RemoveFalseDoors(data,layout);
             carving?.CutWindows(data,tags,layout);
             windows=carving?.glass;
+            if(plan!=null && plan.Spacing>0)
+            {
+                glow=carving.glow;
+                stations=new Vector4(plan.Station(plan.Pirate==null ? 0 : 1),1/(3*plan.Spacing),0,0);
+            }
             int extra=carving?.indices.Count ?? 0;
             target.SetVertexBufferParams(count+(gate?.Corners ?? 0)+(carving?.vertices.Count ?? 0),
                 new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
@@ -91,13 +98,19 @@ namespace PirateGame.Shipwright
 
         const MeshUpdateFlags Prepared=MeshUpdateFlags.DontValidateIndices|MeshUpdateFlags.DontRecalculateBounds;
 
-        internal void Apply(Mesh mesh,Transform root)
+        internal void Apply(Mesh mesh,Transform root,Material paint)
         {
             packing?.GetAwaiter().GetResult();
             packing=null;
             Mesh.ApplyAndDisposeWritableMeshData(buffers,mesh,Prepared);
             pending=false;
             mesh.bounds=close.bounds;
+            if(glow!=null)
+            {
+                paint.SetVector("_Riders",stations);
+                paint.SetVectorArray("_BerthLights",glow);
+                glow=null;
+            }
             glass=windows?.Fit(root);
         }
 

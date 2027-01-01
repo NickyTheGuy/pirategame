@@ -65,45 +65,8 @@ namespace PirateGame.Shipwright
             else { SweepBenches(plan.Naval); return; }
 
             int seed=tier;
-            foreach(var (a,b) in plan.Hammocks)
-            {
-                Bunk(a,b,seed++);
-                // Side rail for bedding and ditty bags on the fixed outer
-                // ledge. The long rail ties the two end uprights together.
-                var outboard=Sign(a.x)*X;
-                var p=a+.20f*outboard+Y*((plan.Lowest?.y ?? PirateWalk.Hold)-a.y);
-                var q=b+.20f*outboard+Y*((plan.Lowest?.y ?? PirateWalk.Hold)-b.y);
-                var centre=(p+q)*.5f;
-                var axis=(q-p).normalized;
-                float space=(q-p).magnitude*.5f-.22f;
-                p=centre-space*axis; q=centre+space*axis;
-                // Skip the shelf where casks and loose stores use the floor.
-                if(plan.Pirate!=null || Abs(centre.z+3.8f)<3.6f) continue;
-                for(int j=0;j<=2;j++)
-                {
-                    var foot=Vector3.Lerp(p,q,j*.5f);
-                    Beam(foot,foot+.452f*Y,.092f,.10f,Oak,.009f);
-                }
-                for(int j=-1;j<=1;j++)
-                {
-                    var lift=.49f*Y+.119f*j*outboard;
-                    Beam(p+lift-.046f*axis,q+lift+.046f*axis,.116f,.076f,Honey,.01f);
-                }
-                for(int j=-1;j<=1;j+=2)
-                {
-                    var pos=centre+j*.54f*axis+Y*.652f;
-                    var end=pos+.29f*axis;
-                    Round(pos-.29f*axis,end,.121f,.121f,j<0 ? Linen : Sacking,14);
-                    for(int s=-1;s<=1;s+=2)
-                    {
-                        var grip=pos+s*.187f*axis;
-                        Round(grip-.015f*axis,grip+.015f*axis,.126f,.126f,Hemp);
-                    }
-                    Round(end,end+.042f*axis,.099f,.042f,Paper);
-                }
-            }
+            foreach(var (a,b) in plan.Hammocks) Bunk(a,b,seed++);
         }
-        static readonly Color32 Sacking=new(156,138,112,0);
 
         void PirateHold(DeckJoinery plan)
         {
@@ -138,7 +101,7 @@ namespace PirateGame.Shipwright
                 {
                     int side=(lights++&1)==0 ? -1 : 1;
                     float x=Clamp(rail*.41f,1.027f,2.18f);
-                    CageLamp(new(side*x,-.316f,z));
+                    DeckLamp(new(side*x,-.316f,z),i,0);
                 }
             }
             // Attach the eight original side lights to iron hangers.
@@ -151,12 +114,12 @@ namespace PirateGame.Shipwright
                 Round(p,top,.011f,.011f,Iron,6);
                 Round(top-.015f*Y,top+.009f*Y,.044f,.044f,Brass);
             }
-            float t=front-.357f;
-            MessShelf(new(0,-1.53f,t),-Z,-.24f);
+            float t=front-.82f;
+            MessShelf(new(0,-1.53f,t),-Z,-.136f);
             if(tier>=5)
             {
                 float z=back+.355f;
-                MessShelf(new(-1.92f,-1.57f,z),Z,-.24f);
+                MessShelf(new(-1.92f,-1.57f,z),Z,-.136f);
                 for(int sign=-1;sign<=1;sign+=2)
                     HangingLine(new(sign*.41f,-.713f,back+.213f),Z,.73f);
             }
@@ -222,19 +185,19 @@ namespace PirateGame.Shipwright
                     {
                         // Stay clear of the central mast steps and of the
                         // working tackles and muzzle swings along the sides.
-                        float at=Clamp(inner*.42f,1.34f,2.21f);
+                        float at=Clamp(inner*.42f,1.62f,2.21f);
                         if(at>cut+.18f && at<inner-.48f)
-                            CageLamp(new((lit++%2==0 ? 1 : -1)*at,y-.075f,z));
+                            DeckLamp(new((lit++%2==0 ? 1 : -1)*at,y-.075f,z),j,RoundToInt(-above.y/2.44f));
                     }
                 }
                 if(hold)
                 {
                     var ledge=new Vector3(0,lower.y+1.03f,lower.end-.345f);
-                    MessShelf(ledge,-Z,above.y-.161f);
+                    MessShelf(ledge,-Z,above.y-.145f);
                     if(tier>=4)
                     {
                         var aft=new Vector3(-1.13f,ledge.y,lower.start+.347f);
-                        MessShelf(aft,Z,above.y-.161f);
+                        MessShelf(aft,Z,above.y-.145f);
                     }
                 }
             }
@@ -248,7 +211,7 @@ namespace PirateGame.Shipwright
             for(int sign=-1;sign<=1;sign+=2)
             {
                 frames++;
-                var p=new Vector3(sign*h.waist.Rail(z),.741f,z);
+                var p=new Vector3(sign*h.waist.Rail(z)*(1-.02f*.741f),.741f,z);
                 var along=new Vector3(sign*.894f,-.356f,-.444f).normalized;
                 Round(p-.32f*along,p-.145f*along,.073f,.072f,Walnut);
                 for(int i=0;i<6;i++)
@@ -257,6 +220,14 @@ namespace PirateGame.Shipwright
                     Round(grip,grip+.034f*along,.071f,.071f,Hemp);
                 }
                 var seat=new Vector3(sign*1.17f,.457f,z);
+                bool foot=z is -5.23f or -2.8f or -.26f or 1.53f or 3.41f or 5.29f;
+                if(foot)
+                {
+                    var heel=new Vector3(sign*1.26f,0,z);
+                    Round(heel,heel+.056f*Y,.081f,.073f,Iron);
+                    Turn(heel+.056f*Y,.262f,.063f,Oak,Stanchion);
+                    Round(heel+.318f*Y,heel+.363f*Y,.082f,.082f,Brass);
+                }
                 Box(seat-.094f*Y,1.008f,.089f,.179f,Oak,.012f);
                 Beam(seat-.5f*X+.158f*Z,seat+.5f*X+.158f*Z,.036f,.064f,Honey,.006f);
                 for(int k=-1;k<=1;k+=2)

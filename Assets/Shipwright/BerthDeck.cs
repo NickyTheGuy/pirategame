@@ -34,6 +34,15 @@ namespace PirateGame.Shipwright
             }
         }
 
+        // One lookup per group of three beams. Empty bays carry zero
+        // intensity. Each deck has a separate row in the material.
+        internal readonly Vector4[] glow=new Vector4[3*12];
+        void DeckLamp(Vector3 seat,int index,int row)
+        {
+            CageLamp(seat);
+            glow[row*12+index/3]=new Vector4(seat.x,seat.y-.267f,seat.z,1);
+        }
+
         void CageLamp(Vector3 hang)
         {
             lamps++;
@@ -102,10 +111,12 @@ namespace PirateGame.Shipwright
                     if(i==0 || j==0) continue;
                     Tri(k-cuts-2,k-cuts-1,k); Tri(k,k-1,k-cuts-2);
                 }
-                if(i==0) continue;
-                for(int s=-1;s<=1;s+=2)
-                    Round(At((i-1f)/rows,s),At(t,s),.011f,.011f,Hemp,5);
             }
+            // Finish the cloth grid before adding separate bolt ropes.
+            // Otherwise the previous-row indices point into the rope caps.
+            for(int i=1;i<=rows;i++)
+            for(int s=-1;s<=1;s+=2)
+                Round(At((i-1f)/rows,s),At(i/(float)rows,s),.011f,.011f,Hemp,5);
             for(int i=0;i<=6;i++)
             {
                 float v=(i-3)/3f;

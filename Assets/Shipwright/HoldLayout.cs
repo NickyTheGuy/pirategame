@@ -41,7 +41,8 @@ namespace PirateGame.Shipwright
             {
                 int n=RoundToInt((middle-BeamStart)/Spacing);
                 float lo=Station(n-1),hi=Station(n+1);
-                float setback=Pirate!=null ? .95f : .75f;
+                bool byLamp=Tier==8 && middle>10 || Tier==9 && middle< -12;
+                float setback=Pirate==null ? .75f : byLamp ? 1.075f : .95f;
                 for(int sign=-1;sign<=1;sign+=2)
                 {
                     Vector3 Seat(float z)=>new(sign*(LowerSide(z)-setback),y,z);
