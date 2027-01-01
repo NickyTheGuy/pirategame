@@ -110,13 +110,13 @@ namespace PirateGame
             return victim;
         }
 
-        ulong PirateContact(Ocean.Frame sea,Vector3 eye,Vector3 aim,float distance,out Vector3 end,out bool stopped)
+        ulong PirateContact(Ocean.Frame sea,Vector3 eye,Vector3 aim,float distance,out Vector3 end,out PistolSurface surface)
         {
             var stop=Range.TraceFirearm(eye,aim,sea,Battery,distance,openAir:true);
             var shot=new CharacterSweep(eye,aim*distance,(stop.Point-eye).magnitude,.006f);
             CheckCrew(ref shot);
             end=eye+aim*(distance*shot.Fraction);
-            stopped=shot.Found || stop.Surface!=PistolSurface.Air;
+            surface=shot.Found ? PistolSurface.Character : stop.Surface;
             return shot.Found ? shot.Contact(UnityEngine.Pose.identity,sea.Time).Sailor : 0;
         }
 

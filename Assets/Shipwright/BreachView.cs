@@ -21,6 +21,7 @@ namespace PirateGame.Shipwright
             readonly List<Material> materials = new();
             public readonly Material Split, Plank, Shadow, Iron, Water;
             public readonly AudioClip Flow, Hit, Knock, Splash;
+            readonly VoiceTakes mallets, buckets;
 
             public Kit()
             {
@@ -48,6 +49,21 @@ namespace PirateGame.Shipwright
                 Hit = Sound("Hull strike", .68f, 72, 6);
                 Knock = Sound("Mallet", .22f, 172, 24);
                 Splash = Sound("Bucket", .47f, 0, 8);
+                // Each kit belongs to one listener. All holes share the mallet,
+                // including both repair strokes and seating a reinforcing board.
+                mallets = new VoiceTakes("DeckAudio/Mallet", 3, Knock);
+                buckets = new VoiceTakes("DeckAudio/Bucket", 3, Splash);
+            }
+
+            internal AudioClip Strike(AudioSource source, float gain) => Play(source, mallets, gain);
+            internal AudioClip Bail(AudioSource source) => Play(source, buckets, .8f);
+
+            static AudioClip Play(AudioSource source, VoiceTakes takes, float gain)
+            {
+                if (!source.isActiveAndEnabled) return null;
+                var clip = takes.Next();
+                source.PlayOneShot(clip, gain);
+                return clip;
             }
 
             static AudioClip Sound(string name, float seconds, float tone, float decay)
@@ -203,10 +219,10 @@ namespace PirateGame.Shipwright
                 knocks.PlayOneShot(kit.Hit,1);
             }
             chips.InsideStrike(time<struck ? 1 : time-struck,water.Level);
-            if (cut.Boards>seatedBoards && previousHits!=0) knocks.PlayOneShot(kit.Knock,1);
+            if (!paused && cut.Boards>seatedBoards && previousHits!=0) kit.Strike(knocks,1);
             seatedBoards=cut.Boards;
             int next = (int)(progress * 5);
-            if (next > beat) knocks.PlayOneShot(kit.Knock,.75f);
+            if (!paused && next > beat) kit.Strike(knocks,.75f);
             beat = next;
             previousHits = cut.Hits;
             // The board interrupts the stream before the last nail seals

@@ -113,9 +113,9 @@ namespace PirateGame
 
             int flesh=0,blade=0,miss=0;
             deckMix.Heard=clip=>{
-                if(clip=="Strike") flesh++;
-                if(clip=="Parry") blade++;
-                if(clip=="Cut" || clip=="Thrust") miss++;
+                if(clip.StartsWith("Strike")) flesh++;
+                if(clip.StartsWith("ShotBlade") || clip.StartsWith("BladeBlock") || clip.StartsWith("BladeParry")) blade++;
+                if(clip.StartsWith("Cut") || clip.StartsWith("Thrust")) miss++;
             };
             RequestFirearm(FirearmAction.Fire);
             yield return new WaitForSeconds(.19f);

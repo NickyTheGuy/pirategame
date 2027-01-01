@@ -70,6 +70,8 @@ namespace PirateGame.Shipwright
         HullDamage voyage;
         Transform hold,scuppers;
         HoldWater water;
+        internal bool WetBoots(Vector3 feet) => water && !Hull.Lost && Hull.Water>0 &&
+            water.Height(feet)>feet.y;
         PlankDamage planks;
         readonly List<BreachView> breaches = new();
         internal readonly List<Vector3> Aprons = new();
@@ -164,7 +166,7 @@ namespace PirateGame.Shipwright
             }
             bool quiet = deck.InMenu || deck.Shipyard.IsOpen || Hull.Lost;
             if (!quiet) clock += Time.deltaTime;
-            if (Hull.Water < previousWater && !quiet) bucket.PlayOneShot(kit.Splash,.8f);
+            if (Hull.Water < previousWater && !quiet) kit.Bail(bucket);
             previousWater = Hull.Water;
             water.Show(Hull.Water / HullDamage.Capacity,clock,deck.Sea.Rotation,deck.Vessel);
             if (Hull.Leaks > 0) GeometryUtility.CalculateFrustumPlanes(eyes,frustum);

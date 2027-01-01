@@ -122,9 +122,13 @@ namespace PirateGame
                     if(boarding && fight.Bridged && round.Ship==fight.Ship)
                         limit=FriendlyLine(round.Guard,crossing.There(from),crossing.Direction(dir),length);
                     if(limit<.00001f) continue;
-                    var victim=PirateContact(frame,from,dir,limit,out var end,out bool stopped);
-                    if(stopped || limit<length || round.Ball.Remaining<=0)
+                    var victim=PirateContact(frame,from,dir,limit,out var end,out var surface);
+                    if(surface!=PistolSurface.Air || limit<length || round.Ball.Remaining<=0)
                     {
+                        // Only a confirmed stop has a material. Sight checks and
+                        // range expiry are silent. Zero denotes the patrol watch.
+                        if(surface!=PistolSurface.Air)
+                            ReportShot(new Discharge { Impact=true, Point=end, Surface=surface });
                         var source=frame.ToDeck(round.Source);
                         PassBy(source,end,victim);
                         Watch.Hear(source,end,CrewReaction.Sound.SmallArm);

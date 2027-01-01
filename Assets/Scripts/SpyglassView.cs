@@ -26,6 +26,7 @@ namespace PirateGame
         readonly MeshRenderer sleeve;
         readonly MaterialPropertyBlock arm=new();
         float progress, walkFov;
+        internal float Progress => progress;
         internal bool Active => progress>0;
         internal bool AtFullZoom => progress>=1;
         internal bool InFrame => grip.gameObject.activeSelf;

@@ -7,6 +7,8 @@ namespace PirateGame.Gunnery
     internal sealed class CannonAudio
     {
         readonly Dictionary<string,AudioClip> clips=new();
+        // Both beats and every carriage heard by this listener share one draw order.
+        readonly VoiceTakes tamps=new("CannonAudio/Tamp",3);
         internal CannonAudio()
         {
             foreach(var clip in Resources.LoadAll<AudioClip>("CannonAudio"))
@@ -43,14 +45,14 @@ namespace PirateGame.Gunnery
         {
             readonly CannonAudio bank;
             readonly AudioSource report,work;
-            AudioSource strike,skim;
+            AudioSource tamp,strike,skim;
             Vector3 contact,glance;
             internal bool Striking => strike && strike.isPlaying;
             internal bool Skipping => skim && skim.isPlaying;
             int next;
             bool hands;
             internal bool Firing => report.isPlaying;
-            internal bool Working => hands && work.isPlaying;
+            internal bool Working => hands && (work.isPlaying || (tamp && tamp.isPlaying));
 
             internal Gun(CannonAudio bank,Transform bed,Transform carriage)
             {
@@ -72,11 +74,17 @@ namespace PirateGame.Gunnery
                 return source;
             }
 
+            void StopWork()
+            {
+                work.Stop();
+                if(tamp) tamp.Stop();
+                hands=false;
+            }
+
             internal void Begin(float distance,uint shot,int index,bool recent)
             {
                 next=0;
-                hands=false;
-                work.Stop();
+                StopWork();
                 if(!recent || distance>report.maxDistance || !report.isActiveAndEnabled) return;
                 bool far=distance>23;
                 report.clip=bank.clips[far ? "AcrossWater" : "Blast"];
@@ -90,10 +98,9 @@ namespace PirateGame.Gunnery
             internal void Stop()
             {
                 report.Stop();
-                work.Stop();
+                StopWork();
                 if(strike) strike.Stop();
                 if(skim) skim.Stop();
-                hands=false;
                 next=bank.cues.Length;
             }
 
@@ -101,6 +108,7 @@ namespace PirateGame.Gunnery
             {
                 Toggle(report);
                 Toggle(work);
+                Toggle(tamp);
                 Toggle(strike);
                 Toggle(skim);
                 void Toggle(AudioSource source)
@@ -156,26 +164,34 @@ namespace PirateGame.Gunnery
 
             internal void Step(float remaining,float duration,bool staffed,bool crew,float distance)
             {
-                if(hands && !staffed)
-                {
-                    work.Stop();
-                    hands=false;
-                }
+                if(hands && !staffed) StopWork();
                 if(remaining<=0 || next>=bank.cues.Length) return;
                 float t=GunLoading.Clock(remaining,duration);
-                int before=next;
-                while(next<bank.cues.Length && bank.cues[next].At<=t) next++;
-                if(next==before || distance>work.maxDistance || !work.isActiveAndEnabled) return;
-                var cue=bank.cues[next-1];
-                // Skip missed work on late joins, and never replay a cue on
-                // duplicate snapshots. A manual gun holds its sights during run-in.
-                if(t-cue.At>.14f || (cue.Hands && !staffed) || (!crew && cue.Name=="Roll")) return;
-                hands=cue.Hands;
-                work.clip=bank.clips[cue.Name];
-                work.pitch=cue.End>0 ? work.clip.length/
-                    (GunLoading.Elapsed(cue.End,duration)-GunLoading.Elapsed(cue.At,duration)) : cue.Pitch;
-                work.volume=cue.Volume*Mathf.InverseLerp(work.maxDistance,10,distance);
-                work.Play();
+                // The second tamp and withdrawal are 41 ms apart on the pose clock. A single
+                // snapshot can cross both, and the blow must ring under the slide.
+                while(next<bank.cues.Length && bank.cues[next].At<=t)
+                {
+                    var cue=bank.cues[next++];
+                    // Consume stale or inaudible cues without replaying them later.
+                    if(t-cue.At>.14f || (cue.Hands && !staffed) || (!crew && cue.Name=="Roll")) continue;
+                    if(distance>=work.maxDistance || !work.isActiveAndEnabled) continue;
+                    var voice=work;
+                    float gain=cue.Volume;
+                    if(cue.Name=="Tamp")
+                    {
+                        if(!tamp) tamp=Source(work.transform,work.minDistance,work.maxDistance,work.priority);
+                        voice=tamp;
+                        voice.clip=bank.tamps.Next();
+                        // The approved alternates are about 5.7 dB quieter in mono.
+                        if(voice.clip!=bank.clips["Tamp"]) gain*=1.93f;
+                    }
+                    else voice.clip=bank.clips[cue.Name];
+                    hands=cue.Hands;
+                    voice.pitch=cue.End>0 ? voice.clip.length/
+                        (GunLoading.Elapsed(cue.End,duration)-GunLoading.Elapsed(cue.At,duration)) : cue.Pitch;
+                    voice.volume=gain*Mathf.InverseLerp(work.maxDistance,10,distance);
+                    voice.Play();
+                }
             }
         }
     }
