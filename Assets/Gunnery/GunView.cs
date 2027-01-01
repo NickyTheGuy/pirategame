@@ -1269,7 +1269,7 @@ namespace PirateGame.Gunnery
             float travel, yaw;
             // If an order releases the hire, let the carriage finish rolling out.
             if(staffed || state.Owner!=0 || state.Remaining<=0) gun.crewReload=staffed;
-            if(t<GunCycle.Reload && (gun.crewReload || british))
+            if(t<GunLoading.End && (gun.crewReload || british))
             {
                 var pose=new GunLoading(gun.bed.localPosition,state,reload,reach,pirate:!british);
                 yaw=pose.Traverse;

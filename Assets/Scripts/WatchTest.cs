@@ -36,8 +36,8 @@ namespace PirateGame
                 for(int station=0;station<4;station++)
                 for(int tick=140;tick<=398;tick+=2)
                 {
-                    float duration=station%2==0 ? GunCycle.Reload : 6.4f;
-                    state.Remaining=duration*(1-tick*.02f/GunCycle.Reload);
+                    float duration=station%2==0 ? GunCycle.Reload : GunCycle.Reload*.8f;
+                    state.Remaining=duration-GunLoading.Elapsed(tick*.02f,duration);
                     var load=new GunLoading(GunBattery.Pivot(station),state,duration,
                         GunBattery.Reach*ShipFittings.BarrelScale(part).x,pirate:role!=4);
                     var post=GunBattery.Pivot(station);
@@ -208,13 +208,13 @@ namespace PirateGame
             Range.PassShot(near+brig.rotation*Vector3.right*5,near,AuthorityFrame.Time,CrewReaction.Sound.SmallArm);
             Verify(british[2].Reaction.Active && !Range.Watch[4][2].Reaction.Active,
                 "near miss only alerts the close watch");
-            Verify(Battery.ReloadTime==8 && Mathf.Abs(GunLoading.Clock(3.2f,6.4f)-4)<.001f,
-                "powder room reload phase");
-            foreach(float duration in new[]{GunCycle.Reload,6.4f})
+            Verify(Battery.ReloadTime==12 && Mathf.Abs(GunLoading.Elapsed(GunLoading.End,9.6f)-9.6f)<.001f,
+                "standard and powder room reload duration");
+            foreach(float duration in new[]{GunCycle.Reload,9.6f})
             {
                 float Depth(float at)
                 {
-                    var gun=new GunBattery.State { Remaining=duration*(1-at/GunCycle.Reload) };
+                    var gun=new GunBattery.State { Remaining=duration-GunLoading.Elapsed(at,duration) };
                     var load=new GunLoading(GunBattery.Pivot(0),gun,duration,GunBattery.Reach);
                     return load.Rod.x;
                 }
@@ -359,8 +359,8 @@ namespace PirateGame
                 if(hand.Action==TaskAtSea.Gun && hand.Gun>=0)
                 {
                     float left=Enemy.Guns[hand.Gun].Remaining;
-                    float age=GunCycle.Reload-left;
-                    float drawn=GunCycle.Reload-DisplayGun(hand.Gun,true).Remaining;
+                    float age=GunLoading.Clock(left,GunCycle.Reload);
+                    float drawn=GunLoading.Clock(DisplayGun(hand.Gun,true).Remaining,GunCycle.Reload);
                     Verify(Mathf.Abs(drawn-age)<=1f/60,"British rammer display within one frame");
                     if(view && drawn>=GunLoading.Lift && drawn<=GunLoading.SetDown)
                     {

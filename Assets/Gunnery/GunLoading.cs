@@ -8,8 +8,9 @@ namespace PirateGame.Gunnery
     {
         internal const float RodLength=1.12f;
         internal const float Offer=1.47f;
-        // Key times in seconds on the standard gun. Lock the palms before
+        // Key times on the original eight-second animation. Lock the palms before
         // lifting the shaft and keep them in place until it is set down.
+        internal const float End=8f, RunIn=.64f;
         internal const float Lift=3.48f, Align=4.12f, Withdraw=5.421f, Clear=5.845f, SetDown=6.5f;
         internal const float OpenHand=30;
         internal readonly float Time, Traverse, Elevation, Recoil, Grip, Seat, Drive, Across, Step, Shift;
@@ -31,9 +32,18 @@ namespace PirateGame.Gunnery
             return t>=.54f && t<2.92f || t>=5.84f && t<6.04f;
         }
 
-        // Even the powder-room upgrade passes through all poses.
-        internal static float Clock(float remaining,float duration) =>
-            GunCycle.Reload*Mathf.Clamp01(1-remaining/duration);
+        // Keep recoil in real time. Stretch the crew, tools and carriage
+        // together from the start of the roll until the gun is ready.
+        internal static float Clock(float remaining,float duration)
+        {
+            float age=duration-remaining;
+            return age<=RunIn ? Mathf.Max(0,age) :
+                Mathf.Lerp(RunIn,End,Mathf.InverseLerp(RunIn,duration,age));
+        }
+
+        // Convert a pose or sound cue back to seconds since firing.
+        internal static float Elapsed(float poseTime,float duration) =>
+            poseTime<=RunIn ? poseTime : Mathf.Lerp(RunIn,duration,Mathf.InverseLerp(RunIn,End,poseTime));
 
         // The shot starts the trucks rolling immediately. The breeching takes
         // the load, gives a few centimetres and holds until the crew hauls out.
@@ -47,7 +57,7 @@ namespace PirateGame.Gunnery
             // The first heave starts the wheels slowly. Carry the weight of the
             // carriage into the second pull, brake at the port and settle once.
             float outboard=.25f*Ease(6.8f,7.38f)+.63f*Ease(7.08f,7.85f)+.12f*Ease(7.59f,7.89f);
-            return distance*(1-outboard)+.011f*(Ease(7.89f,7.94f)-Ease(7.94f,GunCycle.Reload));
+            return distance*(1-outboard)+.011f*(Ease(7.89f,7.94f)-Ease(7.94f,End));
         }
 
         internal static float SightKick(float age)
@@ -61,7 +71,7 @@ namespace PirateGame.Gunnery
             float Ease(float a,float b) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
             return 1.85f*Ease(0,.067f)-2.18f*Ease(.067f,.206f)
                 +.49f*Ease(.206f,.28f)-.16f*Ease(.28f,.45f)
-                -.42f*(Ease(7.82f,7.9f)-Ease(7.9f,GunCycle.Reload));
+                -.42f*(Ease(7.82f,7.9f)-Ease(7.9f,End));
         }
 
         // The breeching takes up, rings through the eye bolts and dies away.
@@ -145,7 +155,7 @@ namespace PirateGame.Gunnery
             right=mount*Vector3.right;
             Return=Ease(SetDown,6.92f)-Ease(7.78f,8);
             Push=Ease(6.73f,6.94f)-Ease(7.73f,7.91f);
-            Across=Ease(.015f,.43f)-Ease(7.76f,GunCycle.Reload);
+            Across=Ease(.015f,.43f)-Ease(7.76f,End);
             Step=Ease(.46f,1.76f)-Ease(7.77f,8);
             Mount(gun,t,reach,out Traverse,out Elevation,out Recoil);
             var bed=mount*Quaternion.Euler(0,Traverse,0);
@@ -243,8 +253,8 @@ namespace PirateGame.Gunnery
         // This never advances the battery or changes the live gun state.
         internal Pose Footing(Vector3 post,float seconds)
         {
-            var sample=new GunBattery.State { Traverse=azimuth, Elevation=tilt, Remaining=GunCycle.Reload-seconds };
-            var at=new GunLoading(station,sample,GunCycle.Reload,barrel,scale,atBow,Pirate,fleet,Side);
+            var sample=new GunBattery.State { Traverse=azimuth, Elevation=tilt, Remaining=End-seconds };
+            var at=new GunLoading(station,sample,End,barrel,scale,atBow,Pirate,fleet,Side);
             return new Pose(at.Feet(post),Quaternion.Slerp(
                 Quaternion.LookRotation(forward)*Quaternion.Euler(0,azimuth,0),at.Facing,at.Step));
         }

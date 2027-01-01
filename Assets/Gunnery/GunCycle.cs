@@ -15,7 +15,7 @@ namespace PirateGame.Gunnery
     // Shared ballistics for the offline world and the dedicated server. All lengths in metres, angles in degrees.
     public sealed class GunCycle
     {
-        public const float Reload = 8f, Speed = 70, Gravity = 9.81f, Sea = Ocean.Level;
+        public const float Reload = 12f, Speed = 70, Gravity = 9.81f, Sea = Ocean.Level;
         internal const float SwivelSpeed = 60, LongSpeed = 90, CarronadeSpeed = 50;
         public const float MinElevation = -12, MaxElevation = 34; // Topsails at the practice moorings.
         internal const float MaxTraverse = 27, TraverseRate = 22, ElevationRate = 12; // degrees, degrees/s

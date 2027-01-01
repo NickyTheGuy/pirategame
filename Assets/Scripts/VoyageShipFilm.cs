@@ -198,16 +198,18 @@ namespace PirateGame
                     int gun=NearbyGun;
                     Verify(gun>=0,"gun within reach");
                     FilmLook(GunBattery.Pivot(gun));
-                    yield return shoot(718,f=>
+                    const int fireAt=94;
+                    int leaveAt=fireAt+Mathf.CeilToInt(Battery.ReloadTime*60)+59;
+                    yield return shoot(leaveAt+85,f=>
                     {
                         if(f==30) GunCommand(gun,GunBattery.Action.Take);
-                        if(f==94)
+                        if(f==fireAt)
                         {
                             Verify(LocalGun==gun,"gun taken");
                             var state=Battery.Guns[gun];
                             GunCommand(gun,GunBattery.Action.Fire,state.Traverse,state.Elevation);
                         }
-                        if(f==633)
+                        if(f==leaveAt)
                         {
                             Verify(Battery.Guns[gun].Shot==1 && Battery.Guns[gun].Remaining<=0,"shot, reload and return");
                             GunCommand(gun,GunBattery.Action.Leave);
