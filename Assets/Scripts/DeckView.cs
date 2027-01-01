@@ -60,9 +60,9 @@ namespace PirateGame
                 cloth.gameObject.SetActive(fitted);
                 var edging=source.Find(name+" boltrope");
                 if (edging) edging.gameObject.SetActive(fitted);
-                var dye=ShipFittings.Canvas(sail);
+                var dye=ShipFittings.PirateCanvas;
                 if(i==0) mainCloth=dye; else jibCloth=dye;
-                canvas.SetColor("_BaseColor",dye);
+                canvas.SetVector("_BaseColor",dye.linear);
                 cloth.GetComponent<Renderer>().SetPropertyBlock(canvas);
                 if (torn[i]) torn[i].SetPropertyBlock(canvas);
             }
@@ -324,6 +324,7 @@ namespace PirateGame
         Renderer rim;
         readonly Renderer[] intact = new Renderer[2], torn = new Renderer[2], seams = new Renderer[2];
         readonly Transform[] folds = new Transform[2];
+        readonly SailLoad[] loads=new SailLoad[2];
         readonly Transform[] marks = new Transform[6];
         readonly Vector3[] moorings = new Vector3[6];
         Light daylight;
@@ -341,10 +342,7 @@ namespace PirateGame
             {
                 string name = ShipFittings.Sails[i];
                 var cloth = Ship.Find(name);
-                var bounds = cloth.GetComponent<Renderer>().bounds;
-                var fold = new GameObject(name).transform;
-                fold.position = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
-                fold.SetParent(Ship, true);
+                var fold=session.Range.JackalHull.Reef(i).Mount(name,Ship);
                 cloth.SetParent(fold, true);
                 var rope = Ship.Find(name + " boltrope");
                 if (rope) rope.SetParent(fold, true);
@@ -352,7 +350,7 @@ namespace PirateGame
                 intact[i]=cloth.GetComponent<Renderer>();
                 if (rope) seams[i]=rope.GetComponent<Renderer>();
                 var tatters=new GameObject(name+" torn");
-                tatters.transform.SetParent(fold,true);
+                tatters.transform.SetParent(fold,false);
                 tatters.AddComponent<MeshFilter>().sharedMesh=session.Range.JackalHull.Surface(i);
                 torn[i]=tatters.AddComponent<MeshRenderer>();
                 torn[i].sharedMaterial=intact[i].sharedMaterial;
@@ -389,15 +387,16 @@ namespace PirateGame
             else
             {
                 fitted.Rig.Wave(sea.Time,sea.Rotation,state.Speed);
-                fitted.Rig.SetSail(state.Canvas);
+                fitted.Rig.SetSail(state.Canvas,sea.Time,sea.Rotation,state.Speed);
                 fitted.Rig.ShowCuts(session.Hull,fitted.Root,session.Range.JackalHull.Skin);
             }
             dial.Show(piloting, state.Wheel, state.Anchored);
-            foreach (var fold in folds)
-                fold.localScale = new Vector3(1, ShipFittings.Hoist(state.Canvas), 1);
-            for(int i=0;i<2;i++)
+            var wind=Quaternion.Inverse(sea.Rotation)*SeaWind.Current.Velocity-Vector3.forward*state.Speed;
+            for(int i=0;fitted==null && i<2;i++)
             {
                 int hits=session.Range.JackalHull.State(i).Hits;
+                loads[i].Show(session.Range.JackalHull.Reef(i),folds[i],intact[i],torn[i],canvas,
+                    sea.Time,wind,ShipFittings.Hoist(state.Canvas),hits,Quaternion.identity);
                 intact[i].enabled=hits==0;
                 torn[i].enabled=hits>0;
                 if(seams[i]) seams[i].enabled=hits<3;
@@ -529,7 +528,8 @@ namespace PirateGame
             paint = canvas ? new Material(sailcloth) : new Material(basePaint);
             paint.name = name;
             paint.mainTexture = grain;
-            paint.color = grain ? Color.white : imported.color;
+            paint.color = name is "Jackal" or "Jib" ? ShipFittings.PirateCanvas
+                : canvas || grain ? Color.white : imported.color;
             if (name == "Gold" || name == "Brass" || name == "Bronze" || name == "Iron")
             {
                 paint.SetFloat("_Metallic", .32f);

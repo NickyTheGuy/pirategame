@@ -6,6 +6,13 @@ SAMPLER(sampler_DeckShade);
 #include "Assets/Resources/Volley.hlsl"
 #include "Assets/Resources/WetWood.hlsl"
 
+// Preserve the painted marks and weave as tonal differences in one dye.
+half3 CanvasDye(half3 fabric,half3 dye,bool pirate)
+{
+    half tone=dot(fabric,half3(.2126,.7152,.0722));
+    return dye*(pirate ? .67h+.92h*tone : .72h+.28h*tone);
+}
+
 // Light shines through linen. Double cloth along each seam is less
 // translucent. Dissolve stitches smoothly when the spacing is sub-pixel.
 half3 LitCanvas(half3 dye, float3 n, float3 view, Light sun, float2 uv)
@@ -25,7 +32,7 @@ half3 LitCanvas(half3 dye, float3 n, float3 view, Light sun, float2 uv)
     half fold = panels*(.048*sin(roll)+.022*cos(roll*2+.38)+.076*crease);
     half variation = 1+fold+.21*(fibre.g-.5)+.18*(fibre.r-.5);
     half aged = saturate(.73-3.3*corner.y+.82*(fibre.g-.5));
-    dye *= lerp(half3(1,.994,.951),half3(.85,.742,.571),aged);
+    dye *= lerp(half3(1,.994,.951),half3(.89,.868,.825),aged);
     dye *= variation*(1-.24*tuck+.092*cord-.21*stitch);
     half facing = dot(n,sun.direction);
     half back = saturate(-facing);

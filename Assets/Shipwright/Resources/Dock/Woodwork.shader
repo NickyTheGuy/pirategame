@@ -58,8 +58,14 @@ Shader "PirateGame/CarvedFleet"
                 pigment = SRGBToLinear(pigment);
                 #endif
                 half3 grain = SAMPLE_TEXTURE2D_ARRAY(_Cloth,sampler_Cloth,f.uv.xy,max(fmod(f.uv.z+1,64)-1,0)).rgb;
-                pigment *= RigCloth(f.uv.z,f.rest,f.uv.xy).rgb;
                 if (f.uv.z >= 0) pigment *= grain;
+                if(f.uv.z>=63)
+                    pigment=CanvasDye(pigment,RigCloth(f.uv.z,f.rest,f.uv.xy).rgb,true);
+                else if(_Flax.x>0 && f.uv.z+1>=_Flax.x && f.uv.z+1<=_Flax.y)
+                {
+                    pigment=CanvasDye(pigment,1,false);
+                    f.uv.z=63;
+                }
                 UNITY_BRANCH if (_StrikeCount>0 && f.tint.a<.5 && f.uv.z<63 && f.rest.y<_HullPlan.z+8)
                     pigment = StrikeWood(pigment,f.rest,true);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(f.world));

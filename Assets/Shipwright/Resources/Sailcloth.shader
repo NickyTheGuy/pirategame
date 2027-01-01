@@ -12,9 +12,12 @@ Shader "PirateGame/Sailcloth"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "SailMotion.hlsl"
         float4 _CanvasWind;
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
+            float4 _Belly;
+            float _Spread;
         CBUFFER_END
 
         float3 CanvasPoint(float3 vertex, float3 uv)
@@ -26,7 +29,12 @@ Shader "PirateGame/Sailcloth"
             float wave=.083*sin(phase)+.029*sin(phase*2.47+uv.x*13.2);
             float fray=uv.z*sin(phase*3.67+uv.x*17+uv.y*10);
             float3 air=float3(_CanvasWind.z,0,_CanvasWind.w);
-            p+=pull*(.36+_CanvasWind.y)*wave*(.73*air+float3(.15,0,.65));
+            if(_Spread>0)
+            {
+                p+=FillPanel(uv.xy,_Belly,_Spread,_CanvasWind.x*2.56+_Belly.z*4);
+                fray*=_Spread;
+            }
+            else p+=pull*(.36+_CanvasWind.y)*wave*(.73*air+float3(.15,0,.65));
             p+=saturate(3*pull)*fray*(.086*air+float3(.043,-.039,.051));
             return p;
         }
@@ -75,7 +83,8 @@ Shader "PirateGame/Sailcloth"
 
             half4 Frag(Varyings i) : SV_Target
             {
-                half3 pigment = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv.xy).rgb * _BaseColor.rgb;
+                half3 grain = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv.xy).rgb;
+                half3 pigment = CanvasDye(grain,_BaseColor.rgb,_Spread>0);
                 half fibre = sin(451*i.uv.y+6.1*i.uv.x)*sin(682*i.uv.x);
                 pigment *= 1 - half3(.68h,.81h,.90h)*i.uv.z;
                 pigment += half3(.125h,.079h,.025h)*saturate(1.8h*fibre-.17h)*i.uv.z;

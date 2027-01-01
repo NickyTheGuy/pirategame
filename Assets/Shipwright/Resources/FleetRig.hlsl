@@ -1,7 +1,7 @@
 // Kept in one constant buffer for the full ship. The original gunnery and
 // flag simulations supply the transforms. Colour and fabric UVs stay intact.
 CBUFFER_START(UnityPerMaterial)
-    float _Distant, _Hoist;
+    float _Distant;
     float4 _HullPlan; // profile+1, waterline, waist height, signed quarterdeck rise
     float4 _MainCloth, _ForeCloth;
     float4 _MainCuts[4], _ForeCuts[4];
@@ -9,8 +9,12 @@ CBUFFER_START(UnityPerMaterial)
     float _StrikeCount;
     float4 _Streamers[585];
     float4 _Ports[100], _Angles[100], _Trucks[100];
-    float _Foot[16];
+    float4 _Yard[16], _Reef[16], _Fill[16];
+    float4 _Pull[64];
+    float2 _Flax;
 CBUFFER_END
+#include "ReefLines.hlsl"
+#include "SailMotion.hlsl"
 
 // Keep the shape in unreefed coordinates. The same edge is used by the
 // colour and depth passes, the shadow caster and TornCanvas.Clear.
@@ -184,19 +188,21 @@ void TurnedIron(float3 world, int index, inout float3 n, inout half3 colour)
     colour+=half3(.058,.047,.029)*(1-smoothstep(.037,.058,ring))*flank;
 }
 
-float3 CanvasVertex(float3 p, float2 uv, float layer, float foot, float hoist)
+float3 CanvasVertex(float3 p, float3 rest, float2 uv, float layer, int panel, float hoist)
 {
     bool fore=layer>=127;
     float count=fore ? _Sheets.y : _Sheets.x;
-    float3 rest=p;
-    p.y=lerp(foot,p.y,hoist);
+
     float2 inside=saturate(uv*(1-uv)*4);
     float gust=_CanvasWind.x*(1.64+_CanvasWind.y*1.3);
     float phase=gust+.48*p.y+.24*p.z;
     float pull=inside.x*inside.y*hoist*(1-_Distant);
     float breath=.079*sin(phase)+.029*sin(phase*2.47+uv.x*13.2);
     float3 air=TransformWorldToObjectDir(float3(_CanvasWind.z,0,_CanvasWind.w),false);
-    p+=pull*(.36+_CanvasWind.y)*breath*(.65*air+float3(.15,0,.75));
+    if(panel>=0)
+        p+=FillPanel(uv,_Fill[panel],hoist,_CanvasWind.x*2.56+panel*1.7)*(1-_Distant);
+    else
+        p+=pull*(.36+_CanvasWind.y)*breath*(.65*air+float3(.15,0,.75));
     UNITY_BRANCH if(count>0)
     {
         float slack=0;
@@ -233,11 +239,16 @@ float3 RigVertex(float3 p, float4 tag, float2 uv, float layer)
     int part = (int)round(tag.x * 255);
     // Commissioned sails use the fixed rig, the player's yards can reef.
     if(part==148 || (part==0 && layer<63)) return p;
-    UNITY_BRANCH if(layer>=63 && part<200)
+    UNITY_BRANCH if(part>=150 && part<200)
     {
-        float foot=_Foot[clamp(part-150,0,15)];
-        return CanvasVertex(p,uv,layer,foot,part>=150 ? _Hoist : 1);
+        int i=part-150;
+        float4 yard=_Yard[i], reef=_Reef[i];
+        float3 linePoint=reef.xyz+yard.xyz*(yard.w*dot(p-reef.xyz,yard.xyz));
+        float3 gathered=lerp(linePoint,p,reef.w);
+        if(layer<63) return ReefLine(p,tag,gathered,reef.w);
+        return CanvasVertex(gathered,p,uv,layer,i,reef.w);
     }
+    if(layer>=63 && part<150) return CanvasVertex(p,p,uv,layer,-1,1);
     if (part >= 200)
     {
         float2 flagUV = tag.zw * float2(12,4);
@@ -246,11 +257,6 @@ float3 RigVertex(float3 p, float4 tag, float2 uv, float layer)
         float2 f = flagUV-cell;
         return p + lerp(lerp(_Streamers[i],_Streamers[i+1],f.x),
                         lerp(_Streamers[i+13],_Streamers[i+14],f.x),f.y).xyz;
-    }
-    if (part >= 150)
-    {
-        p.y=lerp(_Foot[part-150],p.y,_Hoist);
-        return p;
     }
     float4 pose = _Angles[part-1];
     int group = (int)round(tag.y * 255);

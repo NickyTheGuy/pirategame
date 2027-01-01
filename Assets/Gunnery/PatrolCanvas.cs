@@ -162,7 +162,7 @@ namespace PirateGame.Gunnery
                 triangles.Add(c+Count); triangles.Add(b+Count); triangles.Add(a+Count);
             }
 
-            internal void Cut(PatrolCanvas sail, PatrolBrig.Sail state, Mesh output)
+            internal void Cut(PatrolCanvas sail, PatrolBrig.Sail state, Mesh output, Matrix4x4? toFold=null)
             {
                 int id = sail.panel;
                 triangles.Clear();
@@ -220,6 +220,14 @@ namespace PirateGame.Gunnery
                     if (x == W || y == H || cells[y*W+x] != 2) continue;
                     Face(i, i+1, i+Stride);
                     Face(i+1, i+Stride+1, i+Stride);
+                }
+                if(toFold is Matrix4x4 local)
+                {
+                    for(int i=0;i<positions.Length;i++)
+                    {
+                        positions[i]=local.MultiplyPoint3x4(positions[i]);
+                        normals[i]=local.MultiplyVector(normals[i]);
+                    }
                 }
                 output.Clear();
                 output.vertices = positions;

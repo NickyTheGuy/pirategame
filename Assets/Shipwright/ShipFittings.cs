@@ -11,10 +11,20 @@ namespace PirateGame.Shipwright
         public static readonly string[] Sails = { "Gaff mainsail", "Flying jib" };
         public static Vector3 BarrelScale(Part gun) => gun == Part.Light ? new Vector3(.79f,.78f,.78f)
             : gun == Part.Heavy ? new Vector3(.84f,1.19f,1.19f) : Vector3.one;
-        public static Color Canvas(Part sail) => sail == Part.Storm ? new Color(.49f,.73f,.89f)
-            : sail == Part.Racing ? new Color(1,.67f,.32f) : Color.white;
+        // The weave and light still read on black linen, including in shade.
+        internal static readonly Color PirateCanvas = new Color32(38,40,45,255);
 
-        internal static float Hoist(float canvas) => Mathf.Lerp(.055f, 1, canvas);
+        // Ease the first and last few centimetres of the haul. This is a
+        // function of the actual canvas, so a reversed order retraces it.
+        internal static float Hoist(float canvas)
+        {
+            const float end=.09f;
+            float t=Mathf.Clamp01(canvas);
+            float edge=Mathf.Min(t,1-t);
+            if(edge>=end) return t;
+            float pull=edge*edge*(2*end-edge)/(end*end);
+            return t<.5f ? pull : 1-pull;
+        }
 
         internal static Transform Jackal()
         {
@@ -45,7 +55,7 @@ namespace PirateGame.Shipwright
                 if (name.StartsWith(Sails[i],StringComparison.Ordinal))
                 {
                     var sail=plan[(Berth)i];
-                    if (name==Sails[i]) tint=Canvas(sail);
+                    if (name==Sails[i]) tint=PirateCanvas;
                     return sail!=Part.Empty;
                 }
             for (int i=0;i<4;i++)
