@@ -90,7 +90,7 @@ namespace PirateGame
             }
             Verify(view.DisplayCount==18 && view.DisplayCrew==total,"display crew");
             Debug.Log("PG-Test peaceful watch "+total);
-            foreach(int i in new[]{0,1,6,7,12,13,16,17})
+            for(int i=0;i<18;i++)
             {
                 var berth=PatrolRange.Displays[i];
                 float side=Mathf.Sign(berth.at.x);
@@ -99,6 +99,8 @@ namespace PirateGame
                 aligned=false;
                 yield return new WaitForSeconds(.36f);
                 Verify(!Range.Engaged,"peaceful berth "+i);
+                yield return new WaitForEndOfFrame();
+                Verify(view.CheckWaterline(i),"dry naval hull "+i);
                 if(i==7 || i==17)
                 {
                     var at=new Vector3(berth.at.x,0,berth.at.y);
@@ -122,6 +124,8 @@ namespace PirateGame
                     foreach(var hand in Hands.Roster) if(hand.Specialty==Specialties[i])have++;
                     Verify(have==Complement[tier-1,i],"crew guide "+tier+" "+Specialties[i]);
                 }
+                yield return new WaitForEndOfFrame();
+                Verify(view.CheckWaterline(),"dry pirate hull "+tier);
                 if(tier==1)continue;
                 var model=view.FittedModel;
                 var rig=model.Rig;

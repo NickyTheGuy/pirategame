@@ -31,10 +31,10 @@ float4 HullContact(float3 surfaceWS, bool liftOnly, out float3 comb)
         float y = dot(HullData(record+1),p);
         float width=PlankingAt(ship.x,z,y);
         float gap = x-width;
-        if (gap<0 && !liftOnly) return float4(-1,0,0,0);
+        if (!liftOnly && InsidePlanking(x,width)) return float4(-1,0,0,0);
         if (gap>3.8 || gap<-.7) continue;
 
-        // The dry mask is inset 42 mm. Measure the wet edge outwards
+        // The contact profile is inset 42 mm. Measure the wet edge outwards
         // from the boards. At a raked stem or transom the nearest board
         // may be one or two stations back, even over an empty section.
         // Only lighting and foam wrap the ends. Never extend the cutout.

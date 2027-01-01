@@ -91,6 +91,9 @@ half4 ThroughWater(Lens lens) : SV_Target
     float2 uv=lens.uv;
     half4 scene=SAMPLE_TEXTURE2D_X_LOD(_AirScene,sampler_PointClamp,uv,0);
     UNITY_BRANCH if(cover< -edge) return scene;
+    // The eye can be outside a gunport while the near plane crosses the
+    // dry interior. Use the same inverse hull pose as the ocean and spray.
+    UNITY_BRANCH if(BelowDeck(TransformObjectToWorld(p))) return scene;
 
     float depth=SAMPLE_TEXTURE2D_X_LOD(_AirDepth,sampler_PointClamp,uv,0).r;
     float range=length(lens.ray)/_ProjectionParams.y;

@@ -144,7 +144,10 @@ namespace PirateGame
                 float beam=Mathf.Abs(Vector4.Dot(data[record],p));
                 if(Mathf.Abs(station)>hull.y*.5f+2 || beam>hull.z*.5f+4) continue;
                 float y=Vector4.Dot(data[record+1],p);
-                if(y>=-14 && beam<Section((int)hull.x).Width(station,y)) return true;
+                if(y< -14) continue;
+                float width=Section((int)hull.x).Width(station,y);
+                // Same 12 mm overlap as InsidePlanking in HullContact.hlsl.
+                if(width>0 && beam<width+.030f) return true;
             }
             return false;
         }

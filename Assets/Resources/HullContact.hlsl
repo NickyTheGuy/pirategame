@@ -27,6 +27,15 @@ float PlankingAt(float slice,float z,float y)
     return SAMPLE_TEXTURE2D_ARRAY_LOD(_Planking,sampler_Planking,uv,slice,0).r;
 }
 
+// The contact profile sits 42 mm inside the outer face. Keep just 12 mm
+// of that overlap for the ocean, spray and lens so the moving surface
+// ends within the boards. Zero width is empty sea, including below the keel.
+// Match FleetWater.Sheltered.
+bool InsidePlanking(float beam,float width)
+{
+    return width>0 && beam<width+.030;
+}
+
 // A near miss can throw water across the weather deck. Discard the portion
 // below that deck inside any intact ship, including one beside the shooter.
 bool BelowDeck(float3 world)
@@ -44,7 +53,7 @@ bool BelowDeck(float3 world)
         float z=dot(HullData(record+2),p);
         float x=abs(dot(HullData(record),p));
         if(abs(z)>.5*ship.y+2 || x>.5*ship.z+4) continue;
-        if(x<PlankingAt(ship.x,z,y)) return true;
+        if(InsidePlanking(x,PlankingAt(ship.x,z,y))) return true;
     }
     return false;
 }
