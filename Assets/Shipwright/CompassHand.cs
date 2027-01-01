@@ -10,14 +10,13 @@ namespace PirateGame.Shipwright
         static Mesh compassPalm;
         internal static Mesh CompassPalm => compassPalm ? compassPalm : compassPalm=BakePalm();
 
-        // Curling the thumb across a wide case pinches the pad below it.
-        // Restore its volume in wrist space on both the camera and crew meshes.
+        // Round the base of the extended thumb in wrist space for both views.
         static Vector3[] CompassPad(Vector3[] points,Matrix4x4 wristBind)
         {
             const float mm=100000*PirateModel.BodyScale;
-            var centre=new Vector3(10,21,36);
+            var centre=new Vector3(10,18,33);
             var radiusInverse=new Vector3(1f/26,1f/28,1f/32);
-            var lift=wristBind.inverse.MultiplyVector(new Vector3(6,-5,10)/mm);
+            var lift=wristBind.inverse.MultiplyVector(new Vector3(2,-8,4)/mm);
             var delta=new Vector3[points.Length];
             for(int i=0;i<points.Length;i++)
             {

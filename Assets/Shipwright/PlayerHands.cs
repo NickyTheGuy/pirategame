@@ -113,13 +113,13 @@ namespace PirateGame.Shipwright
             new(-33,1,5),new(-18,-2,3),new(-18,-3,10));
 
         // Palm up beneath the dial. Fingers curl over the far and left edges
-        // in order from index to little finger. The thumb opposes them on the right.
+        // in order from index to little finger. The thumb follows the brass sidewall.
         internal static readonly HandShape Compass=new(new(67,-31,-45),new(-88,0,48),new(48,0,88),
             new(-31,6,28),new(-5,25,-1),new(9,16,-12),
             new(-40,7,22),new(-3,26,-1),new(15,18,-8),
             new(-38,11,14),new(-4,25,0),new(13,16,-2),
             new(-32,14,7),new(-2,21,1),new(10,15,4),
-            new(15,39,4),new(-5,13,14),new(-13,0,16));
+            new(1,17,39),new(-10,-1,16),new(-15,0,13));
 
         internal static readonly HandShape Spoke=new(new(69,-8,-78),new(-30,0,95),Vector3.up,
             new(-28,0,32),new(-24,1,-5),new(-17,0,-12),
@@ -317,11 +317,11 @@ namespace PirateGame.Shipwright
         {
             if(hold.shape==HandShape.Compass)
             {
-                // Oppose the thumb from the side of the palm, clear of the cuff.
+                // Set the thumb beside the case so its tip stays below the top rim.
                 var thumb=bones[12];
                 thumbRest??=thumb.localPosition;
                 var wrist=thumb.parent;
-                thumb.position=wrist.position+wrist.rotation*new Vector3(-.001f,.028f,.026f);
+                thumb.position=wrist.position+wrist.rotation*new Vector3(.015f,.015f,.025f);
             }
 
             // An unsampled legacy watch pose can retain the digit rotations.
