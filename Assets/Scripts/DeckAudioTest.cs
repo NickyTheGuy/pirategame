@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using PirateGame.Gunnery;
 using PirateGame.Shipwright;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace PirateGame
 {
@@ -18,6 +20,142 @@ namespace PirateGame
                 preferWatch=navy;
             }
             internal bool Chatting => chatter && chatter.isPlaying;
+
+            static void CheckBlend(Ambience bed)
+            {
+                var a=bed.previous;
+                var b=bed.current;
+                Verify(a && b && a.isPlaying && b.isPlaying && a.clip!=b.clip && b.volume>0 &&
+                    a.outputAudioMixerGroup==VoyageMix.World && b.outputAudioMixerGroup==VoyageMix.World,
+                    "two different ambient takes crossfade on World");
+            }
+
+            internal IEnumerator CheckNavigation()
+            {
+                var events=new List<string>();
+                Heard=events.Add;
+                int Count(string key) => events.FindAll(x=>x.StartsWith(key,System.StringComparison.Ordinal)).Count;
+                var map=d.windward;
+                Verify(map && rigWind.current && rigWind.current.isPlaying && !breakers.current,"wind only offshore");
+                var kb=Application.isBatchMode ? InputSystem.AddDevice<Keyboard>() : Keyboard.current;
+                InputSystem.QueueStateEvent(kb,new KeyboardState(Key.M));
+                yield return new WaitForSeconds(1.2f);
+                Verify(map.ChartVisible && chartOut && Count("ChartOpen")==1 && Count("ChartFold")==0,"hold chart");
+                InputSystem.QueueStateEvent(kb,new KeyboardState());
+                yield return new WaitForSeconds(.25f);
+                Verify(!map.ChartVisible && Count("ChartFold")==1,"fold chart once");
+                if(Application.isBatchMode) InputSystem.RemoveDevice(kb);
+                d.Equip(0);
+                d.testSight=true;
+                yield return new WaitForSeconds(.35f);
+                d.testSight=false;
+                yield return new WaitForSeconds(.45f);
+                Verify(Count("GlassRaise")==1 && Count("GlassLower")==1 && Count("GlassStop")==0,"partial raise");
+                d.testSight=true;
+                yield return new WaitForSeconds(1.18f);
+                Verify(d.Spyglass.AtFullZoom && Count("GlassStop")==1,"one click at full zoom");
+                d.testSight=false;
+                yield return new WaitForSeconds(.31f);
+                d.testSight=true;
+                yield return new WaitForSeconds(.7f);
+                Verify(Count("GlassRaise")==3 && Count("GlassLower")==2 && Count("GlassStop")==2,"reverse twice");
+                d.testSight=false;
+                d.Equip(1);
+                yield return new WaitForSeconds(.12f);
+                Verify(!glass.isPlaying && !raising && lift==0 && Count("GlassLower")==2,"stow on swap");
+                Debug.Log("PG-Test chart, spyglass hold, reversal, full stop and interruption passed");
+
+                // Follow the normal heading from the opening anchorage. Advance
+                // past the empty kilometre, leaving contact to the solo simulation.
+                var start=d.sailing.Ship;
+                var route=start;
+                route.Position=Vector2.up*810;
+                route.Heading=0;
+                route.Canvas=1;
+                route.Setting=3;
+                route.Speed=Sailing.FullSpeed;
+                route.Anchored=false;
+                d.sailing.Ship=route;
+                yield return new WaitForSeconds(2);
+                Verify(breakers.current && breakers.current.isPlaying && breakers.level>0 &&
+                    Vector3.Dot(pan,Vector3.forward)>.25f,"surf on the approach");
+                float outer=breakers.level;
+                for(int i=0;i<4;i++)
+                {
+                    foreach(var bed in new[]{rigWind,breakers})
+                        bed.current.time=bed.current.clip.length-1.42f;
+                    yield return new WaitForSeconds(.23f);
+                    CheckBlend(rigWind);
+                    CheckBlend(breakers);
+                }
+                d.InMenu=true;
+                yield return new WaitForSeconds(.17f);
+                Verify(!rigWind.current.isPlaying && !breakers.current.isPlaying &&
+                    !breakers.previous.isPlaying && !rigWind.previous.isPlaying,"pause both sides of blends");
+                d.InMenu=false;
+                yield return new WaitForSeconds(.24f);
+                Verify(rigWind.current.isPlaying && breakers.current.isPlaying,"resume wind and surf");
+                for(int i=0;i<140 && !grounded;i++) yield return new WaitForSeconds(.25f);
+                Verify(grounded && Count("KeelGrind")==1 && breakers.level>outer,"stronger surf then one grounding");
+                var point=d.sailing.Ship.Position;
+                yield return new WaitForSeconds(2.7f);
+                Verify(Count("KeelGrind")==1 && (point-d.sailing.Ship.Position).magnitude<1,"no repeated grounding");
+                Verify(Count("BowSlap")>0,"moving bow met a crest");
+                d.sailing.Ship=start;
+                yield return new WaitForSeconds(2.4f);
+                Verify(!grounded && !breakers.current.isPlaying && !breakers.previous.isPlaying,"clear after retreat");
+                route.Position=point;
+                d.sailing.Ship=route;
+                yield return new WaitForSeconds(.8f);
+                Verify(Count("KeelGrind")==2,"fresh approach can ground again");
+                d.sailing.Ship=start;
+                Heard=null;
+                Debug.Log($"PG-Test coastal direction, rotating crossfades, pause, {Count("BowSlap")} waves and two groundings passed");
+                yield return new WaitForSeconds(2.45f);
+                // Fresh choices for a labelled, complete first round.
+                yield return new DeckMix(d).RecordNavigation();
+            }
+
+            IEnumerator RecordNavigation()
+            {
+                var end=new WaitForEndOfFrame();
+                var set=new HashSet<AudioClip>();
+                Time.captureFramerate=30;
+                using var mix=new CannonPlaytest.Mix("PG-Test-Navigation");
+                VoyageMix.Level("Master",100);
+                VoyageMix.Level("World",100);
+                VoyageMix.Level("Crew",0);
+                AudioListener.volume=1;
+                int frame=0;
+                foreach(NavigationCue cue in System.Enum.GetValues(typeof(NavigationCue)))
+                {
+                    CheckShuffle("DeckAudio/"+cue,3);
+                    AudioClip last=null;
+                    for(int n=0;n<6;n++)
+                    {
+                        if(n%3==0) set.Clear();
+                        Verify(!NavigationAt(cue,Ear+Vector3.right*100,.2f,16,2),"out of range");
+                        var v=NavigationAt(cue,Ear,.23f,16,2,true);
+                        Verify(v && v.outputAudioMixerGroup==VoyageMix.World && v.clip!=last &&
+                            v.clip.name.StartsWith(cue.ToString(),System.StringComparison.Ordinal) &&
+                            set.Add(v.clip),"unique navigation take "+cue+" "+n);
+                        last=v.clip;
+                        if(n>=3) { v.Stop(); continue; }
+                        Debug.Log($"PG-Test navigation {frame} {v.clip.name}");
+                        int frames=Mathf.CeilToInt((v.clip.length+(n==2 ? .57f : .22f))*30);
+                        bool bed=cue==NavigationCue.RigWind || cue==NavigationCue.ShoreBreak;
+                        for(int j=0;j<frames;j++)
+                        {
+                            if(bed) v.volume=.23f*Mathf.Clamp01(Mathf.Min(j/4f,(v.clip.length*30-j)/6));
+                            yield return end;
+                            mix.Render();
+                            frame++;
+                        }
+                    }
+                }
+                AudioListener.volume=0;
+                Debug.Log("PG-Test 9 navigation rotations, skipped events and 27 listener takes passed");
+            }
 
             internal void CheckRig()
             {
@@ -168,6 +306,13 @@ namespace PirateGame
         IEnumerator CheckDeckSounds()
         {
             helmTest=true;
+            if(HasFlag("-navigationCheck"))
+            {
+                yield return new WaitForSeconds(.5f);
+                yield return deckMix.CheckNavigation();
+                Application.Quit(0);
+                yield break;
+            }
             if(HasFlag("-impactCheck"))
             {
                 yield return new WaitForSeconds(.5f);

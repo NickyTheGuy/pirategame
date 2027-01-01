@@ -116,3 +116,21 @@ The first take uses the clip root. Takes two and three add 2 and 3. The existing
 Run the normal deck audio test to check repair interruption, a wet step and a full grapple. For a controlled recording add `-impactCheck` to `-solo -deckAudioTest -classicPatrol -mooredDrill -deckSounds` and run in an empty test directory. This automated check uses the Unity listener at 30 frames per second, the World bus at full gain and quiet crew. It records a full round per effect to a PG-Test-Impacts float file, verifies the next round and exits. It does not save mixer preferences. Use an ordinary voyage to judge relative levels, direction and distance.
 
 Codex edited 21 original OpenAI Sound sessions for Pirate Game. Each had three separate performances. Processing included trims, fades, filtering, level and pitch changes and layering details from those same sessions. The reviewed 48 kHz stereo WAVs are tracked in Git LFS. Project and applicable OpenAI terms apply. No outside samples, private continuation files or separate redistribution licence are included.
+
+## Navigation and handling
+
+The director approved all 27 navigation previews for the local sound playtest. Each listener cycles through all three takes before reusing one, including during long spells of wind and shore surf. A new shuffle excludes the last take from the first draw. All nine groups use World. This continues the earlier battle, boarding and repair mix.
+
+| Review IDs | Where to listen | DeckAudio clip roots |
+| --- | --- | --- |
+| KG, WN, BW, SH | Keel contact, wind through the rigging, bow spray and island surf | KeelGrind, RigWind, BowSlap, ShoreBreak |
+| GU, GX, GL | Raise a spyglass, reach full zoom, lower it | GlassRaise, GlassStop, GlassLower |
+| CO, CF | Open and fold the solo chart | ChartOpen, ChartFold |
+
+Choose **1** on foot and hold right click. Release before the lens locks, raise again and wait for the brass click. Change tools halfway through the next lift. Hold **M** on a solo voyage. The chart stays quiet until release. Walk downstairs to judge how much wind carries into the hold.
+
+At the wheel use **E** and tap **W** three times. On the original solo heading the ship approaches San Telmo. Listen for a bow slap on rising water, surf in the direction of land and a single scrape if the keel touches. The ship must clear the shoal before another scrape. The 320 m surf range, wind levels, minimum 3.8 s between bow hits and 1.6 s crossfades are first listening choices. Grounding and surf follow the solo map. No sailing, collision or network rules changed.
+
+Run the existing deck audio drill with `-solo -deckAudioTest -navigationCheck -classicPatrol -mooredDrill -deckSounds` from an empty test directory. The graphical player exercises chart input, spyglass reversal and interruption, wind and surf crossfades, pause, an island approach, grounding, withdrawal and a second contact. It then records one full round at a common comparison gain to a PG-Test-Navigation float file and checks the following shuffle. Use an ordinary voyage to judge the balance.
+
+Codex edited 13 original OpenAI Sound sessions for Pirate Game. Edits included trims, filtering, layering, timing, pitch, level and loop crossfades. The approved stereo 48 kHz WAVs use Git LFS. Project and applicable OpenAI terms apply. No outside samples, separate redistribution licence or private continuation data are included.

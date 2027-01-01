@@ -25,6 +25,7 @@ namespace PirateGame
         readonly Mesh instrument;
         readonly MeshFilter[] parts;
         float progress, walkFov;
+        internal float Progress => progress;
         internal bool Active => progress>0;
         internal bool AtFullZoom => progress>=1;
         internal bool InFrame => grip.gameObject.activeSelf;

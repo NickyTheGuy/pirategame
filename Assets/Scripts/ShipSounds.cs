@@ -34,6 +34,7 @@ namespace PirateGame
 
             void ResetShip()
             {
+                ResetNavigation();
                 if(wash) wash.Stop();
                 if(water) water.Stop();
                 if(sail) sail.Stop();
@@ -52,6 +53,7 @@ namespace PirateGame
 
             void PauseShip(bool stop)
             {
+                PauseNavigation(stop);
                 if(!wash) return;
                 if(stop) { wash.Pause(); water.Pause(); sail.Pause(); drums.Pause(); }
                 else { wash.UnPause(); water.UnPause(); sail.UnPause(); drums.UnPause(); }
@@ -141,6 +143,7 @@ namespace PirateGame
                 float blend=1-Mathf.Exp(-3*Time.deltaTime);
                 bool fighting=d.fight.Active && !d.fight.Finished && !d.Hull.Lost;
                 BoardingBeat(fighting);
+                Navigation(open,fighting,away);
                 Seabirds(open);
                 // Close laps give way to the faster wash under sail.
                 float sea=(.24f+.76f*open)*(fighting ? .55f : 1);
