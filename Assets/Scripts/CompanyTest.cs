@@ -36,6 +36,55 @@ namespace PirateGame
             Hull.Strike(74201,HullDamage.Zone(x,3),x,3,12,.79f,.06f,3,1,0,0);
         }
 
+        // Seed a single identifiable receipt on the first T2, then fill
+        // all 22 rack berths and both overflow reservations on the T9.
+        // Run the real pickup and set-down path on the server.
+        void StageCompanyCargo()
+        {
+            int count=PirateTier==9 ? 24 : 1;
+            Verify(cargo.Items.Count==0,"company fresh hold T"+PirateTier);
+            for(int i=0;i<count;i++)
+            {
+                if(i%6==0) cargo.Board(i/6,92000+PirateTier);
+                var box=cargo.Items[i];
+                Verify(cargo.Take(box,owner),"company reserve berth "+i);
+                if(i==23) cargo.Drop(box,cargo.Berth(i),27,true);
+                else cargo.Stow(box);
+            }
+            cargo.Release();
+            if(PirateTier==9)
+            {
+                // Only a captain in the aisle receives the private contents.
+                var captain=crew[owner];
+                captain.Pose.Feet=cargo.PortShelf+Vector3.right*1.1f;
+                captain.Walk=new PirateWalk(Vessel,captain.Pose.Feet.y,Outfit);
+            }
+        }
+
+        void CheckCompanyCargo(int earlierId)
+        {
+            Verify(receivedShelves && cargo.Items.Count==24,"company full T9 cargo snapshot");
+            var ids=new System.Collections.Generic.HashSet<int>();
+            for(int i=0;i<24;i++)
+            {
+                var box=cargo.Items.Find(b=>b.Data.Slot==i);
+                var place=i<22 ? Stowage.Rack : i==22 ? Stowage.Deck : Stowage.Loose;
+                var kind=(Freight)Mathf.Min(i%6,4);
+                Verify(box!=null && box.Home && box.Data.Id!=earlierId && ids.Add(box.Data.Id) &&
+                    box.Data.Place==place && box.Data.Feet==cargo.Berth(i) && box.Data.Kind==kind &&
+                    box.Data.Source==i%6 && (i!=23 || box.Data.Yaw==27),"company T9 prize "+i);
+                if(i>=22)
+                {
+                    Verify(box.Empty,"company unshelved contents stay private");
+                    continue;
+                }
+                var expected=TradeGoods.Load(kind,i/6,92009,i%6);
+                for(int j=0;j<expected.Capacity;j++)
+                    Verify(box.Contents[j].Equals(expected[j]),$"company T9 prize {i} contents {j}");
+            }
+            Debug.Log("PG-Test company received 22 prize inventories, one deck and one loose case");
+        }
+
         IEnumerator CompanyTrial()
         {
             helmTest=true;
@@ -113,6 +162,7 @@ namespace PirateGame
 
             if(first)
             {
+                Parcel.State firstPrize=default;
                 foreach(int tier in companyTest ? new[]{2,3,4,5,6,7,8,9,2} : new[]{2})
                 {
                     if(view)
@@ -132,6 +182,24 @@ namespace PirateGame
                         !crew.ContainsKey(LocalId) || tier==9 && Hands.Roster.Count<38)) yield return null;
                     Verify(CrewReady && PirateTier==tier && Watch.Poses.Length==Vessel.hires &&
                         Battery.Guns.Length==Vessel.guns && (tier!=9 || Hands.Roster.Count==38),"fleet T"+tier);
+                    if(companyTest && (tier==2 || tier==9))
+                    {
+                        int count=tier==9 ? 24 : 1;
+                        while(Time.realtimeSinceStartup<until && (cargo.Items.Count!=count ||
+                            tier==9 && !receivedShelves)) yield return null;
+                        if(tier==9) CheckCompanyCargo(firstPrize.Id);
+                        else
+                        {
+                            Verify(cargo.Items.Count==1 && cargo.Items[0].Data.Place==Stowage.Rack &&
+                                cargo.Items[0].Data.Feet==cargo.Berth(0),"company T2 cargo");
+                            if(firstPrize.Id==0) firstPrize=cargo.Items[0].Data;
+                            else
+                            {
+                                Verify(cargo.Items[0].Data.Equals(firstPrize),"company original T2 prize restored");
+                                Debug.Log("PG-Test company T2 prize restored after T9");
+                            }
+                        }
+                    }
                     Debug.Log("PG-Test equipped T"+tier);
                 }
             }

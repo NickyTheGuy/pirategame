@@ -12,11 +12,15 @@ Start a regular voyage and [board a British ship](boarding.md), or run the Windo
 
 After the victory cheer, hired hands fetch the same crates and chests. You can join them or do every trip yourself. They leave room for cargo already in transit. Flooding takes priority. If someone drops cargo along the route, a player can finish that trip.
 
-Each hire reserves the nearest free rack slot and checks again on arrival. They can set a crate down from beside the rack, even if you’re standing where they planned to stop. Loaded hires pass the mast on the starboard side and leave by the port side. On the stairs they can switch lanes to pass you.
+Hires use the six starboard places first, then the extra port rack. A slot is reserved at pickup. They can set a crate down from beside the rack, even if you’re standing where they planned to stop. Loaded hires pass the mast on the starboard side and leave by the port side. On the stairs they can switch lanes to pass you.
 
 If you block the way down, hires turn back and leave their loads on the upper deck. If the way back is blocked too, or an urgent order interrupts the trip, the crate goes straight to the deck unless the hire can already reach a shelf. Look forward of the guns first, then aft of the mast if both deck spaces were taken. Pick up a crate with **E** or free another shelf to let the crew try again. A hire blocked on the enemy side of the crossing can leave the crate on that ship’s upper deck. Bring it over before recall to keep it.
 
 The starter rack holds six pieces. Hires put up to two more forward of the guns on the upper deck and leave any excess behind. Deck pieces stay sealed. Bring one down and aim at a racked piece to exchange them with **E**. The displaced piece goes into your hands. The rack is independent of the sea chest and workshop refits.
+
+On larger pirate ships, the new rack faces the centre aisle from port. Each tier adds a column of two, giving Widow’s Crown room for 22 racked prizes. Stand beside the rack you want to use. Look at an occupied berth on that same side to exchange when it is full. The two temporary deck spots remain available after the racks fill.
+
+**Ship changes during a voyage** leave the boarding crates on the ship you just left. Select it again to recover them, including loose parcels on deck, their exact positions and any remaining contents. Your sea chest and personal pack still follow you. A new voyage starts with empty prize racks.
 
 The captain who ordered boarding can press **G** once after victory to recall the crew. Hires already home stay aboard. Hires going to collect more cargo turn around, and carriers bring their current load back. You can still put down or stow what you have. New pickups on the enemy ship and plank stop. Loose cargo left there stays behind.
 
@@ -86,11 +90,13 @@ blender -b -t 6 --factory-startup --python-exit-code 1 -P Tools/GoodsModels.py
 
 The director chose two planks for an empty crate and one for a small chest, with overflow from the pack going to the sea chest. The first pass keeps the container intact if there is no room for the full yield.
 
-The director chose physical trips, automatic help from hired hands, a dedicated starter rack, two overflow spots and retention at the Jackal’s rail. The trial uses one of each crate and two small chests per ship, six rack berths and five spaces per container. The director chose rendered icons, a larger 3D view, the goods above, separate musket and pistol ammo, quantities that vary by ship and take-only transfers. Cocoa outranks tobacco, then sugar, in [game data](../Assets/Shipwright/TradeGoods.cs) only. The quantity ranges and larger loads on bigger ships are initial tuning. Prices, selling and firing costs remain open. Stow planks and linen from naval stores or planks from salvage in the Jackal’s sea chest for [repairs](red-jackal.md#damage-control).
+The director chose physical trips, automatic help from hired hands, a dedicated starter rack, two overflow spots and retention at the Jackal’s rail. The trial uses one of each crate and two small chests per ship, six berths on each enemy rack and five spaces per container. The director chose rendered icons, a larger 3D view, the goods above, separate musket and pistol ammo, quantities that vary by ship and take-only transfers. Cocoa outranks tobacco, then sugar, in [game data](../Assets/Shipwright/TradeGoods.cs) only. The quantity ranges and larger loads on bigger ships are initial tuning. Prices, selling and firing costs remain open. Stow planks and linen from naval stores or planks from salvage in the Jackal’s sea chest for [repairs](red-jackal.md#damage-control).
 
 After the first inspection, the director requested mixed cuts and rough stones, more definition in the tobacco and finer detail on the sugar. Each gem model now groups three cuts with three rough crystals of the same kind. The stack number gives the actual quantity. The tobacco has raised veins and curled leaf edges. Sugar keeps the original sack, cane and scoop silhouette.
 
 ## Checks
+
+- Run `-solo -fleetBoard` to check every rack and upper-deck position, withdrawals, full racks, exchange, crew delivery to port, and saved prizes on return. On a local server and two clients run `-companyTest` for the full flagship manifest and the T2 return trip.
 
 - Run `-solo -deliveryTest -spacingTest` for two loaded hires recalled from either side, a captain in the rack aisle, blocked stairs, interrupted deliveries and a full deck. With `-deliveryTest` on a private server and two connected clients, the captain recalls both carriers while the other player stands at the rack. Both clients should report `Network delivery checks passed`.
 - Run `-solo -salvageTest` for both wood yields, split and full inventories, repeated requests, deck pickup, player intervention and the walk down to the rack.

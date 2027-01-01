@@ -68,6 +68,43 @@ namespace PirateGame.Shipwright
             foreach(var (a,b) in plan.Hammocks) Bunk(a,b,seed++);
         }
 
+        // Inner planking between the frames. Carry the face around the
+        // turn of the bilge. The first return closes the gap to the sole.
+        void HoldLining(PirateHull h,float back,float front)
+        {
+            const int rows=9, points=rows*3+2;
+            int sections=CeilToInt((front-back)/.35f);
+            for(int s=-1;s<=1;s+=2)
+            for(int i=0;i<=sections;i++)
+            {
+                float z=Lerp(back,front,i/(float)sections),rail=h.HalfWidth(z);
+                int first=vertices.Count;
+                Point(new Vector3(s*(rail-.729f),PirateWalk.Hold-.004f,z),Walnut,0x4200);
+                void Edge(float t,float groove,Color32 c)
+                {
+                    float x=rail-Lerp(.595f,.178f,t)+.074f*4*t*(1-t)+groove;
+                    Point(new Vector3(s*x,Lerp(PirateWalk.Hold,-.242f,t),z),c,0x4200);
+                }
+                for(int row=0;row<rows;row++)
+                {
+                    Color32 wood=row==0 || row==7 ? Walnut :
+                        ((row+tier)%3) switch {
+                            0=>new(151,91,58,0), 1=>new(130,72,46,0), _=>new(141,82,51,0) };
+                    Edge(row/(float)rows,.012f,Pitch);
+                    Edge((row+.036f)/rows,0,wood);
+                    Edge((row+.964f)/rows,0,wood);
+                }
+                Edge(1,.012f,Pitch);
+                if(i==0) continue;
+                for(int j=1;j<points;j++)
+                {
+                    int k=first+j;
+                    Tri(k-points-1,k-points,k);
+                    Tri(k,k-1,k-points-1);
+                }
+            }
+        }
+
         void PirateHold(DeckJoinery plan)
         {
             var h=plan.Pirate;
@@ -75,6 +112,7 @@ namespace PirateGame.Shipwright
             float front=.355f*h.length;
             float hatch=tier==2 ? -4.788f : tier<6 ? -1.435f : .029f*h.length;
             float foot=hatch+(tier<6 ? 3.28f : 3.328f);
+            HoldLining(h,back+.12f,front-.12f);
             foreach(float z in h.masts)
                 if(z>back && z<front) MastBands(z,PirateWalk.Hold,.037f*h.beam,.032f*h.beam);
             int lights=0;

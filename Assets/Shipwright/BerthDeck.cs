@@ -124,13 +124,36 @@ namespace PirateGame.Shipwright
                 Round(right,At(1,v),.0075f,.006f,Hemp,5);
             }
             if(furled) return;
-            // A rolled blanket with a pair of woven stripes follows the
-            // cradle instead of balancing on the raised edges of the cloth.
-            float bed=(seed&1)==0 ? .26f : .74f;
-            var start=At(bed,0)+.092f*Y-.155f*side;
-            Round(start,start+.31f*side,.071f,.074f,Paper);
-            foreach(float d in new[]{.035f,.248f})
-                Round(start+d*side,start+(d+.023f)*side,.076f,.076f,edging);
+            // A folded blanket follows the exact grid and diagonal of the
+            // canvas below. A straight bedroll pokes through its curved sides.
+            int head=(seed&1)==0 ? 4 : rows-9;
+            int first=vertices.Count;
+            for(int i=0;i<=5;i++)
+            for(int j=0;j<=10;j++)
+            {
+                float t=(head+i)/(float)rows, v=2f*(j+2)/cuts-1;
+                var basePoint=At(t,v);
+                float loft=.022f+.042f*Mathf.Sin(i*Mathf.PI/5)*(1-v*v);
+                var dye=i==1 || i==4 ? edging : Paper;
+                int k=vertices.Count;
+                Point(basePoint+loft*Y,dye,0x4640);
+                if(i==0 || j==0) continue;
+                Tri(k-12,k-11,k); Tri(k,k-1,k-12);
+            }
+            void Fold(int offset,int stride,int count)
+            {
+                int foot=vertices.Count;
+                for(int i=0;i<=count;i++)
+                {
+                    int k=offset+i*stride;
+                    Point(At((head+k/11)/(float)rows,2f*(k%11+2)/cuts-1),Paper,0x4640);
+                    if(i==0) continue;
+                    Tri(foot+i-1,foot+i,first+k);
+                    Tri(first+k,first+k-stride,foot+i-1);
+                }
+            }
+            Fold(0,1,10); Fold(55,1,10);
+            Fold(0,11,5); Fold(10,11,5);
         }
     }
 }
