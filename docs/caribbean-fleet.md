@@ -21,11 +21,11 @@ The first three seconds of a loss still use the original descent. After that, ta
 
 ### Where the wave meets the boards
 
-The director chose ripples and wet reflections at rest and broken foam under way. The water samples the nearest planking at the current wave height. At the bow and stern it also looks a little farther inboard, so the colour and froth can wrap around the last section. The dry mask, hull motion and trailing wake are unchanged.
+The director chose ripples and wet reflections at rest and broken foam under way. The water samples the nearest planking at the current wave height. At the bow and stern it also looks a little farther inboard, so the colour and froth can wrap around the last section. The dry interior and two trailing arms remain. The ship responds to the new [swell pattern](living-ocean.md#moving-swells) using the existing weight and damping rules.
 
-A thin sheet runs up the boards and drains away. Both sides use the same drifting ripple pattern and local wake height, including when another ship crosses the wake. Nearby dock exhibits keep a wet line too. The timber effect approximates contact using 64 samples per side. A steep breaking crest can get ahead of the stain. This is cosmetic and never admits water to the hold.
+A thin sheet runs up the boards and drains away. Both sides use the same drifting ripple pattern and local wake height, including when another ship crosses the wake. Nearby dock exhibits keep a wet line too. On hardware with the wake solver, the sea and wet timber read the same displaced triangles on the current frame. Only the dark drying mark needs a history. It uses 32 samples per side, which also supply an approximate waterline on devices without compute support. The cosmetic film never admits water to the hold.
 
-Use `-solo -helmTest -classicPatrol` with `-waterlineFilm` and set `PG_TEST_FFMPEG` to a local FFmpeg executable. The existing helm drill records 14 seconds from rest to full sail as `PG-Test.mp4` and six 1920 × 1080 stills under `Builds`. Check the line below the guns and along the bow. Run the same helm drill separately with `-wakeSpeeds -waterFrames -uncapped` to measure the broadside and wake without the encoder.
+Use `-solo -helmTest -classicPatrol -mooredDrill` with `-waterlineFilm` and set `PG_TEST_FFMPEG` to a local FFmpeg executable. The existing helm drill records 14 seconds from rest to full sail as `PG-Test.mp4` and six 1920 × 1080 stills under `Builds`. Check the line below the guns and along the bow. Run the same helm drill separately with `-wakeSpeeds -waterFrames` to measure the broadside and wake without the encoder. Leave out `-mooredDrill` to check a live patrol. A shot through the sails can take the ship below the full-speed threshold during the long turn.
 
 ## Asset and damage rules
 
