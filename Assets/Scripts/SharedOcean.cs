@@ -207,6 +207,7 @@ namespace PirateGame
                 dest.Respawn(id,p);
                 p.Health=health;
                 dest.Announce(++revision);
+                if(companyTest && dest.crew.Count==2 && !HasFlag("-silverReload")) dest.StageSilverBreach(2);
                 invitations.Remove(id);
             }
 

@@ -333,6 +333,7 @@ namespace PirateGame
         void ReceiveBag(ulong sender,FastBufferReader reader)
         {
             if(solo || sender!=NetworkManager.ServerClientId) return;
+            int previousBag=remoteBag?.Revision ?? -1, previousChest=receivedChest ? Chest.Revision : -1;
             reader.ReadValueSafe(out byte reply);
             reader.ReadValueSafe(out receivedChest);
             reader.ReadValueSafe(out remoteSilver);
@@ -351,7 +352,11 @@ namespace PirateGame
             }
             if(InHand==Item.Empty) Equipped=-1;
             if(ChestOpen && !receivedChest) CloseInventory();
-            inventoryPanel?.Reconcile(reply==2);
+            // A ship can sink while a sailor is dragging an item. A balance-only
+            // notification must not cancel that drag or change the selected cargo.
+            if(reply==0 && previousBag==remoteBag.Revision && previousChest==(receivedChest ? Chest.Revision : -1))
+                inventoryPanel?.Refresh();
+            else inventoryPanel?.Reconcile(reply==2);
         }
     }
 }

@@ -39,6 +39,12 @@ namespace PirateGame
             {
                 int pay=Purse.VictoryPay(tier);
                 Verify(pay>Purse.VictoryPay(tier-1),"rising reward T"+tier);
+                foreach(int code in new[]{tier,10+tier})
+                {
+                    var target=PatrolBrig.Fresh();
+                    target.Commission(PatrolRange.Berth(code),code);
+                    Verify(Purse.VictoryPay(target.ShipTier)==pay,"pay by commission in both navies");
+                }
                 for(int players=1;players<=16;players++)
                 {
                     int sum=0;
@@ -97,7 +103,7 @@ namespace PirateGame
                 yield return SilverPictures(900,540);
             }
             int balance=Silver;
-            Verify(!TrySpendSilver(LocalId,balance+1) && !TryCreditSilver(LocalId,-2) && Silver==balance &&
+            Verify(!TrySpendSilver(LocalId+1,1) && !TrySpendSilver(LocalId,balance+1) && !TryCreditSilver(LocalId,-2) && Silver==balance &&
                 TryCreditSilver(LocalId,5) && TrySpendSilver(LocalId,12) && Silver==balance-7 &&
                 Bag.Revision==revision,"authority payments, purse only");
             Debug.Log("PG-Test silver passed");
@@ -115,6 +121,11 @@ namespace PirateGame
             eyes.targetTexture=null;
             yield return RefitPlaytest.Capture(target,"PG-Test-Deck-"+width);
             Verify(OpenInventory(false),"open inventory after victory");
+            yield return null;
+            // Refresh the camera behind the open menu so no earlier HUD pixels remain.
+            eyes.targetTexture=target;
+            eyes.Render();
+            eyes.targetTexture=null;
             yield return RefitPlaytest.Capture(target,"PG-Test-Pack-"+width);
             CloseInventory();
             inventorySettings.targetTexture=null;

@@ -77,6 +77,7 @@ namespace PirateGame
                 }
                 if(escapeTest || lateTest || fallTestMorale)
                 {
+                    foreach(var id in crew.Keys) Verify(TryCreditSilver(id,17),"previous earnings");
                     cargo.Items.Add(new Parcel(Inventory.Parcel(new Stack(Item.Coins,5),new Stack(Item.PistolAmmo,10),
                         new Stack(Item.Linen,3),new Stack(Item.Hat))) {
                         Data=new Parcel.State { Id=300,Origin=-1,Place=Stowage.Rack,Slot=0,Feet=cargo.Berth(0) }
@@ -182,7 +183,7 @@ namespace PirateGame
                 if(defeat && !fight.Active && (!solo || trialStep==7) && !crew[1].Health.Dead && Bag[Inventory.PackStart+1].Empty)
                 {
                     Verify(retreat,"retreat before cast-off");
-                    Verify(Silver==0,"no silver after a lost boarding");
+                    Verify(Silver==17,"a lost boarding neither pays nor forfeits earlier silver");
                     Debug.Log("PG-Test morale retreat passed");
                     Application.Quit();
                     yield break;

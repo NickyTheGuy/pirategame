@@ -56,21 +56,27 @@ namespace PirateGame
             };
         }
 
+        void SilverChanged()
+        {
+            savePurses?.Invoke();
+            if(solo && InventoryOpen) inventoryPanel?.Refresh();
+        }
+
         // Future merchants call these on the authority with a validated price.
         // Clients have no request to set their own balance or supply an amount.
         internal bool TrySpendSilver(ulong id,int price)
         {
-            if(!solo && !network.IsServer || !crew.TryGetValue(id,out var sailor) ||
+            if((!solo && !network.IsServer) || !crew.TryGetValue(id,out var sailor) ||
                 !sailor.Purse.TrySpend(price)) return false;
-            savePurses?.Invoke();
+            SilverChanged();
             return true;
         }
 
         internal bool TryCreditSilver(ulong id,int amount)
         {
-            if(!solo && !network.IsServer || !crew.TryGetValue(id,out var sailor) ||
+            if((!solo && !network.IsServer) || !crew.TryGetValue(id,out var sailor) ||
                 !sailor.Purse.Credit(amount)) return false;
-            savePurses?.Invoke();
+            SilverChanged();
             return true;
         }
 
@@ -82,7 +88,7 @@ namespace PirateGame
             players.Sort();
             for(int i=0;i<players.Count;i++)
                 crew[players[i]].Purse.Credit(Purse.Share(reward,players.Count,i));
-            savePurses?.Invoke();
+            SilverChanged();
         }
     }
 }
