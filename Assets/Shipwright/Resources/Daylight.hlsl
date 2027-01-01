@@ -94,6 +94,16 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         half facing = saturate(dot(view,n));
         half edge = 1-facing;
         half rim = edge*edge*edge;
+        // The fitted mesh includes the ribs, stanchions and furniture.
+        // Only the outward face of the shell can carry an exterior tide mark.
+        bool shell=false;
+        UNITY_BRANCH if (plan.x>0 && waist<.88 && !floorboard && part<.5 && range<108 &&
+            dot(relative.xz,local.xz)>0 && relative.x*sign(local.x)>-.06)
+        {
+            float beam=PlankingAt(plan.x-1,local.z,waist);
+            float gap=abs(local.x)-beam;
+            shell=beam>0 && gap>=-.10 && gap<.37;
+        }
         half spec = 0, wet = 0;
         half close = 1-smoothstep(36,96,range);
         bool gilt = layer<0 && pigment.r>.56h && pigment.g>.245h && pigment.b<pigment.g*.67h;
@@ -136,7 +146,7 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
                     // Salt abrasion and sun-bleached streaks stop at the
                     // water stain. Moss and dark tar follow the draft.
                     half height = local.y-plan.y+.25*rough+.08*pore;
-                    half tide = plan.x>0 ? 1-smoothstep(.03,.61,height) : 0;
+                    half tide = shell ? 1-smoothstep(.03,.61,height) : 0;
                     half scar = smoothstep(.222,.37,-rough-.36*pore);
                     half paint = saturate(5*abs(dry.b-dry.r)+.19);
                     half3 bare = half3(.405,.236,.124);
@@ -157,6 +167,7 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         half3 ambient = lerp(half3(.147,.146,.155),half3(.365,.476,.614),skyward);
         // Reflected turquoise washes the shaded sides below the gunports.
         half bounce = (1-smoothstep(.18,3.1,local.y-plan.y))*(1-saturate(n.y));
+        if (!shell) bounce *= lerp(1,smoothstep(-.5,.5,waist),close);
         ambient += half3(.009,.109,.104)*bounce;
         half incidence = saturate(dot(n,sun.direction));
         half3 direct = sun.color*(.538*incidence*sun.shadowAttenuation);
@@ -173,7 +184,7 @@ half3 FleetDaylight(half3 pigment, float layer, float2 uv, float3 local,
         }
         reflection += sun.color*(glint*spec)*(metal ? mirror : half3(1,.93,.79));
         colour += reflection*close;
-        UNITY_BRANCH if(plan.x>0 && part<.5 && waist<.88 && !floorboard && range<108)
+        UNITY_BRANCH if(shell)
             colour=WetWood(colour,_WorldSpaceCameraPos-eye,n,eye,detail,sun.shadowAttenuation);
         if (part>=200) colour += .31*pigment*sun.color*saturate(dot(-n,sun.direction));
     }
