@@ -405,9 +405,9 @@ Shader "PirateGame/Seascape"
                 float3 capillary=0;
                 UNITY_BRANCH if(contact>.001 && pixel<.074)
                 {
-                    capillary=SeaSimplex((driftOrigin+.059*wavelet.x+.013*chop.yz)*6.3,0x1825df49u)
+                    capillary=ContactRipple(p,t)
                         *(1-smoothstep(.018,.074,pixel));
-                    textureSlope+=contact*(.022+.017*comb.z)*capillary.yz;
+                    textureSlope+=contact*(.038+.018*comb.z)*capillary.yz;
                 }
                 float2 slope = input.swell.xy + clamp(tilt,-.55,.55) + textureSlope;
                 // Recover the sloping faces of the pushed-up sheet in sea
@@ -608,11 +608,11 @@ Shader "PirateGame/Seascape"
                 float surge=saturate(.77*comb.z+.61*hull.w+.30*disturbed);
                 float beads=smoothstep(.02,.46,.82*capillary.x+.56*speck+.51*chop.x+.28*eddy);
                 float lip=contact*contact;
-                float lather=lip*surge*(.15+.70*beads+.38*threads);
+                float lather=lip*(.13*beads+surge*(.16+.68*beads+.38*threads));
                 white=lerp(white,white*(.73+.22*beads),lip);
                 white+=saturate(lather)*(1-white);
-                sea *= 1-.32*hull.z-.14*lip;
-                sea+=lip*float3(.16,.35,.37)*(.13+.48*beads)*(.51+.49*shadow)*(.58+.42*face);
+                sea *= 1-.29*hull.z-.23*lip;
+                sea+=lip*float3(.16,.35,.37)*(.13+.68*beads)*(.51+.49*shadow)*(.58+.42*face);
                 float pigment = saturate(.67*hull.x + caps + wake*(.12+.84*smoothstep(.02,.76,wake)));
                 float3 upwelling=lerp(float3(.019,.53,.49),float3(.011,.32,.34),bay);
                 sea = lerp(sea,upwelling,pigment*(.57-.19*bay)*(1-.65*contact));

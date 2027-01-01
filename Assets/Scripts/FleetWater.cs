@@ -142,8 +142,13 @@ namespace PirateGame
             return false;
         }
 
-        internal void Publish()
+        internal void Publish(Ocean.Frame frame)
         {
+            // Use the same moving patch for the last film on the wood and
+            // the first open water, including when a wave crosses a wake.
+            Shader.SetGlobalMatrix("_PlankToSea",Matrix4x4.TRS(frame.Origin,frame.Rotation,Vector3.one));
+            Shader.SetGlobalTexture("_PlankWash",sea.GetTexture("_Wash"));
+            Shader.SetGlobalVector("_PlankPatch",sea.GetVector("_Patch"));
             if (!table || table.height!=data.Length/Size)
             {
                 if (table) UnityEngine.Object.Destroy(table);
@@ -165,6 +170,7 @@ namespace PirateGame
                 Shader.SetGlobalVector("_HullCells",Vector4.zero);
                 Shader.SetGlobalTexture("_HullGrid",null);
                 Shader.SetGlobalTexture("_Planking",null);
+                Shader.SetGlobalTexture("_PlankWash",null);
             }
             UnityEngine.Object.Destroy(table);
         }

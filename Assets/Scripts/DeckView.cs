@@ -458,7 +458,7 @@ namespace PirateGame
             }
             wreckage.Draw(sea,this,simulate && session.ShowingDeck);
             session.ShowCompany(fleetWater,simulate ? waves : null,viewer);
-            fleetWater.Publish();
+            fleetWater.Publish(sea);
         }
 
         void CreateSloop()

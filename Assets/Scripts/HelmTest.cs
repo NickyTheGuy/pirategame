@@ -294,7 +294,7 @@ namespace PirateGame
                 try
                 {
                     float u=Mathf.SmoothStep(0,1,(frame-245)/490f);
-                    var from=Vector3.Lerp(new Vector3(6.2f,1.38f,-4.9f),new Vector3(7.6f,.93f,11.9f),u);
+                    var from=Vector3.Lerp(new Vector3(6.2f,1.38f,-4.9f),new Vector3(7.6f,2.26f,11.9f),u);
                     var target=Vector3.Lerp(new Vector3(2.62f,-1.22f,-.55f),new Vector3(1.45f,-1.02f,5.4f),u);
                     eye.SetPositionAndRotation(from,Quaternion.LookRotation(target-from));
                     eyes.fieldOfView=52;
