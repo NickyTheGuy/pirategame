@@ -134,3 +134,9 @@ At the wheel use **E** and tap **W** three times. On the original solo heading t
 Run the existing deck audio drill with `-solo -deckAudioTest -navigationCheck -classicPatrol -mooredDrill -deckSounds` from an empty test directory. The graphical player exercises chart input, spyglass reversal and interruption, wind and surf crossfades, pause, an island approach, grounding, withdrawal and a second contact. It then records one full round at a common comparison gain to a PG-Test-Navigation float file and checks the following shuffle. Use an ordinary voyage to judge the balance.
 
 Codex edited 13 original OpenAI Sound sessions for Pirate Game. Edits included trims, filtering, layering, timing, pitch, level and loop crossfades. The approved stereo 48 kHz WAVs use Git LFS. Project and applicable OpenAI terms apply. No outside samples, separate redistribution licence or private continuation data are included.
+
+## PG-Test · Upper deck footsteps
+
+The four dry deck steps now share one shuffle for each listener across players, crew and defenders. You hear all four before the next round. The shuffle protects the last two across rounds. Distance, pause and busy sources skip a request without advancing it. Stride and pitch still follow each sailor. The hold, gangway and wet layer keep their own sounds.
+
+Listen while a group runs past during boarding. The existing `-deckAudioTest` drill now checks the shared sequence as it plays, including the boundary between rounds. Use `-deckSounds` to see the order and distances in the log.

@@ -26,6 +26,8 @@ namespace PirateGame
             readonly DeckSession d;
             readonly Dictionary<string,AudioClip> clips=new();
             readonly AudioSource[] voices=new AudioSource[24];
+            // Share the audible sequence across sailors, even on the same frame.
+            readonly VoiceTakes deckSteps=new("DeckAudio/Step",4);
             StepTrack[] hands=new StepTrack[Crew.Capacity];
             StepTrack[] guards;
             BoardingDeck deck,previous;
@@ -147,11 +149,9 @@ namespace PirateGame
                 bool plank=!guard && deck.Fight.Bridged && !deck.Home(feet) && across<deck.Far(deck.PathAt(feet)).x*deck.Fight.Side;
                 bool below=(!guard && deck.Away(feet) && !plank ? deck.There(feet).y : feet.y)<-.8f;
                 if(guard) feet=deck.Here(feet);
-                string step=plank ? "Plank" : below ? "Hollow" : (track.Count%4) switch
-                {
-                    0=>"Step",1=>"Step2",2=>"Step3",_=>"Step4"
-                };
-                Play(step,feet,local ? .124f : .078f,pitch,local,12);
+                float gain=local ? .124f : .078f;
+                if(plank || below) Play(plank ? "Plank" : "Hollow",feet,gain,pitch,local,12);
+                else Play(clip:null,feet,gain,pitch,local,12,vocal:false,choices:deckSteps);
                 if(below && !guard && !plank && !deck.Away(feet) && d.damage.WetBoots(feet))
                     EffectAt(Effect.WetStep,feet,local ? .128f : .079f,local,12);
             }
