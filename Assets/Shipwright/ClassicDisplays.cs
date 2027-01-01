@@ -17,10 +17,10 @@ namespace PirateGame.Shipwright
             return new DeckCarving(data,layout);
         }
 
-        DeckCarving(byte[] data,HorizonRig.Layout layout)
+        DeckCarving(byte[] data,HorizonRig.Layout layout) : this('B',layout.key[^1]-'0',0)
         {
-            fleet='B';
-            tier=layout.key[^1]-'0';
+            exhibitBow=true;
+            CarveEnds();
             float limit=tier==1 ? 10.35f : tier==2 ? 12.85f : 14.85f;
             int count=BitConverter.ToInt32(data,0);
             var v=MemoryMarshal.Cast<byte,Vertex>(data.AsSpan(24,count*20));

@@ -8,8 +8,9 @@ namespace PirateGame
         static void CheckTimbers(string key)
         {
             var join=DeckJoinery.Get(key);
-            if(join==null) return;
-            var mesh=new DeckCarving(join,0);
+            var mesh=join==null ? new DeckCarving(key) : new DeckCarving(join,0);
+            Verify(mesh.headTriangles>0 && mesh.sternTriangles>0,key+" end carving");
+            Debug.Log($"PG-Test {key} bow {mesh.headTriangles} and stern {mesh.sternTriangles} triangles");
             var courses=HullCourses.For(join);
             if(courses!=null)
             {
@@ -45,7 +46,7 @@ namespace PirateGame
                 if(!(area>0) || !float.IsFinite(area))
                     Verify(false,$"{key} invalid timber triangle {i/3} at {a:F4}");
             }
-            foreach(var frame in join.Frames)
+            if(join!=null) foreach(var frame in join.Frames)
             {
                 if(frame.hatch)
                     Verify(frame.x-frame.Width(join.Tier)*.5f>.75f,"clear companionway "+key);

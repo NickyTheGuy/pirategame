@@ -15,6 +15,7 @@ namespace PirateGame.Shipwright
         readonly StoreFragments[] patterns;
         internal StoreFragments Fragments(StorePlan.Kind kind) => patterns[(int)kind];
         readonly Dictionary<string, Mesh> batches = new();
+        readonly Dictionary<string, Mesh> carvings = new();
         readonly Texture2DArray grain;
         readonly Material paint;
 
@@ -71,11 +72,22 @@ namespace PirateGame.Shipwright
             return part;
         }
 
-        internal Mesh Combine(string key, uint broken)
+        // The four original FBX ships have no packed near span. Keep their
+        // fitted ends in the same draw as the moveable stores, even after
+        // the last barrel has been destroyed. Exhibits use their own bows.
+        internal Mesh Combine(string key, uint broken, bool exhibit=false)
         {
             var items = StorePlan.Get(key).Items;
-            var parts = new CombineInstance[items.Length];
+            bool classic=!exhibit && key is "P1" or "B1" or "B2" or "B3";
+            var parts = new CombineInstance[items.Length+(classic ? 1 : 0)];
             int count = 0, used = 0;
+            if(classic)
+            {
+                if(!carvings.TryGetValue(key,out var ends))
+                    carvings.Add(key,ends=new DeckCarving(key).EndMesh(key));
+                parts[used++] = new CombineInstance { mesh=ends, transform=Matrix4x4.identity };
+                count=ends.vertexCount;
+            }
             foreach (var item in items)
             {
                 if ((item.bit & broken) != 0) continue;
@@ -94,18 +106,19 @@ namespace PirateGame.Shipwright
 
         internal StoreBatch Live(Transform parent, string key, bool alignWorld = false)
         {
-            var renderer = Install(parent, key, alignWorld: alignWorld);
+            var renderer = Install(parent, key, alignWorld: alignWorld, exhibit: false);
             var batch = renderer.gameObject.AddComponent<StoreBatch>();
             batch.Initialize(this, key, renderer);
             return batch;
         }
 
-        internal MeshRenderer Install(Transform parent, string key, float rise = 0, bool alignWorld = false)
+        internal MeshRenderer Install(Transform parent, string key, float rise = 0, bool alignWorld = false, bool exhibit = true)
         {
-            if (!batches.TryGetValue(key, out var batch))
+            string batchKey=exhibit && key is "B1" or "B2" or "B3" ? key+" dock" : key;
+            if (!batches.TryGetValue(batchKey, out var batch))
             {
-                batch = Combine(key, 0);
-                batches.Add(key, batch);
+                batch = Combine(key, 0, exhibit);
+                batches.Add(batchKey, batch);
             }
             var group = new GameObject(batch.name);
             // The original Jackal import can have a mirrored, rotated root.
@@ -119,6 +132,7 @@ namespace PirateGame.Shipwright
 
         public void Dispose()
         {
+            foreach (var carving in carvings.Values) Object.Destroy(carving);
             foreach (var batch in batches.Values) Object.Destroy(batch);
             foreach (var part in pieces) Object.Destroy(part);
             Object.Destroy(paint);

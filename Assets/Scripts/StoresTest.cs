@@ -165,12 +165,24 @@ namespace PirateGame
                 photo(key+"-Bow",Here(cheek,head+.85f,seat+cheek*.32f),
                     Here(0,head,seat));
 
+                // Cross the stem to check what the headrails hide in profile.
+                float forward=pirate ? (tier==1 ? 9.3f : bow+length*.066f) :
+                    plan==null ? bow+(tier==3 ? 2.04f : 1.49f) :
+                    length*(tier>=4 ? .589f : .529f);
+                float eye=pirate && tier==1 ? 1.22f : plan==null && !pirate ? 2.18f : head+.22f;
+                float range=(key=="P8" || key=="P9" || (!pirate && tier>=8)) ? 5.69f :
+                    tier>=5 ? 3.946f : 2.578f;
+                photo(key+"-Figure",Here(-range*.54f,eye+.081f*range,forward+range*.87f),
+                    Here(0,eye,forward));
+
                 // Look slightly down on the transom lights. Keep the top of
                 // the double helm and the lower gun deck windows in frame.
                 float height=key=="P9" ? 3.47f : quarter>2 ? 1.48f : quarter*.63f+.18f;
                 float aft=key=="P9" ? 12.8f : 1.34f*rail+2.12f;
                 photo(key+"-Stern",Here(.47f*aft,height+.23f*aft,stern-.9f*aft),
                     Here(.075f*rail,height,stern-.25f));
+                photo(key+"-Gallery",Here(-rail*.978f-2.521f,height+.717f,stern-3.778f),
+                    Here(-rail*.52f,height,stern+.031f*length));
             }
             finally { eyes.fieldOfView=field; }
         }

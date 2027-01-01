@@ -26,22 +26,43 @@ namespace PirateGame.Shipwright
             Brass=new(192,122,52,0), Iron=new(57,59,63,0), Bone=new(231,205,156,0);
         static readonly Vector3 X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
 
-        internal DeckCarving(DeckJoinery plan,float rise)
+        DeckCarving(char fleet,int tier,float rise)
         {
             this.rise=rise;
-            tier=plan.Tier;
-            fleet=plan.Fleet;
+            this.tier=tier;
+            this.fleet=fleet;
             paint=fleet switch {
                 'B'=>new(34,67,95,0), 'S'=>new(153,47,29,0),
                 _=>tier switch { 6=>new(97,45,32,0), 7=>new(31,63,68,0),
                     8=>new(41,79,68,0), _=>new(104,28,40,0) }
             };
             trim=tier>=8 ? Gold : tier>=6 ? Brass : Honey;
+        }
+
+        internal DeckCarving(DeckJoinery plan,float rise) : this(plan.Fleet,plan.Tier,rise)
+        {
             if(plan.Room!=null) GreatCabin(plan.Room);
             foreach(var edge in plan.Edges) Rim(edge);
             foreach(var bent in plan.Frames) Support(bent);
             FinishStairs(plan);
             PortSurrounds(plan);
+            TopCleats();
+            QuarterPillars();
+            SparJaws();
+            CarveEnds();
+        }
+
+        internal DeckCarving(string classic) : this(classic[0],classic[1]-'0',0) => CarveEnds();
+
+        internal int headTriangles, sternTriangles;
+        void CarveEnds()
+        {
+            int start=indices.Count;
+            Figurehead();
+            headTriangles=(indices.Count-start)/3;
+            start=indices.Count;
+            SternCarving();
+            sternTriangles=(indices.Count-start)/3;
         }
 
         // The untextured layer carries a material hint in UV.x (binary16).

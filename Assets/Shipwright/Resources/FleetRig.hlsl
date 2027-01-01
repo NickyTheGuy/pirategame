@@ -267,7 +267,8 @@ float3 RigVertex(float3 p, float4 tag, float2 uv, float layer)
     }
     if (part >= 150)
     {
-        p.y=lerp(_Foot[part-150],p.y,_Hoist);
+        // Fixed ends of reeving stay on their blocks as the sail is gathered.
+        p.y=lerp(_Foot[part-150],p.y,lerp(_Hoist,1,tag.w));
         return p;
     }
     float4 pose = _Angles[part-1];

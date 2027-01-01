@@ -43,6 +43,7 @@ namespace PirateGame.Shipwright
             if(layout.total!=0)layout.Mark(tags);
             var carving=plan==null ? DeckCarving.ClassicDisplay(data,layout) : new DeckCarving(plan,waist);
             if(courses is not null) carving.Planking(courses,plan);
+            carving?.RigLeads(data,tags,layout);
             int extra=carving?.indices.Count ?? 0;
             target.SetVertexBufferParams(count+(gate?.Corners ?? 0)+(carving?.vertices.Count ?? 0),
                 new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
@@ -52,7 +53,10 @@ namespace PirateGame.Shipwright
             NativeArray<byte>.Copy(data,24,target.GetVertexData<byte>(),0,count*20);
             NativeArray<Color32>.Copy(tags,0,target.GetVertexData<Color32>(1),0,count);
             int shared=gate?.Indices ?? 0;
-            layout.Upload(target,data,24+count*20,shared+extra);
+            int first=0,remove=0;
+            carving?.OriginalHead(layout.near,out first,out remove);
+            layout.Upload(target,data,24+count*20,shared+extra,first,remove);
+            layout.near-=remove;
             if(extra>0)
             {
                 var points=target.GetVertexData<DeckCarving.Vertex>();

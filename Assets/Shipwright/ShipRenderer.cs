@@ -10,6 +10,7 @@ namespace PirateGame.Shipwright
     sealed class ShipRenderer : System.IDisposable
     {
         readonly Material hull;
+        readonly Mesh ends;
         readonly MaterialPropertyBlock props = new();
         readonly List<Piece> pieces = new();
         readonly List<Mesh> shaped = new();
@@ -32,6 +33,8 @@ namespace PirateGame.Shipwright
         public ShipRenderer()
         {
             hull = new Material(Resources.Load<Shader>("JackalInspection")) { hideFlags=HideFlags.HideAndDontSave };
+            ends=new DeckCarving("P1").EndMesh("P1",inspection:true);
+            shaped.Add(ends);
             Read("RedJackal",false);
             Read("JackalFittings",true);
             AddTrim("Jackal",false);
@@ -83,7 +86,15 @@ namespace PirateGame.Shipwright
             hull.SetVector("_LightDir", (Vec(menu.View.Up)*.78f - Vec(menu.View.Right)*.47f
                 - Vec(menu.View.Forward)*.62f).normalized);
             hull.SetFloat("_Cut",inside ? 1 : 0);
-            if (!inside) DrawCannons(menu.Plan);
+            if (!inside)
+            {
+                DrawCannons(menu.Plan);
+                props.SetFloat("_Saddlery",1);
+                props.SetTexture("_MainTex",Texture2D.whiteTexture);
+                props.SetVector("_Paint",Vector4.one);
+                commands.DrawMesh(ends,Chart,hull,0,0,props);
+                props.SetFloat("_Saddlery",0);
+            }
             foreach (var p in pieces)
             {
                 if (inside && !p.kit && (!ShipFittings.Inside(p.name) ||
