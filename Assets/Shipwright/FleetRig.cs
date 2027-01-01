@@ -201,13 +201,23 @@ namespace PirateGame.Shipwright
                 {
                     ref var tag=ref tags[i];
                     if(tag.r>0 && tag.r<150) continue;
-                    var high=points[Root(i)].p;
+                    var top=points[Root(i)];
+                    var high=top.p;
                     bool cloth=points[i].colour.a>=64 || tag.r>=150 && tag.r<200;
-                    if(!cloth && MastState.Bowsprit(slice,high)) continue;
-                    // The independent stern flagstaff and gallery lights stay
-                    // with the hull. Keep low deck furniture on its own posts.
-                    if(!cloth && (high.y<(tier<4 ? 3.5f : 5f) ||
-                        high.z<masts[0].Head.z-1 && high.y<masts[0].Head.y*.48f)) continue;
+                    if(!cloth)
+                    {
+                        // The low ratlines and the jib hem are separate tubes
+                        // in the navy export. They leave with the rig, unlike
+                        // the bobstay running from the bow to the lower hull.
+                        var ink=top.colour;
+                        bool cord=ink.r==197 && ink.g==137 && ink.b==74;
+                        if(MastState.Bowsprit(slice,high) && (!cord || high.z<2.2f*masts[^1].Foot.z))
+                            continue;
+                        if(high.z<masts[0].Head.z-1 && high.y<masts[0].Head.y*.48f) continue;
+                        // Retain deck furniture, but take the mast rings.
+                        if(high.y<(tier<4 ? 3.5f : 5f) && !(cord && high.y>1.4f) &&
+                            (high.y<1.4f || MastState.Shaft(slice,high)<0)) continue;
+                    }
                     float z=high.z+high.x*sweep;
                     if(forward!=null && Mathf.Abs(high.x)<2)
                         z=.5f*(high.z+forward[Root(i)])+.3f*high.x;
