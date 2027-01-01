@@ -286,7 +286,37 @@ namespace PirateGame
                 }
                 foreach(var source in tools) Destroy(source.gameObject);
                 AudioListener.volume=0;
-                Debug.Log("PG-Test 30 effect rotations, skipped events and 90 listener takes passed");
+                CheckMeleeSources();
+                Debug.Log("PG-Test 33 effect rotations, skipped events and 99 listener takes passed");
+            }
+
+            // Alternate player contacts and crew cues on the same listener.
+            // The two recorded rounds above have left each shuffle at a boundary.
+            void CheckMeleeSources()
+            {
+                var played=new List<string>();
+                Heard=played.Add;
+                var player=d.crew[d.LocalId];
+                foreach(var (effect,cue) in new[]{(Effect.Cut,CombatCue.MissedCut),
+                    (Effect.Thrust,CombatCue.MissedThrust),(Effect.Strike,CombatCue.Cut)})
+                {
+                    played.Clear();
+                    var shot=new Discharge{Shooter=d.LocalId,Melee=true,Origin=Ear,Point=Ear,
+                        Kind=effect==Effect.Thrust ? Item.Musket : Item.Cutlass,
+                        Surface=effect==Effect.Strike ? PistolSurface.Character : PistolSurface.Air};
+                    var round=new HashSet<string>();
+                    for(int n=0;n<6;n++)
+                    {
+                        if(n%3==0) round.Clear();
+                        Combat(cue,Ear+Vector3.right*100);
+                        if(n%2==0) Contact(player,shot);
+                        else Combat(cue,Ear);
+                        Verify(played.Count==n+1 && played[n].StartsWith(effect.ToString(),System.StringComparison.Ordinal) &&
+                            round.Add(played[n]) && (n==0 || played[n]!=played[n-1]),"player and crew share "+effect);
+                    }
+                    Debug.Log($"PG-Test shared melee {effect} {string.Join(" ",played)}");
+                }
+                Heard=null;
             }
 
             internal IEnumerator CheckBattle()
@@ -396,10 +426,10 @@ namespace PirateGame
                     lastStep=name;
                     drySteps++;
                 }
-                if(!name.StartsWith("Aye") && !name.StartsWith("Flood") && !name.StartsWith("PirateBanter") &&
-                   !name.StartsWith("WatchTalk") && !name.StartsWith("Charla") && !name.StartsWith("RaidCry") &&
-                   name is not ("Cut" or "Whiz")) return;
-                var group=name is "Cut" or "Whiz" ? VoyageMix.World : VoyageMix.Crew;
+                bool world=name=="Whiz" || name.StartsWith("Cut") || name.StartsWith("Thrust") || name.StartsWith("Strike");
+                if(!world && !name.StartsWith("Aye") && !name.StartsWith("Flood") && !name.StartsWith("PirateBanter") &&
+                   !name.StartsWith("WatchTalk") && !name.StartsWith("Charla") && !name.StartsWith("RaidCry")) return;
+                var group=world ? VoyageMix.World : VoyageMix.Crew;
                 Verify(System.Array.Exists(GetComponentsInChildren<AudioSource>(),
                     source=>source.clip && source.clip.name==name && source.outputAudioMixerGroup==group),
                     name+" mixer group");
@@ -484,14 +514,14 @@ namespace PirateGame
             yield return new WaitForSeconds(.68f);
             RequestFirearm(FirearmAction.Fire);
             yield return new WaitForSeconds(.68f);
-            Verify(Count("Cut")==2 && Count("Draw")==1,"one sweep per cut");
+            Verify(Calls("Cut")==2 && Count("Draw")==1,"one sweep per cut");
             Equip(Inventory.Melee);
             yield return new WaitForSeconds(.38f);
             Equip(3);
             yield return new WaitForSeconds(.45f);
             RequestFirearm(FirearmAction.Fire);
             yield return new WaitForSeconds(.74f);
-            Verify(Count("Thrust")==1 && Count("Sheathe")==1,"one thrust and one stow");
+            Verify(Calls("Thrust")==1 && Count("Sheathe")==1,"one thrust and one stow");
             Equip(3);
             var start=LocalFeet+new Vector3(.58f,1.48f,-4);
             Verify(PassedEar(start,start+Vector3.forward*8,LocalFeet,out _) &&

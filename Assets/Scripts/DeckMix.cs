@@ -25,6 +25,7 @@ namespace PirateGame
         {
             readonly DeckSession d;
             readonly Dictionary<string,AudioClip> clips=new();
+            readonly Dictionary<AudioClip,float> trims=new();
             readonly AudioSource[] voices=new AudioSource[24];
             // Share the audible sequence across sailors, even on the same frame.
             readonly VoiceTakes deckSteps=new("DeckAudio/Step",4);
@@ -38,6 +39,11 @@ namespace PirateGame
             {
                 d=session;
                 foreach(var clip in Resources.LoadAll<AudioClip>("DeckAudio")) clips.Add(clip.name,clip);
+                // Match the level of the in-game originals. The review copies
+                // of Cut, Thrust and Strike were quieter by 2.2, 1.1 and 3.5 dB.
+                trims[clips["Cut2"]]=trims[clips["Cut3"]]=1.29f;
+                trims[clips["Thrust2"]]=trims[clips["Thrust3"]]=1.135f;
+                trims[clips["Strike2"]]=trims[clips["Strike3"]]=1.49f;
                 // Decode the long loops before the first deck frame or grapple.
                 clips["Wash"].LoadAudioData();
                 clips["Sail"].LoadAudioData();
@@ -86,7 +92,11 @@ namespace PirateGame
                     }
                     if(v.isPlaying) continue;
                     // Distant or paused events and a full pool must not spend a take.
-                    if(choices!=null) clip=choices.Next();
+                    if(choices!=null)
+                    {
+                        clip=choices.Next();
+                        if(trims.TryGetValue(clip,out float trim)) gain*=trim;
+                    }
                     if(v==speech) speech=null;
                     if(v==chatter) chatter=null;
                     v.outputAudioMixerGroup=vocal ? VoyageMix.Crew : VoyageMix.World;
@@ -171,7 +181,7 @@ namespace PirateGame
                     Swing(shot.Kind,shot.Origin,player.Weapon.Backhand,local);
                 else if(shot.Surface==PistolSurface.Character && d.Melee.Flesh)
                 {
-                    if(Stack.IsCutlass(shot.Kind)) Play("Strike",shot.Point,.21f);
+                    if(Stack.IsCutlass(shot.Kind)) EffectAt(Effect.Strike,shot.Point,.21f);
                     else EffectAt(shot.Stock ? Effect.StockBlow : Effect.BayonetHit,shot.Point,.23f);
                 }
                 else if(shot.Surface==PistolSurface.Wood) EffectAt(Effect.StockWood,shot.Point,.15f);
@@ -184,7 +194,7 @@ namespace PirateGame
             void Swing(Item kind,Vector3 at,bool backhand,bool local)
             {
                 bool cut=Stack.IsCutlass(kind);
-                Play(cut ? "Cut" : "Thrust",at,local ? .17f : .14f,backhand ? .93f : 1,local);
+                EffectAt(cut ? Effect.Cut : Effect.Thrust,at,local ? .17f : .14f,local,pitch:backhand ? .93f : 1);
             }
 
             void Human(ulong id,Sailor sailor)

@@ -16,7 +16,8 @@ namespace PirateGame
                 PatchBreak, SealHull, WetStep, SailRip, SailSet,
                 HookCatch, LineTight, HookRelease, AnchorDrop, AnchorLift,
                 BladeBlock, BladeParry, StockBlow, StockWood, BayonetHit,
-                Wood, Rope, Taut, Wheel, Hollow, Plank
+                Wood, Rope, Taut, Wheel, Hollow, Plank,
+                Cut, Thrust, Strike
             }
 
             readonly VoiceTakes[] variations=System.Array.ConvertAll(System.Enum.GetNames(typeof(Effect)),

@@ -162,3 +162,21 @@ Both cannon beats and all carriages share the same bank. The dedicated tamp sour
 The existing solo deck audio check covers the normal and fast two-beat reloads, including withdrawal, pause and interruption. Run it with `-solo -deckAudioTest -classicPatrol -deckSounds`. Add `-impactCheck -mooredDrill` from an empty test directory for two shuffled rounds of 30 effects including the earlier 21. The check interleaves skipped requests, records the first round through the listener and logs each take. Play a normal voyage to judge the balance.
 
 The 18 additions are original OpenAI Sound effects for Pirate Game, selected after a listening review. Edits include trimming, EQ, pitch, layering, dynamics, fades and level matching. The 48 kHz review WAVs use Git LFS and import as mono without peak normalization for consistency with the originals. Project and applicable OpenAI terms apply. No external samples or separate redistribution licence are included.
+
+## PG-Test · Batch 2 melee
+
+The six approved melee takes now play alongside their three originals. All sailors heard by a listener share a shuffle for each action, including player and crew events. Each round uses all three recordings once and the next round starts with a different take.
+
+| Audit | Review | In this build |
+| --- | --- | --- |
+| 27 | CS1–3 | Cutlass swing through air, including the lower pitch on a backhand |
+| 28 | BY1–3 | Bayonet thrust through air |
+| 29 | CH1–3 | Cutlass hit on a sailor |
+
+The original audit predates the separate BayonetHit recordings. Those still handle bayonet contact. The musket, pistol, cannon, projectile and other previous sounds are unchanged. Original levels and pitches are retained. The new swings, thrusts and hits have playback gain adjustments of +2.2, +1.1 and +3.5 dB to match the levels of the three in-game originals.
+
+Start a solo voyage with `-classicPatrol -bayonetDrill`. Face open space and make six swings with **5** and left click, then six thrusts with **4** and left click without aiming. Face a practice opponent to hear a hit. Use the boarding drill to hear crew attacks between your own.
+
+The existing `-solo -deckAudioTest -impactCheck -classicPatrol -mooredDrill -deckSounds` drill now checks 33 groups. It also alternates player and crew attacks and interleaves out-of-range attacks for all three new rotations. The ordinary deck and melee drills count the alternatives together.
+
+The additions are original OpenAI Sound performances edited for Pirate Game with trimming, EQ, pitch, fades and level matching. The same approved 48 kHz WAVs are stored in Git LFS. Unity imports them in mono without peak normalization. Project and applicable OpenAI terms apply. No external samples or separate redistribution licence are included.

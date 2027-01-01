@@ -270,11 +270,11 @@ namespace PirateGame
                 if(cue==CombatCue.Wood) EffectAt(Effect.StockWood,at,.15f);
                 if(d.Melee.Flesh && cue==CombatCue.Stock) EffectAt(Effect.StockBlow,at,.21f);
                 if(d.Melee.Flesh && cue==CombatCue.Stab) EffectAt(Effect.BayonetHit,at,.2f);
-                if(d.Melee.Flesh && cue==CombatCue.Cut) Play("Strike",at,.16f);
+                if(d.Melee.Flesh && cue==CombatCue.Cut) EffectAt(Effect.Strike,at,.16f);
                 if(d.Melee.Blade && cue is CombatCue.Parry or CombatCue.BlockedThrust or CombatCue.BlockedCut)
                     EffectAt(cue==CombatCue.Parry ? Effect.BladeParry : Effect.BladeBlock,at,cue==CombatCue.Parry ? .22f : .18f);
                 if(d.Melee.Miss && cue is CombatCue.MissedCut or CombatCue.MissedThrust)
-                    Play(cue==CombatCue.MissedCut ? "Cut" : "Thrust",at,.14f);
+                    EffectAt(cue==CombatCue.MissedCut ? Effect.Cut : Effect.Thrust,at,.14f);
             }
         }
     }
