@@ -28,6 +28,12 @@ Take the wheel and tap **W** twice. Watch for the two muzzle flashes as the brig
 
 **Captain handoff.** The first range drill hit a stationary Jackal too often, so the gunners now estimate bearing and elevation separately from cannon spread. In 20 close encounters starting 35 m apart, 95 of 225 resolved shots connected, including 56 hull strikes. The split was 38 of 114 at rest and 57 of 111 at half sail. These are measurements from one seeded drill, not hit quotas. Two clients traded the helm during a 37.6 m pass and agreed on impact times, positions and 92% hull integrity. Internet latency remains untested. The lead accepted the return-fire playtest and deferred any change in gun count. There is no new cannon audio or individual gun crew simulation.
 
+## Concentrated broadsides
+
+The director chose stronger follow-up hits for both crews. Aim two guns low at the same section of the same side. In this first tuning, a second cannonball within 2.5 seconds opens a critical breach where it lands. Each further hit in that section renews the window. An overlapping hit can widen the same opening, but the cost stays at three planks and the fully submerged flow stays at 3.75 L/s. A hit high above the waves stays dry until the sea reaches it. Single shots, spread and reload times are unchanged.
+
+Try the two port guns on the first moored brig with a second gunner. Compare a tight pair amidships with two shots spread from bow to stern. Run `-solo -broadsideTest` for the timing, overlap, flooding and section checks on both sides.
+
 ## Phase 3
 
 The lead chose flooding as the sole cause of sinking. A square waterline shot can open fresh wood. Higher and glancing shots usually take a follow-up. Actual waves reach each hole independently. The British crews do not patch or bail yet. A completed patch seals one hole completely, even at zero strength. Structural damage lasts through the voyage. Chronic leaks and port restoration are deferred.

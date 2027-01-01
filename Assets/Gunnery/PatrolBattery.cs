@@ -234,7 +234,7 @@ namespace PirateGame.Gunnery
                         p.z=Mathf.Clamp(p.z,-10.5f,8.5f);
                     }
                     deck.HitHull((1UL<<63) + ++impactId,p,Strength,cycle.NormalPower,
-                        cycle.Contact.AboveSea,cycle.Contact.Mark.Normal);
+                        cycle.Contact.AboveSea,cycle.Contact.Mark.Normal,cycle.Contact.Time);
                 }
             }
 

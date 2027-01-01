@@ -239,7 +239,7 @@ namespace PirateGame.Gunnery
                     Guns[i].Normal = cycle.Contact.Normal;
                     Guns[i].ImpactTime = (cycle.LaunchTime ?? 0) + cycle.FlightSeconds;
                     if (impact != GunCycle.Impact.Water)
-                        range.Apply(cycle.Contact, cycle.NormalPower, fired[i]);
+                        range.Apply(cycle.Contact, cycle.NormalPower, fired[i], cycle.Contact.Time);
                 }
                 CopyMotion(i);
             }

@@ -384,7 +384,8 @@ namespace PirateGame.Gunnery
             return true;
         }
 
-        internal void Apply(Contact hit, float normalPower = 0, int strength=PatrolBattery.Strength)
+        internal void Apply(Contact hit, float normalPower = 0, int strength=PatrolBattery.Strength,
+            float? impactTime=null)
         {
             ref var brig = ref Brigs[hit.Index];
             if (hit.Index%2 == 1 && brig.Afloat(hit.Time)) underFire = true;
@@ -421,7 +422,7 @@ namespace PirateGame.Gunnery
                 int section = HullDamage.Zone(point.x,point.z*19/length);
                 var n = hit.Mark.Normal;
                 if(damage.Strike(++impactId,section,point.x,point.z,strength,
-                    point.y,normalPower,hit.AboveSea,n.x,n.y,n.z))
+                    point.y,normalPower,hit.AboveSea,n.x,n.y,n.z,impactTime))
                     lastStrike[hit.Index]=JackalHull.Deck;
                 brig.SampleHull(damage, hit.Time);
                 brig.Scar(hit.Mark, hit.Time);
