@@ -249,6 +249,7 @@ namespace PirateGame
             ocean.renderQueue = sky.renderQueue - 1;
             ocean.EnableKeyword("JACKAL_WATER");
             ocean.SetVectorArray("_Waves", Ocean.Waves);
+            ocean.SetVectorArray("_WaveShape", WindWaves.Shape);
             ocean.SetVectorArray("_WindBands", Ocean.Wind);
 
             // Compute shared edges from the same integer grid. Each tile can
