@@ -17,13 +17,16 @@ namespace PirateGame
             yield return new WaitForSeconds(1);
             for(int j=0;j<keys.Length;j++)
             {
-                var source=shooter.Pose.Eye;
-                Vector3 Aim()
+                float along=-1.9f;
+                Vector3 Aim(float offset=0)
                 {
+                    var source=shooter.Pose.Eye;
                     if(j==3)
                     {
-                        var pose=Range.Brigs[0].At(Sea.Time);
-                        return (Sea.ToDeck(pose.position+pose.rotation*new Vector3(2,-.49f,-1.75f))-source).normalized;
+                        var frame=AuthorityFrame;
+                        var pose=Range.Brigs[0].At(frame.Time);
+                        var side=pose.position+pose.rotation*new Vector3(3.1f,-.18f+offset,along);
+                        return (frame.ToDeck(side)-source).normalized;
                     }
                     if(j==2)return (Battery.Centre(0)-source).normalized;
                     return Quaternion.Euler(60,j==0 ? 12 : 32,0)*Vector3.forward;
@@ -36,6 +39,31 @@ namespace PirateGame
                     Equip(keys[j]);
                     testSight=true;
                     yield return new WaitForSeconds(.78f);
+                    if(j==3)
+                    {
+                        // Leave room for pistol spread, drop and roll at the moored brig.
+                        // Sample the exposed planks before firing the one live round.
+                        bool Wood(float offset)
+                        {
+                            var contact=Range.TraceFirearm(shooter.Pose.Eye,Aim(offset),AuthorityFrame,Battery);
+                            return contact.Ship==0 && contact.Store==0 && contact.Surface==PistolSurface.Wood;
+                        }
+                        bool ClearShot()
+                        {
+                            for(int lane=0;lane<5;lane++)
+                            {
+                                along=-1.9f+lane*.6f;
+                                if(Wood(0) && Wood(-.4f) && Wood(.4f)) return true;
+                            }
+                            return false;
+                        }
+                        float deadline=Time.realtimeSinceStartup+4;
+                        while(!ClearShot())
+                        {
+                            Verify(Time.realtimeSinceStartup<deadline,"exposed timber on the rolling brig");
+                            yield return null;
+                        }
+                    }
                     eyes.transform.forward=Aim();
                     RequestFirearm(FirearmAction.Fire);
                     testSight=false;
