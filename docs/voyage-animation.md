@@ -13,6 +13,8 @@ The Git checkout holds the runtime, gameplay and model changes. The separate loc
 
 Build a clean committed checkout through the workspace Build-PirateGame.ps1 helper with the GunnerPilot worktree. Preserve the Unity log under Voyage/Records. For the follow-up test use Voyage/PackageEncore.ps1 with the matching short revision and a clear Encore output location. The original Voyage/Package.ps1 was used for the first release. Preserve both archives and their logs. Recheck the log for 88 Generic clips loaded and both bundles in the extracted player. A bare Unity build alone does not include the local animation library.
 
+The later crew animation playtest can also read `PG-Test.musket` beside the executable. It supplies four synchronized musket takes for the 02U rig. Without this optional file, the game uses the existing musket poses. Keep the motion data and review recordings out of the public repository.
+
 ## Runtime ownership
 
 Game simulation owns position, station use, hit outcomes, inventory and incapacitation. The client samples Generic Playables on PirateMaster 02U. VoyageMotion selects clips. VoyageSteps and VoyageFlight place the boots against the local deck or individual treads. Weapon, work, cargo, reach and stock helpers fit the grip to the displayed object. JackalRig and PirateModel resolve the dressed result. First person uses the same gameplay events and a separate view rig. Keep the approved early B warning, 0.38 s hire slash, 0.23 s player cut, 0.32 s backhand and 0.51 s chop. Pistol and musket reloads last 15 and 12 seconds. Revival lasts five seconds.
